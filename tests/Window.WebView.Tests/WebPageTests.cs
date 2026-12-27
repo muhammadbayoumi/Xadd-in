@@ -128,6 +128,43 @@ namespace Window.WebView.Tests
             Assert.Empty(_log.Errors);
         }
 
+        [Theory]
+        [InlineData(false, "select, select ended, press, press, press ended, undo, undo ended, press ended")]
+        [InlineData(true, "select, select ended, press, press, press ended, press ended")]
+        public void What_waited_for_the_clipboard_does_not_wait_for_a_dialog_too(bool closes, string expected)
+        {
+            var order = new List<string>();
+            _page.Received += message =>
+            {
+                if (message.Name == "ready") return;
+                bool first = !order.Contains(message.Name);
+                order.Add(message.Name);
+                if (message.Name == "select") _page.Alone(() =>
+                {
+                    _made[0].Send("{\"t\":\"press\",\"v\":1}");
+                    _made[0].Send("{\"t\":\"press\",\"v\":1}");
+                    if (closes) CloseAsTheUser();
+                    Pump();
+                    return 0;
+                });
+                else if (message.Name == "press" && first)
+                {
+                    if (!closes) _made[0].Send("{\"t\":\"undo\",\"v\":1}");
+                    PumpFor(300);
+                }
+                order.Add(message.Name + " ended");
+            };
+            _page.Open();
+            Pump();
+            _made[0].Send(Ready);
+            _made[0].Send("{\"t\":\"select\",\"v\":1}");
+            Pump();
+
+            Assert.Equal(expected, string.Join(", ", order));
+            Assert.Equal(closes, _window.IsDisposed);
+            Assert.Empty(_log.Errors);
+        }
+
         [Fact]
         public void The_page_and_the_window_hold_the_same_names()
         {

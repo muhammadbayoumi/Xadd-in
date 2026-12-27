@@ -175,19 +175,16 @@ namespace mbi.window.webview
         // is taken in its order once the paste has ended.
         private void InTurn(IPageBrowser browser, string operation, Action action)
         {
-            void Take()
+            _held.Enqueue(() =>
             {
                 if (ReferenceEquals(browser, _browser)) ModuleGuard.Run(_log, operation, action);
-            }
+            });
+            TakeHeld();
+        }
 
-            if (_alone || _held.Count > 0)
-            {
-                _held.Enqueue(Take);
-                return;
-            }
-
-            Take();
-            while (_held.Count > 0) _held.Dequeue()();
+        private void TakeHeld()
+        {
+            while (!_alone && _held.Count > 0) _held.Dequeue()();
         }
 
         /// <summary>
@@ -317,6 +314,7 @@ namespace mbi.window.webview
 
         private void Leave()
         {
+            TakeHeld();
             bool hangs = _browser != null && !_browser.Answered;
             if ((hangs || _alone) && ++_left < LastTurns) return;
             if (hangs) _browser.TakeAsHung();
