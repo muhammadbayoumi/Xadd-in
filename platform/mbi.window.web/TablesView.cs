@@ -24,6 +24,8 @@ namespace mbi.window.web
             public bool InBody, Due;
             // The message of it that went last.
             public string Last;
+            // Why nothing could be changed when its session was last told: no row has the id 0, so only the project's words change it.
+            public string Off;
         }
 
         /// <summary>One page of one project, and its tables by their ids.</summary>
@@ -93,7 +95,14 @@ namespace mbi.window.web
         internal void FollowReadOnly()
         {
             foreach (Place place in places)
-                foreach (Table table in place.Tables.Values) table.Session.FollowReadOnly();
+                foreach (Table table in place.Tables.Values)
+                {
+                    // Told only of a change: it works out every column again, and one with a fault would keep the next page away.
+                    string off = table.Session.DeleteReason(0);
+                    if (off == table.Off) continue;
+                    table.Off = off;
+                    table.Session.FollowReadOnly();
+                }
         }
 
         private void Turn(string project, string name)
@@ -133,6 +142,7 @@ namespace mbi.window.web
         private Table Create(FrameProject project, Place place, TablePart part)
         {
             var table = new Table { InBody = true, Pages = project.Pages, Session = new TableSession(project.Project.Edits, part, numbers, separators, project.Project.Findings, later, () => project.Project.ReadOnlyReason) };
+            table.Off = table.Session.DeleteReason(0);
             Anew(place, table);
             table.Session.Moved += (sender, args) => CheckLater(table);
             table.Session.Answered += (sender, answer) =>

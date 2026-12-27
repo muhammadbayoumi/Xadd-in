@@ -222,6 +222,21 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_column_with_a_fault_does_not_keep_the_next_page_away()
+        {
+            SampleProject project = Ducts();
+            Run();
+            // The volume is no number then, and the product throws.
+            Assert.ThrowsAny<Exception>(() => Type(1, At(project), 1, "Width", "1e308", "sizes"));
+            while (later.Count > 0) { try { later.Dequeue()(); } catch (ArgumentException) { } }
+            Sent();
+            frame.Open(project.Key, "fittings");
+            Exception fault = Record.Exception(() => { while (later.Count > 0) later.Dequeue()(); });
+            Assert.Equal(new[] { "frame", "table fittings" }, Kinds(Sent()));
+            Assert.Null(fault);
+        }
+
+        [Fact]
         public void A_page_with_no_body_leaves_the_one_before_it_too()
         {
             SampleProject project = Ducts();
@@ -736,6 +751,23 @@ namespace Window.Web.Tests
             Assert.Equal(FrameAnswer.Done, taken);
             Assert.Equal(new[] { "answer ducts" }, Kinds(Sent()));
             Assert.Equal(CellValue.FromNumber(42), Length(gate, "D-01"));
+        }
+
+        [Fact]
+        public void A_project_that_can_no_longer_be_written_says_so_at_the_next_frame_and_once()
+        {
+            Gate gate = Open(new Gate());
+            gate.ReadOnlyReason = "Someone else has this file open.";
+            gate.Edits.ReadOnly = true;
+            frame.Changed();
+            string[] told = Run();
+            Assert.Equal(new[] { "table ducts", "table sizes" }, Kinds(told));
+            Assert.All(told, table => Assert.Contains(@"""readOnly"":""Someone else has this file open.""", table));
+            frame.Changed();
+            Assert.Empty(Run());
+            gate.Edits.ReadOnly = false;
+            frame.Changed();
+            Assert.All(Run(), table => Assert.DoesNotContain("readOnly", table));
         }
 
         [Fact]
