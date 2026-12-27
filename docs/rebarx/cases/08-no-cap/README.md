@@ -16,11 +16,11 @@ Case 01's, bar for bar. The bars still project 1,000 above the cut-off, because 
 
 [now/](now/) was printed on 2026-12-23, after #1561's first piece.
 
-RebarX gives this schedule exactly, with no finding. The cap, its levels and «SEE DETAIL 1» are gone from the elevation, as they should be. What is left shows depths only, 0.00 and 9.00: the cut-off −2.00 that all four piles share is not on the sheet (#1412). #1544 gave the schedule that level for a type with no cap, and today only a lap's TOP uses it.
+RebarX gives this schedule exactly, with no finding. The cap, its levels and «SEE DETAIL 1» are gone from the elevation, as they should be. The sheet gives the cut-off −2.000 that all four piles share, and the toe −11.100 (#1412).
 
 No new problem.
 
-The problems that case 01's sheet has are here too: #1412 · #1411 · #1557 · #1560 · #1734 · #1735.
+The problems that case 01's sheet has are here too: #1557 · #1560.
 
 ## Clauses that fail
 
