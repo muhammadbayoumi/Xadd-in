@@ -610,6 +610,18 @@ test('An open box shows a number that is whole', async () => {
   const mark = style(box(), '::after'), from = place(box()).left + parseFloat(mark.left), to = from + parseFloat(mark.width);
   equal([hidden(), to - from >= 10, from >= place(cell(1, 0)).right, to <= place(box().querySelector('.dropdown-chevron')).left], [true, true, true, true]);
   await press('Escape');
+  // Text that comes with no key, as from the mouse's menu, is measured as it comes.
+  for (let at = 1; at < 3; at++) await press('ArrowRight');
+  await press('F2');
+  const input = box().querySelector('input');
+  input.select();
+  page.document.execCommand('insertText', false, '7');
+  scroll(0, place(cell(1, 3)).right - place(cell(1, 0)).right - 40);
+  equal([input.value, hidden()], ['7', false]);
+  input.select();
+  page.document.execCommand('insertText', false, '-2731118.450');
+  equal([input.value, hidden()], ['-2731118.450', true]);
+  await press('Escape');
   // A title wider than the view changes nothing for the number under it. Words are read as they are.
   const wide = 'A title that is so long that no view of this table can ever hold the whole of it, wherever it is scrolled to by its reader';
   for (const [text, cut] of [['-12.75', 'left'], ['none', undefined]]) {
