@@ -328,3 +328,73 @@ test('A contrast theme has lines and frames', async () => {
   equal([frame.backgroundColor, frame.borderTopWidth, frame.top, frame.opacity], ['rgba(0, 0, 0, 0)', '2px', '2px', '1']);
   equal([sign(cell(2, 0)), style(cell(2, 0)).boxShadow, style(cell(2, 0).querySelector('svg')).color], ['error', 'none', roles.foreground]);
 });
+
+test('A new size of the window leaves no error', async () => {
+  // Wide enough at 1100 and at 600 both, so that the columns of before bring a scrollbar only until they are fitted.
+  const long = tableOf(500, 5), short = tableOf(4, 5), made = { ...short, tables: ['a', 'b'] };
+  for (const messages of [[long], [short], [{ ...made, id: 'a' }, { ...made, id: 'b' }], [tableOf(6, 5, { name: () => 'A name of some length that fits a wide window only' })]]) {
+    const { page, grids } = await openTables(messages, { width: 1100, height: 640 }), seen = [];
+    page.addEventListener('error', (event) => { seen.push(event.message); event.preventDefault(); });
+    const picture = () => new Promise((resolve) => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+    for (const [width, height] of [[600, 400], [1100, 640], [600, 180], [1100, 640], [420, 400], [1100, 640]]) {
+      page.frameElement.style.width = `${width}px`;
+      page.frameElement.style.height = `${height}px`;
+      await picture();
+      await picture();
+      // The columns fill the card, and at 420, where they have no room, go on beside it.
+      const over = grids().map((grid) => grid.offsetWidth - grid.parentElement.clientWidth);
+      equal([width, height, seen, over.map((each) => (width === 420 ? each >= 0 : each === 0))], [width, height, [], over.map(() => true)]);
+    }
+  }
+});
+
+// After the next picture is painted: a listener of sizes has been told by then, also of the size it found first.
+const painted = (page) => new Promise((resolve) => page.requestAnimationFrame(() => {
+  const { port1, port2 } = new page.MessageChannel();
+  port1.onmessage = () => { port1.close(); resolve(); };
+  port2.postMessage(null);
+}));
+
+test('No picture shows the columns of the size before', async () => {
+  const { page, grid, card } = await openTables(tableOf(500, 5), { width: 1100, height: 640 }), seen = [];
+  await painted(page);
+  // It is told right after the table is, before anything is painted.
+  new page.ResizeObserver(() => seen.push(grid.offsetWidth - card.clientWidth)).observe(page.document.querySelector('.tables'));
+  await until(() => seen.length === 1);
+  for (const width of [600, 1000, 500]) {
+    page.frameElement.style.width = `${width}px`;
+    const before = seen.length;
+    await until(() => seen.length > before);
+  }
+  equal(seen, [0, 0, 0, 0]);
+});
+
+test('A higher window shows more rows', async () => {
+  const { page, covered } = await openTables(tableOf(500, 5), { width: 1100, height: 300 });
+  await painted(page);
+  page.frameElement.style.height = '1100px';
+  await painted(page);
+  await painted(page);
+  equal(covered(), [true, true, true, true]);
+});
+
+test('A table that is gone says nothing more', async () => {
+  const { page } = await openTables(tableOf(3));
+  page.say({ t: 'words', v: 1, text: 'Open a project.' });
+  await painted(page);
+  await painted(page);
+  equal(page.sent.filter(({ t }) => t === 'select'), []);
+});
+
+test('The columns fit when a scrollbar comes with rows', async () => {
+  const { page, grid, card } = await openTables(tableOf(3, 4), { height: 300 }), wide = grid.offsetWidth, seen = [];
+  page.addEventListener('error', (event) => { seen.push(event.message); event.preventDefault(); });
+  await painted(page);
+  await painted(page);
+  const order = Array.from({ length: 40 }, (_, index) => index + 1);
+  page.say(changed({ order, cells: order.slice(3).flatMap((row) => [0, 1, 2, 3].map((at) => ({ row, at, text: '1' }))) }));
+  // The scrollbar is told of with one picture, and followed with the next.
+  await painted(page);
+  await painted(page);
+  equal([grid.offsetWidth < wide, card.scrollWidth === card.clientWidth, seen], [true, true, []]);
+});

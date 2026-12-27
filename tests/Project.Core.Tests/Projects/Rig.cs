@@ -32,10 +32,10 @@ namespace Platform.Tests.ProjectList
             new ColumnSpec("Type", ColumnType.Text, required: true), new ColumnSpec("Piles", ColumnType.Integer, required: true),
         }, new TableSheetLayout("Count"));
 
-        internal PileX(string name = "PileX", bool keepsFiles = true)
+        internal PileX(string name = "PileX", bool keepsFiles = true, ProjectFormat format = null)
         {
             Name = name;
-            Format = !keepsFiles ? null : new ProjectFormat(name, 1, new[] { Types, Piles, Settings },
+            Format = !keepsFiles ? null : format ?? new ProjectFormat(name, 1, new[] { Types, Piles, Settings },
                 new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> { ["settings"] = new[] { new Dictionary<string, CellValue> { ["Cover"] = CellValue.FromNumber(75) } } });
         }
 
