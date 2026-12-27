@@ -218,13 +218,13 @@ namespace Window.Web.Tests
         }
 
         [Fact]
-        public void What_nobody_takes_is_a_line_in_the_log_with_its_name_alone()
+        public void A_paste_for_an_unknown_page_and_an_unknown_press_log_only_the_dropped_names()
         {
             WindowTalk talk = Ducts();
             Ready(talk, Run);
             Say(talk, "paste", @",""page"":""secret""");
             Press(talk, 99);
-            Assert.Equal(new[] { "The page sent \"paste\", and nothing here takes it.", "The window dropped the page's \"press\" message." }, infos);
+            Assert.Equal(new[] { "The window dropped the page's \"paste\" message.", "The window dropped the page's \"press\" message." }, infos);
             Assert.Empty(Run());
         }
 
