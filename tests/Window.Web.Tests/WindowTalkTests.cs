@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.modules;
 using mbi.platform.validation;
@@ -37,24 +38,24 @@ namespace Window.Web.Tests
         public void Error(string message, Exception exception) => infos.Add("Error: " + message);
         public void Dispose() { foreach (IDisposable end in Enumerable.Reverse(ends)) end.Dispose(); }
 
-        private WindowTalk Talk(WindowSettings settings = null)
+        private WindowTalk Talk(WindowSettings settings = null, FramePlaces places = null, string point = ".")
         {
             var talk = new WindowTalk(sent.Add, later.Enqueue, this, 1100, 700, settings ?? WindowSettings.Install, parts, change =>
             {
                 parts = change(parts);
                 kept++;
-            }, () => { looks++; return Look; }, new NumberFormatInfo { NumberDecimalSeparator = ".", NumberGroupSeparator = "," }, Font);
+            }, () => { looks++; return Look; }, new NumberFormatInfo { NumberDecimalSeparator = point, NumberGroupSeparator = point == "." ? "," : "." }, Font, places);
             ends.Add(talk);
             return talk;
         }
 
-        private WindowTalk Ducts(WindowSettings settings = null)
+        private WindowTalk Ducts(WindowSettings settings = null, FramePlaces places = null, string point = ".")
         {
             project = DuctX.Sample(this);
             ends.Add(project);
             IProductPages pages = new DuctX().CreatePages(project, project.Open);
             ends.Add(pages);
-            WindowTalk talk = Talk(settings);
+            WindowTalk talk = Talk(settings, places, point);
             talk.Add(new FrameProject(project, pages, Array.Empty<string>()));
             return talk;
         }
@@ -157,6 +158,34 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void The_drawing_has_the_height_that_the_rows_over_it_leave()
+        {
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            // 1 m by 50 m, so that the height decides; its paper has 16 px round it.
+            var line = new Polyline(default, new[] { new Point2(0, 0), new Point2(1, 50) }, false, new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
+            var tall = DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v"));
+            WindowTalk talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
+            talk.Add(new FrameProject(project, new Pages { Tabs = new[] { new SideTab("tab", "Tab") }, Drawing = new DrawingBody(new[] { tall }, "v") }, Array.Empty<string>()));
+            string Height(int px) => " " + Math.Round((px - 32) * 25.4 / 96, 3).ToString(CultureInfo.InvariantCulture) + @"\""";
+            // The top row, the pane's tabs and its choices: 45, 45 and 44. The status line stands under the page alone.
+            Assert.Contains(Height(700 - 134), Ready(talk, Run).Last());
+            talk.Resize(1100, 500);
+            Assert.Contains(Height(500 - 134), Ready(talk, Run).Last());
+        }
+
+        [Fact]
+        public void The_windows_own_places_and_the_users_separators_arrive()
+        {
+            var account = new FrameAccount("Sample user", null, new[] { new[] { new FrameButton(new ButtonSlot(ButtonScope.Fixed, "out", null, new ButtonAction(() => { })), "Log out") } });
+            WindowTalk talk = Ducts(places: new FramePlaces(account: () => account), point: ",");
+            Assert.Contains(@"""account"":{""name"":""Sample user""", Ready(talk, Run)[2]);
+            Say(talk, "typed", @",""page"":""" + WindowFrame.PlaceOf(project.Key, "ducts") + @""",""table"":""ducts"",""row"":2,""column"":""Length"",""edit"":1,""text"":""3,1"",""back"":false");
+            Run();
+            Assert.Equal(CellValue.FromNumber(3.1), project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == "D-02")["Length"]);
+        }
+
+        [Fact]
         public void A_narrow_window_loses_its_sidebar_once()
         {
             WindowTalk talk = Ducts();
@@ -250,12 +279,13 @@ namespace Window.Web.Tests
             private readonly PageGroup[] groups = { new PageGroup("g", "G", PageGroupKind.Module, new[] { new PageElement("e", "E", new[] { new WindowPage("one", "One") }) }) };
             public WindowContent Content => new WindowContent(groups, Tabs);
             public bool Fails;
+            public DrawingBody Drawing;
             public void Tell() => ContentChanged?.Invoke();
             public event Action ContentChanged;
             public event Action StatusChanged { add { } remove { } }
             public event Action<PagePlace> Going { add { } remove { } }
             public event Action<string> BodyChanged { add { } remove { } }
-            public PageData Body(string id) => Fails ? throw new InvalidOperationException("No body.") : new StartBody("Now");
+            public PageData Body(string id) => id == "tab" ? (PageData)Drawing : Fails ? throw new InvalidOperationException("No body.") : new StartBody("Now");
             void IProductPages.Typing(TypedRow row) { }
             public void Dispose() { }
         }

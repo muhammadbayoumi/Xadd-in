@@ -13,9 +13,9 @@ namespace mbi.window.web
     /// </summary>
     public sealed class WindowTalk : IDisposable
     {
-        // The rows over and under the side pane's drawing: the pane's tabs, 45, and its choices, 44, in pane.css. The page fits the
-        // drawing again, so this need not be exact.
-        private const int RowsRoundTheDrawing = WindowSizes.TopRowHeight + 45 + 44 + WindowSizes.StatusLineHeight;
+        // The rows over the side pane's drawing: the window's top row, the pane's tabs, 45, and its choices, 44, in pane.css. The page
+        // fits the drawing again, so this need not be exact.
+        private const int RowsOverTheDrawing = WindowSizes.TopRowHeight + 45 + 44;
 
         private readonly Action<string> _send;
         private readonly Action<Action> _later;
@@ -64,7 +64,7 @@ namespace mbi.window.web
             _regions.Changed += SendWidths;
             _frame = new WindowFrame(_send, _later, _regions, places);
             _tables = new TablesView(_frame, _send, _later, separators);
-            _pane = new PaneView(_frame, _regions, new TrueTypeFont(font), _send, () => Math.Max(1, _height - RowsRoundTheDrawing));
+            _pane = new PaneView(_frame, _regions, new TrueTypeFont(font), _send, () => Math.Max(1, _height - RowsOverTheDrawing));
         }
 
         /// <summary>Adds an open project. The first one is shown.</summary>
