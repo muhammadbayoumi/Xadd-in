@@ -156,12 +156,19 @@ namespace Platform.Tests.Drawing.Pdf
 
             Assert.Equal((-222, 444), font.VerticalExtent(1));
             Assert.Equal((-310, 888), font.VerticalExtent(2));
-            Assert.Null(font.VerticalExtent(0));       // no outline
+            Assert.Null(font.VerticalExtent(0));       // no bytes
             Assert.Null(font.VerticalExtent(3));
+
+            // Glyph 1 with a header of no contours, as a font may write a space: nothing is drawn.
+            Put(glyf, 0, 0);
+            Assert.Null(new TrueTypeFont(SmallFontWith(("glyf", glyf))).VerticalExtent(1));
 
             TrueTypeFont segoe = SegoeUi();
             Assert.Null(segoe.VerticalExtent(segoe.GlyphOf(' ')));
+            (int lowest, int highest) = segoe.VerticalExtent(segoe.GlyphOf('.')).Value;   // the smallest of marks is one
+            Assert.True(lowest <= 0 && highest > 0 && highest < segoe.CapHeight / 4, lowest + " to " + highest);
             if (!IsMeasuredSegoeUi(SegoeUiBytes())) return;
+            Assert.Equal((-22, 203), (lowest, highest));
             Assert.Equal((-25, 1458), segoe.VerticalExtent(segoe.GlyphOf('0')));
             Assert.Equal((-326, 1434), segoe.VerticalExtent(segoe.GlyphOf('(')));
             Assert.Equal((-482, 1048), segoe.VerticalExtent(segoe.GlyphOf('g')));

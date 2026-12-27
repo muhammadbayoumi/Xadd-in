@@ -214,15 +214,15 @@ namespace mbi.platform.drawing.pdf
         /// <summary>
         /// The lowest and the highest point of a glyph's outline, in font units above the baseline, so that a letter that
         /// goes below it has a lowest point under 0: yMin and yMax of the glyph's header in glyf. Null for a glyph with no
-        /// outline, such as a space's.
+        /// outline, such as a space's: no bytes, or a header of no contours.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="glyph"/> is below 0 or at <see cref="GlyphCount"/>.</exception>
         /// <exception cref="ArgumentException">loca gives the glyph a range that runs backwards or passes the end of glyf.</exception>
         public (int Lowest, int Highest)? VerticalExtent(int glyph)
         {
-            // The header is ten bytes: numberOfContours, xMin, yMin, xMax and yMax. Fewer hold no outline.
+            // The header is ten bytes: numberOfContours, below 0 for a composite, then xMin, yMin, xMax and yMax.
             byte[] bytes = GlyphData(glyph);
-            if (bytes.Length < 10) return null;
+            if (bytes.Length < 10 || At16(bytes, 0) == 0) return null;
             return (unchecked((short)At16(bytes, 4)), unchecked((short)At16(bytes, 8)));
         }
 
