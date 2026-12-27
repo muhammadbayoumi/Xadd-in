@@ -128,6 +128,20 @@ namespace Sync.Tests
 
         private static string Session() => DenseSource("mbiXaddin", "UI", "Modules", "ModuleSession.cs");
 
+        [Fact]
+        public void The_web_press_answers_a_pending_retry_and_reads_the_workbook_without_swallowing_a_refusal()
+        {
+            string press = SourceTextGuard.Body(Bridge(), WebWindowSignature);
+            Assert.Contains("returnModuleRuntimeMap.WebStartProblem(entry.Runtime,told,rebarX.DisplayName);", press);
+            Assert.Contains("_anchors.ForActiveWorkbook()", press);
+            Assert.Contains("SourceName);returnWebWindowRun.Unreadable;", press);
+            // Excel can refuse the first question already, its active window: that is the same reason, not a raw COM message.
+            Assert.Contains("if(excelWindow==IntPtr.Zero)returnWebWindowRun.Unreadable;", press);
+            string click = SourceTextGuard.Body(DenseSource("mbiXaddin", "mbiXRibbon.cs"),
+                "privatevoidbtnWebWindow_Click(objectsender,RibbonControlEventArgse)");
+            Assert.Matches("excel=newIntPtr\\(window[^}]*}catch\\(COMExceptionex\\){[^}]*}", click);
+        }
+
         private static string Bridge() => DenseSource("mbiXaddin", "PlatformBridge", "ModuleBridge.cs");
 
         private static string WebWindowSource() => DenseSource("mbiXaddin", "PlatformBridge", "WebWindowRun.cs");

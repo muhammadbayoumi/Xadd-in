@@ -1,6 +1,8 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using mbi.platform;
+using mbi.platform.window;
 using mbi.window.core;
 using mbi.window.pages;
 
@@ -29,6 +31,7 @@ namespace mbi.window.web
             this.send = send;
             frame.Settled += Settled;
             frame.BodyShown += Shown;
+            frame.Going += Going;
         }
 
         private void Settled()
@@ -89,11 +92,27 @@ namespace mbi.window.web
             owner.Pages.Content.Page(page)?.Selection.Select(selected, SelectionSource.Page);
         }
 
-        internal void Go(FrameProject project, PagePlace place)
+        private void Going(FrameProject project, PagePlace place) => Go(project, place);
+
+        internal void Go(FrameProject project, PagePlace place, bool stay = false)
         {
-            if (place == null) return;
-            frame.Go(project, place);
-            if (place.Entity.IsEmpty || !frame.BringUpToDate() || project != owner || page != place.PageOrTabId) return;
+            if (place == null || frame.ProjectKey != project.Project.Key) return;
+            if (!frame.Open(project.Project.Key, place.PageOrTabId))
+            {
+                frame.ShowTab(place.PageOrTabId);
+                return;
+            }
+            if (!frame.BringUpToDate() || project != owner || page != place.PageOrTabId) return;
+            if (place.NewRowOf != null)
+            {
+                var add = sessionOf(place.NewRowOf);
+                if (add == null || add.AddReason != null) return;
+                var cells = new TableCells(add.Part, NumberFormatInfo.InvariantInfo);
+                var first = add.Headers.FirstOrDefault(h => !cells.WorkedOut(h));
+                if (first != null) Send(place.NewRowOf, 0, first, false);
+                return;
+            }
+            if (place.Entity.IsEmpty) return;
             if (!TableEntities.TryRead(place.Entity, out string name, out string key, out string header) ||
                 !(sessionOf(name) is TableSession session) || !owner.Project.Edits.Current.Tables.TryGetValue(name, out var snapshot)) return;
             var target = snapshot.Rows.FirstOrDefault(r => r.Key != null && TableEntities.Row(name, r.Key).Equals(TableEntities.Row(name, key)));
@@ -101,9 +120,12 @@ namespace mbi.window.web
             int line = session.Rows.FirstOrDefault(i => session.SheetRowOf(i) == target.SheetRow);
             if (line == 0) return;
             string to = header ?? (table == name ? column : null);
-            send(WebMessages.Message(WebMessages.Go).Add("page", WindowFrame.PlaceOf(owner.Project.Key, page)).Add("table", name).Add("row", line)
-                .Add("column", session.Headers.Contains(to) ? to : session.Headers.First()).Add("stay", true).ToString());
+            Send(name, line, session.Headers.Contains(to) ? to : session.Headers.First(), stay);
         }
+
+        private void Send(string name, int line, string header, bool stay) =>
+            send(WebMessages.Message(WebMessages.Go).Add("page", WindowFrame.PlaceOf(owner.Project.Key, page)).Add("table", name).Add("row", line)
+                .Add("column", header).Add("stay", stay).ToString());
 
         private void Clear()
         {
@@ -116,6 +138,7 @@ namespace mbi.window.web
         {
             frame.Settled -= Settled;
             frame.BodyShown -= Shown;
+            frame.Going -= Going;
             Clear();
         }
     }

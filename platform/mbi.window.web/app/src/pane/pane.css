@@ -31,10 +31,11 @@
 .drawing-column { display: contents; }
 .drawing-part { position: relative; flex: none; min-width: 0; }
 
+/* data-several and no :has(), which styles every shape again for each node that comes or goes in a drawing. */
 @container (min-width: 700px) {
-  .frame[data-expanded] .drawings:has(.drawing-column) { flex-direction: row; }
+  .frame[data-expanded] .drawings[data-several] { flex-direction: row; }
   .frame[data-expanded] .drawing-column { display: flex; }
-  .frame[data-expanded] .drawings:has(.drawing-column) > * { flex: 1; }
+  .frame[data-expanded] .drawings[data-several] > * { flex: 1; }
 }
 
 .pane-tabs, .pane-tabs .tabs { display: flex; align-items: center; gap: 4px; }

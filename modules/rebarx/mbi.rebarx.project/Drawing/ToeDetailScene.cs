@@ -25,7 +25,10 @@ namespace mbi.rebarx.ui.drawing
 
         // Across, mm: a dimension's line from the pile's face and its words from the line (s2:438-443); the callouts' texts from the
         // face, as at the head; the least left of the pile.
-        private const double LineMm = 4, LineClearMm = 1.5, NameOverMm = 3.5, WordsMm = 2, CalloutOutMm = 7, LeastLeftMm = 12;
+        private const double LineMm = 4, WordsMm = 2, CalloutOutMm = 7, LeastLeftMm = 12;
+
+        // The session's own, mm: clearance from the shaft dimension line and extra room for CAGE BOTTOM on its own line.
+        private const double LineClearMm = 1.5, NameOverMm = 3.5;
 
         // A pitch drawn shorter than this has no dimension, mm: its two ticks would meet. The session's own.
         private const double LeastPitchMm = 2;
@@ -56,6 +59,10 @@ namespace mbi.rebarx.ui.drawing
 
             /// <summary>How far right of the pile's face words may reach, mm of paper: longer ones take two lines, as the shaft's range then does.</summary>
             internal double Room = double.PositiveInfinity;
+
+            // The actual slot, even when the original layout did not need wrapping.
+            internal double SlotWidth = double.PositiveInfinity;
+            internal Func<string, double> Measure;
         }
 
         /// <summary>
@@ -80,7 +87,43 @@ namespace mbi.rebarx.ui.drawing
             }
             Plan named = Named(true, true) ?? Named(true, false) ?? Named(false, true) ?? bare;
             // The rings' last gap comes after all the rest: the elevation gives it too (#2244).
-            return Named(named.Stops, named.Turns, true) ?? named;
+            Plan chosen = Named(named.Stops, named.Turns, true) ?? named;
+
+            // Preserve the shared scale, anchors and line breaks of existing sheets. Check the printed lines
+            // against the actual slot only after choosing that layout, including its optional notes.
+            var font = SheetFont.Read(out _);
+            if (font == null) return chosen;
+            Func<string, double> measure = SheetFont.Width(font);
+            bool Holds(Plan plan)
+            {
+                plan.Measure = measure;
+                plan.SlotWidth = widthMm;
+                double room = heightMm - TopMm - plan.Foot - plan.Shaft;
+                var callouts = Callouts(type, plan);
+                return Rows(type, plan, Levels(type, plan), callouts) + 2 * ClearMm <= room + 1e-6 && Fits(type, plan, callouts);
+            }
+            // A line that takes a second row can need the room of an optional note: the last gap gives way first, then the extra
+            // turns, and only then the scale (#1920). A stopped bar's level never does.
+            if (Holds(chosen) || ratio == DetailParts.Ratios.Last()) return chosen;
+            return new[] { named, named.Turns ? Named(named.Stops, false) : null }.FirstOrDefault(p => p != null && Holds(p));
+        }
+
+        // Use the same anchors and alignments as the printer, including the title and right-aligned levels.
+        private static bool Fits(PileTypeSchedule type, Plan plan, List<DetailCallout> callouts)
+        {
+            double origin = plan.Left + type.Row.Diameter / (2 * plan.Ratio);
+            foreach (Primitive note in Notes(type, plan, callouts))
+            {
+                var label = note as Label;
+                var dimension = note as Dimension;
+                if (label == null && dimension == null) continue;
+                double x = origin + (label?.Anchor ?? dimension.TextAt.Value).X * 1000 / plan.Ratio;
+                double width = (label?.Text ?? dimension.Text).Split('\n').Max(plan.Measure)
+                               * (label?.Size ?? dimension.Size) / Label.CapHeightPerEm;
+                double left = x + Label.BoxOffset(label?.Alignment ?? LabelAlignment.BottomCentre).Across * width;
+                if (left < -1e-6 || left + width > plan.SlotWidth + 1e-6) return false;
+            }
+            return true;
         }
 
         // The ways to draw it at one scale, best first: every words on one line, the cage's level on two, and all that is too long for the width.
@@ -157,8 +200,9 @@ namespace mbi.rebarx.ui.drawing
             => Math.Max(LeastLeftMm, LineMm + WordsMm + (narrow ? 0 : 1) + new[] { Shaft(type, narrow) ?? "", DetailParts.Length(type.Cover), Pitch(type, plan)?.Words ?? "" }.Max(DetailParts.Width));
 
         // How far the callouts' first row stands over the cage's bottom, mm of paper: they end clear over the levels' texts.
-        private static double Rows(PileTypeSchedule type, Plan plan, IReadOnlyList<LevelText> levels)
-            => Math.Max(0, DetailParts.LevelsTop(levels) + type.Row.CageLength / plan.Ratio) + ClearMm + Math.Max(0, Callouts(type, plan).Sum(Lines) - 1) * DetailParts.RowMm;
+        private static double Rows(PileTypeSchedule type, Plan plan, IReadOnlyList<LevelText> levels, List<DetailCallout> callouts = null)
+            => Math.Max(0, DetailParts.LevelsTop(levels) + type.Row.CageLength / plan.Ratio) + ClearMm
+               + Math.Max(0, (callouts ?? Callouts(type, plan)).Sum(Lines) - 1) * DetailParts.RowMm;
 
         private static int Lines(DetailCallout callout) => callout.Words.Split('\n').Length;
 
@@ -219,6 +263,16 @@ namespace mbi.rebarx.ui.drawing
                                             new StrokeStyle(role, LineKind.Solid, b.Bar.Bar / sc, SizeUnit.Paper))).ToList(), 2));
             }
 
+            layers.Add(new Layer("toe.texts", PileRoles.Annotation, Notes(type, plan, Callouts(type, plan)), 1));
+            return new Scene(new Point2(0, 0), layers, 1, version);
+        }
+
+        private static List<Primitive> Notes(PileTypeSchedule type, Plan plan, List<DetailCallout> callouts)
+        {
+            var paper = new DetailParts.Paper(plan.Ratio);
+            var pile = new EntityRef(PileEntities.Type, type.Mark);
+            double sc = plan.Ratio, length = type.Row.CageLength, from = length - plan.Cage;
+            double face = type.Row.Diameter / 2 / sc, top = -from / sc, cage = -length / sc, toe = cage - plan.Shaft;
             IReadOnlyList<LevelText> levels = Levels(type, plan);
             var notes = new List<Primitive>();
             if (levels.Count > 0) notes.AddRange(DetailParts.Levels(pile, paper, face, levels, Past(type, plan, levels)));
@@ -236,8 +290,7 @@ namespace mbi.rebarx.ui.drawing
             }
             // A ring drawn level with the upper callouts is called out over them, and one over the spiral's row before the spiral, so
             // that no leader crosses another.
-            double first = cage + Math.Max(Rows(type, plan, levels), top - cage - ClearMm - TopMm);
-            List<DetailCallout> callouts = Callouts(type, plan);
+            double first = cage + Math.Max(Rows(type, plan, levels, callouts), top - cage - ClearMm - TopMm);
             var ringMarks = new HashSet<string>(type.Rings.Select(r => r.Mark));
             double between = first - DetailParts.RowMm * callouts.Where(c => !ringMarks.Contains(c.Entity.Key)).Sum(Lines) / 2;
             var spiralMarks = new HashSet<string>(type.Bars.Where(b => b.Role == BarRole.Spiral).Select(b => b.Mark));
@@ -251,11 +304,18 @@ namespace mbi.rebarx.ui.drawing
             {
                 double line = side * (face + LineMm), start = line + side * WordsMm, end = start + side * DetailParts.Width(words), middle = (high + low) / 2;
                 string[] lines = words.Split('\n');
+                double centre = (start + end) / 2;
+                if (plan.Measure != null)
+                {
+                    double half = lines.Max(plan.Measure) * RebarXSheet2.TextMm / Label.CapHeightPerEm / 2;
+                    double left = -face - plan.Left;
+                    centre = Math.Max(left + half, Math.Min(centre, left + plan.SlotWidth - half));
+                }
                 if (lines.Length > 1)
-                    notes.Add(new Label(pile, paper.P((start + end) / 2, middle + DetailParts.RowMm), lines[0], RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, PileRoles.Annotation));
+                    notes.Add(new Label(pile, paper.P(centre, middle + DetailParts.RowMm), lines[0], RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, PileRoles.Annotation));
                 notes.Add(new Dimension(pile, paper.P(side * face, high), paper.P(side * face, low), side * LineMm * paper.Mm, lines[lines.Length - 1], RebarXSheet2.TextMm, SizeUnit.Paper,
-                                        paper.P((start + end) / 2, middle), PileRoles.Annotation, DimensionTextSide.Above, false));
-                notes.Add(new Polyline(pile, new[] { paper.P((start + end) / 2, middle), paper.P(end, middle) }, false, DetailParts.Leader));
+                                        paper.P(centre, middle), PileRoles.Annotation, DimensionTextSide.Above, false));
+                notes.Add(new Polyline(pile, new[] { paper.P(centre, middle), paper.P(end, middle) }, false, DetailParts.Leader));
             }
 
             // Where the last ring and turn stop above the cage bottom, give their distance to the toe.
@@ -286,8 +346,7 @@ namespace mbi.rebarx.ui.drawing
             const double inset = 0.2;
             notes.Add(new Label(pile, paper.P(-face - plan.Left + inset, toe - plan.Foot + inset), Name + "   " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm, SizeUnit.Paper,
                                 LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
-            layers.Add(new Layer("toe.texts", PileRoles.Annotation, notes, 1));
-            return new Scene(new Point2(0, 0), layers, 1, version);
+            return notes;
         }
 
         /// <summary>
@@ -394,7 +453,27 @@ namespace mbi.rebarx.ui.drawing
                     near.Ending.Where(b => b.Bar.Mark == c.Entity.Key).Select(b => b.X / plan.Ratio).DefaultIfEmpty(c.X).Max(), c.Places));
             }
             return stopped.Concat(goingOn).Select(c => ClearOfTurns(c, turns)).Concat(spiral).Concat(DetailParts.Rings(type, paper, from, steelEnd, plan.Gaps).Callouts)
-                          .Select(c => c.Fit(plan.Room - CalloutOutMm)).ToList();
+                          .Select(c => Wrap(c.Fit(plan.Room - CalloutOutMm), plan, type.Row.Diameter)).ToList();
+        }
+
+        // Keep each existing row unless it crosses the slot. Split the marks first, then a long
+        // second row at a word boundary (BOTTOM / depth, or count and size / spacing).
+        private static DetailCallout Wrap(DetailCallout callout, Plan plan, double diameter)
+        {
+            if (plan.Measure == null) return callout;
+            double room = plan.SlotWidth - plan.Left - diameter / plan.Ratio - CalloutOutMm;
+            bool FitsLine(string line) => plan.Measure(line) * RebarXSheet2.TextMm / Label.CapHeightPerEm <= room + 1e-6;
+            string Split(string line)
+            {
+                if (FitsLine(line)) return line;
+                const string separator = " \u00B7 ";
+                if (line.Contains(separator)) return string.Join("\n", InTwo(line, separator).Split('\n').Select(Split));
+                int space = line.LastIndexOf(' ');
+                if (space < 0) return line;
+                return Split(line.Substring(0, space)) + "\n" + line.Substring(space + 1);
+            }
+            string words = string.Join("\n", callout.Words.Split('\n').Select(Split));
+            return words == callout.Words ? callout : new DetailCallout(callout.Entity, words, callout.X, callout.Places);
         }
 
         // Leave 1.2 mm of paper either side of each turn, unless the pitch leaves nowhere for the dot between two of them: the

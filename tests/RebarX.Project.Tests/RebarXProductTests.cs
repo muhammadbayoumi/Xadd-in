@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using RebarX.Tests;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
@@ -32,7 +33,7 @@ namespace RebarX.Project.Tests
 
         private readonly string _folder = Path.Combine(Path.GetTempPath(), "RebarXProductTests-" + Guid.NewGuid().ToString("N"));
         private readonly List<string> _logged = new List<string>();
-        private readonly RebarXProduct _product = new RebarXProduct(() => Opened);
+        private readonly RebarXProduct _product = new RebarXProduct(() => Opened, SheetFontOfWindows.Read);
         private readonly Projects _projects;
 
         public RebarXProductTests()
@@ -341,7 +342,8 @@ namespace RebarX.Project.Tests
             Assert.Equal(("RebarX", 1, 0), (_product.Format.Product, _product.Format.Version, _product.Format.Links.Count));
             Assert.Equal(RebarXTables.All, _product.Format.Tables);
             Assert.Equal(RebarXSections.SectionOf(PileTables.Piles), _product.SectionOf(PileTables.Piles));
-            Assert.Throws<ArgumentNullException>(() => new RebarXProduct(null));
+            Assert.Throws<ArgumentNullException>(() => new RebarXProduct(null, SheetFontOfWindows.Read));
+            Assert.Throws<ArgumentNullException>(() => new RebarXProduct(() => Opened, null));
         }
 
         // A project that keeps what it is given, on the tables of another.

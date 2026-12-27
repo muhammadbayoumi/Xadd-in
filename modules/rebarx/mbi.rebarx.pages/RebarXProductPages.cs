@@ -15,10 +15,16 @@ namespace mbi.rebarx.pages
     {
         private readonly IModuleLog _log;
 
-        internal RebarXPaged(IModuleLog log) => _log = log;
+        /// <param name="log">Where a failure is recorded.</param>
+        /// <param name="font">Reads the file of the sheets' font (<see cref="RebarXProduct"/>).</param>
+        internal RebarXPaged(IModuleLog log, Func<byte[]> font)
+        {
+            _log = log;
+            Product = new RebarXProduct(() => DateTimeOffset.Now, font);
+        }
 
         /// <inheritdoc/>
-        public IProduct Product { get; } = new RebarXProduct(() => DateTimeOffset.Now);
+        public IProduct Product { get; }
 
         /// <inheritdoc/>
         public IProductPages CreatePages(IProject project, IProductProject open) =>

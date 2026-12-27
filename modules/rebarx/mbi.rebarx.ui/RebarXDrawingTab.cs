@@ -515,7 +515,7 @@ namespace mbi.rebarx.ui
             }
             catch (InvalidOperationException ex)
             {
-                _context?.Log?.Warning("RebarX could not show " + (lists ? _listsChoice.Text : sections ? SectionsSheetView : SheetView) + " of pile type " + _shownMark
+                _context?.Log?.Warning("RebarX could not show " + (lists ? _listsChoice.Text : sections ? SectionsSheetView : SheetView) + " for " + LocationOf(_shownMark)
                                        + " (" + ex.GetType().Name + ").");
                 none = DrawingCanvas.FailureText;
             }
@@ -569,6 +569,9 @@ namespace mbi.rebarx.ui
             ShowView();
         }
 
+        // Where a type stands in its table, for the log, which never holds a name the user typed.
+        private string LocationOf(string mark) => Current(ReadsShown())?.LocationOf(mark) ?? "a pile type";
+
         // A canvas under those in the body, as high as the height given at the canvas's DPI, then at each DPI the window gives
         // it: the canvas redraws at a new DPI (DrawingCanvas.ApplyDpi), and its height follows then.
         private DrawingCanvas Canvas(string caption, int heightDip)
@@ -589,8 +592,8 @@ namespace mbi.rebarx.ui
             canvas.DrawFailed += (sender, e) =>
             {
                 _failed.Add(canvas);
-                // The canvas sends the user to the Log Viewer: the type's mark and the exception's type, never its message.
-                _context?.Log?.Warning("RebarX could not draw pile type " + _shownMark + " (" + e.GetType().Name + ").");
+                // The canvas sends the user to the Log Viewer: the type's row and the exception's type, never its message.
+                _context?.Log?.Warning("RebarX could not draw " + LocationOf(_shownMark) + " (" + e.GetType().Name + ").");
             };
             return canvas;
         }
@@ -775,7 +778,7 @@ namespace mbi.rebarx.ui
                 if (font == null)
                 {
                     _context?.Log?.Warning("RebarX could not read the font " + FontName + " (" + ex.GetType().Name + ").");
-                    dialogs.Error(title, "RebarX could not read the font " + FontName + " (" + SheetFont.FilePath + "). Nothing was written.");
+                    dialogs.Error(title, "RebarX could not read the font " + FontName + " (" + SheetFontFile.Path + "). Nothing was written.");
                     return;
                 }
             }
@@ -823,7 +826,7 @@ namespace mbi.rebarx.ui
             }
             catch (Exception ex)
             {
-                _context?.Log?.Warning("RebarX could not write " + (lists != null ? "the sheets" : sections == null ? "sheet 2" : "sheets 2 and " + SectionsSheet) + " of pile type " + mark
+                _context?.Log?.Warning("RebarX could not write " + (lists != null ? "the sheets" : sections == null ? "sheet 2" : "sheets 2 and " + SectionsSheet) + " for " + LocationOf(mark)
                                        + " (" + ex.GetType().Name + ").");
                 dialogs.Error(title, ex.Message);
                 return;

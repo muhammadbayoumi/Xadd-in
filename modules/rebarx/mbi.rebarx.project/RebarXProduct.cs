@@ -8,6 +8,7 @@ using mbi.platform.modules;
 using mbi.platform.projects;
 using mbi.platform.validation;
 using mbi.rebarx.ui;
+using mbi.rebarx.ui.drawing;
 using mbi.rebarx.ui.results;
 
 namespace mbi.rebarx.project
@@ -30,9 +31,11 @@ namespace mbi.rebarx.project
         private readonly Func<DateTimeOffset> _clock;
 
         /// <param name="clock">When it is: the schedule's stamp says when it was worked out.</param>
-        internal RebarXProduct(Func<DateTimeOffset> clock)
+        /// <param name="font">Reads the file of the sheets' font, Windows' Segoe UI: only the host opens files (<see cref="SheetFont"/>).</param>
+        internal RebarXProduct(Func<DateTimeOffset> clock, Func<byte[]> font)
         {
             _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+            SheetFont.From(font);
         }
 
         /// <inheritdoc/>
