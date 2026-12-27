@@ -47,10 +47,9 @@ The rules of v0.1, as this model and the core both apply them:
   every lap, where a bar line's pieces overlap (a stock-length lap, or the lap where the bar size changes), with
   every bar there: each place's bars as one bar as wide as they are together, or each bar alone (the LapClearSpacing
   option). With the default minimum of 100 mm, a known maximum aggregate size up to 20 mm allows 80 mm along laps;
-- the first ring and the first spiral turn sit 75 mm below the pile head (#1561, the owner's answer
-  issuecomment-7965409129; ACI MNL-66(20), FND-150 item 9), a fixed rule: the zones stay typed from 0, where Z-01 checks
-  them, and are read from 75 down for their rings and turns; a zone that ends there or above makes no turn, and one that
-  ends above it no ring, the spiral's top end then being the next zone's; even rings are spread from 75;
+- the first ring and spiral turn start 75 mm below the pile head by default (ACI MNL-66(20), FND-150 item 9).
+  Clearing transverseBelowHead starts them at 0 with Z-11. Z-01 always checks coverage from 0. A zone ending
+  at the first level can hold a ring but no turn. Even rings are spread from that level;
 - rings sit inside the longitudinal bars, centre-line Di - 2 dl - dr, cut length pi dcr + one lap, dl being the
   largest bar present where the ring sits (where two sizes lap, the larger); a ring zone's rings run from its top at
   its spacing with a ring at its bottom where the spacing leaves none, or evenly with a ring at each end, or from its
@@ -136,7 +135,7 @@ STEPS = {"Bs8666Of2020": (25, 5), "Bs8666Of2005": (25, 5)}
 SHAPE_CODES = {"Bs8666Of2020": {"straight": "00", "helix": "77", "ring": "75"},
                "Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
 RING_EXTRA = {"Bs8666Of2020": 25.0, "Bs8666Of2005": 0.0}
-SCHEMA = "rebarx-pile-vectors/29"
+SCHEMA = "rebarx-pile-vectors/30"
 # The BundleLapStagger option (#1501): the stagger between the laps of a bundle's bars, in laps; the first is the default.
 BUNDLE_STAGGER = {"OnePointThreeLaps": 1.3, "OneLap": 1.0}
 RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
@@ -495,6 +494,9 @@ def usable(case):
         found.append(issue("V-01", "Warning", value=value, min=lo, max=hi, used="blank" if used is None else used, **data, **extra))
         return used
 
+    if s.get("transverseBelowHead") is not None and not isinstance(s["transverseBelowHead"], bool):
+        took(-1, 1, 0, 1, whole=True, field="TransverseBelowHead")
+        s["transverseBelowHead"] = True
     step = steps(s)[0]
     stock = s["stockLength"]
     if not 1000.0 <= stock <= 30000.0:
@@ -592,7 +594,7 @@ def lap_findings(s, zones, role, mark, issues, level):
     return not cut
 
 
-def coverage(zones, cage, mark, role, issues, shortest, distribution, made=None):
+def coverage(zones, cage, mark, role, issues, shortest, s, made=None):
     """Z-01: internal gaps or overlaps stop a role. A different final depth only warns."""
     before = len(issues)
     cursor = 0.0
@@ -605,7 +607,7 @@ def coverage(zones, cage, mark, role, issues, shortest, distribution, made=None)
         cursor = max(cursor, z["to"])
     broken = len(issues) > before
     if abs(cursor - cage) > TOL:
-        last = max((at for z in made or zones for at in ring_positions(z, distribution)), default=0) if role == "ring" else \
+        last = max((at for z in made or zones for at in ring_positions(z, s)), default=0) if role == "ring" else \
             max(z["to"] for z in made or zones)
         extra = dict(pastToe=last - shortest) if last > shortest + TOL else {}
         issues.append(issue("Z-01", "Warning", type=mark, role=role, problem="beyond" if cursor > cage else "uncovered",
@@ -1804,11 +1806,11 @@ def within(zones, last, cage):
     return [dict(z, to=z["to"] if past else min(z["to"], last), typedTo=z["to"]) for z in zones]
 
 
-def own_rings(zones, mode):
+def own_rings(zones, s):
     """Each ring zone's own rings: the one at its top is the zone above's where that has one there."""
     found, before = [], None
     for z in zones:
-        at = ring_positions(z, mode)
+        at = ring_positions(z, s)
         found.append([x for x in at if before is None or abs(x - before) >= TOL])
         before = at[-1] if at else before
     return found
@@ -1837,8 +1839,12 @@ def spiral_ends(zone, bar, top, toe, lap):
             "toe": [toe, b - deep(toe), b] if toe else None, "lap": lap}
 
 
-def wound(z):
-    return z["to"] > FIRST_TRANSVERSE + TOL and max(z["from"], FIRST_TRANSVERSE) < z["to"] - TOL
+def first_transverse(s):
+    return 0.0 if s.get("transverseBelowHead") is False else FIRST_TRANSVERSE
+
+
+def wound(z, s):
+    return z["to"] > first_transverse(s) + TOL and max(z["from"], first_transverse(s)) < z["to"] - TOL
 
 
 def spiral_pitch(z, dim):
@@ -1846,9 +1852,9 @@ def spiral_pitch(z, dim):
     return down if down > z["bar"] else z["pitch"]
 
 
-def spiral_findings(mark, zones, last, dim):
+def spiral_findings(mark, zones, last, dim, s):
     """Report the typed zones before cage joints split them into stretches."""
-    made = [z for z in zones if wound(z)]
+    made = [z for z in zones if wound(z, s)]
     if not made:
         return
     rounded = [z for z in made if abs(spiral_pitch(z, dim) - z["pitch"]) > TOL]
@@ -1858,8 +1864,8 @@ def spiral_findings(mark, zones, last, dim):
             data[f"from{i}"], data[f"to{i}"] = z["from"], z["typedTo"]
             data[f"pitch{i}"], data[f"used{i}"] = z["pitch"], spiral_pitch(z, dim)
         yield issue("Z-07", "Warning", **data)
-    for problem, level in (("head", FIRST_TRANSVERSE), ("toe", last)):
-        empty = [z for z in zones if not wound(z) and (z["typedTo"] <= FIRST_TRANSVERSE + TOL) == (problem == "head")]
+    for problem, level in (("head", first_transverse(s)), ("toe", last)):
+        empty = [z for z in zones if not wound(z, s) and (z["typedTo"] <= first_transverse(s) + TOL) == (problem == "head")]
         if empty:
             data = dict(type=mark, problem=problem, first=level, zones=len(empty))
             for i, z in enumerate(empty, 1):
@@ -1881,8 +1887,8 @@ def spiral_bars(zones, Di, stock, s, step, dim, joints=(), out=None, crossing=No
     option = s.get("spiralAtCageJoint", "Lap")
     closing = 0.0 if option == "Lap" else 1.5
     bars = []
-    zones = [dict(z, **{"from": max(z["from"], FIRST_TRANSVERSE)}) for z in zones
-             if wound(z)]
+    zones = [dict(z, **{"from": max(z["from"], first_transverse(s))}) for z in zones
+             if wound(z, s)]
     whole, zones = zones, []
     for z in whole:
         for at in joints:
@@ -1941,11 +1947,12 @@ def spiral_bars(zones, Di, stock, s, step, dim, joints=(), out=None, crossing=No
     return bars
 
 
-def ring_positions(z, mode):
+def ring_positions(z, s):
     """A ring zone's rings: from its top at its spacing, with a ring at its bottom where the spacing leaves none
     (FromTopWithBottomRing); evenly, as few as keep the spacing at most its own, with a ring at each end (EvenWithBothEnds); or
     from its top at its spacing alone (FromTop)."""
-    start, spacing = max(z["from"], FIRST_TRANSVERSE), z["spacing"]
+    mode = s["ringDistribution"]
+    start, spacing = max(z["from"], first_transverse(s)), z["spacing"]
     length = z["to"] - start
     if length < -TOL:
         return []                                       # the zone ends above the first ring's level
@@ -1958,14 +1965,14 @@ def ring_positions(z, mode):
     return at
 
 
-def ring_bars(zones, Di, sizes, lap_of, mode, step, dim, extra):
+def ring_bars(zones, Di, sizes, lap_of, s, step, dim, extra):
     """sizes: the stretches [from, to, largest bar] the rings sit in; extra: the edition's mm on shape 75 (RING_EXTRA).
     With a dimension step `dim`, a ring's A goes down to it and its lap B up (#1556)."""
     bars = []
     last_position = None
     for z in zones:
         dr = z["bar"]
-        at = ring_positions(z, mode)
+        at = ring_positions(z, s)
         if not at:
             continue
         last = at[-1]
@@ -2026,8 +2033,10 @@ def cap_ties(s, mark, chains, bars, spirals, rings, stock, step, issues):
         return []
     spacing = next(z["spacing"] for z in rings if z["row"] == ring["row"])
     levels = [min(0, i * spacing - height) for i in range(1 + math.floor((height + TOL) / spacing))]
-    if levels[-1] < -TOL and FIRST_TRANSVERSE - levels[-1] > spacing + TOL:
+    if levels[-1] < -TOL and first_transverse(s) - levels[-1] > spacing + TOL:
         levels.append(0.0)
+    if max(ring["from"], first_transverse(s)) < TOL:       # the cage's own first ring is at the head already
+        levels = [at for at in levels if at < -TOL]
     bars.append(dict(ring, perPile=len(levels), inCap=True, **bounds))
     return levels
 
@@ -2053,7 +2062,7 @@ def detailing(s, t, bottom, shaft, zones, blocked):
         found("D-07", "Table 20.5.1.3.4", cover, 75.0, own=truth(own))
     made = lambda z: 4.0 <= z["bar"] <= 60.0
     long = [] if "longitudinal" in blocked else zones["longitudinal"]
-    wound = [] if "spiral" in blocked else [z for z in zones["spiral"] if z["to"] > 75.0 + TOL]
+    wound = [] if "spiral" in blocked else [z for z in zones["spiral"] if z["to"] > first_transverse(s) + TOL]
     if wound and s.get("spiralEndTurns") == "None":
         found("D-05", "13.4.4.1.1(e)", 0.0, 1.0)
     wound = [z for z in wound if made(z)]
@@ -2257,14 +2266,15 @@ def schedule(case, suggest=True, rise=None):
                 if role != "ring":
                     issues.append(issue("Z-02", "Warning" if any(zones.values()) else "Info", type=mark, role=role))
                     blocked |= {role, "ring"} if role == "longitudinal" else {role}
-            elif coverage(zones[role], cage, mark, role, issues, shortest, s["ringDistribution"],
+            elif coverage(zones[role], cage, mark, role, issues, shortest, s,
                           None if role == "longitudinal" else within(zones[role], last_transverse(cage, shafts.get(key(mark), []), bottoms[key(mark)]), cage)):
                 blocked |= arrangement if role == "longitudinal" else {role}
         for role in ("spiral", "ring"):     # Z-02: every zone ends above the first turn's or ring's level, so none is made
             if zones[role] and role not in blocked:
                 bottom = max(z["to"] for z in zones[role])
-                if bottom < 75.0 - TOL or role == "spiral" and bottom <= 75.0 + TOL:
-                    issues.append(issue("Z-02", "Warning", type=mark, role=role, cage=cage, first=75.0))
+                first = first_transverse(s)
+                if bottom < first - TOL or role == "spiral" and bottom <= first + TOL:
+                    issues.append(issue("Z-02", "Warning", type=mark, role=role, cage=cage, first=first))
                     blocked.add(role)
         if "longitudinal" not in blocked:       # else no bars are laid, so the findings are of those typed
             zones["longitudinal"] = continued_zones(filled, s)
@@ -2346,21 +2356,21 @@ def schedule(case, suggest=True, rise=None):
         spirals, ring_zones = within(zones["spiral"], last, cage), within(zones["ring"], last, cage)
         turn, ring = "spiral" not in blocked and any(z["typedTo"] > z["to"] + TOL for z in spirals), False
         if "spiral" not in blocked:
-            issues.extend(spiral_findings(mark, spirals, last, dim))
+            issues.extend(spiral_findings(mark, spirals, last, dim, s))
             bars += spiral_bars(spirals, Di, stock, s, step, dim, [to for _, to in cages[:-1]], spiral_out, crossing)
             issues += [issue("K-16", "Warning", type=mark, at=at, joint=joint) for at, joint in crossing]
         if "ring" not in blocked:
             one = [[-math.inf, math.inf, zones["longitudinal"][0]["bar"]]]
-            typed_rings, made_rings = own_rings(zones["ring"], s["ringDistribution"]), own_rings(ring_zones, s["ringDistribution"])
+            typed_rings, made_rings = own_rings(zones["ring"], s), own_rings(ring_zones, s)
             ring = typed_rings != made_rings
             for z, typed, own in zip(ring_zones, typed_rings, made_rings):      # Z-05 (#1594): shared, above the first one's level, or below the last's
                 if not own:
-                    top = max(z["from"], FIRST_TRANSVERSE)
+                    top = max(z["from"], first_transverse(s))
                     problem = "head" if top > z["typedTo"] + TOL else "toe" if typed or top > z["to"] + TOL else "shared"
                     issues.append(issue("Z-05", "Warning", type=mark, problem=problem, first=last if problem == "toe" else top,
                                         spacing=z["spacing"], **{"from": z["from"], "to": z["typedTo"]}))
             rings = ring_bars(ring_zones, Di, stretches(groups) if sizes_vary else one, laps["ring"],
-                              s["ringDistribution"], step, dim, ring_extra)
+                              s, step, dim, ring_extra)
             bars += rings
             # K-02: the longest ring in each zone is still listed when it exceeds the stock (#1903).
             longest = {}
@@ -2374,6 +2384,12 @@ def schedule(case, suggest=True, rise=None):
             issues.append(issue("Z-06", "Warning", type=mark, gap=max(0.0, last + LAST_TRANSVERSE - cage), last=last, cage=cage,
                                 by="levels" if any(p and p[0] > p[1] for p in shafts.get(key(mark), [])) else "cover",
                                 part="both" if turn and ring else "spiral" if turn else "rings"))
+
+        if first_transverse(s) == 0:
+            roles = {b["role"] for b in bars if b["from"] < TOL}
+            if "spiral" in roles or "ring" in roles:
+                part = "both" if {"spiral", "ring"} <= roles else "spiral" if "spiral" in roles else "rings"
+                issues.append(issue("Z-11", "Warning", type=mark, part=part, first=FIRST_TRANSVERSE))
 
         cap_levels = cap_ties(s, mark, chains, bars, spiral_out, ring_zones, stock, step, issues) if s.get("spiralIntoCap") else []
         kg_pile, kg_type = 0.0, 0.0
@@ -4068,6 +4084,28 @@ def detailing_cases():
     yield pile("pitch-tie-bars", "D-08: 48 x 8 = 384 governs over 16 x 25; the H8 is D-04 too.", diameter=1000.0, count=17, bar=25.0, spiral=8.0, pitch=385.0)
 
 
+def at_head_cases():
+    for name, mode in (("bottom", "FromTopWithBottomRing"), ("even", "EvenWithBothEnds"), ("top", "FromTop"),
+                       ("short-zone", "FromTopWithBottomRing"), ("short-cage", "FromTopWithBottomRing"),
+                       ("cap", "FromTopWithBottomRing"), ("cap-ring", "FromTopWithBottomRing"), ("tie", "FromTopWithBottomRing")):
+        p = warned_pile(cage=60.0 if name == "short-cage" else 9000.0, rings=mode)
+        p["preferences"]["transverseBelowHead"] = False
+        if name == "tie":           # D-04 judges the H8 of the first 50 mm too
+            zone = dict(p["spiral"][0], bar=8.0)
+            p["spiral"] = [dict(zone, to=50.0), dict(zone, **{"from": 50.0})]
+        if name == "short-zone":
+            for role in ("spiral", "ring"):
+                zone = p[role][0]
+                p[role] = [dict(zone, to=60.0), dict(zone, **{"from": 60.0})]
+        if name == "cap":
+            p["preferences"]["spiralIntoCap"] = True
+            p["ring"][0]["spacing"] = 950.0
+        if name == "cap-ring":      # the loose rings at 500 from -500 would end on the cage's own at 0
+            p["preferences"].update(spiralIntoCap=True, spiralIntoCapLength=500)
+            p["ring"][0]["spacing"] = 500.0
+        yield dict(id="at-head-" + name, note="First turn and ring at cut-off, Z-11.", input=p)
+
+
 def cap_cases():
     for name, length in (("off", None), ("blank", None), ("short", 500), ("ends", 1000), ("past", 1200),
                          ("open", None), ("room", None), ("zone", None), ("900", None), ("950", None)):
@@ -4116,7 +4154,7 @@ def vectors():
     for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()) + list(rounding_cases()) \
             + list(blank_lap_cases()) + list(bundle_lap_cases()) + list(spiral_lap_cases()) + list(size_change_cases()) \
             + list(warned_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()) + list(added_spacing_cases()) + list(detailing_cases()) + list(cap_cases()) + list(head_lap_cases()) \
-            + list(rise_collides_cases()) + list(smaller_zone_cases()):
+            + list(rise_collides_cases()) + list(smaller_zone_cases()) + list(at_head_cases()):
         given = case["input"]
         if not case["id"].startswith("cages-") and any(bundle_of(z) in (2, 3) for z in given["longitudinal"]):
             given["preferences"]["maxLiftedCageLength"] = 200000.0      # one cage: these are about the stagger (#1222)

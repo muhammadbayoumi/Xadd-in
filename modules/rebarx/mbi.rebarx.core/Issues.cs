@@ -226,6 +226,9 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string EmptySpiralZone = "Z-08";
 
+        /// <summary>Z-11, Warning on Settings when ties start at the pile head. Data: type, part (spiral, rings or both), first (recommended depth).</summary>
+        public const string TransverseAtHead = "Z-11";
+
         /// <summary>
         /// F-01, Error for the cage, a Warning for a ring, whose zone is left out (#1839): the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
         /// spiral; or part = ring, a ring inside the largest longitudinal bar where it sits; room).
