@@ -29,6 +29,8 @@ namespace mbiXaddin.PlatformBridge
     /// </summary>
     internal static class WebWindowRun
     {
+        internal const string Unreadable = "The window could not identify the workbook. Press New window again.";
+
         // Filled at the press (rule L5), so Excel's start loads none of it.
         private static Projects _projects;
         private static IModuleLog _log;
@@ -50,9 +52,9 @@ namespace mbiXaddin.PlatformBridge
         /// <param name="workbook">The workbook in front; null when none is.</param>
         /// <param name="excel">The Excel window the press came from.</param>
         /// <param name="owner">The product whose pages are shown.</param>
-        /// <param name="theme">The colours for the user's settings, asked again as those or Office's change.</param>
+        /// <param name="theme">Makes one source per window, shared by all its theme refreshes.</param>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public static string Open(ShellHostServices services, WorkbookRef workbook, IntPtr excel, IPagedProduct owner, Func<WindowSettings, WindowTheme> theme)
+        public static string Open(ShellHostServices services, WorkbookRef workbook, IntPtr excel, IPagedProduct owner, Func<ThemeSignalSource> theme)
         {
             if (_opening || _ended) return null;
             _opening = true;
@@ -66,7 +68,30 @@ namespace mbiXaddin.PlatformBridge
             }
         }
 
-        private static string OpenOn(ShellHostServices services, WorkbookRef workbook, IntPtr excel, IPagedProduct owner, Func<WindowSettings, WindowTheme> theme)
+        internal static string FileOf(ShellHostServices services, WorkbookRef workbook, out Excel.Workbook book, out string path)
+        {
+            book = null;
+            path = null;
+            try
+            {
+                if (!services.ExcelAnchors.TryFindHeld(workbook, out book))
+                {
+                    if (workbook != null) return Unreadable;
+                    return services.ExcelAnchors.Resolve(null).Refusal == AnchorRefusal.ProtectedView
+                        ? "This workbook is in Protected View. Open a workbook outside Protected View, then press New window again."
+                        : "Open a workbook with RebarX's tables first, then press New window again.";
+                }
+                path = book.FullName;
+                if (string.IsNullOrEmpty(path)) return Unreadable;
+                return ProjectCopy.WhyNoFile(book.Path, path);
+            }
+            catch (Exception ex) when (ex is COMException || ex is InvalidComObjectException)
+            {
+                return Unreadable;
+            }
+        }
+
+        private static string OpenOn(ShellHostServices services, WorkbookRef workbook, IntPtr excel, IPagedProduct owner, Func<ThemeSignalSource> theme)
         {
             // Before anything else of WebView2: Excel does not look for its loader in the add-in's folder.
             WebRuntime.UseLoader(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes",
@@ -78,10 +103,7 @@ namespace mbiXaddin.PlatformBridge
             // that has not answered by then, so this holds nothing.
             if (_shown?.Window.Opacity == 0) _shown.Window.Close();
 
-            Excel.Workbook book;
-            if (!services.ExcelAnchors.TryFindHeld(workbook, out book)) return "Open a workbook with RebarX's tables first, then press New window again.";
-            string path = book.FullName;
-            problem = ProjectCopy.WhyNoFile(book.Path, path);
+            problem = FileOf(services, workbook, out Excel.Workbook book, out string path);
             if (problem != null) return problem;
 
             // Excel can have begun to close while it was asked: nobody would end the projects then.
@@ -126,18 +148,18 @@ namespace mbiXaddin.PlatformBridge
             return null;
         }
 
-        private static void OpenWindow(ShellHostServices services, IntPtr excel, IPagedProduct owner, Func<WindowSettings, WindowTheme> theme, OpenProject project, IShellWindowApi api)
+        private static void OpenWindow(ShellHostServices services, IntPtr excel, IPagedProduct owner, Func<ThemeSignalSource> theme, OpenProject project, IShellWindowApi api)
         {
             _engine = new WebEngine(Path.Combine(Paths.ModulesDir, "web", "excel"));
             try
             {
                 byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
                 _shown = new ProductWindow(api, NativeDpiApi.Instance, _engine, services.Settings, _log, owner.Product.Name, excel, owner.Product.Id,
-                                           theme, owner.Product.Name, typeof(WebWindowRun).Assembly.GetName().Version.ToString(), NumberFormatInfo.CurrentInfo, font);
+                                           theme().ThemeFor, owner.Product.Name, typeof(WebWindowRun).Assembly.GetName().Version.ToString(), NumberFormatInfo.CurrentInfo, font);
                 _shown.Window.ShowMark(owner.Product.Glyph);
                 _keys = new HashSet<string>(StringComparer.Ordinal);
                 _down = new List<IntPtr>();
-                // After the page's own handler, so the browser has ended before its engine lets the folder go.
+                // The page has disposed its view. The browser process can still be using the folder as it exits.
                 _shown.Window.Disposed += (s, e) => ModuleGuard.Run(_log, "Ending the web window", () =>
                 {
                     List<IntPtr> down = _down;

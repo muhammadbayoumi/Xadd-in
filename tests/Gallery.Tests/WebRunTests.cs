@@ -24,7 +24,14 @@ namespace Gallery.Tests
     {
         public RealBrowserFactAttribute()
         {
-            Skip = Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" ? "The real browser is tested on a developer's computer." : WebRuntime.Problem();
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+            {
+                Skip = "The real browser is tested on a developer's computer.";
+                return;
+            }
+            // The press sets the loader path. Do that before discovery's first check loads it.
+            WebRuntime.UseLoader(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes", "win-x64", "native"));
+            Skip = WebRuntime.Problem();
         }
     }
 
