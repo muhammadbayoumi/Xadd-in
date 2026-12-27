@@ -36,21 +36,20 @@ function Row({ frame, widths }: Shown) {
   const away = (button: FrameButton) => folded.includes(button.press);
   const inRow = (button: FrameButton) => own.some(({ press }) => press === button.press) && !away(button);
 
-  // Measured on the elements themselves, from nothing folded, and put back as React has it: only the last answer is drawn.
-  // A row that is given up and taken back would lose its focus and shut its menu.
+  // Measured on the elements themselves, from nothing folded, so only the last answer is drawn: what is hidden at the end is what
+  // React then hides.
   const fit = useRef(() => {});
   fit.current = () => {
     const box = row.current;
     if (box === null) return;
     const parts = giving.map(({ press }) => box.querySelector<HTMLElement>(`[data-gives="${press}"]`)!), more = box.querySelector<HTMLElement>('.top-more')!;
-    const kept = [...parts, more].map((part) => part.hidden), others = groupsOf([]).length > 0;
+    const others = groupsOf([]).length > 0;
     const out = giving.map(({ from }) => from !== undefined && window.innerWidth < from);
     const draw = () => {
       parts.forEach((part, at) => { part.hidden = out[at]; });
       more.hidden = !others && !out.includes(true);
     };
     for (draw(); box.scrollWidth > box.clientWidth && out.includes(false); draw()) out[out.indexOf(false)] = true;
-    [...parts, more].forEach((part, at) => { part.hidden = kept[at]; });
     const now = giving.filter((_, at) => out[at]).map(({ press }) => press);
     if (now.join() !== folded.join()) setFolded(now);
   };
@@ -80,7 +79,6 @@ function Row({ frame, widths }: Shown) {
   useLayoutEffect(() => {
     if (!there) return;
     const sizes = new ResizeObserver(() => flushSync(() => fit.current()));
-    sizes.observe(top.current!);
     sizes.observe(row.current!);
     return () => sizes.disconnect();
   }, [there]);

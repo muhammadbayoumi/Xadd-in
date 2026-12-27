@@ -194,6 +194,13 @@ test('An open menu keeps its place and focus', async () => {
   frame.page.more = [];
   say(frame);
   equal([page.document.activeElement === held, get('.menu:popover-open') !== null, rows()], [true, true, ['Open in Excel', 'Save', 'Save as…', '-', 'Close project']]);
+  // Its row goes. The menu keeps the focus, and the button never has it: a screen reader would say so.
+  let heard = 0;
+  find('More for this page').addEventListener('focus', () => { heard++; });
+  frame.projects[0].menu[0].buttons.splice(1, 1);
+  say(frame);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  equal([page.document.activeElement === get('.menu:popover-open'), heard], [true, 0]);
 });
 
 test('The project menu of the sidebar holds all its rows', async () => {
@@ -267,6 +274,8 @@ test('A shortcut presses its button, on any keyboard', async () => {
   // press() gives a sign no place, and each layout has another sign there.
   await browser('Input.dispatchKeyEvent', { type: 'rawKeyDown', modifiers: 2, key: 'و', code: 'Comma', windowsVirtualKeyCode: 188 });
   equal([presses(), taken.at(-1)], [[11], true]);
+  await browser('Input.dispatchKeyEvent', { type: 'rawKeyDown', modifiers: 6, key: 's', code: 'KeyS', windowsVirtualKeyCode: 83 });
+  equal(presses(), []);
   taken.length = 0;
   for (const keys of ['Ctrl+Shift+s', 'Ctrl+Alt+s', 's', 'Alt+s', 'Ctrl+e']) await press(keys);
   equal([presses(), taken.includes(true)], [[], false]);
@@ -395,6 +404,29 @@ test('Escape in a menu or a tooltip is not the sidebar', async () => {
   equal(active(), 'Collapse navigation');
   await press('Escape');
   equal([get('.tip'), presses()], [null, []]);
+  await press('Escape');
+  equal(presses(), [5]);
+});
+
+test('An Escape that something else took closes nothing', async () => {
+  const { page, get, say, presses, cell } = await openTop(made(), 600, 320, 0, true);
+  const card = page.document.createElement('dialog');
+  get('.page-body').append(card);
+  card.showModal();
+  await press('Escape');
+  equal([presses(), card.open], [[], false]);
+  const at = cell(), take = (event) => event.preventDefault();
+  at.addEventListener('keydown', take);
+  await press('Escape');
+  at.removeEventListener('keydown', take);
+  at.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, isComposing: true }));
+  equal(presses(), []);
+  const frame = made();
+  Object.assign(frame.sidebar, { on: false, why: 'Not now.' });
+  say(frame);
+  await press('Escape');
+  equal(presses(), []);
+  say(made());
   await press('Escape');
   equal(presses(), [5]);
 });

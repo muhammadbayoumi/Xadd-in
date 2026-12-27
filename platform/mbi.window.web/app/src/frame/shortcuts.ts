@@ -24,7 +24,7 @@ function isKey(event: KeyboardEvent, shortcut: string) {
   // A row's own key is heard by its menu alone.
   if (held.length === 0 && (name.length === 1 || name === 'Backspace')) return false;
   if (event.ctrlKey !== held.includes('Ctrl') || event.shiftKey !== held.includes('Shift') || event.altKey !== held.includes('Alt')) return false;
-  if (event.metaKey || event.getModifierState('AltGraph')) return false;
+  if (event.metaKey) return false;
   const letter = /^[a-z]$/i.test(name);
   if (letter && /^[a-z]$/i.test(event.key)) return event.key.toLowerCase() === name.toLowerCase();
   return event.code === (letter ? `Key${name.toUpperCase()}` : /^[0-9]$/.test(name) ? `Digit${name}` : places[name] ?? name);
