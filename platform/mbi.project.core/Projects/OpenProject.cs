@@ -90,7 +90,7 @@ namespace mbi.platform.projects
             Edits.Reload();
             bool isWhole;
             QuestionTables tables = Now();
-            _open = new OpenQuestions(QuestionText.Read(version?.Content.OpenQuestions, tables, out isWhole), Edits.Current);
+            _open = new OpenQuestions(Product.Format, QuestionText.Read(version?.Content.OpenQuestions, tables, out isWhole), Edits.Current);
             if (!isWhole) _log.Warning("A question in a project's file could not be read, so it is not asked.");
             _questions = QuestionText.Of(_open.Waiting(), tables);
             _kept = new Kept(Copy(), _questions, new WindowNames(Edits.Current)) { Version = version };

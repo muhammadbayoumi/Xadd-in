@@ -15,22 +15,58 @@ namespace mbi.platform.projects
         private readonly IReadOnlyList<ProjectQuestion> _asked;
         private readonly HashSet<ProjectQuestion> _answered = new HashSet<ProjectQuestion>();
         private readonly WindowNames _names;
+        private readonly ProjectFormat _format;
+
+        // Of each name in a question: what its row was called when it was last known, and whether another row has shared that name since.
+        private readonly Dictionary<(string TableId, string Name), string> _last = new Dictionary<(string TableId, string Name), string>();
+        private readonly HashSet<(string TableId, string Name)> _shared = new HashSet<(string TableId, string Name)>();
         private WorkbookSnapshot _now;
 
+        /// <param name="format">The product's tables.</param>
         /// <param name="asked">The questions.</param>
         /// <param name="then">The tables with the names the questions have.</param>
-        internal OpenQuestions(IReadOnlyList<ProjectQuestion> asked, WorkbookSnapshot then)
+        internal OpenQuestions(ProjectFormat format, IReadOnlyList<ProjectQuestion> asked, WorkbookSnapshot then)
         {
+            _format = format;
             _asked = asked;
             _names = new WindowNames(then);
             _now = then;
+            Look();
         }
 
         /// <summary>Takes in a change of the tables.</summary>
         internal void Follow(ModelChange change, WorkbookSnapshot now)
         {
-            if (_asked.Count > 0) _names.Follow(change, now);
             _now = now;
+            if (_asked.Count == 0) return;
+            _names.Follow(change, now);
+            Look();
+        }
+
+        private void Look()
+        {
+            foreach (IGrouping<string, ProjectQuestion> table in _asked.GroupBy(q => q.TableId))
+            {
+                IReadOnlyDictionary<string, string> names = _names.All(table.Key);
+                foreach (string name in table.SelectMany(q => q.News.Concat(new[] { q.Key })))
+                {
+                    string now;
+                    if (names.TryGetValue(name, out now)) _last[(table.Key, name)] = now;
+                    else if (Count(table.Key, Last(table.Key, name)) > 1) _shared.Add((table.Key, name));
+                }
+            }
+        }
+
+        private string Last(string tableId, string name)
+        {
+            string last;
+            return _last.TryGetValue((tableId, name), out last) ? last : name;
+        }
+
+        private int Count(string tableId, string key)
+        {
+            TableSnapshot table;
+            return _now.Tables.TryGetValue(tableId, out table) ? table.Rows.Count(r => TableReading.KeyComparer.Equals(r.Key, key)) : 0;
         }
 
         /// <summary>Marks a question as answered, or as open again.</summary>
@@ -47,23 +83,26 @@ namespace mbi.platform.projects
             foreach (ProjectQuestion question in _asked.Where(q => !_answered.Contains(q)))
             {
                 IReadOnlyDictionary<string, string> names = _names.All(question.TableId);
-                TableSnapshot table;
-                _now.Tables.TryGetValue(question.TableId, out table);
                 bool isClear = true;
 
-                // While two rows share a name, the record knows neither. The question waits, and nobody can say yet which row it means.
+                // Where two rows shared a name, the record knows neither, nor which of them is left. The question waits all the same, and
+                // nobody can say which row it means.
                 string Today(string name)
                 {
                     string now;
                     if (names.TryGetValue(name, out now)) return now;
-                    if (table == null || table.Rows.Count(r => TableReading.KeyComparer.Equals(r.Key, name)) < 2) return null;
+                    if (!_shared.Contains((question.TableId, name)) || Count(question.TableId, Last(question.TableId, name)) == 0) return null;
                     isClear = false;
-                    return name;
+                    return Last(question.TableId, name);
                 }
                 string key = Today(question.Key);
                 if (key == null) continue;
                 List<string> news = question.News.Select(Today).Where(n => n != null).ToList();
-                waiting.Add(question.Named(key, news, isClear));
+                waiting.Add(question.Named(key, news, !isClear ? null : ProjectQuestion.WithNames(_format, question.TableId, question.Row, (tableId, name) =>
+                {
+                    string now;
+                    return _names.All(tableId).TryGetValue(name, out now) ? now : null;
+                })));
             }
             return waiting;
         }
@@ -97,17 +136,24 @@ namespace mbi.platform.projects
                 return names(tableId).TryGetValue(name, out now) ? FromHere(tableId, now) : name;
             }
             List<string> Left(string tableId, IEnumerable<string> of) => of.Where(n => joined.RowsOf(tableId, n).Count > 0).Distinct(TableReading.KeyComparer).ToList();
+            bool IsGone(string tableId, string name) => there.Of(tableId) != null && there.RowsOf(tableId, name).Count == 0;
 
-            // The rows that came there since. Where a new row of a question went, one of these can stand in its place.
+            // The rows that came there since. Where a new row of a question went there, one of these can stand in its place.
             List<string> Came(string tableId) => Left(tableId, there.KeysOf(tableId).Where(k => k.Length > 0).Except(before.KeysOf(tableId), TableReading.KeyComparer));
 
             var after = new List<ProjectQuestion>();
-            void Add(ProjectQuestion question, string key, IEnumerable<string> of, bool isWhole)
+            void Add(ProjectQuestion question, string key, IEnumerable<string> news, bool hasLost, Func<string, string, string> nameOf, bool isWhole)
             {
-                List<string> were = of.Distinct(TableReading.KeyComparer).ToList(), news = Left(question.TableId, were);
-                if (news.Count < were.Count) news = news.Union(Came(question.TableId), TableReading.KeyComparer).ToList();
-                news.RemoveAll(n => TableReading.KeyComparer.Equals(n, key));
-                if (joined.RowsOf(question.TableId, key).Count > 0 && !after.Any(q => QuestionText.IsOf(q, question.TableId, key))) after.Add(new ProjectQuestion(question.TableId, key, news, isWhole ? question.Row : null, question.Parts));
+                if (joined.RowsOf(question.TableId, key).Count == 0 || after.Any(q => QuestionText.IsOf(q, question.TableId, key))) return;
+                List<string> left = Left(question.TableId, hasLost ? news.Concat(Came(question.TableId)) : news);
+                left.RemoveAll(n => TableReading.KeyComparer.Equals(n, key));
+                after.Add(new ProjectQuestion(question.TableId, key, left, isWhole ? ProjectQuestion.WithNames(joined.Format, question.TableId, question.Row, nameOf) : null, question.Parts));
+            }
+            // Whether the row was changed there, for a question the file does not have, such as one whose answer was undone after a save.
+            bool IsChanged(ProjectQuestion mine)
+            {
+                string then = names(mine.TableId).Where(k => TableReading.KeyComparer.Equals(k.Value, mine.Key)).Select(k => k.Key).FirstOrDefault();
+                return then != null && !IsGone(mine.TableId, then) && there.Of(mine.TableId) != null && there.Fingerprint(mine.TableId, then) != before.Fingerprint(mine.TableId, then);
             }
             foreach (ProjectQuestion mine in here)
             {
@@ -119,21 +165,31 @@ namespace mbi.platform.projects
 
                 // Its row is there and it is not: another window answered it.
                 if (was != null && same == null && there.RowsOf(was.TableId, was.Key).Count > 0) continue;
-                Add(mine, FromHere(mine.TableId, mine.Key), mine.News.Select(n => FromHere(mine.TableId, n)).Concat(same == null ? new string[0] : same.News.Select(n => FromThere(mine.TableId, n))), same == null || same.Row != null);
+
+                // A new row leaves the question where it is gone there, and one that another window named joins it. One deleted here has left it already.
+                IReadOnlyDictionary<string, string> known = names(mine.TableId);
+                IEnumerable<string> news = mine.News.Where(n => !known.Any(k => TableReading.KeyComparer.Equals(k.Value, n) && IsGone(mine.TableId, k.Key))).Select(n => FromHere(mine.TableId, n));
+                if (same != null) news = news.Concat(same.News.Except(was.News, TableReading.KeyComparer).Where(n => !IsGone(mine.TableId, n)).Select(n => FromThere(mine.TableId, n)));
+                Add(mine, FromHere(mine.TableId, mine.Key), news, was != null && was.News.Any(n => IsGone(mine.TableId, n)), FromHere, same == null ? !IsChanged(mine) : same.Row != null);
             }
 
             // One that another window asked. One that was there before has been answered here, or its row deleted.
             foreach (ProjectQuestion theirQuestion in theirs.Where(t => !asked.Any(a => QuestionText.IsOf(a, t.TableId, t.Key))))
-                Add(theirQuestion, FromThere(theirQuestion.TableId, theirQuestion.Key), theirQuestion.News.Select(n => FromThere(theirQuestion.TableId, n)), true);
+                Add(theirQuestion, FromThere(theirQuestion.TableId, theirQuestion.Key), theirQuestion.News.Where(n => !IsGone(theirQuestion.TableId, n)).Select(n => FromThere(theirQuestion.TableId, n)),
+                    theirQuestion.News.Any(n => IsGone(theirQuestion.TableId, n)), FromThere, true);
 
             foreach (JoinNote note in notes.Where(n => n.Kind == JoinNoteKind.KeptGoneThere && joined.SchemaOf(n.TableId).KeyHeaders.Count == 1 && !string.IsNullOrEmpty(n.Key)))
             {
                 int at = after.FindIndex(q => QuestionText.IsOf(q, note.TableId, note.Key));
-                IReadOnlyList<string> news = Left(note.TableId, note.Rows.Concat(at < 0 ? new string[0] : after[at].News));
+                ProjectQuestion old = at < 0 ? null : after[at];
+                IReadOnlyList<string> news = Left(note.TableId, old == null ? note.Rows : old.News.Concat(note.Rows));
 
-                // From the version both had, also where it was asked before: what this window changed since then is what the file lacks.
-                var question = new ProjectQuestion(note.TableId, note.Key, news, before.CellsOf(note.TableId, note.Key), before.PartsOf(note.TableId, note.Key));
-                if (at < 0) after.Add(question);
+                // Asked before, and one of the rows it named then is still there: that row came of the version of then. Where all are new, they
+                // came of the one both had last. What nobody could say before, nobody can say now.
+                bool isOld = old != null && (old.Row == null || old.News.Except(note.Rows, TableReading.KeyComparer).Any());
+                var question = new ProjectQuestion(note.TableId, note.Key, news, isOld ? old.Row : ProjectQuestion.WithNames(joined.Format, note.TableId, before.CellsOf(note.TableId, note.Key), FromThere),
+                    isOld ? old.Parts : before.PartsOf(note.TableId, note.Key));
+                if (old == null) after.Add(question);
                 else after[at] = question;
             }
             return after;

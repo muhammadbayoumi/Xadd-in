@@ -26,8 +26,8 @@ namespace mbi.platform.projects
             Asked = this;
         }
 
-        private ProjectQuestion(ProjectQuestion asked, string key, IReadOnlyList<string> news, bool isClear)
-            : this(asked.TableId, key, news, isClear ? asked.Row : null, asked.Parts)
+        private ProjectQuestion(ProjectQuestion asked, string key, IReadOnlyList<string> news, IReadOnlyDictionary<string, CellValue> row)
+            : this(asked.TableId, key, news, row, asked.Parts)
         {
             Asked = asked;
         }
@@ -62,8 +62,27 @@ namespace mbi.platform.projects
         /// <summary>The same question with the names of today.</summary>
         /// <param name="key">The row's.</param>
         /// <param name="news">Those of the new rows that are still there.</param>
-        /// <param name="isClear">Whether each of the names is one row's.</param>
-        internal ProjectQuestion Named(string key, IReadOnlyList<string> news, bool isClear) => new ProjectQuestion(this, key, news, isClear);
+        /// <param name="row"><see cref="Row"/> with the names of today, or null while a name is not one row's.</param>
+        internal ProjectQuestion Named(string key, IReadOnlyList<string> news, IReadOnlyDictionary<string, CellValue> row) => new ProjectQuestion(this, key, news, row);
+
+        /// <summary><see cref="Row"/> where the rows it names have other names by now, so that a new name is no change of its cells.</summary>
+        /// <param name="format">The product's tables.</param>
+        /// <param name="tableId">The table of the row.</param>
+        /// <param name="row">Its cells, or null.</param>
+        /// <param name="nameOf">The name now of a row of a table, by its name then; null where that is not known.</param>
+        internal static IReadOnlyDictionary<string, CellValue> WithNames(ProjectFormat format, string tableId, IReadOnlyDictionary<string, CellValue> row, Func<string, string, string> nameOf)
+        {
+            Dictionary<string, CellValue> cells = row?.ToDictionary(c => c.Key, c => c.Value, TableHeaders.Comparer);
+            foreach (KeyLink link in format.Links.Where(l => l.TableId == tableId))
+            {
+                CellValue cell;
+                if (cells == null || !cells.TryGetValue(TableHeaders.Normalize(link.Header), out cell)) continue;
+                TableSchema target = format.Tables.First(t => t.TableId == link.TargetTableId);
+                string then = TableReading.KeyOf(target, new Dictionary<string, CellValue>(TableHeaders.Comparer) { [target.KeyHeaders[0]] = cell }), now = then.Length == 0 ? null : nameOf(link.TargetTableId, then);
+                if (now != null && !TableReading.KeyComparer.Equals(now, then)) cells[TableHeaders.Normalize(link.Header)] = CellValue.FromText(now);
+            }
+            return cells;
+        }
     }
 
     /// <summary>A project's tables, as its questions ask of them.</summary>
@@ -191,14 +210,18 @@ namespace mbi.platform.projects
 
         private const string Mark = "1";
 
+        // In place of the number of new rows: the same ones as the line before. Many piles renamed at once are all new for each question.
+        private const string Same = "=";
+
         /// <summary>The questions' text, or null for none.</summary>
         internal static string Of(IReadOnlyList<ProjectQuestion> questions, QuestionTables tables)
         {
-            List<string> lines = questions.Select(q => Line(q, tables, false)).ToList();
+            bool HasSame(int i) => i > 0 && questions[i].TableId == questions[i - 1].TableId && questions[i].News.SequenceEqual(questions[i - 1].News, StringComparer.Ordinal);
+            List<string> lines = questions.Select((q, i) => Line(q, tables, false, HasSame(i))).ToList();
             int length = lines.Sum(l => l.Length + 1);
             for (int i = 0; i < lines.Count; i++)
             {
-                string whole = Line(questions[i], tables, true);
+                string whole = Line(questions[i], tables, true, HasSame(i));
                 if (length - lines[i].Length + whole.Length > Most) continue;
                 length += whole.Length - lines[i].Length;
                 lines[i] = whole;
@@ -206,10 +229,10 @@ namespace mbi.platform.projects
             return lines.Count == 0 ? null : string.Join("\n", lines);
         }
 
-        private static string Line(ProjectQuestion question, QuestionTables tables, bool isWhole)
+        private static string Line(ProjectQuestion question, QuestionTables tables, bool isWhole, bool hasSame)
         {
-            var fields = new List<string> { Mark, question.TableId, question.Key, Number(question.News.Count) };
-            fields.AddRange(question.News);
+            var fields = new List<string> { Mark, question.TableId, question.Key, hasSame ? Same : Number(question.News.Count) };
+            if (!hasSame) fields.AddRange(question.News);
             string left = isWhole && question.Row != null ? tables.Fingerprint(question.TableId, question.Key) : null;
             if (left != null)
             {
@@ -233,9 +256,11 @@ namespace mbi.platform.projects
         {
             isWhole = true;
             var questions = new List<ProjectQuestion>();
+            IReadOnlyList<string> last = null;
             foreach (string line in (text ?? string.Empty).Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                ProjectQuestion question = Parse(line, tables);
+                ProjectQuestion question = Parse(line, tables, last);
+                last = question?.News;
                 if (question == null) isWhole = false;
                 else if (tables.RowsOf(question.TableId, question.Key).Count > 0 && !questions.Any(q => IsOf(q, question.TableId, question.Key))) questions.Add(question);
             }
@@ -245,17 +270,21 @@ namespace mbi.platform.projects
         internal static bool IsOf(ProjectQuestion question, string tableId, string key) => question.TableId == tableId && TableReading.KeyComparer.Equals(question.Key, key);
 
         // Null for a line that is none of this version's.
-        private static ProjectQuestion Parse(string line, QuestionTables tables)
+        private static ProjectQuestion Parse(string line, QuestionTables tables, IReadOnlyList<string> last)
         {
             string[] fields = line.Split('|').Select(Unescape).ToArray();
             int at = 0, count;
             string Next() => at < fields.Length - 1 ? fields[at++] : null;
             if (fields.Contains(null) || Next() != Mark) return null;
-            string tableId = Next(), key = Next();
-            if (string.IsNullOrEmpty(key) || tables.SchemaOf(tableId) == null || !IsNumber(Next(), out count) || count > fields.Length) return null;
-            var news = new List<string>();
-            for (int i = 0; i < count; i++) news.Add(Next());
-            if (news.Contains(null)) return null;
+            string tableId = Next(), key = Next(), many = Next();
+            if (string.IsNullOrEmpty(key) || tables.SchemaOf(tableId) == null) return null;
+            IReadOnlyList<string> news = last;
+            if (many != Same)
+            {
+                if (!IsNumber(many, out count) || count > fields.Length) return null;
+                news = Enumerable.Range(0, count).Select(_ => Next()).ToList();
+            }
+            if (news == null || news.Contains(null)) return null;
             string left = Next();
             if (left == null) return new ProjectQuestion(tableId, key, news, null, null);
 

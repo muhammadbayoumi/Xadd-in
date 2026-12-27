@@ -381,6 +381,205 @@ namespace Platform.Tests.ProjectList
             Assert.Equal("P1 {P9}*", Asked(Open(turned, questions)));
         }
 
+        // What the first reads found.
+        [Theory]
+        [InlineData("P9 600 150; P2 700 200", Zones9, "P9 640 160; P2 700 200", "")]
+        [InlineData("P9 600 170; P2 700 200", Zones9, "P9 640 170; P2 700 200", "CellsTaken types P9 [types P1 Pitch ht 160|170]")]
+        public void What_was_typed_before_the_question_goes_over_also_where_the_kept_row_is_deleted_there_once_more(string types, string zones, string joined, string told)
+        {
+            OpenProject project = Renamed();
+            project.Set("types", "P1", "Diameter", 640);
+            project = Save(project, Tables(types, zones, Piles9));
+            Assert.Equal("P1 {P9}*", Asked(project));
+            project.Rename(project.Questions.Single(), out IReadOnlyList<JoinNote> notes);
+            Assert.Equal((joined, told), (Rows(project, "types"), Told(notes)));
+        }
+
+        [Fact]
+        public void The_button_does_not_come_back_with_a_second_deletion_there()
+        {
+            foreach ((string there, string asked) in new[] { ("P9 600 150", "P1 {P9}"), ("P7 1 1", "P1 {P7}"), ("P9 600 150; P7 1 1", "P1 {P9,P7}") })
+            {
+                OpenProject project = Open(Tables("P1 700 160; P9 600 150"), "1|types|P1|1|P9|");
+                project.Set("types", "P1", "Pitch", 170);
+                Assert.Equal(asked, Asked(Save(project, Tables(there))));
+            }
+        }
+
+        [Fact]
+        public void A_new_row_renamed_there_again_is_named_by_its_name_there_also_where_it_was_changed_here()
+        {
+            OpenProject project = Renamed();
+            project.Set("types", "P9", "Diameter", 700);
+            project = Save(project, Tables("P1 600 160; P8 600 150; P2 700 200", Rows(project, "zones").Replace("P9", "P8"), Piles9.Replace("P9", "P8")));
+            Assert.Equal("P1 {P8}*; P9 {P8}*", Asked(project));
+
+            // Whichever is answered first, both have their changes in the one row that is left.
+            project.Rename(project.Questions[1], out _);
+            project.Rename(project.Questions.Single(), out IReadOnlyList<JoinNote> notes);
+            Assert.Equal(("P8 700 160; P2 700 200", ""), (Rows(project, "types"), Told(notes)));
+            project.Edits.Undo();
+            project.Edits.Undo();
+            project.Rename(project.Questions[0], out _);
+            project.Rename(project.Questions.Single(), out notes);
+            Assert.Equal(("P8 700 160; P2 700 200", ""), (Rows(project, "types"), Told(notes)));
+        }
+
+        [Fact]
+        public void A_new_row_deleted_here_makes_no_room_for_another_one()
+        {
+            OpenProject project = Renamed();
+            project.Delete("P9");
+            Assert.Equal("P1 {}", Asked(Save(project, Tables("P1 600 160; P9 600 150; P2 700 200; P7 900 250", Zones + "; P9 1 10; P9 2 20", Piles9))));
+        }
+
+        [Theory]
+        [InlineData("P1 600 160; P1 900 250; P9 600 150", 6, "P1 {P9}")]
+        [InlineData("P1 600 160; P9 600 150; P9 900 250", 7, "P1 {P9}")]
+        public void A_repeated_name_put_right_leaves_the_question_and_nobody_can_say_which_row_it_means(string types, int deleted, string asked)
+        {
+            OpenProject project = Open(Tables(types), "1|types|P1|1|P9|");
+            project.Do(b => b.DeleteRow("types", new RowRef(types.Contains("P1 9") ? "P1" : "P9", deleted)));
+            Assert.Equal(asked, Asked(project));
+        }
+
+        [Fact]
+        public void A_name_given_twice_here_and_put_right_leaves_the_question_as_it_was()
+        {
+            OpenProject project = Renamed();
+            project.Rename("P1", "P7");
+            project.Rename("P2", "P3");
+            project.Do(b => b.InsertRow("types", 0, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("P4") }));
+            Assert.Equal("P7 {P9}*", Asked(project));
+        }
+
+        [Fact]
+        public void A_pile_whose_type_was_renamed_here_goes_by_the_types_new_name()
+        {
+            OpenProject project = Open();
+            project.Do(b => b.Set("types", project.Row("types", "P1"), "Type", CellValue.FromText("P5")).Set("piles", project.Row("piles", "K2"), "Type", CellValue.FromText("P5")).Set("piles", project.Row("piles", "K1"), "Type", CellValue.FromText("P2")));
+            project = Save(project, Tables(piles: "K9 P1 -1; K2 P1 -2; K3 P2 -3"));
+            Assert.Equal(("K9 P5 -1; K1 P2 -1; K2 P5 -2; K3 P2 -3", "piles K1 {K9}*"), (Rows(project, "piles"), Asked(project)));
+
+            // Renamed once more while the question waits.
+            project.Do(b => b.Set("types", project.Row("types", "P5"), "Type", CellValue.FromText("P6")).Set("piles", project.Row("piles", "K9"), "Type", CellValue.FromText("P6")).Set("piles", project.Row("piles", "K2"), "Type", CellValue.FromText("P6")));
+            project.Rename(project.Questions.Single(), out IReadOnlyList<JoinNote> notes);
+            Assert.Equal(("K9 P2 -1; K2 P6 -2; K3 P2 -3", ""), (Rows(project, "piles"), Told(notes)));
+        }
+
+        [Fact]
+        public void A_zone_typed_before_the_question_goes_over_after_a_second_deletion_there()
+        {
+            OpenProject project = Open();
+            project.Set("zones", "P1\u001F2", "Length", 25);
+            project = Save(project, Tables(Types9, Zones9, Piles9));
+            project.Set("piles", "K3", "Type", "P1");
+            project = Save(project, Tables(Types9, Zones9, Piles9));
+            project.Rename(project.Questions.Single(), out IReadOnlyList<JoinNote> notes);
+            Assert.Equal((Types9, "P9 1 10; P9 2 25; P2 1 30", ""), (Rows(project, "types"), Rows(project, "zones"), Told(notes)));
+        }
+
+        // A save of today's kind, onto a file nobody changed, and the file opened again.
+        private OpenProject Saved(OpenProject project)
+        {
+            Assert.Equal(FileProblem.None, _rig.Projects.SaveAsync(project).Result.Problem);
+            Assert.Equal(ProjectState.Saved, project.State);
+            _rig.Projects.Close(project);
+            return _rig.Opened();
+        }
+
+        [Fact]
+        public void A_save_writes_the_questions_that_wait_with_the_names_and_the_row_of_that_moment()
+        {
+            OpenProject project = Open();
+            project.Set("types", "P1", "Pitch", 160);
+            project.Set("piles", "K3", "Level", -9);
+            project = Save(project, Tables(Types9, Zones9, "K1 P9 -1; K2 P9 -2; K7 P2 -3"));
+
+            // One of two is answered. The row of the other is changed, and then renamed.
+            project.Keep(project.Questions[1]);
+            project = Saved(project);
+            Assert.Equal("P1 {P9}*", Asked(project));
+            project.Set("types", "P1", "Diameter", 640);
+            project = Saved(project);
+            Assert.Equal("P1 {P9}*", Asked(project));
+            project.Rename("P1", "P7");
+            project = Saved(project);
+            Assert.Equal("P7 {P9}*", Asked(project));
+
+            // Changed in Excel, saved here with nothing done to it, and changed back in Excel: the button is gone for good.
+            IReadOnlyList<TableContent> file = _rig.Files.Files[Rig.TowerA].Tables;
+            string questions = _rig.Files.Files[Rig.TowerA].OpenQuestions;
+            project = Open(file.Select(t => t.TableId == "types" ? Tables("P9 600 150; P7 999 160; P2 700 200")[0] : t).ToArray(), questions);
+            project.Set("types", "P2", "Pitch", 5);
+            Saved(project);
+            Assert.Equal("P7 {P9}", Asked(Open(file, _rig.Files.Files[Rig.TowerA].OpenQuestions)));
+        }
+
+        [Fact]
+        public void An_answer_undone_after_a_save_leaves_the_button_only_where_the_row_was_not_changed_there()
+        {
+            foreach ((string types, string asked) in new[] { ("P9 600 150; P1 600 160; P2 700 200", "P1 {P9}*"), ("P9 600 150; P1 999 160; P2 700 200", "P1 {P9}") })
+            {
+                OpenProject project = Renamed();
+                project.Keep(project.Questions.Single());
+                Assert.Equal(FileProblem.None, _rig.Projects.SaveAsync(project).Result.Problem);
+                project.Edits.Undo();
+                Assert.Equal(asked, Asked(Save(project, Tables(types, Rows(project, "zones"), Piles9))));
+            }
+        }
+
+        [Fact]
+        public void Whoever_hears_of_an_answer_finds_its_step()
+        {
+            OpenProject project = Renamed();
+            var heard = new List<(bool, bool, string)>();
+            _rig.Projects.Changed += () => heard.Add((project.Edits.CanUndo, project.Edits.CanRedo, project.Edits.UndoDescription));
+            project.Keep(project.Questions.Single());
+            project.Edits.Undo();
+            project.Edits.Redo();
+            Assert.Equal(new[] { (true, false, "Keep P1"), (false, true, null), (true, false, "Keep P1") }, heard);
+        }
+
+        [Fact]
+        public void Sixty_piles_renamed_at_once_are_asked_about_in_a_text_that_Excel_keeps()
+        {
+            string Many(string letter, int level) => string.Join("; ", Enumerable.Range(101, 60).Select(i => letter + i + " P2 " + level));
+            OpenProject project = Open(Tables(piles: Many("K", -1)));
+            project.Do(b =>
+            {
+                foreach (RowSnapshot row in project.Edits.Current.Tables["piles"].Rows) b.Set("piles", new RowRef(row.Key, row.SheetRow), "Level", CellValue.FromNumber(-2));
+            });
+            project = Save(project, Tables(piles: Many("A", -1)));
+            string text = _rig.Files.Files[Rig.TowerA].OpenQuestions;
+            Assert.True(text.Length <= QuestionText.Most, text.Length.ToString());
+            Assert.Equal((60, true), (project.Questions.Count, project.Questions.All(q => q.News.Count == 60)));
+        }
+
+        [Fact]
+        public void A_number_read_back_one_bit_off_is_no_change_of_the_row()
+        {
+            double diameter = 0.1 + 0.2;
+            QuestionTables With(double value) => Of(Tables().Select(t => t.TableId != "types" ? t : new TableContent("types", "PileX_types", 4, new[] { "Type", "Diameter" }, new[] { new[] { CellValue.FromText("P1"), CellValue.FromNumber(value) } })));
+            Assert.Equal(With(diameter).Fingerprint("types", "P1"), With(BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(diameter) + 1)).Fingerprint("types", "P1"));
+            Assert.NotEqual(With(diameter).Fingerprint("types", "P1"), With(0.3001).Fingerprint("types", "P1"));
+        }
+
+        [Fact]
+        public void The_new_rows_have_their_names_of_here_where_another_window_asked_and_the_old_ones_where_a_rename_is_taken_back()
+        {
+            // Asked there about P1, with P2 among the names, which is P5 here.
+            OpenProject project = Open();
+            project.Rename("P2", "P5");
+            Assert.Equal("P1 {P5}", Asked(Save(project, Tables(), "1|types|P1|1|P2|", false)));
+
+            // P9 is P5 here, and there a P5 of its own came.
+            project = Renamed();
+            project.Rename("P9", "P5");
+            project = Save(project, Tables("P9 600 150; P1 600 160; P2 700 200; P5 1 1", Rows(project, "zones").Replace("P5", "P9"), Piles9));
+            Assert.Equal(("P9 600 150; P1 600 160; P2 700 200; P5 1 1", "P1 {P9}*"), (Rows(project, "types"), Asked(project)));
+        }
+
         [Fact]
         public void A_question_takes_the_old_names_back_with_the_rows()
         {
@@ -433,6 +632,7 @@ namespace Platform.Tests.ProjectList
         [InlineData("P1 or P9?")]
         [InlineData("2|types|P1|1|P9|")]
         [InlineData("1|types|P1|1|")]
+        [InlineData("1|types|P1|=|")]
         [InlineData("1|types|P1|x|P9|")]
         [InlineData("1|walls|P1|1|P9|")]
         [InlineData("1|types||1|P9|")]

@@ -205,9 +205,11 @@ namespace mbi.platform.editing
             var batch = new EditBatch(description);
             if (ReadOnly) return EditTicket.Refused(batch, EditRefusal.ReadOnly, "The workbook is read-only, so the window only shows it.");
             if (_queue.Count > 0) return EditTicket.Refused(batch, EditRefusal.Waiting, "An edit is still waiting for Excel.");
-            mark(true);
             Keep(new Step(description, new List<TableStep>(), mark));
             _redo.Clear();
+
+            // Last, so that whoever hears of it finds the step.
+            mark(true);
             return EditTicket.Written(batch);
         }
 
@@ -244,9 +246,9 @@ namespace mbi.platform.editing
             if (step.Mark != null)
             {
                 stack.RemoveAt(stack.Count - 1);
-                step.Mark(kind == StepKind.Redo);
                 if (kind == StepKind.Undo) _redo.Add(step);
                 else Keep(step);
+                step.Mark(kind == StepKind.Redo);
                 return EditTicket.Written(inverse);
             }
 

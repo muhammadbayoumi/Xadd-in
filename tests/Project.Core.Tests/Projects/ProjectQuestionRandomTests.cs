@@ -45,6 +45,9 @@ namespace Platform.Tests.ProjectList
                 var numbers = new ProjectJoinRandomTests.Numbers(seed % 2 == 1);
                 ProjectJoinRandomTests.Sides before = ProjectJoinRandomTests.Sides.Of(random, numbers, seed % 3 == 0, false);
                 string text = null, story = "seed " + seed;
+
+                // For each question, by its row: what was typed here since the version its new rows came of.
+                var typed = new Dictionary<string, HashSet<double>>();
                 for (int save = 0; save < 4; save++)
                 {
                     ProjectJoinRandomTests.Sides here = before.Copy(), there = before.Copy();
@@ -57,7 +60,8 @@ namespace Platform.Tests.ProjectList
 
                     IReadOnlyList<ProjectQuestion> were = QuestionText.Read(text, Of(before.Tables()), out _);
                     IReadOnlyDictionary<string, string> Names(string id) => here.NamesSince(before, id);
-                    List<ProjectQuestion> mine = were.Where(q => Names(q.TableId).ContainsKey(q.Key)).Select(q => q.Named(Names(q.TableId)[q.Key], q.News.Where(Names(q.TableId).ContainsKey).Select(n => Names(q.TableId)[n]).ToList(), true)).ToList();
+                    List<ProjectQuestion> mine = were.Where(q => Names(q.TableId).ContainsKey(q.Key)).Select(q => q.Named(Names(q.TableId)[q.Key], q.News.Where(Names(q.TableId).ContainsKey).Select(n => Names(q.TableId)[n]).ToList(),
+                        ProjectQuestion.WithNames(Format, q.TableId, q.Row, (id, name) => Names(id).TryGetValue(name, out string now) ? now : null))).ToList();
 
                     // Now and then another window has answered one.
                     ProjectQuestion gone = were.Count > 0 && random.Next(4) == 0 ? were[random.Next(were.Count)] : null;
@@ -77,6 +81,26 @@ namespace Platform.Tests.ProjectList
                         .Concat(joined.Notes.Where(n => n.Kind == JoinNoteKind.KeptGoneThere).Select(n => (Table: n.TableId, Row: RowOf(joined.Tables, n.TableId, n.Key)))).Select(q => q.Table + " " + q.Row));
                     Assert.True(expected.SetEquals(after.Select(q => q.TableId + " " + RowOf(joined.Tables, q.TableId, q.Key))) && after.Count == expected.Count, "Asked about " + Text(after) + ". " + story);
                     Assert.True(after.All(q => q.News.Distinct().Count() == q.News.Count && q.News.All(n => n != q.Key && Of(joined.Tables).RowsOf(q.TableId, n).Count == 1)), "A name that is not there: " + Text(after) + ". " + story);
+
+                    // It names rows that are there, those it named before and, where one of them went there, those that came.
+                    foreach (ProjectQuestion question in after)
+                    {
+                        ProjectQuestion was = were.FirstOrDefault(w => mine.Any(m => m.Asked == w && (m.Key == question.Key || Was(m) == question.Key)) && w.TableId == question.TableId);
+                        List<string> came = there.Tables().Single(t => t.TableId == question.TableId).Rows.Select(r => r[0].ToString()).Except(before.Tables().Single(t => t.TableId == question.TableId).Rows.Select(r => r[0].ToString())).ToList();
+
+                        // By its name then, which it has again where the join took the names back.
+                        bool IsKnown(string name) => was != null && Names(question.TableId).Where(k => k.Value == name).Select(k => k.Key).Concat(new[] { name }).Any(n => was.News.Contains(n) && Of(there.Tables()).RowsOf(question.TableId, n).Count == 1);
+                        Assert.True(question.News.Except(came).All(IsKnown), question.Key + " names a row it cannot know: " + Text(after) + ". " + story);
+                        bool hasLost = was != null && was.News.Any(n => Of(there.Tables()).RowsOf(question.TableId, n).Count == 0), isNew = joined.Notes.Any(n => n.Kind == JoinNoteKind.KeptGoneThere && n.TableId == question.TableId && n.Key == question.Key);
+                        Assert.True(hasLost || isNew || !question.News.Intersect(came).Any(), question.Key + " names a row that came in no one's place: " + Text(after) + ". " + story);
+                    }
+                    foreach (ProjectQuestion question in after)
+                    {
+                        string row = question.TableId + " " + RowOf(joined.Tables, question.TableId, question.Key);
+                        JoinNote note = joined.Notes.FirstOrDefault(n => n.Kind == JoinNoteKind.KeptGoneThere && n.TableId == question.TableId && n.Key == question.Key);
+                        if (!typed.ContainsKey(row) || (note != null && !question.News.Except(note.Rows).Any())) typed[row] = new HashSet<double>();
+                        if (!numbers.IsRepeating) typed[row].UnionWith(Joins.Values(here.Tables()).Except(Joins.Values(before.Tables())));
+                    }
                     asked += after.Count;
 
                     // Written, and opened again.
@@ -92,7 +116,7 @@ namespace Platform.Tests.ProjectList
                         story += "--- answered " + question.Key + "\n";
                         if (question.CanRename && random.Next(4) > 0)
                         {
-                            Rename(project, question, story);
+                            Rename(project, question, typed[question.TableId + " " + RowOf(joined.Tables, question.TableId, question.Key)], story);
                             renamed++;
                         }
                         else
@@ -115,7 +139,7 @@ namespace Platform.Tests.ProjectList
 
         private static string Text(IEnumerable<ProjectQuestion> questions) => string.Join("; ", questions.Select(q => q.TableId + " " + q.Key + " {" + string.Join(",", q.News) + "}" + (q.CanRename ? "*" : "")));
 
-        private static void Rename(OpenProject project, ProjectQuestion question, string story)
+        private static void Rename(OpenProject project, ProjectQuestion question, HashSet<double> typed, string story)
         {
             IReadOnlyList<TableContent> were = Now(project);
             string asked = Text(project.Questions), id = question.TableId, old = question.Key, name = question.News[0];
@@ -135,6 +159,10 @@ namespace Platform.Tests.ProjectList
                 bool isTold = notes.Any(n => n.Kind == JoinNoteKind.CellsTaken && n.Cells.Any(x => x.Header == table.Headers[c] && x.Here.Equals(mine[c]) && x.There.Equals(theirs[c])));
                 Assert.True(mine[c].Equals(then) ? one[c].Equals(theirs[c]) && !isTold : one[c].Equals(mine[c]) || (one[c].Equals(theirs[c]) && isTold && !theirs[c].Equals(then)), table.Headers[c] + " of " + name + ". " + story);
             }
+
+            // Whatever was typed here since then and stood in the kept row stands in the new one now, or is told.
+            HashSet<double> told = new HashSet<double>(notes.SelectMany(n => n.Cells).Select(c => c.Here.Number)), left = Joins.Values(now);
+            foreach (double value in Joins.Values(were).Where(typed.Contains)) Assert.True(left.Contains(value) || told.Contains(value), value + " was typed here and is gone, untold. " + story);
 
             // Its zones are those of one of them, whole. The others are told where they were changed here.
             string Zones(IReadOnlyList<TableContent> of, string key) => id != "types" ? "" : string.Join("; ", of[1].Rows.Where(r => r[0].ToString() == key).Select(r => string.Join(" ", r.Skip(1))));
