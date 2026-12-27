@@ -164,7 +164,7 @@ namespace mbi.window.web
                 string key = message.Text("entity");
                 if (key.Length == 0) return FrameAnswer.Done;
                 if (body.Picked == null || !entities.TryGetValue(key, out var entity)) return FrameAnswer.Dropped;
-                selections.Go(project, body.Picked(entity));
+                selections.Go(project, body.Picked(entity), stay: true);
                 return FrameAnswer.Done;
             }
 
@@ -181,7 +181,7 @@ namespace mbi.window.web
                 case "note":
                     var note = body.Notes.FirstOrDefault(n => n.Text == value);
                     if (note?.GoTo == null) return FrameAnswer.Dropped;
-                    frame.Go(project, note.GoTo());
+                    selections.Go(project, note.GoTo());
                     break;
                 default:
                     return FrameAnswer.Dropped;
