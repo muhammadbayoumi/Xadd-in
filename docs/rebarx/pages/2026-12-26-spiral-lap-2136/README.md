@@ -20,3 +20,5 @@ A covers the equation while the pitch is at least 4.02 bar diameters, and the co
 ```
 python -X utf8 build.py --model <checkout>/tools/rebarx/pile_model.py --out index.html
 ```
+
+**The owner's answer, 2026-12-27:** A, the recommended: the lap stays as it is. His words, for this and the other questions put to him together through the coordinator: «بالنسبة للاسئلة موافق على الموصى به».
