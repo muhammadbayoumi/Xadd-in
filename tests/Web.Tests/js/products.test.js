@@ -23,7 +23,7 @@ test('Each product shows its own', async () => {
     equal(all('.top-title')[0].innerText.replace(/\s+/g, ' '), title);
     equal(all('[role=tab]').map(tab => tab.textContent), tabs);
     equal(tables().map(table => table.querySelector('th').textContent), heads);
-    equal(all('.drawing [data-entity]').map(shape => shape.dataset.entity), shapes);
+    equal(all('.drawing [data-entity]').filter(shape => shape.checkVisibility()).map(shape => shape.dataset.entity), shapes);
   }
   const ducts = () => check('Level 3 ducts / Ducts', ['Drawing', 'Issues'], ['Mark', 'Size'],
     ['row:ducts/D-01', 'row:ducts/D-01', 'row:ducts/D-02', 'row:ducts/D-02']);
