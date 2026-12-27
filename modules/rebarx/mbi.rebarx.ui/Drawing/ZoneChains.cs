@@ -153,7 +153,7 @@ namespace mbi.rebarx.ui.drawing
 
             string Bar(PileZoneRow z) => BarLabels.Bar(z.Bar, type.ShapeReference);
             Chain(PileScenes.SpiralZones(type).Where(z => !PileSections.Empty(type, PileTables.Spiral, z)),
-                "SPIRAL", z => Bar(z) + " @" + Length(z.Pitch));
+                "SPIRAL", z => Bar(z) + " @" + Length(PileSections.SpiralBars(type, z).First().Bar.B.Value));
             Chain(PileScenes.LongitudinalZones(type), "LONGITUDINAL", z => z.BarsPerBundle > 1
                 ? BarLabels.Zone(z, type.ShapeReference) : Length(z.Count) + " " + Bar(z));
             Chain(PileScenes.RingZones(type).Where(z => !PileSections.Empty(type, PileTables.Rings, z)),

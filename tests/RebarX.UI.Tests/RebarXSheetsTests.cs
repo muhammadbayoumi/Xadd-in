@@ -77,12 +77,12 @@ namespace RebarX.UI.Tests
         private static TableSnapshot References(int count)
             => Sheet.Read(RebarXTables.References, Enumerable.Range(1, count).Select(i => Sheet.Row("GENERAL ARRANGEMENT", "GA-" + i)).ToArray());
 
-        // WithP5's tables at 2700 mm, with two more types typed: P2 has no zone yet, and P4 has no cage length, so the drawings
-        // leave it out. P5's sheet 2 fits at 2700 mm, and its sheet 3 does not.
+        // WithP5's tables at 3500 mm, with two more types typed: P2 has no zone yet, and P4 has no cage length, so the drawings
+        // leave it out. P5's sheet 2 fits at 3500 mm, and its sheet 3 does not.
         private static TableSnapshot[] FourTypes()
         {
-            TableSnapshot[] tables = WithP5(2700);
-            tables[0] = Types(P1, Sheet.Row("P2", 1200, 75, 18000, 4), Sheet.Row("P4", 1200, 75, null, 4), Sheet.Row("P5", 2700, 75, 18000, 1));
+            TableSnapshot[] tables = WithP5(3500);
+            tables[0] = Types(P1, Sheet.Row("P2", 1200, 75, 18000, 4), Sheet.Row("P4", 1200, 75, null, 4), Sheet.Row("P5", 3500, 75, 18000, 1));
             return tables;
         }
 
@@ -291,7 +291,7 @@ namespace RebarX.UI.Tests
         public void SheetOf_ATypeThatDoesNotFit_SaysSo_AndLogsTheTypeAlone_Once()
         {
             var log = new Log();
-            RebarXSheets sheets = Of(log, Types(Sheet.Row("P1", 2500, 75, 18000, 24)));
+            RebarXSheets sheets = Of(log, Types(Sheet.Row("P1", 3100, 75, 18000, 24)));
 
             Assert.Null(sheets.SheetOf("P1", out string noSheet));
             Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", noSheet);
@@ -323,7 +323,7 @@ namespace RebarX.UI.Tests
         public void SectionsSheetOf_ATypeThatDoesNotFit_SaysSoOfSheet3Alone()
         {
             var log = new Log();
-            RebarXSheets sheets = Of(log, WithP5(2700));
+            RebarXSheets sheets = Of(log, WithP5(3500));
 
             Assert.NotNull(sheets.SheetOf("P5", out string noSheet));
             Assert.Null(noSheet);

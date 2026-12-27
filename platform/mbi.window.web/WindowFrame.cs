@@ -134,6 +134,9 @@ namespace mbi.window.web
             {
                 if (share.SidebarOverPage) share.ToggleSidebar();
                 if (share.Expanded) share.ToggleExpand();
+                // Under the minimum width the pane has the page's room whatever the user chose, and the toggle leaves it so
+                // (#2336). The page is shown only with the pane closed.
+                if (share.Expanded) share.CloseSidePane();
             });
             Changed();
             return true;

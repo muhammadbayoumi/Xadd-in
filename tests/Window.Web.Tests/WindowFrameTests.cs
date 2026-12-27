@@ -127,6 +127,38 @@ namespace Window.Web.Tests
             return message;
         }
 
+        // Under 600 the open pane has the page's room whatever the user chose (#2336). The toggle that ends an expansion
+        // changes nothing there, so a page opened is shown by closing the pane.
+        [Fact]
+        public void A_page_opened_under_600_closes_the_pane_that_has_the_page_s_room()
+        {
+            using var frame = Start();
+            regions.Resize(599);
+            Assert.Contains("\"expanded\":true", regions.Message());
+            Run("frame");
+
+            Assert.True(frame.Open(project.Key, "fittings"));
+
+            Assert.False(regions.SidePaneOpen);
+            Assert.Equal("""{"t":"widths","v":1,"sidebar":{"width":0,"over":false,"edge":null},"pane":{"width":0,"left":false,"expanded":false,"edge":null}}""",
+                regions.Message());
+            Assert.Contains("\"page\":\"fittings\",\"tab\":null", Run("frame", "fittings"));
+        }
+
+        [Fact]
+        public void A_page_opened_at_1100_ends_the_users_expansion_and_keeps_the_pane()
+        {
+            using var frame = Start();
+            regions.Change(s => s.ToggleExpand());
+            Assert.True(regions.SidePaneOpen);
+
+            Assert.True(frame.Open(project.Key, "fittings"));
+
+            Assert.True(regions.SidePaneOpen);
+            Assert.Contains("\"pane\":{\"width\":332,\"left\":false,\"expanded\":false,\"edge\":{\"least\":332,\"most\":460}}", regions.Message());
+            Assert.Contains("\"page\":\"fittings\",\"tab\":\"drawing\"", Run("frame", "fittings"));
+        }
+
         [Fact]
         public void Added_and_opened_together() { using var frame = Start(); }
 

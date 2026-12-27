@@ -26,6 +26,8 @@ namespace Platform.Tests.Hosting
                 Sets.Add(context);
                 return Returns;
             }
+
+            public int TextSize() => 100;
         }
 
         [Fact]
@@ -100,6 +102,35 @@ namespace Platform.Tests.Hosting
         public void Each_awareness_has_its_windows_pseudo_handle(DpiAwareness awareness, int handle)
         {
             Assert.Equal(new IntPtr(handle), NativeDpiApi.Instance.ContextOf(awareness));
+        }
+
+        // Windows' text size (#2336): 100 where Settings wrote nothing, which is so until the user changes the size, or no whole
+        // number; past an end, that end.
+        [Theory]
+        [InlineData(null, 100)]
+        [InlineData("bigger", 100)]
+        [InlineData("150.5", 100)]
+        [InlineData(0, 100)]
+        [InlineData(99, 100)]
+        [InlineData(100, 100)]
+        [InlineData(150, 150)]
+        [InlineData(225, 225)]
+        [InlineData(226, 225)]
+        [InlineData(int.MaxValue, 225)]
+        [InlineData(150L, 150)]
+        [InlineData("175", 175)]
+        public void The_text_size_is_100_where_there_is_none_or_no_whole_number_and_takes_an_end_past_it(object value, int expected)
+        {
+            Assert.Equal(expected, NativeDpiApi.TextSizeOf(value));
+        }
+
+        // Read from this computer's Settings as they are: nothing here changes them.
+        [Fact]
+        public void Windows_text_size_is_read_from_100_to_225_whatever_this_computer_is_set_to()
+        {
+            Assert.InRange(NativeDpiApi.Instance.TextSize(), 100, 225);
+            using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Accessibility", false))
+                Assert.Equal(NativeDpiApi.TextSizeOf(key?.GetValue("TextScaleFactor")), NativeDpiApi.Instance.TextSize());
         }
 
         [Fact]

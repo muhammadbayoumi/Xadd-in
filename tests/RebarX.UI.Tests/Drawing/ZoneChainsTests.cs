@@ -61,6 +61,59 @@ namespace RebarX.UI.Tests.Drawing
         private static IEnumerable<Primitive> Notes(Viewport view) =>
             view.Scene.Layers.Single(l => l.Id == "annotation").Primitives;
 
+        private static PileTypeSchedule DrawingType(bool round, double spacing = 2000, bool split = false)
+        {
+            var spirals = split
+                ? new[] { new SpiralZoneRow(0, "P1", 0, 4500, 12, 148), new SpiralZoneRow(1, "P1", 4500, 9000, 12, 146) }
+                : new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 148) };
+            return PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 60, 30, 100, cover: 75, projection: 40, embedment: 75, bottomCover: 100, roundAsCode: round),
+                new[] { new PileTypeRow(0, "P1", 1200, 75, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, spirals,
+                new[] { new RingZoneRow(0, "P1", 0, 9000, 20, spacing) },
+                new[] { new PileRow(0, "P-1", "P1", 1000, 2000, -2, -11.1) })).Types.Single();
+        }
+
+        private static IEnumerable<string> Labels(Scene scene) =>
+            scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text);
+
+        /// <summary>All three views name the pitch of the scheduled spiral.</summary>
+        [Theory]
+        [InlineData(true, "chain", "145")]
+        [InlineData(true, "section-A", "145")]
+        [InlineData(true, "elevation", "145")]
+        [InlineData(false, "chain", "148")]
+        [InlineData(false, "section-A", "148")]
+        [InlineData(false, "elevation", "148")]
+        public void SpiralPitch(bool round, string view, string pitch)
+        {
+            var sheet = PileBottomTests.Sheet(DrawingType(round));
+            if (view == "chain")
+                Assert.Contains("SPIRAL H12 @" + pitch, Notes(sheet.Find("elevation")).OfType<Label>().Select(l => l.Text));
+            else
+                Assert.Contains(Labels(sheet.Find(view).Scene), text => text.StartsWith("(") && text.EndsWith("H12 @" + pitch));
+        }
+
+        /// <summary>Two typed pitches still give two cuts when both wind at 145 mm.</summary>
+        [Fact]
+        public void SeparateCuts()
+        {
+            var type = DrawingType(true, split: true);
+            var cuts = PileSections.CutsOf(type);
+            Assert.Equal(new[] { "A", "B" }, cuts.Select(c => c.Letter));
+            Assert.All(cuts, cut => Assert.Contains(Labels(SectionScene.OnSheet(type, cut, 10, "v1")), text => text.EndsWith("H12 @145")));
+        }
+
+        /// <summary>The elevation title keeps the ring spacing in metres with at least two decimals.</summary>
+        [Theory]
+        [InlineData(2000, "2.00")]
+        [InlineData(1975, "1.975")]
+        public void RingSpacing(double spacing, string metres)
+        {
+            var scene = ElevationScene.Draw(DrawingType(true, spacing), "v1");
+            Assert.Contains(Labels(scene), text => text.EndsWith("rings H20 @ " + metres + " m"));
+        }
+
         /// <summary>Each entered interval keeps its length and the steel that actually runs there.</summary>
         [Theory]
         [InlineData(5, "3000 6000 9000 9000", "SPIRAL H12 @100|SPIRAL H12 @150|LONGITUDINAL 12 H25|RING H20 @2000")]
