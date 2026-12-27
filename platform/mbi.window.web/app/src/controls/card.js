@@ -1,5 +1,5 @@
 // Opens a card that asks, and gives the one answer it gets.
-import { ignoreHeldKey } from './held.js';
+import { ignoreHeldKey, ignoreSecondClick } from './held.js';
 
 /** @typedef {'cancel' | 'second' | 'action'} Answer */
 
@@ -35,6 +35,7 @@ export function ask(card, answered) {
     message?.removeAttribute('tabindex');
     if (card.open) card.close();
     ignoreHeldKey(page);
+    ignoreSecondClick(page);
     if (opener instanceof HTMLElement && opener !== page.body) opener.focus({ preventScroll: true });
     // Not whether it is there but whether it took the focus: one that is hidden now does not.
     const back = opener !== page.body && page.activeElement === opener;
@@ -74,6 +75,7 @@ export function ask(card, answered) {
   // Taken out of the page while it was open and put back, it says that it is open and is not.
   if (card.open) card.close();
   card.showModal();
+  ignoreSecondClick(page);
   measure();
   if (message) changes.observe(message, { childList: true, characterData: true, subtree: true });
   (answers().find((each) => each.dataset.answer === 'cancel') ?? answers()[0])?.focus();

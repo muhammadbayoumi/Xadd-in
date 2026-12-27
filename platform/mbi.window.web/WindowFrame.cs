@@ -259,8 +259,11 @@ namespace mbi.window.web
                 if (pending) Refresh();
                 var slot = text.Place(number);
                 if (disposed || slot == null) return FrameAnswer.Dropped;
-                if (slot.State == ButtonState.Active && (slot.Confirm == null || confirmed)) Pressing?.Invoke();
-                bool ran = slot.Confirm == null ? slot.Press() : confirmed && slot.PressConfirmed(slot.Action);
+                // The product can have put another action there and not have said so yet: a yes runs only what was asked about.
+                var asked = confirmed ? text.Asked(number) : null;
+                bool may = confirmed ? asked != null : slot.Confirm == null;
+                if (may && slot.State == ButtonState.Active) Pressing?.Invoke();
+                bool ran = may && (asked != null ? slot.PressConfirmed(asked) : slot.Press());
                 if (!ran) return FrameAnswer.Dropped;
                 // Its own button is off while it runs. The rest of the window stays free, as in today's window.
                 slot.Running?.Task.ContinueWith(Completed, TaskScheduler.Default);

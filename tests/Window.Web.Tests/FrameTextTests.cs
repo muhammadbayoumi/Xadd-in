@@ -282,6 +282,61 @@ namespace Window.Web.Tests
             finally { done.SetResult(true); await slot.Running.Task; }
         }
 
+        // The number that closes a banner, or null for one that stays.
+        private static int? Close(XElement root, string id)
+        {
+            var banner = root.Element("page").Element("banners").Elements().Single(b => b.Element("id").Value == id);
+            var close = banner.Elements().Last();
+            Assert.Equal("close", close.Name.LocalName);
+            return (string)close.Attribute("type") == "null" ? null : (int?)close;
+        }
+
+        [Fact]
+        public void A_banner_closes_by_the_number_of_its_words()
+        {
+            XElement With(string text, BannerKind kind, params PageAction[] actions)
+            {
+                var page = new WindowPage("one", "One");
+                page.Show(new PageBanner("stays", "Stop", BannerKind.StopsWork));
+                page.Show(new PageBanner("warns", "Careful", BannerKind.Warning));
+                page.Show(new PageBanner("note", text, kind, actions));
+                return Show(page);
+            }
+
+            var root = With("Saved.", BannerKind.Info);
+            int first = Close(root, "note").Value;
+            Assert.Null(Close(root, "stays"));
+            Assert.NotEqual(first, Close(root, "warns").Value);
+            Assert.Equal(first, Close(With("Saved.", BannerKind.Info), "note"));
+            int words = Close(With("Saved twice.", BannerKind.Info), "note").Value;
+            int kind = Close(With("Saved twice.", BannerKind.Warning), "note").Value;
+            Assert.Equal(3, new[] { first, words, kind }.Distinct().Count());
+            // Gone for one frame, it is another banner.
+            Show(new WindowPage("one", "One"));
+            root = With("Saved twice.", BannerKind.Warning, Job("a"), Job("b"));
+            int back = Close(root, "note").Value;
+            Assert.NotEqual(kind, back);
+            // As Tab goes: the banner's own buttons, then its close.
+            var numbers = root.Descendants("actions").SelectMany(a => a.Descendants("press")).Select(p => (int)p).ToArray();
+            Assert.Equal(new[] { back - 2, back - 1 }, numbers);
+        }
+
+        [Fact]
+        public void The_same_banner_elsewhere_has_another_number()
+        {
+            using var next = DuctX.Sample(this);
+            int Write(SampleProject source, string id)
+            {
+                var pages = new[] { new WindowPage("one", "One"), new WindowPage("two", "Two") };
+                foreach (var page in pages) page.Show(new PageBanner("note", "Saved."));
+                Content = new WindowContent(new[] { new PageGroup("group", "Group", PageGroupKind.Module, new[] { new PageElement("element", "Element", pages) }) });
+                var open = new FrameProject(source, this, Array.Empty<string>());
+                return Close(Read(frame.Write(new[] { open }, open, id, null, null)), "note").Value;
+            }
+
+            Assert.Equal(3, new[] { Write(project, "one"), Write(project, "two"), Write(next, "two") }.Distinct().Count());
+        }
+
         [Fact]
         public void Empty_wins_and_unusable_controls_disappear()
         {
