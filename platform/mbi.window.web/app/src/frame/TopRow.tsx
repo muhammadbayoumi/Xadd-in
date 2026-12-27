@@ -10,7 +10,7 @@ import { pressButton } from './press';
 interface Shown {
   frame: FrameToPage['frame'] | null;
   widths: Widths | null;
-  // The row is the window's title bar, from the first caption on.
+  // The window is dragged by the row, from the first caption on.
   drags: boolean;
 }
 
