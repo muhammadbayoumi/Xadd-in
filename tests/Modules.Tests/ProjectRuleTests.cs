@@ -49,6 +49,31 @@ namespace Modules.Tests
             Assert.True(problems.Count == 0, "Production projects compile at C# 7.3 (risk RK16): " + string.Join("; ", problems));
         }
 
+        /// <summary>Missing public XML comments must break the build in every production project.</summary>
+        [Fact]
+        public void Every_production_project_treats_warnings_as_errors_and_generates_XML_documentation()
+        {
+            IReadOnlyList<string> projects = Repo.ProductionProjects();
+            var names = projects.Select(Repo.AssemblyNameOf).ToList();
+            foreach (string expected in FirstPiece)
+                Assert.Contains(expected, names);
+
+            string root = Repo.Root();
+            var problems = new List<string>();
+            foreach (string path in projects)
+            {
+                var properties = BuildProperties(path, root).ToList();
+                foreach (string name in new[] { "TreatWarningsAsErrors", "GenerateDocumentationFile" })
+                {
+                    XElement setting = properties.LastOrDefault(p => string.Equals(p.Name.LocalName, name, StringComparison.OrdinalIgnoreCase));
+                    if (setting == null || !IsUnconditionallyTrue(setting))
+                        problems.Add(Relative(path, root) + ": " + name + " must be unconditionally true (found " + (setting?.Value.Trim() ?? "missing") + ")");
+                }
+            }
+
+            Assert.True(problems.Count == 0, string.Join("; ", problems));
+        }
+
         [Fact]
         public void Every_production_project_maps_its_version_to_addinVersion()
         {
@@ -217,6 +242,30 @@ namespace Modules.Tests
         /// </summary>
         private static IEnumerable<XElement> Properties(XElement root)
             => root.Descendants().Where(e => e.Parent != null && e.Parent.Name.LocalName == "PropertyGroup");
+
+        // MSBuild finds the nearest props and targets independently. The last assignment wins.
+        private static IEnumerable<XElement> BuildProperties(string path, string root)
+        {
+            string props = null;
+            string targets = null;
+            for (var dir = new DirectoryInfo(Path.GetDirectoryName(path)); dir != null; dir = dir.Parent)
+            {
+                string before = Path.Combine(dir.FullName, "Directory.Build.props");
+                string after = Path.Combine(dir.FullName, "Directory.Build.targets");
+                if (props == null && File.Exists(before)) props = before;
+                if (targets == null && File.Exists(after)) targets = after;
+                if (string.Equals(dir.FullName, root, StringComparison.OrdinalIgnoreCase)) break;
+            }
+
+            return new[] { props, path, targets }.Where(file => file != null)
+                .SelectMany(file => Properties(XDocument.Load(file).Root));
+        }
+
+        private static bool IsUnconditionallyTrue(XElement setting)
+            => setting.Parent.Parent == setting.Document.Root
+                && setting.Parent.Attribute("Condition") == null
+                && setting.Attribute("Condition") == null
+                && string.Equals(setting.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// The product's one version, as Directory.Build.props declares it. VersionConsistencyTests (Core.Tests) and the
