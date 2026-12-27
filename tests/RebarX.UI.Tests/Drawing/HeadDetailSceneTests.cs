@@ -24,7 +24,7 @@ namespace RebarX.UI.Tests.Drawing
             => RebarXSheet2Tests.Type(diameter, 18000,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) }, cap,
-                // On a 600 mm pile a ring of 20 mm bar is all lap (#1456): one of 12 mm there.
+                // Use H12 on smaller piles to keep the lap shorter than the ring.
                 new[] { new RingZoneRow(0, "P1", 0, 18000, diameter < 1000 ? 12 : 20, 2000) });
 
         // One pile type of one run of 26 main bars, for the inputs Type does not take: the head's embedment, mm, the bars' size,
@@ -41,7 +41,7 @@ namespace RebarX.UI.Tests.Drawing
                           : new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 26, bar, barsPerBundle: perBundle) },
                 spiral > 0 ? new[] { new SpiralZoneRow(0, "P1", 0, spiral, 12, 100), new SpiralZoneRow(1, "P1", spiral, cage, 16, 100) }
                            : new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 100) },
-                // An H20 ring's lap is longer than so small a pile's ring, which is refused on its own account (#1456).
+                // Use H12 on small piles to keep the lap short.
                 new[] { new RingZoneRow(0, "P1", 0, cage, diameter > 600 ? 20 : 12, 2000) },
                 new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2.5, -2.6 - cage / 1000, cap: cap.HasValue ? "PC1" : null) },
                 cap.HasValue ? new[] { new PileCapRow(0, "PC1", cap.Value) } : null);
@@ -599,14 +599,16 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(RebarXSheet2.ToeDetailSlot, RingDistribution.EvenWithBothEnds, "1785")]
         [InlineData(RebarXSheet2.HeadDetailSlot, RingDistribution.FromTopWithBottomRing, "2000")]
         [InlineData(RebarXSheet2.ToeDetailSlot, RingDistribution.FromTopWithBottomRing, "2000")]
-        public void End_details_name_the_ring_spacing_without_a_last_bay_note(string slot, RingDistribution distribution, string spacing)
+        public void End_details_name_the_spacing_and_only_a_visible_short_last_bay(string slot, RingDistribution distribution, string spacing)
         {
             // Six rings from 75 to 9000 make five equal bays of 1785, or four of 2000 and a last one of 925.
             PileTypeSchedule type = Ties(new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
                                          new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) }, distribution: distribution);
             string mark = type.Bars.Single(b => b.Role == BarRole.Ring).Mark;
             var labels = Sheet(type).Find(slot).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>();
-            Assert.Equal("(" + BarLabels.Number(mark) + ") \u00B7 6 H20 @" + spacing, Assert.Single(labels, l => l.Entity.Key == mark).Text);
+            string first = "(" + BarLabels.Number(mark) + ") \u00B7 6 H20 @" + spacing;
+            bool last = slot == RebarXSheet2.ToeDetailSlot && distribution == RingDistribution.FromTopWithBottomRing;
+            Assert.Equal(last ? new[] { first, "LAST 925" } : new[] { first }, labels.Where(l => l.Entity.Key == mark).Select(l => l.Text));
         }
 
         [Fact]

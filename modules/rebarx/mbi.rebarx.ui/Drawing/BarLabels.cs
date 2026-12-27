@@ -126,7 +126,7 @@ namespace mbi.rebarx.ui.drawing
         private static string Plain(double value) => value.ToString(CultureInfo.InvariantCulture);
 
         // Measure within the zone. The offset to the first ring is not a spacing.
-        // Only the elevation has room to name the shorter final interval.
+        // The elevation always names a shorter last gap; the end details do where a row is left for it (#2244).
         internal static (string First, string Last) RingGaps(IReadOnlyList<double> at, double typed)
         {
             if (at.Count < 2) return (Plain(typed), null);
