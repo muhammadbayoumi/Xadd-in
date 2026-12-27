@@ -19,6 +19,8 @@
 
 `tools/rebarx/pile_model.py`, the independent model, gives the same bars.
 
+The 21 full spiral bars of 12,000 share mark 03 across both cages.
+
 ## What the print shows
 
 [now/](now/) was printed on 2026-12-23, after the first part of #1222.
