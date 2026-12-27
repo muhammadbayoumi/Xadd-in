@@ -1,12 +1,12 @@
 import type { Shape } from '../lucide';
 
 // The fields of what stands round the page, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
-// the window refuses a list, an object, and a message over 100,000 characters. A name whose task has not come has no field yet.
+// the window refuses a list, an object, and a message over 100,000 characters.
 export interface FrameToWindow {
   press: { button: number; confirmed: boolean };
   open: { project: string; page: string; tab: string };
   drag: { edge: 'sidebar' | 'pane'; state: 'moving' | 'done'; width: number } | { edge: 'sidebar' | 'pane'; state: 'restored' };
-  setting: Record<string, never>;
+  setting: { id: string; value: string };
 }
 
 export interface FrameButton {
@@ -62,6 +62,26 @@ interface FramePage {
   } | null;
 }
 
+// The value is the chosen choice's for a list, 'true' or 'false' for a switch, the words themselves for words, and empty for a button,
+// whose one choice holds its words. A switch and words have no choices.
+export interface SettingsRow {
+  id: string;
+  title: string;
+  help: string | null;
+  kind: 'list' | 'switch' | 'button' | 'words';
+  value: string;
+  choices: { value: string; text: string }[];
+}
+
+// The note is shown only while a Windows contrast theme is on.
+export interface SettingsSection {
+  id: string;
+  title: string;
+  glyph: string;
+  note: string | null;
+  rows: SettingsRow[];
+}
+
 // How far an edge is dragged; null where it cannot move.
 export type Limits = { least: number; most: number } | null;
 
@@ -93,5 +113,5 @@ export interface FrameToPage {
     sidePane: FrameButton | null;
   };
   widths: Widths;
-  settings: Record<string, never>;
+  settings: { open: boolean; sections: SettingsSection[] };
 }
