@@ -815,8 +815,8 @@ namespace mbi.rebarx.ui.drawing
             {
                 case "title":
                     // blk:223-224: the title and the line under it, without a pile count where the one typed can't be used (#1839).
-                    string subtitle = (type.PilesKnown() ? PileCount(type.Piles) + " · " : "") + "DIA. " + Thousands(type.Row.Diameter)
-                                      + " · CAGE " + Thousands(type.Row.CageLength) + " · " + heading.Shows;
+                    string subtitle = (type.PilesKnown() ? PileCount(type.Piles) + " · " : "") + "DIA. " + Whole(type.Row.Diameter)
+                                      + " · CAGE " + Whole(type.Row.CageLength) + " · " + heading.Shows;
                     return SheetBlockContent.TitleBlock(box, heading.Title, subtitle,
                                                         titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy, IssueDate(revisions),
                                                         titleBlock.DrawingNumber(type.Mark, heading.Number), "AS SHOWN",       // blk:228, SCALE
@@ -907,7 +907,7 @@ namespace mbi.rebarx.ui.drawing
                 primitives.Add(new Label(default(EntityRef), new Point2(x, y), text, em * Label.CapHeightPerEm, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, SheetRoles.Text));
         }
 
-        private static string Thousands(double value) => value.ToString("#,0", CultureInfo.InvariantCulture);
+        private static string Whole(double value) => value.ToString("0", CultureInfo.InvariantCulture);
 
         // ---- the places of one type's sheet ------------------------------------------------------------------------------
 

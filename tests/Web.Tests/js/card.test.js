@@ -240,3 +240,88 @@ test('The button that destroys has its colours', async () => {
   await mouse('mouseMoved', left + 8, top + 8);
   equal(seen(), [system('Highlight'), roles.border, system('HighlightText')]);
 });
+
+test('A press on an answer that is off answers nothing', async () => {
+  const { get, asks, answers } = await openCards();
+  get('action').setAttribute('aria-disabled', 'true');
+  asks();
+  await click(get('action'));
+  equal([get('card').open, answers], [true, []]);
+  await press('Enter');                      // the focus is on that answer still
+  equal([get('card').open, answers], [true, []]);
+  await press('Escape');
+  equal(answers, [['cancel', true, 'opener', false]]);
+});
+
+test('A smaller window makes the message a stop for Tab', async () => {
+  const { page, get, focus, asks } = await openCards('clay.light', 1100, 900);
+  get('message').textContent = Array.from({ length: 30 }, (_, at) => `Line ${at + 1}`).join('\n');
+  asks();
+  await press('Shift+Tab');
+  equal(focus(), 'action');                  // the message is whole: no stop
+  // Smaller: the message no longer fits, and Tab stops on it.
+  page.frameElement.style.height = '420px';
+  await until(() => get('message').hasAttribute('tabindex'));
+  equal([page.innerHeight, get('message').scrollHeight > get('message').clientHeight], [420, true]);
+  await press('Tab');
+  equal(focus(), 'message');
+  // Large again: no stop.
+  page.frameElement.style.height = '900px';
+  await until(() => !get('message').hasAttribute('tabindex'));
+  await press('Tab');
+  equal(focus(), 'cancel');
+});
+
+// Only card.html suppresses animation for the other tests.
+async function movingCard(look, motion) {
+  await browser('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: motion }] });
+  const controls = await openCards(look);
+  const sheet = controls.page.document.querySelector('style').sheet;
+  const still = [...sheet.cssRules].findIndex((rule) => rule.selectorText === '.card');
+  sheet.deleteRule(still);
+  controls.asks();
+  return controls;
+}
+
+async function entrance(look, name, duration, curve, from) {
+  const { get, style } = await movingCard(look, 'no-preference');
+  const card = style('card');
+  equal([card.animationName, card.animationDuration, card.animationTimingFunction], [name, duration, curve]);
+  const [move] = get('card').getAnimations();
+  move.currentTime = 0;
+  equal([card.transform, card.opacity], [from, '0']);
+  move.finish();
+  equal([card.transform, card.opacity], ['none', '1']);
+}
+
+test('Clay grows into place', () =>
+  entrance('clay.light', 'card-grow', '0.25s', 'cubic-bezier(0, 0, 0, 1)', 'matrix(0.85, 0, 0, 0.85, 0, 0)'));
+
+test('Mint moves down into place', () =>
+  entrance('supabase.dark', 'card-down', '0.3s', 'cubic-bezier(0.16, 1, 0.3, 1)', 'matrix(1, 0, 0, 1, 0, -10)'));
+
+test('With reduced motion neither look moves', async () => {
+  for (const look of ['clay.light', 'supabase.dark']) {
+    const { get, style } = await movingCard(look, 'reduce');
+    equal([look, get('card').getAnimations().length, style('card').transform, style('card').opacity], [look, 0, 'none', '1']);
+  }
+});
+
+test('Each look has its title, spacing and row end', async () => {
+  const rooms = {
+    'clay.light': ['24px 24px 0px', '8px 24px 24px', '0px 24px 24px', 25],
+    'supabase.dark': ['12px 20px', '14px 20px 16px', '12px 20px', 21],
+  };
+  for (const [look, [title, message, answers, end]] of Object.entries(rooms)) {
+    const { page, get, style, asks } = await openCards(look);
+    asks();
+    const row = page.getComputedStyle(get('cancel').parentElement);
+    equal([look, style('title').fontWeight, style('title').padding, style('message').padding, row.padding, row.gap],
+      [look, '600', title, message, answers, '8px']);
+    const spaceAfter = (id) => place(get('card'))[2] - place(get(id))[2];
+    equal(spaceAfter('action'), end);
+    // The last button wraps onto a line of its own. Both lines end at the same inset.
+    for (const id of ['cancel', 'second', 'action']) get(id).textContent = 'A label of thirty-two characters';
+    equal([spaceAfter('second'), spaceAfter('action'), place(get('action'))[1] > place(get('second'))[1]], [end, end, true]);
+  }
+});

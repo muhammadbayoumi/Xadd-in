@@ -125,4 +125,7 @@ test('Contrast keeps the signs and outlines the lines', async () => {
       [system('Canvas'), ink, ink, ink]);
   }
   equal([style('.loading i').borderTopWidth, style('.loading i').borderTopColor], ['1px', system('GrayText')]);
+  for (let i = 1; i <= 6; i++) {
+    equal(style('.loading i:nth-child(' + i + ')').backgroundColor, system('GrayText'));
+  }
 });

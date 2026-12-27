@@ -42,12 +42,12 @@ namespace RebarX.UI.Tests.Drawing
             // Rev 7 names a spiral zone's two bars «05, 06 · T12 @100» (docs/rebarx/pages/2026-12-21-sheet-2-content/build.py:597).
             Assert.Equal("(05, 06) \u00B7 H12 @100", BarLabels.Of(new[] { "P1-05", "P1-06" }, "H12 @100", null));
             Assert.Equal("(06, 05) \u00B7 H12 @100", BarLabels.Of(new[] { "P1-06", "P1-05" }, "H12 @100", null));
-            Assert.Equal("(07) \u00B7 10 H25 \u00B7 L = 12,000", BarLabels.Of(new[] { "P1-07" }, "10 H25", 12000));
+            Assert.Equal("(07) \u00B7 10 H25 \u00B7 L = 12000", BarLabels.Of(new[] { "P1-07" }, "10 H25", 12000));
             Assert.Equal("(01, 02)", BarLabels.Of(new[] { "P1-01", "P1-02" }, null, null));
 
             // One mark is written as the list of that one mark is.
             Assert.Equal(BarLabels.Of(new[] { "P1-01" }, "10 H25", 12000), BarLabels.Of("P1-01", "10 H25", 12000));
-            Assert.Equal("(01) \u00B7 10 H25 \u00B7 L = 12,000", BarLabels.Of("P1-01", "10 H25", 12000));
+            Assert.Equal("(01) \u00B7 10 H25 \u00B7 L = 12000", BarLabels.Of("P1-01", "10 H25", 12000));
         }
 
         [Fact]
@@ -60,7 +60,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal("(05, 06) \u00B7 H12 @100", BarLabels.Of(new[] { "P1-05", "P1-06" }, null, 12, bs, 100, null));
             Assert.Equal("(09) \u00B7 6 H16 @3000", BarLabels.Of(new[] { "P1-09" }, 6, 16, bs, 3000, null));
             Assert.Equal("(09) \u00B7 1 H16 @112.5", BarLabels.Of(new[] { "P1-09" }, 1, 16, bs, 112.5, null));
-            Assert.Equal("(07) \u00B7 10 H25 \u00B7 L = 12,000", BarLabels.Of(new[] { "P1-07" }, 10, 25, bs, null, 12000));
+            Assert.Equal("(07) \u00B7 10 H25 \u00B7 L = 12000", BarLabels.Of(new[] { "P1-07" }, 10, 25, bs, null, 12000));
             Assert.Equal("marks", Assert.Throws<ArgumentException>(() => BarLabels.Of(new string[0], 10, 25, bs, null, null)).ParamName);
         }
 

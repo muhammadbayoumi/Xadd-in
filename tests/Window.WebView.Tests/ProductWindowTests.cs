@@ -4,13 +4,16 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.validation;
+using mbi.platform.window;
 using mbi.samples;
 using mbi.window.core;
 using mbi.window.pages;
@@ -81,7 +84,7 @@ namespace Window.WebView.Tests
             public void WritePlacement(string moduleId, WindowPlacementRecord record) => throw new NotSupportedException();
         }
 
-        private ProductWindow Make()
+        private ProductWindow Make(IWindowClipboard clipboard = null)
         {
             var window = new ProductWindow(_windows, _windows, w => new WebPage(w, _log, () =>
             {
@@ -89,7 +92,7 @@ namespace Window.WebView.Tests
                 _made.Add(made);
                 return made;
             }, () => Task.CompletedTask, 30000), _store, _log, "DuctX", FakeWindows.Near, "web", () => Look, CultureInfo.InvariantCulture.NumberFormat,
-                File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+                File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")), clipboard: clipboard);
             _ends.Add(window.Window);
             return window;
         }
@@ -133,6 +136,109 @@ namespace Window.WebView.Tests
         {
             RowSnapshot row = project.Edits.Current.Tables["ducts"].Rows.First();
             Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch(column).Set("ducts", new RowRef(row.Key, row.SheetRow), column, value)).Status);
+        }
+
+        [Theory]
+        [InlineData(false, false, 12.123456, null)]
+        [InlineData(false, true, 12.12, "The numbers were pasted as Excel shows them")]
+        [InlineData(true, false, 4200, "Another program is using the clipboard, so nothing was pasted. Try again.")]
+        public void Paste_reads_on_the_window_thread_and_reports_failures(bool busy, bool failed, double expected, string words)
+        {
+            int thread = Environment.CurrentManagedThreadId;
+            string Text()
+            {
+                Assert.Equal(thread, Environment.CurrentManagedThreadId);
+                if (busy) throw new ExternalException();
+                return "12.12";
+            }
+            string Spreadsheet(string text, out bool readFailed)
+            {
+                Assert.Equal(thread, Environment.CurrentManagedThreadId);
+                Assert.Equal("12.12", text);
+                readFailed = failed;
+                const string ns = "urn:schemas-microsoft-com:office:spreadsheet";
+                return failed ? null : $"<Workbook xmlns=\"{ns}\" xmlns:ss=\"{ns}\"><Worksheet><Table><Row><Cell>" +
+                    "<Data ss:Type=\"Number\">12.123456</Data></Cell></Row></Table></Worksheet></Workbook>";
+            }
+
+            ProductWindow window = Make(new WindowClipboard(Text, Spreadsheet));
+            SampleProject project = Ducts(window);
+            window.Open();
+            Got(true);
+            string page = FormattableString.Invariant($"{project.Key.Length}:{project.Key}ducts");
+            _made[0].Send(new JsonText().Add("t", "paste").Add("v", 1).Add("page", page).Add("table", "ducts")
+                .Add("rows", "1").Add("columns", "6:Length").Add("edit", 1).ToString());
+            string answer = Assert.Single(Got(), m => m.Contains("\"t\":\"answer\""));
+            if (words != null) Assert.Contains(words, answer);
+            Assert.Equal(CellValue.FromNumber(expected), project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == "D-01")["Length"]);
+            Assert.Empty(_log.Errors);
+        }
+
+        // The program that copied is slow, and Windows goes on running what the window has posted to itself.
+        [Theory]
+        [InlineData("")]
+        [InlineData("the page loads again")]
+        [InlineData("a new browser")]
+        [InlineData("the user closes the window")]
+        public void What_the_page_sends_while_the_clipboard_is_slow_comes_after_the_paste(string then)
+        {
+            ProductWindow window = null;
+            string page = null;
+            void Say(JsonText message, int edit) => _made[0].Send(message.Add("page", page).Add("table", "ducts").Add("edit", edit).ToString());
+            JsonText Message(string name) => new JsonText().Add("t", name).Add("v", 1);
+            string Text()
+            {
+                Say(Message("typed").Add("row", 1).Add("column", "Length").Add("text", "7").Add("back", false), 2);
+                Say(Message("typed").Add("row", 1).Add("column", "Length").Add("text", "8").Add("back", false), 3);
+                if (then == "the page loads again") _made[0].End(PageRepair.LoadAgain);
+                if (then == "a new browser") _made[0].End(PageRepair.NewBrowser);
+                if (then == "the user closes the window") SendMessage(window.Window.Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
+                // Long enough for some turns of the timer that closes the window.
+                for (int i = 0; i < 20; i++, Thread.Sleep(10)) Pump();
+                Assert.Equal(new[] { 1, 0 }, new[] { _made.Count, _made[0].Did.Count(done => done == "reload") });
+                Assert.False(window.Window.IsDisposed);
+                return "5";
+            }
+            string None(string text, out bool failed)
+            {
+                failed = false;
+                return null;
+            }
+
+            window = Make(new WindowClipboard(Text, None));
+            SampleProject project = Ducts(window);
+            window.Open();
+            Got(true);
+            page = FormattableString.Invariant($"{project.Key.Length}:{project.Key}ducts");
+            Say(Message("paste").Add("rows", "1").Add("columns", "6:Length"), 1);
+            Pump(() => then != "the user closes the window" || window.Window.IsDisposed);
+
+            Assert.Empty(_log.Errors);
+            Assert.Equal(CellValue.FromNumber(8), project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == "D-01")["Length"]);
+            Assert.Equal(then == "the user closes the window", window.Window.IsDisposed);
+            Assert.Equal(then == "a new browser" ? 2 : 1, _made.Count);
+            Assert.Equal(then == "the page loads again", _made[0].Did.Contains("reload"));
+            if (then == "")
+                Assert.Equal(new[] { 1, 2, 3 }, _made[0].Did.Where(m => m.Contains("\"t\":\"answer\"")).Select(m => int.Parse(Regex.Match(m, "\"edit\":(\\d+)").Groups[1].Value)));
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
+        // Only that it is there: reading it would read the clipboard of whoever runs the tests. Without it a paste does nothing and says nothing.
+        [Fact]
+        public void The_window_a_product_makes_has_Windows_own_clipboard()
+        {
+            var engine = new WebEngine(Path.Combine(Path.GetTempPath(), "mbi-no-browser"));
+            _ends.Add(engine);
+            var window = new ProductWindow(_windows, _windows, engine, _store, _log, "DuctX", FakeWindows.Near, "web", () => Look, CultureInfo.InvariantCulture.NumberFormat,
+                File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            _ends.Add(window.Window);
+            object Held(object by, string field) => by.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(by);
+            var quiet = Assert.IsType<QuietClipboard>(Held(Held(Held(window, "_talk"), "_tables"), "clipboard"));
+            var clipboard = Assert.IsType<WindowClipboard>(Held(quiet, "_clipboard"));
+            Assert.Equal((Func<string>)ExcelClipboard.ReadText, Held(clipboard, "_text"));
+            Assert.Equal((WindowClipboard.SpreadsheetReader)ExcelClipboard.ReadSpreadsheet, Held(clipboard, "_spreadsheet"));
         }
 
         [Fact]
