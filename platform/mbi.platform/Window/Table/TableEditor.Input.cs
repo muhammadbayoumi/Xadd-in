@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.validation;
@@ -228,7 +227,7 @@ namespace mbi.platform.window
             var targets = apart ? indices.Select(TableRowAt) : _rows.Skip(top).Take(Math.Max(height, block?.Count ?? 0));
             var plan = TablePaste.Plan(_schema, _cells, apart ? headers : visible.Skip(left).ToList(),
                 targets.Where(row => row != star).ToList(),
-                height, width, block, exact, _words, source, selected);
+                height, width, block, exact, _words, source, selected, Keyed);
             if (plan.Refusal != null)
             {
                 var refused = plan.Refusal;
@@ -276,21 +275,14 @@ namespace mbi.platform.window
         {
             // The × is no place to paste: nothing is read, as PasteText does nothing there (#979).
             if (CurrentCell == null || _loading || Columns[CurrentCell.ColumnIndex].Name == DeleteColumnName) return false;
-            string text;
-            try
-            {
-                text = read();
-            }
-            catch (ExternalException)
+            CopiedText copied = ExcelClipboard.Read(read, readSpreadsheet);
+            if (copied.Busy)
             {
                 DataGridViewCell at = CurrentCell;
                 string header = Columns[at.ColumnIndex].Name;
                 return RefusePaste(at, header, TableRowAt(at.RowIndex), 1, _words.ClipboardBusy);
             }
-            if (text == null) return false;
-            string xml = ExcelClipboard.ReadSpreadsheet(text, readSpreadsheet ?? (() => null), out bool failed);
-            // No second format is normal for plain text. A failed read has no trustworthy places to match.
-            return Paste(TablePaste.ClipboardBlock(text), xml == null && !failed ? null : ExactNumbers.Read(xml));
+            return !string.IsNullOrEmpty(copied.Text) && Paste(TablePaste.ClipboardBlock(copied.Text), copied.Exact);
         }
 
         /// <summary>Opens the row menu on a row's header, as the Apps key does.</summary>
