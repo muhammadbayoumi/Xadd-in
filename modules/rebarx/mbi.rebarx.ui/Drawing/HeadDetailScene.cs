@@ -25,7 +25,7 @@ namespace mbi.rebarx.ui.drawing
 
         // Across, mm: left of the break, the thickness's dimension 8 mm out (s10:201) and its text; the least of the cap
         // drawn beside the pile, for the projection's dimension 10 mm out from the bars (s10:204).
-        private const double LeftMm = 16, ThicknessOutMm = 8, ProjectionOutMm = 10, BesideMm = 17;
+        private const double LeftMm = 16, ThicknessOutMm = 8, ProjectionOutMm = 10, SpiralOutMm = 3.4, BesideMm = 17;
 
         // What more of a cap is drawn beside the pile where PILE CAP stands over it on one line, 19.5 mm long, clear of the break.
         private const double ThinBesideMm = 4;
@@ -189,7 +189,8 @@ namespace mbi.rebarx.ui.drawing
         private static int CalloutLines(PileTypeSchedule type, double ratio, double below, bool turns, int barLines)
         {
             var paper = new DetailParts.Paper(ratio);
-            return DetailParts.Rings(type, paper, 0, below).Callouts.Count + DetailParts.Spiral(type, paper, 0, below, turns).Callouts.Sum(c => c.Words.Split('\n').Length)
+            double from = TieStart(type);
+            return DetailParts.Rings(type, paper, from, below).Callouts.Count + DetailParts.Spiral(type, paper, from, below, turns).Callouts.Sum(c => c.Words.Split('\n').Length)
                    + barLines;
         }
 
@@ -249,8 +250,9 @@ namespace mbi.rebarx.ui.drawing
                 }
             }
 
-            (List<Primitive> spiral, List<DetailCallout> spiralNames) = DetailParts.Spiral(type, paper, 0, plan.Below, plan.Turns);
-            (List<Primitive> rings, List<DetailCallout> ringNames) = DetailParts.Rings(type, paper, 0, plan.Below);
+            double from = TieStart(type);
+            (List<Primitive> spiral, List<DetailCallout> spiralNames) = DetailParts.Spiral(type, paper, from, plan.Below, plan.Turns);
+            (List<Primitive> rings, List<DetailCallout> ringNames) = DetailParts.Rings(type, paper, from, plan.Below);
             List<(CageBar Bar, double X)> bars = DetailParts.BarsAt(type, 0);
             // Under many callouts the slot can have no room over the cut-off to show a bar in: the bars then go up whole, as the pile
             // does down, and the view's edge ends them.
@@ -271,7 +273,10 @@ namespace mbi.rebarx.ui.drawing
 
             var notes = new List<Primitive>();
             notes.AddRange(DetailParts.Levels(pile, paper, type.Cap == null ? face : half, Levels(type, sc, plan.Cut)));
-            var names = ringNames.Concat(spiralNames).Concat(DetailParts.BarCallouts(type, paper, bars, foot, soffit).Select(c => c.Fit(plan.BarWidth)));
+            var ties = ringNames.Concat(spiralNames);
+            // The rows are below the cap, so its spiral leader lands on the lowest front turn.
+            if (from < 0) ties = ties.OrderByDescending(c => c.Places.Min(p => p.Low));
+            var names = ties.Concat(DetailParts.BarCallouts(type, paper, bars, foot, soffit).Select(c => c.Fit(plan.BarWidth)));
             notes.AddRange(DetailParts.Callouts(paper, face + CalloutOutMm, soffit - CalloutDownMm, names));
 
             if (type.Cap != null)
@@ -290,6 +295,9 @@ namespace mbi.rebarx.ui.drawing
                 (CageBar highest, double x) = pieces.OrderBy(b => b.Bar.From).ThenBy(b => b.X).First();
                 notes.Add(Dim(new EntityRef(PileEntities.Bar, highest.Mark), paper, x / sc, tip / sc, 0, ProjectionOutMm + (x - bars.Min(b => b.X)) / sc, projection));
             }
+            BarPlacement cap = type.Placements.FirstOrDefault(b => b.InCap && b.Role == BarRole.Spiral);
+            if (cap != null)
+                notes.Add(Dim(new EntityRef(PileEntities.Bar, cap.Mark), paper, bars.Min(b => b.X) / sc, -cap.From / sc, 0, SpiralOutMm, -cap.From));
             (string mark, double radius, double first) = FirstTie(type);
             if (mark != null && first > 0 && first <= plan.Below)
             {
@@ -383,10 +391,12 @@ namespace mbi.rebarx.ui.drawing
         // Whether the cap is drawn too thin at 1:ratio for PILE CAP on two lines, 11.4 mm of letters.
         private static bool Thin(PileTypeSchedule type, double ratio) => type.Cap != null && type.Cap.Thickness / ratio < 12;
 
-        // The highest ring or spiral turn as the core placed it: its mark, the radius it is drawn at and its depth under the cut-off.
+        private static double TieStart(PileTypeSchedule type) => type.Placements.Any(b => b.InCap) ? -Projection(type) : 0;
+
+        // The pile's highest ring or spiral turn as the core placed it: its mark, the radius it is drawn at and its depth under the cut-off.
         private static (string Mark, double Radius, double At) FirstTie(PileTypeSchedule type)
-            => type.Rings.Select(r => (r.Mark, r.Diameter / 2, r.At))
-                .Concat(type.Placements.Where(b => b.Role == BarRole.Spiral).Select(b => (b.Mark, PileScenes.SpiralRadius(type, b), b.From)))
+            => type.Rings.Where(r => !r.Placement.InCap).Select(r => (r.Mark, r.Diameter / 2, r.At))
+                .Concat(type.Placements.Where(b => !b.InCap && b.Role == BarRole.Spiral).Select(b => (b.Mark, PileScenes.SpiralRadius(type, b), b.From)))
                 .OrderBy(t => t.Item3).FirstOrDefault();
 
         // The cap's top over the cut-off, mm.
