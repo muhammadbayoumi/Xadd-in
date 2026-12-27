@@ -11,6 +11,7 @@ Exit code 1 when a case does not match its expected.json.
 import argparse
 import datetime
 import filecmp
+import hashlib
 import importlib.util
 import json
 import os
@@ -180,6 +181,12 @@ def run(exe, name, freeze, commit, why):
     return not wrong
 
 
+def build_folder(repo):
+    path = os.path.normcase(os.path.realpath(repo))
+    key = hashlib.sha256(os.fsencode(path)).hexdigest()[:16]
+    return os.path.join(tempfile.gettempdir(), "rebarx-cases-bin-" + key)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cases", nargs="*")
@@ -188,7 +195,19 @@ def main():
     args = ap.parse_args()
     names = args.cases or sorted(d for d in os.listdir(HERE) if d[:2].isdigit() and os.path.isdir(os.path.join(HERE, d)))
     names = [n.strip("/\\") for n in names]
-    bin_dir = os.path.join(tempfile.gettempdir(), "rebarx-cases-bin")
+    bin_dir = build_folder(REPO)
+    os.makedirs(bin_dir, exist_ok=True)
+    # Hold the Windows lock through the writes to now/ and the shared PDF revision log.
+    import msvcrt
+    with open(os.path.join(bin_dir, "run.lock"), "a+b") as lock:
+        try:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError as error:
+            sys.exit(f"Cannot lock this checkout. Is run.py already running? {error}")
+        print_cases(args, names, bin_dir)
+
+
+def print_cases(args, names, bin_dir):
     subprocess.run(["dotnet", "build", os.path.join(HERE, "harness", "Cases.csproj"), "-p:REPO=" + REPO, "-o", bin_dir,
                     "-v", "q", "-nologo", "-clp:ErrorsOnly"], check=True)
     git = lambda *a: subprocess.run(["git", "-C", REPO, *a], check=True, capture_output=True, text=True).stdout.strip()
