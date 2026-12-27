@@ -135,7 +135,7 @@ namespace mbiXaddin
                 // group could ever come back within the session.
                 this.grpConsole.Visible = LogMode.Current == RuntimeMode.Developer;
 #if !DEBUG
-                // Its window is in no release build, also where diagnostic logging shows the group in one (#2029).
+                // Its window is in no release build. RebarX's group, where it stands beside today's button, is (#2029).
                 this.btnWebWindow.Visible = false;
 #endif
 
@@ -1426,10 +1426,10 @@ namespace mbiXaddin
             LogViewerPanel.ShowWindow();
         }
 
-        // The web window on the workbook in front (#2029). Its group shows only in a Developer build.
+        // The web window on the workbook in front (#2029), beside today's window's own button. A release hides it, above.
         private void btnWebWindow_Click(object sender, RibbonControlEventArgs e)
         {
-            const string title = "Web window";
+            const string title = "RebarX in its new window";
             Microsoft.Office.Interop.Excel.Window window = null;
             try
             {

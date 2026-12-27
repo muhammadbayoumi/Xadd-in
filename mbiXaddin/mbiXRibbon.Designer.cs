@@ -453,7 +453,6 @@ namespace mbiXaddin
             this.grpConsole.Items.Add(this.btnEmail);
             this.grpConsole.Items.Add(this.btnGithub);
             this.grpConsole.Items.Add(this.btnWebsite);
-            this.grpConsole.Items.Add(this.btnWebWindow);
             this.grpConsole.Label = "Console";
             this.grpConsole.Name = "grpConsole";
             // 
@@ -500,12 +499,6 @@ namespace mbiXaddin
             this.btnWebsite.Label = "Website";
             this.btnWebsite.Name = "btnWebsite";
             this.btnWebsite.ShowLabel = false;
-            // 
-            // btnWebWindow
-            // 
-            this.btnWebWindow.Label = "Web window";
-            this.btnWebWindow.Name = "btnWebWindow";
-            this.btnWebWindow.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnWebWindow_Click);
             // 
             // grpFirstRunSetup
             // 
@@ -572,6 +565,7 @@ namespace mbiXaddin
             // grpRebarX
             // 
             this.grpRebarX.Items.Add(this.btnRebarX);
+            this.grpRebarX.Items.Add(this.btnWebWindow);
             this.grpRebarX.Label = "RebarX";
             this.grpRebarX.Name = "grpRebarX";
             this.grpRebarX.Visible = false;
@@ -582,6 +576,17 @@ namespace mbiXaddin
             this.btnRebarX.Label = "RebarX";
             this.btnRebarX.Name = "btnRebarX";
             this.btnRebarX.ShowImage = true;
+            // 
+            // btnWebWindow
+            // 
+            this.btnWebWindow.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.btnWebWindow.Label = "New window";
+            this.btnWebWindow.Name = "btnWebWindow";
+            this.btnWebWindow.OfficeImageId = "WindowNew";
+            this.btnWebWindow.ScreenTip = "RebarX in its new window";
+            this.btnWebWindow.ShowImage = true;
+            this.btnWebWindow.SuperTip = "Opens the new window, which is still being built. The RebarX button beside it opens today's window, and that still works.";
+            this.btnWebWindow.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnWebWindow_Click);
             // 
             // group8
             // 
