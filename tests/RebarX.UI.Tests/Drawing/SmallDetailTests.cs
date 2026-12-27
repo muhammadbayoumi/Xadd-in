@@ -108,10 +108,14 @@ namespace RebarX.UI.Tests.Drawing
             var scene = DetailsScene.Draw(type, new[] { new DetailItem(DetailKind.Spiral, type.SpiralZones[0], 0) }, 10, "v1");
             var a = scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>().Single(d => d.Text.StartsWith("A = "));
             Assert.Equal(DimensionTextSide.Below, a.TextSide);
-            // The words end over the first mark's row.
-            double words = (a.From.Y * 1000 / 10) - Math.Abs(a.Offset) * 1000 / 10 - RebarXSheet2.TextMm;
-            double row = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.StartsWith("(", StringComparison.Ordinal)).Max(l => l.Anchor.Y) * 1000 / 10;
-            Assert.True(words > row + RebarXSheet2.TextMm, words + " over " + row);
+            // On the sheet, the words end over the first mark's row.
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            Viewport view = PileBottomTests.Sheet(type).Viewports.First(v => v.Id.StartsWith("details-", StringComparison.Ordinal));
+            Primitive[] drawn = view.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
+            Label words = drawn.OfType<Dimension>().SelectMany(d => d.Parts(view.Transform.View)).OfType<Label>().First(l => l.Text.StartsWith("A = ", StringComparison.Ordinal));
+            double row = drawn.OfType<Label>().Where(l => l.Text.StartsWith("(02)", StringComparison.Ordinal)).Max(l => RebarXSheet2Tests.OnPaper(view, l, font).MaxY);
+            double under = RebarXSheet2Tests.OnPaper(view, words, font).MinY;
+            Assert.True(under >= row - 0.01, under + " under " + row);
         }
 
         /// <summary>The lap still has a positive radius inside a very small ring.</summary>
