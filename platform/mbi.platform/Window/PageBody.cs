@@ -34,6 +34,16 @@ namespace mbi.platform.window
             }
         }
 
+        /// <summary>
+        /// Takes a command key pressed anywhere in the body, before the control it was sent to, which it is given; false leaves the key
+        /// to that control.
+        /// </summary>
+        public Func<Control, Keys, bool> CommandKey { get; set; }
+
+        /// <inheritdoc />
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData) =>
+            CommandKey?.Invoke(FromChildHandle(msg.HWnd), keyData) == true || base.ProcessCmdKey(ref msg, keyData);
+
         private Action<IntPtr> _look;
 
         /// <summary>

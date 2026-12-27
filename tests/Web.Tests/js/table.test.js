@@ -14,7 +14,7 @@ async function openTables(messages, { width = 800, height = 600, theme = 'clay.l
   const all = (selector, within = page.document) => [...within.querySelectorAll(selector)];
   const grids = () => all('[role="grid"]');
   const grid = grids()[0], card = grid?.parentElement;
-  const head = () => all('th', grids()[0]);
+  const head = () => all('th:not(.table-action)', grids()[0]);
   // The rows of data that are in the page now, by their ids.
   const rows = () => all('tr[data-row]', grids()[0]);
   const row = (id) => grids()[0].querySelector(`tr[data-row="${id}"]`);
@@ -37,7 +37,7 @@ async function openTables(messages, { width = 800, height = 600, theme = 'clay.l
 }
 
 test('A table shows its titles, rows and new-row line', async () => {
-  const { page, head, rows, texts, cell, style, grid, newRow, place, card } = await openTables([ducts, sizes]);
+  const { page, head, rows, texts, cell, style, grid, newRow, place, card } = await openTables([{ ...ducts, head: { ...ducts.head, deletes: true, keys: [0] } }, sizes]);
   equal(head().map((each) => each.textContent), ['Mark', 'Size', 'Length (mm)', 'Volume (m\u00b3)']);
   equal([rows().length, texts(1), texts(2)], [2, ['D-01', 'A', '4200', '0.756'], ['D-02', '', '3100', '']]);
   equal([style(cell(1, 3)).fontStyle, style(cell(1, 2)).fontStyle, style(cell(1, 3)).color, style(cell(1, 2)).color], ['italic', 'normal', roles['muted-foreground'], roles.foreground]);

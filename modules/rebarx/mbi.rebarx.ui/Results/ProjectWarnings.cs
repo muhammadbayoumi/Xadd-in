@@ -99,8 +99,10 @@ namespace mbi.rebarx.ui.results
         /// <param name="noSheets">Why each drawn type that has no sheet has none, by its mark (<see cref="PileMarks.Comparer"/>); null for none.</param>
         /// <param name="scaleWarnings">Any smaller details on sheets that actually printed, by pile type.</param>
         /// <param name="detailsLeftOut">Pile types whose sheet 2 omits the spiral and ring details.</param>
+        /// <param name="listWarnings">The extra sheet number and the lists that needed it, by type.</param>
         internal static ProjectWarnings Of(RebarXRead read, IReadOnlyList<PileLeftOut> leftOut, IReadOnlyDictionary<string, string> noSheets = null,
-                                           IReadOnlyDictionary<string, string> scaleWarnings = null, ISet<string> detailsLeftOut = null)
+                                           IReadOnlyDictionary<string, string> scaleWarnings = null, ISet<string> detailsLeftOut = null,
+                                           IReadOnlyDictionary<string, (int Number, string Detail)> listWarnings = null)
         {
             if (read == null) throw new ArgumentNullException(nameof(read));
             if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
@@ -148,12 +150,45 @@ namespace mbi.rebarx.ui.results
                         "Sheet 2 for pile type " + type.Mark + " omits the spiral and ring details because they do not fit beside the other drawings on this sheet.",
                         "See the Bar schedule for each bar's A, B and Length. B is the spiral pitch or the ring lap.",
                         null, null, null, null));
+                string state = RebarXSheet3.Needed(type) ? "Sheets 2 and " + RebarXSheet3.Number.ToString(CultureInfo.InvariantCulture) : "Sheet 2";
+                if (listWarnings != null && listWarnings.TryGetValue(type.Mark, out var lists))
+                {
+                    state = (RebarXSheet3.Needed(type) ? "Sheets 2, " + RebarXSheet3.Number + " and " : "Sheets 2 and ") + Counts.Number(lists.Number);
+                    ofType[type.Mark].Add(new Finding("Sheet lists", Severity.Warning,
+                        type.Mark + "'s lists are longer than the space beside its drawings.", lists.Detail, null, null, null, null));
+                }
                 if (ofType[type.Mark].Count > 0)
-                    types.Add(new TypeWarnings(type.Mark, true, RebarXSheet3.Needed(type) ? "Sheets 2 and " + RebarXSheet3.Number.ToString(CultureInfo.InvariantCulture) : "Sheet 2",
-                                               Ordered(ofType[type.Mark])));
+                    types.Add(new TypeWarnings(type.Mark, true, state, Ordered(ofType[type.Mark])));
             }
             if (ofProject.Count > 0) types.Add(new TypeWarnings(null, true, null, Ordered(ofProject)));
             return new ProjectWarnings(types.AsReadOnly());
+        }
+
+        internal static string ListDetail(int documents, int totalDocuments, int notes, int totalNotes, int sheet,
+                                          int unprintedDocuments, int unprintedNotes)
+        {
+            var missing = new List<string>();
+            if (documents > 0) missing.Add(Counts.Number(documents) + " of " + Counts.Of(totalDocuments, "document"));
+            if (notes > 0) missing.Add(Counts.Number(notes) + " of " + Counts.Of(totalNotes, "project note"));
+            string first = string.Join(" and ", missing) + (documents + notes == 1 ? " doesn't" : " don't") + " fit there. ";
+            string where = "Sheet " + Counts.Number(sheet) + ".";
+            if (unprintedDocuments + unprintedNotes == 0)
+                return first + (missing.Count == 2 ? "Both lists are whole on " : "The whole list is on ") + where;
+
+            var omitted = new List<string>();
+            var shorten = new List<string>();
+            if (unprintedDocuments > 0)
+            {
+                omitted.Add(Counts.Of(unprintedDocuments, "document"));
+                shorten.Add("the References table");
+            }
+            if (unprintedNotes > 0)
+            {
+                omitted.Add(Counts.Of(unprintedNotes, "project note"));
+                shorten.Add("Project notes in Settings");
+            }
+            return first + "See " + where + " " + string.Join(" and ", omitted)
+                + (unprintedDocuments + unprintedNotes == 1 ? " is" : " are") + " on no sheet. Shorten " + string.Join(" and ", shorten) + ".";
         }
 
         // OrderBy keeps the order of equals.

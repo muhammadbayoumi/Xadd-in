@@ -236,7 +236,13 @@ namespace mbi.platform.editing
         /// <summary>Redoes the last step undone, as <see cref="Undo"/> undoes one. A new edit written clears what can be redone.</summary>
         public EditTicket Redo() => Apply(_redo, StepKind.Redo);
 
-        private EditTicket Apply(List<Step> stack, StepKind kind)
+        /// <summary>
+        /// <see cref="Undo"/>, or <see cref="Redo"/>, written at once or not at all: the ticket of one that Excel refuses for now still
+        /// says Waiting, but nothing waits, and the step is back in its list. Both lists are empty where a part was written.
+        /// </summary>
+        internal EditTicket StepAtOnce(bool undo) => undo ? Apply(_undo, StepKind.Undo, false) : Apply(_redo, StepKind.Redo, false);
+
+        private EditTicket Apply(List<Step> stack, StepKind kind, bool waits = true)
         {
             if (stack.Count == 0)
                 throw new InvalidOperationException(kind == StepKind.Undo ? "There is nothing to undo." : "There is nothing to redo.");
@@ -277,7 +283,10 @@ namespace mbi.platform.editing
                 EditTicket refused = Plan(inverse, kind, step, out work);
                 if (refused != null) return refused;
                 stack.RemoveAt(stack.Count - 1);
-                return Enqueue(work);
+                EditTicket ticket = Enqueue(work);
+                // Before anyone hears of the call: a listener can submit an edit of the user's, and that one goes on waiting.
+                if (!waits && _queue.Remove(work)) Finish(work, false);
+                return ticket;
             }
             finally
             {
@@ -362,7 +371,7 @@ namespace mbi.platform.editing
             if (written)
             {
                 // A newer edit that replaced cells of this undo or redo counts each as holding the value it would have written.
-                foreach ((PlannedSet set, CellValue value) in work.Handoffs) set.Before = value;
+                foreach (var handoff in work.Handoffs) handoff.Key.Before = handoff.Value;
                 Step step = work.ToStep();
                 if (step == null) return;
                 if (work.Kind == StepKind.Undo)
@@ -432,6 +441,10 @@ namespace mbi.platform.editing
             }
             foreach (RowDelete delete in batch.Deletes) SchemaOf(delete.TableId);
         }
+
+        /// <summary>The name of a table's sheet, for words about a table that no open page shows.</summary>
+        /// <exception cref="ArgumentException">The project has no such table.</exception>
+        public string SheetNameOf(string tableId) => SchemaOf(tableId).Layout.SheetName;
 
         private TableSchema SchemaOf(string tableId)
         {
@@ -560,7 +573,8 @@ namespace mbi.platform.editing
         /// <summary>A newer set of a cell an older batch still waits to set replaces it (design 3.6.4 step 6).</summary>
         private void Replace(Work newer)
         {
-            var replaced = new List<(Work Older, PlannedSet Newer, PlannedSet Old)>();
+            // Undo and redo can only start with an empty queue. Keep the handoff on that work until it succeeds.
+            Work pending = _queue.FirstOrDefault(work => work.Kind != StepKind.Edit);
             foreach (Work older in _queue)
             {
                 foreach (PlannedSet old in older.Sets.ToList())
@@ -571,15 +585,14 @@ namespace mbi.platform.editing
                     older.Sets.Remove(old);
                     // The older batch's ticket names the cell replaced, so its answer leaves the cell to the newer one's (#1310).
                     older.Replaced.Add(old.Source);
-                    replaced.Add((older, set, old));
+                    if (older.Kind != StepKind.Edit) older.Handoffs.Add(set, old.Value);
+                    else if (pending != null && pending.Handoffs.TryGetValue(old, out CellValue value))
+                    {
+                        // The user typed over the same cell again. Only the last edit will be written.
+                        pending.Handoffs.Remove(old);
+                        pending.Handoffs.Add(set, value);
+                    }
                 }
-            }
-            // Once an undo or redo is written, the newer edit counts the cell as holding the undone value, so undoing it writes
-            // that value back, not the one the user undid; one refused hands over nothing (#770 gate, architecture SHOULD-2
-            // of rounds 1 and 2).
-            foreach ((Work older, PlannedSet set, PlannedSet old) in replaced)
-            {
-                if (older.Kind != StepKind.Edit) older.Handoffs.Add((set, old.Value));
             }
             foreach (Work emptied in _queue.Where(work => work.IsEmpty).ToList())
             {
@@ -675,18 +688,24 @@ namespace mbi.platform.editing
             TableSchema schema = _schemaOf[tableId];
             // An undo or redo reads the table now, every run, and checks it before it writes here.
             TableStep undone = work.Step?.Tables.FirstOrDefault(t => t.TableId == tableId);
+            bool hadFormulasBeforeDelete = false;
             if (_stale.Contains(tableId) || undone != null)
             {
                 // An earlier write here was not read back: the rows are found only on what the table holds now.
                 ReadResult read = ReadAgain(schema, ChangeOrigin.Reload);
                 if (!read.Found) return Stop(work, WriteResult.Fail(read.Outcome, read.Detail));
             }
-            else if (work.Last != null || KnownByPlace(work, tableId))
+            else
             {
-                // No signal tells for certain that no row moved, and the store proves such a row by its key and the cell set alone. An edit
-                // that waited is read for too: another row may have taken its row's key meanwhile.
-                ReadResult read = ReadAgain(schema, ChangeOrigin.Reload, quiet: true);
-                if (!read.Found) return Stop(work, WriteResult.Fail(read.Outcome, read.Detail));
+                // A row known by place may have moved, or another row may have taken a waiting edit's key.
+                bool checkRows = work.Last != null || KnownByPlace(work, tableId);
+                if (checkRows || work.Deletes.Any(d => d.TableId == tableId))
+                {
+                    // The extra read for a keyed delete captures hand edits without losing the existing formula notice.
+                    hadFormulasBeforeDelete = !checkRows && _tables.TryGetValue(tableId, out TableSnapshot previous) && previous.HasFormulas;
+                    ReadResult read = ReadAgain(schema, ChangeOrigin.Reload, quiet: true);
+                    if (!read.Found) return Stop(work, WriteResult.Fail(read.Outcome, read.Detail));
+                }
             }
             TableSnapshot table;
             if (!_tables.TryGetValue(tableId, out table)) return NotRead(work, tableId);
@@ -826,7 +845,7 @@ namespace mbi.platform.editing
                     {
                         RowSnapshot deleted = RowAt(held, sheetRow);
                         step.Deleted.Add(new StepRow(sheetRow - held.HeaderRow - 1, ValuesOf(held, deleted)));
-                        if (held.HasFormulas) step.HadFormulas = true;
+                        if (held.HasFormulas || hadFormulasBeforeDelete) step.HadFormulas = true;
                         if (Shared(held, deleted.Key)) step.SharedKeys.Add(deleted.Key);
                     }
                     body = held.BodyRowCount - sheetRows.Length;
@@ -1079,6 +1098,7 @@ namespace mbi.platform.editing
         private ReadResult ReadAgain(TableSchema schema, ChangeOrigin origin, bool quiet = false)
         {
             string tableId = schema.TableId;
+            if (origin == ChangeOrigin.Window) _notes.Wrote = true;
             ReadResult read = _store.Read(schema);
             TableSnapshot before;
             _tables.TryGetValue(tableId, out before);
@@ -1153,7 +1173,7 @@ namespace mbi.platform.editing
             }
             List<Notes> changes = all.Where(notes => notes.Tables.Count > 0).ToList();
             foreach (Notes notes in changes)
-                ModelChanged?.Invoke(this, new ModelChange(notes.Origin ?? ChangeOrigin.Reload, notes.Tables, notes.Rekeyed, notes == changes[changes.Count - 1]));
+                ModelChanged?.Invoke(this, new ModelChange(notes.Origin ?? ChangeOrigin.Reload, notes.Tables, notes.Rekeyed, notes == changes[changes.Count - 1], notes.Wrote));
             foreach (EditTicket ticket in all.SelectMany(notes => notes.Ended)) PendingEnded?.Invoke(this, ticket);
         }
 
@@ -1190,6 +1210,7 @@ namespace mbi.platform.editing
             public readonly List<KeyChange> Rekeyed = new List<KeyChange>();
             public readonly List<EditTicket> Ended = new List<EditTicket>();
             public ChangeOrigin? Origin;
+            public bool Wrote;
 
             /// <summary>The window's own write names the change; otherwise the first origin noted does.</summary>
             public void Changed(ChangeOrigin origin, string tableId)
@@ -1338,7 +1359,7 @@ namespace mbi.platform.editing
             public Step Step { get; set; }
 
             /// <summary>Cells of this undo or redo that a newer edit replaced, with the value this one would have written.</summary>
-            public List<(PlannedSet Set, CellValue Value)> Handoffs { get; } = new List<(PlannedSet Set, CellValue Value)>();
+            public Dictionary<PlannedSet, CellValue> Handoffs { get; } = new Dictionary<PlannedSet, CellValue>();
 
             /// <summary>What the batch has written in the table so far; <c>null</c> when nothing.</summary>
             public TableStep Written(string tableId) => _steps.FirstOrDefault(s => s.TableId == tableId && !s.IsEmpty);

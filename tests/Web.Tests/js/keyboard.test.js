@@ -1,4 +1,4 @@
-import { browser, equal, mouse, press, test, until } from './run.js';
+import { browser, click, equal, mouse, press, test, type, until } from './run.js';
 import { openPage } from './page.js';
 import { full } from './frame.data.js';
 import { pane } from './pane.data.js';
@@ -66,6 +66,78 @@ test('A round trip remembers the second table', async () => {
   equal(active() === held, true);
   for (let i = 0; i < 3; i++) await press('F6');
   equal(active() === second, true);
+});
+
+// Two tables of one page, both longer than the page is high.
+const longTable = (id, columns) => ({ ...tableOf(40, columns), page: 'ducts', tables: ['ducts', 'sizes'], id });
+
+async function typing(columns = 4, at = 1) {
+  const frame = await open(1100, 640, false), { page, get, all } = frame;
+  page.say(longTable('ducts', columns));
+  page.say(longTable('sizes', columns));
+  const cell = (row, column = at) => all('.table')[1].querySelector(`[data-row="${row}"] [data-at="${column}"]`);
+  page.say({ t: 'go', v: 1, page: 'ducts', table: 'sizes', row: 12, column: 'C' + at });
+  await type('77');
+  equal(frame.active().matches('.table-editor input'), true);
+  const typed = () => page.sent.filter(({ t }) => t === 'typed').map(({ table, row, column, text }) => [table, row, column, text]);
+  const places = () => [get('.tables').scrollTop, ...all('.table-card').map(card => card.scrollLeft)];
+  return { ...frame, cell, typed, places };
+}
+
+async function clickAnotherRow(columns, at) {
+  const { all, active, cell, typed, places } = await typing(columns, at);
+  const before = places();
+  equal([before[0] > 0, before[2] > 0], [true, columns === 12]);
+  await click(cell(9));
+  equal(active() === all(grid)[1], true);
+  equal(all('[data-cursor]').map(each => each.parentElement.dataset.row), ['1', '9']);
+  equal([places(), typed()], [before, [['sizes', 12, 'C' + at, '77']]]);
+}
+
+test('A click ends typing on its own row', () => clickAnotherRow(4, 1));
+test('The same in a table scrolled sideways', () => clickAnotherRow(12, 10));
+
+test('A click on a button ends typing and stays there', async () => {
+  const { get, active, typed, places } = await typing();
+  const before = places();
+  await click(get(first));
+  equal(active() === get(first), true);
+  equal([places(), typed()], [before, [['sizes', 12, 'C1', '77']]]);
+});
+
+test('A click on empty ground ends typing in place', async () => {
+  const { page, get, check, typed, places } = await typing();
+  const before = places(), { right, bottom } = get('.status').getBoundingClientRect();
+  equal(page.document.elementFromPoint(right - 4, bottom - 4) === get('.status'), true);
+  await mouse('mousePressed', right - 4, bottom - 4, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseReleased', right - 4, bottom - 4, { button: 'left', clickCount: 1 });
+  check('body');
+  equal([places(), typed()], [before, [['sizes', 12, 'C1', '77']]]);
+});
+
+test('F6 comes back to the table that was typed in', async () => {
+  const { all, active, typed } = await typing();
+  await press('F6');
+  await press('Shift+F6');
+  equal(active() === all(grid)[1], true);
+  equal(typed(), [['sizes', 12, 'C1', '77']]);
+});
+
+test('F6 is always taken, but not with Alt or Windows', async () => {
+  const { page, get, active, check } = await open();
+  const send = fields => active().dispatchEvent(new page.KeyboardEvent('keydown', { key: 'F6', bubbles: true, cancelable: true, ...fields }));
+  get(grid).focus();
+  for (const held of ['altKey', 'metaKey']) {
+    equal(send({ [held]: true }), true);
+    check(grid);
+  }
+  equal(send({ repeat: true }), false);
+  check(grid);
+  get('.nav-foot').focus();
+  await press('ArrowDown');
+  await until(() => get('.menu:popover-open'));
+  equal(send({}), false);
+  check('.menu button');
 });
 
 test('An empty page comes before its status line', async () => {
@@ -162,6 +234,83 @@ test('Loading gives back the same input', async () => {
   page.say(full);
   await Promise.resolve();
   equal(active() === box, true);
+});
+
+test('A page that was loading gives its table the keys', async () => {
+  const { page, get, check } = await open();
+  const other = { ...loading, open: { ...full.open, page: 'fittings' } };
+  get(grid).focus();
+  page.say(other);
+  await until(() => get('.loading')?.checkVisibility());
+  check('.page-room');
+  page.say({ ...other, page: full.page });
+  page.say({ ...tableOf(3), page: 'fittings' });
+  await Promise.resolve();
+  check(grid);
+  await press('ArrowDown');
+  equal(get('[data-cursor]').parentElement.dataset.row, '2');
+});
+
+test('After a start page the table has the keys', async () => {
+  const { page, get, check } = await open();
+  const other = { ...full, open: { ...full.open, page: 'fittings' } };
+  get(grid).focus();
+  page.say({ ...other, page: { ...full.page, start: { title: 'Start', text: null, notice: null, actions: [], choice: null } } });
+  await Promise.resolve();
+  check('.page-room');
+  page.say(other);
+  page.say({ ...tableOf(3), page: 'fittings' });
+  await Promise.resolve();
+  check(grid);
+});
+
+test('Loading under a banner gives the table back', async () => {
+  const { page, all, active, check } = await open();
+  const banners = [{ id: 'one', kind: 'warning', text: 'Look', actions: [], close: 90 }];
+  page.say({ ...full, page: { ...full.page, banners } });
+  const second = all(grid)[1];
+  second.focus();
+  page.say({ ...loading, page: { ...loading.page, banners } });
+  await Promise.resolve();
+  check('.page-room');
+  page.say({ ...full, page: { ...full.page, banners } });
+  await Promise.resolve();
+  equal(active() === second, true);
+});
+
+const half = { ...longTable('sizes', 4), draft: { row: 2, at: 1, text: '42' } };
+
+test('A half-typed cell of the second table has the keys', async () => {
+  const { page, check, active } = await open(1100, 640, false);
+  page.say(ducts);
+  await Promise.resolve();
+  check(grid);
+  page.say(half);
+  await Promise.resolve();
+  check('.table-editor input');
+  await type('1');
+  equal(active().value, '421');
+});
+
+test('A half-typed cell takes no keys from the user', async () => {
+  for (const act of [() => press('ArrowDown'), get => click(get('[data-row="2"] [data-at="0"]'))]) {
+    const { page, get, active } = await open(1100, 640, false);
+    page.say(ducts);
+    await Promise.resolve();
+    await act(get);
+    page.say(half);
+    await Promise.resolve();
+    equal(active() === get(grid), true);
+  }
+});
+
+test('A sidebar edge that goes gives the row the focus', async () => {
+  const { page, get, check } = await open();
+  get('.side > .edge').focus();
+  check('.edge');
+  page.say({ t: 'widths', v: 1, sidebar: { width: 260, over: false, edge: null }, pane: { width: 332, expanded: false, left: false, edge: null } });
+  await Promise.resolve();
+  check(current);
 });
 
 test('A button and a click on empty ground keep focus', async () => {

@@ -170,7 +170,7 @@ test('A column that is gone gives the first', async () => {
 test('The window hears where the cursor is, once a frame', async () => {
   const { page, selects, frame } = await openTable();
   await frame();
-  equal([selects(), page.sent.find(({ t }) => t === 'select')], [['1/C0'], { t: 'select', v: 1, page: 'made', table: 'made', row: 1, column: 'C0' }]);
+  equal([selects(), page.sent.find(({ t }) => t === 'select')], [['1/C0', '1/C0'], { t: 'select', v: 1, page: 'made', table: 'made', row: 1, column: 'C0', here: false }]);
   // How many it hears between two pictures: never two.
   let before = selects().length, most = 0;
   const count = () => { most = Math.max(most, selects().length - before); before = selects().length; page.requestAnimationFrame(count); };
@@ -186,18 +186,19 @@ test('The window hears where the cursor is, once a frame', async () => {
   await press('Ctrl+End');
   await press('ArrowDown');
   await frame();
-  equal(selects().at(-1), '0/C4');
+  equal(selects().at(-1), '-1/C4');
   // The same place again is not news.
   const told = selects().length;
   page.say(changed({ cells: [{ row: 100, at: 1, text: '9' }] }));
   await frame();
   equal(selects().length, told);
+  // The grid had the focus, so that of the next page has it (keyboard.ts).
   page.say({ ...tableOf(5, 5), page: 'second' });
   await frame();
-  equal(page.sent.filter(({ t }) => t === 'select').at(-1), { t: 'select', v: 1, page: 'second', table: 'made', row: 1, column: 'C0' });
+  equal(page.sent.filter(({ t }) => t === 'select').at(-1), { t: 'select', v: 1, page: 'second', table: 'made', row: 1, column: 'C0', here: true });
   page.say({ ...tableOf(0, 0, { head: { newRow: undefined } }), page: 'other' });
   await frame();
-  equal(page.sent.filter(({ t }) => t === 'select').at(-1), { t: 'select', v: 1, page: 'other', table: 'made', row: 0, column: '' });
+  equal(page.sent.filter(({ t }) => t === 'select').at(-1), { t: 'select', v: 1, page: 'other', table: 'made', row: 0, column: '', here: true });
 });
 
 test('Keys that are not the table are left alone', async () => {
@@ -306,7 +307,7 @@ test('A click on the new-row line stays there', async () => {
   const { at, picked, page, frame, selects } = await openTable({ count: 4 });
   await click(page.document.querySelector('.table-new [data-at="1"]'));
   await frame();
-  equal([at(), picked(), selects().at(-1)], ['0/1', [], '0/C1']);
+  equal([at(), picked(), selects().at(-1)], ['0/1', [], '-1/C1']);
 });
 
 test('The rows left of a range stay selected', async () => {

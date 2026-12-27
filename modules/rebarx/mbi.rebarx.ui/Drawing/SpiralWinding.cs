@@ -108,6 +108,7 @@ namespace mbi.rebarx.ui.drawing
         {
             (CageZone zone, SpiralStretch part) = Stretch(type, bar);
             SpiralExtraTurns upper = part.UpperTurns, lower = part.LowerTurns;
+            if (bar.InCap && upper != null && lower != null) return At(upper.Turns, "BOTH ENDS");
             bool top = upper != null && upper == zone.TopTurns, toe = lower != null && lower == zone.ToeTurns;
             if ((upper == null || top) && (lower == null || toe)) return Words(upper, lower);
             if (upper == null || lower == null) return At((upper ?? lower).Turns, "JOINT");
