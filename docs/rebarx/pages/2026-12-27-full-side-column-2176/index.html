@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>لوحة قوايمها أطول من مكانها</title>
+<style>
+:root{color-scheme:light dark;--bg:#faf9f5;--card:#fff;--ink:#1f1e1b;--soft:#5e5c55;--line:#dcd9ce;--mark:#1f6b4a;--markbg:#e7f2ec}
+@media(prefers-color-scheme:dark){:root{--bg:#1f1e1c;--card:#292826;--ink:#f1efe8;--soft:#b8b5aa;--line:#45433e;--mark:#8fd3b0;--markbg:#21382d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.75 "Segoe UI",Tahoma,sans-serif}
+main{max-width:1040px;margin:auto;padding:32px 20px 56px}h1{font-size:30px;line-height:1.35;margin:0 0 12px}h2{font-size:22px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:68ch}.soft{color:var(--soft)}section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;margin:22px 0}
+section.pick{border:2px solid var(--mark)}.tag{display:inline-block;background:var(--markbg);color:var(--mark);border-radius:6px;padding:1px 10px;font-size:15px;font-weight:600;margin-bottom:8px}
+.pics{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;align-items:start;margin-top:14px}
+figure{margin:0;max-width:480px}img{width:100%;height:auto;display:block;background:#fff;border:1px solid var(--line);border-radius:6px}figcaption{font-size:15px;color:var(--soft);padding-top:6px}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:560px}th,td{text-align:start;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:15px;color:var(--soft)}
+bdi{direction:ltr;unicode-bidi:isolate}
+</style></head><body><main>
+<h1>لما القوايم اللي جنب الرسم تبقى أطول من مكانها، اللوحة تعمل إيه؟</h1>
+<p>النهارده RebarX ما بيطلعش اللوحة خالص، مع إن الرسم نفسه سليم. وانت قلت إن مفيش غير تداخل الأسياخ يوقف الرسم. فالتلات اختيارات هنا كلهم بيطلعوا اللوحة.</p>
+<p class="soft">المثال مطبوع من RebarX: خازوق الحالة 21، ومعاه 38 مستند في جدول المراجع و8 ملاحظات للمشروع. الأرقام دي أنا اللي حطيتها عشان العمود يتملي.</p>
+
+<section class="pick"><span class="tag">مُوصى به</span><h2>أ · الباقي يروح لوحة زيادة</h2>
+<p>اللوحة بتعرض 23 مستند، وآخر سطر فيها يقول إن فيه 15 كمان على لوحة 5. لوحة 5 عليها الملاحظات والمراجع كلها.</p>
+<p><b>ليه:</b> مفيش حاجة بتضيع من الرسومات، والخط يفضل مقروء. التمن لوحة زيادة، وبتطلع بس لما العمود يتملي.</p>
+<div class="pics"><figure><img src="img/extra-column.png" alt="العمود الجانبي، وآخر سطر في المراجع يحيل إلى لوحة 5"><figcaption>العمود في لوحة 2</figcaption></figure>
+<figure><img src="img/extra-sheet.png" alt="لوحة 5 وعليها الملاحظات والمراجع كاملة"><figcaption>لوحة 5 الزيادة</figcaption></figure></div></section>
+
+<section><h2>ب · الباقي يتكتب في صفحة التحذيرات</h2>
+<p>نفس العمود، بس الـ 15 مستند الباقيين يتكتبوا في صفحة التحذيرات اللي بتطلع مع الـ PDF.</p>
+<p><b>العيب:</b> صفحة التحذيرات مش من الرسومات. اللي يستلم اللوحات لوحدها مش هيعرف الـ 15 دول إيه.</p>
+<div class="pics"><figure><img src="img/left-out-column.png" alt="العمود الجانبي، وآخر سطر في المراجع يحيل إلى صفحة التحذيرات"><figcaption>العمود في لوحة 2</figcaption></figure></div></section>
+
+<section><h2>ج · الخط يصغر لحد ما كله يدخل</h2>
+<p>الـ 38 مستند كلهم على نفس اللوحة، بس ارتفاع الحروف ينزل من <bdi>1.54</bdi> إلى <bdi>1.17</bdi> مم.</p>
+<p><b>العيب:</b> أصغر ارتفاع في مواصفة ISO 3098 هو <bdi>1.8</bdi> مم، وخط الملاحظات النهارده أقل منه أصلًا. وكل ما القايمة تطول الخط يصغر أكتر، لحد ما ما يتقراش.</p>
+<div class="pics"><figure><img src="img/small-column.png" alt="العمود الجانبي بخط أصغر وكل المراجع"><figcaption>العمود في لوحة 2</figcaption></figure></div></section>
+
+<h2>الفرق في جدول</h2><div class="wrap"><table><tr><th></th><th>أ · لوحة زيادة</th><th>ب · صفحة التحذيرات</th><th>ج · خط أصغر</th></tr>
+<tr><td>مستندات على لوحة 2</td><td>23 من 38</td><td>23 من 38</td><td>38 من 38</td></tr>
+<tr><td>الباقي فين</td><td>على لوحة 5</td><td>برّه الرسومات</td><td>مفيش باقي</td></tr>
+<tr><td>ارتفاع حروف الملاحظات</td><td><bdi>1.54</bdi> مم، زي النهارده</td><td><bdi>1.54</bdi> مم، زي النهارده</td><td><bdi>1.17</bdi> مم</td></tr>
+<tr><td>لوحات زيادة</td><td>واحدة</td><td>مفيش</td><td>مفيش</td></tr></table></div>
+<p style="margin-top:16px"><b>في أ وب:</b> المراجع هي اللي بتتقص الأول، من آخر الجدول. ملاحظات المشروع ما تتقصش غير لو المراجع لوحدها ما كفتش، وملاحظات RebarX نفسها تفضل دايمًا على اللوحة، لأن الحداد بيشتغل بيها. وفي الاختيارين التحذير بيقول للمستخدم إيه اللي اتنقل وليه.</p>
+</main></body></html>

@@ -340,6 +340,24 @@ test('The list opens at a cell that was scrolled away', async () => {
   equal([open(), current(), whole(), sent()], [true, '4', true, []]);
 });
 
+test('A scroll from before the list leaves it open', async () => {
+  const { page, get, open } = await start(long(), 5);
+  const card = get('.table-card'), picture = () => new Promise((resolve) => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+  let told = 0;
+  card.addEventListener('scroll', () => { told++; });
+  // Both in one turn, as on a slow computer: the browser tells of the scroll with the next picture, when the list is open. The cell
+  // stays in view.
+  card.scrollTop = 34;
+  page.document.activeElement.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'F4', bubbles: true, cancelable: true }));
+  equal([open(), told], [true, 0]);
+  await picture();
+  equal([open(), told], [true, 1]);
+  // One that comes after it still closes it.
+  card.scrollTop = 40;
+  await picture();
+  equal([open(), told], [false, 2]);
+});
+
 test('Alt+F4 is left to Windows', async () => {
   const { page, open } = await start(), stopped = [];
   page.addEventListener('keydown', (event) => { if (event.key === 'F4') stopped.push([event.defaultPrevented, open()]); });

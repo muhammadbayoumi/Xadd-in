@@ -222,6 +222,23 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_column_with_a_fault_does_not_keep_the_next_page_away()
+        {
+            SampleProject project = Ducts();
+            Run();
+            // The volume is no number then, and the product throws.
+            // Both, since a 32-bit program works with greater numbers than it can keep.
+            Record.Exception(() => Type(1, At(project), 1, "Width", "1e308", "sizes"));
+            Assert.ThrowsAny<Exception>(() => Type(2, At(project), 1, "Height", "1e308", "sizes"));
+            while (later.Count > 0) { try { later.Dequeue()(); } catch (ArgumentException) { } }
+            Sent();
+            frame.Open(project.Key, "fittings");
+            Exception fault = Record.Exception(() => { while (later.Count > 0) later.Dequeue()(); });
+            Assert.Equal(new[] { "frame", "table fittings" }, Kinds(Sent()));
+            Assert.Null(fault);
+        }
+
+        [Fact]
         public void A_page_with_no_body_leaves_the_one_before_it_too()
         {
             SampleProject project = Ducts();
@@ -296,6 +313,338 @@ namespace Window.Web.Tests
             Assert.Empty(Sent());
         }
 
+        private FrameAnswer Focus(string page, int row, bool here = true, string table = "ducts") =>
+            Say(Named("select", page, table, row, "Mark").Add("here", here));
+
+        private FrameAnswer Rows(string page, string rows = null, string table = "ducts")
+        {
+            var message = new JsonText().Add("v", 1).Add("page", page).Add("table", table);
+            return Say(rows == null ? message.Add("t", "add") : message.Add("t", "delete").Add("rows", rows).Add("edit", 2));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Add_shows_one_local_row_before_sending_the_cursor(bool ready)
+        {
+            Gate gate = Open(new Gate());
+            string page = At(gate);
+            if (ready) view.Ready();
+            foreach (string rows in new string[] { null, "1" })
+            {
+                Assert.Equal(FrameAnswer.Dropped, Rows("other", rows));
+                Assert.Equal(FrameAnswer.Dropped, Rows(page, rows, "other"));
+            }
+            Assert.Empty(Sent());
+            Assert.Equal(FrameAnswer.Done, Rows(page));
+            string[] messages = Sent();
+            Assert.Equal(2, messages.Length);
+            Assert.StartsWith(ready ? "{\"t\":\"table\"" : "{\"t\":\"rows\"", messages[0]);
+            Assert.Contains(ready ? "\"id\":3,\"state\":\"new\"" : "\"order\":[1,2,3]", messages[0]);
+            Assert.Contains("\"state\":\"new\",\"says\":\"New, not saved yet\"", messages[0]);
+            Assert.Equal(new JsonText().Add("t", "go").Add("v", 1).Add("page", page).Add("table", "ducts")
+                .Add("row", 3).Add("column", "Mark").ToString(), messages[1]);
+            Assert.Null(gate.Edits.UndoDescription);
+            Focus(page, 3);
+            Assert.Empty(gate.Typed);
+            Type(1, page, 3, "Mark", "D-04");
+            Assert.Equal(4, Assert.Single(gate.Typed).SheetRow);
+        }
+
+        [Fact]
+        public void Selection_and_edits_count_across_reloads()
+        {
+            Gate gate = Open(new Gate());
+            string page = At(gate);
+            Focus(page, -1, false);
+            Focus(page, -1, false, "sizes");
+            Assert.Empty(gate.Typed);
+            view.Ready();
+            frame.Ready();
+            Assert.All(Run().Skip(1), t => Assert.Contains("\"lowest\":-1", t));
+            Type(1, page, -2, "Mark", "D-03");
+            Sent();
+            view.Ready();
+            frame.Ready();
+            Assert.All(Run().Skip(1), t => Assert.Contains("\"lowest\":-2", t));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Only_the_first_stay_on_a_row_counts(bool leaveBeforeWriting)
+        {
+            Gate gate = Open(new Gate());
+            string page = At(gate);
+            Focus(page, -1);
+            if (leaveBeforeWriting) { Focus(page, -3); Focus(page, -1); }
+            Assert.Empty(gate.Typed);
+            Type(1, page, -1, "Mark", "D-03");
+            Focus(page, -1);
+            Focus(page, 1, false, "sizes");
+            if (!leaveBeforeWriting)
+            {
+                TypedRow row = Assert.Single(gate.Typed);
+                Assert.Equal(("ducts", 4), (row.TableId, row.SheetRow));
+            }
+            Focus(page, -1, false);
+            Focus(page, -3);
+            Focus(page, -1);
+            Run();
+            if (leaveBeforeWriting) Assert.Empty(gate.Typed);
+            else Assert.Collection(gate.Typed, Assert.NotNull, Assert.Null);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_late_insert_never_restarts_typing(bool conflict)
+        {
+            Gate gate = Open(new Gate());
+            string page = At(gate);
+            gate.Store.InsertsBeforeFail = 0;
+            Focus(page, -1);
+            Type(1, page, -1, "Mark", "D-03");
+            string answer = Assert.Single(Sent());
+            Assert.Contains("\"state\":\"waiting\"", answer);
+            Assert.Contains("\"marks\":[{\"row\":-1,\"state\":\"adding\",\"says\":\"New, not saved yet\"}]", answer);
+            Focus(page, -3);
+            if (conflict) gate.Store.FailInserts = WriteOutcome.Conflict;
+            gate.Edits.RetryPending();
+            Assert.Contains(conflict ? "\"row\":-1,\"state\":\"new\",\"says\":\"New, not saved yet\",\"reason\":" :
+                "\"marks\":[{\"row\":-1}]", Sent().First());
+            Run();
+            Assert.Empty(gate.Typed);
+        }
+
+        [Fact]
+        public void A_busy_delete_keeps_the_row_until_retry()
+        {
+            Gate gate = Open(new Gate());
+            gate.Store.Inner.FailNext(WriteOutcome.Busy);
+            Rows(At(gate), "1");
+            Assert.Contains("\"marks\":[{\"row\":1,\"state\":\"deleting\",\"says\":\"Being deleted\"}]", Assert.Single(Sent()));
+            gate.Edits.RetryPending();
+            Assert.Contains("\"edit\":2,\"order\":[2]", Sent().First());
+        }
+
+        [Fact]
+        public void A_moved_row_is_told_again_then_ended_when_deleted()
+        {
+            Gate gate = Open(new Gate());
+            string page = At(gate);
+            Focus(page, -1);
+            Type(1, page, -1, "Mark", "D-03");
+            gate.Store.Inner.DeleteRows(DuctX.Ducts, new[] { new RowRef("D-01", 2) });
+            gate.Edits.Reload();
+            Assert.Single(gate.Typed);
+            Run();
+            Assert.Equal(new[] { 4, 3 }, gate.Typed.Select(row => row.SheetRow));
+            Rows(page, "-1");
+            Assert.Null(gate.Typed.Last());
+        }
+
+        [Fact]
+        public void Leaving_a_project_ends_typing_and_its_late_selection_does_nothing()
+        {
+            Gate gate = Open(new Gate());
+            Focus(At(gate), -1);
+            Type(1, At(gate), -1, "Mark", "D-03");
+            Ducts("ducts");
+            Run();
+            Focus(At(gate), -1);
+            Assert.Collection(gate.Typed, Assert.NotNull, Assert.Null);
+        }
+
+        [Fact]
+        public void A_button_ends_typing_before_running()
+        {
+            Gate gate = Open(new Gate());
+            Focus(At(gate), -1);
+            Type(1, At(gate), -1, "Mark", "D-03");
+            gate.CanRun = false;
+            Assert.Equal(FrameAnswer.Dropped, frame.Receive(PageMessage.Read(@"{""t"":""press"",""v"":1,""button"":1,""confirmed"":false}")));
+            Assert.Single(gate.Typed);
+            gate.CanRun = true;
+            gate.Job = () => Assert.Collection(gate.Typed, Assert.NotNull, Assert.Null);
+            Assert.Equal(FrameAnswer.Done, frame.Receive(PageMessage.Read(@"{""t"":""press"",""v"":1,""button"":1,""confirmed"":false}")));
+            Assert.Collection(gate.Typed, Assert.NotNull, Assert.Null);
+        }
+
+        [Fact]
+        public void A_read_only_project_explains_both_buttons_and_refuses_the_edits()
+        {
+            Gate gate = Open(new Gate());
+            gate.ReadOnlyReason = "Locked";
+            gate.Edits.ReadOnly = true;
+            frame.Ready();
+            string head = Run().Single(m => m.Contains("\"id\":\"ducts\",\"last\""));
+            foreach (string field in new[] { "addOff", "deleteOff", "readOnly" })
+                Assert.Contains("\"" + field + "\":\"Locked\"", head);
+            Assert.Contains("\"deletes\":true", head);
+            Assert.DoesNotContain("\"newRow\"", head);
+            Type(1, At(gate), 1, "Mark", "D-04");
+            Rows(At(gate), "1");
+            Rows(At(gate));
+            string[] answers = Sent();
+            Assert.Equal(2, answers.Length);
+            Assert.All(answers, a => Assert.Contains("\"state\":\"refused\",\"reason\":\"Locked\"", a));
+        }
+
+        private Gate Typing(Gate gate = null)
+        {
+            gate = Open(gate ?? new Gate());
+            Focus(At(gate), -1);
+            Type(1, At(gate), -1, "Mark", "D-03");
+            Run();
+            Assert.Equal(4, Assert.Single(gate.Typed).SheetRow);
+            return gate;
+        }
+
+        [Theory]
+        [InlineData("loading")]
+        [InlineData("removed table")]
+        [InlineData("closed project")]
+        [InlineData("closed window")]
+        public void Typing_ends_when_the_table_disappears(string how)
+        {
+            Gate gate = Typing();
+            switch (how)
+            {
+                case "loading": gate.Become(PageState.Loading); break;
+                case "removed table": gate.Change("sizes"); break;
+                case "closed project": view.Remove(gate.Key); break;
+                case "closed window": view.Dispose(); break;
+            }
+            Run();
+            Assert.Collection(gate.Typed, Assert.NotNull, Assert.Null);
+        }
+
+        [Fact]
+        public void Returning_to_an_added_row_never_restarts_typing()
+        {
+            Gate gate = Open(new Gate());
+            string page = At(gate);
+            Rows(page);
+            Focus(page, 3);
+            Focus(page, 1);
+            Focus(page, 3);
+            Type(1, page, 3, "Mark", "D-03");
+            Run();
+            Assert.Equal(3, gate.Edits.Current.Tables["ducts"].Rows.Count);
+            Assert.Empty(gate.Typed);
+        }
+
+        [Fact]
+        public void A_late_selection_of_a_deleted_Add_row_leaves_no_typing_to_check()
+        {
+            Gate gate = Open(new Gate());
+            string page = At(gate);
+            Rows(page);
+            Rows(page, "3");
+            Assert.Contains(Sent(), text => text.Contains("\"order\":[1,2]"));
+            Focus(page, 3);
+            Run();
+            // Unlike a negative new-row line, this id can never become a row later.
+            gate.Edits.ReadOnly = true;
+            view.FollowReadOnly();
+            Assert.Contains(Sent(), text => text.Contains("\"readOnly\""));
+            Assert.Empty(later);
+            Assert.Empty(gate.Typed);
+        }
+
+        [Fact]
+        public void A_retry_reports_the_sheet_row_after_the_answer_without_another_message()
+        {
+            Gate gate = Open(new Gate());
+            gate.Store.InsertsBeforeFail = 0;
+            Focus(At(gate), -1);
+            Type(1, At(gate), -1, "Mark", "D-03");
+            Assert.Contains("\"state\":\"waiting\"", Assert.Single(Run()));
+            gate.Edits.RetryPending();
+            Assert.Empty(gate.Typed);
+            Run();
+            Assert.Equal(4, Assert.Single(gate.Typed).SheetRow);
+        }
+
+        [Fact]
+        public void Moving_the_table_alone_reports_the_new_sheet_row_without_an_answer()
+        {
+            Gate gate = Typing();
+            string[] headers = { "Mark", "Size", "Length" };
+            var rows = gate.Edits.Current.Tables["ducts"].Rows.Select(row => headers.Select(h => row[h]).ToArray()).ToArray();
+            gate.Store.Inner.Remove("ducts");
+            gate.Store.Inner.Add("ducts", "DuctX_Ducts", 8, headers, rows);
+            gate.Edits.Reload();
+            Assert.Single(gate.Typed);
+            Assert.Empty(Run());
+            Assert.Equal(new[] { 4, 11 }, gate.Typed.Select(row => row.SheetRow));
+        }
+
+        [Fact]
+        public void A_late_selection_cannot_start_typing_on_the_previous_page()
+        {
+            Gate gate = Open(new Gate());
+            Type(1, At(gate), -1, "Mark", "D-03");
+            frame.Open(gate.Key, "start");
+            Run();
+            Assert.Equal(FrameAnswer.Done, Focus(At(gate), -1));
+            Run();
+            Assert.Empty(gate.Typed);
+        }
+
+        [Fact]
+        public void A_late_add_reaches_the_previous_page_without_moving_the_cursor()
+        {
+            Gate gate = Open(new Gate());
+            frame.Open(gate.Key, "start");
+            Run();
+            Assert.Equal(FrameAnswer.Done, Rows(At(gate)));
+            Assert.Empty(Run());
+            frame.Open(gate.Key, "ducts");
+            Assert.Contains(Run(), text => text.Contains("\"id\":3,\"state\":\"new\""));
+        }
+
+        [Fact]
+        public void A_button_that_asks_first_ends_typing_only_on_confirmation()
+        {
+            Gate gate = Typing(new Gate(confirm: new ConfirmRequest("Run?", null, "Run")));
+            FrameAnswer Press(bool confirmed) => frame.Receive(PageMessage.Read(new JsonText().Add("t", "press").Add("v", 1)
+                .Add("button", 1).Add("confirmed", confirmed).ToString()));
+            Assert.Equal(FrameAnswer.Dropped, Press(false));
+            Assert.Single(gate.Typed);
+            gate.Job = () => Assert.Collection(gate.Typed, Assert.NotNull, Assert.Null);
+            Assert.Equal(FrameAnswer.Done, Press(true));
+            Assert.Collection(gate.Typed, Assert.NotNull, Assert.Null);
+        }
+
+        [Fact]
+        public void Add_without_a_typed_column_shows_the_row_without_go()
+        {
+            Gate gate = Open(new Gate());
+            gate.ChangeTo(new TablePart(DuctX.Ducts).WithWords(new TablePartWords("Add", "New", "Empty"))
+                .WithNewRow(null, "Mark", "Size", "Length"));
+            Run();
+            Assert.Equal(FrameAnswer.Done, Rows(At(gate)));
+            Assert.Contains("\"order\":[1,2,3]", Assert.Single(Run()));
+        }
+
+        [Fact]
+        public void A_table_without_Add_still_explains_read_only_access()
+        {
+            Gate gate = Open(new Gate());
+            gate.ChangeTo(new TablePart(DuctX.Ducts));
+            Run();
+            gate.ReadOnlyReason = "Locked";
+            gate.Edits.ReadOnly = true;
+            view.FollowReadOnly();
+            string table = Assert.Single(Run());
+            Assert.Contains("\"readOnly\":\"Locked\"", table);
+            Assert.Contains("\"deleteOff\":\"Locked\"", table);
+            Assert.DoesNotContain("\"addOff\"", table);
+            Assert.DoesNotContain("\"add\"", table);
+        }
+
         // ---- A project whose store can be busy ----
 
         private sealed class Gate : IProject, IProductPages, IContentHasher
@@ -307,9 +656,10 @@ namespace Window.Web.Tests
             public readonly List<string> Chosen = new List<string>();
             public string[] Choices = { "One", "Two" };
             public Action Job = () => { };
+            public bool CanRun = true;
             public string[] Shown = { "ducts", "sizes" };
 
-            public Gate(int ducts = 2, bool anew = false)
+            public Gate(int ducts = 2, bool anew = false, ConfirmRequest confirm = null)
             {
                 this.anew = anew;
                 Store = new GateStore(new InMemoryTableStore(this));
@@ -319,7 +669,7 @@ namespace Window.Web.Tests
                 Store.Inner.Add("sizes", "DuctX_Sizes", 1, new[] { "Size", "Width", "Height" }, new[] { new[] { T("A"), CellValue.FromNumber(600), CellValue.FromNumber(300) } });
                 Edits = new EditService(new[] { DuctX.Sizes, DuctX.Ducts }, Store, this);
                 Edits.Reload();
-                page = new WindowPage("ducts", "Ducts", new[] { new PageAction("job", "Job", null, new ButtonAction(() => Job())) });
+                page = new WindowPage("ducts", "Ducts", new[] { new PageAction("job", "Job", null, new ButtonAction(() => Job(), () => CanRun, confirm: confirm)) });
                 Content = new WindowContent(new[] { new PageGroup("g", "G", PageGroupKind.Module, new[] { new PageElement("e", "E",
                     new[] { page, new WindowPage("start", "Start"), new WindowPage("more", "More") }) }) });
             }
@@ -340,7 +690,8 @@ namespace Window.Web.Tests
             public event Action StatusChanged;
             public event Action<PagePlace> Going { add { } remove { } }
             public event Action<string> BodyChanged;
-            void IProductPages.Typing(TypedRow row) { }
+            public readonly List<TypedRow> Typed = new();
+            void IProductPages.Typing(TypedRow row) => Typed.Add(row);
             public void Dispose() { }
 
             public PageData Body(string id)
@@ -348,6 +699,12 @@ namespace Window.Web.Tests
                 if (id != "ducts") return new StartBody("Nothing here");
                 if (body == null || anew) body = new TablesBody(new RowChoice("Pick", Choices.Select(c => new ChoiceRowItem(c)), Choices[0], Chosen.Add), new[] { DuctX.Ducts, DuctX.Sizes }.Where(s => Shown.Contains(s.TableId)).Select(s => new TablePart(s).WithWords(new TablePartWords("Add", "New", "Empty"))).ToArray());
                 return body;
+            }
+
+            public void ChangeTo(TablePart part)
+            {
+                body = new TablesBody(null, new[] { part });
+                BodyChanged?.Invoke("ducts");
             }
 
             public void Become(PageState state)
@@ -556,6 +913,23 @@ namespace Window.Web.Tests
             Assert.Equal(FrameAnswer.Done, taken);
             Assert.Equal(new[] { "answer ducts" }, Kinds(Sent()));
             Assert.Equal(CellValue.FromNumber(42), Length(gate, "D-01"));
+        }
+
+        [Fact]
+        public void A_project_that_can_no_longer_be_written_says_so_at_the_next_frame_and_once()
+        {
+            Gate gate = Open(new Gate());
+            gate.ReadOnlyReason = "Someone else has this file open.";
+            gate.Edits.ReadOnly = true;
+            frame.Changed();
+            string[] told = Run();
+            Assert.Equal(new[] { "table ducts", "table sizes" }, Kinds(told));
+            Assert.All(told, table => Assert.Contains(@"""readOnly"":""Someone else has this file open.""", table));
+            frame.Changed();
+            Assert.Empty(Run());
+            gate.Edits.ReadOnly = false;
+            frame.Changed();
+            Assert.All(Run(), table => Assert.DoesNotContain("readOnly", table));
         }
 
         [Fact]
