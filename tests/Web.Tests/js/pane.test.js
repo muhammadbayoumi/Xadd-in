@@ -1,4 +1,4 @@
-import { click, equal, test, until } from './run.js';
+import { click, equal, press, test, until } from './run.js';
 import { openPage } from './page.js';
 import { drag, near, wheel } from './drawing.js';
 import { frame } from './frame.data.js';
@@ -350,4 +350,19 @@ test('The edge that expanding hides gives its focus on', async () => {
   equal(page.document.activeElement === tabs(page)[0], true);
   beside();
   equal(page.document.activeElement === edge, true);
+});
+
+test('Tabs with long titles keep Move and their keys', async () => {
+  const page = await open();
+  const title = 'A title that is longer than the pane has room for';
+  widths(page, 280);
+  page.say({ ...frame, move, tabs: ['drawing', 'issues', 'notes'].map(id => ({ id, title })) });
+  const row = page.document.querySelector('.pane-tabs').getBoundingClientRect();
+  const end = page.document.querySelector('.pane button[aria-label=Move]').getBoundingClientRect().right;
+  equal([row.height, end <= row.right, tabs(page).every(tab => tab.clientWidth > 40)], [45, true, true]);
+  equal([...page.document.querySelector('.pane .menu').children].map(row => row.tagName), ['DIV', 'BUTTON', 'BUTTON', 'HR', 'BUTTON']);
+  tabs(page)[0].focus();
+  await until(() => page.document.querySelector('.tip')?.textContent === title);
+  const at = async key => { await press(key); return tabs(page).indexOf(page.document.activeElement); };
+  equal([await at('End'), await at('ArrowRight'), await at('Ctrl+ArrowRight'), await at('ArrowRight'), await at('Home')], [2, 0, 0, 1, 0]);
 });
