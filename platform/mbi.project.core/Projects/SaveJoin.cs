@@ -83,6 +83,36 @@ namespace mbi.platform.projects
                 format.Tables.ToDictionary(t => t.TableId, t => NamesOf(format, t, joined.Notes, was, theirs, now, names(t.TableId)), StringComparer.Ordinal));
         }
 
+        /// <summary>
+        /// For each table, the rows of the file that a save wrote after its joins, by their names there, and their names in tables that were joined
+        /// by the same steps. A row the other program had is known by the last of them (<see cref="Names"/>), and one that only this window had by
+        /// the window's own record.
+        /// </summary>
+        /// <param name="format">The product's tables.</param>
+        /// <param name="hasher">What fingerprints are made with.</param>
+        /// <param name="written">What the save wrote.</param>
+        /// <param name="there">What the other program had, in the last join of it.</param>
+        /// <param name="now">The tables, joined by the same steps.</param>
+        /// <param name="since">For each table, the names since that save was taken: by the name then, the name now.</param>
+        internal IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> NamesOfWritten(ProjectFormat format, IContentHasher hasher, SaveSide written, SaveSide there, SaveSide now,
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> since)
+        {
+            QuestionTables file = new QuestionTables(format, hasher, written.Tables), theirs = new QuestionTables(format, hasher, there.Tables), result = new QuestionTables(format, hasher, now.Tables);
+            var all = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+            foreach (string table in format.Tables.Select(t => t.TableId))
+            {
+                HashSet<string> had = Known(theirs.KeysOf(table), false), has = Known(result.KeysOf(table), true);
+                var known = new Dictionary<string, string>(TableReading.KeyComparer);
+                foreach (string name in Known(file.KeysOf(table), true))
+                {
+                    string today;
+                    if ((had.Contains(name) ? Names[table] : since[table]).TryGetValue(name, out today) && has.Contains(today) && !known.ContainsValue(today)) known.Add(name, today);
+                }
+                all.Add(table, known);
+            }
+            return all;
+        }
+
         private static IReadOnlyDictionary<string, string> NamesOf(ProjectFormat format, TableSchema table, IReadOnlyList<JoinNote> notes, QuestionTables before, QuestionTables there, QuestionTables now, IReadOnlyDictionary<string, string> names)
         {
             HashSet<string> had = Known(before.KeysOf(table.TableId), false), has = Known(now.KeysOf(table.TableId), true);

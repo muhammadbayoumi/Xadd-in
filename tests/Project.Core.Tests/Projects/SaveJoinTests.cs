@@ -38,7 +38,7 @@ namespace Platform.Tests.ProjectList
 
         private Task<ProjectFileSaved> Save() => _rig.Projects.SaveAsync(_project);
 
-        private void Saved() => Assert.Equal((FileProblem.None, null), (Save().Result.Problem, _rig.Files.Saves.Last().Content.OpenQuestions == null ? null : "questions"));
+        private void Saved(string with = null) => Assert.Equal((FileProblem.None, with), (Save().Result.Problem, _rig.Files.Saves.Last().Content.OpenQuestions == null ? null : "questions"));
 
         private static string Rows(TableContent table) => string.Join("; ", table.Rows.Select(r => string.Join(" ", r.Select(c => c.IsBlank ? "_" : c.ToString()))));
 
@@ -130,7 +130,7 @@ namespace Platform.Tests.ProjectList
             Release(save);
 
             Assert.Equal(("P1 620 160; P2 700 210", ProjectState.UnsavedChanges), (Rows(_rig.Files.Files[Rig.TowerA].Tables[0]), _project.State));
-            Assert.Equal("ChangedTwice types P1 [types P1 Pitch h 160|150] [types P1 Diameter t 600|620]\nChangedTwice types P1 [piles K1 Level h -9|-1] [types P1 Diameter t 600|620]\nCellsTaken types P2 [types P2 Pitch ht 220|210] types +0 -0 ~2", Told(_project.TakeIn()));
+            Assert.Equal("ChangedTwice types P1 [types P1 Pitch h 160|150] [piles K1 Level h -9|-1] [types P1 Diameter t 600|620]\nCellsTaken types P2 [types P2 Pitch ht 220|210] types +0 -0 ~2", Told(_project.TakeIn()));
             Assert.Equal(("P1 620 160; P2 700 210 | " + Zones + " | K1 P1 -9; K2 P1 -2; K3 P2 -3", ProjectState.UnsavedChanges), (Window, _project.State));
             _rig.Files.Holds = false;
             Saved();
@@ -172,7 +172,7 @@ namespace Platform.Tests.ProjectList
             Release(first, second);
             Assert.Equal((FileProblem.None, FileProblem.None), (first.Result.Problem, second.Result.Problem));
             Assert.Equal("P1 600 170; P5 700 200 | " + Zones + " | " + Piles + "; K4 P5 -4", File);
-            Assert.Equal(" piles +1 -0 ~0 piles +1 -0 ~0", Told(_project.TakeIn()));
+            Assert.Equal(" piles +1 -0 ~0", Told(_project.TakeIn()));
             Assert.Equal(("P1 600 180; P6 700 200 | " + Zones + " | " + Piles + "; K4 P6 -4", ProjectState.UnsavedChanges), (Window, _project.State));
         }
 
@@ -186,6 +186,7 @@ namespace Platform.Tests.ProjectList
             _project.Set("types", "P1", "Pitch", 170);
             Saved();
             Assert.Equal(("P1 600 170; P2 700 200 | " + Zones + " | " + Piles + "; K4 P2 -4", ProjectState.Saved), (File, _project.State));
+            Assert.Equal(4, _rig.Files.Saves.Last().Content.Results.Sheets.Sheets.Single().Tables.Single().Rows.Single()[1].Number);
             Assert.Equal((File, " piles +1 -0 ~0"), (Window, Told(_project.TakeIn())));
         }
 
@@ -404,6 +405,197 @@ namespace Platform.Tests.ProjectList
             Saved();
             _project.TakeIn();
             Assert.Equal("P1 666 150; P2 700 5; P9 1 1", Rows(_project.Tables.ContentOf("types")));
+        }
+
+        // A question that waits still goes through the next join, and one that is answered while a save joins stays answered.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_question_that_waits_goes_through_the_next_join(bool isAnsweredMeanwhile)
+        {
+            Ask();
+            ProjectFileRead file = _rig.Files.Files[Rig.TowerA];
+            Excel(Rows(file.Tables[0]).Replace("P2 700 200", "P2 700 205"), Rows(file.Tables[1]), Rows(file.Tables[2]), file.OpenQuestions);
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> save = Save();
+            if (isAnsweredMeanwhile) _project.Keep(_project.Questions.Single());
+            Release(save);
+            _project.TakeIn();
+            Assert.NotNull(_rig.Files.Files[Rig.TowerA].OpenQuestions);
+            Assert.Equal(isAnsweredMeanwhile ? (0, ProjectState.UnsavedChanges) : (1, ProjectState.Saved), (_project.Questions.Count, _project.State));
+            if (!isAnsweredMeanwhile) Assert.True(_project.Questions.Single().CanRename);
+        }
+
+        // Of three saves in a row, each after a new name, one fails.
+        [Theory]
+        [InlineData(1)]
+        [InlineData(2)]
+        [InlineData(3)]
+        public void A_save_that_fails_among_others_leaves_the_next_ones_right(int which)
+        {
+            _project.Rename("P1", "P9");
+            Excel(piles: Piles + "; K4 P1 -4");
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> one = Save();
+            _project.Rename("P9", "P8");
+            _project.Set("types", "P8", "Pitch", 171);
+            Task<ProjectFileSaved> two = Save();
+            _project.Rename("P8", "P7");
+            _project.Set("types", "P7", "Diameter", 601);
+            Task<ProjectFileSaved>[] all = { one, two, Save() };
+            while (!all.All(s => s.IsCompleted))
+            {
+                Assert.True(System.Threading.SpinWait.SpinUntil(() => _rig.Files.HeldSaves.Count > 0 || all.All(s => s.IsCompleted), 10000), "Nothing goes on.");
+                if (_rig.Files.HeldSaves.Count == 0) break;
+                bool fails = all.Take(which - 1).All(s => s.IsCompleted) && !all[which - 1].IsCompleted;
+                _rig.Files.HeldSaves.Dequeue().SetResult(fails ? new ProjectFileSaved(FileProblem.Held, "Held.", null, null, null) : null);
+            }
+            Assert.Equal(FileProblem.Held, all[which - 1].Result.Problem);
+            _project.TakeIn();
+            _rig.Files.Holds = false;
+            Saved();
+            _project.TakeIn();
+            Assert.Equal((Window, ProjectState.Saved), (File, _project.State));
+            Assert.Equal("P7 601 171; P2 700 200 | " + Zones + " | " + Piles + "; K4 P7 -4", Window);
+        }
+
+        [Fact]
+        public void The_dates_of_a_joined_file_count_from_its_own_year()
+        {
+            _rig.Projects.Close(_project);
+            Excel(date1904: true);
+            _project = _rig.Opened();
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel("P1 600 150; P2 710 200", date1904: true);
+            Saved();
+            Assert.True(_rig.Files.Saves.Last().Content.Date1904);
+        }
+
+        [Fact]
+        public void A_pile_renamed_here_keeps_its_name_as_the_types_have_theirs_again()
+        {
+            _project.Rename("P1", "P9");
+            _project.Rename("K1", "K7", "piles");
+            Excel(Types + "; P9 1 1");
+            Assert.Equal(FileProblem.None, Save().Result.Problem);
+            _project.TakeIn();
+            Excel(Types + "; P9 1 1", piles: Piles.Replace("K1 P1 -1", "K7 P1 -77"));
+            Saved();
+            _project.TakeIn();
+            Assert.Equal("K7 P1 -77; K2 P1 -2; K3 P2 -3", Rows(_project.Tables.ContentOf("piles")));
+        }
+
+        // What the first reads found. P1 is P9 here, and there a P9 of its own came, so the save has P1 again and Excel's P9. What is typed in
+        // the renamed row meanwhile is that row's.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void What_is_typed_in_a_renamed_row_while_the_save_runs_never_lands_on_the_other_programs_row_of_that_name(bool isSavedTwice)
+        {
+            _project.Rename("P1", "P9");
+            Excel(Types + "; P9 900 150");
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> first = Save(), second = null;
+            _project.Set("types", "P9", "Pitch", 160);
+            if (isSavedTwice) second = Save();
+            Release(isSavedTwice ? new Task[] { first, second } : new Task[] { first });
+            _project.TakeIn();
+            Assert.Equal("P1 600 160; P2 700 200; P9 900 150", Rows(_project.Tables.ContentOf("types")));
+            if (isSavedTwice) Assert.Equal((Window, ProjectState.Saved), (File, _project.State));
+
+            // And what Excel types in P1 after that is P1's.
+            _rig.Files.Holds = false;
+            Saved();
+            Excel("P1 666 160; P2 700 200; P9 900 150");
+            _project.Set("types", "P2", "Pitch", 5);
+            Saved();
+            _project.TakeIn();
+            Assert.Equal("P1 666 160; P2 700 5; P9 900 150", Rows(_project.Tables.ContentOf("types")));
+        }
+
+        [Fact]
+        public void Save_as_right_behind_a_save_that_joins_has_what_that_one_brought()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel("P1 610 150; P2 700 200");
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> first = Save(), second = _rig.Projects.SaveAsAsync(_project, Rig.Ramp, false);
+            Release(first, second);
+            Assert.Equal((FileProblem.None, "P1 610 160; P2 700 200", Rig.Ramp), (second.Result.Problem, Rows(_rig.Files.Files[Rig.Ramp].Tables[0]), _project.Path));
+            Assert.NotNull(_project.TakeIn());
+            Assert.Equal(("P1 610 160; P2 700 200", ProjectState.Saved), (Rows(_project.Tables.ContentOf("types")), _project.State));
+        }
+
+        // The question about P1 and P9 waits. Something is done to it, a join comes in between, and that is undone, or done again.
+        [Theory]
+        [InlineData("deleted")]
+        [InlineData("renamed")]
+        [InlineData("kept")]
+        public void An_Undo_after_a_join_asks_again_whatever_ended_the_question(string how)
+        {
+            Ask();
+            if (how == "deleted") _project.Do(b => b.DeleteRow("types", _project.Row("types", "P1")));
+            if (how == "renamed") _project.Rename(_project.Questions.Single(), out _);
+            if (how == "kept") _project.Keep(_project.Questions.Single());
+            Assert.Empty(_project.Questions);
+            ExcelChangesP2();
+            Assert.Empty(_project.Questions);
+
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            ProjectQuestion question = _project.Questions.Single();
+            Assert.Equal(("P1", "P9", ProjectState.UnsavedChanges), (question.Key, question.News.Single(), _project.State));
+            _project.Edits.Redo();
+            Assert.Empty(_project.Questions);
+            _project.Edits.Undo();
+            Saved("questions");
+            Assert.Equal(ProjectState.Saved, _project.State);
+        }
+
+        [Fact]
+        public void A_Redo_of_an_answer_after_a_join_answers_the_question_that_is_asked_now()
+        {
+            Ask();
+            _project.Keep(_project.Questions.Single());
+            _project.Edits.Undo();
+            ExcelChangesP2();
+            Assert.Single(_project.Questions);
+            _project.Edits.Redo();
+            Assert.Equal((0, ProjectState.UnsavedChanges), (_project.Questions.Count, _project.State));
+            _project.Edits.Undo();
+            Assert.Equal((1, true, ProjectState.Saved), (_project.Questions.Count, _project.Questions[0].CanRename, _project.State));
+        }
+
+        // Asks about P1, which is P9 in Excel.
+        private void Ask()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel("P9 600 150; P2 700 200", Zones.Replace("P1", "P9"), Piles.Replace("P1", "P9"));
+            Saved("questions");
+            _project.TakeIn();
+            Assert.True(_project.Questions.Single().CanRename);
+        }
+
+        private void ExcelChangesP2()
+        {
+            ProjectFileRead file = _rig.Files.Files[Rig.TowerA];
+            Excel(Rows(file.Tables[0]).Replace("P2 700 200", "P2 710 200"), Rows(file.Tables[1]), Rows(file.Tables[2]), file.OpenQuestions);
+            Assert.Equal(FileProblem.None, Save().Result.Problem);
+            Assert.NotNull(_project.TakeIn());
+        }
+
+        // Excel saves the very value typed here, and then the old one again, while one save goes on: against what both knew, it changed nothing.
+        [Fact]
+        public void A_value_the_other_program_had_for_a_moment_is_not_its_own()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel("P1 600 160; P2 700 200");
+            int saves = 0;
+            _rig.Files.Saving = () =>
+            {
+                if (++saves == 2) Excel();
+            };
+            Saved();
+            Assert.Equal("P1 600 160; P2 700 200", Rows(_rig.Files.Files[Rig.TowerA].Tables[0]));
         }
 
         [Fact]

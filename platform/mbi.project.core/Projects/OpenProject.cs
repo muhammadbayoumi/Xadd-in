@@ -71,8 +71,8 @@ namespace mbi.platform.projects
         private Task _lastSave = Task.CompletedTask;
         private OpenQuestions _open;
 
-        // What a save brought from the file, while it is put into the tables.
-        private SaveJoin _incoming;
+        // What a save brought from the file, joined with the tables, while it is put into them.
+        private Incoming _incoming;
 
         /// <summary>Makes a project of tables, those a product starts with or those of a file, and reads them. Its checks wait for <see cref="Check"/>.</summary>
         /// <param name="product">Its product, which has a <see cref="IProduct.Format"/>.</param>
@@ -154,6 +154,9 @@ namespace mbi.platform.projects
 
         // Under the lock: what its file holds, and what each save on its way will leave in it.
         private IEnumerable<Kept> Versions => _saves.Select(s => s.Kept).Concat(new[] { _kept });
+
+        // Under the lock: those, and each that a join not taken in yet began from. Every one has a record of the window's names since.
+        private IEnumerable<Kept> Named => Versions.Concat(_kept.Steps.Select(s => s.From)).Distinct();
 
         /// <summary>Whether a save of it is on its way.</summary>
         public bool IsSaving
@@ -324,7 +327,7 @@ namespace mbi.platform.projects
                 _savingAs = null;
                 var kept = new Kept(Copy(), _questions, new WindowNames(Edits.Current));
                 var content = new ProjectFileContent(kept.Tables.Values.ToList(), _fresh, kept.Questions, _date1904);
-                var saving = new Saving(path, over, content, kept, _fresh == null ? noResults : null, Versions.ToDictionary(v => v, v => NamesOf(v)));
+                var saving = new Saving(path, over, content, kept, _fresh == null ? noResults : null, Named.ToDictionary(v => v, v => NamesOf(v)));
                 _saves.Add(saving);
                 return saving;
             }
@@ -348,29 +351,29 @@ namespace mbi.platform.projects
             await Task.WhenAny(before).ConfigureAwait(false);
 
             // What the file holds is known only now: the save before this one may have written it.
-            Kept from;
-            lock (_gate) from = FilePaths.AreSame(saving.Path, _path) ? _kept : null;
-            FileVersion version = from?.Version;
+            Kept last;
+            FileVersion version;
+            lock (_gate)
+            {
+                last = _kept;
+                version = FilePaths.AreSame(saving.Path, _path) ? last.Version : null;
+            }
+            var steps = new List<JoinStep>(last.Steps);
             ProjectFileContent content = saving.Content;
             string noResults = saving.NoResults;
-            var joins = new List<Joined>();
             ProjectFileSaved saved;
             try
             {
+                // The save before this one brought something from the file, and this one was taken without it: written as it is, under this name or
+                // another, it would be lost.
                 SaveSide here = saving.Kept.Side;
-                IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names = from == null ? null : saving.Names[from];
-                void Join(SaveSide known, SaveSide there)
+                IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names = saving.Names[last];
+                if (last.HasCome)
                 {
-                    SaveJoin join = SaveJoin.Of(Product.Format, Hasher, known, here, there, tableId => names[tableId]);
-                    here = join.Side;
-                    names = join.Names;
-                    joins.Add(join.Joined);
+                    here = Again(last, here, v => saving.Names[v], null, out names);
                     content = Calculated(here, saving.Path, out noResults);
                 }
-
-                // The save before this one brought something from the file, and this one was taken without it: written as it is, it would take
-                // that out of the file again.
-                if (from != null && from.HasCome) Join(from.Side, SaveSide.Of(version.Content));
+                ProjectFileRead known = version?.Content;
                 for (int i = 0; ; i++)
                 {
                     saved = await _files.SaveAsync(Product.Format, saving.Path, content, version, saving.Over).ConfigureAwait(false);
@@ -378,8 +381,13 @@ namespace mbi.platform.projects
                     ProjectFileOpened file = await _files.OpenAsync(Product.Format, saving.Path).ConfigureAwait(false);
 
                     // Nothing goes over a file that cannot be read whole, or whose dates mean other days.
-                    if (file.Problem != FileProblem.None || file.Version.Content.Unread.Count > 0 || file.Version.Content.Date1904 != version.Content.Date1904) break;
-                    Join(SaveSide.Of(version.Content), SaveSide.Of(file.Version.Content, version.Content));
+                    if (file.Problem != FileProblem.None || file.Version.Content.Unread.Count > 0 || file.Version.Content.Date1904 != known.Date1904) break;
+
+                    // Joined from what both knew, however often it was saved there since: nothing of ours has been written in between.
+                    var step = new JoinStep(last, SaveSide.Of(known), SaveSide.Of(file.Version.Content, known));
+                    steps.RemoveRange(last.Steps.Count, steps.Count - last.Steps.Count);
+                    steps.Add(step);
+                    content = Calculated(SaveJoin.Of(Product.Format, Hasher, step.Before, here, step.There, tableId => names[tableId]).Side, saving.Path, out noResults);
                     version = file.Version;
                 }
             }
@@ -395,9 +403,8 @@ namespace mbi.platform.projects
                 {
                     _kept = saving.Kept;
                     _kept.Version = saved.Version;
-                    _kept.HasCome = joins.Count > 0;
+                    _kept.Steps = steps;
                     if (_kept.HasCome) _results = content.Results;
-                    _news.AddRange(joins);
                     _path = saving.Path;
                     _name = FilePaths.NameOf(_path);
                     _savedAt = _clock();
@@ -409,6 +416,25 @@ namespace mbi.platform.projects
             _changed();
             return noResults == null || saved.Problem != FileProblem.None ? saved
                 : new ProjectFileSaved(saved.Problem, saved.Reason, saved.Version, saved.ResultsReason ?? noResults, saved.Left);
+        }
+
+        // Tables of the window joined with all that the joins of a save brought, by the same steps, each from what both knew then. To join them with
+        // what was written would not do: that has the names the joins left, and one the window gave can be another row's there.
+        // names: what the window calls each row of the file that was written, in the end.
+        private SaveSide Again(Kept kept, SaveSide here, Func<Kept, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> since, ICollection<Joined> told,
+            out IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names)
+        {
+            names = since(kept.Steps[0].From);
+            for (int i = 0; i < kept.Steps.Count; i++)
+            {
+                JoinStep step = kept.Steps[i], next = i + 1 < kept.Steps.Count ? kept.Steps[i + 1] : null;
+                IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> known = names;
+                SaveJoin join = SaveJoin.Of(Product.Format, Hasher, step.Before, here, step.There, tableId => known[tableId]);
+                told?.Add(join.Joined);
+                here = join.Side;
+                names = join.NamesOfWritten(Product.Format, Hasher, next == null ? SaveSide.Of(kept.Version.Content) : next.Before, step.There, here, since(next == null ? kept : next.From));
+            }
+            return here;
         }
 
         // What a save is to write of a joined project, its results included: worked out on tables of their own, since the window's go on changing.
@@ -462,9 +488,11 @@ namespace mbi.platform.projects
                 if (_saves.Count > 0 || !_kept.HasCome) return;
                 kept = _kept;
             }
-            IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names = NamesOf(kept);
-            _incoming = SaveJoin.Of(Product.Format, Hasher, kept.Side, new SaveSide(_now.Values.ToList(), _questions), SaveSide.Of(kept.Version.Content), tableId => names[tableId]);
-            TableContent[] others = _incoming.Side.Tables.Where(t => !ReferenceEquals(t, _now[t.TableId])).ToArray();
+            var told = new List<Joined>();
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names;
+            SaveSide side = Again(kept, new SaveSide(_now.Values.ToList(), _questions), NamesOf, told, out names);
+            _incoming = new Incoming(side, names, told);
+            TableContent[] others = side.Tables.Where(t => !ReferenceEquals(t, _now[t.TableId])).ToArray();
             _tables.Put(others);
             foreach (TableContent table in others) Edits.MarkChanged(ChangeOrigin.Manual, table.TableId);
             Edits.ReadChanged();
@@ -477,20 +505,20 @@ namespace mbi.platform.projects
         // The project's own state after what came is in its tables: from here on it is counted from what the file holds.
         private void Settle()
         {
-            SaveJoin join = _incoming;
+            Incoming incoming = _incoming;
             _incoming = null;
             QuestionTables tables = Now();
             bool _;
-            _open = new OpenQuestions(Product.Format, QuestionText.Read(join.Side.Questions, tables, out _), Edits.Current);
+            _open = new OpenQuestions(Product.Format, QuestionText.Read(incoming.Side.Questions, tables, out _), Edits.Current, _open);
             string questions = QuestionText.Of(_open.Waiting(), tables);
             lock (_gate)
             {
                 foreach (string tableId in _tables.TableIds) _now[tableId] = _tables.ContentOf(tableId);
                 _questions = questions;
                 ProjectFileRead file = _kept.Version.Content;
-                _kept = new Kept(file.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal), file.OpenQuestions, new WindowNames(Edits.Current, join.Names)) { Version = _kept.Version };
+                _kept = new Kept(file.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal), file.OpenQuestions, new WindowNames(Edits.Current, incoming.Names)) { Version = _kept.Version };
                 foreach (KeyValuePair<string, TableContent> table in _now) if (!table.Value.HoldsWhat(_kept.Tables[table.Key])) _kept.Different.Add(table.Key);
-                if (join.Joined.Notes.Count > 0) _news.Add(new Joined(join.Joined.Tables, join.Joined.Notes, new JoinArrival[0]));
+                _news.AddRange(incoming.Told);
             }
         }
 
@@ -528,9 +556,9 @@ namespace mbi.platform.projects
                 was = Differs;
                 _questions = questions;
                 foreach (string tableId in change.Tables) _now[tableId] = _tables.ContentOf(tableId);
+                foreach (Kept kept in Named) kept.Names.Follow(change, Edits.Current);
                 foreach (Kept kept in Versions)
                 {
-                    kept.Names.Follow(change, Edits.Current);
                     foreach (string tableId in change.Tables)
                     {
                         if (_now[tableId].HoldsWhat(kept.Tables[tableId])) kept.Different.Remove(tableId);
@@ -567,10 +595,47 @@ namespace mbi.platform.projects
             /// <summary>What the file is then; null while it is not written, and for a project that has none.</summary>
             internal FileVersion Version { get; set; }
 
-            /// <summary>Whether the file holds more than <see cref="Tables"/>: what another program had put in it, which the window has not taken in yet.</summary>
-            internal bool HasCome { get; set; }
+            /// <summary>The joins the file came of, where it holds what another program had put in it and the window has not taken in yet.</summary>
+            internal IReadOnlyList<JoinStep> Steps { get; set; } = new JoinStep[0];
+
+            internal bool HasCome => Steps.Count > 0;
 
             internal SaveSide Side => new SaveSide(Tables.Values.ToList(), Questions);
+        }
+
+        /// <summary>One join of a save: the version both knew, what the file held then, and what the other program had made of it.</summary>
+        internal sealed class JoinStep
+        {
+            internal JoinStep(Kept from, SaveSide before, SaveSide there)
+            {
+                From = from;
+                Before = before;
+                There = there;
+            }
+
+            internal Kept From { get; }
+
+            internal SaveSide Before { get; }
+
+            internal SaveSide There { get; }
+        }
+
+        // The window's tables joined with what came, on their way into them.
+        private sealed class Incoming
+        {
+            internal Incoming(SaveSide side, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names, IReadOnlyList<Joined> told)
+            {
+                Side = side;
+                Names = names;
+                Told = told;
+            }
+
+            internal SaveSide Side { get; }
+
+            // What the rows of the file are called now.
+            internal IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Names { get; }
+
+            internal IReadOnlyList<Joined> Told { get; }
         }
 
         /// <summary>A save asked for, and what it is to write.</summary>

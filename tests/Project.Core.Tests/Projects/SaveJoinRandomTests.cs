@@ -17,7 +17,7 @@ namespace Platform.Tests.ProjectList
     {
         private const int Seeds = 40;
 
-        private static readonly ProjectFormat Format = new ProjectFormat("PileX", 1, new[] { Schema("types", new[] { "Type" }, "Type"), Schema("zones", new[] { "Type", "No." }, "Type", "No."), Schema("piles", new[] { "Mark" }, "Mark", "Type") },
+        internal static readonly ProjectFormat Format = new ProjectFormat("PileX", 1, new[] { Schema("types", new[] { "Type" }, "Type"), Schema("zones", new[] { "Type", "No." }, "Type", "No."), Schema("piles", new[] { "Mark" }, "Mark", "Type") },
             links: new[] { new KeyLink("zones", "Type", "types"), new KeyLink("piles", "Type", "types") });
 
         private static TableSchema Schema(string id, string[] keys, params string[] headers) => new TableSchema(id, "PileX_" + id, keys, headers.Concat(new[] { "Row", "A", "B" }).Select(h =>
@@ -31,7 +31,7 @@ namespace Platform.Tests.ProjectList
         [InlineData(40, true)]
         public void Whatever_the_order_of_saves_nothing_typed_is_lost_untold_and_the_two_end_as_one(int steps, bool isRough)
         {
-            int joined = 0, overlapping = 0, late = 0;
+            int joined = 0, overlapping = 0, late = 0, clear = 0, calm = 0;
             for (int seed = 0; seed < Seeds; seed++)
             {
                 var random = new Random(seed);
@@ -47,6 +47,11 @@ namespace Platform.Tests.ProjectList
                 var typed = new HashSet<double>();
                 var told = new HashSet<double>();
                 var saves = new List<Task<ProjectFileSaved>>();
+
+                // Whether every row can be followed to the end: not once the other program gives a row the name of another, both sides give a new
+                // row one name, or a question makes one row of two.
+                bool isClear = true, isTakenIn = true;
+                IReadOnlyList<TableContent> agreed = File().Tables;
                 string story = "seed " + seed + "\n--- file\n" + Joins.Text(File().Tables);
 
                 // What one side does: values it typed count from here on, and those it took out, seeing them, do so no more. One that an Undo puts
@@ -61,8 +66,10 @@ namespace Platform.Tests.ProjectList
                 void TakeIn()
                 {
                     ProjectNews news = project.TakeIn();
+                    isTakenIn = true;
                     if (news == null) return;
                     joined++;
+                    isClear &= !news.Notes.Any(n => n.Kind == JoinNoteKind.NameTwice || (n.Kind == JoinNoteKind.CellsTaken && n.Cells.Any(c => c.Header == "Row")));
                     told.UnionWith(news.Notes.SelectMany(n => n.Cells).SelectMany(c => new[] { c.Here, c.There }).Where(v => v.Kind == CellKind.Number).Select(v => v.Number));
                     story += "--- took in\n" + Joins.Text(Window()) + Joins.Text(news.Notes);
                 }
@@ -73,6 +80,7 @@ namespace Platform.Tests.ProjectList
                     {
                         HashSet<double> before = Values(Window());
                         string did = Edit(project, random, numbers);
+                        isClear &= !did.Contains("answered");
                         Did(before, Values(Window()));
                         story += "window: " + did + "\n";
                     }
@@ -82,6 +90,7 @@ namespace Platform.Tests.ProjectList
                         ProjectJoinRandomTests.Sides excel = ProjectJoinRandomTests.Sides.From(File().Tables);
                         excel.Step(random, numbers, isRough);
                         Put(excel.Tables(), File().OpenQuestions);
+                        isClear &= excel.GivesNoNameOf(ProjectJoinRandomTests.Sides.From(agreed));
                         HashSet<double> after = Values(File().Tables);
                         known.ExceptWith(after.Except(before));
                         Did(before, after);
@@ -95,14 +104,24 @@ namespace Platform.Tests.ProjectList
                     }
                     else if (what < 9 && rig.Files.HeldSaves.Count > 0)
                     {
+                        IReadOnlyList<TableContent> before = File().Tables;
                         rig.Files.HeldSaves.Dequeue().SetResult(null);
                         SettleDown(rig, saves);
+                        isTakenIn = false;
+                        if (!ReferenceEquals(before, File().Tables)) agreed = File().Tables;
                         known.UnionWith(Values(File().Tables));
                         story += "--- a save went on\n" + Joins.Text(File().Tables);
                         if (random.Next(2) == 0) late += saves.All(s => s.IsCompleted) ? 1 : 0;
                         else TakeIn();
                     }
                     if (what >= 6 && what < 8) SettleDown(rig, saves);
+
+                    // Saved means that the file has all that the window has. What came and is not taken in yet is in the file alone.
+                    if (!project.IsSaving && isTakenIn && ReferenceEquals(agreed, File().Tables))
+                    {
+                        calm++;
+                        Assert.True(project.State != ProjectState.Saved || Same(Window(), File().Tables), "Saved, and it is not. " + story);
+                    }
                 }
 
                 // Everything comes to its end: what is on its way, what came, and what is typed still.
@@ -125,13 +144,20 @@ namespace Platform.Tests.ProjectList
                 // One that the other program overtakes again and again says so, and the next one saves.
                 Assert.True(saves.All(s => s.Result.Problem == FileProblem.None || s.Result.Problem == FileProblem.Changed) && (saves.Count == 0 || saves.Last().Result.Problem == FileProblem.None), string.Join(",", saves.Select(s => s.Result.Problem)) + ". " + story);
                 Assert.True(Same(Window(), File().Tables) && project.State == ProjectState.Saved && !project.HasUnsavedWork, "The two are not one: " + project.State + ". " + story);
+                if (isClear) clear++;
+                foreach (TableContent table in isClear ? File().Tables.Where(t => t.TableId != "zones") : new TableContent[0])
+                {
+                    int at = table.Headers.ToList().IndexOf("Row");
+                    foreach (IReadOnlyList<CellValue> row in table.Rows)
+                        Assert.True(row.Skip(at + 1).All(v => numbers.RowOf[v.Number] == row[at].Number), "A value on another row in " + table.TableId + ": " + string.Join("|", row) + ". " + story);
+                }
                 List<double> lost = typed.Except(Values(File().Tables)).Except(told).ToList();
                 Assert.True(lost.Count == 0, "Typed, and neither kept nor told: " + string.Join(", ", lost) + ". " + story);
             }
-            Assert.True(joined > Seeds / 2 && overlapping > Seeds / 10 && late > 0, joined + " joined, " + overlapping + " overlapping, " + late + " taken in late: too few to tell.");
+            Assert.True(joined > Seeds / 2 && overlapping > Seeds / 10 && late > 0 && clear > 0 && calm > Seeds, joined + " joined, " + overlapping + " overlapping, " + late + " taken in late, " + clear + " to follow every row in, " + calm + " times all still: too few to tell.");
         }
 
-        private static bool Same(IReadOnlyList<TableContent> a, IReadOnlyList<TableContent> b) => a.Zip(b, (x, y) => x.HoldsWhat(y)).All(same => same);
+        internal static bool Same(IReadOnlyList<TableContent> a, IReadOnlyList<TableContent> b) => a.Zip(b, (x, y) => x.HoldsWhat(y)).All(same => same);
 
         // A save goes on by itself until it is held again, or ends.
         private static void SettleDown(Rig rig, List<Task<ProjectFileSaved>> saves)
@@ -145,7 +171,7 @@ namespace Platform.Tests.ProjectList
         }
 
         // One thing a user does in the window. A row and its parts are named together, as the window's pages do it.
-        private static string Edit(OpenProject project, Random random, ProjectJoinRandomTests.Numbers numbers)
+        internal static string Edit(OpenProject project, Random random, ProjectJoinRandomTests.Numbers numbers)
         {
             TableSnapshot types = project.Edits.Current.Tables["types"], zones = project.Edits.Current.Tables["zones"], piles = project.Edits.Current.Tables["piles"];
             RowSnapshot Any(TableSnapshot table) => table.Rows.Count == 0 ? null : table.Rows[random.Next(table.Rows.Count)];

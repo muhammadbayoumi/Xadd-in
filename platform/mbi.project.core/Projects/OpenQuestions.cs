@@ -12,9 +12,13 @@ namespace mbi.platform.projects
     /// </summary>
     internal sealed class OpenQuestions
     {
-        private readonly List<ProjectQuestion> _asked;
+        private readonly IReadOnlyList<ProjectQuestion> _asked;
         private readonly HashSet<ProjectQuestion> _answered = new HashSet<ProjectQuestion>();
-        private readonly Dictionary<ProjectQuestion, ProjectQuestion> _late = new Dictionary<ProjectQuestion, ProjectQuestion>();
+
+        // The questions of before a join, for an Undo or a Redo of what was done then. Those that waited as the join came have passed: they are asked
+        // among these, or have ended by it.
+        private readonly OpenQuestions _earlier;
+        private readonly HashSet<ProjectQuestion> _passed = new HashSet<ProjectQuestion>();
         private readonly WindowNames _names;
         private readonly ProjectFormat _format;
 
@@ -26,18 +30,23 @@ namespace mbi.platform.projects
         /// <param name="format">The product's tables.</param>
         /// <param name="asked">The questions.</param>
         /// <param name="then">The tables with the names the questions have.</param>
-        internal OpenQuestions(ProjectFormat format, IReadOnlyList<ProjectQuestion> asked, WorkbookSnapshot then)
+        /// <param name="earlier">The questions of before a join that these came of, or null.</param>
+        internal OpenQuestions(ProjectFormat format, IReadOnlyList<ProjectQuestion> asked, WorkbookSnapshot then, OpenQuestions earlier = null)
         {
             _format = format;
-            _asked = asked.ToList();
+            _asked = asked;
             _names = new WindowNames(then);
             _now = then;
             _shared = asked.SelectMany(q => q.News.Concat(new[] { q.Key }).Select(name => (q.TableId, name))).Distinct().Where(n => Count(n.TableId, n.name) > 1).ToDictionary(n => n, n => n.name);
+            if (earlier == null || (earlier._asked.Count == 0 && earlier._earlier == null)) return;
+            _earlier = earlier;
+            earlier._passed.UnionWith(earlier.Own().Select(q => q.Asked));
         }
 
         /// <summary>Takes in a change of the tables.</summary>
         internal void Follow(ModelChange change, WorkbookSnapshot now)
         {
+            _earlier?.Follow(change, now);
             if (_asked.Count > 0) _names.Follow(change, now);
             _now = now;
             foreach (KeyChange rename in change.Rekeyed.Where(r => r.IsWritten))
@@ -51,47 +60,47 @@ namespace mbi.platform.projects
             return _now.Tables.TryGetValue(tableId, out table) ? table.Rows.Count(r => TableReading.KeyComparer.Equals(r.Key, key)) : 0;
         }
 
-        /// <summary>
-        /// Marks a question as answered, or as open again. One that was answered before a join is not among these: it is asked again by its
-        /// names alone, since nobody can say here what became of its row in between.
-        /// </summary>
-        internal void Answer(ProjectQuestion question, bool isAnswered)
+        /// <summary>Marks a question as answered, or as open again, also one that was asked before a join, and with it what is asked of the same row since.</summary>
+        internal void Answer(ProjectQuestion question, bool isAnswered) => Answer(question.Asked, question.TableId, isAnswered);
+
+        // The key its row has now, or null where the question is none of these.
+        private string Answer(ProjectQuestion asked, string tableId, bool isAnswered)
         {
-            ProjectQuestion asked = question.Asked, late;
-            if (_late.TryGetValue(asked, out late)) asked = late;
-            else if (!_asked.Contains(asked))
-            {
-                if (isAnswered || _asked.Any(q => QuestionText.IsOf(q, question.TableId, question.Key))) return;
-                _asked.Add(late = new ProjectQuestion(question.TableId, question.Key, question.News, null, null));
-                _late.Add(asked, late);
-                return;
-            }
+            string key = _asked.Contains(asked) ? asked.Key : null, before = _earlier?.Answer(asked, tableId, isAnswered);
+            bool _;
+            if (key == null && before != null) asked = _asked.FirstOrDefault(q => q.TableId == tableId && TableReading.KeyComparer.Equals(Today(tableId, q.Key, out _), before));
+            if (key == null && (before == null || asked == null)) return before;
             if (isAnswered) _answered.Add(asked);
             else _answered.Remove(asked);
+            return Today(tableId, asked.Key, out _);
         }
 
         /// <summary>Those that wait, with today's names, in the order they were asked.</summary>
         internal IReadOnlyList<ProjectQuestion> Waiting()
         {
-            var waiting = new List<ProjectQuestion>();
-            foreach (ProjectQuestion question in _asked.Where(q => !_answered.Contains(q)))
-            {
-                IReadOnlyDictionary<string, string> names = _names.All(question.TableId);
-                bool isClear = true;
+            List<ProjectQuestion> waiting = Own();
 
-                // Where two rows shared a name, the record knows neither, nor which of them is left. The question waits all the same, and
-                // nobody can say which row it means.
-                string Today(string name)
-                {
-                    string now;
-                    if (names.TryGetValue(name, out now)) return now;
-                    if (!_shared.TryGetValue((question.TableId, name), out now) || Count(question.TableId, now) == 0) return null;
-                    isClear = false;
-                    return now;
-                }
-                string key = Today(question.Key);
+            // One that an Undo has brought back from before a join is asked by its names alone: what became of its row in the file since, nobody
+            // can say here.
+            if (_earlier != null) waiting.AddRange(_earlier.Waiting().Where(q => !waiting.Any(w => QuestionText.IsOf(w, q.TableId, q.Key))).Select(q => q.Named(q.Key, q.News, null)));
+            return waiting;
+        }
+
+        private List<ProjectQuestion> Own()
+        {
+            var waiting = new List<ProjectQuestion>();
+            foreach (ProjectQuestion question in _asked.Where(q => !_answered.Contains(q) && !_passed.Contains(q)))
+            {
+                bool isClear, isOne;
+                string key = Today(question.TableId, question.Key, out isClear);
                 if (key == null) continue;
-                List<string> news = question.News.Select(Today).Where(n => n != null).ToList();
+                var news = new List<string>();
+                foreach (string name in question.News)
+                {
+                    string now = Today(question.TableId, name, out isOne);
+                    if (now != null) news.Add(now);
+                    isClear &= isOne || now == null;
+                }
                 waiting.Add(question.Named(key, news, !isClear ? null : ProjectQuestion.WithNames(_format, question.TableId, question.Row, (tableId, name) =>
                 {
                     string now;
@@ -99,6 +108,15 @@ namespace mbi.platform.projects
                 })));
             }
             return waiting;
+        }
+
+        // What a row is called now, by its name as the questions were asked; null where it is gone. Where two rows shared a name, the record knows
+        // neither, nor which of them is left. The question waits all the same, and nobody can say which row it means.
+        private string Today(string tableId, string name, out bool isClear)
+        {
+            string now;
+            isClear = _names.All(tableId).TryGetValue(name, out now);
+            return isClear || (_shared.TryGetValue((tableId, name), out now) && Count(tableId, now) > 0) ? now : null;
         }
 
         /// <summary>
