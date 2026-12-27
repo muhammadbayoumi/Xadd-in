@@ -233,12 +233,96 @@ test('Go closes an untouched list and checks the cell', async () => {
   equal([box(), !!get('.list:popover-open'), !!get('[data-row="2"] [data-cursor][data-at="2"]'), sent()], [null, false, true, []]);
 });
 
+// Add, then the keys of a pile, with the window's answer held until so many of them have come (#2565).
+// The made-up table in the place of Ducts, whose page has Duct sizes too.
+const wide = (count, columns) => ({ ...tableOf(count, columns), page: 'ducts', tables: ['ducts', 'sizes'], id: 'ducts' });
+const pile = [...'P-01', 'Tab', ...'P1', 'Tab', ...'10', 'Tab', ...'20', 'Tab', ...'-2', 'Tab', ...'-9', 'Tab', 'Tab', ...'PC1', 'Enter'];
+
+test('Keys that come before the answer stay in order', async () => {
+  const typed = [['C0', 'P-01'], ['C1', 'P1'], ['C2', '10'], ['C3', '20'], ['C4', '-2'], ['C5', '-9'], ['C7', 'PC1']];
+  for (let held = 0; held <= pile.length; held++) {
+    const { page, sent, rows, get } = await start(wide(2, 8));
+    await click(get('[data-kind=add]'));
+    const [{ row, edit }] = sent('add');
+    equal([held, rows(), get('[data-cursor]').dataset.at, page.document.activeElement === get('.table-grid')], [held, [1, 2, row], '0', true]);
+    await keys(...pile.slice(0, held));
+    const say = (message) => page.say(changed({ t: 'answer', id: 'ducts', edit: message.edit, order: [1, 2, row], ...(message.t === 'add' && { cells: [{ row, at: 6, text: '0.50' }] }) }));
+    let told = 0;
+    const answerAll = () => { for (const each of page.sent.filter(({ t }) => t === 'add' || t === 'typed').slice(told)) { told++; say(each); } };
+    answerAll();
+    await keys(...pile.slice(held));
+    answerAll();
+    equal([held, sent().map((each) => [each.row === row, each.column, each.text]).map(([own, column, text]) => (own ? [column, text] : 'another row'))], [held, typed]);
+    equal([held, edit < sent()[0].edit, rows(), get(`[data-row="${row}"] [data-at="6"]`).textContent], [held, true, [1, 2, row], '0.50']);
+  }
+});
+
+test('Keys typed before undo or a paste answers stay', async () => {
+  const { get, sent, go, page } = await start();
+  await click(get('[data-row="1"] [data-at="2"]'));
+  await press('Ctrl+z');
+  await press('4');
+  // The answer sends the cursor to what changed. It waits for the open cell.
+  go(2);
+  await keys('2', 'Enter');
+  equal([sent('undo').length, sent().map(({ row, column, text }) => [row, column, text]), !!get('[data-row="2"] [data-cursor][data-at="0"]')], [1, [[1, 'Length', '42']], true]);
+  // A paste on the new-row line leaves the cursor on a line of its own.
+  await click(get('.table-new [data-at="0"]'));
+  await press('Ctrl+v');
+  await keys('b', 'Enter');
+  const pasted = Number(sent('paste')[0].rows);
+  page.say(answer(sent('paste')[0].edit, { order: [1, 2, pasted], cells: [0, 1, 2, 3].map((at) => ({ row: pasted, at, text: 'p' })) }));
+  equal([pasted < 0, sent().at(-1).text, sent().at(-1).row < pasted], [true, 'b', true]);
+});
+
+test('Two presses on Add make two rows with their keys', async () => {
+  const { sent, rows, get, page } = await start();
+  for (const mark of ['a', 'b']) {
+    await click(get('[data-kind=add]'));
+    await keys(mark, 'Enter');
+  }
+  const [first, second] = sent('add');
+  equal([sent().map(({ row, text }) => [row, text]), rows(), first.edit < sent()[0].edit], [[[first.row, 'a'], [second.row, 'b']], [1, 2, first.row, second.row], true]);
+  // A whole table that has both takes them over.
+  page.say({ ...ducts, last: sent()[1].edit, lowest: second.row, rows: [...ducts.rows, { id: first.row, texts: ['a', '', '', ''] }, { id: second.row, texts: ['b', '', '', ''] }] });
+  equal(rows(), [1, 2, first.row, second.row]);
+});
+
+test('A refused Add says why and keeps the typed text', async () => {
+  const { sent, rows, get, page } = await start();
+  const words = () => get('.table-words').textContent, add = async () => { await click(get('[data-kind=add]')); return sent('add').at(-1); };
+  const empty = await add();
+  page.say(answer(empty.edit, { state: 'refused', reason: 'Locked.' }));
+  equal([rows(), words()], [[1, 2], 'Locked.']);
+  const { edit } = await add();
+  await keys('D', '9', 'Enter');
+  page.say(answer(edit, { state: 'refused', reason: 'Locked.' }));
+  equal(rows().length, 3);
+  page.say(answer(sent().at(-1).edit, { state: 'refused', reason: 'Locked.' }));
+  equal([rows(), words().includes('D9'), words().includes('Locked.')], [[1, 2], true, true]);
+  // Taken with nothing typed, it is no blank first value.
+  const taken = await add();
+  page.say(answer(taken.edit, { order: [1, 2, taken.row] }));
+  equal([rows(), words()], [[1, 2, taken.row], '']);
+});
+
+test('The row of Add is in view in a long table', async () => {
+  const { get, sent } = await start(wide(500, 14));
+  get('.table-card').scrollLeft = 300;
+  await click(get('[data-kind=add]'));
+  const row = get(`[data-row="${sent('add')[0].row}"] [data-at="0"]`), at = row.getBoundingClientRect(), view = get('.table-card').getBoundingClientRect();
+  equal([row.hasAttribute('data-cursor'), at.top > view.top, at.bottom <= view.bottom], [true, true, true]);
+});
+
 test('Add works without a caption and by keyboard', async () => {
   const { page, get, sent } = await start({ ...ducts, head: { ...ducts.head, caption: undefined } });
   const add = get('[data-kind=add]');
   equal([add.textContent, add.offsetWidth > 0], ['Add duct', true]);
-  add.focus();
-  await keys('Enter', ' ');
+  // The press takes the keyboard to the new row.
+  for (const key of ['Enter', ' ']) {
+    add.focus();
+    await press(key);
+  }
   equal(sent('add').map(m => m.table), ['ducts', 'ducts']);
   page.say({ ...ducts, head: { ...ducts.head, add: undefined } });
   equal(get('.table-caption').textContent, 'Ducts');

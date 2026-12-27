@@ -864,11 +864,31 @@ namespace mbi.window.pages
                 FollowReadOnly();
                 return 0;
             }
-            Line last = _lines.LastOrDefault(l => _told.ContainsKey(l.Id) && l.Row.Values.Values.Any(v => !v.IsBlank));
-            Line line = Begin(++_lastId);
-            foreach (var pair in Part.AddedRow(last?.Row.Values)) line.Row.Set(pair.Key, pair.Value);
+            int id = ++_lastId;
+            AddLine(id);
             TellChange();
-            return line.Id;
+            return id;
+        }
+
+        /// <summary>Adds the row that the page made at a press on Add, in the window alone. It is answered as an edit is, before this returns.</summary>
+        /// <param name="number">The edit's number, above every one before it.</param>
+        /// <param name="row">The page's own id for the row, below zero.</param>
+        /// <exception cref="ArgumentOutOfRangeException">The number is not above the highest one, or the id is not below zero. Nothing is added.</exception>
+        public void Add(int number, int row)
+        {
+            if (row >= 0) throw new ArgumentOutOfRangeException(nameof(row), row, "A row that the page makes has a number below zero.");
+            _numbers.Receive(number);
+            _numbers.ReceiveRow(row);
+            string off = AddReason ?? (_gone.Contains(row) || _lines.Any(l => l.Id == row) ? RowGone : null);
+            if (off == null) AddLine(row);
+            Tell(number, off == null ? CellState.Written : CellState.Refused, off, Nothing);
+        }
+
+        private void AddLine(int id)
+        {
+            Line last = _lines.LastOrDefault(l => _told.ContainsKey(l.Id) && l.Row.Values.Values.Any(v => !v.IsBlank));
+            Line line = Begin(id);
+            foreach (var pair in Part.AddedRow(last?.Row.Values)) line.Row.Set(pair.Key, pair.Value);
         }
 
         private static void SetLocal(Line line, string header, CellValue value)

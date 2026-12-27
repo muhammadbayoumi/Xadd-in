@@ -19,7 +19,7 @@ interface Send {
   range(name: Operation, rows: number[], columns: string[]): boolean;
   delete(rows: number[]): boolean;
   select(cell: Spot & { here: boolean }): void;
-  add(): void;
+  add(row: number, edit: number): void;
   draft(cell: Spot, text: string, open: boolean): void;
   typed(cell: Spot, text: string, edit: number, back: boolean): void;
 }
@@ -171,7 +171,7 @@ export class Table {
       if (this.add.hasAttribute('aria-disabled')) return;
       this.finish();
       this.flush();
-      this.send.add();
+      this.addRow();
     });
     this.card = make('div', 'table-card', root);
     this.words = make('div', 'table-words', root);
@@ -266,6 +266,22 @@ export class Table {
     say(add, head.addOff);
     set(add, 'aria-disabled', head.addOff && 'true');
     if (!add.isConnected) this.caption.append(add);
+  }
+
+  // The row is here at once, as one typed on the new-row line is, so the keys that come before the window's answer are its own. The
+  // window can be long in answering, while Excel calculates. It takes the row over with its answer, and says what it copied into it.
+  private addRow() {
+    const row = nextLine(), edit = nextEdit();
+    this.local.set(row, []);
+    this.rows.set(row, { cells: this.columns.map(() => ({ text: '' })) });
+    this.order = [...this.order, row];
+    this.picked.take(this.order, this.columns.map((column) => column.name), this.lineId);
+    this.count();
+    this.pending.added(row, edit);
+    this.send.add(row, edit);
+    if (this.typed.length) this.picked.go(this.order.length - 1, this.typed[0]);
+    this.reveal();
+    this.focusCell();
   }
 
   private explain({ row, text }: { row: number; text: string }, reason?: string) {

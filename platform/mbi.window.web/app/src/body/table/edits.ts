@@ -22,7 +22,8 @@ export function fits(name: string, protocol: number, fields: object) {
 
 interface Edit {
   row: number;
-  cell: string;
+  /** Undefined for the row itself, which Add made. */
+  cell?: string;
   text: string;
 }
 
@@ -39,6 +40,11 @@ export class Unanswered {
     this.newest.set(sent.cell, sent);
   }
 
+  /** A row that Add made, which waits for its answer as a value does. */
+  added(row: number, edit: number) {
+    this.pending.set(edit, { row, text: '' });
+  }
+
   waiting(row: number) {
     for (const edit of this.pending.values()) if (edit.row === row) return true;
     return false;
@@ -53,7 +59,7 @@ export class Unanswered {
     const done = this.pending.get(edit);
     if (!done) return;
     this.pending.delete(edit);
-    if (this.newest.get(done.cell) === done) this.newest.delete(done.cell);
+    if (done.cell !== undefined && this.newest.get(done.cell) === done) this.newest.delete(done.cell);
     return done;
   }
 

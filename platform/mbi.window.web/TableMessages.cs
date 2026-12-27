@@ -53,7 +53,15 @@ namespace mbi.window.web
 
             if (message.Name == WebMessages.Add)
             {
-                added = _session.Add();
+                // An older page makes no row, and the cursor is sent to this one.
+                if (!message.Has("row")) added = _session.Add();
+                else
+                {
+                    int number = message.Number("edit"), made = message.Number("row");
+                    if (made >= 0) throw new PageMessageException("A row that the page makes has a number below zero.");
+                    if (number <= _session.HighestEdit) throw new PageMessageException("An edit needs a new number.");
+                    _session.Add(number, made);
+                }
                 return true;
             }
             if (message.Name == WebMessages.Delete || IsBlock(message.Name))

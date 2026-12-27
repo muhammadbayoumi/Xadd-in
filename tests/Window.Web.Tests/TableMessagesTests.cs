@@ -232,6 +232,35 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void Add_takes_over_the_row_that_the_page_made()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var session = page.Sessions[0];
+            session.Take(session.Part.WithAddCopyingLast());
+            var table = page.Tables[0];
+            table.Whole();
+            var texts = Listen(table, session);
+            PageMessage Add(int edit, int row) => PageMessage.Read("{\"t\":\"add\",\"v\":1,\"page\":\"ducts\",\"table\":\"ducts\",\"edit\":" + edit + ",\"row\":" + row + "}");
+            Assert.True(table.Take(Add(1, -4), out int added));
+            // The cursor is there already, so no go follows. The answer has the row's place and the last row's values.
+            Assert.Equal(0, added);
+            string answer = Assert.Single(texts);
+            Assert.StartsWith("{\"t\":\"answer\"", answer);
+            Assert.Contains("\"edit\":1", answer);
+            Assert.Contains("\"order\":[1,2,-4]", answer);
+            Assert.Equal(-4, session.LowestRow);
+            table.Take(Edit(2, -4, "D-77"));
+            Assert.Equal(new[] { 1, 2, -4 }, session.Rows);
+            Assert.Throws<PageMessageException>(() => table.Take(Add(2, -5)));
+            Assert.Throws<PageMessageException>(() => table.Take(Add(3, 5)));
+            // A row that is there, or was deleted, is not made again.
+            texts.Clear();
+            table.Take(Add(3, -4));
+            Assert.Contains("\"state\":\"refused\"", Assert.Single(texts));
+            Assert.Equal(new[] { 1, 2, -4 }, session.Rows);
+        }
+
+        [Fact]
         public void A_mark_and_a_pending_delete_share_one_entry()
         {
             var found = new Findings();

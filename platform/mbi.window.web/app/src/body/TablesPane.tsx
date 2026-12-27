@@ -76,7 +76,7 @@ function Place({ page, id }: { page: string; id: string }) {
         post('delete', { ...address, edit: nextEdit(), rows: fields.rows });
         return true;
       },
-      add: () => post('add', address),
+      add: (row, edit) => post('add', { ...address, edit, row }),
       select: (cell) => post('select', { ...address, ...cell }),
       typed: (cell, text, edit, back) => post('typed', { ...address, ...cell, text, edit, back }),
       draft: (cell, text, open) => post('draft', { ...address, ...cell, text, open }),

@@ -93,6 +93,9 @@ namespace mbi.window.web
             throw new PageMessageException($"The page's message \"{Name}\" has no whole number in \"{field}\".");
         }
 
+        /// <summary>Whether the message has the field, for one that an older page leaves out.</summary>
+        internal bool Has(string field) => _fields.ContainsKey(field);
+
         /// <summary>Returns a flag. Refuses a missing field or another kind of value.</summary>
         public bool Flag(string field)
         {
