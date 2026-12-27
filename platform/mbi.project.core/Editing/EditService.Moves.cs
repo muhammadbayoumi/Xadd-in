@@ -111,18 +111,72 @@ namespace mbi.platform.editing
         /// <summary>
         /// Whether a key that names one row in each read names another one now: the row under it no longer holds what it held, and
         /// a row of another key holds that now, in every column but the keys. So it is when the user inserts a zone and fills the
-        /// numbers down. Rows that held the same before too are no sign of it.
+        /// numbers down. Or the row under it holds what another row held, and that one is not there any more: the user's own row was deleted
+        /// and the others numbered again. Rows that held the same before too are no sign of either.
+        /// <para>
+        /// What a formula gives changes with the place of its row, so in a table with formulas each set of <see cref="Proofs"/> is asked, and
+        /// one is enough: a value that is kept with its reason is better than one in another row (#2528).
+        /// </para>
         /// </summary>
         private bool NumberedAgain(TableSnapshot before, TableSnapshot now, string key)
         {
             List<RowSnapshot> were, are;
             if (!RowIndex.Of(before).ByKey.TryGetValue(key, out were) || !RowIndex.Of(now).ByKey.TryGetValue(key, out are)) return false;
             if (!before.Headers.SequenceEqual(now.Headers, TableHeaders.Comparer)) return false;
+            if (_proofs.Before != before || _proofs.Now != now) _proofs = (before, now, Proofs(before, now).ToArray());
+            RowSnapshot held = were[0], here = are[0];
+            return _proofs.Columns.Any(columns =>
+            {
+                bool Same(RowSnapshot row, RowSnapshot other) => columns.All(c => row.At(c) == other.At(c));
+                int Count(TableSnapshot table, RowSnapshot like) => table.Rows.Count(row => Same(row, like));
+                return !Same(here, held) && (Count(now, held) >= Count(before, held) || Count(before, here) >= Count(now, here));
+            });
+        }
+
+        // The columns of the two reads last compared, so that they are looked through once for all the rows that wait.
+        private (TableSnapshot Before, TableSnapshot Now, int[][] Columns) _proofs;
+
+        /// <summary>
+        /// The columns by which a row is known again under another key: all but the keys. A table says only that it has formulas, not where. So a
+        /// running number, such as =ROW()-4, is left out: its cells stand as far from their rows as before. The other formulas, such as a running
+        /// total, are told by what no move does to a typed column: its cells are the same by their place, or values of it are gone though no row
+        /// went. One value can be gone by hand, or with a row that went as another came: so the columns are given with those that lost one too,
+        /// unless there are as many rows as before and texts that differ all stand where they stood: then nothing moved.
+        /// </summary>
+        private IEnumerable<int[]> Proofs(TableSnapshot before, TableSnapshot now)
+        {
             IReadOnlyList<string> keys = _schemaOf[before.TableId].KeyHeaders;
             int[] others = Enumerable.Range(0, before.Headers.Count).Where(c => !keys.Contains(TableHeaders.Normalize(before.Headers[c]), TableHeaders.Comparer)).ToArray();
-            RowSnapshot held = were[0];
-            bool Same(RowSnapshot row) => others.All(c => row.At(c) == held.At(c));
-            return !Same(are[0]) && now.Rows.Count(Same) > before.Rows.Count(r => r != held && Same(r));
+            if (now.HasFormulas)
+            {
+                others = others.Where(c => !IsRunning(before, now, c)).ToArray();
+                int went = System.Math.Max(0, before.Rows.Count - now.Rows.Count);
+                ILookup<bool, int> byPlace = others.ToLookup(c => IsByPlace(before, now, c));
+                Dictionary<int, int> gone = byPlace[false].ToDictionary(c => c, c => Gone(before, now, c) - went);
+                yield return gone.Where(g => g.Value <= 0).Select(g => g.Key).ToArray();
+                bool stood = before.Rows.Count == now.Rows.Count &&
+                             byPlace[true].Any(c => before.Rows.Select(r => r.At(c)).Where(v => v.Kind == CellKind.Text).Distinct().Skip(1).Any());
+                if (!stood) yield return gone.Where(g => g.Value <= 1).Select(g => g.Key).ToArray();
+            }
+            yield return others;
+        }
+
+        // Whether every cell of a column that holds something is a number, at one distance from its row, the same in both reads.
+        private static bool IsRunning(TableSnapshot before, TableSnapshot now, int column)
+        {
+            double?[] all = before.Rows.Concat(now.Rows).Select(r => (Cell: r.At(column), r.SheetRow)).Where(r => !r.Cell.IsBlank)
+                .Select(r => r.Cell.Kind == CellKind.Number ? r.Cell.Number - r.SheetRow : (double?)null).Distinct().Take(2).ToArray();
+            return all.Length == 1 && all[0] != null;
+        }
+
+        private static bool IsByPlace(TableSnapshot before, TableSnapshot now, int column) =>
+            before.Rows.All(r => !RowIndex.Of(now).BySheetRow.TryGetValue(r.SheetRow, out RowSnapshot there) || there.At(column) == r.At(column));
+
+        // How many of a column's cells have no equal of their own in the later read, wherever it stands.
+        private static int Gone(TableSnapshot before, TableSnapshot now, int column)
+        {
+            Dictionary<CellValue, int> left = now.Rows.GroupBy(r => r.At(column)).ToDictionary(g => g.Key, g => g.Count());
+            return before.Rows.GroupBy(r => r.At(column)).Sum(g => System.Math.Max(0, g.Count() - (left.TryGetValue(g.Key, out int there) ? there : 0)));
         }
 
         private static bool At(TableSnapshot table, RowRef row, out RowSnapshot held) =>
