@@ -12,6 +12,7 @@
   --card-words: var(--color-muted-foreground);
   --card-line: 1px;
   --card-title-room: 12px 20px;
+  --card-title-alone: 12px;
   --card-message-room: 14px 20px 16px;
   --card-answers-room: 12px 20px;
   --card-move: card-down;
