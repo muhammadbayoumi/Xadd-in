@@ -233,6 +233,14 @@ namespace RebarX.Core.Tests
                 { "warned-no-zones", 23 },     // #1886: an Info
                 { "warned-one-level", 147 },     // K-14 measures the final zero spacing
                 { "warned-pairs-half", 147 },
+                { "cages-stock-main-300", 1284 },
+                { "cages-stock-main-299", 262 },
+                { "cages-stock-main-240", 262 },
+                { "cages-stock-threes-240", 286 },
+                { "cages-stock-main-250", 183 },
+                { "cages-stock-spiral-300", 219 },
+                { "cages-stock-spiral-240", 219 },
+                { "cages-stock-blank-80", 89 },
                 { "warned-pairs-long", 148 },
                 { "warned-past-the-end", 123 },
                 { "warned-pile", 122 },
