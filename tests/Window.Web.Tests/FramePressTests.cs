@@ -42,6 +42,10 @@ namespace Window.Web.Tests
                 lock (later) later.Enqueue(action);
                 if (workEnded) posted.TrySetResult(true);
             }, regions);
+            frame.Going += (source, place) =>
+            {
+                if (!frame.Open(source.Project.Key, place.PageOrTabId)) frame.ShowTab(place.PageOrTabId);
+            };
         }
 
         private volatile bool workEnded;
@@ -171,6 +175,7 @@ namespace Window.Web.Tests
             Overlay();
             var root = Read("ducts");
             Assert.Equal(Done, Press((int)Button(root, "Add fitting").Element("press")));
+            Drain();
             Assert.False(regions.SidebarOverPage);
             Read("fittings");
         }

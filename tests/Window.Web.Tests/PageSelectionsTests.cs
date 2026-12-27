@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
+using mbi.platform;
 using mbi.platform.editing;
+using mbi.platform.window;
 using mbi.window.core;
 using mbi.window.pages;
 using mbi.window.web;
@@ -10,6 +12,79 @@ namespace Window.Web.Tests
 {
     public sealed partial class PaneViewTests
     {
+        private void StartGoing(string page)
+        {
+            frame.Add(new FrameProject(project, this, Array.Empty<string>()));
+            frame.Open(project.Key, page);
+            Flush();
+            sent.Clear();
+            tabled.Clear();
+            framed.Clear();
+        }
+
+        private static PagePlace Length(string key) => PagePlace.Of("ducts", TableEntities.Cell("ducts", key, "Length"));
+
+        [Fact]
+        public void Going_waits_for_the_change_that_deletes_the_requested_row()
+        {
+            StartGoing("fittings");
+            Going(Length("D-02"));
+            Assert.Equal("fittings", frame.PageId);
+            Edit(new EditBatch("Delete").DeleteRow("ducts", Row("D-02")));
+            Assert.Equal("ducts", frame.PageId);
+            Assert.DoesNotContain(sent, m => m.StartsWith("{\"t\":\"go\""));
+        }
+
+        [Fact]
+        public void Only_the_last_Going_moves_the_cursor_on_an_unchanged_page()
+        {
+            StartGoing("ducts");
+            Going(Length("D-01"));
+            Going(Length("D-02"));
+            Assert.Empty(sent);
+            Flush();
+            Assert.Empty(tabled);
+            Assert.Empty(framed);
+            Assert.Contains("\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"stay\":false", Assert.Single(sent));
+        }
+
+        [Fact]
+        public void A_missing_table_only_opens_the_page()
+        {
+            StartGoing("ducts");
+            Going(PagePlace.Of("fittings", TableEntities.Row("ducts", "D-01")));
+            Flush();
+            Assert.Equal("fittings", frame.PageId);
+            Assert.Empty(sent);
+        }
+
+        [Fact]
+        public void A_read_only_project_only_opens_the_page_for_a_new_row()
+        {
+            project.Edits.ReadOnly = true;
+            StartGoing("ducts");
+            Going(PagePlace.NewRow("fittings", "fittings"));
+            Flush();
+            Assert.Equal("fittings", frame.PageId);
+            Assert.Empty(sent);
+        }
+
+        [Fact]
+        public void Add_duct_from_empty_fittings_takes_the_keys_to_the_new_mark()
+        {
+            frame.Add(new FrameProject(project, ducts, Array.Empty<string>()));
+            frame.Open(project.Key, "fittings");
+            var batch = new EditBatch("Delete");
+            foreach (var row in project.Edits.Current.Tables["ducts"].Rows)
+                batch.DeleteRow("ducts", Row(row.Key));
+            Edit(batch);
+            var action = Content.Page("fittings").EmptyAction;
+            Assert.True(new ButtonSlot(ButtonScope.PerProduct, action.Id, action.Glyph, action.Action).Press());
+            Flush();
+            Assert.Equal("ducts", frame.PageId);
+            Assert.Contains("\"table\":\"ducts\",\"row\":0,\"column\":\"Mark\",\"stay\":false", sent.Last());
+        }
+
         private FrameAnswer SelectCell(int row, string column = "Length")
         {
             var message = PageMessage.Read(new JsonText().Add("t", "select").Add("v", 1)
@@ -123,7 +198,7 @@ namespace Window.Web.Tests
             Flush();
             SelectCell(1);
             var before = Content.Page("ducts").Selection.Current;
-            frame.Go(shown, PagePlace.Of(mbi.samples.DuctX.SettingsPage));
+            frame.Open(project.Key, mbi.samples.DuctX.SettingsPage);
             Flush();
             Assert.Equal(mbi.samples.DuctX.SettingsPage, frame.PageId);
             Edit(new EditBatch("Length").Set("ducts", Row("D-01"), "Length", CellValue.FromNumber(5600)));
