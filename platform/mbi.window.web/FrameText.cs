@@ -32,7 +32,7 @@ namespace mbi.window.web
         internal ButtonSlot Place(int press) => places.TryGetValue(press, out var slot) ? slot : null;
 
         internal string Write(IReadOnlyList<FrameProject> projects, FrameProject open, string page, string tab, PageData body,
-            FramePlaces window = null, bool sidebarOpen = true)
+            FramePlaces window = null, bool sidebarOpen = true, FrameButton[] move = null)
         {
             var content = open?.Pages.Content;
             var current = page == null ? null : content?.Page(page);
@@ -40,7 +40,7 @@ namespace mbi.window.web
                 .Add("page", current.Id).Text("tab", tab);
             var buttons = new Buttons(this);
             window = window ?? Empty;
-            string message = WebMessages.Message(WebMessages.Frame).Object("open", selection)
+            var result = WebMessages.Message(WebMessages.Frame).Object("open", selection)
                 .Add("projects", projects.Select(p => Project(p).Add("menu", buttons.Groups(window.Menu(p.Project.Key), project: true))))
                 .Object("page", current == null ? null : buttons.Page(current, body))
                 .Add("tabs", content == null ? Enumerable.Empty<JsonText>() : content.Tabs.Where(t => t.IsActive)
@@ -52,8 +52,9 @@ namespace mbi.window.web
                 .Object("account", buttons.Account(window.Account()))
                 .Add("sidebar", buttons.WriteButton(sidebar, sidebarOpen ? "Collapse navigation" : "Expand navigation", () => sidebar))
                 .Object("sidePane", content?.Tabs.Any(t => t.IsActive) == true
-                    ? buttons.WriteButton(sidePane, "Side pane", () => sidePane) : null)
-                .ToString();
+                    ? buttons.WriteButton(sidePane, "Side pane", () => sidePane) : null);
+            if (tab != null && move != null) result.Add("move", buttons.Rows(move));
+            string message = result.ToString();
             presses = buttons.Presses;
             places = buttons.Places;
             return message;

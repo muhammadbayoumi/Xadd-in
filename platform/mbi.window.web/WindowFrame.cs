@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
+using mbi.platform.window;
 using mbi.window.core;
 using mbi.window.pages;
 
@@ -18,6 +19,7 @@ namespace mbi.window.web
         private readonly Action<string> send;
         private readonly Action<Action> later;
         private readonly FrameText text;
+        private readonly FrameButton[] move;
         private readonly FramePlaces places;
         private readonly WindowRegions regions;
         private readonly NavigationHistory history = new NavigationHistory();
@@ -37,6 +39,16 @@ namespace mbi.window.web
             this.later = later ?? throw new ArgumentNullException(nameof(later));
             this.regions = regions ?? throw new ArgumentNullException(nameof(regions));
             sidebarOpen = regions.SidebarOpen;
+            FrameButton Move(string id, string label, Action<WidthShare> change, ButtonShortcut key = null)
+                => new FrameButton(new ButtonSlot(ButtonScope.Fixed, id, "check",
+                    new ButtonAction(() => regions.Change(change), shortcut: key)), label);
+            move = new[]
+            {
+                Move(WindowButtons.PaneLeftId, "Left", share => share.PlacePane(true)),
+                Move(WindowButtons.PaneRightId, "Right", share => share.PlacePane(false)),
+                Move(WindowButtons.ExpandId, "Expand", share => share.ToggleExpand(),
+                    new ButtonShortcut(ConsoleKey.Oem5, ConsoleModifiers.Control | ConsoleModifiers.Shift))
+            };
             text = new FrameText(history, ShowCurrent, () => regions.Change(s => s.ToggleSidebar()),
                 () => ShowPane(!regions.SidePaneOpen));
             regions.Changed += RegionsChanged;
@@ -343,7 +355,7 @@ namespace mbi.window.web
                 }
                 if (readTab && tabBody == null) staleTab = true;
 
-                string message = text.Write(projects, current, page, tab, pageBody, places, regions.SidebarOpen);
+                string message = text.Write(projects, current, page, tab, pageBody, places, regions.SidebarOpen, move);
                 if (message != last)
                 {
                     send(message);

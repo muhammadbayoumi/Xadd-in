@@ -91,6 +91,7 @@ export interface FrameToPage {
     account: FrameAccount | null;
     sidebar: FrameButton;
     sidePane: FrameButton | null;
+    move?: FrameButton[];
   };
   widths: Widths;
   settings: Record<string, never>;

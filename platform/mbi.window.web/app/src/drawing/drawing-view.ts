@@ -121,7 +121,8 @@ export class DrawingView {
   private picked = '';
   private marks: SVGElement[] = [];
 
-  constructor(private readonly box: HTMLElement, private readonly status: HTMLElement, private readonly onPick: (entity: string) => void) {
+  constructor(private readonly box: HTMLElement, private readonly status: HTMLElement, private readonly onPick: (entity: string) => void,
+              private readonly onFit: (fitted: boolean) => void, private readonly several: boolean) {
     box.tabIndex = 0;
     box.setAttribute('role', 'img');
     box.addEventListener('keydown', event => this.key(event));
@@ -134,6 +135,7 @@ export class DrawingView {
     this.arrange = null;
     this.status.textContent = '';
     const same = this.svg && this.box.getAttribute('aria-label') === caption;
+    const previous = this.svg?.dataset.at;
     if (!same) this.place = null;
     this.box.replaceChildren();
     this.box.setAttribute('aria-label', caption);
@@ -147,7 +149,18 @@ export class DrawingView {
     this.svg.setAttribute('aria-hidden', 'true');
     // Copy the paper before the live viewBox starts changing.
     this.paper = DOMRect.fromRect(this.svg.viewBox.baseVal);
-    this.most = Number(this.svg.dataset.most ?? maximum);
+    const most = Number(this.svg.dataset.most ?? maximum);
+    const next = this.svg.dataset.at;
+    if (this.place && previous && next) {
+      // Go through scene metres. A change of paper width alone tells us nothing about its scale.
+      const [x, y] = previous.split(' ').map(Number);
+      const [left, top] = next.split(' ').map(Number);
+      const oldUnit = 20000 / this.most, unit = 20000 / most;
+      this.place.x = (this.place.x / oldUnit + x - left) * unit;
+      this.place.y = (this.place.y / oldUnit + y - top) * unit;
+      this.place.scale *= oldUnit / unit;
+    }
+    this.most = most;
     // The same drawing written anew can go in less far than the one the user was in.
     if (this.place) this.place.scale = Math.min(this.place.scale, this.most);
     const originals = fixedIn(this.svg);
@@ -157,13 +170,18 @@ export class DrawingView {
     this.pick(same ? this.picked : '', true);
   }
 
-  private pick(entity: string, redraw = false): void {
+  highlight(entity: string): void {
+    this.pick(entity, false, false);
+  }
+
+  private pick(entity: string, redraw = false, notify = true): void {
     if (!redraw && this.picked === entity) return;
     for (const group of this.marks) group.remove();
     this.marks = [];
     const svg = this.svg;
     const selected = svg && entity ? [...shapes(svg)].filter(s => s.dataset.entity === entity) : [];
-    if (!selected.length) entity = '';
+    // Another part can still show this entity. A blank press here clears the shared selection too.
+    if (!selected.length && !this.several) entity = '';
     const changed = this.picked !== entity;
     this.picked = entity;
     this.fixed = svg ? fixedIn(svg) : [];
@@ -173,7 +191,12 @@ export class DrawingView {
       this.marks = [mark(svg, selected, 'halo'), mark(svg, selected, 'ink')];
       this.fixed = fixedIn(svg);
     }
-    if (changed) this.onPick(entity);
+    if (changed && notify) this.onPick(entity);
+  }
+
+  reset(): void {
+    this.place = null;
+    this.draw();
   }
 
   private fit(): Place {
@@ -185,6 +208,7 @@ export class DrawingView {
     if (!this.box.clientWidth || !this.box.clientHeight) return; // Hidden while words take the drawing's place.
     const fit = this.fit();
     if (this.place && this.place.scale < fit.scale) this.place = null;
+    this.onFit(this.place === null);
     const { x, y, scale } = this.place ?? fit;
     const width = this.box.clientWidth / scale;
     const height = this.box.clientHeight / scale;
@@ -208,6 +232,7 @@ export class DrawingView {
   }
 
   private wheel(event: WheelEvent): void {
+    if (this.several && !event.ctrlKey) return;
     event.preventDefault();
     if (!this.svg) return;
     const { wheelDeltaY } = event as WheelEvent & { wheelDeltaY: number };
@@ -239,7 +264,7 @@ export class DrawingView {
         case '+':
         case '=': this.zoom(step); break;
         case '-': this.zoom(1 / step); break;
-        case 'Home': this.place = null; this.draw(); break;
+        case 'Home': this.reset(); break;
         case 'Escape': this.pick(''); break;
         default: return;
       }
