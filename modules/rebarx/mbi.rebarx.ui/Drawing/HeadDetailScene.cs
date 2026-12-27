@@ -189,7 +189,7 @@ namespace mbi.rebarx.ui.drawing
         private static int CalloutLines(PileTypeSchedule type, double ratio, double below, bool turns, int barLines)
         {
             var paper = new DetailParts.Paper(ratio);
-            return DetailParts.Rings(type, paper, 0, below).Callouts.Count + DetailParts.Spiral(type, paper, 0, below, turns).Callouts.Sum(c => c.Words.Split('\n').Length)
+            return DetailParts.Rings(type, paper, -Projection(type), below).Callouts.Count + DetailParts.Spiral(type, paper, -Projection(type), below, turns).Callouts.Sum(c => c.Words.Split('\n').Length)
                    + barLines;
         }
 
@@ -249,8 +249,8 @@ namespace mbi.rebarx.ui.drawing
                 }
             }
 
-            (List<Primitive> spiral, List<DetailCallout> spiralNames) = DetailParts.Spiral(type, paper, 0, plan.Below, plan.Turns);
-            (List<Primitive> rings, List<DetailCallout> ringNames) = DetailParts.Rings(type, paper, 0, plan.Below);
+            (List<Primitive> spiral, List<DetailCallout> spiralNames) = DetailParts.Spiral(type, paper, -Projection(type), plan.Below, plan.Turns);
+            (List<Primitive> rings, List<DetailCallout> ringNames) = DetailParts.Rings(type, paper, -Projection(type), plan.Below);
             List<(CageBar Bar, double X)> bars = DetailParts.BarsAt(type, 0);
             // Under many callouts the slot can have no room over the cut-off to show a bar in: the bars then go up whole, as the pile
             // does down, and the view's edge ends them.
