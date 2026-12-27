@@ -249,6 +249,113 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(details.SelectMany(CentringMarks.Words), w => Assert.True(w.MinY >= 10 + 10 + 1 - Tolerance, w.ToString()));
         }
 
+        // One run of main bars and three spiral zones, 6 m each, unless a test gives its own: the ring's detail shares the last cut.
+        private static PileTypeSchedule ThreeZones(double diameter, double[] pitches, RingZoneRow[] rings = null, double cage = 18000, double? cap = null)
+            => RebarXSheet2Tests.Type(diameter, cage, new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 28, 32) },
+                                      pitches.Select((pitch, i) => Spiral(i, cage / 3 * i, cage / 3 * (i + 1), pitch)).ToArray(), cap,
+                                      rings ?? new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) });
+
+        // At 1:25 the one column comes first: a unit grown by a spiral and the ring under it fits too, and prints the ring's words at
+        // the height of the frame's bottom centring mark (#1670).
+        [Theory]
+        [InlineData(2500.0)]
+        [InlineData(2600.0)]
+        [InlineData(2800.0)]
+        public void Sheet2_At1To25_TheRingUnderASpiral_EndsOverTheCentringMark(double diameter)
+        {
+            PileTypeSchedule type = ThreeZones(diameter, new[] { 100.0, 150.0, 200.0 });
+            Viewport[] sections = Named(Sheet2(type, 3), "section-"), details = Named(Sheet2(type, 3), "details-");
+            Assert.All(sections.Concat(details), v => Near(25, v.Transform.Ratio));
+            Assert.Equal(4, details.SelectMany(DetailTitles).Count());
+            Assert.All(sections, v => Near(sections[0].Paper.Height, v.Paper.Height));
+            Assert.All(details.SelectMany(CentringMarks.Words), w => Assert.True(w.MinY >= 10 + 10 + 1 - Tolerance, w.ToString()));
+        }
+
+        // The spirals take fewer turns in the one column too, before a detail is left out (#1374, #1670).
+        [Fact]
+        public void Sheet2_OneColumnShortOfRoom_DrawsItsSpiralsInFewerTurns()
+        {
+            PileTypeSchedule type = ThreeZones(1200, new[] { 250.0, 200.0, 250.0 });
+            Assert.Null(RebarXSheet2.DetailsLeftOut(type));
+            var full = RebarXSheet2.Assign(PileSections.CutsOf(type));
+            double unit = SectionUnits.Height(type, 10);
+            Assert.Null(SectionUnits.OneColumn(type, full, 10, RebarXSheet2.Size.Height - 10 - 3 * unit - 2 * SectionUnits.GapMm));
+            Viewport[] sections = Named(Sheet2(type, 3), "section-"), details = Named(Sheet2(type, 3), "details-");
+            Assert.All(sections, v => Near(unit, v.Paper.Height));
+            Assert.Equal(4, details.SelectMany(DetailTitles).Count());
+        }
+
+        // A cut without a detail has no box in the one column, and nothing is reserved for it.
+        [Fact]
+        public void Sheet2_ACutWithoutDetails_HasNoBoxInTheOneColumn()
+        {
+            PileTypeSchedule type = RebarXSheet2Tests.Type(2500, 18000,
+                Enumerable.Range(0, 3).Select(i => new LongitudinalZoneRow(i, "P1", i * 6000, (i + 1) * 6000, 30 - 5 * i, 25)).ToArray(),
+                new[] { Spiral(0, 0, 18000, 150) });
+            Assert.Contains(RebarXSheet2.Assign(PileSections.CutsOf(type)), items => items.Count == 0);
+            PlatformSheet sheet = Sheet2(type, 3);
+            Assert.Equal(3, Named(sheet, "section-").Length);
+            Assert.All(Named(sheet, "section-"), v => Near(25, v.Transform.Ratio));
+            Assert.Equal(2, Named(sheet, "details-").SelectMany(DetailTitles).Count());
+            Assert.DoesNotContain(RebarXSheet2.Slots(type), s => s.Id.StartsWith("details-", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void Sheet2_At1To25_WithTooManyDetails_IsDrawnWithoutThem_AndSaysSo()
+        {
+            PileTypeSchedule type = ThreeZones(3000, new[] { 100.0, 150.0, 200.0 },
+                Enumerable.Range(0, 3).Select(i => new RingZoneRow(i, "P1", i * 6000, (i + 1) * 6000, new[] { 16, 20, 25 }[i], 2000)).ToArray());
+            Assert.Contains(" at 1:25 (", RebarXSheet2.DetailsLeftOut(type));
+            Assert.All(Named(Sheet2(type, 3), "section-"), v => Near(25, v.Transform.Ratio));
+            Assert.Empty(Named(Sheet2(type, 3), "details-"));
+        }
+
+        [Fact]
+        public void Sheet2_At1To25_ATypeWithNoSpiralAndNoRing_IsDrawn()
+        {
+            PileTypeSchedule type = RebarXSheet2Tests.Type(2500, 18000,
+                Enumerable.Range(0, 3).Select(i => new LongitudinalZoneRow(i, "P1", i * 6000, (i + 1) * 6000, 30 - 5 * i, 25)).ToArray(),
+                Array.Empty<SpiralZoneRow>(), null, Array.Empty<RingZoneRow>());
+            Assert.Null(RebarXSheet2.DetailsLeftOut(type));
+            Assert.All(Named(Sheet2(type, 3), "section-"), v => Near(25, v.Transform.Ratio));
+        }
+
+        // A sheet that has its details beside its sections once its main bars' heading is left out keeps them there.
+        [Fact]
+        public void Sheet2_OneRun_LeavesOutItsHeading_BeforeItsDetailsTakeOneColumn()
+        {
+            PileTypeSchedule type = ThreeZones(2300, new[] { 100.0, 150.0, 200.0 }, null, 9000, 1500);
+            Viewport[] details = Named(Sheet2(type, 3), "details-");
+            Assert.Equal(4, details.SelectMany(DetailTitles).Count());
+            double[] titles = details.SelectMany(v => v.Scene.Layers.Single(l => l.Id == "details.texts").Primitives.OfType<Label>()
+                .Where(l => l.Text.StartsWith("SPIRAL ", StringComparison.Ordinal) || l.Text.StartsWith("RING ", StringComparison.Ordinal))
+                .Select(l => Math.Round(v.Transform.ToPaper(l.Anchor).X, 3))).Distinct().ToArray();
+            Assert.Equal(2, titles.Length);                      // the ring stands right of its spiral, not under it
+        }
+
+        // The crowded sections: laps of two bar sizes, and bundles (#1670).
+        [Theory]
+        [InlineData(2700.0, 1)]
+        [InlineData(3000.0, 1)]
+        [InlineData(2700.0, 2)]
+        [InlineData(3000.0, 2)]
+        public void Sheet3_At1To25_NoNameCoversAnother(double diameter, int bundle)
+        {
+            foreach (int bars in new[] { 24, 30, 36, 44 })
+            {
+                PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, 18000,
+                    new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, bars, 32, bundle), new LongitudinalZoneRow(1, "P1", 9000, 18000, bars - 4, 25, bundle) },
+                    new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 150), Spiral(2, 15000, 18000, 100) });
+                foreach (Viewport section in Named(Sheet3(type), "section-"))
+                {
+                    Near(25, section.Transform.Ratio);
+                    double[] at = section.Scene.Layers.Single(l => l.Id == "callouts").Primitives.OfType<Label>()
+                                         .Select(l => section.Transform.ToPaper(l.Anchor).Y).OrderBy(y => y).ToArray();
+                    for (int i = 1; i < at.Length; i++) Assert.True(at[i] - at[i - 1] >= DetailParts.Line - Tolerance, bars + " " + section.Id + " " + (at[i] - at[i - 1]));
+                }
+            }
+        }
+
         // At 1:25 a section's names, each over a band of the paper's colour, stand a whole line apart: closer, one name's band covered
         // the foot of the name over it (#1670).
         [Theory]
@@ -356,8 +463,8 @@ namespace RebarX.UI.Tests.Drawing
             Near(50 + unit / 2, (places[0].Value.Top + places[0].Value.Bottom) / 2);
             Near(tall, places[0].Value.Bottom - places[0].Value.Top);
 
-            // More than the units' height is refused, never drawn over another.
-            IReadOnlyList<DetailItem> many = Enumerable.Repeat(ring[0], 1 + (int)(3 * (unit + 2) / DetailsScene.Height(type, ring, 10))).ToList();
+            // More than the column's room, down to the frame's centring mark, is refused, never drawn over another.
+            IReadOnlyList<DetailItem> many = Enumerable.Repeat(ring[0], 2 + (int)(3 * (unit + 2) / DetailsScene.Height(type, ring, 10))).ToList();
             Assert.Null(SectionUnits.OneColumn(type, new[] { many, none, none }, 10, 50));
         }
 
