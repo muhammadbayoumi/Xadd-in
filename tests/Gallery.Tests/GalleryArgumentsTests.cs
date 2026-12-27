@@ -68,10 +68,18 @@ namespace Gallery.Tests
             Assert.Equal(expected, parsed.Look);
             Assert.Null(parsed.Type);
             Assert.Contains("--web-pages [look]", GalleryArguments.Help);
+            Assert.Null(parsed.File);
+        }
+
+        [Fact]
+        public void Web_pages_accepts_a_workbook_after_the_look()
+        {
+            var parsed = GalleryArguments.Parse(new[] { "--web-pages", "clay.light", "piles.xlsx" });
+            Assert.Equal((GalleryCommand.WebPages, "clay.light", "piles.xlsx"), (parsed.Command, parsed.Look, parsed.File));
         }
 
         [Theory]
-        [InlineData("--web-pages", "clay.dark", "P2")]
+        [InlineData("--web-pages", "clay.dark", "piles.xlsx", "extra")]
         [InlineData("--capture")]
         [InlineData("--capture", "")]
         [InlineData("--capture", "a", "b")]
