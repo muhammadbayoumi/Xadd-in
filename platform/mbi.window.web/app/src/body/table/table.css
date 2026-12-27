@@ -130,7 +130,7 @@
   font-size: 12px;
   font-weight: 600;
   line-height: 16px;
-  box-shadow: 0 1px var(--color-border);
+  box-shadow: 0 1px var(--color-border), 0 1px var(--color-card);  /* on the card, or the lines of two that lie over each other add up */
 }
 
 .table-grid td {
@@ -171,8 +171,33 @@
   width: 1px;
 }
 
-.table-grid[data-sideways] .table-first::after {
+.table-grid[data-sideways] .table-first::after,
+.table-grid[data-under] .table-action::after {
   background: var(--color-border);
+}
+
+/* The new row's words run on over it. */
+.table-grid .table-new[data-long] > .table-first::after {
+  background: none;
+}
+
+/* A value that what stays covers in part: a mark on the side that is in sight, and the value for a screen reader alone. */
+.table-grid td[data-cut] > span {
+  clip-path: inset(50%);
+}
+
+.table-grid td[data-cut]::after {
+  content: "\2026" / "";
+  position: absolute;
+  inset-block: 0;
+  line-height: 33px;                         /* the row less its line */
+}
+
+.table-grid td[data-cut="left"]::after { left: calc(var(--cut-left) + var(--cell)); }
+.table-grid td[data-cut="right"]::after { right: calc(var(--cut-right) + var(--cell)); }
+
+.table-card:has(.table-editor:not([hidden])) td[data-cursor]::after {
+  content: none;
 }
 
 .table-grid .table-left {
@@ -439,6 +464,13 @@
   z-index: 1;
   padding: 0;
   text-align: center;
+}
+
+.table-grid .table-action::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 1px;
 }
 
 .table-grid th.table-action { z-index: 3; }

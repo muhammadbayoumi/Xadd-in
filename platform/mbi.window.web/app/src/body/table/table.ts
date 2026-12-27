@@ -136,6 +136,8 @@ export class Table {
   private newRow: HTMLTableRowElement | null = null;
   // Where each column begins, and where the last one ends.
   private starts: number[] = [0];
+  // The columns that what stays at the sides covers in part.
+  private covered: number[] = [];
   // What the window was told last, and whether it is told with the next picture.
   private told?: Spot & { here: boolean };
   private here = false;
@@ -687,7 +689,31 @@ export class Table {
     });
     this.space(first, last);
     this.mark();
+    this.cover();
     this.position();
+  }
+
+  // What stays at the sides, or the card's edge, covers a part of a column. A value with a digit would then read as another one, -12.75 as
+  // -12.7, and a cell with nothing as one with no value: it shows a mark in its place until all of it is in sight (issue 2533).
+  private cover() {
+    const { scrollLeft, clientWidth } = this.card, { starts, grid } = this, left = scrollLeft + starts[1], right = scrollLeft + clientWidth - this.actionWidth;
+    grid!.toggleAttribute('data-under', starts.at(-1)! - right >= 1);
+    const now = this.columns.map((_, at) => at).filter((at) => at > 0 && starts[at] < right && starts[at + 1] > left && (starts[at] < left || starts[at + 1] > right));
+    for (const at of new Set([...this.covered, ...now])) {
+      if (starts[at] < left) grid!.style.setProperty('--cut-left', `${left - starts[at]}px`);
+      if (starts[at + 1] > right) grid!.style.setProperty('--cut-right', `${starts[at + 1] - right}px`);
+      for (const [id, { cells }] of this.drawn) set(cells[at], 'data-cut', now.includes(at) ? this.cutAt(this.rows.get(id)!.cells[at], at, left, right) : undefined);
+    }
+    this.covered = now;
+  }
+
+  private cutAt(cell: Cell, at: number, left: number, right: number) {
+    const text = this.shown(cell, at), wide = this.widthOf(text, this.kindOf(cell, at) === 'typed' ? this.fonts.typed : this.fonts.italic);
+    // Words that no scroll shows whole are read by scrolling.
+    if (!/\p{Nd}/u.test(text) || wide > right - left) return undefined;
+    const from = this.starts[at] + this.sides / 2, to = this.starts[at + 1] - this.sides / 2 - (this.signed[at] ? signRoom : 0) - arrowRoom(this.columns[at]);
+    const side = cell.side ?? this.columns[at].side, begins = side === 'right' ? to - wide : side === 'middle' ? (from + to - wide) / 2 : from;
+    return begins < left - 0.5 ? 'left' : begins + wide > right + 0.5 ? 'right' : undefined;
   }
 
   // ---- The cursor and the selection ----
@@ -717,8 +743,9 @@ export class Table {
     if (this.newRow) {
       put(this.newRow, this.lineId, true, true);
       // Its words go while the ring is on a cell they run over.
-      const words = this.newRow.querySelector('b')!, over = cursor?.row === this.lineId && this.starts[this.picked.at] < this.starts[0] + this.sides + this.widthOf(words.textContent!, this.fonts.typed);
-      this.newRow.toggleAttribute('data-over', over);
+      const words = this.newRow.querySelector('b')!, end = this.starts[0] + this.sides + this.widthOf(words.textContent!, this.fonts.typed);
+      this.newRow.toggleAttribute('data-over', cursor?.row === this.lineId && this.starts[this.picked.at] < end);
+      this.newRow.toggleAttribute('data-long', end > this.starts[1]);
     }
     const there = cursor !== null && (cursor.row === this.lineId ? this.newRow !== null : this.drawn.has(cursor.row)) && index >= 0;
     const cell = there ? this.grid?.querySelector('[data-cursor]') : null;

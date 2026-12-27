@@ -476,3 +476,87 @@ test('The columns fit when a scrollbar comes with rows', async () => {
   await painted(page);
   equal([grid.offsetWidth < wide, card.scrollWidth === card.clientWidth, seen], [true, true, []]);
 });
+
+// The Piles table as RebarX has it, beside the sidebar and the pane where the window has them.
+async function openPiles(count, width, height, theme) {
+  const titles = ['Pile', 'Type', 'Easting (m)', 'Northing (m)', 'Cut-off (m)', 'Toe (m)', 'Working platform (m)', 'On key plan', 'Cap'], words = [0, 1, 7];
+  const values = ['', 'P1', '512340.200', '2731118.450', '-12.75', '-120.50', '0.50', 'Yes', 'C-10'];
+  const lists = { 1: ['P1', 'P2'], 7: ['Yes', 'No'], 8: ['C-10'] };
+  const piles = await openTables(tableOf(count, 9, { name: (row) => `A-${row}`, text: (row, at) => (row === 3 && at === 4 ? '' : values[at]),
+    rows: { 2: { mark: 'warning', note: 'Warning.', more: [{ at: 4, mark: 'warning', note: 'Too high.' }] } },
+    head: { numbered: true, deletes: true, keys: [0], newRow: 'New pile with a long name', columns: titles.map((title, at) => ({ title, side: words.includes(at) ? 'left' : 'right', ...(lists[at] && { list: lists[at] }) })) } }), { width, height, theme, dark: theme.endsWith('.dark') });
+  if (width === 1100) piles.page.say({ t: 'widths', v: 1, sidebar: { width: 320, over: false, edge: null }, pane: { width: 332, expanded: false, left: false, edge: null } });
+  await painted(piles.page);
+  await painted(piles.page);
+  const { card, grid, cell, rows, place, page, style } = piles, bin = () => place(rows()[0].querySelector('.table-action'));
+  // The values that are not whole between the first column and the trash, as the browser drew them, against what the table does with them.
+  const wrong = () => {
+    const left = place(cell(1, 0)).right, right = bin().left, found = [];
+    for (const each of rows().flatMap((row) => [...row.querySelectorAll('td[data-at]')].slice(1))) {
+      const range = page.document.createRange(), text = each.textContent;
+      if (!text) { if (each.dataset.cut) found.push('a mark on nothing'); continue; }
+      range.selectNodeContents(each.firstElementChild);
+      const box = range.getBoundingClientRect(), short = Math.max(left - box.left, box.right - right), seen = place(each).right > left + 1 && place(each).left < right - 1;
+      const marked = each.dataset.cut !== undefined && style(each.firstElementChild).clipPath === 'inset(50%)' && style(each, '::after').content.startsWith('"\u2026"');
+      if (seen && /\d/.test(text) && short > 1.5 && !marked) found.push(`${text} is cut by ${short}`);
+      if (short < -1.5 && each.dataset.cut) found.push(`${text} is whole and has a mark`);
+    }
+    return found;
+  };
+  return { ...piles, bin, wrong, most: () => card.scrollWidth - card.clientWidth };
+}
+
+const covers = [[1100, 640], [600, 400]].flatMap((size) => [4, 500].flatMap((count) => ['clay.light', 'supabase.dark', 'contrast'].map((theme) => [...size, count, theme])));
+
+test('No number is cut to another one', async () => {
+  for (const [width, height, count, theme] of covers) {
+    const { card, wrong, scroll, most, cell } = await openPiles(count, width, height, theme), at = [width, count, theme];
+    equal([at, most() > 0], [at, true]);
+    let marks = 0;
+    for (let left = 0; left <= most(); left += 9) {
+      scroll(0, left);
+      equal([at, card.scrollLeft, wrong()], [at, card.scrollLeft, []]);
+      marks += cell(1, 4).dataset.cut ? 1 : 0;
+    }
+    equal([at, marks > 0], [at, true]);
+  }
+});
+
+test('The trash has a line while a column is under it', async () => {
+  for (const [width, height, count, theme] of covers) {
+    const { cell, rows, scroll, most, bin, place, style, head } = await openPiles(count, width, height, theme), at = [width, count, theme];
+    const line = (row) => style(row.querySelector('.table-action'), '::after').backgroundColor, first = () => style(cell(1, 0), '::after').backgroundColor;
+    equal([at, line(rows()[0]), line(head()[0].parentElement), first()], [at, roles.border, roles.border, 'rgba(0, 0, 0, 0)']);
+    equal(style(rows()[2].querySelector('.table-action')).backgroundColor, roles.card);
+    // Lines of two headers that lie over each other do not add up.
+    equal([at, style(head()[0]).boxShadow.includes(roles.card)], [at, true]);
+    scroll(0, most());
+    equal([at, line(rows()[0]), first()], [at, 'rgba(0, 0, 0, 0)', roles.border]);
+    // The last column stands whole beside it.
+    const last = place(cell(1, 8));
+    equal([at, Math.abs(last.right - bin().left) < 1, last.left >= place(cell(1, 0)).right - 1, cell(1, 8).dataset.cut], [at, true, true, undefined]);
+  }
+});
+
+test('The cursor on a cut number shows it whole', async () => {
+  const { page, cell, grid, wrong, scroll } = await openPiles(4, 600, 400, 'clay.light');
+  grid.focus();
+  for (let at = 1; at < 9; at++) {
+    await press('ArrowRight');
+    equal([at, cell(1, at).hasAttribute('data-cursor'), cell(1, at).dataset.cut, wrong()], [at, true, undefined, []]);
+  }
+  // A new value is measured where the table stands.
+  scroll(0, 0);
+  const under = [2, 3, 4, 5, 6].find((at) => cell(1, at).dataset.cut);
+  page.say(changed({ cells: [{ row: 1, at: under, text: '-7' }, { row: 3, at: under, text: '' }] }));
+  equal([wrong(), cell(3, under).dataset.cut], [[], undefined]);
+});
+
+test('No line runs through the words of the new row', async () => {
+  const { newRow, scroll, style, cell } = await openPiles(4, 600, 400, 'clay.light');
+  scroll(0, 60);
+  equal([style(newRow().querySelector('.table-first'), '::after').backgroundColor, style(cell(1, 0), '::after').backgroundColor], ['rgba(0, 0, 0, 0)', roles.border]);
+  const short = await openTables({ ...tableOf(4, 14), head: { ...tableOf(4, 14).head, newRow: 'x' } }, { width: 600 });
+  short.scroll(0, 60);
+  equal(short.style(short.newRow().querySelector('.table-first'), '::after').backgroundColor, roles.border);
+});
