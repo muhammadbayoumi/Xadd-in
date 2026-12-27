@@ -122,6 +122,31 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void Reset_puts_the_side_and_both_widths_back()
+        {
+            var regions = new WindowRegions(1100, true, _file, Keep);
+            regions.Change(s => s.OpenSidePane());
+            regions.Drag(Drag("sidebar", "done", 250));
+            regions.Drag(Drag("pane", "done", 400));
+            regions.Change(s => { s.PlacePane(true); s.CloseSidePane(); });
+            Assert.Equal(new KeptParts(250, 400, true), _file);
+            int count = 0;
+            regions.Changed += () => count++;
+            regions.Reset();
+            Assert.Equal(1, count);
+            Assert.Equal(KeptParts.Install, _file);
+            Assert.False(regions.PaneOnLeft);
+            Check(regions, 320, false, 420, 0, false, false, null);
+
+            _file = new KeptParts(270, 410, true);
+            regions.Reset();
+            Assert.Equal(1, count);
+            Assert.Equal(KeptParts.Install, _file);
+            regions.Change(s => s.OpenSidePane());
+            Check(regions, 320, false, 420, 332, false, false, 460);
+        }
+
+        [Fact]
         public void Only_a_different_message_raises_changed()
         {
             var regions = new WindowRegions(1100, true, _file, Keep);

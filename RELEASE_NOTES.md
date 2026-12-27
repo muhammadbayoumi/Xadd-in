@@ -64,6 +64,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - RebarX can resize BBS tables during Calculate even when a row change cuts through an array formula. It clears the whole blocking formula on the BBS sheet.
 - RebarX can calculate again after Excel expands the empty mass by pile type table when you type just below it.
 - RebarX measures clear spacing between the facing bars of evenly spaced bundles and lap groups. Warnings show extra decimal places when rounding would hide a shortfall.
+- On RebarX sheet 2, where two cages' spirals use the same bar, each cage now gives the number of its own, such as (04) · 35 H12 @150.
 - In RebarX Settings, choose **At lower cage start** under **Added bars start** to extend added bars to match a lower cage bar of the same size. Where there is no matching cage, the bars start at the zone top. The default remains **At zone top**.
 - When a pile gains single bars, RebarX keeps the existing bars in place and fits new ones into the gaps. Sections and spacing warnings use the same positions. With **Minimum clear spacing** at 100 mm, entering **Maximum aggregate size** up to 20 mm allows 80 mm along laps. Leave it blank to keep 100 mm throughout.
 - RebarX keeps ordinary cross-sections clear of laps where possible. **Show lap sections** is on by default in Settings. It adds a section marked **AT LAP** at the tightest gap if the lap fails the spacing check or the number of bar positions changes within it. Turning it off leaves quantities and spacing warnings unchanged.

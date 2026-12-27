@@ -15,7 +15,6 @@ namespace mbi.platform.window
         internal List<Dictionary<string, CellValue>> Inserted { get; } = new List<Dictionary<string, CellValue>>();
         internal PasteRefusedEventArgs Refusal { get; private set; }
         internal bool UsedShownNumbers { get; private set; }
-        internal const string PastePastLastRow = "You copied more rows than there are from here to the last one. Copy fewer, or start further up.";
         internal List<(TableEditorRow Row, string Header)> Covered { get; } = new List<(TableEditorRow, string)>();
 
         private static TablePaste Refuse(string header, TableEditorRow row, int line, string message) =>
@@ -43,7 +42,7 @@ namespace mbi.platform.window
             if (width > columns.Count)
                 return Refuse(columns.Last(), first, 1, words.PastePastLastColumn.Replace("{0}", columns.Last()));
 
-            if (!canAdd && height > rows.Count) return Refuse(columns[0], first, 1, PastePastLastRow);
+            if (!canAdd && height > rows.Count) return Refuse(columns[0], first, 1, words.PastePastLastRow);
 
             var plan = new TablePaste();
             bool mismatch = exact != null && !exact.Matches(block);

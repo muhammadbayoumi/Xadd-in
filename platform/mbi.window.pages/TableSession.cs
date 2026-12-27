@@ -52,6 +52,8 @@ namespace mbi.window.pages
             public Edit Edit;
             public Line Line;
             public string Header, Text;
+            // What a pasted value opens with: it comes back so where what took its place is refused.
+            public string Pasted;
             public CellValue Value;
             // What the service was given of it.
             public CellSet Set;
@@ -109,6 +111,9 @@ namespace mbi.window.pages
         }
 
         private TableMarks.PasteWarning _warning;
+        // Where a paste was refused before anything was sent. As in today's table its sign goes with the next change: nothing can be
+        // typed over it in a column that is worked out.
+        private Typing _rejected;
         private readonly List<Edit> _pastes = new List<Edit>();
         private readonly List<Edit> _clears = new List<Edit>();
         private readonly HashSet<int> _gone = new HashSet<int>();
@@ -322,6 +327,7 @@ namespace mbi.window.pages
         {
             string column = ColumnOf(header);
             _numbers.Receive(edit);
+            ForgetRejected();
             _numbers.ReceiveRow(row);
             Line line = _lines.FirstOrDefault(l => l.Id == row);
             if (line == null)
@@ -358,6 +364,7 @@ namespace mbi.window.pages
             if (text == null) throw new ArgumentNullException(nameof(text));
             string column = ColumnOf(header);
             _numbers.Receive(number);
+            ForgetRejected();
             Line line = _lines.FirstOrDefault(l => l.Id == row);
             _numbers.ReceiveRow(row);
             bool begin = line == null && row < 0 && !_gone.Contains(row);
@@ -435,6 +442,7 @@ namespace mbi.window.pages
             if (cells == null) throw new ArgumentNullException(nameof(cells));
             List<(int Row, string Header)> named = cells.Select(cell => (cell.Row, ColumnOf(cell.Header))).Distinct().ToList();
             _numbers.Receive(number);
+            ForgetRejected();
             Dictionary<int, Line> lines = _lines.ToDictionary(line => line.Id);
             foreach (var cell in named) _numbers.ReceiveRow(cell.Row);
             string off = ReadOnlyWords ?? (named.Any(c => lines.TryGetValue(c.Row, out Line l) && l.Delete != null) ? _words.DeletingRowLocked : null);
@@ -504,6 +512,7 @@ namespace mbi.window.pages
             var run = new PasteRun { Number = number, Header = columns[0], First = ids.Select(AtId).FirstOrDefault(l => l != null),
                 Name = copied == null ? "Fill down" : "Paste" };
             if (copied != null) _warning = null;
+            ForgetRejected();
             if (copied?.Busy == true) { RejectBlock(run, _words.ClipboardBusy); return; }
             if (copied != null && string.IsNullOrEmpty(copied.Text)) { Tell(number, CellState.Written, null, Nothing); return; }
             if (run.First == null && !begin) { Tell(number, CellState.Refused, RowGone, Nothing); return; }
@@ -561,18 +570,23 @@ namespace mbi.window.pages
             var later = new Edit { Paste = run };
             now.Numbers.Add(number);
             later.Numbers.Add(number);
+            var taken = new HashSet<Typing>();
             foreach (var at in plan.Covered)
             {
                 Line line = lines[at.Row];
                 CloseDraft(line, at.Header);
                 Typing cell = TypingOf(line, at.Header);
                 Edit edit = line.State == RowState.Adding ? later : now;
+                if (cell.Open.Count > 0) taken.Add(cell);
                 edit.Took.Add(new Was { Cell = cell, Number = number, Newest = cell.Newest, Refused = cell.Refused,
                     Reason = cell.Reason, Waited = cell.Open.LastOrDefault() });
                 cell.Newest = number;
                 cell.Refused = cell.Reason = null;
             }
-            foreach (var change in plan.Edits)
+            // A value that waits is taken over, though it is the same: its own edit can still be refused, or gives way to this one.
+            var same = plan.Covered.Where(at => taken.Contains(TypingOf(lines[at.Row], at.Header)) && !plan.Edits.Any(e => e.Row == at.Row && e.Header == at.Header))
+                .Select(at => new CellEditedEventArgs(at.Row, at.Header, at.Row[at.Header], at.Row[at.Header]));
+            foreach (var change in plan.Edits.Concat(same.ToList()))
             {
                 Line line = lines[change.Row];
                 line.Reason = null;
@@ -583,7 +597,8 @@ namespace mbi.window.pages
                     continue;
                 }
                 Edit edit = line.State == RowState.Adding ? later : now;
-                var part = new Piece { Line = line, Header = change.Header, Edit = edit, Value = change.After };
+                var part = new Piece { Line = line, Header = change.Header, Edit = edit, Value = change.After,
+                    Pasted = change.After.IsBlank ? null : _cells.OpeningText(change.Header, change.After) };
                 edit.Parts.Add(part);
                 if (edit == later)
                 {
@@ -615,12 +630,23 @@ namespace mbi.window.pages
             else EndPaste(now, null, null, null);
         }
 
+        private void ForgetRejected()
+        {
+            if (_rejected != null && _rejected.Refused == null) _rejected.Reason = null;
+            _rejected = null;
+        }
+
         private void RejectBlock(PasteRun run, string words)
         {
             if (run.First != null)
             {
                 var cell = TypingOf(run.First, run.Header);
-                if (cell.Newest <= run.Number) cell.Reason = words;
+                // A text that was refused here before keeps its own reason: the answer has this one.
+                if (cell.Newest <= run.Number && cell.Refused == null)
+                {
+                    cell.Reason = words;
+                    _rejected = cell;
+                }
             }
             Tell(run.Number, CellState.Refused, words, run.First == null ? Nothing : new[] { (run.First, run.Header) });
         }
@@ -640,6 +666,7 @@ namespace mbi.window.pages
                 Line line = part.Line;
                 Typing cell = line.Typed[part.Header];
                 cell.Open.Remove(part);
+                part.Replaced = !edit.Numbers.Contains(cell.Newest);
                 line.Row.Set(part.Header, cell.Value);
                 if (!edit.Numbers.Contains(cell.Newest) || !_lines.Contains(line) || line.Delete != null || cell.Value == part.Value)
                     edit.Parts.Remove(part);
@@ -676,7 +703,7 @@ namespace mbi.window.pages
                 foreach (Piece part in named)
                 {
                     Typing cell = part.Line.Typed[part.Header];
-                    if (cell.Newest <= run.Number && !saved.Contains(cell)) cell.Reason = words;
+                    if (cell.Newest <= run.Number && !saved.Contains(cell) && cell.Refused == null) cell.Reason = words;
                 }
                 if (named.Count == 0 && ticket?.PartlyWritten != true)
                 {
@@ -686,7 +713,7 @@ namespace mbi.window.pages
                     if (line != null)
                     {
                         Typing first = TypingOf(line, edit.Waited || run.Written ? start.Header : run.Header);
-                        if (first.Newest <= run.Number) first.Reason = words;
+                        if (first.Newest <= run.Number && first.Refused == null) first.Reason = words;
                     }
                 }
                 foreach (Piece part in edit.Parts.Where(p => p.Text != null))
@@ -828,6 +855,7 @@ namespace mbi.window.pages
             if (rows == null) throw new ArgumentNullException(nameof(rows));
             int[] ids = rows.Distinct().ToArray();
             _numbers.Receive(number);
+            ForgetRejected();
             foreach (int id in ids) _numbers.ReceiveRow(id);
             string reason = ReadOnlyWords;
             var edit = new Edit();
@@ -972,6 +1000,7 @@ namespace mbi.window.pages
                 }
                 if (line.Row.IsNew || line.Delete != null || !_lines.Contains(line) || cell.Newest != number || cell.Project == part.Value)
                 {
+                    part.Replaced = cell.Newest != number;
                     line.Row.Set(part.Header, cell.Value);
                     Tell(number, CellState.Written, null, CellsOf(part.Edit));
                 }
@@ -1104,6 +1133,21 @@ namespace mbi.window.pages
                 EndDelete(edit, words);
                 return;
             }
+            // The step's cells are its parts, one for one and in order (Send). They end before a read that was kept back is taken: a row
+            // with no name is told by what it holds, and so by what this step wrote in it.
+            bool unread = _touched || _edits.IsUnread(Part.Schema.TableId);
+            // The typed cell of a new row is no cell of the step: it goes with its insert.
+            for (int i = 0; i < step.Cells.Count; i++)
+            {
+                Piece part = edit.Parts[i];
+                if (!part.Line.Typed.TryGetValue(part.Header, out Typing cell)) continue;
+                cell.Open.Remove(part);
+                PartOutcome? outcome = ticket?.OutcomeOf(step.Cells[i].Part);
+                part.Replaced = outcome == PartOutcome.Replaced;
+                // What was read after the write is what the project holds. Until it is read back, it holds what was written.
+                if (unread && outcome == PartOutcome.Written) cell.Project = part.Value;
+                part.Line.Row.Set(part.Header, cell.Value);
+            }
             if (edit.Inserts.Count > 0)
             {
                 foreach (Line line in edit.Inserts)
@@ -1133,18 +1177,6 @@ namespace mbi.window.pages
                     _later(() => FinishPaste(paste));
                 }
                 if (edit.Paste == null) return;
-            }
-            bool unread = _edits.IsUnread(Part.Schema.TableId) || (_touched && AwaitingRows());
-            // The step's cells are its parts, one for one and in order (Send).
-            for (int i = 0; i < edit.Parts.Count; i++)
-            {
-                Piece part = edit.Parts[i];
-                if (!part.Line.Typed.TryGetValue(part.Header, out Typing cell)) continue;
-                cell.Open.Remove(part);
-                part.Replaced = ticket?.OutcomeOf(step.Cells[i].Part) == PartOutcome.Replaced;
-                // What was read after the write is what the project holds. Where the table was not read back, it holds what was written.
-                if (unread && ticket?.OutcomeOf(step.Cells[i].Part) == PartOutcome.Written) cell.Project = part.Value;
-                part.Line.Row.Set(part.Header, cell.Value);
             }
             if (edit.Paste != null)
             {
@@ -1211,7 +1243,8 @@ namespace mbi.window.pages
         private static (string Text, string Reason) Before(Was was, string words)
         {
             if (was.Refused != null || was.Waited?.Replaced != true) return (was.Refused, was.Reason);
-            if (was.Waited.Text != null) return (was.Waited.Text, words);
+            string text = was.Waited.Text ?? was.Waited.Pasted;
+            if (text != null) return (text, words);
             Was earlier = was.Waited.Edit.Took.FirstOrDefault(took => took.Cell == was.Cell);
             return earlier == null ? (null, was.Reason) : Before(earlier, words);
         }
