@@ -6,10 +6,13 @@ function field(text: string) {
 let last: { table: symbol; text: string; columns: string[] } | undefined;
 
 export function copy(data: DataTransfer, table: symbol, whole: boolean, rows: number[], columns: string[],
-  names: string[], value: (row: number, at: number) => string) {
+  names: string[], value: (row: number, at: number) => string, extra?: Record<number, string[]>) {
   if (!rows.length || !columns.length) return;
   const places = columns.map(name => names.indexOf(name));
-  const text = rows.map(row => places.map(at => field(value(row, at))).join('\t') + '\r\n').join('');
+  const text = rows.map(row => {
+    let next = 0;
+    return places.map(at => field(at < 0 ? extra?.[row]?.[next++] ?? '' : value(row, at))).join('\t') + '\r\n';
+  }).join('');
   data.setData('text/plain', text);
   last = whole ? { table, text, columns } : undefined;
 }

@@ -464,7 +464,7 @@ export class Table {
         this.columns.map(column => column.name), (row, at) => {
           const cell = this.rows.get(row)!.cells[at];
           return this.kindOf(cell, at) === 'typed' ? cell.open ?? cell.text : cell.text;
-        });
+        }, this.head.extra);
     });
     grid.addEventListener('paste', event => {
       if (this.editing) return;
