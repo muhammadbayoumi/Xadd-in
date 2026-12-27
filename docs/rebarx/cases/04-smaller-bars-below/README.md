@@ -25,10 +25,7 @@ RebarX gives this schedule exactly, with no finding. In [before/](before/) ring 
 
 **Printed again on 2026-12-27, with the five sheet changes of #2236 to #2241:** each ring size is named on its own rings, «(05) · 4 H20 @2000» and «(06) · 2 H20 @2000, LAST 925», and the ring detail gives both with their A.
 
-| On the sheet | Issue |
-|---|---|
-| «(06) · 2 H20 @2000»: the 2,000 is the gap from the last 05, and the two 06 stand 925 apart. **New, found by this case** | #2276 |
-| Note 5 gives H20 a lap of 1,200, where the only lap is 1,500 | #2243 |
+**Printed again on 2026-12-27, at main `3ca06d73`:** the two lower rings say @925, the gap they have, and TOP −10.075 (#2276); note 5 gives only the lap of 1,500 (#2243).
 
 The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
 

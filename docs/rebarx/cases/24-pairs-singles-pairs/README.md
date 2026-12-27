@@ -23,4 +23,4 @@ Before #2083 was fixed, RebarX read the single bars at 21,500 and left the joint
 
 RebarX gives this schedule exactly. The bars of 12,000 and of 10,050 have two marks each, as the cut makes them in two groups (#1459); `expected.json` holds them so until that is built. D-04 asks for a 13 mm spiral round bundled bars, which is so for this pile.
 
-**Printed again on 2026-12-27, with the five sheet changes of #2236 to #2241:** the sheet does not say that each pair holds one bar of (01) and one of (03) (#2273).
+**Printed again on 2026-12-27, at main `3ca06d73`:** the bundle's name says which marks make a pair, «12×2H25 · (01) + (03)» (#2273).
