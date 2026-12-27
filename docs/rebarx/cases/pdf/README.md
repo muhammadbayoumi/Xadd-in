@@ -23,6 +23,7 @@ All the cases' sheets in one folder. A sheet gets a new revision only when its p
 | [03-fewer-bars-below - P1 - Sheet 2 - rev 3.pdf](<03-fewer-bars-below - P1 - Sheet 2 - rev 3.pdf>) | `5e719e24` | As main prints it on 2026-12-27, with the changes merged on 2026-12-26 |
 | [03-fewer-bars-below - P1 - Sheet 2 - rev 4.pdf](<03-fewer-bars-below - P1 - Sheet 2 - rev 4.pdf>) | `cb14423c + changes` | The sheet changes of 2026-12-27: names and levels (#2225, #2226, #2236 to #2241, #2246), and the last ring and turn at the toe (#2156) |
 | [03-fewer-bars-below - P1 - Sheet 2 - rev 5.pdf](<03-fewer-bars-below - P1 - Sheet 2 - rev 5.pdf>) | `3ca06d73` | Each cage's rings, a pair's marks, the laps note and the toe's 75 (#2273 to #2277, #2243, #2249) |
+| [03-fewer-bars-below - P1 - Sheet 2 - rev 6.pdf](<03-fewer-bars-below - P1 - Sheet 2 - rev 6.pdf>) | `d3c5b026` | The elevation and the sections show a bar in the same place (#2242) |
 | [04-smaller-bars-below - P1 - Sheet 2 - rev 0.pdf](<04-smaller-bars-below - P1 - Sheet 2 - rev 0.pdf>) | `f91eefa6` | First print |
 | [04-smaller-bars-below - P1 - Sheet 2 - rev 1.pdf](<04-smaller-bars-below - P1 - Sheet 2 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
 | [04-smaller-bars-below - P1 - Sheet 2 - rev 2.pdf](<04-smaller-bars-below - P1 - Sheet 2 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
@@ -69,6 +70,7 @@ All the cases' sheets in one folder. A sheet gets a new revision only when its p
 | [11-four-sections - P1 - Sheet 2 - rev 3.pdf](<11-four-sections - P1 - Sheet 2 - rev 3.pdf>) | `5e719e24` | As main prints it on 2026-12-27, with the changes merged on 2026-12-26 |
 | [11-four-sections - P1 - Sheet 2 - rev 4.pdf](<11-four-sections - P1 - Sheet 2 - rev 4.pdf>) | `cb14423c + changes` | The sheet changes of 2026-12-27: names and levels (#2225, #2226, #2236 to #2241, #2246), and the last ring and turn at the toe (#2156) |
 | [11-four-sections - P1 - Sheet 2 - rev 5.pdf](<11-four-sections - P1 - Sheet 2 - rev 5.pdf>) | `3ca06d73` | Each cage's rings, a pair's marks, the laps note and the toe's 75 (#2273 to #2277, #2243, #2249) |
+| [11-four-sections - P1 - Sheet 2 - rev 6.pdf](<11-four-sections - P1 - Sheet 2 - rev 6.pdf>) | `d3c5b026` | The elevation and the sections show a bar in the same place (#2242) |
 | [11-four-sections - P1 - Sheet 3 - rev 0.pdf](<11-four-sections - P1 - Sheet 3 - rev 0.pdf>) | `f91eefa6` | First print |
 | [11-four-sections - P1 - Sheet 3 - rev 1.pdf](<11-four-sections - P1 - Sheet 3 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
 | [11-four-sections - P1 - Sheet 3 - rev 2.pdf](<11-four-sections - P1 - Sheet 3 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
@@ -108,6 +110,7 @@ All the cases' sheets in one folder. A sheet gets a new revision only when its p
 | [16-bundled-bars - TP1 - Sheet 2 - rev 1.pdf](<16-bundled-bars - TP1 - Sheet 2 - rev 1.pdf>) | `5e719e24` | As main prints it on 2026-12-27, with the changes merged on 2026-12-26 |
 | [16-bundled-bars - TP1 - Sheet 2 - rev 2.pdf](<16-bundled-bars - TP1 - Sheet 2 - rev 2.pdf>) | `cb14423c + changes` | The sheet changes of 2026-12-27: names and levels (#2225, #2226, #2236 to #2241, #2246), and the last ring and turn at the toe (#2156) |
 | [16-bundled-bars - TP1 - Sheet 2 - rev 3.pdf](<16-bundled-bars - TP1 - Sheet 2 - rev 3.pdf>) | `3ca06d73` | Each cage's rings, a pair's marks, the laps note and the toe's 75 (#2273 to #2277, #2243, #2249) |
+| [16-bundled-bars - TP1 - Sheet 2 - rev 4.pdf](<16-bundled-bars - TP1 - Sheet 2 - rev 4.pdf>) | `d3c5b026` | The elevation and the sections show a bar in the same place (#2242) |
 | [17-larger-bars-below - P1 - Sheet 2 - rev 0.pdf](<17-larger-bars-below - P1 - Sheet 2 - rev 0.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [17-larger-bars-below - P1 - Sheet 2 - rev 1.pdf](<17-larger-bars-below - P1 - Sheet 2 - rev 1.pdf>) | `5e719e24` | As main prints it on 2026-12-27, with the changes merged on 2026-12-26 |
 | [17-larger-bars-below - P1 - Sheet 2 - rev 2.pdf](<17-larger-bars-below - P1 - Sheet 2 - rev 2.pdf>) | `cb14423c + changes` | The sheet changes of 2026-12-27: names and levels (#2225, #2226, #2236 to #2241, #2246), and the last ring and turn at the toe (#2156) |
@@ -128,6 +131,7 @@ All the cases' sheets in one folder. A sheet gets a new revision only when its p
 | [21-pairs-change-size - TP1 - Sheet 3 - rev 1.pdf](<21-pairs-change-size - TP1 - Sheet 3 - rev 1.pdf>) | `5e719e24` | As main prints it on 2026-12-27, with the changes merged on 2026-12-26 |
 | [21-pairs-change-size - TP1 - Sheet 3 - rev 2.pdf](<21-pairs-change-size - TP1 - Sheet 3 - rev 2.pdf>) | `cb14423c + changes` | The sheet changes of 2026-12-27: names and levels (#2225, #2226, #2236 to #2241, #2246), and the last ring and turn at the toe (#2156) |
 | [21-pairs-change-size - TP1 - Sheet 3 - rev 3.pdf](<21-pairs-change-size - TP1 - Sheet 3 - rev 3.pdf>) | `3ca06d73` | Each cage's rings, a pair's marks, the laps note and the toe's 75 (#2273 to #2277, #2243, #2249) |
+| [21-pairs-change-size - TP1 - Sheet 3 - rev 4.pdf](<21-pairs-change-size - TP1 - Sheet 3 - rev 4.pdf>) | `d3c5b026` | The elevation and the sections show a bar in the same place (#2242) |
 | [22-full-bars-from-bottom - P1 - Sheet 2 - rev 0.pdf](<22-full-bars-from-bottom - P1 - Sheet 2 - rev 0.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [22-full-bars-from-bottom - P1 - Sheet 2 - rev 1.pdf](<22-full-bars-from-bottom - P1 - Sheet 2 - rev 1.pdf>) | `5e719e24` | As main prints it on 2026-12-27, with the changes merged on 2026-12-26 |
 | [22-full-bars-from-bottom - P1 - Sheet 2 - rev 2.pdf](<22-full-bars-from-bottom - P1 - Sheet 2 - rev 2.pdf>) | `cb14423c + changes` | The sheet changes of 2026-12-27: names and levels (#2225, #2226, #2236 to #2241, #2246), and the last ring and turn at the toe (#2156) |
