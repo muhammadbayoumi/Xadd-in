@@ -41,7 +41,7 @@ namespace Window.Pages.Tests
             internal ClosingAnswer Answer = ClosingAnswer.Save;
 
             public bool IsTyping(OpenProject project) => false;
-            public void EndTyping(OpenProject project, Action<string> ended) 
+            public void EndTyping(OpenProject project, Action<string> ended)
             {
                 Ending();
                 if (IsSlow) EndsTyping = () => ended(CannotEnd);
