@@ -557,6 +557,38 @@ test('A menu opens at a point, and gives the focus back', async () => {
   equal([isOpen('plain'), focus()], [false, 'cell']);
 });
 
+test('A point near the top leaves eight pixels above', async () => {
+  const { get, openMenu, place } = await openMenus();
+  for (const y of [0, 5, 8, 9]) {
+    const close = openMenu(get('plain'), { x: 100, y });
+    equal([y, place('plain').top], [y, Math.max(y, 8)]);
+    close();
+  }
+});
+
+test('A point near the bottom leaves eight pixels below', async () => {
+  const { get, openMenu, place } = await openMenus();
+  for (const y of [599, 597, 592, 591]) {
+    const close = openMenu(get('plain'), { x: 100, y });
+    equal([y, place('plain').bottom], [y, Math.min(y, 592)]);
+    close();
+  }
+});
+
+test('A tall point menu scrolls between both margins', async () => {
+  const { get, openMenu, place, fill, focus } = await openMenus('clay.light', 600, 400);
+  fill('long', 30, 'menuitem');
+  for (const y of [3, 397]) {
+    const close = openMenu(get('long'), { x: 100, y }, { row: 'first' });
+    await press('End');
+    const menu = place('long');
+    equal([menu.top, menu.bottom, focus(), place('long-30').bottom <= menu.bottom], [8, 392, 'long-30', true]);
+    await press('Home');
+    equal([focus(), place('long-1').top >= menu.top], ['long-1', true]);
+    close();
+  }
+});
+
 test('A long menu stays in a small window', async () => {
   const { get, place, focus, fill, putMenuOn } = await openMenus('clay.light', 600, 400);
   fill('long', 30, 'menuitem');

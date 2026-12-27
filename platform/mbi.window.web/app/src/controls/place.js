@@ -26,8 +26,10 @@ const EDGE = 8;
  */
 export function place(box, at, placing = {}) {
   const { side = 'under', line = 'start', gap = at instanceof Element ? 4 : 0, inset = 0, width, atLeast, beside } = placing;
-  const from = at instanceof Element ? at.getBoundingClientRect() : new DOMRect(at.x, at.y, 0, 0);
   const { clientWidth, clientHeight } = box.ownerDocument.documentElement;
+  // Keep a point inside both margins before measuring the room above and below it.
+  const from = at instanceof Element ? at.getBoundingClientRect()
+    : new DOMRect(at.x, Math.max(EDGE, Math.min(at.y, clientHeight - EDGE)), 0, 0);
   // Sliding in moves a box but keeps its size, so the exact width can be read. offsetWidth rounds it.
   const wideNow = () => box.getBoundingClientRect().width;
   const px = (/** @type {number | (() => number) | undefined} */ value) =>

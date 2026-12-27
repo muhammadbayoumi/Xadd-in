@@ -179,6 +179,14 @@ namespace Platform.Tests.Drawing.Svg
             Assert.Null(halo.Attribute("fill-opacity"));
             Assert.Equal("text", text.Name.LocalName);
             Assert.Equal("var(--drawing-annotation,var(--drawing-ink))", At(text, "fill"));
+
+            // The PDF's box: 2 DIP round the letter, which stands on its baseline, and round its advance. The font's box stands
+            // on (70, 140), so the baseline is the font's descent above that.
+            double h = 2 * 25.4 / 96, y = 140 + SegoeUI.Descent * Em / SegoeUI.UnitsPerEm;
+            double high = SegoeUI.VerticalExtent(SegoeUI.GlyphOf('A')).Value.Highest * Em / SegoeUI.UnitsPerEm;
+            Assert.Equal(0, SegoeUI.VerticalExtent(SegoeUI.GlyphOf('A')).Value.Lowest);
+            Assert.Equal("M" + N(70 - h) + " " + N(y - high - h) + "L" + N(70 + Length("A") + h) + " " + N(y - high - h) +
+                         "L" + N(70 + Length("A") + h) + " " + N(y + h) + "L" + N(70 - h) + " " + N(y + h) + "Z", At(halo, "d"));
         }
 
         [Fact]
