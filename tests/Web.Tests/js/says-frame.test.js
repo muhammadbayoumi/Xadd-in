@@ -17,6 +17,17 @@ const line = '“Delete zone” is no longer available, so its question was clos
 const made = (fields = {}, more = {}) => ({ ...full, ...more, page: { ...full.page, ...fields } });
 const other = (fields = {}) => made(fields, { open: { project: 'project-1', page: 'losses', tab: null } });
 const later = (time) => new Promise((resolve) => setTimeout(resolve, time));
+// Two clicks of one pointer that stays where it is, and what comes between them.
+async function twice(element, between = () => {}) {
+  const at = element.getBoundingClientRect(), x = at.x + at.width / 2, y = at.y + at.height / 2;
+  await mouse('mouseMoved', x, y);
+  for (const clickCount of [1, 2]) {
+    if (clickCount === 2) await between();
+    await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount });
+    await mouse('mouseReleased', x, y, { button: 'left', clickCount });
+  }
+}
+const covers = (element, other) => { const a = element.getBoundingClientRect(), b = other.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2; return a.left < x && x < a.right && a.top < y && y < a.bottom; };
 
 async function openSays(frame = made(), width = 1100, height = 640) {
   await browser('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
@@ -272,7 +283,8 @@ test('A banner that stays keeps its buttons and focus', async () => {
   const held = find('Try again');
   held.focus();
   say(made({ banners: [banner('b', 'warning', { text: 'Other words', close: 700, actions: [again(63), button(62, 'Show')] })] }));
-  equal([active() === held, held.isConnected, all('.banner').length], [true, true, 1]);
+  // Another number is another button, and it has the focus.
+  equal([held.isConnected, active() === find('Try again'), all('.banner').length], [false, true, 1]);
   await press('Enter');
   equal(presses(), [[63, false]]);
   // The button alone goes: the next of the same banner has the focus.
@@ -402,9 +414,10 @@ test('A start page that goes gives its focus on', async () => {
   const read = find('Read');
   read.focus();
   say(actions(button(33, 'Read', { id: 'b32' })));
-  equal([active() === read, read.isConnected], [true, true]);
+  equal([read.isConnected, active() === find('Read')], [false, true]);
+  const again = active();
   say(other({ start: startWith({ actions: [button(33, 'Read', { id: 'b32' })] }) }));
-  equal([inRoom(), read.isConnected], [true, false]);
+  equal([inRoom(), again.isConnected], [true, false]);
   say(made({ start: startWith({ choice: choice(button(51, 'Model A')) }) }));
   await click(find('Pick one'));
   say(made());
@@ -541,4 +554,134 @@ test('Long words and labels stay in a small window', async () => {
   say(made({ banners: [banner('z', 'stop'), ...Array.from('abcdefgh', (id) => banner(id))] }));
   equal([box('.page-fill').height >= box('.page-room').height / 2 - 1, box('.page-fill').bottom, box('.page-room').bottom], [true, box('.status').top, box('.status').top]);
   equal([get('.banner-scroll').scrollHeight > get('.banner-scroll').clientHeight, new Set(all('.banner').map((each) => box(each).right)).size, box('.banner').right], [true, 1, 306]);
+});
+
+test('A double click that asks does not answer', async () => {
+  for (const side of [260, 320]) {
+    const { get, find, widths, presses } = await openSays(made({ start: startWith({ text: 'It has its ducts.', actions: [asks()] }) }));
+    widths(side);
+    const opener = find('Delete zone');
+    await twice(opener);
+    equal([presses(), get('.card')?.matches(':modal')], [[], true]);
+    equal(covers(find('Delete'), opener), true);
+    // The next click is another one, and answers.
+    await click(find('Delete'));
+    equal([get('.card'), presses()], [null, [[41, true]]]);
+  }
+});
+
+test('A double click on the yes presses nothing behind', async () => {
+  const { get, find, widths, presses } = await openSays(made({ start: startWith({ text: 'It has its ducts.', actions: [asks(), button(31, 'Run it')] }) }));
+  widths(200);
+  await click(find('Delete zone'));
+  const yes = find('Delete');
+  equal(covers(find('Run it'), yes), true);
+  await twice(yes);
+  equal([get('.card'), presses()], [null, [[41, true]]]);
+  await click(find('Run it'));
+  equal(presses(), [[31, false]]);
+});
+
+test('A double click on a close closes one banner', async () => {
+  const { find, say, words, presses } = await openSays(made({ banners: [banner('a'), banner('b')] }));
+  await twice(find('Close'), () => say(made({ banners: [banner('b')] })));
+  equal([words(), presses()], [['Words of b'], [[597, false]]]);
+  await click(find('Close'));
+  equal(presses(), [[598, false]]);
+});
+
+test('After a card a double click is two clicks again', async () => {
+  const { page, get, find, presses, box } = await openSays(actions(asks(), button(31, 'Run it')));
+  // Opened and closed by keys, with no click between.
+  for (let time = 0; time < 3; time++) {
+    find('Delete zone').focus();
+    await press('Enter');
+    await press('Escape');
+  }
+  await twice(find('Run it'));
+  equal(presses(), [[31, false], [31, false]]);
+  // A quick click elsewhere is a first one, and so is a finger's.
+  await click(find('Delete zone'));
+  await click(find('Delete'));
+  equal(presses(), [[41, true]]);
+  const tap = async (element) => {
+    const at = box(element);
+    await browser('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x + at.width / 2, y: at.y + at.height / 2 }] });
+    await browser('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  await tap(find('Delete zone'));
+  await until(() => get('.card') !== null);
+  await tap(find('Delete'));
+  await until(() => page.sent.length > 0);
+  equal([get('.card'), presses()], [null, [[41, true]]]);
+});
+
+test('Enter held on a close spares its new words', async () => {
+  const { page, find, say, words, active, presses } = await openSays(made({ banners: [banner('a', 'info', { actions: [button(61, 'Show')] })] }));
+  const post = page.chrome.webview.postMessage;
+  page.chrome.webview.postMessage = (message) => { post(message); say(made({ banners: [banner('a', 'info', { text: 'Other words', close: 700, actions: [button(61, 'Show')] })] })); };
+  find('Close').focus();
+  await press('Enter', { times: 6 });
+  equal([words(), presses(), active() === find('Close')], [['Other words'], [[597, false]], true]);
+  await press('Enter');
+  equal(presses(), [[700, false]]);
+});
+
+test('A press never ends on a button that came since', async () => {
+  const banners = (press) => made({ banners: [banner('a', 'info', { close: press + 1, actions: [button(press, 'Try again', { id: 'again' })] })] });
+  const starts = (press) => actions(button(press, 'Try again', { id: 'again' }));
+  for (const [frame, label] of [[banners, 'Try again'], [banners, 'Close'], [starts, 'Try again']]) {
+    const { find, say, box, presses, active } = await openSays(frame(61));
+    const at = box(find(label)), x = at.x + at.width / 2, y = at.y + at.height / 2;
+    await mouse('mouseMoved', x, y);
+    await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+    say(frame(63));
+    await mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 });
+    equal([label, presses(), active() === find(label)], [label, [], true]);
+    await click(find(label));
+    equal(presses(), [[label === 'Close' ? 64 : 63, false]]);
+  }
+});
+
+test('New words are in one live region', async () => {
+  const { get, all, say, said } = await openSays();
+  say(made({ banners: [banner('a'), banner('b', 'stop'), banner('c', 'warning')] }));
+  equal([said(), all('.banner').map((each) => [each.role, each.ariaLive])], ['Words of aWords of c', [['alert', null], ['status', 'off'], ['status', 'off']]]);
+  say(made({ state: 'loading' }));
+  await until(() => get('.loading') !== null, 1000);
+  equal([said(), get('.loading').ariaLive], ['Loading', 'off']);
+});
+
+test('What was said goes after its banner has gone', async () => {
+  const { get, all, say, said } = await openSays();
+  say(made({ banners: [banner('a'), banner('b')] }));
+  const kept = get('.page-said').children[1];
+  say(made({ banners: [banner('b')] }));
+  // Not at once: they were just said.
+  equal(said(), 'Words of aWords of b');
+  await until(() => said() === 'Words of b', 3000);
+  equal(all('.page-said > p')[0] === kept, true);
+  // Closed and shown again before that, it is said again and stays.
+  say(made());
+  say(made({ banners: [banner('b')] }));
+  await later(1200);
+  equal(said(), 'Words of b');
+});
+
+test('A page of another project is another page', async () => {
+  const frame = (project, fields) => made(fields, { open: { ...full.open, project } });
+  const { get, say, said } = await openSays(frame('project-1', { banners: [banner('a')] }));
+  const first = get('.banner');
+  say(frame('project-2', { state: 'loading', banners: [banner('a'), banner('b')] }));
+  equal([first.isConnected, get('.page-body').hidden, said()], [false, true, '']);
+});
+
+test('An answer whose opener is covered goes to the page', async () => {
+  const { get, say, presses, cell, inRoom } = await openSays();
+  say(made({ main: asks(41, { key: 'Ctrl+D' }) }));
+  cell();
+  await press('Ctrl+d');
+  say(made({ state: 'loading', main: asks(41, { key: 'Ctrl+D' }) }));
+  await press('Escape');
+  equal([get('.card'), presses(), inRoom()], [null, [], true]);
 });

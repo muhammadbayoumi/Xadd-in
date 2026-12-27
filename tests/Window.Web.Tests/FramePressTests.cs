@@ -451,6 +451,45 @@ namespace Window.Web.Tests
             Assert.Equal((2, 1), (first, second));
         }
 
+        [Theory]
+        [InlineData(true, true)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(false, false)]
+        public void Yes_never_runs_what_took_the_place_since(bool told, bool nextAsks)
+        {
+            int first = 0, second = 0;
+            var ask = new ConfirmRequest("Delete A?", null, "Delete");
+            var slot = new ButtonSlot(ButtonScope.PerProduct, "delete", null, new ButtonAction(() => first++, confirm: ask));
+            string last = null;
+            using var window = new WindowFrame(json => last = json, action => action(), regions,
+                new FramePlaces(top: () => new[] { new FrameButton(slot, "Delete") }));
+            int Number()
+            {
+                using var reader = JsonReaderWriterFactory.CreateJsonReader(Encoding.UTF8.GetBytes(last), XmlDictionaryReaderQuotas.Max);
+                return (int)Button(XElement.Load(reader), "Delete").Element("press");
+            }
+            FrameAnswer Yes(int number) => window.Receive(PageMessage.Read(
+                WebMessages.Message("press").Add("button", number).Add("confirmed", true).ToString()));
+
+            window.Add(new FrameProject(project, ducts, Array.Empty<string>()));
+            int asked = Number();
+            window.Changed();
+            Assert.Equal(asked, Number());
+            slot.Put("delete", null, new ButtonAction(() => second++, confirm: nextAsks ? ask : null));
+            if (told)
+            {
+                window.Changed();
+                Assert.NotEqual(asked, Number());
+            }
+            Assert.Equal(Dropped, Yes(asked));
+            Assert.Equal((0, 0), (first, second));
+            // The window has said the new one by now.
+            Assert.NotEqual(asked, Number());
+            Assert.Equal(Done, Yes(Number()));
+            Assert.Equal((0, 1), (first, second));
+        }
+
         // The product makes its pages anew, with one banner on the first.
         private WindowPage Banner(string text)
         {

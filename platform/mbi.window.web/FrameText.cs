@@ -29,8 +29,12 @@ namespace mbi.window.web
 
         private Dictionary<object, int> presses = new Dictionary<object, int>();
         private Dictionary<int, ButtonSlot> places = new Dictionary<int, ButtonSlot>();
+        private Dictionary<int, ButtonAction> actions = new Dictionary<int, ButtonAction>();
 
         internal ButtonSlot Place(int press) => places.TryGetValue(press, out var slot) ? slot : null;
+
+        /// <summary>What the button did when it was written: a yes was given to that, and not to what its place holds now.</summary>
+        internal ButtonAction Asked(int press) => actions.TryGetValue(press, out var action) ? action : null;
 
         internal string Write(IReadOnlyList<FrameProject> projects, FrameProject open, string page, string tab, PageData body,
             FramePlaces window = null, bool sidebarOpen = true, FrameButton[] move = null)
@@ -58,6 +62,7 @@ namespace mbi.window.web
             string message = result.ToString();
             presses = buttons.Presses;
             places = buttons.Places;
+            actions = buttons.Written;
             shown = current;
             return message;
         }
@@ -77,6 +82,7 @@ namespace mbi.window.web
             private readonly FrameText previous;
             internal readonly Dictionary<object, int> Presses = new Dictionary<object, int>();
             internal readonly Dictionary<int, ButtonSlot> Places = new Dictionary<int, ButtonSlot>();
+            internal readonly Dictionary<int, ButtonAction> Written = new Dictionary<int, ButtonAction>();
 
             internal Buttons(FrameText previous) => this.previous = previous;
 
@@ -157,8 +163,11 @@ namespace mbi.window.web
 
             internal JsonText WriteButton(object key, string label, Func<ButtonSlot> make, ButtonState? state = null)
             {
+                // Another action in a place that asks is another question, so it is another number, and the open card closes.
+                if (key is ButtonSlot place && place.Confirm != null) key = (place, place.Action);
                 int press = Number(key, make);
                 ButtonSlot slot = Places[press];
+                Written[press] = slot.Action;
                 bool on = (state ?? slot.State) == ButtonState.Active;
                 string why = on ? null : slot.ReasonText ?? (slot.Running?.IsRunning == true ? "Running" : "Not available yet");
                 var ask = slot.Confirm;
