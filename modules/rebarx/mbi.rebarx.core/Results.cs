@@ -383,7 +383,7 @@ namespace mbi.rebarx.core
     /// </summary>
     public sealed class BarPlacement
     {
-        internal BarPlacement(ScheduleBar bar, int perPile, double from, double to, int? run, PileZoneRow zone)
+        internal BarPlacement(ScheduleBar bar, int perPile, double from, double to, int? run, PileZoneRow zone, bool inCap)
         {
             Bar = bar;
             PerPile = perPile;
@@ -392,7 +392,11 @@ namespace mbi.rebarx.core
             Run = run;
             Table = zone?.Table;
             Row = zone?.Row;
+            InCap = inCap;
         }
+
+        /// <summary>Loose spiral or rings fixed above cut-off, separate from the cage.</summary>
+        public bool InCap { get; }
 
         /// <summary>The line of the schedule these bars are counted in.</summary>
         public ScheduleBar Bar { get; }
