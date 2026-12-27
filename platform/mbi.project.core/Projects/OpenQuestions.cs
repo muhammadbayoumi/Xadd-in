@@ -31,7 +31,8 @@ namespace mbi.platform.projects
         /// <param name="asked">The questions.</param>
         /// <param name="then">The tables with the names the questions have.</param>
         /// <param name="earlier">The questions of before a join that these came of, or null.</param>
-        internal OpenQuestions(ProjectFormat format, IReadOnlyList<ProjectQuestion> asked, WorkbookSnapshot then, OpenQuestions earlier = null)
+        /// <param name="came">The joins, one after the other, or null.</param>
+        internal OpenQuestions(ProjectFormat format, IReadOnlyList<ProjectQuestion> asked, WorkbookSnapshot then, OpenQuestions earlier = null, IReadOnlyList<Joined> came = null)
         {
             _format = format;
             _asked = asked;
@@ -40,7 +41,17 @@ namespace mbi.platform.projects
             _shared = asked.SelectMany(q => q.News.Concat(new[] { q.Key }).Select(name => (q.TableId, name))).Distinct().Where(n => Count(n.TableId, n.name) > 1).ToDictionary(n => n, n => n.name);
             if (earlier == null || (earlier._asked.Count == 0 && earlier._earlier == null)) return;
             _earlier = earlier;
-            earlier._passed.UnionWith(earlier.Own().Select(q => q.Asked));
+            earlier.Pass();
+
+            // Their rows went through the join too: some are gone, and some have their old names again.
+            earlier.Follow(new ModelChange(ChangeOrigin.Manual, then.Tables.Keys.ToList(), came.SelectMany((join, at) => join.Rows.Keys.SelectMany(table => join.By(table, r => r.Here).Values
+                .Intersect(join.By(table, r => r.Now).Values).Where(r => !TableReading.KeyComparer.Equals(r.Here, r.Now)).Select(r => new KeyChange(table, r.Here, r.Now, 0, at, true)))).ToList()), then);
+        }
+
+        private void Pass()
+        {
+            _passed.UnionWith(Own().Select(q => q.Asked));
+            _earlier?.Pass();
         }
 
         /// <summary>Takes in a change of the tables.</summary>

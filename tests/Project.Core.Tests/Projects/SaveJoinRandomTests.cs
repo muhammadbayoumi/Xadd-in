@@ -49,7 +49,7 @@ namespace Platform.Tests.ProjectList
                 var saves = new List<Task<ProjectFileSaved>>();
 
                 // Whether every row can be followed to the end: not once the other program gives a row the name of another, both sides give a new
-                // row one name, or a question makes one row of two.
+                // row one name, a question makes one row of two, or a new zone or pile has the name of one that went.
                 bool isClear = true, isTakenIn = true;
                 IReadOnlyList<TableContent> agreed = File().Tables;
                 string story = "seed " + seed + "\n--- file\n" + Joins.Text(File().Tables);
@@ -69,7 +69,7 @@ namespace Platform.Tests.ProjectList
                     isTakenIn = true;
                     if (news == null) return;
                     joined++;
-                    isClear &= !news.Notes.Any(n => n.Kind == JoinNoteKind.NameTwice || (n.Kind == JoinNoteKind.CellsTaken && n.Cells.Any(c => c.Header == "Row")));
+                    isClear &= !news.Notes.Any(n => n.Kind == JoinNoteKind.NameTwice || (n.Kind == JoinNoteKind.CellsTaken && n.TableId == "zones") || n.Cells.Any(c => c.Header == "Row"));
                     told.UnionWith(news.Notes.SelectMany(n => n.Cells).SelectMany(c => new[] { c.Here, c.There }).Where(v => v.Kind == CellKind.Number).Select(v => v.Number));
                     story += "--- took in\n" + Joins.Text(Window()) + Joins.Text(news.Notes);
                 }
@@ -80,7 +80,7 @@ namespace Platform.Tests.ProjectList
                     {
                         HashSet<double> before = Values(Window());
                         string did = Edit(project, random, numbers);
-                        isClear &= !did.Contains("answered");
+                        isClear &= !did.Contains("answered") && !agreed.Single(t => t.TableId == "piles").Rows.Any(r => did == "new pile " + r[0]);
                         Did(before, Values(Window()));
                         story += "window: " + did + "\n";
                     }
@@ -116,6 +116,18 @@ namespace Platform.Tests.ProjectList
                     }
                     if (what >= 6 && what < 8) SettleDown(rig, saves);
 
+                    // Each row of the file is known by the name it has in the window: the two have one number.
+                    if (!project.IsSaving && isTakenIn && isClear)
+                    {
+                        foreach (TableContent table in agreed)
+                        {
+                            int at = table.Headers.ToList().IndexOf("Row"), keys = table.TableId == "zones" ? 2 : 1;
+                            IReadOnlyList<CellValue> By(TableContent of, string name) => of.Rows.Single(r => string.Join("\u001F", r.Take(keys)) == name);
+                            foreach (KeyValuePair<string, string> name in project.NamesSinceFile(table.TableId))
+                                Assert.True(By(table, name.Key)[at].Equals(By(project.Tables.ContentOf(table.TableId), name.Value)[at]), "In " + table.TableId + " the file's " + name.Key + " is taken for " + name.Value + " " + string.Join("|", By(table, name.Key)) + " and " + string.Join("|", By(project.Tables.ContentOf(table.TableId), name.Value)) + ". " + story);
+                        }
+                    }
+
                     // Saved means that the file has all that the window has. What came and is not taken in yet is in the file alone.
                     if (!project.IsSaving && isTakenIn && ReferenceEquals(agreed, File().Tables))
                     {
@@ -145,7 +157,7 @@ namespace Platform.Tests.ProjectList
                 Assert.True(saves.All(s => s.Result.Problem == FileProblem.None || s.Result.Problem == FileProblem.Changed) && (saves.Count == 0 || saves.Last().Result.Problem == FileProblem.None), string.Join(",", saves.Select(s => s.Result.Problem)) + ". " + story);
                 Assert.True(Same(Window(), File().Tables) && project.State == ProjectState.Saved && !project.HasUnsavedWork, "The two are not one: " + project.State + ". " + story);
                 if (isClear) clear++;
-                foreach (TableContent table in isClear ? File().Tables.Where(t => t.TableId != "zones") : new TableContent[0])
+                foreach (TableContent table in isClear ? File().Tables : new TableContent[0])
                 {
                     int at = table.Headers.ToList().IndexOf("Row");
                     foreach (IReadOnlyList<CellValue> row in table.Rows)
@@ -170,6 +182,46 @@ namespace Platform.Tests.ProjectList
             }, 10000), "Nothing goes on.");
         }
 
+        // What a user does besides: numbers types or piles anew, and puts a zone in at the top or takes one out.
+        private static string Renumber(OpenProject project, Random random, ProjectJoinRandomTests.Numbers numbers)
+        {
+            IReadOnlyList<RowSnapshot> Of(string table) => project.Edits.Current.Tables[table].Rows;
+            RowRef Ref(RowSnapshot row) => new RowRef(row.Key, row.SheetRow);
+            string Free(string letter, string table) => Enumerable.Range(1, 9).Select(i => letter + i).Where(n => Of(table).All(r => r.Key != n)).OrderBy(_ => random.Next()).FirstOrDefault();
+            string kind = new[] { "types", "piles", "zones" }[random.Next(3)];
+            string Submit(EditBatch batch, string did) { EditTicket t = project.Edits.Submit(batch); return did + (t.Status == EditStatus.Written ? "" : " " + t.Refusal); }
+            string Name(string table, string from, string to)
+            {
+                var batch = new EditBatch("Rename");
+                batch.Set(table, Ref(Of(table).Single(r => r.Key == from)), table == "types" ? "Type" : "Mark", CellValue.FromText(to));
+                if (table == "types") foreach (string part in new[] { "zones", "piles" }) foreach (RowSnapshot row in Of(part).Where(r => r["Type"].ToString() == from)) batch.Set(part, Ref(row), "Type", CellValue.FromText(to));
+                return Submit(batch, from + " is " + to);
+            }
+            if (kind != "zones")
+            {
+                List<RowSnapshot> two = Of(kind).OrderBy(_ => random.Next()).Take(2).ToList();
+                string free = Free(kind == "types" ? "P" : "K", kind);
+                if (two.Count < 2 || free == null || Of(kind).GroupBy(r => r.Key).Any(g => g.Count() > 1)) return "nothing";
+                string a = two[0].Key, b = two[1].Key;
+                return Name(kind, b, free) + ", " + Name(kind, a, b);
+            }
+            RowSnapshot zone = Of("zones").Count == 0 ? null : Of("zones")[random.Next(Of("zones").Count)];
+            if (zone == null) return "nothing";
+            string type = zone["Type"].ToString();
+            List<RowSnapshot> all = Of("zones").Where(r => r["Type"].ToString() == type).ToList();
+            var zones = new EditBatch("Zones");
+            if (random.Next(3) > 0)
+            {
+                foreach (RowSnapshot row in all) zones.Set("zones", Ref(row), "No.", CellValue.FromNumber(row["No."].Number + 1));
+                double number = numbers.Row();
+                zones.InsertRow("zones", Of("zones").ToList().IndexOf(all[0]), new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText(type), ["No."] = CellValue.FromNumber(1), ["Row"] = CellValue.FromNumber(number), ["A"] = CellValue.FromNumber(numbers.Value(number)), ["B"] = CellValue.FromNumber(numbers.Value(number)) });
+                return Submit(zones, "zone " + number + " in at the top of " + type);
+            }
+            foreach (RowSnapshot row in all.Where(r => r["No."].Number > zone["No."].Number)) zones.Set("zones", Ref(row), "No.", CellValue.FromNumber(row["No."].Number - 1));
+            zones.DeleteRow("zones", Ref(zone));
+            return Submit(zones, "zone " + zone.Key.Replace('\u001F', '/') + " out");
+        }
+
         // One thing a user does in the window. A row and its parts are named together, as the window's pages do it.
         internal static string Edit(OpenProject project, Random random, ProjectJoinRandomTests.Numbers numbers)
         {
@@ -181,7 +233,7 @@ namespace Platform.Tests.ProjectList
             CellValue New(RowSnapshot row) => CellValue.FromNumber(numbers.Value(row["Row"].Number));
             var batch = new EditBatch("A step");
             string did;
-            switch (random.Next(9))
+            switch (random.Next(12))
             {
                 case 0:
                 case 1:
@@ -228,6 +280,10 @@ namespace Platform.Tests.ProjectList
                     foreach (RowSnapshot row in zones.Rows.Where(r => r["Type"].ToString() == type.Key)) batch.DeleteRow("zones", Ref(row));
                     did = "type " + type.Key + " deleted";
                     break;
+                case 8:
+                case 9:
+                case 10:
+                    return Renumber(project, random, numbers);
                 default:
                     ProjectQuestion question = project.Questions.FirstOrDefault();
                     if (question != null && random.Next(2) == 0) return (question.CanRename ? project.Rename(question, out _) : project.Keep(question)).Status + ": answered " + question.Key;

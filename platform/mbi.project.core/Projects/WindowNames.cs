@@ -27,7 +27,7 @@ namespace mbi.platform.projects
 
         /// <summary>Begins at a version that is known already: with what its rows are called in the tables as they are.</summary>
         /// <param name="now">The tables.</param>
-        /// <param name="names">For each table, the rows of the version that are in it: the version's name, and today's (<see cref="SaveJoin.Names"/>).</param>
+        /// <param name="names">For each table, the rows of the version that are in it: the version's name, and today's (<see cref="SaveJoin.NamesSince"/>).</param>
         internal WindowNames(WorkbookSnapshot now, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names)
         {
             _tables = now.Tables.ToDictionary(t => t.Key, t => new Names(t.Value, names[t.Key]), StringComparer.Ordinal);
