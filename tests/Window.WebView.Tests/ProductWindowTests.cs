@@ -231,8 +231,14 @@ namespace Window.WebView.Tests
             ProductWindow window = Make();
             Ducts(window);
             window.Open();
+            // Drawn at the height it was made with: a hand on its edge that changes nothing draws nothing.
+            Assert.Contains("drawing", Kinds(Got(true)));
+            SendMessage(window.Window.Handle, 0x0231, IntPtr.Zero, null);
+            SendMessage(window.Window.Handle, 0x0232, IntPtr.Zero, null);
+            Assert.Empty(Got());
+
             window.Window.ClientSize = new Size(1000, 640);
-            Got(true);
+            Got();
             // WM_ENTERSIZEMOVE and WM_EXITSIZEMOVE.
             SendMessage(window.Window.Handle, 0x0231, IntPtr.Zero, null);
             window.Window.ClientSize = new Size(1000, 600);

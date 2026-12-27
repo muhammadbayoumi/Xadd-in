@@ -51,7 +51,9 @@ namespace Gallery.Tests
                             string dark = Script(window, Colour);
                             Script(window, "got.length = 0");
                             Press(window, Keys.F9);
-                            Until(() => Script(window, "got.join()") == "\"theme\"" && Script(window, Colour) != dark);
+                            Until(() => Script(window, "got.includes('theme')") == "true" && Script(window, Colour) != dark);
+                            // The project's check ends in its own time, and its rows can come between the two.
+                            Assert.Equal("\"theme\"", Script(window, "got.filter(name => name !== 'rows').join()"));
                             string light = Script(window, Colour);
                             // The page has no answer to an answer yet (#2215), and says so.
                             Assert.DoesNotContain(log.Lines, line => !line.StartsWith("The page failed at \"host.ts\": The page knows no "));
