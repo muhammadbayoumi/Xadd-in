@@ -113,6 +113,9 @@ namespace Window.WebView.Tests
             ProductWindow window = Make();
             Ducts(window);
             window.Open();
+            // FakeWindows places nothing, and the form's own size is under the smallest: it would grow as the title bar goes.
+            window.Window.Size = new Size(1000, 700);
+            Rectangle outside = window.Window.Bounds;
             int windows = window.Window.ClientSize.Height;
             Assert.Null(window.Window.Caption);
 
@@ -129,6 +132,7 @@ namespace Window.WebView.Tests
             Pump(() => window.Window.Caption == null);
             Assert.Null(window.Window.Caption);
             Assert.Equal(windows, window.Window.ClientSize.Height);
+            Assert.Equal(outside, window.Window.Bounds);
             if (newBrowser) Pump(() => _made.Count == 2);
 
             // The button that was under the pointer is not: what the new page hears first is its look.
@@ -519,10 +523,11 @@ namespace Window.WebView.Tests
             Assert.Equal(1000, window.Window.ClientSize.Width);
             Assert.Contains(@"""sidebar"":{""width"":320", Got().First());
 
+            // But for the title bar: where the desktop is a live one, a minimized window is no longer in front.
             window.Window.WindowState = FormWindowState.Minimized;
-            Assert.Empty(Got());
+            Assert.DoesNotContain(Kinds(Got()), kind => kind != "caption");
             window.Window.WindowState = FormWindowState.Normal;
-            Assert.Empty(Got());
+            Assert.DoesNotContain(Kinds(Got()), kind => kind != "caption");
         }
 
         // A screen whose work area holds less than the smallest window at Windows' text of 200 %, which is 1200 × 800 inside
