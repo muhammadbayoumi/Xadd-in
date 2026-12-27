@@ -226,7 +226,7 @@ namespace mbi.window.pages
             bool read = !part.Schema.Columns.Select(c => c.Header).SequenceEqual(Part.Schema.Columns.Select(c => c.Header), TableHeaders.Comparer) && !_edits.IsUnread(part.Schema.TableId);
             bool other = part != Part;
             Part = part;
-            if (read && !AwaitingInsert()) Read();
+            if (read && !AwaitingRows()) Read();
             TellChange(other);
         }
 
@@ -344,7 +344,8 @@ namespace mbi.window.pages
             if (line.State == RowState.New)
             {
                 SetLocal(line, column, value);
-                if (DropEmpty(line) || value.IsBlank && !line.Sent)
+                // A row with nothing of the user's in it makes no insert, and an insert that is not sent is never answered.
+                if (DropEmpty(line) || value.IsBlank && !line.Sent || !HoldsValue(line))
                     Tell(number, CellState.Written, null, new[] { (line, column) });
                 else Insert(number, new[] { line }, column, text);
                 return;
@@ -545,11 +546,14 @@ namespace mbi.window.pages
 
         private bool DropEmpty(Line line)
         {
-            if (line.State != RowState.New || line.Typed.Values.Any(c => c.Refused != null) ||
-                line.Row.Values.Any(v => !v.Value.IsBlank && !line.Began.Filled.Contains(v.Key, TableHeaders.Comparer))) return false;
+            if (line.State != RowState.New || line.Typed.Values.Any(c => c.Refused != null) || HoldsValue(line)) return false;
             _lines.Remove(line);
             return true;
         }
+
+        // What the page fills in itself is no value of the user's.
+        private static bool HoldsValue(Line line) =>
+            line.Row.Values.Any(v => !v.Value.IsBlank && !line.Began.Filled.Contains(v.Key, TableHeaders.Comparer));
 
         private void Retire(int id)
         {
@@ -700,7 +704,12 @@ namespace mbi.window.pages
                 Typing cell = TypingOf(line, part.Header);
                 cell.Open.Remove(part);
                 int number = part.Edit.Numbers[0];
-                if (line.Row.IsNew && cell.Newest == number) cell.Project = part.Value;
+                if (line.Row.IsNew && cell.Newest == number)
+                {
+                    // A clear from before this value can still wait for its turn, and does not count over it.
+                    cell.Open.Clear();
+                    cell.Project = part.Value;
+                }
                 if (line.Row.IsNew || line.Delete != null || !_lines.Contains(line) || cell.Newest != number || cell.Project == part.Value)
                 {
                     line.Row.Set(part.Header, cell.Value);
@@ -789,10 +798,12 @@ namespace mbi.window.pages
 
         void ITableStepsOwner.StepAnswered(EditTicket ticket, TableStep step, string words)
         {
-            if (!_sent.ContainsKey(step)) _sent.Add(step, _deleting);
-            Edit edit = _sent[step];
+            Edit edit = EditOf(step);
+            _sent[step] = edit;
             if (ticket.Status == EditStatus.Waiting)
             {
+                // Older steps can have ended while this one was sent, and their read was kept back for it.
+                TakeKeptRead();
                 foreach (int number in edit.Numbers) Tell(number, CellState.Waiting, null, CellsOf(edit));
                 return;
             }
@@ -810,7 +821,7 @@ namespace mbi.window.pages
         /// </summary>
         private void End(TableStep step, string words, EditTicket ticket)
         {
-            if (!_sent.TryGetValue(step, out Edit edit)) edit = _deleting;
+            Edit edit = EditOf(step);
             _sent.Remove(step);
             if (step.Deletes.Count > 0)
             {
@@ -820,6 +831,7 @@ namespace mbi.window.pages
                     line.Row.Pending = RowPending.None;
                     line.Reason = words;
                 }
+                TakeKeptRead();
                 EndDelete(edit, words);
                 return;
             }
@@ -837,7 +849,7 @@ namespace mbi.window.pages
                     }
                     RefuseInsert(line, edit, words, ticket);
                 }
-                if (_touched && !AwaitingInsert()) TakeRead();
+                TakeKeptRead();
                 Tell(edit.Numbers[0], words == null ? CellState.Written : CellState.Refused, words, CellsOf(edit));
                 foreach (Line line in edit.Inserts) FollowInsert(line);
                 foreach (Edit clear in _clears.Where(c => c.Parts.All(p => p.Line.State != RowState.Adding)).ToList())
@@ -847,7 +859,7 @@ namespace mbi.window.pages
                 }
                 return;
             }
-            bool unread = _edits.IsUnread(Part.Schema.TableId);
+            bool unread = _edits.IsUnread(Part.Schema.TableId) || (_touched && AwaitingRows());
             // The step's cells are its parts, one for one and in order (Send).
             for (int i = 0; i < edit.Parts.Count; i++)
             {
@@ -955,7 +967,7 @@ namespace mbi.window.pages
         private void OnFindings(object sender, FindingsChanged change)
         {
             // While an edit is being sent, they go with its answer.
-            if (!_sending && !AwaitingInsert()) TellChange();
+            if (!_sending && !AwaitingRows()) TellChange();
         }
 
         /// <summary>What is not as it was told last. It counts as told from now on.</summary>
@@ -1066,14 +1078,30 @@ namespace mbi.window.pages
             }
             if (!change.IsLast) return;
             // Only when this table was read: it can wait to be read back, and is shown as it was before the write until then.
-            if (AwaitingInsert()) return;
+            if (AwaitingRows()) return;
             TakeRead();
             if (_sending) return;
             TellChange();
         }
 
-        // Flush announces the read before ending the ticket that identifies an inserted row.
-        private bool AwaitingInsert() => _sent.Values.Any(e => e.Inserts.Count > 0 && !_edits.Pending.Any(p => p.Batch == e.Batch));
+        // The service announces a read before it ends the ticket that says which rows came and which went. Taken before that, a new
+        // row gets a second id, and of two rows alike the one that stays can lose its own.
+        private bool AwaitingRows() => _deleting != null || _sent.Any(sent => (sent.Value.Inserts.Count > 0 || sent.Key.Deletes.Count > 0)
+            && !_edits.Pending.Any(p => p.Batch == sent.Key.Batch));
+
+        private void TakeKeptRead()
+        {
+            if (_touched && !AwaitingRows()) TakeRead();
+        }
+
+        // TableSteps makes the step of a delete, so the first answer to it says which one it is.
+        private Edit EditOf(TableStep step)
+        {
+            if (_sent.TryGetValue(step, out Edit edit)) return edit;
+            edit = _deleting;
+            _deleting = null;
+            return edit;
+        }
 
         private void TakeRead()
         {
