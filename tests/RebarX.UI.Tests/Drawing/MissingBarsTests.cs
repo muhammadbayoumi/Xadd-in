@@ -58,6 +58,12 @@ namespace RebarX.UI.Tests
             int sheets = RebarXSheet3.SheetsOf(type);
             PlatformSheet sheet2 = RebarXSheet2.Of(type, Title, Notes, sheets, "v1");
             Whole(sheet2);
+            var elevation = sheet2.Find("elevation");
+            var chains = elevation.Scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Dimension>()
+                .Where(d => d.From.X == d.To.X && d.From.X < 0).Select(d => d.From.X).Distinct().ToArray();
+            Assert.Equal(bars.Length, chains.Length);
+            if (chains.Length > 0)
+                Assert.Equal(11.8, (-chains[0] * 1000 - type.Row.Diameter / 2) / elevation.Transform.Ratio, 6);
             Shows(bars, sheet2.Viewports.Skip(1).Select(v => v.Scene));     // The first is the paper: its frame and blocks.
             if (!three) return;
             PlatformSheet sheet3 = RebarXSheet3.Of(type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null,
