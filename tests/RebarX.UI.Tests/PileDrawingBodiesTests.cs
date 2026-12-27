@@ -1,0 +1,172 @@
+using System;
+using System.Linq;
+using mbi.platform;
+using mbi.platform.drawing;
+using mbi.platform.editing;
+using mbi.rebarx.core;
+using mbi.rebarx.pages;
+using mbi.rebarx.ui;
+using mbi.rebarx.ui.drawing;
+using mbi.window.pages;
+using Xunit;
+
+namespace RebarX.UI.Tests
+{
+    public class PileDrawingBodiesTests
+    {
+        private static RebarXSheets Sheets(params TableSnapshot[] tables)
+        {
+            var book = Example.Workbook(tables);
+            return RebarXSheets.Of(RebarXRead.Of(RebarXTables.All.ToDictionary(s => s,
+                s => ReadResult.Of(book.Tables[s.TableId])), TextHasher.Instance));
+        }
+
+        [Fact]
+        public void Only_the_chosen_view_is_made()
+        {
+            var sheets = Sheets();
+            string view = null;
+            DrawingBody Body() => RebarXTabs.Drawing(sheets, "gone", view, _ => { }, id => view = id);
+            var body = Body();
+            Assert.Equal("Pile type", body.Choice.Label);
+            Assert.Equal("P1", Assert.Single(body.Choice.Items).Text);
+            Assert.Equal("P1", body.Choice.Chosen);
+            Assert.Equal(new[] { "Elevation and sections", "Sheet 2" }, body.Views.Select(v => v.Title));
+            Assert.Null(body.Picked);
+            Assert.False(body.Views[1].IsMade);
+            var parts = body.Shown.Parts;
+            Assert.Equal(1 + PileSections.CutsOf(sheets.Schedule.Types.Single()).Count, parts.Count);
+            Assert.Equal("Elevation, P1", parts[0].Caption);
+            Assert.Equal(480, parts[0].Height);
+            Assert.Same(parts[0].Scene, Body().Shown.Parts[0].Scene);
+            var sections = sheets.Drawings.Types.Single().Sections;
+            for (int i = 0; i < sections.Count; i++)
+            {
+                Assert.Equal(240, parts[i + 1].Height);
+                Assert.Equal(RebarXDrawingTab.SectionCaption(sections[i], "P1"), parts[i + 1].Caption);
+                Assert.Same(sections[i].Scene, parts[i + 1].Scene);
+            }
+            body.Show(body.Views[1].Id);
+            body = Body();
+            Assert.False(body.Views[0].IsMade);
+            Assert.NotNull(body.Shown.Sheet);
+            Assert.Same(sheets.SheetOf("P1", out _), body.Shown.Sheet);
+        }
+
+        [Fact]
+        public void A_fourth_cut_adds_the_sections_sheet()
+        {
+            var sheets = Sheets(Sheet.Read(RebarXTables.SpiralZones,
+                Sheet.Row("P1", 1, 3000, 12, 100), Sheet.Row("P1", 2, 12000, 12, 150), Sheet.Row("P1", 3, 3000, 12, 100)));
+            var body = RebarXTabs.Drawing(sheets, "P1", null, _ => { }, _ => { });
+            Assert.Equal(3, body.Views.Count);
+            Assert.False(body.Views[2].IsMade);
+            body = RebarXTabs.Drawing(sheets, "P1", body.Views[2].Id, _ => { }, _ => { });
+            Assert.Single(body.Views, v => v.IsMade);
+            Assert.Equal(RebarXSheets.SectionsSheetView, body.Shown.Title);
+            Assert.NotNull(body.Shown.Sheet);
+            Assert.Same(sheets.SectionsSheetOf("P1", out _), body.Shown.Sheet);
+        }
+
+        [Fact]
+        public void A_cage_can_be_chosen_before_it_is_entered()
+        {
+            var sheets = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P2", 1200, 75, 18000, 4), Example.Rows()[PileTables.Types][0]));
+            string mark = null;
+            var body = RebarXTabs.Drawing(sheets, mark, null, m => mark = m, _ => { });
+            Assert.Equal("P1", body.Choice.Chosen);
+            body.Choice.Choose("P2");
+            body = RebarXTabs.Drawing(sheets, mark, body.Views[1].Id, _ => { }, _ => { });
+            Assert.Equal("P2", body.Choice.Chosen);
+            Assert.Equal(RebarXResults.NoCageYet, Assert.Single(body.Notes).Text);
+            Assert.Null(sheets.SheetOf("P2", out string why));
+            Assert.Equal(why, body.Shown.WhyNone);
+        }
+
+        [Theory]
+        [InlineData(PileLeftOutReason.Error, "Error")]
+        [InlineData(PileLeftOutReason.SizeMissing, "needs a valid Diameter, Cover and Cage length")]
+        [InlineData(PileLeftOutReason.BarsCollide, "bars run into each other")]
+        [InlineData(PileLeftOutReason.Proportion, "short cage")]
+        public void Reasons_and_links_match_the_existing_tab(PileLeftOutReason reason, string why)
+        {
+            var type = new PileLeftOut("P3", reason, 1, "short cage");
+            var note = PileDrawingBodies.NotDrawn(type, m => PagePlace.Of("issues." + m));
+            Assert.Equal("Not drawn: P3 (" + why + ")", note.Text);
+            if (reason == PileLeftOutReason.Proportion) Assert.Null(note.GoTo);
+            else Assert.Equal("issues.P3", note.GoTo().PageOrTabId);
+        }
+
+        [Fact]
+        public void Nothing_drawn_keeps_the_reasons()
+        {
+            var sheets = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, null, 4)));
+            var body = RebarXTabs.Drawing(sheets, null, null, _ => { }, _ => { });
+            Assert.Null(body.Choice);
+            Assert.Equal("Nothing to draw yet.", Assert.Single(body.Views).WhyNone);
+            Assert.Equal("Not drawn: P1 (needs a valid Diameter, Cover and Cage length)", Assert.Single(body.Notes).Text);
+        }
+
+        private readonly PileDrawingBodies _bodies = new PileDrawingBodies();
+
+        private DrawingBody Plan(params object[][] rows) => RebarXTabs.Plan(_bodies,
+            PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.Piles, rows))), "v");
+
+        [Fact]
+        public void One_note_per_reason_in_order_and_the_first_row_is_the_target()
+        {
+            var body = Plan(Sheet.Row("Z", "P1", 0, "abc"), Sheet.Row("A", "P1", 0), Sheet.Row("B", "P1", 1),
+                            Sheet.Row(null, "P2", 2, 1e9));
+            Assert.Equal(new[] {
+                "Not on the plan: A, B (no Easting or Northing)",
+                "Not on the plan: Z (Easting or Northing is not a number)",
+                "Not on the plan: row 8 (Easting or Northing is over 100 000 000 m)"
+            }, body.Notes.Select(n => n.Text));
+            Assert.Equal("piles", body.Notes[0].GoTo().PageOrTabId);
+            Assert.Equal(TableEntities.Row(PileTables.Piles, "A"), body.Notes[0].GoTo().Entity);
+        }
+
+        [Fact]
+        public void Empty_plans_distinguish_no_piles_from_missing_places()
+        {
+            Assert.Equal("No piles yet.", Plan().Shown.WhyNone);
+            var body = Plan(Enumerable.Range(7, 120).Select(i => Sheet.Row("P" + i, "P1")).ToArray());
+            Assert.Equal("No pile has an Easting and a Northing yet.", body.Shown.WhyNone);
+            Assert.Equal("Not on the plan: P7, P8, P9 and 117 more (no Easting or Northing)", Assert.Single(body.Notes).Text);
+        }
+
+        [Fact]
+        public void Only_the_four_plan_fields_change_the_scene()
+        {
+            Scene Draw(int cover, int level, double x, double y, string mark, string type, string version)
+            {
+                var input = PileInput.Read(Example.Workbook(
+                    Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, cover, 18000, 4)),
+                    Sheet.Read(RebarXTables.Piles, Sheet.Row(mark, type, x, y, level))));
+                return RebarXTabs.Plan(_bodies, input, version).Shown.Parts.Single().Scene;
+            }
+            var first = Draw(75, 0, 1, 2, "A", "P1", "1");
+            Assert.Same(first, Draw(80, 0, 1, 2, "A", "P1", "2"));
+            Assert.Same(first, Draw(80, 1, 1, 2, "A", "P1", "3"));
+            var east = Draw(80, 1, 3, 2, "A", "P1", "3");
+            Assert.NotSame(first, east);
+            var north = Draw(80, 1, 3, 4, "A", "P1", "3");
+            Assert.NotSame(east, north);
+            var name = Draw(80, 1, 3, 4, "B", "P1", "3");
+            Assert.NotSame(north, name);
+            Assert.NotSame(name, Draw(80, 1, 3, 4, "B", "P2", "3"));
+        }
+
+        [Fact]
+        public void The_chosen_tab_overrides_the_page_default()
+        {
+            Assert.Equal(new[] { "Drawing", "Plan" }, RebarXTabs.All.Select(t => t.Title));
+            Assert.Equal("rebarx.plan", RebarXTabs.OpensWith("piles"));
+            Assert.Equal("rebarx.drawing", RebarXTabs.OpensWith("pile-types"));
+            Assert.Equal("rebarx.drawing", RebarXTabs.OpensWith("cage"));
+            Assert.Equal("rebarx.plan", RebarXTabs.OpensWith("cage", "rebarx.plan"));
+            Assert.Equal("rebarx.drawing", RebarXTabs.OpensWith("piles", "rebarx.drawing"));
+            Assert.Null(RebarXTabs.OpensWith("settings"));
+        }
+    }
+}
