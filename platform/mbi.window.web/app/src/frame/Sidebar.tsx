@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import type { FocusEvent, ReactNode } from 'react';
+import type { FocusEvent, KeyboardEvent, ReactNode } from 'react';
 import { post } from '../host';
 import { Icon, Picture } from '../Icon';
 import { place } from '../place';
@@ -86,6 +86,33 @@ function Account({ account: { name, plan, letter, menu } }: { account: FrameAcco
   </WithMenu>;
 }
 
+function move(event: KeyboardEvent<HTMLElement>) {
+  const { target, key, ctrlKey, altKey, shiftKey, metaKey } = event;
+  if (ctrlKey || altKey || shiftKey || metaKey || !(target instanceof HTMLElement) || !target.matches('.nav-row')) return;
+  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('.nav-row')];
+  const at = rows.indexOf(target);
+  let next: HTMLElement | undefined;
+  switch (key) {
+    case 'ArrowDown': next = rows[at + 1]; break;
+    case 'ArrowUp': next = rows[at - 1]; break;
+    case 'Home': next = rows[0]; break;
+    case 'End': next = rows.at(-1); break;
+    case 'ArrowRight':
+      if (target.ariaExpanded === 'false') target.click();
+      else if (target.ariaExpanded === 'true') next = target.parentElement?.nextElementSibling?.querySelector<HTMLElement>('.nav-row') ?? undefined;
+      break;
+    case 'ArrowLeft':
+      if (target.ariaExpanded === 'true') target.click();
+      else if (target.dataset.level) next = rows.slice(0, at).reverse().find(row => Number(row.dataset.level ?? 1) < Number(target.dataset.level));
+      break;
+    default:
+      if (!/^\p{L}$/u.test(key)) return;
+      next = [...rows.slice(at + 1), ...rows.slice(0, at)].find(row => row.querySelector('.fade')?.textContent?.toLowerCase().startsWith(key.toLowerCase()));
+  }
+  event.preventDefault();
+  next?.focus();
+}
+
 function Tree(shown: Shown) {
   const { frame, there, folds } = shown, current = openPage(frame);
   const nav = useRef<HTMLElement>(null);
@@ -118,7 +145,7 @@ function Tree(shown: Shown) {
   // Before the first frame there is nothing to name as the window's pages.
   if (frame === null) return null;
   return <div className="sidebar" onFocus={focused} onBlur={left}>
-    <nav className="navigation" aria-label="Pages" ref={nav}>
+    <nav className="navigation" aria-label="Pages" ref={nav} onKeyDown={move}>
       {frame.top.map((button) => <button key={button.press} className="nav-row" aria-disabled={!button.on || undefined}
         aria-description={button.why ?? undefined} onClick={() => pressButton(button)}>
         {button.glyph !== null && <Icon name={button.glyph} />}
