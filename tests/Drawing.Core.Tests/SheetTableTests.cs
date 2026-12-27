@@ -131,6 +131,19 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
+        public void A_padding_of_the_tables_own_moves_only_text_set_to_a_side()
+        {
+            Layer own = SheetTable.Build("rev", new Point2(500, 200), Rows(), 2.5, 4);
+            double[] at = Table(Rows()).Primitives.OfType<Label>().Select(l => l.Anchor.X).ToArray();
+            const double more = 4 - SheetTable.CellPaddingMm;
+            Assert.Equal(new[] { at[0], at[1], at[2] + more, at[3] - more, at[4] + more },
+                         own.Primitives.OfType<Label>().Select(l => l.Anchor.X));
+            foreach (double bad in new[] { -0.1, double.NaN, double.PositiveInfinity })
+                Assert.Equal("padding", Assert.Throws<ArgumentOutOfRangeException>(
+                    () => SheetTable.Build("rev", new Point2(500, 200), Rows(), 2.5, bad)).ParamName);
+        }
+
+        [Fact]
         public void A_table_is_refused_without_rows_or_text_size()
         {
             Assert.Equal("rows", Assert.Throws<ArgumentNullException>(() => Table(null)).ParamName);
