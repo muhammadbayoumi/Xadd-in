@@ -2217,8 +2217,8 @@ def schedule(case, suggest=True, rise=None):
         sizes_vary = len(set(z["bar"] for z in zones["longitudinal"])) > 1
         # An Error on the main bars' zones stops the spiral too where the pile may be made in more than one cage (#1222).
         inside = D - 2 * c - 2 * max((z["bar"] for z in zones["spiral"]), default=0)
-        zones["longitudinal"] = filled_sizes(zones["longitudinal"], s)
-        zones["longitudinal"] = head_layout([dict(z, inside=inside, headCover=c) for z in zones["longitudinal"]], s, rise)
+        typed_zones, zones["longitudinal"] = (head_layout([dict(z, inside=inside, headCover=c) for z in each], s, rise)
+                                              for each in (zones["longitudinal"], filled_sizes(zones["longitudinal"], s)))
         reach = cage + max((projection_mm(s, z) for z in zones["longitudinal"]), default=0.0)
         arrangement = {"longitudinal"} | ({"ring"} if sizes_vary else set()) | ({"spiral"} if reach > lift_limit(s) + TOL else set())
         blocked = set()
@@ -2236,7 +2236,9 @@ def schedule(case, suggest=True, rise=None):
                 if bottom < 75.0 - TOL or role == "spiral" and bottom <= 75.0 + TOL:
                     issues.append(issue("Z-02", "Warning", type=mark, role=role, cage=cage, first=75.0))
                     blocked.add(role)
-        if "longitudinal" not in blocked:
+        if "longitudinal" in blocked:
+            zones["longitudinal"] = typed_zones     # no bars are laid, so the findings are of those typed
+        else:
             zones["longitudinal"] = continued_zones(zones["longitudinal"], s)
             for z in zones["longitudinal"]:
                 if "through" in z or "typedBar" in z:
@@ -2402,7 +2404,8 @@ def schedule(case, suggest=True, rise=None):
             if i["rule"] == "Z-01" and i["data"].get("type") == mark and not any(b["role"] == i["data"]["role"] for b in bars):
                 i["data"].pop("pastToe", None)
         if suggest:
-            detail += detailing(s, t, bottoms[key(mark)], shafts.get(key(mark), []), as_typed, blocked)
+            detail += detailing(s, t, bottoms[key(mark)], shafts.get(key(mark), []),
+                                dict(as_typed, longitudinal=zones["longitudinal"]), blocked)     # the main bars laid (Z-04)
         # The schedule's rows, and where the bars of each stand: its run, or its zone's row (#1459).
         placements = [dict({k: b[k] for k in ("mark", "role", "perPile", "from", "to")}, run=b.get("run"), row=b.get("row")) for b in bars]
         for b, placement in zip(bars, placements):
@@ -3868,6 +3871,12 @@ def smaller_zone_cases():
     yield pile("two-lifts", (6000, 25, 12, 1), (6500, 20, 12, 1), (18000, 25, 12, 1), lift=12000)
     yield pile("pairs", (4000, 25, 24, 2), short, (12000, 25, 24, 2))
     yield pile("clearance", (4000, 32, 12, 1), (4500, 16, 16, 2), (12000, 25, 36, 1), diameter=1000, minimum=0)
+    # 12T16 are 0.21 % of the area and 12T25 are 0.52 %: the check of the least steel, D-02, reads the bars laid.
+    yield pile("least-steel", (3000, 25, 12, 1), (3500, 16, 12, 1), toe)
+    # A gap between the zones, Z-01, leaves the main bars out: nothing runs through, and Z-03 speaks of the bars typed.
+    gap = pile("gap", (4000, 25, 24, 2), short, (12000, 25, 24, 2))
+    gap["input"]["longitudinal"][2]["from"] = 4600
+    yield gap
 
 
 def short_zone_cases():

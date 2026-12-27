@@ -856,6 +856,7 @@ namespace mbi.rebarx.core
                 if (double.IsNaN(_preferences.Projection) && (headLap || longZones != entered))
                     projections = HeadProjections(entered, inner, type.Cover, headLap);
             }
+            type.Laid = longZones;
             bool changedPlaces = BundleChanges(type, longZones);
 
             // Laps shorter than the minimum with a zone's bar (K-03), before the arrangement, which the longitudinal lap shapes.
@@ -3910,6 +3911,9 @@ namespace mbi.rebarx.core
 
             /// <summary>An Error stopped the longitudinal bars' arrangement: their runs are unknown.</summary>
             internal bool ArrangementStopped { get; set; }
+
+            /// <summary>The main bars' zones with the bars laid, not those typed, where a short zone takes others (Z-04).</summary>
+            internal List<PileZoneRow> Laid { get; set; }
 
             internal List<PileZoneRow> Zones(BarRole role)
             {
