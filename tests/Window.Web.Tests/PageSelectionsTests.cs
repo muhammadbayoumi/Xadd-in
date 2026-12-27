@@ -118,13 +118,14 @@ namespace Window.Web.Tests
         [Fact]
         public void A_page_that_was_left_is_not_followed_any_more()
         {
-            frame.Add(new FrameProject(project, ducts, Array.Empty<string>()));
+            var shown = new FrameProject(project, ducts, Array.Empty<string>());
+            frame.Add(shown);
             Flush();
             SelectCell(1);
             var before = Content.Page("ducts").Selection.Current;
-            frame.Go(new FrameProject(project, ducts, Array.Empty<string>()), PagePlace.Of("sizes"));
+            frame.Go(shown, PagePlace.Of(mbi.samples.DuctX.SettingsPage));
             Flush();
-            Assert.Equal("sizes", frame.PageId);
+            Assert.Equal(mbi.samples.DuctX.SettingsPage, frame.PageId);
             Edit(new EditBatch("Length").Set("ducts", Row("D-01"), "Length", CellValue.FromNumber(5600)));
             SelectCell(2);
             Assert.Same(before, Content.Page("ducts").Selection.Current);
