@@ -91,6 +91,8 @@ namespace Window.Web.Tests
         public void A_ready_page_gets_its_look_its_places_and_then_what_stands_in_them()
         {
             WindowTalk talk = Ducts();
+            // Nothing before that: it would come without its look.
+            Assert.Empty(Run());
             string[] all = Ready(talk, Run);
             Assert.Equal(new[] { "theme", "widths", "frame", "table", "table" }, Kinds(all));
             Assert.Equal(Look, all[0]);
@@ -194,8 +196,6 @@ namespace Window.Web.Tests
         public void The_window_opens_as_its_settings_say()
         {
             WindowTalk talk = Ducts(WindowSettings.Install.WithSidebarAtStart(false).WithSidePaneAtStart(true));
-            // Said before the page is ready, so the window drops it.
-            sent.Clear();
             string[] all = Ready(talk, Run);
             Assert.Equal(new[] { "theme", "widths", "frame", "table", "table", "pane", "drawing" }, Kinds(all));
             Assert.Contains(@"""sidebar"":{""width"":0,", all[1]);
