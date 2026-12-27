@@ -53,20 +53,22 @@ namespace mbi.rebarx.ui
         public ModuleIdentity Identity => Own;
 
         /// <summary>RebarX with no window, the same object each time; null before the host has initialised the module.</summary>
-        public IProduct Product => _paged?.Product;
+        public IProduct Product => _host == null ? null : Paged.Product;
+
+        // Made when a window asks for it, and not in Initialize: nothing of that window can then stop RebarX's own button.
+        private RebarXPaged Paged => _paged ?? (_paged = new RebarXPaged(_host.Log));
 
         /// <inheritdoc/>
         public IProductPages CreatePages(IProject project, IProductProject open)
         {
-            if (_paged == null) throw new InvalidOperationException("RebarX makes its pages only after the host has initialised it.");
-            return _paged.CreatePages(project, open);
+            if (_host == null) throw new InvalidOperationException("RebarX makes its pages only after the host has initialised it.");
+            return Paged.CreatePages(project, open);
         }
 
         /// <summary>Keeps the host, whose shell opens the window.</summary>
         public void Initialize(IModuleHost host)
         {
             _host = host ?? throw new ArgumentNullException(nameof(host));
-            _paged = new RebarXPaged(host.Log);
         }
 
         /// <summary>
