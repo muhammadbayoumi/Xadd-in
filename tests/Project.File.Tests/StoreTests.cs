@@ -216,20 +216,6 @@ namespace Project.File.Tests
 
         // ---- what is not saved over
 
-        // As Excel leaves a file after a save of its own: with other bytes than ours, and what the project knows (#1956, task 13).
-        [Fact]
-        public void A_file_known_by_what_it_held_is_saved_over_only_while_it_holds_that()
-        {
-            var (disk, store, version) = Opened();
-            FileVersion known = new ProjectFiles().Remembered(version.Content);
-            Assert.Same(version.Content, known.Content);
-            Assert.Equal(FileProblem.None, Save(store, Path1, Content("mine"), known).Problem);
-            Assert.Equal("mine", MarkIn(disk.Files[Path1]));
-
-            ProjectFileSaved saved = Save(store, Path1, Content("again"), new ProjectFiles().Remembered(version.Content));
-            Assert.Equal((FileProblem.Changed, "mine"), (saved.Problem, MarkIn(disk.Files[Path1])));
-        }
-
         [Fact]
         public void A_file_another_program_changed_is_not_saved_over()
         {

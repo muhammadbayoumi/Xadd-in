@@ -153,7 +153,7 @@ namespace mbi.platform.projects
         // Under the lock, or before anyone else has the project: which tables hold something else than its file.
         private void CountDifferences()
         {
-            foreach (KeyValuePair<string, TableContent> table in _now) if (!table.Value.HoldsWhat(_kept.Tables[table.Key])) _kept.Different.Add(table.Key);
+            foreach (KeyValuePair<string, TableContent> table in _now) if (!HoldsTheSame(table.Value, _kept.Tables[table.Key])) _kept.Different.Add(table.Key);
         }
 
         /// <summary>
@@ -611,7 +611,16 @@ namespace mbi.platform.projects
             TableContent[] others = side.Tables.Where(t => !ReferenceEquals(t, _now[t.TableId])).ToArray();
             _tables.Put(others);
             foreach (TableContent table in others) Edits.MarkChanged(ChangeOrigin.Manual, table.TableId);
-            Edits.ReadChanged();
+            try
+            {
+                Edits.ReadChanged();
+            }
+            catch
+            {
+                // The tables hold it, so it is taken for in, whoever could not hear of it.
+                if (_incoming != null) Settle();
+                throw;
+            }
 
             // Where every table reads as it did, nobody was told.
             if (_incoming != null) Settle();
@@ -698,12 +707,14 @@ namespace mbi.platform.projects
                 was = Differs;
                 _questions = questions;
                 foreach (string tableId in change.Tables) _now[tableId] = _tables.ContentOf(tableId);
-                foreach (Kept kept in Named) kept.Names.Follow(change, Edits.Current);
+                
+                // Two versions can have one record: those of the file and of the workbook, while nothing was changed in either.
+                foreach (WindowNames names in Named.Select(k => k.Names).Concat(_unsure.Values.Select(u => u.Since)).Distinct()) names.Follow(change, Edits.Current);
                 foreach (Kept kept in Versions)
                 {
                     foreach (string tableId in change.Tables)
                     {
-                        if (_now[tableId].HoldsWhat(kept.Tables[tableId])) kept.Different.Remove(tableId);
+                        if (HoldsTheSame(_now[tableId], kept.Tables[tableId])) kept.Different.Remove(tableId);
                         else kept.Different.Add(tableId);
                     }
                 }

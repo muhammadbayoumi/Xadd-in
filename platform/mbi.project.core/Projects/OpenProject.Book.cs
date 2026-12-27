@@ -44,6 +44,16 @@ namespace mbi.platform.projects
         // The tables it lacks. What _book has for one is what was there before it went.
         private HashSet<string> _bookLacks = new HashSet<string>(StringComparer.Ordinal);
 
+        // The tables with a formula somewhere in them. Which cell holds it is not known.
+        private HashSet<string> _bookFormulas = new HashSet<string>(StringComparer.Ordinal);
+
+        // What was written since the last read and is not known to be there as it was meant: a call was refused, or rows came, whose cells the program can
+        // have filled. With the names the window gave the rows since.
+        private readonly Dictionary<string, (BookWriting Writing, WindowNames Since)> _unsure = new Dictionary<string, (BookWriting, WindowNames)>(StringComparer.Ordinal);
+
+        // The file as the spreadsheet program saved it, where its workbook could not be read since.
+        private FileVersion _savedThere;
+
         /// <summary>Whether it knows a workbook of it that is open.</summary>
         internal bool HasBook => _book != null;
 
@@ -72,6 +82,7 @@ namespace mbi.platform.projects
             }
             var lackedThen = new HashSet<string>(lacked, StringComparer.Ordinal);
             var lacks = new HashSet<string>(StringComparer.Ordinal);
+            var formulas = new HashSet<string>(StringComparer.Ordinal);
             var tables = new Dictionary<string, TableContent>(StringComparer.Ordinal);
             foreach (TableSchema schema in Product.Format.Tables)
             {
@@ -79,27 +90,79 @@ namespace mbi.platform.projects
                 if (read.Found) tables.Add(schema.TableId, ContentOf(read.Snapshot));
                 else if (read.Outcome == WriteOutcome.Missing) lacks.Add(schema.TableId);
                 else return new BookAnswer(read.Outcome, schema.DefaultName, read.Detail);
+                if (read.Found && read.Snapshot.HasFormulas) formulas.Add(schema.TableId);
             }
             if (tables.Count == 0) return new BookAnswer(WriteOutcome.Missing, null, "The workbook has none of the project's tables.");
 
+            // What it held is known only now, where the last writing left that open.
+            Dictionary<string, TableContent> held = known.Tables.ToDictionary(t => t.Key, t => t.Value, StringComparer.Ordinal);
+            Dictionary<string, IReadOnlyDictionary<string, string>> names = NamesOf(known).ToDictionary(n => n.Key, n => n.Value, StringComparer.Ordinal);
+            Dictionary<string, TableContent> mine = here.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal);
+            var filled = new List<JoinArrival>();
+            foreach (string tableId in _unsure.Keys.Where(tables.ContainsKey).ToList())
+            {
+                BookWriting.Found found = _unsure[tableId].Writing.After(tables[tableId]);
+                IReadOnlyDictionary<string, string> since = _unsure[tableId].Since.All(tableId);
+                held[tableId] = found.Known;
+                names[tableId] = found.Names.Where(n => since.ContainsKey(n.Value)).ToDictionary(n => n.Key, n => since[n.Value], TableReading.KeyComparer);
+                int told;
+                mine[tableId] = Filled(tableId, mine[tableId], found, since, out told);
+                if (told > 0) filled.Add(new JoinArrival(tableId, 0, 0, told));
+            }
+
             // A table that went is remembered as it was, since nothing there says otherwise, and is told of once: one that was not there before is not gone.
-            var held = new SaveSide(Product.Format.Tables.Select(s => tables.TryGetValue(s.TableId, out TableContent table) ? table : known.Tables[s.TableId]).ToList(), questions);
-            var there = new SaveSide(held.Tables.Where(t => !lacks.Contains(t.TableId) || lackedThen.Contains(t.TableId)).ToList(), questions);
-            IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names = NamesOf(known);
-            SaveJoin join = SaveJoin.Of(Product.Format, Hasher, known.Side, here, there, tableId => names[tableId]);
+            var there = new SaveSide(Product.Format.Tables.Where(s => tables.ContainsKey(s.TableId) || lackedThen.Contains(s.TableId))
+                .Select(s => tables.TryGetValue(s.TableId, out TableContent table) ? table : held[s.TableId]).ToList(), questions);
+            SaveJoin join = SaveJoin.Of(Product.Format, Hasher, new SaveSide(held.Values.ToList(), known.Questions), new SaveSide(mine.Values.ToList(), here.Questions), there, tableId => names[tableId]);
             Joined joined = join.Joined;
             var byThere = Product.Format.Tables.ToDictionary(s => s.TableId, s => (IReadOnlyDictionary<string, string>)NamesOn(joined.By(s.TableId, r => r.There), joined.By(s.TableId, r => r.Now)), StringComparer.Ordinal);
+            var book = new SaveSide(Product.Format.Tables.Select(s => tables.TryGetValue(s.TableId, out TableContent table) ? table : held[s.TableId]).ToList(), questions);
             _bookLacks = lacks;
-
-            // Where nothing came, the records of the names go on as they are: they know rows that went, and that an Undo brings back.
-            if (joined.Notes.Count + joined.Arrivals.Count == 0 && join.Side.Questions == here.Questions && join.Side.Tables.All(t => t.HoldsWhat(_now[t.TableId], ProjectJoin.Alike)))
+            _bookFormulas = formulas;
+            bool wasUnsure = _unsure.Count > 0;
+            _unsure.Clear();
+            bool isNews = joined.Notes.Count + joined.Arrivals.Count + filled.Count > 0;
+            if (!isNews && join.Side.Questions == here.Questions && join.Side.Tables.All(t => HoldsTheSame(t, _now[t.TableId])))
             {
-                bool isAsItWas = _book != null && held.Tables.All(t => t.HoldsWhat(_book.Tables[t.TableId]));
-                lock (_gate) _book = new Kept(held.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal), questions, isAsItWas ? _book.Names : new WindowNames(Edits.Current, byThere));
-                return new BookAnswer(null);
+                // Nothing came, so the records of the names go on as they are: they know rows that went, and that an Undo brings back.
+                bool isAsItWas = !wasUnsure && book.Tables.All(t => HoldsTheSame(t, known.Tables[t.TableId]));
+                lock (_gate) _book = new Kept(book.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal), questions, isAsItWas ? known.Names : new WindowNames(Edits.Current, byThere));
             }
-            PutIn(new Incoming(join.Side, Through(_kept, joined), new[] { joined }) { Book = held, BookNames = byThere });
-            return new BookAnswer(joined.Notes.Count + joined.Arrivals.Count == 0 ? null : new ProjectNews(joined.Notes, joined.Arrivals));
+            else PutIn(new Incoming(join.Side, Through(_kept, joined), new[] { joined }) { Book = book, BookNames = byThere });
+            if (_savedThere != null) FileIs(_savedThere);
+            return new BookAnswer(!isNews ? null : new ProjectNews(joined.Notes, joined.Arrivals.Concat(filled).ToList()));
+        }
+
+        // The window's table with what the program filled in rows that came from here, where the window has a blank there still. Cells of the user's own
+        // columns come with no word; told: those of the product's.
+        private TableContent Filled(string tableId, TableContent table, BookWriting.Found found, IReadOnlyDictionary<string, string> since, out int told)
+        {
+            told = 0;
+            if (found.Filled.Count == 0) return table;
+            TableSchema schema = Product.Format.Tables.First(t => t.TableId == tableId);
+            string[] keys = new QuestionTables(Product.Format, Hasher, new[] { table }).KeysOf(tableId).ToArray();
+            CellValue[][] rows = table.Rows.Select(r => r.ToArray()).ToArray();
+            foreach ((string name, int column, CellValue value) in found.Filled)
+            {
+                string now;
+                int[] same = since.TryGetValue(name, out now) ? Enumerable.Range(0, keys.Length).Where(r => TableReading.KeyComparer.Equals(keys[r], now)).Take(2).ToArray() : new int[0];
+                if (same.Length != 1 || column >= table.Headers.Count || !rows[same[0]][column].IsBlank) continue;
+                rows[same[0]][column] = value;
+                if (schema.FindColumn(TableHeaders.Normalize(table.Headers[column])) != null) told++;
+            }
+            return new TableContent(table.TableId, table.ExcelName, table.HeaderRow, table.Headers, rows);
+        }
+
+        /// <summary>
+        /// Whether two tables hold the same data, as the join and the writing see it: blank rows are none, and a number one bit off, as a formula gives it,
+        /// is the same.
+        /// </summary>
+        private static bool HoldsTheSame(TableContent a, TableContent b)
+        {
+            if (ReferenceEquals(a, b)) return true;
+            if (!a.Headers.SequenceEqual(b.Headers, StringComparer.Ordinal)) return false;
+            List<IReadOnlyList<CellValue>> mine = a.Rows.Where(r => !BookWriting.IsBlank(r)).ToList(), theirs = b.Rows.Where(r => !BookWriting.IsBlank(r)).ToList();
+            return mine.Count == theirs.Count && Enumerable.Range(0, mine.Count).All(r => Enumerable.Range(0, a.Headers.Count).All(c => ProjectJoin.Alike(mine[r][c], theirs[r][c])));
         }
 
         // The rows of a side that are one row of the joined project, by their name there: their name now.
@@ -142,71 +205,37 @@ namespace mbi.platform.projects
 
         /// <summary>
         /// Writes what the project has and the open workbook lacks into its cells, and nothing else: its other cells, sheets and formats stay. Asked
-        /// right after <see cref="Meet"/>, on the project's thread. What is remembered of the workbook moves forward with every call that it took, so
-        /// what a refusal leaves out is written the next time, and what was written is not taken for the user's own work there.
+        /// right after <see cref="Meet"/>, on the project's thread, once for each. Where a call is refused, or throws, what it left there is found by
+        /// the next <see cref="Meet"/>, and the rest is written after that.
         /// </summary>
         /// <param name="cells">The workbook's tables.</param>
         /// <returns>
         /// Where it stopped, or that all is written; Missing with the name of a table that the workbook lacks and the project has rows for. The
         /// questions are the caller's to write then: <see cref="QuestionsForBook"/>.
         /// </returns>
-        /// <exception cref="InvalidOperationException">No workbook was met.</exception>
+        /// <exception cref="InvalidOperationException">No workbook was read, or none since the last writing.</exception>
         internal BookAnswer WriteTo(ITableStore cells)
         {
             if (cells == null) throw new ArgumentNullException(nameof(cells));
-            if (_book == null) throw new InvalidOperationException("No workbook of the project was read.");
-            var filled = new List<TableContent>();
-            BookAnswer answer = null;
+            if (_book == null || _unsure.Count > 0) throw new InvalidOperationException("The workbook is to be read first.");
             foreach (TableSchema schema in Product.Format.Tables.Where(s => !_bookLacks.Contains(s.TableId)))
             {
-                TableContent to = _now[schema.TableId];
-                var writing = new BookWriting(schema, _book.Tables[schema.TableId], to, _book.Names.All(schema.TableId));
+                var writing = new BookWriting(schema, _book.Tables[schema.TableId], _now[schema.TableId], _book.Names.All(schema.TableId), !_bookFormulas.Contains(schema.TableId));
+                _unsure.Add(schema.TableId, (writing, new WindowNames(Edits.Current)));
                 WriteResult result = writing.Run(cells);
-                TableContent holds = writing.Holds;
+                if (result.Outcome != WriteOutcome.Written) return new BookAnswer(result.Outcome, schema.DefaultName, result.Detail);
+                if (writing.HasNewRows) continue;
+                _unsure.Remove(schema.TableId);
                 lock (_gate)
                 {
-                    var tables = _book.Tables.ToDictionary(t => t.Key, t => t.Key == schema.TableId ? holds : t.Value, StringComparer.Ordinal);
+                    Dictionary<string, TableContent> tables = _book.Tables.ToDictionary(t => t.Key, t => t.Key == schema.TableId ? writing.Meant : t.Value, StringComparer.Ordinal);
                     Dictionary<string, IReadOnlyDictionary<string, string>> names = NamesOf(_book).ToDictionary(n => n.Key, n => n.Value, StringComparer.Ordinal);
-                    names[schema.TableId] = writing.Names;
+                    names[schema.TableId] = writing.MeantNames;
                     _book = new Kept(tables, _book.Questions, new WindowNames(Edits.Current, names));
                 }
-                TableContent own = WithOwnColumns(schema, to, holds, writing.RowsHere);
-                if (own != null) filled.Add(own);
-                if (result.Outcome == WriteOutcome.Written) continue;
-                answer = new BookAnswer(result.Outcome, schema.DefaultName, result.Detail);
-                break;
             }
-
-            // What the program filled in the user's own columns, such as with a formula of theirs, is theirs: it comes in with no word.
-            if (filled.Count > 0)
-            {
-                _tables.Put(filled.ToArray());
-                foreach (TableContent table in filled) Edits.MarkChanged(ChangeOrigin.Manual, table.TableId);
-                Edits.ReadChanged();
-            }
-            if (answer != null) return answer;
             TableSchema lost = Product.Format.Tables.FirstOrDefault(s => _bookLacks.Contains(s.TableId) && !_now[s.TableId].HoldsWhat(Product.Format.Starting(s)));
             return lost == null ? new BookAnswer(null) : new BookAnswer(WriteOutcome.Missing, lost.DefaultName, "The workbook has no table '" + lost.DefaultName + "' any more.");
-        }
-
-        // The project's table with what the workbook holds in the columns that are no product's, or null where it holds the same.
-        private static TableContent WithOwnColumns(TableSchema schema, TableContent table, TableContent holds, IReadOnlyList<int> rowsHere)
-        {
-            if (!table.Headers.SequenceEqual(holds.Headers, StringComparer.Ordinal)) return null;
-            int[] own = Enumerable.Range(0, table.Headers.Count).Where(c => schema.FindColumn(TableHeaders.Normalize(table.Headers[c])) == null).ToArray();
-            CellValue[][] rows = table.Rows.Select(r => r.ToArray()).ToArray();
-            bool isOther = false;
-            for (int r = 0; r < rowsHere.Count; r++)
-            {
-                if (rowsHere[r] < 0) continue;
-                foreach (int c in own)
-                {
-                    if (ProjectJoin.Alike(rows[rowsHere[r]][c], holds.Rows[r][c])) continue;
-                    rows[rowsHere[r]][c] = holds.Rows[r][c];
-                    isOther = true;
-                }
-            }
-            return isOther ? new TableContent(table.TableId, table.ExcelName, table.HeaderRow, table.Headers, rows) : null;
         }
 
         /// <summary>The questions as the workbook is to hold them, or null for none, once every table is written.</summary>
@@ -222,29 +251,35 @@ namespace mbi.platform.projects
         }
 
         /// <summary>
-        /// The spreadsheet program saved the workbook to the project's own file, whoever asked it to: the file holds what the cells do. So they are read
-        /// first, as <see cref="Meet"/> does, and that is what the file is compared with from here on. A row that was deleted there and saved stays
-        /// deleted. What is only here, or in a table that the workbook lacks, is not saved.
+        /// The spreadsheet program saved the workbook to the project's own file, whoever asked it to, and the file was read since. The workbook was read
+        /// after that save too (<see cref="Meet"/>), or this waits until it is: then the file is what the project is compared with. A row that was deleted
+        /// there and saved stays deleted. Until then the file counts as one that another program changed.
         /// </summary>
-        /// <param name="cells">The workbook's tables.</param>
-        /// <param name="questions">The questions the workbook holds, or null.</param>
-        /// <returns>As of <see cref="Meet"/>. Where the workbook could not be read, the file is compared with what it held before: nothing is lost by that.</returns>
+        /// <param name="file">What the file holds, as <see cref="IProjectFiles.OpenAsync"/> read it after the save.</param>
+        /// <param name="isRead">Whether the workbook could be read after the save.</param>
         /// <exception cref="InvalidOperationException">A save is on its way.</exception>
-        internal BookAnswer BookSaved(ITableReader cells, string questions)
+        internal void BookSaved(FileVersion file, bool isRead)
         {
-            BookAnswer met = Meet(cells, questions);
-            if (met.Outcome != WriteOutcome.Written) return met;
-            Dictionary<string, TableContent> tables = Product.Format.Tables.ToDictionary(s => s.TableId, s => _bookLacks.Contains(s.TableId) ? Product.Format.Starting(s) : _book.Tables[s.TableId], StringComparer.Ordinal);
-            FileVersion version = _files.Remembered(ProjectFileRead.Of(Product.Format.Tables.Select(s => tables[s.TableId]).ToList(), _bookLacks.ToList(), new UnreadCell[0], null, questions, _date1904));
+            if (file == null) throw new ArgumentNullException(nameof(file));
+            lock (_gate) if (_saves.Count > 0) throw new InvalidOperationException("A save is on its way.");
+            if (_book == null) return;
+            if (isRead) FileIs(file);
+            else _savedThere = file;
+        }
+
+        // The file comes of the workbook, so its rows are the workbook's of the same names.
+        private void FileIs(FileVersion file)
+        {
+            TakeWhatCame();
+            _savedThere = null;
             lock (_gate)
             {
-                _kept = new Kept(tables, questions, new WindowNames(Edits.Current, NamesOf(_book))) { Version = version };
+                _kept = new Kept(file.Content.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal), file.Content.OpenQuestions, new WindowNames(Edits.Current, NamesOf(_book))) { Version = file };
                 _savedAt = _clock();
                 CountDifferences();
             }
             _recovery?.Changed();
             _changed();
-            return met;
         }
 
         /// <summary>The workbook was closed there, saved or not. The project keeps what it holds.</summary>
@@ -252,6 +287,9 @@ namespace mbi.platform.projects
         {
             lock (_gate) _book = null;
             _bookLacks.Clear();
+            _bookFormulas.Clear();
+            _unsure.Clear();
+            _savedThere = null;
         }
     }
 }

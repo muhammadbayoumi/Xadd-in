@@ -33,9 +33,6 @@ namespace mbi.project.file
         public Task<ProjectFileSaved> SaveAsync(ProjectFormat format, string path, ProjectFileContent content, FileVersion version, bool over) =>
             StoreOf(format).SaveAsync(path, content, version, over);
 
-        /// <inheritdoc/>
-        public FileVersion Remembered(ProjectFileRead content) => new DiskVersion(null, content);
-
         private ProjectFileStore StoreOf(ProjectFormat format)
         {
             lock (_stores)

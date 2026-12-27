@@ -163,8 +163,6 @@ namespace Platform.Tests.ProjectList
             return new ProjectFileSaved(FileProblem.None, null, new Version(Files[path], ++_versions), null, null);
         }
 
-        public FileVersion Remembered(ProjectFileRead content) => new Version(content, ++_versions);
-
         internal void Put(string path, string[] types = null, string readOnly = null, string questions = null, string product = null, params string[] piles)
         {
             Files[path] = ProjectFileRead.Of(new[]

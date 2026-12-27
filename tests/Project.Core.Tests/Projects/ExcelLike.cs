@@ -8,9 +8,9 @@ using Platform.Tests.Editing;
 namespace Platform.Tests.ProjectList
 {
     /// <summary>
-    /// A workbook that answers as Excel's store does: a blank row is in no read and cannot be proved, so it cannot be deleted; a call can be refused,
-    /// an insert after some of its rows; and a column of the user's own can fill itself in a new row. Each row has a number of its own that no value
-    /// tells, as a row of a sheet has its height and its comments.
+    /// A workbook that answers as Excel's store does: a blank row is in no read and cannot be proved, so it cannot be deleted or written to; a call can
+    /// be refused after some of its rows or cells, since the store makes it of several; and a column can fill itself in a new row. Each row has a number
+    /// of its own that no value tells, as a row of a sheet has its height and its comments.
     /// </summary>
     internal sealed class ExcelLike : ITableStore
     {
@@ -37,10 +37,16 @@ namespace Platform.Tests.ProjectList
 
         internal WriteOutcome Refusal = WriteOutcome.Busy;
 
+        /// <summary>How much of the refused call is done before it: rows that go, cells that are written, and for a row that comes the row, then each of its cells.</summary>
+        internal int Done;
+
+        /// <summary>What happens there as a call is refused, such as a macro of the user's.</summary>
+        internal Action Refusing = () => { };
+
         /// <summary>A read of this table is refused.</summary>
         internal string BusyTable;
 
-        /// <summary>The user's own column that fills itself in a new row, and with what.</summary>
+        /// <summary>The column that fills itself in a new row, and with what.</summary>
         internal (string TableId, string Header, Func<RowSnapshot, CellValue> Of)? Formula;
 
         /// <summary>The number of each row, in the sheet's order.</summary>
@@ -54,17 +60,45 @@ namespace Platform.Tests.ProjectList
             return RefuseAt > 0 && --RefuseAt == 0;
         }
 
-        private WriteResult No => WriteResult.Fail(Refusal, "Excel says no.");
+        private WriteResult No()
+        {
+            Refusing();
+            return WriteResult.Fail(Refusal, "Excel says no.");
+        }
 
-        public ReadResult Read(TableSchema schema) => schema.TableId == BusyTable ? ReadResult.Fail(WriteOutcome.Busy, "A cell is being edited.") : _store.Read(schema);
+        public ReadResult Read(TableSchema schema)
+        {
+            if (schema.TableId == BusyTable) return ReadResult.Fail(WriteOutcome.Busy, "A cell is being edited.");
+            ReadResult read = _store.Read(schema);
+            if (!read.Found || Formula == null || Formula.Value.TableId != schema.TableId) return read;
+            TableSnapshot table = read.Snapshot;
+            return ReadResult.Of(new TableSnapshot(table.TableId, table.ExcelName, table.Headers, table.Rows, table.Problems, true, table.Fingerprint, table.HeaderRow, table.BodyRowCount));
+        }
 
-        public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes) => IsRefused("write " + schema.TableId + " " + writes.Count) ? No : _store.Write(schema, writes);
+        // Neither can be proved: a blank row, or one with another key.
+        private bool IsThere(TableSchema schema, RowRef row) => Rows(schema.TableId).Any(s => s.SheetRow == row.SheetRow && TableReading.KeyComparer.Equals(s.Key, row.Key));
+
+        public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes)
+        {
+            bool isRefused = IsRefused("write " + schema.TableId + " " + writes.Count);
+            if (writes.Any(w => !IsThere(schema, w.Row))) return WriteResult.Fail(WriteOutcome.Moved, "The key is no longer on its row.");
+            CellWrite[] now = isRefused ? writes.Take(Done).ToArray() : writes.ToArray();
+            WriteResult result = now.Length == 0 ? WriteResult.Written : _store.Write(schema, now);
+            return isRefused ? No() : result;
+        }
 
         public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows)
         {
-            bool isRefused = IsRefused("insert " + schema.TableId + " " + rows.Count);
-            WriteResult result = Insert(schema, position, isRefused ? rows.Take(rows.Count / 2).ToList() : rows);
-            return isRefused ? No : result;
+            if (!IsRefused("insert " + schema.TableId + " " + rows.Count)) return Insert(schema, position, rows);
+            int left = Done;
+            foreach (IReadOnlyDictionary<string, CellValue> row in rows)
+            {
+                if (left-- <= 0) break;
+                Dictionary<string, CellValue> cells = row.Take(left).ToDictionary(c => c.Key, c => c.Value);
+                Insert(schema, position++, new[] { cells });
+                left -= row.Count;
+            }
+            return No();
         }
 
         private WriteResult Insert(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows)
@@ -73,20 +107,25 @@ namespace Platform.Tests.ProjectList
             WriteResult result = _store.InsertRows(schema, position, rows);
             if (result.Outcome != WriteOutcome.Written) return result;
             _rows[schema.TableId].InsertRange(position, rows.Select(_ => ++_next));
-            if (Formula != null && Formula.Value.TableId == schema.TableId)
-                foreach (RowRef row in result.Inserted) _store.SetCell(schema.TableId, row.SheetRow, Formula.Value.Header, Formula.Value.Of(Rows(schema.TableId).Single(r => r.SheetRow == row.SheetRow)));
+            if (Formula == null || Formula.Value.TableId != schema.TableId) return result;
+            foreach (RowSnapshot row in Rows(schema.TableId).Where(r => result.Inserted.Any(n => n.SheetRow == r.SheetRow) && r[Formula.Value.Header].IsBlank).ToList())
+                _store.SetCell(schema.TableId, row.SheetRow, Formula.Value.Header, Formula.Value.Of(row));
             return result;
         }
 
         public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows)
         {
-            if (IsRefused("delete " + schema.TableId + " " + rows.Count)) return No;
-            List<RowSnapshot> read = Rows(schema.TableId);
-            if (rows.Any(r => !read.Any(s => s.SheetRow == r.SheetRow && TableReading.KeyComparer.Equals(s.Key, r.Key)))) return WriteResult.Fail(WriteOutcome.Moved, "The key is no longer on its row.");
+            bool isRefused = IsRefused("delete " + schema.TableId + " " + rows.Count);
+            if (rows.Any(r => !IsThere(schema, r))) return WriteResult.Fail(WriteOutcome.Moved, "The key is no longer on its row.");
             int header = _store.Read(schema).Snapshot.HeaderRow;
-            WriteResult result = _store.DeleteRows(schema, rows);
-            if (result.Outcome == WriteOutcome.Written) foreach (int row in rows.Select(r => r.SheetRow - header - 1).OrderByDescending(r => r)) _rows[schema.TableId].RemoveAt(row);
-            return result;
+
+            // The lowest first.
+            foreach (RowRef row in rows.OrderByDescending(r => r.SheetRow).Take(isRefused ? Done : rows.Count))
+            {
+                _store.DeleteRows(schema, new[] { row });
+                _rows[schema.TableId].RemoveAt(row.SheetRow - header - 1);
+            }
+            return isRefused ? No() : WriteResult.Written;
         }
 
         // ---- What the user does there

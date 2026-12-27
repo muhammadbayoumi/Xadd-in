@@ -25,13 +25,6 @@ namespace mbi.platform.projects
         /// <param name="version">What the file was when the project last read or wrote it, or null for a file the project has not met: a new one, or Save as.</param>
         /// <param name="over">Whether a file that is there and that the project has not met may go, since the user said so.</param>
         Task<ProjectFileSaved> SaveAsync(ProjectFormat format, string path, ProjectFileContent content, FileVersion version, bool over);
-
-        /// <summary>
-        /// The version of a file that another program wrote with this in it, such as Excel with an open workbook of the project. The file was not read, so
-        /// the next save looks whether it holds this still.
-        /// </summary>
-        /// <exception cref="ArgumentNullException"><paramref name="content"/> is null.</exception>
-        FileVersion Remembered(ProjectFileRead content);
     }
 
     /// <summary>
