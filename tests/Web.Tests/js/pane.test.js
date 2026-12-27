@@ -94,7 +94,7 @@ test('Only an expanded 700 px pane splits the parts', async () => {
   }
   widths(page, 780); // Dragged as wide, it still leaves the page beside it.
   const [a, b] = drawings(page).map(svg => svg.getBoundingClientRect());
-  equal(b.left, a.left);
+  equal([b.left, b.top > a.top], [a.left, true]);
 });
 
 test('Notes keep drawings and the page keeps its words', async () => {
