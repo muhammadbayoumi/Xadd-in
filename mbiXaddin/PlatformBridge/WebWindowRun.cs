@@ -72,7 +72,7 @@ namespace mbiXaddin.PlatformBridge
             string problem = WebRuntime.Problem();
             if (problem != null) return problem;
 
-            if (workbook == null) return "Open a workbook with RebarX's tables first, then press Web window again.";
+            if (workbook == null) return "Open a workbook with RebarX's tables first, then press New window again.";
             IModuleLog log = services.CreateLog("WebWindow");
             WebSheets sheets = SheetsOf(tables.StoreFor(workbook), services.Hasher, log, out problem);
             if (problem != null) return problem;
@@ -270,7 +270,7 @@ namespace mbiXaddin.PlatformBridge
         {
             string[] lines = reads.Where(read => !read.Value.Found && (read.Value.Outcome == WriteOutcome.Missing) == missing)
                 .Select(read => read.Key.DefaultName + ": " + (read.Value.Outcome == WriteOutcome.Busy
-                    ? "Excel is busy. Finish the cell you are typing in, then press Web window again."
+                    ? "Excel is busy. Finish the cell you are typing in, then press New window again."
                     : read.Value.Detail ?? read.Value.Outcome.ToString())).ToArray();
             return lines.Length == 0 ? null : string.Join("\n", lines);
         }

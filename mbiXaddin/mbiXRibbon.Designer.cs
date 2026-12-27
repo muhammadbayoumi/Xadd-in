@@ -585,7 +585,7 @@ namespace mbiXaddin
             this.btnWebWindow.OfficeImageId = "WindowNew";
             this.btnWebWindow.ScreenTip = "RebarX in its new window";
             this.btnWebWindow.ShowImage = true;
-            this.btnWebWindow.SuperTip = "Opens the new window, which is still being built. The RebarX button beside it opens today's window, and that still works.";
+            this.btnWebWindow.SuperTip = "Opens the new window, which is still being built. The RebarX button beside it still opens today's window.";
             this.btnWebWindow.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnWebWindow_Click);
             // 
             // group8
