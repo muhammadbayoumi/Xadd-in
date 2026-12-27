@@ -13,6 +13,7 @@ using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.validation;
+using mbi.platform.window;
 using mbi.samples;
 using mbi.window.core;
 using mbi.window.pages;
@@ -173,18 +174,28 @@ namespace Window.WebView.Tests
             Assert.Empty(_log.Errors);
         }
 
-        [Fact]
-        public void What_the_page_sends_while_the_clipboard_is_slow_comes_after_the_paste()
+        // The program that copied is slow, and Windows goes on running what the window has posted to itself.
+        [Theory]
+        [InlineData("")]
+        [InlineData("the page loads again")]
+        [InlineData("a new browser")]
+        [InlineData("the user closes the window")]
+        public void What_the_page_sends_while_the_clipboard_is_slow_comes_after_the_paste(string then)
         {
+            ProductWindow window = null;
             string page = null;
             void Say(JsonText message, int edit) => _made[0].Send(message.Add("page", page).Add("table", "ducts").Add("edit", edit).ToString());
             JsonText Message(string name) => new JsonText().Add("t", name).Add("v", 1);
             string Text()
             {
-                // The program that copied is slow, and Windows goes on running what the window has posted to itself.
                 Say(Message("typed").Add("row", 1).Add("column", "Length").Add("text", "7").Add("back", false), 2);
                 Say(Message("typed").Add("row", 1).Add("column", "Length").Add("text", "8").Add("back", false), 3);
+                if (then == "the page loads again") _made[0].End(PageRepair.LoadAgain);
+                if (then == "a new browser") _made[0].End(PageRepair.NewBrowser);
+                if (then == "the user closes the window") SendMessage(window.Window.Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
                 Pump();
+                Assert.Equal(new[] { 1, 0 }, new[] { _made.Count, _made[0].Did.Count(done => done == "reload") });
+                Assert.False(window.Window.IsDisposed);
                 return "5";
             }
             string None(string text, out bool failed)
@@ -193,18 +204,25 @@ namespace Window.WebView.Tests
                 return null;
             }
 
-            ProductWindow window = Make(new WindowClipboard(Text, None));
+            window = Make(new WindowClipboard(Text, None));
             SampleProject project = Ducts(window);
             window.Open();
             Got(true);
             page = FormattableString.Invariant($"{project.Key.Length}:{project.Key}ducts");
             Say(Message("paste").Add("rows", "1").Add("columns", "6:Length"), 1);
-            string[] answers = Got().Where(m => m.Contains("\"t\":\"answer\"")).ToArray();
+            Pump(() => then != "the user closes the window" || window.Window.IsDisposed);
 
             Assert.Empty(_log.Errors);
-            Assert.Equal(new[] { 1, 2, 3 }, answers.Select(m => int.Parse(Regex.Match(m, "\"edit\":(\\d+)").Groups[1].Value)));
             Assert.Equal(CellValue.FromNumber(8), project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == "D-01")["Length"]);
+            Assert.Equal(then == "the user closes the window", window.Window.IsDisposed);
+            Assert.Equal(then == "a new browser" ? 2 : 1, _made.Count);
+            Assert.Equal(then == "the page loads again", _made[0].Did.Contains("reload"));
+            if (then == "")
+                Assert.Equal(new[] { 1, 2, 3 }, _made[0].Did.Where(m => m.Contains("\"t\":\"answer\"")).Select(m => int.Parse(Regex.Match(m, "\"edit\":(\\d+)").Groups[1].Value)));
         }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
         // Only that it is there: reading it would read the clipboard of whoever runs the tests. Without it a paste does nothing and says nothing.
         [Fact]
@@ -215,10 +233,10 @@ namespace Window.WebView.Tests
             var window = new ProductWindow(_windows, _windows, engine, _store, _log, "DuctX", FakeWindows.Near, "web", () => Look, CultureInfo.InvariantCulture.NumberFormat,
                 File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             _ends.Add(window.Window);
-            object held = window;
-            foreach (string field in new[] { "_talk", "_tables", "clipboard" })
-                held = held.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(held);
-            Assert.IsType<WindowClipboard>(held);
+            object Held(object by, string field) => by.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(by);
+            var clipboard = Assert.IsType<WindowClipboard>(Held(Held(Held(window, "_talk"), "_tables"), "clipboard"));
+            Assert.Equal((Func<string>)ExcelClipboard.ReadText, Held(clipboard, "_text"));
+            Assert.Equal((WindowClipboard.SpreadsheetReader)ExcelClipboard.ReadSpreadsheet, Held(clipboard, "_spreadsheet"));
         }
 
         [Fact]
