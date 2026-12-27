@@ -15,7 +15,7 @@ import { Settings } from './Settings';
 import { hearShortcuts } from './shortcuts';
 import { showSidebar, Sidebar, tellSidebar } from './Sidebar';
 import { showStatus, StatusLine } from './StatusLine';
-import { showTop, TopRow } from './TopRow';
+import { showCaption, showTop, TopRow } from './TopRow';
 import '../controls/banner.css';
 import '../controls/button.css';
 import '../controls/card.css';
@@ -99,6 +99,14 @@ let asked = false;
 const inSidebar = (target: EventTarget | null) => target instanceof Element && target.closest('.side') !== null;
 const openTab = () => document.querySelector<HTMLElement>('.pane [role=tab][aria-selected=true]');
 const toggle = () => document.querySelector<HTMLElement>('.top-side > button');
+
+let drags = false;
+on('caption', (caption) => {
+  showCaption({ caption });
+  if (drags) return;
+  drags = true;
+  showTop({ drags });
+});
 
 on('widths', ({ sidebar, pane }) => {
   const widths = { sidebar, pane }, had = inSidebar(document.activeElement);

@@ -74,8 +74,6 @@
 
 .page-room > .banner-scroll {
   overflow-x: hidden;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border-control-hover) transparent;
 }
 
 /* As wide as those that are pinned: the scroller stands in the room beside them. */
@@ -143,11 +141,19 @@
    sidebar is shut. */
 .top {
   grid-area: top;
+  app-region: drag;
   reading-order: -2;                         /* before a sidebar that lies over the page */
   box-sizing: border-box;
   display: flex;
   height: 45px;
   --button-height: 28px;
+}
+
+/* The first press outside an overlaid sidebar closes it. WebView2 suspends dragging itself for popovers and modals. */
+.frame:has(> .over-press) .top,
+.top button,
+.top .button-split {
+  app-region: no-drag;
 }
 
 .top-side,
@@ -229,6 +235,54 @@
 
 .top-row .button-split {
   margin: 0 4px;
+}
+
+.top-page:has(> .caps) {
+  padding-right: 0;
+}
+
+/* Leave 96px for the folded row's controls, gaps and drag space at the narrowest width. */
+.top-page:has(> .caps) .top-title {
+  min-width: clamp(56px, 100% - 96px, 60px);
+}
+
+/* The window counts three widths of 46px from the right edge. */
+.caps {
+  display: flex;
+  align-self: stretch;
+  margin-left: 12px;
+  color: var(--color-foreground);
+}
+
+.caps > span {
+  display: grid;
+  place-items: center;
+  width: 46px;
+}
+
+.caps[data-inactive] {
+  color: var(--color-tertiary-foreground);
+}
+
+/* A held button looks pressed only while the pointer is still over it. */
+.caps > [data-over] {
+  background: var(--color-accent);
+  color: var(--color-foreground);
+}
+
+.caps > [data-over]:last-child {
+  background: var(--color-destructive);
+  color: var(--color-destructive-foreground);
+}
+
+:root[data-theme="contrast"] .caps > span {
+  background: Canvas;
+  color: CanvasText;
+}
+
+:root[data-theme="contrast"] .caps > [data-over] {
+  background: Highlight;
+  color: HighlightText;
 }
 
 /* The status line */

@@ -81,6 +81,41 @@ namespace Platform.Tests.Drawing.Pdf
         private static double Advance(FontSubset subset, string text, double em)
             => text.Sum(c => subset.Width(subset.GlyphOf[c])) / 1000.0 * em;
 
+        // The lowest and the highest point of a text's letters at `em`, in millimetres above its baseline, from the header of
+        // each glyph's outline: yMin at its byte 4 and yMax at its byte 8, signed and big-endian. A space has none.
+        private static (double Lowest, double Highest) InkOf(string text, double em)
+        {
+            byte[][] glyphs = text.Select(c => SegoeUI.GlyphData(SegoeUI.GlyphOf(c))).Where(glyph => glyph.Length > 0).ToArray();
+            double At(byte[] glyph, int field) => (short)((glyph[field] << 8) | glyph[field + 1]) * em / SegoeUI.UnitsPerEm;
+            return (glyphs.Min(glyph => At(glyph, 4)), glyphs.Max(glyph => At(glyph, 8)));
+        }
+
+        // Where the content writes a part, which has to be there.
+        private static int Find(string content, string part)
+        {
+            int at = content.IndexOf(part, StringComparison.Ordinal);
+            Assert.True(at >= 0, "The content does not write " + part.Replace('\n', ' ') + ".");
+            return at;
+        }
+
+        // The corners of the one halo the content fills: the path in the paper's white.
+        private static Point2[] HaloOf(string content)
+        {
+            Assert.Equal(1, Count(content, "\n1 g\n"));
+            string path = content.Substring(Find(content, "\n1 g\n") + "\n1 g\n".Length);
+            path = path.Substring(0, path.IndexOf("h\nf\n", StringComparison.Ordinal)).TrimEnd('\n');
+            return path.Split('\n').Select(op => op.Split(' '))
+                       .Select(op => new Point2(double.Parse(op[0], CultureInfo.InvariantCulture), double.Parse(op[1], CultureInfo.InvariantCulture))).ToArray();
+        }
+
+        // The height of the baseline of each line of text, in the order written.
+        private static double[] Baselines(string content)
+            => content.Split('\n').Where(op => op.EndsWith(" Tm", StringComparison.Ordinal))
+                      .Select(op => double.Parse(op.Split(' ')[5], CultureInfo.InvariantCulture)).ToArray();
+
+        // The em of a text whose capitals are `size` high.
+        private static double EmOf(double size) => size * 2048 / 1434;
+
         [Fact]
         public void The_sheet_writes_exactly_its_operators()
         {
@@ -90,8 +125,7 @@ namespace Platform.Tests.Drawing.Pdf
 
             // Capitals of 3.5 mm are set at 3.5 x 2048 / 1434 = 4.9986 mm to the em (#1261).
             double em = 3.5 * 2048 / 1434, upm = SegoeUI.UnitsPerEm;
-            double up = SegoeUI.Ascent / upm * em, down = -SegoeUI.Descent / upm * em, line = up + down;
-            double halo = 2 * Dip;
+            double down = -SegoeUI.Descent / upm * em, halo = 2 * Dip;
 
             var expected = new StringBuilder();
             expected.Append("2.834646 0 0 2.834646 0 0 cm\n1 J 1 j\n");
@@ -115,19 +149,6 @@ namespace Platform.Tests.Drawing.Pdf
             }
             expected.Append("S\n");
 
-            // Its text stands beside the line, 2 DIP above its middle (#1328 part a1): its box's bottom centre 2 DIP over
-            // (70, 40), the box as wide as its glyphs' advances and one line tall, over a white halo 2 DIP round it. It is
-            // written before the dimension's lines, so its halo never covers the line it stands beside (#1335).
-            double width = Advance(subset, "2000", em);
-            double left = 70 - width / 2, right = 70 + width / 2, bottom = 40 + 2 * Dip, top = bottom + line;
-            expected.Append("1 g\n")
-                    .Append(N(left - halo)).Append(' ').Append(N(top + halo)).Append(" m\n")
-                    .Append(N(right + halo)).Append(' ').Append(N(top + halo)).Append(" l\n")
-                    .Append(N(right + halo)).Append(' ').Append(N(bottom - halo)).Append(" l\n")
-                    .Append(N(left - halo)).Append(' ').Append(N(bottom - halo)).Append(" l\nh\nf\n");
-            expected.Append("0 g\nBT\n/F1 4.9986 Tf\n1 0 0 1 ").Append(N(left)).Append(' ').Append(N(top - up)).Append(" Tm\n<")
-                    .Append(Glyphs(subset, "2000")).Append("> Tj\nET\n");
-
             // The dimension, from (50, 50) to (90, 50) on paper, its line 10 mm below at y = 40. Each extension line starts
             // 2 DIP off its point and runs 6 DIP past the line; each tick reaches 4 DIP along both axes from its end.
             expected.Append("50 ").Append(N(50 - 2 * Dip)).Append(" m\n50 ").Append(N(40 - 6 * Dip)).Append(" l\nS\n");
@@ -137,6 +158,21 @@ namespace Platform.Tests.Drawing.Pdf
                     .Append(N(50 + 4 * Dip)).Append(' ').Append(N(40 + 4 * Dip)).Append(" l\nS\n");
             expected.Append(N(90 - 4 * Dip)).Append(' ').Append(N(40 - 4 * Dip)).Append(" m\n")
                     .Append(N(90 + 4 * Dip)).Append(' ').Append(N(40 + 4 * Dip)).Append(" l\nS\n");
+
+            // Its text stands beside the line, 2 DIP above its middle (#1328 part a1): the font's box as wide as its glyphs'
+            // advances, its bottom centre 2 DIP over (70, 40), so its baseline the descent above that. It is written last, over
+            // a white halo 2 DIP round the digits: from the foot of the 0 to the head of the 2, which ends above the line.
+            double width = Advance(subset, "2000", em), baseline = 40 + 2 * Dip + down;
+            double left = 70 - width / 2, right = 70 + width / 2;
+            double low = baseline + InkOf("2000", em).Lowest - halo, high = baseline + InkOf("2000", em).Highest + halo;
+            Assert.True(low > 40 + PrintPalette.ThinMm / 2 + halo, "The halo ends at " + N(low) + ", by the line.");
+            expected.Append("1 g\n")
+                    .Append(N(left - halo)).Append(' ').Append(N(high)).Append(" m\n")
+                    .Append(N(right + halo)).Append(' ').Append(N(high)).Append(" l\n")
+                    .Append(N(right + halo)).Append(' ').Append(N(low)).Append(" l\n")
+                    .Append(N(left - halo)).Append(' ').Append(N(low)).Append(" l\nh\nf\n");
+            expected.Append("0 g\nBT\n/F1 4.9986 Tf\n1 0 0 1 ").Append(N(left)).Append(' ').Append(N(baseline)).Append(" Tm\n<")
+                    .Append(Glyphs(subset, "2000")).Append("> Tj\nET\n");
 
             // The label: its box's bottom left corner on (30, 110), so its baseline the descent above it.
             expected.Append("BT\n/F1 4.9986 Tf\n1 0 0 1 30 ").Append(N(110 + down)).Append(" Tm\n<")
@@ -324,9 +360,8 @@ namespace Platform.Tests.Drawing.Pdf
 
             Assert.StartsWith("2.834646 0 0 2.834646 0 0 cm\n1 J 1 j\nq\n20 20 100 100 re\nW* n\n", content);
             Assert.Contains("1 g\n", content);
-            // The text and its halo inside the one clip, before its restore; the dimension's lines follow its text (#1335).
-            Assert.True(content.IndexOf("ET\n", StringComparison.Ordinal) < content.LastIndexOf("Q\n", StringComparison.Ordinal));
-            Assert.EndsWith("S\nQ\n", content);
+            // The text and its halo inside the one clip, before its restore: the text is the last the viewport writes.
+            Assert.EndsWith("ET\nQ\n", content);
             Assert.Equal(1, Count(content, "q\n"));
         }
 
@@ -334,20 +369,204 @@ namespace Platform.Tests.Drawing.Pdf
         public void A_dimensions_text_placed_away_keeps_the_parts_order_so_its_leader_is_under_its_halo()
         {
             // The dimension from (50, 50) to (90, 50) on paper, its line 10 mm below at y = 40, and its text placed at
-            // (0, 0.5) m, (70, 80) on paper, over a leader from the middle of the line up to there. Only a text that stands
-            // beside its line is written first (#1335). A text placed away keeps the parts' order, so the leader is stroked
-            // after the dimension's lines and before the text's halo and its glyphs, which cover its end.
+            // (0, 0.5) m, (70, 80) on paper, over a leader from the middle of the line up to there. The leader is stroked
+            // after the dimension's lines and before the text's halo and its glyphs.
             Sheet sheet = ModelOnly(Dimensions, 1,
                 new Dimension(default(EntityRef), new Point2(-1, -1), new Point2(1, -1), -0.5, "2000", 3.5, SizeUnit.Paper, new Point2(0, 0.5), Dimensions));
             string content = ContentOf(sheet);
 
             const string line = "50 40 m\n90 40 l\nS\n", leader = "70 40 m\n70 80 l\nS\n";
-            Assert.Contains(leader, content);
-            int stroked = content.IndexOf(leader, StringComparison.Ordinal);
-            Assert.True(content.IndexOf(line, StringComparison.Ordinal) < stroked, "The leader is stroked before the dimension's line.");
-            Assert.True(stroked < content.IndexOf("h\nf\n", StringComparison.Ordinal), "The text's halo is painted before the leader is stroked.");
-            Assert.True(stroked < content.IndexOf("BT\n", StringComparison.Ordinal), "The text is written before the leader is stroked.");
+            int stroked = Find(content, leader);
+            Assert.True(Find(content, line) < stroked, "The leader is stroked before the dimension's line.");
+            Assert.True(stroked < Find(content, "h\nf\n"), "The text's halo is painted before the leader is stroked.");
+            Assert.True(stroked < Find(content, "BT\n"), "The text is written before the leader is stroked.");
         }
+
+        [Theory]
+        [InlineData("(100)")]
+        [InlineData("2000")]
+        public void A_text_placed_on_its_leader_leaves_it_whole(string text)
+        {
+            // The line at y = 50 from (50, 50) to (90, 50), and the text at (30, 50): its leader runs level along the foot of
+            // the font's box, to its middle. A bracket goes low, so the halo gives its margin up there to clear the leader.
+            Sheet sheet = ModelOnly(Dimensions, 1,
+                new Dimension(default(EntityRef), new Point2(-1, -1), new Point2(1, -1), 0, text, 2.5, SizeUnit.Paper, new Point2(-2, -1), Dimensions));
+            string content = ContentOf(sheet);
+
+            Assert.True(Find(content, "70 50 m\n30 50 l\nS\n") < Find(content, "\n1 g\n"), "The leader is stroked over the text.");
+            double low = HaloOf(content).Min(corner => corner.Y);
+            Assert.True(low >= 50 + PrintPalette.ThinMm / 2 - 1e-4, "The halo of " + text + " ends at " + N(low) + ", on its leader.");
+            double lowest = Baselines(content).Single() + InkOf(text, EmOf(2.5)).Lowest;
+            Assert.True(low < lowest, "The halo cuts a letter.");
+            // It gives up no more than that: there is no tick here.
+            Assert.Equal(N(Math.Max(lowest - 2 * Dip, 50 + PrintPalette.ThinMm / 2)), N(low));
+        }
+
+        [Theory]
+        [InlineData("75", DimensionTextSide.Above, 2.5)]
+        [InlineData("(g@,)", DimensionTextSide.Above, 1.8)]
+        [InlineData("(g@,)", DimensionTextSide.Above, 2.5)]
+        [InlineData("(g@,)", DimensionTextSide.Above, 3.5)]
+        [InlineData("75", DimensionTextSide.Below, 2.5)]
+        [InlineData("\u01FA", DimensionTextSide.Below, 1.8)]      // an A with a ring and an acute, near the font's ascent
+        [InlineData("\u067E", DimensionTextSide.Above, 2.5)]      // an Arabic letter whose dots go under the font's descent
+        public void A_dimensions_halo_covers_its_letters_whole_and_leaves_its_line_whole(string text, DimensionTextSide side, double size)
+        {
+            // The line at y = 40, its ink half of 0.25 mm each way. Under a "g" the halo's margin alone would reach it.
+            string content = ContentOf(ModelOnly(Dimensions, 1,
+                new Dimension(default(EntityRef), new Point2(-1, -1), new Point2(1, -1), -0.5, text, size, SizeUnit.Paper, null, Dimensions, side)));
+            Point2[] halo = HaloOf(content);
+            double low = halo.Min(corner => corner.Y), high = halo.Max(corner => corner.Y), baseline = Baselines(content).Single();
+            (double lowest, double highest) = InkOf(VisualText.Of(text), EmOf(size));
+
+            Assert.True(Find(content, "50 40 m\n90 40 l\nS\n") < Find(content, "\n1 g\n"), "The line is stroked over the text.");
+            if (side == DimensionTextSide.Above) Assert.True(low > 40 + PrintPalette.ThinMm / 2, "The halo reaches the line: it ends at " + N(low) + ".");
+            else Assert.True(high < 40 - PrintPalette.ThinMm / 2, "The halo reaches the line: it starts at " + N(high) + ".");
+            Assert.True(low <= baseline + lowest + 1e-4 && high >= baseline + highest - 1e-4, "The halo leaves a part of a letter out.");
+            // On its other side the halo keeps its whole margin.
+            double whole = side == DimensionTextSide.Above ? baseline + highest + 2 * Dip - high : low - (baseline + lowest - 2 * Dip);
+            Assert.InRange(whole, -1e-3, 1e-3);
+        }
+
+        [Theory]
+        [InlineData("75", 3.5, DimensionTextSide.Above)]
+        [InlineData("00", 2.5, DimensionTextSide.Above)]
+        [InlineData("\u00C5", 2.5, DimensionTextSide.Below)]     // an A with a ring, whose margin would reach a tick over it
+        public void A_short_dimensions_lines_are_behind_its_text_and_its_ticks_are_whole(string text, double size, DimensionTextSide side)
+        {
+            // A cover of 75 at 1:20 is 3.75 mm long, shorter than the white of its figure: from (68.125, 40) to (71.875, 40). So a
+            // tick's end comes under the white. All five lines are stroked before it (#1344), and it ends clear of both ticks.
+            var dimension = new Dimension(default(EntityRef), new Point2(-0.09375, -1), new Point2(0.09375, -1), -0.5, text, size, SizeUnit.Paper, null, Dimensions, side);
+            Sheet sheet = ModelOnly(Dimensions, 1, dimension);
+            string content = ContentOf(sheet);
+            PaperTransform paper = sheet.Find("model").Transform;
+            Point2[] halo = HaloOf(content), ticks = TickEnds(dimension.Parts(paper.View), paper);
+            double left = halo.Min(corner => corner.X), right = halo.Max(corner => corner.X), low = halo.Min(corner => corner.Y), high = halo.Max(corner => corner.Y);
+            double baseline = Baselines(content).Single(), pen = PrintPalette.ThinMm / 2;
+            (double lowest, double highest) = InkOf(text, EmOf(size));
+
+            Find(content, "68.125 40 m\n71.875 40 l\nS\n");
+            Assert.Equal(5, Count(content, "S\n"));
+            Assert.True(content.LastIndexOf("S\n", StringComparison.Ordinal) < Find(content, "\n1 g\n"), "A line is stroked over the text.");
+            bool above = side == DimensionTextSide.Above;
+            double tip = above ? ticks.Max(end => end.Y) : ticks.Min(end => end.Y);
+            Assert.Contains(ticks, end => end.Y == tip && end.X > left && end.X < right);
+            if (above) Assert.True(low >= tip + pen - 1e-4, "The halo starts at " + N(low) + ", and a tick ends at " + N(tip + pen) + ".");
+            else Assert.True(high <= tip - pen + 1e-4, "The halo starts at " + N(high) + ", and a tick ends at " + N(tip - pen) + ".");
+            Assert.True(low < baseline + lowest && high > baseline + highest, "The halo leaves a part of a letter out.");
+        }
+
+        [Fact]
+        public void A_short_arc_dimensions_ticks_are_whole()
+        {
+            // An arc of 4.3 mm, 30 mm round (70, 70), its text standing on its top at (70, 100): the white is wider than the arc is
+            // long, and starts clear of the ends of both ticks.
+            const double half = 0.0717;
+            var dimension = new ArcDimension(new EntityRef("pile", "P1"), new Point2(0, 0), 1, Math.PI / 2 - half, 2 * half, 0.5, "00", 2.5, SizeUnit.Paper, Dimensions);
+            Sheet sheet = ModelOnly(Dimensions, 1, dimension);
+            string content = ContentOf(sheet);
+            PaperTransform paper = sheet.Find("model").Transform;
+            Point2[] halo = HaloOf(content), ticks = TickEnds(dimension.Parts(paper.View), paper);
+
+            Assert.Equal(5, Count(content, "S\n"));
+            Assert.True(content.LastIndexOf("S\n", StringComparison.Ordinal) < Find(content, "\n1 g\n"), "A line is stroked over the text.");
+            Point2 tip = ticks.OrderBy(end => end.Y).Last();
+            Assert.InRange(tip.X, halo.Min(corner => corner.X), halo.Max(corner => corner.X));
+            double low = halo.Min(corner => corner.Y);
+            Assert.True(low >= tip.Y + PrintPalette.ThinMm / 2 - 1e-4, "The halo starts at " + N(low) + ", and a tick ends at " + N(tip.Y + PrintPalette.ThinMm / 2) + ".");
+        }
+
+        // The ends of a dimension's two ticks on paper: the two parts before its text.
+        private static Point2[] TickEnds(IReadOnlyList<Primitive> parts, PaperTransform paper)
+            => parts.Skip(parts.Count - 3).Take(2).SelectMany(tick => Assert.IsType<Polyline>(tick).Points).Select(paper.ToPaper).ToArray();
+
+        [Fact]
+        public void A_halo_covers_the_gap_between_two_letters()
+        {
+            // A line straight down through the gap between the 7 and the 5: under the halo it does not show between them.
+            const double size = 3.5;
+            FontSubset subset = FontSubset.Of(SegoeUI, "75");
+            double em = EmOf(size), gap = 70 - Advance(subset, "75", em) / 2 + Advance(subset, "7", em), x = (gap - 70) / 20;
+            string content = ContentOf(ModelOnly(Dimensions, 1,
+                new Polyline(default(EntityRef), new[] { new Point2(x, 1), new Point2(x, -1) }, false, Stroke(Dimensions)),
+                new Label(default(EntityRef), new Point2(0, 0), "75", size, SizeUnit.Paper, LabelAlignment.Centre, 0, Dimensions, true)));
+            Point2[] halo = HaloOf(content);
+            double baseline = Baselines(content).Single();
+            (double lowest, double highest) = InkOf("75", em);
+
+            Assert.True(Find(content, N(gap) + " 90 m\n" + N(gap) + " 50 l\nS\n") < Find(content, "\n1 g\n"), "The line is stroked over the text.");
+            Assert.Equal(4, halo.Length);
+            foreach (double y in new[] { baseline + lowest, baseline + highest })
+            {
+                Assert.InRange(gap, halo.Min(corner => corner.X) + PrintPalette.ThinMm, halo.Max(corner => corner.X) - PrintPalette.ThinMm);
+                Assert.InRange(y, halo.Min(corner => corner.Y), halo.Max(corner => corner.Y));
+            }
+        }
+
+        [Theory]
+        [InlineData("P1\n(g)", 0, 1)]
+        [InlineData("\nP1\n \n(g)\n", 1, 3)]     // blank lines, first and last and between
+        public void A_halo_goes_from_the_first_lines_letters_to_the_last_ones(string text, int first, int last)
+        {
+            // The label's box hangs from (70, 70). A plain label has no line of its own beside it, so its halo keeps its whole
+            // margin under the "g" too.
+            double em = EmOf(3.5), up = SegoeUI.Ascent * em / SegoeUI.UnitsPerEm, pitch = (SegoeUI.Ascent - SegoeUI.Descent) * em / SegoeUI.UnitsPerEm;
+            string content = ContentOf(ModelOnly(Dimensions, 1,
+                new Label(default(EntityRef), new Point2(0, 0), text, 3.5, SizeUnit.Paper, LabelAlignment.TopLeft, 0, Dimensions, true)));
+            Point2[] halo = HaloOf(content);
+
+            Assert.Equal(N(70 - up - first * pitch + InkOf("P1", em).Highest + 2 * Dip), N(halo.Max(corner => corner.Y)));
+            Assert.Equal(N(70 - up - last * pitch + InkOf("(g)", em).Lowest - 2 * Dip), N(halo.Min(corner => corner.Y)));
+        }
+
+        [Theory]
+        [InlineData(LabelAlignment.TopLeft, "75\n                    ")]
+        [InlineData(LabelAlignment.TopCentre, "                    \n75")]
+        [InlineData(LabelAlignment.TopRight, "75\n                    ")]
+        public void A_line_of_spaces_does_not_widen_a_halo(LabelAlignment alignment, string text)
+        {
+            // Twenty spaces are wider than the figure: the halo is as wide as the figure, where the figure stands in the box.
+            Sheet sheet = ModelOnly(Dimensions, 1, new Label(default(EntityRef), new Point2(0, 0), text, 3.5, SizeUnit.Paper, alignment, 0, Dimensions, true));
+            FontSubset subset = FontSubset.Of(SegoeUI, "75 ");
+            string content = SheetPdf.Content(sheet, SegoeUI, subset).Text;
+            double em = EmOf(3.5), figure = Advance(subset, "75", em), blank = Advance(subset, new string(' ', 20), em);
+            Assert.True(blank > figure + 1);
+            double start = 70 - (alignment == LabelAlignment.TopLeft ? 0 : alignment == LabelAlignment.TopCentre ? figure / 2 : figure);
+
+            Find(content, "1 0 0 1 " + N(start) + " ");
+            Assert.Equal(N(start - 2 * Dip), N(HaloOf(content).Min(corner => corner.X)));
+            Assert.Equal(N(start + figure + 2 * Dip), N(HaloOf(content).Max(corner => corner.X)));
+        }
+
+        [Fact]
+        public void A_turned_texts_halo_is_turned_with_it()
+        {
+            // Turned a sixth of a turn about its bottom left corner at (70, 70): the box of the letters, turned the same.
+            const double angle = Math.PI / 6;
+            double em = EmOf(3.5), down = -SegoeUI.Descent * em / SegoeUI.UnitsPerEm, h = 2 * Dip;
+            double width = Advance(FontSubset.Of(SegoeUI, "2000"), "2000", em);
+            (double lowest, double highest) = InkOf("2000", em);
+            string content = ContentOf(ModelOnly(Dimensions, 1,
+                new Label(default(EntityRef), new Point2(0, 0), "2000", 3.5, SizeUnit.Paper, LabelAlignment.BottomLeft, angle, Dimensions, true)));
+
+            double low = down + lowest - h, high = down + highest + h;
+            string Turned(double x, double y) => N(70 + x * Math.Cos(angle) - y * Math.Sin(angle)) + " " + N(70 + x * Math.Sin(angle) + y * Math.Cos(angle));
+            Assert.Contains("1 g\n" + Turned(-h, high) + " m\n" + Turned(width + h, high) + " l\n" + Turned(width + h, low) + " l\n" + Turned(-h, low) + " l\nh\nf\n", content);
+        }
+
+        [Fact]
+        public void A_text_whose_letters_have_no_outline_has_no_halo()
+        {
+            // A zero width space is a character, and its glyph draws nothing: it is written, and nothing is filled under it.
+            Sheet sheet = ModelOnly(Dimensions, 1,
+                new Label(default(EntityRef), new Point2(0, 0), "\u200B", 3.5, SizeUnit.Paper, LabelAlignment.Centre, 0, Dimensions, true));
+            string content = ContentOf(sheet);
+
+            Assert.Equal("\u200B", SheetPdf.TextOf(sheet));
+            Assert.Equal(1, Count(content, "> Tj\n"));
+            Assert.DoesNotContain("1 g\n", content);
+        }
+
         [Fact]
         public void An_arc_dimension_is_written_as_its_parts()
         {
@@ -373,19 +592,19 @@ namespace Platform.Tests.Drawing.Pdf
         }
 
         [Fact]
-        public void An_arc_dimensions_text_is_written_before_its_lines_in_the_PDF()
+        public void An_arc_dimensions_text_is_written_after_its_lines_and_its_halo_leaves_the_arc_whole()
         {
-            // The text stands outside the arc with no TextAt, its halo reaching back to the arc it stands 2 DIP off. So it
-            // is written first, its halo under its glyphs, and the extension lines, the arc and the ticks are stroked after
-            // it, as a straight dimension's are (#1335, #1328 part a2): the arc prints whole under the text.
+            // The text stands outside the arc at its middle, right of (100, 70), reading up. The extension lines, the arc and
+            // the ticks are stroked first, so its halo hides what comes behind the figure, and it ends clear of the arc.
             string content = ContentOf(ArcSheet());
 
-            int halo = content.IndexOf("h\nf\n", StringComparison.Ordinal), text = content.IndexOf("BT\n", StringComparison.Ordinal);
-            int lines = content.IndexOf("S\n", StringComparison.Ordinal), arc = content.IndexOf(" c\nS\n", StringComparison.Ordinal);
-            Assert.True(halo >= 0 && halo < text, "The text's halo is painted at " + halo + " and its glyphs at " + text + ".");
-            Assert.True(text < lines, "The text is written at " + text + " and the first line stroked at " + lines + ".");
-            Assert.True(text < arc, "The text is written at " + text + " and the arc stroked at " + arc + ".");
-            Assert.EndsWith("S\nQ\n", content);
+            int halo = Find(content, "\n1 g\n"), text = Find(content, "BT\n");
+            Assert.Equal(5, Count(content, "S\n"));
+            Assert.True(content.LastIndexOf("S\n", StringComparison.Ordinal) < halo, "A line is stroked over the text.");
+            Assert.True(halo < text, "The text's halo is painted at " + halo + " and its glyphs at " + text + ".");
+            Assert.EndsWith("ET\nQ\n", content);
+            double near = HaloOf(content).Min(corner => corner.X);
+            Assert.True(near > 100 + PrintPalette.ThinMm / 2, "The halo reaches the arc: it starts at " + N(near) + ".");
         }
 
         [Fact]

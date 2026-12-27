@@ -7,6 +7,12 @@
   font: 14px/20px "Segoe UI", sans-serif;
 }
 
+/* Every scrollbar of the page, or a new list would come with the browser's own grey one. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-control-hover) transparent;
+}
+
 html,
 body,
 #root {

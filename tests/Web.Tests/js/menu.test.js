@@ -705,6 +705,23 @@ test('It moves in from its button, or not at all', async () => {
   }
 });
 
+test('A scroll elsewhere from before leaves it open', async () => {
+  const { page, get, isOpen, putMenuOn } = await openMenus(), scroller = get('scroller');
+  let told = 0;
+  scroller.addEventListener('scroll', () => { told++; });
+  const picture = () => new Promise((resolve) => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+  putMenuOn(get('account'), get('menu'));
+  // What scrolls does not hold the menu's button. The browser tells of it with the next picture, when the menu is open.
+  for (const top of [40, 0]) {
+    scroller.scrollTop = top;
+    get('account').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    const before = told;
+    await picture();
+    equal([top, told - before, isOpen('menu')], [top, 1, true]);
+    await press('Escape');
+  }
+});
+
 test('It closes when what is round it changes', async () => {
   const { page, get, focus, isOpen, putMenuOn } = await openMenus();
   const takeOff = putMenuOn(get('account'), get('menu'));
