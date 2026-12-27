@@ -140,6 +140,10 @@ namespace mbi.rebarx.ui
         // What the window writes through (#1285): null where the host has no table store, or the press no workbook, and the
         // window then only reads.
         private readonly EditService _edits;
+        private readonly UndoSteps _undo;
+        private string _stepPage;
+        private string _answerPage;
+        private PageBanner _undoAnswer;
         // The store's change signal, disposed with the content; null where there is none.
         private readonly IDisposable _watch;
         // The findings of the tables the service holds (#870 part 3): stage 1, the tables' own checks, and stage 2, RebarX's
@@ -245,6 +249,8 @@ namespace mbi.rebarx.ui
                 _edits.Reload();
                 _reads = ReadsOfService();
                 _edits.ModelChanged += OnModelChanged;
+                _undo = new UndoSteps(_edits, null, null, null);
+                _undo.Answered += OnUndoAnswered;
                 // Live follow (rule 10): the store's own debounce (150 ms); the reads are posted through the window's
                 // dispatcher, never run inside the store's signal (#1282's gate, SHOULD-2). No dispatcher, no window to follow.
                 if (_context?.Dispatcher != null) _watch = store.WatchChanges(workbook, RebarXTables.All, TablesChanged);
@@ -427,9 +433,13 @@ namespace mbi.rebarx.ui
             var views = new List<TableView>();
             Control made = MakeTables(RebarXPages.Of(pageId).Tables, views);
             if (pageId == PileTypesPage && _edits != null) made = new KeyPanel(made, Keys.Control | Keys.Enter, GoToCageFromRow);
-            if (pageId != CagePage || CageTypes().Count == 0) return new[] { made, views[0].MakeLegend(views) };
-            ChoiceRow row = CageRow(made);
-            return new Control[] { made, views[0].MakeLegend(views, row), row };
+            ChoiceRow row = pageId == CagePage && CageTypes().Count > 0 ? CageRow(made) : null;
+            Control[] parts = row == null ? new[] { made, views[0].MakeLegend(views) }
+                                          : new Control[] { made, views[0].MakeLegend(views, row), row };
+            if (_undo == null) return parts;
+            var panel = new UndoPanel(redo => TakeStep(pageId, redo));
+            panel.Controls.AddRange(parts);
+            return new Control[] { panel };
         }
 
         // The page's tables, each also put in views: its one table, which fills the page, or Cage's three, one under the other
@@ -564,6 +574,7 @@ namespace mbi.rebarx.ui
             _validator?.Dispose();
             _drawing.Dispose();
             _watch?.Dispose();
+            _undo?.Dispose();
             foreach (IDisposable attached in _attached.ToList()) attached.Dispose();
             _attached.Clear();
             if (_edits != null) _edits.ModelChanged -= OnModelChanged;
@@ -752,6 +763,64 @@ namespace mbi.rebarx.ui
                 if (grid != null) return grid;
             }
             return null;
+        }
+
+        private sealed class UndoPanel : Panel
+        {
+            private readonly Action<bool> _step;
+
+            internal UndoPanel(Action<bool> step)
+            {
+                Dock = DockStyle.Fill;
+                _step = step;
+            }
+
+            protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+            {
+                bool redo = keyData == (Keys.Control | Keys.Y) || keyData == (Keys.Control | Keys.Shift | Keys.Z);
+                if (!redo && keyData != (Keys.Control | Keys.Z)) return base.ProcessCmdKey(ref msg, keyData);
+                Control target = Control.FromChildHandle(msg.HWnd);
+                if (target is TextBoxBase || target is ListControl) return base.ProcessCmdKey(ref msg, keyData);
+                _step(redo);
+                return true;
+            }
+        }
+
+        private void TakeStep(string pageId, bool redo)
+        {
+            EndTypedRow();
+            _stepPage = pageId;
+            if (redo) _undo.Redo();
+            else _undo.Undo();
+        }
+
+        private void OnUndoAnswered(object sender, UndoAnswer answer)
+        {
+            if (_disposed) return;
+            CloseUndoAnswer();
+            if (answer.Place.HasValue)
+            {
+                EntityRef place = answer.Place.Value;
+                // Wait for the tables' posted binds, especially for a row that has just come back.
+                _context.Dispatcher.Post(() => { if (!_disposed) GoTo(place); });
+            }
+            if (answer.Words == null) return;
+            _answerPage = answer.Place.HasValue && TableEntities.TryRead(answer.Place.Value, out string table, out _, out _)
+                ? SectionOf(table) : _stepPage;
+            _undoAnswer = new PageBanner(RebarXWords.UndoSaidId, answer.Words,
+                answer.Became == CellState.Refused ? BannerKind.Warning : BannerKind.Info,
+                new[] { new PageAction(RebarXWords.UndoSaidCloseId, RebarXWords.UndoNoticeCloseText, null, new ButtonAction(CloseUndoAnswer)) });
+            Content.Page(_answerPage)?.Show(_undoAnswer);
+            _context.Redraw();
+        }
+
+        private void CloseUndoAnswer()
+        {
+            if (_undoAnswer == null) return;
+            bool closed = Content.Page(_answerPage)?.Close(_undoAnswer.Id) == true;
+            _undoAnswer = null;
+            _answerPage = null;
+            if (closed) _context.Redraw();
         }
 
         // Holds a part of a page and takes one key while the focus is in it, before the part's own use of the key.
@@ -1022,6 +1091,7 @@ namespace mbi.rebarx.ui
         private void OnModelChanged(object sender, ModelChange change)
         {
             if (_disposed || _recognizing) return;
+            if (change.Origin == ChangeOrigin.Window) CloseUndoAnswer();
             // Cage as it was, where Pile types is among the tables about to change (#1299 part b): whether no type was chosen.
             bool typesChanged = change.Tables.Contains(RebarXTables.PileTypes.TableId, StringComparer.Ordinal);
             bool choseNone = typesChanged && _cageType == null;
@@ -1153,6 +1223,8 @@ namespace mbi.rebarx.ui
         // seen, as Got it does, so the pages a Recognize makes do not show it again (rule 9, #1318's gate, requirements S1).
         private void ForgetClosedNotice()
         {
+            if (_undoAnswer != null && Content?.Page(_answerPage)?.Banners.Contains(_undoAnswer) != true)
+                CloseUndoAnswer();
             if (_noticePage == null) return;
             WindowPage page = Content?.Page(_noticePage);
             if (page == null || !page.Banners.Any(b => b.Id == RebarXWords.UndoNoticeId)) _noticePage = null;
@@ -1447,6 +1519,7 @@ namespace mbi.rebarx.ui
             TableView old = _views.FirstOrDefault(v => v.Schema == schema && container.Contains(v.View)).View;
             var stack = old?.Parent as TableLayoutPanel;
             if (stack == null) return;
+            if (container.Controls[0] is UndoPanel panel) container = panel;
             int row = stack.GetRow(old), tab = old.TabIndex;
             // The body's second control, as MakeBody puts it.
             const int LegendPlace = 1;
@@ -1742,6 +1815,7 @@ namespace mbi.rebarx.ui
                 if (_leadsToCage != null) banners.Add(CageNext(_leadsToCage));
             }
             if (_noticePage == id) banners.Add(UndoNotice());
+            if (_answerPage == id) banners.Add(_undoAnswer);
             foreach (PageBanner banner in banners.OrderBy(b => PlaceOn(before, b.Id))) page.Show(banner);
             if (id == PileTypesPage && before == null) LeadToCage(page);
             if (id == CagePage) _typesWarned = banners.Any(b => b.Id == RebarXWords.TypesUnreadId);
