@@ -90,7 +90,7 @@ namespace Platform.Tests.Drawing.Pdf
 
             // Capitals of 3.5 mm are set at 3.5 x 2048 / 1434 = 4.9986 mm to the em (#1261).
             double em = 3.5 * 2048 / 1434, upm = SegoeUI.UnitsPerEm;
-            double up = SegoeUI.Ascent / upm * em, down = -SegoeUI.Descent / upm * em, line = up + down;
+            double down = -SegoeUI.Descent / upm * em;
             double halo = 2 * Dip;
 
             var expected = new StringBuilder();
@@ -115,19 +115,6 @@ namespace Platform.Tests.Drawing.Pdf
             }
             expected.Append("S\n");
 
-            // Its text stands beside the line, 2 DIP above its middle (#1328 part a1): its box's bottom centre 2 DIP over
-            // (70, 40), the box as wide as its glyphs' advances and one line tall, over a white halo 2 DIP round it. It is
-            // written before the dimension's lines, so its halo never covers the line it stands beside (#1335).
-            double width = Advance(subset, "2000", em);
-            double left = 70 - width / 2, right = 70 + width / 2, bottom = 40 + 2 * Dip, top = bottom + line;
-            expected.Append("1 g\n")
-                    .Append(N(left - halo)).Append(' ').Append(N(top + halo)).Append(" m\n")
-                    .Append(N(right + halo)).Append(' ').Append(N(top + halo)).Append(" l\n")
-                    .Append(N(right + halo)).Append(' ').Append(N(bottom - halo)).Append(" l\n")
-                    .Append(N(left - halo)).Append(' ').Append(N(bottom - halo)).Append(" l\nh\nf\n");
-            expected.Append("0 g\nBT\n/F1 4.9986 Tf\n1 0 0 1 ").Append(N(left)).Append(' ').Append(N(top - up)).Append(" Tm\n<")
-                    .Append(Glyphs(subset, "2000")).Append("> Tj\nET\n");
-
             // The dimension, from (50, 50) to (90, 50) on paper, its line 10 mm below at y = 40. Each extension line starts
             // 2 DIP off its point and runs 6 DIP past the line; each tick reaches 4 DIP along both axes from its end.
             expected.Append("50 ").Append(N(50 - 2 * Dip)).Append(" m\n50 ").Append(N(40 - 6 * Dip)).Append(" l\nS\n");
@@ -137,6 +124,13 @@ namespace Platform.Tests.Drawing.Pdf
                     .Append(N(50 + 4 * Dip)).Append(' ').Append(N(40 + 4 * Dip)).Append(" l\nS\n");
             expected.Append(N(90 - 4 * Dip)).Append(' ').Append(N(40 - 4 * Dip)).Append(" m\n")
                     .Append(N(90 + 4 * Dip)).Append(' ').Append(N(40 + 4 * Dip)).Append(" l\nS\n");
+
+            // The halo follows the same glyphs on the same baseline, in a saved state with a solid white pen.
+            double left = 70 - Advance(subset, "2000", em) / 2;
+            string run = "/F1 4.9986 Tf\n1 0 0 1 " + N(left) + " " + N(40 + halo + down) + " Tm\n<"
+                         + Glyphs(subset, "2000") + "> Tj\nET\n";
+            expected.Append("/Span << /ActualText <FEFF0032003000300030> >> BDC\nq\n1.0583 w\n[] 0 d\n1 G\nBT\n1 Tr\n").Append(run)
+                    .Append("Q\n0 g\nBT\n").Append(run).Append("EMC\n");
 
             // The label: its box's bottom left corner on (30, 110), so its baseline the descent above it.
             expected.Append("BT\n/F1 4.9986 Tf\n1 0 0 1 30 ").Append(N(110 + down)).Append(" Tm\n<")
@@ -323,19 +317,16 @@ namespace Platform.Tests.Drawing.Pdf
             string content = ContentOf(sheet);
 
             Assert.StartsWith("2.834646 0 0 2.834646 0 0 cm\n1 J 1 j\nq\n20 20 100 100 re\nW* n\n", content);
-            Assert.Contains("1 g\n", content);
-            // The text and its halo inside the one clip, before its restore; the dimension's lines follow its text (#1335).
-            Assert.True(content.IndexOf("ET\n", StringComparison.Ordinal) < content.LastIndexOf("Q\n", StringComparison.Ordinal));
-            Assert.EndsWith("S\nQ\n", content);
-            Assert.Equal(1, Count(content, "q\n"));
+            Assert.Contains("1 G\n", content);
+            Assert.EndsWith("ET\nEMC\nQ\n", content);
+            Assert.Equal(2, Count(content, "q\n"));
         }
 
         [Fact]
         public void A_dimensions_text_placed_away_keeps_the_parts_order_so_its_leader_is_under_its_halo()
         {
             // The dimension from (50, 50) to (90, 50) on paper, its line 10 mm below at y = 40, and its text placed at
-            // (0, 0.5) m, (70, 80) on paper, over a leader from the middle of the line up to there. Only a text that stands
-            // beside its line is written first (#1335). A text placed away keeps the parts' order, so the leader is stroked
+            // (0, 0.5) m, (70, 80) on paper, over a leader from the middle of the line up to there. The leader is stroked
             // after the dimension's lines and before the text's halo and its glyphs, which cover its end.
             Sheet sheet = ModelOnly(Dimensions, 1,
                 new Dimension(default(EntityRef), new Point2(-1, -1), new Point2(1, -1), -0.5, "2000", 3.5, SizeUnit.Paper, new Point2(0, 0.5), Dimensions));
@@ -345,26 +336,26 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.Contains(leader, content);
             int stroked = content.IndexOf(leader, StringComparison.Ordinal);
             Assert.True(content.IndexOf(line, StringComparison.Ordinal) < stroked, "The leader is stroked before the dimension's line.");
-            Assert.True(stroked < content.IndexOf("h\nf\n", StringComparison.Ordinal), "The text's halo is painted before the leader is stroked.");
+            Assert.True(stroked < content.IndexOf("1 Tr\n", StringComparison.Ordinal), "The text's halo is painted before the leader is stroked.");
             Assert.True(stroked < content.IndexOf("BT\n", StringComparison.Ordinal), "The text is written before the leader is stroked.");
         }
         [Fact]
         public void An_arc_dimension_is_written_as_its_parts()
         {
             // The dimension arc, 30 mm round (70, 70) from -30° to +30°, is one curve of at most a quarter turn, from
-            // (95.9808, 55) to (95.9808, 85). The text is written once; two extension lines, the arc and two ticks are
-            // stroked, each at the thin width of a dimension's lines, the one width the page writes. The role is a bar's,
+            // (95.9808, 55) to (95.9808, 85). The text is stroked then filled. Two extension lines, the arc and two ticks are
+            // stroked, each at the thin width of a dimension's lines, with a separate pen for the halo. The role is a bar's,
             // which prints thick on its own: the arc is not written at its own stroke's weight.
             Sheet sheet = ArcSheet();
             string content = ContentOf(sheet);
 
             Assert.Equal("1047", SheetPdf.TextOf(sheet));
-            Assert.Equal(1, Count(content, "BT\n"));
+            Assert.Equal(2, Count(content, "BT\n"));
             Assert.Equal(1, Count(content, " c\n"));
             Assert.Contains(N(70 + 30 * Math.Cos(-Math.PI / 6)) + " 55 m\n", content);
             Assert.Contains(N(70 + 30 * Math.Cos(Math.PI / 6)) + " 85 c\nS\n", content);
             Assert.Equal(5, Count(content, "S\n"));
-            Assert.Equal(1, Count(content, " w\n"));
+            Assert.Equal(2, Count(content, " w\n"));
             Assert.Contains("0.25 w\n", content);
             // Drawn with its own stroke instead of the thin one, the arc would be stroked after the lines at its role's
             // thick weight, a second width on the page.
@@ -373,19 +364,56 @@ namespace Platform.Tests.Drawing.Pdf
         }
 
         [Fact]
-        public void An_arc_dimensions_text_is_written_before_its_lines_in_the_PDF()
+        public void An_arc_dimensions_text_covers_its_ticks()
         {
-            // The text stands outside the arc with no TextAt, its halo reaching back to the arc it stands 2 DIP off. So it
-            // is written first, its halo under its glyphs, and the extension lines, the arc and the ticks are stroked after
-            // it, as a straight dimension's are (#1335, #1328 part a2): the arc prints whole under the text.
             string content = ContentOf(ArcSheet());
+            Assert.True(content.LastIndexOf("S\n", StringComparison.Ordinal) < content.IndexOf("1 Tr\n", StringComparison.Ordinal));
+            Assert.EndsWith("ET\nEMC\nQ\n", content);
+        }
 
-            int halo = content.IndexOf("h\nf\n", StringComparison.Ordinal), text = content.IndexOf("BT\n", StringComparison.Ordinal);
-            int lines = content.IndexOf("S\n", StringComparison.Ordinal), arc = content.IndexOf(" c\nS\n", StringComparison.Ordinal);
-            Assert.True(halo >= 0 && halo < text, "The text's halo is painted at " + halo + " and its glyphs at " + text + ".");
-            Assert.True(text < lines, "The text is written at " + text + " and the first line stroked at " + lines + ".");
-            Assert.True(text < arc, "The text is written at " + text + " and the arc stroked at " + arc + ".");
-            Assert.EndsWith("S\nQ\n", content);
+        [Fact]
+        public void A_short_dimensions_ticks_are_behind_its_text_and_its_line_keeps_its_full_width()
+        {
+            string content = ContentOf(ModelOnly(Dimensions, 1,
+                new Dimension(default(EntityRef), new Point2(-0.1, -1), new Point2(0.1, -1), -0.5, "200", 3.5, SizeUnit.Paper, null, Dimensions)));
+            Assert.Contains("68 40 m\n72 40 l\nS\n", content);
+            Assert.Equal(5, Count(content, "S\n"));
+            Assert.True(content.LastIndexOf("S\n", StringComparison.Ordinal) < content.IndexOf("1 Tr\n", StringComparison.Ordinal));
+
+            // Read the printed baseline, em and pen widths. TrueType glyf bytes 4..5 are signed big-endian yMin.
+            string[] ops = content.Split('\n');
+            double Read(string op, int field) => double.Parse(op.Split(' ')[field], CultureInfo.InvariantCulture);
+            double baseline = Read(ops.First(op => op.EndsWith(" Tm")), 5);
+            double em = Read(ops.First(op => op.EndsWith(" Tf")), 1);
+            double[] pens = ops.Where(op => op.EndsWith(" w")).Select(op => Read(op, 0)).ToArray();
+            Assert.Equal(PrintPalette.ThinMm, pens[0]);
+            foreach (char digit in "20")
+            {
+                byte[] glyph = SegoeUI.GlyphData(SegoeUI.GlyphOf(digit));
+                int bottom = unchecked((short)((glyph[4] << 8) | glyph[5]));
+                Assert.True(baseline + bottom * em / SegoeUI.UnitsPerEm - pens[1] / 2 > 40 + pens[0] / 2);
+            }
+        }
+
+        [Theory]
+        [InlineData("segoeui.ttf")]
+        [InlineData("segoeuib.ttf")]
+        public void Turned_lines_share_their_halo_positions_and_leave_plain_text_alone(string face)
+        {
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), face)));
+            Sheet sheet = ModelOnly(Dimensions, 1,
+                new Label(default(EntityRef), new Point2(0, 0), "AB\n\nC", 3, SizeUnit.Paper, LabelAlignment.Centre, Math.PI / 2, Dimensions, true),
+                new Label(default(EntityRef), new Point2(1, 0), "D", 3, SizeUnit.Paper, LabelAlignment.Centre, 0, Dimensions));
+            Assert.Equal("ABCD", SheetPdf.TextOf(sheet));
+            string content = SheetPdf.Content(sheet, font, FontSubset.Of(font, "ABCD")).Text;
+            Assert.Equal(2, Count(content, "1 Tr\n"));
+            Assert.Contains("/ActualText <FEFF00410042000A000A0043>", content);
+            string[] matrices = content.Split('\n').Where(op => op.EndsWith(" Tm")).ToArray();
+            Assert.Equal(5, matrices.Length);
+            Assert.StartsWith("0 1 -1 0 ", matrices[0]);
+            Assert.NotEqual(matrices[0], matrices[1]);
+            Assert.Equal(matrices.Take(2), matrices.Skip(2).Take(2));
+            Assert.StartsWith("1 0 0 1 ", matrices[4]);
         }
 
         [Fact]

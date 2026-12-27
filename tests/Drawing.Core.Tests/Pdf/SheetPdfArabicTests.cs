@@ -29,14 +29,12 @@ namespace Platform.Tests.Drawing.Pdf
         // The SHA-256 of the Windows 11 Segoe UI the pinned bytes were measured on, as PdfTextTests pins it.
         private const string MeasuredSegoeUI = "704eada12961a27fd271f7d3b09e2066520e758390c1776744eff430fee30f6e";
 
-        // The SHA-256 of the Latin sheet's file as the shaping pass (#1265) leaves it, with a dimension's text standing
-        // beside its line and written before the line (#1335, #1328 part a1) and a size the capitals' height (#1261): measured on
-        // 2026-12-23, on a machine whose Segoe UI is the measured font (MeasuredSegoeUI).
-        private const string LatinSheetBefore = "f25786e1c3e4299a4cb49a684cd112d69c9e46bb64802eb43f2154c0537eaaaa";
+        // The Latin sheet with a stroked dimension halo, measured with MeasuredSegoeUI (#1344).
+        private const string LatinSheetBefore = "204a67c8510f96408fd3cf542f9343e7dc400af6d5468673c657c224f6f41679";
 
         // The SHA-256 of the same file with its streams unpacked and up to its table of offsets. .NET 8 packs the same content
         // into other bytes than .NET Framework, so this is what both write (#1956 task 11).
-        private const string LatinSheetUnpacked = "9f9387e65352cd3ccc015a04a011924ce51b499839fa1d902f84247d572955bd";
+        private const string LatinSheetUnpacked = "2d394de5cce1d9e26c60033e4c16a44f9f51821d9652004fad20c7985ae1a444";
 
         private static readonly Bounds ModelPaper = new Bounds(20, 20, 120, 120);
 
@@ -152,12 +150,13 @@ namespace Platform.Tests.Drawing.Pdf
 
             FontSubset subset = FontSubset.Of(SegoeUI, text);
             string content = SheetPdf.Content(sheet, SegoeUI, subset).Text;
-            // The Tj operands in the order written: the dimension's, then the three labels'.
+            // The dimension's outline and ink, then the three labels.
             List<string> shown = content.Split('\n').Where(line => line.EndsWith(" Tj")).Select(line => line.Substring(1, line.Length - 5)).ToList();
-            Assert.Equal(4, shown.Count);
-            Assert.Equal(Hex(subset, NameDrawn), shown[1]);
-            Assert.Equal(Hex(subset, FoundationsDrawn), shown[2]);
-            Assert.Equal(Hex(subset, PileDrawn), shown[3]);
+            Assert.Equal(5, shown.Count);
+            Assert.Equal(shown[0], shown[1]);
+            Assert.Equal(Hex(subset, NameDrawn), shown[2]);
+            Assert.Equal(Hex(subset, FoundationsDrawn), shown[3]);
+            Assert.Equal(Hex(subset, PileDrawn), shown[4]);
         }
 
         [Fact]

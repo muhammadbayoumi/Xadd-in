@@ -184,10 +184,11 @@ namespace RebarX.UI.Tests.Drawing
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             string content = SheetPdf.Content(sheet, font, FontSubset.Of(font, SheetPdf.TextOf(sheet))).Text;
 
+            // The white outline adds a 4 DIP (1.0583 mm) pen to the drawing widths.
             double[] widths = content.Split('\n').Where(line => line.EndsWith(" w", StringComparison.Ordinal))
                 .Select(line => double.Parse(line.Substring(0, line.Length - 2), CultureInfo.InvariantCulture))
                 .Distinct().OrderBy(w => w).ToArray();
-            Assert.Equal(new[] { PrintPalette.ThinMm, RebarXSheet2.HelixMm, 0.42, PrintPalette.ThickMm, 0.6, 0.84, 1.2 }, widths);
+            Assert.Equal(new[] { PrintPalette.ThinMm, RebarXSheet2.HelixMm, 0.42, PrintPalette.ThickMm, 0.6, 0.84, 1.0583, 1.2 }, widths);
         }
 
         [Theory]

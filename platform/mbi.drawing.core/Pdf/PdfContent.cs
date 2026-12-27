@@ -208,6 +208,22 @@ namespace mbi.platform.drawing.pdf
         /// the subset was made without.
         /// </exception>
         public PdfContent ShowText(double x, double y, double sizeMm, double angle, string text)
+            => WriteText(x, y, sizeMm, angle, text, false);
+
+        // PDF's fill-and-stroke mode strokes last, which would cover the ink. Stroke all lines first with
+        // the page's round joins. Give both passes one searchable string. A blank replacement for just
+        // the stroke can hide the coincident fill from readers that discard duplicate text.
+        internal void BeginHalo(double width, double gray, string label)
+        {
+            var value = new StringBuilder("/Span << /ActualText <FEFF");
+            foreach (char c in label) value.Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
+            Operator(value.Append("> >> BDC").ToString());
+            Save().LineWidth(width).SolidLine().StrokeGray(gray);
+        }
+
+        internal void EndHalo() => Operator("EMC");
+
+        internal PdfContent WriteText(double x, double y, double sizeMm, double angle, string text, bool stroke)
         {
             if (font == null)
                 throw new InvalidOperationException("This content has no font: make it with the sheet's font subset.");
@@ -237,6 +253,7 @@ namespace mbi.platform.drawing.pdf
 
             string cos = Number(Math.Cos(turn)), sin = Number(Math.Sin(turn));
             Operator("BT");
+            if (stroke) Operator("1 Tr");
             Line("Tf", "/F1", size);
             Line("Tm", cos, sin, Number(-Math.Sin(turn)), cos, written, height);
             Line("Tj", "<" + glyphs + ">");

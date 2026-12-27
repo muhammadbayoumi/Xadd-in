@@ -24,7 +24,7 @@ namespace mbi.platform.drawing.pdf
     /// <see cref="Polygon.FillOpacity"/>, as on screen, so what is under it shows; a white fill is not written. A hatch
     /// is <see cref="Hatching.Lines"/> in the viewport's <see cref="PaperTransform.View"/>.</item>
     /// <item>Text is written through <see cref="IPaperPage.ShowText"/> in the sheet's font subset, a line at a time, its box
-    /// laid out from the font's ascent, descent and advances; a halo is a white box round it. Each line is first put in
+    /// laid out from the font's ascent, descent and advances. A PDF halo follows the glyph outlines. Each line is first put in
     /// display order with its Arabic letters shaped (<see cref="VisualText.Of"/>, #1265).</item>
     /// </list>
     /// </summary>
@@ -225,12 +225,11 @@ namespace mbi.platform.drawing.pdf
                         return;
                     case Dimension dimension:
                         if (Shows(dimension, paper, window))
-                            Measure(dimension.TextAt.HasValue ? dimension.Parts(paper.View) : TextFirst(dimension.Parts(paper.View)),
-                                    dimension.Entity, dimension.Role, paper);
+                            Measure(dimension.Parts(paper.View), dimension.TextAt.HasValue, dimension.Role, paper);
                         return;
                     case ArcDimension arcDimension:
                         if (Shows(arcDimension, paper, window))
-                            Measure(TextFirst(arcDimension.Parts(paper.View)), arcDimension.Entity, arcDimension.Role, paper);
+                            Measure(arcDimension.Parts(paper.View), false, arcDimension.Role, paper);
                         return;
                     case Marker marker:
                         if (Shows(marker, paper, window)) Mark(marker, paper);
@@ -340,14 +339,12 @@ namespace mbi.platform.drawing.pdf
             // A dimension, straight or an arc's: the parts the screen draws, laid out on the viewport's paper view, its
             // lines and its arc thin, the arc as any arc is written and whole as its lines are, in its own rectangle as
             // its window, which holds it always. No part is cut at the viewport's frame before the page's own clip, which
-            // cuts them all alike (#1338 gate, round 1). A text that stands beside its line or outside its arc (no TextAt)
-            // is written first, by TextFirst: its halo, the box grown by Label.HaloDip, reaches the line it stands
-            // HaloDip off, so written last it would paint over half the line's width under the text. Written first, it
-            // still masks what earlier drawings put under the text, and the dimension's own lines print whole (#1335). A
-            // text placed away keeps the parts' order, its leader under its halo.
-            private void Measure(IEnumerable<Primitive> parts, EntityRef entity, string role, PaperTransform paper)
+            // cuts them all alike (#1338 gate, round 1). Only pages with box halos still need text first to
+            // keep the adjacent line whole. A PDF draws the ticks under the letters, in the parts' order.
+            private void Measure(IReadOnlyList<Primitive> parts, bool placedAway, string role, PaperTransform paper)
             {
-                foreach (Primitive part in parts)
+                IEnumerable<Primitive> ordered = placedAway || content is PdfContent ? parts : TextFirst(parts);
+                foreach (Primitive part in ordered)
                 {
                     if (part is Label label)
                     {
@@ -453,8 +450,7 @@ namespace mbi.platform.drawing.pdf
 
             // Text in a box whose `alignment` point sits on `at`, moved `offsetAcross` and `offsetUp` millimetres as the text
             // reads, turned `angle` radians: each line the font's ascent plus descent tall, as wide as its glyphs' advances,
-            // aligned in the box as the screen aligns it. A halo is the box grown by Label.HaloDip on every side, filled in
-            // the paper's colour under the text.
+            // aligned in the box as the screen aligns it.
             private void Words(string text, Point2 at, double em, double angle, LabelAlignment alignment, double offsetAcross, double offsetUp,
                                bool halo, string role)
             {
@@ -477,7 +473,14 @@ namespace mbi.platform.drawing.pdf
                 double top = -down, cos = Math.Cos(angle), sin = Math.Sin(angle);
                 Point2 Local(double x, double y) => new Point2(at.X + x * cos - y * sin, at.Y + x * sin + y * cos);
 
-                if (halo)
+                PdfContent pdf = halo ? content as PdfContent : null;
+                if (pdf != null)
+                {
+                    pdf.BeginHalo(2 * Label.HaloDip * MmPerDip, Gray(colours.Background), string.Join("\n", typed));
+                    DrawLines(pdf);
+                    pdf.Restore();
+                }
+                else if (halo)
                 {
                     double h = Label.HaloDip * MmPerDip;
                     Ink(null);
@@ -490,12 +493,18 @@ namespace mbi.platform.drawing.pdf
                 }
 
                 Ink(role);
-                for (int i = 0; i < lines.Length; i++)
+                DrawLines(null);
+                pdf?.EndHalo();
+
+                void DrawLines(PdfContent outline)
                 {
-                    if (string.IsNullOrWhiteSpace(lines[i])) continue;
-                    // Within the box: from its left edge, its middle or its right edge, as the box sits on the anchor.
-                    Point2 start = Local(left + (boxWidth - widths[i]) * -across, top - up - i * pitch);
-                    content.ShowText(start.X, start.Y, em, angle, widths[i], lines[i], typed[i]);
+                    for (int i = 0; i < lines.Length; i++)
+                    {
+                        if (string.IsNullOrWhiteSpace(lines[i])) continue;
+                        Point2 start = Local(left + (boxWidth - widths[i]) * -across, top - up - i * pitch);
+                        if (outline != null) outline.WriteText(start.X, start.Y, em, angle, lines[i], true);
+                        else content.ShowText(start.X, start.Y, em, angle, widths[i], lines[i], typed[i]);
+                    }
                 }
             }
 
