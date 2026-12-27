@@ -298,13 +298,14 @@ namespace Platform.Tests.ProjectList
             CellValue[] pile = Pile("K1", -1, "North");
             WithNotes(Noted, pile);
             Meets();
-            Cell("piles", "K1", "Mine", "South");
+            Cell("piles", "K1", "Mine", "007");
             Meets();
             _project.BookClosed();
             _excel = new ExcelLike(_product.Format, Tables(Types, Zones, "").Take(2).Concat(new[] { new TableContent("piles", "PileX_piles", 4, Noted, new[] { pile }) }));
             Meets();
             Writes();
-            Assert.Equal(("K1 P1 -1 South", "K1 P1 -1 South"), (Here("piles"), Excel("piles")));
+            Assert.Equal(("K1 P1 -1 007", "K1 P1 -1 007"), (Here("piles"), Excel("piles")));
+            Assert.Equal(CellValue.FromText("007"), _excel.Rows("piles")[0]["Mine"]);
         }
 
         [Fact]
@@ -436,6 +437,25 @@ namespace Platform.Tests.ProjectList
             Assert.Null(_project.Meet(_excel, null).News);
             Writes();
             Assert.Equal(("K1 P1 -10 10", "K1 P1 -10 10"), (Here("piles"), Excel("piles")));
+        }
+
+        // A new pile with no mark has no name to find it by.
+        [Fact]
+        public void A_filled_pile_with_no_mark_is_written_once_and_is_saved()
+        {
+            WithNotes(Noted, Pile("K1", -1, "10"));
+            _excel.Formula = ("piles", "Mine", r => CellValue.FromText("filled"));
+            Meets();
+            _project.Do(b => b.InsertRow("piles", 1, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("P1"), ["Level"] = CellValue.FromNumber(-2) }));
+            Meets();
+            Writes();
+            Assert.Null(_project.Meet(_excel, null).News);
+            _excel.Calls.Clear();
+            Writes();
+            Assert.Empty(_excel.Calls);
+            Assert.Equal(("K1 P1 -1 10; _ P1 -2 filled", "K1 P1 -1 10; _ P1 -2 filled"), (Here("piles"), Excel("piles")));
+            Saves();
+            Assert.Equal(ProjectState.Saved, _project.State);
         }
 
         // A formula of the user's in a product's column: what it gives is news.
@@ -737,6 +757,21 @@ namespace Platform.Tests.ProjectList
                 {
                     string Where() => $"Seed {seed}, round {round}";
                     var gone = new HashSet<string>();
+                    void ChangesHere()
+                    {
+                        for (int i = random.Next(3); i > 0; i--)
+                        {
+                            IReadOnlyList<RowSnapshot> here = _project.Edits.Current.Tables["piles"].Rows;
+                            int row = here.Count == 0 ? -1 : random.Next(here.Count), kind = random.Next(6);
+                            if (kind == 0 || row < 0) _project.Do(b => b.InsertRow("piles", random.Next(_project.Edits.Current.Tables["piles"].BodyRowCount + 1), new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K" + ++next), ["Type"] = CellValue.FromText("P2") }));
+                            else if (kind == 1) { gone.Add(here[row]["Mine"].ToString()); GoneHere("piles", row); }
+                            else if (kind == 2) InHere("types", random.Next(2), "Pitch", random.Next(200, 210));
+                            else if (kind == 3) _project.Rename(_project.Edits.Current.Tables["types"].Rows[1].Key, "R" + ++next);
+                            else if (kind == 4) InHere("zones", random.Next(3), "Length", random.Next(10, 19));
+                            else InHere("piles", row, "Level", -random.Next(1, 5));
+                        }
+                    }
+
                     Dictionary<int, string> notes = _excel.Numbers("piles").Zip(_excel.Read(Schema("piles")).Snapshot.BodyRowCount == 0 ? new string[0] : NotesThere(), (n, note) => (n, note)).ToDictionary(p => p.n, p => p.note);
                     HashSet<string> before = new HashSet<string>(notes.Values.Where(n => n.Length > 0));
                     for (int i = random.Next(3); i > 0; i--)
@@ -752,17 +787,7 @@ namespace Platform.Tests.ProjectList
                         else if (kind == 5) _excel.Type("zones", random.Next(3), "Length", CellValue.FromNumber(random.Next(1, 9)));
                         else _excel.Type("piles", row, "Level", CellValue.FromNumber(-random.Next(1, 5)));
                     }
-                    for (int i = random.Next(3); i > 0; i--)
-                    {
-                        IReadOnlyList<RowSnapshot> here = _project.Edits.Current.Tables["piles"].Rows;
-                        int row = here.Count == 0 ? -1 : random.Next(here.Count), kind = random.Next(6);
-                        if (kind == 0 || row < 0) _project.Do(b => b.InsertRow("piles", random.Next(_project.Edits.Current.Tables["piles"].BodyRowCount + 1), new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K" + ++next), ["Type"] = CellValue.FromText("P2") }));
-                        else if (kind == 1) { gone.Add(here[row]["Mine"].ToString()); GoneHere("piles", row); }
-                        else if (kind == 2) InHere("types", random.Next(2), "Pitch", random.Next(200, 210));
-                        else if (kind == 3) _project.Rename(_project.Edits.Current.Tables["types"].Rows[1].Key, "R" + ++next);
-                        else if (kind == 4) InHere("zones", random.Next(3), "Length", random.Next(10, 19));
-                        else InHere("piles", row, "Level", -random.Next(1, 5));
-                    }
+                    ChangesHere();
                     Assert.Equal(WriteOutcome.Written, _project.Meet(_excel, _project.QuestionsForBook).Outcome);
                     if (random.Next(3) == 0)
                     {
@@ -770,7 +795,12 @@ namespace Platform.Tests.ProjectList
                         _excel.Done = random.Next(6);
                         _project.WriteTo(_excel);
                         _excel.RefuseAt = 0;
+
+                        // The user goes on here, and nobody touches the workbook: the next look brings nothing, and takes nothing away.
+                        ChangesHere();
+                        string mine = Here("types") + " | " + Here("zones") + " | " + Here("piles");
                         Assert.True(_project.Meet(_excel, _project.QuestionsForBook).News == null, Where() + ": a refusal is news.");
+                        Assert.True(mine == Here("types") + " | " + Here("zones") + " | " + Here("piles"), $"{Where()}:\n{mine}\n{Here("types")} | {Here("zones")} | {Here("piles")}");
                     }
                     BookAnswer written = _project.WriteTo(_excel);
                     Assert.True(written.Outcome == WriteOutcome.Written, $"{Where()}: {written.Outcome} {written.Table} {written.Detail}");
@@ -780,6 +810,9 @@ namespace Platform.Tests.ProjectList
                         Assert.True(!notes.TryGetValue(number, out string was) || was == note, $"{Where()}: a row has the note '{note}' and had '{was}'.");
                     Assert.True(before.Where(n => !gone.Contains(n)).All(now.Contains), $"{Where()}: a pile that nobody deleted is gone. {string.Join(" ", before)} - {string.Join(" ", gone)} -> {string.Join(" ", now)}");
                     Assert.True(_project.Meet(_excel, _project.QuestionsForBook).News == null, Where() + ": something is left to take in.");
+                    if (random.Next(4) != 0) continue;
+                    Saves();
+                    Assert.True(_project.State == ProjectState.Saved && !_project.HasUnsavedWork, Where() + ": it is saved.");
                 }
             }
         }
@@ -832,6 +865,27 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(1, ramp.Meet(other, null).News.Arrivals.Single().Changed);
             Assert.Equal(WriteOutcome.Written, ramp.WriteTo(other).Outcome);
             Assert.Equal((111d, 222d, 150d), (other.Rows("types")[0]["Pitch"].Number, other.Rows("types")[1]["Pitch"].Number, _excel.Rows("types")[0]["Pitch"].Number));
+        }
+
+        // K1 was renamed here and the write of it stopped. A save onto the file, which another program had changed, joins that before anyone looks at the
+        // workbook again.
+        [Fact]
+        public void A_save_between_a_refusal_and_the_next_look_keeps_the_names()
+        {
+            Meets();
+            _project.Rename("K1", "K9", "piles");
+            _project.Do(b => b.InsertRow("piles", 3, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K4") }));
+            Meets();
+            _excel.RefuseAt = 2;
+            Assert.Equal(WriteOutcome.Busy, _project.WriteTo(_excel).Outcome);
+            _project.Rename("K4", "K5", "piles");
+            _rig.Files.Files[Rig.TowerA] = ProjectFileRead.Of(Tables("P1 610 150; P2 700 200", Zones, Piles), new string[0], new UnreadCell[0], null, null, false);
+            Assert.Equal(FileProblem.None, _rig.Projects.SaveAsync(_project).Result.Problem);
+            string wanted = "K9 P1 -1; K2 P1 -2; K3 P2 -3; K5 _ _";
+            Assert.Null(_project.Meet(_excel, null).News);
+            Assert.Equal(("P1 610 150; P2 700 200", wanted), (Here("types"), Here("piles")));
+            Writes();
+            Assert.Equal(wanted, Excel("piles"));
         }
 
         [Fact]

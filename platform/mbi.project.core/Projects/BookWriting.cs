@@ -226,7 +226,7 @@ namespace mbi.platform.projects
                 Row row = stand[r];
                 if (row.Was == null) continue;
                 for (int c = 0; c < row.Was.Length; c++)
-                    if (!row.Was[c].Equals(row.Meant[c])) writes.Add(new CellWrite(new RowRef(KeyOf(row.Was), _from.HeaderRow + 1 + r), TableHeaders.Normalize(_from.Headers[c]), row.Was[c], row.Meant[c]));
+                    if (!row.Was[c].Equals(row.Meant[c])) writes.Add(new CellWrite(new RowRef(KeyOf(row.Was), _from.HeaderRow + 1 + r), TableHeaders.Normalize(_from.Headers[c]), row.Was[c], row.Meant[c], true));
             }
             return writes.Count == 0 ? result : cells.Write(_schema, writes);
         }
@@ -253,7 +253,7 @@ namespace mbi.platform.projects
         /// <summary>What is known of the workbook's table once it is read after this writing.</summary>
         internal sealed class Found
         {
-            internal Found(TableContent known, IReadOnlyDictionary<string, string> names, IReadOnlyList<(string Name, int Column, CellValue Value)> filled)
+            internal Found(TableContent known, IReadOnlyDictionary<string, string> names, IReadOnlyList<(int Row, string Name, int Column, CellValue Value)> filled)
             {
                 Known = known;
                 Names = names;
@@ -269,15 +269,15 @@ namespace mbi.platform.projects
             /// <summary>Its rows that were one row of the project's as it was written, by their name there: their name then.</summary>
             internal IReadOnlyDictionary<string, string> Names { get; }
 
-            /// <summary>The cells of new rows that were left blank and are filled: the row's name in the project as it was written, the column of the project's table, and what is there.</summary>
-            internal IReadOnlyList<(string Name, int Column, CellValue Value)> Filled { get; }
+            /// <summary>The cells of new rows that were left blank and are filled: the row in the project's table as it was written, its name there, the column, and what is there.</summary>
+            internal IReadOnlyList<(int Row, string Name, int Column, CellValue Value)> Filled { get; }
         }
 
         /// <summary>Tells what of this writing is in the table, however far it came.</summary>
         /// <param name="now">The table as it was read since.</param>
         internal Found After(TableContent now)
         {
-            if (!now.Headers.SequenceEqual(_from.Headers, StringComparer.Ordinal)) return new Found(_from, _names, new (string, int, CellValue)[0]);
+            if (!now.Headers.SequenceEqual(_from.Headers, StringComparer.Ordinal)) return new Found(_from, _names, new (int, string, int, CellValue)[0]);
 
             // Every call keeps the rows' order, so each row read is looked for behind the one before it.
             var places = new Dictionary<string, List<int>>(TableReading.KeyComparer);
@@ -312,7 +312,7 @@ namespace mbi.platform.projects
             }
 
             var known = new List<(CellValue[] Cells, int To)>();
-            var filled = new List<(string, int, CellValue)>();
+            var filled = new List<(int, string, int, CellValue)>();
             for (int r = 0; r < _rows.Count; r++)
             {
                 Row row = _rows[r];
@@ -334,7 +334,7 @@ namespace mbi.platform.projects
                     {
                         cells[c] = there[c];
                         int column = Enumerable.Range(0, _to.Headers.Count).Where(t => ColumnIn(_from, t) == c).DefaultIfEmpty(-1).First();
-                        if (column >= 0) filled.Add((KeyOf(row.Meant), column, there[c]));
+                        if (column >= 0) filled.Add((row.To, KeyOf(row.Meant), column, there[c]));
                     }
                 }
                 known.Add((cells, row.To));

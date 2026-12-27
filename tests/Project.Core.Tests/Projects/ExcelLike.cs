@@ -82,7 +82,7 @@ namespace Platform.Tests.ProjectList
         {
             bool isRefused = IsRefused("write " + schema.TableId + " " + writes.Count);
             if (writes.Any(w => !IsThere(schema, w.Row))) return WriteResult.Fail(WriteOutcome.Moved, "The key is no longer on its row.");
-            CellWrite[] now = isRefused ? writes.Take(Done).ToArray() : writes.ToArray();
+            CellWrite[] now = (isRefused ? writes.Take(Done) : writes).Select(w => new CellWrite(w.Row, w.Header, w.Expected, w.IsHeld ? w.Value : Typed(w.Value))).ToArray();
             WriteResult result = now.Length == 0 ? WriteResult.Written : _store.Write(schema, now);
             return isRefused ? No() : result;
         }
@@ -100,6 +100,10 @@ namespace Platform.Tests.ProjectList
             }
             return No();
         }
+
+        // Excel reads a text that is typed: 007 is 7.
+        private static CellValue Typed(CellValue value) =>
+            value.Kind == CellKind.Text && double.TryParse(value.Text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double number) ? CellValue.FromNumber(number) : value;
 
         private WriteResult Insert(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows)
         {

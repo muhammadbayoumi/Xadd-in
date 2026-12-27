@@ -245,7 +245,7 @@ namespace mbi.platform.projects
         private IEnumerable<Kept> Versions => _saves.Select(s => s.Kept).Concat(new[] { _kept });
 
         // Under the lock: those, and each that a join not taken in yet began from. Every one has a record of the window's names since.
-        private IEnumerable<Kept> Named => Versions.Concat(_kept.Steps.Select(s => s.From)).Concat(new[] { _book }.Where(b => b != null)).Distinct();
+        private IEnumerable<Kept> Named => Versions.Concat(_kept.Steps.Select(s => s.From)).Concat(new[] { _book, _wrote }.Where(b => b != null)).Distinct();
 
         /// <summary>Whether a save of it is on its way.</summary>
         public bool IsSaving
@@ -504,6 +504,7 @@ namespace mbi.platform.projects
                 if (saved.Problem == FileProblem.None)
                 {
                     _kept = saving.Kept;
+                    _savedThere = null;
                     _kept.Version = saved.Version;
                     _kept.Steps = steps;
                     _kept.Wrote = join?.Joined;
@@ -600,7 +601,7 @@ namespace mbi.platform.projects
             var told = new List<Joined>();
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names;
             SaveJoin join = Again(kept, new SaveSide(_now.Values.ToList(), _questions), NamesOf, told, out names);
-            PutIn(new Incoming(join.Side, names, told) { BookNames = _book == null ? null : Through(_book, join.Joined) });
+            PutIn(new Incoming(join.Side, names, told) { BookNames = _book == null ? null : Through(_book, join.Joined), WroteNames = _wrote == null ? null : Through(_wrote, join.Joined) });
         }
 
         // Tables joined with another program's come into the window's.
@@ -648,6 +649,7 @@ namespace mbi.platform.projects
                     ProjectFileRead file = _kept.Version.Content;
                     _kept = new Kept(file.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal), file.OpenQuestions, new WindowNames(Edits.Current, incoming.Names)) { Version = _kept.Version };
                     if (_book != null) _book = new Kept(_book.Tables, _book.Questions, new WindowNames(Edits.Current, incoming.BookNames));
+                    if (_wrote != null) _wrote = new Kept(_wrote.Tables, _wrote.Questions, new WindowNames(Edits.Current, incoming.WroteNames));
                     _news.AddRange(incoming.Told);
                 }
                 else
@@ -707,9 +709,9 @@ namespace mbi.platform.projects
                 was = Differs;
                 _questions = questions;
                 foreach (string tableId in change.Tables) _now[tableId] = _tables.ContentOf(tableId);
-                
+
                 // Two versions can have one record: those of the file and of the workbook, while nothing was changed in either.
-                foreach (WindowNames names in Named.Select(k => k.Names).Concat(_unsure.Values.Select(u => u.Since)).Distinct()) names.Follow(change, Edits.Current);
+                foreach (WindowNames names in Named.Select(k => k.Names).Distinct()) names.Follow(change, Edits.Current);
                 foreach (Kept kept in Versions)
                 {
                     foreach (string tableId in change.Tables)
@@ -799,6 +801,9 @@ namespace mbi.platform.projects
 
             // What the rows of the workbook's version are called now; for a project that has one.
             internal IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> BookNames { get; set; }
+
+            // The same of what was written to it and not read since.
+            internal IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> WroteNames { get; set; }
         }
 
         /// <summary>A save asked for, and what it is to write.</summary>

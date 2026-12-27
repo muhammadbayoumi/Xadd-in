@@ -48,8 +48,11 @@ namespace mbi.platform.projects
         private HashSet<string> _bookFormulas = new HashSet<string>(StringComparer.Ordinal);
 
         // What was written since the last read and is not known to be there as it was meant: a call was refused, or rows came, whose cells the program can
-        // have filled. With the names the window gave the rows since.
-        private readonly Dictionary<string, (BookWriting Writing, WindowNames Since)> _unsure = new Dictionary<string, (BookWriting, WindowNames)>(StringComparer.Ordinal);
+        // have filled.
+        private readonly Dictionary<string, BookWriting> _unsure = new Dictionary<string, BookWriting>(StringComparer.Ordinal);
+
+        // What the project held as it wrote that, and the names given since; null where nothing is unsure.
+        private Kept _wrote;
 
         // The file as the spreadsheet program saved it, where its workbook could not be read since.
         private FileVersion _savedThere;
@@ -101,8 +104,8 @@ namespace mbi.platform.projects
             var filled = new List<JoinArrival>();
             foreach (string tableId in _unsure.Keys.Where(tables.ContainsKey).ToList())
             {
-                BookWriting.Found found = _unsure[tableId].Writing.After(tables[tableId]);
-                IReadOnlyDictionary<string, string> since = _unsure[tableId].Since.All(tableId);
+                BookWriting.Found found = _unsure[tableId].After(tables[tableId]);
+                IReadOnlyDictionary<string, string> since = _wrote.Names.All(tableId);
                 held[tableId] = found.Known;
                 names[tableId] = found.Names.Where(n => since.ContainsKey(n.Value)).ToDictionary(n => n.Key, n => since[n.Value], TableReading.KeyComparer);
                 int told;
@@ -121,6 +124,7 @@ namespace mbi.platform.projects
             _bookFormulas = formulas;
             bool wasUnsure = _unsure.Count > 0;
             _unsure.Clear();
+            lock (_gate) _wrote = null;
             bool isNews = joined.Notes.Count + joined.Arrivals.Count + filled.Count > 0;
             if (!isNews && join.Side.Questions == here.Questions && join.Side.Tables.All(t => HoldsTheSame(t, _now[t.TableId])))
             {
@@ -129,7 +133,9 @@ namespace mbi.platform.projects
                 lock (_gate) _book = new Kept(book.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal), questions, isAsItWas ? known.Names : new WindowNames(Edits.Current, byThere));
             }
             else PutIn(new Incoming(join.Side, Through(_kept, joined), new[] { joined }) { Book = book, BookNames = byThere });
-            if (_savedThere != null) FileIs(_savedThere);
+            FileVersion saved;
+            lock (_gate) saved = _savedThere;
+            if (saved != null) FileIs(saved);
             return new BookAnswer(!isNews ? null : new ProjectNews(joined.Notes, joined.Arrivals.Concat(filled).ToList()));
         }
 
@@ -142,10 +148,13 @@ namespace mbi.platform.projects
             TableSchema schema = Product.Format.Tables.First(t => t.TableId == tableId);
             string[] keys = new QuestionTables(Product.Format, Hasher, new[] { table }).KeysOf(tableId).ToArray();
             CellValue[][] rows = table.Rows.Select(r => r.ToArray()).ToArray();
-            foreach ((string name, int column, CellValue value) in found.Filled)
+
+            // Nothing was changed here since, so a row with no name is found too.
+            bool isAsWritten = ReferenceEquals(table, _wrote.Tables[tableId]);
+            foreach ((int written, string name, int column, CellValue value) in found.Filled)
             {
                 string now;
-                int[] same = since.TryGetValue(name, out now) ? Enumerable.Range(0, keys.Length).Where(r => TableReading.KeyComparer.Equals(keys[r], now)).Take(2).ToArray() : new int[0];
+                int[] same = isAsWritten ? new[] { written } : since.TryGetValue(name, out now) ? Enumerable.Range(0, keys.Length).Where(r => TableReading.KeyComparer.Equals(keys[r], now)).Take(2).ToArray() : new int[0];
                 if (same.Length != 1 || column >= table.Headers.Count || !rows[same[0]][column].IsBlank) continue;
                 rows[same[0]][column] = value;
                 if (schema.FindColumn(TableHeaders.Normalize(table.Headers[column])) != null) told++;
@@ -218,10 +227,11 @@ namespace mbi.platform.projects
         {
             if (cells == null) throw new ArgumentNullException(nameof(cells));
             if (_book == null || _unsure.Count > 0) throw new InvalidOperationException("The workbook is to be read first.");
+            lock (_gate) _wrote = new Kept(Copy(), _questions, new WindowNames(Edits.Current));
             foreach (TableSchema schema in Product.Format.Tables.Where(s => !_bookLacks.Contains(s.TableId)))
             {
                 var writing = new BookWriting(schema, _book.Tables[schema.TableId], _now[schema.TableId], _book.Names.All(schema.TableId), !_bookFormulas.Contains(schema.TableId));
-                _unsure.Add(schema.TableId, (writing, new WindowNames(Edits.Current)));
+                _unsure.Add(schema.TableId, writing);
                 WriteResult result = writing.Run(cells);
                 if (result.Outcome != WriteOutcome.Written) return new BookAnswer(result.Outcome, schema.DefaultName, result.Detail);
                 if (writing.HasNewRows) continue;
@@ -234,6 +244,7 @@ namespace mbi.platform.projects
                     _book = new Kept(tables, _book.Questions, new WindowNames(Edits.Current, names));
                 }
             }
+            lock (_gate) if (_unsure.Count == 0) _wrote = null;
             TableSchema lost = Product.Format.Tables.FirstOrDefault(s => _bookLacks.Contains(s.TableId) && !_now[s.TableId].HoldsWhat(Product.Format.Starting(s)));
             return lost == null ? new BookAnswer(null) : new BookAnswer(WriteOutcome.Missing, lost.DefaultName, "The workbook has no table '" + lost.DefaultName + "' any more.");
         }
@@ -261,19 +272,26 @@ namespace mbi.platform.projects
         internal void BookSaved(FileVersion file, bool isRead)
         {
             if (file == null) throw new ArgumentNullException(nameof(file));
-            lock (_gate) if (_saves.Count > 0) throw new InvalidOperationException("A save is on its way.");
-            if (_book == null) return;
-            if (isRead) FileIs(file);
-            else _savedThere = file;
+            lock (_gate)
+            {
+                if (_saves.Count > 0) throw new InvalidOperationException("A save is on its way.");
+                if (_book == null) return;
+                if (!isRead || _unsure.Count > 0)
+                {
+                    _savedThere = file;
+                    return;
+                }
+            }
+            FileIs(file);
         }
 
         // The file comes of the workbook, so its rows are the workbook's of the same names.
         private void FileIs(FileVersion file)
         {
             TakeWhatCame();
-            _savedThere = null;
             lock (_gate)
             {
+                _savedThere = null;
                 _kept = new Kept(file.Content.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal), file.Content.OpenQuestions, new WindowNames(Edits.Current, NamesOf(_book))) { Version = file };
                 _savedAt = _clock();
                 CountDifferences();
@@ -285,11 +303,15 @@ namespace mbi.platform.projects
         /// <summary>The workbook was closed there, saved or not. The project keeps what it holds.</summary>
         internal void BookClosed()
         {
-            lock (_gate) _book = null;
+            lock (_gate)
+            {
+                _book = null;
+                _wrote = null;
+                _savedThere = null;
+            }
             _bookLacks.Clear();
             _bookFormulas.Clear();
             _unsure.Clear();
-            _savedThere = null;
         }
     }
 }
