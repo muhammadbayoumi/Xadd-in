@@ -631,6 +631,17 @@ namespace mbi.window.pages
             else EndPaste(now, null, null, null);
         }
 
+        /// <summary>
+        /// Takes the sign of a paste or fill that was refused as a whole off its cell, as the next typed edit does, and tells it: an
+        /// undo or redo is no edit of this table's, and can change none of its cells.
+        /// </summary>
+        public void ForgetRefusedBlock()
+        {
+            if (_rejected == null) return;
+            ForgetRejected();
+            TellChange();
+        }
+
         private void ForgetRejected()
         {
             if (_rejected != null && _rejected.Refused == null) _rejected.Reason = null;
