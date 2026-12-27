@@ -85,7 +85,7 @@ namespace Platform.Tests.ProjectList
                     // It names rows that are there, those it named before and, where one of them went there, those that came.
                     foreach (ProjectQuestion question in after)
                     {
-                        ProjectQuestion was = were.FirstOrDefault(w => mine.Any(m => m.Asked == w && (m.Key == question.Key || Was(m) == question.Key)) && w.TableId == question.TableId);
+                        ProjectQuestion was = were.FirstOrDefault(w => w.TableId == question.TableId && RowOf(before.Tables(), w.TableId, w.Key) == RowOf(joined.Tables, question.TableId, question.Key));
                         List<string> came = there.Tables().Single(t => t.TableId == question.TableId).Rows.Select(r => r[0].ToString()).Except(before.Tables().Single(t => t.TableId == question.TableId).Rows.Select(r => r[0].ToString())).ToList();
 
                         // By its name then, which it has again where the join took the names back.

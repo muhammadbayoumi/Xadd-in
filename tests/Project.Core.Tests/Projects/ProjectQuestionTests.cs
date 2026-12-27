@@ -444,13 +444,54 @@ namespace Platform.Tests.ProjectList
         }
 
         [Fact]
-        public void A_name_given_twice_here_and_put_right_leaves_the_question_as_it_was()
+        public void With_both_rows_of_a_repeated_name_deleted_the_question_has_ended()
+        {
+            OpenProject project = Open(Tables("P1 600 160; P9 600 150; P1 900 250"), "1|types|P1|1|P9|");
+            project.Do(b => b.DeleteRow("types", new RowRef("P1", 5)).DeleteRow("types", new RowRef("P1", 7)));
+            Assert.Equal("", Asked(project));
+            project.Edits.Undo();
+            Assert.Equal("P1 {P9}", Asked(project));
+        }
+
+        // Why no more is needed than to look at the names a file brings.
+        [Fact]
+        public void The_window_gives_no_row_the_name_of_another()
         {
             OpenProject project = Renamed();
-            project.Rename("P1", "P7");
-            project.Rename("P2", "P3");
-            project.Do(b => b.InsertRow("types", 0, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("P4") }));
-            Assert.Equal("P7 {P9}*", Asked(project));
+            Assert.Equal(EditStatus.Refused, project.Edits.Submit(new EditBatch("Rename").Set("types", project.Row("types", "P2"), "Type", CellValue.FromText("P1"))).Status);
+        }
+
+        [Fact]
+        public void A_name_another_window_added_to_the_question_joins_it()
+        {
+            OpenProject project = Renamed();
+            project.Set("types", "P2", "Pitch", 1);
+            Assert.Equal("P1 {P9,P8}", Asked(Save(project, Tables("P9 600 150; P1 600 160; P2 700 200; P8 1 1", Rows(project, "zones"), Piles9), "1|types|P1|2|P9|P8|", false)));
+        }
+
+        [Fact]
+        public void A_column_that_is_not_the_products_is_told_and_not_written()
+        {
+            OpenProject project = Open(Tables().Select(t => t.TableId != "types" ? t : ProjectJoinTests.Table("types", "P1 600 150 mine; P9 600 150 _", "Type", "Diameter", "Pitch", "Mine")).ToArray());
+            var notes = new List<JoinNote>();
+            QuestionTables now = Of(Now(project));
+            var row = new Dictionary<string, CellValue>(StringComparer.OrdinalIgnoreCase) { ["Diameter"] = CellValue.FromNumber(600), ["Pitch"] = CellValue.FromNumber(150) };
+            EditBatch batch = OpenQuestions.Renamed(now, new ProjectQuestion("types", "P1", new[] { "P9" }, row, now.PartsOf("types", "P1")), notes);
+            Assert.Equal(("CellsTaken types P9 [types P1 Mine ht mine|]", false), (Told(notes), batch.Sets.Any(s => s.Header == "Mine")));
+            Assert.Equal(EditStatus.Written, project.Edits.Submit(batch).Status);
+        }
+
+        [Fact]
+        public void New_rows_that_several_questions_name_are_written_once()
+        {
+            QuestionTables tables = Of(Tables("P1 1 1; P2 1 1; P9 1 1", "", "K1 P1 1; K2 P1 1; K3 P1 1; K7 P1 1; K8 P1 1"));
+            ProjectQuestion Q(string id, string key, params string[] news) => new ProjectQuestion(id, key, news, null, null);
+            string text = QuestionText.Of(new[] { Q("types", "P1", "P9"), Q("types", "P2", "P9"), Q("piles", "K1", "K7", "K8"), Q("piles", "K2", "K7", "K8"), Q("piles", "K3", "K8", "K7") }, tables);
+            Assert.Equal("1|types|P1|1|P9|\n1|types|P2|=|\n1|piles|K1|2|K7|K8|\n1|piles|K2|=|\n1|piles|K3|2|K8|K7|", text);
+            Assert.Equal("P9 P9 K7,K8 K7,K8 K8,K7", string.Join(" ", QuestionText.Read(text, tables, out _).Select(q => string.Join(",", q.News))));
+
+            // Also after a line whose own row is gone.
+            Assert.Equal("P9", QuestionText.Read(text, Of(Tables("P2 1 1; P9 1 1", "", "")), out _).Single().News.Single());
         }
 
         [Fact]
@@ -511,7 +552,6 @@ namespace Platform.Tests.ProjectList
             IReadOnlyList<TableContent> file = _rig.Files.Files[Rig.TowerA].Tables;
             string questions = _rig.Files.Files[Rig.TowerA].OpenQuestions;
             project = Open(file.Select(t => t.TableId == "types" ? Tables("P9 600 150; P7 999 160; P2 700 200")[0] : t).ToArray(), questions);
-            project.Set("types", "P2", "Pitch", 5);
             Saved(project);
             Assert.Equal("P7 {P9}", Asked(Open(file, _rig.Files.Files[Rig.TowerA].OpenQuestions)));
         }

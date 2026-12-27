@@ -17,9 +17,8 @@ namespace mbi.platform.projects
         private readonly WindowNames _names;
         private readonly ProjectFormat _format;
 
-        // Of each name in a question: what its row was called when it was last known, and whether another row has shared that name since.
-        private readonly Dictionary<(string TableId, string Name), string> _last = new Dictionary<(string TableId, string Name), string>();
-        private readonly HashSet<(string TableId, string Name)> _shared = new HashSet<(string TableId, string Name)>();
+        // The names that several rows had as the questions were asked. Only a file brings that: the window gives no row the name of another.
+        private readonly HashSet<(string TableId, string Name)> _shared;
         private WorkbookSnapshot _now;
 
         /// <param name="format">The product's tables.</param>
@@ -31,36 +30,14 @@ namespace mbi.platform.projects
             _asked = asked;
             _names = new WindowNames(then);
             _now = then;
-            Look();
+            _shared = new HashSet<(string TableId, string Name)>(asked.SelectMany(q => q.News.Concat(new[] { q.Key }).Select(name => (q.TableId, name))).Where(n => Count(n.TableId, n.name) > 1));
         }
 
         /// <summary>Takes in a change of the tables.</summary>
         internal void Follow(ModelChange change, WorkbookSnapshot now)
         {
+            if (_asked.Count > 0) _names.Follow(change, now);
             _now = now;
-            if (_asked.Count == 0) return;
-            _names.Follow(change, now);
-            Look();
-        }
-
-        private void Look()
-        {
-            foreach (IGrouping<string, ProjectQuestion> table in _asked.GroupBy(q => q.TableId))
-            {
-                IReadOnlyDictionary<string, string> names = _names.All(table.Key);
-                foreach (string name in table.SelectMany(q => q.News.Concat(new[] { q.Key })))
-                {
-                    string now;
-                    if (names.TryGetValue(name, out now)) _last[(table.Key, name)] = now;
-                    else if (Count(table.Key, Last(table.Key, name)) > 1) _shared.Add((table.Key, name));
-                }
-            }
-        }
-
-        private string Last(string tableId, string name)
-        {
-            string last;
-            return _last.TryGetValue((tableId, name), out last) ? last : name;
         }
 
         private int Count(string tableId, string key)
@@ -91,9 +68,9 @@ namespace mbi.platform.projects
                 {
                     string now;
                     if (names.TryGetValue(name, out now)) return now;
-                    if (!_shared.Contains((question.TableId, name)) || Count(question.TableId, Last(question.TableId, name)) == 0) return null;
+                    if (!_shared.Contains((question.TableId, name)) || Count(question.TableId, name) == 0) return null;
                     isClear = false;
-                    return Last(question.TableId, name);
+                    return name;
                 }
                 string key = Today(question.Key);
                 if (key == null) continue;
@@ -166,10 +143,10 @@ namespace mbi.platform.projects
                 // Its row is there and it is not: another window answered it.
                 if (was != null && same == null && there.RowsOf(was.TableId, was.Key).Count > 0) continue;
 
-                // A new row leaves the question where it is gone there, and one that another window named joins it. One deleted here has left it already.
+                // A new row leaves the question where it is gone there, and one that another window named joins it. One deleted here has left it.
                 IReadOnlyDictionary<string, string> known = names(mine.TableId);
                 IEnumerable<string> news = mine.News.Where(n => !known.Any(k => TableReading.KeyComparer.Equals(k.Value, n) && IsGone(mine.TableId, k.Key))).Select(n => FromHere(mine.TableId, n));
-                if (same != null) news = news.Concat(same.News.Except(was.News, TableReading.KeyComparer).Where(n => !IsGone(mine.TableId, n)).Select(n => FromThere(mine.TableId, n)));
+                if (same != null) news = news.Concat(same.News.Where(n => !IsGone(mine.TableId, n)).Select(n => FromThere(mine.TableId, n)));
                 Add(mine, FromHere(mine.TableId, mine.Key), news, was != null && was.News.Any(n => IsGone(mine.TableId, n)), FromHere, same == null ? !IsChanged(mine) : same.Row != null);
             }
 
