@@ -17,7 +17,7 @@ namespace mbi.project.file
     /// </para>
     /// <para>
     /// A new copy is written whole, down to the disk, under a name of its own, and only then the one before it goes. So there is no moment
-    /// without a whole one, and the newest whole one counts.
+    /// without a whole one, and the newest whole one counts. One that is let go while another program holds it gets a file after it that says so.
     /// </para>
     /// </summary>
     public sealed class RecoveryFolder : IRecoveryCopies, IDisposable
@@ -71,17 +71,7 @@ namespace mbi.project.file
                 }
                 LetGoOfLeft();
                 List<string> before = Of(_mine, id);
-                string path = Path.Combine(_mine, NameOf(id, before.Count == 0 ? 1 : NumberOf(before[0]) + 1));
-                try
-                {
-                    _disk.WriteNew(path, bytes, () => { });
-                }
-                catch (Exception exception) when (DiskErrors.IsOfTheDisk(exception))
-                {
-                    // A disk that is full would be filled with parts of copies.
-                    Let(path);
-                    throw;
-                }
+                WriteAfter(before, id, bytes);
                 foreach (string old in before.AsEnumerable().Reverse()) Let(old);
                 return null;
             });
@@ -94,17 +84,34 @@ namespace mbi.project.file
             lock (_toGo) _toGo.Add(id);
             return TryAgain(() =>
             {
-                LetGo(id);
+                // While another program holds it, the newest file says that it is gone. So it does not come back, however this program ends.
+                if (Try(() => LetGo(id)) != null) WriteAfter(Of(_mine, id), id, RecoveryForm.Gone);
                 LetGoOfLeft();
                 return null;
             });
         }
 
+        private void WriteAfter(List<string> before, string id, byte[] bytes)
+        {
+            string path = Path.Combine(_mine, NameOf(id, before.Count == 0 ? 1 : NumberOf(before[0]) + 1));
+            try
+            {
+                _disk.WriteNew(path, bytes, () => { });
+            }
+            catch (Exception exception) when (DiskErrors.IsOfTheDisk(exception))
+            {
+                // A disk that is full would be filled with parts of files.
+                Let(path);
+                throw;
+            }
+        }
+
         // The oldest goes first, so that it never stands there alone and counts.
-        private void LetGo(string id)
+        private string LetGo(string id)
         {
             if (Directory.Exists(_mine)) foreach (string file in Of(_mine, id).AsEnumerable().Reverse()) File.Delete(file);
             lock (_toGo) _toGo.Remove(id);
+            return null;
         }
 
         private void LetGoOfLeft()
@@ -113,11 +120,8 @@ namespace mbi.project.file
             lock (_toGo) left = _toGo.ToArray();
             foreach (string id in left)
             {
-                Try(() =>
-                {
-                    LetGo(id);
-                    return null;
-                });
+                // One that is kept again meanwhile is not on the list any more, and no write begins while this goes on.
+                lock (_toGo) if (_toGo.Contains(id)) Try(() => LetGo(id));
             }
         }
 
@@ -172,8 +176,21 @@ namespace mbi.project.file
                     string reason = Try(() =>
                     {
                         RecoveryCopy copy = null;
+                        bool isGone = false;
                         List<string> files = Of(other, id);
-                        int at = files.FindIndex(file => (copy = Read(file, ref cannot)) != null || cannot != null);
+                        int at = files.FindIndex(file =>
+                        {
+                            byte[] bytes = File.ReadAllBytes(file);
+                            isGone = RecoveryForm.IsGone(bytes);
+                            if (RecoveryForm.IsNewer(bytes)) cannot = "A newer version wrote it.";
+                            else if (!isGone) copy = Read(bytes);
+                            return isGone || copy != null || cannot != null;
+                        });
+                        if (isGone)
+                        {
+                            foreach (string file in files.AsEnumerable().Reverse()) File.Delete(file);
+                            return null;
+                        }
                         if (copy == null)
                         {
                             cannot = cannot ?? "It was not written whole.";
@@ -196,15 +213,9 @@ namespace mbi.project.file
             return isHeld;
         }
 
-        // Null for one that was written in part. A newer version's is not passed over for an older one: cannot says so.
-        private static RecoveryCopy Read(string file, ref string cannot)
+        // Null for one that was written in part.
+        private static RecoveryCopy Read(byte[] bytes)
         {
-            byte[] bytes = File.ReadAllBytes(file);
-            if (RecoveryForm.IsNewer(bytes))
-            {
-                cannot = "A newer version wrote it.";
-                return null;
-            }
             try
             {
                 return RecoveryForm.Read(bytes);

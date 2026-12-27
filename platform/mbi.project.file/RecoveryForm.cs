@@ -40,6 +40,12 @@ namespace mbi.project.file
             }
         }
 
+        /// <summary>What stands after a copy that was let go while another program held it: there is none any more.</summary>
+        internal static readonly byte[] Gone = Encoding.ASCII.GetBytes("mbi gone");
+
+        /// <summary>Whether it says that the copies before it were let go.</summary>
+        internal static bool IsGone(byte[] file) => file.SequenceEqual(Gone);
+
         /// <summary>Whether a newer version than this one wrote these bytes.</summary>
         internal static bool IsNewer(byte[] file) => file.Length >= Mark.Length + 4 && file.Take(Mark.Length).SequenceEqual(Mark) && BitConverter.ToInt32(file, Mark.Length) > Version;
 

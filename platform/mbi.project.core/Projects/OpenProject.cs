@@ -126,7 +126,7 @@ namespace mbi.platform.projects
                 : new Kept(saved.ToDictionary(t => t.TableId, StringComparer.Ordinal), version?.Content.OpenQuestions, new WindowNames(Edits.Current, NamesOf(copy, saved))) { Version = version };
             CountDifferences();
             CameBackFrom = copy?.KeptAt;
-            if (host.Copies != null) _recovery = new RecoveryKeeper(id ?? Key, copy != null, Unsaved, host.Copies, host.Scheduler, _log);
+            if (host.Copies != null) _recovery = new RecoveryKeeper(id ?? Key, copy != null, Unsaved, host.Copies, host.Wait, host.Scheduler, _log);
 
             // First, so that whoever hears of a change after this finds the project's state after it.
             Edits.ModelChanged += OnModelChanged;
@@ -793,6 +793,13 @@ namespace mbi.platform.projects
         internal Func<DateTimeOffset> Clock { get; set; }
 
         internal TimeSpan Debounce { get; set; }
+
+        /// <summary>
+        /// Does something once after a while, on a thread of its own; disposing the answer before then means never. The copies of unsaved work wait with
+        /// it, and not with <see cref="Scheduler"/>, whose waits end on the window's thread: a copy is needed most when that one hangs, and one
+        /// that failed is tried again from a thread where no window's timer ticks.
+        /// </summary>
+        internal Func<TimeSpan, Action, IDisposable> Wait { get; set; } = (delay, action) => new Timer(_ => action(), null, delay, Timeout.InfiniteTimeSpan);
 
         /// <summary>Called as a project's name, state or save changed, on the thread that changed it and under no lock.</summary>
         internal Action Changed { get; set; }

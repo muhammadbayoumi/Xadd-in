@@ -63,8 +63,8 @@ namespace mbi.platform.projects
         /// <returns>Why it was not kept, or null.</returns>
         Task<string> KeepAsync(string id, RecoveryCopy copy);
 
-        /// <summary>Lets a copy go. One that is not there is no fault.</summary>
-        /// <returns>Why it is still there, or null.</returns>
+        /// <summary>Lets a copy go, so that it never comes back. One that is not there is no fault.</summary>
+        /// <returns>Why it can still come back, or null.</returns>
         Task<string> ForgetAsync(string id);
 
         /// <summary>

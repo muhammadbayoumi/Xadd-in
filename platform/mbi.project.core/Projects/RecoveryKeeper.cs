@@ -18,6 +18,7 @@ namespace mbi.platform.projects
         private readonly string _id;
         private readonly Func<RecoveryCopy> _take;
         private readonly IRecoveryCopies _copies;
+        private readonly Func<TimeSpan, Action, IDisposable> _wait;
         private readonly IValidationScheduler _scheduler;
         private readonly IModuleLog _log;
         private IDisposable _timer;
@@ -32,14 +33,17 @@ namespace mbi.platform.projects
         /// <param name="isKept">Whether there is one already: the project came back from it.</param>
         /// <param name="take">Gives the project's unsaved work, or null where there is none. Asked on any thread.</param>
         /// <param name="copies">What keeps it.</param>
-        /// <param name="scheduler">The wait and the background thread.</param>
+        /// <param name="wait">The two seconds: <see cref="ProjectHost.Wait"/>.</param>
+        /// <param name="scheduler">The background thread.</param>
         /// <param name="log">Where a copy that could not be kept is recorded, once for each reason.</param>
-        internal RecoveryKeeper(string id, bool isKept, Func<RecoveryCopy> take, IRecoveryCopies copies, IValidationScheduler scheduler, IModuleLog log)
+        internal RecoveryKeeper(string id, bool isKept, Func<RecoveryCopy> take, IRecoveryCopies copies, Func<TimeSpan, Action, IDisposable> wait, IValidationScheduler scheduler,
+                                IModuleLog log)
         {
             _id = id;
             _isThere = isKept;
             _take = take;
             _copies = copies;
+            _wait = wait;
             _scheduler = scheduler;
             _log = log;
         }
@@ -51,7 +55,7 @@ namespace mbi.platform.projects
             {
                 if (_hasEnded || _isStopped || _isWaiting) return;
                 _isWaiting = true;
-                _timer = _scheduler.After(Wait, () => KeepNow());
+                _timer = _wait(Wait, () => KeepNow());
             }
         }
 
