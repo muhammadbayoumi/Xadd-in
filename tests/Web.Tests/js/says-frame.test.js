@@ -297,6 +297,8 @@ test('When a banner goes the next has the focus', async () => {
   close(1).focus();
   say(made({ banners: [banner('a')] }));
   equal(active() === close(0), true);
+  // After a key a focus would show a ring.
+  await press('Escape');
   say(made());
   equal([inRoom(), page.getComputedStyle(active()).outlineStyle], [true, 'none']);
   const first = Object.assign(page.document.createElement('button'), { id: 'first' });
@@ -372,7 +374,7 @@ test('A start page has its words and buttons in order', async () => {
     [['H2', 'What now?'], ['P', 'First words'], ['P', 'Then these'], ['DIV', [['Pick one', null, 1], ['Run', 'main', 1]]]]);
   // In the middle of the room between the row and the status line, and its two buttons are of one size.
   const room = box('.page-fill'), first = box('.empty h2'), last = box('.empty > div');
-  equal([Math.abs(first.top - room.top - (room.bottom - last.bottom)) <= 1, box(find('Run')).height, box(find('Pick one')).height, box(find('Run')).top - box(find('Pick one')).top], [true, 30, 30, 0]);
+  equal([Math.abs(first.top - room.top - (room.bottom - last.bottom)) <= 1, box(find('Run')).height, box(find('Pick one')).height, box(find('Run')).top - box(find('Pick one')).top, box(find('Run')).left - box(find('Pick one')).right], [true, 30, 30, 0, 8]);
   // A banner stands over it.
   say(made({ start: startWith(), banners: [banner('a')] }));
   equal(box('.page-fill').top, box('.banner').bottom + 8);
