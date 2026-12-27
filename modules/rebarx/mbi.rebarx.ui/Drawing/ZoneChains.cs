@@ -13,7 +13,7 @@ namespace mbi.rebarx.ui.drawing
     {
         private const double Height = RebarXSheet2.TextMm, Pitch = 1.45 * Height;
         private readonly List<(string Name, string Value, double Depth)> _levels = new List<(string, string, double)>();
-        private readonly double _face, _ratio, _down, _mark, _room;
+        private readonly double _face, _ratio, _down, _mark, _room, _past;
         private readonly bool _compact;
         private readonly Func<string, double> _width;
 
@@ -41,14 +41,16 @@ namespace mbi.rebarx.ui.drawing
                 _levels.Add(("TOE", ElevationScene.ThreeDecimals(high), toe / down));
                 if (high != low) _levels.Add(("TO", ElevationScene.ThreeDecimals(low), toe / down));
             }
+            // The cap's break line, its zigzag included, stands past the texts, which are written on the cap.
+            _past = type.Cap == null ? 0 : ElevationScene.ZigzagMm(type, ratio);
             // Leave the same end allowance as the other sheet words, even when the font is unavailable.
             double full = _levels.Max(l => Math.Max(Width(l.Name + " " + l.Value), _width(l.Name + " " + l.Value)));
-            _compact = _face + 34.9 + 1.8 + full + PileBottom.CapitalsMm > reach / ratio;
+            _compact = _face + 34.9 + 1.8 + full + PileBottom.CapitalsMm + 2 * _past > reach / ratio;
             _mark = _compact ? 31.2 : 34.9;
-            _room = reach / ratio - _face - _mark - 1.8;
+            _room = reach / ratio - _face - _mark - 1.8 - (type.Cap == null ? 0 : PileBottom.CapitalsMm + 2 * _past);
         }
 
-        internal double LeftMm => _face + _mark + 1.8 + Rows().Max(r => r.Lines.Max(_width)) + PileBottom.CapitalsMm;
+        internal double LeftMm => _face + _mark + 1.8 + Rows().Max(r => r.Lines.Max(l => Math.Min(_room, _width(l)))) + PileBottom.CapitalsMm + 2 * _past;
 
         private IEnumerable<(double Depth, string[] Lines)> Rows()
         {

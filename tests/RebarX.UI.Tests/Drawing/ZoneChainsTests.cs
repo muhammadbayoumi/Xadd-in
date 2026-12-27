@@ -107,6 +107,19 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(24, printed);
         }
 
+        /// <summary>The dash of the toe's box and a cut mark keep a clear gap in print (case 19's cut C).</summary>
+        [Fact]
+        public void The_toe_box_stands_inside_the_cut_marks()
+        {
+            var type = Types(19).Single();
+            var view = PileBottomTests.Sheet(type).Find("elevation");
+            double Out(double x) => (-1000 * x - type.Row.Diameter / 2) / view.Transform.Ratio;
+            var box = view.Scene.Layers.Single(l => l.Id == "detail-box.toe").Primitives.OfType<Polyline>().Single(p => p.Closed);
+            var marks = view.Scene.Layers.Single(l => l.Id == "section-cut").Primitives.OfType<Polyline>().Where(p => p.Points[0].X < 0);
+            Assert.Equal(1.5, Out(box.Points.Min(p => p.X)), 6);
+            Assert.All(marks, m => Assert.Equal(2, Out(m.Points.Max(p => p.X)), 6));
+        }
+
         /// <summary>Widths and cage lengths cover the scale changes with and without a cap.</summary>
         [Theory]
         [InlineData(600)]
@@ -188,11 +201,17 @@ namespace RebarX.UI.Tests.Drawing
                         }
                     }
                 }
+            // The cap's break lines, each straight piece of them: one through a level's minus would strike it out.
+            foreach (var line in view.Scene.Layers.Where(l => l.Id == "cap").SelectMany(l => l.Primitives).OfType<Polyline>().Where(l => l.Points.Count == 6))
+            {
+                var points = line.Points.Select(view.Transform.ToPaper).ToArray();
+                for (int j = 1; j < points.Length; j++) boxes.Add(("cap's break", Bounds.Of(new[] { points[j - 1], points[j] })));
+            }
             for (int i = 0; i < boxes.Count; i++)
                 foreach (var b in boxes.Skip(i + 1))
                 {
                     var a = boxes[i];
-                    if (a.Name == b.Name && a.Name.StartsWith("detail-box.")) continue;
+                    if (a.Name == b.Name && (a.Name.StartsWith("detail-box.") || a.Name == "cap's break")) continue;
                     if (a.Box.Intersects(b.Box))
                         Assert.Fail(id + " " + a.Name + " " + a.Box + " meets " + b.Name + " " + b.Box);
                 }

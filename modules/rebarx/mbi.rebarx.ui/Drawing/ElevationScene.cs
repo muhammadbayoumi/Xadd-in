@@ -207,7 +207,10 @@ namespace mbi.rebarx.ui.drawing
             if (type.Cap != null)
             {
                 double half = CapHalfWidth(type, across, capReach, paperRatio);      // mm
-                layers.Add(new Layer("cap", PileRoles.Concrete, Cap(pile, type, half, across, tall), 0));
+                // On paper the levels stand on the cap, so its left break goes past them: through a minus, it would strike it out.
+                double left = paperRatio.HasValue
+                    ? Math.Max(half, new ZoneChains(type, paperRatio.Value, mm, toe, capReach ?? double.PositiveInfinity).LeftMm * paperRatio.Value - Zigzag * across) : half;
+                layers.Add(new Layer("cap", PileRoles.Concrete, Cap(pile, type, left, half, across, tall), 0));
                 texts.AddRange(CapTexts(pile, type, half, across, tall, paperRatio));
             }
             if (turns.Count > 0) layers.Add(new Layer("spiral", PileRoles.Spiral, turns, 1));
@@ -1238,10 +1241,11 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <param name="pile">What the cap stands for: the type.</param>
         /// <param name="type">The pile type's schedule, with its cap.</param>
-        /// <param name="half">Half the width the cap is drawn, mm (<see cref="CapHalfWidth"/>).</param>
+        /// <param name="left">How far left of the axis the cap is drawn, mm: <paramref name="half"/>, or past the levels on paper.</param>
+        /// <param name="half">How far right it is drawn, mm (<see cref="CapHalfWidth"/>).</param>
         /// <param name="across">One of the page's pixels across, mm.</param>
         /// <param name="tall">How many times as tall as wide the cage is drawn.</param>
-        private static List<Primitive> Cap(EntityRef pile, PileTypeSchedule type, double half, double across, double tall)
+        private static List<Primitive> Cap(EntityRef pile, PileTypeSchedule type, double left, double half, double across, double tall)
         {
             double top = CapTop(type.Cap), soffit = Soffit(type.Cap);                                  // mm
             double down = Down(type, tall), middle = (top + soffit) / 2;                               // mm
@@ -1249,18 +1253,18 @@ namespace mbi.rebarx.ui.drawing
             {
                 new Polygon(pile, new[]
                 {
-                    new Point2(Metres(-half), Metres(-top)), new Point2(Metres(half), Metres(-top)),
-                    new Point2(Metres(half), Metres(-soffit)), new Point2(Metres(-half), Metres(-soffit)),
+                    new Point2(Metres(-left), Metres(-top)), new Point2(Metres(half), Metres(-top)),
+                    new Point2(Metres(half), Metres(-soffit)), new Point2(Metres(-left), Metres(-soffit)),
                 }, null, PileRoles.Concrete, null),
-                Line(pile, -half, top, half, top, PileStrokes.Concrete),
-                Line(pile, -half, soffit, half, soffit, PileStrokes.Concrete),
+                Line(pile, -left, top, half, top, PileStrokes.Concrete),
+                Line(pile, -left, soffit, half, soffit, PileStrokes.Concrete),
             };
             foreach (int side in Sides)
             {
                 // The break line: from 6 of the page's pixels above the top to 6 below the soffit, with its zigzag of Zigzag
                 // pixels each way at the middle (step 10's cap section draws 3 and 2 of its sheet's mm; the page's pixels are half
                 // as big).
-                double x = side * half;
+                double x = side < 0 ? -left : half;
                 cap.Add(new Polyline(pile, new[]
                 {
                     Place(x, top - 6 * down), Place(x, middle - 6 * down), Place(x - side * Zigzag * across, middle - 2 * down),
@@ -1341,6 +1345,9 @@ namespace mbi.rebarx.ui.drawing
 
         // How far a break line's zigzag stands out from the line, either way, in the page's pixels.
         private const double Zigzag = 4;
+
+        /// <summary>The zigzag's reach on paper at 1:<paramref name="ratio"/>, mm.</summary>
+        internal static double ZigzagMm(PileTypeSchedule type, double ratio) => Zigzag * type.Row.Diameter / PageWidth / ratio;
 
         /// <summary>
         /// Half the width the cap is drawn, mm: half the pile's diameter and <see cref="CapRoom"/> of the page's pixels; or,
