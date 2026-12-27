@@ -121,7 +121,8 @@ namespace mbi.rebarx.ui.results
                 case PileRules.BundleStaggerShort:
                     title = data.Text("type") + "'s bundle lap starts are " + Number(data.Number("actual"))
                           + " mm apart. The selected stagger requires at least " + Number(data.Number("required")) + " mm.";
-                    detail = "Check " + data.Text("upper") + " and " + data.Text("lower") + " at "
+                    detail = "Check " + (data.Text("upper") == data.Text("lower") ? "the " + data.Text("upper") + " bars"
+                           : data.Text("upper") + " and " + data.Text("lower")) + " at "
                            + Number(data.Number("from")) + " and " + Number(data.Number("to"))
                            + " mm from cut-off. Review the cuts or stock length. This warning alone does not prevent scheduling or drawing.";
                     return true;

@@ -162,11 +162,11 @@ namespace RebarX.UI.Tests
         }
 
         [Theory]
-        [InlineData(9000, "Bars P1-03 and P1-04 lap from 4,580 to 6,500 mm, and bars P1-04 and P1-05 from 11,660 to 13,580 mm.")]
-        [InlineData(7000, "Bars P1-03 and P1-04 lap from 2,580 to 4,500 mm, bars P1-04 lap each other from 7,660 to 9,580 mm, "
-                          + "and bars P1-04 and P1-05 from 12,740 to 14,660 mm.")]
-        [InlineData(9000, "Bars P1-03 and P1-04 lap from 4,580 to 6,500 mm, bars P1-04 lap each other from 11,660 to 13,580 and from "
-                          + "18,740 to 20,660 mm, and bars P1-04 and P1-05 from 25,820 to 27,740 mm.", 30000)]
+        [InlineData(9000, "Bars P1-03 and P1-01 lap from 4,580 to 6,500 mm, and bars P1-01 and P1-04 from 11,660 to 13,580 mm.")]
+        [InlineData(7000, "Bars P1-03 and P1-01 lap from 2,580 to 4,500 mm, bars P1-01 lap each other from 7,660 to 9,580 mm, "
+                          + "and bars P1-01 and P1-04 from 12,740 to 14,660 mm.")]
+        [InlineData(9000, "Bars P1-03 and P1-01 lap from 4,580 to 6,500 mm, bars P1-01 lap each other from 11,660 to 13,580 and from "
+                          + "18,740 to 20,660 mm, and bars P1-01 and P1-04 from 25,820 to 27,740 mm.", 30000)]
         public void A_bundles_staggered_run_names_the_bars_each_lap_joins(double stock, string title, double cage = 18000)
         {
             WorkbookSnapshot workbook = Example.Workbook(Example.SettingsWithStock(stock),

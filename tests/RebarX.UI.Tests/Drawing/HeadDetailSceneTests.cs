@@ -267,13 +267,13 @@ namespace RebarX.UI.Tests.Drawing
         [Theory]
         [InlineData(2639)]
         [InlineData(2640)]
-        public void Five_zone_marks_leave_the_full_bar_size_inside_the_head(double diameter)
+        public void Five_zones_leave_the_full_bar_size_inside_the_head(double diameter)
         {
             var runs = Enumerable.Range(0, 5).Select(i => new LongitudinalZoneRow(i, "P1", i * 3600, (i + 1) * 3600, 24 - 2 * i, 25)).ToArray();
             var sheet = PileBottomTests.Sheet(PileBottomTests.Type(new double?[] { 100 }, diameter, 18000, runs: runs));
             Viewport head = sheet.Find(RebarXSheet2.HeadDetailSlot);
             Assert.Equal(head.Transform.Ratio, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
-            Assert.Contains(Texts(head), text => text.Contains("(01, 03, 05, 06, 07)"));
+            Assert.Contains(Texts(head), text => text.Contains("(01, 04, 05, 06)"));
             Assert.Contains(Texts(head), text => text.Contains("24 H25"));
             AssertStandsInside(head);
         }

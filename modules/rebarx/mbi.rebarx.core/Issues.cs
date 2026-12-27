@@ -251,7 +251,7 @@ namespace mbi.rebarx.core
         /// <summary>
         /// K-05, Info: a longitudinal run's last bar's lap with the bar above it in its run has a third bar beside it, so the
         /// bar laps two bars at once (data: type; mark; lapped, the bar above; beside, the third bar; from, to, where the
-        /// third bar overlaps the lap). Once a run, over every bar line: the overlap that starts highest, then the shorter,
+        /// third bar overlaps the lap). Any of the three may share a mark. Once a run, over every bar line: the overlap that starts highest, then the shorter,
         /// then the third bar first in mark order. It cites as K-04 does, the zone of the run the mark is cut from. A full
         /// bar's lap gets none, as #1447's row B is a run's last bar; where any lap crowds the bars, S-01 warns on the same
         /// stretch (#1447).
@@ -609,7 +609,7 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string Full = "full";
 
-        /// <summary>K-06: the last bar's mark.</summary>
+        /// <summary>K-06: the last bar's mark, also first or full when the cuts match.</summary>
         public const string Last = "last";
 
         /// <summary>K-06: how many laps the run has.</summary>
