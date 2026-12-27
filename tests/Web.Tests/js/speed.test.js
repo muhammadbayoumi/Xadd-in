@@ -85,3 +85,19 @@ test('Deleting whole rows under 50 ms', async () => {
     equal([0, 1].every(i => Math.min(...rounds.map(times => times[i])) < limit), true);
   }
 });
+
+test('Copy and paste answer for 1000 rows under 50 ms', async () => {
+  const page = await openPage(1100, 640), rounds = [];
+  const copied = Array.from({ length: 12 }, (_, i) => 'C' + i);
+  page.say(tableOf(1000, 12, { head: { copied } }));
+  page.document.querySelector('table').focus();
+  for (let n = 0; n < 3; n++) {
+    const cells = Array.from({ length: 1000 }, (_, i) => ({ row: i + 1, at: 0, text: 'Row ' + (i + n) }));
+    page.addEventListener('paste', () => page.say({ t: 'answer', v: 1, id: 'made', edit: n + 1, cells }), { once: true });
+    rounds.push(await keyTimes(page, ['Ctrl+a', 'Ctrl+c', 'Ctrl+v']));
+  }
+  equal(page.sent.filter(m => m.t === 'paste').map(m => m.edit), [1, 2, 3]);
+  equal(page.document.querySelector('[data-cursor]').textContent, 'Row 2');
+  const best = [0, 1, 2].map(i => Math.min(...rounds.map(times => times[i])));
+  equal(best.filter(ms => ms >= limit), []);
+});

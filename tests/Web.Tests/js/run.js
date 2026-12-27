@@ -94,7 +94,7 @@ export const browser = (method, fields = {}) => new Promise((resolve, reject) =>
 
 // The number Windows gives each named key.
 const codes = { Backspace: 8, Tab: 9, Enter: 13, Escape: 27, PageUp: 33, PageDown: 34, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38,
-  ArrowRight: 39, ArrowDown: 40, Delete: 46, ContextMenu: 93, F2: 113, F4: 115, F6: 117, F10: 121 };
+  ArrowRight: 39, ArrowDown: 40, Insert: 45, Delete: 46, ContextMenu: 93, Numpad0: 96, F2: 113, F4: 115, F6: 117, F10: 121 };
 const heldKeys = {
   Alt: { bit: 1, key: 'Alt', code: 'AltLeft', windowsVirtualKeyCode: 18 },
   Ctrl: { bit: 2, key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17 },
