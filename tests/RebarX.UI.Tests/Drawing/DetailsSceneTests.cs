@@ -465,7 +465,7 @@ namespace RebarX.UI.Tests.Drawing
 
         // A text's width as the PDF prints it, mm of paper.
         private static double Printed(Label text)
-            => text.Size / Label.CapHeightPerEm * text.Text.Sum(c => Segoe.Advance(Segoe.GlyphOf(c))) / Segoe.UnitsPerEm;
+            => mbi.platform.drawing.pdf.FontMeasure.Of(Segoe)(text, text.Em).Width;
 
         private static readonly mbi.platform.drawing.pdf.TrueTypeFont Segoe = new mbi.platform.drawing.pdf.TrueTypeFont(System.IO.File.ReadAllBytes(
             System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));

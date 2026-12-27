@@ -24,7 +24,7 @@ namespace RebarX.UI.Tests
 
             IReadOnlyList<CellFindings> groups = BbsFindings.Group(input, PileSchedule.Build(input.Project).Issues);
 
-            Assert.Equal(new[] { "Settings 5 '' Stock length: value.wrong-type | V-01", "PileTypes 5 'P1' Cage length:  | K-11", "LongitudinalZones 6 'P1\u001F2' Length:  | K-06" }, groups.Select(Describe));
+            Assert.Equal(new[] { "Settings 5 '' Stock length: value.wrong-type | V-01", "PileTypes 5 'P1' Cage length:  | K-11", "LongitudinalZones 6 'P1\u001F2' Length:  | K-06", "RingZones 5 'P1\u001F1' Spacing:  | Z-09" }, groups.Select(Describe));
         }
 
         /// <summary>A diameter and a cage length that are text (row 5) and a key left blank (row 6) in the types, and a blank pile mark in the piles; P1 counts its piles.</summary>
@@ -126,7 +126,9 @@ namespace RebarX.UI.Tests
         public void A_press_without_findings_has_no_groups()
         {
             // 18,000 mm stock bars, so not even the example's cutting notice is left (#1447).
-            PileInput input = PileInput.Read(Example.Workbook(Example.SettingsWithStock(18000)));
+            // Fifteen equal gaps between the first ring at 75 and the last at 18,000.
+            var rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 16, 1195));
+            PileInput input = PileInput.Read(Example.Workbook(Example.SettingsWithStock(18000), rings));
 
             Assert.Empty(BbsFindings.Group(input, PileSchedule.Build(input.Project).Issues));
         }
@@ -149,7 +151,7 @@ namespace RebarX.UI.Tests
                 Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575),
                 Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.575));
 
-            Assert.Equal("E1 W1 I2", Counts(piles));
+            Assert.Equal("E1 W2 I2", Counts(piles));
         }
 
         [Fact]
@@ -159,7 +161,7 @@ namespace RebarX.UI.Tests
             // issue cites both, yet it is one key repeated.
             TableSnapshot zones = Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P1", 1, 8000, 10, 25));
 
-            Assert.Equal("E1 W0 I2", Counts(zones));
+            Assert.Equal("E1 W2 I2", Counts(zones));
         }
 
         [Fact]
@@ -170,7 +172,7 @@ namespace RebarX.UI.Tests
             TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P1", 1, 8000, 10, 25));
             TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 10000, 16, 2000), Sheet.Row("P1", 1, 8000, 16, 2000));
 
-            Assert.Equal("E2 W0 I2", Counts(longitudinal, rings));
+            Assert.Equal("E2 W2 I2", Counts(longitudinal, rings));
         }
 
         [Fact]
@@ -181,7 +183,7 @@ namespace RebarX.UI.Tests
             PileInput input = PileInput.Read(Example.Workbook(zones));
             Assert.Equal(2, BbsFindings.Group(input, new Issue[0]).SelectMany(g => g.Problems).Count(p => p.Kind == TableProblemKind.DuplicateKey));
 
-            Assert.Equal("E1 W0 I2", Counts(zones));
+            Assert.Equal("E1 W1 I2", Counts(zones));
         }
 
         [Fact]
@@ -192,7 +194,7 @@ namespace RebarX.UI.Tests
             TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 20000, 20, 25));
             TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 20000, 16, 2000));
 
-            Assert.Equal("E0 W2 I1", Counts(longitudinal, rings));
+            Assert.Equal("E0 W3 I1", Counts(longitudinal, rings));
         }
 
         [Fact]
@@ -206,7 +208,7 @@ namespace RebarX.UI.Tests
                 Sheet.Row("A2", "P1", 1003.6, 2000, -2.5, -10),
                 Sheet.Row("A3", "P1", 1007.2, 2000, -2.5, -10));
 
-            Assert.Equal("E0 W3 I2", Counts(types, piles));
+            Assert.Equal("E0 W4 I2", Counts(types, piles));
         }
 
         [Fact]
@@ -216,7 +218,7 @@ namespace RebarX.UI.Tests
             // piles and one names it: P-06, a Warning.
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, "high", "low"));
 
-            Assert.Equal("E2 W2 I2", Counts(piles));      // and no level: the cage stands on the toe, Z-06 (#1561)
+            Assert.Equal("E2 W3 I2", Counts(piles));      // and no level: the cage stands on the toe, Z-06 (#1561)
         }
 
         [Fact]
@@ -228,7 +230,7 @@ namespace RebarX.UI.Tests
                 Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575),
                 Sheet.Row(null, "P1", 1003.6, 2000, -2.5, -20.575));
 
-            Assert.Equal("E1 W1 I2", Counts(piles));
+            Assert.Equal("E1 W2 I2", Counts(piles));
         }
 
         [Fact]
@@ -249,7 +251,7 @@ namespace RebarX.UI.Tests
             // P1's Cover is text: the platform's WrongType and the core's V-01 on the blank it reads, both on that cell.
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, "wide", 18000, 24));
 
-            Assert.Equal("E1 W0 I2", Counts(types));
+            Assert.Equal("E1 W1 I2", Counts(types));
         }
 
         [Fact]
@@ -259,7 +261,7 @@ namespace RebarX.UI.Tests
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0));
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles);
 
-            Assert.Equal("E0 W2 I2", Counts(types, piles));       // and Z-06, no pile giving a toe (#1561)
+            Assert.Equal("E0 W3 I2", Counts(types, piles));       // and Z-06, no pile giving a toe (#1561)
         }
 
         [Fact]
@@ -279,7 +281,7 @@ namespace RebarX.UI.Tests
             FindingCounts counts = BbsFindings.Count(input, issues);
 
             Assert.Equal(2, pilesFindings);
-            Assert.Equal("E2 W1 I3", string.Format(CultureInfo.InvariantCulture, "E{0} W{1} I{2}", counts.Errors, counts.Warnings, counts.Info));
+            Assert.Equal("E2 W2 I3", string.Format(CultureInfo.InvariantCulture, "E{0} W{1} I{2}", counts.Errors, counts.Warnings, counts.Info));
         }
 
         [Fact]

@@ -795,10 +795,10 @@ namespace Platform.Tests.Drawing
         private static (double Left, double Right, double Baseline, double CapTop, double BoxFoot) Ink(Label label, TrueTypeFont font)
         {
             double unit = label.Em / font.UnitsPerEm;
-            double width = label.Text.Sum(c => font.Advance(font.GlyphOf(c))) * unit, height = (font.Ascent - font.Descent) * unit;
-            (double across, double down) = Label.BoxOffset(label.Alignment);
-            double left = label.Anchor.X + across * width, foot = label.Anchor.Y - (1 + down) * height, baseline = foot - font.Descent * unit;
-            return (left, left + width, baseline, baseline + font.CapHeight * unit, foot);
+            Bounds page = SheetSize.A1.Paper;
+            Bounds box = FontMeasure.OnPaper(label, new PaperTransform(page, 1, 1, page.Centre), font);
+            double baseline = box.MinY - font.Descent * unit;
+            return (box.MinX, box.MaxX, baseline, baseline + font.CapHeight * unit, box.MinY);
         }
 
         [Fact]
