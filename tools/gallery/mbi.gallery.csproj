@@ -82,6 +82,7 @@
   <ItemGroup>
     <!-- The shipped window: ShellWindow, WindowView and its parts. -->
     <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
+    <ProjectReference Include="..\..\platform\mbi.project.file\mbi.project.file.csproj" />
     <!-- The web window and the page in it. WebView2 comes with it. -->
     <ProjectReference Include="..\..\platform\mbi.window.webview\mbi.window.webview.csproj" />
     <!-- RebarX's scene builders: the canvas's scenarios and SP-S7's budgets draw the module's own scenes (#149, C4). -->
