@@ -114,6 +114,7 @@ namespace Platform.Tests.ProjectList
         internal bool Holds;
         internal ProjectFileSaved Refusal;
         internal Exception Throws;
+        internal string Left;
         private int _versions;
 
         public string WholePath(string path) => path.Contains(":\\") || path.StartsWith("\\\\", StringComparison.Ordinal) ? path.Replace("\\.\\", "\\") : throw new ArgumentException("whole path", nameof(path));
@@ -140,6 +141,10 @@ namespace Platform.Tests.ProjectList
             }
             if (Throws != null) throw Throws;
             if (Refusal != null) return Refusal;
+
+            // Another program saved it: what it holds is not what the project knows.
+            if (version != null && Files.TryGetValue(path, out ProjectFileRead now) && !ReferenceEquals(now, version.Content))
+                return new ProjectFileSaved(FileProblem.Changed, "Another program changed it.", null, null, Left);
             Files[path] = ProjectFileRead.Of(content.Tables, new string[0], new UnreadCell[0], null, content.OpenQuestions, content.Date1904);
             return new ProjectFileSaved(FileProblem.None, null, new Version(Files[path], ++_versions), null, null);
         }

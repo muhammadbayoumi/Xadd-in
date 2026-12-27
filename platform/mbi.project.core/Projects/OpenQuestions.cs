@@ -12,8 +12,9 @@ namespace mbi.platform.projects
     /// </summary>
     internal sealed class OpenQuestions
     {
-        private readonly IReadOnlyList<ProjectQuestion> _asked;
+        private readonly List<ProjectQuestion> _asked;
         private readonly HashSet<ProjectQuestion> _answered = new HashSet<ProjectQuestion>();
+        private readonly Dictionary<ProjectQuestion, ProjectQuestion> _late = new Dictionary<ProjectQuestion, ProjectQuestion>();
         private readonly WindowNames _names;
         private readonly ProjectFormat _format;
 
@@ -28,7 +29,7 @@ namespace mbi.platform.projects
         internal OpenQuestions(ProjectFormat format, IReadOnlyList<ProjectQuestion> asked, WorkbookSnapshot then)
         {
             _format = format;
-            _asked = asked;
+            _asked = asked.ToList();
             _names = new WindowNames(then);
             _now = then;
             _shared = asked.SelectMany(q => q.News.Concat(new[] { q.Key }).Select(name => (q.TableId, name))).Distinct().Where(n => Count(n.TableId, n.name) > 1).ToDictionary(n => n, n => n.name);
@@ -50,11 +51,23 @@ namespace mbi.platform.projects
             return _now.Tables.TryGetValue(tableId, out table) ? table.Rows.Count(r => TableReading.KeyComparer.Equals(r.Key, key)) : 0;
         }
 
-        /// <summary>Marks a question as answered, or as open again.</summary>
+        /// <summary>
+        /// Marks a question as answered, or as open again. One that was answered before a join is not among these: it is asked again by its
+        /// names alone, since nobody can say here what became of its row in between.
+        /// </summary>
         internal void Answer(ProjectQuestion question, bool isAnswered)
         {
-            if (isAnswered) _answered.Add(question.Asked);
-            else _answered.Remove(question.Asked);
+            ProjectQuestion asked = question.Asked, late;
+            if (_late.TryGetValue(asked, out late)) asked = late;
+            else if (!_asked.Contains(asked))
+            {
+                if (isAnswered || _asked.Any(q => QuestionText.IsOf(q, question.TableId, question.Key))) return;
+                _asked.Add(late = new ProjectQuestion(question.TableId, question.Key, question.News, null, null));
+                _late.Add(asked, late);
+                return;
+            }
+            if (isAnswered) _answered.Add(asked);
+            else _answered.Remove(asked);
         }
 
         /// <summary>Those that wait, with today's names, in the order they were asked.</summary>
