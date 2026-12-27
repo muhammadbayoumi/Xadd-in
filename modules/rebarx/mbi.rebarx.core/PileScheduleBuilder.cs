@@ -1287,9 +1287,9 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// K-01: a Warning where a zone's lap takes half a stock bar or more (#1839). It is used as typed while a stock bar is
-        /// longer than it; as long as the stock bar, what a blank lap takes is used in its place (data: used). Where that cannot
-        /// be cut either, the bars are left out.
+        /// K-01: a Warning where a zone's lap takes half a stock bar or more (#1839). If the typed lap leaves less than
+        /// <see cref="PilePreferences.LeastLeftOfStock"/> mm, the blank cell's lap is used (data: used).
+        /// If that too leaves too little stock, the bars are left out.
         /// </summary>
         private void LapCheck(TypeState type, BarRole role, List<PileZoneRow> zones)
         {
@@ -1322,8 +1322,7 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// Whether a stock bar is longer than a lap by one step of the cut lengths or more, so that each bar of a run reaches
-        /// further than the one above it.
+        /// Whether the lap leaves at least <see cref="PilePreferences.LeastLeftOfStock"/> mm of each stock bar.
         /// </summary>
         private bool Cuts(double lap)
         {
@@ -2163,7 +2162,7 @@ namespace mbi.rebarx.core
             return _uncut;
         }
 
-        /// <summary>Set by <see cref="CutRun"/> where a lap is as long as the stock bar, so that no next bar would reach further (#2190).</summary>
+        /// <summary>Set by <see cref="CutRun"/> where a lap leaves too little of the stock bar for a next one (#2190, #1903).</summary>
         private double _uncut;
 
         /// <summary>

@@ -532,10 +532,8 @@ def usable(case):
 
 
 def cuts(s, lap):
-    """Whether a stock bar is longer than a lap by a step of the cut lengths or more: each bar then reaches further than the
-    one above it."""
-    step = steps(s)[0]
-    return floor_mm(s["stockLength"] - lap, step) >= step
+    """A lap must leave at least 300 mm of each stock bar (#1903)."""
+    return s["stockLength"] - lap >= 300.0 - TOL
 
 
 def in_bundle(s, z, typed=False):
@@ -546,8 +544,8 @@ def in_bundle(s, z, typed=False):
 
 
 def lap_findings(s, zones, role, mark, issues, level):
-    """K-03, a typed lap under 300 mm, and K-01, a lap of half a stock bar or more: Warnings (#1839), the typed lap used. One
-    as long as the stock bar is what a blank takes (lap_mm). True where that cannot be cut either: the bars are left out."""
+    """K-03, a typed lap under 300 mm, and K-01, a lap of half a stock bar or more: Warnings (#1839). A lap leaving
+    less than 300 mm takes the blank lap. True where that fails too and the bars are left out."""
     if role == "ring" or not zones:
         return False
     blank = dict(s, **{LAP_KEYS[role]: None})
@@ -660,8 +658,7 @@ def class_b(s, large):
 
 
 def lap_mm(s, role, bar):
-    """The lap a bar is cut with, mm: raw_lap_mm, or, where a typed one is as long as the stock bar, what a blank takes (K-01,
-    #1839)."""
+    """The lap a bar is cut with, mm: raw_lap_mm, or, where a typed one leaves less than 300 mm, what a blank takes (K-01)."""
     lap = raw_lap_mm(s, role, bar)
     return lap if role == "ring" or cuts(s, lap) else raw_lap_mm(dict(s, **{LAP_KEYS[role]: None}), role, bar)
 
@@ -2285,8 +2282,16 @@ def schedule(case, suggest=True, rise=None):
                     problem = "head" if top > z["typedTo"] + TOL else "toe" if typed or top > z["to"] + TOL else "shared"
                     issues.append(issue("Z-05", "Warning", type=mark, problem=problem, first=last if problem == "toe" else top,
                                         spacing=z["spacing"], **{"from": z["from"], "to": z["typedTo"]}))
-            bars += ring_bars(ring_zones, Di, stretches(groups) if sizes_vary else one, laps["ring"],
+            rings = ring_bars(ring_zones, Di, stretches(groups) if sizes_vary else one, laps["ring"],
                               s["ringDistribution"], step, dim, ring_extra)
+            bars += rings
+            # K-02: the longest ring in each zone is still listed when it exceeds the stock (#1903).
+            longest = {}
+            for bar in rings:
+                longest[bar["row"]] = max(longest.get(bar["row"], 0), bar["length"])
+            for length in longest.values():
+                if length > stock:
+                    issues.append(issue("K-02", "Warning", type=mark, length=length, stock=stock))
 
         if turn or ring:
             issues.append(issue("Z-06", "Info", type=mark, gap=max(0.0, last + LAST_TRANSVERSE - cage), last=last, cage=cage,
@@ -3514,6 +3519,24 @@ def warned_cases():
         if name == "cover-negative":
             pile["preferences"]["cover"] = 100.0
         yield dict(id="warned-" + name, note="#1839: " + note, input=pile)
+    for name, note, pile in (
+            ("main-300", "H32 leaves exactly 300 mm and keeps its lap.",
+             warned_pile(cage=20000.0, bar=32.0, stock=6000.0, laps=(178.125, 48.0, 48.0))),
+            ("main-299", "H32 leaves 299 mm and takes the blank lap of 1,920.",
+             warned_pile(cage=20000.0, bar=32.0, stock=6000.0, laps=(178.15625, 48.0, 48.0))),
+            ("main-240", "H32 leaves 240 mm and takes the blank lap of 1,920.",
+             warned_pile(cage=20000.0, bar=32.0, stock=6000.0, laps=(180.0, 48.0, 48.0))),
+            ("threes-240", "H32 in threes takes the blank lap of 2,304 at one level.",
+             warned_pile(cage=20000.0, bar=32.0, bundle=3, stock=6000.0, laps=(180.0, 48.0, 48.0))),
+            ("main-250", "H25 leaves 250 mm of 12 m stock and takes the blank lap of 1,500.",
+             warned_pile(cage=20000.0, laps=(470.0, 48.0, 48.0))),
+            ("spiral-300", "The spiral keeps its lap of 475 diameters despite V-01.",
+             warned_pile(bar=32.0, stock=6000.0, laps=(60.0, 475.0, 48.0))),
+            ("spiral-240", "The spiral takes the blank lap of 576 and V-01 reports a blank.",
+             warned_pile(bar=32.0, stock=6000.0, laps=(60.0, 480.0, 48.0))),
+            ("blank-80", "The blank H32 lap leaves only 80 mm, so the main bars are left out.",
+             warned_pile(bar=32.0, stock=2000.0, laps=(None, 48.0, 48.0)))):
+        yield dict(id="cages-stock-" + name, note="#1903: " + note, input=pile)
     yield dict(id="warned-pairs-long", note="#1901: six pairs of H32 lap at one level with 3,200 mm laps in 6 m stock.",
                input=warned_pile(cage=18000.0, bar=32.0, bundle=2, stock=6000.0, laps=(100.0, 48.0, 48.0)))
     yield dict(id="warned-pairs-half", note="#1901: a blank lap on pairs of H50 is exactly half of 6 m stock.",
@@ -3714,8 +3737,8 @@ def cage_cases():
             ("joint-second-bar-whole", "Second bars from 10,500 reach the joint in one stock bar, 11,000: no lap of theirs to stagger, so it stays at 21,500.",
              paired(32000.0, (0.0, 12000.0, 8, 1), (12000.0, 32000.0, 16, 2), lifted=24000.0, added="OneLapAbove")),
             # Blank laps beside threes that are longer than the stock bar, met only once a run is parted at a joint (#2190).
-            ("uncut-after-a-joint", "Stock 2,500: the H40 bars meet their lap beside the threes, 2,880, only once a joint parts their line. K-01, and no main bars.",
-             paired(24000.0, (0.0, 2500.0, 12, 1, 40.0), (2500.0, 6800.0, 8, 1, 16.0), (6800.0, 24000.0, 24, 3, 16.0), lifted=6000.0, stock=2500.0,
+            ("uncut-after-a-joint", "Stock 2,700: the H40 bars meet their lap beside the threes, 2,880, only once a joint parts their line. K-01, and no main bars.",
+             paired(24000.0, (0.0, 2700.0, 12, 1, 40.0), (2700.0, 6800.0, 8, 1, 16.0), (6800.0, 24000.0, 24, 3, 16.0), lifted=5000.0, stock=2700.0,
                     laps=(None, None, None), stopping="TypedLength", stopping_length=4400.0)),
             ("stopped-past-toe", "A stretch no zone covers leaves the main bars out, so Z-01 says the zones pass the cage, and not that "
              "bars pass the toe (#1968).", dict(zoned(18000.0, (0.0, 9000.0, 12, 25.0), (10000.0, 20000.0, 12, 25.0)), piles=[

@@ -207,12 +207,6 @@ namespace mbi.rebarx.ui.drawing
             return first.Length == 0 ? new[] { right } : right.Length == 0 ? new[] { first } : new[] { first, right };
         }
 
-        /// <summary>How far right of the details' left the words under them reach at most, mm of paper (<see cref="DetailParts.Width"/>).</summary>
-        internal static double WordsWidth(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio)
-            => Draw(type, items, ratio, "words").Layers.SelectMany(l => l.Primitives).OfType<Label>()
-                                                .Where(l => l.Size == RebarXSheet2.TextMm)
-                                                .Select(l => (l.Alignment == LabelAlignment.BottomLeft ? l.Anchor.X * 1000 / ratio : 0) + DetailParts.Width(l.Text)).DefaultIfEmpty(0).Max();
-
         private static void Require(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));

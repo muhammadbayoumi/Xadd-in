@@ -785,8 +785,6 @@ namespace RebarX.UI.Tests.Drawing
             Near(s + 6 + r, DetailsScene.Height(type, new[] { spiral, ring }, 10));
             Near(Math.Max(s, r), DetailsScene.Height(type, new[] { spiral, ring.ToTheRight() }, 10));
             Assert.True(ring.ToTheRight().With(3).Beside);
-            // The right column's words count from where they stand.
-            Near(SectionUnits.DetailsWidth(type, 10) + 6 + DetailsScene.WordsWidth(type, new[] { ring }, 10), DetailsScene.WordsWidth(type, new[] { spiral, ring.ToTheRight() }, 10));
             // With no detail to stand beside, it stands as it did, in a box one wide.
             Near(r, DetailsScene.Height(type, new[] { ring.ToTheRight() }, 10));
             Near(SectionUnits.DetailsWidth(type, 10), SectionUnits.DetailsWidth(type, 10, new[] { ring.ToTheRight() }));
