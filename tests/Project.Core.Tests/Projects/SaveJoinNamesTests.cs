@@ -54,7 +54,10 @@ namespace Platform.Tests.ProjectList
             while (!saves.All(s => s.IsCompleted))
             {
                 Assert.True(SpinWait.SpinUntil(() => _rig.Files.HeldSaves.Count > 0 || saves.All(s => s.IsCompleted), 10000), "Nothing goes on.");
-                if (_rig.Files.HeldSaves.Count > 0) _rig.Files.HeldSaves.Dequeue().SetResult(null);
+
+                // One that is held as these end is the next save's: that begins only once they have ended.
+                if (saves.All(s => s.IsCompleted)) return;
+                _rig.Files.HeldSaves.Dequeue().SetResult(null);
             }
         }
 
@@ -131,12 +134,7 @@ namespace Platform.Tests.ProjectList
             Task<ProjectFileSaved> first = Save();
             _project.Set("piles", "K1", "Level", -9);
             Task<ProjectFileSaved> second = Save();
-            while (!first.IsCompleted)
-            {
-                Assert.True(SpinWait.SpinUntil(() => _rig.Files.HeldSaves.Count > 0, 10000));
-                _rig.Files.HeldSaves.Dequeue().SetResult(null);
-                SpinWait.SpinUntil(() => first.IsCompleted, 50);
-            }
+            Release(first);
             Excel(0, "P2 600 150", "P2 611 150");
             Release(second);
             Good(second);
@@ -230,6 +228,28 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(("P1\u001F1", 2), (_project.NamesSinceFile("zones")["P1\u001F2"], _project.NamesSinceFile("zones").Count));
         }
 
+        // P2 is P8 here and gone in Excel, so it is P2 again. Two saves join, one behind the other, Excel takes it out both times, and it stays, since it
+        // was changed here. A new name given after them is known as one.
+        [Fact]
+        public void A_row_with_its_old_name_after_two_joins_is_known_as_it_gets_a_new_one()
+        {
+            Type("P2", "P8");
+            Excel("P1 600 150", "P1 1 10; P1 2 20", "K1 P1 -1; K2 P1 -2");
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> first = Save();
+            _project.Set("types", "P8", "Pitch", 205);
+            Task<ProjectFileSaved> second = Save();
+            Release(first);
+            Excel(0, "; P2 700 200", "");
+            Release(second);
+            Good(second);
+            TakeIn();
+            Assert.Equal("P1 600 150; P2 700 205", Rows(_project.Tables.ContentOf("types")));
+            Assert.Equal(new[] { "P1>P1", "P2>P2" }, _project.NamesSinceFile("types").Select(n => n.Key + ">" + n.Value).OrderBy(n => n, StringComparer.Ordinal));
+            Type("P2", "P5");
+            Assert.Equal("P2>P5", string.Join(" ", _project.RenamedSinceFile("types").Select(n => n.Key + ">" + n.Value)));
+        }
+
         // What a first save brought, and a second one, each after names of the window's own, with a third row that only the window has.
         [Fact]
         public void Numbered_anew_between_two_saves_that_both_join()
@@ -241,12 +261,7 @@ namespace Platform.Tests.ProjectList
             _project.Rename("K5", "K6", "piles");
             _project.Rename("K3", "K5", "piles");
             Task<ProjectFileSaved> second = Save();
-            while (!first.IsCompleted)
-            {
-                Assert.True(SpinWait.SpinUntil(() => _rig.Files.HeldSaves.Count > 0, 10000));
-                _rig.Files.HeldSaves.Dequeue().SetResult(null);
-                SpinWait.SpinUntil(() => first.IsCompleted, 50);
-            }
+            Release(first);
             Excel(2, "K5 P2 -5", "K5 P2 -55");
             Release(second);
             Good(second);

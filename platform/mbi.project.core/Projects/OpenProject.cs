@@ -369,9 +369,10 @@ namespace mbi.platform.projects
                 // another, it would be lost.
                 SaveSide here = saving.Kept.Side;
                 IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names = saving.Names[last];
+                SaveJoin first = null;
                 if (last.HasCome)
                 {
-                    join = Again(last, here, v => saving.Names[v], null, out names);
+                    join = first = Again(last, here, v => saving.Names[v], null, out names);
                     here = join.Side;
                     content = Calculated(here, saving.Path, out noResults);
                 }
@@ -389,7 +390,7 @@ namespace mbi.platform.projects
                     var step = new JoinStep(last, SaveSide.Of(known), SaveSide.Of(file.Version.Content, known));
                     steps.RemoveRange(last.Steps.Count, steps.Count - last.Steps.Count);
                     steps.Add(step);
-                    join = SaveJoin.Of(Product.Format, Hasher, step.Before, here, step.There, tableId => names[tableId]);
+                    join = SaveJoin.Of(Product.Format, Hasher, step.Before, here, step.There, tableId => names[tableId]).After(first);
                     content = Calculated(join.Side, saving.Path, out noResults);
                     version = file.Version;
                 }
@@ -435,8 +436,9 @@ namespace mbi.platform.projects
                 JoinStep step = kept.Steps[i], next = i + 1 < kept.Steps.Count ? kept.Steps[i + 1] : null;
                 Kept writer = next == null ? kept : next.From;
                 IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> known = names;
-                join = SaveJoin.Of(Product.Format, Hasher, step.Before, here, step.There, tableId => known[tableId]);
-                told?.Add(join.Joined);
+                SaveJoin one = SaveJoin.Of(Product.Format, Hasher, step.Before, here, step.There, tableId => known[tableId]);
+                told?.Add(one.Joined);
+                join = one.After(join);
                 here = join.Side;
                 names = join.NamesSince(writer.Wrote, since(writer));
             }

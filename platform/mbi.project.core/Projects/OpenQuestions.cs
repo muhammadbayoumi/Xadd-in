@@ -22,8 +22,8 @@ namespace mbi.platform.projects
         private readonly WindowNames _names;
         private readonly ProjectFormat _format;
 
-        // The names that several rows had as the questions were asked, and what the last row of each is called now. Only a file brings that: the
-        // window gives no row the name of another.
+        // The names that several rows had as the questions were asked, or have by now, and what the last row of each is called now. Only a file
+        // brings that: the window gives no row the name of another.
         private readonly Dictionary<(string TableId, string Name), string> _shared;
         private WorkbookSnapshot _now;
 
@@ -38,7 +38,7 @@ namespace mbi.platform.projects
             _asked = asked;
             _names = new WindowNames(then);
             _now = then;
-            _shared = asked.SelectMany(q => q.News.Concat(new[] { q.Key }).Select(name => (q.TableId, name))).Distinct().Where(n => Count(n.TableId, n.name) > 1).ToDictionary(n => n, n => n.name);
+            _shared = Names().Where(n => Count(n.TableId, n.Name) > 1).ToDictionary(n => n, n => n.Name);
             if (earlier == null || (earlier._asked.Count == 0 && earlier._earlier == null)) return;
             _earlier = earlier;
             earlier.Pass();
@@ -58,12 +58,18 @@ namespace mbi.platform.projects
         internal void Follow(ModelChange change, WorkbookSnapshot now)
         {
             _earlier?.Follow(change, now);
+            Dictionary<(string TableId, string Name), string> were = Names().Where(n => _names.All(n.TableId).ContainsKey(n.Name)).ToDictionary(n => n, n => _names.All(n.TableId)[n.Name]);
             if (_asked.Count > 0) _names.Follow(change, now);
             _now = now;
+            foreach (KeyValuePair<(string TableId, string Name), string> was in were)
+                if (!_names.All(was.Key.TableId).ContainsKey(was.Key.Name) && Count(was.Key.TableId, was.Value) > 1) _shared[was.Key] = was.Value;
             foreach (KeyChange rename in change.Rekeyed.Where(r => r.IsWritten))
                 foreach ((string TableId, string Name) shared in _shared.Keys.ToList())
                     if (shared.TableId == rename.TableId && TableReading.KeyComparer.Equals(_shared[shared], rename.OldKey) && Count(rename.TableId, rename.OldKey) == 0) _shared[shared] = rename.NewKey;
         }
+
+        // Of the rows the questions name.
+        private IEnumerable<(string TableId, string Name)> Names() => _asked.SelectMany(q => q.News.Concat(new[] { q.Key }).Select(name => (q.TableId, name))).Distinct();
 
         private int Count(string tableId, string key)
         {

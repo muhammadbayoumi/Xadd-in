@@ -143,7 +143,10 @@ namespace Platform.Tests.ProjectList
             while (!saves.All(s => s.IsCompleted))
             {
                 Assert.True(System.Threading.SpinWait.SpinUntil(() => _rig.Files.HeldSaves.Count > 0 || saves.All(s => s.IsCompleted), 10000), "Nothing goes on.");
-                if (_rig.Files.HeldSaves.Count > 0) _rig.Files.HeldSaves.Dequeue().SetResult(null);
+
+                // One that is held as these end is the next save's: that begins only once they have ended.
+                if (saves.All(s => s.IsCompleted)) return;
+                _rig.Files.HeldSaves.Dequeue().SetResult(null);
             }
         }
 
@@ -595,6 +598,23 @@ namespace Platform.Tests.ProjectList
             Assert.Empty(_project.Questions);
             _project.Edits.Undo();
             Assert.Equal(("P1", "P9"), (_project.Questions.Single().Key, _project.Questions.Single().News.Single()));
+        }
+
+        // Excel copies P1 to another row, its name with it. Which of the two was asked about, nobody can say.
+        [Fact]
+        public void An_Undo_of_an_answer_asks_again_where_two_rows_have_the_name_by_now()
+        {
+            Ask();
+            _project.Keep(_project.Questions.Single());
+            Saved();
+            ProjectFileRead file = _rig.Files.Files[Rig.TowerA];
+            Excel(Rows(file.Tables[0]) + "; P1 600 160", Rows(file.Tables[1]), Rows(file.Tables[2]));
+            Saved();
+            _project.TakeIn();
+            Assert.Equal("P9 600 150; P1 600 160; P2 700 200; P1 600 160", Rows(_project.Tables.ContentOf("types")));
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            ProjectQuestion question = _project.Questions.Single();
+            Assert.Equal(("P1", "P9", false), (question.Key, question.News.Single(), question.CanRename));
         }
 
         [Fact]

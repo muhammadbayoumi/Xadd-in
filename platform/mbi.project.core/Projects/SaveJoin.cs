@@ -78,6 +78,20 @@ namespace mbi.platform.projects
             return new SaveJoin(joined, new SaveSide(joined.Tables, QuestionText.Of(questions, now)));
         }
 
+        /// <summary>This join, with the name each row had here before the one that went first: that one can have given it its old name again.</summary>
+        internal SaveJoin After(SaveJoin first)
+        {
+            if (first == null) return this;
+            var rows = new Dictionary<string, IReadOnlyList<JoinedRow>>(StringComparer.Ordinal);
+            foreach (string table in Joined.Rows.Keys)
+            {
+                IReadOnlyDictionary<string, JoinedRow> then = first.Joined.By(table, r => r.Now);
+                JoinedRow was;
+                rows.Add(table, Joined.Rows[table].Select(r => new JoinedRow(r.Here != null && then.TryGetValue(r.Here, out was) ? was.Here : null, r.There, r.Now)).ToList());
+            }
+            return new SaveJoin(new Joined(Joined.Tables, rows, Joined.Notes, Joined.Arrivals), Side);
+        }
+
         /// <summary>
         /// The names in a file that a save wrote after a join, and their names in tables that were joined with the same version of the other
         /// program since. A row that program had is the one of its name there in both joins, and one that only this window had is known by the
