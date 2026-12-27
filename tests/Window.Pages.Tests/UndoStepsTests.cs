@@ -129,6 +129,31 @@ namespace Window.Pages.Tests
             }
 
             [Fact]
+            public void The_users_first_edit_that_waits_is_the_reason_that_nothing_is_undone()
+            {
+                d.Store.Inner.FailNext(WriteOutcome.Busy);
+                d.Type(1, 1, Length, "5");
+                steps.Undo(2);
+                Assert.Equal((2, CellState.Refused, "An edit is still waiting for Excel; undo waits until it is written or discarded."), (Last.Number, Last.Became, Last.Words));
+                // Nothing was taken back, so there is nothing to bring back, now or later.
+                steps.Redo(3);
+                Assert.Null(Last.Became);
+                d.Edits.RetryPending();
+                steps.Undo(4);
+                Assert.Equal(N(11), d.Held(Length));
+            }
+
+            [Fact]
+            public void A_window_closed_before_the_undo_throws_hears_nothing()
+            {
+                d.Type(1, 1, Length, "5");
+                d.Edits.ModelChanged += (_, _) => steps.Dispose();
+                d.Edits.ModelChanged += (_, _) => throw new InvalidOperationException("listener");
+                Assert.Throws<InvalidOperationException>(() => steps.Undo(2));
+                Assert.Empty(answers);
+            }
+
+            [Fact]
             public void Hand_change_is_never_overwritten()
             {
                 d.Type(1, 1, Length, "5");
@@ -297,6 +322,7 @@ namespace Window.Pages.Tests
                 steps.Undo(2);
                 Assert.Equal("The change is saved. The table shows it once Excel is free.", Assert.Single(answers).Words);
                 Assert.Null(Last.Place);
+                Assert.Equal(what == "added row" ? new[] { ("P3", 4) } : new (string, int)[0], Last.Gone.Select(g => (g.Row.Key, g.Row.SheetRow)));
                 d.Edits.Submit(new EditBatch("Depth").Set(Caps, new RowRef("C1", 2), "Depth", N(8)));
                 Assert.Single(answers);
                 d.Shy.UnreadTable = null;
