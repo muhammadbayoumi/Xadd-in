@@ -26,6 +26,8 @@ namespace Window.Web.Tests
         private readonly WindowRegions regions = new(1100, true, KeptParts.Install, _ => { });
         private readonly Queue<Action> later = new();
         private readonly List<string> sent = new();
+        // What the listener of a message does with it, besides keeping it.
+        private Action<string> hears = _ => { };
         private readonly List<IDisposable> ends = new();
         private readonly WindowFrame frame;
         private readonly TablesView view;
@@ -33,7 +35,7 @@ namespace Window.Web.Tests
         public TablesViewTests()
         {
             frame = new WindowFrame(sent.Add, later.Enqueue, regions);
-            view = new TablesView(frame, sent.Add, later.Enqueue, English, clipboard);
+            view = new TablesView(frame, text => { sent.Add(text); hears(text); }, later.Enqueue, English, clipboard);
         }
 
         public IDisposable After(TimeSpan delay, Action action) => new Idle();
@@ -659,7 +661,7 @@ namespace Window.Web.Tests
         private sealed class Clipboard : IWindowClipboard
         {
             public string Text = "5", Xml;
-            public bool Busy;
+            public bool Busy, Failed;
             public int Reads;
             public string ReadText()
             {
@@ -671,7 +673,7 @@ namespace Window.Web.Tests
             public string ReadSpreadsheet(string text, out bool failed)
             {
                 Assert.Equal(Text, text);
-                failed = false;
+                failed = Failed;
                 return Xml;
             }
         }
@@ -703,6 +705,109 @@ namespace Window.Web.Tests
             Block(At(project), edit: 2);
             Assert.Equal(CellValue.FromNumber(12.123456), Length(project, "D-01"));
             Assert.Equal(2, clipboard.Reads);
+        }
+
+        [Fact]
+        public void A_paste_warns_when_excels_exact_numbers_could_not_be_read()
+        {
+            var project = Ducts();
+            Run();
+            clipboard.Text = "12.12";
+            clipboard.Failed = true;
+            Block(At(project));
+            Assert.Contains("The numbers were pasted as Excel shows them", Assert.Single(Sent()));
+            Assert.Equal(CellValue.FromNumber(12.12), Length(project, "D-01"));
+        }
+
+        [Theory]
+        [InlineData("typed", true)]
+        [InlineData("typed", false)]
+        [InlineData("delete", true)]
+        [InlineData("delete", false)]
+        [InlineData("paste", true)]
+        [InlineData("paste", false)]
+        [InlineData("fill", true)]
+        [InlineData("fill", false)]
+        [InlineData("clear", true)]
+        [InlineData("clear", false)]
+        public void What_was_on_its_way_when_the_page_or_the_table_went_is_done(string name, bool page)
+        {
+            Gate gate = Open(new Gate());
+            string ducts = At(gate);
+            if (page) frame.Open(gate.Key, "start");
+            else gate.Change("sizes");
+            Run();
+
+            FrameAnswer answer = name == "typed" ? Type(2, ducts, 1, "Length", "5") : name == "delete" ? Rows(ducts, "1")
+                : name == "fill" ? Block(ducts, name, "1,2") : Block(ducts, name);
+            Assert.Equal(FrameAnswer.Done, answer);
+            if (name == "delete") Assert.Equal("D-02", Assert.Single(gate.Edits.Current.Tables["ducts"].Rows).Key);
+            else Assert.Equal(name == "clear" ? CellValue.Empty : CellValue.FromNumber(name == "fill" ? 1001 : 5), Length(gate, name == "fill" ? "D-02" : "D-01"));
+            // The page shows another body now, so nothing of this table goes to it.
+            Assert.DoesNotContain(Run(), text => text.Contains("\"id\":\"ducts\""));
+        }
+
+        [Theory]
+        [InlineData("paste", "1", true)]
+        [InlineData("paste", "1", false)]
+        [InlineData("fill", "2", true)]
+        [InlineData("fill", "2", false)]
+        public void A_late_block_that_needs_a_row_it_does_not_name_is_refused(string name, string rows, bool page)
+        {
+            Gate gate = Open(new Gate(3));
+            string ducts = At(gate);
+            if (page) frame.Open(gate.Key, "start");
+            else gate.Change("sizes");
+            // The rows change places meanwhile, and the page that asked never hears of it.
+            string[] headers = { "Mark", "Size", "Length" };
+            var read = gate.Edits.Current.Tables["ducts"].Rows.Select(row => headers.Select(h => row[h]).ToArray()).ToArray();
+            gate.Store.Inner.Remove("ducts");
+            gate.Store.Inner.Add("ducts", "DuctX_Ducts", 1, headers, new[] { read[0], read[2], read[1] });
+            gate.Edits.Reload();
+            Run();
+
+            clipboard.Text = "5\n6";
+            Assert.Equal(FrameAnswer.Done, Block(ducts, name, rows));
+            Assert.Equal(new[] { 1001d, 1003, 1002 }, gate.Edits.Current.Tables["ducts"].Rows.Select(row => row["Length"].Number));
+            string words = name == "paste" ? "The page changed before the paste arrived, so nothing was pasted. Paste it again."
+                : "The page changed before the fill arrived, so nothing was filled. Fill it again.";
+            Assert.Equal(new JsonText().Add("t", "answer").Add("v", 1).Add("edit", 1).Add("page", page ? At(gate, "start") : ducts)
+                .Add("state", "refused").Add("says", words).ToString(), Assert.Single(Run()));
+        }
+
+        [Theory]
+        [InlineData("1,2", "5\n6", 2)]
+        [InlineData("1", "5", 2)]
+        [InlineData("-1", "5\n6", 4)]
+        public void A_late_paste_that_names_all_its_rows_is_done(string rows, string text, int count)
+        {
+            Gate gate = Open(new Gate());
+            string ducts = At(gate);
+            frame.Open(gate.Key, "start");
+            Run();
+            clipboard.Text = text;
+            Block(ducts, "paste", rows, rows == "-1" ? "4:Mark" : "6:Length");
+            Assert.Empty(Run());
+            TableSnapshot table = gate.Edits.Current.Tables["ducts"];
+            Assert.Equal(count, table.Rows.Count);
+            if (rows == "-1") Assert.Equal(new[] { "5", "6" }, table.Rows.Skip(2).Select(row => row.Key));
+            else Assert.Equal(CellValue.FromNumber(5), Length(gate, "D-01"));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_restart_ends_what_was_on_its_way_before_it(bool page)
+        {
+            Gate gate = Open(new Gate());
+            string ducts = At(gate);
+            if (page) frame.Open(gate.Key, "start");
+            else gate.Change("sizes");
+            Run();
+            view.Ready();
+            Assert.Equal(FrameAnswer.Dropped, Block(ducts));
+            Assert.Equal(0, clipboard.Reads);
+            Assert.Equal(CellValue.FromNumber(1001), Length(gate, "D-01"));
         }
 
         [Theory]
@@ -945,6 +1050,143 @@ namespace Window.Web.Tests
             Assert.Contains("The change was in Fittings, which this page does not show.", Assert.Single(Sent()));
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_table_this_window_never_showed_is_named_by_its_schema(bool reopened)
+        {
+            // The undo list is the project's: a window before this one, or a fix, can have made the change.
+            SampleProject project = Ducts(reopened ? "fittings" : null);
+            Run();
+            if (reopened)
+            {
+                Type(1, At(project, "fittings"), 1, "Kind", "Tee", "fittings");
+                view.Dispose();
+                frame.Dispose();
+                sent.Clear();
+                using var nextFrame = new WindowFrame(sent.Add, later.Enqueue, regions);
+                using var next = new TablesView(nextFrame, sent.Add, later.Enqueue, English);
+                nextFrame.Add(new FrameProject(project, (IProductPages)ends[0], Array.Empty<string>()));
+                nextFrame.Open(project.Key, "ducts");
+                Run();
+                next.Receive(PageMessage.Read(new JsonText().Add("t", "undo").Add("v", 1).Add("page", At(project)).Add("edit", 2).ToString()));
+            }
+            else
+            {
+                RowSnapshot row = project.Edits.Current.Tables["fittings"].Rows[0];
+                project.Edits.Submit(new EditBatch("Fix").Set("fittings", new RowRef(row.Key, row.SheetRow), "Kind", CellValue.FromText("Tee")));
+                Run();
+                Step(At(project));
+            }
+            Assert.Contains("The change was in Fittings, which this page does not show.", Assert.Single(Sent()));
+        }
+
+        [Fact]
+        public void An_undo_takes_the_sign_of_a_refused_paste_away()
+        {
+            SampleProject project = Ducts();
+            string page = At(project);
+            Run();
+            Type(1, page, 1, "Length", "5");
+            clipboard.Text = "x";
+            Block(page, edit: 2);
+            Assert.Contains("\"state\":\"refused\"", Sent().Last());
+
+            Step(page, 3);
+            string rows = Sent().Last(text => text.StartsWith("{\"t\":\"rows\""));
+            Assert.Contains("\"at\":2,\"text\":\"4200\"", rows);
+            Assert.DoesNotContain("refused", rows);
+            view.Ready();
+            frame.Ready();
+            Assert.DoesNotContain(Run(), text => text.Contains("refused"));
+        }
+
+        [Theory]
+        [InlineData("undo")]
+        [InlineData("redo")]
+        public void A_step_that_changes_no_cell_still_tells_the_page_the_sign_is_gone(string name)
+        {
+            string page = At(Ducts());
+            Run();
+            clipboard.Text = "x";
+            Block(page);
+            Assert.Contains("\"state\":\"refused\"", Assert.Single(Sent()));
+            Step(page, name: name);
+            Assert.Collection(Sent(),
+                rows =>
+                {
+                    Assert.StartsWith("{\"t\":\"rows\"", rows);
+                    Assert.Contains("\"at\":2,\"text\":\"4200\"", rows);
+                    Assert.DoesNotContain("refused", rows);
+                },
+                answer => Assert.Equal(Answer(page, 2), answer));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_listener_can_close_the_project_or_the_window_inside_an_undo(bool window)
+        {
+            Gate gate = Open(new Gate());
+            string page = At(gate);
+            Type(1, page, 1, "Length", "5");
+            clipboard.Text = "x";
+            Block(page, edit: 2);
+            Run();
+            hears = _ =>
+            {
+                if (window) view.Dispose();
+                else view.Remove(gate.Key);
+            };
+            Step(page, 3);
+            // Only the sign's going was told, and what is closed takes nothing back.
+            Assert.StartsWith("{\"t\":\"rows\"", Assert.Single(Run()));
+            Assert.Equal(CellValue.FromNumber(5), Length(gate, "D-01"));
+        }
+
+        [Fact]
+        public void The_cursor_goes_nowhere_when_the_answer_closed_the_project()
+        {
+            Gate gate = Open(new Gate());
+            string page = At(gate);
+            Type(1, page, 1, "Length", "5");
+            Run();
+            hears = text =>
+            {
+                if (text.StartsWith("{\"t\":\"answer\"")) view.Remove(gate.Key);
+            };
+            Step(page);
+            Assert.Collection(Run(), rows => Assert.StartsWith("{\"t\":\"rows\"", rows), answer => Assert.Equal(Answer(page, 2), answer));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void An_undo_waits_for_what_its_own_project_has_yet_to_send(bool other)
+        {
+            Gate gate = Open(new Gate());
+            gate.Store.Inner.FailNext(WriteOutcome.Busy);
+            Type(1, At(gate), -1, "Mark", "D-09");
+            Type(2, At(gate), -1, "Length", "42");
+            SampleProject second = null;
+            if (other)
+            {
+                second = Ducts("ducts");
+                Run();
+                Type(3, At(second), 1, "Length", "5");
+            }
+            gate.Edits.RetryPending();
+            Sent();
+
+            // The row is written, and its length goes on a later turn: an undo now would take the row away from under it.
+            Step(other ? At(second) : At(gate), 4);
+            string[] messages = Sent();
+            if (other) Assert.Equal(CellValue.FromNumber(4200), Length(second, "D-01"));
+            else Assert.Contains("\"state\":\"refused\",\"says\":\"An edit is still waiting for Excel", Assert.Single(messages));
+            Run();
+            Assert.Equal(CellValue.FromNumber(42), Length(gate, "D-09"));
+        }
+
         [Fact]
         public void Undo_in_one_project_leaves_the_other_alone()
         {
@@ -1019,6 +1261,22 @@ namespace Window.Web.Tests
             gate.Edits.Reload();
             Assert.Collection(Run(), m => Assert.Contains("\"1001\"", m), m => Assert.Equal(Answer(At(gate), 2), m),
                 m => Assert.StartsWith("{\"t\":\"go\"", m));
+        }
+
+        [Fact]
+        public void A_late_read_says_nothing_to_the_page_of_another_project()
+        {
+            Gate gate = Open(new Gate());
+            Type(1, At(gate), 1, "Length", "5");
+            Run();
+            gate.HideAfterWrite = true;
+            Step(At(gate));
+            Ducts("ducts");
+            Run();
+            gate.Hidden = false;
+            gate.Edits.Reload();
+            Assert.Empty(Run());
+            Assert.Equal(CellValue.FromNumber(1001), Length(gate, "D-01"));
         }
 
         // ---- A project whose store can be busy ----

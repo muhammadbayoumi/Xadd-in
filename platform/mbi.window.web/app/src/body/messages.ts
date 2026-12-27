@@ -23,7 +23,7 @@ type CellSelection = { edit: number; page: string; table: string; rows: string; 
 /** Both forms on the wire. The table handler takes only the table form until issue 2330. */
 export type Answer = BodyToPage['answer'] | StepAnswer;
 
-/** The page-wide form of answer for undo and redo. */
+/** The page-wide form of answer: for undo and redo, and for a refused paste, fill or clear whose table has left the page. */
 export interface StepAnswer {
   edit: number;
   page: string;
