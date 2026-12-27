@@ -13,6 +13,59 @@ namespace RebarX.UI.Tests.Drawing
     /// <summary>DETAIL: PILE TOE on sheet 2, and the box on the elevation that names it (#1411).</summary>
     public class ToeDetailSceneTests
     {
+        /// <summary>Every printed line stays in the toe slot, including the stock bar's BOTTOM 10.720 (#1920).</summary>
+        [Fact]
+        public void Wide_piles_without_a_spiral_keep_all_toe_text_inside_the_slot()
+        {
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            foreach (double diameter in new[] { 3000.0, 2950, 2900, 2800 })
+            foreach (double cage in new[] { 12000.0, 9000 })
+            foreach (double bar in new[] { 32.0, 25 })
+            foreach (double pitch in new[] { 0.0, 1000, 2000 })
+            foreach (double[] below in new[] { new[] { 75.0, 300 }, new[] { 100.0, 15500 }, new[] { 100.0, 480 }, new[] { 100.0, 4000 } })
+            {
+                var project = new PileProject(
+                    new PilePreferences(12000, 60, 60, 30, 100, cover: 75, projection: 40, embedment: 75, bottomCover: 100),
+                    new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 2) },
+                    new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, bar) }, Array.Empty<SpiralZoneRow>(),
+                    pitch == 0 ? Array.Empty<RingZoneRow>() : new[] { new RingZoneRow(0, "P1", 0, cage, 20, pitch) },
+                    below.Select((b, i) => new PileRow(i, "P-" + i, "P1", 4 * i, 0, -2 - i, -2 - i - (cage + b) / 1000)).ToArray(), null);
+                Viewport view = Toe(PileSchedule.Build(project).Types.Single());
+                var labels = All(view).OfType<Label>().Concat(All(view).OfType<Dimension>().Select(d =>
+                    new Label(d.Entity, d.TextAt.Value, d.Text, d.Size, d.Unit, LabelAlignment.BottomCentre, 0, d.Role))).ToArray();
+                foreach (Label label in labels)
+                {
+                    Bounds box = RebarXSheet2Tests.OnPaper(view, label, font);
+                    double over = Math.Max(view.Paper.MinX - box.MinX, box.MaxX - view.Paper.MaxX);
+                    Assert.True(over <= 1e-6, $"{label.Text} by {over:F3} mm at {diameter}, {cage}, H{bar}, rings {pitch}, below {below[1]}");
+                    Assert.True(label.Size >= RebarXSheet2.TextMm);
+                }
+                if (diameter == 3000 && cage == 12000 && bar == 32 && pitch == 0 && below[1] == 300)
+                    Assert.Contains("BOTTOM 10.720", string.Join(" ", Labels(view)));
+                if (cage == 9000 && pitch == 1000 && below[1] == 300)
+                    Assert.Contains("10 H20 @1000", string.Join(" ", Labels(view)));
+            }
+        }
+
+        /// <summary>The split shaft length stays centred inside a tight slot, including its line of capitals.</summary>
+        [Fact]
+        public void Unreinforced_fits_at_the_edge_of_a_broken_shaft()
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 60, 30, 100, cover: 75, projection: 40, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 3000, 75, 9000, 2) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, Array.Empty<SpiralZoneRow>(), Array.Empty<RingZoneRow>(),
+                new[] { new PileRow(0, "P-0", "P1", 0, 0, -2, -11.1), new PileRow(1, "P-1", "P1", 4, 0, -3, -27.5) }, null);
+            var type = PileSchedule.Build(project).Types.Single();
+            var slot = new Bounds(0, 0, 152, 125);
+            var plan = ToeDetailScene.PlanOf(type, slot.Width, slot.Height);
+            var view = new Viewport(RebarXSheet2.ToeDetailSlot, ToeDetailScene.Draw(type, plan, "v"),
+                RebarXSheet2.Placed(slot, plan.Ratio, 1, ToeDetailScene.Origin(type, slot, plan)));
+            var name = Assert.Single(All(view).OfType<Label>(), l => l.Text == "UNREINFORCED");
+            Assert.Contains("100 TO 15500", Lengths(view));
+            Assert.True(RebarXSheet2Tests.OnPaper(view, name, SheetFont.Read(out _)).MaxX <= slot.MaxX + 1e-6);
+        }
+
         private static Viewport Toe(PileTypeSchedule type) => PileBottomTests.Sheet(type).Find(RebarXSheet2.ToeDetailSlot);
 
         private static IEnumerable<Primitive> All(Viewport view) => view.Scene.Layers.SelectMany(l => l.Primitives);
