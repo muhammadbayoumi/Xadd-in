@@ -51,6 +51,9 @@ namespace mbi.rebarx.ui.drawing
             /// <summary>Whether the main bars that stop above the cage's bottom give their levels.</summary>
             internal bool Stops;
 
+            /// <summary>Whether the rings' callouts say a short last gap, on a line more.</summary>
+            internal bool Gaps;
+
             /// <summary>How far right of the pile's face words may reach, mm of paper: longer ones take two lines, as the shaft's range then does.</summary>
             internal double Room = double.PositiveInfinity;
         }
@@ -69,13 +72,15 @@ namespace mbi.rebarx.ui.drawing
             if (bare == null && ratio == DetailParts.Ratios.Last()) bare = At(type, ratio, heightMm, true, double.PositiveInfinity, true);
             if (bare == null) return null;
             // Keep the scale and wrapping already found. A stop level takes priority over the extra turns.
-            Plan Named(bool stops, bool turns)
+            Plan Named(bool stops, bool turns, bool gaps = false)
             {
                 double width = double.IsInfinity(bare.Room) ? double.PositiveInfinity : widthMm;
-                Plan plan = At(type, ratio, heightMm, bare.TwoLines, width, turns: turns, stops: stops);
+                Plan plan = At(type, ratio, heightMm, bare.TwoLines, width, turns: turns, stops: stops, gaps: gaps);
                 return plan != null && Width(type, plan) <= widthMm + 1e-6 ? plan : null;
             }
-            return Named(true, true) ?? Named(true, false) ?? Named(false, true) ?? bare;
+            Plan named = Named(true, true) ?? Named(true, false) ?? Named(false, true) ?? bare;
+            // The rings' last gap comes after all the rest: the elevation gives it too (#2244).
+            return Named(named.Stops, named.Turns, true) ?? named;
         }
 
         // The ways to draw it at one scale, best first: every words on one line, the cage's level on two, and all that is too long for the width.
@@ -125,9 +130,9 @@ namespace mbi.rebarx.ui.drawing
 
         // The plan at one scale, or null where the height does not hold it; with always, the nearest to it. Words that a detail of
         // widthMm has no room for take two lines.
-        private static Plan At(PileTypeSchedule type, double ratio, double heightMm, bool twoLines, double widthMm, bool always = false, bool turns = false, bool stops = false)
+        private static Plan At(PileTypeSchedule type, double ratio, double heightMm, bool twoLines, double widthMm, bool always = false, bool turns = false, bool stops = false, bool gaps = false)
         {
-            var plan = new Plan { Ratio = ratio, TwoLines = twoLines, Turns = turns, Stops = stops, Shaft = PileBottom.Broken(type) ? ShaftMm : Math.Max(0, PileBottom.Left(type)) / ratio };
+            var plan = new Plan { Ratio = ratio, TwoLines = twoLines, Turns = turns, Stops = stops, Gaps = gaps, Shaft = PileBottom.Broken(type) ? ShaftMm : Math.Max(0, PileBottom.Left(type)) / ratio };
             plan.Cage = type.Row.CageLength / 2;
             plan.Left = LeftOf(type, plan, !double.IsInfinity(widthMm));
             plan.Room = widthMm - plan.Left - type.Row.Diameter / ratio;
@@ -388,7 +393,7 @@ namespace mbi.rebarx.ui.drawing
                 goingOn = goingOn.Select(c => new DetailCallout(c.Entity, c.Words,
                     near.Ending.Where(b => b.Bar.Mark == c.Entity.Key).Select(b => b.X / plan.Ratio).DefaultIfEmpty(c.X).Max(), c.Places));
             }
-            return stopped.Concat(goingOn).Select(c => ClearOfTurns(c, turns)).Concat(spiral).Concat(DetailParts.Rings(type, paper, from, steelEnd).Callouts)
+            return stopped.Concat(goingOn).Select(c => ClearOfTurns(c, turns)).Concat(spiral).Concat(DetailParts.Rings(type, paper, from, steelEnd, plan.Gaps).Callouts)
                           .Select(c => c.Fit(plan.Room - CalloutOutMm)).ToList();
         }
 
