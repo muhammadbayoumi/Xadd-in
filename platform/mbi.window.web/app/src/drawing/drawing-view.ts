@@ -1,5 +1,5 @@
-import { fit, fixedIn, keepSize, wordsOf } from './fixed';
-import type { Place, Words } from './fixed';
+import { fit, fixedIn, keepSize } from './fixed';
+import type { Fixed, Place, Words } from './fixed';
 import { crowd } from './crowd';
 
 const step = 1.2; // Magnification per notch or key press.
@@ -8,6 +8,7 @@ const maximum = 20; // Most pixels per millimetre of a sheet. Any other drawing 
 const dragDistance = 4; // Pixels from the press before a drag starts.
 const reach = 4; // Pixels from a shape's ink that still pick it.
 const notch = 120; // wheelDeltaY of one notch, independent of the lines per notch.
+const many = 500; // The most groups that are put in the page at once. More of them wait for the next frame.
 
 type Shape = SVGPathElement | SVGTextElement;
 const shapes = (svg: SVGSVGElement) => svg.querySelectorAll<Shape>('path[data-entity], text[data-entity]');
@@ -21,12 +22,16 @@ function read(text: string): SVGSVGElement {
     if (node.namespaceURI !== svg.namespaceURI || !allowed.includes(node.localName)) {
       throw new Error(`A drawing may not hold <${node.localName}>.`);
     }
-    for (const attribute of node.attributes) {
-      if (/^on/i.test(attribute.name)) throw new Error(`A drawing may not hold ${attribute.name}.`);
+    for (const name of node.getAttributeNames()) {
+      if (/^on/i.test(name)) throw new Error(`A drawing may not hold ${name}.`);
     }
   }
   return svg;
 }
+
+// The text cut before each group that keeps its size and before its end, and whether a piece is such a group and no more.
+const cut = (text: string) => text.split(/(?=<g data-anchor=|<\/svg>$)/);
+const whole = (piece: string) => piece.startsWith('<g ') && piece.indexOf('</g>') === piece.length - 4;
 
 // Measure in the shape's own coordinates, including when the text is turned.
 function distance(shape: Shape, point: DOMPoint, px: number, width: number, filled: boolean): number {
@@ -105,7 +110,6 @@ function mark(svg: SVGSVGElement, selected: Shape[], layer: 'halo' | 'ink'): SVG
     if (style.fill !== 'none' && Number(style.fillOpacity) === 1) copy.classList.add('solid');
     copyGroup(shape.parentElement!).append(copy);
   }
-  svg.append(group);
   return group;
 }
 
@@ -114,14 +118,19 @@ export class DrawingView {
   private paper = new DOMRect();
   private most = maximum;
   private words: Words[] = [];
-  private fixed: ReturnType<typeof fixedIn> = []; // With the copies in the marks.
+  private pieces: string[] = []; // Of the drawing's text, as cut has them.
+  private originals: Fixed[] = []; // One for each piece but the first and the last.
+  private fixed: Fixed[] = []; // With the copies in the marks.
   private place: Place | null = null; // Millimetres at the centre, or null for fit.
+  private scale = 1; // Drawn now.
 
   private arrange: ReturnType<typeof crowd> = null;
   private picked = '';
   private entities: string[] = [];
   private fromWindow = false;
   private marks: SVGElement[] = [];
+  private waits: (() => void) | null = null; // Puts in a drawing that is read. Until then all else here is of the one before it.
+  private asked: string[] | null = null; // What the window marked meanwhile, which can be in the new one alone.
 
   constructor(private readonly box: HTMLElement, private readonly status: HTMLElement, private readonly onPick: (entity: string) => void,
               private readonly onFit: (fitted: boolean) => void, private readonly several: boolean) {
@@ -130,29 +139,91 @@ export class DrawingView {
     box.addEventListener('keydown', event => this.key(event));
     box.addEventListener('wheel', event => this.wheel(event), { passive: false });
     box.addEventListener('pointerdown', event => this.press(event));
-    new ResizeObserver(() => this.draw()).observe(box);
+    // Marked anew too: what was marked while the pane was closed is a copy of a name that had no room yet.
+    new ResizeObserver(() => this.pick(this.picked, true, false, this.entities)).observe(box);
   }
 
   show(caption: string, text: string, message = ''): void {
-    this.arrange = null;
-    this.status.textContent = '';
-    const same = this.svg && this.box.getAttribute('aria-label') === caption;
-    const previous = this.svg?.dataset.at;
-    if (!same) this.place = null;
-    this.box.replaceChildren();
+    this.waits = null;
+    const same = !!this.svg && this.box.getAttribute('aria-label') === caption, pieces = cut(text);
+    if (!same) this.asked = null;
+    else if (this.change(pieces)) {
+      this.arrange = crowd(this.svg!, this.originals, this.status, message);
+      this.settle(true);
+      return;
+    }
     this.box.setAttribute('aria-label', caption);
-    this.svg = null;
+    let svg: SVGSVGElement | null = null;
     try {
-      this.svg = read(text);
+      svg = read(text);
     } finally {
-      if (!this.svg) this.pick('');
+      if (!svg) {
+        this.box.replaceChildren();
+        this.status.textContent = '';
+        this.svg = this.arrange = null;
+        this.pick('');
+      }
     }
     // The box names the drawing. Without this, every zoom also updates each shape for a screen reader that never gets it.
-    this.svg.setAttribute('aria-hidden', 'true');
-    // Copy the paper before the live viewBox starts changing.
-    this.paper = DOMRect.fromRect(this.svg.viewBox.baseVal);
-    const most = Number(this.svg.dataset.most ?? maximum);
-    const next = this.svg.dataset.at;
+    svg.setAttribute('aria-hidden', 'true');
+    const originals = fixedIn(svg), arrange = crowd(svg, originals, this.status, message);
+    const put = () => this.put(svg, pieces, originals, arrange, same);
+    if (!same || originals.length <= many) return put();
+    // After the next frame, so that a key that was pressed meanwhile shows first. The drawing before it stays on the screen, and
+    // answers, until then.
+    this.waits = put;
+    requestAnimationFrame(() => setTimeout(() => {
+      if (this.waits === put && this.box.isConnected) put();
+    }));
+  }
+
+  // When one mark of a plan moves, comes or goes, the text of its own groups is new and that of the others is as before. Those stay
+  // in the page, with what was measured of them. False when more is new than some whole groups: it is then read as a whole.
+  private change(pieces: string[]): boolean {
+    const { pieces: before, originals } = this, svg = this.svg!;
+    if (pieces[0] !== before[0] || pieces.at(-1) !== before.at(-1) || before.length !== originals.length + 2) return false;
+    const places = new Map(before.map((piece, i) => [piece, i - 1]));
+    const stay = new Set<Fixed>(), fresh: string[] = [];
+    let last = -1;
+    const next = pieces.slice(1, -1).map(piece => {
+      const place = places.get(piece) ?? -1;
+      if (place <= last) {
+        fresh.push(piece);
+        return null;
+      }
+      last = place;
+      stay.add(originals[place]!);
+      return originals[place]!;
+    });
+    if (fresh.length > many || !fresh.every(whole) || !originals.every((each, i) => stay.has(each) || whole(before[i + 1]!))) return false;
+    let groups: Fixed[];
+    try {
+      groups = fixedIn(read(`<svg xmlns="${svg.namespaceURI}">${fresh.join('')}</svg>`));
+    } catch {
+      return false; // Refused as a whole then, with its own reason.
+    }
+    if (groups.length !== fresh.length) return false;
+    keepSize(groups, this.scale);
+    for (const each of originals) if (!stay.has(each)) each.group.remove();
+    // From the last to the first: what follows a group in the text stands between it and the next one.
+    let after: Element | undefined = this.marks[0];
+    this.originals = next.reverse().map(stays => {
+      const each = stays ?? groups.pop()!;
+      if (!stays && after) after.before(each.group);
+      else if (!stays) svg.append(each.group);
+      after = each.group;
+      return each;
+    }).reverse();
+    this.pieces = pieces;
+    this.words = this.originals.flatMap(({ words }) => words ?? []);
+    this.status.textContent = '';
+    return true;
+  }
+
+  private put(svg: SVGSVGElement, pieces: string[], originals: Fixed[], arrange: ReturnType<typeof crowd>, same: boolean): void {
+    this.waits = null;
+    const previous = this.svg?.dataset.at, next = svg.dataset.at, most = Number(svg.dataset.most ?? maximum);
+    if (!same) this.place = null;
     if (this.place && previous && next) {
       // Go through scene metres. A change of paper width alone tells us nothing about its scale.
       const [x, y] = previous.split(' ').map(Number);
@@ -165,11 +236,25 @@ export class DrawingView {
     this.most = most;
     // The same drawing written anew can go in less far than the one the user was in.
     if (this.place) this.place.scale = Math.min(this.place.scale, this.most);
-    const originals = fixedIn(this.svg);
-    this.words = wordsOf(originals);
-    this.box.append(this.svg);
-    this.arrange = crowd(this.svg, originals, this.words, this.status, message);
+    this.svg = svg;
+    this.pieces = pieces;
+    this.originals = this.fixed = originals;
+    this.words = originals.flatMap(({ words }) => words ?? []);
+    // Copy the paper before the live viewBox starts changing.
+    this.paper = DOMRect.fromRect(svg.viewBox.baseVal);
+    this.status.textContent = '';
+    // Placed before it is in the page, so that the browser lays it out once.
+    this.arrange = null;
+    this.draw();
+    this.arrange = arrange;
+    this.box.replaceChildren(svg);
+    this.settle(same);
+  }
+
+  // The new drawing keeps what was picked in the one before it, while it holds that.
+  private settle(same: boolean): void {
     this.pick(same ? this.picked : '', true, true, same ? this.entities : []);
+    if (this.asked) this.marked(this.asked);
   }
 
   highlight(entity: string): void {
@@ -177,6 +262,7 @@ export class DrawingView {
   }
 
   marked(entities: string[]) {
+    this.asked = this.waits && entities;
     this.pick(entities[0] ?? '', true, false, entities);
     this.fromWindow = !!this.picked;
     if (!this.place || !this.marks.length) return;
@@ -190,7 +276,10 @@ export class DrawingView {
   private pick(entity: string, redraw = false, notify = true, entities = entity ? [entity] : []): void {
     // A row may be the second of two with the same name. Its first press still goes to the first row.
     const navigate = this.fromWindow && notify && !redraw;
-    if (!redraw) this.fromWindow = false;
+    if (!redraw) {
+      this.fromWindow = false;
+      this.asked = null;
+    }
     if (!redraw && this.picked === entity && this.entities.length <= 1 && !navigate) return;
     this.entities = entities;
     for (const group of this.marks) group.remove();
@@ -201,12 +290,14 @@ export class DrawingView {
     if (!selected.length && !this.several) entity = '';
     const changed = this.picked !== entity;
     this.picked = entity;
-    this.fixed = svg ? fixedIn(svg) : [];
+    this.fixed = this.originals;
     this.draw();
     // Clone only after placement has restored the selected name and scaled its group.
     if (svg && selected.length) {
       this.marks = [mark(svg, selected, 'halo'), mark(svg, selected, 'ink')];
-      this.fixed = fixedIn(svg);
+      this.fixed = [...this.originals, ...this.marks.flatMap(fixedIn)];
+      this.widen();
+      svg.append(...this.marks);
     }
     if ((changed || navigate) && notify) this.onPick(entity);
   }
@@ -229,10 +320,18 @@ export class DrawingView {
     const { x, y, scale } = this.place ?? fit;
     const width = this.box.clientWidth / scale;
     const height = this.box.clientHeight / scale;
-    this.svg.setAttribute('viewBox', `${x - width / 2} ${y - height / 2} ${width} ${height}`);
+    const view = `${x - width / 2} ${y - height / 2} ${width} ${height}`;
+    // The browser lays the whole drawing out again for each value that is written, the same one too.
+    if (this.svg.getAttribute('viewBox') !== view) this.svg.setAttribute('viewBox', view);
     keepSize(this.fixed, scale);
+    this.scale = scale;
+    this.widen();
     this.arrange?.(scale, this.picked);
-    this.svg.style.setProperty('--px', `${1 / scale}px`);
+  }
+
+  // A CSS pixel, for the lines of the marks alone: on the whole drawing it would restyle every shape.
+  private widen(): void {
+    for (const group of this.marks) group.style.setProperty('--px', `${1 / this.scale}px`);
   }
 
   // dx and dy are pixels from the centre to the point that stays still.

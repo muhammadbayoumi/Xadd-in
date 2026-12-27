@@ -1,6 +1,7 @@
 import { test, equal } from './run.js';
 import { openPage } from './page.js';
 import { tableOf } from './tables.js';
+import { change, draw, piles, plan, shown } from './plan.js';
 import { bestTimes, keyTimes, round } from './speed.js';
 
 // No key takes over 50 ms from the key to the painted cell: the owner's condition for this page. A slow result is a slow page,
@@ -100,4 +101,20 @@ test('Copy and paste answer for 1000 rows under 50 ms', async () => {
   equal(page.document.querySelector('[data-cursor]').textContent, 'Row 2');
   const best = [0, 1, 2].map(i => Math.min(...rounds.map(times => times[i])));
   equal(best.filter(ms => ms >= limit), []);
+});
+
+// Beside another drawing of the same size, which is read and put in all at once: so no limit in milliseconds, and a slow computer
+// changes nothing. PilesPageTests.cs times the keys in the real window.
+test('A moved pile takes a part of a new plan', async () => {
+  const all = piles(500), page = await shown(plan(all)), layout = () => page.document.querySelector('.drawing svg').getBBox();
+  const plans = Array.from({ length: 7 }, (_, i) => plan(change(all, 'P-213', { x: 140 + i })));
+  const time = (caption) => plans.map((moved, i) => {
+    layout();
+    const start = page.performance.now();
+    draw(page, moved, caption(i));
+    layout();
+    return page.performance.now() - start;
+  }).sort((a, b) => a - b)[3];
+  const anew = time((i) => 'Plan ' + i), again = time(() => 'Plan 6');
+  if (again > anew / 3) throw new Error(`A moved pile took ${again.toFixed(1)} ms, and a new plan ${anew.toFixed(1)} ms.`);
 });
