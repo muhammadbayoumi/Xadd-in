@@ -128,6 +128,15 @@ namespace Sync.Tests
 
         private static string Session() => DenseSource("mbiXaddin", "UI", "Modules", "ModuleSession.cs");
 
+        [Fact]
+        public void The_web_press_answers_a_pending_retry_and_reads_the_workbook_without_swallowing_a_refusal()
+        {
+            string press = SourceTextGuard.Body(Bridge(), WebWindowSignature);
+            Assert.Contains("returnModuleRuntimeMap.WebStartProblem(entry.Runtime,told,rebarX.DisplayName);", press);
+            Assert.Contains("_anchors.ForActiveWorkbook()", press);
+            Assert.Contains("returnWebWindowRun.Unreadable;", press);
+        }
+
         private static string Bridge() => DenseSource("mbiXaddin", "PlatformBridge", "ModuleBridge.cs");
 
         private static string WebWindowSource() => DenseSource("mbiXaddin", "PlatformBridge", "WebWindowRun.cs");

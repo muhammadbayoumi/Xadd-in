@@ -151,6 +151,10 @@ namespace mbi.rebarx.ui
             return _sheet;
         }
 
+        // Only the table and one-based row go to the log. Export warnings can include names and dimensions.
+        private static string Location(PileTypeSchedule type) =>
+            "Pile types, row " + (type.Row.Row + 1).ToString(CultureInfo.InvariantCulture);
+
         // A type's sheet 2, or null with the reason where it does not compose.
         private Sheet Compose(PileTypeSchedule type, out string noSheet)
         {
@@ -170,26 +174,27 @@ namespace mbi.rebarx.ui
                 if (smaller != null)
                 {
                     ScaleWarnings[type.Mark] = smaller;
-                    _log?.Warning("Pile types, " + type.Mark + ", Diameter. " + smaller);
+                    _log?.Warning(Location(type) + ", Diameter. " + smaller);
                 }
                 return sheet;
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
                 // The type alone: a message may hold a cell's text.
-                _log?.Warning("RebarX has no sheet 2 of pile type " + type.Mark + " (" + ex.GetType().Name + ").");
+                _log?.Warning("RebarX has no sheet 2 for " + Location(type) + " (" + ex.GetType().Name + ").");
                 noSheet = NoSheetText(type.Mark, SheetView, type, ex);
                 return null;
             }
         }
 
-        // The details its printed sheet leaves out, kept for the export's warnings page and written in the log.
+        // Keep the full warning for the export alone.
         private void WarnOfDetails(PileTypeSchedule type)
         {
             string warning = RebarXSheet2.DetailsWarning(type);
             if (warning == null) return;
             DetailsWarnings[type.Mark] = warning;
-            _log?.Warning(warning);
+            _log?.Warning("Sheet " + RebarXSheet3.SectionsSheetOf(type).ToString(CultureInfo.InvariantCulture)
+                + " for " + Location(type) + " omits details.");
         }
 
         // Why each type that is drawn has no sheet, by its mark, for the warnings page (#1858; the coordinator's ruling on
@@ -247,7 +252,7 @@ namespace mbi.rebarx.ui
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
                 // The type alone: a message may hold a cell's text.
-                _log?.Warning("RebarX has no sheet " + SectionsSheet + " of pile type " + type.Mark + " (" + ex.GetType().Name + ").");
+                _log?.Warning("RebarX has no sheet " + SectionsSheet + " for " + Location(type) + " (" + ex.GetType().Name + ").");
                 noSheet = NoSheetText(type.Mark, SectionsSheetView, type, ex);
                 return null;
             }
@@ -323,7 +328,7 @@ namespace mbi.rebarx.ui
                 }
                 catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
                 {
-                    _log?.Warning("RebarX has no " + view + " of pile type " + mark + " (" + ex.GetType().Name + ").");
+                    _log?.Warning("RebarX has no " + view + " for " + Location(type) + " (" + ex.GetType().Name + ").");
                     _noListsSheet = NoSheetText(mark, view, type, ex);
                 }
             }
