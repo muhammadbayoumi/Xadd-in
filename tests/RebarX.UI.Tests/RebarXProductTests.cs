@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform.editing;
 using mbi.platform.hosting;
@@ -118,6 +119,18 @@ namespace RebarX.UI.Tests
             Assert.True(found.Split('\n').Length >= asOpened + 2, found);
         }
 
+        // The checks run on another thread, while the user types on.
+        [Fact]
+        public async Task The_checks_are_of_the_tables_they_were_given_and_stop_when_they_are_told_to()
+        {
+            OpenProject project = Open(Simple);
+            WorkbookSnapshot given = project.Edits.Current;
+            AddPile(project);
+            Assert.Empty((await project.Work.ValidateAsync(given, default)).Findings);
+            Assert.NotEmpty((await project.Work.ValidateAsync(project.Edits.Current, default)).Findings);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => project.Work.ValidateAsync(given, new CancellationToken(true)));
+        }
+
         private static (string Expected, string Found) Findings(OpenProject project)
         {
             var expected = TableFindings.Of(project.Edits.Current, RebarXPages.SectionOf).ToDictionary(f => f.Key);
@@ -139,7 +152,7 @@ namespace RebarX.UI.Tests
             Assert.True(read.Found, read.Detail);
 
             ResultTable expected = BbsSchedule.Of(PileInput.Read(project.Edits.Current)).Table;
-            Assert.Equal(expected.Rows.Select(r => string.Join("|", r)), read.Snapshot.Rows.Select(r => string.Join("|", BbsSchedule.Columns.Select(c => r[c.Header]))));
+            Assert.Equal(expected.Rows.Select(r => r.ToArray()), read.Snapshot.Rows.Select(r => BbsSchedule.Columns.Select(c => r[c.Header]).ToArray()));
             if (rows > 0) Assert.Equal(rows, read.Snapshot.Rows.Count);
         }
 
