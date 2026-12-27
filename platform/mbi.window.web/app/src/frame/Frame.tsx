@@ -104,10 +104,16 @@ function closeOver() {
   asked = true;
   pressButton(frame.sidebar);
 }
-document.addEventListener('mousedown', (event) => {
-  if (!(event.target instanceof Element) || inSidebar(event.target) || toggle()?.contains(event.target)) return;
+// The click too: Enter, Space and a screen reader press with no mouse.
+for (const press of ['mousedown', 'click']) document.addEventListener(press, (event) => {
+  if (!(event.target instanceof Element) || inSidebar(event.target)) return;
+  if (toggle()?.contains(event.target)) {
+    // Its own press asks already.
+    if (press === 'click' && over && frame?.sidebar.on) asked = true;
+    return;
+  }
   // The focus stays in the sidebar until it goes, and goes to its button from there.
-  if (event.target.matches('.over-press')) event.preventDefault();
+  if (over && event.target.closest('button') === null) event.preventDefault();
   closeOver();
 }, { capture: true });
 document.addEventListener('keydown', (event) => {

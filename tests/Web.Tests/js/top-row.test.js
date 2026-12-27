@@ -1,6 +1,6 @@
 import { test, equal, until, click, mouse, press, hold, compose, browser } from './run.js';
 import { openPage, expectFailures } from './page.js';
-import { resize } from './drawing.js';
+import { drag, resize } from './drawing.js';
 import { full } from './frame.data.js';
 
 // The top row of the built page, the shortcuts and the sidebar over the page. The test stands in for the window: it says the
@@ -182,7 +182,9 @@ test('A menu whose button folds gives the focus on', async () => {
   equal(page.document.activeElement.textContent, 'This sheet');
   say(made('A main action with a very long name, far longer than most'));
   equal([find('Export PDF').checkVisibility(), active()], [false, 'More for this page']);
-  // Its menu is open and out of sight, and holds no key back.
+  // Its menu is closed: it holds no key back, and does not come back with its button.
+  say(made());
+  equal([find('Export options').checkVisibility(), page.document.querySelector('.menu:popover-open')], [true, null]);
   page.sent.length = 0;
   await press('Ctrl+s');
   equal(page.sent.map(({ t }) => t), ['press']);
@@ -348,6 +350,92 @@ test('The sidebar over the page closes by Escape, once', async () => {
   widths(320);
   await press('Escape');
   equal(presses(), []);
+});
+
+test('A key on another button closes the sidebar too', async () => {
+  const { find, widths, presses } = await openTop(made(), 600, 320, 0, true);
+  find('Export PDF').focus();
+  await press('Enter');
+  equal(presses().sort(), [23, 5]);
+  widths(0);
+  // The sidebar's own button asks by itself, and nothing asks again before the answer.
+  widths(320, 0, true);
+  find('Collapse navigation').focus();
+  await press('Enter');
+  await press('Escape');
+  equal(presses(), [5]);
+});
+
+test('A press never ends on another project', async () => {
+  const { page, find, say, presses, box } = await openTop(made(read));
+  const next = made(read);
+  next.projects[0].id = next.open.project = 'project-2';
+  next.page.main.press = 41;
+  next.page.export.press = 42;
+  next.status = [{ id: 'state', text: 'Calculate', tone: 'neutral', opensPage: null, opensTab: null, action: button(43, 'Calculate') }];
+  const first = made(read);
+  first.status = [{ ...next.status[0], action: button(33, 'Calculate') }];
+  for (const target of [() => find(read), () => find('Export PDF'), () => page.document.querySelector('button.status-item')]) {
+    say(first);
+    const at = box(target()), x = at.x + at.width / 2, y = at.y + at.height / 2;
+    await mouse('mouseMoved', x, y);
+    await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+    say(next);
+    await mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 });
+    equal(presses(), []);
+  }
+});
+
+test('Dragging the sidebar edge closes an open menu', async () => {
+  const { page, get, find, box, cell } = await openTop(made(read), 1000, 300);
+  page.say({ t: 'widths', v: 1, sidebar: { width: 300, over: false, edge: { least: 216, most: 420 } }, pane: { width: 0, left: false, expanded: false, edge: null } });
+  await click(find('Export options'));
+  equal(get('.menu:popover-open') !== null, true);
+  const x = box('.side > .edge').left + 4;
+  await drag([[x, 300], [x + 40, 300]]);
+  equal(get('.menu:popover-open'), null);
+  // And the focus stays in a cell.
+  const box2 = cell();
+  await drag([[x, 300], [x + 40, 300]]);
+  equal(page.document.activeElement === box2, true);
+});
+
+test('A press on the title gives the focus on too', async () => {
+  const { page, get, box, widths, presses, active } = await openTop(made(), 700, 320, 0, true);
+  for (const what of ['.top-title', '.top-drag']) {
+    widths(320, 0, true);
+    get('.side .nav-row').focus();
+    const at = box(what);
+    await mouse('mousePressed', at.left + 8, at.top + at.height / 2, { button: 'left', buttons: 1, clickCount: 1 });
+    await mouse('mouseReleased', at.left + 8, at.top + at.height / 2, { button: 'left', clickCount: 1 });
+    equal(presses(), [5]);
+    widths(0);
+    equal([active(), page.document.activeElement.closest('.top-side') !== null], ['Collapse navigation', true]);
+  }
+});
+
+test('Tab goes from the row to the sidebar over the page', async () => {
+  const { page, find } = await openTop(made(), 700, 320, 0, true);
+  find('Side pane').focus();
+  await press('Tab');
+  equal(page.document.activeElement.closest('.side') !== null, true);
+});
+
+test('The main action has a tooltip for its key alone', async () => {
+  const { get, find, say, box } = await openTop(made('Run'));
+  const rest = async () => {
+    const at = box(find('Run'));
+    await mouse('mouseMoved', 700, 400);
+    await mouse('mouseMoved', at.left + 8, at.top + 8);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  };
+  await rest();
+  equal(get('.tip'), null);
+  const frame = made('Run');
+  frame.page.main.key = 'F5';
+  say(frame);
+  await rest();
+  equal(get('.tip').textContent, 'RunF5');
 });
 
 test('A press outside the sidebar closes it alone', async () => {
