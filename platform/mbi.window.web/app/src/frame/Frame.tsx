@@ -4,19 +4,28 @@ import { showTips } from '../controls/tip.js';
 import { on } from '../host';
 import { showPane } from '../pane/SidePane';
 import { place } from '../place';
+import { Question, tellCard } from './Card';
 import { Edge } from './Edge';
 import type { FrameToPage, Widths } from './messages';
+import { Banners, InPlaceOfBody, tellRoom } from './PageRoom';
 import { pressButton } from './press';
 import { hearShortcuts } from './shortcuts';
 import { showSidebar, Sidebar, tellSidebar } from './Sidebar';
 import { showStatus, StatusLine } from './StatusLine';
 import { showTop, TopRow } from './TopRow';
+import '../controls/banner.css';
 import '../controls/button.css';
+import '../controls/card.css';
+import '../controls/empty.css';
 import '../controls/fade.css';
+import '../controls/loading.css';
 import '../controls/menu.css';
 import '../controls/navigation.css';
 import '../controls/tip.css';
 import '../looks.css';
+import '../looks/banner.css';
+import '../looks/card.css';
+import '../looks/loading.css';
 import '../looks/menu.css';
 import '../looks/navigation.css';
 import '../looks/tip.css';
@@ -28,6 +37,7 @@ interface Shown {
 
 // The same element each time, so a change of the widths does not draw it again by itself.
 const sidebar = <Sidebar />, top = <TopRow />, status = <StatusLine />;
+const banners = <Banners />, inPlaceOfBody = <InPlaceOfBody />, question = <Question />;
 
 // The regions of the window, in this order in the document wherever they stand. None is taken out or moved, so what is inside
 // keeps its focus, its scrolling and its zoom. A change of the widths changes the grid's own attributes and nothing in them.
@@ -42,7 +52,15 @@ function Regions({ widths, body, pane }: Shown & { body: ReactNode; pane: ReactN
       <Edge edge="sidebar" name="Navigation width" width={side?.width ?? 0} limits={side?.edge ?? null} grows={1} />
     </aside>
     <main className="page">
-      <div className="page-body">{body}</div>
+      {/* PageRoom.tsx sets whether the body is hidden, and writes what is said. */}
+      <div className="page-room banner-page" tabIndex={-1}>
+        {banners}
+        <div className="page-said" role="status" />
+        <div className="page-fill">
+          <div className="page-body">{body}</div>
+          {inPlaceOfBody}
+        </div>
+      </div>
       {status}
     </main>
     <aside className="pane" aria-label="Side pane" hidden={!right?.width}>
@@ -50,6 +68,7 @@ function Regions({ widths, body, pane }: Shown & { body: ReactNode; pane: ReactN
       <Edge edge="pane" name="Side pane width" width={right?.width ?? 0} limits={right?.edge ?? null} grows={right?.left ? 1 : -1} />
     </aside>
     {side?.over && side.width > 0 && <div className="over-press" />}
+    {question}
   </div>;
 }
 
@@ -95,6 +114,8 @@ on('frame', (next) => {
   if (inPane?.closest('[hidden]')) openTab()?.focus();
   showTop({ frame: next });
   showStatus({ frame: next });
+  tellRoom(next);
+  tellCard(next);
 });
 
 // A sidebar that lies over the page closes by a press outside it and by Escape. It asks once until the widths come: a second
@@ -106,7 +127,8 @@ function closeOver() {
 }
 // The click too: Enter, Space and a screen reader press with no mouse.
 for (const press of ['mousedown', 'click']) document.addEventListener(press, (event) => {
-  if (!(event.target instanceof Element) || inSidebar(event.target)) return;
+  // A card is over the sidebar too.
+  if (!(event.target instanceof Element) || inSidebar(event.target) || event.target.closest('dialog')) return;
   if (toggle()?.contains(event.target)) {
     // Its own press asks already.
     if (press === 'click' && over && frame?.sidebar.on) asked = true;
