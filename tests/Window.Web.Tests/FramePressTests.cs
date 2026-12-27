@@ -451,6 +451,53 @@ namespace Window.Web.Tests
             Assert.Equal((2, 1), (first, second));
         }
 
+        // The product makes its pages anew, with one banner on the first.
+        private WindowPage Banner(string text)
+        {
+            Replace(new PageAction("go", "Go", null, new ButtonAction(() => { })));
+            var page = Content.Page("one");
+            page.Show(new PageBanner("note", text));
+            return page;
+        }
+
+        private static IEnumerable<int> Closes(XElement root) =>
+            root.Element("page").Element("banners").Elements().Select(b => (int)b.Element("close"));
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_banner_closes_on_the_page_that_is_open_then(bool anew)
+        {
+            var page = Banner("Saved.");
+            frame.Add(new FrameProject(project, this, Array.Empty<string>()));
+            int close = Closes(Read("one")).Single();
+            if (anew) page = Banner("Saved.");
+            Assert.Equal(Done, Press(close));
+            Assert.Empty(page.Banners);
+            Drain();
+            Assert.Empty(Closes(sent.Last()));
+            // Made anew, its page is written before the press and once more after it.
+            Assert.Equal(anew ? 2 : 1, sent.Count);
+            sent.Clear();
+            Assert.Equal(Dropped, Press(close));
+        }
+
+        [Fact]
+        public void Words_that_nobody_has_read_are_not_closed()
+        {
+            Banner("Saved.");
+            frame.Add(new FrameProject(project, this, Array.Empty<string>()));
+            int close = Closes(Read("one")).Single();
+            var page = Banner("Not saved.");
+            Assert.Equal(Dropped, Press(close));
+            Assert.Equal("Not saved.", Assert.Single(page.Banners).Text);
+            Drain();
+            int now = Closes(sent.Last()).Single();
+            Assert.NotEqual(close, now);
+            Assert.Equal(Done, Press(now));
+            Assert.Empty(page.Banners);
+        }
+
         [Fact]
         public void A_dialog_cannot_nest_jobs_and_a_failure_releases_the_window()
         {

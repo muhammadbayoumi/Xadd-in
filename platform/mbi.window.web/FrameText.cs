@@ -11,6 +11,7 @@ namespace mbi.window.web
     internal sealed class FrameText
     {
         private int last;
+        private WindowPage shown;
         private static readonly FramePlaces Empty = new FramePlaces();
         private readonly ButtonSlot back, forward, sidebar, sidePane;
 
@@ -42,7 +43,7 @@ namespace mbi.window.web
             window = window ?? Empty;
             var result = WebMessages.Message(WebMessages.Frame).Object("open", selection)
                 .Add("projects", projects.Select(p => Project(p).Add("menu", buttons.Groups(window.Menu(p.Project.Key), project: true))))
-                .Object("page", current == null ? null : buttons.Page(current, body))
+                .Object("page", current == null ? null : buttons.Page(open.Project.Key, current, body))
                 .Add("tabs", content == null ? Enumerable.Empty<JsonText>() : content.Tabs.Where(t => t.IsActive)
                     .Select(t => new JsonText().Add("id", t.Id).Add("title", t.Title)))
                 .Add("status", content == null ? Enumerable.Empty<JsonText>() : content.StatusItems.Select(buttons.Status))
@@ -57,6 +58,7 @@ namespace mbi.window.web
             string message = result.ToString();
             presses = buttons.Presses;
             places = buttons.Places;
+            shown = current;
             return message;
         }
 
@@ -78,13 +80,20 @@ namespace mbi.window.web
 
             internal Buttons(FrameText previous) => this.previous = previous;
 
-            internal JsonText Page(WindowPage page, PageData body) => new JsonText()
+            internal JsonText Page(string project, WindowPage page, PageData body) => new JsonText()
                 .Add("state", Word(page.State)).Object("main", Button(page.MainAction))
                 .Add("more", Actions(page.OtherActions))
                 .Object("export", Button(page.Export)?.Add("others", Actions(page.Export.Alternatives)))
                 .Add("banners", page.Banners.Select(b => new JsonText().Add("id", b.Id).Add("text", b.Text)
-                    .Add("kind", b.Kind == BannerKind.StopsWork ? "stop" : Word(b.Kind)).Add("actions", Actions(b.Actions))))
+                    .Add("kind", b.Kind == BannerKind.StopsWork ? "stop" : Word(b.Kind)).Add("actions", Actions(b.Actions))
+                    .Number("close", Close(project, page.Id, b))))
                 .Object("start", Start(page, body));
+
+            // The number belongs to what is read, and not to the object: a product makes its banners and its pages anew. So its press
+            // closes the banner on the page that is shown then.
+            private int? Close(string project, string page, PageBanner banner) => banner.Kind == BannerKind.StopsWork ? (int?)null :
+                Number((project, page, banner.Id, banner.Text, banner.Kind),
+                    () => new ButtonSlot(ButtonScope.Fixed, banner.Id, "x", () => { previous.shown?.Close(banner.Id); }));
 
             internal JsonText Status(StatusItem item) => new JsonText().Add("id", item.Id).Add("text", item.Text)
                 .Add("tone", Word(item.Tone)).Text("opensPage", item.OpensPage).Text("opensTab", item.OpensTab)
@@ -147,12 +156,7 @@ namespace mbi.window.web
 
             internal JsonText WriteButton(object key, string label, Func<ButtonSlot> make, ButtonState? state = null)
             {
-                if (!Presses.TryGetValue(key, out int press))
-                {
-                    if (!previous.presses.TryGetValue(key, out press)) press = checked(++previous.last);
-                    Presses.Add(key, press);
-                    Places.Add(press, previous.Place(press) ?? make());
-                }
+                int press = Number(key, make);
                 ButtonSlot slot = Places[press];
                 bool on = (state ?? slot.State) == ButtonState.Active;
                 string why = on ? null : slot.ReasonText ?? (slot.Running?.IsRunning == true ? "Running" : "Not available yet");
@@ -162,6 +166,15 @@ namespace mbi.window.web
                     .Object("confirm", ask == null ? null : new JsonText().Add("title", ask.Title)
                         .Text("text", ask.Message).Add("label", ask.Label))
                     .Text("key", slot.Shortcut == null ? null : ShortcutText.Of(slot.Shortcut));
+            }
+
+            private int Number(object key, Func<ButtonSlot> make)
+            {
+                if (Presses.TryGetValue(key, out int press)) return press;
+                if (!previous.presses.TryGetValue(key, out press)) press = checked(++previous.last);
+                Presses.Add(key, press);
+                Places.Add(press, previous.Place(press) ?? make());
+                return press;
             }
 
             private static string Word(Enum value) => value.ToString().ToLowerInvariant();
@@ -175,5 +188,8 @@ namespace mbi.window.web
 
         internal static JsonText Object(this JsonText json, string name, JsonText value) =>
             value == null ? json.AddNull(name) : json.Add(name, value);
+
+        internal static JsonText Number(this JsonText json, string name, int? value) =>
+            value == null ? json.AddNull(name) : json.Add(name, value.Value);
     }
 }
