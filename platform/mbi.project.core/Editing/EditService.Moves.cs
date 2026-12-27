@@ -139,7 +139,7 @@ namespace mbi.platform.editing
         /// running number, such as =ROW()-4, is left out: its cells stand as far from their rows as before. The other formulas, such as a running
         /// total, are told by what no move does to a typed column: its cells are the same by their place, or values of it are gone though no row
         /// went. One value can be gone by hand, or with a row that went as another came: so the columns are given with those that lost one too,
-        /// unless texts that differ all stand where they stood, and nothing moved.
+        /// unless there are as many rows as before and texts that differ all stand where they stood: then nothing moved.
         /// </summary>
         private IEnumerable<int[]> Proofs(TableSnapshot before, TableSnapshot now)
         {
@@ -152,8 +152,9 @@ namespace mbi.platform.editing
                 ILookup<bool, int> byPlace = others.ToLookup(c => IsByPlace(before, now, c));
                 Dictionary<int, int> gone = byPlace[false].ToDictionary(c => c, c => Gone(before, now, c) - went);
                 yield return gone.Where(g => g.Value <= 0).Select(g => g.Key).ToArray();
-                if (!byPlace[true].Any(c => before.Rows.Select(r => r.At(c)).Where(v => v.Kind == CellKind.Text).Distinct().Skip(1).Any()))
-                    yield return gone.Where(g => g.Value <= 1).Select(g => g.Key).ToArray();
+                bool stood = before.Rows.Count == now.Rows.Count &&
+                             byPlace[true].Any(c => before.Rows.Select(r => r.At(c)).Where(v => v.Kind == CellKind.Text).Distinct().Skip(1).Any());
+                if (!stood) yield return gone.Where(g => g.Value <= 1).Select(g => g.Key).ToArray();
             }
             yield return others;
         }

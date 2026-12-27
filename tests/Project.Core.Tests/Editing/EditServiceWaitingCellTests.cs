@@ -151,20 +151,31 @@ namespace Platform.Tests.Editing
             Assert.All(rig.Store.Read(Items()).Snapshot.Rows, row => Assert.Equal(N(10), row["Length"]));
         }
 
-        // Excel gives a running number to a new row only where the column is one formula. Else the new cell is blank.
+        // Excel gives a running number to a new row only where the column is one formula. Else the new cell is blank, and goes with its row.
         [Fact]
         public void WaitingCell_A_running_number_with_a_blank_among_them_is_one_still()
         {
-            var rig = new Rig(new[] { "No", "Name", "Length", "Running" }, new[] { N(1), T("a"), N(10), N(1) }, new[] { N(2), T("b"), N(10), N(2) }, new[] { N(3), T("c"), N(30), N(3) });
+            var rig = new Rig(new[] { "No", "Length", "Running" }, new[] { N(1), N(10), None }, new[] { N(2), N(10), N(2) }, new[] { N(3), N(10), N(3) });
             rig.Script.Formulas = true;
             rig.Service.Reload();
-            WaitForExcel(rig, LengthEdit(rig, "b", 777));
-            rig.Store.InsertRows(Items(), 0, new[] { (IReadOnlyDictionary<string, CellValue>)new Dictionary<string, CellValue> { ["No"] = N(9), ["Name"] = T("new"), ["Length"] = N(40) } });
-            for (int i = 1; i <= 4; i++) rig.Store.SetCell("items", HeaderRow + i, "No", N(i));
-            for (int i = 2; i <= 4; i++) rig.Store.SetCell("items", HeaderRow + i, "Running", N(i));
+            WaitForExcel(rig, new EditBatch("Length").Set("items", rig.At(6), "Length", N(777)));
+            foreach ((int row, int no, CellValue running) in new[] { (4, 3, N(1)), (5, 1, None), (6, 2, N(3)) })
+            {
+                rig.Store.SetCell("items", row, "No", N(no));
+                rig.Store.SetCell("items", row, "Running", running);
+            }
             rig.Service.RetryPending();
-            Assert.Equal("new:40 a:10 b:10 c:30", Lengths(rig));
+            Assert.Equal((N(3), N(777)), (rig.Cell(4, "No"), rig.Cell(4, "Length")));
         }
+
+        // A new row of the same name takes the user's place, so every name stands where it stood. There is one row more.
+        [Fact]
+        public void WaitingCell_Names_that_stand_still_prove_nothing_where_a_row_came() =>
+            Assert.Equal(0, WhoGot(Things("a 10 25", "b 10 75", "b 20 75", "b 30 75"), "total", 2, all =>
+            {
+                all[0].Cover = 30;
+                return Numbered(new[] { all[0], new Thing { Id = 9, Name = "b", Length = 10, Cover = 50 } }.Concat(all.Skip(1)));
+            }));
 
         [Theory]
         [InlineData("")]
