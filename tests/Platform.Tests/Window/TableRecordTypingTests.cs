@@ -350,6 +350,30 @@ namespace Platform.Tests.Window
             });
         }
 
+        [Fact]
+        public void A_number_the_new_signs_refuse_in_an_open_record_value_says_why()
+        {
+            With((store, edits, view) =>
+            {
+                view.NumberFormat = English;
+                DataGridView grid = view.Record.Grids[Bars];
+                Open(grid, Cover, "9.87");
+                view.NumberFormat = German;
+                view.Record.ReadClipboard = () => "1.23";
+                var box = Assert.IsAssignableFrom<TextBox>(grid.EditingControl);
+                DataGridViewCell value = grid.CurrentCell;
+                string tip = value.ToolTipText;
+                Paste(box);
+                Assert.Equal("9.87", box.Text);
+                Assert.Equal("Error: 'Cover' needs a number, not the text '1.23'.", value.ToolTipText);
+                view.Record.ReadClipboard = () => "1,5";
+                box.SelectAll();
+                Paste(box);
+                Assert.Equal("1.5", box.Text);
+                Assert.Equal(tip, value.ToolTipText);
+            });
+        }
+
         // Excel's signs change while the window is behind it, and the window takes them as the user comes back (#2076).
         [Theory]
         [InlineData(false)]

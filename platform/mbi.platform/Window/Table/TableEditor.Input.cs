@@ -159,7 +159,7 @@ namespace mbi.platform.window
         public bool PasteText(string text)
         {
             if (text == null) throw new ArgumentNullException(nameof(text));
-            return Paste(TablePaste.ClipboardBlock(text), null);
+            return Paste(TablePaste.ClipboardBlock(text), null, WholeRowColumns(text));
         }
 
         // Windows copies the visible rectangle, leaving holes where a cell was not selected.
@@ -204,6 +204,10 @@ namespace mbi.platform.window
 
         internal NumberFormatInfo PasteNumbers { get; set; }
 
+        // What a paste reads, which a test sets so that the user's clipboard is left alone.
+        internal Func<string> ReadCopiedText { get; set; } = ExcelClipboard.ReadText;
+        internal Func<string> ReadCopiedNumbers { get; set; } = ExcelClipboard.ReadStream;
+
         // Translate a pasted number into the open box's signs. Further typing and validation keep their original format.
         internal string OpenCellPaste(string text, string header)
         {
@@ -213,19 +217,26 @@ namespace mbi.platform.window
             return TypedNumber.TryRead(text, NumberFormat, out _) ? null : text;
         }
 
+        // Why OpenCellPaste refused a text: the words a closed cell gives for it.
+        internal string OpenCellRefusal(string text, string header) =>
+            TableReading.CheckCell(_schema, header, CellValue.FromText(text.Trim()), string.Empty, 0).Message;
+
         private bool PasteIntoBox(CopiedText copied)
         {
             string header = CurrentCell.OwningColumn.Name;
             if (!_cells.HoldsNumbers(header)) return false;
             List<string[]> block = ClipboardBlock(copied.Text);
-            string text = block[0][0];
+            // As in Settings' rows: the first row whole, so no cell copied is dropped unseen.
+            string shown = TableRecord.Pasted(copied.Text, false), text = shown;
             NumberFormatInfo source = copied.Exact?.SourceFormat(NumberFormat);
-            if (source != null && copied.Exact.Matches(block) && copied.Exact.Count > 0 &&
+            if (block[0].Length == 1 && source != null && copied.Exact.Matches(block) && copied.Exact.Count > 0 &&
                 copied.Exact[0].Row == 0 && copied.Exact[0].Column == 0 &&
                 TablePaste.Agrees(copied.Exact[0].Value.Number, text, source))
                 text = copied.Exact[0].Value.Number.ToString("R", NumberFormat);
             else text = OpenCellPaste(text, header);
-            if (text == null) return false;
+            if (text == null)
+                return RefusePaste(CurrentCell, header, TableRowAt(CurrentCell.RowIndex), 1, OpenCellRefusal(shown, header));
+            ClearRefusal();
             if (EditingControl is TextBox box) box.Paste(text);
             else if (EditingControl is TableChoiceBox choice) choice.SelectedText = text;
             else return false;
@@ -259,7 +270,7 @@ namespace mbi.platform.window
                 if ((m.Msg == WmPaste || shiftInsert) && _editor.IsCurrentCellInEditMode &&
                     _editor.CurrentCell != null && _editor._cells.HoldsNumbers(_editor.CurrentCell.OwningColumn.Name))
                 {
-                    _editor.PasteFromClipboard(ExcelClipboard.ReadText, ExcelClipboard.ReadStream);
+                    _editor.PasteFromClipboard(_editor.ReadCopiedText, _editor.ReadCopiedNumbers);
                     return;
                 }
                 base.WndProc(ref m);
@@ -268,7 +279,10 @@ namespace mbi.platform.window
 
         private readonly HashSet<Control> _pasteBoxes = new HashSet<Control>();
 
-        private bool Paste(List<string[]> block, ExactNumbers exact)
+        // The columns that a text of whole rows was copied with in this table, or null for any other text.
+        private string[] WholeRowColumns(string text) => _wholeRows.Table == _schema.TableId && _wholeRows.Text == text ? _wholeRows.Columns : null;
+
+        private bool Paste(List<string[]> block, ExactNumbers exact, string[] whole = null)
         {
             if (CurrentCell == null || _loading || IsCurrentCellInEditMode) return false;
             bool fill = block == null;
@@ -331,9 +345,17 @@ namespace mbi.platform.window
             if (apart) selected = (row, header) => GridRowOf(row ?? star).Cells[header].Selected;
             // The star is a place to insert, even when the copied line is entirely blank.
             var targets = apart ? indices.Select(TableRowAt) : _rows.Skip(top).Take(Math.Max(height, block?.Count ?? 0));
-            var plan = TablePaste.Plan(_schema, _cells, apart ? headers : visible.Skip(left).ToList(),
+            var columns = apart ? headers : visible.Skip(left).ToList();
+            int[] fields = null;
+            if (whole != null && left == 0 && !apart)
+            {
+                columns = TablePaste.PasteColumns(whole, out fields);
+                if (columns.Count == 0) return false;
+                width = columns.Count;
+            }
+            var plan = TablePaste.Plan(_schema, _cells, columns,
                 targets.Where(row => row != star).ToList(),
-                height, width, block, exact, _words, source, selected, Keyed);
+                height, width, block, exact, _words, source, selected, Keyed, fields);
             if (plan.Refusal != null)
             {
                 var refused = plan.Refusal;
@@ -389,7 +411,8 @@ namespace mbi.platform.window
                 return RefusePaste(at, header, TableRowAt(at.RowIndex), 1, _words.ClipboardBusy);
             }
             if (string.IsNullOrEmpty(copied.Text)) return false;
-            return IsCurrentCellInEditMode ? PasteIntoBox(copied) : Paste(TablePaste.ClipboardBlock(copied.Text), copied.Exact);
+            return IsCurrentCellInEditMode ? PasteIntoBox(copied)
+                : Paste(TablePaste.ClipboardBlock(copied.Text), copied.Exact, WholeRowColumns(copied.Text));
         }
 
         /// <summary>Opens the row menu on a row's header, as the Apps key does.</summary>
@@ -744,7 +767,7 @@ namespace mbi.platform.window
         {
             if (keyData == (Keys.Control | Keys.V) && !IsCurrentCellInEditMode)
             {
-                PasteFromClipboard(ExcelClipboard.ReadText, ExcelClipboard.ReadStream);
+                PasteFromClipboard(ReadCopiedText, ReadCopiedNumbers);
                 return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);

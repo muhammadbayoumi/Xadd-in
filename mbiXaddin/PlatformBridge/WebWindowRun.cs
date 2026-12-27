@@ -12,7 +12,9 @@ using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbi.platform.projects;
 using mbi.platform.validation;
+using mbi.platform.window;
 using mbi.project.file;
+using mbi.window.core;
 using mbi.window.pages;
 using mbi.window.webview;
 using mbiXaddin.Core;
@@ -48,15 +50,15 @@ namespace mbiXaddin.PlatformBridge
         /// <param name="workbook">The workbook in front; null when none is.</param>
         /// <param name="excel">The Excel window the press came from.</param>
         /// <param name="owner">The product whose pages are shown.</param>
-        /// <param name="look">The look's message, for as long as the window is open.</param>
+        /// <param name="theme">The colours for the user's settings, asked again as those or Office's change.</param>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public static string Open(ShellHostServices services, WorkbookRef workbook, IntPtr excel, IPagedProduct owner, string look)
+        public static string Open(ShellHostServices services, WorkbookRef workbook, IntPtr excel, IPagedProduct owner, Func<WindowSettings, WindowTheme> theme)
         {
             if (_opening || _ended) return null;
             _opening = true;
             try
             {
-                return OpenOn(services, workbook, excel, owner, look);
+                return OpenOn(services, workbook, excel, owner, theme);
             }
             finally
             {
@@ -64,7 +66,7 @@ namespace mbiXaddin.PlatformBridge
             }
         }
 
-        private static string OpenOn(ShellHostServices services, WorkbookRef workbook, IntPtr excel, IPagedProduct owner, string look)
+        private static string OpenOn(ShellHostServices services, WorkbookRef workbook, IntPtr excel, IPagedProduct owner, Func<WindowSettings, WindowTheme> theme)
         {
             // Before anything else of WebView2: Excel does not look for its loader in the add-in's folder.
             WebRuntime.UseLoader(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes",
@@ -105,7 +107,7 @@ namespace mbiXaddin.PlatformBridge
             _log.Info(string.Format(CultureInfo.InvariantCulture, "The workbook was {0} in {1} ms; {2} table(s) missing, {3} cell(s) not read.",
                                     opened.WasOpen ? "open already" : "read", clock.ElapsedMilliseconds, file?.Missing.Count ?? 0, file?.Unread.Count ?? 0));
             NativeShellWindowApi api = NativeShellWindowApi.Instance;
-            if (_shown == null) OpenWindow(services, excel, owner, look, opened.Project, api);
+            if (_shown == null) OpenWindow(services, excel, owner, theme, opened.Project, api);
             else
             {
                 Add(owner, opened.Project);
@@ -124,14 +126,14 @@ namespace mbiXaddin.PlatformBridge
             return null;
         }
 
-        private static void OpenWindow(ShellHostServices services, IntPtr excel, IPagedProduct owner, string look, OpenProject project, IShellWindowApi api)
+        private static void OpenWindow(ShellHostServices services, IntPtr excel, IPagedProduct owner, Func<WindowSettings, WindowTheme> theme, OpenProject project, IShellWindowApi api)
         {
             _engine = new WebEngine(Path.Combine(Paths.ModulesDir, "web", "excel"));
             try
             {
                 byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
                 _shown = new ProductWindow(api, NativeDpiApi.Instance, _engine, services.Settings, _log, owner.Product.Name, excel, owner.Product.Id,
-                                           () => look, NumberFormatInfo.CurrentInfo, font);
+                                           theme, owner.Product.Name, typeof(WebWindowRun).Assembly.GetName().Version.ToString(), NumberFormatInfo.CurrentInfo, font);
                 _keys = new HashSet<string>(StringComparer.Ordinal);
                 _down = new List<IntPtr>();
                 // After the page's own handler, so the browser has ended before its engine lets the folder go.

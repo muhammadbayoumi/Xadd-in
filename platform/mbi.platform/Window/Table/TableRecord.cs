@@ -766,7 +766,7 @@ namespace mbi.platform.window
                 PasteReader reader;
                 if (!_pastes.TryGetValue(box, out reader))
                 {
-                    _pastes[box] = reader = new PasteReader(_editor, box, () => ReadClipboard(), refused => { if (refused) RefusePaste(grid); else ClearPasteRefusal(); },
+                    _pastes[box] = reader = new PasteReader(_editor, box, () => ReadClipboard(), why => { if (why != null) RefusePaste(grid, why); else ClearPasteRefusal(); },
                                                                 () => ShowCaret(box));
                     box.Disposed += (s, args) => _pastes.Remove(box);
                     box.TextChanged += (s, args) =>
@@ -877,10 +877,10 @@ namespace mbi.platform.window
         private DataGridViewRow _pasteRefused;
         private string _pasteValueTip, _pasteColumnTip;
 
-        // A paste Windows refused because another program holds the clipboard, shown as
+        // A paste refused, as another program holds the clipboard or the new signs refuse the number, shown as
         // CheckTyping shows a refusal: the row in the error's colour, the grid's words on its tooltip (TableEditor's
         // PasteFromClipboard, #932), the editor open and its text as it was.
-        private void RefusePaste(DataGridView grid)
+        private void RefusePaste(DataGridView grid, string why)
         {
             if (grid.CurrentCell == null) return;
             DataGridViewRow line = grid.Rows[grid.CurrentCell.RowIndex];
@@ -892,7 +892,7 @@ namespace mbi.platform.window
             }
             _pasteRefused = line;
             line.Cells[ValueName].ToolTipText = line.Cells[ColumnName].ToolTipText =
-                _editor.Words.Prefixed(Severity.Error, _editor.Words.ClipboardBusy);
+                _editor.Words.Prefixed(Severity.Error, why);
             ColourProblems();
         }
 
@@ -1439,14 +1439,14 @@ namespace mbi.platform.window
             private const int VkInsert = 0x2D;
             private readonly TextBox _box;
             private readonly Func<string> _clipboard;
-            private readonly Action<bool> _read;
+            private readonly Action<string> _read;
             private readonly Action _pressed;
             internal bool Lines;
             internal string Header;
             private readonly TableEditor _editor;
 
-            // read: told whether each read was refused (true) or worked (false). pressed: told of each key the box has taken.
-            internal PasteReader(TableEditor editor, TextBox box, Func<string> clipboard, Action<bool> read, Action pressed)
+            // read: told of each read why it was refused, or null where it worked. pressed: told of each key the box has taken.
+            internal PasteReader(TableEditor editor, TextBox box, Func<string> clipboard, Action<string> read, Action pressed)
             {
                 _box = box;
                 _editor = editor;
@@ -1474,16 +1474,13 @@ namespace mbi.platform.window
                     }
                     catch (ExternalException)
                     {
-                        _read(true);
+                        _read(_editor.Words.ClipboardBusy);
                         return;
                     }
+                    string shown = Pasted(text, Lines), value = _editor.OpenCellPaste(shown, Header);
                     // A read that works clears an earlier refusal.
-                    _read(false);
-                    if (text.Length > 0)
-                    {
-                        string value = _editor.OpenCellPaste(Pasted(text, Lines), Header);
-                        if (value != null) _box.Paste(value);
-                    }
+                    _read(value == null ? _editor.OpenCellRefusal(shown, Header) : null);
+                    if (!string.IsNullOrEmpty(value)) _box.Paste(value);
                     return;
                 }
                 base.WndProc(ref m);

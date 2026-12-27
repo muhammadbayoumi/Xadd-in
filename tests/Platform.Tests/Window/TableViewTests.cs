@@ -625,6 +625,41 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_number_the_new_signs_refuse_in_an_open_cell_says_why_and_leaves_the_text()
+        {
+            WithSignsChangedWhileTyping("9.87", (table, editor) =>
+            {
+                var refused = new System.Collections.Generic.List<string>();
+                editor.PasteRefused += (s, e) => refused.Add(e.Message);
+                Assert.False(editor.PasteFromClipboard(() => "1.23"));
+                Assert.Equal("9.87", editor.EditingControl.Text);
+                Assert.Equal("'Length' needs a number, not the text '1.23'.", Assert.Single(refused));
+                Assert.Equal("Error: " + refused[0], editor.Rows[0].Cells["Length"].ErrorText);
+
+                // A paste that works takes the words away.
+                ((TextBox)editor.EditingControl).SelectAll();
+                Assert.True(editor.PasteFromClipboard(() => "1,5"));
+                Assert.Equal("1.5", editor.EditingControl.Text);
+                Assert.Equal(string.Empty, editor.Rows[0].Cells["Length"].ErrorText);
+            });
+        }
+
+        [Theory]
+        [InlineData("5\t6\r\n7\t8\r\n", "5\t6", false)]
+        [InlineData("5\r\n7\r\n", "5", true)]
+        public void Cells_pasted_into_an_open_one_are_never_dropped_unseen(string copied, string text, bool leaves)
+        {
+            WithSignsChangedWhileTyping("9.87", (table, editor) =>
+            {
+                var box = (TextBox)editor.EditingControl;
+                box.SelectAll();
+                Assert.True(editor.PasteFromClipboard(() => copied));
+                Assert.Equal(text, box.Text);
+                Assert.Equal(leaves, LeavesTheCell(editor));
+            });
+        }
+
+        [Fact]
         public void A_number_typed_back_after_Excel_s_signs_change_is_no_edit()
         {
             WithSignsChangedWhileTyping("1.234", (table, editor) =>

@@ -20,12 +20,30 @@ namespace mbi.platform.window
         private static TablePaste Refuse(string header, TableEditorRow row, int line, string message) =>
             new TablePaste { Refusal = new PasteRefusedEventArgs(header, row, line, message) };
 
+        // Empty names reserve sheet positions without making a user's column an edit target.
+        internal static string[] CopyColumns(TableSchema schema, TableSnapshot table) =>
+            table.Headers.Select(h => schema.FindColumn(h)?.Header ?? string.Empty).ToArray();
+
+        internal static string ExtraField(TableCells cells, TableEditorRow row, int at)
+        {
+            if (row.Read == null) return string.Empty;
+            string header = row.ReadHeaders[at];
+            return cells.OpeningText(header, row.Read[header]);
+        }
+
+        // Keep the original field positions for exact numbers as well as for the plain text.
+        internal static List<string> PasteColumns(IReadOnlyList<string> sheet, out int[] fields)
+        {
+            fields = Enumerable.Range(0, sheet.Count).Where(i => sheet[i].Length != 0).ToArray();
+            return fields.Select(i => sheet[i]).ToList();
+        }
+
         internal static TablePaste Plan(TableSchema schema, TableCells cells, IReadOnlyList<string> columns,
             IReadOnlyList<TableEditorRow> rows, int height, int width, IReadOnlyList<string[]> block,
             ExactNumbers exact, TableEditorWords words, TableEditorRow fillFrom = null,
-            Func<TableEditorRow, string, bool> selected = null, bool canAdd = true)
+            Func<TableEditorRow, string, bool> selected = null, bool canAdd = true, int[] fields = null)
         {
-            int across = fillFrom == null ? block.Max(line => line.Length) : width;
+            int across = fields?.Length ?? (fillFrom == null ? block.Max(line => line.Length) : width);
             int down = fillFrom == null ? block.Count : 1;
             width = Math.Max(width, across);
             height = Math.Max(height, down);
@@ -59,7 +77,7 @@ namespace mbi.platform.window
                 for (int c = 0; c < width; c++)
                 {
                     string header = columns[c];
-                    int source = c % across;
+                    int source = fields == null ? c % across : fields[c % across];
                     if (selected != null && !selected(row, header)) continue;
                     if (row?.Pending == RowPending.Deleted) return Refuse(header, row, line + 1, words.DeletingRowLocked);
                     CellValue value;

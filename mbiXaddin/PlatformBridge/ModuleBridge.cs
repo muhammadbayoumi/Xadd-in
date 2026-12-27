@@ -184,18 +184,19 @@ namespace mbiXaddin.PlatformBridge
 
         /// <summary>
         /// The window's colours when it opens, in Excel's light or dark (Oxygen decision 0027; the owner's answer,
-        /// #306 -7806971430): <see cref="ThemeSignalSource"/> and <see cref="WindowTheme.ForStart"/> hold the rules and
-        /// their sources; this gives them the read of the user's hive, read only, and the log. A change of Office's theme
-        /// while the window is open, and the user's own choice in Settings › Appearance, are #717.
+        /// #306 -7806971430), or as the user chose in the web window's Settings, which keeps its choice in the same file (#2333):
+        /// <see cref="ThemeSignalSource"/> and <see cref="WindowTheme.ForSettings"/> hold the rules and
+        /// their sources; this gives them the read of the user's hive, read only, and the log. This window follows no
+        /// change while it is open: the web window does (#717).
         /// </summary>
-        private static WindowTheme WindowThemeFor(ILoggerService logger)
-        {
-            var signals = new ThemeSignalSource(
-                ReadUserValue,
-                () => System.Windows.Forms.SystemInformation.HighContrast,
-                (message, ex) => logger?.LogWarning(message, SourceName));
-            return signals.StartTheme();
-        }
+        private static WindowTheme WindowThemeFor(ILoggerService logger) =>
+            // A card can come before the first window, and there is no store then.
+            ThemeSignals(logger).ThemeFor(_shellServices?.Settings.ReadWindowSettings() ?? WindowSettings.Install);
+
+        private static ThemeSignalSource ThemeSignals(ILoggerService logger) => new ThemeSignalSource(
+            ReadUserValue,
+            () => System.Windows.Forms.SystemInformation.HighContrast,
+            (message, ex) => logger?.LogWarning(message, SourceName));
 
         private static object ReadUserValue(string keyPath, string valueName)
         {
@@ -227,19 +228,11 @@ namespace mbiXaddin.PlatformBridge
                     : null;
             }
 
-            return WebWindowRun.Open(_shellServices, front, excelWindow, (mbi.window.pages.IPagedProduct)entry.Runtime.Module, LookOf(WindowThemeFor(logger)));
+            return WebWindowRun.Open(_shellServices, front, excelWindow, (mbi.window.pages.IPagedProduct)entry.Runtime.Module, ThemeSignals(logger).ThemeFor);
 #else
             return null;
 #endif
         }
-
-#if DEBUG
-        // The page's message of a theme.
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private static string LookOf(WindowTheme theme) => theme.IsContrast
-            ? mbi.window.web.WebMessages.ThemeText("contrast", theme.IsDark, true, mbi.platform.designsystem.PackVariables.Contrast())
-            : mbi.window.web.WebMessages.ThemeText(theme.Pack.Id, theme.IsDark, false, mbi.platform.designsystem.PackVariables.Of(theme.Pack));
-#endif
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void ShutdownAll(string reasonCode)
