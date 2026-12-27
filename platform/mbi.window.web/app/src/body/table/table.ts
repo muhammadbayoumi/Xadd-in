@@ -368,7 +368,8 @@ export class Table {
 
   /** Takes the cells, the marks and the rows that changed. */
   change(message: BodyToPage['rows'] | BodyToPage['answer']) {
-    this.pressedBin = undefined;
+    // Only where rows can have moved: the press itself takes the text of an open cell, and that answer comes before the release.
+    if (message.order) this.pressedBin = undefined;
     const { marks = [], cells } = message;
     if (this.editor.spot && marks.some(m => m.row === this.editor.spot?.row && m.state === 'deleting')) this.finish(false, true);
     let order = message.order;
@@ -1054,7 +1055,8 @@ export class Table {
       if (event.button === 0) this.pressedBin = bin;
     });
     bin.addEventListener('click', event => {
-      const valid = !event.detail || this.pressedBin === bin;
+      // The second of a double click would delete the row that has come up under the pointer.
+      const valid = !event.detail || (event.detail === 1 && this.pressedBin === bin);
       this.pressedBin = undefined;
       if (valid && bin.isConnected) this.remove(new Set([id]));
     });

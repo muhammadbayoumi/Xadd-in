@@ -551,6 +551,7 @@ test('The refusal sign precedes the first value', async () => {
   await click(cell);
   await press('F2');
   equal(edge <= get('.table-editor').getBoundingClientRect().left, true);
+});
 
 test('A refresh leaves Add under the finger', async () => {
   const { page, doc, get, sent, box } = await start();
@@ -594,4 +595,35 @@ test('Another program takes the keys without a word', async () => {
   await until(() => !page.document.hasFocus());
   await pause();
   equal([before > 0, sent('select').slice(before)], [true, []]);
+});
+
+test('A double click deletes one row', async () => {
+  const { page, get, sent } = await start(removable({}, [...ducts.rows, { id: 3, texts: ['D-03', '', '1', ''] }]));
+  const { x, y } = get(bin(1)).getBoundingClientRect(), at = [x + 10, y + 10];
+  const press = async (clickCount) => {
+    await mouse('mousePressed', ...at, { button: 'left', buttons: 1, clickCount });
+    await mouse('mouseReleased', ...at, { button: 'left', clickCount });
+  };
+  await press(1);
+  // The answer comes between the two, and the next row stands under the pointer.
+  page.say(answer(1, { order: [2, 3] }));
+  await press(2);
+  await press(3);
+  equal(targets(sent), ['1']);
+  // A click of its own deletes the next one.
+  await press(1);
+  equal(targets(sent), ['1', '2']);
+});
+
+test('The bin works though a cell is open', async () => {
+  const { page, get, sent } = await start(removable());
+  await click(get(cellAt(1, 2)));
+  await type('42');
+  const { x, y } = get(bin(2)).getBoundingClientRect();
+  await mouse('mousePressed', x + 10, y + 10, { button: 'left', buttons: 1, clickCount: 1 });
+  equal(sent().length, 1);
+  // The answer to the text that the press took. No row has moved.
+  page.say(answer(1, { cells: [{ row: 1, at: 2, text: '42' }] }));
+  await mouse('mouseReleased', x + 10, y + 10, { button: 'left', clickCount: 1 });
+  equal(targets(sent), ['2']);
 });
