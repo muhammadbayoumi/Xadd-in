@@ -309,7 +309,7 @@ namespace mbi.rebarx.ui.results
             if (RebarXTables.IsOption(table, field))
             {
                 string taken = data.Has(Used) ? RebarXTables.ChoiceText(table, field, data.Number(Used)) : null;
-                title = header + (field == PileTables.RoundAsCode ? " is neither TRUE nor FALSE" : " holds none of its choices")
+                title = header + (field == PileTables.RoundAsCode || field == PileTables.TransverseBelowHead ? " is neither TRUE nor FALSE" : " holds none of its choices")
                         + (taken == null ? "." : "; " + taken + " is used.");
                 detail = (issue.Blocks.Count > 0 ? LeftOut(issue) : taken == null ? "The value is not used." : "It is what a blank cell takes.") + correct;
                 return;

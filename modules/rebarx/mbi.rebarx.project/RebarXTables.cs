@@ -167,6 +167,7 @@ namespace mbi.rebarx.ui
                 [PileTables.MaxAggregateSize] = ("Maximum aggregate size", Millimetres),
                 [PileTables.ShowLapSections] = ("Show lap sections", null),
                 [PileTables.SpiralIntoCap] = ("Spiral into the pile cap", null),
+                [PileTables.TransverseBelowHead] = ("Spiral and rings 75 mm from head", null),
                 [PileTables.SpiralIntoCapLength] = ("Spiral height in the pile cap", Millimetres),
                 [PileTables.Type] = ("Type", null),
                 [PileTables.Diameter] = ("Diameter", Millimetres),
@@ -346,6 +347,7 @@ namespace mbi.rebarx.ui
                 Option<DetailingReference>(PileTables.DetailingReference, DetailingReferences.Name, header: "Detailing reference", warnOnInvalidChoice: true),
                 Flag(PileTables.SpiralIntoCap, false),
                 Number(PileTables.SpiralIntoCapLength, required: false),
+                Flag(PileTables.TransverseBelowHead, PilePreferences.DefaultTransverseBelowHead),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "

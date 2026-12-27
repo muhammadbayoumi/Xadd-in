@@ -189,6 +189,14 @@ namespace mbi.rebarx.ui.results
                                                                 + RebarXTables.Words(PileTables.Rings) + ", so that it starts higher"
                                                               : FindingWords.Cell(PileTables.Rings, RebarXTables.Length)) + ".";
                     return true;
+                case PileRules.TransverseAtHead:
+                    string ties = data.Text("part");
+                    title = data.Text("type") + "'s " + (ties == "both" ? "spiral and rings start" : ties == "spiral" ? "spiral starts" : "rings start")
+                            + " at the pile head, 0 mm.";
+                    detail = RebarXTables.HeaderOf(PileTables.Settings, PileTables.TransverseBelowHead)
+                             + " is cleared in Settings. ACI MNL-66 asks for the first one " + data.Mm("first")
+                             + " mm or more below the head. Tick the box to start them there.";
+                    return true;
                 case PileRules.TransverseAboveToe:
                     string part = data.Text("part");
                     title = data.Text("type") + "'s last " + (part == "both" ? "ring and spiral turn stand" : part == "spiral" ? "spiral turn stands" : "ring stands")
