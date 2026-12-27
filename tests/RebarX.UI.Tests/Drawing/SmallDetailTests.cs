@@ -55,6 +55,35 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains(labels, l => l.EndsWith("H16 @125", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// In the head, a short first ring zone gives its last gap where a row is left for it: after the spiral's turns, and over
+        /// the detail's name.
+        /// </summary>
+        [Fact]
+        public void A_head_gives_the_last_gap_after_the_turns_and_over_its_name()
+        {
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            int given = 0, left = 0;
+            foreach (double diameter in new double[] { 900, 1200, 1500 })
+                foreach (double cap in new double[] { 1000, 1300, 1500, 1600, 1800 })
+                    foreach (var ends in new[] { new[] { 0.0, 400, 12000 }, new[] { 0.0, 600, 12000 }, new[] { 0.0, 400, 800, 12000 } })
+                    {
+                        var type = RebarXSheet2Tests.Type(diameter, 12000, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 25) },
+                            Enumerable.Range(0, ends.Length - 1).Select(i => new SpiralZoneRow(i, "P1", ends[i], ends[i + 1], i % 2 == 0 ? 12 : 16, 100 + 25 * i)).ToArray(), cap,
+                            new[] { new RingZoneRow(0, "P1", 0, 400, 20, 300), new RingZoneRow(1, "P1", 400, 12000, 20, 2000) });
+                        Viewport head = PileBottomTests.Sheet(type).Find(RebarXSheet2.HeadDetailSlot);
+                        Label[] labels = head.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
+                        Label gap = labels.SingleOrDefault(l => l.Text.StartsWith("LAST", StringComparison.Ordinal));
+                        if (gap == null) { left++; continue; }
+                        given++;
+                        string pile = diameter + ", cap " + cap + ", " + string.Join("/", ends);
+                        Assert.True(labels.Any(l => l.Text == "+1.5 TURNS"), pile + " gives the gap and not the turns");
+                        Bounds name = RebarXSheet2Tests.OnPaper(head, labels.Single(l => l.Text.StartsWith("DETAIL", StringComparison.Ordinal)), font);
+                        Assert.True(RebarXSheet2Tests.OnPaper(head, gap, font).MinY > name.MaxY + 1, pile + ": the gap stands at the name's height");
+                    }
+            Assert.True(given > 3 && left > 3, given + " given, " + left + " left out");
+        }
+
         /// <summary>A toe with four short ring zones keeps its spiral's turns and leaves the last gaps to the elevation.</summary>
         [Fact]
         public void A_crowded_toe_leaves_the_last_gaps_out_before_the_turns()
