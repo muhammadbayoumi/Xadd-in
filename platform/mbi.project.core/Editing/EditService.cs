@@ -784,14 +784,15 @@ namespace mbi.platform.editing
             if (restoreFirst && end == null)
             {
                 WriteSets();
-                // Busy or locked leaves the cells untouched. Only claim nothing changed if the store also took the row back.
-                if (end?.Status == EditStatus.Waiting &&
-                    _store.DeleteRows(schema, new[] { work.InsertedAt.Values.Single().Row }).Outcome == WriteOutcome.Written)
+                // Only claim that nothing changed if the row is out again, and nothing but the row was written.
+                if (end != null && TakeBack())
                 {
                     work.InsertedAt.Clear();
                     work.WrittenParts.Clear();
                     work.PartlyWritten = false;
-                    return end;
+                    // The sheet can have changed while the row stood in it.
+                    ReadAgain(schema, ChangeOrigin.Reload, quiet: true);
+                    return end.Status == EditStatus.Waiting ? end : EditTicket.Refused(work.Batch, end.Refusal, end.Detail);
                 }
             }
 
@@ -820,6 +821,20 @@ namespace mbi.platform.editing
             // The rows the batch inserted here in an earlier run are followed too, so its ticket names where they end.
             List<PlannedRow> Tracked() => step.Sets.Select(s => s.Row).Distinct()
                                               .Concat(work.InsertedAt.Values.Where(r => r.TableId == tableId)).ToList();
+
+            // The store proves a row by its key alone, which another row can have, or none. So the table is read first: the row stands
+            // where it was put, with all it was given, no row came or went, and no number was written before Excel refused the rest.
+            bool TakeBack()
+            {
+                // Where it was put: a read since then can have followed it to another row of the same key.
+                StepGroup made = step.Inserted.Single();
+                var row = new RowRef(made.Keys[0], table.HeaderRow + 1 + made.Position);
+                TableSnapshot now = _store.Read(schema).Snapshot;
+                return now != null && now.HeaderRow == table.HeaderRow && now.BodyRowCount == body && now.Headers.SequenceEqual(table.Headers, StringComparer.Ordinal)
+                       && Holds(now, row, made.Values[0], true)
+                       && !sets.Any(s => s.Value != s.Expected && RowAt(now, s.Row.SheetRow)[s.Header] == s.Value)
+                       && _store.DeleteRows(schema, new[] { row }).Outcome == WriteOutcome.Written;
+            }
 
             void WriteSets()
             {
