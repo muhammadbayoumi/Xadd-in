@@ -164,7 +164,7 @@ namespace Platform.Tests.Drawing.Pdf
             Sheet sheet = TheSheet();
             using (PdfDocument document = PdfDocument.Open(SheetPdf.Write(sheet, SegoeUI)))
             {
-                string read = string.Concat(OnlyPage(document).Letters.Where(l => l.RenderingMode == TextRenderingMode.Fill).Select(letter => letter.Value));
+                string read = string.Concat(OnlyPage(document).Letters.Select(letter => letter.Value));
 
                 Assert.Equal(NoSpace(SheetPdf.TextOf(sheet)), NoSpace(read));
             }
@@ -175,7 +175,7 @@ namespace Platform.Tests.Drawing.Pdf
         {
             using (PdfDocument document = PdfDocument.Open(SheetPdf.Write(TheSheet(), SegoeUI)))
             {
-                string read = string.Concat(OnlyPage(document).Letters.Where(l => l.RenderingMode == TextRenderingMode.Fill).Select(letter => letter.Value));
+                string read = string.Concat(OnlyPage(document).Letters.Select(letter => letter.Value));
 
                 Assert.Contains(DimensionText, read);
                 Assert.Contains(LabelText, read);
@@ -200,10 +200,7 @@ namespace Platform.Tests.Drawing.Pdf
 
             using (PdfDocument document = PdfDocument.Open(SheetPdf.Write(sheet, SegoeUI)))
             {
-                // PdfPig exposes both passes of the ActualText span. Only the dimension gets one.
-                var raw = OnlyPage(document).Letters;
-                Assert.Equal(DimensionText, string.Concat(raw.Where(l => l.RenderingMode == TextRenderingMode.Stroke).Select(l => l.Value)));
-                IReadOnlyList<Letter> letters = raw.Where(l => l.RenderingMode == TextRenderingMode.Fill).ToList();
+                IReadOnlyList<Letter> letters = OnlyPage(document).Letters;
                 Assert.Equal(SheetPdf.TextOf(sheet).Length, letters.Count);
 
                 // The dimension's and the label's letters lie inside the viewport's rectangle.

@@ -122,7 +122,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX sheet 2, where the main bars run past the cage or stop short of its bottom, the elevation and the pile toe detail now give the level where they end, such as BOTTOM −12.000.
 - When a main bar lap is half a stock bar or longer, RebarX now says in the same warning if bundled bars lap at one level because the selected stagger will not fit.
 - In RebarX's window, a pile type the Drawing pane can't draw, such as Not drawn: P4 (Error), is now a link: click it, or press Enter on it, to open the Issues tab on the error that stops it. Where no pile type is drawn, Export PDF now says so.
-- In RebarX PDFs, the white space around labels now follows the letters, so ticks stay behind short dimensions' numbers and nearby lines keep their full width.
+- In RebarX PDFs, the white space behind a number is now only as big as the number, so the dimension line beside it prints whole and its ticks stay behind it.
 - On RebarX sheet 2, where the rings have more than one size, each callout now names one size on its own rings, such as (05) · 4 H20 @2000 and (06) · 2 H20 @2000.
 - On RebarX sheet 2, each spiral that starts lower down the pile, in a lower cage or where the pitch changes, now gives the level it starts at, such as TOP −13.000.
 - In RebarX, pasting a number back into its own cell keeps digits beyond the first 15. Settings now refuses a paste that would add another row.

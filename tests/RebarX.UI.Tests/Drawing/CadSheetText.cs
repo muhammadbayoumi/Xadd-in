@@ -14,9 +14,8 @@ namespace RebarX.UI.Tests.Drawing
         {
             using (var document = PdfDocument.Open(bytes))
             {
-                // PdfPig reports both passes of a halo's ActualText span. Count each filled line once.
-                return Lines(document.GetPages().SelectMany(page => page.Letters
-                    .Where(l => l.RenderingMode != UglyToad.PdfPig.Core.TextRenderingMode.Stroke).GroupBy(l => l.TextSequence)
+                // SheetPdf writes one text operation per line.
+                return Lines(document.GetPages().SelectMany(page => page.Letters.GroupBy(l => l.TextSequence)
                     .Select(group => string.Concat(group.Select(l => l.Value)))));
             }
         }

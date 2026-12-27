@@ -146,6 +146,28 @@ namespace Platform.Tests.Drawing.Pdf
         }
 
         [Fact]
+        public void A_glyph_s_lowest_and_highest_points_are_read_from_its_header()
+        {
+            // Glyph 1 is simple and glyph 2 composite; both have a header. Each number is signed: a letter goes under the baseline.
+            byte[] glyf = SmallTable("glyf");
+            Put(glyf, 2, 11, -222, 333, 444);          // glyph 1's xMin, yMin, xMax and yMax
+            Put(glyf, 12, -55, -310, 777, 888);        // glyph 2's
+            var font = new TrueTypeFont(SmallFontWith(("glyf", glyf)));
+
+            Assert.Equal((-222, 444), font.VerticalExtent(1));
+            Assert.Equal((-310, 888), font.VerticalExtent(2));
+            Assert.Null(font.VerticalExtent(0));       // no outline
+            Assert.Null(font.VerticalExtent(3));
+
+            TrueTypeFont segoe = SegoeUi();
+            Assert.Null(segoe.VerticalExtent(segoe.GlyphOf(' ')));
+            if (!IsMeasuredSegoeUi(SegoeUiBytes())) return;
+            Assert.Equal((-25, 1458), segoe.VerticalExtent(segoe.GlyphOf('0')));
+            Assert.Equal((-326, 1434), segoe.VerticalExtent(segoe.GlyphOf('(')));
+            Assert.Equal((-482, 1048), segoe.VerticalExtent(segoe.GlyphOf('g')));
+        }
+
+        [Fact]
         public void A_composite_glyph_names_its_components()
         {
             TrueTypeFont font = SegoeUi();
@@ -212,6 +234,7 @@ namespace Platform.Tests.Drawing.Pdf
             {
                 Assert.Equal("glyph", Assert.Throws<ArgumentOutOfRangeException>(() => font.Advance(glyph)).ParamName);
                 Assert.Equal("glyph", Assert.Throws<ArgumentOutOfRangeException>(() => font.GlyphData(glyph)).ParamName);
+                Assert.Equal("glyph", Assert.Throws<ArgumentOutOfRangeException>(() => font.VerticalExtent(glyph)).ParamName);
                 Assert.Equal("glyph", Assert.Throws<ArgumentOutOfRangeException>(() => font.Components(glyph)).ParamName);
             }
 

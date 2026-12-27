@@ -2286,6 +2286,91 @@ namespace RebarX.UI.Tests.Drawing
             foreach (string id in ids) Assert.Equal(BlockTexts(eight, id), BlockTexts(nine, id));
         }
 
+        /// <summary>
+        /// The white behind a dimension's figure on the sheet's page (#1344). P1's cover, in its sections, and the distance to its
+        /// first ring, in the pile head's detail, are 75 mm: shorter on paper than their figure, so their lines run behind it.
+        /// The figure is written last, over one white box, so none of them shows between the 7 and the 5, and no figure's box
+        /// takes any of a dimension's own line.
+        /// </summary>
+        [Fact]
+        public void Sheet2_AFiguresWhiteHidesWhatRunsBehindIt_AndLeavesEveryDimensionsLineWhole()
+        {
+            PlatformSheet sheet = Sheet2();
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            string content = SheetPdf.Content(sheet, font, FontSubset.Of(font, SheetPdf.TextOf(sheet))).Text;
+            string At(Point2 p) => PdfContent.Number(p.X) + " " + PdfContent.Number(p.Y);
+
+            var covers = new List<string>();
+            foreach (Viewport viewport in sheet.Viewports)
+            {
+                foreach (Dimension dimension in viewport.Scene.Layers.SelectMany(layer => layer.Primitives).OfType<Dimension>().Where(d => d.Halo))
+                {
+                    // Its lines on paper as they are written, one stroke after another: the line itself is before the two ticks,
+                    // and a leader after them where the figure is placed away.
+                    IReadOnlyList<Primitive> parts = dimension.Parts(viewport.Transform.View);
+                    var figure = Assert.IsType<Label>(parts[parts.Count - 1]);
+                    Point2[][] lines = parts.Take(parts.Count - 1).Select(part => Assert.IsType<Polyline>(part).Points.Select(viewport.Transform.ToPaper).ToArray()).ToArray();
+                    string strokes = string.Concat(lines.Select(line => At(line[0]) + " m\n" + At(line[1]) + " l\nS\n"));
+                    int start = content.IndexOf(strokes, StringComparison.Ordinal);
+                    Assert.True(start >= 0, dimension.Text + " in " + viewport.Id + ": its lines are not written one after another.");
+
+                    // Then the white box, and the figure on it. No white from there on covers the dimension's own line.
+                    string after = content.Substring(start + strokes.Length);
+                    Assert.True(after.StartsWith("1 g\n", StringComparison.Ordinal), dimension.Text + " in " + viewport.Id + ": its figure is not written after its ticks.");
+                    Point2[] line = lines[lines.Length - (dimension.TextAt.HasValue ? 4 : 3)];
+                    Bounds ink = Bounds.Of(line).Inflate(PrintPalette.ThinMm / 2 - 1e-4, PrintPalette.ThinMm / 2 - 1e-4);
+                    List<Bounds> boxes = WhiteBoxes(after);
+                    Assert.All(boxes, box => Assert.False(box.Intersects(ink), dimension.Text + " in " + viewport.Id + ": a white box covers its line."));
+
+                    if (dimension.Text != "75") continue;
+                    covers.Add(viewport.Id);
+                    Bounds letters = OnPaper(viewport, figure, font), white = boxes[0];
+                    // The figure's capitals, from their foot to their head: the font's descent is left out.
+                    letters = new Bounds(letters.MinX, letters.MaxY - figure.Size, letters.MaxX, letters.MaxY);
+                    Assert.True(white.Contains(new Point2(letters.MinX, letters.MinY)) && white.Contains(new Point2(letters.MaxX, letters.MaxY)), viewport.Id + ": the box is smaller than the figure.");
+                    Assert.Contains(lines, l => Bounds.Of(l).Intersects(white));                          // a line runs behind it
+                    Assert.DoesNotContain(Strokes(after), l => Bounds.Of(l).Intersects(letters));         // and none is drawn over it
+                }
+            }
+
+            Assert.Contains(RebarXSheet2.HeadDetailSlot, covers);
+            Assert.Contains("section-A", covers);
+        }
+
+        // The boxes filled in the paper's white: four corners each, after "1 g".
+        private static List<Bounds> WhiteBoxes(string content)
+            => content.Split(new[] { "1 g\n" }, StringSplitOptions.None).Skip(1)
+                      .Select(path => Bounds.Of(path.Substring(0, path.IndexOf("h\nf\n", StringComparison.Ordinal)).TrimEnd('\n').Split('\n').Select(Place).ToArray())).ToList();
+
+        // The straight pieces the content strokes.
+        private static IEnumerable<Point2[]> Strokes(string content)
+        {
+            var pieces = new List<Point2[]>();
+            Point2 last = default(Point2);
+            foreach (string op in content.Split('\n'))
+            {
+                if (op.EndsWith(" m", StringComparison.Ordinal)) last = Place(op);
+                else if (op.EndsWith(" l", StringComparison.Ordinal))
+                {
+                    pieces.Add(new[] { last, Place(op) });
+                    last = Place(op);
+                }
+                else if (op == "S")
+                {
+                    foreach (Point2[] piece in pieces) yield return piece;
+                    pieces.Clear();
+                }
+                else if (op == "f" || op == "f*" || op == "n") pieces.Clear();
+            }
+        }
+
+        // The point an operator goes to: its two numbers.
+        private static Point2 Place(string op)
+        {
+            string[] numbers = op.Split(' ');
+            return new Point2(double.Parse(numbers[0], CultureInfo.InvariantCulture), double.Parse(numbers[1], CultureInfo.InvariantCulture));
+        }
+
         [Fact]
         public void Sheet2_WritesAPdf_AndADwg()
         {

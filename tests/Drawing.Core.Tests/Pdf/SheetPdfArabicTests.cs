@@ -29,12 +29,14 @@ namespace Platform.Tests.Drawing.Pdf
         // The SHA-256 of the Windows 11 Segoe UI the pinned bytes were measured on, as PdfTextTests pins it.
         private const string MeasuredSegoeUI = "704eada12961a27fd271f7d3b09e2066520e758390c1776744eff430fee30f6e";
 
-        // The Latin sheet with a stroked dimension halo, measured with MeasuredSegoeUI (#1344).
-        private const string LatinSheetBefore = "204a67c8510f96408fd3cf542f9343e7dc400af6d5468673c657c224f6f41679";
+        // The SHA-256 of the Latin sheet's file as the shaping pass (#1265) leaves it, with a dimension's text standing
+        // beside its line and written after it, over the white box of its letters (#1328 part a1, #1344), and a size the
+        // capitals' height (#1261): measured on 2026-12-27, on a machine whose Segoe UI is the measured font (MeasuredSegoeUI).
+        private const string LatinSheetBefore = "2486c612835bd4e91c4803287fee9c599b34209e1572893559e9659284b5501a";
 
         // The SHA-256 of the same file with its streams unpacked and up to its table of offsets. .NET 8 packs the same content
         // into other bytes than .NET Framework, so this is what both write (#1956 task 11).
-        private const string LatinSheetUnpacked = "2d394de5cce1d9e26c60033e4c16a44f9f51821d9652004fad20c7985ae1a444";
+        private const string LatinSheetUnpacked = "7919345c1ef2b5a0195e74bd651c0778d3752cd2db9d8204e42bf4b6f01e6b84";
 
         private static readonly Bounds ModelPaper = new Bounds(20, 20, 120, 120);
 
@@ -150,13 +152,39 @@ namespace Platform.Tests.Drawing.Pdf
 
             FontSubset subset = FontSubset.Of(SegoeUI, text);
             string content = SheetPdf.Content(sheet, SegoeUI, subset).Text;
-            // The dimension's outline and ink, then the three labels.
+            // The Tj operands in the order written: the dimension's, then the three labels'.
             List<string> shown = content.Split('\n').Where(line => line.EndsWith(" Tj")).Select(line => line.Substring(1, line.Length - 5)).ToList();
-            Assert.Equal(5, shown.Count);
-            Assert.Equal(shown[0], shown[1]);
-            Assert.Equal(Hex(subset, NameDrawn), shown[2]);
-            Assert.Equal(Hex(subset, FoundationsDrawn), shown[3]);
-            Assert.Equal(Hex(subset, PileDrawn), shown[4]);
+            Assert.Equal(4, shown.Count);
+            Assert.Equal(Hex(subset, NameDrawn), shown[1]);
+            Assert.Equal(Hex(subset, FoundationsDrawn), shown[2]);
+            Assert.Equal(Hex(subset, PileDrawn), shown[3]);
+        }
+
+        [Fact]
+        public void An_Arabic_texts_halo_is_the_box_of_its_shaped_letters()
+        {
+            // The name's letters end under the line where they stand alone, and on it where they are joined, as they are drawn:
+            // the halo is measured on what is drawn.
+            double em = 3.5 * 2048 / 1434, h = 2 * 25.4 / 96;
+            double Lowest(IEnumerable<int> letters) => letters.Min(c => SegoeUI.VerticalExtent(SegoeUI.GlyphOf(c)).Value.Lowest) * em / SegoeUI.UnitsPerEm;
+            double Highest(IEnumerable<int> letters) => letters.Max(c => SegoeUI.VerticalExtent(SegoeUI.GlyphOf(c)).Value.Highest) * em / SegoeUI.UnitsPerEm;
+            Assert.True(Lowest(Name.Select(c => (int)c)) < Lowest(NameDrawn) - 1);
+            var scene = new Scene(new Point2(0, 0), new[]
+            {
+                new Layer("dims", Dimensions, new[]
+                {
+                    new Label(default(EntityRef), new Point2(0, 0), Name, 3.5, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, Dimensions, true),
+                }, 0),
+            }, 1, "model");
+            var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("model", scene, PaperTransform.AtRatio(ModelPaper, 50, 1, new Point2(0, 0))) });
+            FontSubset subset = FontSubset.Of(SegoeUI, SheetPdf.TextOf(sheet));
+
+            // The label's box stands on (70, 70), so its baseline is the font's descent above that.
+            double width = NameDrawn.Sum(c => subset.Width(subset.GlyphOf[c])) / 1000.0 * em, baseline = 70 - SegoeUI.Descent * em / SegoeUI.UnitsPerEm;
+            string left = PdfContent.Number(70 - h), right = PdfContent.Number(70 + width + h);
+            string low = PdfContent.Number(baseline + Lowest(NameDrawn) - h), high = PdfContent.Number(baseline + Highest(NameDrawn) + h);
+            Assert.Contains("1 g\n" + left + " " + high + " m\n" + right + " " + high + " l\n" + right + " " + low + " l\n" + left + " " + low + " l\nh\nf\n",
+                            SheetPdf.Content(sheet, SegoeUI, subset).Text);
         }
 
         [Fact]
