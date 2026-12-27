@@ -379,3 +379,13 @@ test('A narrow table keeps the room of the arrow', async () => {
     equal([at, text.getBoundingClientRect().right <= cell.getBoundingClientRect().right - 36 + 1, cell.textContent === long], [at, true, false]);
   }
 });
+
+test('A scroll that is told late leaves the list open', async () => {
+  const { page, get, doc, open } = await start(long());
+  const picture = () => new Promise((resolve) => page.requestAnimationFrame(resolve));
+  // Both before one picture, as on a slow computer: the browser tells of the first one's scroll after the second.
+  for (const key of ['PageDown', 'PageDown', 'F4']) doc.activeElement.dispatchEvent(new page.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  equal(get('.table-card').scrollTop > 0, true);
+  for (let each = 0; each < 3; each++) await picture();
+  equal(open(), true);
+});

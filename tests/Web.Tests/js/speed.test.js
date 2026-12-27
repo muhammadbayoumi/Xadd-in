@@ -64,3 +64,13 @@ test('500 and 1000 rows with 200 choices under 50 ms', async () => {
     equal(keys.filter((_, i) => Math.min(...rounds.map((times) => times[i])) >= limit), []);
   }
 });
+
+test('D and Enter on the new line under 50 ms', async () => {
+  for (const count of [500, 1000]) {
+    const page = await openLong(count), rounds = [], keys = ['D', 'Enter'];
+    await keyTimes(page, ['Ctrl+End', 'ArrowDown', 'Home']);
+    for (let n = 0; n < 3; n++) rounds.push(await keyTimes(page, keys));
+    equal(page.sent.filter(({ t }) => t === 'typed').map(({ row }) => row), [-1, -2, -3]);
+    equal(keys.filter((_, i) => Math.min(...rounds.map(times => times[i])) >= limit), []);
+  }
+});
