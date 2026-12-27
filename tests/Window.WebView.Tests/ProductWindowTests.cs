@@ -98,7 +98,7 @@ namespace Window.WebView.Tests
         {
             SampleProject sample = DuctX.Sample(this);
             _ends.Insert(0, sample);
-            var project = new WindowProject(sample, (Validator)sample.Findings, window.Window);
+            var project = new WindowProject(sample, (Validator)sample.Findings, window.Window, _log);
             IProductPages pages = new DuctX().CreatePages(project, sample.Open);
             window.Add(new FrameProject(project, with == null ? pages : with(pages), new string[0]));
             return sample;
@@ -239,6 +239,7 @@ namespace Window.WebView.Tests
             window.Window.ClientSize = new Size(1000, 640);
             string widths = Got(true).Last(m => m.Contains("\"widths\""));
             Assert.Contains(@"""left"":true", widths);
+            Assert.Contains(@"""sidebar"":{""width"":280,", widths);
             Assert.DoesNotContain(@"""pane"":{""width"":0", widths);
 
             _made[0].Send(@"{""t"":""drag"",""v"":1,""edge"":""sidebar"",""state"":""done"",""width"":300}");
@@ -247,6 +248,13 @@ namespace Window.WebView.Tests
             window.Window.Close();
             Assert.Equal(1, _store.Written);
             Assert.Equal(new Rectangle(10, 20, 800, 600), _store.Place.Normal);
+
+            ProductWindow again = Make();
+            Ducts(again);
+            again.Open();
+            again.Window.ClientSize = new Size(1000, 640);
+            Assert.Contains(Got(true), m => m.Contains(@"""sidebar"":{""width"":300,"));
+            Assert.Equal(new Rectangle(10, 20, 800, 600), _windows.Placed.Last());
             Assert.Empty(_log.Errors);
         }
 
@@ -272,7 +280,7 @@ namespace Window.WebView.Tests
                 gate.Wait(5000);
                 await work();
             });
-            var shown = new WindowProject(project, (Validator)project.Findings, window.Window);
+            var shown = new WindowProject(project, (Validator)project.Findings, window.Window, _log);
             int here = Thread.CurrentThread.ManagedThreadId;
             var told = new List<int>();
             shown.Findings.Changed += (s, e) => told.Add(Thread.CurrentThread.ManagedThreadId);
@@ -284,17 +292,40 @@ namespace Window.WebView.Tests
             Assert.Equal(new[] { here }, told);
             Assert.Single(shown.Findings.Current.Findings);
 
-            // One that ends while the window closes.
-            gate.Reset();
-            Set(project, "Size", CellValue.Empty);
-            shown.Check();
-            window.Window.Close();
-            shown.Dispose();
-            gate.Set();
-            Thread.Sleep(200);
-            Pump();
-            Assert.Single(told);
+            // One that ends after the window let the project go, and one that ends while the window closes.
+            foreach (bool closed in new[] { false, true })
+            {
+                gate.Reset();
+                WindowProject other = closed ? new WindowProject(project, (Validator)project.Findings, window.Window, _log) : shown;
+                other.Findings.Changed += (s, e) => told.Add(0);
+                Set(project, "Size", closed ? CellValue.FromText("A") : CellValue.Empty);
+                other.Check();
+                if (closed) window.Window.Close();
+                else other.Dispose();
+                gate.Set();
+                Pump(() => !((Validator)project.Findings).Pending);
+                Assert.False(((Validator)project.Findings).Pending);
+                Pump();
+                Assert.Single(told);
+                other.Dispose();
+            }
             Assert.Empty(_log.Errors);
+        }
+
+        [Fact]
+        public void A_listener_to_the_checks_that_throws_is_logged()
+        {
+            ProductWindow window = Make();
+            SampleProject project = DuctX.Sample(this);
+            _ends.Insert(0, project);
+            using (var shown = new WindowProject(project, (Validator)project.Findings, window.Window, _log))
+            {
+                // As a table does, whose product works out a column with a fault.
+                shown.Findings.Changed += (s, e) => throw new InvalidOperationException("Oh.");
+                shown.Check();
+                Pump(() => _log.Errors.Count > 0);
+                Assert.Equal(new[] { "Telling what the checks found failed. Oh." }, _log.Errors);
+            }
         }
 
         [Fact]
@@ -320,7 +351,7 @@ namespace Window.WebView.Tests
             ProductWindow window = Make();
             SampleProject project = DuctX.Sample(this);
             _ends.Insert(0, project);
-            using (var shown = new WindowProject(project, (Validator)project.Findings, window.Window))
+            using (var shown = new WindowProject(project, (Validator)project.Findings, window.Window, _log))
             {
                 Assert.Equal(project.Key, shown.Key);
                 Assert.Equal(project.Name, shown.Name);

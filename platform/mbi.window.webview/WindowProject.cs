@@ -19,11 +19,13 @@ namespace mbi.window.webview
         /// <param name="project">The project. Whoever opened it closes it, after this is disposed.</param>
         /// <param name="checks">Its checks.</param>
         /// <param name="window">The window.</param>
+        /// <param name="log">Takes what a listener to the findings throws, such as a product's own column.</param>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
-        public WindowProject(IProject project, Validator checks, IShellDispatcher window)
+        public WindowProject(IProject project, Validator checks, IShellDispatcher window, IModuleLog log)
         {
             _project = project ?? throw new ArgumentNullException(nameof(project));
-            _findings = new WindowFindings(checks, project.Edits, window);
+            if (window == null) throw new ArgumentNullException(nameof(window));
+            _findings = new WindowFindings(checks, project.Edits, new Guarded(window, log));
         }
 
         /// <inheritdoc/>
@@ -52,6 +54,23 @@ namespace mbi.window.webview
 
         /// <inheritdoc/>
         public ResultSheetsWrite WriteResults(ResultSheetSet results, string inputFingerprint) => _project.WriteResults(results, inputFingerprint);
+
+        /// <summary>The window's dispatcher catches nothing, and what a listener throws would reach Excel.</summary>
+        private sealed class Guarded : IShellDispatcher
+        {
+            private readonly IShellDispatcher _window;
+            private readonly IModuleLog _log;
+
+            public Guarded(IShellDispatcher window, IModuleLog log)
+            {
+                _window = window;
+                _log = log;
+            }
+
+            public bool IsUiThread => _window.IsUiThread;
+
+            public void Post(Action action) => _window.Post(() => ModuleGuard.Run(_log, "Telling what the checks found", action));
+        }
 
         /// <summary>Tells no more findings. The project stays open.</summary>
         public void Dispose() => _findings.Dispose();

@@ -42,7 +42,7 @@ namespace mbi.gallery
                                           NumberFormatInfo.CurrentInfo, font, places);
             WebWindow window = shown.Window;
             SampleProject sample = DuctX.Sample(new ValidationScheduler(fault => log.Error("Checking the project failed.", fault)));
-            var project = new WindowProject(sample, (Validator)sample.Findings, window);
+            var project = new WindowProject(sample, (Validator)sample.Findings, window, log);
             IProductPages pages = product.CreatePages(project, sample.Open);
             window.Disposed += (s, e) => ModuleGuard.Run(log, "Closing the project", () =>
             {

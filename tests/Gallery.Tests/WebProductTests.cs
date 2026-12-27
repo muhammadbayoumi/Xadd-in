@@ -18,6 +18,8 @@ namespace Gallery.Tests
         // The page's own lists of what came to it, by name, and the last answer.
         private const string Listen = "window.got = []; window.answer = ''; chrome.webview.addEventListener('message', e => { got.push(e.data.t); if (e.data.t === 'answer') answer = JSON.stringify(e.data); }); 0";
 
+        private const string Colour = "getComputedStyle(document.querySelector('.frame')).getPropertyValue('--color-background') + getComputedStyle(document.body).backgroundColor";
+
         [RealBrowserFact]
         public void It_shows_the_product_writes_what_is_typed_and_comes_back_whole()
         {
@@ -45,9 +47,11 @@ namespace Gallery.Tests
                             Assert.Contains("0.9", answer);
                             Assert.DoesNotContain("refused", answer);
                             // F9 sends the look alone, which is another one.
+                            string dark = Script(window, Colour);
                             Script(window, "got.length = 0");
                             Press(window, Keys.F9);
-                            Until(() => Script(window, "got.join()") == "\"theme\"");
+                            Until(() => Script(window, "got.join()") == "\"theme\"" && Script(window, Colour) != dark);
+                            string light = Script(window, Colour);
                             // The page has no answer to an answer yet (#2215), and says so.
                             Assert.DoesNotContain(log.Lines, line => !line.StartsWith("The page failed at \"host.ts\": The page knows no "));
 
@@ -56,7 +60,11 @@ namespace Gallery.Tests
                             uint first = Core(window).BrowserProcessId;
                             Process.GetProcessById((int)first).Kill();
                             Until(() => Core(window) != null && Core(window).BrowserProcessId != first && Text(window).Contains("Duct sizes"));
+                            // All of it is there again: the value, both tables, the look and the sidebar's width.
                             Assert.Contains("5000", Text(window));
+                            Assert.Equal("2", Script(window, "document.querySelectorAll('.tables table').length"));
+                            Assert.Equal(light, Script(window, Colour));
+                            Assert.Equal("320", Script(window, "Math.round(document.querySelector('.side').getBoundingClientRect().width)"));
                             window.Close();
                         }
 
