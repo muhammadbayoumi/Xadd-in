@@ -357,9 +357,15 @@ namespace mbi.platform.window
             // A × pressed just before another page opened closes nothing there (round 2, optional 1).
             if (_page == null || !ReferenceEquals(shown, _page)) return;
             int place = _banners.IndexOf(id);
+            Action takeKeys = _page.Banners.FirstOrDefault(b => b.Id == id)?.TakeKeys;
             if (!_page.Close(id)) return;
             Show(_page, _body);
             if (!hadFocus) return;
+            if (takeKeys != null)
+            {
+                takeKeys();
+                return;
+            }
             Control near = _banners.Near(place)?.FirstStop;
             if (near != null && TakeFocus(near)) return;
             if (_content.SelectNextControl(null, true, true, true, false)) return;
