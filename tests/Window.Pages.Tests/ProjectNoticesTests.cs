@@ -50,6 +50,8 @@ namespace Window.Pages.Tests
 
             public void AskWhere(OpenProject project, Action<string, bool> chosen) => chosen(Rig.Ramp, false);
             public void Ask(ClosingQuestion question, Action<ClosingAnswer> answered) => answered(Answer);
+            public void AskWhatToOpen(Action<string> chosen) => chosen(null);
+            public void ShowProjects() { }
             public void Confirm(ConfirmRequest question, Action<bool> answered) { Asked.Add(question); answered(IsSure); }
             public void Show(OpenProject project) => Shown = project;
             internal int Posts => System.Threading.Volatile.Read(ref _posts);

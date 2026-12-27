@@ -3,12 +3,14 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using mbi.platform.projects;
+using mbi.window.core;
 
 namespace mbi.window.pages
 {
     /// <summary>
-    /// The places of a window that are about its projects and no page of theirs, as data and with their rules (#1956, task 10): what it
-    /// offers for each open project (<see cref="ProjectActions"/>), and the closing of some or all of them. Any window draws them.
+    /// The places of a window that are about its projects and no page of theirs, as data and with their rules (#1956, task 10): the start
+    /// page and the list of projects, New and Open, what it offers for each open project (<see cref="ProjectActions"/>), and the closing
+    /// of some or all of them. Any window draws them.
     /// <para>Made, used and disposed on the window's thread. It follows the list of projects, whose signals come on any thread.</para>
     /// </summary>
     public sealed class ProjectPlaces : IDisposable
@@ -20,6 +22,13 @@ namespace mbi.window.pages
         private readonly Projects _projects;
         private readonly IProjectWindow _window;
         private readonly List<ProjectActions> _all = new List<ProjectActions>();
+
+        // The files on their way in that take long, and why the last one was not opened.
+        private readonly List<PageBanner> _banners = new List<PageBanner>();
+        private readonly PageAction _start;
+
+        // Whether the work of a program that ended is waited for, and nothing else was opened yet.
+        private bool _isBeginning;
         private bool _isDisposed;
 
         // The closing that runs, or null. What an earlier one was waiting for finds another here, and does nothing.
@@ -38,8 +47,113 @@ namespace mbi.window.pages
         {
             _projects = projects ?? throw new ArgumentNullException(nameof(projects));
             _window = window ?? throw new ArgumentNullException(nameof(window));
+            _start = Make(ButtonEmphasis.Primary, null);
+            New = Make(ButtonEmphasis.Secondary, new ButtonShortcut(ConsoleKey.N, ConsoleModifiers.Control));
+            Open = new PageAction("projects.open", "Open…", null, new ButtonAction(AskAndOpen, shortcut: new ButtonShortcut(ConsoleKey.O, ConsoleModifiers.Control)));
             _projects.Changed += OnChanged;
             Follow();
+        }
+
+        /// <summary>The title of the page of the projects.</summary>
+        public const string Title = "Projects";
+
+        /// <summary>The id of the banner that says why a file was not opened, or a project not made.</summary>
+        public const string NotOpenedId = "projects.not-opened";
+
+        /// <summary>Makes a new project and shows it.</summary>
+        public PageAction New { get; }
+
+        /// <summary>
+        /// Asks for a file, and opens it as a project: one that is open here already is shown. It can be pressed again while a file is on its way,
+        /// which may never come from a network place, so it is no work that runs.
+        /// </summary>
+        public PageAction Open { get; }
+
+        /// <summary>What the page of the projects says while none is open: how to begin (pictures 01 and 03). Null while there are some.</summary>
+        public StartBody Start => _all.Count > 0 ? null
+            : new StartBody("Start or open a project", null, new[] { _start, Open }, "Each project is saved as one .xlsx file. Anything else you add to that file is not kept.");
+
+        /// <summary>The rows of the page of the projects, in the order they came, under <see cref="ProjectRow.Headers"/>. <see cref="New"/> stands over them.</summary>
+        public IReadOnlyList<ProjectRow> Rows => _all.Select(a => new ProjectRow(a.Project.Key, new[] { a.Title, a.Project.Product.Name, a.Project.Path ?? "", a.State.Text }, () => _window.Show(a.Project), a.Close)).ToList().AsReadOnly();
+
+        /// <summary>The banners over that page.</summary>
+        public IReadOnlyList<PageBanner> Banners => _banners.ToList().AsReadOnly();
+
+        /// <summary>The user closed one of them with its ×.</summary>
+        public void Dismiss(string bannerId)
+        {
+            if (_banners.RemoveAll(b => b.Id == bannerId) > 0) Tell();
+        }
+
+        /// <summary>The top row's words for a page of a project: "Tower A / Pile types".</summary>
+        public string TitleOf(OpenProject project, string pageTitle) => _projects.TitleOf(project) + " / " + pageTitle;
+
+        /// <summary>
+        /// The window begins: the unsaved work of a program that ended comes back by itself, and the first of it is shown, unless something else
+        /// was opened before. Asked once.
+        /// </summary>
+        public void Begin()
+        {
+            _isBeginning = true;
+            Task<IReadOnlyList<OpenProject>> back = _projects.BringBackAsync();
+            back.ContinueWith(_ => _window.Post(() =>
+            {
+                OnBack();
+                _isBeginning = false;
+            }), TaskScheduler.Default);
+        }
+
+        private void OnBack()
+        {
+            if (!_isBeginning || _all.Count == 0) return;
+            _isBeginning = false;
+            if (_all.All(a => a.Project.CameBackFrom != null)) _window.Show(_all[0].Project);
+        }
+
+        private PageAction Make(ButtonEmphasis emphasis, ButtonShortcut key) => new PageAction("projects.new", "New project", "plus", new ButtonAction(() =>
+        {
+            // With a second product here, the window will ask which.
+            Told(_projects.Make(_projects.Products.First(p => p.Format != null)));
+        }, () => _projects.Products.Any(p => p.Format != null), null, emphasis, null, key));
+
+        private void AskAndOpen() => _window.AskWhatToOpen(path =>
+        {
+            if (path == null || _isDisposed) return;
+            Task<ProjectOpened> opening = _projects.OpenAsync(path);
+            var slow = new PageBanner("projects.opening." + path, "'" + path.Substring(path.LastIndexOf('\\') + 1) + "' takes long to open. It is shown once it is read.");
+            if (!opening.IsCompleted)
+            {
+                Later(Patience, () => _window.Post(() =>
+                {
+                    if (opening.IsCompleted || _isDisposed || _banners.Any(b => b.Id == slow.Id)) return;
+                    _banners.Add(slow);
+                    _window.ShowProjects();
+                    Tell();
+                }));
+            }
+            opening.ContinueWith(_ => _window.Post(() =>
+            {
+                if (_isDisposed) return;
+                _banners.RemoveAll(b => b.Id == slow.Id);
+                Told(opening.Result);
+            }), TaskScheduler.Default);
+        });
+
+        // A project to show, or why there is none.
+        private void Told(ProjectOpened opened)
+        {
+            _banners.RemoveAll(b => b.Id == NotOpenedId);
+            if (opened.Project != null)
+            {
+                Follow();
+                _window.Show(opened.Project);
+            }
+            else
+            {
+                _banners.Add(new PageBanner(NotOpenedId, opened.Reason, BannerKind.Warning));
+                _window.ShowProjects();
+            }
+            Tell();
         }
 
         // A test says when the time has passed.
@@ -183,6 +297,9 @@ namespace mbi.window.pages
             }
         }
 
+        /// <summary>Closes every project, as the window closes (<see cref="Close"/>).</summary>
+        public void CloseAll(Action<bool> ended) => Close(_projects.All, ended);
+
         /// <summary>Stops following the list. The projects stay as they are: closing them is the list's, or <see cref="Close"/>'s.</summary>
         public void Dispose()
         {
@@ -198,6 +315,7 @@ namespace mbi.window.pages
             if (_isDisposed) return;
             Follow();
             foreach (ProjectActions one in _all) one.Read();
+            OnBack();
             Tell();
         });
 

@@ -29,14 +29,21 @@ namespace mbi.window.pages
         /// </param>
         void AskWhere(OpenProject project, Action<string, bool> chosen);
 
+        /// <summary>Asks for a project's file to open.</summary>
+        /// <param name="chosen">The file with its whole path, or null where the user cancelled.</param>
+        void AskWhatToOpen(Action<string> chosen);
+
         /// <summary>Asks before unsaved work goes. Cancel has the keys first and is what Esc gives, as in every card (#778).</summary>
         void Ask(ClosingQuestion question, Action<ClosingAnswer> answered);
 
         /// <summary>Asks before the job of a button runs, on the window's confirm card.</summary>
         void Confirm(ConfirmRequest question, Action<bool> answered);
 
-        /// <summary>Brings a project to the front: something of it needs the user.</summary>
+        /// <summary>Brings a project to the front: it was opened just now, or something of it needs the user.</summary>
         void Show(OpenProject project);
+
+        /// <summary>Shows the page of the projects (<see cref="ProjectPlaces.Start"/>, <see cref="ProjectPlaces.Rows"/>): it has something to say.</summary>
+        void ShowProjects();
 
         /// <summary>
         /// Runs something on the window's thread, later. Called on any thread, since a save ends on another one. It never throws, and after

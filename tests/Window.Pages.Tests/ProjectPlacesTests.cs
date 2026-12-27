@@ -60,6 +60,10 @@ namespace Window.Pages.Tests
                 else Waits = answered;
             }
 
+            public void AskWhatToOpen(Action<string> chosen) => chosen(ToOpen.Dequeue());
+            public void ShowProjects() => ShownProjects++;
+            internal readonly Queue<string> ToOpen = new Queue<string>();
+            internal int ShownProjects;
             public void Confirm(ConfirmRequest question, Action<bool> answered) => answered(true);
             public void Show(OpenProject project) => Shown = project;
 

@@ -100,7 +100,7 @@ namespace mbi.platform.projects
 
         /// <summary>
         /// A project's name in a list of them: "Tower A", and "Tower A (Zone 2)" with its folder where another one has that name too. Folders
-        /// of one name show those above them, until the two differ.
+        /// of one name show those above them, until the two differ. Two files in one folder show their endings: "Tower A.xlsm".
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="project"/> is null.</exception>
         public string TitleOf(OpenProject project)
@@ -109,6 +109,8 @@ namespace mbi.platform.projects
             string name = project.Name, path = project.Path;
             List<string> others = All.Where(p => p != project && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)).Select(p => p.Path).ToList();
             if (others.Count == 0 || path == null) return name;
+            string folder = path.Substring(0, path.Length - FilePaths.FileOf(path).Length);
+            if (others.Any(o => o != null && FilePaths.AreSame(o.Substring(0, o.Length - FilePaths.FileOf(o).Length), folder))) return FilePaths.FileOf(path);
             for (int count = 1; ; count++)
             {
                 string folders = FilePaths.FoldersOf(path, count);
@@ -136,6 +138,20 @@ namespace mbi.platform.projects
             project.Check();
             Tell();
             return project;
+        }
+
+        /// <summary><see cref="New"/>, with what goes wrong in the product's own code as an answer with its reason, as an opening has it.</summary>
+        internal ProjectOpened Make(IProduct product)
+        {
+            try
+            {
+                return new ProjectOpened(New(product), false, FileProblem.None, null);
+            }
+            catch (Exception exception) when (!(exception is OutOfMemoryException || exception is ArgumentException || exception is ObjectDisposedException))
+            {
+                _log.Error("A new project could not be made.", exception);
+                return Refused(FileProblem.Other, "A new " + product.Name + " project could not be made. The reason is in the Log Viewer.");
+            }
         }
 
         /// <summary>
