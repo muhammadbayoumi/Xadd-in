@@ -1005,6 +1005,26 @@ def head_layout(zones, s, rise=None, lapped=False):
     return [dict(z, head=(places, bundle, overlap)) for z in zones]
 
 
+def filled_sizes(zones, s):
+    """#1822: a short block between larger bars takes the smaller neighbouring size."""
+    if s["barPastSizeChange"] != "Larger":
+        return zones
+    zones = list(zones)
+    laps = MainLaps(s, zones)
+    while True:
+        starts = [j for j, z in enumerate(zones) if not j or z["bar"] != zones[j - 1]["bar"]] + [len(zones)]
+        for a, b in zip(starts[1:-1], starts[2:-1]):
+            size = min(zones[a - 1]["bar"], zones[b]["bar"])
+            if zones[a]["bar"] >= size:
+                continue
+            filled = [dict(z, bar=size, typedBar=z.get("typedBar", z["bar"])) for z in zones[a:b]]
+            if zones[b - 1]["to"] - zones[a]["from"] < min(laps.zone(z) for z in filled) - TOL:
+                zones[a:b] = filled
+                break  # Rebuild the blocks after the join.
+        else:
+            return zones
+
+
 def continued_zones(zones, s):
     """#1511, #1618, #1716. Follow each line between successive zones that require it.
     Retain its original place on short returns. Neither the input nor a full lap changes."""
@@ -2198,7 +2218,9 @@ def schedule(case, suggest=True, rise=None):
         sizes_vary = len(set(z["bar"] for z in zones["longitudinal"])) > 1
         # An Error on the main bars' zones stops the spiral too where the pile may be made in more than one cage (#1222).
         inside = D - 2 * c - 2 * max((z["bar"] for z in zones["spiral"]), default=0)
-        zones["longitudinal"] = head_layout([dict(z, inside=inside, headCover=c) for z in zones["longitudinal"]], s, rise)
+        filled = filled_sizes(zones["longitudinal"], s)
+        zones["longitudinal"], filled = (head_layout([dict(z, inside=inside, headCover=c) for z in each], s, rise)
+                                         for each in (zones["longitudinal"], filled))
         reach = cage + max((projection_mm(s, z) for z in zones["longitudinal"]), default=0.0)
         arrangement = {"longitudinal"} | ({"ring"} if sizes_vary else set()) | ({"spiral"} if reach > lift_limit(s) + TOL else set())
         blocked = set()
@@ -2216,12 +2238,13 @@ def schedule(case, suggest=True, rise=None):
                 if bottom < 75.0 - TOL or role == "spiral" and bottom <= 75.0 + TOL:
                     issues.append(issue("Z-02", "Warning", type=mark, role=role, cage=cage, first=75.0))
                     blocked.add(role)
-        if "longitudinal" not in blocked:
-            zones["longitudinal"] = continued_zones(zones["longitudinal"], s)
+        if "longitudinal" not in blocked:       # else no bars are laid, so the findings are of those typed
+            zones["longitudinal"] = continued_zones(filled, s)
             for z in zones["longitudinal"]:
-                if "through" in z:
-                    issues.append(issue("Z-04", "Info", type=mark, typed=int(z["entered"]["count"]), actual=z["count"],
-                                        **{"from": z["from"], "to": z["to"]}))
+                if "through" in z or "typedBar" in z:
+                    size = {"typedBar": z["typedBar"], "bar": z["bar"]} if "typedBar" in z else {}
+                    issues.append(issue("Z-04", "Warning", type=mark, typed=int(z.get("entered", z)["count"]), actual=z["count"],
+                                        **{"from": z["from"], "to": z["to"]}, **size))
         changes = bundle_changes(zones["longitudinal"], mark)
         issues += changes
 
@@ -2381,7 +2404,8 @@ def schedule(case, suggest=True, rise=None):
             if i["rule"] == "Z-01" and i["data"].get("type") == mark and not any(b["role"] == i["data"]["role"] for b in bars):
                 i["data"].pop("pastToe", None)
         if suggest:
-            detail += detailing(s, t, bottoms[key(mark)], shafts.get(key(mark), []), as_typed, blocked)
+            detail += detailing(s, t, bottoms[key(mark)], shafts.get(key(mark), []),
+                                dict(as_typed, longitudinal=zones["longitudinal"]), blocked)     # the main bars laid (Z-04)
         # The schedule's rows, and where the bars of each stand: its run, or its zone's row (#1459).
         placements = [dict({k: b[k] for k in ("mark", "role", "perPile", "from", "to")}, run=b.get("run"), row=b.get("row")) for b in bars]
         for b, placement in zip(bars, placements):
@@ -3697,8 +3721,9 @@ def cage_cases():
              long_lap((0.0, 1500.0, 12, 1, 40.0), (1500.0, 4000.0, 24, 2, 20.0), (4000.0, 8000.0, 24, 3, 20.0), laps=(None, 48.0, 48.0), stock=2800.0,
                       lifted=3300.0, stagger="OneLap")),
             ("from-bottom-foot-inside", "#1903: from the bottom, a cage of the threes ends at 2,837, inside the cage above it, which ends at "
-             "3,004: that one's spiral covers it, and it has none of its own.",
-             long_lap((0.0, 1500.0, 18, 1, 32.0), (1500.0, 2450.0, 18, 3, 20.0), (2450.0, 2725.0, 24, 2, 16.0), (2725.0, 5300.0, 36, 3, 32.0),
+             "3,004: that one's spiral covers it, and it has none of its own. The H10 zone spans one H12 lap (#1822).",
+             long_lap((0.0, 1500.0, 18, 1, 32.0), (1500.0, 2100.0, 18, 3, 20.0), (2100.0, 2161.0, 24, 2, 12.0),
+                      (2161.0, 2725.0, 24, 2, 10.0), (2725.0, 5300.0, 36, 3, 32.0),
                       laps=(47.0, 48.0, 48.0), diameter=2000.0, stock=2325.0, added="AtLowerCageStart", stagger="OneLap", round_as_code=False,
                       full="FromBottom")),
             ("from-bottom-pairs-decimal-lap", "#1903: laps of 63.1 bars, 1,009.6, in pairs: a joint and the laps that end there are worked out two ways, and are "
@@ -3816,6 +3841,52 @@ def cage_cases():
     yield dict(id="spacing-tie-rising", note="#2280: the same gap first at 12 places and then at 16.", input=rising)
     yield dict(id="spacing-fewer-tightest", note="#2280: 14 bars stand in the lap from 8200, but its tightest place has 8.",
                input=zoned(12000, (0, 8300, 14, 20), (8300, 12000, 8, 12), diameter=800, stock=6000, laps=(75, 48, 48)))
+
+
+def smaller_zone_cases():
+    """#1822: only a short block between larger bars takes the smaller neighbouring size."""
+    def pile(name, *rows, past="Larger", lift=20000, diameter=1200, minimum=100):
+        p = warned_pile(cage=rows[-1][0], diameter=diameter, added="AtZoneTop", lifted=lift, past_size=past, spacing=None, minimum=minimum)
+        p["preferences"]["projection"] = 0.0
+        p["longitudinal"] = []
+        start = 0
+        for end, bar, count, bundle in rows:
+            p["longitudinal"].append({"type": "P1", "from": start, "to": end, "bar": bar, "count": count, "bundle": bundle})
+            start = end
+        return dict(id="cages-smaller-" + name, note="#1822: " + name.replace("-", " "), input=p)
+
+    top, toe = (4000, 25, 12, 1), (12000, 25, 12, 1)
+    short = (4500, 20, 12, 1)
+    yield pile("short", top, short, toe)
+    yield pile("one-mm-under", top, (5499, 20, 12, 1), toe)
+    yield pile("whole-lap", top, (5500, 20, 12, 1), toe)
+    yield pile("smaller-runs-on", top, short, toe, past="Smaller")
+    yield pile("count-returns", (6000, 25, 20, 1), (6500, 20, 10, 1), (18000, 25, 20, 1))
+    yield pile("extra-bars", top, (4500, 20, 16, 1), toe)
+    yield pile("unequal-neighbours", (4000, 32, 12, 1), short, toe)
+    yield pile("fill-twice", top, (4300, 20, 12, 1), (4600, 16, 12, 1), toe)
+    yield pile("combined-too-long", top, (4800, 20, 12, 1), (5600, 16, 12, 1), toe)
+    yield pile("toe", (11500, 25, 12, 1), (12000, 20, 12, 1))
+    yield pile("larger-middle", (4000, 20, 12, 1), (4500, 25, 12, 1), (12000, 20, 12, 1))
+    yield pile("two-lifts", (6000, 25, 12, 1), (6500, 20, 12, 1), (18000, 25, 12, 1), lift=12000)
+    yield pile("pairs", (4000, 25, 24, 2), short, (12000, 25, 24, 2))
+    yield pile("clearance", (4000, 32, 12, 1), (4500, 16, 16, 2), (12000, 25, 36, 1), diameter=1000, minimum=0)
+    # 12T16 are 0.21 % of the area and 12T25 are 0.52 %: the check of the least steel, D-02, reads the bars laid.
+    yield pile("least-steel", (3000, 25, 12, 1), (3500, 16, 12, 1), toe)
+    # A gap between the zones, Z-01, leaves the main bars out: nothing runs through, and Z-03 speaks of the bars typed.
+    gap = pile("gap", (4000, 25, 24, 2), short, (12000, 25, 24, 2))
+    gap["input"]["longitudinal"][2]["from"] = 4600
+    yield gap
+    # Left out by a gap, 12T25 project 1,743 as typed: past the 13,200 lifted, so the spiral is left out too. Filled, they would project 1,128.
+    gap = pile("gap-spiral", (500, 25, 12, 1), (1000, 16, 12, 1), toe, lift=13200)
+    gap["input"]["longitudinal"][2]["from"] = 1100
+    gap["input"]["preferences"].update(projection=None, spiralEndTurns="None")
+    yield gap
+    # 3T25 single take the 24 in pairs beside them (#1618): the ACI checks read those, so D-04 and D-08 and not D-01 and D-02.
+    count = pile("count-only", (3000, 25, 24, 2), (3500, 25, 3, 1), (12000, 25, 24, 2))
+    count["input"]["spiral"] = [{"type": "P1", "from": a, "to": b, "bar": bar, "pitch": pitch}
+                                for a, b, bar, pitch in ((0, 3000, 16, 150), (3000, 3500, 12, 425), (3500, 12000, 16, 150))]
+    yield count
 
 
 def short_zone_cases():
@@ -4000,7 +4071,7 @@ def vectors():
     for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()) + list(rounding_cases()) \
             + list(blank_lap_cases()) + list(bundle_lap_cases()) + list(spiral_lap_cases()) + list(size_change_cases()) \
             + list(warned_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()) + list(added_spacing_cases()) + list(detailing_cases()) + list(cap_cases()) + list(head_lap_cases()) \
-            + list(rise_collides_cases()):
+            + list(rise_collides_cases()) + list(smaller_zone_cases()):
         given = case["input"]
         if not case["id"].startswith("cages-") and any(bundle_of(z) in (2, 3) for z in given["longitudinal"]):
             given["preferences"]["maxLiftedCageLength"] = 200000.0      # one cage: these are about the stagger (#1222)

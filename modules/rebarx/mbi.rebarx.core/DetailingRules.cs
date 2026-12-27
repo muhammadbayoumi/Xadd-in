@@ -181,11 +181,12 @@ namespace mbi.rebarx.core
                       IssueText.Pair("steelMpa", grades.Steel), IssueText.Pair("concreteMpa", grades.Concrete));
         }
 
-        /// <summary>A role's zones, top down; none where one of them is not valid, or where the role's bars are left out.</summary>
+        /// <summary>A role's zones, top down, with the main bars laid (Z-04); none where one of them is not valid, or where the role's bars are left out.</summary>
         private static IEnumerable<PileZoneRow> Checked(TypeState type, BarRole role)
         {
-            List<PileZoneRow> zones = type.Zones(role);
-            return type.Blocked.Contains(role) || zones.Any(type.InvalidZones.Contains) ? Enumerable.Empty<PileZoneRow>() : zones.OrderBy(z => z.From).ThenBy(z => z.To);
+            if (type.Blocked.Contains(role) || type.Zones(role).Any(type.InvalidZones.Contains)) return Enumerable.Empty<PileZoneRow>();
+            List<PileZoneRow> zones = role == BarRole.Longitudinal && type.Laid != null ? type.Laid : type.Zones(role);
+            return zones.OrderBy(z => z.From).ThenBy(z => z.To);
         }
 
         /// <summary>The main bars' length in the longest of the type's piles, mm; no limit where a pile has no levels.</summary>
