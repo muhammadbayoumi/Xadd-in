@@ -40,6 +40,7 @@ namespace Platform.Tests.ProjectList
             internal Disk(int seed) => _random = new Random(seed);
             private void Wait() { int ms; lock (Gate) ms = _random.Next(3); if (ms > 0) Thread.Sleep(ms - 1); }
             public string WholePath(string path) => path;
+            public FileVersion Remembered(ProjectFileRead content) => new V(content);
             public Task<ProjectFileOpened> OpenAsync(ProjectFormat format, string path)
             {
                 Wait();
