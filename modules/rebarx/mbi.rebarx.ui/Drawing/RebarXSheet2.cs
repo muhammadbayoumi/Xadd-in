@@ -1048,10 +1048,15 @@ namespace mbi.rebarx.ui.drawing
             {
                 const double ClearMm = 1.5;
                 Layout ByCapTop = OffTheTopMark(type, inside, place, ClearMm, out double by);
-                double more = CentringMarks.Move(ByCapTop.Sections.Viewports(type, "place"), 0, 60);
-                if (more <= 0 || ByCapTop.Refusal(inside) != null) return ByCapTop;
-                Layout off = place(by + more);
-                return off.Refusal(inside) == null ? off : ByCapTop;
+                if (ByCapTop.Refusal(inside) != null) return ByCapTop;
+                var views = ByCapTop.Sections.Viewports(type, "place").ToList();
+                double right = CentringMarks.Move(views, 0, 60), aside = CentringMarks.Move(views, 60, 0);
+                foreach (double move in new[] { right, aside }.Where(v => v != 0).OrderBy(Math.Abs))
+                {
+                    Layout off = place(by + move);
+                    if (off.Refusal(inside) == null && CentringMarks.Move(off.Sections.Viewports(type, "place"), 60, 60) == 0) return off;
+                }
+                return ByCapTop;
             }
 
             private static Layout OffTheTopMark(PileTypeSchedule type, Bounds inside, Func<double, Layout> place, double ClearMm, out double by)
