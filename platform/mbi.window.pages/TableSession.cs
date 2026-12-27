@@ -221,7 +221,16 @@ namespace mbi.window.pages
             if (_open?.Row == line.Id && _open.Header == header) _open = null;
         }
 
-        /// <summary>Discards a refusal without reading the held value as typed text or changing a pending write.</summary>
+        /// <summary>
+        /// Takes a refused text back, as Escape does: the cell shows the project's value again, or the one that waits. Nothing is
+        /// read as typed and nothing is written. It is answered as written, also where nothing was refused.
+        /// </summary>
+        /// <param name="edit">The edit's number, above every one before it.</param>
+        /// <param name="row">The row's id.</param>
+        /// <param name="header">The column's header.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="header"/> is null.</exception>
+        /// <exception cref="ArgumentException">The table shows no such column.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The number is not above the highest one.</exception>
         public void TakeBack(int edit, int row, string header)
         {
             string column = ColumnOf(header);
@@ -235,7 +244,11 @@ namespace mbi.window.pages
 
             CloseDraft(line, column);
             if (line.Typed.TryGetValue(column, out Typing cell))
+            {
                 cell.Refused = cell.Reason = null;
+                // The value that waits owns the cell again: should it be refused, its text and the reason stand there.
+                cell.Newest = cell.Open.LastOrDefault()?.Edit.Numbers.Last() ?? edit;
+            }
             Tell(edit, CellState.Written, null, new[] { (line, column) });
         }
 

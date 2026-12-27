@@ -1182,6 +1182,27 @@ namespace Window.Pages.Tests
             Assert.Equal((0, N(60)), (desk.Writes, desk.Held(Cover)));
         }
 
+        [Fact]
+        public void A_text_taken_back_leaves_the_cell_to_the_value_that_waits()
+        {
+            var desk = new Desk();
+            desk.Store.Inner.FailNext(WriteOutcome.Busy);
+            desk.Type(1, 1, Length, "20");
+            desk.Type(2, 1, Length, "x");
+            Assert.Equal(new[] { "3 Written: 1.Length=20.0<20> Waiting" }, desk.During(() => desk.Session.TakeBack(3, 1, Length)));
+            Refuse(desk);
+            Assert.StartsWith("1.Length=20 Refused [", desk.Cell(1, Length));
+
+            // With none that waits it is the newest itself: an older clear that is refused late puts no text back.
+            desk = new Desk();
+            desk.Type(1, 1, Cover, "x");
+            desk.Store.Inner.FailNext(WriteOutcome.Busy);
+            desk.Clear(2, (1, Cover), (2, Length));
+            desk.Session.TakeBack(3, 1, Cover);
+            Refuse(desk);
+            Assert.Equal("1.Cover=75<>", desk.Cell(1, Cover));
+        }
+
         // ---- The open cell ----
 
         [Fact]
