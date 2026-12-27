@@ -51,18 +51,20 @@ namespace RebarX.Core.Tests
                     {
                         var levels = bars.SelectMany(b => new[] { b.From, b.To }).Where(x => x > z.From && x < z.To)
                             .Concat(new[] { z.From, z.To }).Distinct().OrderBy(x => x).ToArray();
+                        // At every level of the zone, each typed bar is there at its typed size. A line can also hold the bar it
+                        // laps with, of the zone beside it, but no line is there that was not typed, except those Z-10 counts.
                         bool Matches(double at)
                         {
                             var crossing = type.Lines.Select(l => l.Bars.Where(b => b.From < at && at < b.To).ToList())
                                 .Where(line => line.Any()).ToList();
-                            return crossing.Count == z.Count && crossing.All(line => line.All(b => b.Bar == z.Bar));
+                            int moved = visible.Where(i => Mine(i) && i.RuleId == "Z-10").Sum(i => MovedAcross(i, at));
+                            int sized = crossing.Count(line => line.Any(b => b.Bar == z.Bar));
+                            return crossing.Count >= z.Count && crossing.Count <= z.Count + moved && sized >= z.Count;
                         }
-                        Check(levels.Zip(levels.Skip(1), (a, b) => (a + b) / 2).Any(Matches) ||
+                        Check(levels.Zip(levels.Skip(1), (a, b) => (a + b) / 2).All(Matches) ||
                               On("Z-04", PileTables.Longitudinal, z.Row, PileTables.Count) ||
                               On("Z-04", PileTables.Longitudinal, z.Row, PileTables.Bar) ||
-                              On("V-01", PileTables.Longitudinal, z.Row, PileTables.Count) ||
-                              visible.Any(i => Mine(i) && i.RuleId == "Z-10" && Enumerable.Range(1, int.Parse(i.Data["zones"]))
-                                  .Any(n => Inside(i, n, z))), $"main row {z.Row} count/bar");
+                              On("V-01", PileTables.Longitudinal, z.Row, PileTables.Count), $"main row {z.Row} count/bar");
                     }
                 }
 
@@ -100,7 +102,9 @@ namespace RebarX.Core.Tests
                     Check(own.All(r => r.Bar == z.Bar), label + "bar");
                     double first = Math.Max(head, z.From);
                     Check(rings.Any(r => Math.Abs(r.At - first) < Tol), label + "from");
-                    Check(Math.Abs(own.Last().At - z.To) < Tol || Toe("rings"), label + "to");
+                    // From the top, the typed Spacing sets the last ring: less than one spacing above the zone's end.
+                    double least = input.Preferences.RingDistribution == RingDistribution.FromTop ? z.Spacing : Tol;
+                    Check(Math.Abs(own.Last().At - z.To) < least || Toe("rings"), label + "to");
                     Check(own.Zip(own.Skip(1), (a, b) => b.At - a.At).All(g => Math.Abs(g - z.Spacing) < Tol) ||
                           On("Z-09", PileTables.Rings, z.Row, PileTables.Spacing), label + "spacing");
                     double lap = input.Preferences.LapRing;
@@ -129,10 +133,13 @@ namespace RebarX.Core.Tests
             Assert.Equal(PileTables.Count, cell.Column);
         }
 
-        private static bool Inside(Issue issue, int n, LongitudinalZoneRow zone)
+        /// <summary>The bars that Z-10 says are at this level though their own zone is not.</summary>
+        private static int MovedAcross(Issue issue, double at)
         {
-            double Read(string key) => double.Parse(issue.Data[key + n], System.Globalization.CultureInfo.InvariantCulture);
-            return Math.Min(Read("typed"), Read("used")) < zone.To && Math.Max(Read("typed"), Read("used")) > zone.From;
+            double Read(string key, int n) => double.Parse(issue.Data[key + n], System.Globalization.CultureInfo.InvariantCulture);
+            return Enumerable.Range(1, int.Parse(issue.Data["zones"]))
+                .Where(n => Math.Min(Read("typed", n), Read("used", n)) < at && at < Math.Max(Read("typed", n), Read("used", n)))
+                .Sum(n => (int)Read("count", n));
         }
     }
 }

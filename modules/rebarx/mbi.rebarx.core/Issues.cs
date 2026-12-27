@@ -229,7 +229,7 @@ namespace mbi.rebarx.core
         /// <summary>Z-09, Warning on Spacing. Each zone's typed spacing and actual final gap, grouped by type.</summary>
         public const string RingGapsDiffer = "Z-09";
 
-        /// <summary>Z-10, Warning on Count. Bars starting above or stopping below their zone, grouped by type and cause.</summary>
+        /// <summary>Z-10, Warning on Count, or on To where a size change's lap is the cause. Bars starting above or stopping below their zone, grouped by type and cause.</summary>
         public const string BarsOutsideZone = "Z-10";
 
         /// <summary>Z-11, Warning on Settings when ties start at the pile head. Data: type, part (spiral, rings or both), first (recommended depth).</summary>

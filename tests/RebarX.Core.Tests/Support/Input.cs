@@ -248,8 +248,10 @@ namespace RebarX.Core.Tests.Support
                 for (int i = 0; i < issue.Cells.Count; i++)
                 {
                     double typed = Number(issue, "typed" + (i + 1).ToString(CultureInfo.InvariantCulture));
-                    var zone = type.LongitudinalZones.Single(z => (issue.Data["problem"] == "added" ? z.From : z.To) == typed);
-                    Cell(issue.Cells[i], PileTables.Longitudinal, zone.Row, PileTables.Count);
+                    string problem = issue.Data["problem"];
+                    var zone = type.LongitudinalZones.Single(z => (problem == "added" || problem == "lapAbove" ? z.From : z.To) == typed);
+                    Cell(issue.Cells[i], PileTables.Longitudinal, zone.Row,
+                        problem.StartsWith("lap", StringComparison.Ordinal) ? PileTables.To : PileTables.Count);
                 }
             }
             // The model gives each affected spiral zone's typed bounds. Check the source cells against those same rows.

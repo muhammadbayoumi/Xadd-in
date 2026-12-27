@@ -163,25 +163,40 @@ namespace mbi.rebarx.ui.results
                 }
                 case PileRules.BarsOutsideZone:
                 {
-                    bool added = data.Text("problem") == "added";
+                    string problem = data.Text("problem");
+                    bool added = problem == "added", lap = problem.StartsWith("lap", StringComparison.Ordinal);
+                    bool start = added || problem == "lapAbove";
                     int count = data.Count("zones");
                     var ends = new List<string>();
                     for (int i = 1; i <= count; i++)
                     {
                         string n = i.ToString(CultureInfo.InvariantCulture);
                         int bars = data.Count("count" + n);
-                        ends.Add(Of(bars, added ? "added bar" : "bar") + (added ? " start" : " stop") + (bars == 1 ? "s" : "")
-                                 + " at " + data.Typed("used" + n) + " mm" + (count == 1 ? ". You entered " : " instead of ")
-                                 + data.Typed("typed" + n) + " mm");
+                        double at = data.Number("used" + n);
+                        ends.Add(Of(bars, added ? "added bar" : "bar") + (lap ? " of " + data.Typed("bar" + n) + " mm" : "")
+                                 + (start ? " start" : " stop") + (bars == 1 ? "s" : "")
+                                 + (at < 0 ? " " + IssueWords.Reader.Typed(-at) + " mm above cut-off" : " at " + data.Typed("used" + n) + " mm")
+                                 + (count == 1 ? ". You entered " : " instead of ") + data.Typed("typed" + n) + " mm");
                     }
                     title = data.Text("type") + "'s " + IssueWords.And(ends) + ".";
-                    string option = data.Text("option");
-                    detail = added ? "Settings starts added bars " + (option == nameof(AddedBarsStart.OneLapAbove)
-                                         ? "one lap above their zone." : "at the start of the lower cage.")
-                                     + " Choose At zone top to start them where you entered."
-                                   : "Settings extends these bars " + (option == nameof(BarsPastZoneChange.OneLap) ? "one lap" : "by the typed length")
-                                     + " past their zone. Choose None for " + RebarXTables.HeaderOf(PileTables.Settings, PileTables.BarsPastZoneChange)
-                                     + " to stop them at the zone's end.";
+                    string option = lap ? null : data.Text("option");
+                    if (lap && count == 1)
+                    {
+                        double steel = Math.Abs(data.Number("change1") - data.Number("typed1"));
+                        detail = "They lap " + data.Typed("lap1") + " mm past the change of bar size at " + data.Typed("change1")
+                                 + " mm, where you entered these bars for only " + IssueWords.Reader.Typed(steel) + " mm. Make that length at least "
+                                 + data.Typed("lap1") + " mm, or enter a shorter lap.";
+                    }
+                    else if (lap)
+                        detail = "Each laps past a change of bar size, further than the length you entered these bars for there. "
+                                 + "Make those lengths at least one lap, or enter a shorter lap.";
+                    else
+                        detail = added ? "Settings starts added bars " + (option == nameof(AddedBarsStart.OneLapAbove)
+                                             ? "one lap above their zone." : "at the start of the lower cage.")
+                                         + " Choose At zone top to start them where you entered."
+                                       : "Settings extends these bars " + (option == nameof(BarsPastZoneChange.OneLap) ? "one lap" : "by the typed length")
+                                         + " past their zone. Choose None for " + RebarXTables.HeaderOf(PileTables.Settings, PileTables.BarsPastZoneChange)
+                                         + " to stop them at the zone's end.";
                     return true;
                 }
                 case PileRules.RingLapRounded:

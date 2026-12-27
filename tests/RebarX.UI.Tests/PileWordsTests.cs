@@ -263,6 +263,35 @@ namespace RebarX.UI.Tests
             Assert.Contains(remedy, detail);
         }
 
+        /// <summary>A size change's lap that is longer than its bars' zone there says where they reach, why, and what length holds it (#2470).</summary>
+        [Theory]
+        [InlineData("P1's 12 bars of 32 mm start at 3,380 mm. You entered 5,000 mm. They lap 1,920 mm past the change of bar size at 5,300 mm, "
+                    + "where you entered these bars for only 300 mm. Make that length at least 1,920 mm, or enter a shorter lap.",
+                    5000, 12, 20, 5300, 24, 20, 12000, 24, 32)]
+        [InlineData("P1's 12 bars of 32 mm stop at 7,920 mm. You entered 6,300 mm. They lap 1,920 mm past the change of bar size at 6,000 mm, "
+                    + "where you entered these bars for only 300 mm. Make that length at least 1,920 mm, or enter a shorter lap.",
+                    6000, 24, 32, 6300, 24, 20, 12000, 12, 20)]
+        [InlineData("P1's 12 bars of 32 mm start 1,280 mm above cut-off. You entered 200 mm. They lap 1,920 mm past the change of bar size at 500 mm, "
+                    + "where you entered these bars for only 300 mm. Make that length at least 1,920 mm, or enter a shorter lap.",
+                    200, 12, 20, 500, 24, 20, 12000, 24, 32)]
+        [InlineData("P1's 4 bars of 32 mm stop at 4,920 mm instead of 3,300 mm and 4 bars of 32 mm stop at 4,920 mm instead of 3,600 mm. "
+                    + "Each laps past a change of bar size, further than the length you entered these bars for there. "
+                    + "Make those lengths at least one lap, or enter a shorter lap.",
+                    3000, 20, 32, 3300, 20, 20, 3600, 16, 20, 12000, 12, 20)]
+        public void A_lap_past_the_end_of_its_bars_says_what_holds_it(string expected, params int[] zones)
+        {
+            var project = new PileProject(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: 75, projection: 40),
+                new[] { new PileTypeRow(0, "P1", 1500, 100, 12000, 1) },
+                Enumerable.Range(0, zones.Length / 3).Select(i => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : zones[3 * i - 3], zones[3 * i],
+                    zones[3 * i + 1], zones[3 * i + 2])).ToArray(),
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2000) }, new PileRow[0]);
+            var issue = Assert.Single(PileSchedule.Build(project).Issues, i => i.RuleId == PileRules.BarsOutsideZone);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.All(issue.Cells, c => Assert.Equal(PileTables.To, c.Column));
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal(expected, title + " " + detail);
+        }
+
         /// <summary>One warning lists both changed rows, with separate causes for gaps and run-ons.</summary>
         [Fact]
         public void Two_zones_share_one_warning_for_each_cause()
