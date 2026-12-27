@@ -12,6 +12,12 @@ namespace mbi.window.pages
         /// <summary>The highest number received, or 0.</summary>
         public int Highest { get; private set; }
 
+        /// <summary>The lowest row id received by any table, or zero before the first.</summary>
+        public int LowestRow { get; private set; }
+
+        /// <summary>Records a row named by the page, including a selection or draft.</summary>
+        public void ReceiveRow(int row) => LowestRow = Math.Min(LowestRow, row);
+
         /// <summary>Takes the number of an edit that has come in. Nothing of the edit is written before that.</summary>
         /// <exception cref="ArgumentOutOfRangeException">The number is not above the highest one.</exception>
         internal void Receive(int number)
