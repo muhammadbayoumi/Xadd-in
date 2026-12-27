@@ -56,7 +56,7 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_cage_with_room_for_its_bottom_cover_is_not_warned()
         {
-            Assert.Empty(WithToes(-14.575, Bottom(double.NaN)).Build().Issues);
+            Assert.Equal(PileRules.RingGapsDiffer, Assert.Single(WithToes(-14.575, Bottom(double.NaN)).Build().Issues).RuleId);
         }
 
         [Fact]
@@ -75,8 +75,9 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = WithToes(-14.575, Bottom(0), typeBottomCover: 100).Build();
 
             Expect.Only(schedule, PileRules.LevelsDoNotHoldCage);
-            Assert.All(schedule.Issues, i => Assert.Equal(100.0, Number(i, "bottomCover")));
-            Assert.Equal(2, schedule.Issues.Count);
+            var levels = schedule.Issues.Where(i => i.RuleId == PileRules.LevelsDoNotHoldCage).ToList();
+            Assert.All(levels, i => Assert.Equal(100.0, Number(i, "bottomCover")));
+            Assert.Equal(2, levels.Count);
         }
 
         [Fact]
@@ -115,7 +116,7 @@ namespace RebarX.Core.Tests
         {
             Assert.Equal(0.0, new PilePreferences(12000, 40, 60, 40, 100).BottomCover);
             Assert.Null(new PileTypeRow(0, "P1", 1000, 75, 12000, 2).BottomCover);
-            Assert.Empty(new Input().Build().Issues);
+            Assert.Equal(PileRules.RingGapsDiffer, Assert.Single(new Input().Build().Issues).RuleId);
         }
 
         [Theory]

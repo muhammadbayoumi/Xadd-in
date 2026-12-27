@@ -634,7 +634,7 @@ namespace RebarX.UI.Tests
             PileSchedule schedule = Schedule(Pile,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 12, 20), new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 4000, 10, 100), new SpiralZoneRow(1, "P1", 4000, 12000, 10, 150) }, Rings);
-            Assert.Equal(new[] { "S-01", "S-01" }, Cutting.ButNotices(schedule.Issues).Select(i => i.RuleId));
+            Assert.Equal(new[] { "S-01", "S-01", "Z-10", "Z-09" }, Cutting.ButNotices(schedule.Issues).Select(i => i.RuleId));
             PileTypeSchedule largerBelow = Assert.Single(schedule.Types);
             var belowCuts = Cuts(largerBelow);
             AssertCircle(Circle(SectionScene.Draw(largerBelow, At(belowCuts, 1, "B", 5000), "v1"), "ring"), 764 / 2000.0, PileRoles.Ring, 1.6,
@@ -707,7 +707,7 @@ namespace RebarX.UI.Tests
             PileSchedule schedule = Schedule(Pile, SixteenT20, Spiral, new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 16) });
             PileTypeSchedule type = Assert.Single(schedule.Types);
             Assert.True(type.BarsCollide);
-            Issue v01 = Assert.Single(schedule.Issues);
+            Issue v01 = Assert.Single(schedule.Issues, i => i.RuleId != PileRules.RingGapsDiffer);
             Assert.Equal((PileRules.ValueImpossible, IssueSeverity.Error), (v01.RuleId, v01.Severity));
             SectionCut cut = Assert.Single(Cuts(type));
 
@@ -734,7 +734,7 @@ namespace RebarX.UI.Tests
 
             // Five sizes: one S-01 Warning at the lap of T32 and T28, and no Error; the fifth takes the fourth's role.
             PileSchedule five = Schedule(Pile, FiveZones(), Spiral, Rings);
-            Issue s01 = Assert.Single(five.Issues);
+            Issue s01 = Assert.Single(five.Issues, i => i.RuleId != PileRules.RingGapsDiffer);
             Assert.Equal((PileRules.ClearSpacing, IssueSeverity.Warning), (s01.RuleId, s01.Severity));
             Assert.True(five.IsComplete);
             PileTypeSchedule varying = Assert.Single(five.Types);
@@ -931,7 +931,7 @@ namespace RebarX.UI.Tests
         /// <summary>The schedule's one type and its cuts; the schedule holds no issue but its cutting notices.</summary>
         private static (PileTypeSchedule Type, IReadOnlyList<SectionCut> Cuts) Sectioned(PileSchedule schedule)
         {
-            Assert.Empty(Cutting.ButNotices(schedule.Issues).Select(Show.Issue));
+            Assert.Empty(Cutting.ButNotices(schedule.Issues).Where(i => i.RuleId != PileRules.RingGapsDiffer).Select(Show.Issue));
             PileTypeSchedule type = Assert.Single(schedule.Types);
             return (type, Cuts(type));
         }

@@ -192,7 +192,10 @@ namespace RebarX.UI.Tests
         public void Issues_WithNothingFound_TheStatusItemNamesATableTheChecksRanWithout(string table, bool refused, string words)
         {
             var clock = new FakeScheduler();
-            var store = new Store();
+            // From top puts no ring at the zone's bottom, so no ring gap differs from its Spacing (Z-09): nothing is found.
+            object[] settings = Example.SettingsRow().Concat(new object[] { 0 }).ToArray();
+            settings[Array.IndexOf(settings, "From top with bottom ring")] = "From top";
+            var store = new Store(new Dictionary<string, object[][]> { [PileTables.Settings] = new[] { settings } });
             TableSchema schema = RebarXTables.All.Single(s => s.TableId == table || s.DefaultName == table);
             if (refused) store.Counted.Refused.Add(schema.TableId); else store.Tables.Remove(schema.TableId);
             With(store, rig =>

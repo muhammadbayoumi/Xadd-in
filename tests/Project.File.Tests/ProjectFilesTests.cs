@@ -217,6 +217,7 @@ namespace Project.File.Tests
         public string Id => "ductx";
         public string Name => "DuctX";
         public string Glyph => "wind";
+        public string ResultsName => null;
         public ProjectFormat Format { get; } = Book.Format();
         public string SectionOf(string tableId) => null;
         public IProductProject Open(IProject project, IModuleLog log) => new Opened(this, project);

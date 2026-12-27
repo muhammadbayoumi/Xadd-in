@@ -64,6 +64,7 @@ namespace mbi.samples
         public string Id => "ductx";
         public string Name => "DuctX";
         public string Glyph => "layers-2";
+        public string ResultsName => "the fittings list";
         public IProduct Product => this;
 
         public ProjectFormat Format { get; } = new ProjectFormat("DuctX", 1, new[] { Sizes, Ducts, Fittings, Settings },
