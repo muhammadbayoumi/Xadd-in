@@ -36,6 +36,9 @@ namespace mbi.window.pages
         // Who waits for the save that runs: whoever began it, then those who came since. Null while none runs.
         private List<Action<bool>> _waiting;
 
+        // The write that runs, or ended and is not heard of here yet.
+        private Task _write;
+
         // Whether the save that failed was one to the project's own file.
         private bool _failedAtHome;
         private bool _isGone;
@@ -108,6 +111,9 @@ namespace mbi.window.pages
             End(false);
         }
 
+        /// <summary>Whether a save has ended on its own thread, and how it ended is on its way here.</summary>
+        internal bool IsEnding => _write != null && !Project.IsSaving;
+
         /// <summary>Tells once no save runs, with whether the last one went well; at once where none runs.</summary>
         internal void WhenQuiet(Action<bool> quiet)
         {
@@ -157,6 +163,7 @@ namespace mbi.window.pages
         private void Write(string path, bool over)
         {
             Task<ProjectFileSaved> save = path == null ? _projects.SaveAsync(Project) : _projects.SaveAsAsync(Project, path, over);
+            _write = save;
             save.ContinueWith(_ => _window.Post(() => Step(() => Told(save, path, over))), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
 
@@ -203,6 +210,7 @@ namespace mbi.window.pages
             List<Action<bool>> waiting = _waiting;
             if (waiting == null) return;
             _waiting = null;
+            _write = null;
             Read();
             foreach (Action<bool> one in waiting) one(isSaved);
             _changed();

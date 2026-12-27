@@ -73,10 +73,15 @@ namespace Window.Pages.Tests
             /// <summary>Does something that another thread ends, waits until that has posted so often, and runs it here.</summary>
             internal void RunAfter(Action action, int posts)
             {
+                WaitAfter(action, posts);
+                Run();
+            }
+
+            internal void WaitAfter(Action action, int posts)
+            {
                 int wanted = Volatile.Read(ref _posts) + posts;
                 action();
                 Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref _posts) >= wanted, TimeSpan.FromSeconds(20)), "The save did not end.");
-                Run();
             }
         }
 
@@ -356,7 +361,15 @@ namespace Window.Pages.Tests
         }
 
         // The list tells of the end first, unless nobody follows it any more, and the save's own answer comes last.
-        private void Release(ProjectFileSaved answer, int posts = 2) => _window.RunAfter(() => _rig.Files.HeldSaves.Dequeue().SetResult(answer), posts);
+        private void Release(ProjectFileSaved answer, int posts = 2) => _window.RunAfter(() => End(answer), posts);
+
+        // On another thread, as a disk does.
+        private void End(ProjectFileSaved answer)
+        {
+            var thread = new Thread(() => _rig.Files.HeldSaves.Dequeue().SetResult(answer));
+            thread.Start();
+            thread.Join();
+        }
 
         [Fact]
         public void The_window_hears_of_each_change_on_its_own_thread_only()
@@ -660,6 +673,30 @@ namespace Window.Pages.Tests
             _window.Run();
             Release(null);
             Assert.Equal((1, "Unsaved changes"), (_rig.Files.Saves.Count, one.State.Text));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_Save_as_that_ends_while_the_typing_is_finished_is_heard_of_first(bool isSaved)
+        {
+            ProjectActions one = Open();
+            _rig.Files.Holds = true;
+            _window.Chosen.Enqueue(Rig.Ramp);
+            Press(one.SaveAs);
+            Close(one);
+            _window.IsSlow = true;
+            _timePasses();
+            _window.Run();
+            _window.WaitAfter(() => End(isSaved ? null : Refusal(FileProblem.Held)), 2);
+
+            // The page is done before this thread hears of the save.
+            _window.EndsTyping();
+            Assert.Null(_closed);
+            _window.Run();
+            Assert.Equal(isSaved, _closed);
+            Assert.Empty(_window.Asked);
+            Assert.Equal(isSaved ? null : one.Project, _window.Shown);
         }
 
         [Fact]

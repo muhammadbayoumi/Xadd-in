@@ -109,7 +109,13 @@ namespace mbi.window.pages
 
             void Ask()
             {
-                // One can fail while the typing is finished, too.
+                // One can end while the typing is finished, too. The project knows it before this thread hears how.
+                ProjectActions ending = which.FirstOrDefault(a => a.IsEnding);
+                if (ending != null)
+                {
+                    ending.WhenQuiet(_ => Step(Ask));
+                    return;
+                }
                 if (failed.Count > 0)
                 {
                     Stop(failed[0]);
