@@ -672,7 +672,7 @@ namespace mbi.rebarx.ui.drawing
         /// dot to the stretch before any main bar starts or ends. Otherwise use the whole zone. Aim for the middle, using
         /// the same clear places as a mark first, after the other callouts and before the cover.</item>
         /// <item>a spiral stretch names its marks and pitch. If another stretch uses any of its marks, it gives each
-        /// placement's own count on a separate line, the pitch on the first. Its TOP below the first stretch and any extra turns follow.
+        /// mark's own count on a separate line, the pitch on the first. Its TOP below the first stretch and any extra turns follow.
         /// Its dot stands on the front half nearest the middle where it crosses the axis clear of rings, or at the end
         /// of a partial half if clear. Without a place for the dot there is no callout.</item>
         /// <item>each run of one ring mark in a zone and cage names its mark, count and own gaps, with TOP except for the
@@ -768,8 +768,9 @@ namespace mbi.rebarx.ui.drawing
                 if (spiralCounts && stretches.Any(other => other.Bar != stretch && other.Marks.Any(spiralMarks.Contains)))
                 {
                     var own = type.Placements.Where(p => p.Table == stretch.Table && p.Row == stretch.Row && Math.Abs(p.From - stretch.From) <= Slack);
-                    foreach (BarPlacement placement in own)
-                        words.Add(BarLabels.Of(new[] { placement.Mark }, placement.PerPile, placement.Bar.Bar, type.ShapeReference,
+                    // A last bar cut at the stock length has the stock bars' mark, and counts with them.
+                    foreach (var mark in own.GroupBy(p => p.Mark))
+                        words.Add(BarLabels.Of(new[] { mark.Key }, mark.Sum(p => p.PerPile), stretch.Bar.Bar, type.ShapeReference,
                                               words.Count == 0 ? stretch.Bar.B : null, null));
                 }
                 else words.Add(BarLabels.Of(spiralMarks, null, stretch.Bar.Bar, type.ShapeReference, stretch.Bar.B.Value, null));

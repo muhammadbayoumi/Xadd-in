@@ -84,6 +84,18 @@ namespace RebarX.UI.Tests
                          spirals.Sum(line => int.Parse(line.Split(' ')[2], CultureInfo.InvariantCulture)));
         }
 
+        /// <summary>A last bar that rounds up to the stock length is one more stock bar, so its mark has one line.</summary>
+        [Fact]
+        public void A_last_bar_cut_at_the_stock_length_counts_with_the_stock_bars()
+        {
+            // The lower cage takes 16 stock bars and 11,987.9 mm, cut at 12,000 by the 25 mm step.
+            var type = Dotted(18650, 125, 2000);
+            var spirals = PaperCallouts(type).Where(text => text.Contains(" H12 @")).ToArray();
+            Assert.Equal(new[] { "(03) \u00B7 24 H12 @125 / (04) \u00B7 1 H12 / +1.5 TURNS AT TOP",
+                                 "(03) \u00B7 17 H12 @125 / TOP \u221213.000 / +1.5 TURNS AT TOE" }, spirals);
+            Assert.Equal(type.Bars.Single(b => b.Mark == "P1-03").PerPile, 24 + 17);
+        }
+
         /// <summary>Case 11 shares stock only between the outer stretches of one cage.</summary>
         [Fact]
         public void One_cage_counts_a_pitch_that_returns_after_another_pitch()
