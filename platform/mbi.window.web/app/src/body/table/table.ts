@@ -131,6 +131,8 @@ export class Table {
 
   private readonly editor: Editor;
   private readonly arrow = make('button', 'dropdown-chevron');
+  private readonly add = make('button', 'button');
+  private readonly heading = document.createTextNode('');
   private readonly pending = new Unanswered();
   private readonly status: HTMLElement;
   private readonly events = new AbortController();
@@ -141,6 +143,14 @@ export class Table {
   constructor(private readonly root: HTMLElement, readonly page: string, private readonly send: Send, put: PutList) {
     root.className = 'table';
     this.caption = make('div', 'table-caption', root);
+    this.caption.append(this.heading);
+    this.add.dataset.kind = 'add';
+    this.add.addEventListener('click', () => {
+      if (this.add.hasAttribute('aria-disabled')) return;
+      this.finish();
+      this.flush();
+      this.send.add();
+    });
     this.card = make('div', 'table-card', root);
     this.words = make('div', 'table-words', root);
     // A screen reader has them from the cell.
@@ -218,19 +228,14 @@ export class Table {
   private captionLine(head: BodyToPage['table']['head']) {
     const showAdd = head.add && head.none === undefined;
     this.caption.hidden = !head.caption && !showAdd;
-    this.caption.textContent = head.caption ?? '';
-    if (!showAdd) return;
-    const add = make('button', 'button', this.caption);
-    add.dataset.kind = 'add';
-    add.textContent = head.add!;
+    this.heading.data = head.caption ?? '';
+    // One button for good: a press on it takes the open cell's text, and the table that answers can come before the release.
+    const { add } = this;
+    if (!showAdd) return add.remove();
+    if (add.textContent !== head.add) add.textContent = head.add!;
     say(add, head.addOff);
-    if (head.addOff) add.setAttribute('aria-disabled', 'true');
-    add.addEventListener('click', () => {
-      if (head.addOff) return;
-      this.finish();
-      this.flush();
-      this.send.add();
-    });
+    set(add, 'aria-disabled', head.addOff && 'true');
+    if (!add.isConnected) this.caption.append(add);
   }
 
   private explain({ row, text }: { row: number; text: string }, reason?: string) {

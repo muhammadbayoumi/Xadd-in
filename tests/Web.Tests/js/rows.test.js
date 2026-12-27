@@ -1,4 +1,4 @@
-import { test, equal, click, press, type } from './run.js';
+import { test, equal, click, mouse, press, type } from './run.js';
 import { openPage } from './page.js';
 import { ducts, sizes, tableOf, changed } from './tables.js';
 
@@ -318,4 +318,23 @@ test('Hiding the line completes a deferred go', async () => {
   go(1, 'Length');
   page.say({ ...ducts, head: { ...ducts.head, newRow: undefined, addOff: 'Locked.' } });
   equal(!!get('[data-row="1"] [data-cursor][data-at="2"]'), true);
+});
+
+test('A refresh leaves Add under the finger', async () => {
+  const { page, doc, get, sent, box } = await start();
+  const add = () => get('[data-kind=add]'), { left, top } = add().getBoundingClientRect(), at = [left + 10, top + 10];
+  await click(get('[data-row="1"] [data-at="2"]'));
+  await type('42');
+  // The press takes the text of the open cell, and the answer to it can bring the whole table before the release.
+  await mouse('mousePressed', ...at, { button: 'left', buttons: 1, clickCount: 1 });
+  equal([sent().length, box()], [1, null]);
+  page.say({ ...ducts, last: 1 });
+  await mouse('mouseReleased', ...at, { button: 'left', clickCount: 1 });
+  equal(sent('add').length, 1);
+  add().focus();
+  page.say({ ...ducts, last: 1, head: { ...ducts.head, addOff: 'Excel is busy.' } });
+  equal([doc.activeElement === add(), add().getAttribute('aria-disabled'), add().getAttribute('aria-description')], [true, 'true', 'Excel is busy.']);
+  await press('Enter');
+  page.say({ ...ducts, last: 1 });
+  equal([doc.activeElement === add(), add().getAttribute('aria-disabled'), sent('add').length], [true, null, 1]);
 });
