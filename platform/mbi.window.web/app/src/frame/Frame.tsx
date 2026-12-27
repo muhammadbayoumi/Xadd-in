@@ -63,7 +63,7 @@ function Regions({ widths, body, pane }: Shown & { body: ReactNode; pane: ReactN
     </aside>
     <main className="page">
       {/* PageRoom.tsx sets whether the body is hidden, and writes what is said. */}
-      <div className="page-room banner-page" tabIndex={-1}>
+      <div className="page-room banner-page">
         {banners}
         <div className="page-said" role="status" />
         <div className="page-fill">

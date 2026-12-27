@@ -16,11 +16,21 @@ type Start = NonNullable<Frame['page']>['start'];
 // Two projects of one product have the same ids.
 const pageOf = ({ open }: Frame) => (open === null ? null : JSON.stringify([open.project, open.page]));
 
+function leaveRoom({ target }: FocusEvent) {
+  // When the window itself lost the keyboard, it is still the active element.
+  if (target instanceof Element && target !== document.activeElement) target.removeAttribute('tabindex');
+}
+
 // The one element that is always there for a focus whose own place has gone. An expanded pane hides the page, and then its tab has it.
+// It can take the focus only while it has it: always, a press on a table's scrollbar would take the focus from the cell being typed in.
 export function focusRoom() {
   const room = document.querySelector<HTMLElement>('.page-room')!;
+  room.tabIndex = -1;
+  room.addEventListener('blur', leaveRoom);
   room.focus({ preventScroll: true });
-  if (document.activeElement !== room) document.querySelector<HTMLElement>('.pane [role=tab][aria-selected=true]')?.focus();
+  if (document.activeElement === room) return;
+  room.removeAttribute('tabindex');
+  document.querySelector<HTMLElement>('.pane [role=tab][aria-selected=true]')?.focus();
 }
 
 // Says words to a screen reader, in an element that was there before them. Made new each time, so the same words are said again.
