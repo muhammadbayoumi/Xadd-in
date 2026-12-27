@@ -213,28 +213,165 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void Sheet2_ATypeTooTallEvenAt1To20_IsRefused_NamingTheBoxAndTheScale()
+        public void Sheet2_ATypeTooTallEvenAt1To25_IsRefused_NamingTheBoxAndTheScale()
         {
-            // P1's three cuts on a 2500 mm pile: at 1:20 its units are 30.25 + 125 = 155.25 mm tall and need
-            // 114.25 + 3 x (2 + 155.25) = 586 mm of the column's 574.
-            PileTypeSchedule type = Three(2500);
+            // P1's three cuts on a 3100 mm pile: at 1:25 its units are 30.25 + 124 = 154.25 mm tall and need
+            // 114.25 + 3 x (2 + 154.25) = 583 mm of the column's 574.
+            PileTypeSchedule type = Three(3100);
             var e = Assert.Throws<InvalidOperationException>(() => Sheet2(type, 3));
-            Assert.Equal("The box \"detail-pile-head\" and 3 sections at 1:20, each 155.25 mm tall, need 586 mm down the middle "
+            Assert.Equal("The box \"detail-pile-head\" and 3 sections at 1:25, each 154.25 mm tall, need 583 mm down the middle "
                          + "column and the frame's drawing area has 574 mm: the pile type does not fit sheet 2.", e.Message);
             Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Slots(type));
             Assert.Throws<InvalidOperationException>(() => RebarXSheet2.DetailsLeftOut(type));
         }
 
+        // The owner's choice A on #1670 (2026-12-27): three cuts too tall for the column at 1:20, from 2500 mm, are drawn at 1:25 on
+        // the same sheet, every detail beside them. 2400 mm, which 1:20 holds, keeps it.
+        [Theory]
+        [InlineData(2400.0, 20.0)]
+        [InlineData(2500.0, 25.0)]
+        [InlineData(3000.0, 25.0)]
+        public void Sheet2_SectionsTooTallAt1To20_AreDrawnAt1To25_WithTheirDetails(double diameter, double ratio)
+        {
+            PileTypeSchedule type = Three(diameter);
+            Assert.False(RebarXSheet3.Needed(type));
+            Assert.Null(RebarXSheet2.DetailsLeftOut(type));
+            PlatformSheet sheet = Sheet2(type, 3);
+            Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
+            Assert.Equal(new[] { "section-A", "section-B", "section-C" }, sections.Select(v => v.Id));
+            Assert.All(sections.Concat(details), v => Near(ratio, v.Transform.Ratio));
+            string[] titles = details.SelectMany(DetailTitles).ToArray();
+            Assert.Equal(3, titles.Length);                         // its two spiral zones and its ring
+            Assert.All(titles, t => Assert.EndsWith("   1:" + ratio.ToString("0", CultureInfo.InvariantCulture), t));
+            if (ratio < 25) return;
+
+            // At 1:25 the last ring's words end over the frame's bottom centring mark, 10 mm tall, with 1 mm clear.
+            Assert.All(details.SelectMany(CentringMarks.Words), w => Assert.True(w.MinY >= 10 + 10 + 1 - Tolerance, w.ToString()));
+        }
+
+        // At 1:25 a section's names, each over a band of the paper's colour, stand a whole line apart: closer, one name's band covered
+        // the foot of the name over it (#1670).
+        [Theory]
+        [InlineData(2500.0)]
+        [InlineData(2700.0)]
+        [InlineData(3000.0)]
+        public void Sheet2_At1To25_NoNameCoversAnother(double diameter)
+        {
+            foreach (int bars in new[] { 20, 28, 36 })
+            {
+                PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, bars, 32) },
+                                                               new[] { Spiral(0, 0, 6000, 100), Spiral(1, 6000, 12000, 150), Spiral(2, 12000, 18000, 200) });
+                foreach (Viewport section in Named(Sheet2(type, 3), "section-"))
+                {
+                    Near(25, section.Transform.Ratio);
+                    double[] at = section.Scene.Layers.Single(l => l.Id == "callouts").Primitives.OfType<Label>()
+                                         .Select(l => section.Transform.ToPaper(l.Anchor).Y).OrderBy(y => y).ToArray();
+                    Assert.True(at.Length >= 3);
+                    for (int i = 1; i < at.Length; i++) Assert.True(at[i] - at[i - 1] >= DetailParts.Line - Tolerance, section.Id + " " + (at[i] - at[i - 1]));
+                }
+            }
+        }
+
+        // The same choice on the sections sheet: from 2700 mm four cuts are too wide for the room at 1:20.
+        [Theory]
+        [InlineData(2600.0, 20.0)]
+        [InlineData(2700.0, 25.0)]
+        [InlineData(3000.0, 25.0)]
+        public void Sheet3_TooWideAt1To20_IsDrawnAt1To25_WithItsDetails(double diameter, double ratio)
+        {
+            foreach (PileTypeSchedule type in new[] { Four(diameter), Five(diameter) })
+            {
+                Near(ratio, RebarXSheet3.SectionRatioOf(type));
+                PlatformSheet sheet = Sheet3(type);
+                Viewport[] details = Named(sheet, "details-");
+                Assert.Equal(PileSections.CutsOf(type).Count, Named(sheet, "section-").Length);
+                Assert.Equal(RebarXSheet2.Assign(PileSections.CutsOf(type)).Sum(items => items.Count), details.SelectMany(DetailTitles).Count());
+                Assert.All(Named(sheet, "section-").Concat(details), v => Near(ratio, v.Transform.Ratio));
+            }
+        }
+
+        // At 1:25 the names of a lap of two bar sizes stand clear of the circle: with 1:20's room they covered its edge (#1670).
+        [Fact]
+        public void Sheet3_At1To25_TheNamesStandClearOfTheCircle()
+        {
+            PileTypeSchedule type = RebarXSheet2Tests.Type(3000, 18000,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 36, 32), new LongitudinalZoneRow(1, "P1", 9000, 18000, 28, 25) },
+                new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 150), Spiral(2, 15000, 18000, 100) });
+            foreach (Viewport section in Named(Sheet3(type), "section-"))
+            {
+                Near(25, section.Transform.Ratio);
+                double middle = section.Transform.ToPaper(new Point2(0, 0)).X;
+                Bounds[] right = CentringMarks.Words(section).Where(w => w.MinX > middle && w.Width > 10 && w.MaxY < section.Paper.MaxY - 10 && w.MinY > section.Paper.MinY + 15).ToArray();
+                Assert.NotEmpty(right);
+                Assert.All(right, w => Assert.True(w.MinX >= middle + 60, section.Id + " " + w));
+            }
+        }
+
+        // The owner's second choice A on #1670: a pile whose details do not fit beside their own sections has them in one column, as
+        // near them as they can stand. The sections keep the scale and the places they had without them.
+        [Theory]
+        [InlineData(1200.0, 10.0)]
+        [InlineData(2400.0, 20.0)]
+        public void Sheet2_DetailsThatFitOnlyInOneColumn_StandInIt_AndTheSectionsStay(double diameter, double ratio)
+        {
+            PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
+                                                           new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 150), Spiral(2, 15000, 18000, 100) });
+            Assert.Null(RebarXSheet2.DetailsLeftOut(type));
+            PlatformSheet sheet = Sheet2(type, 3);
+            Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
+            Assert.All(sections.Concat(details), v => Near(ratio, v.Transform.Ratio));
+            Assert.Equal(4, details.SelectMany(DetailTitles).Count());          // three spiral zones and the ring
+
+            // Three units of 150.25 mm, 2 mm apart, as the column holds them with no detail to grow them.
+            Assert.Equal(3, sections.Length);
+            Assert.All(sections, v => Near(150.25, v.Paper.Height));
+            for (int i = 1; i < 3; i++) Near(sections[i - 1].Paper.MinY - 2, sections[i].Paper.MaxY);
+
+            // The details one under another in the cuts' order, in the sections' height, level at the left.
+            Assert.Equal(new[] { "details-A", "details-B", "details-C" }, details.Select(v => v.Id));
+            Assert.True(details[0].Paper.MaxY <= sections[0].Paper.MaxY + Tolerance);
+            Assert.True(details[2].Paper.MinY >= sections[2].Paper.MinY - Tolerance);
+            for (int i = 1; i < 3; i++)
+            {
+                Assert.True(details[i].Paper.MaxY <= details[i - 1].Paper.MinY + Tolerance);
+                Near(details[0].Paper.MinX, details[i].Paper.MinX);
+            }
+
+            // The ring's last line ends over the frame's bottom centring mark, 10 mm tall, with 1 mm clear.
+            Assert.All(details.SelectMany(CentringMarks.Words), w => Assert.True(w.MinY >= 10 + 10 + 1 - Tolerance, w.ToString()));
+        }
+
+        [Fact]
+        public void OneColumn_PutsEachBoxByItsSection_GivesNoneToACutWithoutDetails_AndRefusesTooMany()
+        {
+            PileTypeSchedule type = Three(1200);
+            IReadOnlyList<DetailItem> ring = RebarXSheet2.Assign(PileSections.CutsOf(type)).SelectMany(items => items).Where(i => i.Kind == DetailKind.Ring).ToList();
+            IReadOnlyList<DetailItem> none = Array.Empty<DetailItem>();
+            double unit = SectionUnits.Height(type, 10), tall = DetailsScene.Height(type, ring, 10) + 6;
+
+            // Room for each: its box's middle at its section's, and a cut without details has no box and holds no room.
+            var places = SectionUnits.OneColumn(type, new[] { ring, none, none }, 10, 50);
+            Assert.Null(places[1]);
+            Assert.Null(places[2]);
+            Near(50 + unit / 2, (places[0].Value.Top + places[0].Value.Bottom) / 2);
+            Near(tall, places[0].Value.Bottom - places[0].Value.Top);
+
+            // More than the units' height is refused, never drawn over another.
+            IReadOnlyList<DetailItem> many = Enumerable.Repeat(ring[0], 1 + (int)(3 * (unit + 2) / DetailsScene.Height(type, ring, 10))).ToList();
+            Assert.Null(SectionUnits.OneColumn(type, new[] { many, none, none }, 10, 50));
+        }
+
         [Fact]
         public void Sheet2_DetailsThatOverflowAt1To20_AreLeftOut_AndTheReasonNamesTheScale()
         {
-            // A 2400 mm pile of one run of main bars whose three cuts each show a spiral zone of their own: the ring's detail
-            // goes beside the last (Assign) and makes that unit grow at 1:20, so the column with the details needs more than
-            // 574 mm. Without them it needs 114.25 + 3 x (2 + 150.25) = 571 mm: sheet 2 is drawn at 1:20 without them, and says so.
+            // A 2400 mm pile of one run of main bars whose three cuts each show a spiral zone of their own, with rings of three
+            // sizes: their details go beside the last (Assign) and make that unit grow at 1:20, so the column with the details needs
+            // more than 574 mm, and they do not fit one column of their own either (#1670). Without them it needs 114.25 + 3 x (2 + 150.25) = 571 mm: sheet 2 is drawn at 1:20 without them, and says so.
             PileTypeSchedule type = RebarXSheet2Tests.Type(2400, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
-                                                           new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 150), Spiral(2, 15000, 18000, 100) });
+                                                           new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 150), Spiral(2, 15000, 18000, 100) }, null,
+                                                           RebarXSheet2Tests.ThreeRingSizes());
             IReadOnlyList<IReadOnlyList<DetailItem>> details = RebarXSheet2.Assign(PileSections.CutsOf(type));
-            Assert.Equal(2, details[2].Count);
+            Assert.Equal(4, details[2].Count);
             // The spirals in one and a half turns, the last step before the details are left out.
             double last = DetailsScene.Height(type, details[2].Select(i => i.With(3)).ToList(), 20) + 2 * 3;
             Assert.True(last > 150.25, last + " mm");
@@ -950,14 +1087,14 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void Sheet3_TooWideEvenAt1To20_IsRefused_NamingTheBox()
+        public void Sheet3_TooWideEvenAt1To25_IsRefused_NamingTheBox()
         {
-            // Four cuts of a 3300 mm pile at 1:20: units 30.25 + 165 = 195.25 mm tall stand two to a column, and two columns,
-            // each 212.04 + 6 + 3150 / 20 + 20 = 395.54 mm wide, need 797.08 mm of the room's 671. The first passes the frame.
+            // Four cuts of a 3300 mm pile at 1:25: units 30.25 + 132 = 162.25 mm tall stand three to a column, and two columns,
+            // each 191 + 6 + 3150 / 25 + 20 = 343 mm wide, need 692 mm of the room's 671. The first passes the frame.
             PileTypeSchedule type = Four(3300);
             var e = Assert.Throws<InvalidOperationException>(() => Sheet3(type));
             Assert.StartsWith("The box \"section-A\" ", e.Message);
-            Assert.EndsWith(" passes the frame's drawing area (10, 10)-(831, 584). The sections at 1:20 do not fit the pile type's sections sheet.",
+            Assert.EndsWith(" passes the frame's drawing area (10, 10)-(831, 584). The sections at 1:25 do not fit the pile type's sections sheet.",
                             e.Message);
         }
         // The line names the cuts from the first to the last, however many there are: five cuts are A TO E (#1597's tests
@@ -972,13 +1109,13 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal("SECTIONS A TO E: SEE SHEET 3", see.Text);
         }
 
-        // Ø3500 with two cuts, P1's main bars and one spiral zone: every step of the ladder fits the column's height, and at
+        // Ø4500 with two cuts, P1's main bars and one spiral zone: every step of the ladder fits the column's height, and at
         // every step a box runs into the blocks column. Of refuses the type, and Slots and DetailsLeftOut refuse it in the
         // same words, the last step's (#1597's tests review, SHOULD-7).
         [Fact]
         public void SlotsAndDetailsLeftOut_RefuseATypeNoStepFitsForItsBoxes_InOfsWords()
         {
-            PileTypeSchedule type = RebarXSheet2Tests.Type(3500, 18000, TwoRuns(), new[] { Spiral(0, 0, 18000, 150) });
+            PileTypeSchedule type = RebarXSheet2Tests.Type(4500, 18000, TwoRuns(), new[] { Spiral(0, 0, 18000, 150) });
             Assert.Equal("AB", string.Concat(PileSections.CutsOf(type).Select(c => c.Letter)));
             string refused = Assert.Throws<InvalidOperationException>(() => Sheet2(type, 3)).Message;
             Assert.EndsWith(" overlap.", refused);

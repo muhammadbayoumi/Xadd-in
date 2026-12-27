@@ -47,11 +47,15 @@ namespace mbi.rebarx.ui.drawing
         // up to a spiral name's width without making their unit wider than P1's.
         private const double CallOutRoom = 26.04;
 
+        // The same room at 1:25, where the sheets have width to spare: with 26.04 the names of a lap of two bar sizes covered the
+        // edge of a 3000 mm circle (#1670). The session's own number.
+        private const double CoarsestCallOutRoom = 38;
+
         /// <summary>
         /// The scales the sections and their details are tried at, as 1:this, finest first: 1:10, else 1:20 (#1521, the
-        /// coordinator's ruling on its Q2). Sheet 2's middle column and the sections sheet both step down them.
+        /// coordinator's ruling on its Q2), else 1:25 (the owner's choice A on #1670). Sheet 2's middle column and the sections sheet both step down them.
         /// </summary>
-        internal static readonly IReadOnlyList<double> Ratios = new[] { RebarXSheet2.SectionRatio, RebarXSheet2.CoarserSectionRatio };
+        internal static readonly IReadOnlyList<double> Ratios = new[] { RebarXSheet2.SectionRatio, RebarXSheet2.CoarserSectionRatio, RebarXSheet2.CoarsestSectionRatio };
 
         /// <summary>A scale as the sheets write it, "1:20", in a detail's title or a refusal's words.</summary>
         internal static string Scale(double ratio) => "1:" + ratio.ToString("g", CultureInfo.InvariantCulture);
@@ -73,6 +77,7 @@ namespace mbi.rebarx.ui.drawing
         internal static double Width(PileTypeSchedule type, double ratio)
         {
             double body = 2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead;
+            if (ratio == RebarXSheet2.CoarsestSectionRatio) return body + CoarsestCallOutRoom;
             return body + (ratio == RebarXSheet2.SectionRatio ? Math.Max(CallOutRoom, Math.Min(41.25, 167.04 - body)) : CallOutRoom);
         }
 
@@ -125,7 +130,48 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <exception cref="InvalidOperationException">A detail's zone has no bar to draw, as <see cref="DetailsScene.Height"/> refuses it.</exception>
         internal static double HeightWith(PileTypeSchedule type, IReadOnlyList<DetailItem> details, double ratio)
-            => details.Count == 0 ? Height(type, ratio) : Math.Max(Height(type, ratio), DetailsScene.Height(type, details, ratio) + 2 * DetailsRoom);
+            => details.Count == 0 ? Height(type, ratio) : Math.Max(Height(type, ratio), DetailsHeight(type, details, ratio));
+
+        // The height some details need with their 3 mm above and below.
+        private static double DetailsHeight(PileTypeSchedule type, IReadOnlyList<DetailItem> details, double ratio)
+            => DetailsScene.Height(type, details, ratio) + 2 * DetailsRoom;
+
+        /// <summary>
+        /// The details of every section in one column beside them (#1670), where the units keep their own height: each cut's box as
+        /// near its section's middle as the others let it, in the cuts' order, and none for a cut without details. The places run
+        /// down the sheet from its top, mm of paper. Null where the boxes together are taller than their room.
+        /// </summary>
+        /// <param name="type">The pile type's schedule.</param>
+        /// <param name="details">Each cut's details.</param>
+        /// <param name="ratio">The scale, as 1:this.</param>
+        /// <param name="top">Where the first unit starts.</param>
+        internal static IReadOnlyList<(double Top, double Bottom)?> OneColumn(PileTypeSchedule type, IReadOnlyList<IReadOnlyList<DetailItem>> details,
+                                                                              double ratio, double top)
+        {
+            double unit = Height(type, ratio), bottom = top + details.Count * (unit + GapMm) - GapMm;
+            double[] tall = details.Select(items => items.Count == 0 ? 0 : DetailsHeight(type, items, ratio)).ToArray();
+            // The last line ends above the frame's bottom centring mark where the column has the room (#1670).
+            double overMark = RebarXSheet2.Size.Height - SheetFrame.DefaultMarginMm - SheetFrame.CentringMarkReachMm - CentringMarks.ClearMm + DetailsRoom;
+            if (tall.Sum() <= overMark - top) bottom = overMark;
+            else if (tall.Sum() > bottom - top + 1e-6) return null;
+
+            var places = new (double Top, double Bottom)?[details.Count];
+            double next = top;
+            for (int i = 0; i < tall.Length; i++)
+            {
+                if (tall[i] == 0) continue;
+                double at = Math.Max(next, top + i * (unit + GapMm) + (unit - tall[i]) / 2);
+                places[i] = (at, next = at + tall[i]);
+            }
+            for (int i = tall.Length - 1; i >= 0; i--)
+            {
+                if (places[i] == null) continue;
+                double at = Math.Min(places[i].Value.Top, bottom - tall[i]);
+                places[i] = (at, at + tall[i]);
+                bottom = at;
+            }
+            return places;
+        }
 
         /// <summary>
         /// The point the details' scene's origin falls on in their box: the box's left, the details centred in its height, as
@@ -169,8 +215,11 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>Each cut's place, in the cuts' order.</summary>
         internal IReadOnlyList<Unit> Units => _units;
 
-        /// <summary>Adds a cut's unit and its details' box, with the details drawn in it: none to keep the box empty, a slot.</summary>
-        internal void Add(SectionCut cut, Bounds unit, IReadOnlyList<DetailItem> details, Bounds detailsBox)
+        /// <summary>
+        /// Adds a cut's unit and its details' box, with the details drawn in it: none to keep the box empty, a slot. No box where the
+        /// cut has no detail and the others' stand in one column (#1670).
+        /// </summary>
+        internal void Add(SectionCut cut, Bounds unit, IReadOnlyList<DetailItem> details, Bounds? detailsBox)
             => _units.Add(new Unit(cut, unit, details, detailsBox));
 
         /// <summary>
@@ -179,11 +228,11 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal IEnumerable<(string Id, Bounds Paper)> Drawn()
             => _units.Select(u => (RebarXSheet2.SectionId(u.Cut), u.Section))
-                     .Concat(_units.Where(u => u.Details.Count > 0).Select(u => (RebarXSheet2.DetailsSlotId(u.Cut), u.DetailsBox)));
+                     .Concat(_units.Where(u => u.Details.Count > 0).Select(u => (RebarXSheet2.DetailsSlotId(u.Cut), u.DetailsBox.Value)));
 
         /// <summary>The details box of each cut that draws no detail there, reserved and empty, in the cuts' order.</summary>
         internal IEnumerable<SheetSlot> Slots()
-            => _units.Where(u => u.Details.Count == 0).Select(u => new SheetSlot(RebarXSheet2.DetailsSlotId(u.Cut), u.DetailsBox));
+            => _units.Where(u => u.Details.Count == 0 && u.DetailsBox != null).Select(u => new SheetSlot(RebarXSheet2.DetailsSlotId(u.Cut), u.DetailsBox.Value));
 
         /// <summary>
         /// The viewports: each section, drawn by <see cref="SectionScene"/> with its axis at its unit's place, and after it its
@@ -199,8 +248,8 @@ namespace mbi.rebarx.ui.drawing
                                                   Sheet);
                 if (u.Details.Count == 0) continue;
                 yield return RebarXSheet2.Holding(new Viewport(RebarXSheet2.DetailsSlotId(u.Cut), DetailsScene.Draw(type, u.Details, Ratio, version),
-                                                               RebarXSheet2.Placed(u.DetailsBox, Ratio, 1,
-                                                                                   SectionUnits.DetailsOrigin(u.DetailsBox, type, u.Details, Ratio))),
+                                                               RebarXSheet2.Placed(u.DetailsBox.Value, Ratio, 1,
+                                                                                   SectionUnits.DetailsOrigin(u.DetailsBox.Value, type, u.Details, Ratio))),
                                                   Sheet);
             }
         }
@@ -208,7 +257,7 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>One cut's place: its section's unit, and beside it its details' box with the details drawn there.</summary>
         internal sealed class Unit
         {
-            internal Unit(SectionCut cut, Bounds section, IReadOnlyList<DetailItem> details, Bounds detailsBox)
+            internal Unit(SectionCut cut, Bounds section, IReadOnlyList<DetailItem> details, Bounds? detailsBox)
             {
                 Cut = cut;
                 Section = section;
@@ -225,8 +274,8 @@ namespace mbi.rebarx.ui.drawing
             /// <summary>The details drawn beside it, top first: none where its box is a slot.</summary>
             internal IReadOnlyList<DetailItem> Details { get; }
 
-            /// <summary>Its details' box, on paper: the unit's full height.</summary>
-            internal Bounds DetailsBox { get; }
+            /// <summary>Its details' box, on paper: the unit's full height, or its place in the one column of them all; null where it has none.</summary>
+            internal Bounds? DetailsBox { get; }
         }
     }
 }

@@ -1066,7 +1066,7 @@ namespace RebarX.UI.Tests
                 Assert.Single(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Sheet 2, P4");
                 Assert.Equal(ButtonState.Active, Slot(Export(content)).State);
                 Assert.Equal("RebarX drew sheet 2 of pile type P4 without its spiral and ring details. The spiral and ring details do "
-                             + "not fit the middle column (618.04 of 574 mm); sheet 2 is drawn without them.", Assert.Single(context.Warnings));
+                             + "not fit the middle column (876.56 of 574 mm); sheet 2 is drawn without them.", Assert.Single(context.Warnings));
             }
         }
 
@@ -1581,7 +1581,11 @@ namespace RebarX.UI.Tests
                 {
                     Sheet.Row("P4", 1, 3000, 12, 100), Sheet.Row("P4", 2, 12000, 12, 150), Sheet.Row("P4", 3, 3000, 12, 100),
                 }).ToArray()),
-                Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[] { Sheet.Row("P4", 1, 18000, 20, 2000) }).ToArray()),
+                Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[]
+                {
+                    // Three sizes: one size's ring fits a column of details beside the sections (#1670).
+                    Sheet.Row("P4", 1, 3000, 16, 2000), Sheet.Row("P4", 2, 12000, 20, 2000), Sheet.Row("P4", 3, 3000, 25, 2000),
+                }).ToArray()),
                 Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
                 {
                     Sheet.Row("S1", "P4", 1300, 2300, -2.5, -20.575, null, null, null),

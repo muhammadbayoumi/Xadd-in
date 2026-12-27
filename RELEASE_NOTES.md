@@ -51,6 +51,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX's sheets, the frame's centring marks no longer run through the words of a detail or a section.
 - RebarX Settings now lets you choose how the spirals meet at a cage joint. Choose a lap, closing turns, or both. Existing projects keep the lap by default. The pile's end turns remain a separate choice.
 - RebarX sheet 2 shows closing turns on both spirals at a cage joint when the schedule calls for them. The drawing spreads the turns for clarity and keeps their location at the joint even with a lap.
+- RebarX now draws piles up to 3000 mm in diameter with up to six sections: where the sections do not fit at 1:20, they and their details are drawn at 1:25. Some piles whose sheet 2 had no spiral and ring details now have them, in one column beside the sections.
 - RebarX draws the pile head and toe at the same scale on sheet 2, so you can compare their dimensions directly.
 - RebarX DWG and DXF exports keep the spiral and ring titles, bar lengths and dimensions that could disappear at a detail's edge.
 - CAD exports now set text spacing and the default table style so AutoCAD can open the drawings without repairing these settings.

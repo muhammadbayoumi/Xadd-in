@@ -223,6 +223,10 @@ namespace mbi.rebarx.ui.drawing
             }
 
             const double height = RebarXSheet2.TextMm;
+
+            // How far apart two names stand. At 1:25 the bars stand closer, and the band behind a name covered the foot of the name over
+            // it: a whole line there (#1670). The finer scales keep the 1.45 letter heights their sheets are printed with.
+            double lines = paper.Ratio == RebarXSheet2.CoarsestSectionRatio ? DetailParts.Line : 1.45 * height;
             double radius = type.Row.Diameter / (2 * paper.Ratio);
             bool Fits(Point2 p, double start)
             {
@@ -237,7 +241,7 @@ namespace mbi.rebarx.ui.drawing
             var chosen = new Point2[names.Count];
             for (int pass = 0; pass < 5; pass++)
             {
-                double apart = 1.45 * height * (pass < 3 ? 1 : pass == 3 ? 0.5 : 0);
+                double apart = lines * (pass < 3 ? 1 : pass == 3 ? 0.5 : 0);
                 var order = names.Select((name, i) => (Index: i, Places: name.Places
                     .Where(p => (pass >= 2 || Fits(p, name.Start)) && (pass >= 1 || Clear(p))).ToArray()))
                     .OrderBy(n => n.Places.Length).ToArray();
