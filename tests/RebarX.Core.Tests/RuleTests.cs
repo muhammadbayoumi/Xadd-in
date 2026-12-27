@@ -3027,7 +3027,7 @@ namespace RebarX.Core.Tests
 
             // Where the zone above takes the ring at the boundary, this one has none of its own (Z-05).
             Assert.Equal(perPile.Length == 1 ? new[] { PileRules.EmptyRingZone } : new string[0], schedule.Issues.Select(x => x.RuleId));
-            Assert.Equal(perPile, Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Ring).Select(r => r.PerPile));
+            Assert.Equal(perPile, Expect.Placed(Expect.Type(schedule, "P1"), BarRole.Ring).Select(r => r.PerPile));
         }
 
         [Fact]
@@ -3067,8 +3067,9 @@ namespace RebarX.Core.Tests
         {
             var input = new Input();
             input.Spiral.Clear();
+            // Distinct printed pitches keep ten spiral marks after identical cuts are combined.
             for (int i = 0; i < 5; i++)
-                input.Spiral.Add(new SpiralZoneRow(i, "P1", 2400 * i, 2400 * (i + 1), 10, 100));
+                input.Spiral.Add(new SpiralZoneRow(i, "P1", 2400 * i, 2400 * (i + 1), 10, 100 + 25 * i));
 
             PileTypeSchedule p1 = Expect.Type(input.Build(), "P1");
 
@@ -3158,7 +3159,7 @@ namespace RebarX.Core.Tests
             BarRun middle = BarCutting.Cut(6000.0 / 200 * BarCutting.HelixTurn(840, 200) + 600, 12000, 600, 25);
             Assert.Equal(new[] { (top.FullBars, 12000), (1, top.LastLength), (middle.FullBars, 12000), (1, middle.LastLength),
                                  (end.FullBars, 12000), (1, end.LastLength) },
-                         Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Spiral).Select(b => (b.PerPile, b.Length)));
+                         Expect.Placed(Expect.Type(schedule, "P1"), BarRole.Spiral).Select(b => (b.PerPile, b.Bar.Length)));
         }
 
         [Theory]

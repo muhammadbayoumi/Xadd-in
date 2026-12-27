@@ -32,13 +32,13 @@
       "Bar mark": "TP1-03",
       "Type and size": "H16",
       "No. of members": 4,
-      "No. in each": 15,
-      "Total no.": 60,
+      "No. in each": 30,
+      "Total no.": 120,
       "Length": 12000,
       "Shape code": "77",
       "A": 800,
       "B": 150,
-      "Mass": 1136.4
+      "Mass": 2272.8
     },
     {
       "Bar mark": "TP1-04",
@@ -56,18 +56,6 @@
       "Bar mark": "TP1-05",
       "Type and size": "H16",
       "No. of members": 4,
-      "No. in each": 15,
-      "Total no.": 60,
-      "Length": 12000,
-      "Shape code": "77",
-      "A": 800,
-      "B": 150,
-      "Mass": 1136.4
-    },
-    {
-      "Bar mark": "TP1-06",
-      "Type and size": "H16",
-      "No. of members": 4,
       "No. in each": 1,
       "Total no.": 4,
       "Length": 7200,
@@ -77,7 +65,7 @@
       "Mass": 45.5
     },
     {
-      "Bar mark": "TP1-07",
+      "Bar mark": "TP1-06",
       "Type and size": "H12",
       "No. of members": 4,
       "No. in each": 6,
@@ -89,7 +77,7 @@
       "Mass": 255.7
     },
     {
-      "Bar mark": "TP1-08",
+      "Bar mark": "TP1-07",
       "Type and size": "H12",
       "No. of members": 4,
       "No. in each": 1,
@@ -101,7 +89,7 @@
       "Mass": 3.6
     },
     {
-      "Bar mark": "TP1-09",
+      "Bar mark": "TP1-08",
       "Type and size": "H20",
       "No. of members": 4,
       "No. in each": 14,
