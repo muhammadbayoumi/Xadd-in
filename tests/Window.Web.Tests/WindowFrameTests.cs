@@ -49,12 +49,12 @@ namespace Window.Web.Tests
         public void Reading_inside_content_changed_keeps_the_old_scene()
         {
             DrawingBody Read() => (DrawingBody)pages.Body("drawing");
-            var before = Read().Shown.Scene;
+            var before = Read().Shown.Parts.Single().Scene;
             DrawingBody early = null;
             pages.ContentChanged += () => early = Read();
             Edit(project, "Size", CellValue.Empty);
-            Assert.Same(before, early.Shown.Scene);
-            Assert.NotEqual(project.Edits.Current.Fingerprint, early.Shown.Scene.Version);
+            Assert.Same(before, early.Shown.Parts.Single().Scene);
+            Assert.NotEqual(project.Edits.Current.Fingerprint, early.Shown.Parts.Single().Scene.Version);
         }
 
         [Fact]
@@ -141,13 +141,13 @@ namespace Window.Web.Tests
                 Assert.True(frame.Open(project.Key, page));
                 Run("frame", "losses");
             }
-            var before = drawing.Shown.Scene;
+            var before = drawing.Shown.Parts.Single().Scene;
             Edit(project, "Size", CellValue.Empty);
             string message = Run("frame", "ducts", "drawing");
             Assert.DoesNotContain("\"id\":\"losses\"", message);
             Assert.Contains("\"page\":\"ducts\"", message);
-            Assert.NotSame(before, drawing.Shown.Scene);
-            Assert.Equal(project.Edits.Current.Fingerprint, drawing.Shown.Scene.Version);
+            Assert.NotSame(before, drawing.Shown.Parts.Single().Scene);
+            Assert.Equal(project.Edits.Current.Fingerprint, drawing.Shown.Parts.Single().Scene.Version);
         }
 
         [Fact]

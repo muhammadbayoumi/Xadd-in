@@ -4,7 +4,7 @@ import type { ToPage } from './host';
 import { DrawingView } from './drawing/drawing-view';
 import './drawing/drawing.css';
 
-export function DrawingPane({ caption, svg, hidden, drawn }: ToPage['drawing'] & { drawn: boolean }) {
+export function DrawingPane({ caption, svg, hidden, drawn }: ToPage['drawing']['parts'][number] & { drawn: boolean }) {
   const status = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<DrawingView | null>(null);
