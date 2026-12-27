@@ -238,13 +238,53 @@ namespace RebarX.UI.Tests
             Assert.Null(noSheet);
         }
 
-        [Fact]
-        public void SheetOf_WhereTheListsAreTooLong_NamesTheOneToShorten()
+        /// <summary>Overflowing documents have a continuation and a single warning.</summary>
+        [Theory]
+        [InlineData(200, false)]
+        [InlineData(500, true)]
+        public void LongListsKeepBothSheets(int documents, bool omitted)
         {
-            RebarXSheets sheets = Of(References(200));
+            RebarXSheets sheets = Of(References(documents));
+            Assert.NotNull(sheets.SheetOf("P1", out string why));
+            Assert.Null(why);
+            Assert.True(sheets.NeedsListsSheet("P1"));
+            var extra = sheets.ListsSheetOf("P1", out why);
+            Assert.Null(why);
+            Assert.NotNull(extra);
+            Assert.Same(extra, sheets.ListsSheetOf("P1", out _));
+            Assert.Empty(sheets.NoSheets());
+            string detail = Assert.Single(sheets.ListWarnings).Value.Detail;
+            if (omitted) Assert.EndsWith("documents are on no sheet. Shorten the References table.", detail);
+            else Assert.EndsWith("The whole list is on Sheet 4.", detail);
+            Assert.False(sheets.NeedsListsSheet(null));
+            Assert.False(sheets.NeedsListsSheet("missing"));
+            Assert.Null(Of().ListsSheetOf("P1", out why));
+            Assert.Null(why);
+        }
 
-            Assert.Null(sheets.SheetOf("P1", out string noSheet));
-            Assert.Equal("P1 has no Sheet 2: the lists beside the drawings don't fit on it. Shorten the References table.", noSheet);
+        /// <summary>Project notes that even the lists' sheet has no room for are counted in the warning, beside the documents.</summary>
+        [Theory]
+        [InlineData(0, "are on no sheet. Shorten Project notes in Settings.")]
+        [InlineData(500, "are on no sheet. Shorten the References table and Project notes in Settings.")]
+        public void NotesOnNoSheet_AreInTheWarning(int documents, string end)
+        {
+            const int typed = 600;
+            RebarXSheets sheets = Of(References(documents), Example.Settings(Example.SettingsRow().Concat(new object[]
+            {
+                "Bridge", null, null, null, string.Join("\n", Enumerable.Range(1, typed).Select(i => "Note " + i)),
+            }).ToArray()));
+            Assert.NotNull(sheets.ListsSheetOf("P1", out string why));
+            Assert.Null(why);
+
+            string detail = Assert.Single(sheets.ListWarnings).Value.Detail;
+            Assert.EndsWith(end, detail);
+            PileTypeSchedule type = sheets.Schedule.Types.Single();
+            var own = SheetNotes.Lines(type, sheets.Schedule.Preferences, new string[0]);
+            var fit = mbi.rebarx.ui.drawing.RebarXListsSheet.Fit(type, SheetNotes.Lines(type, sheets.Schedule.Preferences, sheets.Notes), own,
+                                           sheets.Revisions, sheets.References, sheets.Schedule.KeyPlan(type));
+            int left = mbi.rebarx.ui.drawing.RebarXListsSheet.Of(fit, sheets.Title, sheets.Parties, sheets.Version).UnprintedNotes;
+            Assert.InRange(left, 1, typed - 1);
+            Assert.Contains(left + " project notes are on no sheet", detail);
         }
 
         [Fact]

@@ -1906,14 +1906,16 @@ namespace RebarX.UI.Tests.Drawing
             Near(SheetBlockContent.ReferencesHeightMm(2) - SheetBlockContent.ReferencesHeightMm(0), taller);
         }
 
+        /// <summary>Even a direct refusal by paper space uses the ordinary sheet wording.</summary>
         [Fact]
-        public void Sheet2_TooManyReferences_AreRefused()
+        public void Sheet2_RawOverflowUsesTheOrdinaryRefusal()
         {
-            // So many references that the blocks do not fit the column are refused by the sheet's paper space, as too
-            // many notes are (Sheet2_NothingOverlaps_AndAllInsideTheFrame).
-            IReadOnlyList<Reference> references = Enumerable.Range(0, 200).Select(i => new Reference(i, "GENERAL ARRANGEMENT", "GA-" + i)).ToArray();
-
-            Assert.ThrowsAny<ArgumentException>(() => RebarXSheet2.Of(P1(), Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), references, 3, "v1"));
+            var references = Enumerable.Range(0, 200).Select(i => new Reference(i, "GENERAL ARRANGEMENT", "GA-" + i)).ToArray();
+            var type = P1();
+            var refusal = Assert.ThrowsAny<ArgumentException>(() =>
+                RebarXSheet2.Of(type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), references, 3, "v1"));
+            Assert.Equal(type.Mark + " has no Sheet 2: RebarX couldn't draw it.",
+                mbi.rebarx.ui.RebarXSheets.NoSheetText(type.Mark, "Sheet 2", type, refusal));
         }
 
         [Fact]
