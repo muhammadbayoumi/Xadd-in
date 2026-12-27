@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Threading;
@@ -38,6 +39,8 @@ namespace mbi.window.webview
         private int _starts;
         private int _waited;
         private bool _ready;
+        private readonly Queue<Action> _said = new Queue<Action>();
+        private bool _reading;
 
         /// <summary>The page of <paramref name="window"/>, not opened yet.</summary>
         /// <param name="window">The window the page stands in.</param>
@@ -128,7 +131,7 @@ namespace mbi.window.webview
                     {
                         browser = _make();
                         _browser = browser;
-                        browser.Sent += (source, json) => Post(browser, "Reading the page's message", () => Read(source, json));
+                        browser.Sent += (source, json) => _window.Post(() => ReadInTurn(browser, source, json));
                         browser.Ended += repair => Post(browser, "Bringing the page back", () => BringBack(repair));
                         _window.SetContent(browser.Control);
                         // From here, as a browser can hang while it starts; and from the beginning once it has opened.
@@ -175,6 +178,20 @@ namespace mbi.window.webview
             {
                 if (ReferenceEquals(browser, _browser)) ModuleGuard.Run(_log, operation, action);
             });
+        }
+
+        // One message ends before the next begins. A paste waits for the clipboard, and while the program that copied is slow Windows
+        // can run what the window has posted to itself: a value typed after the paste would be taken before it, and the paste refused.
+        private void ReadInTurn(IPageBrowser browser, string source, string json)
+        {
+            _said.Enqueue(() =>
+            {
+                if (ReferenceEquals(browser, _browser)) Read(source, json);
+            });
+            if (_reading) return;
+            _reading = true;
+            while (_said.Count > 0) ModuleGuard.Run(_log, "Reading the page's message", _said.Dequeue());
+            _reading = false;
         }
 
         private void Read(string source, string json)

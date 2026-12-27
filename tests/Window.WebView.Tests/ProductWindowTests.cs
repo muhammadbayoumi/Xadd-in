@@ -4,7 +4,9 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -169,6 +171,54 @@ namespace Window.WebView.Tests
             if (words != null) Assert.Contains(words, answer);
             Assert.Equal(CellValue.FromNumber(expected), project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == "D-01")["Length"]);
             Assert.Empty(_log.Errors);
+        }
+
+        [Fact]
+        public void What_the_page_sends_while_the_clipboard_is_slow_comes_after_the_paste()
+        {
+            string page = null;
+            void Say(JsonText message, int edit) => _made[0].Send(message.Add("page", page).Add("table", "ducts").Add("edit", edit).ToString());
+            JsonText Message(string name) => new JsonText().Add("t", name).Add("v", 1);
+            string Text()
+            {
+                // The program that copied is slow, and Windows goes on running what the window has posted to itself.
+                Say(Message("typed").Add("row", 1).Add("column", "Length").Add("text", "7").Add("back", false), 2);
+                Say(Message("typed").Add("row", 1).Add("column", "Length").Add("text", "8").Add("back", false), 3);
+                Pump();
+                return "5";
+            }
+            string None(string text, out bool failed)
+            {
+                failed = false;
+                return null;
+            }
+
+            ProductWindow window = Make(new WindowClipboard(Text, None));
+            SampleProject project = Ducts(window);
+            window.Open();
+            Got(true);
+            page = FormattableString.Invariant($"{project.Key.Length}:{project.Key}ducts");
+            Say(Message("paste").Add("rows", "1").Add("columns", "6:Length"), 1);
+            string[] answers = Got().Where(m => m.Contains("\"t\":\"answer\"")).ToArray();
+
+            Assert.Empty(_log.Errors);
+            Assert.Equal(new[] { 1, 2, 3 }, answers.Select(m => int.Parse(Regex.Match(m, "\"edit\":(\\d+)").Groups[1].Value)));
+            Assert.Equal(CellValue.FromNumber(8), project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == "D-01")["Length"]);
+        }
+
+        // Only that it is there: reading it would read the clipboard of whoever runs the tests. Without it a paste does nothing and says nothing.
+        [Fact]
+        public void The_window_a_product_makes_has_Windows_own_clipboard()
+        {
+            var engine = new WebEngine(Path.Combine(Path.GetTempPath(), "mbi-no-browser"));
+            _ends.Add(engine);
+            var window = new ProductWindow(_windows, _windows, engine, _store, _log, "DuctX", FakeWindows.Near, "web", () => Look, CultureInfo.InvariantCulture.NumberFormat,
+                File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            _ends.Add(window.Window);
+            object held = window;
+            foreach (string field in new[] { "_talk", "_tables", "clipboard" })
+                held = held.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(held);
+            Assert.IsType<WindowClipboard>(held);
         }
 
         [Fact]
