@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using mbi.platform.editing;
@@ -42,7 +43,7 @@ namespace Platform.Tests.Editing
         [InlineData(false, 1)]
         public void WaitingCell_Sort_of_twins_distinguishes_calculated_and_hand_entered_numbers(bool formulas, int step)
         {
-            // =ROW()-4 or length times a position-dependent factor, or the same running numbers filled by hand.
+            // =ROW()-4 goes with its row. The same numbers typed by hand do not, nor does another formula: two rows may have changed their keys.
             var rig = new Rig(new[] { "No", "Name", "Length", "Extra" },
                 new[] { N(1), T("same"), N(10), N(0) }, new[] { N(2), T("same"), N(10), N(step) });
             rig.Script.Formulas = formulas;
@@ -54,10 +55,120 @@ namespace Platform.Tests.Editing
 
             rig.Service.RetryPending();
             EditTicket ticket = Assert.Single(rig.Ended);
-            Assert.Equal(formulas ? EditStatus.Written : EditStatus.Refused, ticket.Status);
+            bool isRunning = formulas && step == 1;
+            Assert.Equal(isRunning ? EditStatus.Written : EditStatus.Refused, ticket.Status);
             Assert.Equal(N(2), rig.Cell(4, "No"));
-            Assert.Equal(N(formulas ? 100 : 10), rig.Cell(4, "Length"));
+            Assert.Equal(N(isRunning ? 100 : 10), rig.Cell(4, "Length"));
             Assert.Equal(N(10), rig.Cell(5, "Length"));
+        }
+
+        // Rows of a made-up sheet: their number, name, length and cover, a running number and a running total. What a wait brings is done to the rows
+        // themselves, so the test knows which one the user meant, whatever its number is by then.
+        private sealed class Thing
+        {
+            internal int Id, No, Length, Cover;
+            internal string Name;
+        }
+
+        private static CellValue[][] Sheets(IEnumerable<Thing> things, string formulas)
+        {
+            int total = 0;
+            return things.Select((x, i) => new[] { N(x.No), T(x.Name), N(x.Length), N(x.Cover) }
+                .Concat(formulas.Contains("number") ? new[] { N(i + 1) } : new CellValue[0])
+                .Concat(formulas.Contains("total") ? new[] { N(total += x.Length) } : new CellValue[0]).ToArray()).ToArray();
+        }
+
+        // The row that got the waiting value: its id, or 0 where it was kept back. The value is for the row with this id.
+        private static int WhoGot(List<Thing> things, string formulas, int id, Func<List<Thing>, IEnumerable<Thing>> meanwhile)
+        {
+            string[] headers = new[] { "No", "Name", "Length", "Cover" }.Concat(formulas.Split(' ').Where(f => f.Length > 0)).ToArray();
+            var rig = new Rig(headers, Sheets(things, formulas));
+            rig.Script.Formulas = formulas.Length > 0;
+            rig.Service.Reload();
+            WaitForExcel(rig, new EditBatch("Length").Set("items", rig.At(HeaderRow + 1 + things.FindIndex(x => x.Id == id)), "Length", N(777)));
+
+            List<Thing> then = meanwhile(things).ToList();
+            for (int more = then.Count - things.Count; more > 0; more--)
+                rig.Store.InsertRows(Items(), 0, new[] { (IReadOnlyDictionary<string, CellValue>)new Dictionary<string, CellValue> { ["No"] = N(50) } });
+            if (then.Count < things.Count) rig.Store.DeleteRows(Items(), rig.Table.Rows.Take(things.Count - then.Count).Select(r => new RowRef(r.Key, r.SheetRow)).ToArray());
+            CellValue[][] cells = Sheets(then, formulas);
+            for (int row = 0; row < cells.Length; row++)
+                for (int c = 0; c < headers.Length; c++) rig.Store.SetCell("items", HeaderRow + 1 + row, headers[c], cells[row][c]);
+
+            rig.Service.RetryPending();
+            EditTicket ticket = Assert.Single(rig.Ended);
+            int at = rig.Store.Read(Items()).Snapshot.Rows.ToList().FindIndex(r => r["Length"] == N(777));
+            Assert.Equal(at >= 0 ? EditStatus.Written : EditStatus.Refused, ticket.Status);
+            return at < 0 ? 0 : then[at].Id;
+        }
+
+        private static List<Thing> Things(params string[] rows) => rows.Select((row, i) =>
+        {
+            string[] cells = row.Split(' ');
+            return new Thing { Id = i + 1, No = i + 1, Name = cells[0], Length = int.Parse(cells[1]), Cover = int.Parse(cells[2]) };
+        }).ToList();
+
+        private static IEnumerable<Thing> Numbered(IEnumerable<Thing> things) => things.Select((x, i) => { x.No = i + 1; return x; });
+
+        [Theory]
+        [InlineData("number")]
+        [InlineData("total")]
+        [InlineData("number total")]
+        public void WaitingCell_A_cell_changed_in_its_row_is_no_other_row_though_a_twin_stands_beside_it(string formulas) =>
+            Assert.Equal(2, WhoGot(Things("same 10 75", "same 10 75", "same 30 75"), formulas, 2, all => { all[1].Cover = 50; return all; }));
+
+        [Theory]
+        [InlineData("number")]
+        [InlineData("total")]
+        [InlineData("number total")]
+        public void WaitingCell_A_length_changed_in_another_row_is_no_sign_of_a_move(string formulas) =>
+            Assert.Equal(2, WhoGot(Things("same 10 75", "same 10 75", "same 30 75"), formulas, 2, all => { all[0].Length = 20; return all; }));
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("number")]
+        [InlineData("total")]
+        [InlineData("number total")]
+        public void WaitingCell_Is_kept_back_where_rows_were_sorted_and_then_numbered_again(string formulas)
+        {
+            List<Thing> things = Things("a 10 75", "b 10 75", "c 10 75", "d 10 75");
+            foreach ((int id, int no) in new[] { (1, 3), (2, 1), (3, 4), (4, 2) }) things.Single(x => x.Id == id).No = no;
+            Assert.Equal(0, WhoGot(things, formulas, 1, all => Numbered(all.OrderByDescending(x => x.Name))));
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("number")]
+        [InlineData("total")]
+        [InlineData("number total")]
+        public void WaitingCell_Is_kept_back_where_a_row_was_added_and_all_numbered_again(string formulas) =>
+            Assert.Equal(0, WhoGot(Things("a 10 75", "b 10 75", "c 30 75"), formulas, 2, all => Numbered(new[] { new Thing { Id = 9, Name = "new", Length = 40, Cover = 75 } }.Concat(all))));
+
+        // Most rows here have a twin, so the numbers that Excel works out are what a wrong rule goes by. Each history is one that Excel's dialogs or a few
+        // keys give while a value waits.
+        [Theory]
+        [InlineData("number")]
+        [InlineData("total")]
+        public void WaitingCell_Random_histories_reach_no_other_row(string formulas)
+        {
+            for (int seed = 0; seed < 400; seed++)
+            {
+                var random = new Random(seed);
+                List<Thing> things = Enumerable.Range(1, random.Next(2, 7)).Select(i => new Thing { Id = i, Name = "abcdefgh"[random.Next(8)].ToString(), Length = random.Next(1, 4) * 10, Cover = random.Next(1, 4) * 25 }).ToList();
+                Numbered(random.Next(2) == 0 ? things : things.OrderBy(_ => random.Next()).ToList()).Count();
+                int id = random.Next(things.Count) + 1, history = random.Next(3);
+                Thing mine = things[id - 1];
+                (string, int, int) was = (mine.Name, mine.Length, mine.Cover);
+                List<Thing> then = null;
+                int got = WhoGot(things, formulas, id, all =>
+                {
+                    IEnumerable<Thing> rows = history == 0 ? all : all.OrderBy(x => x.Cover).ThenByDescending(x => x.No).ToList();
+                    if (history != 1) rows = rows.Take(id / 2).Concat(new[] { new Thing { Id = 9, Name = "new", Length = random.Next(1, 4) * 10, Cover = 75 } }).Concat(rows.Skip(id / 2)).ToList();
+                    return then = Numbered(rows).ToList();
+                });
+                Thing who = then.SingleOrDefault(x => x.Id == got);
+                Assert.True(who == null || (who.Name, who.Length, who.Cover) == was, $"Seed {seed}, history {history}: the value for row {id} went to row {got}.");
+            }
         }
 
         private static EditBatch LengthEdit(Rig rig, string name, int value) =>
