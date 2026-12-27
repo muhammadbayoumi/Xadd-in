@@ -289,7 +289,9 @@ namespace mbi.window.pages
 
             void CloseThem()
             {
-                if (projects().Any(p => which.All(a => a.Project != p)))
+                // One that came meanwhile, and not one that was closed before or has closed since.
+                IReadOnlyList<OpenProject> open = _projects.All;
+                if (projects().Any(p => open.Contains(p) && which.All(a => a.Project != p)))
                 {
                     WaitForSaves();
                     return;

@@ -170,6 +170,35 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
+        public void The_page_that_says_why_stays_in_front_as_the_other_file_opens()
+        {
+            _rig.Files.Put(Rig.TowerA);
+            var held = new[] { @"C:\Jobs\Budget.xlsx", Rig.TowerA }.Select(path =>
+            {
+                TaskCompletionSource<bool> one = _rig.Files.HeldOpening = new TaskCompletionSource<bool>();
+                _window.ToOpen.Enqueue(path);
+                Press(_places.Open);
+                return one;
+            }).ToArray();
+            foreach (TaskCompletionSource<bool> one in held) _window.RunAfter(() => one.SetResult(true), 2);
+            Assert.Equal((0, 2, "Tower A"), (_window.Shows, _window.ShownProjects, _places.Rows.Single().Cells[0]));
+        }
+
+        [Fact]
+        public void A_project_that_is_closed_already_closes_with_no_word()
+        {
+            Press(_places.New);
+            OpenProject gone = _window.Shown;
+            _rig.Projects.Close(gone);
+            Press(_places.New);
+            bool? closed = null;
+            _places.Close(new[] { gone }, isClosed => closed = isClosed);
+            Assert.Equal((true, 1), (closed, _places.All.Count));
+            _places.Close(new[] { gone, _window.Shown }, isClosed => closed = isClosed);
+            Assert.Equal((true, 0), (closed, _places.All.Count));
+        }
+
+        [Fact]
         public void A_project_that_was_closed_before_its_opening_was_told_is_not_shown()
         {
             _rig.Files.Put(Rig.TowerA);
