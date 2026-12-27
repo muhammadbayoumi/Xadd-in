@@ -698,6 +698,7 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
         /// <param name="ringTops">Whether to give the level of each cage's first ring. Give this up first.</param>
         /// <param name="cageRings">Whether to split ring marks by cage, as the head and toe details do. Give this up second.</param>
+        /// <param name="spiralCounts">Whether a spiral that shares a mark with another gives its own bars' counts (#2327).</param>
         /// <param name="byCage">Whether to name marks per cage and count partial laps.</param>
         /// <param name="insideTops">Whether to give the start levels of stretches that start inside a cage.</param>
         /// <param name="turns">Whether a spiral's callout says its extra turns.</param>
@@ -705,7 +706,7 @@ namespace mbi.rebarx.ui.drawing
         private static List<Primitive> Callouts(PileTypeSchedule type, IReadOnlyList<(CageBar Bar, double X, bool First)> drawn,
                                                 IReadOnlyList<(BarPlacement Bar, IReadOnlyList<string> Marks)> stretches, IReadOnlyList<double> cuts,
                                                 double toe, double reach, double across, double down, bool nameDown,
-                                                bool ringTops = true, bool cageRings = true, bool byCage = true, bool insideTops = true, bool turns = true)
+                                                bool ringTops = true, bool spiralCounts = true, bool cageRings = true, bool byCage = true, bool insideTops = true, bool turns = true)
         {
             double inside = type.SpiralInsideDiameter.Value;                                    // mm
             double above = type.Cap != null ? Soffit(type.Cap) : 0;
@@ -763,6 +764,10 @@ namespace mbi.rebarx.ui.drawing
                 if (places.Length == 0) continue;
                 string name = BarLabels.Of(spiralMarks, null, stretch.Bar.Bar, type.ShapeReference, stretch.Bar.B.Value, null);
                 var words = new List<string> { name };
+                // A mark can be in more than one cage's spiral. Then no other place says how many are for this one (#2327).
+                BarPlacement[] own = type.Placements.Where(b => b.Role == BarRole.Spiral && b.Table == stretch.Table && b.Row == stretch.Row && Math.Abs(b.From - stretch.From) <= Slack).ToArray();
+                if (spiralCounts && own.Any(b => type.Placements.Any(o => o.Mark == b.Mark && !own.Contains(o))))
+                    words = own.Select((b, i) => BarLabels.Of(new[] { b.Mark }, b.PerPile, b.Bar.Bar, type.ShapeReference, i == 0 ? b.Bar.B : null, null)).ToList();
                 if (stretch.From > firstFrom + Slack && (insideTops || type.Cages.Take(type.Cages.Count - 1).Any(cage => Math.Abs(cage.To - stretch.From) <= Slack)))
                     words.Add("TOP " + Level(type, stretch.From));
                 if (turns) words.AddRange(SpiralWinding.Lines(SpiralWinding.Words(type, stretch), RebarXSheet2.CalloutRoomMm));
@@ -860,13 +865,13 @@ namespace mbi.rebarx.ui.drawing
             }
             bool PastFoot() => column.OfType<Label>().Count(l => -l.Anchor.Y * 1000 > type.Row.CageLength + Slack) > (bottom?.Length ?? 0);
             // The counts of each cage first go without their levels: the details name the cage's rings too, and one sheet should give one count.
-            List<Primitive> FewerRings() => Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown, ringTops: false, cageRings: ringTops);
+            List<Primitive> FewerRings() => Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown, ringTops: false, spiralCounts: ringTops, cageRings: ringTops || spiralCounts);
             if (cageRings && PastFoot()) return FewerRings();
 
             // Give up per-cage names and lap counts, then starts inside a cage, then the turns (also on the spiral detail). Keep every joint's TOP.
             if (turns && PastFoot())
                 return Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown,
-                                cageRings: false, byCage: false, insideTops: byCage, turns: insideTops);
+                                ringTops: false, spiralCounts: false, cageRings: false, byCage: false, insideTops: byCage, turns: insideTops);
 
             // Keep the column's order and pitch even if a short zone has to put its name below the column.
             int before = callouts.Count;
