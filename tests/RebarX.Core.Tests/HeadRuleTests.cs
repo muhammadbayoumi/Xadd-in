@@ -134,6 +134,21 @@ namespace RebarX.Core.Tests
             Assert.DoesNotContain(input.Build().Issues, i => i.RuleId == PileRules.SpiralPitchRounded);
         }
 
+        /// <summary>A 140 mm cage on its toe has no room for any turn, so nothing says that a pitch was rounded or that other zones' spiral is made.</summary>
+        [Fact]
+        public void A_cage_with_no_turn_at_all_names_no_zone_and_no_pitch()
+        {
+            Input input = AboveToe(0, new double[0], new[] { 0.0, 60, 148, 60, 140, 148 }, new[] { 0.0, 140, 2000 });
+            input.Types[0] = new PileTypeRow(0, "P1", 1200, 75, 140, 2);
+            input.Longitudinal.Clear();
+            input.WithLongitudinal(0, 140, 20, 25);
+            input.Preferences = new PilePreferences(12000, 40, 60, 40, 100, roundAsCode: true, bottomCover: 0);
+            // Not Build(): its own check takes a zone that starts above the last turn's level for one with a turn.
+            PileSchedule schedule = PileSchedule.Build(new PileProject(input.Preferences, input.Types, input.Longitudinal, input.Spiral, input.Rings, input.Piles));
+            Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.TransverseAboveToe);
+            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.SpiralPitchRounded || i.RuleId == PileRules.EmptySpiralZone);
+        }
+
         // ---- The bottom: the last ring and turn 75 above the toe ---------------------------------------------------
 
         /// <summary><see cref="Zones"/>' 18 m cage, with piles whose toes are the given depths below the cut-off, mm, or none and the bottom cover given.</summary>

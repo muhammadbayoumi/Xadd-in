@@ -248,7 +248,7 @@ namespace mbi.rebarx.ui
         {
             PileRules.ValueImpossible, PileRules.TypeWithoutMark, PileRules.TypeMarkRepeated, PileRules.UnknownType,
             PileRules.ZonesDoNotCover, PileRules.NoZones, PileRules.NoRoom, PileRules.LapTooLong, PileRules.CageShorterThanDiameter,
-            PileRules.BarsContinue,
+            PileRules.BarsContinue, PileRules.EmptyRingZone, PileRules.TransverseAboveToe, PileRules.SpiralPitchRounded, PileRules.EmptySpiralZone,
         };
 
         /// <summary>

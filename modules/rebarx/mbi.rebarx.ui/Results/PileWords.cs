@@ -149,14 +149,14 @@ namespace mbi.rebarx.ui.results
                     {
                         string n = i.ToString(CultureInfo.InvariantCulture);
                         pitches.Add(data.Mm("used" + n) + " mm " + SpiralRange(data, n)
-                                    + (count == 1 ? ". You entered " : " instead of ") + data.Mm("pitch" + n) + " mm");
+                                    + (count == 1 ? ". You entered " : " instead of ") + data.Typed("pitch" + n) + " mm");
                     }
                     title = data.Text("type") + "'s spiral is wound at " + IssueWords.And(pitches) + ".";
                     string step = "a multiple of " + data.Mm("step") + " mm";
                     detail = "Dimensions go down to " + step + " because " + RebarXTables.HeaderOf(PileTables.Settings, PileTables.RoundAsCode)
                              + " is ticked in " + RebarXTables.Words(PileTables.Settings) + ". Enter a "
                              + RebarXTables.HeaderOf(PileTables.Spiral, PileTables.Pitch) + " that is " + step + ", or untick that box to keep "
-                             + (count == 1 ? data.Mm("pitch1") + " mm." : "the pitches you entered.");
+                             + (count == 1 ? data.Typed("pitch1") + " mm." : "the pitches you entered.");
                     return true;
                 }
                 case PileRules.EmptySpiralZone:
