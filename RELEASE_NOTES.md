@@ -108,6 +108,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX sheet 2, where the rings have more than one size, each callout now names one size on its own rings, such as (05) · 4 H20 @2000 and (06) · 2 H20 @2000.
 - On RebarX sheet 2, each spiral that starts lower down the pile, in a lower cage or where the pitch changes, now gives the level it starts at, such as TOP −13.000.
 - On RebarX's sheets, each section now names its bars: every main bar mark, the spiral and the ring.
+- On RebarX sheet 2, each cage's rings now have their own count and spacing, and the level of the first ring in each lower cage, such as (07) · 4 H20 @2000, TOP −14.075.
 - RebarX: the first ring and the first spiral turn now sit 75 mm below the pile head. Before, they sat at the head itself. You still type your zones from 0. The other rings follow at their spacing, and the ring at the bottom stays where it was, unless you set the rings from the top only. The spiral is a little shorter, so its bars and its mass can change slightly (#1561).
 - In RebarX spiral details, extra turns now appear beside the marks that need them. For example, marks 03 and 04 can have 1.5 turns at the top and 05 and 06 at the toe. The bar schedule is unchanged.
 - On RebarX sheet 2, a short last bar's label in MAIN BARS stays inside its column when the run ends above the cage foot.
