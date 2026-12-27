@@ -1,5 +1,5 @@
 import { equal, test } from './run.js';
-import { box, drag, resize } from './drawing.js';
+import { say as draw, box, drag, resize } from './drawing.js';
 import { openPage } from './page.js';
 
 const px = 25.4 / 96;
@@ -41,7 +41,7 @@ async function plan(drawing) {
   const page = await openPage(332, 300);
   page.say({ t: 'theme', v: 1, id: 'test', dark: false, contrast: false,
     values: { '--drawing-paper': 'white', '--drawing-annotation': 'black', '--drawing-selection': 'blue' } });
-  page.say({ t: 'drawing', v: 1, caption: 'Plan', svg: drawing, hidden });
+  draw(page, 'Plan', drawing, hidden);
   return page;
 }
 
@@ -95,7 +95,7 @@ test('A plan sent to a closed pane finds its room', async () => {
   const page = await plan(grid(5));
   const pane = page.document.querySelector('.body');
   pane.style.display = 'none';
-  page.say({ t: 'drawing', v: 1, caption: 'Other', svg: grid(120), hidden });
+  draw(page, 'Other', grid(120), hidden);
   pane.style.display = '';
   await resize(page, 332, 300);
   equal(status(page), '10 of 120 names shown. Zoom in for the rest.');
@@ -120,13 +120,13 @@ test('A name keeps clear of a mark, which is round', async () => {
   // The mark stands dx, dy px from the name's right end and the middle of its height. A drawing 60 mm wide is at 5 px a mm.
   const shows = (text, dx, dy) => {
     const across = 12 + pen.measureText(text).width + dx, down = -8.35 + dy;
-    page.say({ t: 'drawing', v: 1, caption: text + dx + dy, hidden, svg: svg(60, 40, ring(20 + across / 5, 20 + down / 5) + label(20, 20, text, text)) });
+    draw(page, text + dx + dy, svg(60, 40, ring(20 + across / 5, 20 + down / 5) + label(20, 20, text, text)), hidden);
     return visible(page).length;
   };
   equal([shows('AB', 9.9, 0), shows('AB', 10, 0)], [0, 1]); // 9 px and half its line of 1.9.
   equal(shows('AB', 8, -15), 1); // Its square meets the name's corner, and it does not.
   equal(shows('A long name goes on', 0, 0), 0); // Into the next cell of 80 px.
-  page.say({ t: 'drawing', v: 1, caption: 'Own', hidden, svg: svg(60, 40, ring(20, 20, 14) + label(20, 20, 'AB', 'AB')) });
+  draw(page, 'Own', svg(60, 40, ring(20, 20, 14) + label(20, 20, 'AB', 'AB')), hidden);
   equal(visible(page).length, 1);
 });
 
@@ -146,7 +146,7 @@ test('A label too small to draw takes no room', async () => {
 
 test('No name is hidden where nothing can say so', async () => {
   const page = await plan(grid(5));
-  page.say({ t: 'drawing', v: 1, caption: 'Silent', svg: svg(60, 40, label(20, 20, 'First', 'A') + label(20, 20, 'Second', 'B')) });
+  draw(page, 'Silent', svg(60, 40, label(20, 20, 'First', 'A') + label(20, 20, 'Second', 'B')));
   equal([visible(page).length, status(page)], [2, '']);
 });
 
@@ -156,7 +156,7 @@ test('The line belongs to its drawing', async () => {
   equal([line.getAttribute('role'), line.getClientRects().length, line.textContent !== ''], ['status', 1, true]);
   page.say({ t: 'words', v: 1, text: 'Reading' });
   equal(line.getClientRects().length, 0);
-  page.say({ t: 'drawing', v: 1, caption: 'Elevation', svg: svg(60, 40, '<path stroke="black" d="M0 0H60"/>') });
+  draw(page, 'Elevation', svg(60, 40, '<path stroke="black" d="M0 0H60"/>'));
   equal(status(page), '');
 });
 

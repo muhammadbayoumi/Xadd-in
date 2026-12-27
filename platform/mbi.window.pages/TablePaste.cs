@@ -111,6 +111,26 @@ namespace mbi.platform.window
         }
 
 
+        /// <summary>Excel's tab-separated text, read back by <see cref="ClipboardBlock"/>.</summary>
+        internal static string ClipboardText(IEnumerable<IEnumerable<string>> rows)
+        {
+            var text = new StringBuilder();
+            foreach (var row in rows)
+            {
+                bool first = true;
+                foreach (string field in row)
+                {
+                    if (!first) text.Append('\t');
+                    first = false;
+                    if (field.Contains("\t") || field.Contains("\r") || field.Contains("\n") || field.Contains("\""))
+                        text.Append('"').Append(field.Replace("\"", "\"\"")).Append('"');
+                    else text.Append(field);
+                }
+                text.Append("\r\n");
+            }
+            return text.ToString();
+        }
+
         /// <summary>
         /// The block a text from Excel's clipboard holds: lines of tab-separated cells. A cell Excel quotes, because it
         /// holds a line break, a tab or a quote, is one cell, with its doubled quotes made single. The line break that ends

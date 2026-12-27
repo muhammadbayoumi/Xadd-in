@@ -40,14 +40,112 @@ namespace RebarX.Core.Tests
             return SheetNotes.Lines(Expect.Type(schedule, "P1"), input.Preferences, projectNotes ?? None);
         }
 
-        // The LAPS note's lines: the one that starts with "LAPS:" and the line under it when that continues it.
+        // The LAPS note's lines: the one that starts with "LAPS:" and all its continuation lines.
         private static string[] Laps(IReadOnlyList<string> notes)
         {
             int at = notes.ToList().FindIndex(l => l.StartsWith("LAPS:", StringComparison.Ordinal));
             Assert.True(at >= 0, "No LAPS note in: " + string.Join(" | ", notes));
-            return at + 1 < notes.Count && notes[at + 1].StartsWith(" ", StringComparison.Ordinal) && !notes[at + 1].Contains("PROJECT NOTES")
-                ? new[] { notes[at], notes[at + 1] }
-                : new[] { notes[at] };
+            return notes.Skip(at).TakeWhile((line, i) => i == 0 || line.StartsWith(" ", StringComparison.Ordinal)).ToArray();
+        }
+
+        private const string LargerBar = " WHERE THE MAIN BARS CHANGE SIZE, THE LAP IS THE LARGER BAR'S.";
+
+        // The 9 m cage in cases 01, 04 and 17.
+        private static Input ShortPile()
+        {
+            return new Input
+            {
+                Preferences = Input.With(lapLong: Blank, lapSpiral: Blank, lapRing: Blank, projection: 40),
+                Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1200, 100, 9000, 4) },
+                Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) },
+            }.WithLongitudinal(0, 9000, 12, 25);
+        }
+
+        [Fact]
+        public void Without_a_main_bar_lap_the_note_starts_with_the_spiral_or_the_rings()
+        {
+            Input input = ShortPile();
+            Assert.Equal(new[] { "LAPS: SPIRAL 48d = 576 mm (H12),", " RINGS 48d = 960 mm (H20)." }, Laps(Notes(input)));
+
+            input.Spiral.Clear();
+            PileSchedule schedule = PileSchedule.Build(new PileProject(input.Preferences, input.Types, input.Longitudinal, input.Spiral,
+                                                                       input.Rings, input.Piles, input.Caps));
+            Assert.Equal(new[] { "LAPS: RINGS 48d = 960 mm (H20)." }, Laps(SheetNotes.Lines(schedule.Types.Single(), schedule.Preferences, None)));
+        }
+
+        [Fact]
+        public void A_size_that_laps_itself_prints_once_without_a_size_change()
+        {
+            Assert.Equal(new[] { "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 60d = 720 mm (H12),", " RINGS 60d = 1,200 mm (H20)." },
+                         Laps(Notes(ExampleP1())));
+        }
+
+        [Theory]
+        [InlineData(25, 20)]
+        [InlineData(20, 25)]
+        public void Where_two_sizes_lap_only_each_other_only_the_larger_prints(double above, double below)
+        {
+            Input input = ShortPile().WithLongitudinal(0, 5000, 12, above, 5000, 9000, 12, below);
+            Assert.Equal(new[]
+            {
+                "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 48d = 576 mm (H12),",
+                " RINGS 48d = 960 mm (H20).",
+                LargerBar,
+            }, Laps(Notes(input)));
+        }
+
+        /// <summary>
+        /// Beside a bundle of three a blank lap is 1.2 times as long, though the larger bar that sizes it stands in pairs or alone:
+        /// the note gives the length the bars are lapped by, and not the shorter one.
+        /// </summary>
+        [Theory]
+        [InlineData(24, 25, 3, 16, 32, 2)]
+        [InlineData(16, 32, 2, 24, 25, 3)]
+        [InlineData(24, 25, 3, 8, 32, 1)]
+        [InlineData(24, 32, 3, 16, 25, 2)]
+        public void A_size_change_beside_a_bundle_of_three_prints_the_lap_that_is_drawn(int count, double bar, int bundle, int countBelow, double barBelow, int bundleBelow)
+        {
+            var input = new Input
+            {
+                Preferences = Input.With(stock: 12000, lapLong: Blank),
+                Longitudinal = new List<LongitudinalZoneRow>
+                {
+                    new LongitudinalZoneRow(0, "P1", 0, 6000, count, bar, bundle), new LongitudinalZoneRow(1, "P1", 6000, 12000, countBelow, barBelow, bundleBelow),
+                },
+            };
+            PileTypeSchedule type = input.Build().Types.Single();
+            double[] drawn = type.Lines.SelectMany(l => l.Laps).Where(l => !double.IsNaN(l.Bar)).Select(l => Math.Round(l.Length)).Distinct().ToArray();
+            string note = string.Join("", Laps(Notes(input))).Split(new[] { "SPIRAL" }, StringSplitOptions.None)[0];
+            double[] given = System.Text.RegularExpressions.Regex.Matches(note, "= ([0-9,]+) mm").Cast<System.Text.RegularExpressions.Match>()
+                                   .Select(m => double.Parse(m.Groups[1].Value, System.Globalization.NumberStyles.AllowThousands, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            Assert.NotEmpty(drawn);
+            Assert.Equal(drawn.OrderBy(l => l), given.OrderBy(l => l));
+        }
+
+        [Theory]
+        [InlineData(12000, "LAPS: SPIRAL 60d = 600 mm (H10),")]
+        [InlineData(9000, "LAPS: LONGITUDINAL IN BUNDLES OF THREE 72d = 1,800 mm (H25), SPIRAL 60d = 600 mm (H10),")]
+        public void A_bundle_of_three_prints_its_longer_lap_only_when_it_laps(double stock, string first)
+        {
+            var input = new Input
+            {
+                Preferences = Input.With(stock: stock, lapLong: Blank),
+                Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 12000, 24, 25, 3) },
+            };
+            Assert.Equal(new[] { first, " RINGS 40d = 640 mm (H16)." }, Laps(Notes(input)));
+        }
+
+        [Fact]
+        public void An_unsized_overlap_adds_neither_a_size_nor_the_size_change_line()
+        {
+            // The cage ends only 600 mm past the change, short of the 1,000 mm lap.
+            Input input = new Input().WithLongitudinal(0, 11400, 16, 25, 11400, 12000, 16, 20);
+            PileTypeSchedule type = Expect.Type(input.Build(), "P1");
+            Assert.NotEmpty(type.Lines);
+            Assert.All(type.Lines, line => Assert.True(double.IsNaN(Assert.Single(line.Laps).Bar)));
+            Assert.Equal(new[] { "LAPS: SPIRAL 60d = 600 mm (H10),", " RINGS 40d = 640 mm (H16)." },
+                         Laps(SheetNotes.Lines(type, input.Preferences, None)));
         }
 
         [Fact]
@@ -124,13 +222,14 @@ namespace RebarX.Core.Tests
         public void Blank_laps_print_the_code_s_lap_in_bar_diameters_and_in_mm()
         {
             // #1368: 48d for a longitudinal bar to 19 mm, 60d from 20 mm, 48d for a spiral and for a ring.
-            Input input = ExampleP1(Input.With(lapLong: Blank, lapSpiral: Blank, lapRing: Blank))
+            Input input = ExampleP1(Input.With(stock: 7000, lapLong: Blank, lapSpiral: Blank, lapRing: Blank))
                 .WithLongitudinal(0, 10000, 20, 25, 10000, 18000, 10, 16);
 
             Assert.Equal(new[]
             {
                 "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), 48d = 768 mm (H16), SPIRAL 48d = 576 mm (H12),",
                 " RINGS 48d = 960 mm (H20).",
+                LargerBar,
             }, Laps(Notes(input)));
         }
 
@@ -188,7 +287,7 @@ namespace RebarX.Core.Tests
         public void Each_size_of_a_bar_type_prints_once_in_the_schedule_s_mark_order()
         {
             // H32 at the top, H25 below it, H32 again at the bottom: two sizes, the top's first.
-            Input input = ExampleP1().WithLongitudinal(0, 6000, 12, 32, 6000, 12000, 12, 25, 12000, 18000, 12, 32);
+            Input input = ExampleP1(Input.With(stock: 5500, lapLong: 60)).WithLongitudinal(0, 6000, 12, 32, 6000, 12000, 12, 25, 12000, 18000, 12, 32);
             PileSchedule schedule = input.Build();
             PileTypeSchedule type = Expect.Type(schedule, "P1");
             double[] sizes = Expect.Bars(type, BarRole.Longitudinal).Select(b => b.Bar).Distinct().ToArray();
@@ -283,6 +382,29 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void The_pairs_in_case_21_lap_by_the_H32_alone()
+        {
+            var input = new Input
+            {
+                Preferences = Input.With(lapLong: 43.75, lapSpiral: 50, lapRing: 48, minimum: 80, lifted: Blank, projection: 53.125),
+                Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 100, 24900, 4) },
+                Longitudinal = new List<LongitudinalZoneRow>
+                {
+                    new LongitudinalZoneRow(0, "P1", 0, 20900, 26, 32, 2),
+                    new LongitudinalZoneRow(1, "P1", 20900, 24900, 26, 25, 2),
+                },
+                Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 20900, 16, 150), new SpiralZoneRow(1, "P1", 20900, 24900, 12, 150) },
+                Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 24900, 20, 2000) },
+            };
+            Assert.Equal(new[]
+            {
+                "LAPS: LONGITUDINAL 43.75d = 1,400 mm (H32), SPIRAL 50d = 800 mm (H16), 50d = 600 mm (H12),",
+                " RINGS 48d = 960 mm (H20).",
+                LargerBar,
+            }, Laps(Notes(input)));
+        }
+
+        [Fact]
         public void A_bundle_s_laps_level_at_a_joint_and_at_a_change_of_size_say_both()
         {
             // docs/rebarx/cases/21: with the bars 53.125 bar diameters above the pile head, the joints end at 10,300 and
@@ -335,7 +457,10 @@ namespace RebarX.Core.Tests
             int stock = notes.FindIndex(l => l.StartsWith("BARS ARE CUT FROM", StringComparison.Ordinal));
             int laps = notes.FindIndex(l => l.StartsWith("LAPS:", StringComparison.Ordinal));
             Assert.Equal(" RINGS 48d = 960 mm (H20).", notes[laps + 1]);
-            Assert.Equal(expected, notes.Skip(laps + 2).Take(stock - laps - 2));
+            int start = laps + 2;
+            if (zones.Where((_, i) => i % 5 == 3).Distinct().Count() > 1)
+                Assert.Equal(LargerBar, notes[start++]);
+            Assert.Equal(expected, notes.Skip(start).Take(stock - start));
             Assert.Equal(expected.Length == 0 ? 0 : 1, notes.Count(l => l.Contains("BUNDLE'S")));
         }
 

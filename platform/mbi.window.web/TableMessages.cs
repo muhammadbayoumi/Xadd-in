@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
+using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.window.pages;
 
@@ -18,7 +19,6 @@ namespace mbi.window.web
         private readonly string _page;
         private readonly string[] _tables;
         private readonly TableSession _session;
-        // Whether the page has the table, so that a change alone means something to it.
         private bool _sent;
 
         /// <summary>Creates the messages of one table.</summary>
@@ -35,18 +35,66 @@ namespace mbi.window.web
 
         private string Id => _session.Part.Schema.TableId;
 
+        /// <summary>Hands this table's typing and drafts to the session. The listener receives answers through <see cref="TableSession.Answered"/>.</summary>
+        /// <exception cref="PageMessageException">A required field is missing or invalid, or the column is unknown.</exception>
+        public bool Take(PageMessage message)
+        {
+            if (message == null) throw new ArgumentNullException(nameof(message));
+            if (message.Name != WebMessages.Typed && message.Name != WebMessages.Draft) return false;
+            if (message.Text("page") != _page || message.Text("table") != Id) return false;
+
+            int row = message.Number("row");
+            string column = message.Text("column");
+            string text = message.Text("text");
+            if (message.Name == WebMessages.Draft && !message.Flag("open"))
+            {
+                _session.CloseDraft();
+                return true;
+            }
+
+            if (!_session.Headers.Contains(column))
+                throw new PageMessageException($"The table '{Id}' has no column '{column}'.");
+            if (message.Name == WebMessages.Draft)
+                _session.Draft(row, column, text);
+            else
+            {
+                int edit = message.Number("edit");
+                if (message.Flag("back")) _session.TakeBack(edit, row, column);
+                else _session.Type(edit, row, column, text);
+            }
+            return true;
+        }
+
+        /// <summary>The messages for one session answer, in the order the page needs them.</summary>
+        public IReadOnlyList<string> Texts(TableAnswer answer)
+        {
+            if (answer == null) throw new ArgumentNullException(nameof(answer));
+            if (!answer.Number.HasValue) return new[] { Changed(answer) };
+            if (!_sent) return new[] { Whole() };
+
+            JsonText message = WebMessages.Message(WebMessages.Answer).Add("id", Id).Add("edit", answer.Number.Value);
+            if (answer.Became == CellState.Waiting) message.Add("state", "waiting");
+            if (answer.Became == CellState.Refused) message.Add("state", "refused").Add("reason", answer.Reason);
+            string text = Add(message, answer).ToString();
+            return HeadChanged(answer) ? new[] { text, Whole() } : new[] { text };
+        }
+
         /// <summary>The whole table, for a page that has loaded or that opens it.</summary>
         public string Whole()
         {
-            _sent = true;
             Column[] columns = Columns();
-            return WebMessages.Message(WebMessages.Table).Add("page", _page).Add("tables", _tables).Add("id", Id).Add("last", _session.HighestEdit)
-                              .Add("head", Head(columns)).Add("rows", _session.Rows.Select(row => Row(row, columns))).ToString();
+            JsonText message = WebMessages.Message(WebMessages.Table).Add("page", _page).Add("tables", _tables).Add("id", Id).Add("last", _session.HighestEdit);
+            OpenCell open = _session.Open;
+            if (open != null)
+                message.Add("draft", Cell(open.Row, Array.FindIndex(columns, column => column.Name == open.Header), open.Text));
+            message.Add("head", Head(columns)).Add("rows", _session.Rows.Select(row => Row(row, columns)));
+            _sent = true;
+            return message.ToString();
         }
 
         /// <summary>
         /// What changed with no edit of the window: the changed cells, and the rows' order where that changed. The whole table while
-        /// the page has none.
+        /// the page has none, the product gives a new part or the head's marks or problems change.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="answer"/> is null.</exception>
         /// <exception cref="ArgumentException">It answers an edit: its number would be lost here.</exception>
@@ -54,23 +102,32 @@ namespace mbi.window.web
         {
             if (answer == null) throw new ArgumentNullException(nameof(answer));
             if (answer.Number.HasValue) throw new ArgumentException("The answer to edit " + answer.Number + " goes with its number.", nameof(answer));
-            return _sent ? Add(WebMessages.Message(WebMessages.Rows).Add("id", Id), answer, Columns()).ToString() : Whole();
+            return !_sent || HeadChanged(answer) ? Whole() : Add(WebMessages.Message(WebMessages.Rows).Add("id", Id), answer).ToString();
         }
 
-        /// <summary>Adds an answer's <c>order</c>, where the list of rows changed, and its <c>cells</c>, each of them whole.</summary>
-        internal JsonText Add(JsonText message, TableAnswer answer) => Add(message, answer, Columns());
+        private static bool HeadChanged(TableAnswer answer) =>
+            answer.NewPart || answer.HeaderMarks.Count > 0 || answer.Problems != null;
 
-        private JsonText Add(JsonText message, TableAnswer answer, Column[] columns)
+        /// <summary>Adds an answer's changed order and row marks, and its cells, each of them whole.</summary>
+        internal JsonText Add(JsonText message, TableAnswer answer)
         {
+            Column[] columns = Columns();
             if (answer.Order != null) message.Add("order", answer.Order);
+            if (answer.RowMarks.Count > 0)
+                message.Add("marks", answer.RowMarks.Select(pair => Marked(new JsonText().Add("row", pair.Key), pair.Value)));
             return message.Add("cells", answer.Cells.Select(cell =>
             {
                 int at = Array.FindIndex(columns, column => column.Name == cell.Header);
-                var said = new JsonText().Add("row", cell.Row).Add("at", at).Add("text", cell.Text);
+                var said = Cell(cell.Row, at, cell.Text);
                 AddMore(said, cell, columns[at]);
                 return said;
             }));
         }
+
+        private static JsonText Cell(int row, int at, string text) => new JsonText().Add("row", row).Add("at", at).Add("text", text);
+
+        private static JsonText Marked(JsonText message, TableMark mark) =>
+            mark == null ? message : message.Add("mark", mark.Severity == Severity.Error ? "error" : "warning").Add("note", mark.Text);
 
         // ---- What is said once ----
 
@@ -114,13 +171,17 @@ namespace mbi.window.web
             AddText(head, "caption", part.Caption);
             AddText(head, "none", part.WhyNoRows);
             if (part.Words != null) head.Add("add", part.Words.Add).Add("newRow", part.Words.NewRow).Add("empty", part.Words.Empty).Add("numbered", part.Words.RowMarks);
-            return head.Add("columns", columns.Select(column =>
+            head.Add("columns", columns.Select(column =>
             {
                 JsonText said = new JsonText().Add("name", column.Name).Add("title", column.Title).Add("side", column.Right ? "right" : "left").Add("kind", column.Kind);
                 AddText(said, "says", column.Says);
                 AddText(said, "tip", column.Tip);
-                return column.List.Count > 0 ? said.Add("list", column.List) : said;
+                if (column.List.Count > 0) said.Add("list", column.List);
+                _session.HeaderMarks.TryGetValue(column.Name, out TableMark mark);
+                return Marked(said, mark);
             }));
+            if (_session.Problems.Count > 0) head.Add("problems", _session.Problems.Select(problem => problem.Message));
+            return head;
         }
 
         // ---- What each row says ----
@@ -134,7 +195,8 @@ namespace mbi.window.web
                 JsonText said = new JsonText().Add("at", at);
                 if (AddMore(said, cells[at], columns[at])) more.Add(said);
             }
-            JsonText written = new JsonText().Add("id", row).Add("texts", cells.Select(cell => cell.Text));
+            _session.RowMarks.TryGetValue(row, out TableMark mark);
+            JsonText written = Marked(new JsonText().Add("id", row), mark).Add("texts", cells.Select(cell => cell.Text));
             return more.Count > 0 ? written.Add("more", more) : written;
         }
 
@@ -156,7 +218,8 @@ namespace mbi.window.web
             if (cell.State != CellState.Written) Say("state", cell.State == CellState.Waiting ? "waiting" : "refused");
             if (cell.Reason != null) Say("reason", cell.Reason);
             if (cell.Held != null) Say("held", cell.Held);
-            return any;
+            Marked(said, cell.Mark);
+            return any || cell.Mark != null;
         }
 
         // Words that are not written yet are not said: the page shows no placeholder to a user. Today's window does (#147 item 18).

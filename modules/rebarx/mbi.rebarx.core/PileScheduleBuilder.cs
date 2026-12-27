@@ -122,6 +122,8 @@ namespace mbi.rebarx.core
             ReadZones(_project.Rings, byMark);
 
             CheckGrades();
+            if (!_project.ProjectNameFits)
+                Add(PileRules.ProjectNameTooLong, IssueSeverity.Warning, Cells(Cell(PileTables.Settings, 0, PileTables.ProjectName)), null, null);
             _step = _preferences.CutLengthStep;
             _dimension = _preferences.DimensionStep;
             CheckedInputs inputs = CheckInputs();

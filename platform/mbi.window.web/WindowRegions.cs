@@ -29,6 +29,7 @@ namespace mbi.window.web
         internal bool SidebarOpen => _share.SidebarOpen;
         internal bool SidebarOverPage => _share.SidebarOverPage;
         internal bool SidePaneOpen => _share.SidePaneOpen;
+        internal int SidePaneWidth => _share.SidePaneWidth;
 
         /// <summary>Raised when the message for the page changes.</summary>
         public event Action Changed;
