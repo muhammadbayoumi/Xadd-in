@@ -107,7 +107,8 @@ namespace mbi.rebarx.ui.drawing
         /// The section as the sheets print it, at 1:<paramref name="ratio"/>: <see cref="Draw"/>'s, with its dimensions
         /// (<see cref="Dimensions"/>), bar names beside it and its title under it (#1412),
         /// «SECTION A–A» and its scale, as rev 7 writes them (s3:179-180, <see cref="SectionUnits"/>). The window's canvas has its
-        /// own caption, and no scale on paper.
+        /// own caption, and no scale on paper. Only the sheet lists the different marks of one complete bundle
+        /// a row below the zone name, using the bars at this cut.
         /// </summary>
         internal static Scene OnSheet(PileTypeSchedule type, SectionCut cut, double ratio, string version)
         {
@@ -124,7 +125,42 @@ namespace mbi.rebarx.ui.drawing
             }, 3);
             var dimensions = new Layer("dimensions", PileRoles.Annotation, Dimensions(type.Mark, type.Row.Diameter, type.Cover, ratio).ToList<Primitive>(), 3);
             var callouts = new Layer("callouts", PileRoles.Annotation, Callouts(type, cut, drawn, paper).ToList(), 3);
-            return new Scene(drawn.LocalOrigin, drawn.Layers.Concat(new[] { dimensions, callouts, title }).ToList(), 1, version);
+            var layers = drawn.Layers.Concat(new[] { dimensions, callouts, title }).ToList();
+            string marks = BundleMarks(type, cut.At, cut.Longitudinal);
+            if (marks != null && Fits(drawn, marks, ratio))
+                layers.Add(new Layer("bundle.marks", PileRoles.Annotation, new Primitive[]
+                {
+                    new Label(pile, paper.P(0, -DetailParts.RowMm), marks, RebarXSheet2.TextMm, SizeUnit.Paper,
+                              LabelAlignment.Centre, 0, PileRoles.Annotation),
+                }, 3));
+            return new Scene(drawn.LocalOrigin, layers, 1, version);
+        }
+
+        // Whether the marks' row stands clear of the ring and the bars: in a small pile they would run through its words. The
+        // elevation still names the pair there, and the names beside the section every mark.
+        private static bool Fits(Scene drawn, string marks, double ratio)
+        {
+            double inside = drawn.Layers.Where(l => l.Id == "ring").SelectMany(l => l.Primitives).Select(p => p.Bounds.MaxX)
+                .Concat(drawn.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).OfType<Marker>()
+                             .Select(b => Math.Sqrt(b.Point.X * b.Point.X + b.Point.Y * b.Point.Y) - b.Size / 2)).DefaultIfEmpty(0).Min();
+            double x = DetailParts.Width(marks) / 2, y = DetailParts.RowMm + RebarXSheet2.TextMm / 2;      // the row's lower corner, mm of paper
+            return Math.Sqrt(x * x + y * y) <= inside * 1000 / ratio;
+        }
+
+        /// <summary>The marks of one bundle, only where every place holds the same mix at this depth.</summary>
+        internal static string BundleMarks(PileTypeSchedule type, double at, LongitudinalZoneRow zone)
+        {
+            if (zone == null || !(zone.BarsPerBundle > 1)) return null;
+            var held = PlacesAt(type, at, type.Lines.SelectMany(l => l.Bars).Where(b => Holds(b.From, b.To, at)));
+            string[] marks = null;
+            foreach (var place in held)
+            {
+                if (place.Count != zone.BarsPerBundle) return null;
+                var here = place.Select(b => BarLabels.Number(b.Mark)).OrderBy(n => n.Length).ThenBy(n => n, StringComparer.Ordinal).ToArray();
+                if (here.First() == here.Last() || (marks != null && !marks.SequenceEqual(here))) return null;
+                marks = here;
+            }
+            return marks == null ? null : string.Join(" + ", marks.Select(n => "(" + n + ")"));
         }
 
         // Work in mm of paper. Keep the drawn circles as the authority on which spiral and ring meet the cut.

@@ -1037,7 +1037,7 @@ namespace RebarX.UI.Tests
         }
 
         // #2070, A to F. A and B differ only in where the cage is lifted.
-        private static PileTypeSchedule BundleTrialType(string row)
+        internal static PileTypeSchedule BundleTrialType(string row)
         {
             double diameter = row == "D" ? 1500 : 1200;
             double cage = row == "E" ? 9000 : row == "D" || row == "F" ? 24000 : 24900;
@@ -1099,11 +1099,37 @@ namespace RebarX.UI.Tests
             }
         }
 
+        /// <summary>Case 24 names the two staggered lines together only above their first lap.</summary>
+        [Fact]
+        public void Bundle_name_identifies_the_pair_above_the_first_lap()
+        {
+            var type = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100, maxLiftedCageLength: 24000),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 27400, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 20500, 24, 25, 2), new LongitudinalZoneRow(1, "P1", 20500, 21900, 12, 25),
+                        new LongitudinalZoneRow(2, "P1", 21900, 27400, 24, 25, 2) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 27400, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 27400, 20, 2000) },
+                new[] { new PileRow(0, "P1-1", "P1", 0, 0, -2, -29.5) }, null)).Types.Single();
+            var scene = BundlePaper(type);
+            var calls = Callouts(scene).Where(c => c.Lines[0].Text.Contains("\u00D7")).OrderByDescending(c => c.Dot.Point.Y).ToArray();
+            Assert.Equal(new[] { "12\u00D72H25 \u00B7 (01) + (03)", "12\u00D72H25", "12\u00D72H25" },
+                         calls.Select(c => Assert.Single(c.Lines).Text));
+            var dot = calls[0].Dot.Point;
+            // (03) starts 1000 above the head and runs 10050. Its lap starts 1500 before its end.
+            Assert.True(-1000 * dot.Y > 0 && -1000 * dot.Y < 10050 - 1000 - 1500);
+            Assert.Contains(scene.Layers.Where(l => l.Id.StartsWith("bar.")).SelectMany(l => l.Primitives.OfType<Polyline>()),
+                b => (b.Entity.Key == "P1-01" || b.Entity.Key == "P1-03") && Math.Abs(b.Points[0].X - dot.X) < 1e-8
+                     && b.Points[0].Y >= dot.Y && b.Points[1].Y <= dot.Y);
+        }
+
+        // A starts with 01 and 03, D with 01 and two 03s. The next bars start at 12000 - 1700 - 1400 = 8900.
+        // Aim at 4450. The turns at 4440 and 4422 already carry a bar name. One 150 pitch is short of
+        // the 5.075 mm paper clearance, and two pitches up meet the ring at 4075. Take two pitches down.
         [Theory]
-        [InlineData("A", "13\u00D72H32", 472, 8790)]
+        [InlineData("A", "13\u00D72H32 \u00B7 (01) + (03)", 472, 4740)]
         [InlineData("C", "13\u00D72H32", 472, 8790)]
         [InlineData("C", "13\u00D72H25", 411.5, 22560)]       // 84 mm from the trial: a clear place on its own H25 bar (#2225)
-        [InlineData("D", "12\u00D73H32", 622, 6372)]
+        [InlineData("D", "12\u00D73H32 \u00B7 (01) + (03) + (03)", 622, 4722)]
         [InlineData("E", "12\u00D72H32", 472, 5027.7)]
         public void Bundle_name_points_to_its_own_zone(string row, string name, double x, double at)
         {

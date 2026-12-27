@@ -1,5 +1,6 @@
 import { fit, fixedIn, keepSize, wordsOf } from './fixed';
 import type { Place, Words } from './fixed';
+import { crowd } from './crowd';
 
 const step = 1.2; // Magnification per notch or key press.
 const panStep = 48; // Pixels moved by Ctrl and an arrow.
@@ -96,7 +97,7 @@ function mark(svg: SVGSVGElement, selected: Shape[], layer: 'halo' | 'ink'): SVG
   }
   for (const shape of selected) {
     if (shape.getAttribute('fill') === 'var(--drawing-paper)') continue;
-    if (layer === 'halo' && shape instanceof SVGTextElement) continue;
+    if (layer === 'halo' && shape instanceof SVGTextElement && !shape.parentElement!.dataset.short) continue;
     const copy = shape.cloneNode(true) as Shape;
     copy.removeAttribute('data-entity');
     const style = getComputedStyle(shape);
@@ -116,10 +117,11 @@ export class DrawingView {
   private fixed: ReturnType<typeof fixedIn> = []; // With the copies in the marks.
   private place: Place | null = null; // Millimetres at the centre, or null for fit.
 
+  private arrange: ReturnType<typeof crowd> = null;
   private picked = '';
   private marks: SVGElement[] = [];
 
-  constructor(private readonly box: HTMLElement, private readonly onPick: (entity: string) => void) {
+  constructor(private readonly box: HTMLElement, private readonly status: HTMLElement, private readonly onPick: (entity: string) => void) {
     box.tabIndex = 0;
     box.setAttribute('role', 'img');
     box.addEventListener('keydown', event => this.key(event));
@@ -128,7 +130,9 @@ export class DrawingView {
     new ResizeObserver(() => this.draw()).observe(box);
   }
 
-  show(caption: string, text: string): void {
+  show(caption: string, text: string, message = ''): void {
+    this.arrange = null;
+    this.status.textContent = '';
     const same = this.svg && this.box.getAttribute('aria-label') === caption;
     if (!same) this.place = null;
     this.box.replaceChildren();
@@ -146,8 +150,10 @@ export class DrawingView {
     this.most = Number(this.svg.dataset.most ?? maximum);
     // The same drawing written anew can go in less far than the one the user was in.
     if (this.place) this.place.scale = Math.min(this.place.scale, this.most);
-    this.words = wordsOf(fixedIn(this.svg));
+    const originals = fixedIn(this.svg);
+    this.words = wordsOf(originals);
     this.box.append(this.svg);
+    this.arrange = crowd(this.svg, originals, this.words, this.status, message);
     this.pick(same ? this.picked : '', true);
   }
 
@@ -157,17 +163,17 @@ export class DrawingView {
     this.marks = [];
     const svg = this.svg;
     const selected = svg && entity ? [...shapes(svg)].filter(s => s.dataset.entity === entity) : [];
-    if (svg && selected.length) {
-      this.marks = [mark(svg, selected, 'halo'), mark(svg, selected, 'ink')];
-    } else {
-      entity = '';
-    }
+    if (!selected.length) entity = '';
+    const changed = this.picked !== entity;
+    this.picked = entity;
     this.fixed = svg ? fixedIn(svg) : [];
     this.draw();
-    if (this.picked !== entity) {
-      this.picked = entity;
-      this.onPick(entity);
+    // Clone only after placement has restored the selected name and scaled its group.
+    if (svg && selected.length) {
+      this.marks = [mark(svg, selected, 'halo'), mark(svg, selected, 'ink')];
+      this.fixed = fixedIn(svg);
     }
+    if (changed) this.onPick(entity);
   }
 
   private fit(): Place {
@@ -184,7 +190,8 @@ export class DrawingView {
     const height = this.box.clientHeight / scale;
     this.svg.setAttribute('viewBox', `${x - width / 2} ${y - height / 2} ${width} ${height}`);
     keepSize(this.fixed, scale);
-    for (const group of this.marks) group.style.setProperty('--px', `${1 / scale}px`);
+    this.arrange?.(scale, this.picked);
+    this.svg.style.setProperty('--px', `${1 / scale}px`);
   }
 
   // dx and dy are pixels from the centre to the point that stays still.
