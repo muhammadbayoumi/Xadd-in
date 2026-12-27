@@ -143,13 +143,113 @@ namespace Project.File.Tests
             System.IO.File.Copy(newest, newest.Replace("a-00000002", "c-00000001"));
             program.Dispose();
 
+            // An older one is no stand-in for the newer version's: that is the work the user did last.
             RecoveryFolder next = Program();
-            Assert.Equal("a P1", (await next.TakeOverAsync()).Select(c => c.Key + " " + MarkOf(c.Value)).Single());
-            Assert.Contains("No copy of it can be read.", Assert.Single(_logged));
+            IReadOnlyList<KeyValuePair<string, RecoveryCopy>> found = await next.TakeOverAsync();
             Assert.Contains(Files(), f => Path.GetFileName(f) == "c-00000001.copy");
+            if (what == "newer")
+            {
+                Assert.Empty(found);
+                Assert.Equal((2, 3), (_logged.Count(m => m.Contains("A newer version wrote it.")), Files().Length));
+                return;
+            }
+            Assert.Equal("a P1", found.Select(c => c.Key + " " + MarkOf(c.Value)).Single());
+            Assert.Contains("It was not written whole.", Assert.Single(_logged));
             await Kept(next, "a", Copy("P4"));
             next.Dispose();
             Assert.Equal("P4", MarkOf((await Program().TakeOverAsync()).Single().Value));
+        }
+
+        // Two generations are there, since the program ended between them, and a virus scanner reads one of them after the start.
+        [Theory]
+        [InlineData(2, 200)]
+        [InlineData(1, 200)]
+        [InlineData(2, 5000)]
+        [InlineData(1, 5000)]
+        public async Task An_older_copy_never_stands_in_for_the_newest(int held, int milliseconds)
+        {
+            RecoveryFolder program = Program();
+            await Kept(program, "a", Copy("P1"));
+            string first = Files().Single(), newest = first.Replace("00000001", "00000002");
+            byte[] older = System.IO.File.ReadAllBytes(first);
+            await Kept(program, "a", Copy("P2"));
+            System.IO.File.WriteAllBytes(first, older);
+            program.Dispose();
+
+            RecoveryFolder next = Program();
+            Task<IReadOnlyList<KeyValuePair<string, RecoveryCopy>>> taking;
+            var scanner = new FileStream(held == 1 ? first : newest, FileMode.Open, FileAccess.Read, held == 1 ? FileShare.Read : FileShare.None);
+            using (scanner)
+            {
+                taking = next.TakeOverAsync();
+                if (milliseconds > 1500) Assert.Empty(await taking);
+                else await Task.Delay(milliseconds);
+            }
+            if (milliseconds > 1500)
+            {
+                // Both are where they were, and the next program has the newest.
+                Assert.Contains("stays where it is", Assert.Single(_logged));
+                Assert.Equal(2, Files().Length);
+                taking = Program().TakeOverAsync();
+            }
+            Assert.Equal("a P2", (await taking).Select(c => c.Key + " " + MarkOf(c.Value)).Single());
+            Assert.Single(Files());
+        }
+
+        // A copy that cannot be let go for longer than a save waits is let go with the next call, or as the program ends.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task What_was_let_go_and_held_goes_later(bool isByTheNextCall)
+        {
+            RecoveryFolder program = Program();
+            await Kept(program, "a", Copy());
+            using (new FileStream(Files().Single(), FileMode.Open, FileAccess.Read, FileShare.Read)) Assert.False(string.IsNullOrEmpty(await program.ForgetAsync("a")));
+            Assert.Single(Files());
+            if (isByTheNextCall) Assert.Null(await program.ForgetAsync("b"));
+            else program.Dispose();
+            Assert.Empty(Files());
+        }
+
+        // The disk is full halfway: no part of a copy is left to fill it further, and the one before it stands.
+        [Fact]
+        public async Task A_copy_that_could_not_be_written_leaves_nothing_of_itself()
+        {
+            var disk = new FullDisk();
+            var program = new RecoveryFolder(_folder, this, disk);
+            _made.Add(program);
+            await Kept(program, "a", Copy("P1"));
+            disk.IsFull = true;
+            Assert.Equal("There is not enough space.", await program.KeepAsync("a", Copy("P2")));
+            Assert.Equal("There is not enough space.", await program.KeepAsync("b", Copy("P3")));
+            Assert.Equal((12, "a-00000001.copy"), (disk.Tries, Path.GetFileName(Files().Single())));
+        }
+
+        private sealed class FullDisk : IProjectDisk
+        {
+            internal bool IsFull;
+            internal int Tries;
+
+            public void WriteNew(string path, byte[] bytes, Action made)
+            {
+                if (!IsFull)
+                {
+                    WindowsDisk.Instance.WriteNew(path, bytes, made);
+                    return;
+                }
+                Tries++;
+                System.IO.File.WriteAllBytes(path, bytes.Take(bytes.Length / 2).ToArray());
+                throw new IOException("There is not enough space.");
+            }
+
+            public bool Exists(string path) => throw new NotSupportedException();
+            public bool HasRoot(string path) => throw new NotSupportedException();
+            public bool IsReadOnly(string path) => throw new NotSupportedException();
+            public byte[] Read(string path, int most) => throw new NotSupportedException();
+            public void Replace(string file, string over, string backup) => throw new NotSupportedException();
+            public void Move(string file, string to) => throw new NotSupportedException();
+            public void Delete(string path) => throw new NotSupportedException();
+            public Task Pause(int milliseconds) => throw new NotSupportedException();
         }
 
         [Fact]

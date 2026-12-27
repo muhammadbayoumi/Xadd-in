@@ -87,12 +87,14 @@ namespace Platform.Tests.ProjectList
                     HashSet<double> before = Values(Window());
                     IReadOnlyList<TableContent> was = Window();
                     int questions = project.Questions.Count;
+                    bool isUnsaved = project.HasUnsavedWork;
                     RecoveryCopy copy = rig.Copies.Kept.Values.SingleOrDefault();
                     rig.Files.HeldSaves.Clear();
                     saves.Clear();
                     rig = new Rig(rig, new PileX(format: Format));
                     project = rig.Projects.BringBackAsync().Result.SingleOrDefault();
                     Assert.Equal(copy != null, project != null);
+                    if (isKept && isTakenIn) Assert.True(isUnsaved == (copy != null), "Unsaved work and its copy: " + isUnsaved + ", " + (copy != null) + ". " + story);
                     if (project != null) back++;
                     project = project ?? rig.Opened();
                     agreed = copy != null ? copy.Version.Content.Tables : File().Tables;

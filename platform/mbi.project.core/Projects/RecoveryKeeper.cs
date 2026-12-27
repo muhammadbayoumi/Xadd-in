@@ -21,11 +21,11 @@ namespace mbi.platform.projects
         private readonly IValidationScheduler _scheduler;
         private readonly IModuleLog _log;
         private IDisposable _timer;
-        private bool _isWaiting, _hasEnded;
+        private bool _isWaiting, _isStopped, _hasEnded;
         private Task _last = Task.CompletedTask;
 
-        // Used by one write after the other alone.
-        private bool _isKept;
+        // Used by one write after the other alone: whether something of a copy can be there, also a part of one that could not be written.
+        private bool _isThere;
         private string _said;
 
         /// <param name="id">The copy's.</param>
@@ -37,7 +37,7 @@ namespace mbi.platform.projects
         internal RecoveryKeeper(string id, bool isKept, Func<RecoveryCopy> take, IRecoveryCopies copies, IValidationScheduler scheduler, IModuleLog log)
         {
             _id = id;
-            _isKept = isKept;
+            _isThere = isKept;
             _take = take;
             _copies = copies;
             _scheduler = scheduler;
@@ -49,7 +49,7 @@ namespace mbi.platform.projects
         {
             lock (_gate)
             {
-                if (_hasEnded || _isWaiting) return;
+                if (_hasEnded || _isStopped || _isWaiting) return;
                 _isWaiting = true;
                 _timer = _scheduler.After(Wait, () => KeepNow());
             }
@@ -79,12 +79,15 @@ namespace mbi.platform.projects
             }
         }
 
-        /// <summary>Ends, and leaves the copy where it is for the next time.</summary>
+        /// <summary>
+        /// Waits for no change any more, and leaves the copy where it is for the next time. A save that is still on its way brings it up to date as it
+        /// ends: the copy from before it would come back as unsaved work that is in the file.
+        /// </summary>
         internal void Stop()
         {
             lock (_gate)
             {
-                _hasEnded = true;
+                _isStopped = true;
                 StopWaiting();
             }
         }
@@ -99,21 +102,31 @@ namespace mbi.platform.projects
 
         private Task Next(Task before, bool isLetGo) => _scheduler.Background(async () =>
         {
-            await before.ConfigureAwait(false);
+            // However that one ended.
+            await Task.WhenAny(before).ConfigureAwait(false);
             string reason;
             try
             {
                 RecoveryCopy copy = isLetGo ? null : _take();
-                if (copy == null && !_isKept) return true;
+                if (copy == null && !_isThere) return true;
+                _isThere = true;
                 reason = await (copy == null ? _copies.ForgetAsync(_id) : _copies.KeepAsync(_id, copy)).ConfigureAwait(false);
-                if (reason == null) _isKept = copy != null;
+                if (reason == null) _isThere = copy != null;
             }
-            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            catch (OutOfMemoryException)
+            {
+                // It can be there again in a moment, and the user works on.
+                reason = "There was not enough memory for it.";
+            }
+            catch (Exception exception)
             {
                 reason = exception.Message;
             }
             if (reason != null && reason != _said) _log.Warning("The copy of a project's unsaved work is not up to date. " + reason);
             _said = reason;
+
+            // It is tried again in a moment, though nothing else changes: the user may have made room on the disk and typed no more.
+            if (reason != null) Changed();
             return true;
         });
     }

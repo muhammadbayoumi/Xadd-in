@@ -174,24 +174,29 @@ namespace Platform.Tests.ProjectList
         internal string Refusal;
         internal Exception Throws;
         internal int Keeps;
+
+        /// <summary>What the next calls wait for, such as a disk that is slow.</summary>
+        internal Task Slow = Task.CompletedTask;
         private readonly HashSet<string> _owned = new HashSet<string>(StringComparer.Ordinal);
 
         internal void ProgramEnds() => _owned.Clear();
 
-        public Task<string> KeepAsync(string id, RecoveryCopy copy)
+        public async Task<string> KeepAsync(string id, RecoveryCopy copy)
         {
+            await Slow.ConfigureAwait(false);
             if (Throws != null) throw Throws;
-            if (Refusal != null) return Task.FromResult(Refusal);
+            if (Refusal != null) return Refusal;
             Keeps++;
             _owned.Add(id);
             Kept[id] = copy;
-            return Task.FromResult<string>(null);
+            return null;
         }
 
-        public Task<string> ForgetAsync(string id)
+        public async Task<string> ForgetAsync(string id)
         {
+            await Slow.ConfigureAwait(false);
             if (Refusal == null) Kept.Remove(id);
-            return Task.FromResult(Refusal);
+            return Refusal;
         }
 
         public Task<IReadOnlyList<KeyValuePair<string, RecoveryCopy>>> TakeOverAsync()

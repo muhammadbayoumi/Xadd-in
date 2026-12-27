@@ -111,6 +111,7 @@ namespace mbi.platform.projects
             FileAsOpened = version?.Content;
 
             _tables = new ProjectTables(Hasher);
+            if (copy != null) Complete(version, product.Format);
             TableContent[] saved = version == null ? product.Format.Tables.Select(product.Format.Starting).ToArray() : version.Content.Tables.ToArray();
             _tables.Put(copy == null ? saved : saved.Select(t => copy.Content.Tables.FirstOrDefault(c => c.TableId == t.TableId) ?? t).ToArray());
             foreach (string tableId in _tables.TableIds) _now.Add(tableId, _tables.ContentOf(tableId));
@@ -131,6 +132,15 @@ namespace mbi.platform.projects
             Edits.ModelChanged += OnModelChanged;
             _checks = new Validator(Edits, (snapshot, cancellation) => _work.ValidateAsync(snapshot, cancellation), product.SectionOf, host.Scheduler, _log, host.Debounce);
             _work = product.Open(this, _log);
+        }
+
+        // A copy can be older than the product: a table that is new since is as it starts, as in a file that lacks it.
+        private static void Complete(FileVersion version, ProjectFormat format)
+        {
+            ProjectFileRead was = version?.Content;
+            if (was == null || format.Tables.All(t => was.Tables.Any(w => w.TableId == t.TableId))) return;
+            version.ReadAgain(ProjectFileRead.Of(format.Tables.Select(t => was.Tables.FirstOrDefault(w => w.TableId == t.TableId) ?? format.Starting(t)).ToList(),
+                was.Missing.Concat(format.Tables.Select(t => t.TableId).Where(id => was.Tables.All(w => w.TableId != id))).ToList(), was.Unread, was.ReadOnlyReason, was.OpenQuestions, was.Date1904));
         }
 
         // The names a copy kept. A table it does not know, such as a newer version's, has the names it has.
@@ -489,7 +499,9 @@ namespace mbi.platform.projects
                 }
             }
             ended();
-            _recovery?.KeepNow();
+
+            // Before anyone hears that it is saved: a program that ended right after would bring back the copy from before the save.
+            await KeepUnsaved().ConfigureAwait(false);
             _changed();
             return noResults == null || saved.Problem != FileProblem.None ? saved
                 : new ProjectFileSaved(saved.Problem, saved.Reason, saved.Version, saved.ResultsReason ?? noResults, saved.Left);
@@ -600,7 +612,6 @@ namespace mbi.platform.projects
                 CountDifferences();
                 _news.AddRange(incoming.Told);
             }
-            _recovery?.Changed();
         }
 
         // What the window calls each row of a version now, table by table.
@@ -609,12 +620,19 @@ namespace mbi.platform.projects
         /// <summary>Brings the copy of its unsaved work up to date, as the program ends.</summary>
         internal Task KeepUnsaved() => _recovery?.KeepNow() ?? Task.CompletedTask;
 
-        /// <summary>Stops its checks and lets its product go. A save on its way goes on to its end.</summary>
-        /// <param name="isLetGo">Whether its unsaved work goes too, since the user said so; else a copy of it stays for the next time.</param>
-        internal void Close(bool isLetGo = false)
+        /// <summary>Closes it, and its unsaved work goes too, since the user said so.</summary>
+        /// <returns>Ends once its copy is gone.</returns>
+        internal Task LetGo()
         {
-            if (isLetGo) _recovery?.Forget();
-            else _recovery?.Stop();
+            Task gone = _recovery?.Forget();
+            Close();
+            return gone ?? Task.CompletedTask;
+        }
+
+        /// <summary>Stops its checks and lets its product go. A save on its way goes on to its end, and a copy of what is unsaved stays for the next time.</summary>
+        internal void Close()
+        {
+            _recovery?.Stop();
             Edits.ModelChanged -= OnModelChanged;
             _checks.Dispose();
             try

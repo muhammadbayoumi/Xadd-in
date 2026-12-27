@@ -30,19 +30,27 @@ namespace mbi.project.file
         private readonly string _folder;
         private readonly string _mine;
         private readonly IModuleLog _log;
+        private readonly IProjectDisk _disk;
 
         // Held for the few calls that make, take over or let go of a folder.
         private readonly object _gate = new object();
         private FileStream _held;
         private bool _hasEnded;
 
+        // The copies that were let go and are still there, held by another program.
+        private readonly HashSet<string> _toGo = new HashSet<string>(StringComparer.Ordinal);
+
         /// <summary>Copies in this folder, which is made when the first one is kept.</summary>
         /// <param name="folder">The add-in's own local folder for them, with its whole path.</param>
         /// <param name="log">Where a copy that cannot be read is recorded.</param>
         /// <exception cref="ArgumentException"><paramref name="folder"/> is no whole path.</exception>
         /// <exception cref="ArgumentNullException"><paramref name="log"/> is null.</exception>
-        public RecoveryFolder(string folder, IModuleLog log)
+        public RecoveryFolder(string folder, IModuleLog log) : this(folder, log, WindowsDisk.Instance) { }
+
+        // A test gives a disk that fails as it writes.
+        internal RecoveryFolder(string folder, IModuleLog log, IProjectDisk disk)
         {
+            _disk = disk;
             if (string.IsNullOrWhiteSpace(folder) || !Path.IsPathRooted(folder)) throw new ArgumentException("A folder with its whole path.", nameof(folder));
             _folder = folder;
             _mine = Path.Combine(folder, Guid.NewGuid().ToString("N"));
@@ -50,51 +58,100 @@ namespace mbi.project.file
         }
 
         /// <inheritdoc/>
-        public Task<string> KeepAsync(string id, RecoveryCopy copy) => TryAgain(() =>
+        public Task<string> KeepAsync(string id, RecoveryCopy copy)
         {
-            byte[] bytes = RecoveryForm.Write(copy);
-            lock (_gate)
+            lock (_toGo) _toGo.Remove(id);
+            return TryAgain(() =>
             {
-                if (_hasEnded) return "The program is ending.";
-                Hold();
-            }
-            List<string> before = Of(_mine, id);
-            string path = Path.Combine(_mine, NameOf(id, before.Count == 0 ? 1 : NumberOf(before[0]) + 1));
-            using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                file.Write(bytes, 0, bytes.Length);
-                file.Flush(true);
-            }
-            foreach (string old in before) Let(old);
-            return null;
-        });
-
-        /// <inheritdoc/>
-        public Task<string> ForgetAsync(string id) => TryAgain(() =>
-        {
-            if (Directory.Exists(_mine)) foreach (string file in Of(_mine, id)) File.Delete(file);
-            return null;
-        });
-
-        /// <inheritdoc/>
-        public Task<IReadOnlyList<KeyValuePair<string, RecoveryCopy>>> TakeOverAsync()
-        {
-            var found = new List<KeyValuePair<string, RecoveryCopy>>();
-            string reason = Try(() =>
-            {
+                byte[] bytes = RecoveryForm.Write(copy);
                 lock (_gate)
                 {
-                    if (_hasEnded || !Directory.Exists(_folder)) return null;
-                    foreach (string other in Directory.GetDirectories(_folder).Where(f => !string.Equals(f, _mine, StringComparison.OrdinalIgnoreCase))) TakeOver(other, found);
+                    if (_hasEnded) return "The program is ending.";
+                    Hold();
                 }
+                LetGoOfLeft();
+                List<string> before = Of(_mine, id);
+                string path = Path.Combine(_mine, NameOf(id, before.Count == 0 ? 1 : NumberOf(before[0]) + 1));
+                try
+                {
+                    _disk.WriteNew(path, bytes, () => { });
+                }
+                catch (Exception exception) when (DiskErrors.IsOfTheDisk(exception))
+                {
+                    // A disk that is full would be filled with parts of copies.
+                    Let(path);
+                    throw;
+                }
+                foreach (string old in before.AsEnumerable().Reverse()) Let(old);
                 return null;
             });
-            if (reason != null) _log.Warning("The copies of unsaved work could not be looked for. " + reason);
-            return Task.FromResult<IReadOnlyList<KeyValuePair<string, RecoveryCopy>>>(found.OrderByDescending(c => c.Value.KeptAt).ToList());
         }
 
-        // Under the lock. While this program holds the other folder's file, no third one takes the same copies.
-        private void TakeOver(string other, List<KeyValuePair<string, RecoveryCopy>> found)
+        /// <inheritdoc/>
+        public Task<string> ForgetAsync(string id)
+        {
+            // Until it is gone it is tried again with every other call, and as the program ends.
+            lock (_toGo) _toGo.Add(id);
+            return TryAgain(() =>
+            {
+                LetGo(id);
+                LetGoOfLeft();
+                return null;
+            });
+        }
+
+        // The oldest goes first, so that it never stands there alone and counts.
+        private void LetGo(string id)
+        {
+            if (Directory.Exists(_mine)) foreach (string file in Of(_mine, id).AsEnumerable().Reverse()) File.Delete(file);
+            lock (_toGo) _toGo.Remove(id);
+        }
+
+        private void LetGoOfLeft()
+        {
+            string[] left;
+            lock (_toGo) left = _toGo.ToArray();
+            foreach (string id in left)
+            {
+                Try(() =>
+                {
+                    LetGo(id);
+                    return null;
+                });
+            }
+        }
+
+        /// <inheritdoc/>
+        public async Task<IReadOnlyList<KeyValuePair<string, RecoveryCopy>>> TakeOverAsync()
+        {
+            var found = new List<KeyValuePair<string, RecoveryCopy>>();
+            for (int i = 0; ; i++)
+            {
+                var stay = new List<string>();
+                bool isHeld = false;
+                string reason = Try(() =>
+                {
+                    lock (_gate)
+                    {
+                        if (_hasEnded || !Directory.Exists(_folder)) return null;
+                        foreach (string other in Directory.GetDirectories(_folder).Where(f => !string.Equals(f, _mine, StringComparison.OrdinalIgnoreCase))) isHeld |= TakeOver(other, found, stay);
+                    }
+                    return null;
+                });
+                if ((reason != null || isHeld) && i < Pauses.Length)
+                {
+                    // Another program holds one of the files, such as a virus scanner after a start.
+                    await Task.Delay(Pauses[i]).ConfigureAwait(false);
+                    continue;
+                }
+                if (reason != null) stay.Add("The copies of unsaved work could not all be looked for. " + reason);
+                foreach (string said in stay) _log.Warning(said);
+                return found.OrderByDescending(c => c.Value.KeptAt).ToList();
+            }
+        }
+
+        // Under the lock. While this program holds the other folder's file, no third one takes the same copies. Whether a file is held just now.
+        private bool TakeOver(string other, List<KeyValuePair<string, RecoveryCopy>> found, List<string> stay)
         {
             FileStream held;
             try
@@ -104,38 +161,53 @@ namespace mbi.project.file
             catch (Exception exception) when (DiskErrors.IsOfTheDisk(exception))
             {
                 // Its program is running.
-                return;
+                return false;
             }
+            bool isHeld = false;
             using (held)
             {
-                foreach (IGrouping<string, string> one in Directory.GetFiles(other, "*" + Ending).GroupBy(IdOf).Where(g => g.Key.Length > 0).ToList())
+                foreach (string id in Directory.GetFiles(other, "*" + Ending).Select(IdOf).Where(i => i.Length > 0).Distinct().ToList())
                 {
+                    string cannot = null;
                     string reason = Try(() =>
                     {
-                        List<string> files = Of(other, one.Key);
                         RecoveryCopy copy = null;
-                        string whole = files.FirstOrDefault(file => (copy = Read(file)) != null);
-                        if (whole == null) return "No copy of it can be read.";
+                        List<string> files = Of(other, id);
+                        int at = files.FindIndex(file => (copy = Read(file, ref cannot)) != null || cannot != null);
+                        if (copy == null)
+                        {
+                            cannot = cannot ?? "It was not written whole.";
+                            return null;
+                        }
+
+                        // The older ones first: one that cannot go now would come back by itself another time, with an old state.
+                        foreach (string file in files.Skip(at + 1).Reverse()) File.Delete(file);
                         Hold();
-                        string mine = Path.Combine(_mine, Path.GetFileName(whole));
-                        File.Move(whole, mine);
-                        foreach (string file in files.Where(f => f != whole)) Let(file);
-                        found.Add(new KeyValuePair<string, RecoveryCopy>(one.Key, copy));
+                        File.Move(files[at], Path.Combine(_mine, Path.GetFileName(files[at])));
+                        foreach (string part in files.Take(at)) Let(part);
+                        found.Add(new KeyValuePair<string, RecoveryCopy>(id, copy));
                         return null;
                     });
-
-                    // It stays: a newer version may have written it, or it can be had another time.
-                    if (reason != null) _log.Warning("A copy of unsaved work stays where it is, in '" + other + "'. " + reason);
+                    isHeld |= reason != null;
+                    if ((reason ?? cannot) != null) stay.Add("A copy of unsaved work stays where it is, in '" + other + "'. " + (reason ?? cannot));
                 }
             }
             LetFolder(other);
+            return isHeld;
         }
 
-        private static RecoveryCopy Read(string file)
+        // Null for one that was written in part. A newer version's is not passed over for an older one: cannot says so.
+        private static RecoveryCopy Read(string file, ref string cannot)
         {
+            byte[] bytes = File.ReadAllBytes(file);
+            if (RecoveryForm.IsNewer(bytes))
+            {
+                cannot = "A newer version wrote it.";
+                return null;
+            }
             try
             {
-                return RecoveryForm.Read(File.ReadAllBytes(file));
+                return RecoveryForm.Read(bytes);
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
@@ -228,6 +300,7 @@ namespace mbi.project.file
                 if (_hasEnded) return;
                 _hasEnded = true;
                 if (_held == null) return;
+                LetGoOfLeft();
                 _held.Dispose();
                 _held = null;
                 LetFolder(_mine);

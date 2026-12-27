@@ -40,6 +40,9 @@ namespace mbi.project.file
             }
         }
 
+        /// <summary>Whether a newer version than this one wrote these bytes.</summary>
+        internal static bool IsNewer(byte[] file) => file.Length >= Mark.Length + 4 && file.Take(Mark.Length).SequenceEqual(Mark) && BitConverter.ToInt32(file, Mark.Length) > Version;
+
         /// <summary>The copy, or null where the bytes are none this version can read.</summary>
         internal static RecoveryCopy Read(byte[] file)
         {

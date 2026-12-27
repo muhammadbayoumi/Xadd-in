@@ -41,7 +41,10 @@ namespace mbi.platform.projects
         }
 
         /// <summary>What the file held.</summary>
-        public ProjectFileRead Content { get; }
+        public ProjectFileRead Content { get; private set; }
+
+        /// <summary>The same file, read by a version of the product that knows more tables.</summary>
+        internal void ReadAgain(ProjectFileRead content) => Content = content;
     }
 
     /// <summary>Why a project's file was not opened or saved.</summary>
