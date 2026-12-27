@@ -991,12 +991,14 @@ namespace mbi.rebarx.core
             EndsAboveToe(type, type.IsBlocked(BarRole.Spiral) ? new List<PileZoneRow>() : spiralZones,
                          type.IsBlocked(BarRole.Ring) ? new List<PileZoneRow>() : ringZones.Where(z => !ringsLeftOut.Contains(z)), rings, ringsAsTyped);
 
+            if (_preferences.SpiralIntoCap) CapTies(type, bars, helices, inner);
+
             var schedule = new List<ScheduleBar>();
             var placements = new List<BarPlacement>();      // placements[i] is of bars[i] (#1459)
             var made = new Dictionary<PileZoneRow, List<BarPlacement>>();     // each spiral and ring zone's, in placement order (#1532)
             Dictionary<Group, int> runs = RunsOf(bars);
             var byCut = new Dictionary<Pending, ScheduleBar>();
-            foreach (var group in bars.GroupBy(b => (b.Role, b.Shape, b.Bar, b.Length, b.A, b.B)))
+            foreach (var group in bars.GroupBy(b => (b.Role, b.Shape, b.Bar, b.Length, b.A, b.B, b.InCap)))
             {
                 Pending first = group.First();
                 var bar = new ScheduleBar(PileMarks.BarMark(type.Mark, schedule.Count + 1), type.Mark, first.Role, first.Shape,
@@ -1008,7 +1010,7 @@ namespace mbi.rebarx.core
             foreach (Pending p in bars)
             {
                 ScheduleBar bar = byCut[p];
-                var placement = new BarPlacement(bar, p.PerPile, p.From, p.To, p.Group == null ? (int?)null : runs[p.Group], p.Zone);
+                var placement = new BarPlacement(bar, p.PerPile, p.From, p.To, p.Group == null ? (int?)null : runs[p.Group], p.Zone, p.InCap);
                 placements.Add(placement);
                 if (p.Zone == null) continue;
                 if (!made.TryGetValue(p.Zone, out List<BarPlacement> own)) made.Add(p.Zone, own = new List<BarPlacement>());
@@ -1037,6 +1039,7 @@ namespace mbi.rebarx.core
                 foreach (double at in bars[i].Levels)
                     cageRings.Add(new CageRing(placements[i], at, bars[i].Bar, bars[i].Centre));
             }
+            if (_preferences.SpiralIntoCap) cageRings.Sort((a, b) => a.At.CompareTo(b.At));
             CheckZoneTotals(type, sorted, placements, cageRings);
 
             // Every zone row with its results (#1422) and the bars it made (#1532); a bar type an Error stopped
@@ -1246,8 +1249,8 @@ namespace mbi.rebarx.core
                 };
                 double shortest = type.Shafts.Where(s => s.HasValue && s.Value.CutOff > s.Value.Toe)
                     .Select(s => (s.Value.CutOff - s.Value.Toe) * 1000).DefaultIfEmpty(double.PositiveInfinity).Min();
-                double last = role == BarRole.Ring ? rings.Select(r => r.At).DefaultIfEmpty().Max()
-                    : bars.Where(b => b.Role == role).Select(b => b.To).DefaultIfEmpty().Max();
+                double last = role == BarRole.Ring ? rings.Where(r => !r.Placement.InCap).Select(r => r.At).DefaultIfEmpty().Max()
+                    : bars.Where(b => !b.InCap && b.Role == role).Select(b => b.To).DefaultIfEmpty().Max();
                 if (last > shortest + Tol) data.Add(IssueText.Computed("pastToe", last - shortest));
                 var cells = zones.Where(z => cursor > cage ? z.To > cage + Tol : z.To == cursor)
                     .Select(z => Cell(z.Table, z.Row, PileTables.To)).ToList();
@@ -3166,16 +3169,73 @@ namespace mbi.rebarx.core
                 if (i == 0) helix.Top = stretch.UpperTurns;
                 if (toe > 0) helix.Toe = closing == 0 ? stretch.LowerTurns : new SpiralExtraTurns(toe, Math.Max(from, to - toe * ds), to);
                 results[zone] = helix;
-                if (cut.FullBars > 0)
-                {
-                    int full = BarCutting.RoundUp(stock, _step);
-                    bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, full, cut.FullBars,
-                                         outside, pitch, full / perTurn, from, to) { Zone = zone });
-                }
-                bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, cut.LastLength, 1,
-                                     outside, pitch, cut.LastLength / perTurn, from, to) { Zone = zone });
+                SpiralCuts(bars, zone, cut, outside, pitch, perTurn, from, to, false);
             }
             return bars;
+        }
+
+        private void SpiralCuts(List<Pending> bars, PileZoneRow zone, BarRun cut, double outside, double pitch,
+                                double perTurn, double from, double to, bool inCap)
+        {
+            void AddCut(int length, int count) =>
+                bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, zone.Bar, length, count, outside, pitch,
+                                     length / perTurn, from, to) { Zone = zone, InCap = inCap });
+            if (cut.FullBars > 0) AddCut(BarCutting.RoundUp(_preferences.StockLength, _step), cut.FullBars);
+            AddCut(cut.LastLength, 1);
+        }
+
+        // Made bars already use top-down levels, even when cut from the foot. Loose cuts follow every cage mark.
+        private void CapTies(TypeState type, List<Pending> bars, Dictionary<PileZoneRow, SpiralHelix> helices, double inner)
+        {
+            const double first = PilePreferences.FirstTransverseBelowHead;
+            double above = bars.Where(b => b.Role == BarRole.Longitudinal && b.From < -Tol)
+                               .Select(b => -b.From).DefaultIfEmpty().Min();
+            double length = _preferences.SpiralIntoCapLength;
+            void Warn(string problem, params KeyValuePair<string, string>[] heights) =>
+                Add(PileRules.CapTies, IssueSeverity.Warning,
+                    Cells(Cell(PileTables.Settings, 0, problem == "past" ? PileTables.SpiralIntoCapLength : PileTables.SpiralIntoCap)), null,
+                    new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("problem", problem) }.Concat(heights));
+            if (above <= first)
+            {
+                Warn("room", IssueText.Pair("above", above), IssueText.Pair("first", first));
+                return;
+            }
+            double height = double.IsNaN(length) || length > above ? above - first : length;
+            if (length > above)
+                Warn("past", IssueText.Pair("above", above), IssueText.Pair("length", length), IssueText.Pair("used", height));
+
+            PileZoneRow zone = bars.FirstOrDefault(b => b.Role == BarRole.Spiral && b.Zone.From <= first)?.Zone;
+            if (zone == null)
+                Warn("zone", IssueText.Pair("first", first));
+            else
+            {
+                (double outside, double pitch, double perTurn) = Turn(zone, inner);
+                double extra = _preferences.SpiralExtraTurns;
+                double turns = height / pitch + 2 * extra;
+                double total = turns * perTurn;
+                double lap = LapLength(BarRole.Spiral, zone.Bar);
+                BarRun cut = BarCutting.Cut(total, _preferences.StockLength, lap, _step);
+                SpiralCuts(bars, zone, cut, outside, pitch, perTurn, -height, 0, true);
+                SpiralHelix helix = helices[zone];
+                helix.Stretches.Insert(0, new SpiralStretch(-height, 0, zone.Bar, extra, extra));
+                helix.Turns += turns;
+                helix.Length += total;
+                if (cut.FullBars > 0) helix.Lap = lap;
+                helices[zone] = helix;
+            }
+
+            Pending ring = bars.FirstOrDefault(b => b.Role == BarRole.Ring && b.Zone.From <= first);
+            if (ring == null) return;
+            double spacing = ((RingZoneRow)ring.Zone).Spacing;
+            var levels = new List<double>();
+            for (int i = 0; i * spacing <= height + Tol; i++)
+                levels.Add(Math.Min(0, i * spacing - height));
+            double last = levels[levels.Count - 1];
+            if (last < -Tol && ring.Levels[0] - last > spacing + Tol) levels.Add(0);
+            bars.Add(new Pending(ring.Role, ring.Shape, ring.Bar, ring.Length, levels.Count, ring.A, ring.B, null, -height, 0)
+            {
+                Zone = ring.Zone, Centre = ring.Centre, Levels = levels, InCap = true,
+            });
         }
 
         /// <summary>A turn of a spiral zone as it is made: its outside diameter, its pitch and its length along the bar, mm (#1556).</summary>
@@ -4293,6 +4353,8 @@ namespace mbi.rebarx.core
 
             /// <summary>The levels of the rings the bar holds, top down; null for the longitudinal bars and the spiral.</summary>
             internal IReadOnlyList<double> Levels { get; set; }
+
+            internal bool InCap { get; set; }
 
             /// <summary>The rings' centre-line diameter, mm; set when <see cref="Levels"/> is.</summary>
             internal double Centre { get; set; }

@@ -25,6 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="..\Project.File.Tests\Cases\01-simple-pile.xlsx" LogicalName="Cases/01-simple-pile.xlsx" />
     <ProjectReference Include="..\..\tools\gallery\mbi.gallery.csproj" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />

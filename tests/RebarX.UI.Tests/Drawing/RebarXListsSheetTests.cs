@@ -1,0 +1,236 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using mbi.platform;
+using mbi.platform.drawing;
+using mbi.platform.drawing.pdf;
+using mbi.rebarx.core;
+using mbi.rebarx.ui.drawing;
+using Xunit;
+using PlatformSheet = mbi.platform.drawing.Sheet;
+
+namespace RebarX.UI.Tests.Drawing
+{
+    /// <summary>The lists on the drawing sheets and on their continuation sheet (#2403).</summary>
+    public class RebarXListsSheetTests
+    {
+        private static readonly TitleBlock Title = new TitleBlock("[Owner]", "[Project]", "[Client]", "AB", "CD", "EF",
+                                                                   TitleBlock.DefaultStatus, "PRJ-RX", null);
+        private static readonly Party[] Parties = Array.Empty<Party>();
+        private static readonly Revision[] Revisions = Array.Empty<Revision>();
+        private static readonly TrueTypeFont Font = new TrueTypeFont(File.ReadAllBytes(
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+
+        // Case 21, as in SectionsSheetTests.
+        private static readonly PileSchedule Trial = PileSchedule.Build(new PileProject(
+            new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100),
+            new[] { new PileTypeRow(0, "TP1", 1000, 100, 24900, 4) },
+            new[] { new LongitudinalZoneRow(0, "TP1", 0, 20900, 26, 32, 2), new LongitudinalZoneRow(1, "TP1", 20900, 24900, 26, 25, 2) },
+            new[] { new SpiralZoneRow(0, "TP1", 0, 20900, 16, 150), new SpiralZoneRow(1, "TP1", 20900, 24900, 12, 150) },
+            new[] { new RingZoneRow(0, "TP1", 0, 24900, 20, 2000) },
+            Enumerable.Range(0, 4).Select(i => new PileRow(i, "P-0" + (i + 1), "TP1", 1000 + 3 * (i % 2), 2000 + 3 * (i / 2), -2, -27, cap: "PC1")).ToArray(),
+            new[] { new PileCapRow(0, "PC1", 2500) }));
+        private static readonly PileTypeSchedule Type = Trial.Types.Single();
+        private static readonly IReadOnlyList<KeyPlanPile> Plan = Trial.KeyPlan(Type);
+        private static IReadOnlyList<string> Notes(int count) => SheetNotes.Lines(Type, Trial.Preferences,
+            Enumerable.Range(1, count).Select(i => "PROJECT NOTE " + i).ToArray());
+        private static Reference[] Docs(int count) => Enumerable.Range(1, count).Select(i => new Reference(i, "LAYOUT", "D-" + i)).ToArray();
+
+        private static double Room(double plan) => RebarXSheet2.BlocksColumn.Height - plan - 11 * SheetBlocks.GapMm
+            - 6 * SheetBlockContent.PartyHeightMm() - SheetBlockContent.TitleBlockHeightMm()
+            - SheetBlockContent.ProjectHeightMm() - SheetBlockContent.RevisionsHeightMm(5, 0);
+
+        private static int Capacity(int lines, double plan) => Enumerable.Range(0, 121).Last(n =>
+            SheetBlockContent.NotesHeightMm(lines) + SheetBlockContent.ReferencesHeightMm(n) <= Room(plan) + 1e-9);
+
+        private static IEnumerable<Label> Words(PlatformSheet sheet) => sheet.Viewports[0].Scene.Layers
+            .Where(l => l.Id != "sheet.grid").SelectMany(l => l.Primitives).OfType<Label>();
+        private static string[] Column(PlatformSheet sheet) => sheet.Viewports[0].Scene.Layers
+            .Where(l => l.Id.StartsWith("block.") && l.Id != "block.title").SelectMany(l => l.Primitives)
+            .OfType<Label>().Select(l => l.Text).ToArray();
+
+        /// <summary>The two drawings and the full lists point to the same last sheet.</summary>
+        [Fact]
+        public void TrialColumnAndFullLists()
+        {
+            var fit = RebarXListsSheet.Fit(Type, Notes(8), Notes(0), Revisions, Docs(38), Plan);
+            int keep = Capacity(Notes(8).Count, 36) - 1;
+            Assert.Equal(38 - keep, fit.DocumentsLeft);
+            Assert.Equal("AND " + (38 - keep) + " MORE DOCUMENTS", fit.References.Last().Type);
+            Assert.Equal("SEE SHEET 5", fit.References.Last().Document);
+            var two = RebarXSheet2.Of(Type, Title, fit.Notes, Parties, Revisions, fit.References, Plan, fit.Sheets, "v");
+            var three = RebarXSheet3.Of(Type, Title, fit.Notes, Parties, Revisions, fit.References, Plan, fit.Sheets, "v");
+            var extra = RebarXListsSheet.Of(fit, Title, Parties, "v").Sheet;
+            Assert.Equal(Column(two), Column(three));
+            Assert.Equal(Column(two), Column(extra));
+            Assert.Contains(Words(two), l => l.Text == "2 OF 5");
+            Assert.Contains(Words(three), l => l.Text == "3 OF 5");
+            Assert.Contains(Words(extra), l => l.Text == "5 OF 5");
+            Assert.Contains(Words(extra), l => l.Text == "PILE TYPE TP1: NOTES AND REFERENCES");
+            CheckText(extra);
+        }
+
+        private static void CheckText(PlatformSheet sheet)
+        {
+            var boxes = new List<Bounds>();
+            foreach (var label in Words(sheet))
+            {
+                var box = RebarXSheet2Tests.OnPaper(sheet.Viewports[0], label, Font);
+                Assert.True(RebarXSheet2.Inside.Contains(box), label.Text);
+                Assert.DoesNotContain(boxes, b => b.MinX < box.MaxX && box.MinX < b.MaxX && b.MinY < box.MaxY && box.MinY < b.MaxY);
+                boxes.Add(box);
+            }
+        }
+
+        /// <summary>Every prefix fits and each complete list reads in input order across columns.</summary>
+        [Theory]
+        [InlineData(0)]
+        [InlineData(8)]
+        [InlineData(40)]
+        public void AllCounts(int count)
+        {
+            var notes = Notes(count);
+            var own = Notes(0);
+            for (int n = 0; n <= 120; n++)
+            {
+                var docs = Docs(n);
+                var fit = RebarXListsSheet.Fit(Type, notes, own, Revisions, docs, Plan);
+                Assert.True(SheetBlockContent.NotesHeightMm(fit.Notes.Count) + SheetBlockContent.ReferencesHeightMm(fit.References.Count) <= Room(36) + 1e-9);
+                Assert.Equal(notes.Take(notes.Count - fit.ProjectNotesLeft), fit.Notes.Take(fit.Notes.Count - (fit.ProjectNotesLeft > 0 ? 1 : 0)));
+                Assert.Equal(docs.Take(n - fit.DocumentsLeft), fit.References.Where(r => r.Document.StartsWith("D-")));
+                if (fit.ProjectNotesLeft > 0)
+                {
+                    Assert.Equal(n == 1 ? 0 : n, fit.DocumentsLeft);
+                    if (n > 1) Assert.Equal("ALL " + n + " DOCUMENTS", fit.References.Single().Type);
+                    int left = fit.ProjectNotesLeft;
+                    Assert.Equal(" AND " + left + " MORE PROJECT NOTE" + (left == 1 ? "" : "S") + ": SEE SHEET 5.", fit.Notes.Last());
+                }
+                else
+                {
+                    int rows = Capacity(notes.Count, 36);
+                    Assert.Equal(n <= rows ? 0 : n - rows + 1, fit.DocumentsLeft);
+                }
+                if (fit.DocumentsLeft + fit.ProjectNotesLeft == 0)
+                {
+                    Assert.Same(notes, fit.Notes);
+                    Assert.Same(docs, fit.References);
+                    Assert.Equal(4, fit.Sheets);
+                    continue;
+                }
+                var result = RebarXListsSheet.Of(fit, Title, Parties, "v");
+                Assert.Equal(0, result.Unprinted);
+                var words = Words(result.Sheet).Where(l => l.Anchor.X < RebarXSheet3.Room.MaxX).Select(l => l.Text).ToArray();
+                Assert.Equal(docs.Select(r => r.Document), words.Where(s => s.StartsWith("D-")));
+                Assert.Equal(notes.Select(s => s.Trim()), words.Where(s => notes.Any(line => line.Trim() == s)));
+            }
+        }
+
+        /// <summary>One row over costs two documents, with four rows of piles or no plan.</summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void FourthSheet(bool piles)
+        {
+            var schedule = RebarXSheet2Tests.Schedule();
+            var type = schedule.Types.Single();
+            var plan = piles ? schedule.KeyPlan(type) : Array.Empty<KeyPlanPile>();
+            var notes = SheetNotes.Lines(type, schedule.Preferences, Array.Empty<string>());
+            int rows = Capacity(notes.Count, piles ? 48 : SheetBlocks.LabelBandMm);
+            var fit = RebarXListsSheet.Fit(type, notes, notes, Revisions, Docs(rows + 1), plan);
+            Assert.Equal(2, fit.DocumentsLeft);
+            Assert.Equal("SEE SHEET 4", fit.References.Last().Document);
+            var extra = RebarXListsSheet.Of(fit, Title, Parties, "v").Sheet;
+            Assert.Contains(Words(extra), l => l.Text == "4 OF 4");
+            Assert.Equal(plan.Count, extra.Viewports[0].Scene.Layers.SelectMany(l => l.Primitives).OfType<Marker>().Count());
+        }
+
+        /// <summary>No project lists and exact fits keep both drawings unchanged.</summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void SameDrawings(bool full)
+        {
+            var notes = Notes(full ? 8 : 0);
+            var docs = Docs(full ? Capacity(notes.Count, 36) : 0);
+            var fit = RebarXListsSheet.Fit(Type, notes, Notes(0), Revisions, docs, Plan);
+            foreach (bool sections in new[] { false, true })
+            {
+                PlatformSheet Draw(IReadOnlyList<string> lines, IReadOnlyList<Reference> refs, int total) => sections
+                    ? RebarXSheet3.Of(Type, Title, lines, Parties, Revisions, refs, Plan, total, "v")
+                    : RebarXSheet2.Of(Type, Title, lines, Parties, Revisions, refs, Plan, total, "v");
+                Assert.Equal(SheetPdf.Write(Draw(notes, docs, 4), Font), SheetPdf.Write(Draw(fit.Notes, fit.References, fit.Sheets), Font));
+            }
+        }
+
+        /// <summary>Continuation lines belong to the note above, including the last or only note.</summary>
+        [Theory]
+        [InlineData(0)]
+        [InlineData(3)]
+        public void WholeNote(int before)
+        {
+            var lines = Notes(before + 1).Concat(Enumerable.Repeat("  CONTINUED", 70)).ToArray();
+            var fit = RebarXListsSheet.Fit(Type, lines, Notes(0), Revisions, Docs(0), Plan);
+            Assert.Equal(1, fit.ProjectNotesLeft);
+            Assert.Equal(lines.Take(Notes(0).Count + 1 + before), fit.Notes.Take(fit.Notes.Count - 1));
+            Assert.Equal(before == 0 ? " ALL 1 PROJECT NOTE: SEE SHEET 5." : " AND 1 MORE PROJECT NOTE: SEE SHEET 5.", fit.Notes.Last());
+        }
+
+        /// <summary>Notes continue too, leaving two columns for documents and the warning.</summary>
+        [Fact]
+        public void FourColumns()
+        {
+            var fit = RebarXListsSheet.Fit(Type, Notes(140), Notes(0), Revisions, Docs(300), Plan);
+            var result = RebarXListsSheet.Of(fit, Title, Parties, "v");
+            int rows = Enumerable.Range(1, 150).Last(i => SheetBlockContent.ReferencesHeightMm(i) <= RebarXSheet3.Room.Height - 28);
+            Assert.Equal(300 - (2 * rows - 1), result.Unprinted);
+            var words = Words(result.Sheet).Where(l => l.Anchor.X < RebarXSheet3.Room.MaxX).Select(l => l.Text).ToArray();
+            Assert.Equal(2, words.Count(s => s == "NOTES"));
+            Assert.Equal(2, words.Count(s => s == "DOCUMENT NO."));
+            Assert.Contains("AND " + result.Unprinted + " MORE DOCUMENTS", words);
+            Assert.Contains("SHORTEN THE REFERENCES TABLE", words);
+            CheckText(result.Sheet);
+        }
+
+        /// <summary>Notes past the sheet's room end with a line that counts the rest, and the documents keep a column.</summary>
+        [Theory]
+        [InlineData(0)]
+        [InlineData(50)]
+        public void NotesPastTheSheet(int documents)
+        {
+            var fit = RebarXListsSheet.Fit(Type, Notes(700), Notes(0), Revisions, Docs(documents), Plan);
+            var result = RebarXListsSheet.Of(fit, Title, Parties, "v");
+            int lines = Enumerable.Range(1, 200).Last(i => SheetBlockContent.NotesHeightMm(i) <= RebarXSheet3.Room.Height - 28);
+            // The own notes, the heading and the line that counts the rest take room too.
+            int printed = lines * (documents > 0 ? 3 : 4) - Notes(0).Count - 2;
+            Assert.Equal(700 - printed, result.UnprintedNotes);
+            Assert.Equal(0, result.Unprinted);
+            var words = Words(result.Sheet).Where(l => l.Anchor.X < RebarXSheet3.Room.MaxX).Select(l => l.Text).ToArray();
+            Assert.Equal(printed, words.Count(s => s.StartsWith("PROJECT NOTE ")));
+            Assert.Contains("AND " + (700 - printed) + " MORE PROJECT NOTES: SHORTEN PROJECT NOTES IN SETTINGS.", words);
+            Assert.Equal(Docs(documents).Select(r => r.Document), words.Where(s => s.StartsWith("D-")));
+            CheckText(result.Sheet);
+        }
+
+        /// <summary>Notes that fill the sheet to its last line lose none; one more costs two, for the line that counts them.</summary>
+        [Theory]
+        [InlineData(0, 0)]
+        [InlineData(1, 2)]
+        public void NotesToTheLastLine(int more, int left)
+        {
+            int lines = Enumerable.Range(1, 200).Last(i => SheetBlockContent.NotesHeightMm(i) <= RebarXSheet3.Room.Height - 28);
+            var fit = RebarXListsSheet.Fit(Type, Notes(4 * lines - Notes(0).Count - 1 + more), Notes(0), Revisions, Docs(0), Plan);
+            Assert.Equal(left, RebarXListsSheet.Of(fit, Title, Parties, "v").UnprintedNotes);
+        }
+
+        /// <summary>With no project note to cut, the lists stay as they are and the column's own guard answers.</summary>
+        [Fact]
+        public void OwnNotesAlonePastTheColumn()
+        {
+            var own = Enumerable.Repeat("A NOTE OF THE PROGRAM.", 120).ToArray();
+            var fit = RebarXListsSheet.Fit(Type, own, own, Revisions, Docs(1), Plan);
+            Assert.Same(own, fit.Notes);
+            Assert.Equal(0, fit.ProjectNotesLeft);
+        }
+    }
+}

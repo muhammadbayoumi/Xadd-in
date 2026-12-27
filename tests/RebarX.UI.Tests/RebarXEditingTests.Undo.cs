@@ -93,6 +93,7 @@ namespace RebarX.UI.Tests
                 Application.DoEvents();
                 Assert.True(Command(grid, Keys.Z));
                 rig.Content.Dispose();
+                Application.DoEvents();
                 rig.Context.RunPosted();
                 Assert.Empty(rig.Context.PagesShown);
             });

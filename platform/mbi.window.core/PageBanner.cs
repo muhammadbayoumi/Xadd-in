@@ -80,6 +80,12 @@ namespace mbi.window.core
             Actions = copy.AsReadOnly();
         }
 
+        /// <summary>
+        /// Takes the keys once the user closed the banner with its ×, where the × had them; null, and they go to the next banner or the
+        /// page. For a banner that names a key which works in the page alone.
+        /// </summary>
+        public Action TakeKeys { get; set; }
+
         /// <summary>The banner's id, which tells it from the page's other banners, by letter case too.</summary>
         public string Id { get; }
 

@@ -784,7 +784,7 @@ namespace RebarX.UI.Tests
                 return ReadResult.Of(TableReading.Read(schema, new RawTable(table.ExcelName, table.HeaderRow, columns, header, rows, body, true), TextHasher.Instance));
             }
 
-            /// <summary>What Excel does right after a write of cells, such as turning busy before the table is read back.</summary>
+            /// <summary>What Excel does right after it wrote, such as turning busy before the table is read back.</summary>
             public Action AfterWrite { get; set; }
 
             public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes)
@@ -794,13 +794,22 @@ namespace RebarX.UI.Tests
                 return result;
             }
 
-            public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) =>
-                _store.InsertRows(schema, position, rows);
+            public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows)
+            {
+                WriteResult result = _store.InsertRows(schema, position, rows);
+                AfterWrite?.Invoke();
+                return result;
+            }
 
             /// <summary>What every delete ends in where it is set, as Excel refuses one on a protected sheet whose cells are unlocked.</summary>
             public WriteResult DeleteFails { get; set; }
 
-            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => DeleteFails ?? _store.DeleteRows(schema, rows);
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) 
+            {
+                WriteResult result = DeleteFails ?? _store.DeleteRows(schema, rows);
+                AfterWrite?.Invoke();
+                return result;
+            }
         }
 
         private sealed class Shell : IShell

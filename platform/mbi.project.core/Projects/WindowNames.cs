@@ -25,6 +25,14 @@ namespace mbi.platform.projects
             _tables = version.Tables.ToDictionary(t => t.Key, t => new Names(t.Value), StringComparer.Ordinal);
         }
 
+        /// <summary>Begins at a version that is known already: with what its rows are called in the tables as they are.</summary>
+        /// <param name="now">The tables.</param>
+        /// <param name="names">For each table, the rows of the version that are in it: the version's name, and today's (<see cref="SaveJoin.NamesSince"/>).</param>
+        internal WindowNames(WorkbookSnapshot now, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names)
+        {
+            _tables = now.Tables.ToDictionary(t => t.Key, t => new Names(t.Value, names[t.Key]), StringComparer.Ordinal);
+        }
+
         /// <summary>The rows of a table that the window renamed and that are still there: the version's name, and today's.</summary>
         internal IReadOnlyDictionary<string, string> Of(string tableId) =>
             All(tableId).Where(n => !TableReading.KeyComparer.Equals(n.Key, n.Value)).ToDictionary(n => n.Key, n => n.Value, TableReading.KeyComparer);
@@ -84,6 +92,13 @@ namespace mbi.platform.projects
                 _rows = Rows(table);
                 _headers = table.Headers;
                 foreach (string name in _rows.Keys) Then.Add(name, name);
+            }
+
+            internal Names(TableSnapshot table, IReadOnlyDictionary<string, string> names)
+            {
+                _rows = Rows(table);
+                _headers = table.Headers;
+                foreach (KeyValuePair<string, string> name in names.Where(n => _rows.ContainsKey(n.Value))) Then.Add(name.Value, name.Key);
             }
 
             /// <summary>Today's name of each row the version had, and its name there.</summary>

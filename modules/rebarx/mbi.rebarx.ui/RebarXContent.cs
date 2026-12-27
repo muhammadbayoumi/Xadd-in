@@ -808,8 +808,7 @@ namespace mbi.rebarx.ui
             // would put the number in another pile.
             if (table != null && _stepPage != null)
             {
-                // Wait for the tables' posted binds, especially for a row that has just come back.
-                _context.Dispatcher.Post(() =>
+                AfterBinds(table, () =>
                 {
                     if (_disposed) return;
                     GoToRow(answer.Place.Value, answer.Row);
@@ -818,6 +817,8 @@ namespace mbi.rebarx.ui
                     if (page != null && _bodies.TryGetValue(page, out Panel body) && !body.ContainsFocus) FocusTable(page, table);
                 });
             }
+            foreach (RowDelete gone in answer.Gone)
+                AfterBinds(gone.TableId, () => _views.FirstOrDefault(v => v.Schema.TableId == gone.TableId).View?.TakeOff(gone.Row));
             if (answer.Words == null) return;
             _answerPage = table != null ? SectionOf(table) : _stepPage;
             _undoAnswer = new PageBanner(RebarXWords.UndoSaidId, answer.Words,
@@ -827,9 +828,21 @@ namespace mbi.rebarx.ui
                     string page = _answerPage;
                     CloseUndoAnswer();
                     FocusTable(page);
-                })) });
+                })) })
+            {
+                TakeKeys = () => FocusTable(_answerPage),
+            };
             Content.Page(_answerPage)?.Show(_undoAnswer);
             _context.Redraw();
+        }
+
+        // Runs once the tables' posted binds are done, for a row that has just come back or is still in the last read. A post of the
+        // window itself can run with an earlier one of its own, before the table's: the page's body posts nothing else.
+        private void AfterBinds(string tableId, Action run)
+        {
+            string page = SectionOf(tableId);
+            if (page != null && _bodies.TryGetValue(page, out Panel body) && body.IsHandleCreated) body.BeginInvoke(run);
+            else _context.Dispatcher.Post(run);
         }
 
         private void CloseUndoAnswer()
@@ -1143,7 +1156,8 @@ namespace mbi.rebarx.ui
         private void OnModelChanged(object sender, ModelChange change)
         {
             if (_disposed || _recognizing) return;
-            if (change.Origin == ChangeOrigin.Window) CloseUndoAnswer();
+            // Not as an earlier change is only read back: the user may not have read a refusal that came since.
+            if (change.IsWritten) CloseUndoAnswer();
             // Cage as it was, where Pile types is among the tables about to change (#1299 part b): whether no type was chosen.
             bool typesChanged = change.Tables.Contains(RebarXTables.PileTypes.TableId, StringComparer.Ordinal);
             bool choseNone = typesChanged && _cageType == null;
@@ -1269,7 +1283,7 @@ namespace mbi.rebarx.ui
 
         private PageBanner UndoNotice() =>
             new PageBanner(RebarXWords.UndoNoticeId, RebarXWords.UndoNoticeText, BannerKind.Info,
-                new[] { new PageAction(RebarXWords.UndoNoticeCloseId, RebarXWords.UndoNoticeCloseText, null, new ButtonAction(CloseUndoNotice)) });
+                new[] { new PageAction(RebarXWords.UndoNoticeCloseId, RebarXWords.UndoNoticeCloseText, null, new ButtonAction(CloseUndoNotice)) }) { TakeKeys = () => FocusTable(_noticePage) };
 
         // The window's × closes the notice without the content (PageArea.CloseBanner): a notice no longer on its page counts as
         // seen, as Got it does, so the pages a Recognize makes do not show it again (rule 9, #1318's gate, requirements S1).
