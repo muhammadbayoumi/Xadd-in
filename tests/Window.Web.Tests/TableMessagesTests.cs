@@ -329,14 +329,47 @@ namespace Window.Web.Tests
         {
             var page = new Page(DuctX.DuctsPage);
             page.Project.Check();
+            bool all = true;
+            TablePart part = page.Sessions[0].Part.Showing(row => all || row["Mark"].Text != "D-02");
             page.Tables[0].Whole();
-            TablePart part = page.Sessions[0].Part;
-            page.Sessions[0].Take(part.Showing(row => row["Mark"].Text != "D-02"));
+            page.Told[0].Clear();
+            page.Sessions[0].Take(part);
+            string changed = page.Tables[0].Changed(Assert.Single(page.Told[0]));
+            Assert.Equal(page.Tables[0].Whole(), changed);
+
+            all = false;
+            page.Sessions[0].Take(part);
             Assert.Equal(Rows + @"""order"":[1],""cells"":[]}", page.Tables[0].Changed(page.Told[0].Last()));
+            all = true;
             page.Sessions[0].Take(part);
             Assert.Equal(Rows + @"""order"":[1,2],""marks"":[{""row"":2," + NoSize + @"}],""cells"":[" +
                 @"{""row"":2,""at"":0,""text"":""D-02""},{""row"":2,""at"":1,""text"":""""},{""row"":2,""at"":2,""text"":""3100""},{""row"":2,""at"":3,""text"":""""}]}",
                 page.Tables[0].Changed(page.Told[0].Last()));
+        }
+
+        private static void FollowDucts(Page page)
+        {
+            page.Pages.BodyChanged += id =>
+            {
+                if (id == DuctX.DuctsPage) page.Sessions[0].Take(((TablesBody)page.Pages.Body(id)).Tables.First());
+            };
+        }
+
+        [Fact]
+        public void Renaming_an_unused_size_sends_one_whole_table_with_the_draft_at_once()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            page.Tables[0].Whole();
+            page.Sessions[0].Draft(1, "Length", "42");
+            FollowDucts(page);
+            var messages = new List<string>();
+            page.Sessions[0].Answered += (sender, answer) => messages.Add(page.Tables[0].Changed(answer));
+
+            page.Sessions[1].Type(1, 2, "Size", "C");
+
+            Assert.True(Assert.Single(page.Told[0]).NewPart);
+            Assert.Equal(Ducts.Replace(@"""last"":0,", @"""last"":1,""draft"":{""row"":1,""at"":2,""text"":""42""},")
+                              .Replace(@"""list"":[""A"",""B""]", @"""list"":[""A"",""C""]"), Assert.Single(messages));
         }
 
         [Fact]
@@ -344,10 +377,7 @@ namespace Window.Web.Tests
         {
             var page = new Page(DuctX.DuctsPage);
             page.Tables[0].Whole();
-            page.Pages.BodyChanged += id =>
-            {
-                if (id == DuctX.DuctsPage) page.Sessions[0].Take(((TablesBody)page.Pages.Body(id)).Tables.First());
-            };
+            FollowDucts(page);
             page.Sessions[0].Type(1, 2, "Size", "B");
             page.Sessions[1].Type(2, 2, "Size", "C");
             string changed = page.Tables[0].Changed(page.Told[0].Last());
@@ -392,12 +422,14 @@ namespace Window.Web.Tests
             table.Whole();
             page.Project.Edits.ModelChanged += (sender, change) => found.Say(Wrong("Odd.", TableEntities.Column("ducts", "Length")));
             page.Sessions[0].Type(1, 2, "Length", "1");
-            Assert.Equal(1, Assert.Single(page.Told[0]).Number);
+            TableAnswer answer = Assert.Single(page.Told[0]);
+            Assert.Equal(1, answer.Number);
             Assert.Equal(@"{""cells"":[{""row"":2,""at"":2,""text"":""1""}]}", page.Cells(0));
-            string next = table.WholeIfHeadChanged();
+            string next = table.WholeIfHeadChanged(answer);
             Assert.StartsWith(@"{""t"":""table"",", next);
             Assert.Contains(@"""mark"":""error"",""note"":""Error: Odd.""", next);
-            Assert.Null(table.WholeIfHeadChanged());
+            page.Sessions[0].Type(2, 2, "Length", "2");
+            Assert.Null(table.WholeIfHeadChanged(page.Told[0].Last()));
         }
 
         [Fact]

@@ -18,17 +18,20 @@ namespace mbi.platform.window
         }
 
         /// <summary>Excel's optional XML Spreadsheet for numeric text, or null if it cannot be read.</summary>
-        public static string ReadSpreadsheet(string text) => ReadSpreadsheet(text, ReadStream);
+        public static string ReadSpreadsheet(string text) => ReadSpreadsheet(text, ReadStream, out _);
 
-        internal static string ReadSpreadsheet(string text, Func<string> read)
+        internal static string ReadSpreadsheet(string text, Func<string> read, out bool failed)
         {
+            failed = false;
             // Excel generates this format on demand. A failed second read never costs the first.
             if (text == null || !text.Any(char.IsDigit)) return null;
             try { return read(); }
-            catch (ExternalException) { return null; }
-            catch (IOException) { return null; }
-            catch (InvalidOperationException) { return null; }
-            catch (NotSupportedException) { return null; }
+            catch (Exception ex) when (ex is ExternalException || ex is IOException ||
+                                       ex is InvalidOperationException || ex is NotSupportedException)
+            {
+                failed = true;
+                return null;
+            }
         }
 
         internal static string ReadStream()

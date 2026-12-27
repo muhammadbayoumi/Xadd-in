@@ -155,8 +155,9 @@ namespace mbi.window.pages
         public List<KeyValuePair<int, TableMark>> Rows = new List<KeyValuePair<int, TableMark>>();
         public List<KeyValuePair<string, TableMark>> Headers = new List<KeyValuePair<string, TableMark>>();
         public TableProblem[] Problems;
+        public bool Part;
 
-        public bool Any => Cells.Count > 0 || Order != null || Rows.Count > 0 || Headers.Count > 0 || Problems != null;
+        public bool Any => Part || Cells.Count > 0 || Order != null || Rows.Count > 0 || Headers.Count > 0 || Problems != null;
     }
 
     /// <summary>
@@ -176,6 +177,7 @@ namespace mbi.window.pages
             RowMarks = news.Rows.ToArray();
             HeaderMarks = news.Headers.ToArray();
             Problems = news.Problems?.ToArray();
+            NewPart = news.Part;
         }
 
         /// <summary>The number of the edit it answers; null for a change that no edit of the window made.</summary>
@@ -201,6 +203,9 @@ namespace mbi.window.pages
 
         /// <summary>All the problems that stand on no shown row and no column, when that list changed; else null.</summary>
         public IReadOnlyList<TableProblem> Problems { get; }
+
+        /// <summary>Whether the product gives the table anew (<see cref="TableSession.Take"/>): its lists, words or columns can be others, though no cell changed.</summary>
+        public bool NewPart { get; }
 
         /// <summary>The answer to an edit.</summary>
         /// <exception cref="ArgumentException">A refused edit has no reason, or another one has.</exception>
