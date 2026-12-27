@@ -11,6 +11,17 @@ namespace Core.Tests
     /// </summary>
     public class StartupAuditTests
     {
+#if DEBUG
+        [Fact]
+        public void Only_a_RebarX_press_can_load_the_web_window_and_file_reader()
+        {
+            string[] loaded = { "mbi.window.web", "mbi.window.webview", "mbi.project.file" };
+            Assert.Equal(loaded, StartupAudit.Unexpected(loaded, NoActivation, platformForDialogs: true));
+            Assert.Equal(loaded, StartupAudit.Unexpected(loaded, new[] { "stationx" }));
+            Assert.Empty(StartupAudit.Unexpected(loaded, new[] { "rebarx" }));
+        }
+#endif
+
         private static readonly string[] NoActivation = new string[0];
 
         [Fact]
