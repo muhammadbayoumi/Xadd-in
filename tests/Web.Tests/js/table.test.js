@@ -1,5 +1,5 @@
 import { say as draw } from './drawing.js';
-import { test, equal, until } from './run.js';
+import { test, equal, until, browser } from './run.js';
 import { openPage } from './page.js';
 import { ducts, sizes, tableOf, changed } from './tables.js';
 
@@ -384,6 +384,38 @@ test('A table that is gone says nothing more', async () => {
   await painted(page);
   await painted(page);
   equal(page.sent.filter(({ t }) => t === 'select'), []);
+});
+
+// How wide the table's bars are: the one down the side and the one across the bottom. Its two borders are no part of them.
+const bars = (card) => [card.offsetWidth - card.clientWidth - 2, card.offsetHeight - card.clientHeight - 2];
+
+test('Cells give up a little room before a bar comes', async () => {
+  const choice = { list: ['A', 'B'] };
+  try {
+    for (const deviceScaleFactor of [1, 1.25]) {
+      await browser('Emulation.setDeviceMetricsOverride', { width: 1400, height: 800, deviceScaleFactor, mobile: false });
+      const { page, card, all, cell, newRow, row, style } = await openTables(tableOf(14, 9, { head: { deletes: true, numbered: true, keys: [0], columns: [{ mark: 'warning', note: 'Twice.' }, choice, {}, {}, {}, {}, {}, choice] } }), { width: 500, height: 400 });
+      const to = async (room) => { page.frameElement.style.width = `${room + 28 + card.offsetWidth - card.clientWidth}px`; await painted(page); await painted(page); await painted(page); };
+      await painted(page);
+      await painted(page);
+      // Where there is no room at all the columns keep their full sides, and that is what they need.
+      const needs = card.scrollWidth, sides = () => [cell(1, 2), cell(1, 1), all('th')[1], newRow().querySelector('.table-first')].map((each) => [style(each).paddingLeft, style(each).paddingRight]);
+      const full = [['8px', '8px'], ['8px', '36px'], ['8px', '28px'], ['8px', '8px']], less = [['6px', '6px'], ['6px', '34px'], ['6px', '26px'], ['6px', '6px']];
+      for (const [room, bar, wanted] of [[needs, false, full], [needs - 1, false, less], [needs - 36, false, less], [needs - 37, true, full], [needs, false, full]]) {
+        await to(room);
+        equal([room, card.clientWidth, bars(card)[1] > 0, sides()], [room, room, bar, wanted]);
+        // No word is cut by it.
+        if (!bar) equal(all('span', row(1)).filter((each) => each.scrollWidth > each.clientWidth).length, 0);
+      }
+    }
+  } finally {
+    await browser('Emulation.clearDeviceMetricsOverride');
+  }
+});
+
+test('A table has the thin bars of the lists', async () => {
+  const { page, card, style } = await openTables(tableOf(60, 12), { width: 500, height: 400 });
+  equal([style(card).scrollbarWidth, style(page.document.querySelector('.tables')).scrollbarWidth, bars(card).map((each) => each > 0 && each < 15)], ['thin', 'thin', [true, true]]);
 });
 
 test('The columns fit when a scrollbar comes with rows', async () => {

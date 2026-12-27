@@ -27,6 +27,7 @@ interface Send {
 const rowHeight = 34; // v26. Always the same, so a row stands at its number times this, and nothing is measured.
 const around = 8; // Rows kept in the page above and below those in view.
 const pad = 16; // A cell's two sides.
+const spare = 4; // What each cell gives up of them before a scrollbar comes across the bottom: table.css, data-tight.
 const signRoom = 20; // The sign, and what is free before it.
 const arrowRoom = (column: Column) => choices(column) ? 28 : 0;
 const leastWidth = 40;
@@ -583,7 +584,9 @@ export class Table {
   private fit() {
     const left = this.numbered ? leftWidth : 0, room = this.card.clientWidth - left - this.actionWidth;
     const least = this.least.map((width, at) => width + (this.signed[at] ? signRoom : 0) + arrowRoom(this.columns[at]));
-    const all = least.reduce((sum, width) => sum + width, 0);
+    const full = least.reduce((sum, width) => sum + width, 0), tight = full > room && full - spare * least.length <= room;
+    if (tight) least.forEach((width, at) => (least[at] = width - spare));
+    const all = tight ? full - spare * least.length : full;
     // The first column stays while the others scroll, so it keeps to its share where they do.
     const most = Math.floor(this.card.clientWidth * nameShare), cut = all > room && least[0] > most;
     if (cut) least[0] = most;
@@ -600,6 +603,7 @@ export class Table {
     const now = `${widths.join()}|${this.signed.join()}|${cut}`;
     if (now === this.fitted && this.cols[0]?.style.width) return;
     this.fitted = now;
+    this.card.toggleAttribute('data-tight', tight);
     this.starts = widths.slice(left ? 1 : 0).reduce((all, width) => [...all, all.at(-1)! + width], [left]);
     if (this.actionWidth) widths.push(this.actionWidth);
     widths.forEach((width, index) => (this.cols[index].style.width = `${width}px`));
