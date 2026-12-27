@@ -469,3 +469,83 @@ test('The box keeps the text in place in five looks', async () => {
     }
   }
 });
+
+test('A click opens though the hand moves a little', async () => {
+  const { cell, box } = await start();
+  const press = async (row, by) => {
+    const { left, top } = cell(row).getBoundingClientRect(), x = left + 30, y = top + 12;
+    await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+    await mouse('mouseMoved', x + by, y + 1, { button: 'left', buttons: 1 });
+    await mouse('mouseReleased', x + by, y + 1, { button: 'left', clickCount: 1 });
+  };
+  await press(1, 3);
+  equal(box()?.value, '4200');
+  await keys('Escape');
+  // As far as a drag, and a click that makes the cell current.
+  await press(1, 9);
+  equal(box(), null);
+  await press(2, 3);
+  equal(box(), null);
+});
+
+test('The next key shows a cell that was scrolled away', async () => {
+  const { page, get, doc } = await start(tableOf(100, 14), false);
+  const card = get('.table-card'), grid = get('.table-grid');
+  for (const [down, right, top, left] of [[30, 1, 0, 0], [5, 1, 3000, 0], [3, 3, 0, 2000], [3, 12, 0, 0]]) {
+    grid.focus();
+    await press('Ctrl+Home');
+    await press('ArrowDown', { times: down });
+    await press('ArrowRight', { times: right });
+    await press('F2');
+    card.scrollTop = top;
+    card.scrollLeft = left;
+    await pause();
+    await press('9');
+    const box = get('.table-editor').getBoundingClientRect(), view = card.getBoundingClientRect(), head = get('.table-grid th').getBoundingClientRect();
+    equal([down, right, box.top >= head.bottom, box.bottom <= view.top + 1 + card.clientHeight, box.left >= head.right, box.right <= view.left + 1 + card.clientWidth, doc.activeElement.value.at(-1)],
+      [down, right, true, true, true, true, '9']);
+    await press('Escape');
+  }
+  equal(page.sent.filter(({ t }) => t === 'typed'), []);
+});
+
+test('Space where nothing is typed does nothing', async () => {
+  const { get, box } = await start(tableOf(100, 5, { head: { columns: [{}, { kind: 'derived' }] } }), false);
+  get('.table-grid').focus();
+  await keys('ArrowRight', ' ');
+  await pause();
+  equal([get('.table-card').scrollTop, box()], [0, null]);
+});
+
+test('Undo of another cell is no change of this one', async () => {
+  const { sent } = await start();
+  await keys('2', '5', 'Enter', 'F2', 'Ctrl+z');
+  await pause();
+  await press('Enter');
+  equal([sent().map(({ row, text }) => [row, text]), sent('draft')], [[[1, '25']], []]);
+});
+
+test('A typed text goes when its page does', async () => {
+  const { page, sent } = await start();
+  await keys('7', '7');
+  page.say({ t: 'words', v: 1, text: 'Open a project.' });
+  equal(sent().map(({ edit, row, column, text, back }) => [edit, row, column, text, back]), [[1, 1, 'Length', '77', false]]);
+});
+
+test('A typed text goes when the focus is moved', async () => {
+  const { button, sent, doc, box } = await start();
+  await keys('7', '7');
+  button.focus();
+  equal([sent().map(({ text }) => text), box(), doc.activeElement === button], [['77'], null, true]);
+});
+
+test('No draft of a half-made character', async () => {
+  const { sent, box } = await start();
+  await press('F2');
+  await browser('Input.imeSetComposition', { text: 'k', selectionStart: 1, selectionEnd: 1 });
+  await pause();
+  equal([box().value, sent('draft')], ['4200k', []]);
+  await insert('\u304b');
+  await pause();
+  equal(sent('draft').map(({ text }) => text), ['4200\u304b']);
+});
