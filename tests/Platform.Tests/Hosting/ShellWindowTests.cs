@@ -501,14 +501,14 @@ namespace Platform.Tests.Hosting
         [InlineData(true, FormWindowState.Maximized)]
         public void ApplyPlacement_sets_the_bounds_then_the_state(bool maximized, FormWindowState state)
         {
-            var api = new FakeShellWindowApi();
+            var api = new FakeShellWindowApi { Dpi = 120 };
             using (var w = Create(api))
             {
-                var normal = new Rectangle(40, 30, 1000, 700);
+                var normal = new Rectangle(200, 60, 1100, 700);
 
                 w.ApplyPlacement(new OpenPlacement(normal, maximized, true));
 
-                Assert.All(api.Placed, placed => Assert.Equal(normal, placed));
+                Assert.Equal(new[] { normal }, api.Placed);
                 Assert.Equal(normal, api.Now);
                 Assert.Equal(state, w.WindowState);
             }
@@ -525,11 +525,58 @@ namespace Platform.Tests.Hosting
             using (var w = Create(api))
             {
                 var normal = new Rectangle(2220, 75, 1100, 700);
+                var area = new Rectangle(1920, 0, 1920, 1080);
+                api.MonitorList[0] = new MonitorInfo(api.MonitorList[0].Bounds, api.MonitorList[0].WorkArea, main, true);
+                api.MonitorList.Add(new MonitorInfo(area, area, second, false));
+                string layout = MonitorLayout.KeyOf(api.Monitors());
+                var saved = new WindowPlacementRecord(layout, normal, maximized, second);
+                w.ApplyPlacement(PlacementRules.ForOpen(saved, layout, api.MonitorList[0], Point.Empty, 600, 400));
 
-                w.ApplyPlacement(new OpenPlacement(normal, maximized, true));
-
+                Assert.Equal(new[] { normal, normal }, api.Placed);
                 Assert.Equal(normal, api.Now);
                 Assert.Equal(second, w.Dpi);
+                Assert.Equal(maximized ? FormWindowState.Maximized : FormWindowState.Normal, w.WindowState);
+            }
+        }
+
+        [Fact]
+        public void A_missing_second_monitor_opens_on_the_remaining_screen()
+        {
+            var api = new FakeShellWindowApi();
+            var primary = api.MonitorList[0];
+            var area = new Rectangle(1920, 0, 1920, 1080);
+            var second = new MonitorInfo(area, area, 120, false);
+            var saved = new WindowPlacementRecord(MonitorLayout.KeyOf(new[] { primary, second }),
+                                                  new Rectangle(2220, 75, 1100, 700), true, second.Dpi);
+            using (var w = Create(api))
+            {
+                w.ApplyPlacement(PlacementRules.ForOpen(saved, MonitorLayout.KeyOf(api.Monitors()), primary, Point.Empty, 600, 400));
+                Assert.True(primary.WorkArea.Contains(api.Now));
+                Assert.Equal(FormWindowState.Normal, w.WindowState);
+            }
+        }
+
+        [Theory]
+        [InlineData(0xF020, FormWindowState.Minimized)]
+        [InlineData(0xF030, FormWindowState.Maximized)]
+        public void Restore_keeps_the_outer_bounds_with_a_smaller_frame(int command, FormWindowState state)
+        {
+            using (var w = Create(new FakeShellWindowApi()))
+            {
+                // Give the window a frame 2 x 8 pixels smaller than WinForms' default on this screen.
+                Size frame = FrameOf(w);
+                w.Frame = new InsetFrame { Side = frame.Width / 2 - 1, Bottom = frame.Height - 8 };
+                w.Bounds = new Rectangle(50, 50, 800, 500);
+                w.Show();
+                Rectangle normal = w.Bounds;
+                for (int i = 0; i < 3; i++)
+                {
+                    SendMessage(w.Handle, 0x0112, new IntPtr(command), IntPtr.Zero);
+                    Assert.Equal(state, w.WindowState);
+                    SendMessage(w.Handle, 0x0112, new IntPtr(0xF120), IntPtr.Zero);
+                    Assert.Equal(FormWindowState.Normal, w.WindowState);
+                    Assert.Equal(normal, w.Bounds);
+                }
             }
         }
 
