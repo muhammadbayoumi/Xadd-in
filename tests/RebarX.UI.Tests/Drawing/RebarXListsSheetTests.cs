@@ -212,6 +212,17 @@ namespace RebarX.UI.Tests.Drawing
             CheckText(result.Sheet);
         }
 
+        /// <summary>Notes that fill the sheet to its last line lose none; one more costs two, for the line that counts them.</summary>
+        [Theory]
+        [InlineData(0, 0)]
+        [InlineData(1, 2)]
+        public void NotesToTheLastLine(int more, int left)
+        {
+            int lines = Enumerable.Range(1, 200).Last(i => SheetBlockContent.NotesHeightMm(i) <= RebarXSheet3.Room.Height - 28);
+            var fit = RebarXListsSheet.Fit(Type, Notes(4 * lines - Notes(0).Count - 1 + more), Notes(0), Revisions, Docs(0), Plan);
+            Assert.Equal(left, RebarXListsSheet.Of(fit, Title, Parties, "v").UnprintedNotes);
+        }
+
         /// <summary>With no project note to cut, the lists stay as they are and the column's own guard answers.</summary>
         [Fact]
         public void OwnNotesAlonePastTheColumn()
