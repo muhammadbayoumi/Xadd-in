@@ -1,8 +1,12 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using mbi.gallery;
+using mbi.testing;
+using Newtonsoft.Json;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -15,8 +19,6 @@ namespace Gallery.Tests
     /// </summary>
     public class CanvasBudgetTests
     {
-        private static readonly Point OffScreen = new Point(-20000, -20000);
-
         private readonly ITestOutputHelper output;
 
         public CanvasBudgetTests(ITestOutputHelper output)
@@ -44,19 +46,55 @@ namespace Gallery.Tests
         [Fact]
         public void Three_windows_drawing_for_many_cycles_keep_handles_and_memory_flat_and_release_hidden_buffers()
         {
-            SoakReport report = null;
-            Sta.Run(() => report = CanvasBudget.Soak(2 * CanvasBudget.WarmCycles, null, TimeSpan.FromMinutes(1), OffScreen), TimeSpan.FromMinutes(5));
+            SoakReport report = IsolatedSoak();
+            ResourceSample warm = report.Warm, end = report.End;
+            string summary = string.Format(CultureInfo.InvariantCulture,
+                "CI-SUMMARY: canvas soak, {0} windows, cycles {1}->{2}, {3} hides, buffers {4}->{5}, " +
+                "GDI {6}->{7}, USER {8}->{9} (limit +{10} each), private {11}->{12} bytes " +
+                "(growth {13}, limit {14}), managed {15}->{16} bytes",
+                report.Windows, warm.Cycle, end.Cycle, report.Hides, warm.Buffers, end.Buffers,
+                warm.GdiObjects, end.GdiObjects, warm.UserObjects, end.UserObjects, CanvasBudget.HandleSlack,
+                warm.PrivateBytes, end.PrivateBytes, end.PrivateBytes - warm.PrivateBytes, CanvasBudget.GrowthBudgetBytes,
+                warm.ManagedBytes, end.ManagedBytes);
+            output.WriteLine(summary);
 
             Assert.Equal(CanvasBudget.SoakWindows, report.Windows);
             Assert.Equal(2 * CanvasBudget.WarmCycles, report.Cycles);
             Assert.Equal(CanvasBudget.WarmCycles, report.Warm.Cycle);
             Assert.Equal(CanvasBudget.SoakWindows * 2 * CanvasBudget.WarmCycles / 3, report.Hides);
             Assert.Equal(CanvasBudget.SoakWindows, report.End.Buffers);
-            Assert.Empty(CanvasBudget.Broken(report));
-            output.WriteLine(string.Format(CultureInfo.InvariantCulture,
-                "CI-SUMMARY: canvas soak, {0} windows, {1} cycles: GDI {2}->{3}, USER {4}->{5}, private {6:0.0}->{7:0.0} MB",
-                report.Windows, report.Cycles, report.Warm.GdiObjects, report.End.GdiObjects, report.Warm.UserObjects,
-                report.End.UserObjects, report.Warm.PrivateBytes / 1048576.0, report.End.PrivateBytes / 1048576.0));
+            var broken = CanvasBudget.Broken(report);
+            Assert.True(broken.Count == 0, summary + Environment.NewLine + string.Join(Environment.NewLine, broken));
+        }
+
+        // Private bytes and GUI handles cover the entire process, including the test runner.
+        // Windows PowerShell supplies a fresh net48 STA on the inherited desktop for just this soak.
+        private static SoakReport IsolatedSoak()
+        {
+            var start = new ProcessStartInfo
+            {
+                FileName = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+                Arguments = "-NoProfile -NonInteractive -STA -Command \"$ErrorActionPreference='Stop'; " +
+                    "[void][Reflection.Assembly]::LoadFrom($env:CanvasTestAssembly); [Gallery.Tests.CanvasSoak]::Run()\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            start.EnvironmentVariables["CanvasTestAssembly"] = new Uri(typeof(CanvasBudgetTests).Assembly.CodeBase).LocalPath;
+            using (var child = Process.Start(start))
+            {
+                var json = child.StandardOutput.ReadToEndAsync();
+                var error = child.StandardError.ReadToEndAsync();
+                if (!child.WaitForExit((int)TimeSpan.FromMinutes(5).TotalMilliseconds))
+                {
+                    child.Kill();
+                    throw new TimeoutException("Canvas soak exceeded five minutes.");
+                }
+
+                Assert.True(child.ExitCode == 0, $"Canvas soak exited with code {child.ExitCode}. {error.Result}");
+                return JsonConvert.DeserializeObject<SoakReport>(json.Result);
+            }
         }
 
         [Fact]
@@ -95,6 +133,18 @@ namespace Gallery.Tests
             report.Samples.Add(new ResourceSample { Cycle = 1, GdiObjects = 100, UserObjects = 50, PrivateBytes = 1 << 28, Buffers = 3 });
             report.Samples.Add(new ResourceSample { Cycle = 2, GdiObjects = 100 + gdi, UserObjects = 50 + user, PrivateBytes = (1 << 28) + bytes, Buffers = 3 });
             return report;
+        }
+    }
+
+    public static class CanvasSoak
+    {
+        public static string Run()
+        {
+            string refusal = HiddenDesktop.Refusal("Canvas soak");
+            if (refusal != null) throw new InvalidOperationException(refusal);
+            ScenarioHost.PrepareProcess();
+            var report = CanvasBudget.Soak(2 * CanvasBudget.WarmCycles, null, TimeSpan.FromMinutes(1), new Point(-20000, -20000));
+            return JsonConvert.SerializeObject(report);
         }
     }
 }
