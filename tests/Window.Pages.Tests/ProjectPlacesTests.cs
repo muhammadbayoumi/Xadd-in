@@ -28,6 +28,8 @@ namespace Window.Pages.Tests
             internal readonly List<string> AskedWhere = new List<string>();
             internal OpenProject Typing, Shown;
             internal string CannotEnd;
+            internal bool MayGo;
+            internal Exception Throws;
             internal Action Ending = () => { };
             internal Action<ClosingAnswer> Waits;
 
@@ -39,10 +41,11 @@ namespace Window.Pages.Tests
                 ended(project == Typing ? CannotEnd : null);
             }
 
-            public void AskWhere(OpenProject project, Action<string> chosen)
+            public void AskWhere(OpenProject project, Action<string, bool> chosen)
             {
+                if (Throws != null) throw Throws;
                 AskedWhere.Add(project.Name);
-                chosen(Chosen.Dequeue());
+                chosen(Chosen.Dequeue(), MayGo);
             }
 
             public void Ask(ClosingQuestion question, Action<ClosingAnswer> answered)
@@ -202,6 +205,7 @@ namespace Window.Pages.Tests
         [InlineData(FileProblem.DriveGone, "It says why. [Save again] [Save as…]")]
         [InlineData(FileProblem.NewerVersion, "It says why. [Save as…]")]
         [InlineData(FileProblem.PathTooLong, "It says why. [Save as…]")]
+        [InlineData(FileProblem.AlreadyThere, "It says why. [Save as…]")]
         [InlineData(FileProblem.Content, "It says why. [Save again]")]
         public void A_save_that_failed_says_why_with_what_can_help(FileProblem problem, string says)
         {
@@ -225,6 +229,31 @@ namespace Window.Pages.Tests
             _rig.Files.Refusal = null;
             Press(again);
             Assert.Equal(("", "Ramp"), (Says(one), one.Title));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Save_again_replaces_a_file_only_where_the_user_said_that_it_may_go(bool mayGo)
+        {
+            ProjectActions one = Changed();
+            _window.Chosen.Enqueue(Rig.Ramp);
+            _window.MayGo = mayGo;
+            _rig.Files.Refusal = Refusal(FileProblem.DiskFull);
+            Press(one.SaveAs);
+            Press(one.Banners.Single().Actions[0]);
+            Assert.Equal(new[] { mayGo, mayGo }, _rig.Files.Saves.Select(s => s.Over));
+        }
+
+        [Fact]
+        public void A_dialog_that_threw_leaves_the_project_ready_to_save()
+        {
+            ProjectActions one = Changed();
+            _window.Throws = new InvalidOperationException("No dialog.");
+            Assert.Throws<InvalidOperationException>(() => Slot(one.SaveAs).Press());
+            _window.Throws = null;
+            Press(one.Save);
+            Assert.Equal("Saved 09:15", one.State.Text);
         }
 
         [Fact]
@@ -371,16 +400,35 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
-        public void The_question_names_three_projects_and_counts_the_rest()
+        public void The_question_names_every_project()
         {
-            ProjectActions[] all = Enumerable.Range(1, 5).Select(_ => New()).ToArray();
+            ProjectActions[] all = Enumerable.Range(1, 4).Select(_ => New()).ToArray();
             foreach (ProjectActions one in all) one.Project.Add("P1");
             _window.Answers.Enqueue(ClosingAnswer.Cancel);
             Close(all);
             ClosingQuestion asked = _window.Asked.Single();
-            const string names = "Project 1, Project 2, Project 3 and 2 more have ";
-            Assert.Equal(("Save the changes to 5 projects?", names + "changes that are not saved. " + names + "no file yet, so you name them next. If you don't save them, they are lost.", "Save all"),
+            const string names = "Project 1, Project 2, Project 3 and Project 4 have ";
+            Assert.Equal(("Save the changes to 4 projects?", names + "changes that are not saved. " + names + "no file yet, so you name them next. If you don't save them, they are lost.", "Save all"),
                 (asked.Title, asked.Message, asked.Save));
+        }
+
+        [Fact]
+        public void A_Save_as_that_does_not_end_is_asked_about_though_nothing_else_changed()
+        {
+            ProjectActions one = Open(), two = Changed(Rig.Ramp);
+            _rig.Files.Holds = true;
+            _window.Chosen.Enqueue(@"C:\Jobs\New.xlsx");
+            Press(one.SaveAs);
+            _window.Answers.Enqueue(ClosingAnswer.Cancel);
+            Close(one);
+            _timePasses();
+            _window.Run();
+            Assert.Equal(("Save Tower A?", "Tower A is still being saved under another name. If you don't save, the new file may not be there."), (_window.Asked[0].Title, _window.Asked[0].Message));
+            _window.Answers.Enqueue(ClosingAnswer.Cancel);
+            Close(one, two);
+            _timePasses();
+            _window.Run();
+            Assert.Equal(("Save the changes to 2 projects?", "Ramp has changes that are not saved. Tower A is still being saved under another name. If you don't save them, they are lost."), (_window.Asked[1].Title, _window.Asked[1].Message));
         }
 
         [Fact]
@@ -516,6 +564,71 @@ namespace Window.Pages.Tests
             Release(null);
             Assert.True(_closed);
             Assert.Single(_rig.Files.Saves);
+        }
+
+        [Fact]
+        public void What_is_typed_while_a_save_is_waited_for_is_finished_and_asked_about()
+        {
+            ProjectActions one = Changed();
+            _rig.Files.Holds = true;
+            Press(one.Save);
+            Close(one);
+            _window.Typing = one.Project;
+            _window.Ending = () => one.Project.Add("P10");
+            _window.Answers.Enqueue(ClosingAnswer.Cancel);
+            Release(null);
+            Assert.False(_closed);
+            Assert.Single(_window.Asked);
+        }
+
+        [Fact]
+        public void A_Save_as_that_fails_while_the_question_stands_is_heard()
+        {
+            ProjectActions one = Open();
+            _rig.Files.Holds = true;
+            _window.Chosen.Enqueue(Rig.Ramp);
+            Press(one.SaveAs);
+            Close(one);
+            _timePasses();
+            _window.Run();
+            Release(Refusal(FileProblem.Held));
+            Assert.Null(_closed);
+            _window.Waits(ClosingAnswer.Save);
+            Assert.False(_closed);
+            Assert.Equal((one.Project, "It says why. [Save again] [Save as…]"), (_window.Shown, Says(one)));
+        }
+
+        [Fact]
+        public void Closing_again_asks_where_a_save_the_closing_waits_for_does_not_end()
+        {
+            ProjectActions one = Changed();
+            _rig.Files.Holds = true;
+            _window.Answers.Enqueue(ClosingAnswer.Save);
+            Close(one);
+            Assert.Null(_closed);
+            bool? again = null;
+            _places.Close(new[] { one.Project }, isClosed => again = isClosed);
+            Assert.False(_closed);
+            _window.Answers.Enqueue(ClosingAnswer.DontSave);
+            _timePasses();
+            _window.Run();
+            Assert.True(again);
+            Assert.Empty(_places.All);
+        }
+
+        [Fact]
+        public void An_answer_given_twice_does_nothing_to_a_later_closing()
+        {
+            ProjectActions one = Changed(), two = Changed(Rig.Ramp);
+            Close(one);
+            Action<ClosingAnswer> old = _window.Waits;
+            old(ClosingAnswer.Cancel);
+            Close(two);
+            old(ClosingAnswer.DontSave);
+            Assert.Equal(2, _places.All.Count);
+            _window.Waits(ClosingAnswer.DontSave);
+            Assert.True(_closed);
+            Assert.Same(one, _places.All.Single());
         }
 
         [Fact]

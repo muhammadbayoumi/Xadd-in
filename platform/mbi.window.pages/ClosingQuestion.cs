@@ -23,16 +23,18 @@ namespace mbi.window.pages
     public sealed class ClosingQuestion
     {
         /// <summary>Asks about these projects.</summary>
-        /// <param name="projects">Those with unsaved work.</param>
+        /// <param name="projects">Those with unsaved work, and those of which a save is on its way.</param>
         /// <param name="titleOf">A project's name among the others (<see cref="Projects.TitleOf"/>).</param>
         internal ClosingQuestion(IReadOnlyList<OpenProject> projects, Func<OpenProject, string> titleOf)
         {
             bool isOne = projects.Count == 1;
-            List<string> noFile = projects.Where(p => p.Path == null).Select(titleOf).ToList();
-            Title = "Save the changes to " + (isOne ? titleOf(projects[0]) : Counts.Of(projects.Count, "project")) + "?";
-            Message = (isOne ? "" : Names(projects.Select(titleOf).ToList()) + " have changes that are not saved. ")
-                    + (noFile.Count == 0 ? "" : Names(noFile) + (noFile.Count == 1 ? " has no file yet, so you name it next. " : " have no file yet, so you name them next. "))
-                    + "If you don't save them, they are lost.";
+            string Of(IEnumerable<OpenProject> some, string one, string several) => Names(some.Select(titleOf).ToList(), one, several);
+            List<OpenProject> changed = projects.Where(p => p.HasUnsavedWork).ToList();
+            Title = (changed.Count == 0 ? "Save " : "Save the changes to ") + (isOne ? titleOf(projects[0]) : Counts.Of(projects.Count, "project")) + "?";
+            Message = (isOne ? "" : Of(changed, " has changes that are not saved. ", " have changes that are not saved. "))
+                    + Of(changed.Where(p => p.Path == null), " has no file yet, so you name it next. ", " have no file yet, so you name them next. ")
+                    + Of(projects.Except(changed), " is still being saved under another name. ", " are still being saved under other names. ")
+                    + (changed.Count == 0 ? "If you don't save, the new file may not be there." : "If you don't save them, they are lost.");
             Save = isOne ? "Save" : projects.Count == 2 ? "Save both" : "Save all";
         }
 
@@ -51,11 +53,8 @@ namespace mbi.window.pages
         /// <summary>The words on the button that closes nothing.</summary>
         public string Cancel => "Cancel";
 
-        // Three names, and the rest by their count, as the join's banner names cells.
-        private static string Names(IReadOnlyList<string> names)
-        {
-            if (names.Count > 3) return string.Join(", ", names.Take(3)) + " and " + Counts.Number(names.Count - 3) + " more";
-            return names.Count == 1 ? names[0] : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[names.Count - 1];
-        }
+        // "Tower A, Ramp and Bridge have changes that are not saved. ", or nothing where there are none.
+        private static string Names(IReadOnlyList<string> names, string one, string several) =>
+            names.Count == 0 ? "" : names.Count == 1 ? names[0] + one : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[names.Count - 1] + several;
     }
 }

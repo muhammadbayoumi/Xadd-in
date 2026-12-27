@@ -25,6 +25,9 @@ namespace mbi.window.pages
         /// <summary>The id of the banner that says what is amiss though the project is saved.</summary>
         public const string SavedButId = "project.saved-but";
 
+        // What only another name helps against.
+        private static readonly FileProblem[] NewName = { FileProblem.NewerVersion, FileProblem.OpenHere, FileProblem.AlreadyThere, FileProblem.PathTooLong };
+
         private readonly Projects _projects;
         private readonly IProjectWindow _window;
         private readonly Action _changed;
@@ -43,9 +46,9 @@ namespace mbi.window.pages
             _window = window;
             _changed = changed;
             Project = project;
-            var save = new ButtonAction(Work(ended => Begin(false, null, ended)), () => WhyNotSave() == null, WhyNotSave, shortcut: new ButtonShortcut(ConsoleKey.S, ConsoleModifiers.Control));
+            var save = new ButtonAction(Work(ended => Begin(false, null, false, ended)), () => WhyNotSave() == null, WhyNotSave, shortcut: new ButtonShortcut(ConsoleKey.S, ConsoleModifiers.Control));
             Save = new PageAction("project.save", "Save", null, save);
-            SaveAs = new PageAction("project.save-as", "Save as…", null, new ButtonAction(Work(ended => Begin(true, null, ended)), () => WhyBusy() == null, WhyBusy));
+            SaveAs = new PageAction("project.save-as", "Save as…", null, new ButtonAction(Work(ended => Begin(true, null, false, ended)), () => WhyBusy() == null, WhyBusy));
             Close = new PageAction("project.close", "Close project", null, new ButtonAction(Work(close), () => !_isGone));
             State = new StatusItem("project.state", "Saved", action: save);
             Read();
@@ -122,7 +125,7 @@ namespace mbi.window.pages
         internal void SaveNow(Action<bool> ended)
         {
             if (_waiting != null) WhenQuiet(isSaved => { if (isSaved) SaveNow(ended); else ended(false); });
-            else Begin(false, null, ended);
+            else Begin(false, null, false, ended);
         }
 
         // The work of a button: its task ends as the save does, so the window draws the button at work until then.
@@ -138,26 +141,27 @@ namespace mbi.window.pages
         // What is typed and not in the tables yet is unsaved too, and a save finishes it first.
         private string WhyNotSave() => WhyBusy() ?? Project.ReadOnlyReason ?? (Project.Path == null || Project.HasUnsavedWork || _window.IsTyping(Project) ? null : Title + " has no changes to save.");
 
-        // isNew: under another name, whatever file it has. path: where a save that failed was going, or null for the project's own file.
-        private void Begin(bool isNew, string path, Action<bool> ended)
+        // isNew: under another name, whatever file it has. path: where a save that failed was going, or null for the project's own file. over: whether
+        // the user said that the file there may go. One that came since is another one, which nobody was asked about.
+        private void Begin(bool isNew, string path, bool over, Action<bool> ended)
         {
             _waiting = new List<Action<bool>> { ended };
             Step(() => EndTyping(isEnded => Step(() =>
             {
                 if (!isEnded) End(false);
-                else if (isNew || (path == null && Project.Path == null)) _window.AskWhere(Project, chosen => Step(() => { if (chosen == null) End(false); else Write(chosen); }));
+                else if (isNew || (path == null && Project.Path == null)) _window.AskWhere(Project, (chosen, mayGo) => Step(() => { if (chosen == null) End(false); else Write(chosen, mayGo); }));
                 else if (path == null && !Project.HasUnsavedWork) End(true);
-                else Write(path);
+                else Write(path, over);
             })));
         }
 
-        private void Write(string path)
+        private void Write(string path, bool over)
         {
-            Task<ProjectFileSaved> save = path == null ? _projects.SaveAsync(Project) : _projects.SaveAsAsync(Project, path, true);
-            save.ContinueWith(_ => _window.Post(() => Step(() => Told(save, path))), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            Task<ProjectFileSaved> save = path == null ? _projects.SaveAsync(Project) : _projects.SaveAsAsync(Project, path, over);
+            save.ContinueWith(_ => _window.Post(() => Step(() => Told(save, path, over))), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
 
-        private void Told(Task<ProjectFileSaved> save, string path)
+        private void Told(Task<ProjectFileSaved> save, string path, bool over)
         {
             _banners.RemoveAll(b => b.Id == NotSavedId || b.Id == SavedButId);
             ProjectFileSaved saved = save.IsFaulted ? new ProjectFileSaved(FileProblem.Other, Title + " was not saved. " + save.Exception.GetBaseException().Message, null, null, null) : save.Result;
@@ -173,8 +177,8 @@ namespace mbi.window.pages
             }
             _failedAtHome = path == null;
             var actions = new List<PageAction>();
-            if (saved.Problem != FileProblem.NewerVersion && saved.Problem != FileProblem.OpenHere && saved.Problem != FileProblem.PathTooLong)
-                actions.Add(new PageAction("project.save-again", "Save again", null, new ButtonAction(Work(ended => Begin(false, path, ended)), () => WhyBusy() == null, WhyBusy)));
+            if (!NewName.Contains(saved.Problem))
+                actions.Add(new PageAction("project.save-again", "Save again", null, new ButtonAction(Work(ended => Begin(false, path, over, ended)), () => WhyBusy() == null, WhyBusy)));
             if (saved.Problem != FileProblem.Content) actions.Add(SaveAs);
             _banners.Add(new PageBanner(NotSavedId, saved.Reason, BannerKind.Warning, actions));
             End(false);

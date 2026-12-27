@@ -23,8 +23,10 @@ namespace mbi.window.pages
         /// before a file that is there may go.
         /// </summary>
         /// <param name="project">The project.</param>
-        /// <param name="chosen">The file with its whole path, or null where the user cancelled.</param>
-        void AskWhere(OpenProject project, Action<string> chosen);
+        /// <param name="chosen">
+        /// The file with its whole path, or null where the user cancelled; and whether a file is there now that the user said may go.
+        /// </param>
+        void AskWhere(OpenProject project, Action<string, bool> chosen);
 
         /// <summary>Asks before unsaved work goes. Cancel has the keys first and is what Esc gives, as in every card (#778).</summary>
         void Ask(ClosingQuestion question, Action<ClosingAnswer> answered);
@@ -33,8 +35,8 @@ namespace mbi.window.pages
         void Show(OpenProject project);
 
         /// <summary>
-        /// Runs something on the window's thread, later. Called on any thread, since a save ends on another one; after the window has
-        /// closed it does nothing.
+        /// Runs something on the window's thread, later. Called on any thread, since a save ends on another one. It never throws, and after
+        /// the window has closed it does nothing.
         /// </summary>
         void Post(Action action);
     }

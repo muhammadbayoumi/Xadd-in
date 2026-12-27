@@ -20,8 +20,17 @@ namespace mbi.window.pages
         private readonly Projects _projects;
         private readonly IProjectWindow _window;
         private readonly List<ProjectActions> _all = new List<ProjectActions>();
-        private bool _isClosing;
         private bool _isDisposed;
+
+        // The closing that runs, or null. What an earlier one was waiting for finds another here, and does nothing.
+        private Closing _closing;
+
+        private sealed class Closing
+        {
+            // Whether its question stands.
+            internal bool IsAsking;
+            internal Action<bool> Ended;
+        }
 
         /// <summary>Follows the projects of a list from now on.</summary>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
@@ -50,53 +59,74 @@ namespace mbi.window.pages
         public event Action Changed;
 
         /// <summary>
-        /// Closes projects, all or none. What is being typed is finished first, and a save on its way is waited for, a short while. Where
-        /// something is unsaved then, the user is asked, once for all. Saving goes one by one, and stops where one is not saved.
+        /// Closes projects, all or none. A save on its way is waited for, a short while, and what is being typed is finished. Where
+        /// something is unsaved then, the user is asked, once for all. Saving goes one by one, and stops where one is not saved. A save
+        /// may never end, so closing again while one is waited for takes the place of the closing before it, and asks.
         /// </summary>
         /// <param name="projects">Those to close: one, or all as the window closes.</param>
-        /// <param name="ended">Whether they are closed. Not where the user cancelled, a save failed, or another closing runs.</param>
+        /// <param name="ended">Whether they are closed. Not where the user cancelled, a save failed, or the question of another closing stands.</param>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         public void Close(IEnumerable<OpenProject> projects, Action<bool> ended)
         {
             if (projects == null) throw new ArgumentNullException(nameof(projects));
             if (ended == null) throw new ArgumentNullException(nameof(ended));
             List<ProjectActions> which = projects.Select(Of).Where(a => a != null).ToList();
-            if (_isClosing || _isDisposed)
+            if (_isDisposed || (_closing != null && _closing.IsAsking))
             {
                 ended(false);
                 return;
             }
-            _isClosing = true;
-            Step(EndTyping);
+            Closing before = _closing, mine = new Closing { Ended = ended };
+            _closing = mine;
+            before?.Ended(false);
 
-            // Also where something was typed while the projects were being saved.
-            void EndTyping() => Each(which, (one, then) => one.EndTyping(then), WaitForSaves);
+            // Those of which a save failed since this closing began to wait: also while its question stands.
+            var failed = new List<ProjectActions>();
+            Step(WaitForSaves);
 
             void WaitForSaves()
             {
                 bool isOver = false;
                 int left = which.Count;
-                void Go(bool isSaved, ProjectActions one)
+                failed.Clear();
+                void Go()
                 {
-                    if (isOver || (isSaved && one != null && --left > 0)) return;
+                    if (isOver) return;
                     isOver = true;
-                    if (isSaved) Ask();
-                    else Stop(one);
+                    if (failed.Count > 0) Stop(failed[0]);
+                    else Each(which, (one, then) => one.EndTyping(then), Ask);
                 }
-                if (left == 0) Ask();
-                foreach (ProjectActions one in which) one.WhenQuiet(isSaved => Step(() => Go(isSaved, one)));
-                if (!isOver && left > 0) Later(Patience, () => _window.Post(() => Step(() => Go(true, null))));
+                foreach (ProjectActions one in which)
+                {
+                    one.WhenQuiet(isSaved => Step(() =>
+                    {
+                        if (!isSaved) failed.Add(one);
+                        if (--left == 0 || !isSaved) Go();
+                    }));
+                }
+                if (which.Count == 0) Go();
+                if (!isOver) Later(Patience, () => _window.Post(() => Step(Go)));
             }
 
             void Ask()
             {
                 List<ProjectActions> unsaved = which.Where(a => a.Project.HasUnsavedWork || a.Project.IsSaving).ToList();
-                if (unsaved.Count == 0) CloseAll();
-                else _window.Ask(new ClosingQuestion(unsaved.Select(a => a.Project).ToList(), _projects.TitleOf), answer => Step(() =>
+                if (unsaved.Count == 0)
                 {
-                    if (answer == ClosingAnswer.Save) Each(unsaved, (one, then) => one.SaveNow(then), EndTyping);
+                    CloseAll();
+                    return;
+                }
+                bool isAnswered = false;
+                mine.IsAsking = true;
+                _window.Ask(new ClosingQuestion(unsaved.Select(a => a.Project).ToList(), _projects.TitleOf), answer => Step(() =>
+                {
+                    if (isAnswered) return;
+                    isAnswered = true;
+                    mine.IsAsking = false;
+                    if (answer == ClosingAnswer.Cancel) End(false);
                     else if (answer == ClosingAnswer.DontSave) CloseAll();
-                    else End(false);
+                    else if (failed.Count > 0) Stop(failed[0]);
+                    else Each(unsaved, (one, then) => one.SaveNow(then), WaitForSaves);   // Something may be typed meanwhile.
                 }));
             }
 
@@ -123,7 +153,7 @@ namespace mbi.window.pages
 
             void Step(Action step)
             {
-                if (!_isClosing) return;
+                if (_closing != mine) return;
                 try
                 {
                     step();
@@ -137,8 +167,8 @@ namespace mbi.window.pages
 
             void End(bool isClosed)
             {
-                if (!_isClosing) return;
-                _isClosing = false;
+                if (_closing != mine) return;
+                _closing = null;
                 ended(isClosed);
                 Tell();
             }
@@ -148,7 +178,7 @@ namespace mbi.window.pages
         public void Dispose()
         {
             _isDisposed = true;
-            _isClosing = false;
+            _closing = null;
             _projects.Changed -= OnChanged;
             foreach (ProjectActions one in _all) one.Gone();
             _all.Clear();
