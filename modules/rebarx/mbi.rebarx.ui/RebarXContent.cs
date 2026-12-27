@@ -67,10 +67,9 @@ namespace mbi.rebarx.ui
     /// </summary>
     internal sealed class RebarXContent : IShellContent
     {
-        internal const string GroupId = "rebarx";
-        // RebarX's mark in the tree's icon column: the owner's choice, B, mesh outline (#1027 -7883642283).
-        internal const string Glyph = "rebarx";
-        internal const string ElementId = "pile";
+        internal const string GroupId = RebarXPages.GroupId;
+        internal const string Glyph = RebarXPages.Glyph;
+        internal const string ElementId = RebarXPages.ElementId;
         internal const string NoElementPage = "no-element";
         // The page tree is RebarXPages' (#2066). These names stand for it until this class goes (#1956 task 12).
         internal const string PileTypesPage = RebarXPages.PileTypesPage;

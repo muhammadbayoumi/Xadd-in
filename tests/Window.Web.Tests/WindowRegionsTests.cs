@@ -80,6 +80,27 @@ namespace Window.Web.Tests
             Check(regions, 320, false, 381, 0, false, false, null);
         }
 
+        // Under 600 the open pane has the page's room, whatever the user chose (#2336): as an expanded pane is drawn, and with no
+        // edge to drag. What the user kept stays.
+        [Fact]
+        public void Under_600_the_open_pane_has_the_page_s_room()
+        {
+            var regions = new WindowRegions(599, true, new KeptParts(400, 600, false), Keep);
+            regions.Change(s => s.OpenSidePane());
+            const string message = """{"t":"widths","v":1,"sidebar":{"width":0,"over":false,"edge":null},"pane":{"width":599,"left":false,"expanded":true,"edge":null}}""";
+            Assert.Equal(message, regions.Message());
+            Assert.True(regions.SidePaneOpen);
+
+            regions.Drag(Drag("pane", "done", 300));
+            regions.Drag(Drag("sidebar", "done", 300));
+            Assert.Equal(message, regions.Message());
+            Assert.Equal(new KeptParts(400, 600, false), _file);
+
+            // At 600 the parts are the user's again: the pane was never expanded by them.
+            regions.Resize(600);
+            Check(regions, 0, false, null, 280, false, false, null);
+        }
+
         [Fact]
         public void Starting_off_in_a_narrow_window_stays_off()
         {

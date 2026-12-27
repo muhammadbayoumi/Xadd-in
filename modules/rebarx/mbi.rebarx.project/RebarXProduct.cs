@@ -52,7 +52,7 @@ namespace mbi.rebarx.project
         });
 
         /// <inheritdoc/>
-        public string SectionOf(string tableId) => RebarXPages.SectionOf(tableId);
+        public string SectionOf(string tableId) => RebarXSections.SectionOf(tableId);
 
         /// <inheritdoc/>
         public IProductProject Open(IProject project, IModuleLog log) => new RebarXProject(project, log, _clock);

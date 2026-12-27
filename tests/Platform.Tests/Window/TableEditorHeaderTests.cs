@@ -22,6 +22,8 @@ namespace Platform.Tests.Window
     /// its values. The columns fill the grid's width, none narrower than its header or its widest value, and the key and the ×
     /// keep their width. No window is shown: the form's handle and the grid's are made, and nothing is drawn on screen.
     /// </summary>
+    // Table rows that were copied are remembered once for the whole process, so the classes that copy take turns (#2515).
+    [Collection("Copies table rows")]
     public class TableEditorHeaderTests
     {
         private static readonly TableSchema Piles = new TableSchema("piles", "Piles", new[] { "Pile" }, new[]

@@ -37,7 +37,7 @@ namespace RebarX.UI.Tests
         public void Cap_steel_in_case_one(bool on, int? height, int projection, int stock, int cut, string rule)
         {
             const string box = "Spiral into the pile cap", length = "Spiral height in the pile cap";
-            using var host = new RebarXProductPagesTests();
+            var host = new NoHost();
             using var projects = new Projects(new[] { new RebarXProduct(() => DateTimeOffset.Now) },
                 new ProjectFiles(), TextHasher.Instance, host, host, () => DateTimeOffset.Now, TimeSpan.Zero);
             string folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
@@ -48,6 +48,7 @@ namespace RebarX.UI.Tests
                 using (var target = File.Create(file)) source.CopyTo(target);
                 var project = projects.OpenAsync(file).Result.Project;
                 var original = project.Edits.Current;
+                Assert.True(PileInput.Read(original).Project.Preferences.TransverseBelowHead);
                 var row = original.Tables[PileTables.Settings].Rows.Single();
                 object Cell(string header, bool enabled)
                 {
@@ -65,6 +66,10 @@ namespace RebarX.UI.Tests
                     return Sheet.Workbook(original.Tables.Values.Select(t => t.TableId == PileTables.Settings ? settings : t).ToArray());
                 }
                 var book = WithSettings(on);
+                var legacy = PileSchedule.Build(PileInput.Read(original).Project);
+                Assert.Equal(75, legacy.Types.Single().Rings.First().At);
+                Assert.Equal(75, legacy.Types.Single().Placements.First(p => p.Role == BarRole.Spiral).From);
+                Assert.DoesNotContain(legacy.Issues, i => i.RuleId == PileRules.TransverseAtHead);
                 var before = PileSchedule.Build(PileInput.Read(projection == 0 ? WithSettings(false) : original).Project).Types.Single().Bars;
                 var type = PileSchedule.Build(PileInput.Read(book).Project).Types.Single();
                 var extra = type.Placements.Where(p => p.InCap).Select(p => p.Bar).Distinct().ToArray();
@@ -99,7 +104,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Cap_settings_survive_reopening()
         {
-            using var host = new RebarXProductPagesTests();
+            var host = new NoHost();
             var product = new RebarXProduct(() => DateTimeOffset.Now);
             using var projects = new Projects(new[] { product }, new ProjectFiles(), TextHasher.Instance, host, host, () => DateTimeOffset.Now, TimeSpan.Zero);
             string folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
@@ -107,14 +112,18 @@ namespace RebarX.UI.Tests
             {
                 var project = projects.New(product);
                 var row = project.Edits.Current.Tables[PileTables.Settings].Rows.Single();
+                const string head = "Spiral and rings 75 mm from head";
+                Assert.True(row[head].Boolean);
                 var at = new RowRef(row.Key, row.SheetRow);
                 Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Cap")
+                    .Set(PileTables.Settings, at, head, CellValue.FromBoolean(false))
                     .Set(PileTables.Settings, at, "Spiral into the pile cap", CellValue.FromBoolean(true))
                     .Set(PileTables.Settings, at, "Spiral height in the pile cap", CellValue.FromNumber(500))).Status);
                 string saved = Path.Combine(folder, "saved.xlsx");
                 Assert.Equal(FileProblem.None, projects.SaveAsAsync(project, saved, false).Result.Problem);
                 projects.Close(project);
                 var opened = PileInput.Read(projects.OpenAsync(saved).Result.Project.Edits.Current).Project.Preferences;
+                Assert.False(opened.TransverseBelowHead);
                 Assert.True(opened.SpiralIntoCap);
                 Assert.Equal(500, opened.SpiralIntoCapLength);
             }

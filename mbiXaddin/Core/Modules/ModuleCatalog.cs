@@ -197,7 +197,7 @@ namespace mbiXaddin.Core.Modules
         public static readonly ModuleDescriptor RebarX = new ModuleDescriptor(
             id: "rebarx", displayName: "RebarX", purposePhrase: "for reinforcement shop drawings of piles",
             assemblyName: "mbi.rebarx.ui", entryTypeName: "mbi.rebarx.ui.RebarXModule",
-            otherAssemblies: new[] { "mbi.rebarx.core", "mbi.rebarx.project" },
+            otherAssemblies: new[] { "mbi.rebarx.core", "mbi.rebarx.project", "mbi.rebarx.pages" },
             contractMajor: 1, groupControl: "grpRebarX",
             commands: new[] { new EntryCommandDescriptor("open", "btnRebarX", "rebarx.core") },
             capabilities: new[] { new CapabilityDescriptor("rebarx.core", LicenseTier.Free) },

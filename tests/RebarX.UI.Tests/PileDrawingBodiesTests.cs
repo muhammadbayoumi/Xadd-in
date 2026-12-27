@@ -21,7 +21,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_plan_and_drawing_follow_rows_until_a_manual_choice_of_the_same_type()
         {
-            using var services = new RebarXProductPagesTests();
+            var services = new NoHost();
             var product = new RebarXPaged(services);
             using var projects = new Projects(new[] { product.Product }, new ProjectFiles(), TextHasher.Instance,
                 services, services, () => DateTimeOffset.Now, TimeSpan.Zero);

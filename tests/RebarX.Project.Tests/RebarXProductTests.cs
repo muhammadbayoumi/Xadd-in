@@ -172,7 +172,7 @@ namespace RebarX.Project.Tests
 
         private static (string Expected, string Found) Findings(OpenProject project)
         {
-            var expected = TableFindings.Of(project.Edits.Current, RebarXPages.SectionOf).ToDictionary(f => f.Key);
+            var expected = TableFindings.Of(project.Edits.Current, RebarXSections.SectionOf).ToDictionary(f => f.Key);
             foreach (Finding finding in RebarXFindings.Of(project.Edits.Current, default).Findings) expected[finding.Key] = finding;
             Assert.False(project.Findings.Current.ChecksFailed);
             string Lines(IEnumerable<Finding> findings) => string.Join("\n", findings.Select(Line).OrderBy(l => l, StringComparer.Ordinal));
@@ -339,7 +339,7 @@ namespace RebarX.Project.Tests
             Assert.Same(_product.Format, _product.Format);
             Assert.Equal(("RebarX", 1, 0), (_product.Format.Product, _product.Format.Version, _product.Format.Links.Count));
             Assert.Equal(RebarXTables.All, _product.Format.Tables);
-            Assert.Equal(RebarXPages.SectionOf(PileTables.Piles), _product.SectionOf(PileTables.Piles));
+            Assert.Equal(RebarXSections.SectionOf(PileTables.Piles), _product.SectionOf(PileTables.Piles));
             Assert.Throws<ArgumentNullException>(() => new RebarXProduct(null));
         }
 

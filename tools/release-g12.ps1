@@ -27,7 +27,7 @@ $invariant = [System.Globalization.CultureInfo]::InvariantCulture
 
 $budgets = @(
     @{ Row = 'stationx'; Assemblies = @('mbi.stationx.ui', 'mbi.stationx.core'); Bytes = 1500000 }
-    @{ Row = 'rebarx'; Assemblies = @('mbi.rebarx.ui', 'mbi.rebarx.core', 'mbi.rebarx.project'); Bytes = 1500000 }
+    @{ Row = 'rebarx'; Assemblies = @('mbi.rebarx.ui', 'mbi.rebarx.core', 'mbi.rebarx.project', 'mbi.rebarx.pages'); Bytes = 1500000 }
     # The platform's row holds the window, project and drawing cores and the window's pages too: mbi.platform
     # references them, so they ship with it (H2, #588; #1956). Its size only warns: what stops a release is the
     # package's cap, the one size a user feels (the owner, 2026-12-26, #2012).

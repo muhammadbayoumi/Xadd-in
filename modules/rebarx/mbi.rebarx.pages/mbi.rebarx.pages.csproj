@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    mbi.rebarx.pages: RebarX's pages as data (#1956, task 11): which pages there are and what each is called, what stands in their tables beside
+    what the user types, their words, and RebarX's pages for the web window. A native window and a web window draw the same pages from it.
+
+    - The base class library, the window's pages and core as data (mbi.window.pages, mbi.window.core), the project and drawing cores, and RebarX's own
+      core and project half. No control, no dispatcher, no file, no host, and no other product. DependencyRuleTests and this project's own
+      PagesRuleGuardTests hold it.
+    - The namespaces are mbi.rebarx.ui's, where these files were until #1956 task 11, so no code that uses them changed.
+    - What is still in mbi.rebarx.ui is taken out by the web window's own tasks (#1969, phase 3), one page at a time.
+    - C# 7.3: the add-in's legacy csproj compiles at 7.3 and CI never builds it (risk RK16).
+    - One release, one number: the version comes from Directory.Build.props.
+  -->
+
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>mbi.rebarx.ui</RootNamespace>
+    <AssemblyName>mbi.rebarx.pages</AssemblyName>
+    <Version>$(addinVersion)</Version>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\platform\mbi.window.pages\mbi.window.pages.csproj" />
+    <ProjectReference Include="..\..\..\platform\mbi.window.core\mbi.window.core.csproj" />
+    <ProjectReference Include="..\..\..\platform\mbi.project.core\mbi.project.core.csproj" />
+    <ProjectReference Include="..\..\..\platform\mbi.drawing.core\mbi.drawing.core.csproj" />
+    <ProjectReference Include="..\mbi.rebarx.core\mbi.rebarx.core.csproj" />
+    <ProjectReference Include="..\mbi.rebarx.project\mbi.rebarx.project.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- RebarX's half that draws them today, the tests and the gallery. No other module and nothing of the platform. -->
+    <InternalsVisibleTo Include="mbi.rebarx.ui" />
+    <InternalsVisibleTo Include="RebarX.Pages.Tests" />
+    <InternalsVisibleTo Include="RebarX.UI.Tests" />
+    <InternalsVisibleTo Include="mbi.gallery" />
+  </ItemGroup>
+
+</Project>

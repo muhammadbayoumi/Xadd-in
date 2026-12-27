@@ -997,6 +997,17 @@ namespace mbi.rebarx.core
             EndsAboveToe(type, type.IsBlocked(BarRole.Spiral) ? new List<PileZoneRow>() : spiralZones,
                          type.IsBlocked(BarRole.Ring) ? new List<PileZoneRow>() : ringZones.Where(z => !ringsLeftOut.Contains(z)), rings, ringsAsTyped);
 
+            if (_preferences.TransverseBelowHead == false)
+            {
+                // Only what starts there: with the top zone's rings left out for lack of room (F-01), the next zone's start lower.
+                bool AtHead(BarRole role) => bars.Any(b => b.Role == role && b.From < Tol);
+                bool spiral = AtHead(BarRole.Spiral), ring = AtHead(BarRole.Ring);
+                if (spiral || ring)
+                    Add(PileRules.TransverseAtHead, IssueSeverity.Warning, Cells(Cell(PileTables.Settings, 0, PileTables.TransverseBelowHead)), null,
+                        new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("part", spiral && ring ? "both" : spiral ? "spiral" : "rings"),
+                                IssueText.Pair("first", PilePreferences.FirstTransverseBelowHead) });
+            }
+
             if (_preferences.SpiralIntoCap) CapTies(type, bars, helices, inner);
 
             var schedule = new List<ScheduleBar>();
@@ -1275,13 +1286,13 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// Z-02 where a type has spiral or ring zones and all end above the level the first turn or ring may stand at
-        /// (<see cref="PilePreferences.FirstTransverseBelowHead"/>, #1561), as in a cage typed in metres: none is made, so the
+        /// (<see cref="PilePreferences.FirstTransverseDepth"/>, #1561), as in a cage typed in metres: none is made, so the
         /// Warning says so and names the cage's length (data: cage, first; #1839). A turn needs some depth below that level; a
         /// ring stands on it.
         /// </summary>
         private void TooShallow(TypeState type, BarRole role, List<PileZoneRow> zones)
         {
-            const double first = PilePreferences.FirstTransverseBelowHead;
+            double first = _preferences.FirstTransverseDepth;
             if (role == BarRole.Longitudinal || type.IsBlocked(role)) return;
             double bottom = zones.Max(z => z.To);
             if (role == BarRole.Spiral ? bottom > first + Tol : bottom >= first - Tol) return;
@@ -3206,7 +3217,7 @@ namespace mbi.rebarx.core
         /// (#1422). Where the schedule rounds as the code says, the helix is the one its dimensions give (#1556): A, the outside
         /// diameter, up to the dimension step, so the spiral still goes round the longitudinal bars; B, the pitch, down to it, so
         /// the turns are never further apart than the zone says; and the turns and lengths from those two. The first turn starts
-        /// <see cref="PilePreferences.FirstTransverseBelowHead"/> below the pile head (#1561): a zone that ends at that level or
+        /// <see cref="PilePreferences.FirstTransverseDepth"/> below the pile head (#1561): a zone that ends at that level or
         /// above it makes no turn, and the spiral's top end is then the next zone's. Where two zones meet, one of them runs on by
         /// the lap with the other (<see cref="SpiralLaps"/>, #1214), more turns of its own. Each of <paramref name="cages"/> has
         /// its own spiral (#1222): a zone is cut at the foot of the upper cage, whose spiral runs on past it by one lap; the lower
@@ -3220,14 +3231,14 @@ namespace mbi.rebarx.core
             double extra = _preferences.SpiralExtraTurns;
             var bars = new List<Pending>();
             // A zone that ends above the first turn's level, or starts below the last one's, makes no turn (#1561).
-            bool Wound(PileZoneRow z) => z.To > PilePreferences.FirstTransverseBelowHead + Tol && FirstTransverse(z) < LastTransverse(z) - Tol;
+            bool Wound(PileZoneRow z) => z.To > _preferences.FirstTransverseDepth + Tol && FirstTransverse(z) < LastTransverse(z) - Tol;
             List<PileZoneRow> wound = zones.Where(Wound).ToList();
             List<PileZoneRow> empty = zones.Where(z => !Wound(z)).ToList();
             foreach (PileZoneRow outside in empty) results[outside] = new SpiralHelix();
             if (wound.Count > 0)
             {
                 SpiralFinding(type, wound.Where(z => Math.Abs(SpiralPitch(z) - ((SpiralZoneRow)z).Pitch) > Tol).ToList(), null);
-                foreach (var end in empty.GroupBy(z => z.To <= PilePreferences.FirstTransverseBelowHead + Tol ? "head" : "toe"))
+                foreach (var end in empty.GroupBy(z => z.To <= _preferences.FirstTransverseDepth + Tol ? "head" : "toe"))
                     SpiralFinding(type, end.ToList(), end.Key);
             }
             List<double> joints = cages.Take(Math.Max(0, cages.Count - 1)).Select(c => c.To).ToList();
@@ -3335,6 +3346,7 @@ namespace mbi.rebarx.core
                 levels.Add(Math.Min(0, i * spacing - height));
             double last = levels[levels.Count - 1];
             if (last < -Tol && ring.Levels[0] - last > spacing + Tol) levels.Add(0);
+            if (ring.Levels[0] < Tol) levels.RemoveAll(at => at > -Tol);      // the cage's own first ring is at the head already
             bars.Add(new Pending(ring.Role, ring.Shape, ring.Bar, ring.Length, levels.Count, ring.A, ring.B, null, -height, 0)
             {
                 Zone = ring.Zone, Centre = ring.Centre, Levels = levels, InCap = true,
@@ -3366,7 +3378,7 @@ namespace mbi.rebarx.core
             else
             {
                 data.Add(IssueText.Pair("problem", end));
-                data.Add(IssueText.Computed("first", end == "head" ? PilePreferences.FirstTransverseBelowHead : _last));
+                data.Add(IssueText.Computed("first", end == "head" ? _preferences.FirstTransverseDepth : _last));
             }
             data.Add(IssueText.Pair("zones", (long)zones.Count));
             for (int i = 0; i < zones.Count; i++)
@@ -3439,11 +3451,11 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// Where a spiral or ring zone's first bar sits, mm down from the pile head: the zone's start, and no less than
-        /// <see cref="PilePreferences.FirstTransverseBelowHead"/> (#1561, issuecomment-7965409129).
+        /// <see cref="PilePreferences.FirstTransverseDepth"/> (#1561, issuecomment-7965409129).
         /// </summary>
-        private static double FirstTransverse(PileZoneRow zone)
+        private double FirstTransverse(PileZoneRow zone)
         {
-            return Math.Max(zone.From, PilePreferences.FirstTransverseBelowHead);
+            return Math.Max(zone.From, _preferences.FirstTransverseDepth);
         }
 
         /// <summary>
@@ -3456,8 +3468,7 @@ namespace mbi.rebarx.core
         private readonly HashSet<string> _typedPast = new HashSet<string>(StringComparer.Ordinal);
 
         /// <summary>
-        /// The lowest level a ring or a spiral turn of the type at hand may stand at, mm down: 75 above the toe, as the first is 75
-        /// below the head (#1561, the owner's rule for both ends, issuecomment-7965409129); infinite where the cage ends higher.
+        /// The lowest level a ring or a spiral turn of the type at hand may stand at, mm down: 75 above the toe (#1561); infinite where the cage ends higher.
         /// </summary>
         private double _last = double.PositiveInfinity;
 

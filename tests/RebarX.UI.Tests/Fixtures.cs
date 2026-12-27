@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.platform.modules;
+using mbi.platform.validation;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
 
@@ -244,5 +247,33 @@ namespace RebarX.UI.Tests
         public static bool Notice(Issue issue) => Rules.Contains(issue.RuleId);
 
         public static IEnumerable<Issue> ButNotices(IEnumerable<Issue> issues) => issues.Where(i => !Notice(i));
+    }
+
+    /// <summary>What stands beside the user's own columns, and the words each says.</summary>
+    internal static class ColumnWords
+    {
+        internal static IEnumerable<(string Table, string Header, string Words)> Columns()
+        {
+            var results = new RebarXResults(new RebarXReads(null, null, () => null));
+            foreach (var column in RebarXDerived.TypeFallbacks(null, null))
+                yield return (PileTables.Types, column.Header, column.Description);
+            foreach (var column in results.TypeColumns(RebarXTables.PileTypes))
+                yield return (PileTables.Types, column.Header, column.Description);
+            foreach (TableSchema zones in new[] { RebarXTables.LongitudinalZones, RebarXTables.SpiralZones, RebarXTables.RingZones })
+                foreach (var column in RebarXDerived.ZoneSpans(zones, () => System.Globalization.CultureInfo.InvariantCulture.NumberFormat).Concat(results.ZoneColumns(zones)))
+                    yield return (zones.TableId, column.Header, column.Description);
+            foreach (var column in RebarXDerived.SettingsFallbacks())
+                yield return (PileTables.Settings, column.Header, column.Description);
+        }
+    }
+
+    /// <summary>A host's services with nothing behind them: work runs where it is asked, no wait ends by itself, and nothing is logged.</summary>
+    internal sealed class NoHost : IModuleLog, IValidationScheduler
+    {
+        public IDisposable After(TimeSpan delay, Action action) => null;
+        public Task<T> Background<T>(Func<Task<T>> work) => work();
+        public void Info(string message) { }
+        public void Warning(string message) { }
+        public void Error(string message, Exception exception) { }
     }
 }

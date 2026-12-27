@@ -22,6 +22,8 @@ namespace Platform.Tests.Window
     /// tertiary-foreground, with «↓» where it is drawn or measured, and nowhere else. And record row 10: the current cell's
     /// selection shows only with the focus.
     /// </summary>
+    // Table rows that were copied are remembered once for the whole process, so the classes that copy take turns (#2515).
+    [Collection("Copies table rows")]
     public class TableEditorValueLooksTests
     {
         private const string Id = "piles";
