@@ -2,7 +2,7 @@ import type { RowStatus, TableHead } from '../messages';
 
 export type Head = TableHead & { problems?: string[] };
 type Point = { x: number; y: number };
-type OpenMenu = (menu: HTMLElement, at: Point, options: { row?: 'first'; closed(): void }) => () => void;
+type OpenMenu = (menu: HTMLElement, at: Point, options: { row?: 'first'; by: Element; closed(): void }) => () => void;
 
 export function rowWords(row: RowStatus) {
   return [row.reason, row.says].filter(Boolean).join('\n') || undefined;
@@ -35,7 +35,7 @@ export class RowMenu {
     this.menu.setAttribute('role', 'menu');
   }
 
-  show(owner: HTMLElement, point: Point, keyboard: boolean, icon: Element, count: number, off: string | undefined, take: () => void) {
+  show(owner: HTMLElement, by: Element, point: Point, keyboard: boolean, icon: Element, count: number, off: string | undefined, take: () => void) {
     this.close?.();
     const button = document.createElement('button'), words = document.createElement('span'), key = document.createElement('kbd');
     button.setAttribute('role', 'menuitem');
@@ -50,7 +50,7 @@ export class RowMenu {
     if (!off) button.addEventListener('click', take, { once: true });
     this.menu.replaceChildren(button);
     owner.append(this.menu);
-    this.close = this.open(this.menu, point, { row: keyboard ? 'first' : undefined, closed: () => {
+    this.close = this.open(this.menu, point, { row: keyboard ? 'first' : undefined, by, closed: () => {
       this.close = undefined;
       this.menu.remove();
     } });

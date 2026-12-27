@@ -638,3 +638,27 @@ test('A held Delete key deletes once', async () => {
   await press('Delete', { times: 4 });
   equal(targets(sent), ['1']);
 });
+
+test('The menu stays at a row that was out of view', async () => {
+  const { page, get, doc, sent } = await start({ ...tableOf(100, 3, { head: { deletes: true } }), page: 'ducts', tables: ['ducts', 'sizes'], id: 'ducts' });
+  const card = get('.table-card'), picture = () => new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+  get('table').focus();
+  card.scrollTop = 1500;
+  await picture();
+  await press('Shift+F10');
+  await picture();
+  equal([!!get(item), card.scrollTop], [true, 0]);
+  await press('Escape');
+  // Before the browser has told of the key's own scroll.
+  for (const [key, shiftKey] of [['PageDown', false], ['PageDown', false], ['F10', true]]) doc.activeElement.dispatchEvent(new page.KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }));
+  const row = get('[data-cursor]').parentElement.dataset.row;
+  await picture();
+  await click(get(item));
+  equal([row !== '1', sent('delete').map(m => m.rows)], [true, [row]]);
+  // A scroll that comes after it closes it, as before.
+  await press('Shift+F10');
+  equal(!!get(item), true);
+  card.scrollTop += 40;
+  await picture();
+  equal(!!get(item), false);
+});

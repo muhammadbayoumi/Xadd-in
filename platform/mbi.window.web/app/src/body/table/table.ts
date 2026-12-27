@@ -965,7 +965,7 @@ export class Table {
     if (!this.head.deletes && !off) return;
     const rect = cell.getBoundingClientRect();
     const point = event ? { x: event.clientX, y: event.clientY } : { x: rect.left, y: rect.bottom };
-    this.menu.show(this.root, point, !event, sign('trash-2'), rows.length, off, () => this.remove(new Set(rows)));
+    this.menu.show(this.root, cell, point, !event, sign('trash-2'), rows.length, off, () => this.remove(new Set(rows)));
   }
 
   // ---- The pointer ----
