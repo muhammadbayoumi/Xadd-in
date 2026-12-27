@@ -283,6 +283,32 @@ namespace RebarX.UI.Tests
             Assert.Equal("13\u00D73H32", label.Text);
         }
 
+        /// <summary>At the first joint each cage keeps its pair, in the elevation's order from outside in.</summary>
+        [Fact]
+        public void Bundled_cages_meet_in_the_same_order_in_section_and_elevation()
+        {
+            var type = ElevationSceneTests.PairedPile(fewer: true);
+            var cut = PileSections.CutsOf(type).First(c => c.AtLap);
+            var dots = Dots(SectionScene.Draw(type, cut, "v1"), "bar.1");
+            var lines = ElevationScene.Draw(type, "v1").Layers.Single(l => l.Id == "bar.1").Primitives.Cast<Polyline>();
+            var order = lines.Where(l => l.Points[0].X > 0 && -1000 * l.Points[0].Y <= cut.At && cut.At <= -1000 * l.Points[1].Y)
+                .OrderByDescending(l => l.Points[0].X).Select(l => l.Entity.Key).ToArray();
+            Assert.Equal(new[] { "P1-03", "P1-01", "P1-04", "P1-01" }, order);
+            Assert.Equal(52, dots.Length);
+            for (int i = 0; i < dots.Length; i += order.Length)
+                Assert.Equal(order, dots.Skip(i).Take(order.Length).Select(d => d.Entity.Key));
+        }
+
+        /// <summary>Within a single cage the section keeps each line's original stock order.</summary>
+        [Fact]
+        public void A_lap_inside_one_cage_preserves_line_order()
+        {
+            var (type, cuts) = StockLap();
+            Assert.Single(type.Cages);
+            var dots = Dots(SectionScene.Draw(type, cuts.Last(), "v1"), "bar.1");
+            Assert.Equal(type.Lines.SelectMany(l => l.Bars).Select(b => b.Mark), dots.Select(d => d.Entity.Key));
+        }
+
         [Fact]
         public void A_cut_through_a_stock_lap_draws_both_bars_of_each_line_touching()
         {

@@ -353,10 +353,13 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// Where the bars that share one place round the cage stand, as <see cref="AddBars"/> draws them: each one's distance
-        /// from the pile's axis, mm, and its angle. The pile head's detail stands them there too (<see cref="DetailParts"/>, #1359).
+        /// from the pile's axis, mm, and its angle. At a joint the upper cage comes first. The stable sort keeps
+        /// each cage's bars in their given order, including laps. The pile head's detail stands them there too (<see cref="DetailParts"/>, #1359).
         /// </summary>
         internal static IEnumerable<(CageBar Bar, double Radius, double Angle)> Around(PileTypeSchedule type, List<CageBar> here, double place)
         {
+            if (here.Count > 1 && type.Cages.Count > 1)
+                here = here.OrderBy(bar => type.Cages.LastOrDefault(c => c.From <= bar.From + BarCutting.Tolerance)?.From).ToList();
             double radius = (type.SpiralInsideDiameter.Value - here.Max(bar => bar.Bar)) / 2.0;      // mm
             // The turn from each bar to the next, so that they touch: their chord, 2R sin(turn / 2), is half the sum of their sizes.
             var turns = new double[here.Count - 1];
