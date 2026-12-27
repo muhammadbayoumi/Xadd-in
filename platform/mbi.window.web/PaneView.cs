@@ -57,6 +57,7 @@ namespace mbi.window.web
         {
             written = null;
             last = null;
+            body = null;
         }
 
         // A final drag can repeat the last moving width, in which case Changed does not fire.

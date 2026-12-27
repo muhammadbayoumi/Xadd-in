@@ -96,7 +96,10 @@ namespace mbi.window.web
         }
 
         /// <summary>Sends the look alone, when it is another one.</summary>
-        public void SendLook() => _send(_look());
+        public void SendLook()
+        {
+            if (!_disposed) _send(_look());
+        }
 
         private void SendWidths() => _send(_regions.Message());
 
