@@ -52,6 +52,9 @@ async function openMenus(look = 'clay.light', width = 800, height = 600) {
   return { page, get, style, place, isOpen, focus, over, system, fill, putMenuOn, openMenu, putAt, watchToClose };
 }
 
+// A menu that has just opened is placed once more by itself. What a case changes after this is all that can place it again.
+const settled = (page) => new Promise((resolve) => page.setTimeout(resolve, 100));
+
 // Where a row's words and its icon start, from the menu's own edge.
 const starts = (get, menu, row) => ['svg', 'span'].map((part) => {
   const found = get(row).querySelector(part);
@@ -329,7 +332,7 @@ test('A menu closes when its button is out of sight', async () => {
 });
 
 test('More rows leave the last one within reach', async () => {
-  const { get, place, focus, fill, putMenuOn } = await openMenus('clay.light', 800, 600);
+  const { page, get, place, focus, fill, putMenuOn } = await openMenus('clay.light', 800, 600);
   const menu = get('long');
   fill('long', 40, 'menuitem');
   const more = [...menu.children].slice(2);
@@ -338,6 +341,7 @@ test('More rows leave the last one within reach', async () => {
   get('account').focus();
   await press('ArrowDown');
   await press('ArrowDown');
+  await settled(page);
   menu.append(...more);
   await until(() => place('long').bottom <= 592 && menu.scrollHeight > menu.clientHeight);
   equal(focus(), 'long-2');
@@ -345,12 +349,47 @@ test('More rows leave the last one within reach', async () => {
   equal([focus(), place('long-40').bottom <= place('long').bottom], ['long-40', true]);
 });
 
+test('A long menu that moves shows the same rows', async () => {
+  const { page, get, place, fill, focus, putMenuOn } = await openMenus();
+  const button = get('account'), above = page.document.createElement('div'), menu = get('long');
+  button.style.position = 'static';
+  button.before(above);
+  fill('long', 40, 'menuitem');
+  putMenuOn(button, menu);
+  const moveTo = async (high) => {
+    above.style.height = `${high}px`;
+    await until(() => place('long').top === place('account').bottom + 4);
+  };
+  // Opened with the pointer and scrolled with the wheel: it stays where it was scrolled to.
+  await click(button);
+  await settled(page);
+  menu.scrollTop = 200;
+  await moveTo(34);
+  equal(menu.scrollTop, 200);
+  // With the keys: the current row stays in sight as the menu gets less room.
+  await press('End');
+  await moveTo(100);
+  equal([focus(), place('long-40').bottom <= place('long').bottom], ['long-40', true]);
+});
+
+test('A menu keeps the end of a button that grows', async () => {
+  const { page, get, place, putMenuOn } = await openMenus();
+  putMenuOn(get('other'), get('plain'), { line: 'end' });
+  await click(get('other'));
+  await settled(page);
+  const start = place('other').right;
+  get('other').textContent = 'Other, with more words';
+  await until(() => place('plain').right === place('other').right);
+  equal(place('other').right > start, true);
+});
+
 test('Longer words stay inside the right edge', async () => {
-  const { get, place, focus, putMenuOn } = await openMenus();
+  const { page, get, place, focus, putMenuOn } = await openMenus();
   get('other').style.left = '570px';
   putMenuOn(get('other'), get('plain'));
   get('other').focus();
   await press('ArrowDown');
+  await settled(page);
   const edge = place('plain').right;
   get('pdf').firstElementChild.firstChild.data = 'Export the whole project and all its drawings to a single PDF';
   await until(() => place('plain').right === 792);
