@@ -47,7 +47,14 @@ namespace Window.Web.Tests
         public event Action StatusChanged { add { } remove { } }
         public event Action<PagePlace> Going { add { } remove { } }
         public event Action<string> BodyChanged;
-        public PageData Body(string id) => id != "drawing" ? ducts.Body(id) : drawing ?? throw new InvalidOperationException("No drawing");
+        private Action reading;
+        public PageData Body(string id)
+        {
+            if (id != "drawing") return ducts.Body(id);
+            reading?.Invoke();
+            return drawing ?? throw new InvalidOperationException("No drawing");
+        }
+
         void IProductPages.Typing(TypedRow row) { }
 
         private void Flush() { while (later.Count > 0) later.Dequeue()(); }
@@ -133,7 +140,7 @@ namespace Window.Web.Tests
             Pick("");
             Assert.Equal(entity, Assert.Single(picks));
             sent.Clear();
-            drawing = new DrawingBody(new[] { view }, "v", notes: new[] { new BodyNote("New") });
+            drawing = new DrawingBody(new[] { view }, "v", notes: new[] { new BodyNote("New") }, picked: drawing.Picked);
             BodyChanged("drawing");
             Flush();
             Assert.Contains("New", Assert.Single(sent));
@@ -142,7 +149,7 @@ namespace Window.Web.Tests
             foreach (var part in new[] { new DrawingPart("Other", scene, 480, "{shown}/{all}"), new DrawingPart("Other", scene, 480, "{all}"), new DrawingPart("Third", scene, 480, "{all}") })
             {
                 sent.Clear();
-                drawing = new DrawingBody(new[] { DrawingView.Of("v", "View", new[] { part }) }, "v", notes: drawing.Notes);
+                drawing = new DrawingBody(new[] { DrawingView.Of("v", "View", new[] { part }) }, "v", notes: drawing.Notes, picked: drawing.Picked);
                 BodyChanged("drawing");
                 Flush();
                 Assert.StartsWith("{\"t\":\"drawing\"", Assert.Single(sent));
@@ -153,6 +160,28 @@ namespace Window.Web.Tests
             Flush();
             Assert.Empty(sent);
             Assert.Equal(FrameAnswer.Dropped, Pick("row:t/a:b/c"));
+        }
+
+        [Fact]
+        public void A_drawing_hears_nothing_once_it_could_not_be_read_again()
+        {
+            var heard = new List<string>();
+            var body = new DrawingBody(new[] { DrawingView.None("v", "View", "No data") }, "v",
+                choice: new RowChoice("Type", new[] { new ChoiceRowItem("A") }, "A", heard.Add));
+            Open(body);
+            Assert.Equal(FrameAnswer.Done, Choose("choice", "A"));
+            drawing = null;
+            BodyChanged("drawing");
+            Assert.Equal(FrameAnswer.Dropped, Choose("choice", "A"));
+            Assert.Throws<InvalidOperationException>(Flush);
+
+            drawing = body;
+            BodyChanged("drawing");
+            Assert.Equal(FrameAnswer.Done, Choose("choice", "A"));
+            reading = () => frame.Remove(project.Key);
+            BodyChanged("drawing");
+            Assert.Equal(FrameAnswer.Dropped, Choose("choice", "A"));
+            Assert.Equal(2, heard.Count);
         }
 
         [Fact]

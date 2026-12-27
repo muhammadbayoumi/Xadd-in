@@ -336,7 +336,7 @@ namespace mbi.samples
             private DrawingView SheetView()
             {
                 if (_sheet != null) return _sheet;
-                Scene plan = Plan().Parts.Single().Scene;
+                Scene plan = Plan().Parts.SingleOrDefault()?.Scene;
                 return _sheet = plan == null ? DrawingView.None("sheet", "Sheet", "No duct has a length yet.") : DrawingView.Of("sheet", "Sheet", new Sheet(SheetSize.A4, new[]
                 {
                     Viewport.PaperSpace("paper", new Scene(new Point2(0, 0), new[] { SheetFrame.Build(SheetSize.A4, SheetFrame.DefaultMarginMm) }, 1, "paper"), SheetSize.A4),

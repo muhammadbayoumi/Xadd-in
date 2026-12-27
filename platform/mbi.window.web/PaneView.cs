@@ -123,7 +123,7 @@ namespace mbi.window.web
             if (message.Name != WebMessages.Choose && message.Name != WebMessages.Picked) return FrameAnswer.NotMine;
             bool choose = message.Name == WebMessages.Choose;
             if (choose && message.Text("tab").Length == 0) return FrameAnswer.NotMine;
-            if (!frame.BringUpToDate() || body == null || !regions.SidePaneOpen) return FrameAnswer.Dropped;
+            if (!frame.BringUpToDate() || body == null || !frame.Shows(tab)) return FrameAnswer.Dropped;
             if (!choose)
             {
                 string key = message.Text("entity");
