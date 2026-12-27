@@ -44,6 +44,9 @@ namespace mbi.platform.projects
         private readonly bool _date1904;
         private readonly ProjectHost _host;
 
+        // Null where the host keeps no copies of unsaved work, and for tables that only a calculation uses.
+        private readonly RecoveryKeeper _recovery;
+
         // How often a save joins a file that another program goes on saving, before it says so.
         private const int MostJoins = 3;
 
@@ -80,7 +83,20 @@ namespace mbi.platform.projects
         /// <param name="path">Its file, or null for none.</param>
         /// <param name="version">What its file holds, or null for a new project.</param>
         /// <param name="host">What it takes from its list.</param>
-        internal OpenProject(IProduct product, string name, string path, FileVersion version, ProjectHost host)
+        internal OpenProject(IProduct product, string name, string path, FileVersion version, ProjectHost host) : this(product, name, path, version, null, null, host)
+        {
+        }
+
+        /// <summary>Makes a project again of its unsaved work, as it was when that was kept, and not saved still. Undo begins anew.</summary>
+        /// <param name="product">Its product.</param>
+        /// <param name="id">The copy's id, which stays the project's.</param>
+        /// <param name="copy">The copy.</param>
+        /// <param name="host">What it takes from its list.</param>
+        internal OpenProject(IProduct product, string id, RecoveryCopy copy, ProjectHost host) : this(product, copy.Name, copy.Path, copy.Version, id, copy, host)
+        {
+        }
+
+        private OpenProject(IProduct product, string name, string path, FileVersion version, string id, RecoveryCopy copy, ProjectHost host)
         {
             Product = product;
             Hasher = host.Hasher;
@@ -91,26 +107,62 @@ namespace mbi.platform.projects
             _host = host;
             _name = path == null ? name : FilePaths.NameOf(path);
             _path = path;
-            _date1904 = version != null && version.Content.Date1904;
+            _date1904 = copy != null ? copy.Content.Date1904 : version != null && version.Content.Date1904;
             FileAsOpened = version?.Content;
 
             _tables = new ProjectTables(Hasher);
-            _tables.Put(version == null ? product.Format.Tables.Select(product.Format.Starting).ToArray() : version.Content.Tables.ToArray());
+            TableContent[] saved = version == null ? product.Format.Tables.Select(product.Format.Starting).ToArray() : version.Content.Tables.ToArray();
+            _tables.Put(copy == null ? saved : saved.Select(t => copy.Content.Tables.FirstOrDefault(c => c.TableId == t.TableId) ?? t).ToArray());
             foreach (string tableId in _tables.TableIds) _now.Add(tableId, _tables.ContentOf(tableId));
             Edits = new EditService(product.Format.Tables, _tables, Hasher) { ReadOnly = version?.Content.ReadOnlyReason != null };
             Edits.Reload();
             bool isWhole;
             QuestionTables tables = Now();
-            _open = new OpenQuestions(Product.Format, QuestionText.Read(version?.Content.OpenQuestions, tables, out isWhole), Edits.Current);
+            _open = new OpenQuestions(Product.Format, QuestionText.Read(copy == null ? version?.Content.OpenQuestions : copy.Content.OpenQuestions, tables, out isWhole), Edits.Current);
             if (!isWhole) _log.Warning("A question in a project's file could not be read, so it is not asked.");
             _questions = QuestionText.Of(_open.Waiting(), tables);
-            _kept = new Kept(Copy(), _questions, new WindowNames(Edits.Current)) { Version = version };
+            _kept = copy == null ? new Kept(Copy(), _questions, new WindowNames(Edits.Current)) { Version = version }
+                : new Kept(saved.ToDictionary(t => t.TableId, StringComparer.Ordinal), version?.Content.OpenQuestions, new WindowNames(Edits.Current, NamesOf(copy, saved))) { Version = version };
+            CountDifferences();
+            CameBackFrom = copy?.KeptAt;
+            if (host.Copies != null) _recovery = new RecoveryKeeper(id ?? Key, copy != null, Unsaved, host.Copies, host.Scheduler, _log);
 
             // First, so that whoever hears of a change after this finds the project's state after it.
             Edits.ModelChanged += OnModelChanged;
             _checks = new Validator(Edits, (snapshot, cancellation) => _work.ValidateAsync(snapshot, cancellation), product.SectionOf, host.Scheduler, _log, host.Debounce);
             _work = product.Open(this, _log);
         }
+
+        // The names a copy kept. A table it does not know, such as a newer version's, has the names it has.
+        private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> NamesOf(RecoveryCopy copy, IEnumerable<TableContent> saved) => saved.ToDictionary(t => t.TableId, t =>
+        {
+            IReadOnlyDictionary<string, string> names;
+            return copy.Names.TryGetValue(t.TableId, out names) ? names : new Dictionary<string, string>();
+        }, StringComparer.Ordinal);
+
+        // Under the lock, or before anyone else has the project: which tables hold something else than its file.
+        private void CountDifferences()
+        {
+            foreach (KeyValuePair<string, TableContent> table in _now) if (!table.Value.HoldsWhat(_kept.Tables[table.Key])) _kept.Different.Add(table.Key);
+        }
+
+        /// <summary>
+        /// The project's unsaved work and what a save needs of the time before it, or null where nothing is unsaved. Asked on any thread. While a
+        /// save is on its way it goes by the file from before: that save may never end. The same where one brought something of another
+        /// program that is not in the tables yet: then it is counted from what both knew, and the next save joins the two again.
+        /// </summary>
+        internal RecoveryCopy Unsaved()
+        {
+            lock (_gate)
+            {
+                if (!Differs) return null;
+                Kept from = _kept.HasCome ? _kept.Steps[0].From : _kept;
+                return new RecoveryCopy(Product.Format.Product, _name, _path, _clock(), new ProjectFileContent(_now.Values.ToList(), null, _questions, _date1904), from.Version, NamesOf(from));
+            }
+        }
+
+        /// <summary>When the unsaved work it came back from was kept, or null for a project that did not come back.</summary>
+        public DateTimeOffset? CameBackFrom { get; }
 
         /// <summary>Its product. A project belongs to one, for good.</summary>
         public IProduct Product { get; }
@@ -244,6 +296,7 @@ namespace mbi.platform.projects
             {
                 _open.Answer(question, isAnswered);
                 lock (_gate) _questions = QuestionText.Of(_open.Waiting(), Now());
+                _recovery?.Changed();
                 _changed();
             });
         }
@@ -418,6 +471,7 @@ namespace mbi.platform.projects
                 }
             }
             ended();
+            _recovery?.KeepNow();
             _changed();
             return noResults == null || saved.Problem != FileProblem.None ? saved
                 : new ProjectFileSaved(saved.Problem, saved.Reason, saved.Version, saved.ResultsReason ?? noResults, saved.Left);
@@ -525,17 +579,24 @@ namespace mbi.platform.projects
                 _questions = questions;
                 ProjectFileRead file = _kept.Version.Content;
                 _kept = new Kept(file.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal), file.OpenQuestions, new WindowNames(Edits.Current, incoming.Names)) { Version = _kept.Version };
-                foreach (KeyValuePair<string, TableContent> table in _now) if (!table.Value.HoldsWhat(_kept.Tables[table.Key])) _kept.Different.Add(table.Key);
+                CountDifferences();
                 _news.AddRange(incoming.Told);
             }
+            _recovery?.Changed();
         }
 
         // What the window calls each row of a version now, table by table.
         private IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> NamesOf(Kept kept) => Product.Format.Tables.ToDictionary(t => t.TableId, t => kept.Names.All(t.TableId), StringComparer.Ordinal);
 
+        /// <summary>Brings the copy of its unsaved work up to date, as the program ends.</summary>
+        internal Task KeepUnsaved() => _recovery?.KeepNow() ?? Task.CompletedTask;
+
         /// <summary>Stops its checks and lets its product go. A save on its way goes on to its end.</summary>
-        internal void Close()
+        /// <param name="isLetGo">Whether its unsaved work goes too, since the user said so; else a copy of it stays for the next time.</param>
+        internal void Close(bool isLetGo = false)
         {
+            if (isLetGo) _recovery?.Forget();
+            else _recovery?.Stop();
             Edits.ModelChanged -= OnModelChanged;
             _checks.Dispose();
             try
@@ -575,6 +636,7 @@ namespace mbi.platform.projects
                 }
                 isNow = Differs;
             }
+            _recovery?.Changed();
             if (was != isNow) _changed();
         }
 
@@ -682,6 +744,9 @@ namespace mbi.platform.projects
     internal sealed class ProjectHost
     {
         internal IProjectFiles Files { get; set; }
+
+        /// <summary>What keeps the copies of unsaved work, or null for none.</summary>
+        internal IRecoveryCopies Copies { get; set; }
 
         internal IContentHasher Hasher { get; set; }
 

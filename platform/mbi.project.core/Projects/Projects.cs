@@ -64,9 +64,10 @@ namespace mbi.platform.projects
         /// <param name="log">Where a failure is recorded.</param>
         /// <param name="clock">The time, for when a project was saved.</param>
         /// <param name="debounce">How long a project's tables stay unchanged before its checks run.</param>
-        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        /// <param name="copies">What keeps the copies of unsaved work, or null for a host that keeps none.</param>
+        /// <exception cref="ArgumentNullException">An argument but the last is null.</exception>
         public Projects(IReadOnlyList<IProduct> products, IProjectFiles files, IContentHasher hasher, IValidationScheduler scheduler, IModuleLog log,
-                        Func<DateTimeOffset> clock, TimeSpan debounce)
+                        Func<DateTimeOffset> clock, TimeSpan debounce, IRecoveryCopies copies = null)
         {
             Products = (products ?? throw new ArgumentNullException(nameof(products))).ToList().AsReadOnly();
             _files = files ?? throw new ArgumentNullException(nameof(files));
@@ -74,7 +75,7 @@ namespace mbi.platform.projects
             _log = log ?? throw new ArgumentNullException(nameof(log));
             _host = new ProjectHost
             {
-                Files = files, Hasher = hasher ?? throw new ArgumentNullException(nameof(hasher)), Scheduler = scheduler, Log = log,
+                Files = files, Copies = copies, Hasher = hasher ?? throw new ArgumentNullException(nameof(hasher)), Scheduler = scheduler, Log = log,
                 Clock = clock ?? throw new ArgumentNullException(nameof(clock)), Debounce = debounce, Changed = Tell,
             };
         }
@@ -208,6 +209,61 @@ namespace mbi.platform.projects
             }
         }
 
+        /// <summary>
+        /// Brings back the unsaved work of a program that ended without saving it: each project as it was, not saved still, with its file, its
+        /// questions and what its next save needs. Undo begins anew. The copy of one whose file is open here already, or whose product this
+        /// host has not, stays for another time. Asked once, as the host begins.
+        /// </summary>
+        /// <returns>The projects that came back, the newest first.</returns>
+        /// <exception cref="ObjectDisposedException">The list was closed.</exception>
+        public Task<IReadOnlyList<OpenProject>> BringBackAsync()
+        {
+            lock (_gate) if (_disposed) throw new ObjectDisposedException(nameof(Projects));
+            return _host.Copies == null ? Task.FromResult<IReadOnlyList<OpenProject>>(new OpenProject[0]) : _scheduler.Background(BringBack);
+        }
+
+        private async Task<IReadOnlyList<OpenProject>> BringBack()
+        {
+            var back = new List<OpenProject>();
+            try
+            {
+                foreach (KeyValuePair<string, RecoveryCopy> kept in await _host.Copies.TakeOverAsync().ConfigureAwait(false))
+                {
+                    RecoveryCopy copy = kept.Value;
+                    IProduct product = Products.FirstOrDefault(p => p.Format != null && p.Format.Product == copy.Product);
+                    if (product == null) continue;
+                    var project = new OpenProject(product, kept.Key, copy, _host);
+                    lock (_gate)
+                    {
+                        if (!_disposed && (copy.Path == null || (HolderOf(copy.Path) == null && !_opening.ContainsKey(copy.Path))))
+                        {
+                            _all.Add(project);
+                            back.Add(project);
+                        }
+                    }
+                    if (!back.Contains(project))
+                    {
+                        project.Close();
+                        continue;
+                    }
+                    project.Calculate();
+                    project.Check();
+                }
+            }
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            {
+                _log.Error("Unsaved work could not be brought back.", exception);
+            }
+            if (back.Count > 0) Tell();
+            return back;
+        }
+
+        /// <summary>
+        /// Brings the copies of all unsaved work up to date at once. The host calls it as it ends, and waits for its end before
+        /// <see cref="Dispose"/>, which leaves the copies for the next time.
+        /// </summary>
+        public Task KeepUnsavedAsync() => Task.WhenAll(All.Select(p => p.KeepUnsaved()));
+
         private static ProjectOpened Refused(FileProblem problem, string reason) => new ProjectOpened(null, false, problem, reason);
 
         /// <summary>
@@ -295,11 +351,11 @@ namespace mbi.platform.projects
             {
                 if (!_all.Remove(project)) return;
             }
-            project.Close();
+            project.Close(true);
             Tell();
         }
 
-        /// <summary>Closes every project. A file on its way in is not opened any more.</summary>
+        /// <summary>Closes every project. A file on its way in is not opened any more. The copies of unsaved work stay for the next time.</summary>
         public void Dispose()
         {
             List<OpenProject> all;
