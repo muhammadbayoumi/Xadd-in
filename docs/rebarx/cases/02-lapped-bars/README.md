@@ -29,7 +29,7 @@ RebarX gives this schedule exactly, with two notices: K-06 says where the two ba
 
 Mark 03 covers all 33 full spiral bars. The upper cage has 6 rings and the lower cage has «(06) · 4 H20 @2000, LAST 1925, TOP −14.075» (#2275).
 
-The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
+The problems that case 01's sheet has are here too: #1557 · #1560.
 
 ## Clauses that fail
 
