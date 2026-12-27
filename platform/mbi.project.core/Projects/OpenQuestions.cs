@@ -17,8 +17,9 @@ namespace mbi.platform.projects
         private readonly WindowNames _names;
         private readonly ProjectFormat _format;
 
-        // The names that several rows had as the questions were asked. Only a file brings that: the window gives no row the name of another.
-        private readonly HashSet<(string TableId, string Name)> _shared;
+        // The names that several rows had as the questions were asked, and what the last row of each is called now. Only a file brings that: the
+        // window gives no row the name of another.
+        private readonly Dictionary<(string TableId, string Name), string> _shared;
         private WorkbookSnapshot _now;
 
         /// <param name="format">The product's tables.</param>
@@ -30,7 +31,7 @@ namespace mbi.platform.projects
             _asked = asked;
             _names = new WindowNames(then);
             _now = then;
-            _shared = new HashSet<(string TableId, string Name)>(asked.SelectMany(q => q.News.Concat(new[] { q.Key }).Select(name => (q.TableId, name))).Where(n => Count(n.TableId, n.name) > 1));
+            _shared = asked.SelectMany(q => q.News.Concat(new[] { q.Key }).Select(name => (q.TableId, name))).Distinct().Where(n => Count(n.TableId, n.name) > 1).ToDictionary(n => n, n => n.name);
         }
 
         /// <summary>Takes in a change of the tables.</summary>
@@ -38,6 +39,9 @@ namespace mbi.platform.projects
         {
             if (_asked.Count > 0) _names.Follow(change, now);
             _now = now;
+            foreach (KeyChange rename in change.Rekeyed.Where(r => r.IsWritten))
+                foreach ((string TableId, string Name) shared in _shared.Keys.ToList())
+                    if (shared.TableId == rename.TableId && TableReading.KeyComparer.Equals(_shared[shared], rename.OldKey) && Count(rename.TableId, rename.OldKey) == 0) _shared[shared] = rename.NewKey;
         }
 
         private int Count(string tableId, string key)
@@ -68,9 +72,9 @@ namespace mbi.platform.projects
                 {
                     string now;
                     if (names.TryGetValue(name, out now)) return now;
-                    if (!_shared.Contains((question.TableId, name)) || Count(question.TableId, name) == 0) return null;
+                    if (!_shared.TryGetValue((question.TableId, name), out now) || Count(question.TableId, now) == 0) return null;
                     isClear = false;
-                    return name;
+                    return now;
                 }
                 string key = Today(question.Key);
                 if (key == null) continue;
@@ -136,8 +140,9 @@ namespace mbi.platform.projects
             {
                 ProjectQuestion was = asked.FirstOrDefault(a =>
                 {
+                    // A name that several rows share is in no record.
                     string now;
-                    return a.TableId == mine.TableId && names(a.TableId).TryGetValue(a.Key, out now) && TableReading.KeyComparer.Equals(now, mine.Key);
+                    return a.TableId == mine.TableId && TableReading.KeyComparer.Equals(names(a.TableId).TryGetValue(a.Key, out now) ? now : a.Key, mine.Key);
                 }), same = was == null ? null : theirs.FirstOrDefault(t => QuestionText.IsOf(t, was.TableId, was.Key));
 
                 // Its row is there and it is not: another window answered it.
@@ -145,9 +150,10 @@ namespace mbi.platform.projects
 
                 // A new row leaves the question where it is gone there, and one that another window named joins it. One deleted here has left it.
                 IReadOnlyDictionary<string, string> known = names(mine.TableId);
-                IEnumerable<string> news = mine.News.Where(n => !known.Any(k => TableReading.KeyComparer.Equals(k.Value, n) && IsGone(mine.TableId, k.Key))).Select(n => FromHere(mine.TableId, n));
+                List<string> lost = mine.News.Where(n => known.Any(k => TableReading.KeyComparer.Equals(k.Value, n) && IsGone(mine.TableId, k.Key))).ToList();
+                IEnumerable<string> news = mine.News.Except(lost, TableReading.KeyComparer).Select(n => FromHere(mine.TableId, n));
                 if (same != null) news = news.Concat(same.News.Where(n => !IsGone(mine.TableId, n)).Select(n => FromThere(mine.TableId, n)));
-                Add(mine, FromHere(mine.TableId, mine.Key), news, was != null && was.News.Any(n => IsGone(mine.TableId, n)), FromHere, same == null ? !IsChanged(mine) : same.Row != null);
+                Add(mine, FromHere(mine.TableId, mine.Key), news, lost.Count > 0, FromHere, same == null ? !IsChanged(mine) : same.Row != null);
             }
 
             // One that another window asked. One that was there before has been answered here, or its row deleted.
