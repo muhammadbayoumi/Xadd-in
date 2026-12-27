@@ -27,7 +27,7 @@ RebarX gives this schedule exactly, with no finding. In [before/](before/) ring 
 
 **Printed again on 2026-12-27, at main `3ca06d73`:** the two lower rings say @925, the gap they have, and TOP −10.075 (#2276); note 5 gives only the lap of 1,500 (#2243).
 
-The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
+The problems that case 01's sheet has are here too: #1557 · #1560.
 
 ## Clauses that fail
 

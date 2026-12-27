@@ -236,9 +236,10 @@ namespace RebarX.Core.Tests.Support
                     double at = (from + to) / 2;
                     int actual = type.Lines.SelectMany(l => l.Bars).Count(b => b.From < at && at < b.To);
                     Assert.Equal(Number(issue, "count"), (double)actual);
-                    if (actual == type.LongitudinalZones.Single(z => z.Row == zone.Row).Count)
-                        Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.BundleChange
-                            && i.Data["type"] == type.Mark && i.Data["problem"] == "places");
+                    // A lap can also leave the zone's own count on only part of the zone (#2280).
+                    var bars = type.Lines.SelectMany(l => l.Bars);
+                    if (from != zone.From) Assert.Contains(bars, b => b.From == from || b.To == from);
+                    if (to != zone.To) Assert.Contains(bars, b => b.From == to || b.To == to);
                 }
                 Assert.True(zone.ClearSpacing == Number(issue, "clear"),
                             type.Mark + ": S-01 warns at " + issue.Data["clear"] + " mm, the zone carries " + zone.ClearSpacing + ".");
