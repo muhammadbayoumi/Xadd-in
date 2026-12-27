@@ -309,6 +309,161 @@ namespace RebarX.UI.Tests
             Assert.Equal(type.Lines.SelectMany(l => l.Bars).Select(b => b.Mark), dots.Select(d => d.Entity.Key));
         }
 
+        /// <summary>
+        /// What a section says in its middle, in the row under it and beside it, as #2278 asks of cases 19, 16 and 21 in docs/rebarx/cases: in 19
+        /// no main bar reaches C, and in 16 and 21 both bars of every pair lap level where A (and C in 21) is cut, four at each place. Beside
+        /// it the words are in mark order.
+        /// </summary>
+        [Theory]
+        [InlineData(19, "A", null, false, "(01) \u00B7 12 H25|(03) \u00B7 H12 @150|(05) \u00B7 H20", 12)]
+        [InlineData(19, "B", null, false, "(02) \u00B7 12 H20|(03) \u00B7 H12 @150|(06) \u00B7 H20", 12)]
+        [InlineData(19, "C", "NO MAIN BARS", false, "(03) \u00B7 H12 @150|(06) \u00B7 H20", 0)]
+        [InlineData(16, "A", "13\u00D72H32", true, "(01) \u00B7 52 H32|(03) \u00B7 H16 @150|(08) \u00B7 H20", 52)]
+        [InlineData(16, "B", "13\u00D72H32", false, "(01) \u00B7 26 H32|(03) \u00B7 H16 @150|(08) \u00B7 H20", 26)]
+        [InlineData(16, "C", "13H32", false, "(02) \u00B7 13 H32|(06) \u00B7 H12 @150|(08) \u00B7 H20", 13)]
+        [InlineData(21, "A", "13\u00D72H32", true, "(01) \u00B7 52 H32|(04) \u00B7 H16 @150|(09) \u00B7 H20", 52)]
+        [InlineData(21, "B", "13\u00D72H32", false, "(01) \u00B7 26 H32|(04) \u00B7 H16 @150|(09) \u00B7 H20", 26)]
+        [InlineData(21, "C", "13\u00D72H32", true, "(01) \u00B7 26 H32|(02) \u00B7 26 H32|(04) \u00B7 H16 @150|(09) \u00B7 H20", 52)]
+        [InlineData(21, "D", "13\u00D72H25", false, "(03) \u00B7 26 H25|(07) \u00B7 H12 @150|(10) \u00B7 H20", 26)]
+        public void A_section_says_when_no_main_bar_reaches_it_and_when_its_cut_is_in_a_lap_of_bundles(int number, string letter, string middle,
+                                                                                                      bool atLap, string names, int bars)
+        {
+            (PileTypeSchedule type, IReadOnlyList<SectionCut> cuts) = Case(number);
+            Scene sheet = SectionScene.OnSheet(type, cuts.Single(c => c.Letter == letter), 10, "v1");
+
+            Assert.Equal(middle == null ? Array.Empty<string>() : new[] { middle }, Texts(sheet, "bar.bundles"));
+            Assert.Equal(atLap ? new[] { "AT LAP" } : Array.Empty<string>(), Under(sheet).Select(l => l.Text));
+            Assert.Equal(names.Split('|'), Texts(sheet, "callouts").OrderBy(t => t, StringComparer.Ordinal));
+            Assert.Equal(bars, MainBars(sheet).Length);
+            if (atLap)
+            {
+                // The row stands where a bundle's marks do: a row under the name, centred on the pile.
+                Label row = Assert.Single(Under(sheet));
+                Assert.Equal((new Point2(0, -DetailParts.RowMm * 0.010), RebarXSheet2.TextMm, LabelAlignment.Centre), (row.Anchor, row.Size, row.Alignment));
+            }
+        }
+
+        [Fact]
+        public void No_main_bars_is_written_where_a_bundles_name_is()
+        {
+            (PileTypeSchedule p1, _) = Case(19);
+            (PileTypeSchedule proof, IReadOnlyList<SectionCut> cuts) = Case(16);
+            Label middle = Middle(SectionScene.Draw(p1, PileSections.CutsOf(p1).Last(), "v1"));
+            Label name = Middle(SectionScene.Draw(proof, cuts[1], "v1"));
+
+            Assert.Equal(new[] { "NO MAIN BARS", "13\u00D72H32" }, new[] { middle.Text, name.Text });
+            Assert.Equal((name.Anchor, name.Size, name.Unit, name.Alignment, name.Role), (middle.Anchor, middle.Size, middle.Unit, middle.Alignment, middle.Role));
+        }
+
+        [Theory]
+        [InlineData(double.NaN, true, true, true, "spiral|ring")]
+        [InlineData(2.0, true, true, true, "spiral|ring")]
+        [InlineData(double.NaN, false, true, true, "spiral")]
+        [InlineData(double.NaN, true, false, true, "ring")]
+        [InlineData(double.NaN, true, true, false, "spiral")]
+        public void A_cut_no_main_bar_reaches_names_the_spiral_and_the_ring_it_has(double bundle, bool main, bool spiral, bool ring, string circles)
+        {
+            // The main bars end a metre over the cage's bottom, in pairs or not, or the type has no zone of them, which leaves it no ring
+            // either. With no bar to stand between, each circle's name takes one of 24 places, at half steps of 1/24 of a turn, and the
+            // two names stand a row apart.
+            PileTypeSchedule type = Short(bundle, main, spiral, ring);
+            SectionCut cut = PileSections.CutsOf(type).Last();
+            Assert.Null(cut.Longitudinal);
+            Scene sheet = SectionScene.OnSheet(type, cut, 10, "v1");
+
+            Assert.Equal(new[] { "NO MAIN BARS" }, Texts(sheet, "bar.bundles"));
+            Assert.Empty(MainBars(sheet));
+            string[] drawn = sheet.Layers.Where(l => l.Id == "spiral" || l.Id == "ring").Select(l => l.Id).ToArray();
+            Label[] names = Layer(sheet, "callouts").Primitives.OfType<Label>().ToArray();
+            Assert.Equal(circles.Split('|'), drawn);
+            Assert.Equal(drawn.Select(id => Circle(sheet, id).Entity.Key), names.Select(l => l.Entity.Key));
+            Assert.Equal(drawn.Select(id => id == "spiral" ? "H12 @150" : "H20"), names.Select(l => l.Text.Substring(7)));
+            Assert.All(names, l => Assert.StartsWith("(" + BarLabels.Number(l.Entity.Key) + ") \u00B7 ", l.Text));
+
+            Marker[] dots = Layer(sheet, "callouts").Primitives.OfType<Marker>().ToArray();
+            Assert.Equal(names.Length, dots.Length);
+            for (int i = 0; i < names.Length; i++)
+            {
+                Assert.Equal(names[i].Entity, dots[i].Entity);
+                Assert.Equal(dots[i].Point.Y, names[i].Anchor.Y);
+                Assert.Equal(Circle(sheet, drawn[i]).Radius, Math.Sqrt(dots[i].Point.X * dots[i].Point.X + dots[i].Point.Y * dots[i].Point.Y), 8);
+                double turn = Math.Atan2(dots[i].Point.Y, dots[i].Point.X) / (2 * Math.PI);
+                Assert.Equal(0.5, turn * 24 - Math.Floor(turn * 24), 6);
+            }
+            if (names.Length == 2)
+                Assert.True(Math.Abs(dots[0].Point.Y - dots[1].Point.Y) >= 1.45 * RebarXSheet2.TextMm * 0.010);
+        }
+
+        [Fact]
+        public void A_pair_that_is_not_lapped_keeps_its_marks_row_and_says_nothing_of_a_lap()
+        {
+            PileTypeSchedule type = StaggeredPairs();
+            SectionCut cut = PileSections.CutsOf(type).First(c => SectionScene.BundleMarks(type, c.At, c.Longitudinal) != null);
+            string marks = SectionScene.BundleMarks(type, cut.At, cut.Longitudinal);
+            Assert.Matches(@"^\(\d\d\) \+ \(\d\d\)$", marks);
+            Assert.Equal(5, Places(type, cut.At).Count);
+            Assert.All(Places(type, cut.At), place => Assert.Equal(2, place.Count));      // one pair at each place: no lap
+
+            Scene sheet = SectionScene.OnSheet(type, cut, 10, "v1");
+            Assert.Equal(new[] { "5\u00D72H16" }, Texts(sheet, "bar.bundles"));
+            Assert.Equal(new[] { marks }, Under(sheet).Select(l => l.Text));
+        }
+
+        [Fact]
+        public void A_lap_of_single_bars_says_nothing_in_the_middle_as_before()
+        {
+            (PileTypeSchedule type, IReadOnlyList<SectionCut> cuts) = StockLap();
+            Scene sheet = SectionScene.OnSheet(type, At(cuts, 1, "B", 11400), 10, "v1");
+
+            Assert.Equal(32, MainBars(sheet).Length);      // two bars of each line, in the lap
+            Assert.Empty(Texts(sheet, "bar.bundles"));
+            Assert.Empty(Under(sheet));
+        }
+
+        [Theory]
+        [InlineData(10, false)]
+        [InlineData(20, true)]
+        public void A_small_pile_keeps_the_bundles_name_alone_where_the_lap_row_would_not_stand_clear(double ratio, bool written)
+        {
+            // 400 mm across: at 1:10 the row under the name would stand on the ring, so it is left out, as the marks are; at 1:20 there is room.
+            PileTypeSchedule type = SmallPile();
+            SectionCut cut = Assert.Single(PileSections.CutsOf(type), c => c.AtLap);
+            Assert.Equal(5, Places(type, cut.At).Count);
+            Assert.All(Places(type, cut.At), place => Assert.Equal(4, place.Count));      // both bars of every pair lap level there
+
+            Scene sheet = SectionScene.OnSheet(type, cut, ratio, "v1");
+            Assert.Equal(new[] { "5\u00D72H12" }, Texts(sheet, "bar.bundles"));
+            Assert.Equal(written ? new[] { "AT LAP" } : Array.Empty<string>(), Under(sheet).Select(l => l.Text));
+            Assert.Empty(Texts(sheet, "bundle.marks"));
+        }
+
+        [Fact]
+        public void A_section_with_its_main_bars_outside_a_lap_of_bundles_keeps_its_texts()
+        {
+            // Every section of the single-bar piles drawn above: no middle text and no row under it, every bar it draws named once, and the
+            // spiral's and the ring's names each between two main bars, not at the 24 places a section with no bar takes.
+            var piles = new[] { Uniform().Type, StockLap().Type, SizeChange().Type, SizeChange(8000).Type, ThreeBars().Type, RisingCount().Types.Single(),
+                                RisingCount(10720).Types.Single(), RisingCount(9000, AddedBarsStart.AtZoneTop).Types.Single(), RiseThenFall(14000), RiseThenFall(17600) };
+            foreach (PileTypeSchedule type in piles)
+                foreach (SectionCut cut in PileSections.CutsOf(type))
+                {
+                    Scene sheet = SectionScene.OnSheet(type, cut, 10, "v1");
+                    Assert.NotEmpty(MainBars(sheet));
+                    Assert.Empty(Texts(sheet, "bar.bundles"));
+                    Assert.Empty(Under(sheet));
+                    Assert.Equal(Drawn(sheet), Layer(sheet, "callouts").Primitives.OfType<Label>().Select(l => l.Entity.Key).OrderBy(k => k, StringComparer.Ordinal));
+
+                    double[] around = MainBars(sheet).Select(b => Math.Atan2(b.Point.Y, b.Point.X) + (b.Point.Y < 0 ? 2 * Math.PI : 0)).OrderBy(a => a).ToArray();
+                    double[] between = around.Zip(around.Skip(1).Concat(around.Take(1).Select(a => a + 2 * Math.PI)), (a, b) => (a + b) / 2).ToArray();
+                    foreach (string id in new[] { "spiral", "ring" }.Where(id => sheet.Layers.Any(l => l.Id == id)))
+                    {
+                        Marker dot = Assert.Single(Layer(sheet, "callouts").Primitives.OfType<Marker>(), m => m.Entity == Circle(sheet, id).Entity);
+                        double at = Math.Atan2(dot.Point.Y, dot.Point.X);
+                        Assert.Contains(between, b => Math.Abs(Math.Sin(b - at)) < 1e-9 && Math.Cos(b - at) > 0);
+                    }
+                }
+        }
+
         [Fact]
         public void A_cut_through_a_stock_lap_draws_both_bars_of_each_line_touching()
         {
@@ -685,6 +840,64 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
+        /// Cases 16, 19 and 21 of docs/rebarx/cases by their zones. 16 and 21 are the proof pile, TP1: 26 H32 in pairs for 20.9 m of a 24.9 m cage
+        /// made in three cages, then 13 H32 (16) or 26 H25 in pairs (21). 19 is P1: 12 H25 for 5 m and 12 H20 for 3 m in a 9 m cage, so its
+        /// last metre has no main bar.
+        /// </summary>
+        private static (PileTypeSchedule Type, IReadOnlyList<SectionCut> Cuts) Case(int number)
+        {
+            bool proof = number != 19;
+            string mark = proof ? "TP1" : "P1";
+            double length = proof ? 24900 : 9000;
+            LongitudinalZoneRow[] bars = number == 16 ? new[] { new LongitudinalZoneRow(0, mark, 0, 20900, 26, 32, 2), new LongitudinalZoneRow(1, mark, 20900, length, 13, 32) }
+                                          : number == 21 ? new[] { new LongitudinalZoneRow(0, mark, 0, 20900, 26, 32, 2), new LongitudinalZoneRow(1, mark, 20900, length, 26, 25, 2) }
+                                                         : new[] { new LongitudinalZoneRow(0, mark, 0, 5000, 12, 25), new LongitudinalZoneRow(1, mark, 5000, 8000, 12, 20) };
+            var project = new PileProject(
+                proof ? new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100)
+                      : new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, mark, proof ? 1000 : 1200, 100, length, 1) }, bars,
+                proof ? new[] { new SpiralZoneRow(0, mark, 0, 20900, 16, 150), new SpiralZoneRow(1, mark, 20900, length, 12, 150) }
+                      : new[] { new SpiralZoneRow(0, mark, 0, length, 12, 150) },
+                new[] { new RingZoneRow(0, mark, 0, length, 20, 2000) },
+                new[] { new PileRow(0, "P-01", mark, 1000, 2000, -2, -2.1 - length / 1000, cap: "PC1") },
+                new[] { new PileCapRow(0, "PC1", proof ? 2500 : 1500) });
+            var type = PileSchedule.Build(project).Types.Single();
+            return (type, PileSections.CutsOf(type));
+        }
+
+        /// <summary>
+        /// A 1200 mm pile of a 9 m cage whose main bars end where their one zone ends, a metre over the bottom (case 19's gap): 12 H25, in pairs
+        /// where <paramref name="bundle"/> is given, or no zone of them at all. Its spiral and its ring run to the bottom unless they are left out.
+        /// </summary>
+        private static PileTypeSchedule Short(double bundle = double.NaN, bool main = true, bool spiral = true, bool ring = true)
+        {
+            return PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                main ? new[] { new LongitudinalZoneRow(0, "P1", 0, 8000, 12, 25, bundle) } : Array.Empty<LongitudinalZoneRow>(),
+                spiral ? new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) } : Array.Empty<SpiralZoneRow>(),
+                ring ? new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) } : Array.Empty<RingZoneRow>(),
+                new[] { new PileRow(0, "P-01", "P1", 1000, 2000, -2, -11.1) })).Types.Single();
+        }
+
+        /// <summary>
+        /// Five bundles of two H16 over a 14 m cage made in one: the laps of a bundle's bars are staggered inside the cage, so each bar has a
+        /// mark of its own, and a place holds three at a lap.
+        /// </summary>
+        private static PileTypeSchedule StaggeredPairs() => PileSchedule.Build(new PileProject(
+            new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100, maxLiftedCageLength: Example.AnyCage),
+            new[] { new PileTypeRow(0, "P1", 800, 100, 14000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 14000, 10, 16, 2) },
+            new[] { new SpiralZoneRow(0, "P1", 0, 14000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 14000, 20, 2000) }, Array.Empty<PileRow>(), null)).Types.Single();
+
+        /// <summary>
+        /// A 400 mm pile: five bundles of two H12 over a 14 m cage, made in two cages, 12,000 and 3,200, so both bars of every pair lap level at
+        /// their joint, four at each place, where the lap fails the spacing check and a section is cut on purpose.
+        /// </summary>
+        private static PileTypeSchedule SmallPile() => PileSchedule.Build(new PileProject(
+            new PilePreferences(12000, 60, 48, 48, 100, cover: 75, projection: 40, embedment: 75, bottomCover: 100),
+            new[] { new PileTypeRow(0, "P1", 400, 75, 14000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 14000, 10, 12, 2) },
+            new[] { new SpiralZoneRow(0, "P1", 0, 14000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 14000, 20, 2000) }, Array.Empty<PileRow>(), null)).Types.Single();
+
+        /// <summary>
         /// Builds type P1's schedule through the core's public API with the preferences and the two piles of the tests; the piles
         /// stand 3.6 m apart on a grid.
         /// </summary>
@@ -795,6 +1008,30 @@ namespace RebarX.UI.Tests
 
         private static double Distance(Marker a, Marker b) =>
             Math.Sqrt(Math.Pow(a.Point.X - b.Point.X, 2) + Math.Pow(a.Point.Y - b.Point.Y, 2));
+
+        /// <summary>A layer's words; none where the scene has no such layer.</summary>
+        private static string[] Texts(Scene scene, string id) =>
+            scene.Layers.Where(l => l.Id == id).SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
+
+        /// <summary>The rows under the middle of a section on its sheet: a bundle's marks, or that the cut is at a lap.</summary>
+        private static Label[] Under(Scene scene) =>
+            scene.Layers.Where(l => l.Id.StartsWith("bundle.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).OfType<Label>().ToArray();
+
+        /// <summary>The middle of a section: its one label, in the layer of the bundles' names.</summary>
+        private static Label Middle(Scene scene) => Assert.Single(Assert.Single(scene.Layers, l => l.Id == "bar.bundles").Primitives.OfType<Label>());
+
+        /// <summary>The main bars a section draws, as dots.</summary>
+        private static Marker[] MainBars(Scene scene) =>
+            scene.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal) && l.Id != "bar.bundles").SelectMany(l => l.Primitives).OfType<Marker>().ToArray();
+
+        /// <summary>The marks a section draws: of its spiral and ring circles, and of its main bars' dots.</summary>
+        private static string[] Drawn(Scene scene) =>
+            scene.Layers.Where(l => l.Id == "spiral" || l.Id == "ring" || (l.Id.StartsWith("bar.", StringComparison.Ordinal) && l.Id != "bar.bundles"))
+                .SelectMany(l => l.Primitives).Where(p => p is Arc || p is Marker).Select(p => p.Entity.Key).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+
+        /// <summary>The places at a cut, each with the bars of it that hold the cut.</summary>
+        private static List<List<CageBar>> Places(PileTypeSchedule type, double at) =>
+            SectionScene.PlacesAt(type, at, type.Lines.SelectMany(l => l.Bars).Where(b => b.From <= at && at <= b.To));
 
         /// <summary>Draws a cut's scene as its picture, 400 picture pixels to the metre, and holds it to the picture committed under a name.</summary>
         private static void AssertPicture(string name, (PileTypeSchedule Type, IReadOnlyList<SectionCut> Cuts) built, int index, string caption)
