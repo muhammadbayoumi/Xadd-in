@@ -74,8 +74,6 @@
 
 .page-room > .banner-scroll {
   overflow-x: hidden;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border-control-hover) transparent;
 }
 
 /* As wide as those that are pinned: the scroller stands in the room beside them. */
