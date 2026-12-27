@@ -57,8 +57,12 @@ namespace mbi.platform.projects
         private ProjectFileResults _results;
         private ProjectFileResults _fresh;
 
+        // The questions that wait, as a file would hold them.
+        private string _questions;
+
         // Used on the project's own thread alone.
         private Task _lastSave = Task.CompletedTask;
+        private OpenQuestions _open;
 
         /// <summary>Makes a project of tables, those a product starts with or those of a file, and reads them. Its checks wait for <see cref="Check"/>.</summary>
         /// <param name="product">Its product, which has a <see cref="IProduct.Format"/>.</param>
@@ -84,7 +88,12 @@ namespace mbi.platform.projects
             foreach (string tableId in _tables.TableIds) _now.Add(tableId, _tables.ContentOf(tableId));
             Edits = new EditService(product.Format.Tables, _tables, Hasher) { ReadOnly = version?.Content.ReadOnlyReason != null };
             Edits.Reload();
-            _kept = new Kept(Copy(), version?.Content.OpenQuestions, new WindowNames(Edits.Current)) { Version = version };
+            bool isWhole;
+            QuestionTables tables = Now();
+            _open = new OpenQuestions(QuestionText.Read(version?.Content.OpenQuestions, tables, out isWhole), Edits.Current);
+            if (!isWhole) _log.Warning("A question in a project's file could not be read, so it is not asked.");
+            _questions = QuestionText.Of(_open.Waiting(), tables);
+            _kept = new Kept(Copy(), _questions, new WindowNames(Edits.Current)) { Version = version };
 
             // First, so that whoever hears of a change after this finds the project's state after it.
             Edits.ModelChanged += OnModelChanged;
@@ -129,8 +138,8 @@ namespace mbi.platform.projects
             get { lock (_gate) return Differs; }
         }
 
-        // Under the lock.
-        private bool Differs => Versions.Any(kept => kept.Different.Count > 0);
+        // Under the lock. A question asked, answered or changed is as much of the project as a row.
+        private bool Differs => Versions.Any(kept => kept.Different.Count > 0 || kept.Questions != _questions);
 
         // Under the lock: what its file holds, and what each save on its way will leave in it.
         private IEnumerable<Kept> Versions => _saves.Select(s => s.Kept).Concat(new[] { _kept });
@@ -203,6 +212,56 @@ namespace mbi.platform.projects
         }).ToList(), Hasher);
 
         /// <summary>
+        /// The questions that wait for the user, in the order they were asked: rows that another program took out of the file while this
+        /// window had changed them. They are asked one at a time, and come back with the file until they are answered. Used on the
+        /// project's own thread, as its answers are.
+        /// </summary>
+        public IReadOnlyList<ProjectQuestion> Questions => _open.Waiting();
+
+        /// <summary>
+        /// Answers a question: both rows are what they are. No value changes. One step of Undo, which asks it again.
+        /// </summary>
+        /// <param name="question">One of <see cref="Questions"/>.</param>
+        /// <returns>The step's ticket; null where the question does not wait any more as it was shown, so the window shows what waits now.</returns>
+        public EditTicket Keep(ProjectQuestion question)
+        {
+            if (!IsWaiting(question)) return null;
+            return Edits.Mark("Keep " + question.Key, isAnswered =>
+            {
+                _open.Answer(question, isAnswered);
+                lock (_gate) _questions = QuestionText.Of(_open.Waiting(), Now());
+                _changed();
+            });
+        }
+
+        /// <summary>
+        /// Answers a question: the one new row is the kept one, renamed. The two become one row under the new name, with what this window had
+        /// changed in the kept one, in one step of Undo.
+        /// </summary>
+        /// <param name="question">One of <see cref="Questions"/>, whose <see cref="ProjectQuestion.CanRename"/> holds.</param>
+        /// <param name="notes">What both sides had changed: the new row's own value stands, and the user is told both.</param>
+        /// <returns>The step's ticket, or null as for <see cref="Keep"/>.</returns>
+        public EditTicket Rename(ProjectQuestion question, out IReadOnlyList<JoinNote> notes)
+        {
+            var told = new List<JoinNote>();
+            notes = told;
+            if (!IsWaiting(question) || !question.CanRename) return null;
+            EditTicket ticket = Edits.Submit(OpenQuestions.Renamed(Now(), question, told));
+            if (ticket.Status != EditStatus.Written) told.Clear();
+            return ticket;
+        }
+
+        // As it was shown: a name can have changed since, or a row gone.
+        private bool IsWaiting(ProjectQuestion question)
+        {
+            if (question == null) throw new ArgumentNullException(nameof(question));
+            ProjectQuestion now = _open.Waiting().FirstOrDefault(q => q.Asked == question.Asked);
+            return now != null && now.Key == question.Key && now.CanRename == question.CanRename && now.News.SequenceEqual(question.News, StringComparer.Ordinal);
+        }
+
+        private QuestionTables Now() => new QuestionTables(Product.Format, Hasher, _tables.TableIds.Select(_tables.ContentOf));
+
+        /// <summary>
         /// Its tables, for what puts them in whole, such as the join. It marks what it put and has it read at once
         /// (<see cref="EditService.ReadChanged"/>), before any edit: an edit between the two would mix the two changes.
         /// </summary>
@@ -212,6 +271,12 @@ namespace mbi.platform.projects
         internal IReadOnlyDictionary<string, string> RenamedSinceFile(string tableId)
         {
             lock (_gate) return _kept.Names.Of(tableId);
+        }
+
+        /// <summary>Every row its file has and this window knows still, by its name there: its name now. For the join.</summary>
+        internal IReadOnlyDictionary<string, string> NamesSinceFile(string tableId)
+        {
+            lock (_gate) return _kept.Names.All(tableId);
         }
 
         /// <summary>Works out the results now. Null, or why there are none: what a product throws is such a reason too.</summary>
@@ -245,7 +310,7 @@ namespace mbi.platform.projects
             lock (_gate)
             {
                 _savingAs = null;
-                var kept = new Kept(Copy(), _kept.Questions, new WindowNames(Edits.Current));
+                var kept = new Kept(Copy(), _questions, new WindowNames(Edits.Current));
                 var content = new ProjectFileContent(kept.Tables.Values.ToList(), _fresh, kept.Questions, _date1904);
                 var saving = new Saving(path, over, content, kept, _fresh == null ? noResults : null);
                 _saves.Add(saving);
@@ -320,10 +385,14 @@ namespace mbi.platform.projects
 
         private void OnModelChanged(object sender, ModelChange change)
         {
+            _open.Follow(change, Edits.Current);
+            IReadOnlyList<ProjectQuestion> waiting = _open.Waiting();
+            string questions = waiting.Count == 0 ? null : QuestionText.Of(waiting, Now());
             bool was, isNow;
             lock (_gate)
             {
                 was = Differs;
+                _questions = questions;
                 foreach (string tableId in change.Tables) _now[tableId] = _tables.ContentOf(tableId);
                 foreach (Kept kept in Versions)
                 {
@@ -353,7 +422,7 @@ namespace mbi.platform.projects
 
             internal IReadOnlyDictionary<string, TableContent> Tables { get; }
 
-            /// <summary>The questions still open about a renamed row, as the file holds them, or null.</summary>
+            /// <summary>The questions that waited then, as the file holds them, or null.</summary>
             internal string Questions { get; }
 
             internal WindowNames Names { get; }

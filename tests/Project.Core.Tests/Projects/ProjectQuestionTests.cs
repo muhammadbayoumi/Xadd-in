@@ -1,0 +1,444 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using mbi.platform.editing;
+using mbi.platform.projects;
+using Platform.Tests.Editing;
+using Xunit;
+
+namespace Platform.Tests.ProjectList
+{
+    /// <summary>
+    /// The questions about a row that is gone from the file and was changed here (#1956, section 4.1): asked by a join, answered, undone, and
+    /// kept in the file. A project is written as text, as in <see cref="ProjectJoinTests"/>.
+    /// </summary>
+    public class ProjectQuestionTests
+    {
+        internal static readonly ProjectFormat Format = new ProjectFormat("PileX", 1, new[]
+        {
+            Schema("types", new[] { "Type" }, "Type", "Diameter", "Pitch"), Schema("zones", new[] { "Type", "No." }, "Type", "No.", "Length"), Schema("piles", new[] { "Mark" }, "Mark", "Type", "Level"),
+        }, links: new[] { new KeyLink("zones", "Type", "types"), new KeyLink("piles", "Type", "types") });
+
+        private const string Types = "P1 600 150; P2 700 200", Zones = "P1 1 10; P1 2 20; P2 1 30", Piles = "K1 P1 -1; K2 P1 -2; K3 P2 -3";
+
+        // As Excel leaves it where P1 was renamed P9 there.
+        private const string Types9 = "P9 600 150; P2 700 200", Zones9 = "P9 1 10; P9 2 20; P2 1 30", Piles9 = "K1 P9 -1; K2 P9 -2; K3 P2 -3";
+
+        private readonly Rig _rig = new Rig(new PileX(format: Format));
+
+        private static TableSchema Schema(string id, string[] keys, params string[] headers) => new TableSchema(id, "PileX_" + id, keys,
+            headers.Select(h => new ColumnSpec(h, keys.Contains(h) && h != "No." || h == "Type" ? ColumnType.Text : ColumnType.Number, required: keys.Contains(h))).ToArray(), new TableSheetLayout(id));
+
+        private static IReadOnlyList<TableContent> Tables(string types = Types, string zones = Zones, string piles = Piles) => new[]
+        {
+            ProjectJoinTests.Table("types", types, "Type", "Diameter", "Pitch"), ProjectJoinTests.Table("zones", zones, "Type", "No.", "Length"), ProjectJoinTests.Table("piles", piles, "Mark", "Type", "Level"),
+        };
+
+        private static QuestionTables Of(IEnumerable<TableContent> tables) => new QuestionTables(Format, Sha256Hasher.Instance, tables);
+
+        /// <summary>Opens a project of a file that holds these tables and these questions.</summary>
+        private OpenProject Open(IReadOnlyList<TableContent> tables = null, string questions = null, string readOnly = null)
+        {
+            _rig.Files.Files[Rig.TowerA] = ProjectFileRead.Of(tables ?? Tables(), new string[0], new UnreadCell[0], readOnly, questions, false);
+            OpenProject open = _rig.Projects.All.SingleOrDefault();
+            if (open != null) _rig.Projects.Close(open);
+            return _rig.Opened();
+        }
+
+        /// <summary>
+        /// Another program saved the file meanwhile, and this window saves: the two are joined, as a save will do it, and what comes of it is
+        /// written and opened again.
+        /// </summary>
+        private OpenProject Save(OpenProject project, IReadOnlyList<TableContent> there, string questions = null, bool isKept = true)
+        {
+            ProjectFileRead file = _rig.Files.Files[Rig.TowerA];
+            IReadOnlyList<TableContent> now = Now(project);
+            Joined joined = ProjectJoin.Of(Format.Tables, Format.Links, file.Tables, now, there, project.NamesSinceFile);
+            QuestionTables tables = Of(joined.Tables);
+            IReadOnlyList<ProjectQuestion> after = OpenQuestions.After(tables, joined.Notes, Of(file.Tables), Of(there), QuestionText.Read(file.OpenQuestions, Of(file.Tables), out _), project.Questions,
+                QuestionText.Read(isKept ? file.OpenQuestions : questions, Of(there), out _), project.NamesSinceFile);
+            return Open(joined.Tables, QuestionText.Of(after, tables));
+        }
+
+        private static IReadOnlyList<TableContent> Now(OpenProject project) => project.Tables.TableIds.Select(project.Tables.ContentOf).ToList();
+
+        private static string Rows(OpenProject project, string id) => string.Join("; ", project.Tables.ContentOf(id).Rows.Select(r => string.Join(" ", r.Select(c => c.IsBlank ? "_" : c.ToString()))));
+
+        private static string All(OpenProject project) => Rows(project, "types") + " | " + Rows(project, "zones") + " | " + Rows(project, "piles");
+
+        // Each question as "P1 {P9}", with a star where the user can say that the one is the other.
+        private static string Asked(OpenProject project) => string.Join("; ", project.Questions.Select(q => (q.TableId == "types" ? "" : q.TableId + " ") + q.Key + " {" + string.Join(",", q.News) + "}" + (q.CanRename ? "*" : "")));
+
+        private static string Told(IReadOnlyList<JoinNote> notes) => Joins.Text(notes).TrimEnd('\n');
+
+        // P1's pitch is changed here, and in Excel P1 is P9.
+        private OpenProject Renamed(string types = Types9, string zones = Zones9, string piles = Piles9)
+        {
+            OpenProject project = Open();
+            project.Set("types", "P1", "Pitch", 160);
+            return Save(project, Tables(types, zones, piles));
+        }
+
+        [Theory]
+        [InlineData(Types9, Zones9, Piles9, "P1 {P9}*")]
+        [InlineData("P2 700 200", "P2 1 30", "K3 P2 -3", "P1 {}")]
+        [InlineData(Types9 + "; P8 800 1", Zones9, Piles9, "P1 {P9,P8}")]
+        [InlineData(Types + "; P9 1 1", Zones, Piles, "")]
+        public void A_row_that_is_gone_there_and_was_changed_here_is_asked_about_with_the_rows_that_are_new(string types, string zones, string piles, string asked)
+        {
+            OpenProject project = Renamed(types, zones, piles);
+            Assert.Equal((asked, ProjectState.Saved), (Asked(project), project.State));
+        }
+
+        [Fact]
+        public void A_row_nobody_changed_here_is_not_asked_about() => Assert.Equal("", Asked(Save(Open(), Tables(Types9, Zones9, Piles9))));
+
+        [Fact]
+        public void The_kept_row_takes_the_new_name_with_what_was_changed_here_in_one_step_of_Undo()
+        {
+            OpenProject project = Renamed();
+            const string both = "P9 600 150; P1 600 160; P2 700 200 | P9 1 10; P9 2 20; P1 1 10; P1 2 20; P2 1 30 | " + Piles9;
+            Assert.Equal(both, All(project));
+
+            Assert.Equal(EditStatus.Written, project.Rename(project.Questions.Single(), out IReadOnlyList<JoinNote> notes).Status);
+            const string one = "P9 600 160; P2 700 200 | " + Zones9 + " | " + Piles9;
+            Assert.Equal((one, "", "", "P1 is now P9", ProjectState.UnsavedChanges), (All(project), Asked(project), Told(notes), project.Edits.UndoDescription, project.State));
+
+            project.Edits.Undo();
+            Assert.Equal((both, "P1 {P9}*", ProjectState.Saved), (All(project), Asked(project), project.State));
+            project.Edits.Redo();
+            Assert.Equal((one, ""), (All(project), Asked(project)));
+        }
+
+        [Fact]
+        public void What_still_names_the_kept_row_names_the_new_one()
+        {
+            OpenProject project = Open();
+            project.Set("piles", "K3", "Type", "P1");
+            project = Save(project, Tables(Types9, Zones9, Piles9));
+            Assert.Equal(("K1 P9 -1; K2 P9 -2; K3 P1 -3", "P1 {P9}*"), (Rows(project, "piles"), Asked(project)));
+            project.Rename(project.Questions.Single(), out _);
+            Assert.Equal("P9 600 150; P2 700 200 | " + Zones9 + " | K1 P9 -1; K2 P9 -2; K3 P9 -3", All(project));
+        }
+
+        // The zones as they were: "1 10; 2 20".
+        [Theory]
+        [InlineData("P1 1 10; P1 2 25; P2 1 30", Zones9, "P9 1 10; P9 2 25; P2 1 30", "")]
+        [InlineData("P1 1 10; P1 2 20; P1 3 5; P2 1 30", Zones9, "P9 1 10; P9 2 20; P9 3 5; P2 1 30", "")]
+        [InlineData("P2 1 30", Zones9, "P2 1 30", "")]
+        [InlineData(Zones, "P9 1 10; P9 2 99; P2 1 30", "P9 1 10; P9 2 99; P2 1 30", "")]
+        [InlineData("P1 1 10; P1 2 25; P2 1 30", "P9 1 10; P9 2 99; P2 1 30", "P9 1 10; P9 2 99; P2 1 30", "PartsTaken zones P9 [zones P1/2 Length ht 25|99]")]
+        [InlineData("P1 1 10; P1 2 25; P2 1 30", "P9 1 10; P2 1 30", "P9 1 10; P2 1 30", "PartsTaken zones P9 [zones P1/2 Length ht 25|]")]
+        [InlineData("P1 1 10; P1 2 25; P2 1 30", "P9 1 10; P9 2 25; P2 1 30", "P9 1 10; P9 2 25; P2 1 30", "")]
+        public void The_zones_come_whole_from_the_side_that_changed_them_and_from_the_other_program_where_both_did(string here, string there, string zones, string told)
+        {
+            // The pitch too, so that the type counts as changed here where its zones were not.
+            OpenProject project = Open(Tables());
+            project.Set("types", "P1", "Pitch", 160);
+            project.Do(b =>
+            {
+                foreach (RowSnapshot row in project.Edits.Current.Tables["zones"].Rows.Where(r => r["Type"].Text == "P1")) b.DeleteRow("zones", new RowRef(row.Key, row.SheetRow));
+                foreach (IReadOnlyList<CellValue> row in Tables(zones: here)[1].Rows.Where(r => r[0].Text == "P1")) b.InsertRow("zones", 0, new Dictionary<string, CellValue> { ["Type"] = row[0], ["No."] = row[1], ["Length"] = row[2] });
+            });
+            project = Save(project, Tables(Types9, there, Piles9));
+            Assert.Equal("P1 {P9}*", Asked(project));
+
+            project.Rename(project.Questions.Single(), out IReadOnlyList<JoinNote> notes);
+            Assert.Equal((zones, "P9 600 160; P2 700 200", told), (Rows(project, "zones"), Rows(project, "types"), Told(notes)));
+        }
+
+        [Fact]
+        public void A_cell_both_changed_has_the_other_programs_value_and_both_are_told()
+        {
+            OpenProject project = Open();
+            project.Set("types", "P1", "Diameter", 620);
+            project.Set("types", "P1", "Pitch", 160);
+            project = Save(project, Tables("P9 650 150; P2 700 200", Zones9, Piles9));
+            project.Rename(project.Questions.Single(), out IReadOnlyList<JoinNote> notes);
+            Assert.Equal(("P9 650 160; P2 700 200", "CellsTaken types P9 [types P1 Diameter ht 620|650]"), (Rows(project, "types"), Told(notes)));
+        }
+
+        [Fact]
+        public void What_is_changed_in_the_kept_row_later_goes_with_it_also_a_value_that_is_cleared()
+        {
+            OpenProject project = Renamed();
+            project.Set("types", "P1", "Diameter", null);
+            project.Set("zones", "P1\u001F2", "Length", 25);
+            Assert.Equal("P1 {P9}*", Asked(project));
+
+            // Saved and opened again in between.
+            project = Save(project, Now(Open(Now(project), QuestionText.Of(project.Questions, Of(Now(project))))));
+            project.Rename(project.Questions.Single(), out IReadOnlyList<JoinNote> notes);
+            Assert.Equal(("P9 _ 160; P2 700 200", "P9 1 10; P9 2 25; P2 1 30", ""), (Rows(project, "types"), Rows(project, "zones"), Told(notes)));
+        }
+
+        [Fact]
+        public void Keeping_both_changes_no_value_and_Undo_asks_again()
+        {
+            OpenProject project = Renamed();
+            string all = All(project);
+            _rig.Told = 0;
+            Assert.Equal(EditStatus.Written, project.Keep(project.Questions.Single()).Status);
+            Assert.Equal((all, "", ProjectState.UnsavedChanges, true, "Keep P1", 1), (All(project), Asked(project), project.State, project.HasUnsavedWork, project.Edits.UndoDescription, _rig.Told));
+
+            project.Edits.Undo();
+            Assert.Equal((all, "P1 {P9}*", ProjectState.Saved, "Keep P1"), (All(project), Asked(project), project.State, project.Edits.RedoDescription));
+            project.Edits.Redo();
+            Assert.Equal(("", ProjectState.UnsavedChanges), (Asked(project), project.State));
+
+            // The answer reaches the file.
+            Assert.Equal(FileProblem.None, _rig.Projects.SaveAsync(project).Result.Problem);
+            Assert.Equal((null, ProjectState.Saved), (_rig.Files.Saves.Last().Content.OpenQuestions, project.State));
+            project.Edits.Undo();
+            Assert.Equal(("P1 {P9}*", ProjectState.UnsavedChanges), (Asked(project), project.State));
+        }
+
+        [Fact]
+        public void An_answer_between_edits_is_undone_in_its_turn_and_an_edit_after_an_Undo_clears_its_Redo()
+        {
+            OpenProject project = Renamed();
+            project.Set("types", "P2", "Pitch", 1);
+            project.Keep(project.Questions.Single());
+            project.Set("types", "P2", "Pitch", 2);
+            project.Edits.Undo();
+            Assert.Equal(("", "Keep P1"), (Asked(project), project.Edits.UndoDescription));
+            project.Edits.Undo();
+            Assert.Equal("P1 {P9}*", Asked(project));
+            project.Set("types", "P2", "Pitch", 3);
+            Assert.False(project.Edits.CanRedo);
+        }
+
+        [Fact]
+        public void Deleting_the_kept_row_ends_the_question_and_Undo_brings_it_back()
+        {
+            OpenProject project = Renamed();
+            project.Delete("P1");
+            Assert.Equal("", Asked(project));
+            project.Edits.Undo();
+            Assert.Equal("P1 {P9}*", Asked(project));
+
+            // Another row of its name is not it.
+            project.Delete("P1");
+            project.Add("P1");
+            Assert.Equal("", Asked(project));
+        }
+
+        [Fact]
+        public void The_names_in_a_question_follow_the_window()
+        {
+            OpenProject project = Renamed();
+            project.Rename("P9", "P8");
+            project.Rename("P1", "P7");
+            Assert.Equal("P7 {P8}*", Asked(project));
+            project.Rename(project.Questions.Single(), out _);
+            Assert.Equal("P8 600 160; P2 700 200", Rows(project, "types"));
+            for (int i = 0; i < 3; i++) project.Edits.Undo();
+            Assert.Equal("P1 {P9}*", Asked(project));
+
+            // The new row is deleted: with none left there is nothing to say but that P1 was kept.
+            project.Delete("P9");
+            Assert.Equal("P1 {}", Asked(project));
+            project.Edits.Undo();
+            Assert.Equal("P1 {P9}*", Asked(project));
+        }
+
+        [Fact]
+        public void While_two_rows_share_a_name_the_question_waits_and_nobody_can_say_which_is_which()
+        {
+            OpenProject project = Open(Tables("P1 600 160; P1 1 1; P9 600 150"), "1|types|P1|1|P9|");
+            Assert.Equal("P1 {P9}", Asked(project));
+
+            project = Renamed();
+            project = Open(Now(project).Select(t => t.TableId == "types" ? Tables("P1 600 160; P9 600 150; P9 1 1; P2 700 200")[0] : t).ToArray(), _rig.Files.Files[Rig.TowerA].OpenQuestions);
+            Assert.Equal("P1 {P9}", Asked(project));
+            project.Do(b => b.DeleteRow("types", new RowRef("P9", 7)));
+            Assert.Null(project.Rename(project.Questions.Single(), out _));
+        }
+
+        [Fact]
+        public void A_question_that_changed_since_it_was_shown_is_not_answered()
+        {
+            OpenProject project = Renamed();
+            ProjectQuestion shown = project.Questions.Single();
+            project.Rename("P9", "P8");
+            Assert.Null(project.Keep(shown));
+            Assert.Null(project.Rename(shown, out _));
+            project.Keep(project.Questions.Single());
+            project.Edits.Undo();
+            shown = project.Questions.Single();
+            project.Keep(shown);
+            Assert.Null(project.Keep(shown));
+            Assert.Throws<ArgumentNullException>(() => project.Keep(null));
+        }
+
+        [Fact]
+        public void A_project_that_only_shows_its_file_takes_no_answer()
+        {
+            string questions = QuestionText.Of(Renamed().Questions, Of(_rig.Files.Files[Rig.TowerA].Tables));
+            OpenProject project = Open(_rig.Files.Files[Rig.TowerA].Tables, questions, "A newer version wrote it.");
+            Assert.Equal("P1 {P9}*", Asked(project));
+            Assert.Equal((EditRefusal.ReadOnly, EditRefusal.ReadOnly), (project.Keep(project.Questions.Single()).Refusal, project.Rename(project.Questions.Single(), out _).Refusal));
+            Assert.Equal("P1 {P9}*", Asked(project));
+        }
+
+        // The question is in the file, and the file was changed by another program before it is opened again.
+        [Theory]
+        [InlineData("P1 600 160; P9 600 150; P2 700 200", Zones + "; P9 1 10; P9 2 20", "P1 {P9}*")]
+        [InlineData("P2 700 200; P9 999 150; P1 600 160", "P9 1 10; P9 2 20; " + Zones, "P1 {P9}*")]
+        [InlineData("P1 600 161; P9 600 150; P2 700 200", Zones + "; P9 1 10; P9 2 20", "P1 {P9}")]
+        [InlineData("P1 600 160; P9 600 150; P2 700 200", "P1 1 10; P1 2 21; P2 1 30; P9 1 10; P9 2 20", "P1 {P9}")]
+        [InlineData("P1 600 160; P9 600 150; P2 700 200", "P1 1 10; P2 1 30; P9 1 10; P9 2 20", "P1 {P9}")]
+        [InlineData("P1 600 160; P2 700 200", Zones, "P1 {}")]
+        [InlineData("P9 600 150; P2 700 200", Zones9, "")]
+        public void Opened_again_a_question_goes_by_what_the_file_holds_by_then(string types, string zones, string asked)
+        {
+            string questions = QuestionText.Of(Renamed().Questions, Of(_rig.Files.Files[Rig.TowerA].Tables));
+            OpenProject project = Open(Tables(types, zones, Piles9), questions);
+            Assert.Equal((asked, ProjectState.Saved), (Asked(project), project.State));
+
+            // For good: a change that is put back later does not bring the answer back.
+            string again = QuestionText.Of(project.Questions, Of(Now(project)));
+            project = Open(Now(Renamed()), again);
+            Assert.Equal(asked, Asked(project));
+        }
+
+        [Fact]
+        public void A_question_answered_here_is_not_asked_again_by_a_file_that_still_has_it()
+        {
+            OpenProject project = Renamed();
+            IReadOnlyList<TableContent> file = _rig.Files.Files[Rig.TowerA].Tables;
+            project.Keep(project.Questions.Single());
+            Assert.Equal("", Asked(Save(project, file)));
+
+            project = Renamed();
+            project.Rename(project.Questions.Single(), out _);
+            project = Save(project, Tables("P1 600 160; P9 600 150; P2 750 200", Rows(project, "zones") + "; P1 1 10; P1 2 20", Piles9));
+            Assert.Equal(("P9 600 160; P2 750 200", ""), (Rows(project, "types"), Asked(project)));
+        }
+
+        [Fact]
+        public void A_question_another_window_answered_is_not_asked_here_and_one_it_asked_is()
+        {
+            OpenProject project = Renamed();
+            project.Set("types", "P2", "Pitch", 1);
+            Assert.Equal("", Asked(Save(project, _rig.Files.Files[Rig.TowerA].Tables, null, false)));
+
+            // Asked there about P2, which has another name here.
+            project = Open();
+            project.Rename("P2", "P5");
+            IReadOnlyList<TableContent> there = Tables("P1 600 150; P2 710 200; P4 700 200", Zones + "; P4 1 30");
+            string questions = QuestionText.Of(new[] { new ProjectQuestion("types", "P2", new[] { "P4" }, Of(Tables()).CellsOf("types", "P2"), Of(Tables()).PartsOf("types", "P2")) }, Of(there));
+            project = Save(project, there, questions, false);
+            Assert.Equal(("P1 600 150; P5 710 200; P4 700 200", "P5 {P4}*"), (Rows(project, "types"), Asked(project)));
+            project.Rename(project.Questions.Single(), out _);
+            Assert.Equal("P1 600 150; P4 710 200", Rows(project, "types"));
+        }
+
+        // The question about P1 and P9 is open, and something else is changed here. Then the file was changed again.
+        [Theory]
+        [InlineData("P1 600 160; P8 600 150; P2 700 200", "P1 {P8}*")]
+        [InlineData("P1 600 160; P2 700 200", "P1 {}")]
+        [InlineData("P1 600 160; P9 600 150; P2 700 200; P7 1 1", "P1 {P9}*")]
+        [InlineData("P1 999 160; P9 600 150; P2 700 200", "P1 {P9}")]
+        [InlineData("P9 600 150; P2 700 200", "")]
+        public void Each_join_brings_the_names_of_a_question_up_to_date(string types, string asked)
+        {
+            OpenProject project = Renamed();
+            project.Set("piles", "K3", "Level", -9);
+            Assert.Equal(asked, Asked(Save(project, Tables(types, Rows(project, "zones"), Piles9))));
+        }
+
+        [Fact]
+        public void A_kept_row_that_goes_there_once_more_is_asked_about_from_the_version_that_had_it()
+        {
+            // P1 has pitch 160 in the file by now. Its diameter is changed here, and in Excel it is P7.
+            OpenProject project = Renamed();
+            project.Set("types", "P1", "Diameter", 640);
+            project = Save(project, Tables("P7 600 160; P2 700 200", "P7 1 10; P7 2 20; P2 1 30", Piles9.Replace("P9", "P7")));
+            Assert.Equal(("P7 600 160; P1 640 160; P2 700 200", "P1 {P7}*"), (Rows(project, "types"), Asked(project)));
+            project.Rename(project.Questions.Single(), out IReadOnlyList<JoinNote> notes);
+            Assert.Equal(("P7 640 160; P2 700 200", ""), (Rows(project, "types"), Told(notes)));
+        }
+
+        [Fact]
+        public void A_question_takes_the_old_names_back_with_the_rows()
+        {
+            // P1 is P5 here. There a P5 of its own came, so P5 is P1 again.
+            OpenProject project = Renamed();
+            project.Rename("P1", "P5");
+            project = Save(project, Tables("P1 600 160; P9 600 150; P2 700 200; P5 1 1", Rows(project, "zones").Replace("P5", "P1"), Piles9));
+            Assert.Equal(("P1 600 160; P9 600 150; P2 700 200; P5 1 1", "P1 {P9}*"), (Rows(project, "types"), Asked(project)));
+        }
+
+        [Fact]
+        public void A_pile_renamed_there_is_asked_about_too()
+        {
+            OpenProject project = Open();
+            project.Set("piles", "K1", "Level", -9);
+            project = Save(project, Tables(piles: "K1a P1 -1; K2 P1 -2; K3 P2 -3"));
+            Assert.Equal("piles K1 {K1a}*", Asked(project));
+            project.Rename(project.Questions.Single(), out _);
+            Assert.Equal("K1a P1 -9; K2 P1 -2; K3 P2 -3", Rows(project, "piles"));
+        }
+
+        [Fact]
+        public void Several_are_asked_in_the_order_they_came()
+        {
+            OpenProject project = Open();
+            project.Set("types", "P1", "Pitch", 160);
+            project.Set("piles", "K3", "Level", -9);
+            project = Save(project, Tables(Types9, Zones9, "K1 P9 -1; K2 P9 -2; K7 P2 -3"));
+            Assert.Equal("P1 {P9}*; piles K3 {K7}*", Asked(project));
+            project.Keep(project.Questions[0]);
+            Assert.Equal("piles K3 {K7}*", Asked(project));
+        }
+
+        [Fact]
+        public void Every_value_comes_back_from_the_text_whatever_is_in_it()
+        {
+            var row = new Dictionary<string, CellValue>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Diameter"] = CellValue.FromNumber(0.1 + 0.2), ["Pitch"] = CellValue.FromText("a|b\\c\r\n\u0001 سؤال 😀 \uFFFF"), ["Mine"] = CellValue.FromBoolean(true), ["Not"] = CellValue.FromBoolean(false), ["Err"] = CellValue.FromError(2042),
+            };
+            QuestionTables tables = Of(Tables("P|1 600 160; P\\9 1 1"));
+            string text = QuestionText.Of(new[] { new ProjectQuestion("types", "P|1", new[] { "P\\9" }, row, new Dictionary<string, string> { ["zones"] = "ab" }) }, tables);
+            Assert.True(text.All(c => c >= ' ' && c < '\uFFFE' && !char.IsSurrogate(c)));
+            ProjectQuestion back = QuestionText.Read(text, tables, out bool isWhole).Single();
+            Assert.Equal((true, "types", "P|1", "P\\9", "ab"), (isWhole, back.TableId, back.Key, back.News.Single(), back.Parts["zones"]));
+            Assert.Equal(row.OrderBy(c => c.Key), back.Row.OrderBy(c => c.Key));
+        }
+
+        [Theory]
+        [InlineData("P1 or P9?")]
+        [InlineData("2|types|P1|1|P9|")]
+        [InlineData("1|types|P1|1|")]
+        [InlineData("1|types|P1|x|P9|")]
+        [InlineData("1|walls|P1|1|P9|")]
+        [InlineData("1|types||1|P9|")]
+        [InlineData("1|types|P1|9999999|P9|")]
+        [InlineData("1|types|P\\1|1|P9|")]
+        [InlineData("1|types|P1|1|P9|left|")]
+        [InlineData("1|types|P1|1|P9|left|1|zones|")]
+        [InlineData("1|types|P1|1|P9|left|0|Pitch|")]
+        [InlineData("1|types|P1|1|P9|left|0|Pitch|x1|")]
+        [InlineData("1|types|P1|1|P9|left|0|Pitch|nNaN|")]
+        [InlineData("1|types|P1|1|P9|left|0|Pitch|n1|Pitch|n2|")]
+        public void A_line_that_is_no_question_is_left_out_and_logged(string line)
+        {
+            OpenProject project = Open(Tables("P1 600 160; P9 600 150"), line + "\n1|types|P9|0|");
+            Assert.Equal("P9 {}", Asked(project));
+            Assert.Contains(_rig.Logged, m => m.Contains("question"));
+        }
+
+        [Fact]
+        public void A_text_Excel_may_not_keep_whole_is_written_with_names_alone()
+        {
+            string types = string.Join("; ", Enumerable.Range(1, 200).Select(i => "P" + i + " 600 150"));
+            QuestionTables tables = Of(Tables(types, "", ""));
+            string text = QuestionText.Of(Enumerable.Range(1, 100).Select(i => new ProjectQuestion("types", "P" + i, new[] { "P" + (i + 100) }, tables.CellsOf("types", "P" + i), tables.PartsOf("types", "P" + i))).ToList(), tables);
+            IReadOnlyList<ProjectQuestion> back = QuestionText.Read(text, tables, out bool isWhole);
+            Assert.True(isWhole && text.Length <= QuestionText.Most, text.Length.ToString());
+            Assert.Equal((100, true, false), (back.Count, back[0].CanRename, back[99].CanRename));
+        }
+    }
+}
