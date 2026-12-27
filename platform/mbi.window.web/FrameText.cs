@@ -84,7 +84,8 @@ namespace mbi.window.web
                 .Object("export", Button(page.Export)?.Add("others", Actions(page.Export.Alternatives)))
                 .Add("banners", page.Banners.Select(b => new JsonText().Add("id", b.Id).Add("text", b.Text)
                     .Add("kind", b.Kind == BannerKind.StopsWork ? "stop" : Word(b.Kind)).Add("actions", Actions(b.Actions))))
-                .Object("start", Start(page, body));
+                .Object("start", Start(page, body))
+                .Object("choice", PaneText.Choice((body as TablesBody)?.Choice));
 
             internal JsonText Status(StatusItem item) => new JsonText().Add("id", item.Id).Add("text", item.Text)
                 .Add("tone", Word(item.Tone)).Text("opensPage", item.OpensPage).Text("opensTab", item.OpensTab)

@@ -1789,6 +1789,41 @@ namespace Window.Pages.Tests
         // ---- The open cell ----
 
         [Fact]
+        public void It_holds_something_typed_while_a_cell_waits_was_refused_or_is_open()
+        {
+            bool all = true;
+            var desk = new Desk(part => part.Showing(row => all || row[Pile].Text != "P1"));
+            TableSession session = desk.Session;
+            Assert.False(session.HoldsTyped);
+            session.Type(1, 1, Length, "10");
+            Assert.False(session.HoldsTyped);
+
+            session.Type(2, 1, Length, "x");
+            Assert.True(session.HoldsTyped);
+            all = false;
+            session.Take(desk.Part);
+            Assert.Equal(new[] { 2 }, session.Rows);
+            Assert.True(session.HoldsTyped);
+            session.TakeBack(3, 1, Length);
+            Assert.False(session.HoldsTyped);
+
+            desk.Store.WritesBeforeFail = 0;
+            session.Type(4, 2, Length, "20");
+            Assert.True(session.HoldsTyped);
+            desk.Edits.RetryPending();
+            Assert.False(session.HoldsTyped);
+
+            session.Draft(2, Length, "3");
+            Assert.True(session.HoldsTyped);
+            session.CloseDraft();
+            Assert.False(session.HoldsTyped);
+            session.Draft(2, Length, "3");
+            desk.Store.Inner.DeleteRows(Schema, new[] { new RowRef("P2", 3) });
+            desk.Edits.Reload();
+            Assert.False(session.HoldsTyped);
+        }
+
+        [Fact]
         public void The_open_cell_is_kept_until_it_is_typed_left_or_gone()
         {
             var desk = new Desk();
