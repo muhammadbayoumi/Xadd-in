@@ -46,6 +46,9 @@ namespace mbi.window.web
         /// <summary>A value was typed. On the new-row line it adds the row.</summary>
         public const string Typed = "typed";
 
+        /// <summary>A row is to be added, as the Add button does.</summary>
+        public const string Add = "add";
+
         /// <summary>Rows are to be deleted.</summary>
         public const string Delete = "delete";
 
@@ -107,7 +110,7 @@ namespace mbi.window.web
         public static readonly IReadOnlyList<string> ToWindow = Array.AsReadOnly(new[]
         {
             Ready, Failed, Picked, Press, Open, Drag, Setting, Select,
-            Draft, Typed, Delete, Paste, Clear, Undo, Redo, Choose
+            Draft, Typed, Add, Delete, Paste, Clear, Undo, Redo, Choose
         });
 
         /// <summary>Message names the window sends to the page.</summary>
