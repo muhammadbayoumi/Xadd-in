@@ -36,6 +36,16 @@
   font-weight: 600;
 }
 
+.table-caption:has(.button) {
+  display: flex;
+  align-items: center;
+  margin-bottom: 0;
+}
+
+.table-caption .button {
+  margin-left: auto;
+}
+
 .table-card {
   position: relative;
   min-height: 0;

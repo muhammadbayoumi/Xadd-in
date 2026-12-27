@@ -105,8 +105,8 @@ test('Open and closed vertical keys', async () => {
   equal(here(), [1, 2]);
   await keys('F2', 'PageDown', 'F2', 'PageUp', ' ', 'PageDown', 'PageUp', 'Shift+ ');
   equal([here(), box().value], [[1, 2], '  ']);
-  await keys('Escape', 'Shift+Enter', 'Enter', 'F2', 'x');
-  equal([here(), box(), sent().length], [[0, 2], null, 1]);
+  await keys('Escape', 'Shift+Enter', 'Enter', 'F2');
+  equal([here(), box()?.value, sent().length], [[0, 2], '', 1]);
 });
 
 test('Delete and undo in the box', async () => {
@@ -260,9 +260,11 @@ test('Scroll away and reorder while typing', async () => {
 test('Focus in another window or on another control', async () => {
   const { page, sent, cell, box, button } = await start();
   await press('1');
+  const before = sent('select').length;
   await browser('Target.createTarget', { url: 'about:blank' });
   await until(() => !page.document.hasFocus());
   equal([box()?.value, sent().length], ['1', 0]);
+  equal(sent('select').length, before);
   await browser('Page.bringToFront');
   await until(() => page.document.hasFocus());
   window.focus();
@@ -445,8 +447,7 @@ test('Draft changes and cancellation are sent once', async () => {
 
 test('Tab leaves a last open cell in both directions', async () => {
   const { grid, doc, button, sent } = await start({ ...ducts, head: { ...ducts.head, newRow: undefined } });
-  const before = doc.createElement('button');
-  doc.body.prepend(before);
+  const before = doc.querySelector('[data-kind=add]');
   await keys('ArrowDown', '1', 'Tab');
   equal(doc.activeElement === button, true);
   grid().focus();
@@ -527,11 +528,11 @@ test('Undo of another cell is no change of this one', async () => {
   equal([sent().map(({ row, text }) => [row, text]), sent('draft')], [[[1, '25']], []]);
 });
 
-test('A typed text goes when its page does', async () => {
+test('A draft goes when its page does', async () => {
   const { page, sent } = await start();
   await keys('7', '7');
   page.say({ t: 'words', v: 1, text: 'Open a project.' });
-  equal(sent().map(({ edit, row, column, text, back }) => [edit, row, column, text, back]), [[1, 1, 'Length', '77', false]]);
+  equal([sent(), sent('draft').map(({ row, text, open }) => [row, text, open])], [[], [[1, '77', true]]]);
 });
 
 test('A typed text goes when the focus is moved', async () => {
