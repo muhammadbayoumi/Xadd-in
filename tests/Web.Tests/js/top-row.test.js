@@ -182,6 +182,10 @@ test('A menu whose button folds gives the focus on', async () => {
   equal(page.document.activeElement.textContent, 'This sheet');
   say(made('A main action with a very long name, far longer than most'));
   equal([find('Export PDF').checkVisibility(), active()], [false, 'More for this page']);
+  // Its menu is open and out of sight, and holds no key back.
+  page.sent.length = 0;
+  await press('Ctrl+s');
+  equal(page.sent.map(({ t }) => t), ['press']);
 });
 
 test('An open menu keeps its place and focus', async () => {
