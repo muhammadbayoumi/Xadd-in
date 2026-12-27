@@ -92,9 +92,12 @@ function Card({ sections }: { sections: SettingsSection[] }) {
     // The browser's own: the layers, the page behind that takes nothing, how it closes, the focus on the first section, and back on
     // what had it.
     dialog.showModal();
-    dialog.addEventListener('close', () => {
+    // At once as it closes: 'close' comes a little later, and a second click can come before it.
+    dialog.addEventListener('beforetoggle', () => {
       ignoreHeldKey(document);
       ignoreSecondClick(document);
+    }, { signal: leaving.signal });
+    dialog.addEventListener('close', () => {
       show({ sections: null });
       if (document.activeElement !== document.body) return;
       // What had the focus has left the page. A cell that was typed in took its text as the card opened, and its table is still there.

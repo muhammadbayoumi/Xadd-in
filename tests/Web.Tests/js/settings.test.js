@@ -216,6 +216,18 @@ test('A double click outside presses nothing behind it', async () => {
   equal([sent(), active() === account()], [[], true]);
 });
 
+test('A second click is stopped as the card closes', async () => {
+  const { page, get, active, account } = await openSettings(1100, 640, { card: true });
+  // The browser says 'close' a little later: on a slow computer the second click comes before that.
+  get('.settings').close();
+  equal(get('.settings') !== null, true);
+  const second = new page.MouseEvent('mousedown', { detail: 2, bubbles: true, cancelable: true });
+  account().dispatchEvent(second);
+  equal(second.defaultPrevented, true);
+  await until(() => get('.settings') === null);
+  equal(active() === account(), true);
+});
+
 test('Shift+Tab stays inside after a press on its words', async () => {
   const { page, get, active } = await openSettings();
   await click(get('.settings-help'));
