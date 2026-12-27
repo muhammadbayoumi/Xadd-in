@@ -130,8 +130,10 @@ namespace Gallery.Tests
         [RealBrowserFact]
         public void The_drawing_follows() => Run(Tower, page =>
         {
-            page.Press("ArrowDown", "ArrowDown");
+            // The plan is open already: it follows a move of the cursor, not its own opening.
             OpenPlan(page);
+            page.Click("document.querySelector('tr[data-row] [data-at]')");
+            page.Press("ArrowDown", "ArrowDown");
             const string ring = "document.querySelector('.drawing path[data-entity=\"row:Piles/A-03\"]')";
             Until(() => page.Is($"[...document.querySelectorAll('.ink path')].some(p => p.getAttribute('d') === {ring}.getAttribute('d'))"));
             page.Click(Tab + ".find(t=>t.textContent === 'Drawing')");
@@ -170,7 +172,11 @@ namespace Gallery.Tests
                 var best = Enumerable.Repeat(double.PositiveInfinity, keys.Length).ToArray();
                 for (int round = 0; round < 3; round++)
                 {
+                    // Another value each round: one typed over itself changes nothing, so no check and no plan would share the time.
                     int east = 0;
+                    var now = (string[])keys.Clone();
+                    now[21] = (5 + round).ToString();
+                    now[26] = (7 + round).ToString();
                     for (int i = 0; i < keys.Length; i++)
                     {
                         if (i == 20)
@@ -181,14 +187,14 @@ namespace Gallery.Tests
                             east = page.Read<int>("+document.querySelector('[data-cursor]').closest('tr').dataset.row") - 1;
                         }
                         page.Read(measure);
-                        page.Press(keys[i]);
+                        page.Press(now[i]);
                         Until(() => page.Is("window.elapsed !== null"));
                         var ms = page.Read<double>("window.elapsed");
-                        Assert.True(ms >= 0, $"{keys[i]} missed the table");
+                        Assert.True(ms >= 0, $"{now[i]} missed the table");
                         best[i] = Math.Min(best[i], ms);
                     }
-                    Assert.Equal(25, page.Piles.Rows[east]["Easting"].Number);
-                    Assert.Equal(7, page.Piles.Rows[east + 1]["Easting"].Number);
+                    Assert.Equal(25 + round, page.Piles.Rows[east]["Easting"].Number);
+                    Assert.Equal(7 + round, page.Piles.Rows[east + 1]["Easting"].Number);
                 }
                 return best;
             }
