@@ -123,6 +123,17 @@ namespace RebarX.Core.Tests
             });
         }
 
+        /// <summary>A formula such as =1.1*100 gives 110.00000000000001, which is 110 to anyone who reads the cell.</summary>
+        [Theory]
+        [InlineData(110.00000000000001)]
+        [InlineData(109.99999999999999)]
+        public void A_pitch_a_formula_leaves_off_its_multiple_is_as_typed(double pitch)
+        {
+            Input input = AboveToe(0, new double[0], new[] { 0.0, 18000, pitch }, new[] { 0.0, 18000, 2000 });
+            input.Preferences = new PilePreferences(12000, 40, 60, 40, 100, roundAsCode: true, bottomCover: 0);
+            Assert.DoesNotContain(input.Build().Issues, i => i.RuleId == PileRules.SpiralPitchRounded);
+        }
+
         // ---- The bottom: the last ring and turn 75 above the toe ---------------------------------------------------
 
         /// <summary><see cref="Zones"/>' 18 m cage, with piles whose toes are the given depths below the cut-off, mm, or none and the bottom cover given.</summary>

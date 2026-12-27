@@ -3226,7 +3226,7 @@ namespace mbi.rebarx.core
             foreach (PileZoneRow outside in empty) results[outside] = new SpiralHelix();
             if (wound.Count > 0)
             {
-                SpiralFinding(type, wound.Where(z => SpiralPitch(z) != ((SpiralZoneRow)z).Pitch).ToList(), null);
+                SpiralFinding(type, wound.Where(z => Math.Abs(SpiralPitch(z) - ((SpiralZoneRow)z).Pitch) > Tol).ToList(), null);
                 foreach (var end in empty.GroupBy(z => z.To <= PilePreferences.FirstTransverseBelowHead + Tol ? "head" : "toe"))
                     SpiralFinding(type, end.ToList(), end.Key);
             }

@@ -195,6 +195,7 @@ namespace RebarX.Core.Tests
                 { "round-as-code", 182 },     // #1556: the box ticked, A and B to 5 mm, lengths up to 25
                 { "round-as-code-not-ticked", 181 },
                 { "round-near-bar", 161 },
+                { "round-formula", 161 },
                 { "round-two-cages", 162 },
                 { "round-two-zones", 221 },
                 { "round-toe", 162 },

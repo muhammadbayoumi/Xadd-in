@@ -1851,7 +1851,7 @@ def spiral_findings(mark, zones, last, dim):
     made = [z for z in zones if wound(z)]
     if not made:
         return
-    rounded = [z for z in made if spiral_pitch(z, dim) != z["pitch"]]
+    rounded = [z for z in made if abs(spiral_pitch(z, dim) - z["pitch"]) > TOL]
     if rounded:
         data = dict(type=mark, step=dim, zones=len(rounded))
         for i, z in enumerate(rounded, 1):
@@ -3382,6 +3382,7 @@ def rounding_cases():
 
     for name, note, rows in (
             ("near-bar", "Pitch 14 stays above the 12 mm bar, no Z-07.", [(20000, 14)]),
+            ("formula", "A formula's 110.00000000000001 is 110 as typed, no Z-07.", [(20000, 110.00000000000001)]),
             ("two-cages", "One Z-07 for one zone across two cages.", [(20000, 148)]),
             ("two-zones", "One Z-07 names both pitches.", [(10000, 148), (20000, 154.9)]),
             ("toe", "Z-08 and Z-06 at the toe, no Z-07 for the omitted zone.", [(19950, 150), (20000, 148)])):
