@@ -1747,7 +1747,7 @@ namespace RebarX.UI.Tests.Drawing
 
             // The title block: its subtitle (blk:224) and its scale (blk:228).
             string[] title = Texts(Content("title"));
-            Assert.Contains("24 PILES \u00B7 DIA. 1,200 \u00B7 CAGE 18,000 \u00B7 ELEVATION, SECTIONS AND BAR SCHEDULE", title);
+            Assert.Contains("24 PILES \u00B7 DIA. 1200 \u00B7 CAGE 18000 \u00B7 ELEVATION, SECTIONS AND BAR SCHEDULE", title);
             Assert.Contains("AS SHOWN", title);
         }
 

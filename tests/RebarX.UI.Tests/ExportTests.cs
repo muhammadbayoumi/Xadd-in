@@ -632,7 +632,7 @@ namespace RebarX.UI.Tests
             {
                 Choices(body)[1].Checked = true;
                 string words = string.Join(" ", Texts(body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 2, P1").Scene));
-                Assert.Contains("CUT FROM 12,000 mm STOCK", words.Replace("\n", " "));
+                Assert.Contains("CUT FROM 12000 mm STOCK", words.Replace("\n", " "));
             }
         }
 
