@@ -84,6 +84,21 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Undo_WhoseWindowClosesMeanwhile_GoesNowhere()
+        {
+            With(new Store(), rig =>
+            {
+                TableEditor grid = Grid(rig.Open(RebarXContent.PilesPage).Single());
+                Type(grid, 0, "Easting", "77");
+                Application.DoEvents();
+                Assert.True(Command(grid, Keys.Z));
+                rig.Content.Dispose();
+                rig.Context.RunPosted();
+                Assert.Empty(rig.Context.PagesShown);
+            });
+        }
+
+        [Fact]
         public void Undo_FromCageChoices_ReturnsToTheEditedZone()
         {
             With(TwoTypes(), rig =>

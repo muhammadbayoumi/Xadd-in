@@ -38,6 +38,7 @@ namespace mbi.window.pages
     public sealed class UndoSteps : IDisposable
     {
         private const string NotSaved = "The change could not be saved.";
+        private const string Busy = "Excel is busy, or the sheet is protected. ";
         private const string PartWritten = " Part of it was changed, and earlier changes can no longer be undone.";
 
         private readonly EditService _edits;
@@ -54,8 +55,8 @@ namespace mbi.window.pages
         /// <param name="numbers">The page's edit numbers, if any.</param>
         /// <param name="readOnlyReason">The project's own words when read-only, if any.</param>
         /// <param name="hasLater">Whether an open table still has a step to send.</param>
-        /// <param name="later">Posts work on the service thread after the current call, as for <see cref="TableSession"/>: the end of a
-        /// wait and a late read are then told after every open table has told its cells and rows. Null tells them at once.</param>
+        /// <param name="later">Posts work on the service thread after the current call, as for <see cref="TableSession"/>: a late read
+        /// is then told after every open table has told its cells and rows. Null tells it at once.</param>
         public UndoSteps(EditService edits, EditNumbers numbers, Func<string> readOnlyReason, Func<bool> hasLater, Action<Action> later = null)
         {
             _edits = edits ?? throw new ArgumentNullException(nameof(edits));
@@ -63,11 +64,10 @@ namespace mbi.window.pages
             _readOnlyReason = readOnlyReason;
             _hasLater = hasLater;
             _later = later ?? (tell => tell());
-            edits.PendingEnded += PendingEnded;
             edits.ModelChanged += KeepRenames;
         }
 
-        /// <summary>Reports the result, again when a wait ends or the written table is read.</summary>
+        /// <summary>Reports the result, again when a table that was written but not read back is read.</summary>
         public event EventHandler<UndoAnswer> Answered;
 
         /// <summary>Take back the last change.</summary>
@@ -80,7 +80,6 @@ namespace mbi.window.pages
         public void Dispose()
         {
             _disposed = true;
-            _edits.PendingEnded -= PendingEnded;
             _edits.ModelChanged -= KeepRenames;
             _edits.ModelChanged -= Read;
             _open.Clear();
@@ -108,7 +107,7 @@ namespace mbi.window.pages
             _open.Add(step);
             try
             {
-                step.Ticket = undo ? _edits.Undo() : _edits.Redo();
+                step.Ticket = _edits.StepAtOnce(undo);
             }
             catch
             {
@@ -118,30 +117,17 @@ namespace mbi.window.pages
                 Tell(new UndoAnswer(number, CellState.Refused, part ? NotSaved + PartWritten : NotSaved));
                 throw;
             }
-            Answer(step);
+            Answer(step, undo);
         }
 
-        private void PendingEnded(object sender, EditTicket ticket)
+        private void Answer(Step step, bool undo)
         {
-            Step step = _open.FirstOrDefault(s => s.Ticket?.Batch == ticket.Batch);
-            if (step == null) return;
-            step.Ticket = ticket;
-            step.Late = true;
-            _later(() => Answer(step));
-        }
-
-        private void Answer(Step step)
-        {
+            // Told of the change, a listener can close the window.
             if (_disposed) return;
             EditTicket ticket = step.Ticket;
-            if (ticket.Status == EditStatus.Waiting)
-            {
-                Tell(new UndoAnswer(step.Number, CellState.Waiting));
-                return;
-            }
             if (ticket.Status == EditStatus.Written && Unread(ticket))
             {
-                step.Unread = step.Late = true;
+                step.Unread = true;
                 // Subscribe after the open sessions so their cell answers precede the place.
                 _edits.ModelChanged -= Read;
                 _edits.ModelChanged += Read;
@@ -155,7 +141,13 @@ namespace mbi.window.pages
                 return;
             }
             string words = ticket.Detail;
-            if (ticket.Refusal == EditRefusal.ReadOnly && _readOnlyReason != null)
+            // It never waits: written later, it would change a value, and move the cursor, while the user types elsewhere.
+            if (ticket.Status == EditStatus.Waiting)
+            {
+                words = Busy + (WrittenTables(ticket).Any() ? NotSaved + PartWritten
+                    : undo ? "Nothing was undone. Press Ctrl+Z again." : "Nothing was brought back. Press Ctrl+Y again.");
+            }
+            else if (ticket.Refusal == EditRefusal.ReadOnly && _readOnlyReason != null)
             {
                 string reason = _readOnlyReason();
                 words = string.IsNullOrWhiteSpace(reason) ? "The project is read-only, so the window only shows it." : reason;
@@ -166,10 +158,13 @@ namespace mbi.window.pages
             Tell(new UndoAnswer(step.Number, CellState.Refused, words));
         }
 
-        private bool Unread(EditTicket ticket) =>
-            ticket.Batch.Sets.Any(s => ticket.OutcomeOf(s) == PartOutcome.Written && _edits.IsUnread(s.TableId)) ||
-            ticket.Batch.Inserts.Any(i => _edits.IsUnread(i.TableId)) ||
-            ticket.Batch.Deletes.Any(d => _edits.IsUnread(d.TableId));
+        private bool Unread(EditTicket ticket) => WrittenTables(ticket).Any(_edits.IsUnread);
+
+        /// <summary>The tables of the parts that were written.</summary>
+        private static IEnumerable<string> WrittenTables(EditTicket ticket) =>
+            ticket.Batch.Sets.Where(s => ticket.OutcomeOf(s) == PartOutcome.Written).Select(s => s.TableId)
+                .Concat(ticket.Batch.Inserts.Where(i => ticket.OutcomeOf(i) == PartOutcome.Written).Select(i => i.TableId))
+                .Concat(ticket.Batch.Deletes.Where(d => ticket.OutcomeOf(d) == PartOutcome.Written).Select(d => d.TableId));
 
         private void Read(object sender, ModelChange change)
         {
@@ -205,8 +200,7 @@ namespace mbi.window.pages
                     return new UndoAnswer(step.Number, CellState.Written, words, TableEntities.Row(batch.Inserts[i].TableId, row.Key), new RowRef(row.Key, row.SheetRow));
             }
 
-            List<CellSet> sets = batch.Sets.Where(s => ticket.OutcomeOf(s) == PartOutcome.Written).ToList();
-            foreach (var cells in sets.GroupBy(s => (s.TableId, s.Row.SheetRow, s.Row.Key.ToUpperInvariant())))
+            foreach (var cells in batch.Sets.GroupBy(s => (s.TableId, s.Row.SheetRow, s.Row.Key.ToUpperInvariant())))
             {
                 CellSet set = cells.First();
                 // A one-row settings table has an empty key without a missing-key finding.
@@ -220,15 +214,15 @@ namespace mbi.window.pages
                     return new UndoAnswer(step.Number, CellState.Written, words, TableEntities.Cell(set.TableId, row.Key, set.Header), new RowRef(row.Key, row.SheetRow));
             }
 
-            // Where no row can be named for certain, the table is. Only a step whose every part was replaced has no place.
-            string tableId = sets.FirstOrDefault()?.TableId ?? batch.Inserts.FirstOrDefault()?.TableId ?? batch.Deletes.FirstOrDefault()?.TableId;
+            // Where no row can be named for certain, the table is. Only a step that changes no table has no place.
+            string tableId = WrittenTables(ticket).FirstOrDefault();
             return new UndoAnswer(step.Number, CellState.Written, words, tableId == null ? (EntityRef?)null : TableEntities.Table(tableId));
         }
 
         /// <summary>
         /// The row a step wrote, as the table shows it now; null where it cannot be told for certain. It has the row's key, or the
-        /// one the window gave it since, and holds the values written. Rows move by a sort, or by a step that waited behind this
-        /// one, so the sheet row tells rows that share a key apart only in an answer given at once.
+        /// one the window gave it since, and holds the values written. Rows move by a sort, so the sheet
+        /// row tells rows that share a key apart only in an answer given at once.
         /// </summary>
         private RowSnapshot RowNow(Step step, string tableId, RowRef at, IReadOnlyDictionary<string, CellValue> values)
         {
@@ -241,7 +235,7 @@ namespace mbi.window.pages
 
             int had = step.Before.Tables.TryGetValue(tableId, out TableSnapshot before) ? before.Rows.Count(r => keys.Contains(r.Key)) : 0;
             if (at.Key.Length > 0 && had < 2) return holding.Count == 1 ? holding[0] : null;
-            if (step.Late) return null;
+            if (step.Unread) return null;
             // A key another row has too is this row's where it had it before, or where the window wrote it on this very sheet row.
             return holding.FirstOrDefault(r => r.SheetRow == at.SheetRow && (TableReading.KeyComparer.Equals(r.Key, at.Key) || renames.Any(n => n.SheetRow == at.SheetRow)));
         }
@@ -275,10 +269,7 @@ namespace mbi.window.pages
 
             public EditTicket Ticket { get; set; }
 
-            /// <summary>Whether it waited or was not read back at once, so that other changes can have come between.</summary>
-            public bool Late { get; set; }
-
-            /// <summary>Whether it was told as written while a table it wrote was not read back.</summary>
+            /// <summary>Whether it was told as written while a table it wrote was not read back, so that other changes can have come between.</summary>
             public bool Unread { get; set; }
 
             /// <summary>The keys the window wrote since, oldest first.</summary>
