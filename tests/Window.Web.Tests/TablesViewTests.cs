@@ -195,6 +195,33 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_page_opened_again_before_it_was_let_go_keeps_its_sessions()
+        {
+            SampleProject project = Ducts();
+            Run();
+            frame.Open(project.Key, "start");
+            Run();
+            frame.Open(project.Key, "ducts");
+            Run();
+            Assert.Equal(2, view.Sessions);
+            Assert.Equal(FrameAnswer.Done, Type(1, At(project), 1, "Length", "5000"));
+            Assert.Equal(new[] { "answer ducts" }, Kinds(Sent()));
+        }
+
+        [Fact]
+        public void A_project_that_was_closed_takes_no_value()
+        {
+            SampleProject one = Ducts();
+            Run();
+            Ducts("ducts");
+            Run();
+            view.Remove(one.Key);
+            Assert.Equal(2, view.Sessions);
+            Assert.Equal(FrameAnswer.Dropped, Type(1, At(one), 1, "Length", "5000"));
+            Assert.Equal(CellValue.FromNumber(4200), Length(one, "D-01"));
+        }
+
+        [Fact]
         public void A_page_with_no_body_leaves_the_one_before_it_too()
         {
             SampleProject project = Ducts();
