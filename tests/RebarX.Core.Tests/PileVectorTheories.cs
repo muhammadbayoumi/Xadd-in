@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/29): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/30): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/29";
+        private const string Schema = "rebarx-pile-vectors/30";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -449,6 +449,14 @@ namespace RebarX.Core.Tests
                 { "detail-top-zones-longer", 46 },
                 { "detail-top-zones-short", 123 },
                 { "detail-turns-none", 182 },
+                { "at-head-bottom", 123 },
+                { "at-head-even", 123 },
+                { "at-head-top", 123 },
+                { "at-head-short-zone", 168 },
+                { "at-head-short-cage", 103 },
+                { "at-head-cap", 199 },
+                { "at-head-cap-ring", 199 },
+                { "at-head-tie", 162 },
                 { "cap-ties-off", 122 },
                 { "cap-ties-blank", 198 },
                 { "cap-ties-short", 198 },
@@ -544,7 +552,8 @@ namespace RebarX.Core.Tests
                                             projectionUnit: OptionOr(s, "projectionUnit", ProjectionUnit.BarDiameters),
                                             spiralIntoCap: (bool?)s["spiralIntoCap"] == true,
                                             spiralIntoCapLength: Number(s, "spiralIntoCapLength"),
-                                            maxAggregateSize: Number(s, "maxAggregateSize"));
+                                            maxAggregateSize: Number(s, "maxAggregateSize"),
+                                            transverseBelowHead: (bool?)s["transverseBelowHead"] ?? true);
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],
                                                                                 (double?)t["piles"],

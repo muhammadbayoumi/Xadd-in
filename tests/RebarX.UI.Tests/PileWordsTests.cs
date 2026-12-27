@@ -163,6 +163,28 @@ namespace RebarX.UI.Tests
                          Of(PileRules.CapThicknessesDiffer, caps, Piles(Pile("A1", cap: "PC2"), Pile("A2", cap: "PC1"))));
         }
 
+        [Fact]
+        public void The_warning_names_the_cleared_box_and_how_to_restore_the_depth()
+        {
+            var issue = Assert.Single(PileSchedule.Build(RingZones(3000, 6000, below: false)).Issues, i => i.RuleId == "Z-11");
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal("P1's spiral and rings start at the pile head, 0 mm.", title);
+            Assert.Equal("Spiral and rings 75 mm from head is cleared in Settings. "
+                         + "ACI MNL-66 asks for the first one 75 mm or more below the head. Tick the box to start them there.", detail);
+        }
+
+        [Theory]
+        [InlineData(PileTables.Spiral, "P1's rings start at the pile head, 0 mm.")]
+        [InlineData(PileTables.Rings, "P1's spiral starts at the pile head, 0 mm.")]
+        public void The_warning_names_only_what_the_type_has(string left, string words)
+        {
+            PileProject p = RingZones(3000, 6000, below: false);
+            var issue = Assert.Single(PileSchedule.Build(new PileProject(p.Preferences, p.Types, p.Longitudinal, left == PileTables.Spiral ? new SpiralZoneRow[0] : p.Spiral,
+                                                                         left == PileTables.Rings ? new RingZoneRow[0] : p.Rings, p.Piles)).Issues, i => i.RuleId == "Z-11");
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out _));
+            Assert.Equal(words, title);
+        }
+
         private static PileProject SpiralChange(double end) =>
             Caged(20000, new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 16, 25) },
                   new[] { new SpiralZoneRow(0, "P1", 0, end, 12, 148), new SpiralZoneRow(1, "P1", end, 20000, 12, 154.9) });
@@ -530,7 +552,7 @@ namespace RebarX.UI.Tests
                 Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail),
                             rule + " has no words for " + string.Join(", ", issue.Data.Select(d => d.Key + " " + d.Value)));
                 Assert.EndsWith(".", title);
-                Assert.DoesNotMatch(@"[A-Z]-\d\d|\d\.\d{4}", title + " " + detail);
+                Assert.DoesNotMatch(@"\b[A-Z]-\d\d|\d\.\d{4}", title + " " + detail);
             }
         }
 
@@ -552,6 +574,7 @@ namespace RebarX.UI.Tests
             [PileRules.BundleChange] = () => With(Zones(Sheet.Row("P1", 1, 10000, 20, 25, 2), Sheet.Row("P1", 2, 8000, 12, 25))),
             [PileRules.EmptyRingZone] = () => RingZones(6075, 7000),
             [PileRules.SpiralPitchRounded] = () => With(Put(PileTables.Spiral, 0, PileTables.Pitch, 148)),
+            [PileRules.TransverseAtHead] = () => RingZones(3000, 6000, below: false),
             [PileRules.EmptySpiralZone] = () => SpiralChange(60),
             [PileRules.TransverseAboveToe] = () => OnToe(50),
             [PileRules.BarsContinue] = () => With(Zones(Sheet.Row("P1", 1, 6000, 20, 25), Sheet.Row("P1", 2, 500, 10, 25),
@@ -654,8 +677,8 @@ namespace RebarX.UI.Tests
                                new[] { new PileTypeRow(0, "P1", diameter, 100, length, 1) }, main, spiral, new RingZoneRow[0], new PileRow[0]);
 
         // Rings at 2,000 from the top alone, in three zones: the second from `first` to `second` (#1594).
-        private static PileProject RingZones(double first, double second)
-            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, ringDistribution: RingDistribution.FromTop, bottomCover: 75),
+        private static PileProject RingZones(double first, double second, bool below = true)
+            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, ringDistribution: RingDistribution.FromTop, bottomCover: 75, transverseBelowHead: below),
                                new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
                                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
                                new[] { new RingZoneRow(0, "P1", 0, first, 20, 2000), new RingZoneRow(1, "P1", first, second, 20, 2000), new RingZoneRow(2, "P1", second, 9000, 20, 2000) },

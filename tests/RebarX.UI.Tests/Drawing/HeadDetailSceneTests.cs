@@ -180,16 +180,26 @@ namespace RebarX.UI.Tests.Drawing
 
         // #1802: a pile of the zones given, H25 bars, under a 1500 mm cap or none.
         private static PileTypeSchedule Ties(IEnumerable<SpiralZoneRow> spirals, IEnumerable<RingZoneRow> rings, bool cap = true, double diameter = 1200, double embedment = 75, double firstBars = 0,
-                                             RingDistribution distribution = RingDistribution.FromTopWithBottomRing)
+                                             RingDistribution distribution = RingDistribution.FromTopWithBottomRing, bool below = true)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 20, ringDistribution: distribution, roundAsCode: false, cover: 75, projection: 40, embedment: embedment, maxLiftedCageLength: Example.AnyCage),
+                new PilePreferences(12000, 60, 60, 60, 20, ringDistribution: distribution, roundAsCode: false, cover: 75, projection: 40, embedment: embedment, maxLiftedCageLength: Example.AnyCage, transverseBelowHead: below),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, 9000, 1) },
                 firstBars > 0 ? new[] { new LongitudinalZoneRow(0, "P1", 0, firstBars, 12, 25), new LongitudinalZoneRow(1, "P1", firstBars, 9000, 12, 25) }
                               : new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, spirals, rings,
                 new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2.5, -11.6, cap: cap ? "PC1" : null) },
                 cap ? new[] { new PileCapRow(0, "PC1", 1500) } : null);
             return PileSchedule.Build(project).Types.Single();
+        }
+
+        [Fact]
+        public void Cleared_box_draws_the_ring_at_cut_off_without_a_dimension()
+        {
+            var type = Ties(new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 100) },
+                            new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) }, below: false);
+            var detail = Detail(type);
+            Near(0, Assert.Single(Drawn<Polyline>(detail, "head.ring")).Points[0].Y);
+            Assert.DoesNotContain(Drawn<Dimension>(detail, "head.texts"), d => d.Text == "75" || d.Text == "0");
         }
 
         public static IEnumerable<object[]> FirstTies()
