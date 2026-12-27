@@ -20,6 +20,15 @@ namespace Window.Pages.Tests
         private static CellValue N(double d) => CellValue.FromNumber(d);
         private static CellValue T(string s) => CellValue.FromText(s);
 
+        [Fact]
+        public void Clipboard_text_quotes_special_fields_and_reads_back_both_rows()
+        {
+            var rows = new[] { new[] { "a\tb", "a\"b" }, new[] { "a\r\nb", "" } };
+            string text = TablePaste.ClipboardText(rows);
+            Assert.Equal("\"a\tb\"\t\"a\"\"b\"\r\n\"a\r\nb\"\t\r\n", text);
+            Assert.Equal(rows, TablePaste.ClipboardBlock(text).ToArray());
+        }
+
         private static TablePaste Paste(string at, string text, int height = 1, int width = 1, int start = 1,
             int count = 2, double[] exact = null, string culture = "en-US", bool plain = false, string xml = null, bool blankCover = false)
         {
