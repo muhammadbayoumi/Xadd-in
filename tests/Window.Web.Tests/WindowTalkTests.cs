@@ -158,6 +158,25 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_window_whose_edge_is_dragged_is_drawn_once_at_the_end()
+        {
+            WindowTalk talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            Press(talk, Button(Ready(talk, Run)[2], "Expand"));
+            Run();
+            foreach (int width in new[] { 1050, 1000 }) talk.Resize(width, 700, true);
+            Assert.Equal(new[] { "widths", "widths" }, Kinds(Run()));
+            talk.Resize(1000, 700);
+            Assert.Equal(new[] { "drawing" }, Kinds(Run()));
+            // The height alone counts too, and the same size does not.
+            talk.Resize(1000, 600, true);
+            Assert.Empty(Run());
+            talk.Resize(1000, 600);
+            Assert.Equal(new[] { "drawing" }, Kinds(Run()));
+            talk.Resize(1000, 600);
+            Assert.Empty(Run());
+        }
+
+        [Fact]
         public void The_drawing_has_the_height_that_the_rows_over_it_leave()
         {
             project = DuctX.Sample(this);

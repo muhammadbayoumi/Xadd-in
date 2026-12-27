@@ -62,15 +62,23 @@ namespace mbi.window.webview
             }
 
             _page.Received += _talk.Receive;
+            bool moving = false;
             void Resize() => ModuleGuard.Run(log, "Telling the page the window's size", () =>
             {
                 // A minimized window has no inside.
                 if (Window.WindowState == FormWindowState.Minimized) return;
                 Size now = Inside();
-                _talk.Resize(now.Width, now.Height);
+                _talk.Resize(now.Width, now.Height, moving);
             });
             Window.ClientSizeChanged += (s, e) => Resize();
             Window.DpiTaken += Resize;
+            // The user has hold of the window's edge, or of its title.
+            Window.ResizeBegin += (s, e) => moving = true;
+            Window.ResizeEnd += (s, e) =>
+            {
+                moving = false;
+                Resize();
+            };
             Window.FormClosing += (s, e) => ModuleGuard.Run(log, "Keeping the window's place", () =>
             {
                 WindowPlacementRecord place = Window.CapturePlacement();

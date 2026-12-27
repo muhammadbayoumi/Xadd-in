@@ -225,6 +225,27 @@ namespace Window.WebView.Tests
         }
 
         [Fact]
+        public void The_drawing_waits_until_the_windows_edge_is_let_go()
+        {
+            _store.Settings = WindowSettings.Install.WithSidePaneAtStart(true);
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            window.Window.ClientSize = new Size(1000, 640);
+            Got(true);
+            // WM_ENTERSIZEMOVE and WM_EXITSIZEMOVE.
+            SendMessage(window.Window.Handle, 0x0231, IntPtr.Zero, null);
+            window.Window.ClientSize = new Size(1000, 600);
+            window.Window.ClientSize = new Size(1000, 560);
+            Assert.Empty(Got());
+            SendMessage(window.Window.Handle, 0x0232, IntPtr.Zero, null);
+            Assert.Equal(new[] { "drawing" }, Kinds(Got()));
+            // With no hand on the edge, as when it is maximized, at once.
+            window.Window.ClientSize = new Size(1000, 640);
+            Assert.Equal(new[] { "drawing" }, Kinds(Got()));
+        }
+
+        [Fact]
         public void It_opens_where_and_how_it_was_left_and_keeps_that_once()
         {
             string layout = MonitorLayout.KeyOf(new[] { FakeWindows.First, FakeWindows.Second });

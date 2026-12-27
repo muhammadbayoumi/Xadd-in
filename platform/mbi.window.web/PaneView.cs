@@ -21,7 +21,7 @@ namespace mbi.window.web
         private string tab, last;
         private DrawingBody body;
         private DrawingView written;
-        private int width;
+        private int width, high;
         private bool dragging;
         private Dictionary<string, EntityRef> entities;
 
@@ -69,6 +69,18 @@ namespace mbi.window.web
             if (message.Text("state") != "moving") Changed();
         }
 
+        /// <summary>
+        /// The window has another size. While its edge is <paramref name="moving"/> nothing is drawn, as for the pane's own edge: a
+        /// drawing of 500 rows takes 60 ms. Told with false at the end, it draws what then differs.
+        /// </summary>
+        internal void Resize(int width, bool moving)
+        {
+            dragging = moving;
+            try { regions.Resize(width); }
+            finally { dragging = false; }
+            if (!moving) Changed();
+        }
+
         private void Changed()
         {
             if (!regions.SidePaneOpen) body = null;
@@ -86,7 +98,8 @@ namespace mbi.window.web
 
             var view = body.Shown;
             int across = view.Parts.Count == 0 ? 0 : regions.SidePaneWidth;
-            if (written != null && width == across && written.Sheet == view.Sheet &&
+            int left = view.Parts.Any(part => part.Height == 0) ? availableHeight() : 0;
+            if (written != null && width == across && high == left && written.Sheet == view.Sheet &&
                 (view.Sheet == null || written.Title == view.Title) && written.Parts.Count == view.Parts.Count &&
                 written.Parts.Zip(view.Parts, Same).All(same => same)) return;
 
@@ -99,7 +112,7 @@ namespace mbi.window.web
             }
             foreach (var part in view.Parts)
             {
-                int height = part.Height == 0 ? availableHeight() : part.Height;
+                int height = part.Height == 0 ? left : part.Height;
                 var paper = SceneSvg.PaperOf(part.Scene, across, height, measure);
                 parts.Add(WebMessages.Part(part.Caption, SceneSvg.Write(part.Scene, paper, font), part.Height, part.Hidden));
                 Remember(part.Scene, next);
@@ -108,6 +121,7 @@ namespace mbi.window.web
             entities = next;
             written = view;
             width = across;
+            high = left;
         }
 
         private static bool Same(DrawingPart a, DrawingPart b)

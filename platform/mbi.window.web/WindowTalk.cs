@@ -89,11 +89,14 @@ namespace mbi.window.web
         }
 
         /// <summary>The inside of the window in logical pixels, when it changes. Never while the window is minimized: it has none then.</summary>
-        public void Resize(int width, int height)
+        /// <param name="width">Its width.</param>
+        /// <param name="height">Its height.</param>
+        /// <param name="moving">Whether the user is dragging the window's edge: the page gets the widths alone. It is told once more at the end.</param>
+        public void Resize(int width, int height, bool moving = false)
         {
             if (_disposed) return;
             _height = height;
-            _regions.Resize(width);
+            _pane.Resize(width, moving);
         }
 
         /// <summary>Sends the look alone, when it is another one.</summary>
