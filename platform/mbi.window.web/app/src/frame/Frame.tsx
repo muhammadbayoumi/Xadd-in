@@ -10,6 +10,7 @@ import { Edge } from './Edge';
 import type { FrameToPage, Widths } from './messages';
 import { Banners, InPlaceOfBody, tellRoom } from './PageRoom';
 import { pressButton } from './press';
+import { Settings } from './Settings';
 import { hearShortcuts } from './shortcuts';
 import { showSidebar, Sidebar, tellSidebar } from './Sidebar';
 import { showStatus, StatusLine } from './StatusLine';
@@ -47,7 +48,7 @@ const [Choices, showChoices] = place<{ frame: FrameToPage['frame'] | null }>({ f
 
 // The same element each time, so a change of the widths does not draw it again by itself.
 const sidebar = <Sidebar />, top = <TopRow />, status = <StatusLine />;
-const banners = <Banners />, inPlaceOfBody = <InPlaceOfBody />, question = <Question />;
+const banners = <Banners />, inPlaceOfBody = <InPlaceOfBody />, question = <Question />, settings = <Settings />;
 
 // The regions of the window, in this order in the document wherever they stand. None is taken out or moved, so what is inside
 // keeps its focus, its scrolling and its zoom. A change of the widths changes the grid's own attributes and nothing in them.
@@ -82,6 +83,7 @@ function Regions({ widths, body, pane }: Shown & { body: ReactNode; pane: ReactN
     </aside>
     {side?.over && side.width > 0 && <div className="over-press" />}
     {question}
+    {settings}
   </div>;
 }
 

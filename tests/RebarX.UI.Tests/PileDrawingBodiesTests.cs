@@ -21,6 +21,26 @@ namespace RebarX.UI.Tests
                 s => ReadResult.Of(book.Tables[s.TableId])), TextHasher.Instance));
         }
 
+        /// <summary>The web window follows the lists view between types and falls back to Sheet 2.</summary>
+        [Fact]
+        public void ListsViewFollowsTheAvailableSheets()
+        {
+            var simple = Sheets(ExportTests.CaseTables(false, true));
+            var trial = Sheets(ExportTests.CaseTables(true, true));
+            var body = RebarXTabs.Drawing(simple, "P1", "Sheet 4", _ => { }, _ => { });
+            Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 4" }, body.Views.Select(v => v.Title));
+            string simpleViewId = body.Shown.Id;
+            Assert.Same(simple.ListsSheetOf("P1", out _), body.Shown.Sheet);
+            body = RebarXTabs.Drawing(trial, "P1", body.Shown.Id, _ => { }, _ => { });
+            Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3", "Sheet 5" }, body.Views.Select(v => v.Title));
+            Assert.Equal("Sheet 5", body.Shown.Title);
+            Assert.Equal(simpleViewId, body.Shown.Id);
+            Assert.Same(trial.ListsSheetOf("P1", out _), body.Shown.Sheet);
+            body = RebarXTabs.Drawing(Sheets(ExportTests.CaseTables(true, false)), "P1", body.Shown.Id, _ => { }, _ => { });
+            Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3" }, body.Views.Select(v => v.Title));
+            Assert.Equal("Sheet 2", body.Shown.Title);
+        }
+
         [Fact]
         public void Only_the_chosen_view_is_made()
         {
