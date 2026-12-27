@@ -285,11 +285,11 @@ test('A table that is not there says why, alone', async () => {
 });
 
 test('Inherited values are italic with an arrow', async () => {
-  const { page, cell, style } = await openTables(tableOf(3, 3, { head: { columns: [{}, { says: 'The usual.' }] }, rows: { 1: { more: [{ at: 1, open: '', kind: 'inherited' }] } } }));
-  equal([cell(1, 1).textContent, style(cell(1, 1)).fontStyle, style(cell(1, 1)).color, cell(1, 1).getAttribute('data-tip')], ['1.25 \u2193', 'italic', roles['tertiary-foreground'], 'The usual.']);
+  const { page, cell, style } = await openTables(tableOf(3, 3, { head: { columns: [{}, { says: 'The usual.' }] }, rows: { 2: { more: [{ at: 1, open: '', kind: 'inherited' }] } } }));
+  equal([cell(2, 1).textContent, style(cell(2, 1)).fontStyle, style(cell(2, 1)).color, cell(2, 1).getAttribute('data-tip')], ['2.25 \u2193', 'italic', roles['tertiary-foreground'], 'The usual.']);
   // Typed over, it is a value like any other, also where the column has words for the others.
-  page.say(changed({ cells: [{ row: 1, at: 1, text: '9' }] }));
-  equal([cell(1, 1).textContent, style(cell(1, 1)).fontStyle, cell(1, 1).getAttribute('data-tip')], ['9', 'normal', null]);
+  page.say(changed({ cells: [{ row: 2, at: 1, text: '9' }] }));
+  equal([cell(2, 1).textContent, style(cell(2, 1)).fontStyle, cell(2, 1).getAttribute('data-tip')], ['9', 'normal', null]);
 });
 
 test('Every text is text', async () => {

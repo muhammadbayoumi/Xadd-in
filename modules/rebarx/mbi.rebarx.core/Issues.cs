@@ -173,6 +173,9 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string CageShorterThanDiameter = "V-06";
 
+        /// <summary>V-07, Warning: the project name prints past the sheet block's edges. Stops nothing.</summary>
+        public const string ProjectNameTooLong = "V-07";
+
         /// <summary>
         /// Z-01 warns when a role's zones end short of or past the cage. Keep the entered lengths (#1839).
         /// Data gives the interval (from, to), problem = uncovered or beyond, and pastToe in mm where known.

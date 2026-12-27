@@ -26,9 +26,10 @@ RebarX gives this schedule exactly, with no finding, and the elevation draws the
 
 **Printed again on 2026-12-27, with the five sheet changes of #2236 to #2241:** each ring size is named on its own rings, (05) with 2 and (06) with 4.
 
+**Printed again on 2026-12-27, at main `3ca06d73`:** note 5 gives only the lap of 1,500 (#2243).
+
 | On the sheet | Issue |
 |---|---|
-| Note 5 gives H20 a lap of 1,200, where the only lap is 1,500 | #2243 |
 | The elevation sets the lower bars inside the upper, and the rings stick out past them | #2242 |
 
 ## Clauses that fail
