@@ -1,0 +1,20 @@
+[
+  {
+    "id": "table-head",
+    "ours": { "picture": "rest-clay-light-1100", "box": [328, 124, 432, 132] },
+    "theirs": { "v26": "rest-clay-light-1100", "box": [244, 200, 432, 132] },
+    "words": "The table's head and its first rows, with the cursor on A-01. Clay, light, 1100 × 640."
+  },
+  {
+    "id": "top-row",
+    "ours": { "picture": "rest-clay-light-1100", "box": [320, 0, 780, 46] },
+    "theirs": { "frame": "rest-clay-light-1100", "box": [320, 0, 780, 46] },
+    "words": "The top row over the page and the pane. Clay, light, 1100 × 640."
+  },
+  {
+    "id": "plan",
+    "ours": { "picture": "rest-mint-dark-1100", "box": [769, 296, 331, 176] },
+    "theirs": { "v26": "rest-mint-dark-1100", "box": [680, 84, 420, 286] },
+    "words": "The plan with A-01 chosen. Mint, dark, 1100 × 640."
+  }
+]
