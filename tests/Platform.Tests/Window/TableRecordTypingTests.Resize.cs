@@ -1,4 +1,6 @@
+using System;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.window;
 using Xunit;
@@ -103,6 +105,48 @@ namespace Platform.Tests.Window
                 Application.DoEvents();
                 Assert.False(record.HorizontalScroll.Visible);
                 CheckResizeEditor(grid, editing);
+            }, show: true);
+        }
+
+        [Theory]
+        [InlineData(96)]
+        [InlineData(120)]
+        [InlineData(144)]
+        public void SettingsShowsTheBarOnlyWhereColumnsOverflowAtEverySizeAndScale(int dpi)
+        {
+            With((store, edits, table) =>
+            {
+                Form form = table.FindForm();
+                TableRecord record = table.Record;
+                table.ApplyDpi(dpi);
+                Application.DoEvents();
+                int Least() => record.Grids.Max(g => g.Columns[TableRecord.ColumnName].Width + g.Columns[TableRecord.ValueName].Width
+                    + g.Columns[TableRecord.UnitName].Width + g.Columns[TableRecord.SourceName].MinimumWidth);
+                int full = record.ContentHeight, least = Least(), layouts = 0;
+                record.Layout += (s, e) => layouts++;
+                // Wide, about as wide as the columns need, and narrower; as high as the page needs, and lower, with a bar down the side.
+                foreach (Size size in new[]
+                {
+                    new Size(1100, full), new Size(least + 8, full + 30), new Size(least - 6, full + 30), new Size(least + 35, full - 20),
+                    new Size(least + 12, full + 4), new Size(1000, full / 2), new Size(least - 40, full / 2), new Size(800, full / 2),
+                    new Size(least - 40, full + 60), new Size(1200, full + 60), new Size(least + 2, full / 2), new Size(900, full - 5),
+                })
+                {
+                    layouts = 0;
+                    form.ClientSize = size;
+                    Application.DoEvents();
+                    string at = $"{dpi}: {size}, client {record.ClientSize}, columns {Least()}, scrolled {record.AutoScrollPosition}";
+                    int client = record.ClientSize.Width;
+                    Assert.True(record.HorizontalScroll.Visible == Least() > client, at);
+                    Assert.All(record.Grids, grid => Assert.True(grid.Width == Math.Max(client, Least()), at + $", grid {grid.Width}"));
+                    Assert.True(layouts <= 6, at + $", {layouts} layouts");
+                    // It is settled: another layout changes nothing.
+                    record.PerformLayout();
+                    Assert.Equal(client, record.ClientSize.Width);
+                    // The next size begins with the page scrolled to its right end.
+                    if (record.HorizontalScroll.Visible) record.AutoScrollPosition = new Point(5000, 0);
+                    Application.DoEvents();
+                }
             }, show: true);
         }
 
