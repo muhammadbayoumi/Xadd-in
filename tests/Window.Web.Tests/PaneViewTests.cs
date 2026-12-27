@@ -123,18 +123,52 @@ namespace Window.Web.Tests
             Assert.Equal(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "../../../../Web.Tests/js/elevation.data.js")).Trim(), message);
         }
 
-        /// <summary>The expanded first part shares the available width with the column of other parts.</summary>
-        [Fact]
-        public void Expanded_layout_fits_its_column()
+        /// <summary>
+        /// An enlarged pane shares its width between several drawings from 700 px, as pane.css does. The name of 50 letters fits
+        /// on one line of the whole width of each pane here, and of half of 1280, but not of half of 700 or 800.
+        /// </summary>
+        [Theory]
+        [InlineData(699, true, 2, true)]
+        [InlineData(700, true, 2, false)]
+        [InlineData(800, true, 2, false)]
+        [InlineData(1280, true, 2, true)]
+        [InlineData(800, true, 1, true)]
+        [InlineData(800, false, 2, true)]
+        public void A_drawing_is_laid_out_for_the_width_it_gets(int width, bool enlarged, int drawings, bool oneLine)
         {
             var part = Elevation(new string('W', 50));
-            Open(new DrawingBody(new[] { DrawingView.Of("v", "View", new[] { part, part }) }, "v"));
-            regions.Change(share => share.ToggleExpand());
-            pane.Resize(1120, false);
-            Assert.Equal(800, regions.SidePaneWidth);
-            Assert.DoesNotContain(">" + part.Caption + "<", sent.Last());
-            pane.Resize(1600, false);
-            Assert.Contains(">" + part.Caption + "<", sent.Last());
+            Open(new DrawingBody(new[] { DrawingView.Of("v", "View", Enumerable.Repeat(part, drawings)) }, "v"));
+            if (enlarged)
+            {
+                regions.Change(share => share.ToggleExpand());
+                pane.Resize(320 + width, false);   // The sidebar keeps its 320.
+            }
+            else Drag("done", width);
+            Assert.Equal(width, regions.SidePaneWidth);
+            Assert.Equal(oneLine, sent.Last().Contains(">" + part.Caption + "<"));
+        }
+
+        /// <summary>The page gets a drawing again when only its layout, its scene or its size is another.</summary>
+        [Fact]
+        public void A_drawing_laid_out_anew_replaces_the_old_one()
+        {
+            // Writes what it was made from, so the page's words tell which layout, scene and size it shows.
+            AnnotationLayout Says(string text) => (scene, size, dpi, most, measure, zoom) =>
+                (Elevation(text + scene.Version + size.Width).Scene, LabelledFit.Of(scene, size, dpi, most, measure));
+            Scene first = Elevation("Name").Scene, next = new Scene(first.LocalOrigin, first.Layers, 1, " next ");
+            AnnotationLayout one = Says("one"), two = Says("two");
+            DrawingBody Body(Scene scene, AnnotationLayout layout) =>
+                new(new[] { DrawingView.Of("v", "View", new[] { new DrawingPart("Name", scene, 300, layout: layout) }) }, "v");
+            void Show(DrawingBody body) { drawing = body; BodyChanged("drawing"); Flush(); }
+
+            Open(Body(first, one));
+            Assert.Contains(">onev332<", sent.Last());
+            Show(Body(first, two));
+            Assert.Contains(">twov332<", sent.Last());
+            Show(Body(next, two));
+            Assert.Contains(">two next 332<", sent.Last());
+            Drag("done", 500);
+            Assert.Contains(">two next 500<", sent.Last());
         }
 
         private void Open(DrawingBody body = null)

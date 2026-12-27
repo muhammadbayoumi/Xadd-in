@@ -98,18 +98,53 @@ namespace RebarX.UI.Tests
             Assert.Empty(errors);
         }
 
-        /// <summary>Levels a few hundred millimetres apart move for each other, and still read from the top down.</summary>
-        [Fact]
-        public void Window_elevation_keeps_the_order_of_close_levels()
+        /// <summary>
+        /// Levels and letters a few hundred millimetres apart move for each other, and each column still reads from the top down:
+        /// the levels, the letters beside them, and the letters on the right, which have to move only in a low pane.
+        /// </summary>
+        [Theory]
+        [InlineData(20000, 10000, 500, false)]
+        [InlineData(30000, 15000, 300, true)]
+        [InlineData(40000, 1000, 0, true)]   // #1554's, 600 wide: only its bars change, a metre under the head
+        public void Window_elevation_keeps_the_order_of_close_levels_and_letters(int cage, int change, int apart, bool cap)
         {
-            var pile = One(Schedule(new PileTypeRow(0, "P1", 1000, 75, 30000, 2), "P1",
-                new[] { new LongitudinalZoneRow(0, "P1", 0, 15000, 16, 25), new LongitudinalZoneRow(1, "P1", 15000, 30000, 8, 25) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 15150, 12, 100), new SpiralZoneRow(1, "P1", 15150, 30000, 12, 200) },
-                new[] { new RingZoneRow(0, "P1", 0, 15300, 20, 2000), new RingZoneRow(1, "P1", 15300, 30000, 16, 3000) }, toe: -32.6));
+            bool slim = apart == 0;
+            LongitudinalZoneRow Bars(int row, int from, int to, int count, int size) => new LongitudinalZoneRow(row, "P1", from, to, count, size);
+            SpiralZoneRow Spiral(int row, int from, int to, int size, int pitch) => new SpiralZoneRow(row, "P1", from, to, size, pitch);
+            RingZoneRow Rings(int row, int from, int to, int size, int spacing) => new RingZoneRow(row, "P1", from, to, size, spacing);
+            int spirals = change + apart, rings = spirals + apart;
+            // The laps' lengths stay blank: the cage's joints then make a cut on each side of a change.
+            var pile = Assert.Single(PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 100, addedBarsStart: AddedBarsStart.OneLapAbove, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", slim ? 600 : 1000, 100, cage, 1) },
+                slim ? new[] { Bars(0, 0, change, 8, 16), Bars(1, change, cage, 8, 20) } : new[] { Bars(0, 0, change, 16, 25), Bars(1, change, cage, 8, 25) },
+                slim ? new[] { Spiral(0, 0, cage, 10, 150) } : new[] { Spiral(0, 0, spirals, 12, 100), Spiral(1, spirals, cage, 12, 200) },
+                slim ? new[] { Rings(0, 0, cage, 20, 2000) } : new[] { Rings(0, 0, rings, 20, 2000), Rings(1, rings, cage, 16, 3000) },
+                new[] { new PileRow(0, "P-01", "P1", 1000, 2000, -2, -2.1 - cage / 1000.0, cap: cap ? "PC1" : null) },
+                cap ? new[] { new PileCapRow(0, "PC1", 1500) } : null)).Types);
+            Scene source = ElevationScene.Draw(pile, "test");
             using var renderer = new SceneRenderer(DrawingPalettes.From(Oxygen.Tokens.PackRegistry.ClayLight));
-            var (scene, _) = ElevationScene.WindowLayout(ElevationScene.Draw(pile, "test"), new System.Drawing.Size(405, 480), 96, LabelledFit.MostDipPerMetre, renderer.Measure, null);
-            var levels = Labels(scene, "annotation").Where(l => l.Alignment == LabelAlignment.MiddleRight && char.IsDigit(l.Text[0]));
-            Assert.Equal(new[] { "0.00", "15.00", "15.15", "15.30", "30.00" }, levels.OrderByDescending(l => l.Anchor.Y).Select(l => l.Text));
+            TextMeasure web = FontMeasure.Of(new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"))));
+            var columns = new (string Name, Func<Label, bool> Holds)[]
+            {
+                ("levels", l => l.Annotation == AnnotationKind.Required && l.Alignment == LabelAlignment.MiddleRight && char.IsDigit(l.Text[0])),
+                ("left letters", l => l.Annotation == AnnotationKind.Mark && l.Alignment == LabelAlignment.MiddleRight),
+                ("right letters", l => l.Annotation == AnnotationKind.Mark && l.Alignment == LabelAlignment.MiddleLeft)
+            };
+            var errors = new List<string>();
+            foreach (int height in new[] { 480, 360 })
+            foreach (int width in new[] { 332, 345, 405 })
+            foreach (TextMeasure measure in new[] { renderer.Measure, web })
+            {
+                var (scene, _) = ElevationScene.WindowLayout(source, new System.Drawing.Size(width, height), 96, LabelledFit.MostDipPerMetre, measure, null);
+                foreach (var (name, holds) in columns)
+                {
+                    string Read(Scene of) => string.Join(" ", Labels(of, "annotation").Where(holds).OrderByDescending(l => l.Anchor.Y).Select(l => l.Text));
+                    Assert.Contains(" ", Read(source));
+                    if (Read(scene) != Read(source)) errors.Add($"{width}x{height} {name}: {Read(scene)}");
+                }
+            }
+            Assert.True(errors.Count == 0, string.Join("\n", errors));
         }
 
         /// <summary>A large, clear elevation must keep its original fit and all of its primitives.</summary>
