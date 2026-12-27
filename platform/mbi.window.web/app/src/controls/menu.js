@@ -94,11 +94,12 @@ function follow(menu, at, placing, signal, close) {
  * Opens the menu at an element or a point, and gives what closes it.
  * @param {HTMLElement} menu
  * @param {Element | Point} at
- * @param {Placing & { row?: 'first' | 'last', button?: HTMLElement, closed?: () => void }} [options] row: the row it opens on,
+ * @param {Placing & { row?: 'first' | 'last', button?: HTMLElement, by?: Element, closed?: () => void }} [options] row: the row it opens on,
  *   passing over those that are off; none when not given, as for a pointer. button: the menu's own button.
+ *   by: what a menu at a point was opened for (watchToClose).
  * @returns {() => void}
  */
-export function openMenu(menu, at, { row, button, closed, ...placing } = {}) {
+export function openMenu(menu, at, { row, button, by, closed, ...placing } = {}) {
   closeOpen?.();
   const page = menu.ownerDocument;
   const back = button ?? page.activeElement;
@@ -194,7 +195,7 @@ export function openMenu(menu, at, { row, button, closed, ...placing } = {}) {
     // A press on nothing would take the focus from the button again.
     if (event?.target instanceof Element && event.target.closest(focusable) === null) event.preventDefault();
     close();
-  });
+  }, by);
   changes.observe(menu, { childList: true, subtree: true });
 
   const rows = rowsOf(menu), on = rows.filter((each) => !isOff(each)), from = on.length > 0 ? on : rows;
