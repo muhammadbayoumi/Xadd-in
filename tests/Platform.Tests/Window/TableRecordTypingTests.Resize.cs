@@ -128,7 +128,7 @@ namespace Platform.Tests.Window
                 foreach (Size size in new[]
                 {
                     new Size(least + 8, full + 30), new Size(least - 6, full + 30), new Size(least + 35, full - 20), new Size(1000, full / 2),
-                    new Size(least - 40, full / 2), new Size(1200, full + 60), new Size(least + 2, full / 2),
+                    new Size(least - 40, full / 2), new Size(800, full / 2), new Size(least - 40, full + 60), new Size(1200, full + 60),
                 })
                 {
                     layouts = 0;
