@@ -1,6 +1,6 @@
 import { useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 import { putDropDownOn } from '../controls/dropdown.js';
-import { ignoreHeldKey } from '../controls/held.js';
+import { ignoreHeldKey, ignoreSecondClick } from '../controls/held.js';
 import { on, post } from '../host';
 import { Icon } from '../Icon';
 import { place } from '../place';
@@ -30,6 +30,8 @@ function List({ row, said }: { row: SettingsRow; said: Said }) {
     return { texts, value: texts[at] ?? '' };
   });
   const take = useEffectEvent((_: string, index: number) => {
+    // The second click of a double click would press what stood under the list.
+    ignoreSecondClick(document);
     const { value } = listed.current[index];
     // What stands already is no choice.
     if (value !== row.value) choose(row, value);
@@ -92,6 +94,7 @@ function Card({ sections }: { sections: SettingsSection[] }) {
     dialog.showModal();
     dialog.addEventListener('close', () => {
       ignoreHeldKey(document);
+      ignoreSecondClick(document);
       show({ sections: null });
       if (document.activeElement !== document.body) return;
       // What had the focus has left the page. A cell that was typed in took its text as the card opened, and its table is still there.
@@ -103,7 +106,9 @@ function Card({ sections }: { sections: SettingsSection[] }) {
       // Round inside: past the last button the browser would leave the page for the window round it.
       const stops = [...dialog.querySelectorAll<HTMLElement>('button')].filter(each => each.tabIndex >= 0 && each.checkVisibility());
       const [first, last] = [stops[0], stops[stops.length - 1]];
-      if (document.activeElement !== (event.shiftKey ? first : last)) return;
+      // A press on the card's words gives the focus to the card itself, which stands before its first button.
+      const now = document.activeElement;
+      if (event.shiftKey ? now !== first && now !== dialog : now !== last) return;
       event.preventDefault();
       (event.shiftKey ? last : first).focus();
     }, { signal: leaving.signal });
