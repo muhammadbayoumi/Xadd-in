@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
 using mbi.platform;
@@ -9,7 +10,9 @@ using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbi.platform.validation;
+using mbi.platform.window;
 using mbi.window.core;
+using Oxygen.Tokens;
 using Xunit;
 
 namespace Platform.Tests.Hosting
@@ -885,6 +888,32 @@ namespace Platform.Tests.Hosting
             var factory = Open();
 
             Assert.Throws<InvalidOperationException>(() => factory.Context.CreateTable(Piles));
+        }
+
+        private sealed class NumbersFakes : Fakes, IHostTableNumbers
+        {
+            public TableNumberFormat TableNumbers { get; set; }
+        }
+
+        [Fact]
+        public void A_window_s_tables_read_and_show_numbers_with_the_host_s_signs()
+        {
+            // Signs no culture has, so that Windows' own never pass for the host's.
+            var signs = new NumberFormatInfo { NumberDecimalSeparator = "|", NumberGroupSeparator = "~" };
+            var f = new NumbersFakes { OwnerHandle = _owner.Handle, TableNumbers = new TableNumberFormat(() => signs) };
+            var host = new ShellHost(f, f.Windows, f, f, 600, 400, owner => f.NewWindow(owner),
+                window => new WindowView(window, WindowTheme.From(PackRegistry.ClayLight), new Window.DrawnFrameTests.FakeApi()));
+            var factory = new Factory(f, "rebarx");
+            try
+            {
+                host.ForModule("rebarx", ProductOf("rebarx")).OpenOrActivate(factory, _book);
+
+                Assert.Same(signs, factory.Context.CreateTable(Piles).NumberFormat);
+            }
+            finally
+            {
+                foreach (var w in f.Made) w.Dispose();
+            }
         }
 
         [Fact]

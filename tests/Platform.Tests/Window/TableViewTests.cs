@@ -554,6 +554,168 @@ namespace Platform.Tests.Window
             Assert.Equal(4, reads);
         }
 
+        private static readonly NumberFormatInfo English = CultureInfo.InvariantCulture.NumberFormat;
+        private static readonly NumberFormatInfo German = CultureInfo.GetCultureInfo("de-DE").NumberFormat;
+
+        // Two piles under English signs, a cell of A-01's Length open with a text typed in it, and then the user comes back
+        // from Excel, whose signs are now German.
+        private static void WithSignsChangedWhileTyping(string text, Action<TableView, TableEditor> act, Action<TableEditor> beforeExcel = null, double held = 12) =>
+            With(Light, (window, view, table) =>
+            {
+                NumberFormatInfo excel = English;
+                view.TableNumbers = new TableNumberFormat(() => excel);
+                window.RaiseActivated();
+                table.Bind(Read(new[] { CellValue.FromText("A-01"), CellValue.FromNumber(held) },
+                                new[] { CellValue.FromText("A-02"), CellValue.FromNumber(7.5) }));
+                TableEditor editor = table.Editor;
+                editor.CurrentCell = editor.Rows[0].Cells["Length"];
+                Assert.True(editor.BeginEdit(true));
+                editor.EditingControl.Text = text;
+                editor.NotifyCurrentCellDirty(true);
+                beforeExcel?.Invoke(editor);
+                excel = German;
+                window.RaiseActivated();
+                act(table, editor);
+            });
+
+        // Whether the cursor left the cell being typed in, as Tab leaves it: false where the check kept it.
+        private static bool LeavesTheCell(TableEditor editor)
+        {
+            try { editor.CurrentCell = editor.Rows[1].Cells["Length"]; }
+            catch (InvalidOperationException) { }
+            return editor.CurrentCell.RowIndex == 1;
+        }
+
+        [Theory]
+        [InlineData("1.234", 1.234, "1,234", false)]
+        [InlineData("1,234.5", 1234.5, "1234,5", false)]
+        [InlineData("1.234", 1.234, "1,234", true)]
+        public void A_number_being_typed_when_Excel_s_signs_change_is_read_with_the_signs_it_was_typed_in(string text, double number, string shown, bool read)
+        {
+            WithSignsChangedWhileTyping(text, (table, editor) =>
+            {
+                // A read that comes meanwhile opens the cell again with the text typed.
+                if (read) table.Bind(TwoPiles());
+                Application.DoEvents();
+                Assert.Equal(text, editor.EditingControl.Text);
+
+                Assert.True(LeavesTheCell(editor));
+                Assert.Equal(CellValue.FromNumber(number), editor.EditorRows[0]["Length"]);
+
+                // The cell is closed: the table takes Excel's new signs, and shows every number with them.
+                Application.DoEvents();
+                Assert.Same(German, table.NumberFormat);
+                Assert.Equal(shown, editor.Rows[0].Cells["Length"].FormattedValue);
+                Assert.Equal(read ? "14" : "7,5", editor.Rows[1].Cells["Length"].FormattedValue);
+            });
+        }
+
+        [Fact]
+        public void A_number_typed_back_after_Excel_s_signs_change_is_no_edit()
+        {
+            WithSignsChangedWhileTyping("1.234", (table, editor) =>
+            {
+                int edits = 0;
+                editor.CellEdited += (s, e) => edits++;
+                Assert.True(LeavesTheCell(editor));
+                Assert.Equal(CellValue.FromNumber(1.234), editor.EditorRows[0]["Length"]);
+                Assert.Equal(0, edits);
+            }, held: 1.234);
+        }
+
+        [Fact]
+        public void A_number_the_check_refused_is_still_refused_after_Excel_s_signs_change()
+        {
+            WithSignsChangedWhileTyping("1,23", (table, editor) =>
+            {
+                Assert.False(LeavesTheCell(editor));
+                Assert.Equal(CellValue.FromNumber(12), editor.EditorRows[0]["Length"]);
+
+                // Escape closes the cell, and the next number is typed with the new signs.
+                editor.CancelEdit();
+                Assert.True(editor.EndEdit());
+                Application.DoEvents();
+                Assert.Same(German, table.NumberFormat);
+                Assert.True(editor.BeginEdit(true));
+                editor.EditingControl.Text = "1,23";
+                editor.NotifyCurrentCellDirty(true);
+                Assert.True(LeavesTheCell(editor));
+                Assert.Equal(CellValue.FromNumber(1.23), editor.EditorRows[0]["Length"]);
+            }, editor => Assert.False(LeavesTheCell(editor)));
+        }
+
+        [Fact]
+        public void Signs_put_back_before_the_cell_closes_leave_the_table_as_it_was()
+        {
+            WithSignsChangedWhileTyping("1.234", (table, editor) =>
+            {
+                table.NumberFormat = English;
+                Assert.True(LeavesTheCell(editor));
+                Application.DoEvents();
+                Assert.Equal("1.234", editor.Rows[0].Cells["Length"].FormattedValue);
+            });
+        }
+
+        [Fact]
+        public void Coming_back_with_the_same_signs_keeps_a_column_as_wide_as_the_user_made_it()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.NumberFormat = English;
+                table.Bind(TwoPiles());
+                DataGridViewColumn pile = table.Editor.Columns["Pile"];
+                int fitted = pile.Width;
+                pile.Width = fitted + 40;
+
+                table.NumberFormat = (NumberFormatInfo)English.Clone();
+                Assert.Equal(fitted + 40, pile.Width);
+                table.NumberFormat = German;
+                Assert.Equal(fitted, pile.Width);
+            });
+        }
+
+        [Fact]
+        public void New_signs_reach_the_warning_that_quotes_a_cell_s_number()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.NumberFormat = English;
+                table.SetList("Length", new[] { "16" }, v => v + " is not one of the sizes.");
+                table.Bind(Read(new[] { CellValue.FromText("A-01"), CellValue.FromNumber(9.5) }));
+                DataGridViewCell cell = table.Editor.Rows[0].Cells["Length"];
+                Assert.Contains("9.5 is not one of the sizes.", cell.ErrorText);
+
+                table.NumberFormat = German;
+                Assert.Contains("9,5 is not one of the sizes.", cell.ErrorText);
+            });
+        }
+
+        [Fact]
+        public void New_signs_leave_room_for_a_whole_number()
+        {
+            With(Light, (window, view, _) =>
+            {
+                TableView table = view.CreateTable(new TableSchema("piles", "Piles", new string[0], new[]
+                {
+                    new ColumnSpec("Load", ColumnType.Number, false, numberFormat: "#,##0"),
+                }, new TableSheetLayout("Piles")));
+                using (var form = new Form { ShowInTaskbar = false, Size = new Size(800, 400) })
+                {
+                    form.Controls.Add(table);
+                    IntPtr made = form.Handle, grid = table.Editor.Handle;
+                    table.NumberFormat = English;
+                    var store = new InMemoryTableStore(TextHasher.Instance);
+                    store.Add("piles", "Piles", TableSheetLayout.HeaderRow, new[] { "Load" }, new[] { new[] { CellValue.FromNumber(1234567890123) } });
+                    table.Bind(store.Read(table.Editor.Schema).Snapshot);
+                    DataGridViewCell cell = table.Editor.Rows[0].Cells["Load"];
+
+                    // A no-break space, as in France, is wider than a comma.
+                    table.NumberFormat = new NumberFormatInfo { NumberGroupSeparator = "\u00A0" };
+                    Assert.InRange(cell.PreferredSize.Width, 1, cell.OwningColumn.MinimumWidth);
+                }
+            });
+        }
+
         // A real hidden owner, never shown, as WindowPartsTests' window.
         private sealed class TestWindow : ShellWindow
         {

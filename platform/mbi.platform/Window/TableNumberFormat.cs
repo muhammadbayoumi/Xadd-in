@@ -30,6 +30,12 @@ namespace mbi.platform.window
             return _last ?? CultureInfo.CurrentCulture.NumberFormat;
         }
 
+        // Long enough for every group size, with the signs a cell can show.
+        private const double Sample = -1234567891.5;
+
+        /// <summary>Whether two formats write numbers the same way.</summary>
+        internal static bool Same(NumberFormatInfo one, NumberFormatInfo other) => Sample.ToString("N1", one) == Sample.ToString("N1", other);
+
         /// <summary>Applies the host's separators to the system format.</summary>
         public static NumberFormatInfo From(bool system, string point, string group, NumberFormatInfo windows)
         {
