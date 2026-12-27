@@ -443,6 +443,59 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(asked, Asked(project));
         }
 
+        // What the second reads found.
+        [Fact]
+        public void The_row_that_is_left_of_a_repeated_name_keeps_the_question_under_a_new_name()
+        {
+            OpenProject project = Open(Tables("P1 600 160; P1 900 250; P9 600 150"), "1|types|P1|1|P9|");
+            project.Do(b => b.DeleteRow("types", new RowRef("P1", 6)));
+            project.Rename("P1", "P5");
+            Assert.Equal("P5 {P9}", Asked(project));
+            project.Edits.Undo();
+            Assert.Equal("P1 {P9}", Asked(project));
+
+            // Of two that share it, the one that has it still.
+            project.Edits.Undo();
+            project.Do(b => b.Set("types", new RowRef("P1", 5), "Type", CellValue.FromText("P5")));
+            Assert.Equal("P1 {P9}", Asked(project));
+        }
+
+        [Fact]
+        public void Another_windows_answer_counts_also_where_the_name_is_repeated()
+        {
+            const string types = "P1 600 160; P1 900 250; P9 600 150; P2 1 1";
+            OpenProject project = Open(Tables(types), "1|types|P1|1|P9|");
+            project.Set("types", "P2", "Pitch", 5);
+            Assert.Equal("", Asked(Save(project, Tables(types), null, false)));
+        }
+
+        // P1's question ends as P1 is deleted here. P2 takes the name, and P2's own question goes by P2's names.
+        [Fact]
+        public void A_name_given_on_does_not_take_the_question_of_the_row_that_had_it()
+        {
+            OpenProject project = Open(Tables("P1 600 160; P9 600 150; P2 700 210; P8 700 200", ""), "1|types|P1|1|P9|\n1|types|P2|1|P8|");
+            project.Delete("P1");
+            project.Rename("P2", "P1");
+            Assert.Equal("P1 {P8}", Asked(project));
+
+            // Another window has answered P1's, not P2's.
+            Assert.Equal("P1 {P8}", Asked(Save(project, Tables("P1 600 160; P9 600 150; P2 700 210; P8 700 200", ""), "1|types|P2|1|P8|", false)));
+        }
+
+        [Fact]
+        public void A_new_row_renamed_there_after_an_answer_that_is_undone_is_named_and_one_that_went_before_makes_no_room()
+        {
+            OpenProject project = Renamed();
+            project.Keep(project.Questions.Single());
+            Assert.Equal(FileProblem.None, _rig.Projects.SaveAsync(project).Result.Problem);
+            project.Edits.Undo();
+            Assert.Equal("P1 {P8}*", Asked(Save(project, Tables("P8 600 150; P1 600 160; P2 700 200", Rows(project, "zones").Replace("P9", "P8"), Piles9.Replace("P9", "P8")))));
+
+            project = Open(Tables("P1 600 160; P2 700 200"), "1|types|P1|1|P9|");
+            project.Set("types", "P2", "Pitch", 5);
+            Assert.Equal("P1 {}", Asked(Save(project, Tables("P1 600 160; P2 700 200; P8 900 250"))));
+        }
+
         [Fact]
         public void With_both_rows_of_a_repeated_name_deleted_the_question_has_ended()
         {
