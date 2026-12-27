@@ -272,6 +272,7 @@ namespace mbi.rebarx.ui.drawing
         {
             var drawn = new List<(CageBar Bar, double X, bool First)>();
             var patterns = Patterns(type);
+            double[] shares = Shares(type, patterns, inside);
             for (int p = 0; p < patterns.Count; p++)
             {
                 CageLine[] lines = patterns[p];
@@ -282,7 +283,7 @@ namespace mbi.rebarx.ui.drawing
                 for (int j = 0; j < pattern.Count; j++)
                 {
                     CageBar bar = pattern[j];
-                    drawn.Add((bar, BarX(inside, bar, p, patterns.Count, tracks[j], largest),
+                    drawn.Add((bar, BarX(inside, bar, shares[p], tracks[j], largest),
                                p == 0 && (lines.Length == 1 || lines[0].Bars.Contains(bar))));
                 }
                 foreach (int side in Sides)
@@ -302,10 +303,37 @@ namespace mbi.rebarx.ui.drawing
         /// A pattern's share of the radius, mm to the right of the axis. Tracks in a bundle are one largest diameter
         /// apart. A line alone keeps its own <see cref="TrackStep"/> spacing.
         /// </summary>
-        private static double BarX(double inside, CageBar bar, int pattern, int patterns, int track, double largest)
+        private static double BarX(double inside, CageBar bar, double share, int track, double largest)
         {
             double offset = largest > 0 ? track * largest : track * TrackStep * bar.Bar;
-            return (inside - bar.Bar) / 2 * (1 - (double)pattern / patterns) - offset;
+            return (inside - bar.Bar) / 2 * share - offset;
+        }
+
+        /// <summary>
+        /// Where each pattern stands, as a share of the radius: at the place nearest the cage's side that a section gives one of
+        /// its bars, so that a bar can be found on both (#2242). A pattern with no such place clear of those before it takes its
+        /// turn inwards.
+        /// </summary>
+        private static double[] Shares(PileTypeSchedule type, List<CageLine[]> patterns, double inside)
+        {
+            if (patterns.Count == 1) return new[] { 1.0 };      // every place is its own
+            var shares = new double[patterns.Count];
+            for (int p = 0; p < patterns.Count; p++)
+            {
+                var places = new List<double>();
+                foreach (CageLine line in type.Lines.Where(l => patterns[p].Any(one => RunAlike(one.Bars, l.Bars))))
+                {
+                    CageBar bar = line.Bars[0];
+                    double at = Math.Max(bar.From, 0) + 1;
+                    var held = SectionScene.PlacesAt(type, at, type.Lines.SelectMany(l => l.Bars).Where(b => b.From <= at && at <= b.To));
+                    int k = held.FindIndex(here => here.Contains(bar));
+                    if (k >= 0) places.Add(Math.Abs(Math.Cos(type.Layout.AngleAt(at, k, held.Count))));
+                }
+                double room = 2.4 * patterns[p].Max(l => l.Bars.Max(b => b.Bar)) / (inside / 2);
+                shares[p] = places.OrderByDescending(x => x).Where(x => x > 0.2 && shares.Take(p).All(s => Math.Abs(s - x) >= room))
+                                  .DefaultIfEmpty(1 - (double)p / patterns.Count).First();
+            }
+            return shares;
         }
 
         /// <summary>

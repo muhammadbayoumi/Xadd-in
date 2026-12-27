@@ -357,6 +357,8 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal static IEnumerable<(CageBar Bar, double Radius, double Angle)> Around(PileTypeSchedule type, List<CageBar> here, double place)
         {
+            // The bars of one cage stay side by side: at a joint the upper cage's come first, then the lower's (#2242).
+            here = here.OrderBy(bar => type.Cages.Count(cage => cage.From <= bar.From + BarCutting.Tolerance)).ToList();
             double radius = (type.SpiralInsideDiameter.Value - here.Max(bar => bar.Bar)) / 2.0;      // mm
             // The turn from each bar to the next, so that they touch: their chord, 2R sin(turn / 2), is half the sum of their sizes.
             var turns = new double[here.Count - 1];
