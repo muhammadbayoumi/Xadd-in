@@ -146,6 +146,17 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void The_page_has_the_panes_width_before_the_drawing_made_for_it()
+        {
+            WindowTalk talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            Ready(talk, Run);
+            Say(talk, "drag", @",""edge"":""pane"",""state"":""done"",""width"":400");
+            Run();
+            talk.Resize(1000, 700);
+            Assert.Equal(new[] { "widths", "drawing" }, Kinds(Run()));
+        }
+
+        [Fact]
         public void A_narrow_window_loses_its_sidebar_once()
         {
             WindowTalk talk = Ducts();
