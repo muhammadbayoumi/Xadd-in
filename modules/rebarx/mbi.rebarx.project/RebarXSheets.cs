@@ -155,6 +155,13 @@ namespace mbi.rebarx.ui
         private static string Location(PileTypeSchedule type) =>
             "Pile types, row " + (type.Row.Row + 1).ToString(CultureInfo.InvariantCulture);
 
+        // The same place by the type's mark, for the lines of the Drawing tab.
+        internal string LocationOf(string mark)
+        {
+            PileTypeSchedule type = Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark));
+            return type == null ? "a pile type" : Location(type);
+        }
+
         // A type's sheet 2, or null with the reason where it does not compose.
         private Sheet Compose(PileTypeSchedule type, out string noSheet)
         {

@@ -732,6 +732,9 @@ namespace RebarX.UI.Tests
             {
                 Slot(Export(content)).Press();
                 Assert.Single(context.Errors);
+                // The log gives the type's row, never its name (#2252).
+                string line = Assert.Single(context.Warnings, w => w.StartsWith("RebarX could not write the sheets", StringComparison.Ordinal));
+                Assert.StartsWith("RebarX could not write the sheets for Pile types, row 1 (", line);
                 Assert.Equal(new[] { locked }, Directory.GetFiles(_folder));
             }
             Assert.Equal("kept", File.ReadAllText(locked));

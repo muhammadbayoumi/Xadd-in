@@ -207,12 +207,14 @@ namespace mbiXaddin.PlatformBridge
 
         /// <summary>
         /// Opens the web window on the workbook in front, in a Developer build only (#2029). Null when it is open, and else why
-        /// it is not, in words for the user. A release build holds none of it.
+        /// it is not, in words for the user. No Excel window (zero) means that Excel would not say. A release build holds none of it.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static string OpenWebWindow(IntPtr excelWindow)
         {
 #if DEBUG
+            // Excel did not answer the press, which logged it.
+            if (excelWindow == IntPtr.Zero) return WebWindowRun.Unreadable;
             ILoggerService logger = Resolve<ILoggerService>();
             Shell();
             WorkbookRef front;
