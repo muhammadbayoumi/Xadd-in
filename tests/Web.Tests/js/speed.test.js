@@ -25,6 +25,24 @@ test('500 rows: no key takes over 50 ms', () => measure(500));
 
 test('1,000 rows: no key takes over 50 ms', () => measure(1000));
 
+test('Editing with and without 40 answers under 50 ms', async () => {
+  const keys = ['2', '5', 'Enter', 'F2', 'ArrowLeft', 'Escape', '7', 'Tab'];
+  for (const count of [500, 1000]) {
+    const page = await openLong(count);
+    for (const busy of [false, true]) {
+      let step = 0;
+      if (busy) page.addEventListener('keydown', () => {
+        if (++step % 2 === 0) page.say({ t: 'answer', v: 1, id: 'made', edit: step / 2,
+          cells: Array.from({ length: 40 }, (_, i) => ({ row: 1 + i % 10, at: 8 + Math.floor(i / 10), text: String(step + i) })) });
+      });
+      const rounds = [];
+      for (let n = 0; n < 3; n++) rounds.push(await keyTimes(page, keys));
+      equal(page.sent.filter(({ t }) => t === 'typed').length, busy ? 12 : 6);
+      equal(keys.filter((_, i) => Math.min(...rounds.map((times) => times[i])) >= limit), []);
+    }
+  }
+});
+
 test('The measure finds a slow key', async () => {
   const page = await openLong(500);
   page.addEventListener('keydown', () => {

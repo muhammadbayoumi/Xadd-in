@@ -4,6 +4,14 @@ import type { BodyToPage, Column, Marked, More } from '../messages';
 import { shapes } from '../../lucide';
 import { Selection, newLine } from './selection';
 import type { Cell as Spot } from './selection';
+import { Editor, startsTyping } from './cell';
+import { nextEdit, received, Unanswered } from './edits';
+
+interface Send {
+  select(cell: Spot): void;
+  draft(cell: Spot, text: string, open: boolean): void;
+  typed(cell: Spot, text: string, edit: number, back: boolean): void;
+}
 
 const rowHeight = 34; // v26. Always the same, so a row stands at its number times this, and nothing is measured.
 const around = 8; // Rows kept in the page above and below those in view.
@@ -12,6 +20,7 @@ const signRoom = 20; // The sign, and what is free before it.
 const leastWidth = 40;
 const leftWidth = 34; // The narrow column with the new row's star.
 const nameShare = 0.3; // Most of the width that the first column keeps while the others scroll: today's window (issue 1850).
+const still = 4; // How far a hand moves in a click that is no drag: Windows' own SM_CXDRAG at 100 %.
 const dragTime = 50; // Between two steps of a drag that has left the table.
 let tables = 0; // Two tables can have one title, so each names its current cell by a number of its own.
 const tail = 6; // Characters that a name cut in the middle keeps of its end: the same.
@@ -109,7 +118,15 @@ export class Table {
   private telling = 0;
   private stopDrag = () => {};
 
-  constructor(private readonly root: HTMLElement, private readonly tell: (cell: Spot) => void) {
+  private readonly editor: Editor;
+  private readonly pending = new Unanswered();
+  private readonly status: HTMLElement;
+  private readonly events = new AbortController();
+  private reason = '';
+  private first = true;
+  private typed: number[] = [];
+
+  constructor(private readonly root: HTMLElement, private readonly send: Send) {
     root.className = 'table';
     this.caption = make('div', 'table-caption', root);
     this.card = make('div', 'table-card', root);
@@ -117,6 +134,16 @@ export class Table {
     // A screen reader has them from the cell.
     this.words.setAttribute('aria-hidden', 'true');
     this.words.hidden = true;
+    this.status = make('div', 'table-status', root);
+    this.status.setAttribute('role', 'status');
+    this.editor = new Editor(this.card, send.draft, () => this.finish());
+    const options = { signal: this.events.signal, capture: true };
+    document.addEventListener('keydown', () => this.dismiss(), options);
+    document.addEventListener('mousedown', (event) => {
+      this.dismiss();
+      // The card's own scrollbar and the box leave the edit open.
+      if (this.editor.spot && event.target !== this.card && !this.editor.label.contains(event.target as Node)) this.finish();
+    }, options);
     this.card.addEventListener('keydown', (event) => this.press(event));
     this.card.addEventListener('mousedown', (event) => this.point(event));
     this.card.addEventListener('scroll', () => this.draw());
@@ -142,6 +169,8 @@ export class Table {
   }
 
   close() {
+    this.events.abort();
+    this.finish();
     this.stopDrag();
     cancelAnimationFrame(this.sizing);
     cancelAnimationFrame(this.telling);
@@ -150,28 +179,42 @@ export class Table {
   }
 
   /** Shows a whole table. It keeps where it is scrolled. */
-  show({ head, rows }: BodyToPage['table']) {
+  show({ head, rows, last, draft }: BodyToPage['table']) {
+    received(last);
+    this.pending.held(last);
+    const restore = this.first && draft;
+    this.first = false;
+    const editing = this.editor.spot;
+    if (editing && (head.none !== undefined || !rows.some(({ id }) => id === editing.row) || !head.columns.some(({ name }) => name === editing.column))) {
+      this.finish(false, true);
+    }
+    const focused = this.grid === document.activeElement;
     const { scrollTop, scrollLeft } = this.card;
     this.caption.textContent = head.caption ?? '';
     this.caption.hidden = !head.caption;
     this.columns = head.columns;
+    this.typed = this.columns.flatMap(({ kind }, at) => kind === 'typed' ? [at] : []);
     this.numbered = head.numbered === true;
     this.order = rows.map((row) => row.id);
     this.rows = new Map(rows.map(({ id, texts, more = [], mark, note }) => {
       const cells: Cell[] = texts.map((text) => ({ text }));
       for (const { at, ...what } of more) Object.assign(cells[at], what);
+      this.columns.forEach(({ name }, at) => {
+        const text = this.pending.text(id, name);
+        if (text !== undefined) cells[at] = { text };
+      });
       return [id, { cells, mark, note }];
     }));
     this.drawn.clear();
+    this.card.querySelector('.table-grid, .table-none')?.remove();
     this.grid = null;
     if (head.none !== undefined) {
-      this.card.replaceChildren(make('p', 'table-none'));
+      this.card.prepend(make('p', 'table-none'));
       this.card.firstElementChild!.textContent = head.none;
       this.picked.take([], [], false);
       this.moved();
       return;
     }
-    const focused = this.card.contains(document.activeElement);
     this.build(head);
     this.picked.take(this.order, this.columns.map((column) => column.name), head.newRow !== undefined);
     this.measure();
@@ -182,16 +225,28 @@ export class Table {
     this.draw();
     // Its own focus alone: a table never takes it from another part of the window.
     if (focused) this.grid!.focus({ preventScroll: true });
+    if (restore && this.rows.has(restore.row) && this.typed.includes(restore.at)) {
+      this.picked.go(this.order.indexOf(restore.row), restore.at);
+      this.open(false, restore.text);
+    }
     this.moved();
   }
 
   /** Takes the cells, the marks and the rows that changed. */
-  change({ order, marks = [], cells }: BodyToPage['rows']) {
-    if (!this.grid) return;
+  change(message: BodyToPage['rows'] | BodyToPage['answer']) {
+    const { order, marks = [], cells } = message;
+    const edit = 'edit' in message ? message.edit : undefined;
+    if ('reason' in message && message.reason) {
+      this.status.textContent = message.reason;
+      if (!cells.some((cell) => cell.reason === message.reason)) this.reason = message.reason;
+    }
+    if (edit !== undefined) this.pending.answered(edit);
+    if (!this.grid) return this.speak();
     // The first row in view, and how much of it is scrolled away: it stays there, whatever comes above it.
     const first = Math.floor(this.card.scrollTop / rowHeight), within = this.card.scrollTop - first * rowHeight, before = this.order;
     if (order) {
       const kept = new Set(order);
+      if (this.editor.spot && !kept.has(this.editor.spot.row)) this.finish(false, true);
       for (const id of before) {
         if (kept.has(id)) continue;
         this.rows.delete(id);
@@ -203,7 +258,8 @@ export class Table {
     const touched = new Set<number>();
     for (const { row: id, at, ...what } of cells) {
       let row = this.rows.get(id);
-      if (!row) this.rows.set(id, (row = { cells: this.columns.map(() => ({ text: '' })) }));
+      if (!row) this.rows.set(id, (row = { cells: this.columns.map(({ name }) => ({ text: this.pending.text(id, name) ?? '' })) }));
+      if (this.pending.text(id, this.columns[at].name) !== undefined) continue;
       // Whole as it came: a field that is not there is not as before.
       row.cells[at] = what;
       this.widen(at, what);
@@ -243,6 +299,7 @@ export class Table {
     grid.setAttribute('aria-multiselectable', 'true');
     // One table is one stop of Tab, and names its current cell: so no focus is lost with a row that leaves the view.
     grid.tabIndex = 0;
+    grid.addEventListener('focus', () => this.editor.resume());
     grid.setAttribute('aria-label', head.caption || head.columns[0]?.title || '');
     const group = make('colgroup', '', grid);
     this.cols = Array.from({ length: head.columns.length + (this.numbered ? 1 : 0) }, () => make('col', '', group));
@@ -275,7 +332,7 @@ export class Table {
       cell.colSpan = this.cols.length;
       cell.textContent = head.empty ?? '';
     }
-    this.card.replaceChildren(grid);
+    this.card.prepend(grid);
     this.count();
     // The fonts the cells have, read from the page and typed nowhere.
     const probe = make('td', '', make('tr', '', this.body));
@@ -445,6 +502,7 @@ export class Table {
     });
     this.space(first, last);
     this.mark();
+    this.position();
   }
 
   // ---- The cursor and the selection ----
@@ -485,7 +543,7 @@ export class Table {
 
   /** Puts the current cell's words under the table. They take their room from the card, and a cell that was in view stays there. */
   private speak() {
-    const cell = this.picked.cursor, row = cell && this.rows.get(cell.row), words = (row && this.spoken(row, this.picked.at)) ?? '';
+    const cell = this.picked.cursor, row = cell && this.rows.get(cell.row), words = this.reason || (row && this.spoken(row, this.picked.at)) || '';
     if (this.words.textContent === words) return;
     const seen = this.away() === 0;
     this.words.textContent = words;
@@ -514,15 +572,79 @@ export class Table {
       const now = this.picked.cursor ?? { row: newLine, column: '' };
       if (now.row === this.told.row && now.column === this.told.column) return;
       this.told = { ...now };
-      this.tell(this.told);
+      this.send.select(this.told);
     });
   }
 
+  private dismiss() {
+    if (!this.reason) return;
+    this.reason = '';
+    this.speak();
+  }
+
+  private open(select: boolean, restored?: string) {
+    const { cursor, at } = this.picked;
+    if (!cursor || cursor.row === newLine || !this.typed.includes(at)) return;
+    const row = this.rows.get(cursor.row)!, cell = row.cells[at], column = this.columns[at];
+    this.reveal();
+    this.editor.open(cursor, `${column.title}, ${row.cells[0].text}`, column.side === 'right',
+      faultOf(cell) === 'error', cell.open ?? cell.text, select, restored);
+    this.position();
+  }
+
+  private position() {
+    if (!this.editor.spot) return;
+    const { index, at, cursor } = this.picked, { label } = this.editor;
+    const left = this.starts[at], width = this.starts[at + 1] - left - (this.signed[at] ? signRoom : 0);
+    label.dataset.side = this.rows.get(cursor!.row)!.cells[at].side ?? this.columns[at].side;
+    label.toggleAttribute('data-first', at === 0);
+    label.style.top = `${(index + 1) * rowHeight + 3}px`;
+    label.style.left = `${left + (at === 0 ? this.card.scrollLeft : 0) + 3}px`;
+    label.style.width = `${width - 6}px`;
+  }
+
+  private finish(cancel = false, focus = false) {
+    const spot = this.editor.spot;
+    if (!spot) return;
+    const { row, column } = spot, at = this.picked.at, data = this.rows.get(row)!, cell = data.cells[at];
+    const back = cancel && cell.state === 'refused' && this.pending.text(row, column) === undefined;
+    const active = this.editor.label.contains(document.activeElement);
+    const text = this.editor.close(cancel, back);
+    if (focus && active) this.grid?.focus({ preventScroll: true });
+    if (!back && text === undefined) return;
+    const edit = nextEdit();
+    const shown = data.cells[at] = { text: back ? cell.held ?? '' : text! };
+    this.pending.sent(row, column, edit, shown.text);
+    this.widen(at, shown);
+    this.fit();
+    const line = this.drawn.get(row);
+    if (line) this.write(line, data);
+    this.speak();
+    this.send.typed(spot, text ?? '', edit, back);
+  }
+
   private press(event: KeyboardEvent) {
-    // Alt+Left is the window's Back, and the Windows key is Windows'.
-    if (!this.grid || event.altKey || event.metaKey) return;
+    if (!this.grid || event.isComposing || event.metaKey) return;
+    if (this.editor.spot) {
+      // Edge brings an input into view, but not from under the header and the first column.
+      if (!this.editor.leaves(event)) return this.reveal();
+      this.finish(event.key === 'Escape', true);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        return;
+      }
+    } else {
+      // Alt+Left is the window's Back, and the Windows key is Windows'.
+      if (event.altKey) return;
+      if (event.key === 'F2' || startsTyping(event)) {
+        this.open(event.key !== 'F2');
+        // Where nothing is typed the browser would scroll by a space.
+        if (!this.editor.spot) event.preventDefault();
+        return;
+      }
+    }
     const page = Math.max(1, Math.floor((this.card.clientHeight - rowHeight) / rowHeight));
-    if (!this.picked.key(event, page)) return;
+    if (!this.picked.key(event, page, this.typed)) return;
     event.preventDefault();
     this.reveal();
   }
@@ -556,6 +678,7 @@ export class Table {
     const cell = event.target instanceof Element ? event.target.closest('td') : null, row = cell?.parentElement as HTMLTableRowElement | null;
     if (event.button !== 0 || !this.grid || !cell || !(row!.dataset.row || row === this.newRow)) return;
     // The table takes the keys itself, and no text is marked.
+    let opens = this.grid === document.activeElement && cell.hasAttribute('data-cursor') && !event.shiftKey && !event.ctrlKey;
     event.preventDefault();
     this.grid.focus({ preventScroll: true });
     const index = row === this.newRow ? this.order.length : Number(row!.getAttribute('aria-rowindex')) - 2, whole = cell.dataset.at === undefined;
@@ -574,6 +697,7 @@ export class Table {
       const at = Math.max(0, this.starts.filter((start) => start <= along).length - 1);
       const { index: was, at: had } = this.picked, goal = Math.max(0, Math.min(this.order.length - 1, to)), side = whole ? had : Math.min(this.columns.length - 1, at);
       if (goal === was && side === had) return;
+      opens = false;
       if (whole) this.picked.whole(goal, true);
       else this.picked.go(goal, side, true);
       this.reveal();
@@ -584,11 +708,15 @@ export class Table {
       view.clearInterval(timer);
       ending.abort();
     };
-    view.addEventListener('mousemove', (move) => ({ clientX: x, clientY: y } = move), { signal: ending.signal });
+    view.addEventListener('mousemove', (move) => {
+      ({ clientX: x, clientY: y } = move);
+      if (Math.max(Math.abs(x - event.clientX), Math.abs(y - event.clientY)) > still) opens = false;
+    }, { signal: ending.signal });
     view.addEventListener('mouseup', (up) => {
       ({ clientX: x, clientY: y } = up);
       step();
       this.stopDrag();
+      if (opens && cell.contains(up.target as Node)) this.open(true);
     }, { signal: ending.signal });
     view.addEventListener('blur', () => this.stopDrag(), { signal: ending.signal });
   }
