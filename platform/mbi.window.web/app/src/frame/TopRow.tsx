@@ -10,6 +10,8 @@ import { pressButton } from './press';
 interface Shown {
   frame: FrameToPage['frame'] | null;
   widths: Widths | null;
+  // The window is dragged by the row, from the first caption on.
+  drags: boolean;
 }
 
 // A button of the row. With an icon alone its words are its name.
@@ -22,7 +24,23 @@ function RowButton({ button, kind, pressed, hidden }: { button: FrameButton; kin
   </button>;
 }
 
-function Row({ frame, widths }: Shown) {
+// The window handles presses and exposes the real buttons to screen readers. Pointer changes only redraw these signs.
+function Signs({ caption }: { caption: FrameToPage['caption'] | null }) {
+  if (!caption) return null;
+  const { active, over, maximized } = caption;
+  const sign = (name: string, path: string) => <span data-over={over === name || undefined}>
+    <svg width="10" height="10" fill="none" stroke="currentColor"><path d={path} /></svg>
+  </span>;
+  return <span className="caps" aria-hidden="true" data-inactive={!active || undefined}>
+    {sign('minimize', 'M0 5.5h10')}
+    {sign('maximize', maximized ? 'M.5 2.5h7v7h-7zM2.5 2.5v-2h7v7h-2' : 'M.5.5h9v9h-9z')}
+    {sign('close', 'M0 0l10 10M10 0L0 10')}
+  </span>;
+}
+
+export const [Caption, showCaption] = place<{ caption: FrameToPage['caption'] | null }>({ caption: null }, Signs);
+
+function Row({ frame, widths, drags }: Shown) {
   const top = useRef<HTMLElement>(null), row = useRef<HTMLDivElement>(null);
   // What gives way when the row has no room, in this order: the project's buttons from the first, the export, the main action.
   // Which of them stand in the page's menu now, by the number of each.
@@ -97,7 +115,8 @@ function Row({ frame, widths }: Shown) {
     </div>
     <div className="top-page">
       <div className="top-row" ref={row}>
-        {project && title !== undefined && <h1 className="top-title" data-tip={`${project.title} / ${title}`}>
+        {/* A tooltip takes the dragging away while it is open, and one here would keep it away under the pointer. */}
+        {project && title !== undefined && <h1 className="top-title" data-tip={drags ? undefined : `${project.title} / ${title}`}>
           <bdi className="cut top-project">{project.title}</bdi><span className="top-between"> / </span><span className="cut" dir="auto">{title}</span>
         </h1>}
         {/* A menu whose button folds is made new, and so closed: hidden while it is open, it would come back with its button. */}
@@ -116,8 +135,9 @@ function Row({ frame, widths }: Shown) {
           </span>}</span>}
         {frame.sidePane && <RowButton button={frame.sidePane} kind="icon" pressed={(widths?.pane.width ?? 0) > 0} />}
       </div>
+      <Caption />
     </div>
   </header>;
 }
 
-export const [TopRow, showTop] = place<Shown>({ frame: null, widths: null }, Row);
+export const [TopRow, showTop] = place<Shown>({ frame: null, widths: null, drags: false }, Row);

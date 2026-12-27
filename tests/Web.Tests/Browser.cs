@@ -586,17 +586,18 @@ namespace mbi.Tests.Web
             {
                 JsonObject asked = JsonNode.Parse(payload).AsObject();
                 string refusal = null;
+                JsonObject result = null;
                 try
                 {
                     // A clone: a node that is still part of the message asked cannot sit in a second one.
-                    await Command((string)asked["method"], asked["fields"]?.DeepClone().AsObject(), session);
+                    result = await Command((string)asked["method"], asked["fields"]?.DeepClone().AsObject(), session);
                 }
                 catch (Exception e) when (e is InvalidOperationException || e is TimeoutException)
                 {
                     refusal = e.Message;
                 }
                 await Command("Runtime.evaluate",
-                              new JsonObject { ["expression"] = $"fromBrowser({(int)asked["id"]}, {JsonSerializer.Serialize(refusal)})" }, session);
+                              new JsonObject { ["expression"] = $"fromBrowser({(int)asked["id"]}, {JsonSerializer.Serialize(refusal)}, {JsonSerializer.Serialize(result)})" }, session);
             }
             catch (Exception e) when (e is InvalidOperationException || e is TimeoutException)
             {

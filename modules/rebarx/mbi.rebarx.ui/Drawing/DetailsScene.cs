@@ -283,7 +283,9 @@ namespace mbi.rebarx.ui.drawing
             CageZone scheduled = ZoneOf(type, zone);
             double a = bars[0].Bar.A.Value, b = bars[0].Bar.B.Value, d = bars[0].Bar.Bar;
             double w = a / paper.Ratio, p = b / paper.Ratio;                                // mm of paper
-            double left = SpiralShift(bars[0], paper.Ratio), right = left + w, middle = left + w / 2;
+            // Use the spare room beside the helix for its half stroke, without widening the column.
+            double left = Math.Max(SpiralShift(bars[0], paper.Ratio), Math.Max(d / paper.Ratio, FaintMm) / 2);
+            double right = left + w, middle = left + w / 2;
             double bodyTop = top - BodyTopMm - Splice(scheduled, bars[0], paper.Ratio), foot = bodyTop - item.HalfTurns * p / 2;
             var entity = new EntityRef(PileEntities.Bar, bars[0].Mark);
 
@@ -327,8 +329,11 @@ namespace mbi.rebarx.ui.drawing
 
             // s2:722-724, decision 5: A across the foot, its line 7 mm under it. A dimension's positive offset is to the left of
             // from -> to (DimensionLayout.Ends), up for a line drawn left to right, so the line under the foot is a negative one.
-            dims.Add(new Dimension(entity, paper.P(left, foot), paper.P(right, foot), -ADownMm * paper.Mm, AWords(bars[0]), TextMm,
-                                   SizeUnit.Paper, null, PileRoles.Annotation, DimensionTextSide.Above));
+            // Where the words cross the extensions, put them below the line. Lift the line to leave the mark row clear.
+            bool narrow = DetailParts.Width(AWords(bars[0])) > w;
+            double down = narrow ? ADownMm - TextMm : ADownMm;
+            dims.Add(new Dimension(entity, paper.P(left, foot), paper.P(right, foot), -down * paper.Mm, AWords(bars[0]), TextMm,
+                                   SizeUnit.Paper, null, PileRoles.Annotation, narrow ? DimensionTextSide.Below : DimensionTextSide.Above));
 
             // s2:725-729, note 9: B over two successive turns on the right edge, its line 2.5 mm right of it: the left of a
             // line drawn downward is +x. Its text reads from below, so its "below" is +x, away from the helix.
@@ -388,7 +393,10 @@ namespace mbi.rebarx.ui.drawing
         // piles it had room for (#1976).
         private static double RingWidth(string text, double size)
             => size / Label.CapHeightPerEm / 1000 * text.Sum(c => c >= '0' && c <= '9' ? 540
-                : c == ' ' ? 275 : c == '\u00B7' || c == ',' || c == ':' ? 218 : c == '(' || c == ')' ? 303 : c == '=' ? 685 : c == '\u2013' ? 501 : c == 'I' ? 267 : c == 'L' ? 472 : c == 'A' ? 646 : c == 'm' ? 862 : c == 'W' ? 935 : 750);
+                : c == ' ' ? 275 : c == '\u00B7' || c == ',' || c == ':' ? 218 : c == '(' || c == ')' ? 303 : c == '=' ? 685
+                : c == '\u2013' ? 501 : c == 'I' ? 267 : c == 'L' ? 472 : c == 'A' ? 646 : c == 'm' ? 862 : c == 'W' ? 935
+                : c == 'P' ? 561 : c == 'S' ? 532 : c == 'D' ? 702 : c == 'R' ? 599 : c == 'N' ? 749 : c == 'H' ? 710
+                : c == 'O' ? 754 : c == 'T' ? 524 : c == 'E' ? 506 : c == 'C' ? 620 : 750);
 
         /// <summary>
         /// What the type's details take across, mm of paper: the widest helix or ring, a ring with what its lap's dimension moves
@@ -478,11 +486,11 @@ namespace mbi.rebarx.ui.drawing
             // s2:747: the ring, a full circle.
             lines.Add(new Arc(entity, centre, r * paper.Mm, 0, FullTurn, stroke));
 
-            // s2:748-753: the lap, the arc it takes on the ring's centre line, drawn 1 mm inside the ring on its right side,
+            // s2:748-753: the lap, the arc it takes on the ring's centre line, drawn up to 1 mm inside the ring on its right side,
             // centred on its axis. s2's y runs down, so its angles turn sign here; they are symmetric about 0, so the arc is the same.
             double frac = LapShare(ring);
             double start = -Math.PI * frac, sweep = FullTurn * frac;
-            lines.Add(new Arc(entity, centre, (r - LapInsideMm) * paper.Mm, start, sweep, stroke));
+            lines.Add(new Arc(entity, centre, (r - Math.Min(LapInsideMm, r / 2)) * paper.Mm, start, sweep, stroke));
 
             // s2:755-766, decision 5: the lap's arc dimension 9 mm outside the ring, its text outside the arc (the owner's QB1
             // on #1338, «Outside (Recommended)», which replaces s2:768's text inside it). Its words are B, then the lap Settings

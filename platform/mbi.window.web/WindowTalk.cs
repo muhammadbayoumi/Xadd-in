@@ -7,8 +7,8 @@ using mbi.window.core;
 namespace mbi.window.web
 {
     /// <summary>
-    /// All that one window and its page say to each other (#2217): the frame, the regions, the tables and the side pane, and which
-    /// of them a message is for. It knows no window. Every member is called on the window's thread, where the projects' signals and
+    /// All that one window and its page say to each other (#2217): the settings, the frame, the regions, the tables and the side pane,
+    /// and which of them a message is for. It knows no window. Every member is called on the window's thread, where the projects' signals and
     /// their findings' must come too.
     /// </summary>
     public sealed class WindowTalk : IDisposable
@@ -20,8 +20,8 @@ namespace mbi.window.web
         private readonly Action<string> _send;
         private readonly Action<Action> _later;
         private readonly IModuleLog _log;
-        private readonly Func<string> _look;
         private readonly WindowRegions _regions;
+        private readonly SettingsView _settings;
         private readonly WindowFrame _frame;
         private readonly PaneView _pane;
         private readonly TablesView _tables;
@@ -34,17 +34,21 @@ namespace mbi.window.web
         /// <param name="log">Takes a line for a message that nobody takes.</param>
         /// <param name="width">The inside of the window in logical pixels.</param>
         /// <param name="height">The same, its height.</param>
-        /// <param name="settings">What is open at the start.</param>
+        /// <param name="settings">The user's choices as they were kept.</param>
         /// <param name="parts">The widths and the pane's side as they were kept.</param>
         /// <param name="keep">Keeps them.</param>
-        /// <param name="look">Gives the message of the look, <see cref="WebMessages.Theme"/>.</param>
+        /// <param name="theme">Gives the message of the look, <see cref="WebMessages.Theme"/>, for the user's choices and the colours round the window as they are now.</param>
+        /// <param name="change">Changes the kept choices: it gets what is kept now, so another window's choice stays.</param>
+        /// <param name="product">The product's name, for Settings.</param>
+        /// <param name="version">Its version, for Settings.</param>
         /// <param name="separators">The user's separators.</param>
         /// <param name="font">A TrueType font's file, which the drawings are measured in.</param>
         /// <param name="places">The window's own buttons; null for none.</param>
         /// <param name="clipboard">The window's clipboard for paste, or null when unavailable.</param>
         /// <exception cref="ArgumentNullException">A required argument is null.</exception>
         public WindowTalk(Action<string> send, Action<Action> later, IModuleLog log, int width, int height, WindowSettings settings, KeptParts parts,
-                          Action<Func<KeptParts, KeptParts>> keep, Func<string> look, NumberFormatInfo separators, byte[] font, FramePlaces places = null,
+                          Action<Func<KeptParts, KeptParts>> keep, Func<WindowSettings, string> theme,
+                          Action<Func<WindowSettings, WindowSettings>> change, string product, string version, NumberFormatInfo separators, byte[] font, FramePlaces places = null,
                           IWindowClipboard clipboard = null)
         {
             if (send == null) throw new ArgumentNullException(nameof(send));
@@ -53,7 +57,6 @@ namespace mbi.window.web
             if (separators == null) throw new ArgumentNullException(nameof(separators));
             if (font == null) throw new ArgumentNullException(nameof(font));
             _log = log ?? throw new ArgumentNullException(nameof(log));
-            _look = look ?? throw new ArgumentNullException(nameof(look));
             // An action that another thread posted while the window closed can still run after its end.
             // And what is said before the first ready would reach the page before its look, where the ready is already on its way.
             _send = message => { if (_ready && !_disposed) send(message); };
@@ -64,7 +67,9 @@ namespace mbi.window.web
             _regions = new WindowRegions(width, settings.SidebarAtStart, parts, keep);
             // Before the others listen: the page has a width before what is drawn at it.
             _regions.Changed += SendWidths;
-            _frame = new WindowFrame(_send, _later, _regions, places);
+            _settings = new SettingsView(_send, settings, _regions, theme, change, product, version);
+            places = places ?? new FramePlaces();
+            _frame = new WindowFrame(_send, _later, _regions, new FramePlaces(places.Top, places.Menu, () => _settings.Account(places.Account())));
             _tables = new TablesView(_frame, _send, _later, separators, clipboard);
             _pane = new PaneView(_frame, _regions, new TrueTypeFont(font), _send, () => Math.Max(1, _height - RowsOverTheDrawing), _tables.SessionOf);
         }
@@ -104,10 +109,10 @@ namespace mbi.window.web
             _pane.Resize(width, moving);
         }
 
-        /// <summary>Sends the look alone, when it is another one.</summary>
-        public void SendLook()
+        /// <summary>Office's or Windows' colours may have changed: sends the look alone, when it is another one.</summary>
+        public void LookAgain()
         {
-            if (!_disposed) _send(_look());
+            if (!_disposed) _settings.LookAgain();
         }
 
         private void SendWidths() => _send(_regions.Message());
@@ -124,6 +129,7 @@ namespace mbi.window.web
             else
             {
                 FrameAnswer answer = _frame.Receive(message);
+                if (answer == FrameAnswer.NotMine) answer = _settings.Receive(message);
                 if (answer == FrameAnswer.NotMine) answer = _pane.Receive(message);
                 if (answer == FrameAnswer.NotMine) answer = _tables.Receive(message);
                 answer.Log(message, _log.Info);
@@ -134,7 +140,7 @@ namespace mbi.window.web
         private void Ready()
         {
             _ready = true;
-            SendLook();
+            _settings.Ready();
             SendWidths();
             _tables.Ready();
             _pane.Ready();

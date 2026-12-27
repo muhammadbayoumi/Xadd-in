@@ -7,6 +7,7 @@ import { showPane } from '../pane/SidePane';
 import { place } from '../place';
 import { Question, tellCard } from './Card';
 import { Edge } from './Edge';
+import { hearKeyboard, openPage } from './keyboard';
 import type { FrameToPage, Widths } from './messages';
 import { Banners, InPlaceOfBody, tellRoom } from './PageRoom';
 import { pressButton } from './press';
@@ -14,7 +15,7 @@ import { Settings } from './Settings';
 import { hearShortcuts } from './shortcuts';
 import { showSidebar, Sidebar, tellSidebar } from './Sidebar';
 import { showStatus, StatusLine } from './StatusLine';
-import { showTop, TopRow } from './TopRow';
+import { showCaption, showTop, TopRow } from './TopRow';
 import '../controls/banner.css';
 import '../controls/button.css';
 import '../controls/card.css';
@@ -54,6 +55,7 @@ const banners = <Banners />, inPlaceOfBody = <InPlaceOfBody />, question = <Ques
 // keeps its focus, its scrolling and its zoom. A change of the widths changes the grid's own attributes and nothing in them.
 function Regions({ widths, body, pane }: Shown & { body: ReactNode; pane: ReactNode }) {
   const side = widths?.sidebar, right = widths?.pane;
+  const covered = side?.over && side.width > 0;
   const style = { '--side-width': `${side?.width ?? 0}px`, '--pane-width': `${right?.width ?? 0}px` } as CSSProperties;
   return <div className="frame" style={style} data-over={side?.over || undefined} data-left={right?.left || undefined}
     data-expanded={right?.expanded || undefined}>
@@ -62,7 +64,7 @@ function Regions({ widths, body, pane }: Shown & { body: ReactNode; pane: ReactN
       {sidebar}
       <Edge edge="sidebar" name="Navigation width" width={side?.width ?? 0} limits={side?.edge ?? null} grows={1} />
     </aside>
-    <main className="page">
+    <main className="page" inert={covered}>
       {/* PageRoom.tsx sets whether the body is hidden, and writes what is said. */}
       <div className="page-room banner-page">
         {banners}
@@ -77,11 +79,11 @@ function Regions({ widths, body, pane }: Shown & { body: ReactNode; pane: ReactN
       </div>
       {status}
     </main>
-    <aside className="pane" aria-label="Side pane" hidden={!right?.width}>
+    <aside className="pane" aria-label="Side pane" hidden={!right?.width} inert={covered}>
       {pane}
       <Edge edge="pane" name="Side pane width" width={right?.width ?? 0} limits={right?.edge ?? null} grows={right?.left ? 1 : -1} />
     </aside>
-    {side?.over && side.width > 0 && <div className="over-press" />}
+    {covered && <div className="over-press" />}
     {question}
     {settings}
   </div>;
@@ -97,6 +99,14 @@ let asked = false;
 const inSidebar = (target: EventTarget | null) => target instanceof Element && target.closest('.side') !== null;
 const openTab = () => document.querySelector<HTMLElement>('.pane [role=tab][aria-selected=true]');
 const toggle = () => document.querySelector<HTMLElement>('.top-side > button');
+
+let drags = false;
+on('caption', (caption) => {
+  showCaption({ caption });
+  if (drags) return;
+  drags = true;
+  showTop({ drags });
+});
 
 on('widths', ({ sidebar, pane }) => {
   const widths = { sidebar, pane }, had = inSidebar(document.activeElement);
@@ -121,6 +131,7 @@ on('widths', ({ sidebar, pane }) => {
 
 // The one handler of the frame: it hands it to each part that draws from it.
 on('frame', (next) => {
+  const opening = frame === null;
   frame = next;
   tellSidebar(next);
   const inPane = document.activeElement?.closest('.pane-content');
@@ -133,6 +144,8 @@ on('frame', (next) => {
   // They are of the body: while the page reads its data they stay with it, under the same cover.
   if (next.page?.state !== 'loading') showChoices({ frame: next });
   tellCard(next);
+  document.title = document.querySelector('.top-title')?.textContent || 'Window';
+  if (opening) openPage();
 });
 
 // A sidebar that lies over the page closes by a press outside it and by Escape. It asks once until the widths come: a second
@@ -159,6 +172,7 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && document.querySelector('dialog[open]') === null) closeOver();
 });
 hearShortcuts(document, () => frame);
+hearKeyboard();
 
 // Once for the whole page.
 stopPressesWhenOff(document);

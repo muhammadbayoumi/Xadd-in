@@ -115,7 +115,11 @@ function Card({ sections }: { sections: SettingsSection[] }) {
       event.preventDefault();
       (event.shiftKey ? last : first).focus();
     }, { signal: leaving.signal });
-    return () => leaving.abort();
+    return () => {
+      leaving.abort();
+      // Removing an open modal leaves WebView2's drag regions disabled until the next resize.
+      if (dialog.open) dialog.close();
+    };
   }, []);
   const section = sections.find(({ id }) => id === at) ?? sections[0];
   // Tab goes as it is written, so it ends on the header's button.
