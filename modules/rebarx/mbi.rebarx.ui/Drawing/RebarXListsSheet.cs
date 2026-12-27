@@ -16,6 +16,7 @@ namespace mbi.rebarx.ui.drawing
         private IReadOnlyList<Reference> allReferences;
         private IReadOnlyList<Revision> revisions;
         private IReadOnlyList<KeyPlanPile> keyPlan;
+        private int[] starts;       // where each project note starts among the notes' lines
 
         private RebarXListsSheet() { }
 
@@ -38,7 +39,10 @@ namespace mbi.rebarx.ui.drawing
             var fit = new RebarXListsSheet
             {
                 type = type, allNotes = notes, allReferences = references, revisions = revisions, keyPlan = keyPlan,
-                Notes = notes, References = references, Sheets = RebarXSheet3.SheetsOf(type)
+                Notes = notes, References = references, Sheets = RebarXSheet3.SheetsOf(type),
+                // SheetNotes prefixes project lines with one space, under a heading. A note is cut only where it starts.
+                starts = Enumerable.Range(own.Count + 1, Math.Max(0, notes.Count - own.Count - 1))
+                    .Where(i => !notes[i].StartsWith("  ", StringComparison.Ordinal)).ToArray()
             };
             if (Fits(notes.Count, references.Count)) return fit;
 
@@ -52,18 +56,17 @@ namespace mbi.rebarx.ui.drawing
                 var row = new Reference(keep, Summary(keep, fit.DocumentsLeft) + " DOCUMENTS", see);
                 fit.References = references.Take(keep).Concat(new[] { row }).ToArray();
             }
-            if (!Fits(notes.Count, fit.References.Count))
-            {
-                // SheetNotes prefixes project lines with one space. Keep the heading and cut only at note starts.
-                var starts = Enumerable.Range(own.Count + 1, notes.Count - own.Count - 1)
-                    .Where(i => !notes[i].StartsWith("  ", StringComparison.Ordinal)).ToArray();
-                int keep = Most(starts.Length - 1, n => Fits(starts[n] + 1, fit.References.Count));
-                fit.ProjectNotesLeft = starts.Length - keep;
-                string line = " " + Summary(keep, fit.ProjectNotesLeft) + " PROJECT NOTE"
-                            + (fit.ProjectNotesLeft == 1 ? "" : "S") + ": " + see + ".";
-                fit.Notes = notes.Take(starts[keep]).Concat(new[] { line }).ToArray();
-            }
+            if (fit.starts.Length > 0 && !Fits(notes.Count, fit.References.Count))
+                (fit.Notes, fit.ProjectNotesLeft) = fit.CutNotes(n => Fits(n, fit.References.Count), see);
             return fit;
+        }
+
+        /// <summary>The notes whose lines fit, then a line that counts the project notes left out and says what to do.</summary>
+        private (IReadOnlyList<string> Notes, int Left) CutNotes(Func<int, bool> fits, string then)
+        {
+            int keep = Most(starts.Length - 1, n => fits(starts[n] + 1)), left = starts.Length - keep;
+            string line = " " + Summary(keep, left) + " PROJECT NOTE" + (left == 1 ? "" : "S") + ": " + then + ".";
+            return (allNotes.Take(starts[keep]).Concat(new[] { line }).ToArray(), left);
         }
 
         private static string Number(int n) => n.ToString(CultureInfo.InvariantCulture);
@@ -84,7 +87,11 @@ namespace mbi.rebarx.ui.drawing
             return low;
         }
 
-        internal static (Sheet Sheet, int Unprinted) Of(RebarXListsSheet fit, TitleBlock titleBlock, IReadOnlyList<Party> parties,
+        /// <summary>
+        /// The sheet, and how many documents and project notes even it has no room for: its lists then end with a line that
+        /// counts them, since no list stops a drawing (#1839).
+        /// </summary>
+        internal static (Sheet Sheet, int Unprinted, int UnprintedNotes) Of(RebarXListsSheet fit, TitleBlock titleBlock, IReadOnlyList<Party> parties,
                                                        string version, Func<string, double> projectWidth = null)
         {
             if (fit.DocumentsLeft == 0 && fit.ProjectNotesLeft == 0)
@@ -110,18 +117,19 @@ namespace mbi.rebarx.ui.drawing
             }
 
             int lines = Most(fit.allNotes.Count, n => SheetBlockContent.NotesHeightMm(n) <= height);
-            for (int i = 0; i < fit.allNotes.Count; i += lines)
+            // The documents keep a column of their own.
+            int most = lines * (fit.allReferences.Count > 0 ? columns - 1 : columns), unprintedNotes = 0;
+            IReadOnlyList<string> notes = fit.allNotes;
+            if (notes.Count > most) (notes, unprintedNotes) = fit.CutNotes(n => n <= most, "SHORTEN PROJECT NOTES IN SETTINGS");
+            for (int i = 0; i < notes.Count; i += lines)
             {
-                if (boxes.Count == columns) throw new InvalidOperationException("The notes exceed the lists sheet.");
-                var part = fit.allNotes.Skip(i).Take(lines).ToArray();
+                var part = notes.Skip(i).Take(lines).ToArray();
                 var box = Next("notes", SheetBlockContent.NotesHeightMm(part.Length));
                 layers.Add(new Layer("lists.notes." + Number(i), SheetRoles.Text, SheetBlockContent.Notes(box, part), 0));
             }
 
             int rows = Most(fit.allReferences.Count, n => SheetBlockContent.ReferencesHeightMm(n) <= height);
             int unprinted = 0;
-            if (boxes.Count == columns && fit.allReferences.Count > 0)
-                throw new InvalidOperationException("The notes leave no column for references.");
             for (int i = 0; i < fit.allReferences.Count; i += rows)
             {
                 var part = fit.allReferences.Skip(i).Take(rows).Select(r => (r.Type, r.Document)).ToArray();
@@ -136,7 +144,7 @@ namespace mbi.rebarx.ui.drawing
             }
             layers.Add(SheetBlocks.Frames("lists.frames", boxes));
             var scene = new Scene(paper.LocalOrigin, layers, 1, version);
-            return (new Sheet(size, new[] { Viewport.PaperSpace(RebarXSheet2.PaperId, scene, size) }), unprinted);
+            return (new Sheet(size, new[] { Viewport.PaperSpace(RebarXSheet2.PaperId, scene, size) }), unprinted, unprintedNotes);
         }
     }
 }
