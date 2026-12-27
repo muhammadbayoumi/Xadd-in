@@ -132,7 +132,7 @@ namespace RebarX.Core.Tests
             Issue onLap = Expect.Single(schedule, OnLap);
             IsNotice(onLap, 0);
             Has(onLap, "type", "p", "mark", "p-02", "lapped", "p-01", "beside", "p-03", "from", "10000", "to", "11000");
-            Expect.Only(schedule, HalfLap, OnLap, PileRules.ClearSpacing);
+            Expect.Only(schedule, HalfLap, OnLap, PileRules.ClearSpacing, PileRules.BarsOutsideZone);
         }
 
         [Fact]
@@ -458,7 +458,7 @@ namespace RebarX.Core.Tests
             IsNotice(run, 1);
             Has(run, "type", "p", "first", "p-02", "last", "p-03", "bar", "20", "run", "13700", "stock", "12000", "laps", "1",
                 "from1", "20300", "to1", "21500");
-            Expect.Only(schedule, OverStock);
+            Expect.Only(schedule, OverStock, PileRules.BarsOutsideZone);
         }
 
         [Fact]
@@ -477,7 +477,7 @@ namespace RebarX.Core.Tests
             Issue onLap = Expect.Single(schedule, OnLap);
             IsNotice(onLap, 1);
             Has(onLap, "type", "p", "mark", "p-03", "lapped", "p-02", "beside", "p-04", "from", "22000", "to", "22500");
-            Expect.Only(schedule, HalfLap, OnLap, PileRules.ClearSpacing);
+            Expect.Only(schedule, HalfLap, OnLap, PileRules.ClearSpacing, PileRules.BarsOutsideZone);
         }
 
         [Fact]
@@ -491,14 +491,14 @@ namespace RebarX.Core.Tests
             Issue onLap = Expect.Single(schedule, OnLap);
             IsNotice(onLap, 0);
             Has(onLap, "type", "p", "mark", "p-02", "lapped", "p-01", "beside", "p-03", "from", "10000", "to", "11000");
-            Expect.Only(schedule, HalfLap, OnLap, PileRules.ClearSpacing);
+            Expect.Only(schedule, HalfLap, OnLap, PileRules.ClearSpacing, PileRules.BarsOutsideZone);
         }
 
         [Fact]
         public void Changes_d_and_e_cut_every_run_as_one_bar_and_say_nothing()
         {
-            Expect.Only(Example(stock: 13200));
-            Expect.Only(Example(zones: new double[] { 0, 9500, 20, 25, 9500, 20300, 20, 20, 20300, 30000, 10, 18 }));
+            Expect.Only(Example(stock: 13200), PileRules.BarsOutsideZone);
+            Expect.Only(Example(zones: new double[] { 0, 9500, 20, 25, 9500, 20300, 20, 20, 20300, 30000, 10, 18 }), PileRules.BarsOutsideZone);
         }
 
         [Fact]
@@ -515,7 +515,7 @@ namespace RebarX.Core.Tests
             IsNotice(runs[1], 1);
             Has(runs[1], "type", "p", "first", "p-02", "last", "p-04", "bar", "20", "run", "13500", "stock", "12000", "laps", "1",
                 "from1", "19300", "to1", "20500");
-            Expect.Only(schedule, OverStock);
+            Expect.Only(schedule, OverStock, PileRules.BarsOutsideZone);
         }
 
         [Fact]

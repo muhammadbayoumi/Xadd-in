@@ -220,7 +220,8 @@ namespace RebarX.UI.Tests
                 DataGridViewRow p1 = grid.Rows[0];
                 Assert.Equal(CellValue.FromNumber(BbsMasses.KgPerPile(type).Value), p1.Cells[RebarXResults.MassPerPile].Value);
                 Assert.Equal(CellValue.FromNumber(BbsMasses.TypeKg(type).Value), p1.Cells[RebarXResults.Mass].Value);
-                Assert.Equal(CellValue.Empty, p1.Cells[RebarXResults.Checks].Value);
+                // The last ring gap, which the bottom ring shortens (#2470).
+                Assert.Equal(CellValue.FromText("1 warning"), p1.Cells[RebarXResults.Checks].Value);
             });
         }
 
@@ -237,7 +238,7 @@ namespace RebarX.UI.Tests
                 Panel body = Body(content, RebarXContent.PileTypesPage);
                 form.Controls.Add(body);
                 IntPtr made = form.Handle;
-                Assert.Equal(CellValue.Empty, Grid(Child<TableView>(body)).Rows[0].Cells[RebarXResults.Checks].Value);
+                Assert.Equal(CellValue.FromText("1 warning"), Grid(Child<TableView>(body)).Rows[0].Cells[RebarXResults.Checks].Value);
                 int once = hasher.Calls;
                 Assert.True(once > 0, "The columns read the tables through a snapshot.");
 

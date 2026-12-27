@@ -328,8 +328,10 @@ namespace mbi.rebarx.ui.results
             internal string Typed(string key)
             {
                 double value = Number(key);
-                return Failed ? "" : value.ToString("#,0.######", CultureInfo.InvariantCulture);
+                return Failed ? "" : Typed(value);
             }
+
+            internal static string Typed(double value) => value.ToString("#,0.######", CultureInfo.InvariantCulture);
 
             /// <summary>A strength, MPa, to two places: a cube of 21.2 is f'c 16.96, not 17.</summary>
             internal string Strength(string key)
