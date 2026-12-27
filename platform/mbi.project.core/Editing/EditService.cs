@@ -1155,10 +1155,11 @@ namespace mbi.platform.editing
                     {
                         if (planned.Row.Key.Length == 0) continue;
                         RowSnapshot row = Find(read.Snapshot, planned.Row);
-                        // A deleted row's key can reappear elsewhere before this read. A waiting value follows
-                        // a move only when the rest of the row still matches. Keep the old place for GoneText.
-                        if (row == null || (!windows && before != null && planned is PlannedSet set &&
-                            row.SheetRow != planned.Row.SheetRow && !SameOtherCells(before, read.Snapshot, set, row)))
+                        // A deleted row's key can reappear elsewhere before this read. A waiting value or delete follows a move only when the
+                        // rest of the row still matches. Keep the old place for GoneText. A new row typed in the deleted one's very place
+                        // cannot be told from the row itself with other cells changed in Excel, so it is taken for the row (#2430).
+                        if (row == null || (!windows && before != null && (planned is PlannedSet || planned is PlannedDelete) &&
+                            row.SheetRow != planned.Row.SheetRow && !SameOtherCells(before, read.Snapshot, planned, row)))
                             planned.Gone = true;
                         else planned.Row = Ref(row);
                     }
@@ -1194,15 +1195,27 @@ namespace mbi.platform.editing
             return read;
         }
 
-        private static bool SameOtherCells(TableSnapshot before, TableSnapshot now, PlannedSet set, RowSnapshot row)
+        private static bool SameOtherCells(TableSnapshot before, TableSnapshot now, PlannedRow planned, RowSnapshot row)
         {
-            if (!At(before, set.Row, out RowSnapshot old) || !before.Headers.SequenceEqual(now.Headers, TableHeaders.Comparer))
+            if (!At(before, planned.Row, out RowSnapshot old) || !before.Headers.SequenceEqual(now.Headers, TableHeaders.Comparer))
                 return false;
             // The store proves the edited cell itself.
+            string edited = (planned as PlannedSet)?.Header;
             for (int c = 0; c < before.Headers.Count; c++)
-                if (!TableHeaders.Comparer.Equals(TableHeaders.Normalize(before.Headers[c]), set.Header) && old.At(c) != row.At(c))
+                if (old.At(c) != row.At(c) && (edited == null || !TableHeaders.Comparer.Equals(TableHeaders.Normalize(before.Headers[c]), edited)) &&
+                    !IsWorkedOut(before, now, c, old.Key))
                     return false;
             return true;
+        }
+
+        // Whether a column is taken for one that Excel works out: a table says only that it has formulas, not where. A running number, such as
+        // =ROW()-4, changes in every row that a sort or a new row above moves, so a column that changed in another row too proves nothing of this one.
+        private static bool IsWorkedOut(TableSnapshot before, TableSnapshot now, int column, string key)
+        {
+            if (!now.HasFormulas) return false;
+            RowIndex index = RowIndex.Of(now);
+            return before.Rows.Any(was => was.Key.Length > 0 && !TableReading.KeyComparer.Equals(was.Key, key) &&
+                                          index.ByKey.TryGetValue(was.Key, out List<RowSnapshot> same) && same.Count == 1 && same[0].At(column) != was.At(column));
         }
 
         /// <summary>Publishes what changed: a new <see cref="Current"/>, then the events, once the state has settled.</summary>

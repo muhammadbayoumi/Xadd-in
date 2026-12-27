@@ -66,6 +66,77 @@ namespace Platform.Tests.Editing
             Assert.Equal(N(100), rig.Table.Rows.Single(r => r["No"] == N(1))["Length"]);
         }
 
+        // Excel is busy exactly while its Sort or its Insert dialog is open. A value typed in the window then waits, and what the dialog does moves its
+        // row. A running number, such as =ROW()-4, changes with it in every row that moved: nobody touched the row, so the value is its own still.
+        [Theory]
+        [InlineData("sorted")]
+        [InlineData("a row above")]
+        public void WaitingCell_Follows_its_row_though_Excel_worked_a_cell_of_it_out_again(string change)
+        {
+            string[] headers = { "No", "Name", "Length", "Running" };
+            var rig = new Rig(headers, new[] { N(1), T("a"), N(10), N(1) }, new[] { N(2), T("b"), N(20), N(2) }, new[] { N(3), T("c"), N(30), N(3) });
+            rig.Script.Formulas = true;
+            rig.Service.Reload();
+            WaitForExcel(rig, LengthEdit(rig, "a", 100));
+            if (change == "sorted")
+            {
+                rig.Store.MoveRow("items", 6, 4);
+                rig.Store.MoveRow("items", 6, 5);
+            }
+            else rig.Store.InsertRows(Items(), 0, new[] { (IReadOnlyDictionary<string, CellValue>)new Dictionary<string, CellValue> { ["No"] = N(9), ["Name"] = T("new") } });
+            foreach (RowSnapshot row in rig.Store.Read(Items()).Snapshot.Rows.ToList()) rig.Store.SetCell("items", row.SheetRow, "Running", N(row.SheetRow - HeaderRow));
+
+            rig.Service.RetryPending();
+            EditTicket ticket = Assert.Single(rig.Ended);
+            Assert.True(ticket.Status == EditStatus.Written, ticket.Status + ": " + ticket.Detail);
+            Assert.Equal(N(100), rig.Table.Rows.Single(r => r["No"] == N(1))["Length"]);
+        }
+
+        // The same moment with formulas in the table: the new row is still told by a cell that Excel did not work out.
+        [Fact]
+        public void WaitingCell_Reused_key_is_told_in_a_table_with_formulas_too()
+        {
+            string[] headers = { "No", "Name", "Length", "Cover", "Running" };
+            var rig = new Rig(headers, new[] { N(1), T("a"), N(12), N(40), N(1) }, new[] { N(2), T("b"), N(20), N(50), N(2) }, new[] { N(3), T("c"), N(30), N(50), N(3) });
+            rig.Script.Formulas = true;
+            rig.Service.Reload();
+            WaitForExcel(rig, LengthEdit(rig, "a", 100));
+            rig.Store.DeleteRows(Items(), new[] { rig.At(4) });
+            rig.Store.InsertRows(Items(), 2, new[] { (IReadOnlyDictionary<string, CellValue>)new Dictionary<string, CellValue>
+                { ["No"] = N(1), ["Name"] = T("a"), ["Length"] = N(12), ["Cover"] = N(60) } });
+            foreach (RowSnapshot row in rig.Store.Read(Items()).Snapshot.Rows.ToList()) rig.Store.SetCell("items", row.SheetRow, "Running", N(row.SheetRow - HeaderRow));
+
+            rig.Service.RetryPending();
+            Assert.Equal(EditStatus.Refused, Assert.Single(rig.Ended).Status);
+            Assert.Equal(N(12), rig.Table.Rows.Single(r => r["No"] == N(1))["Length"]);
+        }
+
+        // What cannot be told: a row changed in Excel where it stands, and a new one typed in its very place, are the same to whoever reads the table. The
+        // first is a usual thing, so the value is written.
+        [Fact]
+        public void WaitingCell_Is_written_where_the_row_stands_though_another_cell_of_it_changed()
+        {
+            Rig rig = Three();
+            WaitForExcel(rig, LengthEdit(rig, "a", 100));
+            rig.Store.SetCell("items", 4, "Name", T("another"));
+            rig.Service.RetryPending();
+            Assert.Equal(EditStatus.Written, Assert.Single(rig.Ended).Status);
+            Assert.Equal((T("another"), N(100)), (rig.Cell(4, "Name"), rig.Cell(4, "Length")));
+        }
+
+        // The same for a row that waits to be deleted: the new row of that name is not the one the user chose.
+        [Fact]
+        public void WaitingDelete_Leaves_a_new_row_under_the_same_key()
+        {
+            var rig = new Rig(new[] { "No", "Name", "Length", "Cover" }, new[] { N(2), T("P2"), N(12), N(40) }, new[] { N(3), T("P3"), N(30), N(50) });
+            WaitForExcel(rig, new EditBatch("Delete").DeleteRow("items", rig.At(4)));
+            rig.Store.DeleteRows(Items(), new[] { rig.At(4) });
+            rig.Store.InsertRows(Items(), 1, new[] { (IReadOnlyDictionary<string, CellValue>)new Dictionary<string, CellValue>
+                { ["No"] = N(2), ["Name"] = T("P2"), ["Length"] = N(12), ["Cover"] = N(60) } });
+            rig.Service.RetryPending();
+            Assert.Contains(rig.Table.Rows, r => r["No"] == N(2) && r["Cover"] == N(60));
+        }
+
         [Fact]
         public void WaitingCell_Move_leaves_only_the_latest_edit_and_one_undo_step()
         {
