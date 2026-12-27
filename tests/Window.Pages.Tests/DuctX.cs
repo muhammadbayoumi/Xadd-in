@@ -256,7 +256,7 @@ namespace mbi.samples
                             "The numbers here mean nothing.");
                     case DrawingTab:
                         return new DrawingBody(new[] { _view == "plan" ? Plan() : DrawingView.NotMade("plan", "Plan"), _view == "sheet" ? SheetView() : DrawingView.NotMade("sheet", "Sheet") },
-                            _view, Show, null, Notes(), Marked(), duct => PagePlace.Of(DuctsPage, duct));
+                            _view, Show, null, Notes(), Marked(), picked => PagePlace.Of(DuctsPage, picked));
                     case IssuesTab:
                         return new FindingsBody(f => "Ducts", f => PagePlace.Of(DuctsPage, f.Subjects[0]), (f, ended) => "This duct can't be shown now.",
                                                 new FindingsListOptions(f => f.Subjects.Count > 0, "DuctX's checks failed.",
