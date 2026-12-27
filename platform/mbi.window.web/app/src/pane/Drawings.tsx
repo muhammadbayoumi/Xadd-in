@@ -1,40 +1,11 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { putChoiceOn } from '../controls/choice.js';
-import '../controls/list.css';
-import '../controls/dropdown.css';
-import '../looks/list.css';
-import { Icon } from '../Icon';
+import { useMemo, useState } from 'react';
+import { Choice } from '../ChoiceRow';
 import { DrawingPane } from '../DrawingPane';
 import type { DrawingView } from '../drawing/drawing-view';
 import { post } from '../host';
 import type { ToPage } from '../host';
 
 type Pane = ToPage['pane'];
-
-function Choice({ label, items, chosen, choose }: {
-  label: string; items: { text: string; id?: string; error?: string | null }[]; chosen: string; choose: (value: string) => void;
-}) {
-  const host = useRef<HTMLDivElement>(null), row = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    // A press marks its choice at once. The window may keep the one it had, and React sees no change to undo.
-    for (const item of row.current!.querySelectorAll('button')) item.ariaChecked = String(item.value === chosen);
-    return putChoiceOn(host.current!, row.current!, button.current!, list.current!, choose);
-  }, [choose]);
-  const current = items.find(item => (item.id ?? item.text) === chosen);
-  return <div className="pane-choice" ref={host}>
-    <div className="choice" role="radiogroup" aria-label={label} ref={row}>
-      {items.map(({ id, text, error }) => <button className="button" role="radio" key={id ?? text} value={id ?? text}
-        aria-checked={(id ?? text) === chosen} data-tip={error ?? undefined} aria-description={error ?? undefined}>
-        {error && <Icon name="triangle-alert" />}{text}
-      </button>)}
-    </div>
-    <button ref={button} className="button dropdown" aria-label={label} data-tip={current?.error ?? undefined} hidden>
-      {current?.error && <Icon name="triangle-alert" />}<span dir="auto">{current?.text}</span><Icon name="chevron-down" />
-    </button>
-    <div ref={list} className="list" aria-label={label} />
-  </div>;
-}
 
 export function Drawings({ pane, parts, project, identity, visible }: {
   pane: Pane | null; parts: ToPage['drawing']['parts']; project?: string; identity: string; visible: boolean;
@@ -44,7 +15,7 @@ export function Drawings({ pane, parts, project, identity, visible }: {
     const send = (what: string) => (value: string) => {
       if (project && pane) post('choose', { project, tab: pane.tab, what, value });
     };
-    return { choice: send('choice'), view: send('view'), note: send('note') };
+    return { view: send('view'), note: send('note') };
   }, [project, pane]);
   const [fitted, setFitted] = useState(true);
   const several = parts.length > 1;
@@ -66,9 +37,6 @@ export function Drawings({ pane, parts, project, identity, visible }: {
 
   const drawings = parts.map((part, i) => <DrawingPane key={i} {...part} group={group} visible={visible} />);
   return <>
-    {pane?.choice && <div className="pane-tools">
-      <Choice {...pane.choice} choose={choose.choice} />
-    </div>}
     {pane && <div className="pane-tools">
       {pane.views.length > 1 && <Choice label="View" chosen={pane.view}
         items={pane.views.map(({ id, title }) => ({ id, text: title }))} choose={choose.view} />}

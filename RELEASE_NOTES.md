@@ -111,6 +111,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX's window, a pile type the Drawing pane can't draw, such as Not drawn: P4 (Error), is now a link: click it, or press Enter on it, to open the Issues tab on the error that stops it. Where no pile type is drawn, Export PDF now says so.
 - On RebarX sheet 2, where the rings have more than one size, each callout now names one size on its own rings, such as (05) · 4 H20 @2000 and (06) · 2 H20 @2000.
 - On RebarX sheet 2, each spiral that starts lower down the pile, in a lower cage or where the pitch changes, now gives the level it starts at, such as TOP −13.000.
+- In RebarX, pasting a number back into its own cell keeps digits beyond the first 15. Settings now refuses a paste that would add another row.
 - On RebarX's sheets, each section now names its bars: every main bar mark, the spiral and the ring.
 - On RebarX sheet 2, each cage's rings now have their own count and spacing, and the level of the first ring in each lower cage, such as (07) · 4 H20 @2000, TOP −14.075.
 - RebarX: the first ring and the first spiral turn now sit 75 mm below the pile head. Before, they sat at the head itself. You still type your zones from 0. The other rings follow at their spacing, and the ring at the bottom stays where it was, unless you set the rings from the top only. The spiral is a little shorter, so its bars and its mass can change slightly (#1561).

@@ -86,6 +86,19 @@
   padding-right: 28px;                       /* 16 of the sign, 4 before it and the cell's own 8 */
 }
 
+.table-grid [data-choice] { padding-right: 36px; }
+.table-grid [data-choice][data-room] { padding-right: 56px; }
+.table-grid [data-choice] svg[data-sign] { right: 36px; }
+
+.table-card .dropdown-chevron {
+  position: absolute;
+  inset: 0 0 0 auto;
+}
+
+.table-grid td > .dropdown-chevron {
+  inset: 3px 3px 3px auto;
+}
+
 .table-grid :is(th, td) > span {
   display: block;
   overflow: clip;
@@ -183,7 +196,7 @@
   opacity: .75;
 }
 
-.table-grid svg {
+.table-grid svg[data-sign] {
   position: absolute;
   top: 9px;
   right: 8px;
@@ -264,7 +277,7 @@
 }
 
 :root[data-theme="supabase.light"] .table-grid tr[data-current] [data-sign="warning"],
-.table-grid td[data-picked]:not([data-cursor]) svg {
+.table-grid td[data-picked]:not([data-cursor]) svg[data-sign] {
   color: var(--color-foreground);
 }
 
@@ -277,7 +290,7 @@
 }
 
 /* A ring lies over all of the cell, and takes no room in it. The current cell's shows while the table has the keys. */
-.table-grid:focus td[data-cursor] {
+.table-card:focus-within .table-grid td[data-cursor] {
   outline: 2px solid var(--color-ring);
   outline-offset: -2px;
 }
@@ -293,6 +306,59 @@
 .table-grid td[data-sides*="b"] { --bottom: inset 0 -2px var(--color-ring); }
 .table-grid td[data-sides*="l"] { --left: inset 2px 0 var(--color-ring); --from: var(--color-ring); }
 .table-grid td[data-sides*="r"] { --right: inset -2px 0 var(--color-ring); --to: var(--color-ring); }
+
+.table-status {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.table-card > .input.table-editor {
+  --input-height: 28px;
+  --input-ring: 0;
+  --input-corner: 0;
+  position: absolute;
+  padding: 0 5px;                            /* the cell's 8, less 3 inside the ring */
+  border: 0;
+}
+
+.table-card > .table-editor:has(> input[aria-invalid]) {
+  box-shadow: none;
+}
+
+.table-editor[hidden] {
+  display: none;
+}
+
+.table-editor[data-first] {
+  z-index: 1;
+}
+
+.table-card:has(.table-editor:not([hidden])) td[data-cursor] > span {
+  visibility: hidden;
+}
+
+.table-card .table-editor > input {
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.table-card .table-editor[data-side="right"] > input { text-align: right; }
+.table-card .table-editor[data-side="middle"] > input { text-align: center; }
+
+:root[data-theme="contrast"] .table-card > .table-editor {
+  --editor-end: 6px;
+  padding-right: var(--editor-end);
+}
+
+/* The label spans the sign and chevron so both belong to the popup anchor. Leave the sign visible underneath. */
+.table-card > .input.table-editor:has(.dropdown-chevron) {
+  padding-right: calc(var(--editor-end, 5px) + 28px);
+  background: none;
+}
+
+.table-card > .input.table-editor[data-room]:has(.dropdown-chevron) {
+  padding-right: calc(var(--editor-end, 5px) + 48px);
+}
 
 .table-words {
   flex: none;
@@ -326,7 +392,7 @@
   box-shadow: none;
 }
 
-:root[data-theme="contrast"] .table-grid svg {
+:root[data-theme="contrast"] .table-grid svg[data-sign] {
   color: var(--color-foreground);
 }
 
@@ -345,6 +411,6 @@
   border-image: none;
 }
 
-:root[data-theme="contrast"] .table .table-grid tr > td[data-picked]:not([data-cursor]) svg {
+:root[data-theme="contrast"] .table .table-grid tr > td[data-picked]:not([data-cursor]) svg[data-sign] {
   color: HighlightText;
 }

@@ -41,6 +41,9 @@ namespace mbi.platform.window
         /// <summary>Why a table of one row keeps its row: the turned-off ×'s tooltip.</summary>
         public string OneRowRule { get; set; } = "This table always has one row, so it can't be deleted.";
 
+        /// <summary>A paste with more rows than there are, in a table that takes no new ones.</summary>
+        public string PastePastLastRow { get; set; } = "You copied more rows than there are from here to the last one. Copy fewer, or start further up.";
+
         /// <summary>A paste wider than the columns from the current one to the last.</summary>
         public string PastePastLastColumn { get; set; } = "You copied more columns than there are from here to {0}, the last one. Copy fewer, or start further left.";
 

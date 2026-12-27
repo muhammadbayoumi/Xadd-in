@@ -8,9 +8,12 @@ namespace mbi.window.web
     /// Keep the same ButtonSlot for the same button across calls. Replacing it assigns a new number,
     /// sends another frame and drops any press still on its way to the old slot.
     /// </summary>
-    internal sealed class FramePlaces
+    public sealed class FramePlaces
     {
-        internal FramePlaces(Func<IEnumerable<FrameButton>> top = null,
+        /// <param name="top">The buttons over the page.</param>
+        /// <param name="menu">The groups of a project's menu, by its key.</param>
+        /// <param name="account">Who is signed in, or null.</param>
+        public FramePlaces(Func<IEnumerable<FrameButton>> top = null,
             Func<string, IEnumerable<IEnumerable<FrameButton>>> menu = null, Func<FrameAccount> account = null)
         {
             Top = top ?? (() => Array.Empty<FrameButton>());

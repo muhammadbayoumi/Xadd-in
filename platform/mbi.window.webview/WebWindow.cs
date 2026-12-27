@@ -60,6 +60,12 @@ namespace mbi.window.webview
         /// </summary>
         internal Func<bool> PutOffClosing { get; set; }
 
+        /// <summary>
+        /// The window has another DPI and its new bounds. Its inside can be as many pixels as before, and then no event of the size
+        /// comes. <c>DpiChanged</c> never comes here, since the message is kept from WinForms. A listener guards itself.
+        /// </summary>
+        internal event Action DpiTaken;
+
         /// <summary>Whether the caller is on the thread that made the window.</summary>
         public bool IsUiThread => Thread.CurrentThread.ManagedThreadId == _threadId;
 
@@ -186,6 +192,7 @@ namespace mbi.window.webview
                     TakeDpi((int)((long)m.WParam & 0xFFFF));
                     _api.SetBounds(Handle, Rectangle.FromLTRB(Marshal.ReadInt32(m.LParam, 0), Marshal.ReadInt32(m.LParam, 4),
                                                               Marshal.ReadInt32(m.LParam, 8), Marshal.ReadInt32(m.LParam, 12)));
+                    DpiTaken?.Invoke();
                     m.Result = IntPtr.Zero;
                     return;
 

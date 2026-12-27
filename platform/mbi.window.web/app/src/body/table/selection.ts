@@ -129,7 +129,7 @@ export class Selection {
   }
 
   /** Does what a key says, and whether it was one of the table's. page is how many rows a page goes. */
-  key({ key, keyCode, ctrlKey, shiftKey }: Key, page: number): boolean {
+  key({ key, keyCode, ctrlKey, shiftKey }: Key, page: number, typed: number[]): boolean {
     if (!this.cursor) return false;
     const { index, at } = this, bottom = Math.max(0, this.order.length - 1), end = this.names.length - 1;
     const to = (row: number, column: number) => (this.go(row, column, shiftKey), true);
@@ -139,6 +139,17 @@ export class Selection {
       return true;
     }
     switch (key) {
+      case 'Enter':
+        if (!ctrlKey) this.go(index + 1, at);
+        return true;
+      case 'Tab': {
+        if (ctrlKey || !typed.length) return false;
+        const next = shiftKey ? typed.filter((place) => place < at).at(-1) : typed.find((place) => place > at);
+        const row = next !== undefined ? index : index + (shiftKey ? -1 : 1);
+        if (row < 0 || row > this.last) return false;
+        this.go(row, next ?? (shiftKey ? typed.at(-1)! : typed[0]));
+        return true;
+      }
       case 'ArrowUp': return to(ctrlKey ? 0 : index - 1, at);
       case 'ArrowDown': return to(ctrlKey ? Math.max(index, bottom) : index + 1, at);
       case 'ArrowLeft': return to(index, ctrlKey ? 0 : at - 1);

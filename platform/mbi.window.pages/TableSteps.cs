@@ -122,6 +122,9 @@ namespace mbi.window.pages
         // What a written insert leaves to send, sent from the next turn of the message loop, never inside the service's event.
         private readonly List<TableStep> _later = new List<TableStep>();
         private bool _laterPosted;
+
+        /// <summary>Whether a follow-up step has yet to reach the service.</summary>
+        public bool HasLater => _later.Count != 0;
         private readonly TableSchema _schema;
         private readonly Action<Action> _post;
         private bool _disposed;
@@ -381,16 +384,22 @@ namespace mbi.window.pages
         private NewRowRead ReadForFill()
         {
             TableSnapshot table;
-            if (_edits.Current.Tables.TryGetValue(_tableId, out table)) _placed.RemoveAll(sent => Held(table, sent));
+            if (_edits.Current.Tables.TryGetValue(_tableId, out table) && _placed.Count > 0)
+            {
+                // Asked for each row of a paste: the table is gone through once each time, and not once for each row sent before.
+                var rows = new HashSet<int>(table.Rows.Select(r => r.SheetRow));
+                var keys = new HashSet<string>(table.Rows.Select(r => r.Key), TableReading.KeyComparer);
+                _placed.RemoveAll(sent => Held(rows, keys, sent));
+            }
             return new NewRowRead(table, _placed.Select(sent => new NewRowPlaced(sent.Values, sent.Position)).ToList());
         }
 
         /// <summary>Whether the read holds a row an insert sent: by its sheet row once Excel gave it one, else by the key the values sent make.</summary>
-        private bool Held(TableSnapshot table, Sent sent)
+        private bool Held(HashSet<int> rows, HashSet<string> keys, Sent sent)
         {
-            if (sent.Row.SheetRow > 0) return table.Rows.Any(r => r.SheetRow == sent.Row.SheetRow);
+            if (sent.Row.SheetRow > 0) return rows.Contains(sent.Row.SheetRow);
             string key = TableReading.KeyOf(_schema, sent.Values);
-            return key.Length > 0 && table.Rows.Any(r => TableReading.KeyComparer.Equals(r.Key, key));
+            return key.Length > 0 && keys.Contains(key);
         }
 
         /// <summary>A row whose insert will not be written, or is gone from Excel: no longer sent, nor placed, and nothing typed in it waits.</summary>
