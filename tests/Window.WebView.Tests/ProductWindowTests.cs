@@ -167,10 +167,11 @@ namespace Window.WebView.Tests
         private sealed class Fragile : IProductPages
         {
             private readonly IProductPages _pages;
-            public bool Fails = true;
+            public bool Fails;
             public Fragile(IProductPages pages) => _pages = pages;
             public WindowContent Content => _pages.Content;
-            public event Action ContentChanged { add => _pages.ContentChanged += value; remove => _pages.ContentChanged -= value; }
+            public int Listeners;
+            public event Action ContentChanged { add { _pages.ContentChanged += value; Listeners++; } remove { _pages.ContentChanged -= value; Listeners--; } }
             public event Action StatusChanged { add => _pages.StatusChanged += value; remove => _pages.StatusChanged -= value; }
             public event Action<PagePlace> Going { add => _pages.Going += value; remove => _pages.Going -= value; }
             public event Action<string> BodyChanged { add => _pages.BodyChanged += value; remove => _pages.BodyChanged -= value; }
@@ -184,7 +185,7 @@ namespace Window.WebView.Tests
         {
             ProductWindow window = Make();
             Fragile pages = null;
-            SampleProject project = Ducts(window, real => pages = new Fragile(real));
+            SampleProject project = Ducts(window, real => pages = new Fragile(real) { Fails = true });
             Pump();
             Assert.Equal(new[] { "Bringing the window up to date failed. No body." }, _log.Errors);
             window.Open();
@@ -300,10 +301,13 @@ namespace Window.WebView.Tests
         public void A_closed_window_hears_no_edit()
         {
             ProductWindow window = Make();
-            SampleProject project = Ducts(window);
+            Fragile pages = null;
+            SampleProject project = Ducts(window, real => pages = new Fragile(real));
             window.Open();
             Got(true);
+            Assert.Equal(1, pages.Listeners);
             window.Window.Close();
+            Assert.Equal(0, pages.Listeners);
             _made[0].Did.Clear();
             Set(project, "Length", CellValue.FromNumber(5000));
             Assert.Empty(Got());

@@ -61,7 +61,8 @@ namespace mbi.gallery
                     shown.SendLook();
                 });
             };
-            shown.Add(new FrameProject(project, pages, LucideIcons.ShapesOf(product.Glyph)));
+            // The icon family has none by DuctX's own name, wind, and the mark would be blank.
+            shown.Add(new FrameProject(project, pages, LucideIcons.ShapesOf("layers-2")));
             shown.Open();
             return shown;
         }
