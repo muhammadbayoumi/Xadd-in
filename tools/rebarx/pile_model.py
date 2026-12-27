@@ -1073,7 +1073,7 @@ def continued_zones(zones, s):
     return laid
 
 
-def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=(), uncut=None):
+def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=(), uncut=None, outside=None):
     """The longitudinal runs as [start, end, bar, lines, first], walked bar line by bar line: line i is present in
     every zone with more than i bars, and each stretch of zones it is present in is one run, or more where the bar size
     changes. Also each bar line's runs, top down, as (start, end, bar, place, first), one list for each line: a bar
@@ -1092,7 +1092,7 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=(), unc
     counts = [int(z["count"]) for z in entered]
     places = [counts[j] // bundle_of(z) for j, z in enumerate(entered)]
     chains, spans, ends = [], [], []                # spans[i]: line i's runs as (start, its first zone, its last)
-    additions = []
+    additions, boundaries = [], []
 
     def ending(reach, zone, how):
         return (len(zones) - 1, "bottom") if reach >= bottom - TOL else (zone, how)
@@ -1115,6 +1115,8 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=(), unc
                 start = zones[j]["from"]
                 if s.get("addedBarsStart") == "AtLowerCageStart":
                     additions.append((i, len(line)))
+            if j:
+                boundaries.append(("added", j, i, len(line)))
             chain, top, chain_ends = [], j, []
             for q in range(j + 1, m):
                 above, below = zones[q - 1]["bar"], zones[q]["bar"]
@@ -1135,6 +1137,7 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=(), unc
             if m == len(zones):
                 end, how = last["to"], (m - 1, "bottom")
             else:
+                boundaries.append(("past", m - 1, i, len(line) + len(chain)))
                 reach = last["to"] + run_on(s, last["bar"], lap_of.zone(last))
                 end, how = min(bottom, reach), ending(reach, m - 1, "stop")
             chain.append((start, end, last["bar"], top, m - 1))
@@ -1195,6 +1198,16 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=(), unc
                             or (j and top - chains[i][j - 1][1] < lap_of.ending(bar, top) - TOL)):
                         continue
                     chains[i][j] = top, b, bar, place, first
+
+        # The unsplit runs retain the first and last zones. Stock and size laps are not count changes.
+        if outside is not None:
+            outside.clear()
+            for problem, j, i, k in boundaries:
+                start, end = chains[i][k][:2]
+                if problem == "added" and start < entered[j]["from"] - TOL:
+                    outside.append((problem, j, start))
+                if problem == "past" and end > entered[j]["to"] + TOL:
+                    outside.append((problem, j, end))
 
         bundled = any(bundle_of(z) > 1 for z in zones)
         walked = [list(line) for line in chains]
@@ -2296,14 +2309,14 @@ def schedule(case, suggest=True, rise=None):
 
         bars = []
         # S-01 at the laps reads the bars' arrangement as well, known here wherever the longitudinal bars are not blocked.
-        uncut = []
+        uncut, outside = [], []
         groups, chains, ends, cages = (runs(zones["longitudinal"], s, stock, step, with_ends=True, rise=rise,
-                                     level=level, uncut=uncut)
+                                     level=level, uncut=uncut, outside=outside)
                                 if "longitudinal" not in blocked else (None, None, None, []))
         if CUT["bottom"] and chains and s.get("projection") is None and laps_at_head(chains, stock, main):
             # The short bar on top laps at the cut-off: the longer projection of bars that lap there.
             zones["longitudinal"] = head_layout(zones["longitudinal"], s, rise, lapped=True)
-            groups, chains, ends, cages = runs(zones["longitudinal"], s, stock, step, with_ends=True, rise=rise, level=level, uncut=uncut)
+            groups, chains, ends, cages = runs(zones["longitudinal"], s, stock, step, with_ends=True, rise=rise, level=level, uncut=uncut, outside=outside)
         if uncut:
             issues = [i for i in issues if not (i["rule"] == "K-01" and i["data"]["type"] == mark
                                                 and i["data"]["role"] == "longitudinal")]
@@ -2311,6 +2324,17 @@ def schedule(case, suggest=True, rise=None):
             blocked |= {"longitudinal", "ring"} if sizes_vary else {"longitudinal"}
         occupied, laps_found, layouts = [], [], []
         if chains is not None:
+            for problem, option in (("added", "addedBarsStart"), ("past", "barsPastZoneChange")):
+                moves = sorted({(j, at) for cause, j, at in outside if cause == problem})
+                if not moves:
+                    continue
+                data = dict(type=mark, problem=problem, option=s[option], zones=len(moves))
+                for n, (j, at) in enumerate(moves, 1):
+                    z = zones["longitudinal"][j]
+                    data[f"typed{n}"] = z["from" if problem == "added" else "to"]
+                    data[f"used{n}"] = at
+                    data[f"count{n}"] = outside.count((problem, j, at))
+                issues.append(issue("Z-10", "Warning", **data))
             changed_places = any(change["data"]["problem"] == "places" for change in changes)
             aggregate = s.get("maxAggregateSize") or 0
             lap_limit = 80 if minimum == 100 and 0 < aggregate <= 20 else minimum
@@ -2372,6 +2396,22 @@ def schedule(case, suggest=True, rise=None):
             rings = ring_bars(ring_zones, Di, stretches(groups) if sizes_vary else one, laps["ring"],
                               s, step, dim, ring_extra)
             bars += rings
+            gaps = [(z, own[-1] - own[-2]) for z, own in zip(ring_zones, made_rings)
+                    if len(own) > 1 and abs(own[-1] - own[-2] - z["spacing"]) > TOL]
+            if gaps:
+                data = dict(type=mark, option=s["ringDistribution"], zones=len(gaps))
+                for n, (z, gap) in enumerate(gaps, 1):
+                    data[f"from{n}"], data[f"to{n}"] = z["from"], z["typedTo"]
+                    data[f"spacing{n}"], data[f"used{n}"] = z["spacing"], gap
+                issues.append(issue("Z-09", "Warning", **data))
+            lap = s.get("lapRing")
+            if lap is not None:
+                rounded = sorted({(r["bar"], r["B"]) for r in rings if r["B"] > lap * r["bar"] + TOL})
+                if rounded:
+                    data = dict(type=mark, step=dim, lap=lap, sizes=len(rounded))
+                    for n, (bar, used) in enumerate(rounded, 1):
+                        data[f"bar{n}"], data[f"typed{n}"], data[f"used{n}"] = bar, lap * bar, used
+                    issues.append(issue("K-17", "Warning", **data))
             # K-02: the longest ring in each zone is still listed when it exceeds the stock (#1903).
             longest = {}
             for bar in rings:

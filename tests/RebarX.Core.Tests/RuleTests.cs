@@ -906,7 +906,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Expect.Only(schedule);
+            Expect.Only(schedule, PileRules.BarsOutsideZone);
             var expected = past == BarPastSizeChange.Larger
                 ? new[] { (25.0, 7000, 20, 0.0, 7000.0), (20.0, 6000, 10, 6000.0, 12000.0) }
                 : new[] { (25.0, 7000, 10, 0.0, 7000.0), (25.0, 6000, 10, 0.0, 6000.0), (20.0, 7000, 10, 5000.0, 12000.0) };
@@ -954,7 +954,8 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.True(schedule.Issues.Count == 0, name + ": " + Expect.Describe(schedule));
+            Assert.True(schedule.Issues.All(i => i.RuleId == PileRules.BarsOutsideZone || i.RuleId == PileRules.RingGapsDiffer),
+                        name + ": " + Expect.Describe(schedule));
             Assert.Equal(lines, Lines(schedule));
             Assert.Equal(rings, Rings(schedule).Select(r => (r.Item1, r.Item3)));
         }
@@ -1076,7 +1077,7 @@ namespace RebarX.Core.Tests
             }.Build();
             Expect.Only(both, PileRules.ValueImpossible);
             Assert.Equal(new[] { (PileTables.BarShapeReference, "0"), (PileTables.StockLength, used) },
-                         both.Issues.Select(i => (i.Data["field"], i.Data["used"])));
+                         both.Issues.Where(i => i.RuleId != PileRules.RingGapsDiffer).Select(i => (i.Data["field"], i.Data["used"])));
         }
 
         [Fact]
@@ -1094,7 +1095,7 @@ namespace RebarX.Core.Tests
             // The stock length is held to the ticked box's step, 25 mm: 12010.5 is cut as 12000.
             PileSchedule offStep = new Input { Preferences = Input.With(stock: 12010.5, roundAsCode: null) }.Build();
             Assert.Equal(new[] { (PileTables.RoundAsCode, "1"), (PileTables.StockLength, "12000") },
-                         offStep.Issues.Select(i => (i.Data["field"], i.Data["used"])));
+                         offStep.Issues.Where(i => i.RuleId != PileRules.RingGapsDiffer).Select(i => (i.Data["field"], i.Data["used"])));
         }
 
         [Theory]
@@ -1377,7 +1378,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Equal(problem == null ? 0 : 1, schedule.Issues.Count);
+            Assert.Equal(problem == null ? 0 : 1, schedule.Issues.Count(i => i.RuleId != PileRules.RingGapsDiffer));
             if (problem == null) return;
             Issue issue = Expect.Single(schedule, PileRules.EmptyRingZone);
             Assert.Equal((IssueSeverity.Warning, problem, level), (issue.Severity, issue.Data["problem"], Number(issue, "first")));
@@ -1437,7 +1438,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Expect.Only(schedule);
+            Expect.Only(schedule, PileRules.BarsOutsideZone);
             Assert.Equal(new[] { (20.0, 12000, 12, 0.0, 12000.0), (20.0, (int)end, 4, 0.0, end) }, Lines(schedule));
         }
 
@@ -1451,7 +1452,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Expect.Only(schedule);
+            Expect.Only(schedule, PileRules.BarsOutsideZone);
             Assert.Equal(new[] { (20.0, 12000, 12, 0.0, 12000.0), (20.0, (int)end, 4, 0.0, end) }, Lines(schedule));
         }
 
@@ -1465,7 +1466,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Expect.Only(schedule);
+            Expect.Only(schedule, PileRules.BarsOutsideZone);
             Assert.Equal(new[] { (20.0, 12000, 16, 0.0, 12000.0) }, Lines(schedule));
         }
 
@@ -1765,7 +1766,7 @@ namespace RebarX.Core.Tests
         public void The_lap_that_closes_a_ring_has_no_minimum()
         {
             // 5 x 16 = 80 mm: a welded ring takes its weld length (#231 issuecomment-7550283817).
-            Assert.Empty(new Input { Preferences = Input.With(lapRing: 5) }.Build().Issues);
+            Assert.Equal(PileRules.RingGapsDiffer, Assert.Single(new Input { Preferences = Input.With(lapRing: 5) }.Build().Issues).RuleId);
         }
 
         [Fact]
@@ -2029,7 +2030,7 @@ namespace RebarX.Core.Tests
             Assert.Equal(width == 25 ? SectionGap(count, 25) : SectionGap(count, 25, width - 25), Number(issue, "clear"), 9);
             Assert.Equal(new[] { 0, 1, 2 }, issue.Cells.Select(c => c.Row));
             Assert.All(issue.Cells, cell => Expect.Cell(cell, PileTables.Longitudinal, cell.Row, PileTables.Count));
-            Expect.Only(schedule, PileRules.ClearSpacing);
+            Expect.Only(schedule, PileRules.ClearSpacing, PileRules.BarsOutsideZone);
         }
 
         [Fact]
@@ -2041,7 +2042,7 @@ namespace RebarX.Core.Tests
                                                             pastChange: BarsPastZoneChange.TypedLength, pastChangeLength: 500) }
                 .WithLongitudinal(0, 6000, 16, 25, 6000, 6500, 10, 25, 6500, 12000, 16, 25);
 
-            Expect.Only(input.Build());
+            Expect.Only(input.Build(), PileRules.BarsOutsideZone);
         }
 
         [Fact]
@@ -3026,7 +3027,8 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             // Where the zone above takes the ring at the boundary, this one has none of its own (Z-05).
-            Assert.Equal(perPile.Length == 1 ? new[] { PileRules.EmptyRingZone } : new string[0], schedule.Issues.Select(x => x.RuleId));
+            Assert.Equal(perPile.Length == 1 ? new[] { PileRules.EmptyRingZone } :
+                         perPile[0] == 4 ? new[] { PileRules.RingGapsDiffer } : new string[0], schedule.Issues.Select(x => x.RuleId));
             Assert.Equal(perPile, Expect.Placed(Expect.Type(schedule, "P1"), BarRole.Ring).Select(r => r.PerPile));
         }
 
@@ -3042,7 +3044,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Expect.Only(schedule);
+            Expect.Only(schedule, PileRules.BarsOutsideZone);
             ScheduleBar line = Assert.Single(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal));
             Assert.Equal(12000, line.Length);
             Assert.Equal(16, line.PerPile);

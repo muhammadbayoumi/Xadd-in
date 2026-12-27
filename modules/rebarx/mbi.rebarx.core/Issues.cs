@@ -226,6 +226,12 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string EmptySpiralZone = "Z-08";
 
+        /// <summary>Z-09, Warning on Spacing. Each zone's typed spacing and actual final gap, grouped by type.</summary>
+        public const string RingGapsDiffer = "Z-09";
+
+        /// <summary>Z-10, Warning on Count. Bars starting above or stopping below their zone, grouped by type and cause.</summary>
+        public const string BarsOutsideZone = "Z-10";
+
         /// <summary>Z-11, Warning on Settings when ties start at the pile head. Data: type, part (spiral, rings or both), first (recommended depth).</summary>
         public const string TransverseAtHead = "Z-11";
 
@@ -347,6 +353,9 @@ namespace mbi.rebarx.core
         /// type; at, where the size changes; joint, the upper cage's foot; #1222).
         /// </summary>
         public const string SpiralLapPastJoint = "K-16";
+
+        /// <summary>K-17, Warning on Ring lap. Typed and rounded lengths for each affected bar size on the type.</summary>
+        public const string RingLapRounded = "K-17";
 
         /// <summary>
         /// S-01, Warning: the clear spacing of the longitudinal bars is under the project's minimum (data: from, to,

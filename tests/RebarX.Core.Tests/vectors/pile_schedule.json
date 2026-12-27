@@ -863,6 +863,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1850.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -1513,6 +1526,19 @@
        "value": 12010.0,
        "step": 25,
        "used": 12000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1850.0
       }
      },
      {
@@ -2439,6 +2465,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1850.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -3081,6 +3120,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1850.0
+      }
+     },
      {
       "rule": "Z-06",
       "severity": "Warning",
@@ -3733,6 +3785,32 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "past",
+       "option": "OneLap",
+       "zones": 1,
+       "typed1": 10000.0,
+       "used1": 11500.0,
+       "count1": 10
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1850.0
+      }
+     },
      {
       "rule": "Z-06",
       "severity": "Warning",
@@ -4931,6 +5009,45 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "K1",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 600.0,
+       "used1": -1000.0,
+       "count1": 4
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "K1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2500.0,
+       "used1": 1425.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "K2",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2500.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-11",
       "severity": "Info",
       "data": {
@@ -5675,6 +5792,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1850.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -6362,6 +6492,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1850.0
+      }
+     },
      {
       "rule": "Z-06",
       "severity": "Warning",
@@ -10796,6 +10939,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "Q1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 6000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -10821,6 +10977,19 @@
        "to1": 12000.0,
        "from2": 11200.0,
        "to2": 15000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "Q2",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 5000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
       }
      },
      {
@@ -11160,7 +11329,37 @@
       "laps": []
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "C1",
+       "problem": "past",
+       "option": "OneLap",
+       "zones": 2,
+       "typed1": 9000.0,
+       "used1": 10000.0,
+       "count1": 4,
+       "typed2": 11000.0,
+       "used2": 12000.0,
+       "count2": 4
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "C1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2500.0,
+       "used1": 1925.0
+      }
+     }
+    ],
     "kgTotal": 2578.4340531795738
    }
   },
@@ -11529,6 +11728,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "L1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2500.0,
+       "used1": 2350.0
+      }
+     },
      {
       "rule": "Z-06",
       "severity": "Warning",
@@ -11956,11 +12168,37 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "E1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 10500.0,
+       "spacing1": 2500.0,
+       "used1": 425.0
+      }
+     },
+     {
       "rule": "Z-02",
       "severity": "Warning",
       "data": {
        "type": "E2",
        "role": "spiral"
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "E2",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 10000.0,
+       "spacing1": 2500.0,
+       "used1": 2425.0
       }
      },
      {
@@ -12967,6 +13205,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "N1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 10000.0,
+       "spacing1": 2500.0,
+       "used1": 2350.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -12985,6 +13236,19 @@
        "type": "N2",
        "count": 3,
        "piles": 1
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "N2",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 10000.0,
+       "spacing1": 2500.0,
+       "used1": 2350.0
       }
      },
      {
@@ -13306,6 +13570,19 @@
        "piles1": 2,
        "length2": 13000.0,
        "piles2": 1
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "L1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 11000.0,
+       "spacing1": 2500.0,
+       "used1": 925.0
       }
      }
     ],
@@ -13938,11 +14215,37 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "T1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 11000.0,
+       "spacing1": 2500.0,
+       "used1": 925.0
+      }
+     },
+     {
       "rule": "P-08",
       "severity": "Info",
       "data": {
        "type": "T2",
        "count": 4
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "T2",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 11000.0,
+       "spacing1": 2500.0,
+       "used1": 850.0
       }
      },
      {
@@ -13962,6 +14265,19 @@
       "severity": "Warning",
       "data": {
        "type": "T3"
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "T3",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 11000.0,
+       "spacing1": 2500.0,
+       "used1": 850.0
       }
      },
      {
@@ -14381,6 +14697,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "R1",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 4000.0,
+       "used1": 3000.0,
+       "count1": 10
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -14391,6 +14720,19 @@
        "lap": "pairs",
        "from": 11000.0,
        "to": 12000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "R1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 15000.0,
+       "spacing1": 2500.0,
+       "used1": 2425.0
       }
      },
      {
@@ -14803,6 +15145,19 @@
        "lap": "pairs",
        "from": 5000.0,
        "to": 6280.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "M1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 14000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -15358,6 +15713,19 @@
        "lap": "pairs",
        "from": 6000.0,
        "to": 7000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "M2",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 13000.0,
+       "spacing1": 2500.0,
+       "used1": 425.0
       }
      },
      {
@@ -16305,6 +16673,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "L4",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2500.0,
+       "used1": 350.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -16366,6 +16747,19 @@
       }
      },
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "L5",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 6000.0,
+       "used1": 5200.0,
+       "count1": 10
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -16379,6 +16773,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "L5",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2500.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "Z-04",
       "severity": "Warning",
       "data": {
@@ -16387,6 +16794,19 @@
        "actual": 20,
        "from": 6000.0,
        "to": 7500.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "L6",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2500.0,
+       "used1": 1925.0
       }
      }
     ],
@@ -17310,6 +17730,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "L4",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2500.0,
+       "used1": 350.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -17371,6 +17804,19 @@
       }
      },
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "L5",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 6000.0,
+       "used1": 5200.0,
+       "count1": 10
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -17384,6 +17830,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "L5",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2500.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "Z-04",
       "severity": "Warning",
       "data": {
@@ -17392,6 +17851,19 @@
        "actual": 20,
        "from": 6000.0,
        "to": 7500.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "L6",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2500.0,
+       "used1": 1925.0
       }
      }
     ],
@@ -17945,7 +18417,38 @@
       "laps": []
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "G1",
+       "option": "EvenWithBothEnds",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2600.0,
+       "used1": 2385.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "G2",
+       "option": "EvenWithBothEnds",
+       "zones": 2,
+       "from1": 0.0,
+       "to1": 5000.0,
+       "spacing1": 2000.0,
+       "used1": 1641.6666666666665,
+       "from2": 5000.0,
+       "to2": 12000.0,
+       "spacing2": 2500.0,
+       "used2": 2333.333333333332
+      }
+     }
+    ],
     "kgTotal": 2975.2252949290473
    }
   },
@@ -19282,6 +19785,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "H1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 40.0,
+       "to1": 12000.0,
+       "spacing1": 2500.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "Z-08",
       "severity": "Warning",
       "data": {
@@ -19291,6 +19807,36 @@
        "zones": 1,
        "from1": 0.0,
        "to1": 75.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "H2",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 75.0,
+       "to1": 12000.0,
+       "spacing1": 2500.0,
+       "used1": 1925.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "H3",
+       "option": "FromTopWithBottomRing",
+       "zones": 2,
+       "from1": 0.0,
+       "to1": 80.0,
+       "spacing1": 1000.0,
+       "used1": 5.0,
+       "from2": 80.0,
+       "to2": 12000.0,
+       "spacing2": 2500.0,
+       "used2": 1920.0
       }
      }
     ],
@@ -21456,6 +22002,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "B1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1850.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -21493,6 +22052,19 @@
        "to1": 12000.0,
        "from2": 10500.0,
        "to2": 18000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "B2",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1850.0
       }
      },
      {
@@ -21536,6 +22108,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "B3",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -21561,6 +22146,19 @@
        "to1": 12000.0,
        "from2": 10500.0,
        "to2": 18000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "B4",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -22205,6 +22803,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1850.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -22691,6 +23302,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1850.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -23168,6 +23792,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1850.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -23644,6 +24281,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1850.0
+      }
+     },
      {
       "rule": "Z-06",
       "severity": "Warning",
@@ -24212,6 +24862,19 @@
        "max": 10000.0,
        "type": "P1",
        "field": "Platform"
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1850.0
       }
      },
      {
@@ -25128,6 +25791,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "past",
+       "option": "OneLap",
+       "zones": 1,
+       "typed1": 20900.0,
+       "used1": 22300.0,
+       "count1": 13
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -25625,6 +26301,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "past",
+       "option": "TypedLength",
+       "zones": 1,
+       "typed1": 20900.0,
+       "used1": 21400.0,
+       "count1": 13
+      }
+     },
      {
       "rule": "S-01",
       "severity": "Warning",
@@ -27921,6 +28610,32 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "past",
+       "option": "OneLap",
+       "zones": 1,
+       "typed1": 10000.0,
+       "used1": 11500.0,
+       "count1": 10
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1850.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -29001,6 +29716,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 1600.0,
+       "used1": 1050.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -29615,6 +30343,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 1600.0,
+       "used1": 1050.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -30189,6 +30930,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 1600.0,
+       "used1": 1050.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -30674,6 +31428,19 @@
        "lap": "pairs",
        "from": 9500.0,
        "to": 11500.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 22000.0,
+       "spacing1": 1600.0,
+       "used1": 1050.0
       }
      },
      {
@@ -31220,6 +31987,19 @@
        "lap": "pairs",
        "from": 20080.0,
        "to": 22000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 1600.0,
+       "used1": 1050.0
       }
      },
      {
@@ -31791,6 +32571,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 1600.0,
+       "used1": 1050.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -32359,6 +33152,19 @@
        "lap": "pairs",
        "from": 9787.5,
        "to": 12207.5
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 1600.0,
+       "used1": 1050.0
       }
      },
      {
@@ -32950,6 +33756,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 1600.0,
+       "used1": 1050.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -33326,6 +34145,32 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "problem": "past",
+       "option": "TypedLength",
+       "zones": 1,
+       "typed1": 10000.0,
+       "used1": 12400.0,
+       "count1": 10
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12400.0,
+       "spacing1": 1600.0,
+       "used1": 1050.0
+      }
+     },
      {
       "rule": "Z-06",
       "severity": "Warning",
@@ -33801,6 +34646,19 @@
        "lap": "pairs",
        "from": 20000.0,
        "to": 22500.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 1600.0,
+       "used1": 1050.0
       }
      },
      {
@@ -34491,6 +35349,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 36000.0,
+       "spacing1": 1600.0,
+       "used1": 650.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -35102,6 +35973,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "problem": "past",
+       "option": "OneLap",
+       "zones": 1,
+       "typed1": 20800.0,
+       "used1": 22000.0,
+       "count1": 10
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -35112,6 +35996,19 @@
        "lap": "pairs",
        "from": 9500.0,
        "to": 11500.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 1600.0,
+       "used1": 1050.0
       }
      },
      {
@@ -35754,6 +36651,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 1600.0,
+       "used1": 1050.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -36346,6 +37256,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "problem": "past",
+       "option": "TypedLength",
+       "zones": 1,
+       "typed1": 20000.0,
+       "used1": 21900.0,
+       "count1": 10
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -36356,6 +37279,19 @@
        "lap": "pairs",
        "from": 9500.0,
        "to": 11500.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 1600.0,
+       "used1": 1050.0
       }
      },
      {
@@ -37108,6 +38044,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 1600.0,
+       "used1": 1050.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -37647,6 +38596,32 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 12000.0,
+       "used1": 10800.0,
+       "count1": 10
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 31000.0,
+       "spacing1": 1600.0,
+       "used1": 450.0
+      }
+     },
      {
       "rule": "Z-06",
       "severity": "Warning",
@@ -38195,6 +39170,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 11700.0,
+       "used1": 10200.0,
+       "count1": 10
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -38205,6 +39193,19 @@
        "lap": "pairs",
        "from": 20000.0,
        "to": 22700.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 1600.0,
+       "used1": 1050.0
       }
      },
      {
@@ -38706,6 +39707,32 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 12000.0,
+       "used1": 10800.0,
+       "count1": 10
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 43750.0,
+       "spacing1": 1600.0,
+       "used1": 400.0
+      }
+     },
      {
       "rule": "Z-06",
       "severity": "Warning",
@@ -39220,6 +40247,32 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 19250.0,
+       "used1": 18050.0,
+       "count1": 8
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 39500.0,
+       "spacing1": 1600.0,
+       "used1": 950.0
+      }
+     },
      {
       "rule": "Z-06",
       "severity": "Warning",
@@ -39745,6 +40798,32 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 11750.0,
+       "used1": 10550.0,
+       "count1": 8
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 31000.0,
+       "spacing1": 1600.0,
+       "used1": 450.0
+      }
+     },
      {
       "rule": "Z-06",
       "severity": "Warning",
@@ -42712,6 +43791,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 6000.0,
+       "used1": 4600.0,
+       "count1": 13
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -43188,6 +44280,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 7080.0,
+       "used1": 5680.0,
+       "count1": 13
+      }
+     },
      {
       "rule": "S-01",
       "severity": "Warning",
@@ -43680,6 +44785,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 8485.0,
+       "used1": 7085.0,
+       "count1": 13
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -44142,6 +45260,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 9000.0,
+       "used1": 7600.0,
+       "count1": 13
+      }
+     },
      {
       "rule": "S-01",
       "severity": "Warning",
@@ -44645,6 +45776,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 6700.0,
+       "used1": 5300.0,
+       "count1": 26
+      }
+     },
      {
       "rule": "S-01",
       "severity": "Warning",
@@ -45190,6 +46334,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 6700.0,
+       "used1": 5300.0,
+       "count1": 26
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -45733,6 +46890,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 4900.0,
+       "used1": 3500.0,
+       "count1": 26
+      }
+     },
      {
       "rule": "S-01",
       "severity": "Warning",
@@ -46309,6 +47479,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 5000.0,
+       "used1": 2760.0,
+       "count1": 26
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -46861,6 +48044,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 6000.0,
+       "used1": 4600.0,
+       "count1": 13
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -47346,6 +48542,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "past",
+       "option": "OneLap",
+       "zones": 1,
+       "typed1": 9500.0,
+       "used1": 10900.0,
+       "count1": 13
+      }
+     },
      {
       "rule": "S-01",
       "severity": "Warning",
@@ -47862,6 +49071,19 @@
       }
      },
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 6100.0,
+       "used1": 4700.0,
+       "count1": 16
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -48350,6 +49572,22 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 2,
+       "typed1": 6100.0,
+       "used1": 4700.0,
+       "count1": 16,
+       "typed2": 17300.0,
+       "used2": 15900.0,
+       "count2": 8
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -48973,6 +50211,32 @@
        "asked": 1440.0,
        "stock": 9000.0,
        "fits": "true"
+      }
+     },
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 13300.0,
+       "used1": 12400.0,
+       "count1": 26
+      }
+     },
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "past",
+       "option": "TypedLength",
+       "zones": 1,
+       "typed1": 13100.0,
+       "used1": 14500.0,
+       "count1": 26
       }
      },
      {
@@ -50161,6 +51425,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 5000.0,
+       "used1": 3464.0,
+       "count1": 26
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -50704,6 +51981,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 7085.0,
+       "used1": 5685.0,
+       "count1": 13
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -51224,6 +52514,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 7085.0,
+       "used1": 5685.0,
+       "count1": 13
+      }
+     },
      {
       "rule": "S-01",
       "severity": "Warning",
@@ -51759,6 +53062,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 14000.0,
+       "used1": 12600.0,
+       "count1": 13
+      }
+     },
      {
       "rule": "S-01",
       "severity": "Warning",
@@ -53682,6 +54998,32 @@
        "pitch1": 152.0,
        "used1": 150.0
       }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "R1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 6000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
+      "rule": "K-17",
+      "severity": "Warning",
+      "data": {
+       "type": "R1",
+       "step": 5,
+       "lap": 48.0,
+       "sizes": 1,
+       "bar1": 16.0,
+       "typed1": 768.0,
+       "used1": 770.0
+      }
      }
     ],
     "kgTotal": 1614.854901814783
@@ -54005,7 +55347,21 @@
       "laps": []
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "R1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 6000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     }
+    ],
     "kgTotal": 1611.028817697192
    }
   },
@@ -56291,6 +57647,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2500.0,
+       "used1": 2425.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -56934,6 +58303,19 @@
        "cage": 30000.0,
        "length": 18000.0,
        "bottomCover": 0.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2500.0,
+       "used1": 2425.0
       }
      },
      {
@@ -57588,6 +58970,19 @@
        "cage": 30000.0,
        "length": 18000.0,
        "bottomCover": 0.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2500.0,
+       "used1": 2425.0
       }
      },
      {
@@ -58254,6 +59649,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2500.0,
+       "used1": 2425.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -58911,6 +60319,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2500.0,
+       "used1": 2425.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -59557,6 +60978,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2500.0,
+       "used1": 2425.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -60079,6 +61513,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 50000,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -60620,6 +62067,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 50000,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -61163,6 +62623,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 50000,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -61683,6 +63156,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 50000,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -62308,6 +63794,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 50000,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -62859,6 +64358,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 57300,
+       "spacing1": 2000.0,
+       "used1": 1225.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -65791,6 +67303,32 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 6200.0,
+       "used1": 3896.0,
+       "count1": 26
+      }
+     },
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "past",
+       "option": "OneLap",
+       "zones": 1,
+       "typed1": 20900.0,
+       "used1": 23204.0,
+       "count1": 26
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -66376,6 +67914,22 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 2,
+       "typed1": 17700.0,
+       "used1": 15780.0,
+       "count1": 8,
+       "typed2": 21400.0,
+       "used2": 19096.0,
+       "count2": 8
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -66868,6 +68422,22 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 2,
+       "typed1": 7000.0,
+       "used1": 5080.0,
+       "count1": 8,
+       "typed2": 11500.0,
+       "used2": 9196.0,
+       "count2": 8
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -67372,6 +68942,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 14000.0,
+       "used1": 11696.0,
+       "count1": 8
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -67758,6 +69341,22 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "D1000",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 2,
+       "typed1": 4900.0,
+       "used1": 2980.0,
+       "count1": 8,
+       "typed2": 16000.0,
+       "used2": 13696.0,
+       "count2": 8
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -70910,6 +72509,58 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "A",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "B",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "C",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "D",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "D-02",
       "severity": "Warning",
       "data": {
@@ -72474,6 +74125,58 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "A",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "B",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "C",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "D",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "D-02",
       "severity": "Warning",
       "data": {
@@ -72719,7 +74422,21 @@
       "laps": []
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
+      }
+     }
+    ],
     "kgTotal": 699.9970144544839
    }
   },
@@ -72976,6 +74693,19 @@
        "from": 0.0,
        "to": 9000.0
       }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
+      }
      }
     ],
     "kgTotal": 512.7422272576315
@@ -73221,6 +74951,19 @@
        "used": 100.0,
        "type": "P1",
        "field": "Cover"
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
       }
      }
     ],
@@ -73468,6 +75211,19 @@
        "type": "P1",
        "field": "Count",
        "whole": "true"
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
       }
      }
     ],
@@ -73717,6 +75473,19 @@
        "field": "BarsPerBundle",
        "whole": "true"
       }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
+      }
      }
     ],
     "kgTotal": 699.9970144544839
@@ -73962,6 +75731,19 @@
        "value": 13,
        "bundle": 2,
        "used": 1
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
       }
      }
     ],
@@ -74218,6 +76000,19 @@
        "role": "spiral",
        "lap": 144.0,
        "minimum": 300.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
       }
      }
     ],
@@ -74534,6 +76329,19 @@
        "value": 11990.0,
        "step": 25,
        "used": 11975.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -74879,6 +76687,19 @@
        "max": 30000.0,
        "used": 12000.0,
        "field": "StockLength"
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -75283,6 +77104,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -75641,6 +77475,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -75910,6 +77757,19 @@
        "role": "spiral",
        "lap": 240.0,
        "minimum": 300.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
       }
      }
     ],
@@ -76483,6 +78343,19 @@
        "from": 9000.0,
        "to": 9500.0
       }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
+      }
      }
     ],
     "kgTotal": 723.1171728894963
@@ -76779,6 +78652,19 @@
        "stock": 6000.0,
        "bundle": 2,
        "stagger": 2496.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -79191,6 +81077,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 20000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -79754,6 +81653,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 20000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -80214,6 +82126,19 @@
        "lap": 5760.0,
        "stock": 6000.0,
        "used": 1920.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 20000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -80712,6 +82637,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 20000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -81106,6 +83044,19 @@
        "lap": 11750.0,
        "stock": 12000.0,
        "used": 1500.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 20000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -81507,6 +83458,19 @@
        "role": "spiral",
        "lap": 5700.0,
        "stock": 6000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
       }
      },
      {
@@ -81914,6 +83878,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -82144,6 +84121,19 @@
        "role": "longitudinal",
        "lap": 1920.0,
        "stock": 2000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
       }
      },
      {
@@ -82455,6 +84445,19 @@
        "lap": 3200.0,
        "stock": 6000.0,
        "level": "true"
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -82810,6 +84813,19 @@
        "lap": 3000.0,
        "stock": 6000.0,
        "level": "true"
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -83359,6 +85375,19 @@
        "lap": 12000.0,
        "stock": 12000.0,
        "used": 1800.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -84193,6 +86222,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "p",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 1600.0,
+       "used1": 1050.0
+      }
+     },
+     {
       "rule": "Z-06",
       "severity": "Warning",
       "data": {
@@ -84598,6 +86640,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -84932,6 +86987,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 11500.0,
+       "spacing1": 2000.0,
+       "used1": 1425.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -85225,6 +87293,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 11500.0,
+       "spacing1": 2000.0,
+       "used1": 1425.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -85546,6 +87627,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 11500.0,
+       "spacing1": 2000.0,
+       "used1": 1425.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -85793,6 +87887,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
+      }
+     },
      {
       "rule": "K-12",
       "severity": "Warning",
@@ -86157,6 +88264,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -86502,6 +88622,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -86899,6 +89032,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -87249,6 +89395,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 40000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -87582,6 +89741,19 @@
        "max": 200000.0,
        "used": "blank",
        "field": "MaxLiftedCageLength"
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -87985,6 +90157,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -88373,6 +90558,19 @@
        "lap": "pairs",
        "from": 9500.0,
        "to": 11000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -88844,6 +91042,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -89228,6 +91439,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -89626,6 +91850,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -90013,6 +92250,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-11",
       "severity": "Info",
       "data": {
@@ -90322,7 +92572,21 @@
       ]
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 8000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     }
+    ],
     "kgTotal": 939.2530454658076
    }
   },
@@ -90762,6 +93026,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -91332,6 +93609,32 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 11800.0,
+       "used1": 9880.0,
+       "count1": 4
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 28200.0,
+       "spacing1": 2000.0,
+       "used1": 125.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -91839,6 +94142,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 26000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -92270,6 +94586,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-12",
       "severity": "Warning",
       "data": {
@@ -92667,6 +94996,19 @@
        "type": "P1",
        "at": 10980.0,
        "joint": 11000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -93076,6 +95418,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -93441,6 +95796,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -93920,6 +96288,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -94300,6 +96681,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -94751,6 +97145,19 @@
        "from": 20000.0,
        "to": 21500.0,
        "level": 2
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -95244,6 +97651,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 40000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -95874,6 +98294,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 40000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -96317,6 +98750,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -96763,6 +99209,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -97239,6 +99698,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 40000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -97833,6 +100305,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -100978,6 +103463,19 @@
       }
      },
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "added",
+       "option": "AtLowerCageStart",
+       "zones": 1,
+       "typed1": 2725.0,
+       "used1": 2154.0,
+       "count1": 12
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Error",
       "data": {
@@ -101607,6 +104105,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 20000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -102126,6 +104637,19 @@
        "lap": 1600.0,
        "stock": 3000.0,
        "level": "true"
+      }
+     },
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 3000.0,
+       "used1": 1400.0,
+       "count1": 12
       }
      },
      {
@@ -102658,6 +105182,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -103013,6 +105550,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -103395,6 +105945,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -103733,6 +106296,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 11500.0,
+       "spacing1": 2000.0,
+       "used1": 1425.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -104081,6 +106657,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 40000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -104533,6 +107122,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -104972,6 +107574,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -105415,6 +108030,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -105809,6 +108437,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -106302,6 +108943,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 40000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -106713,6 +109367,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 40000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -107261,6 +109928,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 40000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -107680,6 +110360,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 13337.0,
+       "spacing1": 2000.0,
+       "used1": 1262.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -108120,6 +110813,19 @@
        "value": 11990.0,
        "step": 25,
        "used": 11975.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 26137.0,
+       "spacing1": 2000.0,
+       "used1": 62.0
       }
      },
      {
@@ -108577,6 +111283,19 @@
        "below": 16,
        "belowBundle": 2,
        "from": 1237.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 15337.0,
+       "spacing1": 2000.0,
+       "used1": 1262.0
       }
      },
      {
@@ -109490,6 +112209,45 @@
       }
      },
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 3950.0,
+       "used1": 3258.8,
+       "count1": 8
+      }
+     },
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "past",
+       "option": "TypedLength",
+       "zones": 1,
+       "typed1": 19750.0,
+       "used1": 20250.0,
+       "count1": 8
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 26287.0,
+       "spacing1": 2000.0,
+       "used1": 212.0
+      }
+     },
+     {
       "rule": "K-14",
       "severity": "Warning",
       "data": {
@@ -110149,6 +112907,32 @@
       }
      },
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "past",
+       "option": "OneLap",
+       "zones": 1,
+       "typed1": 8800.0,
+       "used1": 9721.6,
+       "count1": 8
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 11200.0,
+       "spacing1": 2000.0,
+       "used1": 1125.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -110689,6 +113473,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 40000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -111135,6 +113932,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 15500.0,
+       "spacing1": 2000.0,
+       "used1": 1425.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -111480,6 +114290,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 11000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -111827,6 +114650,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -112202,6 +115038,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 32000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -112625,6 +115474,32 @@
       }
      },
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "past",
+       "option": "OneLap",
+       "zones": 1,
+       "typed1": 15000.0,
+       "used1": 16200.0,
+       "count1": 8
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 22000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -113038,6 +115913,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -113503,6 +116391,32 @@
       }
      },
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "past",
+       "option": "OneLap",
+       "zones": 1,
+       "typed1": 21000.0,
+       "used1": 21500.0,
+       "count1": 8
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 21500.0,
+       "spacing1": 2000.0,
+       "used1": 1425.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -113933,6 +116847,19 @@
        "actual": 16,
        "from": 14500.0,
        "to": 17400.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 27400.0,
+       "spacing1": 2000.0,
+       "used1": 1325.0
       }
      },
      {
@@ -114417,6 +117344,19 @@
        "actual": 24,
        "from": 9700.0,
        "to": 12100.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 23500.0,
+       "spacing1": 2000.0,
+       "used1": 1425.0
       }
      },
      {
@@ -114910,6 +117850,19 @@
        "actual": 16,
        "from": 21000.0,
        "to": 22000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -115499,6 +118452,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 24350.0,
+       "spacing1": 2000.0,
+       "used1": 275.0
+      }
+     },
+     {
       "rule": "K-14",
       "severity": "Warning",
       "data": {
@@ -116014,6 +118980,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -116407,6 +119386,32 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 12000.0,
+       "used1": 10500.0,
+       "count1": 8
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 32000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -116807,6 +119812,19 @@
        "problem": "beyond",
        "from": 18000.0,
        "to": 20000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      }
     ],
@@ -117364,6 +120382,19 @@
        "problem": "beyond",
        "from": 9000.0,
        "to": 9100.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 850.0
       }
      },
      {
@@ -118017,6 +121048,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -118208,6 +121252,19 @@
        "problem": "uncovered",
        "from": 9000.0,
        "to": 10000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      }
     ],
@@ -118435,6 +121492,19 @@
        "problem": "uncovered",
        "from": 9000.0,
        "to": 10000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      }
     ],
@@ -119113,6 +122183,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "past",
+       "option": "OneLap",
+       "zones": 1,
+       "typed1": 12600,
+       "used1": 13800.0,
+       "count1": 6
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -119211,6 +122294,19 @@
        "lap": "pairs",
        "from": 17837.0,
        "to": 19037.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 21837,
+       "spacing1": 2000.0,
+       "used1": 1762.0
       }
      },
      {
@@ -119933,6 +123029,35 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 14037,
+       "used1": 13137.0,
+       "count1": 4
+      }
+     },
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "past",
+       "option": "OneLap",
+       "zones": 2,
+       "typed1": 3300,
+       "used1": 4500.0,
+       "count1": 2,
+       "typed2": 15287,
+       "used2": 16187.0,
+       "count2": 2
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -119993,6 +123118,19 @@
        "lap": "pairs",
        "from": 18887.0,
        "to": 21287.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 30887,
+       "spacing1": 2000.0,
+       "used1": 812.0
       }
      },
      {
@@ -120768,6 +123906,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 28874,
+       "spacing1": 2000.0,
+       "used1": 799.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -121349,6 +124500,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -121720,6 +124884,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -122079,6 +125256,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -122423,6 +125613,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -122831,6 +126034,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -123175,6 +126391,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -123583,6 +126812,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -123899,6 +127141,19 @@
        "lap": "pairs",
        "from": 11000.0,
        "to": 12000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -124261,6 +127516,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -124577,6 +127845,19 @@
        "lap": "pairs",
        "from": 11000.0,
        "to": 12000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -124939,6 +128220,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -125255,6 +128549,19 @@
        "lap": "pairs",
        "from": 11000.0,
        "to": 12000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -125617,6 +128924,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -125961,6 +129281,32 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 8000,
+       "used1": 7000.0,
+       "count1": 10
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -126356,6 +129702,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 8000,
+       "used1": 7000.0,
+       "count1": 10
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -126366,6 +129725,19 @@
        "lap": "pairs",
        "from": 11000.0,
        "to": 12000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -126838,6 +130210,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 23700.0,
+       "spacing1": 2000.0,
+       "used1": 1625.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -127139,6 +130524,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
+      }
+     },
+     {
       "rule": "K-13",
       "severity": "Info",
       "data": {
@@ -127387,6 +130785,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
+      }
+     },
+     {
       "rule": "K-13",
       "severity": "Info",
       "data": {
@@ -127633,7 +131044,21 @@
       "laps": []
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
+      }
+     }
+    ],
     "kgTotal": 653.7566975844591
    }
   },
@@ -127869,7 +131294,21 @@
       "laps": []
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
+      }
+     }
+    ],
     "kgTotal": 688.4369352369777
    }
   },
@@ -128113,6 +131552,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 400,
+       "used1": -1743.0,
+       "count1": 28
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -128122,6 +131574,19 @@
        "minimum": 100.0,
        "from": 400,
        "to": 9000
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
       }
      },
      {
@@ -128378,6 +131843,32 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 500,
+       "used1": -1354.0,
+       "count1": 16
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
+      }
+     },
      {
       "rule": "K-13",
       "severity": "Info",
@@ -128679,6 +132170,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
+      }
+     },
+     {
       "rule": "K-13",
       "severity": "Info",
       "data": {
@@ -128949,6 +132453,19 @@
        "actual": 20,
        "from": 200,
        "to": 700
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
       }
      },
      {
@@ -129246,6 +132763,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 700,
+       "used1": -1743.0,
+       "count1": 10
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -129256,6 +132786,19 @@
        "lap": "pairs",
        "from": -1743.0,
        "to": 200.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
       }
      },
      {
@@ -129592,6 +133135,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "added",
+       "option": "AtLowerCageStart",
+       "zones": 1,
+       "typed1": 10000,
+       "used1": 8800.0,
+       "count1": 4
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -129614,6 +133170,19 @@
        "lap": "pairs",
        "from": 8800.0,
        "to": 10720.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -129992,6 +133561,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 10000,
+       "used1": 8080.0,
+       "count1": 4
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -130026,6 +133608,19 @@
        "lap": "pairs",
        "from": 8800.0,
        "to": 10720.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -130404,6 +133999,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 10000,
+       "used1": 8080.0,
+       "count1": 7
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -130438,6 +134046,19 @@
        "lap": "pairs",
        "from": 8800.0,
        "to": 10720.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -130816,6 +134437,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "added",
+       "option": "OneLapAbove",
+       "zones": 1,
+       "typed1": 10000,
+       "used1": 8080.0,
+       "count1": 11
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -130850,6 +134484,19 @@
        "lap": "pairs",
        "from": 8800.0,
        "to": 10720.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -131187,6 +134834,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-06",
       "severity": "Info",
@@ -131536,6 +135196,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 18000,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-06",
       "severity": "Info",
       "data": {
@@ -131870,6 +135543,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -132203,6 +135889,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -132552,6 +136251,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -132885,6 +136597,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -133233,6 +136958,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -133495,6 +137233,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 4499.0,
+       "spacing1": 2000.0,
+       "used1": 424.0
+      }
+     },
+     {
       "rule": "D-03",
       "severity": "Warning",
       "data": {
@@ -133739,7 +137490,21 @@
       "laps": []
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 4500.0,
+       "spacing1": 2000.0,
+       "used1": 425.0
+      }
+     }
+    ],
     "kgTotal": 423.89916511135726
    }
   },
@@ -133973,6 +137738,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 2999.0,
+       "spacing1": 2000.0,
+       "used1": 924.0
+      }
+     },
      {
       "rule": "D-03",
       "severity": "Warning",
@@ -134227,7 +138005,21 @@
       "laps": []
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 2425.0,
+       "spacing1": 2000.0,
+       "used1": 350.0
+      }
+     }
+    ],
     "kgTotal": 263.8823907011826
    }
   },
@@ -134470,6 +138262,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 2424.0,
+       "spacing1": 2000.0,
+       "used1": 349.0
+      }
+     },
      {
       "rule": "D-03",
       "severity": "Warning",
@@ -134751,6 +138556,19 @@
        "piles": 2,
        "cutOffs": 0,
        "toes": 1
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 2425.0,
+       "spacing1": 2000.0,
+       "used1": 350.0
       }
      },
      {
@@ -135095,6 +138913,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -135419,6 +139250,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -135885,6 +139729,19 @@
        "from": 4000.0,
        "to": 12000.0
       }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
      }
     ],
     "kgTotal": 625.0556411720138
@@ -136249,6 +140106,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-11",
       "severity": "Info",
@@ -136626,6 +140496,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-11",
       "severity": "Info",
       "data": {
@@ -136971,6 +140854,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -137319,6 +141215,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -137726,6 +141635,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -138059,6 +141981,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -138407,6 +142342,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -138758,6 +142706,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -139125,6 +143086,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -139443,6 +143417,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -139788,6 +143775,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -140137,6 +144137,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -140471,6 +144484,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -140804,6 +144830,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -141165,6 +145204,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -141510,6 +145562,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -141869,6 +145934,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -142204,6 +146282,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -142537,6 +146628,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -142883,6 +146987,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -143244,6 +147361,19 @@
        "to1": 12000.0,
        "pitch1": 257.0,
        "used1": 255.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -143624,6 +147754,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -143984,6 +148127,19 @@
        "to1": 12000.0,
        "pitch1": 257.0,
        "used1": 255.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -144350,6 +148506,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -144712,6 +148881,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -145050,6 +149232,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -145414,6 +149609,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 5000.0,
+       "spacing1": 2000.0,
+       "used1": 925.0
+      }
+     },
+     {
       "rule": "D-04",
       "severity": "Warning",
       "data": {
@@ -145760,6 +149968,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -146093,6 +150314,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
      {
       "rule": "K-04",
       "severity": "Info",
@@ -146453,6 +150687,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -146683,6 +150930,19 @@
        "role": "spiral",
        "cage": 12000.0,
        "first": 75.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
       }
      },
      {
@@ -147093,6 +151353,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -147445,6 +151718,19 @@
       }
      },
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 12000.0,
+       "spacing1": 2000.0,
+       "used1": 1925.0
+      }
+     },
+     {
       "rule": "K-04",
       "severity": "Info",
       "data": {
@@ -147735,7 +152021,21 @@
       "laps": []
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000,
+       "used1": 925.0
+      }
+     }
+    ],
     "kgTotal": 699.9970144544839
    }
   },
@@ -148065,7 +152365,21 @@
       "laps": []
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000,
+       "used1": 925.0
+      }
+     }
+    ],
     "kgTotal": 735.8153804395633
    }
   },
@@ -148395,7 +152709,21 @@
       "laps": []
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000,
+       "used1": 925.0
+      }
+     }
+    ],
     "kgTotal": 727.4921234029589
    }
   },
@@ -148725,7 +153053,21 @@
       "laps": []
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000,
+       "used1": 925.0
+      }
+     }
+    ],
     "kgTotal": 737.1914922696153
    }
   },
@@ -149057,6 +153399,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000,
+       "used1": 925.0
+      }
+     },
+     {
       "rule": "C-06",
       "severity": "Warning",
       "data": {
@@ -149375,6 +153730,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000,
+       "used1": 925.0
+      }
+     },
+     {
       "rule": "D-05",
       "severity": "Warning",
       "data": {
@@ -149623,6 +153991,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000,
+       "used1": 925.0
+      }
+     },
+     {
       "rule": "C-06",
       "severity": "Warning",
       "data": {
@@ -149824,6 +154205,19 @@
        "problem": "uncovered",
        "from": 0.0,
        "to": 500
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000,
+       "used1": 925.0
       }
      },
      {
@@ -150166,7 +154560,21 @@
       "laps": []
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 900,
+       "used1": 825.0
+      }
+     }
+    ],
     "kgTotal": 792.7834508234338
    }
   },
@@ -150497,7 +154905,21 @@
       "laps": []
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 950,
+       "used1": 375.0
+      }
+     }
+    ],
     "kgTotal": 792.7834508234338
    }
   },
@@ -150938,6 +155360,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "past",
+       "option": "OneLap",
+       "zones": 1,
+       "typed1": 665.0,
+       "used1": 2585.0,
+       "count1": 10
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -150948,6 +155383,19 @@
        "lap": "pairs",
        "from": -1255.0,
        "to": 665.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000,
+       "used1": 925.0
       }
      },
      {
@@ -151447,6 +155895,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-10",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "past",
+       "option": "OneLap",
+       "zones": 1,
+       "typed1": 7541.0,
+       "used1": 9000.0,
+       "count1": 10
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -151519,6 +155980,19 @@
        "lap": "pairs",
        "from": 7541.0,
        "to": 9000.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000,
+       "used1": 925.0
       }
      },
      {
@@ -152224,6 +156698,19 @@
        "lap": "pairs",
        "from": 11358.0,
        "to": 13158.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 17358.0,
+       "spacing1": 2000,
+       "used1": 1283.0
       }
      },
      {
@@ -157294,6 +161781,19 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 1000.0
+      }
+     },
+     {
       "rule": "Z-11",
       "severity": "Warning",
       "data": {
@@ -157537,6 +162037,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "EvenWithBothEnds",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 1800.0
+      }
+     },
      {
       "rule": "Z-11",
       "severity": "Warning",
@@ -158089,6 +162602,23 @@
     ],
     "issues": [
      {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 2,
+       "from1": 0.0,
+       "to1": 60.0,
+       "spacing1": 2000.0,
+       "used1": 60.0,
+       "from2": 60.0,
+       "to2": 9000.0,
+       "spacing2": 2000.0,
+       "used2": 940.0
+      }
+     },
+     {
       "rule": "Z-11",
       "severity": "Warning",
       "data": {
@@ -158314,6 +162844,19 @@
        "type": "P1",
        "cage": 60.0,
        "diameter": 1200.0
+      }
+     },
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 60.0,
+       "spacing1": 2000.0,
+       "used1": 60.0
       }
      },
      {
@@ -158656,6 +163199,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 950.0,
+       "used1": 450.0
+      }
+     },
      {
       "rule": "Z-11",
       "severity": "Warning",
@@ -159288,6 +163844,19 @@
      }
     ],
     "issues": [
+     {
+      "rule": "Z-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "option": "FromTopWithBottomRing",
+       "zones": 1,
+       "from1": 0.0,
+       "to1": 9000.0,
+       "spacing1": 2000.0,
+       "used1": 1000.0
+      }
+     },
      {
       "rule": "Z-11",
       "severity": "Warning",

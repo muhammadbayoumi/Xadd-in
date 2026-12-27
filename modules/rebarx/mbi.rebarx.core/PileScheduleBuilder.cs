@@ -901,13 +901,15 @@ namespace mbi.rebarx.core
 
             // The longitudinal bars' arrangement, where no Error stopped it: the bars are cut from it, S-01 finds its laps, and
             // where the bar size changes the rings read it.
-            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(type, entered, through, projections);
+            var outside = new List<(PileZoneRow Zone, bool Added, double At)>();
+            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(type, entered, through, projections, outside);
             // Cut from the bottom, the short bar on top can lap at the cut-off itself: the bars there are then closer than single
             // ones, and a blank projection is the longer length (HeadProjections). The laps stand where they are, counted from the foot.
             if (FromBottom && arrangement != null && double.IsNaN(_preferences.Projection) && LapsAtHead(arrangement))
             {
                 projections = HeadProjections(entered, inner, type.Cover, true);
-                arrangement = LongitudinalRuns(type, entered, through, projections);
+                outside.Clear();
+                arrangement = LongitudinalRuns(type, entered, through, projections, outside);
             }
             if (!_suggest) _priced = arrangement;
             var layout = new CageLayout();
@@ -986,12 +988,17 @@ namespace mbi.rebarx.core
             var bars = new List<Pending>();
             var helices = new Dictionary<PileZoneRow, SpiralHelix>();
             if (!type.IsBlocked(BarRole.Longitudinal))
-                bars.AddRange(LongitudinalBars(arrangement.Groups));     // not blocked, so the arrangement is known
+            {
+                bars.AddRange(LongitudinalBars(arrangement.Groups));
+                OutsideZones(type, outside);
+            }
             if (!type.IsBlocked(BarRole.Spiral))
                 bars.AddRange(SpiralBars(type, spiralZones, inner, helices, arrangement == null ? new List<Piece>() : arrangement.Cages));
             if (!type.IsBlocked(BarRole.Ring))
             {
-                bars.AddRange(RingBars(ringZones.Where(z => !ringsLeftOut.Contains(z)).ToList(), rings, inner, sizes));
+                var madeZones = ringZones.Where(z => !ringsLeftOut.Contains(z)).ToList();
+                bars.AddRange(RingBars(madeZones, rings, inner, sizes));
+                RingFindings(type, madeZones.Where(z => rings.ContainsKey(z) && rings[z].Count > 0), rings);
                 EmptyRingZones(type, ringZones, rings, ringsAsTyped);
             }
             EndsAboveToe(type, type.IsBlocked(BarRole.Spiral) ? new List<PileZoneRow>() : spiralZones,
@@ -2109,12 +2116,13 @@ namespace mbi.rebarx.core
         /// bars before it in its bundle (#1501, #1624).
         /// </summary>
         private Arrangement LongitudinalRuns(TypeState type, List<PileZoneRow> zones, HashSet<(int Zone, int Line)> through,
-                                             Dictionary<PileZoneRow, double> projections)
+                                             Dictionary<PileZoneRow, double> projections,
+                                             List<(PileZoneRow Zone, bool Added, double At)> outside)
         {
             // The last typed zone sets the limit for a size lap and for bars extended past a change (#1839).
             double bottom = zones[zones.Count - 1].To;
             var ended = new List<PlacedRun>();      // every run, in the order they end
-            var align = new List<PlacedRun>();
+            var additions = new List<(PileZoneRow Zone, PlacedRun Run)>();
             var lines = new List<Line>();       // the bar lines running, the last added last
             var stopped = new Dictionary<int, Line>();      // the bar lines that stopped, by their place among the lines
             for (int j = 0; j < zones.Count; j++)
@@ -2134,7 +2142,11 @@ namespace mbi.rebarx.core
                         Line last = lines[place];
                         lines.RemoveAt(place);
                         if (!through.Contains((j, place)))
+                        {
                             EndRun(ended, last, end + StoppingRunOn(above), zones, above, RunEnd.Stop);
+                            double at = last.Runs[last.Runs.Count - 1].To;
+                            if (at > end + Tol) outside.Add((above, false, at));
+                        }
                         stopped[place] = last;
                     }
                     if (zone.Bar != above.Bar)
@@ -2175,10 +2187,10 @@ namespace mbi.rebarx.core
                         lines.Add(new Line(lines.Count, start, zone.Bar));
                     }
                     StartRun(lines[lines.Count - 1], lines, places, projections[zone]);
-                    if (j > 0 && _preferences.AddedBarsStart == AddedBarsStart.AtLowerCageStart)
+                    if (j > 0 && _preferences.AddedBarsStart != AddedBarsStart.AtZoneTop)
                     {
                         Line added = lines[lines.Count - 1];
-                        align.Add(new PlacedRun(added, added.Runs.Count));
+                        additions.Add((zone, new PlacedRun(added, added.Runs.Count)));
                     }
                 }
             }
@@ -2197,7 +2209,14 @@ namespace mbi.rebarx.core
             List<Piece> first = lines[0].Runs.Select(Turn).ToList();
             if (FromBottom) first.Reverse();
             List<Piece> cages = InCutLevels(() => Cages(Fellows(every), first));       // in the levels and the order of the cut, till they are given
-            if (align.Count > 0 && cages.Count > 1) AlignAddedBars(align, TopDown(cages), lines[0]);
+            if (additions.Count > 0 && cages.Count > 1 && _preferences.AddedBarsStart == AddedBarsStart.AtLowerCageStart)
+                AlignAddedBars(additions.Select(a => a.Run).ToList(), TopDown(cages), lines[0]);
+            foreach (var addition in additions)
+            {
+                var run = addition.Run;
+                double at = run.Line.Runs[run.Run].From;
+                if (at < addition.Zone.From - Tol) outside.Add((addition.Zone, true, at));
+            }
             List<double> feet = cages.Take(Math.Max(0, cages.Count - 1)).Select(c => c.To).ToList();
             if (FromBottom) AnchorAtFeet(every);
             List<PlacedRun> split = InCutLevels(() => SplitAtJoints(ended, every, cages, zones.Any(z => BarsPerBundle((LongitudinalZoneRow)z) > 1)));
@@ -3537,6 +3556,86 @@ namespace mbi.rebarx.core
                 positions[zone] = at;
             }
             return positions;
+        }
+
+        // Only starts and stops at a count change enter this list. Neither a size lap nor a stock cut does.
+        private void OutsideZones(TypeState type, List<(PileZoneRow Zone, bool Added, double At)> outside)
+        {
+            foreach (var cause in outside.GroupBy(move => move.Added))
+            {
+                bool added = cause.Key;
+                var moves = cause.GroupBy(move => (move.Zone, move.At)).OrderBy(g => g.Key.Zone.From).ThenBy(g => g.Key.At).ToList();
+                var data = new List<KeyValuePair<string, string>>
+                {
+                    IssueText.Pair("type", type.Mark), IssueText.Pair("problem", added ? "added" : "past"),
+                    IssueText.Pair("option", added ? _preferences.AddedBarsStart.ToString() : _preferences.BarsPastZoneChange.ToString()),
+                    IssueText.Pair("zones", (long)moves.Count)
+                };
+                for (int i = 0; i < moves.Count; i++)
+                {
+                    string n = IssueText.Integer(i + 1);
+                    var move = moves[i].Key;
+                    data.Add(IssueText.Pair("count" + n, (long)moves[i].Count()));
+                    data.Add(IssueText.Pair("typed" + n, added ? move.Zone.From : move.Zone.To));
+                    data.Add(IssueText.Computed("used" + n, move.At));
+                }
+                Add(PileRules.BarsOutsideZone, IssueSeverity.Warning,
+                    moves.Select(g => g.Key.Zone).Distinct().Select(z => Cell(z.Table, z.Row, PileTables.Count)), null, data);
+            }
+        }
+
+        private void RingFindings(TypeState type, IEnumerable<PileZoneRow> made, Dictionary<PileZoneRow, List<double>> rings)
+        {
+            // Both distributions can change the last gap. Under even distribution it also describes every other gap.
+            var gaps = new List<(RingZoneRow Zone, double Gap)>();
+            var rounded = new SortedSet<double>();
+            double lap = _preferences.LapRing;
+            foreach (RingZoneRow zone in made)
+            {
+                var at = rings[zone];
+                if (at.Count > 1)
+                {
+                    double gap = at[at.Count - 1] - at[at.Count - 2];
+                    if (Math.Abs(gap - zone.Spacing) > Tol) gaps.Add((zone, gap));
+                }
+                if (!double.IsNaN(lap) && RingLap(zone.Bar) > lap * zone.Bar + Tol) rounded.Add(zone.Bar);
+            }
+            if (gaps.Count > 0)
+            {
+                var data = new List<KeyValuePair<string, string>>
+                {
+                    IssueText.Pair("type", type.Mark), IssueText.Pair("option", _preferences.RingDistribution.ToString()),
+                    IssueText.Pair("zones", (long)gaps.Count)
+                };
+                for (int i = 0; i < gaps.Count; i++)
+                {
+                    string n = IssueText.Integer(i + 1);
+                    var zone = gaps[i].Zone;
+                    data.Add(IssueText.Pair("from" + n, zone.From));
+                    data.Add(IssueText.Pair("to" + n, zone.To));
+                    data.Add(IssueText.Pair("spacing" + n, zone.Spacing));
+                    data.Add(IssueText.Computed("used" + n, gaps[i].Gap));
+                }
+                Add(PileRules.RingGapsDiffer, IssueSeverity.Warning,
+                    gaps.Select(g => Cell(g.Zone.Table, g.Zone.Row, PileTables.Spacing)), null, data);
+            }
+            if (rounded.Count > 0)
+            {
+                var data = new List<KeyValuePair<string, string>>
+                {
+                    IssueText.Pair("type", type.Mark), IssueText.Pair("step", (long)_dimension),
+                    IssueText.Pair("lap", lap), IssueText.Pair("sizes", (long)rounded.Count)
+                };
+                int index = 0;
+                foreach (double bar in rounded)
+                {
+                    string n = IssueText.Integer(++index);
+                    data.Add(IssueText.Pair("bar" + n, bar));
+                    data.Add(IssueText.Pair("typed" + n, lap * bar));
+                    data.Add(IssueText.Pair("used" + n, RingLap(bar)));
+                }
+                Add(PileRules.RingLapRounded, IssueSeverity.Warning, Cells(Cell(PileTables.Settings, 0, PileTables.LapRing)), null, data);
+            }
         }
 
         /// <summary>

@@ -104,12 +104,14 @@ namespace RebarX.Core.Tests.Support
         }
 
         /// <summary>
-        /// No issue other than those of <paramref name="rules"/>. The detailing checks, D-01 to D-08 (#1522), are set aside: the
+        /// No issue other than those of <paramref name="rules"/> and the ring gaps checked against the positions in ZonesAgree.
+        /// The detailing checks, D-01 to D-08 (#1522), are set aside: the
         /// piles of the other rules are drawn small or thin on purpose, and DetailingRulesTests and the vectors hold the checks.
         /// </summary>
         public static void Only(PileSchedule schedule, params string[] rules)
         {
-            var other = schedule.Issues.Where(i => !rules.Contains(i.RuleId) && !i.RuleId.StartsWith("D-", StringComparison.Ordinal)).ToList();
+            var other = schedule.Issues.Where(i => !rules.Contains(i.RuleId) && i.RuleId != PileRules.RingGapsDiffer
+                                                   && !i.RuleId.StartsWith("D-", StringComparison.Ordinal)).ToList();
             Assert.True(other.Count == 0, "Unexpected issues: " + Describe(schedule));
         }
 
@@ -222,6 +224,33 @@ namespace RebarX.Core.Tests.Support
                 Assert.True(!helix || (wound ? zone.Turns.Value > 0 && zone.SpiralLength.Value > 0
                                              : zone.Turns.Value == 0 && zone.SpiralLength.Value == 0 && zone.Marks.Count == 0),
                             where + ": turns " + zone.Turns + ", length " + zone.SpiralLength + ".");
+            }
+            // Check Z-09 independently, including the usual shortened last gap of the test pile.
+            var changed = new List<int>();
+            foreach (var zone in type.RingZones)
+            {
+                var levels = type.Rings.Where(r => !r.Placement.InCap && r.Placement.Row == zone.Row).Select(r => r.At).ToList();
+                if (levels.Zip(levels.Skip(1), (a, b) => b - a).Any(g => Math.Abs(g - zone.Spacing) > BarCutting.Tolerance))
+                    changed.Add(zone.Row);
+            }
+            var gaps = schedule.Issues.Where(i => i.RuleId == PileRules.RingGapsDiffer && i.Data["type"] == type.Mark).ToList();
+            Assert.Equal(changed.Count == 0 ? 0 : 1, gaps.Count);
+            if (changed.Count > 0)
+            {
+                Assert.Equal(IssueSeverity.Warning, gaps[0].Severity);
+                Assert.Equal(changed.Count, gaps[0].Cells.Count);
+                for (int i = 0; i < changed.Count; i++) Cell(gaps[0].Cells[i], PileTables.Rings, changed[i], PileTables.Spacing);
+            }
+            foreach (Issue issue in schedule.Issues.Where(i => i.RuleId == PileRules.BarsOutsideZone && i.Data["type"] == type.Mark))
+            {
+                Assert.Equal(IssueSeverity.Warning, issue.Severity);
+                Assert.Equal(Number(issue, "zones"), (double)issue.Cells.Count);
+                for (int i = 0; i < issue.Cells.Count; i++)
+                {
+                    double typed = Number(issue, "typed" + (i + 1).ToString(CultureInfo.InvariantCulture));
+                    var zone = type.LongitudinalZones.Single(z => (issue.Data["problem"] == "added" ? z.From : z.To) == typed);
+                    Cell(issue.Cells[i], PileTables.Longitudinal, zone.Row, PileTables.Count);
+                }
             }
             // The model gives each affected spiral zone's typed bounds. Check the source cells against those same rows.
             foreach (Issue issue in schedule.Issues.Where(i => (i.RuleId == PileRules.SpiralPitchRounded || i.RuleId == PileRules.EmptySpiralZone)
