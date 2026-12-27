@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Threading;
@@ -38,6 +39,8 @@ namespace mbi.window.webview
         private int _starts;
         private int _waited;
         private bool _ready;
+        private readonly Queue<Action> _held = new Queue<Action>();
+        private bool _alone;
 
         /// <summary>The page of <paramref name="window"/>, not opened yet.</summary>
         /// <param name="window">The window the page stands in.</param>
@@ -128,8 +131,8 @@ namespace mbi.window.webview
                     {
                         browser = _make();
                         _browser = browser;
-                        browser.Sent += (source, json) => Post(browser, "Reading the page's message", () => Read(source, json));
-                        browser.Ended += repair => Post(browser, "Bringing the page back", () => BringBack(repair));
+                        browser.Sent += (source, json) => _window.Post(() => InTurn(browser, "Reading the page's message", () => Read(source, json)));
+                        browser.Ended += repair => _window.Post(() => InTurn(browser, "Bringing the page back", () => BringBack(repair)));
                         _window.SetContent(browser.Control);
                         // From here, as a browser can hang while it starts; and from the beginning once it has opened.
                         Wait();
@@ -168,13 +171,37 @@ namespace mbi.window.webview
                 SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
         }
 
-        // Out of the browser's own call, and only while this browser is the one held.
-        private void Post(IPageBrowser browser, string operation, Action action)
+        // Out of the browser's own call, and only while this browser is the one held. What comes while the clipboard is read waits, and
+        // is taken in its order once the paste has ended.
+        private void InTurn(IPageBrowser browser, string operation, Action action)
         {
-            _window.Post(() =>
+            _held.Enqueue(() =>
             {
                 if (ReferenceEquals(browser, _browser)) ModuleGuard.Run(_log, operation, action);
             });
+            TakeHeld();
+        }
+
+        private void TakeHeld()
+        {
+            while (!_alone && _held.Count > 0) _held.Dequeue()();
+        }
+
+        /// <summary>
+        /// Reads the clipboard with nothing of the page taken meanwhile. While the program that copied is slow Windows can run what the
+        /// window has posted to itself: a value typed after the paste would be taken before it, and the paste refused.
+        /// </summary>
+        internal T Alone<T>(Func<T> read)
+        {
+            _alone = true;
+            try
+            {
+                return read();
+            }
+            finally
+            {
+                _alone = false;
+            }
         }
 
         private void Read(string source, string json)
@@ -267,7 +294,8 @@ namespace mbi.window.webview
         }
 
         // Closing a browser that hangs holds the thread. So the user's close waits for its answer, with the window invisible and the
-        // thread free. Nothing is asked before the browser has opened, or where there is none, and the window closes at once.
+        // thread free. It waits too for a paste that reads a slow clipboard, and for what was typed after it. Nothing is asked before the
+        // browser has opened, or where there is none, and the window closes at once.
         private bool PutOffClosing()
         {
             // Closed again while it waits: the wait does not begin anew.
@@ -276,7 +304,7 @@ namespace mbi.window.webview
             ModuleGuard.Run(_log, "Closing the page", () =>
             {
                 _browser?.Ask();
-                if (_browser == null || _browser.Answered) return;
+                if (_browser == null || (_browser.Answered && !_alone)) return;
                 _left = 0;
                 _leaving.Start();
                 putOff = true;
@@ -286,11 +314,10 @@ namespace mbi.window.webview
 
         private void Leave()
         {
-            if (_browser != null && !_browser.Answered)
-            {
-                if (++_left < LastTurns) return;
-                _browser.TakeAsHung();
-            }
+            TakeHeld();
+            bool hangs = _browser != null && !_browser.Answered;
+            if ((hangs || _alone) && ++_left < LastTurns) return;
+            if (hangs) _browser.TakeAsHung();
 
             CloseNow();
         }
