@@ -123,13 +123,14 @@ namespace Window.WebView.Tests
         }
 
         // The names of what the newest browser got since the last time.
-        private string[] Got(bool ready = false, WebWindow window = null)
+        private string[] Got(bool ready = false)
         {
             FakeBrowser browser = _made.Last();
             if (ready) browser.Send(@"{""t"":""ready"",""v"":1,""protocol"":1}");
             Pump();
-            // Finish this window's queued sends even if DoEvents returned before their wake-up message.
-            if (window != null) window.EndInvoke(window.BeginInvoke(new Action(() => { })));
+            // Finish the windows' queued sends even if DoEvents returned before their wake-up message: else the last thing read here is the one before
+            // the last (#2561).
+            foreach (WebWindow open in _ends.OfType<WebWindow>().Where(w => w.IsHandleCreated).ToList()) open.EndInvoke(open.BeginInvoke(new Action(() => { })));
             string[] got = browser.Did.ToArray();
             browser.Did.Clear();
             return got;
@@ -512,7 +513,7 @@ namespace Window.WebView.Tests
             // so even applying the same bounds again after the first drawing can resize it (#2379).
             window.Window.ClientSize = new Size(1000, 640);
             window.Open();
-            string[] Read(bool ready = false) => Got(ready, window.Window);
+            string[] Read(bool ready = false) => Got(ready);
 
             // A hand on the edge that changes nothing draws nothing.
             Assert.Contains("drawing", Kinds(Read(true)));
