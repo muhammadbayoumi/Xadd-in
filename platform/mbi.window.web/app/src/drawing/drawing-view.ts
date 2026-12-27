@@ -29,9 +29,10 @@ function read(text: string): SVGSVGElement {
   return svg;
 }
 
-// The text cut before each group that keeps its size and before its end, and whether a piece is such a group and no more.
+// The text cut before each group that keeps its size and before its end, and whether a piece is such a group and no more: one <g
+// and one </g>, at its two ends.
 const cut = (text: string) => text.split(/(?=<g data-anchor=|<\/svg>$)/);
-const whole = (piece: string) => piece.startsWith('<g ') && piece.indexOf('</g>') === piece.length - 4;
+const whole = (piece: string) => piece.lastIndexOf('<g') === 0 && piece.indexOf('</g>') === piece.length - 4;
 
 // Measure in the shape's own coordinates, including when the text is turned.
 function distance(shape: Shape, point: DOMPoint, px: number, width: number, filled: boolean): number {
@@ -130,7 +131,8 @@ export class DrawingView {
   private fromWindow = false;
   private marks: SVGElement[] = [];
   private waits: (() => void) | null = null; // Puts in a drawing that is read. Until then all else here is of the one before it.
-  private asked: string[] | null = null; // What the window marked meanwhile, which can be in the new one alone.
+  // What the window marked meanwhile, which can be in the new one alone. It counts as picked until the user picks.
+  private asked: string[] | null = null;
 
   constructor(private readonly box: HTMLElement, private readonly status: HTMLElement, private readonly onPick: (entity: string) => void,
               private readonly onFit: (fitted: boolean) => void, private readonly several: boolean) {
@@ -140,7 +142,13 @@ export class DrawingView {
     box.addEventListener('wheel', event => this.wheel(event), { passive: false });
     box.addEventListener('pointerdown', event => this.press(event));
     // Marked anew too: what was marked while the pane was closed is a copy of a name that had no room yet.
-    new ResizeObserver(() => this.pick(this.picked, true, false, this.entities)).observe(box);
+    new ResizeObserver(() => this.again()).observe(box);
+  }
+
+  // For whoever made the view, when it lets go of it. Another view can have the box by then, and what this one listens to there
+  // does nothing without a drawing.
+  end(): void {
+    this.waits = this.svg = null;
   }
 
   show(caption: string, text: string, message = ''): void {
@@ -173,7 +181,7 @@ export class DrawingView {
     // answers, until then.
     this.waits = put;
     requestAnimationFrame(() => setTimeout(() => {
-      if (this.waits === put && this.box.isConnected) put();
+      if (this.waits === put) put();
     }));
   }
 
@@ -196,13 +204,15 @@ export class DrawingView {
       return originals[place]!;
     });
     if (fresh.length > many || !fresh.every(whole) || !originals.every((each, i) => stay.has(each) || whole(before[i + 1]!))) return false;
-    let groups: Fixed[];
+    // Read between the first and the last piece, so that nothing passes here that the whole would be refused for.
+    let around: SVGSVGElement;
     try {
-      groups = fixedIn(read(`<svg xmlns="${svg.namespaceURI}">${fresh.join('')}</svg>`));
+      around = read(pieces[0] + fresh.join('') + pieces.at(-1));
     } catch {
       return false; // Refused as a whole then, with its own reason.
     }
-    if (groups.length !== fresh.length) return false;
+    const groups = fixedIn(around);
+    if (groups.length !== fresh.length || groups.some(({ group }) => group.parentNode !== around)) return false;
     keepSize(groups, this.scale);
     for (const each of originals) if (!stay.has(each)) each.group.remove();
     // From the last to the first: what follows a group in the text stands between it and the next one.
@@ -275,7 +285,7 @@ export class DrawingView {
 
   private pick(entity: string, redraw = false, notify = true, entities = entity ? [entity] : []): void {
     // A row may be the second of two with the same name. Its first press still goes to the first row.
-    const navigate = this.fromWindow && notify && !redraw;
+    const navigate = (this.fromWindow || !!this.asked?.length) && notify && !redraw;
     if (!redraw) {
       this.fromWindow = false;
       this.asked = null;
@@ -302,6 +312,10 @@ export class DrawingView {
     if ((changed || navigate) && notify) this.onPick(entity);
   }
 
+  private again(): void {
+    this.pick(this.picked, true, false, this.entities);
+  }
+
   reset(): void {
     this.place = null;
     this.draw();
@@ -311,9 +325,19 @@ export class DrawingView {
     return fit(this.paper, this.words, this.box.clientWidth, this.box.clientHeight, this.most);
   }
 
+  private get room(): boolean {
+    return this.box.clientWidth > 0 && this.box.clientHeight > 0; // None while words take the drawing's place.
+  }
+
   private draw(): void {
     if (!this.svg) return;
-    if (!this.box.clientWidth || !this.box.clientHeight) return; // Hidden while words take the drawing's place.
+    if (!this.room) {
+      // The browser tells when there is some, but not of a pane that was hidden and shown again within one frame.
+      requestAnimationFrame(() => {
+        if (this.room) this.again();
+      });
+      return;
+    }
     const fit = this.fit();
     if (this.place && this.place.scale < fit.scale) this.place = null;
     this.onFit(this.place === null);
@@ -348,9 +372,8 @@ export class DrawingView {
   }
 
   private wheel(event: WheelEvent): void {
-    if (this.several && !event.ctrlKey) return;
+    if (!this.svg || (this.several && !event.ctrlKey)) return;
     event.preventDefault();
-    if (!this.svg) return;
     const { wheelDeltaY } = event as WheelEvent & { wheelDeltaY: number };
     // Edge reports a whole notch even for the smallest spread on a touchpad.
     const pinch = event.ctrlKey && Math.abs(event.deltaY) < Math.abs(wheelDeltaY) / 4;

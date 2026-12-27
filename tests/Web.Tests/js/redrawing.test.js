@@ -1,9 +1,7 @@
 import { equal, test, until } from './run.js';
-import { expectFailures, openPage } from './page.js';
-import { box, near, say } from './drawing.js';
+import { expectFailures } from './page.js';
+import { box, near } from './drawing.js';
 import { change, draw, entity, far, look, marked, piles, plan, shown } from './plan.js';
-import { frame } from './frame.data.js';
-import { pane } from './pane.data.js';
 
 // A drawing that comes again (#2514): what is as before stays in the page, and a large one that is all new comes in a frame
 // later.
@@ -24,21 +22,39 @@ function swaps(page) {
   return seen;
 }
 const at = (svg) => /data-at="([^"]*)"/.exec(svg)[1];
-
-test('A moved pile leaves the other groups in the page', async () => {
-  const page = await shown(old, 'P-213'), before = groups(page), calls = { getBBox: 0, measureText: 0 };
-  for (const [type, name] of [[page.SVGGraphicsElement, 'getBBox'], [page.CanvasRenderingContext2D, 'measureText']]) {
-    const own = type.prototype[name];
-    type.prototype[name] = function (...values) {
+const wheel = (page) => box(page).dispatchEvent(new page.WheelEvent('wheel',
+  { deltaY: -100, wheelDeltaY: 120, clientX: 166, clientY: 150, cancelable: true }));
+const escape = (page) => box(page).dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape' }));
+// How often the page asks for what costs it much, and each place it writes: the browser lays out again whatever is written, the
+// same value too. Counted and not timed, so that a slow computer changes nothing. PilesPageTests.cs times the keys in the real window.
+function costs(page) {
+  const calls = { getBBox: 0, measureText: 0, getComputedStyle: 0 }, written = [];
+  for (const [owner, name] of [[page.SVGGraphicsElement.prototype, 'getBBox'], [page.CanvasRenderingContext2D.prototype, 'measureText'],
+    [page, 'getComputedStyle']]) {
+    const own = owner[name];
+    owner[name] = function (...values) {
       calls[name]++;
       return own.apply(this, values);
     };
   }
+  new page.MutationObserver((records) => written.push(...records.map(({ attributeName, target }) => attributeName + ' ' + target.localName)))
+    .observe(svgOf(page), { attributes: true, subtree: true, attributeFilter: ['transform', 'viewBox', 'd', 'x', 'y'] });
+  return { calls, written };
+}
+// A small drawing, for what the window itself never writes.
+const line = (y) => `<path stroke="black" stroke-width="0.25" d="M0 ${y}H60"/>`;
+const ring = (x, name) => `<g data-anchor="${x} 20"><path data-entity="${name}" stroke="black" stroke-width="0.25" d="M${x - 2} 20H${x + 2}"/></g>`;
+const flat = (...parts) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 40" fill="none">${parts.join('')}</svg>`;
+
+test('A moved pile leaves the other groups in the page', async () => {
+  const page = await shown(old, 'P-213'), before = groups(page), { calls, written } = costs(page);
   draw(page, plan(change(all, 'P-213', { x: 145.1 })));
   const after = new Set(groups(page));
   equal([before.length, after.size, before.filter((group) => after.has(group)).length], [1502, 1502, 1499]);
-  equal(calls, { getBBox: 2, measureText: 1 }); // Its own ring, dot and name.
+  equal(calls, { getBBox: 2, measureText: 1, getComputedStyle: 6 }); // Its own ring, dot and name, and the two marks of each.
   equal(inkOf(page), ['P-213 · P1']);
+  await frames(page, 1);
+  equal(written, []);
 });
 
 test('A changed plan looks like one that is drawn anew', async () => {
@@ -70,12 +86,10 @@ test('A plan that loses its names loses their count', async () => {
 });
 
 test('What stands between the groups keeps its order', async () => {
-  const ring = (x, name) => `<g data-anchor="${x} 20"><path data-entity="${name}" stroke="black" stroke-width="0.25" d="M${x - 2} 20H${x + 2}"/></g>`;
-  const path = '<path stroke="black" stroke-width="0.25" d="M0 10H60"/>';
+  const path = line(10);
   const sheet = (first, inside, last) => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 40" fill="none">' + first + path +
     `<clipPath id="c"><path d="M0 0H60V40H0Z"/></clipPath><g clip-path="url(#c)">${inside}</g>${path}${last}</svg>`;
   const [a, b, c, d] = [10, 20, 30, 40].map((x, i) => ring(x, 'abcd'[i]));
-  const flat = (...parts) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 40" fill="none">${parts.join('')}</svg>`;
   const sheets = [sheet(a, b + c, d), sheet(a, d + c, d), sheet(a, d + b + c, d), sheet(a, b + c + d, d), sheet(b, b + c, d), sheet('', b + c, d),
     sheet(a + b, b + c, d), sheet(a, b + c, d + a), sheet(a, b + c, ''), sheet(a, '', d), sheet(a, b + c, d),
     flat(a, b, c), flat(a, d + path, c), flat(a, b, c), flat(a, b + path, c), flat(a, c), flat(a, c, b), flat(c, b)];
@@ -84,6 +98,28 @@ test('What stands between the groups keeps its order', async () => {
     return look(page);
   });
   for (const [i, svg] of sheets.entries()) equal(changed[i], look(await shown(svg)));
+});
+
+test('A shape between two groups is drawn anew', async () => {
+  for (const inside of [
+    (y) => [`<g data-anchor="10 20"/>${line(y)}<g></g>`, ring(30, 'b')],
+    (y) => ['<g>', `<g data-anchor="10 20"/>${line(y)}</g>`], // The last </g> is that of the first <g>.
+  ]) {
+    const [before, after] = [5, 15].map((y) => flat(...inside(y)));
+    const page = await shown(before);
+    draw(page, after);
+    equal(look(page), look(await shown(after)));
+  }
+});
+
+test('A new group is refused as in the whole drawing', async () => {
+  // What stands before the <svg> makes each text one of another namespace. A group that is read by itself does not know that.
+  const first = '<!DOCTYPE svg [<!ATTLIST text xmlns CDATA "urn:other">]>', name = '<text x="30" y="20" font-size="5" textLength="9">b</text>';
+  const page = await shown(first + flat(ring(10, 'a')));
+  expectFailures(page);
+  equal(groups(page).length, 1);
+  draw(page, first + flat(ring(10, 'a'), `<g data-anchor="30 20">${name}</g>`));
+  equal([box(page).childNodes.length, page.sent.at(-1).text], [0, 'Uncaught Error: A drawing may not hold <text>.']);
 });
 
 test('A refused group refuses the whole plan', async () => {
@@ -156,12 +192,11 @@ test('What is done while a plan waits is kept', async () => {
     const { left, right } = box(page).querySelector(`path[data-entity="${entity(name)}"]`).getBoundingClientRect();
     return (left + right) / 2 - 166;
   };
-  const wheel = () => box(page).dispatchEvent(new page.WheelEvent('wheel', { deltaY: -100, wheelDeltaY: 120, clientX: 166, clientY: 150, cancelable: true }));
-  for (let i = 0; i < 4; i++) wheel();
+  for (let i = 0; i < 4; i++) wheel(page);
   draw(page, plan(moved));
   marked(page, 'New'); // In the new plan alone.
   const before = scale(), place = off('P-313');
-  wheel();
+  wheel(page);
   near(scale(), before * 1.2);
   near(off('P-313'), place * 1.2);
   const svg = svgOf(page);
@@ -184,6 +219,19 @@ test('A press while a plan waits picks for both', async () => {
   equal([posts(page), inkOf(page)], [[entity('P-026')], ['P-026 · P1']]);
 });
 
+test('Escape while a plan waits is told to the window', async () => {
+  const page = await shown(old), svg = svgOf(page);
+  draw(page, plan(change(far(all, 'P-100'), 'P-213', { name: 'New' })));
+  marked(page);
+  escape(page);
+  equal(posts(page), []);
+  marked(page, 'New'); // In the new plan alone, and the window goes on holding it until it is told.
+  escape(page);
+  equal(posts(page), ['']);
+  await until(() => svgOf(page) !== svg);
+  equal([posts(page), box(page).querySelectorAll('.mark').length], [[''], 0]);
+});
+
 test('A pile that goes with a plan that waits is let go', async () => {
   const page = await shown(old, 'P-213'), svg = svgOf(page);
   draw(page, plan(far(all, 'P-100').filter(({ name }) => name !== 'P-213')));
@@ -200,6 +248,48 @@ test('A plan that waits goes with its pane', async () => {
   equal([box(page), posts(page)], [null, []]);
 });
 
+// One part and two have a view each on the same box.
+const parts = (page, svg, ...captions) => page.say({ t: 'drawing', v: 1, parts: captions.map((caption) => ({ caption, svg, height: 0, hidden: '' })) });
+
+test('A plan that waits goes with its view', async () => {
+  const page = await shown(old), [first, second] = [20, 30].map((by) => plan(far(all, 'P-100', by)));
+  draw(page, first);
+  parts(page, second, 'Plan', 'Section');
+  await frames(page, 4);
+  equal([...page.document.querySelectorAll('.drawing > svg')].map((svg) => svg.dataset.at), [at(second), at(second)]);
+});
+
+test('A view that is replaced leaves all to the next', async () => {
+  const small = plan(piles(20)), page = await shown(small, 'P-013');
+  const inks = () => [...page.document.querySelectorAll('.ink text')].map((text) => text.textContent);
+  parts(page, small, 'Plan', 'Section');
+  marked(page, 'P-014');
+  equal(inks(), ['P-014 · P1', 'P-014 · P1']);
+  equal(wheel(page), true); // Of two parts a wheel scrolls the pane.
+  escape(page);
+  equal([inks(), posts(page)], [[], ['']]);
+  parts(page, small, 'Plan');
+  marked(page, 'P-015');
+  equal([inks(), wheel(page)], [['P-015 · P1'], false]);
+  escape(page);
+  equal([inks(), posts(page)], [[], ['', '']]);
+});
+
+test('A pane shown again at once draws what came', async () => {
+  const moved = plan(change(all, 'P-213', { x: 141.3, y: 20.2 }));
+  for (const [svg, caption] of [[moved, 'Plan'], [moved, 'Other'], [old, 'Plan']]) {
+    const page = await shown(old, 'P-213'), part = page.document.querySelector('.drawing-part');
+    await frames(page, 2);
+    // The browser never tells of this: at the end of the frame the size is as it was.
+    part.style.display = 'none';
+    draw(page, svg, caption);
+    marked(page, 'P-214');
+    part.style.display = '';
+    await frames(page, 2);
+    equal(look(page), look(await shown(svg, 'P-214')));
+  }
+});
+
 test('A pane that opens marks its pile whole', async () => {
   const page = await shown(plan(piles(20))), part = page.document.querySelector('.drawing-part');
   part.style.display = 'none';
@@ -214,36 +304,25 @@ test('A pane that opens marks its pile whole', async () => {
 });
 
 test('A mark writes the place of no other group', async () => {
-  const page = await shown(old, 'P-213'), written = [];
-  // The browser lays out again whatever is written, the same value too.
-  new page.MutationObserver((records) => written.push(...records.map(({ attributeName, target }) => attributeName + ' ' + target.localName)))
-    .observe(svgOf(page), { attributes: true, subtree: true, attributeFilter: ['transform', 'viewBox', 'd', 'x', 'y'] });
+  const page = await shown(old, 'P-213');
+  await frames(page, 2); // The browser tells the size it opened with, and the pile is marked anew.
+  const { calls, written } = costs(page);
   marked(page, 'P-214');
   await frames(page, 1);
   equal([written, inkOf(page)], [[], ['P-214 · P1']]);
+  equal(calls, { getBBox: 0, measureText: 0, getComputedStyle: 6 }); // Its own ring, dot and name, for two marks.
 });
 
-test('A mark restyles no shape but its own', async () => {
-  const page = await openPage(1400, 700);
-  const widths = (width, expanded) => page.say({ t: 'widths', v: 1, sidebar: { width: 0, over: false, edge: null },
-    pane: { width, expanded, left: false, edge: null } });
-  widths(500, false);
-  page.say(frame);
-  page.say(pane);
-  say(page, 'Plan', old);
-  const svg = svgOf(page), middle = (times) => times.sort((a, b) => a - b)[4];
-  // The best measure a page has of how much the browser styles again: the time it takes, beside that of all the shapes.
-  const time = (act) => middle(Array.from({ length: 9 }, (_, i) => {
-    page.getComputedStyle(svg.lastElementChild).stroke;
-    const start = page.performance.now();
-    act(i);
-    page.getComputedStyle(svg.lastElementChild).stroke;
-    return page.performance.now() - start;
-  }));
-  for (const expanded of [false, true]) {
-    widths(expanded ? 1400 : 500, expanded);
-    const every = time((i) => svg.style.setProperty('--every', i));
-    const one = time(() => svg.append(page.document.createElementNS(svg.namespaceURI, 'g')));
-    if (one > every / 6) throw new Error(`${expanded ? 'Expanded: a' : 'A'} node took ${one.toFixed(1)} ms, all of them ${every.toFixed(1)} ms.`);
+test('The width of a pixel stands on the marks alone', async () => {
+  // They alone are drawn by it. On the whole drawing it would restyle every shape at each mark and each notch.
+  const page = await shown(old, 'P-213'), svg = svgOf(page);
+  const holders = () => [...page.document.querySelectorAll('*')].filter(({ style }) => style.getPropertyValue('--px')).map((each) => each.getAttribute('class'));
+  const acts = [() => {}, () => wheel(page), () => marked(page, 'P-214'), () => draw(page, plan(change(all, 'P-213', { x: 145.1 }))),
+    () => draw(page, plan(far(all, 'P-100'))), () => until(() => svgOf(page) !== svg)];
+  for (const act of acts) {
+    await act();
+    equal(holders(), ['mark halo', 'mark ink']);
   }
+  marked(page);
+  equal(holders(), []);
 });
