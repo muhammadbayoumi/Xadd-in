@@ -169,14 +169,14 @@ namespace Gallery.Tests
         private static WebWindow Open(WebEngine engine, string root, WebLog log) =>
             WebRun.Open(RebarXScenarios.SampleSheets("clay.dark", null, log), engine, new ShellSettingsFile(root, log), log);
 
-        private static CoreWebView2 Core(WebWindow window) => window.Controls.OfType<WebView2>().FirstOrDefault()?.CoreWebView2;
+        internal static CoreWebView2 Core(WebWindow window) => window.Controls.OfType<WebView2>().FirstOrDefault()?.CoreWebView2;
 
         // The type whose elevation the page shows, and the colour of its paper.
         private static string Shown(WebWindow window) => Core(window) == null ? null : Script(window,
             "[...document.querySelectorAll('.drawing > svg text')].map(t => t.textContent).filter(t => t.startsWith('ELEVATION ')).map(t => t.split(' ')[1]).join()"
             + " + ' ' + getComputedStyle(document.querySelector('.drawing') ?? document.body).backgroundColor").Trim('"');
 
-        private static string Script(WebWindow window, string script)
+        internal static string Script(WebWindow window, string script)
         {
             Task<string> answer = Core(window).ExecuteScriptAsync(script);
             var clock = Stopwatch.StartNew();
@@ -186,7 +186,7 @@ namespace Gallery.Tests
         }
 
         // The browser's own window takes the key, as it does when the page has the keyboard.
-        private static void Press(WebWindow window, Keys key)
+        internal static void Press(WebWindow window, Keys key)
         {
             IntPtr control = window.Controls.OfType<WebView2>().Single().Handle;
             IntPtr browser = FindWindowEx(FindWindowEx(control, IntPtr.Zero, "Chrome_WidgetWin_0", null), IntPtr.Zero, "Chrome_WidgetWin_1", null);
@@ -195,7 +195,7 @@ namespace Gallery.Tests
             PostMessage(browser, 0x0101, new IntPtr((int)key), new IntPtr(unchecked((int)0xC0000001)));
         }
 
-        private static void Until(Func<bool> done)
+        internal static void Until(Func<bool> done)
         {
             var clock = Stopwatch.StartNew();
             while (!done())
