@@ -270,7 +270,34 @@ def first_piece(a, b, anchor, rank, stock, lap, stagger, step):
     return end + n * p - a
 
 
-def bundle_firsts(bars, stock, lap_of, stagger, step, plain=True, joints=()):
+def bundle_stretches(bars):
+    """Group staggered runs by overlap, including touching runs and chains of overlaps (#1726)."""
+    stretches, end = [], -math.inf
+    for i in sorted((i for i, bar in enumerate(bars) if bar[4] is not None), key=lambda i: bars[i][1]):
+        _, a, b, _, _ = bars[i]
+        if a >= end + TOL:
+            stretches.append(set())
+        stretches[-1].add(i)
+        end = max(end, b)
+    return stretches
+
+
+def bundle_firsts(bars, stock, lap_of, stagger, step, joints=()):
+    """Find immovable joins in line order before separating the stretches. Plain runs accompany every stretch."""
+    fixed = [(line, [(a, 0.0)]) for (before, _, end, *_), (line, a, *_) in zip(bars, bars[1:])
+            if line == before and a + TOL < end]    # (line, its laps as (top, length)); a join's 0: only the lap beside it counts
+
+    firsts = [None] * len(bars)
+    for stretch in bundle_stretches(bars):
+        indices = [i for i, bar in enumerate(bars) if bar[4] is None or i in stretch]
+        cuts = bundle_stretch([bars[i] for i in indices], stock, lap_of, stagger, step, fixed, joints)
+        for i, cut in zip(indices, cuts):
+            if i in stretch:
+                firsts[i] = cut
+    return firsts
+
+
+def bundle_stretch(bars, stock, lap_of, stagger, step, fixed, joints, plain=True):
     """The first stock bar of each run at one place, as first_piece gives it, or None where the run is cut plainly, a
     whole stock bar first (#1624, the owner's «A · نقطّعه عادي (موصى به)» and «A · نقصّر أول قطعة في التالت (موصى به)»).
     `bars` are the place's runs as (line, a, b, bar, grid), the bundle's first bar first, `grid` their first_piece. Each
@@ -278,9 +305,6 @@ def bundle_firsts(bars, stock, lap_of, stagger, step, plain=True, joints=()):
     are cut, and from every lap between two runs of another of its bars, where that bar changes size or comes back, which
     no cut moves. When lap lengths change, try a grid-first pass and then refit the suffix with one
     earlier choice changed (#1846)."""
-    fixed = [(line, [(a, 0.0)]) for (before, _, end, *_), (line, a, *_) in zip(bars, bars[1:])
-            if line == before and a + TOL < end]    # (line, its laps as (top, length)); a join's 0: only the lap beside it counts
-
     def apart(upper, lower):
         """From the start of a lap to the start of the one below: the upper lap, and the stagger's part past one lap of the
         longer (#1580); a stagger of equal laps. A join's 0 is as long as the lap beside it."""
@@ -349,7 +373,7 @@ def bundle_firsts(bars, stock, lap_of, stagger, step, plain=True, joints=()):
         return cuts
     if plain:
         if any(callable(lap_of.on(d, a, b)) for _, a, b, d, _ in bars):
-            return bundle_firsts(bars, stock, lap_of, stagger, step, plain=False, joints=joints)
+            return bundle_stretch(bars, stock, lap_of, stagger, step, fixed, joints, plain=False)
     else:
         for i in reversed(range(len(cuts))):
             if bars[i][0] == bars[len(cuts)][0]:
@@ -3201,6 +3225,25 @@ def bundle_lap_cases():
         return dict(inp, preferences=dict(inp["preferences"], lapLongitudinal=lap, **changed))
 
     three = [(0.0, 20900.0, 39, 32.0, 3), (20900.0, 24900.0, 13, 32.0, 1)]
+    # #1726. A pair below a gap can keep whole stock even when the threes need the grid.
+    apart = [(5000, 1), (20900, 3), (34000, 1), (50000, 2)]
+    for name, note, zones, lap in (
+            ("apart", "The lower pairs start with whole stock. The threes keep their grid.", apart, 70),
+            ("blank", "The same stretches with a blank lap.", apart, None),
+            ("bottom", "Turned over, full bars from the bottom.", [(16000, 2), (29100, 1), (45000, 3), (50000, 1)], 70),
+            ("touch", "The threes and pairs touch, so they are cut together.", [(5000, 1), (20900, 3), (34000, 2), (50000, 1)], 70),
+            ("lifts", "The same separated stretches in lifts of 24 m.", apart, 70),
+            ("long", "A blank lap with the lower pairs over 22 m.", [(4000, 1), (19500, 3), (35300, 1), (57300, 2)], None)):
+        inp = warned_pile(cage=zones[-1][0], diameter=1600, bar=32, laps=(lap, 48, 48),
+                          full="FromBottom" if name == "bottom" else None, lifted=24000 if name == "lifts" else 200000)
+        inp["preferences"]["projection"] = 0
+        inp["longitudinal"] = []
+        start = 0
+        for end, size in zones:
+            inp["longitudinal"].append({"type": "P1", "from": start, "to": end, "count": 13 * size, "bar": 32, "bundle": size})
+            start = end
+        yield dict(id="cages-bundle-stretch-" + name, note=note, input=inp)
+
     yield dict(id="bundle-lap-refit-middle",
                note="#1846: the last two H32 laps must start at least 2,995.2 mm apart. Refit the middle bar at 35,276.",
                input=pile([(0.0, 13700.0, 13, 32.0, 1), (13700.0, 30100.0, 26, 32.0, 2), (30100.0, 42500.0, 39, 32.0, 3)],
