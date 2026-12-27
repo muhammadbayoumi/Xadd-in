@@ -24,6 +24,7 @@ namespace mbi.window.webview
         private const int WM_SYSCOLORCHANGE = 0x0015;
         private const int WM_SETTINGCHANGE = 0x001A;
         private const int WM_GETMINMAXINFO = 0x0024;
+        private const int WM_SETICON = 0x0080;
         private const int WM_SYSCOMMAND = 0x0112;
         private const int WM_DPICHANGED = 0x02E0;
         private const int SC_CLOSE = 0xF060;
@@ -118,6 +119,13 @@ namespace mbi.window.webview
             Disposed += (s, e) => _mark.Dispose();
             DpiTaken += _mark.Draw;
             _mark.Draw();
+        }
+
+        /// <summary>Gives Windows one icon of the window's: 0 is the title bar's, 1 the taskbar's. <c>Icon</c> would give both the same picture.</summary>
+        internal void TakeIcon(int which, Icon icon)
+        {
+            Message message = Message.Create(Handle, WM_SETICON, new IntPtr(which), icon.Handle);
+            DefWndProc(ref message);
         }
 
         /// <summary>

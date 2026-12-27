@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
-using System.Runtime.InteropServices;
+using System.Drawing.Imaging;
+using System.IO;
 using System.Windows.Forms;
 using mbi.platform.modules;
 using mbi.platform.window;
@@ -14,14 +15,12 @@ namespace mbi.window.webview
     /// </summary>
     internal sealed class WindowMark : IDisposable
     {
-        private const int WM_SETICON = 0x0080;
-
         private readonly WebWindow _window;
         private readonly IModuleLog _log;
         private readonly string _glyph;
         private readonly Func<Color> _title;
         private readonly Func<Color> _taskbar;
-        private readonly IntPtr[] _icons = new IntPtr[2];
+        private readonly Icon[] _icons = new Icon[2];
         private bool _disposed;
 
         /// <summary>Makes the mark; <see cref="Draw"/> puts it on the window.</summary>
@@ -83,32 +82,51 @@ namespace mbi.window.webview
 
         private void Set(int which, Color colour, int dpi)
         {
-            IntPtr window = _window.Handle, made;
-            using (Bitmap drawn = LucideIcons.Draw(_glyph, colour, dpi)) made = drawn.GetHicon();
-            SendMessage(window, WM_SETICON, new IntPtr(which), made);
-            Drop(which);
+            Icon made;
+            using (Bitmap drawn = LucideIcons.Draw(_glyph, colour, dpi)) made = IconOf(drawn);
+            try
+            {
+                _window.TakeIcon(which, made);
+            }
+            catch
+            {
+                made.Dispose();
+                throw;
+            }
+
+            _icons[which]?.Dispose();
             _icons[which] = made;
         }
 
-        private void Drop(int which)
+        // An icon's file with the one picture in it: read from a file, the icon is .NET's own to let go of.
+        private static Icon IconOf(Bitmap picture)
         {
-            if (_icons[which] != IntPtr.Zero) DestroyIcon(_icons[which]);
-            _icons[which] = IntPtr.Zero;
+            using (var png = new MemoryStream())
+            using (var file = new MemoryStream())
+            using (var write = new BinaryWriter(file))
+            {
+                picture.Save(png, ImageFormat.Png);
+                // The file's head: an icon, one picture.
+                foreach (short value in new short[] { 0, 1, 1 }) write.Write(value);
+                // The picture's: its size, no palette, one plane of 32 bits, how long it is and where it begins.
+                write.Write((byte)picture.Width);
+                write.Write((byte)picture.Height);
+                write.Write((short)0);
+                write.Write((short)1);
+                write.Write((short)32);
+                write.Write((int)png.Length);
+                write.Write(22);
+                write.Write(png.ToArray());
+                file.Position = 0;
+                return new Icon(file, picture.Size);
+            }
         }
 
         /// <summary>Lets go of the two icons. Called once the window has ended, which does not do it.</summary>
         public void Dispose()
         {
             _disposed = true;
-            Drop(0);
-            Drop(1);
+            foreach (Icon icon in _icons) icon?.Dispose();
         }
-
-        [DllImport("user32.dll")]
-        private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
-
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool DestroyIcon(IntPtr icon);
     }
 }
