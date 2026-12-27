@@ -60,7 +60,7 @@ namespace RebarX.UI.Tests
             Assert.Empty(left.Blocks);
             Assert.Equal(Severity.Error, left.Severity);
             Assert.Null(RebarXIssuesTab.IfItStands(left));
-            Assert.Null(RebarXIssuesTab.IfItStands(new Finding(PileRules.BarsContinue, Severity.Warning, "T")));
+            Assert.Null(RebarXIssuesTab.IfItStands(new Finding(PileRules.BarsContinue, Severity.Warning, "T", null, null, null, null, null)));
             Finding unknown = RebarXFindings.Of(noMark, CancellationToken.None).Findings.First(f => f.RuleId == PileRules.UnknownType);
             Assert.Empty(unknown.Blocks);
             Assert.Null(RebarXIssuesTab.IfItStands(unknown));

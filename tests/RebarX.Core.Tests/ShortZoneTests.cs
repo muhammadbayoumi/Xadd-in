@@ -55,11 +55,11 @@ namespace RebarX.Core.Tests
                     Assert.Empty(notices);
                     continue;
                 }
-                Issue info = Assert.Single(notices);
-                Assert.Equal(IssueSeverity.Warning, info.Severity);
-                Assert.Empty(info.Blocks);
-                Assert.Equal(("10", "20"), (info.Data["typed"], info.Data["actual"]));
-                Expect.Cell(info.Cells.Single(), PileTables.Longitudinal, 1, PileTables.Count);
+                Issue notice = Assert.Single(notices);
+                Assert.Equal(IssueSeverity.Warning, notice.Severity);
+                Assert.Empty(notice.Blocks);
+                Assert.Equal(("10", "20"), (notice.Data["typed"], notice.Data["actual"]));
+                Expect.Cell(notice.Cells.Single(), PileTables.Longitudinal, 1, PileTables.Count);
                 Assert.Equal(type.Zones[0].ClearSpacing, type.Zones[1].ClearSpacing);
             }
         }
@@ -131,12 +131,12 @@ namespace RebarX.Core.Tests
             Assert.Equal(20, laid.Count);
             Assert.Equal(20, input.Longitudinal[1].Bar);
             Assert.Equal(10, input.Longitudinal[1].Count);
-            Issue info = Expect.Single(schedule, PileRules.BarsContinue);
-            Assert.Equal(IssueSeverity.Info, info.Severity);
-            Assert.Empty(info.Blocks);
-            Assert.Equal(("10", "20"), (info.Data["typed"], info.Data["actual"]));
-            Assert.Equal(("20", "25"), (info.Data["typedBar"], info.Data["bar"]));
-            Expect.Cell(info.Cells.Single(), PileTables.Longitudinal, 1, PileTables.Bar);
+            Issue notice = Expect.Single(schedule, PileRules.BarsContinue);
+            Assert.Equal(IssueSeverity.Warning, notice.Severity);
+            Assert.Empty(notice.Blocks);
+            Assert.Equal(("10", "20"), (notice.Data["typed"], notice.Data["actual"]));
+            Assert.Equal(("20", "25"), (notice.Data["typedBar"], notice.Data["bar"]));
+            Expect.Cell(notice.Cells.Single(), PileTables.Longitudinal, 1, PileTables.Bar);
         }
 
         [Fact]
