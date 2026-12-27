@@ -22,6 +22,22 @@ function RowButton({ button, kind, pressed, hidden }: { button: FrameButton; kin
   </button>;
 }
 
+// The window handles presses and exposes the real buttons to screen readers. Pointer changes only redraw these signs.
+function Signs({ caption }: { caption: FrameToPage['caption'] | null }) {
+  if (!caption) return null;
+  const { active, over, maximized } = caption;
+  const sign = (name: string, path: string) => <span data-over={over === name || undefined}>
+    <svg width="10" height="10" fill="none" stroke="currentColor"><path d={path} /></svg>
+  </span>;
+  return <span className="caps" aria-hidden="true" data-inactive={!active || undefined}>
+    {sign('minimize', 'M0 5.5h10')}
+    {sign('maximize', maximized ? 'M.5 2.5h7v7h-7zM2.5 2.5v-2h7v7h-2' : 'M.5.5h9v9h-9z')}
+    {sign('close', 'M0 0l10 10M10 0L0 10')}
+  </span>;
+}
+
+export const [Caption, showCaption] = place<{ caption: FrameToPage['caption'] | null }>({ caption: null }, Signs);
+
 function Row({ frame, widths }: Shown) {
   const top = useRef<HTMLElement>(null), row = useRef<HTMLDivElement>(null);
   // What gives way when the row has no room, in this order: the project's buttons from the first, the export, the main action.
@@ -116,6 +132,7 @@ function Row({ frame, widths }: Shown) {
           </span>}</span>}
         {frame.sidePane && <RowButton button={frame.sidePane} kind="icon" pressed={(widths?.pane.width ?? 0) > 0} />}
       </div>
+      <Caption />
     </div>
   </header>;
 }

@@ -8,7 +8,7 @@ import { full } from './frame.data.js';
 const button = (press, label, more = {}) => ({ id: `b${press}`, press, label, glyph: null, emphasis: 'secondary', on: true, why: null, confirm: null, key: null, ...more });
 const read = 'Read from the model';
 
-function made(main = null) {
+export function made(main = null) {
   const frame = structuredClone(full), [project] = frame.projects;
   project.menu = [{ buttons: [button(21, 'Open in Excel', { from: 1000 }), button(7, 'Save', { from: 760, key: 'Ctrl+S' }), button(22, 'Save as…', { from: 0 })] },
     { buttons: [button(8, 'Close project', { from: 0 })] }];

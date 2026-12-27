@@ -103,6 +103,9 @@ namespace mbi.window.web
         /// <summary>What is marked in the drawing, which is not sent again.</summary>
         public const string Marked = "marked";
 
+        /// <summary>The state of the three buttons in the title bar.</summary>
+        public const string Caption = "caption";
+
         /// <summary>Message names the page sends to the window.</summary>
         public static readonly IReadOnlyList<string> ToWindow = Array.AsReadOnly(new[]
         {
@@ -114,8 +117,12 @@ namespace mbi.window.web
         public static readonly IReadOnlyList<string> ToPage = Array.AsReadOnly(new[]
         {
             Theme, Drawing, Words, Frame, Widths, Settings, Table, Rows,
-            Answer, Go, Pane, Marked
+            Answer, Go, Pane, Marked, Caption
         });
+
+        /// <summary>Writes the state of the title bar buttons for the page to draw.</summary>
+        public static string CaptionText(string over, bool held, bool active, bool maximized)
+            => Message(Caption).Add("over", over).Add("held", held).Add("active", active).Add("maximized", maximized).ToString();
 
         /// <summary>Writes the theme message, keeping the supplied order of the values.</summary>
         public static string ThemeText(string id, bool dark, bool contrast, IEnumerable<KeyValuePair<string, string>> values)

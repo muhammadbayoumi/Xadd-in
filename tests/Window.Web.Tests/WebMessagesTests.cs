@@ -19,7 +19,7 @@ namespace Window.Web.Tests
             Assert.Equal(new[]
             {
                 "theme", "drawing", "words",
-                "frame", "widths", "settings", "table", "rows", "answer", "go", "pane", "marked"
+                "frame", "widths", "settings", "table", "rows", "answer", "go", "pane", "marked", "caption"
             }, WebMessages.ToPage);
         }
 
@@ -43,6 +43,8 @@ namespace Window.Web.Tests
             Assert.Equal("""{"t":"drawing","v":1,"parts":[{"caption":"Pile P1","svg":"<svg id=\"a\"/>","height":0,"hidden":""}]}""",
                 WebMessages.DrawingText("Pile P1", "<svg id=\"a\"/>"));
             Assert.Equal("""{"t":"words","v":1,"text":"No piles yet."}""", WebMessages.WordsText("No piles yet."));
+            Assert.Equal("""{"t":"caption","v":1,"over":"maximize","held":true,"active":false,"maximized":true}""",
+                WebMessages.CaptionText("maximize", true, false, true));
             Assert.Throws<ArgumentNullException>(() => WebMessages.ThemeText("clay.dark", true, false, null));
         }
     }
