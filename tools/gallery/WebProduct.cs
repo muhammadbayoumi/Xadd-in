@@ -54,6 +54,7 @@ namespace mbi.gallery
             var shown = new ProductWindow(api, NativeDpiApi.Instance, engine, store, log, product.Product.Name, api.Foreground(), WebRun.PlaceId, Look,
                                           NumberFormatInfo.CurrentInfo, font, places);
             WebWindow window = shown.Window;
+            window.ShowMark(product.Product.Glyph);
             void Add(IPagedProduct sampleOwner, SampleProject sample)
             {
                 var project = new WindowProject(sample, (Validator)sample.Findings, window, log);

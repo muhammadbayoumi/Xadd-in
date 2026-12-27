@@ -5,6 +5,7 @@ using System.Threading;
 using System.Windows.Forms;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.window;
 using mbi.window.core;
 
 namespace mbi.window.webview
@@ -20,6 +21,8 @@ namespace mbi.window.webview
     /// </summary>
     public sealed class WebWindow : PlacementForm, IShellDispatcher
     {
+        private const int WM_SYSCOLORCHANGE = 0x0015;
+        private const int WM_SETTINGCHANGE = 0x001A;
         private const int WM_GETMINMAXINFO = 0x0024;
         private const int WM_SYSCOMMAND = 0x0112;
         private const int WM_DPICHANGED = 0x02E0;
@@ -31,6 +34,7 @@ namespace mbi.window.webview
         private Control _content;
         private Size _frame;
         private bool _opened;
+        private WindowMark _mark;
 
         private WebWindow(IShellWindowApi api, IDpiApi dpiApi, string title)
         {
@@ -99,6 +103,18 @@ namespace mbi.window.webview
             if (_opened) throw new InvalidOperationException("A web window is opened once.");
             _opened = true;
             using (Block()) Show();
+        }
+
+        /// <summary>Shows a product's mark in the title bar and on the taskbar, once. Without one of that name nothing changes.</summary>
+        /// <param name="glyph">The mark's name among <see cref="LucideIcons"/>.</param>
+        /// <exception cref="InvalidOperationException">The window shows a mark already.</exception>
+        public void ShowMark(string glyph)
+        {
+            if (_mark != null) throw new InvalidOperationException("A web window shows one mark.");
+            if (LucideIcons.ShapesOf(glyph).Count == 0) return;
+            _mark = new WindowMark(this, glyph, WindowMark.OnTitle, WindowMark.OnTaskbar);
+            DpiTaken += _mark.Draw;
+            Disposed += (s, e) => _mark.Dispose();
         }
 
         /// <summary>
@@ -172,6 +188,13 @@ namespace mbi.window.webview
                     // Not Hide: it tells the browser's control, which waits for the browser, and one that hangs never answers.
                     Opacity = 0;
                     m.Result = IntPtr.Zero;
+                    return;
+
+                // Windows' colours, or its light and dark.
+                case WM_SYSCOLORCHANGE:
+                case WM_SETTINGCHANGE:
+                    base.WndProc(ref m);
+                    _mark?.Draw();
                     return;
 
                 case WM_GETMINMAXINFO:
