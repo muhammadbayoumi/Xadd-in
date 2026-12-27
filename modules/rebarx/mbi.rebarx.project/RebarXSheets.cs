@@ -339,7 +339,7 @@ namespace mbi.rebarx.ui
                 catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
                 {
                     string view = ScheduleSheetView(type.Mark);
-                    _log?.Warning("RebarX has no " + view + " for " + type.Mark + ".");
+                    _log?.Warning("RebarX has no " + view + " for " + Location(type) + " (" + ex.GetType().Name + ").");
                     _noScheduleSheet = NoSheetText(type.Mark, view, type, ex);
                 }
             }
