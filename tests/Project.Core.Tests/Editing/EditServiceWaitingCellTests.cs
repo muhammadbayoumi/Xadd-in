@@ -208,6 +208,22 @@ namespace Platform.Tests.Editing
         public void WaitingCell_Is_kept_back_where_rows_went_and_the_others_were_numbered_again() =>
             Assert.Equal(0, WhoGot(Things("a 10 75", "b 20 75", "c 10 75", "d 30 75", "e 10 75"), "total", 3, all => Numbered(all.Skip(2))));
 
+        // The row that the user meant is gone, and the next one has its number and its place.
+        [Theory]
+        [InlineData("")]
+        [InlineData("number")]
+        [InlineData("total")]
+        public void WaitingCell_Is_kept_back_where_its_own_row_went_and_the_others_were_numbered_again(string formulas) =>
+            Assert.Equal(0, WhoGot(Things("a 10 75", "b 10 75", "c 10 50"), formulas, 2, all => Numbered(all.Where(x => x.Id != 2))));
+
+        // A row made the same as another one is no sign of that: both are there.
+        [Theory]
+        [InlineData("")]
+        [InlineData("number")]
+        [InlineData("total")]
+        public void WaitingCell_A_row_made_like_another_one_is_its_own_still(string formulas) =>
+            Assert.Equal(2, WhoGot(Things("a 10 75", "b 10 75", "a 10 50"), formulas, 2, all => { all[1].Name = "a"; all[1].Cover = 50; return all; }));
+
         // One name is gone with the row that went, as many rows as before are there, and every total is another one.
         [Fact]
         public void WaitingCell_Is_kept_back_where_a_row_went_another_came_and_all_were_numbered_again() =>

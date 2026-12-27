@@ -111,7 +111,8 @@ namespace mbi.platform.editing
         /// <summary>
         /// Whether a key that names one row in each read names another one now: the row under it no longer holds what it held, and
         /// a row of another key holds that now, in every column but the keys. So it is when the user inserts a zone and fills the
-        /// numbers down. Rows that held the same before too are no sign of it.
+        /// numbers down. Or the row under it holds what another row held, and that one is not there any more: the user's own row was deleted
+        /// and the others numbered again. Rows that held the same before too are no sign of either.
         /// <para>
         /// What a formula gives changes with the place of its row, so in a table with formulas each set of <see cref="Proofs"/> is asked, and
         /// one is enough: a value that is kept with its reason is better than one in another row (#2528).
@@ -123,11 +124,12 @@ namespace mbi.platform.editing
             if (!RowIndex.Of(before).ByKey.TryGetValue(key, out were) || !RowIndex.Of(now).ByKey.TryGetValue(key, out are)) return false;
             if (!before.Headers.SequenceEqual(now.Headers, TableHeaders.Comparer)) return false;
             if (_proofs.Before != before || _proofs.Now != now) _proofs = (before, now, Proofs(before, now).ToArray());
-            RowSnapshot held = were[0];
+            RowSnapshot held = were[0], here = are[0];
             return _proofs.Columns.Any(columns =>
             {
-                bool Same(RowSnapshot row) => columns.All(c => row.At(c) == held.At(c));
-                return !Same(are[0]) && now.Rows.Count(Same) > before.Rows.Count(r => r != held && Same(r));
+                bool Same(RowSnapshot row, RowSnapshot other) => columns.All(c => row.At(c) == other.At(c));
+                int Count(TableSnapshot table, RowSnapshot like) => table.Rows.Count(row => Same(row, like));
+                return !Same(here, held) && (Count(now, held) >= Count(before, held) || Count(before, here) >= Count(now, here));
             });
         }
 
