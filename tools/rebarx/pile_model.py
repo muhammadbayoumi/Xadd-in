@@ -1344,12 +1344,16 @@ def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark, occupied=None, l
             changes.append((previous, len(at) == active))
         stretches.append((a, b, at, n_bars, largest, lapped, changed))
 
-    turns, positions = place_layouts(changes), None
+    # A straight bar stands above the cut-off where it stands below it: the first layout's places hold up there too (#2389).
+    planned = list(place_layouts(changes))
+    turns, positions, head = iter(planned), None, True
     laps, lap = [], None                        # [from, to, smallest clear, its count]
     for a, b, at, n_bars, largest, lapped, changed in stretches:
         n = len(at)
+        if head:
+            positions = planned[0] if changes and at.keys() == changes[0][0] else None
         if changed:
-            positions = next(turns)
+            positions, head = next(turns), False
             if layouts is not None:
                 layouts.append((a, positions))
         gap = math.inf
@@ -3872,11 +3876,21 @@ def cap_cases():
         yield dict(id="cap-ties-" + name, note="Loose spiral and rings above cut-off.", input=p)
 
 
+def head_lap_cases():
+    """The input of #2389: at -1,000 every other place holds two H32, 1.94 degrees each side of its centre, beside one bar;
+    lower, two H32 beside an H32 and an H20: 944 sin((18 - 1.943 - 1.578) / 2) - 32 = 86.96."""
+    p = warned_pile(spacing=2000)
+    p["preferences"].update(stockLength=6000.0, barPastSizeChange="Smaller", addedBarsStart="AtZoneTop", barsPastZoneChange="OneLap")
+    p["longitudinal"] = [{"type": "P1", "from": 0.0, "to": 665.0, "count": 20, "bar": 32.0},
+                         {"type": "P1", "from": 665.0, "to": 9000.0, "count": 10, "bar": 20.0}]
+    yield dict(id="lap-above-cut-off", note="#2389: the places above the cut-off are those below it.", input=p)
+
+
 def vectors():
     out = []
     for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()) + list(rounding_cases()) \
             + list(blank_lap_cases()) + list(bundle_lap_cases()) + list(spiral_lap_cases()) + list(size_change_cases()) \
-            + list(warned_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()) + list(added_spacing_cases()) + list(detailing_cases()) + list(cap_cases()):
+            + list(warned_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()) + list(added_spacing_cases()) + list(detailing_cases()) + list(cap_cases()) + list(head_lap_cases()):
         given = case["input"]
         if not case["id"].startswith("cages-") and any(bundle_of(z) in (2, 3) for z in given["longitudinal"]):
             given["preferences"]["maxLiftedCageLength"] = 200000.0      # one cage: these are about the stagger (#1222)
