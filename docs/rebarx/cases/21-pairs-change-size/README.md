@@ -11,7 +11,7 @@ By the owner's answer on #1579, the bars are drawn, with a Warning.
 - **The cages (#1222):** no crane limit is typed, so a cage is no longer than a stock bar: 12,000, 12,000 and 5,400. Each is made alone, so both bars of a pair lap at one place at a joint, and the 26 lines are cut alike.
 - **H32 in all:** **52 of 12,000 and 26 of 2,800.** **H25:** **26 of 4,000.**
 - **Main bars:** 4,799.9 kg a pile. The stagger of the first version, 39 of 12,000 with three shorter lengths, weighed the same.
-- **Spirals:** case 16's, one for each cage: 15 of 12,000 and one of 4,725; 15 of 12,000 and one of 7,200; and 6 of 12,000 and one of 1,025 in H12.
+- **Spirals:** case 16's, one for each cage: 15 of 12,000 and one of 4,725; 15 of 12,000 and one of 7,200; and 6 of 12,000 and one of 1,025 in H12. The 30 full H16 bars share mark TP1-04.
 - **Rings:** the H32 reach 22,300. Twelve rings stand inside them, 3,125 long as in case 16. Two stand inside the H25: 800 − 32 − 50 = 718, down to A = 715; π × 695 + 960 + 25 = 3,168.4, up to **3,175**.
 - **Clear spacing at both joints:** four bars stand side by side at each of 13 places, on a circle of 736. One bar's step along it is 2 × asin(16 / 368) = 4.984°, so a group spans 14.95° of the 27.69° between places. The 12.74° left are 81.7 between the nearest centres, and **49.7** between faces, against the 80 typed.
 - **Findings:** Z-03 for the change of size; S-01 at each joint; K-15 for the pairs that lap level there; K-14 for the lap starts at the change, 0 apart; K-04 for the 2,800 bar and K-11 for the three cages, as Infos.

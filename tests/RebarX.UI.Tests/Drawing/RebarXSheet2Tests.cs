@@ -421,10 +421,10 @@ namespace RebarX.UI.Tests.Drawing
             // The scene's origin is the first run's line, at the cut-off's level.
             Point2 origin = bars.Transform.ToPaper(new Point2(0, 0));
             Level(26, origin.X);
-            Level(26, bars.Transform.ToPaper(Line(pieces, "P1-01").Points[0]).X);
+            Level(26, bars.Transform.ToPaper(pieces.First(p => p.Entity.Key == "P1-01").Points[0]).X);
             Level(22.5, bars.Transform.ToPaper(Line(pieces, "P1-02").Points[0]).X);
-            Level(50.8, bars.Transform.ToPaper(Line(pieces, "P1-03").Points[0]).X);
-            Level(47.3, bars.Transform.ToPaper(Line(pieces, "P1-04").Points[0]).X);
+            Level(50.8, bars.Transform.ToPaper(pieces.Last(p => p.Entity.Key == "P1-01").Points[0]).X);
+            Level(47.3, bars.Transform.ToPaper(Line(pieces, "P1-03").Points[0]).X);
         }
 
         [Fact]
@@ -1181,7 +1181,8 @@ namespace RebarX.UI.Tests.Drawing
             }
             for (int i = 0; i < pieces.Length; i++)
                 for (int j = i + 1; j < pieces.Length; j++)
-                    if (pieces[i].Entity == pieces[j].Entity && Math.Abs(pieces[i].At.MinY - pieces[j].At.MinY) < 0.01) faults.Add("twice: " + pieces[i].Entity.Key);
+                    if (pieces[i].Entity == pieces[j].Entity && Math.Abs(pieces[i].At.MinX - pieces[j].At.MinX) < 0.01
+                        && Math.Abs(pieces[i].At.MinY - pieces[j].At.MinY) < 0.01) faults.Add("twice: " + pieces[i].Entity.Key);
                     else if (Math.Abs(pieces[i].At.MinX - pieces[j].At.MinX) < 0.01 && pieces[i].At.MinY < pieces[j].At.MaxY + 0.5 && pieces[j].At.MinY < pieces[i].At.MaxY + 0.5)
                         faults.Add("as one line: " + pieces[i].Entity.Key + ", " + pieces[j].Entity.Key);
             return faults;

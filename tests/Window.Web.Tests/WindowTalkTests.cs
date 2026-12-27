@@ -26,7 +26,7 @@ namespace Window.Web.Tests
         private readonly List<string> infos = new();
         private readonly List<IDisposable> ends = new();
         private KeptParts parts = KeptParts.Install;
-        private int kept;
+        private int kept, looks;
         private SampleProject project;
 
         public IDisposable After(TimeSpan delay, Action action) => new Idle();
@@ -43,7 +43,7 @@ namespace Window.Web.Tests
             {
                 parts = change(parts);
                 kept++;
-            }, () => Look, new NumberFormatInfo { NumberDecimalSeparator = ".", NumberGroupSeparator = "," }, Font);
+            }, () => { looks++; return Look; }, new NumberFormatInfo { NumberDecimalSeparator = ".", NumberGroupSeparator = "," }, Font);
             ends.Add(talk);
             return talk;
         }
@@ -228,20 +228,90 @@ namespace Window.Web.Tests
             Assert.True(talk.Remove(project.Key));
             Say(talk, "typed", @",""page"":""" + at + @""",""table"":""ducts"",""row"":1,""column"":""Length"",""edit"":1,""text"":""1"",""back"":false");
             Assert.Equal(new[] { "The window dropped the page's \"typed\" message." }, infos);
-            Assert.Contains(@"""open"":null", Assert.Single(Run()));
+            string[] all = Run();
+            Assert.Equal(new[] { "frame", "words" }, Kinds(all));
+            Assert.Contains(@"""open"":null", all[0]);
         }
 
-        private sealed class Broken : IProductPages
+        private sealed class Pages : IProductPages
         {
-            public WindowContent Content { get; } = new WindowContent(new[] { new PageGroup("g", "G", PageGroupKind.Module,
-                new[] { new PageElement("e", "E", new[] { new WindowPage("one", "One") }) }) });
-            public event Action ContentChanged { add { } remove { } }
+            public SideTab[] Tabs = Array.Empty<SideTab>();
+            private readonly PageGroup[] groups = { new PageGroup("g", "G", PageGroupKind.Module, new[] { new PageElement("e", "E", new[] { new WindowPage("one", "One") }) }) };
+            public WindowContent Content => new WindowContent(groups, Tabs);
+            public bool Fails;
+            public void Tell() => ContentChanged?.Invoke();
+            public event Action ContentChanged;
             public event Action StatusChanged { add { } remove { } }
             public event Action<PagePlace> Going { add { } remove { } }
             public event Action<string> BodyChanged { add { } remove { } }
-            public PageData Body(string id) => throw new InvalidOperationException("No body.");
+            public PageData Body(string id) => Fails ? throw new InvalidOperationException("No body.") : new StartBody("Now");
             void IProductPages.Typing(TypedRow row) { }
             public void Dispose() { }
+        }
+
+        [Fact]
+        public void A_page_with_no_table_does_not_keep_the_last_ones()
+        {
+            WindowTalk talk = Ducts();
+            Ready(talk, Run);
+            void Open(string page) => Say(talk, "open", @",""project"":""" + project.Key + @""",""page"":""" + page + @""",""tab"":""""");
+            Open("losses");
+            string[] all = Run();
+            Assert.Equal(new[] { "frame", "words" }, Kinds(all));
+            Assert.Equal(WebMessages.WordsText(""), all[1]);
+            // Once: there is nothing left to take away.
+            Open("settings");
+            Assert.Equal(new[] { "frame" }, Kinds(Run()));
+            Open("ducts");
+            Assert.Equal(new[] { "frame", "table", "table" }, Kinds(Run()));
+            Open("start");
+            Assert.Equal(new[] { "frame", "words" }, Kinds(Run()));
+            // A page that was loaded again has none.
+            Open("ducts");
+            Run();
+            Open("start");
+            Assert.Equal(new[] { "theme", "widths", "frame" }, Kinds(Ready(talk, Run)));
+            Open("ducts");
+            Run();
+            talk.Remove(project.Key);
+            Assert.Equal(new[] { "frame", "words" }, Kinds(Run()));
+        }
+
+        [Fact]
+        public void The_panes_own_choices_reach_it()
+        {
+            WindowTalk talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            Ready(talk, Run);
+            Say(talk, "choose", @",""project"":""" + project.Key + @""",""page"":"""",""tab"":""drawing"",""what"":""view"",""value"":""sheet""");
+            string[] all = Run();
+            Assert.Equal(new[] { "pane", "drawing" }, Kinds(all));
+            Assert.Contains(@"""view"":""sheet""", all[0]);
+            Assert.Empty(infos);
+        }
+
+        [Fact]
+        public void A_window_that_changes_while_its_page_loads_again_is_drawn_once_after_the_frame()
+        {
+            WindowTalk talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            Ready(talk, Run);
+            Say(talk, "ready", @",""protocol"":1");
+            talk.Resize(1000, 700);
+            Assert.Equal(new[] { "theme", "widths", "widths", "frame", "table", "table", "pane", "drawing" }, Kinds(Run()));
+        }
+
+        [Fact]
+        public void The_pane_goes_with_its_last_tab()
+        {
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            var pages = new Pages { Tabs = new[] { new SideTab("tab", "Tab") } };
+            WindowTalk talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
+            talk.Add(new FrameProject(project, pages, Array.Empty<string>()));
+            Ready(talk, Run);
+            pages.Tabs = new[] { new SideTab("tab", "Tab", inactive: InactiveReason.NotDecided) };
+            pages.Tell();
+            string[] all = Run();
+            Assert.Contains(@"""pane"":{""width"":0,", all.Single(m => m.StartsWith(@"{""t"":""widths""", StringComparison.Ordinal)));
         }
 
         [Fact]
@@ -252,7 +322,7 @@ namespace Window.Web.Tests
             foreach (bool closed in new[] { false, true })
             {
                 WindowTalk talk = Talk();
-                talk.Add(new FrameProject(project, new Broken(), Array.Empty<string>()));
+                talk.Add(new FrameProject(project, new Pages { Fails = true }, Array.Empty<string>()));
                 later.Dequeue()();
                 if (closed)
                 {
@@ -276,7 +346,9 @@ namespace Window.Web.Tests
             RowSnapshot row = project.Edits.Current.Tables["ducts"].Rows.First();
             project.Edits.Submit(new EditBatch("Size").Set("ducts", new RowRef(row.Key, row.SheetRow), "Size", CellValue.Empty));
             talk.Resize(600, 700);
+            int before = looks;
             talk.SendLook();
+            Assert.Equal(before, looks);
             Say(talk, "paste");
             Assert.False(talk.Remove(project.Key));
             Assert.Empty(Run());

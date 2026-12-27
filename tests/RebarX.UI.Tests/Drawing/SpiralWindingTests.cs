@@ -99,8 +99,9 @@ namespace RebarX.UI.Tests.Drawing
             var bars = PileScenes.SpiralStretches(type).Select(s => s.Bar).ToArray();
             var lines = PileBottomTests.Sheet(type).Viewports.Single(v => v.Id == "elevation").Scene
                 .Layers.Single(l => l.Id == "spiral").Primitives.OfType<Polyline>().ToArray();
-            Assert.Equal(-bars[0].To / 1000, lines.Last(l => l.Entity.Key == bars[0].Mark).Points.Last().Y, 9);
-            Assert.Equal(-bars[1].From / 1000, lines.First(l => l.Entity.Key == bars[1].Mark).Points.First().Y, 9);
+            int split = SpiralWinding.Of(type, bars[0], 1 / RebarXSheet2.ElevationExaggeration(type)).Count;
+            Assert.Equal(-bars[0].To / 1000, lines.Take(split).Last(l => l.Entity.Key == bars[0].Mark).Points.Last().Y, 9);
+            Assert.Equal(-bars[1].From / 1000, lines.Skip(split).First(l => l.Entity.Key == bars[1].Mark).Points.First().Y, 9);
         }
 
         /// <summary>Compare every point with the original full halves at 150 mm pitch.</summary>
@@ -166,8 +167,9 @@ namespace RebarX.UI.Tests.Drawing
             double at = type.Cages[0].To / 1000;
             Viewport elevation = PileBottomTests.Sheet(type).Viewports.Single(v => v.Id == "elevation");
             Polyline[] lines = elevation.Scene.Layers.Single(l => l.Id == "spiral").Primitives.OfType<Polyline>().ToArray();
-            var above = lines.Where(l => l.Entity.Key == bars[0].Mark).Reverse().Take(4).ToArray();
-            var below = lines.Where(l => l.Entity.Key == bars[1].Mark).Take(4).ToArray();
+            int split = SpiralWinding.Of(type, bars[0], 1 / RebarXSheet2.ElevationExaggeration(type)).Count;
+            var above = lines.Take(split).Where(l => l.Entity.Key == bars[0].Mark).Reverse().Take(4).ToArray();
+            var below = lines.Skip(split).Where(l => l.Entity.Key == bars[1].Mark).Take(4).ToArray();
             Assert.Equal(-at, above[0].Points.Last().Y, 6);
             Assert.Equal(-at, below[0].Points.First().Y, 6);
             // Three short half turns on both sides, followed by a longer half turn.
@@ -220,7 +222,7 @@ namespace RebarX.UI.Tests.Drawing
             var middle = SpiralWinding.Of(type, bars[2]);
             Assert.All(middle.Take(3).Concat(middle.Skip(middle.Count - 3)), h => Assert.Equal(24, h.To - h.From, 6));
             Assert.Null(SpiralWinding.Within(type, bars[2], bars[2].From + 500, bars[2].To - 500));
-            Assert.EndsWith("(05, 06, 09, 10) \u00B7 +1.5 TURNS AT JOINT (07, 08) \u00B7 +1.5 TURNS AT BOTH JOINTS", DetailText(type, 1));
+            Assert.EndsWith("(05, 06, 08) \u00B7 +1.5 TURNS AT JOINT (05, 07) \u00B7 +1.5 TURNS AT BOTH JOINTS", DetailText(type, 1));
         }
 
         [Theory]
