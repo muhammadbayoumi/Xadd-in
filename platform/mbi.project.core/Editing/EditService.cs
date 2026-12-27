@@ -201,6 +201,31 @@ namespace mbi.platform.editing
         public string RedoDescription => _redo.Count > 0 ? _redo[_redo.Count - 1].Description : null;
 
         /// <summary>
+        /// Does something that changes no cell, such as an answer to a question, as one step: <see cref="Undo"/> takes it back and
+        /// <see cref="Redo"/> does it again. No table changes, so <see cref="ModelChanged"/> is not raised.
+        /// </summary>
+        /// <param name="description">The gesture, as the undo list names it.</param>
+        /// <param name="mark">Does it, given true, and takes it back, given false.</param>
+        internal EditTicket Mark(string description, Action<bool> mark)
+        {
+            var batch = new EditBatch(description);
+            if (ReadOnly) return EditTicket.Refused(batch, EditRefusal.ReadOnly, "The workbook is read-only, so the window only shows it.");
+            if (_queue.Count > 0) return EditTicket.Refused(batch, EditRefusal.Waiting, "An edit is still waiting for Excel.");
+            Keep(new Step(description, new List<TableStep>(), mark));
+            _redo.Clear();
+
+            // Last, so that whoever hears of it finds the step.
+            mark(true);
+            return EditTicket.Written(batch);
+        }
+
+        private void Keep(Step step)
+        {
+            _undo.Add(step);
+            if (_undo.Count > UndoDepth) _undo.RemoveAt(0);
+        }
+
+        /// <summary>
         /// Undoes the window's last step (design 3.6.7): the step's inverse, written through the same path as any batch, at
         /// once, waiting when Excel is busy. Refused, with the step kept, while an edit waits, when the workbook is
         /// read-only, and when a cell the step wrote, a row it inserted or the table's row count changed by hand since.
@@ -223,6 +248,14 @@ namespace mbi.platform.editing
             {
                 return EditTicket.Refused(inverse, EditRefusal.Waiting, "An edit is still waiting for Excel; " +
                                                                         (kind == StepKind.Undo ? "undo" : "redo") + " waits until it is written or discarded.");
+            }
+            if (step.Mark != null)
+            {
+                stack.RemoveAt(stack.Count - 1);
+                if (kind == StepKind.Undo) _redo.Add(step);
+                else Keep(step);
+                step.Mark(kind == StepKind.Redo);
+                return EditTicket.Written(inverse);
             }
 
             try
@@ -337,8 +370,7 @@ namespace mbi.platform.editing
                     _redo.Add(step);
                     return;
                 }
-                _undo.Add(step);
-                if (_undo.Count > UndoDepth) _undo.RemoveAt(0);
+                Keep(step);
                 if (work.Kind == StepKind.Edit) _redo.Clear();
             }
             else if (work.PartlyWritten)
