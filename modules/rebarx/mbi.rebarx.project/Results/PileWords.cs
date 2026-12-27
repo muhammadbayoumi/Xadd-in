@@ -180,11 +180,13 @@ namespace mbi.rebarx.ui.results
                     }
                     title = data.Text("type") + "'s " + IssueWords.And(ends) + ".";
                     string option = lap ? null : data.Text("option");
+                    bool single = count == 1 && data.Count("count1") == 1;
+                    string these = single ? "this bar" : "these bars", them = single ? "it" : "them";
                     if (lap && count == 1)
                     {
                         double steel = Math.Abs(data.Number("change1") - data.Number("typed1"));
-                        detail = "They lap " + data.Typed("lap1") + " mm past the change of bar size at " + data.Typed("change1")
-                                 + " mm, where you entered these bars for only " + IssueWords.Reader.Typed(steel) + " mm. Make that length at least "
+                        detail = "The lap past the change of bar size at " + data.Typed("change1") + " mm needs " + data.Typed("lap1")
+                                 + " mm, but you entered " + these + " for only " + IssueWords.Reader.Typed(steel) + " mm there. Make that length at least "
                                  + data.Typed("lap1") + " mm, or enter a shorter lap.";
                     }
                     else if (lap)
@@ -193,19 +195,23 @@ namespace mbi.rebarx.ui.results
                     else
                         detail = added ? "Settings starts added bars " + (option == nameof(AddedBarsStart.OneLapAbove)
                                              ? "one lap above their zone." : "at the start of the lower cage.")
-                                         + " Choose At zone top to start them where you entered."
-                                       : "Settings extends these bars " + (option == nameof(BarsPastZoneChange.OneLap) ? "one lap" : "by the typed length")
-                                         + " past their zone. Choose None for " + RebarXTables.HeaderOf(PileTables.Settings, PileTables.BarsPastZoneChange)
-                                         + " to stop them at the zone's end.";
+                                         + " Choose At zone top to start " + them + " where you entered."
+                                       : "Settings extends " + these + " " + (option == nameof(BarsPastZoneChange.OneLap) ? "one lap" : "by the typed length")
+                                         + " past " + (single ? "its" : "their") + " zone. Choose None for " + RebarXTables.HeaderOf(PileTables.Settings, PileTables.BarsPastZoneChange)
+                                         + " to stop " + them + " at the zone's end.";
                     return true;
                 }
                 case PileRules.RingLapRounded:
                 {
                     int count = data.Count("sizes");
+                    double lap = data.Number("lap");
+                    // The next multiple of 5 is kept as typed for every bar whose size is a whole number of mm.
+                    bool even = lap % 5 == 0;
                     var laps = new List<string>();
                     for (int i = 1; i <= count; i++)
                     {
                         string n = i.ToString(CultureInfo.InvariantCulture);
+                        even |= data.Number("bar" + n) % 1 != 0;
                         laps.Add(data.Mm("used" + n) + " mm for " + data.Typed("bar" + n) + " mm bars"
                                  + (count == 1 ? ". You entered " + data.Typed("lap") + " bar diameters, " : " instead of ")
                                  + data.Typed("typed" + n) + " mm");
@@ -213,7 +219,9 @@ namespace mbi.rebarx.ui.results
                     title = "The ring lap is " + IssueWords.And(laps) + "." + (count == 1 ? "" : " You entered " + data.Typed("lap") + " bar diameters.");
                     detail = "Dimensions go up to a multiple of " + data.Mm("step") + " mm because "
                              + RebarXTables.HeaderOf(PileTables.Settings, PileTables.RoundAsCode)
-                             + " is ticked in Settings. Enter a multiple of 5 bar diameters, such as 35, or untick that box.";
+                             + " is ticked in Settings. " + (even ? "Untick that box to keep what you entered."
+                                 : "Enter a multiple of 5 bar diameters, such as "
+                                   + (5 * Math.Ceiling(lap / 5)).ToString(CultureInfo.InvariantCulture) + ", or untick that box.");
                     return true;
                 }
                 case PileRules.SpiralPitchRounded:

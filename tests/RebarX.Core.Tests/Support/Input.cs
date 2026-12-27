@@ -229,7 +229,8 @@ namespace RebarX.Core.Tests.Support
             var changed = new List<int>();
             foreach (var zone in type.RingZones)
             {
-                var levels = type.Rings.Where(r => !r.Placement.InCap && r.Placement.Row == zone.Row).Select(r => r.At).ToList();
+                var levels = type.Rings.Where(r => !r.Placement.InCap && (r.Placement.Row == zone.Row || Math.Abs(r.At - zone.From) <= BarCutting.Tolerance))
+                    .Select(r => r.At).OrderBy(at => at).ToList();
                 if (levels.Zip(levels.Skip(1), (a, b) => b - a).Any(g => Math.Abs(g - zone.Spacing) > BarCutting.Tolerance))
                     changed.Add(zone.Row);
             }

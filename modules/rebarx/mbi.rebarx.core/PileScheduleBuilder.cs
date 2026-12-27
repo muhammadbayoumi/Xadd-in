@@ -998,7 +998,7 @@ namespace mbi.rebarx.core
             {
                 var madeZones = ringZones.Where(z => !ringsLeftOut.Contains(z)).ToList();
                 bars.AddRange(RingBars(madeZones, rings, inner, sizes));
-                RingFindings(type, madeZones.Where(z => rings.ContainsKey(z) && rings[z].Count > 0), rings);
+                RingFindings(type, madeZones.Where(z => rings.ContainsKey(z) && rings[z].Count > 0).ToList(), rings);
                 EmptyRingZones(type, ringZones, rings, ringsAsTyped);
             }
             EndsAboveToe(type, type.IsBlocked(BarRole.Spiral) ? new List<PileZoneRow>() : spiralZones,
@@ -3618,18 +3618,21 @@ namespace mbi.rebarx.core
             }
         }
 
-        private void RingFindings(TypeState type, IEnumerable<PileZoneRow> made, Dictionary<PileZoneRow, List<double>> rings)
+        private void RingFindings(TypeState type, List<PileZoneRow> made, Dictionary<PileZoneRow, List<double>> rings)
         {
             // Both distributions can change the last gap. Under even distribution it also describes every other gap.
+            // A zone with one ring of its own is measured from the ring it shares with the zone above.
             var gaps = new List<(RingZoneRow Zone, double Gap)>();
             var rounded = new SortedSet<double>();
             double lap = _preferences.LapRing;
             foreach (RingZoneRow zone in made)
             {
                 var at = rings[zone];
-                if (at.Count > 1)
+                bool shared = at.Count == 1 && at[0] > zone.From + Tol
+                              && made.Any(z => z != zone && rings[z].Any(r => Math.Abs(r - zone.From) < Tol));
+                if (at.Count > 1 || shared)
                 {
-                    double gap = at[at.Count - 1] - at[at.Count - 2];
+                    double gap = at[at.Count - 1] - (shared ? zone.From : at[at.Count - 2]);
                     if (Math.Abs(gap - zone.Spacing) > Tol) gaps.Add((zone, gap));
                 }
                 if (!double.IsNaN(lap) && RingLap(zone.Bar) > lap * zone.Bar + Tol) rounded.Add(zone.Bar);

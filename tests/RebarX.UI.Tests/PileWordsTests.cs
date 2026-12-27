@@ -265,14 +265,14 @@ namespace RebarX.UI.Tests
 
         /// <summary>A size change's lap that is longer than its bars' zone there says where they reach, why, and what length holds it (#2470).</summary>
         [Theory]
-        [InlineData("P1's 12 bars of 32 mm start at 3,380 mm. You entered 5,000 mm. They lap 1,920 mm past the change of bar size at 5,300 mm, "
-                    + "where you entered these bars for only 300 mm. Make that length at least 1,920 mm, or enter a shorter lap.",
+        [InlineData("P1's 12 bars of 32 mm start at 3,380 mm. You entered 5,000 mm. The lap past the change of bar size at 5,300 mm needs 1,920 mm, "
+                    + "but you entered these bars for only 300 mm there. Make that length at least 1,920 mm, or enter a shorter lap.",
                     5000, 12, 20, 5300, 24, 20, 12000, 24, 32)]
-        [InlineData("P1's 12 bars of 32 mm stop at 7,920 mm. You entered 6,300 mm. They lap 1,920 mm past the change of bar size at 6,000 mm, "
-                    + "where you entered these bars for only 300 mm. Make that length at least 1,920 mm, or enter a shorter lap.",
+        [InlineData("P1's 12 bars of 32 mm stop at 7,920 mm. You entered 6,300 mm. The lap past the change of bar size at 6,000 mm needs 1,920 mm, "
+                    + "but you entered these bars for only 300 mm there. Make that length at least 1,920 mm, or enter a shorter lap.",
                     6000, 24, 32, 6300, 24, 20, 12000, 12, 20)]
-        [InlineData("P1's 12 bars of 32 mm start 1,280 mm above cut-off. You entered 200 mm. They lap 1,920 mm past the change of bar size at 500 mm, "
-                    + "where you entered these bars for only 300 mm. Make that length at least 1,920 mm, or enter a shorter lap.",
+        [InlineData("P1's 12 bars of 32 mm start 1,280 mm above cut-off. You entered 200 mm. The lap past the change of bar size at 500 mm needs 1,920 mm, "
+                    + "but you entered these bars for only 300 mm there. Make that length at least 1,920 mm, or enter a shorter lap.",
                     200, 12, 20, 500, 24, 20, 12000, 24, 32)]
         [InlineData("P1's 4 bars of 32 mm stop at 4,920 mm instead of 3,300 mm and 4 bars of 32 mm stop at 4,920 mm instead of 3,600 mm. "
                     + "Each laps past a change of bar size, further than the length you entered these bars for there. "
@@ -290,6 +290,32 @@ namespace RebarX.UI.Tests
             Assert.All(issue.Cells, c => Assert.Equal(PileTables.To, c.Column));
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
             Assert.Equal(expected, title + " " + detail);
+        }
+
+        /// <summary>One bar reads as one, and the ring lap's example is never the one typed nor a shorter one (#2470).</summary>
+        [Fact]
+        public void One_bar_and_a_typed_multiple_read_right()
+        {
+            string Words(PilePreferences preferences, string rule, double ring, params int[] zones)
+            {
+                var project = new PileProject(preferences, new[] { new PileTypeRow(0, "P1", 1500, 100, 12000, 1) },
+                    Enumerable.Range(0, zones.Length / 3).Select(i => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : zones[3 * i - 3], zones[3 * i],
+                        zones[3 * i + 1], zones[3 * i + 2])).ToArray(),
+                    new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 12000, ring, 2000) }, new PileRow[0]);
+                var issue = Assert.Single(PileSchedule.Build(project).Issues, i => i.RuleId == rule);
+                Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+                return title + " " + detail;
+            }
+            Assert.Equal("P1's 1 bar of 32 mm starts at 3,380 mm. You entered 5,000 mm. The lap past the change of bar size at 5,300 mm needs 1,920 mm, "
+                         + "but you entered this bar for only 300 mm there. Make that length at least 1,920 mm, or enter a shorter lap.",
+                         Words(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: 75), "Z-10", 16, 5000, 12, 20, 5300, 13, 20, 12000, 13, 32));
+            Assert.EndsWith("Settings extends this bar one lap past its zone. Choose None for Bars past zone change to stop it at the zone's end.",
+                         Words(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: 75, barsPastZoneChange: BarsPastZoneChange.OneLap), "Z-10", 16,
+                               5000, 13, 20, 12000, 12, 20));
+            string Lap(double lap, double bar) => Words(new PilePreferences(12000, 60, 48, lap, 100, bottomCover: 75, roundAsCode: true), "K-17", bar, 12000, 12, 20);
+            Assert.EndsWith("Enter a multiple of 5 bar diameters, such as 50, or untick that box.", Lap(48, 16));
+            Assert.EndsWith(" is ticked in Settings. Untick that box to keep what you entered.", Lap(35, 12.7));
+            Assert.EndsWith(" is ticked in Settings. Untick that box to keep what you entered.", Lap(33, 12.7));
         }
 
         /// <summary>One warning lists both changed rows, with separate causes for gaps and run-ons.</summary>

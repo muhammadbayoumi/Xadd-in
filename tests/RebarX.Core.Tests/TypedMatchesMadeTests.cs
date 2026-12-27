@@ -105,11 +105,13 @@ namespace RebarX.Core.Tests
                     // From the top, the typed Spacing sets the last ring: less than one spacing above the zone's end.
                     double least = input.Preferences.RingDistribution == RingDistribution.FromTop ? z.Spacing : Tol;
                     Check(Math.Abs(own.Last().At - z.To) < least || Toe("rings"), label + "to");
-                    Check(own.Zip(own.Skip(1), (a, b) => b.At - a.At).All(g => Math.Abs(g - z.Spacing) < Tol) ||
+                    // A ring on the zone's own top can be the zone above's: the gap below it is still this zone's.
+                    var levels = rings.Where(r => r.Placement.Row == z.Row || Math.Abs(r.At - z.From) < Tol).Select(r => r.At).ToList();
+                    Check(levels.Zip(levels.Skip(1), (a, b) => b - a).All(g => Math.Abs(g - z.Spacing) < Tol) ||
                           On("Z-09", PileTables.Rings, z.Row, PileTables.Spacing), label + "spacing");
                     double lap = input.Preferences.LapRing;
                     Check(double.IsNaN(lap) || own.All(r => Math.Abs(r.Placement.Bar.B.Value - lap * z.Bar) < Tol) ||
-                          visible.Any(i => Mine(i) && i.RuleId == "K-17" && i.Cells.Any(c => c.Table == PileTables.Settings &&
+                          visible.Any(i => (Mine(i) && i.RuleId == "K-17" || i.RuleId == "V-01") && i.Cells.Any(c => c.Table == PileTables.Settings &&
                               c.Column == PileTables.LapRing)), label + "lap");
                 }
             }

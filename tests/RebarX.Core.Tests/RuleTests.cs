@@ -3026,9 +3026,10 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            // Where the zone above takes the ring at the boundary, this one has none of its own (Z-05).
+            // Where the zone above takes the ring at the boundary, this one has none of its own (Z-05), or one: the bottom ring, 1,925 mm
+            // under the boundary's and not the 2,500 typed (Z-09, #2470).
             Assert.Equal(perPile.Length == 1 ? new[] { PileRules.EmptyRingZone } :
-                         perPile[0] == 4 ? new[] { PileRules.RingGapsDiffer } : new string[0], schedule.Issues.Select(x => x.RuleId));
+                         distribution != RingDistribution.FromTop ? new[] { PileRules.RingGapsDiffer } : new string[0], schedule.Issues.Select(x => x.RuleId));
             Assert.Equal(perPile, Expect.Placed(Expect.Type(schedule, "P1"), BarRole.Ring).Select(r => r.PerPile));
         }
 

@@ -1844,6 +1844,16 @@ def own_rings(zones, s):
     return found
 
 
+def last_gaps(zones, own):
+    """Each ring zone's last gap, None where it has none; its first ring can be the one it shares with the zone above."""
+    gaps = []
+    for z, at in zip(zones, own):
+        if len(at) == 1 and at[0] > z["from"] + TOL and any(abs(x - z["from"]) < TOL for other in own for x in other):
+            at = [z["from"]] + at
+        gaps.append(at[-1] - at[-2] if len(at) > 1 else None)
+    return gaps
+
+
 def spiral_laps(zones, s):
     """How far each spiral zone's bar runs on to lap the zone it meets, mm along the bar (#1214): the lower zone's by its
     lap where the bar is one; where the size changes, by the larger bar's lap, the larger or the smaller bar
@@ -2413,8 +2423,8 @@ def schedule(case, suggest=True, rise=None):
             rings = ring_bars(ring_zones, Di, stretches(groups) if sizes_vary else one, laps["ring"],
                               s, step, dim, ring_extra)
             bars += rings
-            gaps = [(z, own[-1] - own[-2]) for z, own in zip(ring_zones, made_rings)
-                    if len(own) > 1 and abs(own[-1] - own[-2] - z["spacing"]) > TOL]
+            gaps = [(z, gap) for z, gap in zip(ring_zones, last_gaps(ring_zones, made_rings))
+                    if gap is not None and abs(gap - z["spacing"]) > TOL]
             if gaps:
                 data = dict(type=mark, option=s["ringDistribution"], zones=len(gaps))
                 for n, (z, gap) in enumerate(gaps, 1):
@@ -4071,6 +4081,16 @@ def size_lap_cases():
         yield dict(id="size-lap-past-" + name, note="#2470: " + note, input=p)
 
 
+def short_ring_zone_cases():
+    """A ring zone with one ring of its own is measured from the ring it shares with the zone above (#2470)."""
+    for mode, note in [("FromTopWithBottomRing", "300 mm to the ring at its bottom, not the 1,000 typed."),
+                       ("EvenWithBothEnds", "300 mm between the rings at its ends, not the 1,000 typed."),
+                       ("FromTop", "No ring at its bottom, so no gap to tell.")]:
+        p = warned_pile(cage=12375, rings=mode)
+        p["ring"] = [{"type": "P1", "from": a, "to": b, "bar": 20, "spacing": 1000} for a, b in [(0, 1075), (1075, 1375), (1375, 12375)]]
+        yield dict(id="ring-zone-short-" + mode, note="#2470: " + note, input=p)
+
+
 def added_spacing_cases():
     p = warned_pile(cage=18000, diameter=1000, count=10, bar=32, spiral=16, added="AtLowerCageStart")
     head = p["longitudinal"][0]
@@ -4232,7 +4252,7 @@ def vectors():
     for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()) + list(rounding_cases()) \
             + list(blank_lap_cases()) + list(bundle_lap_cases()) + list(spiral_lap_cases()) + list(size_change_cases()) \
             + list(warned_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()) + list(added_spacing_cases()) + list(detailing_cases()) + list(cap_cases()) + list(head_lap_cases()) \
-            + list(rise_collides_cases()) + list(smaller_zone_cases()) + list(at_head_cases()) + list(size_lap_cases()):
+            + list(rise_collides_cases()) + list(smaller_zone_cases()) + list(at_head_cases()) + list(size_lap_cases()) + list(short_ring_zone_cases()):
         given = case["input"]
         if not case["id"].startswith("cages-") and any(bundle_of(z) in (2, 3) for z in given["longitudinal"]):
             given["preferences"]["maxLiftedCageLength"] = 200000.0      # one cage: these are about the stagger (#1222)
