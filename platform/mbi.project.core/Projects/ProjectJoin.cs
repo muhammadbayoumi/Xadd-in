@@ -82,6 +82,7 @@ namespace mbi.platform.projects
             if (_tables.Any(t => !t.IsTakenBack && _takenBack.Contains(t.Id))) return null;
 
             var results = new List<TableContent>();
+            var rows = new Dictionary<string, IReadOnlyList<JoinedRow>>(StringComparer.Ordinal);
             var arrivals = new List<JoinArrival>();
             foreach (Table table in _tables)
             {
@@ -97,8 +98,22 @@ namespace mbi.platform.projects
                 JoinArrival arrival = Arrival(table, lines);
                 if (arrival != null) arrivals.Add(arrival);
                 results.Add(table.Result(lines.Select(l => l.Out).ToList()));
+                rows.Add(table.Id, lines.Select(l => Named(table, l)).ToList());
             }
-            return new Joined(results, _notes.Where(IsNews).ToList(), arrivals);
+            return new Joined(results, rows, _notes.Where(IsNews).ToList(), arrivals);
+        }
+
+        // Parts of one number share a row, whichever they were, so a part goes by the window's record. Where the other program numbered them anew as
+        // well, nobody can say which is which.
+        private JoinedRow Named(Table table, Line line)
+        {
+            Line here = line.Row.Lines[Here], there = line.Row.Lines[There];
+            if (table.Part != null)
+            {
+                here = line.Side == Here ? line : Twin(line, Here);
+                there = line.Side == There ? line : IsOther((Old(line) ?? line).Owner, There) ? null : Twin(line, There);
+            }
+            return new JoinedRow(here?.Key, there?.Key, KeyOf(table, line.Out));
         }
 
         private static int Count(Table table, int side, string name) => table.Lines[side].Count(l => TableReading.KeyComparer.Equals(l.Key, name));

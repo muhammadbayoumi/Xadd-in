@@ -9,8 +9,9 @@ namespace mbi.window.pages
     /// <summary>The result of one window undo or redo. Each open session reports its own changed cells.</summary>
     public sealed class UndoAnswer
     {
-        internal UndoAnswer(int? number, CellState? became, string words = null, EntityRef? place = null, RowRef row = null)
+        internal UndoAnswer(int? number, CellState? became, string words = null, EntityRef? place = null, RowRef row = null, IReadOnlyList<RowDelete> gone = null)
         {
+            Gone = gone ?? new RowDelete[0];
             Number = number;
             Became = became;
             Words = words;
@@ -32,6 +33,12 @@ namespace mbi.window.pages
 
         /// <summary>The precise row of a row or cell, including when several rows have no name.</summary>
         public RowRef Row { get; }
+
+        /// <summary>
+        /// The rows it took out of tables that Excel would not let be read back, as those tables still show them: what is typed in one
+        /// is lost as the read comes, so the window takes them off now.
+        /// </summary>
+        public IReadOnlyList<RowDelete> Gone { get; }
     }
 
     /// <summary>One window's access to the project's undo and redo lists, across all tables.</summary>
@@ -85,19 +92,29 @@ namespace mbi.window.pages
             _open.Clear();
         }
 
-        private void Tell(UndoAnswer answer) => Answered?.Invoke(this, answer);
+        private void Tell(UndoAnswer answer)
+        {
+            // Told of the change, a listener can close the window, and another one throw.
+            if (!_disposed) Answered?.Invoke(this, answer);
+        }
 
         private void Apply(int? number, bool undo)
         {
             // A key can already be on its way when the window closes.
             if (_disposed) return;
             if (number.HasValue) _numbers?.Receive(number.Value);
+            bool later = _hasLater?.Invoke() == true;
             if (!(undo ? _edits.CanUndo : _edits.CanRedo))
             {
-                Tell(new UndoAnswer(number, null));
-                return;
+                // An edit that waits is no step yet, and is one once it is written: the user's first one is undone then.
+                if (!undo || (!later && _edits.Pending.Count == 0))
+                {
+                    Tell(new UndoAnswer(number, null));
+                    return;
+                }
+                later = true;
             }
-            if (_hasLater?.Invoke() == true)
+            if (later)
             {
                 Tell(new UndoAnswer(number, CellState.Refused, "An edit is still waiting for Excel; " +
                     (undo ? "undo" : "redo") + " waits until it is written or discarded."));
@@ -131,7 +148,7 @@ namespace mbi.window.pages
                 // Subscribe after the open sessions so their cell answers precede the place.
                 _edits.ModelChanged -= Read;
                 _edits.ModelChanged += Read;
-                Tell(new UndoAnswer(step.Number, CellState.Written, "The change is saved. The table shows it once Excel is free."));
+                Tell(new UndoAnswer(step.Number, CellState.Written, "The change is saved. The table shows it once Excel is free.", gone: Gone(ticket)));
                 return;
             }
             _open.Remove(step);
@@ -155,8 +172,11 @@ namespace mbi.window.pages
             // The detail of a failed store is written for the log.
             else if (ticket.Refusal == EditRefusal.Failed) words = NotSaved;
             if (ticket.PartlyWritten) words += PartWritten;
-            Tell(new UndoAnswer(step.Number, CellState.Refused, words));
+            Tell(new UndoAnswer(step.Number, CellState.Refused, words, gone: Gone(ticket)));
         }
+
+        private IReadOnlyList<RowDelete> Gone(EditTicket ticket) =>
+            ticket.Batch.Deletes.Where(d => ticket.OutcomeOf(d) == PartOutcome.Written && _edits.IsUnread(d.TableId)).ToList();
 
         private bool Unread(EditTicket ticket) => WrittenTables(ticket).Any(_edits.IsUnread);
 

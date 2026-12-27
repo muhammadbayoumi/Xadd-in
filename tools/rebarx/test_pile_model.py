@@ -5,6 +5,26 @@ import unittest
 from pile_model import MainLaps, lap_spacing, place_layouts, preferences, schedule
 
 
+class CapTiesTests(unittest.TestCase):
+    def test_cap_cuts(self):
+        from pile_model import warned_pile
+        for length, last in [(None, 5650), (500, 8275), (1000, 7200), (1200, 5650), (0, 5650), (-5, 5650)]:
+            case = warned_pile()
+            case["preferences"].update(spiralIntoCap=True, spiralIntoCapLength=length)
+            result = schedule(case)
+            pile = result["types"][0]
+            self.assertEqual([12000, last, 3850], [b["length"] for b in pile["bars"]
+                             if any(p.get("inCap") and p["mark"] == b["mark"] for p in pile["placements"])])
+            self.assertEqual(length in (0, -5), any(i["rule"] == "V-01" for i in result["issues"]))
+
+    def test_gap_to_first_ring(self):
+        from pile_model import warned_pile
+        for spacing, levels in [(900, [-925, -25]), (950, [-925, 0]), (2000, [-925])]:
+            case = warned_pile(spacing=spacing)
+            case["preferences"]["spiralIntoCap"] = True
+            self.assertEqual(levels, schedule(case)["types"][0]["capRings"])
+
+
 class LapSpacingTests(unittest.TestCase):
     def setUp(self):
         self.pile = dict(
