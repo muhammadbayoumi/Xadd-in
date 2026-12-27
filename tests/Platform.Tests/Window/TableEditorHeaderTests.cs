@@ -297,8 +297,54 @@ namespace Platform.Tests.Window
                 editor.ClearSelection();
                 editor.Rows[2].Selected = true;
                 editor.Rows[0].Selected = true;
-                Assert.Equal("A\tP1\t10\t4\r\nC\tP3\t30\t6\r\n", editor.GetClipboardContent().GetText());
+                Assert.Equal("A\tP1\tother\t10\t4\r\nC\tP3\tother\t30\t6\r\n", editor.GetClipboardContent().GetText());
             });
+        }
+
+        [Fact]
+        public void Whole_rows_round_trip_in_sheet_order_without_editing_added_columns()
+        {
+            With((form, editor) =>
+            {
+                var store = new InMemoryTableStore(TextHasher.Instance);
+                store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow,
+                    new[] { "First", "Pile", "Type", "Length", "Count", "Bar", "Kind", "Last" },
+                    new[] {
+                        new[] { T("a\t\"b\"\r\nc"), T("A"), T("P1"), N(10), N(4), N(16), T("Bored"), N(7) },
+                        new[] { T("keep"), T("B"), T("P2"), N(20), N(5), N(20), T("Driven"), N(8) }
+                    });
+                editor.Bind(store.Read(Piles).Snapshot);
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                editor.Rows[0].Selected = true;
+                string text = editor.GetClipboardContent().GetText();
+                Assert.Equal("\"a\t\"\"b\"\"\r\nc\"\tA\tP1\t10\t4\t16\tBored\t7\r\n", text);
+                var changed = new List<string>();
+                editor.EditsCommitted += (_, e) => changed.AddRange(e.Edits.Select(edit => edit.Header));
+                Assert.True(editor.PasteText(text));
+                Assert.Empty(changed);
+                editor.CurrentCell = editor.Rows[1].Cells["Pile"];
+                Assert.True(editor.PasteText(text));
+                Assert.Equal(new[] { "Pile", "Type", "Length", "Count", "Bar", "Kind" }, changed);
+                editor.Rows[1].Selected = true;
+                Assert.Equal("keep\tA\tP1\t10\t4\t16\tBored\t8\r\n", editor.GetClipboardContent().GetText());
+            }, e => e.AddDerived(Span()));
+        }
+
+        [Fact]
+        public void An_added_formula_copies_its_result_and_a_local_row_keeps_its_place_empty()
+        {
+            var raw = new RawTable(Piles.DefaultName, TableSheetLayout.HeaderRow, 7,
+                new object[,] { { "Pile", "Length", "Count", "Type", "Bar", "Kind", "Total" } },
+                1, new object[,] { { "A", 10d, 4d, "P1", 16d, "Bored", 40d } }, true);
+            With((form, editor) =>
+            {
+                editor.Rows[0].Selected = true;
+                Assert.Equal("A\t10\t4\tP1\t16\tBored\t40\r\n", editor.GetClipboardContent().GetText());
+                editor.InsertRow(new Dictionary<string, CellValue> { ["Pile"] = T("B") });
+                editor.ClearSelection();
+                editor.Rows[1].Selected = true;
+                Assert.Equal("B\t\t\t\t\t\t\r\n", editor.GetClipboardContent().GetText());
+            }, read: TableReading.Read(Piles, raw, TextHasher.Instance));
         }
 
         [Fact]

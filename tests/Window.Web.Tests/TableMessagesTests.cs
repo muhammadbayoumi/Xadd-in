@@ -598,6 +598,27 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_whole_row_has_the_extra_values_in_sheet_order_even_after_a_reread()
+        {
+            var store = new InMemoryTableStore(new NoHash());
+            store.Add("ducts", "DuctX_Ducts", 1, new[] { "Mark", "Other", "Size", "Length", "Last" }, new[] {
+                new[] { CellValue.FromText("D-01"), CellValue.FromText("note"), CellValue.Empty, CellValue.FromNumber(42), CellValue.FromNumber(7) } });
+            var edits = new EditService(new[] { DuctX.Ducts }, store, new NoHash());
+            edits.Reload();
+            using var session = new TableSession(edits, new TablePart(DuctX.Ducts), new EditNumbers(), English);
+            var table = new TableMessages("ducts", new[] { "ducts" }, session);
+            string whole = table.Whole();
+            Assert.Contains(@"""copied"":[""Mark"","""",""Size"",""Length"",""""]", whole);
+            Assert.Contains(@"""extra"":{""1"":[""note"",""7""]}", whole);
+            Assert.True(table.Take(PageMessage.Read("""{"t":"paste","v":1,"page":"ducts","table":"ducts","edit":1,"rows":"1","columns":"4:Mark0:4:Size6:Length0:"}""")));
+            TableAnswer change = null;
+            session.Answered += (_, answer) => change = answer;
+            store.SetCell("ducts", 2, "Other", CellValue.FromText("changed"));
+            edits.Reload();
+            Assert.Contains(@"""extra"":{""1"":[""changed"",""7""]}", table.Changed(change));
+        }
+
+        [Fact]
         public void A_header_and_a_hidden_problem_change_the_head()
         {
             var store = new InMemoryTableStore(new NoHash());

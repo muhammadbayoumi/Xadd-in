@@ -159,10 +159,10 @@ namespace mbi.platform.window
         public bool PasteText(string text)
         {
             if (text == null) throw new ArgumentNullException(nameof(text));
-            return Paste(TablePaste.ClipboardBlock(text), null);
+            return Paste(TablePaste.ClipboardBlock(text), null, text == _wholeRowText);
         }
 
-        private bool Paste(List<string[]> block, ExactNumbers exact)
+        private bool Paste(List<string[]> block, ExactNumbers exact, bool whole = false)
         {
             if (CurrentCell == null || _loading || IsCurrentCellInEditMode) return false;
             bool fill = block == null;
@@ -225,9 +225,17 @@ namespace mbi.platform.window
             if (apart) selected = (row, header) => GridRowOf(row ?? star).Cells[header].Selected;
             // The star is a place to insert, even when the copied line is entirely blank.
             var targets = apart ? indices.Select(TableRowAt) : _rows.Skip(top).Take(Math.Max(height, block?.Count ?? 0));
-            var plan = TablePaste.Plan(_schema, _cells, apart ? headers : visible.Skip(left).ToList(),
+            var columns = apart ? headers : visible.Skip(left).ToList();
+            int[] fields = null;
+            if (whole && left == 0 && !apart)
+            {
+                columns = TablePaste.PasteColumns(_copiedColumns, out fields);
+                if (columns.Count == 0) return false;
+                width = columns.Count;
+            }
+            var plan = TablePaste.Plan(_schema, _cells, columns,
                 targets.Where(row => row != star).ToList(),
-                height, width, block, exact, _words, source, selected, Keyed);
+                height, width, block, exact, _words, source, selected, Keyed, fields);
             if (plan.Refusal != null)
             {
                 var refused = plan.Refusal;
@@ -282,7 +290,7 @@ namespace mbi.platform.window
                 string header = Columns[at.ColumnIndex].Name;
                 return RefusePaste(at, header, TableRowAt(at.RowIndex), 1, _words.ClipboardBusy);
             }
-            return !string.IsNullOrEmpty(copied.Text) && Paste(TablePaste.ClipboardBlock(copied.Text), copied.Exact);
+            return !string.IsNullOrEmpty(copied.Text) && Paste(TablePaste.ClipboardBlock(copied.Text), copied.Exact, copied.Text == _wholeRowText);
         }
 
         /// <summary>Opens the row menu on a row's header, as the Apps key does.</summary>

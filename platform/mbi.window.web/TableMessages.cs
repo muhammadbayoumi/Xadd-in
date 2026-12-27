@@ -70,9 +70,12 @@ namespace mbi.window.web
                 else
                 {
                     List<string> columns = ReadColumns(message.Text("columns"));
+                    if (columns.Contains(string.Empty) && (message.Name != WebMessages.Paste || !columns.SequenceEqual(_session.CopiedColumns)))
+                        throw new PageMessageException("Only a whole-row paste can skip added columns.");
                     if (edit <= _session.HighestEdit)
                         throw new PageMessageException("An edit needs a new number.");
-                    if (rows.Distinct().Count() != rows.Count || columns.Distinct().Count() != columns.Count)
+                    var named = columns.Where(h => h.Length != 0).ToList();
+                    if (rows.Distinct().Count() != rows.Count || named.Count == 0 || named.Distinct().Count() != named.Count)
                         throw new PageMessageException("Select distinct rows and columns.");
                     if (message.Name == WebMessages.Fill) _session.Fill(edit, rows, columns);
                     else if (message.Name == WebMessages.Clear)
@@ -112,10 +115,10 @@ namespace mbi.window.web
             {
                 int colon = text.IndexOf(':', start);
                 if (colon <= start || !int.TryParse(text.Substring(start, colon - start), NumberStyles.None,
-                    CultureInfo.InvariantCulture, out int length) || length == 0 || length > text.Length - colon - 1)
+                    CultureInfo.InvariantCulture, out int length) || length > text.Length - colon - 1)
                     throw new PageMessageException("Each column needs its length, a colon and its name.");
                 string name = text.Substring(colon + 1, length);
-                if (!_session.Headers.Contains(name))
+                if (length != 0 && !_session.Headers.Contains(name))
                     throw new PageMessageException($"The table '{Id}' has no column '{name}'.");
                 columns.Add(name);
                 start = colon + 1 + length;
@@ -276,6 +279,13 @@ namespace mbi.window.web
             head.Add("keys", columns.Select((column, at) => new { column.Name, at })
                 .Where(column => keys.Contains(column.Name, StringComparer.OrdinalIgnoreCase)).Select(column => column.at));
             head.Add("copied", _session.CopiedColumns);
+            if (_session.ExtraFields.Count != 0)
+            {
+                var extra = new JsonText();
+                foreach (var row in _session.ExtraFields)
+                    extra.Add(row.Key.ToString(CultureInfo.InvariantCulture), row.Value);
+                head.Add("extra", extra);
+            }
             head.Add("columns", columns.Select(column =>
             {
                 JsonText said = new JsonText().Add("name", column.Name).Add("title", column.Title).Add("side", column.Right ? "right" : "left").Add("kind", column.Kind);

@@ -83,8 +83,9 @@ export interface TableHead {
   deleting?: string;
   readOnly?: string;
   keys: number[];
-  /** Whole rows are copied in sheet order. */
+  /** Empty names take their values in order from the row's extra fields. */
   copied: string[];
+  extra?: Record<number, string[]>;
   caption?: string;
   /** Why there is no such table: then it shows nothing else. */
   none?: string;

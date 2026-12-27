@@ -53,6 +53,17 @@ test('Whole rows use sheet order and omit Volume', async () => {
   equal(await clipboardText(), 'D-01\t4200\tA\r\n');
 });
 
+test('Whole rows keep extra fields in sheet order', async () => {
+  const p = await start(data({ copied: ['', 'Mark', 'Length', '', 'Size'], extra: { 1: ['x\t"y"\r\nz', '7'] } }));
+  await keys('Shift+ ', 'Ctrl+c');
+  equal(await clipboardText(), '"x\t""y""\r\nz"\tD-01\t4200\t7\tA\r\n');
+  equal(edits(p), []);
+  await keys('Ctrl+v', 'Ctrl+End', 'ArrowDown', 'Home', 'Ctrl+v');
+  equal(details(p), [['paste', 1, '1', '0:4:Mark6:Length0:4:Size'], ['paste', 2, '-1', '0:4:Mark6:Length0:4:Size']]);
+  await keys('ArrowUp', 'Shift+ ', 'Ctrl+c');
+  equal(await clipboardText(), '\tD-02\t3100\t\t\r\n');
+});
+
 test('Cells include Volume even across the entire row', async () => {
   const p = await start(data());
   await keys('End', 'Shift+ArrowLeft', 'Shift+ArrowDown', 'Ctrl+c');

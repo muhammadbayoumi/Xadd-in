@@ -208,8 +208,11 @@ namespace mbi.window.pages
         /// <summary>The columns' headers in the order they are shown: the table's, and each worked-out one after the column it follows.</summary>
         public IReadOnlyList<string> Headers { get; private set; }
 
-        /// <summary>Whole-row clipboard fields in the order of the last sheet read.</summary>
+        /// <summary>Whole-row fields in sheet order. Empty names stand for the user's own columns.</summary>
         public IReadOnlyList<string> CopiedColumns { get; private set; } = new string[0];
+
+        /// <summary>Values for the empty names in CopiedColumns, by shown row id.</summary>
+        public IReadOnlyDictionary<int, string[]> ExtraFields { get; private set; } = new Dictionary<int, string[]>();
 
         /// <summary>The ids of the rows that are shown, in their order. An id lost by deletion is never used again.</summary>
         public IReadOnlyList<int> Rows => _toldOrder;
@@ -501,7 +504,9 @@ namespace mbi.window.pages
 
         private void ApplyBlock(int number, IReadOnlyList<int> rows, IReadOnlyList<string> headers, CopiedText copied)
         {
-            var columns = headers.Select(ColumnOf).ToList();
+            int[] fields = null;
+            var columns = copied != null && headers.Contains(string.Empty) && headers.SequenceEqual(CopiedColumns)
+                ? TablePaste.PasteColumns(headers, out fields) : headers.Select(ColumnOf).ToList();
             var ids = rows.ToList();
             if (ids.Count == 0 || columns.Count == 0 || ids.Distinct().Count() != ids.Count || columns.Distinct().Count() != columns.Count)
                 throw new ArgumentException("Select distinct rows and columns.");
@@ -544,7 +549,7 @@ namespace mbi.window.pages
             if (begin) targets.Clear();
             else targets.AddRange(Rows.SkipWhile(id => id != ids.Last()).Skip(1).Except(ids).Select(id => shown[id].Row));
             var plan = TablePaste.Plan(Part.Schema, _cells, columns, targets, height, width,
-                copied == null ? null : TablePaste.ClipboardBlock(copied.Text), copied?.Exact, _words, source, canAdd: Part.Words != null);
+                copied == null ? null : TablePaste.ClipboardBlock(copied.Text), copied?.Exact, _words, source, canAdd: Part.Words != null, fields: fields);
             var lines = shown.Values.ToDictionary(l => l.Row);
             if (plan.Refusal != null)
             {
@@ -1309,6 +1314,21 @@ namespace mbi.window.pages
             var news = new News { AddReason = add, AddChanged = _toldAdd != add };
             news.Part = !_toldCopied.SequenceEqual(CopiedColumns);
             _toldCopied = CopiedColumns;
+            if (CopiedColumns.Contains(string.Empty) || ExtraFields.Count != 0)
+            {
+                var places = Enumerable.Range(0, CopiedColumns.Count).Where(i => CopiedColumns[i].Length == 0).ToArray();
+                var extra = new Dictionary<int, string[]>();
+                if (places.Length != 0)
+                    foreach (Line line in shown)
+                    {
+                        var values = places.Select(i => TablePaste.ExtraField(_cells, line.Row, i)).ToArray();
+                        if (values.All(string.IsNullOrEmpty)) continue;
+                        extra.Add(line.Id, values);
+                        news.Part |= !ExtraFields.TryGetValue(line.Id, out string[] before) || !values.SequenceEqual(before);
+                    }
+                news.Part |= extra.Count != ExtraFields.Count;
+                ExtraFields = extra;
+            }
             _toldAdd = news.AddReason;
             var states = new Dictionary<int, ShownRow>(shown.Count);
             string readOnly = ReadOnlyWords;
@@ -1477,7 +1497,7 @@ namespace mbi.window.pages
                 _bodyRows = 0;
                 return;
             }
-            CopiedColumns = table.Headers.Select(h => Part.Schema.FindColumn(h)).Where(c => c != null).Select(c => c.Header).ToArray();
+            CopiedColumns = TablePaste.CopyColumns(Part.Schema, table);
             _steps.BeforeBind();
             // Only the service can place a pending insert. A name alone may be somebody else's row.
             Dictionary<TableEditorRow, Line> held = _lines.Where(l => !l.Row.IsNew || l.Row.Placed != null).ToDictionary(line => line.Row);
