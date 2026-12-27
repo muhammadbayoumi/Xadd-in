@@ -3,6 +3,10 @@ import { on, post } from '../host';
 import { Table } from './table/table';
 import '../controls/input.css';
 import '../looks/input.css';
+import { putListOnBox } from '../controls/dropdown.js';
+import '../controls/dropdown.css';
+import '../controls/list.css';
+import '../looks/list.css';
 import './table/table.css';
 
 // The tables of one page, each an empty element that a Table draws in. React only puts them there, in their order.
@@ -21,7 +25,7 @@ function Place({ page, id }: { page: string; id: string }) {
       select: (cell) => post('select', { ...address, ...cell }),
       typed: (cell, text, edit, back) => post('typed', { ...address, ...cell, text, edit, back }),
       draft: (cell, text, open) => post('draft', { ...address, ...cell, text, open }),
-    });
+    }, putListOnBox);
     open.set(id, table);
     return () => {
       table.close();

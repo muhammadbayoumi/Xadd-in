@@ -122,6 +122,9 @@ namespace mbi.window.pages
         // What a written insert leaves to send, sent from the next turn of the message loop, never inside the service's event.
         private readonly List<TableStep> _later = new List<TableStep>();
         private bool _laterPosted;
+
+        /// <summary>Whether a follow-up step has yet to reach the service.</summary>
+        public bool HasLater => _later.Count != 0;
         private readonly TableSchema _schema;
         private readonly Action<Action> _post;
         private bool _disposed;
