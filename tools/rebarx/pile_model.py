@@ -4060,7 +4060,11 @@ def size_lap_cases():
             ("line-start-head", "The lap from 500 reaches the head, so the 12 bars project above cut-off, though typed from 200.",
              [(200, 12, 20), (500, 24, 20), (12000, 24, 32)]),
             ("line-just-in", "1,920 of H20 holds the lap: no finding.",
-             [(5000, 12, 20), (6920, 24, 20), (12000, 24, 32)])]:
+             [(5000, 12, 20), (6920, 24, 20), (12000, 24, 32)]),
+            ("line-start-returns", "The 12 lines stop at 5,200 and return at 6,500: the H32 lap from 6,600 passes both starts, and only the second is its own.",
+             [(5000, 12, 20), (5200, 24, 20), (6500, 12, 20), (6600, 24, 20), (12000, 24, 32)]),
+            ("line-stop-returns", "The 12 lines stop at 5,100, then at 6,500: the H32 lap from 5,000 passes both stops, and only the first is its own.",
+             [(5000, 24, 32), (5100, 24, 20), (6400, 12, 20), (6500, 24, 20), (12000, 12, 20)])]:
         p = warned_pile(cage=12000)
         p["longitudinal"] = [{"type": "P1", "from": rows[i - 1][0] if i else 0, "to": bottom, "count": count, "bar": bar}
                              for i, (bottom, count, bar) in enumerate(rows)]
