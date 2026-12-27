@@ -2035,6 +2035,8 @@ def cap_ties(s, mark, chains, bars, spirals, rings, stock, step, issues):
     levels = [min(0, i * spacing - height) for i in range(1 + math.floor((height + TOL) / spacing))]
     if levels[-1] < -TOL and first_transverse(s) - levels[-1] > spacing + TOL:
         levels.append(0.0)
+    if max(ring["from"], first_transverse(s)) < TOL:       # the cage's own first ring is at the head already
+        levels = [at for at in levels if at < -TOL]
     bars.append(dict(ring, perPile=len(levels), inCap=True, **bounds))
     return levels
 
@@ -2384,7 +2386,7 @@ def schedule(case, suggest=True, rise=None):
                                 part="both" if turn and ring else "spiral" if turn else "rings"))
 
         if first_transverse(s) == 0:
-            roles = {b["role"] for b in bars}
+            roles = {b["role"] for b in bars if b["from"] < FIRST_TRANSVERSE - TOL}
             if "spiral" in roles or "ring" in roles:
                 part = "both" if {"spiral", "ring"} <= roles else "spiral" if "spiral" in roles else "rings"
                 issues.append(issue("Z-11", "Warning", type=mark, part=part, first=FIRST_TRANSVERSE))
@@ -4085,7 +4087,7 @@ def detailing_cases():
 def at_head_cases():
     for name, mode in (("bottom", "FromTopWithBottomRing"), ("even", "EvenWithBothEnds"), ("top", "FromTop"),
                        ("short-zone", "FromTopWithBottomRing"), ("short-cage", "FromTopWithBottomRing"),
-                       ("cap", "FromTopWithBottomRing")):
+                       ("cap", "FromTopWithBottomRing"), ("cap-ring", "FromTopWithBottomRing")):
         p = warned_pile(cage=60.0 if name == "short-cage" else 9000.0, rings=mode)
         p["preferences"]["transverseBelowHead"] = False
         if name == "short-zone":
@@ -4095,6 +4097,9 @@ def at_head_cases():
         if name == "cap":
             p["preferences"]["spiralIntoCap"] = True
             p["ring"][0]["spacing"] = 950.0
+        if name == "cap-ring":      # the loose rings at 500 from -500 would end on the cage's own at 0
+            p["preferences"].update(spiralIntoCap=True, spiralIntoCapLength=500)
+            p["ring"][0]["spacing"] = 500.0
         yield dict(id="at-head-" + name, note="First turn and ring at cut-off, Z-11.", input=p)
 
 

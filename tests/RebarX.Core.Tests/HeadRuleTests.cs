@@ -62,6 +62,34 @@ namespace RebarX.Core.Tests
             }
         }
 
+        /// <summary>An H60 ring has no room in the top zone (F-01), so the first ring made is at 5,000, and the Warning names the spiral alone.</summary>
+        [Fact]
+        public void Rings_that_start_lower_are_not_named_in_the_head_warning()
+        {
+            PileTypeSchedule type = Loose(260, false, new RingZoneRow(0, "P1", 0, 3000, 60, 2000), new RingZoneRow(1, "P1", 3000, 9000, 10, 2000));
+            Assert.Equal(5000, type.Rings.First().At);
+            Issue warning = Assert.Single(_loose.Issues, i => i.RuleId == PileRules.TransverseAtHead);
+            Assert.Equal("spiral", warning.Data["part"]);
+        }
+
+        /// <summary>With the box cleared the cage's own first ring is at the cut-off, so the loose rings in the cap leave that place to it.</summary>
+        [Theory]
+        [InlineData(false, new[] { -500.0, 0, 500 })]
+        [InlineData(true, new[] { -500.0, 0, 75 })]
+        public void No_two_rings_share_the_cut_off(bool below, double[] first)
+            => Assert.Equal(first, Levels(Loose(1200, below, new RingZoneRow(0, "P1", 0, 9000, 20, 500))).Take(3));
+
+        private PileSchedule _loose;
+
+        private PileTypeSchedule Loose(double diameter, bool below, params RingZoneRow[] rings)
+        {
+            _loose = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75, spiralIntoCap: true, spiralIntoCapLength: 500, transverseBelowHead: below),
+                new[] { new PileTypeRow(0, "P1", diameter, 75, 9000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 4, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 8, 150) }, rings, new PileRow[0]));
+            return _loose.Types.Single();
+        }
+
         [Fact]
         public void A_stopped_spiral_is_not_named_in_the_head_warning()
         {

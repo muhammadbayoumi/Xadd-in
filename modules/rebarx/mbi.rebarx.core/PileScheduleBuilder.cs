@@ -999,8 +999,9 @@ namespace mbi.rebarx.core
 
             if (_preferences.TransverseBelowHead == false)
             {
-                bool spiral = bars.Any(b => b.Role == BarRole.Spiral);
-                bool ring = bars.Any(b => b.Role == BarRole.Ring);
+                // Only what starts there: with the top zone's rings left out for lack of room (F-01), the next zone's start lower.
+                bool AtHead(BarRole role) => bars.Any(b => b.Role == role && b.From < PilePreferences.FirstTransverseBelowHead - Tol);
+                bool spiral = AtHead(BarRole.Spiral), ring = AtHead(BarRole.Ring);
                 if (spiral || ring)
                     Add(PileRules.TransverseAtHead, IssueSeverity.Warning, Cells(Cell(PileTables.Settings, 0, PileTables.TransverseBelowHead)), null,
                         new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("part", spiral && ring ? "both" : spiral ? "spiral" : "rings"),
@@ -3345,6 +3346,7 @@ namespace mbi.rebarx.core
                 levels.Add(Math.Min(0, i * spacing - height));
             double last = levels[levels.Count - 1];
             if (last < -Tol && ring.Levels[0] - last > spacing + Tol) levels.Add(0);
+            if (ring.Levels[0] < Tol) levels.RemoveAll(at => at > -Tol);      // the cage's own first ring is at the head already
             bars.Add(new Pending(ring.Role, ring.Shape, ring.Bar, ring.Length, levels.Count, ring.A, ring.B, null, -height, 0)
             {
                 Zone = ring.Zone, Centre = ring.Centre, Levels = levels, InCap = true,
