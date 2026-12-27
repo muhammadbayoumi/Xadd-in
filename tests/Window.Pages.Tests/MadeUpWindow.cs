@@ -1,0 +1,97 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Threading;
+using mbi.platform.projects;
+using mbi.window.core;
+using mbi.window.pages;
+using Platform.Tests.ProjectList;
+using Xunit;
+
+namespace Window.Pages.Tests
+{
+    /// <summary>A window whose user answers as the test says, and whose thread runs what was posted when the test says.</summary>
+    internal sealed class MadeUpWindow : IProjectWindow
+    {
+        private readonly ConcurrentQueue<Action> _posted = new ConcurrentQueue<Action>();
+        private int _posts;
+
+        /// <summary>The files the user names, one after another; null to cancel. With none left, it is <see cref="Rig.Ramp"/>.</summary>
+        internal readonly Queue<string> Chosen = new Queue<string>(), ToOpen = new Queue<string>();
+        internal readonly Queue<ClosingAnswer> Answers = new Queue<ClosingAnswer>();
+        internal readonly List<ClosingQuestion> Asked = new List<ClosingQuestion>();
+        internal readonly List<ConfirmRequest> Confirmed = new List<ConfirmRequest>();
+        internal readonly List<string> AskedWhere = new List<string>();
+        internal OpenProject Typing, Shown;
+        internal string CannotEnd;
+        internal bool MayGo, IsSure = true;
+        internal int ShownProjects;
+        internal Exception Throws;
+        internal Action Ending = () => { };
+
+        /// <summary>The question that no answer was given to yet.</summary>
+        internal Action<ClosingAnswer> Waits;
+
+        /// <summary>A page that takes its time to finish the typing.</summary>
+        internal bool IsSlow;
+        internal Action EndsTyping;
+
+        internal int Posts => Volatile.Read(ref _posts);
+
+        public bool IsTyping(OpenProject project) => project == Typing;
+
+        public void EndTyping(OpenProject project, Action<string> ended)
+        {
+            if (CannotEnd == null) { Typing = null; Ending(); }
+            if (IsSlow) EndsTyping = () => ended(CannotEnd);
+            else ended(CannotEnd);
+        }
+
+        public void AskWhere(OpenProject project, Action<string, bool> chosen)
+        {
+            if (Throws != null) throw Throws;
+            AskedWhere.Add(project.Name);
+            chosen(Chosen.Count == 0 ? Rig.Ramp : Chosen.Dequeue(), MayGo);
+        }
+
+        public void AskWhatToOpen(Action<string> chosen) => chosen(ToOpen.Dequeue());
+
+        public void Ask(ClosingQuestion question, Action<ClosingAnswer> answered)
+        {
+            Asked.Add(question);
+            if (Answers.Count > 0) answered(Answers.Dequeue());
+            else Waits = answered;
+        }
+
+        public void Confirm(ConfirmRequest question, Action<bool> answered)
+        {
+            Confirmed.Add(question);
+            answered(IsSure);
+        }
+
+        public void Show(OpenProject project) => Shown = project;
+        public void ShowProjects() => ShownProjects++;
+
+        public void Post(Action action)
+        {
+            _posted.Enqueue(action);
+            Interlocked.Increment(ref _posts);
+        }
+
+        internal void Run() { while (_posted.TryDequeue(out Action action)) action(); }
+
+        /// <summary>Does something that another thread ends, waits until that has posted so often, and runs it here.</summary>
+        internal void RunAfter(Action action, int posts)
+        {
+            WaitAfter(action, posts);
+            Run();
+        }
+
+        internal void WaitAfter(Action action, int posts)
+        {
+            int wanted = Posts + posts;
+            action();
+            Assert.True(SpinWait.SpinUntil(() => Posts >= wanted, TimeSpan.FromSeconds(20)), "The other thread did not end.");
+        }
+    }
+}

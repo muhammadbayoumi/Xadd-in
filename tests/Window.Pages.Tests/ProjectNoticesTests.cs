@@ -25,47 +25,6 @@ namespace Window.Pages.Tests
             Schema("piles", "Piles", new[] { "Mark" }, "Mark", "Type", "Level"), Schema("settings", "Settings", new string[0], "Cover", "Level"),
         }, new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> { ["settings"] = new[] { new Dictionary<string, CellValue> { ["Cover"] = CellValue.FromNumber(50) } } }, new[] { new KeyLink("zones", "Type", "types"), new KeyLink("piles", "Type", "types") });
 
-        /// <summary>A window whose user says yes or no, and whose thread runs what was posted when the test says.</summary>
-        private sealed class MadeUpWindow : IProjectWindow
-        {
-            private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _posted = new System.Collections.Concurrent.ConcurrentQueue<Action>();
-            internal readonly List<ConfirmRequest> Asked = new List<ConfirmRequest>();
-            internal bool IsSure = true;
-            internal string CannotEnd;
-            internal Action Ending = () => { };
-
-            /// <summary>A page that takes its time to finish the typing.</summary>
-            internal bool IsSlow;
-            internal Action EndsTyping;
-            internal OpenProject Shown;
-            internal ClosingAnswer Answer = ClosingAnswer.Save;
-
-            public bool IsTyping(OpenProject project) => false;
-            public void EndTyping(OpenProject project, Action<string> ended)
-            {
-                Ending();
-                if (IsSlow) EndsTyping = () => ended(CannotEnd);
-                else ended(CannotEnd);
-            }
-
-            public void AskWhere(OpenProject project, Action<string, bool> chosen) => chosen(Rig.Ramp, false);
-            public void Ask(ClosingQuestion question, Action<ClosingAnswer> answered) => answered(Answer);
-            public void AskWhatToOpen(Action<string> chosen) => chosen(null);
-            public void ShowProjects() { }
-            public void Confirm(ConfirmRequest question, Action<bool> answered) { Asked.Add(question); answered(IsSure); }
-            public void Show(OpenProject project) => Shown = project;
-            internal int Posts => System.Threading.Volatile.Read(ref _posts);
-            private int _posts;
-
-            public void Post(Action action)
-            {
-                _posted.Enqueue(action);
-                System.Threading.Interlocked.Increment(ref _posts);
-            }
-
-            internal void Run() { while (_posted.TryDequeue(out Action action)) action(); }
-        }
-
         private const string Types = "P1 600 75; P2 1000 75; P3 700 75", Zones = "P1 1 150; P1 2 200", Piles = "K1 P1 -1; K2 P2 -2";
 
         private Rig _rig;
@@ -369,6 +328,8 @@ namespace Window.Pages.Tests
             bool Close()
             {
                 bool? closed = null;
+                _window.Answers.Clear();
+                _window.Answers.Enqueue(ClosingAnswer.Save);
                 _places.Close(new[] { _one.Project }, isClosed => closed = isClosed);
                 _window.Run();
                 return closed.Value;
@@ -477,7 +438,7 @@ namespace Window.Pages.Tests
             ComesBack();
             _window.IsSure = false;
             Press("Discard…");
-            Assert.Equal(("Discard the changes to Tower A?", "It goes back to what its file has.", "Discard"), (_window.Asked.Single().Title, _window.Asked.Single().Message, _window.Asked.Single().Label));
+            Assert.Equal(("Discard the changes to Tower A?", "It goes back to what its file has.", "Discard"), (_window.Confirmed.Single().Title, _window.Confirmed.Single().Message, _window.Confirmed.Single().Label));
             Assert.Equal(1200, _one.Project.Edits.Current.Tables["types"].Rows[1]["Diameter"].Number);
 
             // As the file is by now, and not as it was when the project was opened.
@@ -595,7 +556,7 @@ namespace Window.Pages.Tests
             ComesBack();
             Assert.Equal("Project 1 has unsaved changes from 09:15. [Save] [Discard…]", Says);
             Press("Discard…");
-            Assert.Equal("It has no file, so it closes.", _window.Asked.Single().Message);
+            Assert.Equal("It has no file, so it closes.", _window.Confirmed.Single().Message);
             Assert.Empty(_places.All);
         }
 

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -17,79 +16,6 @@ namespace Window.Pages.Tests
     /// </summary>
     public sealed class ProjectPlacesTests : IDisposable
     {
-        /// <summary>A window whose user answers as the test says, and whose thread runs what was posted when the test says.</summary>
-        private sealed class MadeUpWindow : IProjectWindow
-        {
-            private readonly ConcurrentQueue<Action> _posted = new ConcurrentQueue<Action>();
-            private int _posts;
-            internal readonly Queue<string> Chosen = new Queue<string>();
-            internal readonly Queue<ClosingAnswer> Answers = new Queue<ClosingAnswer>();
-            internal readonly List<ClosingQuestion> Asked = new List<ClosingQuestion>();
-            internal readonly List<string> AskedWhere = new List<string>();
-            internal OpenProject Typing, Shown;
-            internal string CannotEnd;
-            internal bool MayGo;
-            internal Exception Throws;
-            internal Action Ending = () => { };
-            internal Action<ClosingAnswer> Waits;
-
-            /// <summary>A page that takes its time to finish the typing.</summary>
-            internal bool IsSlow;
-            internal Action EndsTyping;
-
-            public bool IsTyping(OpenProject project) => project == Typing;
-
-            public void EndTyping(OpenProject project, Action<string> ended)
-            {
-                if (project == Typing && CannotEnd == null) { Typing = null; Ending(); }
-                if (IsSlow) EndsTyping = () => ended(null);
-                else ended(project == Typing ? CannotEnd : null);
-            }
-
-            public void AskWhere(OpenProject project, Action<string, bool> chosen)
-            {
-                if (Throws != null) throw Throws;
-                AskedWhere.Add(project.Name);
-                chosen(Chosen.Dequeue(), MayGo);
-            }
-
-            public void Ask(ClosingQuestion question, Action<ClosingAnswer> answered)
-            {
-                Asked.Add(question);
-                if (Answers.Count > 0) answered(Answers.Dequeue());
-                else Waits = answered;
-            }
-
-            public void AskWhatToOpen(Action<string> chosen) => chosen(ToOpen.Dequeue());
-            public void ShowProjects() => ShownProjects++;
-            internal readonly Queue<string> ToOpen = new Queue<string>();
-            internal int ShownProjects;
-            public void Confirm(ConfirmRequest question, Action<bool> answered) => answered(true);
-            public void Show(OpenProject project) => Shown = project;
-
-            public void Post(Action action)
-            {
-                _posted.Enqueue(action);
-                Interlocked.Increment(ref _posts);
-            }
-
-            internal void Run() { while (_posted.TryDequeue(out Action action)) action(); }
-
-            /// <summary>Does something that another thread ends, waits until that has posted so often, and runs it here.</summary>
-            internal void RunAfter(Action action, int posts)
-            {
-                WaitAfter(action, posts);
-                Run();
-            }
-
-            internal void WaitAfter(Action action, int posts)
-            {
-                int wanted = Volatile.Read(ref _posts) + posts;
-                action();
-                Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref _posts) >= wanted, TimeSpan.FromSeconds(20)), "The save did not end.");
-            }
-        }
-
         private readonly Rig _rig = new Rig();
         private readonly MadeUpWindow _window = new MadeUpWindow();
         private readonly ProjectPlaces _places;

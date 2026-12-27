@@ -20,6 +20,17 @@ namespace Platform.Tests.ProjectList
         private static string Titles(mbi.platform.projects.Projects projects) => string.Join("; ", projects.All.Select(projects.TitleOf));
 
         [Fact]
+        public void Two_files_of_one_name_in_one_folder_show_their_endings()
+        {
+            _rig.Opened(Rig.TowerA);
+            _rig.Opened(@"C:\Jobs\Tower A.xlsm");
+            _rig.Opened(@"C:\Jobs\Zone 2\Tower A.xlsx");
+            Assert.Equal("Tower A.xlsx; Tower A.xlsm; Tower A (Zone 2)", Titles(Projects));
+            Projects.Close(Projects.All[1]);
+            Assert.Equal("Tower A (Jobs); Tower A (Zone 2)", Titles(Projects));
+        }
+
+        [Fact]
         public void A_new_project_has_its_products_tables_and_the_first_free_name()
         {
             OpenProject first = Projects.New(_rig.PileX);
