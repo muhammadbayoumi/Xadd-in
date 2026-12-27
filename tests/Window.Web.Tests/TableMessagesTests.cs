@@ -82,8 +82,8 @@ namespace Window.Web.Tests
             }
         }
 
-        private const string Ducts = @"{""t"":""table"",""v"":1,""page"":""ducts"",""tables"":[""ducts"",""sizes""],""id"":""ducts"",""last"":0," +
-            @"""head"":{""caption"":""Ducts"",""add"":""Add duct"",""newRow"":""New duct"",""empty"":""No ducts yet."",""numbered"":false,""columns"":[" +
+        private const string Ducts = @"{""t"":""table"",""v"":1,""page"":""ducts"",""tables"":[""ducts"",""sizes""],""id"":""ducts"",""last"":0,""lowest"":0," +
+            @"""head"":{""caption"":""Ducts"",""add"":""Add duct"",""newRow"":""New duct"",""empty"":""No ducts yet."",""numbered"":false,""deletes"":true,""deleting"":""This row is already being deleted."",""keys"":[0],""copied"":[""Mark"",""Size"",""Length""],""columns"":[" +
             @"{""name"":""Mark"",""title"":""Mark"",""side"":""left"",""kind"":""typed""}," +
             @"{""name"":""Size"",""title"":""Size"",""side"":""left"",""kind"":""typed"",""list"":[""A"",""B""]}," +
             @"{""name"":""Length"",""title"":""Length (mm)"",""side"":""right"",""kind"":""typed""}," +
@@ -132,8 +132,8 @@ namespace Window.Web.Tests
         [Fact]
         public void What_the_page_fills_and_what_a_list_offers_stand_in_the_columns_alone()
         {
-            Assert.Equal(@"{""t"":""table"",""v"":1,""page"":""fittings"",""tables"":[""fittings""],""id"":""fittings"",""last"":0," +
-                @"""head"":{""add"":""Add fitting"",""newRow"":""New fitting"",""empty"":""No fittings on this duct."",""numbered"":false,""columns"":[" +
+            Assert.Equal(@"{""t"":""table"",""v"":1,""page"":""fittings"",""tables"":[""fittings""],""id"":""fittings"",""last"":0,""lowest"":0," +
+                @"""head"":{""add"":""Add fitting"",""newRow"":""New fitting"",""empty"":""No fittings on this duct."",""numbered"":false,""deletes"":true,""deleting"":""This row is already being deleted."",""keys"":[0,1],""copied"":[""Duct"",""No."",""Kind""],""columns"":[" +
                 @"{""name"":""Duct"",""title"":""Duct"",""side"":""left"",""kind"":""filled""}," +
                 @"{""name"":""No."",""title"":""No."",""side"":""right"",""kind"":""filled""}," +
                 @"{""name"":""Kind"",""title"":""Kind"",""side"":""left"",""kind"":""typed"",""list"":[""Bend"",""Damper"",""Tee""]}]}," +
@@ -145,9 +145,111 @@ namespace Window.Web.Tests
         {
             string whole = new Page(DuctX.SettingsPage).Tables[0].Whole();
 
-            Assert.Contains(@"""head"":{""columns"":[", whole);
+            Assert.Contains("\"deletes\":false", whole);
+            Assert.Contains("\"deleteOff\":\"This table always has one row, so it can't be deleted.\"", whole);
+            Assert.DoesNotContain("\"addOff\"", whole);
             Assert.Contains(@"{""name"":""Air density"",""title"":""Air density (kg/m³)"",""side"":""right"",""kind"":""typed"",""says"":""The usual density.""}", whole);
             Assert.EndsWith(@"""rows"":[{""id"":1,""texts"":[""Level 3 ducts"",""1.20""],""more"":[{""at"":1,""open"":"""",""kind"":""inherited""}]}]}", whole);
+        }
+
+        [Fact]
+        public void Paste_without_a_clipboard_is_answered_without_cells()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var messages = page.Tables[0];
+            messages.Whole();
+            Assert.True(messages.Take(PageMessage.Read("""{"t":"paste","v":1,"page":"ducts","table":"ducts","edit":1,"rows":"1","columns":"6:Length"}""")));
+            Assert.EndsWith("\"edit\":1,\"cells\":[]}", Assert.Single(messages.Texts(Assert.Single(page.Told[0]))));
+            Assert.Null(page.Project.Edits.UndoDescription);
+        }
+
+        private static PageMessage Delete(string rows) => PageMessage.Read(new JsonText().Add("t", "delete").Add("v", 1)
+            .Add("page", "ducts").Add("table", "ducts").Add("edit", 2).Add("rows", rows).ToString());
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("1,x")]
+        [InlineData("1.5")]
+        [InlineData("1,,2")]
+        [InlineData("1,0")]
+        [InlineData("-8,2147483648")]
+        public void A_bad_list_counts_nothing(string rows)
+        {
+            var page = new Page(DuctX.DuctsPage);
+            Assert.Throws<PageMessageException>(() => page.Tables[0].Take(Delete(rows)));
+            Assert.Equal((0, 0), (page.Numbers.Highest, page.Numbers.LowestRow));
+            Assert.Null(page.Project.Edits.UndoDescription);
+        }
+
+        [Fact]
+        public void A_page_row_is_written_then_deleted_with_another_in_one_step()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var table = page.Tables[0];
+            table.Whole();
+            table.Take(Edit(1, -1, "D-03", "Mark"));
+            string answer = Assert.Single(table.Texts(page.Told[0].Last()));
+            Assert.StartsWith(Answer + "1,\"order\":[1,2,-1],", answer);
+            Assert.Contains("\"row\":-1,\"at\":0,\"text\":\"D-03\"", answer);
+            Assert.DoesNotContain("\"state\"", answer);
+            Assert.True(table.Take(Delete("1,-1,1")));
+            Assert.StartsWith(Answer + "2,\"order\":[2]", Assert.Single(table.Texts(page.Told[0].Last())));
+            Assert.Equal("Delete rows", page.Project.Edits.UndoDescription);
+            page.Project.Edits.Undo();
+            Assert.Equal(3, page.Project.Edits.Current.Tables["ducts"].Rows.Count);
+        }
+
+        [Fact]
+        public void A_draft_an_empty_text_and_a_refusal_keep_the_pages_number()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var table = page.Tables[0];
+            table.Take(PageMessage.Read(Draft.Replace("\"row\":1", "\"row\":-1")));
+            Assert.Contains("\"lowest\":-1,\"draft\":{\"row\":-1", table.Whole());
+            table.Take(Edit(1, -1, ""));
+            Assert.Equal(Answer + "1,\"cells\":[]}", Assert.Single(table.Texts(page.Told[0].Last())));
+            table.Take(Edit(2, -1, "x"));
+            Assert.Contains("\"state\":\"refused\"", Assert.Single(table.Texts(page.Told[0].Last())));
+            Assert.Contains("\"id\":-1,\"state\":\"new\",\"says\":\"New, not saved yet\"", table.Whole());
+            table.Take(Edit(3, -1, "D-03", "Mark"));
+            Assert.Contains("\"marks\":[{\"row\":-1}]", page.Cells(0));
+        }
+
+        [Fact]
+        public void Add_copies_the_last_edit_and_go_skips_filled_columns()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var session = page.Sessions[0];
+            session.Take(session.Part.WithAddCopyingLast());
+            var table = page.Tables[0];
+            table.Whole();
+            table.Take(Edit(1, -1, "B", "Size"));
+            Assert.True(table.Take(PageMessage.Read("""{"t":"add","v":1,"page":"ducts","table":"ducts"}""")));
+            Assert.Contains("\"row\":3,\"at\":1,\"text\":\"B\"", page.Cells(0));
+            Assert.Contains("\"column\":\"Kind\"", new Page(DuctX.FittingsPage).Tables[0].Go(3));
+            session.Take(session.Part.WithNewRow(null, "Mark", "Size", "Length"));
+            Assert.Null(table.Go(3));
+        }
+
+        [Fact]
+        public void A_mark_and_a_pending_delete_share_one_entry()
+        {
+            var found = new Findings();
+            var store = new GateStore(new InMemoryTableStore(new NoHash()));
+            store.Inner.Add("ducts", "DuctX_Ducts", 1, new[] { "Mark", "Size", "Length" },
+                new[] { new[] { CellValue.FromText("D-01"), CellValue.Empty, CellValue.FromNumber(42) } });
+            var edits = new EditService(new[] { DuctX.Ducts }, store, new NoHash());
+            edits.Reload();
+            var session = new TableSession(edits, new TablePart(DuctX.Ducts), new EditNumbers(), English, found);
+            var table = new TableMessages("ducts", new[] { "ducts" }, session);
+            found.Say(Wrong("Short.", TableEntities.Row("ducts", "D-01")));
+            table.Whole();
+            var texts = Listen(table, session);
+            store.Inner.FailNext(WriteOutcome.Busy);
+            table.Take(Delete("1"));
+            const string status = "\"mark\":\"error\",\"note\":\"Error: Short.\",\"state\":\"deleting\",\"says\":\"Being deleted\"";
+            Assert.Contains("\"marks\":[{\"row\":1," + status + "}]", Assert.Single(texts));
+            Assert.Contains("\"id\":1," + status, table.Whole());
         }
 
         private const string Answer = @"{""t"":""answer"",""v"":1,""id"":""ducts"",""edit"":";
@@ -316,7 +418,7 @@ namespace Window.Web.Tests
 
             string whole = Assert.Single(texts);
             Assert.StartsWith("""{"t":"table",""", whole);
-            Assert.Contains(@"""last"":2,""draft"":{""row"":1,""at"":2,""text"":""42""}", whole);
+            Assert.Contains(@"""last"":2,""lowest"":0,""draft"":{""row"":1,""at"":2,""text"":""42""}", whole);
             Assert.Contains(@"""list"":[""A"",""C""]", whole);
             Assert.Contains(@"""id"":2,""texts"":[""D-02"","""",""3200"",""""],""more"":[{""at"":2,""state"":""waiting""}]", whole);
             Assert.Single(edits.Pending);
@@ -404,7 +506,7 @@ namespace Window.Web.Tests
             page.Sessions[1].Type(1, 2, "Size", "C");
 
             Assert.True(Assert.Single(page.Told[0]).NewPart);
-            Assert.Equal(Ducts.Replace(@"""last"":0,", @"""last"":1,""draft"":{""row"":1,""at"":2,""text"":""42""},")
+            Assert.Equal(Ducts.Replace(@"""last"":0,""lowest"":0,", @"""last"":1,""lowest"":0,""draft"":{""row"":1,""at"":2,""text"":""42""},")
                               .Replace(@"""list"":[""A"",""B""]", @"""list"":[""A"",""C""]"), Assert.Single(messages));
         }
 
@@ -488,7 +590,7 @@ namespace Window.Web.Tests
         {
             var page = new Page(DuctX.DuctsPage);
             page.Sessions[0].Draft(1, "Length", text);
-            Assert.Equal(Ducts.Replace(@"""last"":0,", @"""last"":0,""draft"":{""row"":1,""at"":2,""text"":""" + text + @"""},"), page.Tables[0].Whole());
+            Assert.Equal(Ducts.Replace(@"""last"":0,""lowest"":0,", @"""last"":0,""lowest"":0,""draft"":{""row"":1,""at"":2,""text"":""" + text + @"""},"), page.Tables[0].Whole());
             page.Sessions[1].Type(1, 1, "Width", "700");
             Assert.Equal(Rows + @"""cells"":[{""row"":1,""at"":3,""text"":""0.882""}]}", page.Tables[0].Changed(Assert.Single(page.Told[0])));
             page.Sessions[0].CloseDraft();
@@ -524,6 +626,27 @@ namespace Window.Web.Tests
         // ---- A made-up table, for what DuctX has none of ----
 
         private const string Id = "t", Name = "Name", A = "A", B = "B", C = "C", D = "D", Depth = "Depth";
+
+        [Theory]
+        [InlineData("4:a,\nb", 0)]
+        [InlineData("6:4:Mark", 1)]
+        [InlineData("3:é😀", 2)]
+        public void Column_lengths_count_utf16_and_skip_any_punctuation(string columns, int index)
+        {
+            string[] headers = { "a,\nb", "4:Mark", "é😀" };
+            var schema = new TableSchema(Id, "T", Array.Empty<string>(), headers.Select(h =>
+                new ColumnSpec(h, ColumnType.Text, false)).ToArray(), new TableSheetLayout("T"));
+            var store = new InMemoryTableStore(new NoHash());
+            store.Add(Id, "T", 1, headers, new[] { headers.Select(CellValue.FromText).ToArray() });
+            var edits = new EditService(new[] { schema }, store, new NoHash());
+            edits.Reload();
+            using var session = new TableSession(edits, new TablePart(schema), new EditNumbers(), English);
+            var messages = new TableMessages("p", new[] { Id }, session);
+            Assert.True(messages.Take(PageMessage.Read(new JsonText().Add("t", "clear").Add("v", 1).Add("page", "p")
+                .Add("table", Id).Add("edit", 1).Add("rows", "1").Add("columns", columns).ToString())));
+            for (int i = 0; i < headers.Length; i++)
+                Assert.Equal(i == index, edits.Current.Tables[Id].Rows.Single()[headers[i]].IsBlank);
+        }
 
         private sealed class NoHash : IContentHasher
         {
@@ -631,7 +754,7 @@ namespace Window.Web.Tests
 
             string whole = desk.Messages.Whole();
 
-            Assert.Contains(@"""head"":{""none"":""The table is not here."",""columns"":[", whole);
+            Assert.Contains(@"""head"":{""none"":""The table is not here."",", whole);
             Assert.EndsWith(@"""rows"":[]}", whole);
         }
 

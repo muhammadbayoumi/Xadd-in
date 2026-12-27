@@ -6,8 +6,11 @@ using System.Windows.Forms;
 using mbi.platform.designsystem;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.projects;
 using mbi.platform.validation;
 using mbi.platform.window;
+using mbi.project.file;
+using mbi.rebarx.pages;
 using mbi.samples;
 using mbi.window.core;
 using mbi.window.pages;
@@ -19,40 +22,63 @@ using Oxygen.Tokens;
 
 namespace mbi.gallery
 {
-    /// <summary>The whole web window with DuctX, the made-up product, for a person who tries it.</summary>
+    /// <summary>The web window with the samples or a saved RebarX workbook.</summary>
     internal static class WebProduct
     {
-        /// <summary>Opens the window with DuctX's sample in it. Its project is closed with it.</summary>
+        internal static IPagedProduct RebarX(IModuleLog log) => new RebarXPaged(log);
+
+        internal static Projects ProjectsFor(IPagedProduct owner, IModuleLog log) =>
+            new Projects(new[] { owner.Product }, new ProjectFiles(), TableEditorSamples.Hasher.Instance,
+                Scheduler(log), log, () => DateTimeOffset.Now, ShellContextValidation.Debounce);
+
+        private static ValidationScheduler Scheduler(IModuleLog log) =>
+            new ValidationScheduler(fault => log.Error("Checking the project failed.", fault));
+
+        /// <summary>Opens a copy, or both samples with DuctX first.</summary>
         /// <param name="look">A pack's id, which the window keeps whatever is chosen in Settings; null for the user's choice and Office's colours.</param>
         /// <param name="engine">The browser.</param>
         /// <param name="store">Where the window's place and the user's choices are kept.</param>
         /// <param name="log">Takes what goes wrong.</param>
+        /// <param name="owner">The product of the copy; null for the samples.</param>
+        /// <param name="copy">An open project, which the caller closes; null for the samples.</param>
         /// <exception cref="ArgumentException">There is no such look: words for the person.</exception>
-        internal static ProductWindow Open(string look, WebEngine engine, IShellSettingsStore store, IModuleLog log)
+        internal static ProductWindow Open(string look, WebEngine engine, IShellSettingsStore store, IModuleLog log,
+                                           IPagedProduct owner = null, OpenProject copy = null)
         {
             Pack pack = PackRegistry.All.FirstOrDefault(p => p.Id == look);
             if (look != null && pack == null) throw new ArgumentException("There is no look " + look + ".");
             var signals = new ThemeSignalSource(ReadUserValue, () => SystemInformation.HighContrast, (message, problem) => log.Warning(message));
 
-            var product = new DuctX();
+            var product = owner ?? new DuctX();
             byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
             IShellWindowApi api = NativeShellWindowApi.Instance;
             var places = new FramePlaces(account: () => Sample);
-            var shown = new ProductWindow(api, NativeDpiApi.Instance, engine, store, log, product.Name, api.Foreground(), WebRun.PlaceId,
-                                          settings => pack != null ? WindowTheme.From(pack) : signals.ThemeFor(settings), product.Name, typeof(WebProduct).Assembly.GetName().Version.ToString(),
+            var shown = new ProductWindow(api, NativeDpiApi.Instance, engine, store, log, product.Product.Name, api.Foreground(), WebRun.PlaceId,
+                                          settings => pack != null ? WindowTheme.From(pack) : signals.ThemeFor(settings), product.Product.Name, typeof(WebProduct).Assembly.GetName().Version.ToString(),
                                           NumberFormatInfo.CurrentInfo, font, places);
             WebWindow window = shown.Window;
-            SampleProject sample = DuctX.Sample(new ValidationScheduler(fault => log.Error("Checking the project failed.", fault)));
-            var project = new WindowProject(sample, (Validator)sample.Findings, window, log);
-            IProductPages pages = product.CreatePages(project, sample.Open);
-            window.Disposed += (s, e) => ModuleGuard.Run(log, "Closing the project", () =>
+            void Add(IPagedProduct sampleOwner, SampleProject sample)
             {
-                pages.Dispose();
-                project.Dispose();
-                sample.Dispose();
-            });
-            // The icon family has none by DuctX's own name, wind, and the mark would be blank.
-            shown.Add(new FrameProject(project, pages, LucideIcons.ShapesOf("layers-2")));
+                var project = new WindowProject(sample, (Validator)sample.Findings, window, log);
+                IProductPages pages = sampleOwner.CreatePages(project, sample.Open);
+                window.Disposed += (s, e) => ModuleGuard.Run(log, "Closing the project", () =>
+                {
+                    pages.Dispose();
+                    project.Dispose();
+                    sample.Dispose();
+                });
+                // The icon family has none by DuctX's own name, wind, and its mark would be blank.
+                string glyph = sampleOwner.Product.Glyph;
+                shown.Add(new FrameProject(project, pages, LucideIcons.ShapesOf(glyph == "wind" ? "layers-2" : glyph)));
+            }
+
+            if (copy != null) ProjectCopy.Add(shown, copy, product, log);
+            else
+            {
+                var scheduler = Scheduler(log);
+                Add(product, DuctX.Sample(scheduler));
+                Add(new PumpX(), PumpX.Sample(scheduler));
+            }
             shown.Open();
             return shown;
         }

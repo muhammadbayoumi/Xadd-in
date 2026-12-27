@@ -17,11 +17,11 @@ namespace mbi.gallery
     /// <summary>
     /// The parsed command line: no argument opens the picker; --capture &lt;folder&gt; captures; --budget &lt;minutes&gt;
     /// &lt;folder&gt; measures the canvas's SP-S7 budgets (#149, C4); --web [look] [type] opens RebarX's sheets in the web window;
-    /// --web-pages [look] opens the whole web window with the made-up product DuctX.
+    /// --web-pages [look] opens the samples, or RebarX with a workbook after the look.
     /// </summary>
     public sealed class GalleryArguments
     {
-        public const string Help = "mbi.gallery            opens the picker\nmbi.gallery --capture <folder>   saves every scenario's picture into the folder\nmbi.gallery --budget <minutes> <folder>   measures the canvas at 4K, then soaks three canvas windows for the minutes; writes budget.json\nmbi.gallery --web [look] [type]   shows a pile type's sheet in the web window; looks: clay.dark, clay.light, supabase.dark, supabase.light\nmbi.gallery --web-pages [look]   opens the whole web window with DuctX, a made-up product";
+        public const string Help = "mbi.gallery            opens the picker\nmbi.gallery --capture <folder>   saves every scenario's picture into the folder\nmbi.gallery --budget <minutes> <folder>   measures the canvas at 4K, then soaks three canvas windows for the minutes; writes budget.json\nmbi.gallery --web [look] [type]   shows a pile type's sheet in the web window; looks: clay.dark, clay.light, supabase.dark, supabase.light\nmbi.gallery --web-pages [look] [file.xlsx]   opens DuctX and PumpX, or a copy of a RebarX workbook";
 
         private GalleryArguments(GalleryCommand command, string folder, int minutes = 0)
         {
@@ -44,6 +44,9 @@ namespace mbi.gallery
         /// <summary>The pile type the web window opens with, as typed; null for the first one drawn, or for another command.</summary>
         public string Type { get; private set; }
 
+        /// <summary>The saved workbook for WebPages, or null for the samples.</summary>
+        public string File { get; private set; }
+
         public static GalleryArguments Parse(string[] args)
         {
             if (args == null || args.Length == 0) return new GalleryArguments(GalleryCommand.Picker, null);
@@ -64,9 +67,9 @@ namespace mbi.gallery
                 && string.Equals(args[0], "--web", StringComparison.OrdinalIgnoreCase))
                 return new GalleryArguments(GalleryCommand.Web, null) { Look = args.Length > 1 ? args[1] : PackRegistry.All[0].Id, Type = args.Length > 2 ? args[2] : null };
 
-            if (args.Length <= 2
+            if (args.Length <= 3
                 && string.Equals(args[0], "--web-pages", StringComparison.OrdinalIgnoreCase))
-                return new GalleryArguments(GalleryCommand.WebPages, null) { Look = args.Length > 1 ? args[1] : null };
+                return new GalleryArguments(GalleryCommand.WebPages, null) { Look = args.Length > 1 ? args[1] : null, File = args.Length > 2 ? args[2] : null };
 
             return new GalleryArguments(GalleryCommand.Usage, null);
         }
