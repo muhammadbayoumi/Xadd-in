@@ -1619,7 +1619,7 @@ def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run, level):
     no suggestion, gives the change in its kg a pile; each other run the rise cuts from more stock bars is named, by its
     bar lines, how and where they end, the stock bars that held them and those that then do (question 3, -7958877657;
     #1595's review). None where that build stops a bar type this one does not, cuts a line of the run from other than one
-    stock bar fewer, or cuts another run that ends at that lap from fewer whole stock bars: the owner wastes no upper bar (-7965792946; their
+    stock bar fewer, runs bars into each other that this one does not (#2390), or cuts another run that ends at that lap from fewer whole stock bars: the owner wastes no upper bar (-7965792946; their
     answer, -7979059092)."""
     s = case["preferences"]
     stock, lap_of = s["stockLength"], MainLaps(s, zones)
@@ -1660,9 +1660,16 @@ def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run, level):
 
     one = dict(case, types=[t], spiral=mine(case["spiral"]), ring=mine(case["ring"]), piles=mine(case["piles"]),
                longitudinal=mine(case["longitudinal"]))
-    priced = schedule(one, suggest=False, rise=(k, rise))["types"][0]
+    built = schedule(one, suggest=False, rise=(k, rise))
+    priced = built["types"][0]
     if priced["computed"] != {role: role not in blocked for role in ROLES}:
         return {}
+
+    def collide(found):     # its main bars run into each other, S-01's Error
+        return any(i["rule"] == "S-01" and i["severity"] == "Error" for i in found["issues"])
+
+    if collide(built) and not collide(schedule(one, suggest=False)):
+        return {}       # no rise that runs bars into each other where the pile as typed does not (#2390)
 
     # The rise moves one lap alone, so each bar line keeps its runs, in the same order.
     if CUT["bottom"] and s.get("projection") is None:       # raised, the lap can leave the cut-off, or reach it (#1222)
@@ -3902,11 +3909,31 @@ def head_lap_cases():
     yield dict(id="lap-above-cut-off", note="#2389: the places above the cut-off are those below it.", input=p)
 
 
+def rise_collides_cases():
+    """The two piles of #2390: no rise is suggested, as the raised lap runs bars into each other. The first, by hand: H32, H20
+    and H20 touch in one place, 7.668 degrees each side of its centre, 12.857 from the next bar's; the H32 on 172 mm and an H20 on
+    178 leave a chord of 16.94, less 26: -9.06. As typed the least gap is 0.69."""
+    def pile(cage, rows, **prefs):
+        p = warned_pile(cover=100.0, spacing=2000)
+        p["types"][0].update(diameter=600.0, cageLength=cage)
+        p["preferences"].update(dict(stockLength=6000.0, lapLongitudinal=90.0, fullStockBars="FromBottom"), **prefs)
+        p["longitudinal"] = [{"type": "P1", "from": a, "to": b, "count": n, "bar": d} for a, b, n, d in rows]
+        p["spiral"][0]["to"] = p["ring"][0]["to"] = cage
+        return p
+    yield dict(id="rise-collides-three-in-a-place", note="#2390, pile 1: the raised lap would leave -9.1 mm.",
+               input=pile(9000.0, [(0.0, 4648.0, 14, 32.0), (4648.0, 7147.0, 20, 20.0), (7147.0, 7541.0, 20, 20.0), (7541.0, 9000.0, 10, 12.0)],
+                          projection=40.0, addedBarsStart="AtLowerCageStart", barsPastZoneChange="OneLap"))
+    yield dict(id="rise-collides-long-pile", note="#2390, pile 2: the raised lap would leave -6.9 mm.",
+               input=pile(17358.0, [(0.0, 7253.0, 14, 25.0), (7253.0, 7670.0, 20, 25.0), (7670.0, 17358.0, 12, 20.0)],
+                          projection=None, addedBarsStart="AtZoneTop", barsPastZoneChange="None"))
+
+
 def vectors():
     out = []
     for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()) + list(rounding_cases()) \
             + list(blank_lap_cases()) + list(bundle_lap_cases()) + list(spiral_lap_cases()) + list(size_change_cases()) \
-            + list(warned_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()) + list(added_spacing_cases()) + list(detailing_cases()) + list(cap_cases()) + list(head_lap_cases()):
+            + list(warned_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()) + list(added_spacing_cases()) + list(detailing_cases()) + list(cap_cases()) + list(head_lap_cases()) \
+            + list(rise_collides_cases()):
         given = case["input"]
         if not case["id"].startswith("cages-") and any(bundle_of(z) in (2, 3) for z in given["longitudinal"]):
             given["preferences"]["maxLiftedCageLength"] = 200000.0      # one cage: these are about the stagger (#1222)

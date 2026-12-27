@@ -325,6 +325,8 @@ namespace RebarX.Core.Tests
                 { "cages-joint-pairs-named-single", 220 },
                 { "cages-joint-second-bar-whole", 195 },
                 { "lap-above-cut-off", 282 },
+                { "rise-collides-long-pile", 404 },
+                { "rise-collides-three-in-a-place", 286 },
                 { "warned-thin-spiral", 124 },
                 { "return-AtZoneTop-500-1", 146 },
                 { "return-AtZoneTop-500-2", 182 },
