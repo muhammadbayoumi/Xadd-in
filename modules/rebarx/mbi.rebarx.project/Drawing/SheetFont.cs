@@ -6,9 +6,9 @@ namespace mbi.rebarx.ui.drawing
 {
     /// <summary>
     /// The font a sheet is composed and exported with, so that both take the same advances. It is Windows' own Segoe UI, a file, so the host reads it and
-    /// gives it as it makes RebarX (<see cref="mbi.rebarx.project.RebarXProduct"/>, #2486).
+    /// gives it as it makes RebarX (<see cref="mbi.rebarx.project.RebarXProduct"/>, #2486). Public as the sheets' composers are: whoever composes one gives its font.
     /// </summary>
-    internal static class SheetFont
+    public static class SheetFont
     {
         private static readonly object Gate = new object();
         private static Func<byte[]> _file;
@@ -16,7 +16,7 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>Takes what reads the font's file. It is read when a sheet first needs it. Two hosts in one process give the same file, and the first one's stays.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="file"/> is null.</exception>
-        internal static void From(Func<byte[]> file)
+        public static void From(Func<byte[]> file)
         {
             if (file == null) throw new ArgumentNullException(nameof(file));
             lock (Gate) _file = _file ?? file;

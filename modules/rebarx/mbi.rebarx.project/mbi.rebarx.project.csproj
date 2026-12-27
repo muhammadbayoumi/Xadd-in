@@ -45,8 +45,6 @@
     <InternalsVisibleTo Include="RebarX.Project.Tests" />
     <InternalsVisibleTo Include="RebarX.UI.Tests" />
     <InternalsVisibleTo Include="mbi.gallery" />
-    <!-- The cases' harness (docs/rebarx/cases), which is a host too: it gives the sheets' font. -->
-    <InternalsVisibleTo Include="Cases" />
   </ItemGroup>
 
 </Project>

@@ -26,7 +26,7 @@ namespace RebarX.Project.Tests
         {
             try
             {
-                return font.GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, arguments);
+                return font.GetMethod(name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).Invoke(null, arguments);
             }
             catch (TargetInvocationException e)
             {
