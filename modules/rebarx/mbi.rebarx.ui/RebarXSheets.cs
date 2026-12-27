@@ -312,9 +312,8 @@ namespace mbi.rebarx.ui
                 {
                     var extra = RebarXListsSheet.Of(fit, Title, Parties, Version, ProjectWidth());
                     _listsSheet = extra.Sheet;
-                    // Of currently reports only documents omitted from the final sheet.
                     ListWarnings[type.Mark] = (fit.Sheets, results.ProjectWarnings.ListDetail(
-                        fit.DocumentsLeft, References.Count, fit.ProjectNotesLeft, Notes.Count, fit.Sheets, extra.Unprinted, 0));
+                        fit.DocumentsLeft, References.Count, fit.ProjectNotesLeft, Notes.Count, fit.Sheets, extra.Unprinted, extra.UnprintedNotes));
                 }
                 catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
                 {
