@@ -218,7 +218,7 @@ namespace mbi.rebarx.ui.drawing
             foreach (var arc in drawn.Layers.Where(l => l.Id == "spiral" || l.Id == "ring").SelectMany(l => l.Primitives).OfType<Arc>())
             {
                 var bar = type.Bars.First(b => b.Mark == arc.Entity.Key);
-                Add(bar.Mark, null, bar.Bar, bar.Role == BarRole.Ring ? null : cut.Spiral?.Pitch,
+                Add(bar.Mark, null, bar.Bar, bar.Role == BarRole.Ring ? null : bar.B,
                     (gaps.Count == 0 ? spaces : gaps).Select(angle => Polar(arc.Radius / paper.Mm, angle)));
             }
 
