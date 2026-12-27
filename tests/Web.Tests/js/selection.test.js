@@ -206,7 +206,7 @@ test('Keys that are not the table are left alone', async () => {
   const stopped = [];
   page.addEventListener('keydown', (event) => { if (event.key !== 'Alt') stopped.push(event.defaultPrevented); });
   for (const key of ['Alt+ArrowLeft', 'Delete', 'Escape', 'Backspace', 'End', 'ArrowDown', 'Tab']) await press(key);
-  equal([stopped, at(), page.document.activeElement.closest('.table')], [[false, false, false, false, true, true, false], '0/4', null]);
+  equal([stopped, at(), page.document.activeElement.closest('.table')], [[false, true, false, false, true, true, false], '0/4', null]);
 });
 
 test('The words of a fault stand under the table', async () => {

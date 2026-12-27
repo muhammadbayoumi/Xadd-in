@@ -117,6 +117,107 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void LateUndo_RefusedZoneInsertLeavesTheSheetAndUndoIntact()
+        {
+            Store store = ThreeZones();
+            With(store, rig =>
+            {
+                TableView view = rig.Open(RebarXContent.CagePage)[0];
+                string[] before = Stored(store, PileTables.Longitudinal).ToArray();
+                DeleteZone(view, 0);
+                Application.DoEvents();
+                string[] deleted = Stored(store, PileTables.Longitudinal).ToArray();
+                store.Counted.InsertFails = WriteResult.Fail(WriteOutcome.Busy, "editing");
+                Step(rig, Grid(view));
+                Assert.Equal(deleted, Stored(store, PileTables.Longitudinal));
+                Assert.Contains("Nothing was undone", Assert.Single(rig.Content.Content.Page(RebarXContent.CagePage).Banners).Text);
+                store.Counted.InsertFails = null;
+                Step(rig, Grid(view));
+                Assert.Equal(before, Stored(store, PileTables.Longitudinal));
+                Step(rig, Grid(view), Keys.Y);
+                Assert.Equal(deleted, Stored(store, PileTables.Longitudinal));
+            });
+        }
+
+        [Fact]
+        public void LateUndo_RefusedRenumberRemovesTheRestoredRowOrReportsThePartialWrite()
+        {
+            Store store = ThreeZones();
+            With(store, rig =>
+            {
+                TableView view = rig.Open(RebarXContent.CagePage)[0];
+                DeleteZone(view, 0);
+                Application.DoEvents();
+                string[] deleted = Stored(store, PileTables.Longitudinal).ToArray();
+                void RefuseNextWrite()
+                {
+                    store.Counted.AfterWrite = null;
+                    store.Tables.FailNext(WriteOutcome.Busy);
+                }
+                store.Counted.AfterWrite = RefuseNextWrite;
+                Step(rig, Grid(view));
+                Assert.Equal(deleted, Stored(store, PileTables.Longitudinal));
+                var page = rig.Content.Content.Page(RebarXContent.CagePage);
+                Assert.Contains("Nothing was undone", Assert.Single(page.Banners).Text);
+
+                store.Counted.DeleteFails = WriteResult.Fail(WriteOutcome.Busy, "editing");
+                store.Counted.AfterWrite = RefuseNextWrite;
+                Step(rig, Grid(view));
+                Assert.Equal(new[] { "P1|1", "P1|1", "P1|2" }, Shown(view));
+                Assert.Contains("Part of it was changed", Assert.Single(page.Banners).Text);
+            });
+        }
+
+        [Fact]
+        public void LateUndo_ChangingTypeKeepsTheRemovedZoneOff()
+        {
+            Store store = TwoTypes();
+            With(store, rig =>
+            {
+                TableView view = rig.Open(RebarXContent.CagePage)[0];
+                TableEditor grid = Grid(view);
+                Type(grid, grid.RowCount - 1, LengthHeader, "2000");
+                Application.DoEvents();
+                Assert.Equal(3, Shown(view).Count());
+                store.Counted.AfterWrite = () => store.Counted.Refused.Add(PileTables.Longitudinal);
+                Step(rig, grid);
+                Assert.Equal(2, Shown(view).Count());
+                rig.Content.ChooseCageType("P2");
+                rig.Content.ChooseCageType("P1");
+                Assert.Equal(new[] { "P1|1", "P1|2" }, Shown(view));
+            });
+        }
+
+        [Fact]
+        public void LateUndo_FormulaNoticeKeepsTheSecondRefusal()
+        {
+            var store = new Store();
+            store.Counted.Formulas.Add(PileTables.Piles);
+            With(store, rig =>
+            {
+                TableView view = rig.Open(RebarXContent.PilesPage).Single();
+                Type(Grid(view), 0, "Easting", "77");
+                Application.DoEvents();
+                DeleteZone(view, 3);
+                Application.DoEvents();
+                store.Counted.AfterWrite = () => store.Counted.Refused.Add(PileTables.Piles);
+                Step(rig, Grid(view));
+                Step(rig, Grid(view));
+                var page = rig.Content.Content.Page(RebarXContent.PilesPage);
+                string refusal = Assert.Single(page.Banners).Text;
+                Assert.Contains("Excel has not let", refusal);
+                store.Counted.Refused.Clear();
+                store.Changed(PileTables.Piles);
+                rig.Context.RunPosted();
+                Application.DoEvents();
+                string words = string.Join(" ", page.Banners.Select(b => b.Text));
+                Assert.Contains("without their formulas", words);
+                Assert.Contains(refusal, words);
+                Assert.Equal(BannerKind.Warning, Assert.Single(page.Banners).Kind);
+            });
+        }
+
+        [Fact]
         public void Undo_ZoneDeletion_RestoresTheNumbersInOneStep()
         {
             Store store = ThreeZones();
