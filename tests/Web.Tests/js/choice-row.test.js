@@ -63,6 +63,33 @@ test('Only a frame moves the mark and arrows wrap', async () => {
   equal(before.every((item, i) => items()[i] === item), true);
 });
 
+test('A status or line refresh keeps the duct search', async () => {
+  const page = await openPage(600, 400);
+  const items = Array.from({ length: 30 }, (_, i) => ({ text: 'D-' + String(i + 1).padStart(2, '0'), error: null }));
+  const show = (text, line = choice.line, name = 'fittings') => page.say(structuredClone({
+    ...frame, open: { ...frame.open, page: name }, status: [{ ...frame.status[0], text }],
+    page: { ...frame.page, choice: { ...choice, items, line } },
+  }));
+  show('Checking');
+  const drop = page.document.querySelector('.page .dropdown');
+  await until(() => drop.checkVisibility());
+  await click(drop);
+  const box = page.document.querySelector('.page .list-search input');
+  await press('2');
+  const search = () => equal([drop.ariaExpanded, box.value, page.document.activeElement === box], ['true', '2', true]);
+  search();
+  show('Checked');
+  search();
+  show('Checked', [run('Changed')]);
+  search();
+  show('Checked', [run('Changed')], 'losses');
+  search();
+  const option = [...page.document.querySelectorAll('.page [role=option]')].find(el => el.textContent === 'D-12');
+  await click(option);
+  equal(page.sent.at(-1), { t: 'choose', v: 1, project: frame.open.project, page: 'losses', tab: '', what: 'choice', value: 'D-12' });
+  equal(page.document.activeElement === drop, true);
+});
+
 test('Twenty ducts use one dropdown', async () => {
   const { page, show, find } = await open();
   page.say({ t: 'widths', v: 1, sidebar: { width: 220, over: false, edge: null },

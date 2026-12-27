@@ -1,8 +1,9 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { ChoiceRow } from '../ChoiceRow';
 import { stopPressesWhenOff } from '../controls/button.js';
 import { showTips } from '../controls/tip.js';
 import { on, post } from '../host';
-import { ChoiceRow, showPane } from '../pane/SidePane';
+import { showPane } from '../pane/SidePane';
 import { place } from '../place';
 import { Edge } from './Edge';
 import type { FrameToPage, Widths } from './messages';
