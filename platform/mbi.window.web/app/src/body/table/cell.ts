@@ -100,6 +100,22 @@ export class Editor {
     if (this.spot) this.input.focus({ preventScroll: true });
   }
 
+  get busy() {
+    return this.changed || this.composing;
+  }
+
+  get text() {
+    return fromBox(this.input.value);
+  }
+
+  /** Leaving a page, or losing the new-row line, leaves the latest draft open in the session. */
+  suspend(force = false) {
+    const text = this.text;
+    if (this.spot && this.busy && (force || this.sent !== text)) this.draft(this.spot, text, true);
+    this.sent = undefined;
+    this.close(true, false);
+  }
+
   close(cancel: boolean, back: boolean) {
     const text = !cancel && this.changed ? fromBox(this.input.value) : undefined;
     if (text === undefined && !back && this.sent !== undefined) this.draft({ row: 0, column: '' }, '', false);

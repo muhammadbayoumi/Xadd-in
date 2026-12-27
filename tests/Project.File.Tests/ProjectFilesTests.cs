@@ -48,7 +48,7 @@ namespace Project.File.Tests
             Assert.Equal((project, true), ((await _projects.OpenAsync(path)).Project, (await _projects.OpenAsync(path)).WasOpen));
             Assert.Equal(75, project.Edits.Current.Tables["settings"].Rows.Single()["Cover"].Number);
 
-            // Another program changes the file: the save stops, and nothing is lost on either side (the join is task 7's).
+            // Another program changes the file: the save joins the two, and the window takes in what came.
             using (var other = new Projects(new IProduct[] { this }, new ProjectFiles(), this, this, this, () => DateTimeOffset.Now, TimeSpan.Zero))
             {
                 OpenProject theirs = (await other.OpenAsync(path)).Project;
@@ -56,9 +56,16 @@ namespace Project.File.Tests
                 Assert.Equal(FileProblem.None, (await other.SaveAsync(theirs)).Problem);
             }
             Add(project, "K4", 13);
-            Assert.Equal(FileProblem.Changed, (await _projects.SaveAsync(project)).Problem);
-            Assert.Equal(("K1 10.25, K2 11, K4 13", ProjectState.UnsavedChanges), (Piles(project), project.State));
-            Assert.Equal(new[] { "Tower A.xlsx" }, Directory.GetFiles(_folder).Select(Path.GetFileName));
+            Assert.Equal(FileProblem.None, (await _projects.SaveAsync(project)).Problem);
+            Assert.Equal(("K1 10.25, K2 11, K4 13", ProjectState.Saved), (Piles(project), project.State));
+            ProjectNews news = project.TakeIn();
+            Assert.Equal(("K1 10.25, K2 11, K3 12, K4 13", ProjectState.Saved), (Piles(project), project.State));
+            Assert.Equal(("piles", 1, 0), (news.Arrivals.Single().TableId, news.Arrivals.Single().Added, news.Notes.Count));
+            using (var other = new Projects(new IProduct[] { this }, new ProjectFiles(), this, this, this, () => DateTimeOffset.Now, TimeSpan.Zero))
+                Assert.Equal("K1 10.25, K2 11, K3 12, K4 13", Piles((await other.OpenAsync(path)).Project));
+
+            // One file, and nothing of the save's own beside it. Its name has the letters it was opened by (#2088).
+            Assert.Equal("Tower A.xlsx", Path.GetFileName(Directory.GetFiles(_folder).Single()), ignoreCase: true);
         }
 
         [Fact]

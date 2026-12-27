@@ -291,6 +291,42 @@ test('A shortcut presses its button, on any keyboard', async () => {
   equal([presses(), taken], [[7], [true, true, true]]);
 });
 
+test('A shortcut reaches a banner action', async () => {
+  const frame = made();
+  frame.page.banners = [{ id: 'retry', kind: 'info', text: 'Try again', close: null, actions: [button(71, 'Retry', { key: 'Ctrl+Shift+R' })] }];
+  const { presses } = await openTop(frame);
+  await press('Ctrl+Shift+r');
+  equal(presses(), [71]);
+});
+
+test('Back, Forward and both sides answer their keys', async () => {
+  const frame = made();
+  const keys = ['Ctrl+b', 'Ctrl+f', 'Ctrl+l', 'Ctrl+r'];
+  [frame.back, frame.forward, frame.sidebar, frame.sidePane].forEach((item, i) => Object.assign(item, { on: true, why: null, key: keys[i] }));
+  const { presses } = await openTop(frame);
+  for (const key of keys) await press(key);
+  equal(presses(), [3, 4, 5, 6]);
+});
+
+test('Ctrl+F5 does not run the action of F5', async () => {
+  const frame = made('Run');
+  frame.page.main.key = 'F5';
+  const { page, presses } = await openTop(frame);
+  // Dispatch in the page so that an unclaimed key cannot reload the browser.
+  const f5 = (ctrlKey) => page.document.body.dispatchEvent(new page.KeyboardEvent('keydown',
+    { key: 'F5', code: 'F5', ctrlKey, bubbles: true, cancelable: true }));
+  equal([f5(true), presses()], [true, []]);
+  equal([f5(false), presses()], [false, [1]]);
+});
+
+test('Project and status text use their own direction', async () => {
+  const frame = made();
+  frame.projects[0].title = 'مشروع 3';
+  frame.status[0].text = 'تحديث 5';
+  const { all } = await openTop(frame);
+  equal(all('.status .cut').map((label) => [label.textContent, label.dir]), [['مشروع 3', 'auto'], ['تحديث 5', 'auto']]);
+});
+
 test('A shortcut waits while something else has the keys', async () => {
   const { page, get, say, find, presses, cell } = await openTop();
   const taken = [];

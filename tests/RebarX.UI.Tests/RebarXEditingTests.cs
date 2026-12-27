@@ -217,7 +217,7 @@ namespace RebarX.UI.Tests
                 Type(grid, 1, RebarXTables.PileCaps.Columns[0].Header, "PC2");
                 PageBanner notice = Assert.Single(caps().Banners);
                 Assert.Equal("rebarx.undo-notice", notice.Id);
-                Assert.Equal("Changes made here can't be undone yet, and they clear Excel's own undo list.", notice.Text);
+                Assert.Equal("Changes made here are undone with Ctrl+Z in this window; Excel's own undo list is cleared.", notice.Text);
                 Assert.Equal(BannerKind.Info, notice.Kind);
                 PageAction gotIt = Assert.Single(notice.Actions);
                 Assert.Equal("Got it", gotIt.Label);
@@ -784,15 +784,32 @@ namespace RebarX.UI.Tests
                 return ReadResult.Of(TableReading.Read(schema, new RawTable(table.ExcelName, table.HeaderRow, columns, header, rows, body, true), TextHasher.Instance));
             }
 
-            public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes) => _store.Write(schema, writes);
+            /// <summary>What Excel does right after it wrote, such as turning busy before the table is read back.</summary>
+            public Action AfterWrite { get; set; }
 
-            public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) =>
-                _store.InsertRows(schema, position, rows);
+            public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes)
+            {
+                WriteResult result = _store.Write(schema, writes);
+                AfterWrite?.Invoke();
+                return result;
+            }
+
+            public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows)
+            {
+                WriteResult result = _store.InsertRows(schema, position, rows);
+                AfterWrite?.Invoke();
+                return result;
+            }
 
             /// <summary>What every delete ends in where it is set, as Excel refuses one on a protected sheet whose cells are unlocked.</summary>
             public WriteResult DeleteFails { get; set; }
 
-            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => DeleteFails ?? _store.DeleteRows(schema, rows);
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) 
+            {
+                WriteResult result = DeleteFails ?? _store.DeleteRows(schema, rows);
+                AfterWrite?.Invoke();
+                return result;
+            }
         }
 
         private sealed class Shell : IShell
@@ -859,13 +876,24 @@ namespace RebarX.UI.Tests
         /// <summary>A context with no dispatcher, as a host may give (#870 part 3's gate, SHOULD-1).</summary>
         public bool WithoutDispatcher { get; set; }
 
-        public IShellDispatcher Dispatcher => WithoutDispatcher ? null : this;
+        /// <summary>The dispatcher of a window that is shown, in the place of the test's own.</summary>
+        public IShellDispatcher Window { get; set; }
+
+        /// <summary>What a redraw does in a window that is shown.</summary>
+        public Action Redrawn { get; set; }
+
+        public IShellDispatcher Dispatcher => WithoutDispatcher ? null : Window ?? this;
         public IDialogs Dialogs { get; set; }
         /// <summary>A context with no log, as the test host's is (#870 part 3's gate, SHOULD-1).</summary>
         public bool WithoutLog { get; set; }
 
         public IModuleLog Log => WithoutLog ? null : this;
-        public void Redraw() => Redraws++;
+        public void Redraw()
+        {
+            Redraws++;
+            Redrawn?.Invoke();
+        }
+
         public TableView CreateTable(TableSchema schema) =>
             _view != null ? _view.CreateTable(schema) : throw new InvalidOperationException("No window here.");
 
