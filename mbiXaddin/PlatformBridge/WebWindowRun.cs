@@ -161,7 +161,9 @@ namespace mbiXaddin.PlatformBridge
         private static void Add(IPagedProduct owner, OpenProject project)
         {
             if (_keys.Contains(project.Key)) return;
-            ProjectCopy.Add(_shown, project, owner, _log);
+            // Two files of one name in two folders are told apart by their folders.
+            Projects projects = _projects;
+            ProjectCopy.Add(_shown, project, owner, _log, () => projects.TitleOf(project));
             // Last: one whose pages could not be made is tried again at the next press.
             _keys.Add(project.Key);
         }

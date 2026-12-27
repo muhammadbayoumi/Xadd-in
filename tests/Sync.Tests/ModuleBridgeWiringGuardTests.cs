@@ -239,6 +239,21 @@ namespace Sync.Tests
             Assert.ThrowsAny<XunitException>(() => AssertWebWindowEnd(Mutated(run, close, close.Replace("_projects.Dispose();", ""))));
         }
 
+        // #2391: the banner says "Your file does not change". The task that brings Save changes this on purpose.
+        private static void AssertSavesNothing(string source) =>
+            Assert.All(new[] { "Save(", "SaveAs", "SaveAsync(", "SaveCopyAs" }, call => Assert.DoesNotContain(call, source, StringComparison.Ordinal));
+
+        [Fact]
+        public void The_web_window_from_Excel_saves_nothing_and_tells_two_files_of_one_name_apart()
+        {
+            string run = WebWindowSource();
+            AssertSavesNothing(run);
+            AssertSavesNothing(DenseSource("tools", "gallery", "ProjectCopy.cs"));
+            Assert.Contains("()=>projects.TitleOf(project)", run, StringComparison.Ordinal);
+            foreach (string planted in new[] { "book.Save();", "book.SaveAs(path);", "_projects.SaveAsync(project);" })
+                Assert.ThrowsAny<XunitException>(() => AssertSavesNothing(Mutated(run, "_ended=true;", "_ended=true;" + planted)));
+        }
+
         /// <summary>
         /// H1 task 8: the press reads its workbook once, before the module loads, through the shell's anchor source (the
         /// one held-workbook table, #557), and the entry gets it. A workbook that cannot be read is logged and the module

@@ -45,7 +45,9 @@ namespace mbi.gallery
             return projects.OpenAsync(path).GetAwaiter().GetResult();
         }
 
-        internal static void Add(ProductWindow shown, OpenProject open, IPagedProduct owner, IModuleLog log)
+        /// <summary>Adds an open copy to a window, with the banner that says so.</summary>
+        /// <param name="title">Its title now, for a window that can hold two files of one name; its name where this is null.</param>
+        internal static void Add(ProductWindow shown, OpenProject open, IPagedProduct owner, IModuleLog log, Func<string> title = null)
         {
             var project = new WindowProject(open, (Validator)open.Findings, shown.Window, log);
             var pages = owner.CreatePages(project, open.Work);
@@ -60,7 +62,7 @@ namespace mbi.gallery
             foreach (var group in pages.Content.Groups)
                 foreach (var element in group.Elements)
                     foreach (var page in element.Pages) page.Show(banner);
-            shown.Add(new FrameProject(project, pages, LucideIcons.ShapesOf(owner.Product.Glyph)));
+            shown.Add(new FrameProject(project, pages, LucideIcons.ShapesOf(owner.Product.Glyph), title));
         }
     }
 }
