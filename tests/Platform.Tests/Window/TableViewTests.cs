@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -495,9 +496,69 @@ namespace Platform.Tests.Window
             }
         }
 
+        [Theory]
+        [InlineData(false, 1.234, 1234)]
+        [InlineData(true, 1234, 1.234)]
+        public void Table_numbers_follow_the_host_unless_it_uses_system_separators(bool system, double comma, double dot)
+        {
+            var windows = (NumberFormatInfo)CultureInfo.InvariantCulture.NumberFormat.Clone();
+            windows.NumberGroupSizes = new[] { 3, 2 };
+            var format = TableNumberFormat.From(system, ",", ".", windows);
+            Assert.True(TypedNumber.TryRead("1,234", format, out double first));
+            Assert.Equal(comma, first);
+            Assert.True(TypedNumber.TryRead("1.234", format, out double second));
+            Assert.Equal(dot, second);
+            Assert.Equal(new[] { 3, 2 }, format.NumberGroupSizes);
+            Assert.Equal(".", windows.NumberDecimalSeparator);
+            Assert.Equal(",", windows.NumberGroupSeparator);
+            if (system) Assert.Same(windows, format);
+        }
+
+        [Theory]
+        [InlineData(".", ".")]
+        [InlineData("", ".")]
+        [InlineData(",", "")]
+        public void Table_numbers_reject_unusable_separators(string point, string group)
+        {
+            var windows = CultureInfo.InvariantCulture.NumberFormat;
+            Assert.Same(windows, TableNumberFormat.From(false, point, group, windows));
+        }
+
+        [Fact]
+        public void Tables_refresh_together_on_activation_and_keep_the_last_successful_read()
+        {
+            using var window = new TestWindow();
+            using var view = new WindowView(window, Light, new DrawnFrameTests.FakeApi());
+            int reads = 0;
+            NumberFormatInfo answer = null;
+            view.TableNumbers = new TableNumberFormat(() =>
+            {
+                reads++;
+                return answer ?? throw new COMException();
+            });
+            var table = view.CreateTable(Piles);
+            Assert.Same(CultureInfo.CurrentCulture.NumberFormat, table.NumberFormat);
+            answer = CultureInfo.GetCultureInfo("de-DE").NumberFormat;
+            window.RaiseActivated();
+            Assert.Same(answer, table.Editor.NumberFormat);
+            var later = view.CreateTable(Piles);
+            Assert.Same(answer, later.NumberFormat);
+            Assert.Equal(2, reads);
+            answer = null;
+            window.RaiseActivated();
+            Assert.Same(CultureInfo.GetCultureInfo("de-DE").NumberFormat, table.NumberFormat);
+            answer = CultureInfo.InvariantCulture.NumberFormat;
+            window.RaiseActivated();
+            Assert.Same(answer, table.NumberFormat);
+            Assert.Same(answer, later.NumberFormat);
+            Assert.Equal(4, reads);
+        }
+
         // A real hidden owner, never shown, as WindowPartsTests' window.
         private sealed class TestWindow : ShellWindow
         {
+            public void RaiseActivated() => OnActivated(EventArgs.Empty);
+
             private readonly Form _owner;
 
             public TestWindow() : this(new Form { ShowInTaskbar = false })
