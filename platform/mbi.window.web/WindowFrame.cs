@@ -145,8 +145,7 @@ namespace mbi.window.web
 
         // Whether the tab's body that was told last is still what the window shows. It is not where reading it anew failed, or
         // closed its project.
-        internal bool Shows(FrameProject project, string tab)
-            => !disposed && current == project && this.tab == tab && !staleTab;
+        internal bool Shows(string tab) => !disposed && this.tab == tab && !staleTab;
 
         private void Listen(FrameProject project)
         {
