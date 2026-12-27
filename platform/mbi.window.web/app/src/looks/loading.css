@@ -2,3 +2,5 @@
 :root[data-theme="contrast"] {
   --loading-edge: 1px solid GrayText;
 }
+
+:root[data-theme="contrast"] .loading > i { background: GrayText; }
