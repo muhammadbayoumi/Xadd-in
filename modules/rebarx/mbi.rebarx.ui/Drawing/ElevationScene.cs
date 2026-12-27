@@ -626,9 +626,12 @@ namespace mbi.rebarx.ui.drawing
                     if (!paperRatio.HasValue) texts.Add(Line(pile, -halfWidth - 12 * across, cut.At, -halfWidth - 14 * across, at, Tick));
                     texts.Add(Line(pile, halfWidth + 12 * across, cut.At, halfWidth + 14 * across, at, Tick));
                 }
-                texts.Add(paperRatio.HasValue
-                    ? Text(pile, -halfWidth - 4.25 * paperRatio.Value, at, cut.Letter, LabelAlignment.BottomCentre, true)
-                    : Text(pile, -halfWidth - 15 * across, at, cut.Letter, LabelAlignment.MiddleRight, false));
+                // On paper the left letter stands over its own mark, or not at all where the letters had to spread: the levels and the
+                // other marks crowd that side, and the right keeps every letter (#1910).
+                if (!paperRatio.HasValue)
+                    texts.Add(Text(pile, -halfWidth - 15 * across, at, cut.Letter, LabelAlignment.MiddleRight, false));
+                else if (Math.Abs(at - cut.At) <= Slack)
+                    texts.Add(Text(pile, -halfWidth - 4.25 * paperRatio.Value, at, cut.Letter, LabelAlignment.BottomCentre, true));
                 texts.Add(Text(pile, halfWidth + 15 * across, at, cut.Letter, LabelAlignment.MiddleLeft, paperRatio.HasValue));
             }
 
