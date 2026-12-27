@@ -29,6 +29,7 @@ namespace mbi.window.web
         private readonly List<FrameProject> projects = new List<FrameProject>();
         private readonly Dictionary<FrameProject, Action> detach = new Dictionary<FrameProject, Action>();
         private FrameProject current;
+        private PagePlace destination;
         private string page, tab, chosen, last;
         private PageData pageBody;
         private bool sidebarOpen, stalePage, staleTab, pending, disposed;
@@ -71,6 +72,8 @@ namespace mbi.window.web
 
         /// <summary>A frame button is about to run.</summary>
         internal event Action Pressing;
+
+        internal event Action<FrameProject, PagePlace> Going;
 
         internal string ProjectKey => current?.Project.Key;
         internal string PageId => page;
@@ -119,7 +122,11 @@ namespace mbi.window.web
 
         private void Select(FrameProject project, string id)
         {
-            if (current != project) staleTab = true;
+            if (current != project)
+            {
+                staleTab = true;
+                destination = null;
+            }
             if (current != project || page != id) stalePage = true;
             current = project;
             page = id;
@@ -129,6 +136,8 @@ namespace mbi.window.web
         {
             var target = Find(project);
             if (target?.Pages.Content.Page(page) == null) return false;
+            // What the user opens now is newer than a place that still waits for its turn.
+            destination = null;
             Select(target, page);
             regions.Change(share =>
             {
@@ -170,12 +179,6 @@ namespace mbi.window.web
             return true;
         }
 
-        internal void Go(FrameProject project, PagePlace place)
-        {
-            if (current != project || place == null) return;
-            if (!Open(project.Project.Key, place.PageOrTabId)) ShowTab(place.PageOrTabId);
-        }
-
         // Asked before anything the page sends reaches a page's body, so it never reaches one from before a change. False where
         // the window ends, or runs a button.
         internal bool BringUpToDate()
@@ -208,18 +211,23 @@ namespace mbi.window.web
                 Changed();
             }
 
-            void Going(PagePlace place) => Go(project, place);
+            void Requested(PagePlace place)
+            {
+                if (current != project || place == null) return;
+                destination = place;
+                Changed();
+            }
 
             pages.ContentChanged += ContentChanged;
             pages.StatusChanged += Changed;
             pages.BodyChanged += BodyChanged;
-            pages.Going += Going;
+            pages.Going += Requested;
             detach.Add(project, () =>
             {
                 pages.ContentChanged -= ContentChanged;
                 pages.StatusChanged -= Changed;
                 pages.BodyChanged -= BodyChanged;
-                pages.Going -= Going;
+                pages.Going -= Requested;
             });
         }
 
@@ -325,7 +333,15 @@ namespace mbi.window.web
         {
             if (disposed || pending) return;
             pending = true;
-            later(Refresh);
+            later(() =>
+            {
+                // Only the posted turn can take the last request. A synchronous refresh may still be inside the edit.
+                // Nor may a turn inside a button that still runs, as under a dialog: the button's end asks for another.
+                var place = busy ? null : destination;
+                if (!busy) destination = null;
+                if (!disposed && place != null) Going?.Invoke(current, place);
+                Refresh();
+            });
         }
 
         private WindowPage Resolve()
