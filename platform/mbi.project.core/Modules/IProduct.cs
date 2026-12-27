@@ -22,6 +22,9 @@ namespace mbi.platform.modules
         /// <summary>The name of its icon.</summary>
         string Glyph { get; }
 
+        /// <summary>What its calculation makes of a project, as a sentence names it: "the bar schedule". Null for a product that makes nothing.</summary>
+        string ResultsName { get; }
+
         /// <summary>Its tables, the rows they start with, the columns that name another table's rows, and its file's version; null for a product that keeps no projects.</summary>
         ProjectFormat Format { get; }
 
