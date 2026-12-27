@@ -1,8 +1,11 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using mbi.platform;
+using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbi.rebarx.ui;
+using mbi.window.pages;
 using Xunit;
 
 namespace RebarX.UI.Tests
@@ -46,6 +49,37 @@ namespace RebarX.UI.Tests
             await Assert.ThrowsAsync<InvalidOperationException>(() => module.RunEntryAsync(new EntryContext("open", null, IntPtr.Zero), CancellationToken.None));
             await Assert.ThrowsAsync<ArgumentNullException>(() => module.RunEntryAsync(null, CancellationToken.None));
             Assert.Throws<ArgumentNullException>(() => module.Initialize(null));
+        }
+
+        /// <summary>The web window takes RebarX's product from the module, so the add-in names no type of RebarX (#2391).</summary>
+        [Fact]
+        public void The_module_gives_its_product_once_the_host_has_initialised_it()
+        {
+            var module = new RebarXModule();
+            var paged = Assert.IsAssignableFrom<IPagedProduct>(module);
+            Assert.Null(paged.Product);
+            Assert.Throws<InvalidOperationException>(() => paged.CreatePages(null, null));
+
+            module.Initialize(new Host());
+
+            Assert.Equal("rebarx", paged.Product.Id);
+            Assert.Same(paged.Product, paged.Product);
+        }
+
+        private sealed class Host : IModuleHost
+        {
+            public IModuleLog Log => null;
+            public IDialogs Dialogs => null;
+            public IUiDispatcher Ui => null;
+            public IShell Shell => null;
+            public CancellationToken ShutdownToken => CancellationToken.None;
+            public Version HostVersion { get; } = new Version(1, 0, 1, 0);
+
+            public bool TryGetService<T>(out T service) where T : class
+            {
+                service = null;
+                return false;
+            }
         }
     }
 }

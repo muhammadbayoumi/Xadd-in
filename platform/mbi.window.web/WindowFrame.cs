@@ -139,6 +139,13 @@ namespace mbi.window.web
             return true;
         }
 
+        // An open project at its first page. What is shown already stays where the user left it.
+        internal bool Show(string key)
+        {
+            var project = disposed ? null : Find(key);
+            return project != null && (project == current || Open(key, FirstPage(project)));
+        }
+
         private bool Active(string id) => id != null && current?.Pages.Content.Tab(id)?.IsActive == true;
 
         internal bool ShowTab(string tab)

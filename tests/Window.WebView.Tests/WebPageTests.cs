@@ -702,6 +702,22 @@ namespace Window.WebView.Tests
         }
 
         [Fact]
+        public void A_programs_close_inside_the_users_wait_does_not_wait_for_the_browser()
+        {
+            _window.Open();
+            _page.Open();
+            _made[0].Answered = false;
+            CloseAsTheUser();
+            Assert.Equal(0, _window.Opacity);
+
+            // As at Excel's end.
+            _window.Close();
+
+            Assert.True(_window.IsDisposed);
+            Assert.Equal(new[] { "open", "hung", "dispose" }, _made[0].Did);
+        }
+
+        [Fact]
         public void A_browser_that_answers_and_a_programs_close_wait_for_nothing()
         {
             _window.Open();

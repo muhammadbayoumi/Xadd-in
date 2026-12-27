@@ -664,7 +664,7 @@ namespace mbi.rebarx.ui.drawing
                 InvalidOperationException refusal = NoFit("The box \"" + viewport.Id + "\" " + Show(viewport.Paper) + " does not hold its drawing "
                             + Show(paper) + ": the pile type does not fit sheet "
                             + sheet.ToString(CultureInfo.InvariantCulture) + ".");
-                // The details' box is as wide as the pile or a ring's words make it (SectionUnits.DetailsWidth), so its diameter is the cause (#1608).
+                // SectionUnits.DetailsWidth allows for the pile and the words of both rings and spirals (#1608).
                 if (viewport.Id.StartsWith(Details, StringComparison.Ordinal)
                     && (paper.MinX < viewport.Paper.MinX - 1e-6 || paper.MaxX > viewport.Paper.MaxX + 1e-6)) refusal.Data[DetailsKey] = true;
                 throw refusal;

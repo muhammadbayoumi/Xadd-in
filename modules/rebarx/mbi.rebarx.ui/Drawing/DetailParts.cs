@@ -221,9 +221,10 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The rings the core stands between two depths, mm, each a line across at its bar's width at the scale, and the
-        /// full count and first gap of each cage run with a ring in view.
+        /// full count and first gap of each cage run in view. With gaps, a short last gap too, on a line of its own, if both its
+        /// rings are drawn.
         /// </summary>
-        internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Rings(PileTypeSchedule type, Paper paper, double from, double to)
+        internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Rings(PileTypeSchedule type, Paper paper, double from, double to, bool gaps = false)
         {
             var lines = new List<Primitive>();
             var callouts = new List<DetailCallout>();
@@ -235,8 +236,11 @@ namespace mbi.rebarx.ui.drawing
                 foreach (CageRing ring in rings)
                     lines.Add(new Polyline(new EntityRef(PileEntities.Bar, ring.Mark), new[] { paper.M(-ring.Diameter / 2, -ring.At), paper.M(ring.Diameter / 2, -ring.At) },
                                            false, new StrokeStyle(PileRoles.Ring, LineKind.Solid, ring.Bar / paper.Ratio, SizeUnit.Paper)));
-                callouts.Add(new DetailCallout(new EntityRef(PileEntities.Bar, placed.Mark),
-                                               BarLabels.Of(new[] { placed.Mark }, placed.Rings.Length, zone.Bar, type.ShapeReference, null, null) + (placed.First == null ? "" : " @" + placed.First),
+                string words = BarLabels.Of(new[] { placed.Mark }, placed.Rings.Length, zone.Bar, type.ShapeReference, null, null);
+                if (placed.First != null) words += " @" + placed.First;
+                if (gaps && placed.Last != null && rings.Count >= 2 && rings.Last().At == placed.Rings.Last().At)
+                    words += "\nLAST " + placed.Last;
+                callouts.Add(new DetailCallout(new EntityRef(PileEntities.Bar, placed.Mark), words,
                                                rings[0].Diameter / 2 / paper.Ratio, new[] { (-rings[0].At / paper.Ratio, -rings[0].At / paper.Ratio) }));
             }
             return (lines, callouts);
