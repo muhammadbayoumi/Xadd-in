@@ -3757,6 +3757,19 @@ def warned_cases():
     mixed["longitudinal"].append({"type": "P1", "from": 6000, "to": 18000, "count": 12, "bar": 32})
     yield dict(id="warned-typed-beside-threes", note="#2444: H40 in threes takes 2,880 in place of 6,000. "
                "The H32 beside it keeps the typed 4,800.", input=mixed)
+    for name, note, diameter, stock, typed, options, zones in (
+            ("cut", "The H25 and the H32 past the threes keep their typed 3,750 and 4,800.", 2000, 6000, 150,
+             dict(stopping="OneLap"), ((6000, 36, 40, 3), (11200, 12, 25, 1), (15200, 12, 32, 1))),
+            ("size-change", "The H32 runs on past the H25 by its typed 4,800, beside the threes.", 2000, 6000, 150,
+             dict(past_size="Larger"), ((4000, 12, 32, 1), (9200, 12, 25, 1), (15200, 36, 40, 3))),
+            ("stagger", "The pairs of H12 are staggered by their typed 1,428.", 1500, 5000, 119,
+             dict(stopping="OneLap", stagger="OneLap", full="FromBottom", past_size="Smaller"), ((6200, 36, 12, 2), (9000, 12, 40, 3)))):
+        pile, top = warned_pile(cage=zones[-1][0], diameter=diameter, stock=stock, laps=(typed, 48, 48), **options), 0
+        pile["longitudinal"] = []
+        for end, count, bar, bundle in zones:
+            pile["longitudinal"].append({"type": "P1", "from": top, "to": end, "count": count, "bar": bar, "bundle": bundle})
+            top = end
+        yield dict(id="warned-typed-beside-threes-" + name, note="#2444: " + note, input=pile)
     short = warned_pile(cage=9000.0, bar=40.0, laps=(75.0, 48.0, 48.0), stock=3000.0, spacing=None)
     short["preferences"]["steelGrade"] = "B500B"
     yield dict(id="warned-lap-none-cuts", note="#1839: a 75Ø lap on H40, 3,000, with 3,000 stock bars, and the blank's 81Ø, 3,240: "
