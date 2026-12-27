@@ -24,6 +24,27 @@ namespace RebarX.UI.Tests
     /// </summary>
     public class ResultColumnsTests
     {
+        /// <summary>Only affected lists appear, with agreement for one missing item.</summary>
+        [Theory]
+        [InlineData(16, 0, "16 of 38 documents don't fit there. The whole list is on Sheet 5.")]
+        [InlineData(0, 3, "3 of 8 project notes don't fit there. The whole list is on Sheet 5.")]
+        [InlineData(16, 3, "16 of 38 documents and 3 of 8 project notes don't fit there. Both lists are whole on Sheet 5.")]
+        [InlineData(1, 0, "1 of 38 documents doesn't fit there. The whole list is on Sheet 5.")]
+        [InlineData(0, 1, "1 of 8 project notes doesn't fit there. The whole list is on Sheet 5.")]
+        [InlineData(1, 1, "1 of 38 documents and 1 of 8 project notes don't fit there. Both lists are whole on Sheet 5.")]
+        public void ListWarningWords(int documents, int notes, string expected)
+        {
+            Assert.Equal(expected, ProjectWarnings.ListDetail(documents, 38, notes, 8, 5, 0, 0));
+        }
+
+        /// <summary>The warning names both kinds of missing item when the last sheet fills.</summary>
+        [Fact]
+        public void ListsOnNoSheet()
+        {
+            Assert.EndsWith("1 document and 2 project notes are on no sheet. Shorten the References table and Project notes in Settings.",
+                ProjectWarnings.ListDetail(38, 38, 8, 8, 5, 1, 2));
+        }
+
         /// <summary>The results and drawing of each zone use that zone's count in cases 06 and 11.</summary>
         [Theory]
         [InlineData(true)]
