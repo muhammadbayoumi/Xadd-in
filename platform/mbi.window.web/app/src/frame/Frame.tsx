@@ -61,6 +61,7 @@ let returnTo: HTMLElement | null = null;
 let over = false;
 let asked = false;
 const inSidebar = (target: EventTarget | null) => target instanceof Element && target.closest('.side') !== null;
+const openTab = () => document.querySelector<HTMLElement>('.pane [role=tab][aria-selected=true]');
 const toggle = () => document.querySelector<HTMLElement>('.top-side > button');
 
 on('widths', ({ sidebar, pane }) => {
@@ -68,13 +69,14 @@ on('widths', ({ sidebar, pane }) => {
   over = sidebar.over && sidebar.width > 0;
   asked = false;
   const active = document.activeElement;
-  const leaving = pane.expanded && active instanceof HTMLElement && active.closest('.page');
+  const leaving = pane.expanded && active instanceof HTMLElement && active.closest('.page, .pane > .edge');
   if (leaving) returnTo = active;
   show({ widths });
   showPane({ region: pane });
-  if (leaving) document.querySelector<HTMLElement>('.pane [role=tab][aria-selected=true]')?.focus();
+  if (leaving) openTab()?.focus();
   if (!pane.expanded && returnTo) {
-    returnTo.focus();
+    // What was pressed in the sidebar or the top row keeps the focus.
+    if (!document.activeElement?.closest('.side, .top')) returnTo.focus();
     returnTo = null;
   }
   showSidebar(sidebar.width > 0);
@@ -87,7 +89,10 @@ on('widths', ({ sidebar, pane }) => {
 on('frame', (next) => {
   frame = next;
   tellSidebar(next);
+  const inPane = document.activeElement?.closest('.pane-content');
   showPane({ frame: next });
+  // Another tab hides what had the focus.
+  if (inPane?.closest('[hidden]')) openTab()?.focus();
   showTop({ frame: next });
   showStatus({ frame: next });
 });

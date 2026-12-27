@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { smallControls } from '../controls/small-controls.js';
+import type { KeyboardEvent } from 'react';
 import { putMenuOn } from '../controls/menu.js';
 import { pressButton } from '../frame/press';
 import type { FrameButton, Widths } from '../frame/messages';
@@ -39,20 +39,29 @@ function Move({ buttons, region }: { buttons: FrameButton[]; region: Widths['pan
 }
 
 function Tabs({ frame, region }: { frame: ToPage['frame']; region?: Widths['pane'] }) {
-  const tabs = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const root = tabs.current!, undo = smallControls(root);
-    const open = ({ target }: Event) => {
-      if (frame.open && target instanceof HTMLButtonElement && target.value !== frame.open.tab)
-        post('open', { project: frame.open.project, page: '', tab: target.value });
-    };
-    root.addEventListener('change', open);
-    return () => { undo(); root.removeEventListener('change', open); };
-  }, [frame]);
+  const { open, tabs } = frame;
+  // The window alone moves the mark, with its next frame. Until then a press on the open tab takes back the one before it.
+  const asked = useRef(false);
+  useLayoutEffect(() => { asked.current = false; }, [frame]);
+  const press = (tab: string) => {
+    if (!open || (tab === open.tab && !asked.current)) return;
+    asked.current = true;
+    post('open', { project: open.project, page: '', tab });
+  };
+  const move = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const { children } = event.currentTarget, last = tabs.length - 1, at = [...children].indexOf(event.target as Element);
+    const before = at > 0 ? at - 1 : last, after = at < last ? at + 1 : 0;
+    const to = { Home: 0, End: last, ArrowLeft: before, ArrowUp: before, ArrowRight: after, ArrowDown: after }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    (children[to] as HTMLElement).focus();
+    press(tabs[to].id);
+  };
   return <div className="pane-tabs">
-    <div ref={tabs} className="tabs" role="tablist" aria-label="Side pane">
-      {frame.tabs.map(({ id, title }) => <button className="button" data-kind="plain" role="tab" value={id}
-        key={id} aria-selected={id === frame.open?.tab}><span className="fade" dir="auto">{title}</span></button>)}
+    <div className="tabs" role="tablist" aria-label="Side pane" onKeyDown={move}>
+      {tabs.map(({ id, title }) => <button className="button" data-kind="plain" role="tab" key={id}
+        aria-selected={id === open?.tab} tabIndex={id === open?.tab ? 0 : -1} onClick={() => press(id)}><span className="fade" dir="auto">{title}</span></button>)}
     </div>
     {frame.move && region && <Move buttons={frame.move} region={region} />}
   </div>;

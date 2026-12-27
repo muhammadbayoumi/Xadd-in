@@ -1,4 +1,4 @@
-import { equal, test, until } from './run.js';
+import { click, equal, test, until } from './run.js';
 import { openPage } from './page.js';
 import { drag, near, wheel } from './drawing.js';
 import { frame } from './frame.data.js';
@@ -277,4 +277,77 @@ test('A status refresh leaves an open choice list alone', async () => {
   equal(button.ariaExpanded, 'true');
   page.say({ ...frame, status: [] });
   equal(button.ariaExpanded, 'true');
+});
+
+// What the page holds is drawn hidden, and the browser then takes the focus from it.
+const drawn = page => new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+const tabs = page => [...page.document.querySelectorAll('.pane [role=tab]')];
+const input = page => {
+  const box = page.document.createElement('input');
+  page.document.querySelector('.page-body').append(box);
+  box.focus();
+  return box;
+};
+
+test('A tab is marked by the window alone', async () => {
+  const page = await open();
+  const marks = () => tabs(page).map(tab => [tab.ariaSelected, tab.tabIndex]);
+  const first = [['true', 0], ['false', -1]];
+  await click(tabs(page)[1]);
+  equal(marks(), first);
+  page.say({ ...frame, status: [] }); // Refused: the frame that comes next has the same tab open.
+  equal(marks(), first);
+  arrow(tabs(page)[0]);
+  equal(marks(), first);
+  page.say({ ...frame, open: { ...frame.open, tab: 'issues' } });
+  equal(marks(), [['false', -1], ['true', 0]]);
+});
+
+test('A tab pressed back before the answer is asked', async () => {
+  const page = await open();
+  const asked = () => page.sent.filter(m => m.t === 'open').map(m => m.tab);
+  await click(tabs(page)[0]);
+  equal(asked(), []);
+  await click(tabs(page)[1]);
+  await click(tabs(page)[0]);
+  equal(asked(), ['issues', 'drawing']);
+});
+
+test('A tab that hides the focus takes it', async () => {
+  const page = await open();
+  page.say({ ...pane, notes: [{ text: 'Go', go: true }] });
+  page.document.querySelector('.pane-notes button').focus();
+  page.say({ ...frame, open: { ...frame.open, tab: 'issues' } });
+  await drawn(page);
+  equal(page.document.activeElement === tabs(page)[1], true);
+  const box = input(page);
+  page.say(frame);
+  equal(page.document.activeElement === box, true);
+});
+
+test('Restoring takes no focus from the other parts', async () => {
+  const page = await open();
+  for (const selector of ['.side .nav-row', '.top button[aria-label="Side pane"]']) {
+    input(page);
+    widths(page, 780, true);
+    await drawn(page);
+    const pressed = page.document.querySelector(selector);
+    pressed.focus();
+    page.say({ t: 'widths', v: 1, sidebar: { width: 320, over: false, edge: null }, pane: { width: 332, expanded: false, left: false, edge: null } });
+    equal([selector, page.document.activeElement === pressed], [selector, true]);
+  }
+});
+
+test('The edge that expanding hides gives its focus on', async () => {
+  const page = await open();
+  const beside = () => page.say({ t: 'widths', v: 1, sidebar: { width: 0, over: false, edge: null },
+    pane: { width: 332, expanded: false, left: false, edge: { least: 332, most: 460 } } });
+  beside();
+  const edge = page.document.querySelector('.pane > .edge');
+  edge.focus();
+  widths(page, 780, true);
+  await drawn(page);
+  equal(page.document.activeElement === tabs(page)[0], true);
+  beside();
+  equal(page.document.activeElement === edge, true);
 });
