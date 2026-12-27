@@ -434,10 +434,11 @@ test('No second edge in a contrast theme', async () => {
 });
 
 test('Draft changes and cancellation are sent once', async () => {
-  const { sent } = await start();
+  const { doc, sent } = await start();
   await type('42');
   await pause();
-  await keys('1', 'Backspace');
+  // In one turn: between two real keys a busy computer can leave the 300 ms after which a draft is right.
+  for (const [what, text] of [['insertText', '1'], ['delete', '']]) doc.execCommand(what, false, text);
   await pause();
   await press('1');
   await pause();
