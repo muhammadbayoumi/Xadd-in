@@ -103,6 +103,9 @@ namespace mbi.window.webview
         /// <summary>Adds an open project. The first one is shown. The window closes no project: who opened it does, after the window's end.</summary>
         public void Add(FrameProject project) => _talk.Add(project);
 
+        /// <summary>Shows an open project at its first page; one that is shown stays as it is. False where it is not open.</summary>
+        public bool Show(string key) => _talk.Show(key);
+
         /// <summary>Takes a project out. Whoever opened it closes it after this. False where it is not open.</summary>
         public bool Remove(string key) => _talk.Remove(key);
 

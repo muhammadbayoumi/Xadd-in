@@ -82,6 +82,9 @@ namespace mbi.window.web
             _frame.ShowPane(true);
         }
 
+        /// <summary>Shows an open project at its first page, as a press on it in the sidebar; nothing where it is shown already. False where it is not open.</summary>
+        public bool Show(string key) => _frame.Show(key);
+
         /// <summary>Takes a project out. Whoever made it closes it after this. False where it is not open.</summary>
         public bool Remove(string key)
         {
