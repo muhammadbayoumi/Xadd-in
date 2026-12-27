@@ -1,4 +1,4 @@
-# 14-thin-cap: printed by RebarX at `d3c5b026`
+# 14-thin-cap: printed by RebarX at `a000948d`
 
 **Against expected.json: matches**
 

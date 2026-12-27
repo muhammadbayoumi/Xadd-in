@@ -1,4 +1,4 @@
-# 21-pairs-change-size: printed by RebarX at `d3c5b026`
+# 21-pairs-change-size: printed by RebarX at `a000948d`
 
 **Against expected.json: matches**
 
@@ -12,7 +12,7 @@
 - Warning Z-03: TP1's main bars change size at 20,900 mm, where they are in bundles. RebarX kept both sizes and lapped the bars at the change. The laps can crowd the bundles. Check Bar size and Bars per bundle in Longitudinal zones.
 - Warning S-01: TP1's main bars are 49.7 mm apart at the lap from 8,900 to 10,300 mm, under the least, 80 mm. Two cages meet there, so both bars of each bundle lap at one place, which its own warning explains. The bars are made as typed, but concrete may not flow between them. Correct Bars per bundle, Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.
 - Warning S-01: TP1's main bars are 49.7 mm apart at the lap from 19,500 to 22,300 mm, under the least, 80 mm. Two cages meet there, so both bars of each bundle lap at one place, which its own warning explains. The bars are made as typed, but concrete may not flow between them. Correct Bars per bundle, Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.
-- Warning K-14: TP1's bundle lap starts are 0 mm apart. The selected stagger requires at least 1,820 mm. Check TP1-03 and TP1-03 at 20,900 and 20,900 mm from cut-off. Review the cuts or stock length. This warning alone does not prevent scheduling or drawing.
+- Warning K-14: TP1's bundle lap starts are 0 mm apart. The selected stagger requires at least 1,820 mm. Check the TP1-03 bars at 20,900 and 20,900 mm from cut-off. Review the cuts or stock length. This warning alone does not prevent scheduling or drawing.
 - Info K-04: Bar TP1-02 adds only 1,400 mm: 1,400 of its 2,800 mm is lap. The H32 bars run 24,000 mm with 12,000 mm stock bars. To cut them as two bars, raise their lap with the H25 bars by 1,400 mm, so that it runs from 19,500 to 20,900 mm (−319.2 kg a pile). With this change the cages are 12,000, 12,000 and 5,400 mm long.
 - Info K-11: TP1 is made in 3 cages, 12,000, 12,000 and 5,400 mm long. With no usable Maximum lifted cage length in Settings, a cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral. If the crane lifts a longer or a shorter one, type its length there.
 - Warning K-15: TP1's bundled bars lap at one place where two cages meet, from 8,900 to 10,300 and 19,500 to 20,900 mm. Each cage is made alone, so both bars of a bundle end level at its joint. The codes ask that laps in a bundle do not overlap (ACI 318-25 25.6.1.7), or stand 1.3 laps apart (EN 1992-1-1 8.9.3(3)). Correct Bars per bundle in Longitudinal zones, or for fewer joints Maximum lifted cage length in Settings.
@@ -26,14 +26,13 @@ Lengths in mm, masses in kg.
 | TP1 | TP1-01 | H32 | 4 | 52 | 208 | 12000 | 00 | 12000 |  |  | 15758.1 |
 | TP1 | TP1-02 | H32 | 4 | 26 | 104 | 2800 | 00 | 2800 |  |  | 1838.4 |
 | TP1 | TP1-03 | H25 | 4 | 26 | 104 | 4000 | 00 | 4000 |  |  | 1603 |
-| TP1 | TP1-04 | H16 | 4 | 15 | 60 | 12000 | 77 | 800 | 150 | 4.863079988 | 1136.4 |
+| TP1 | TP1-04 | H16 | 4 | 30 | 120 | 12000 | 77 | 800 | 150 | 4.863079988 | 2272.8 |
 | TP1 | TP1-05 | H16 | 4 | 1 | 4 | 4725 | 77 | 800 | 150 | 1.914837745 | 29.8 |
-| TP1 | TP1-06 | H16 | 4 | 15 | 60 | 12000 | 77 | 800 | 150 | 4.863079988 | 1136.4 |
-| TP1 | TP1-07 | H16 | 4 | 1 | 4 | 7200 | 77 | 800 | 150 | 2.917847993 | 45.5 |
-| TP1 | TP1-08 | H12 | 4 | 6 | 24 | 12000 | 77 | 795 | 150 | 4.869267824 | 255.7 |
-| TP1 | TP1-09 | H12 | 4 | 1 | 4 | 1025 | 77 | 795 | 150 | 0.4159166266 | 3.6 |
-| TP1 | TP1-10 | H20 | 4 | 12 | 48 | 3125 | 75 | 700 | 960 |  | 369.9 |
-| TP1 | TP1-11 | H20 | 4 | 2 | 8 | 3175 | 75 | 715 | 960 |  | 62.6 |
+| TP1 | TP1-06 | H16 | 4 | 1 | 4 | 7200 | 77 | 800 | 150 | 2.917847993 | 45.5 |
+| TP1 | TP1-07 | H12 | 4 | 6 | 24 | 12000 | 77 | 795 | 150 | 4.869267824 | 255.7 |
+| TP1 | TP1-08 | H12 | 4 | 1 | 4 | 1025 | 77 | 795 | 150 | 0.4159166266 | 3.6 |
+| TP1 | TP1-09 | H20 | 4 | 12 | 48 | 3125 | 75 | 700 | 960 |  | 369.9 |
+| TP1 | TP1-10 | H20 | 4 | 2 | 8 | 3175 | 75 | 715 | 960 |  | 62.6 |
 
 ## Clauses
 
