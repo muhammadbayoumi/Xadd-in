@@ -334,12 +334,13 @@ namespace RebarX.UI.Tests
                 public string Said() => Content.Content.Groups.SelectMany(g => g.Elements).SelectMany(e => e.Pages).SelectMany(p => p.Banners)
                                                .SingleOrDefault(b => b.Id == RebarXWords.UndoSaidId)?.Text;
 
+                // As the mouse does it: the press gives the button the focus. No mouse message, which Windows Forms takes as a click
+                // only where no other window lies over the button, and on GitHub's runner one can.
                 public void Click(string text)
                 {
                     Button button = Descendants(Form).OfType<Button>().Single(b => b.Text == text && b.Visible);
-                    var at = (IntPtr)((button.Height / 2 << 16) | (button.Width / 2));
-                    FirstPile.PostMessage(button.Handle, 0x0201, (IntPtr)1, at);
-                    FirstPile.PostMessage(button.Handle, 0x0202, IntPtr.Zero, at);
+                    Assert.True(button.Focus());
+                    button.PerformClick();
                     Pump();
                 }
             }
