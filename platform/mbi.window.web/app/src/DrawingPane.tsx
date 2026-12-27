@@ -20,6 +20,7 @@ export function DrawingPane({ caption, svg, hidden, height, group, visible }: To
     view.current = current;
     group.views.add(current);
     return () => {
+      current.end();
       group.views.delete(current);
       group.fit(current, true);
     };
@@ -31,7 +32,7 @@ export function DrawingPane({ caption, svg, hidden, height, group, visible }: To
     } catch (error) {
       reportError(error);
     }
-  }, [caption, svg, hidden]);
+  }, [group, caption, svg, hidden]); // Another group is another view, which has no drawing yet.
 
   return <div className="drawing-part" style={height ? { height } : { flex: 1 }}>
     <div ref={box} className="drawing" hidden={!visible} />

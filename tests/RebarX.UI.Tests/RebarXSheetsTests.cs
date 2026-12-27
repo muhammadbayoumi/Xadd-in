@@ -288,7 +288,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void SheetOf_ATypeThatDoesNotFit_SaysSo_AndLogsTheTypeAlone_Once()
+        public void SheetOf_ATypeThatDoesNotFit_SaysSo_AndLogsTheRow_Once()
         {
             var log = new Log();
             RebarXSheets sheets = Of(log, Types(Sheet.Row("P1", 3100, 75, 18000, 24)));
@@ -298,9 +298,9 @@ namespace RebarX.UI.Tests
             Assert.Null(sheets.SheetOf("P1", out noSheet));
             Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", noSheet);
 
-            // The refusal is logged once, in all, and names the type alone.
+            // The refusal is logged once, in all, and names the row alone.
             string warning = Assert.Single(log.Warnings);
-            Assert.StartsWith("RebarX has no sheet 2 of pile type P1 (", warning);
+            Assert.StartsWith("RebarX has no sheet 2 for Pile types, row 1 (", warning);
         }
 
         [Fact]
@@ -333,7 +333,7 @@ namespace RebarX.UI.Tests
             Assert.Equal("P5 has no Sheet 3: its drawings don't fit on the sheet.", noSheet);
 
             string warning = Assert.Single(log.Warnings);
-            Assert.StartsWith("RebarX has no sheet 3 of pile type P5 (", warning);
+            Assert.StartsWith("RebarX has no sheet 3 for Pile types, row 2 (", warning);
         }
 
         [Fact]
@@ -383,7 +383,7 @@ namespace RebarX.UI.Tests
             KeyValuePair<string, string> warning = Assert.Single(sheets.ScaleWarnings);
             Assert.Equal("P1", warning.Key);
             Assert.Contains("head detail at 1:25", warning.Value);
-            Assert.Equal(new[] { "Pile types, P1, Diameter. " + warning.Value }, log.Warnings);
+            Assert.Equal(new[] { "Pile types, row 1, Diameter. " + warning.Value }, log.Warnings);
         }
     }
 }
