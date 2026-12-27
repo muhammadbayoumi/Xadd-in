@@ -192,12 +192,13 @@ test('The window hears where the cursor is, once a frame', async () => {
   page.say(changed({ cells: [{ row: 100, at: 1, text: '9' }] }));
   await frame();
   equal(selects().length, told);
+  // The grid had the focus, so that of the next page has it (keyboard.ts).
   page.say({ ...tableOf(5, 5), page: 'second' });
   await frame();
-  equal(page.sent.filter(({ t }) => t === 'select').at(-1), { t: 'select', v: 1, page: 'second', table: 'made', row: 1, column: 'C0', here: false });
+  equal(page.sent.filter(({ t }) => t === 'select').at(-1), { t: 'select', v: 1, page: 'second', table: 'made', row: 1, column: 'C0', here: true });
   page.say({ ...tableOf(0, 0, { head: { newRow: undefined } }), page: 'other' });
   await frame();
-  equal(page.sent.filter(({ t }) => t === 'select').at(-1), { t: 'select', v: 1, page: 'other', table: 'made', row: 0, column: '', here: false });
+  equal(page.sent.filter(({ t }) => t === 'select').at(-1), { t: 'select', v: 1, page: 'other', table: 'made', row: 0, column: '', here: true });
 });
 
 test('Keys that are not the table are left alone', async () => {

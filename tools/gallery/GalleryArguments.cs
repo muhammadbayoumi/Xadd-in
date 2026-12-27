@@ -38,7 +38,7 @@ namespace mbi.gallery
         /// <summary>How long the budget's soak runs, in whole minutes, 1 to 600; 0 unless the command is Budget.</summary>
         public int Minutes { get; }
 
-        /// <summary>The look the web window opens with, as typed; null unless the command is Web or WebPages.</summary>
+        /// <summary>The look the web window opens with, as typed; null for WebPages without one, whose window takes the user's choice, and for another command.</summary>
         public string Look { get; private set; }
 
         /// <summary>The pile type the web window opens with, as typed; null for the first one drawn, or for another command.</summary>
@@ -69,7 +69,7 @@ namespace mbi.gallery
 
             if (args.Length <= 3
                 && string.Equals(args[0], "--web-pages", StringComparison.OrdinalIgnoreCase))
-                return new GalleryArguments(GalleryCommand.WebPages, null) { Look = args.Length > 1 ? args[1] : PackRegistry.All[0].Id, File = args.Length > 2 ? args[2] : null };
+                return new GalleryArguments(GalleryCommand.WebPages, null) { Look = args.Length > 1 ? args[1] : null, File = args.Length > 2 ? args[2] : null };
 
             return new GalleryArguments(GalleryCommand.Usage, null);
         }
