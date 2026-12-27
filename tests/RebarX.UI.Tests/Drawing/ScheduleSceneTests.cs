@@ -164,6 +164,9 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("00", texts);
             Assert.Contains("75", texts);
             Assert.DoesNotContain("77", texts);
+            // The third note has its own 5 mm, then 4, then the middle of the summary's 9: the title never stands on it.
+            double At(string start) => Labels(type).Single(l => l.Text.StartsWith(start, StringComparison.Ordinal)).Anchor.Y;
+            Assert.Equal((2.5 + 4 + 4.5) * ScheduleScene.Factor(type, Room), At("NOT IN THIS") - At("SUMMARY"), 8);
             Set(type, "Bars", Array.Empty<ScheduleBar>());
             Set(type, "Blocked", Enum.GetValues(typeof(BarRole)));
             texts = Labels(type).Select(l => l.Text).ToList();
