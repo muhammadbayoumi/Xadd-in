@@ -80,6 +80,9 @@ namespace Gallery.Tests
             var services = new ShellHostServices { Book = new Microsoft.Office.Interop.Excel.Workbook { Busy = true } };
             Assert.Equal("The window could not identify the workbook. Press New window again.",
                 WebWindowRun.FileOf(services, new WorkbookRef("1", "Book"), out _, out _));
+            // A workbook that was in front and is not to be had any more is no missing workbook.
+            services.Book = null;
+            Assert.Equal(WebWindowRun.Unreadable, WebWindowRun.FileOf(services, new WorkbookRef("1", "Book"), out _, out _));
         }
 
         [RealBrowserFact]
