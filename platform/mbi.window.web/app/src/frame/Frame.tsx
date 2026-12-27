@@ -100,7 +100,13 @@ const inSidebar = (target: EventTarget | null) => target instanceof Element && t
 const openTab = () => document.querySelector<HTMLElement>('.pane [role=tab][aria-selected=true]');
 const toggle = () => document.querySelector<HTMLElement>('.top-side > button');
 
-on('caption', caption => showCaption({ caption }));
+let drags = false;
+on('caption', (caption) => {
+  showCaption({ caption });
+  if (drags) return;
+  drags = true;
+  showTop({ drags });
+});
 
 on('widths', ({ sidebar, pane }) => {
   const widths = { sidebar, pane }, had = inSidebar(document.activeElement);

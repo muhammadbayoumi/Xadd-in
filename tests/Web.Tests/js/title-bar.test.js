@@ -1,4 +1,4 @@
-import { test, equal, browser, press, click } from './run.js';
+import { test, equal, until, browser, press, click, mouse } from './run.js';
 import { openPage, expectFailures } from './page.js';
 import { made } from './top-row.test.js';
 import { settings } from './settings.data.js';
@@ -71,6 +71,23 @@ test('Controls and an overlay stop dragging', async () => {
   equal(regions('.top, .top *').includes('drag'), false);
   widths(0);
   equal(regions('.top'), ['drag']);
+});
+
+// While any tooltip is open WebView2 takes the drag regions away, so the title hears the pointer that comes from a button.
+test('The title opens no tooltip once it drags', async () => {
+  const { get, all, caption } = await open();
+  const over = async selector => {
+    const { x, y } = get(selector).getBoundingClientRect();
+    await mouse('mouseMoved', x + 9, y + 9);
+  };
+  await over('.top-title');
+  await until(() => get('.tip')?.textContent === 'Level 3 ducts / Ducts');
+  caption();
+  await over('.top-side button');
+  await until(() => get('.tip')?.textContent === 'Collapse navigation');
+  await over('.top-title');
+  await until(() => get('.tip')?.textContent !== 'Collapse navigation');
+  equal(all('.tip').length, 0);
 });
 
 test('The row folds before it touches the signs', async () => {

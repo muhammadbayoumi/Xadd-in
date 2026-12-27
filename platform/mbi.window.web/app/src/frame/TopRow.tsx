@@ -10,6 +10,8 @@ import { pressButton } from './press';
 interface Shown {
   frame: FrameToPage['frame'] | null;
   widths: Widths | null;
+  // The row is the window's title bar, from the first caption on.
+  drags: boolean;
 }
 
 // A button of the row. With an icon alone its words are its name.
@@ -38,7 +40,7 @@ function Signs({ caption }: { caption: FrameToPage['caption'] | null }) {
 
 export const [Caption, showCaption] = place<{ caption: FrameToPage['caption'] | null }>({ caption: null }, Signs);
 
-function Row({ frame, widths }: Shown) {
+function Row({ frame, widths, drags }: Shown) {
   const top = useRef<HTMLElement>(null), row = useRef<HTMLDivElement>(null);
   // What gives way when the row has no room, in this order: the project's buttons from the first, the export, the main action.
   // Which of them stand in the page's menu now, by the number of each.
@@ -113,7 +115,8 @@ function Row({ frame, widths }: Shown) {
     </div>
     <div className="top-page">
       <div className="top-row" ref={row}>
-        {project && title !== undefined && <h1 className="top-title" data-tip={`${project.title} / ${title}`}>
+        {/* A tooltip takes the dragging away while it is open, and one here would keep it away under the pointer. */}
+        {project && title !== undefined && <h1 className="top-title" data-tip={drags ? undefined : `${project.title} / ${title}`}>
           <bdi className="cut top-project">{project.title}</bdi><span className="top-between"> / </span><span className="cut" dir="auto">{title}</span>
         </h1>}
         {/* A menu whose button folds is made new, and so closed: hidden while it is open, it would come back with its button. */}
@@ -137,4 +140,4 @@ function Row({ frame, widths }: Shown) {
   </header>;
 }
 
-export const [TopRow, showTop] = place<Shown>({ frame: null, widths: null }, Row);
+export const [TopRow, showTop] = place<Shown>({ frame: null, widths: null, drags: false }, Row);
