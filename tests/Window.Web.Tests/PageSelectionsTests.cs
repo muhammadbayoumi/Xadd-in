@@ -98,6 +98,21 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_request_ends_with_its_project()
+        {
+            using var other = mbi.samples.DuctX.Sample(this);
+            using var others = new mbi.samples.DuctX().CreatePages(other, other.Open);
+            frame.Add(new FrameProject(other, others, Array.Empty<string>()));
+            StartGoing("ducts");
+            Going(PagePlace.NewRow("fittings", "fittings"));
+            Assert.True(frame.Remove(project.Key));
+            Flush();
+            Assert.Equal(other.Key, frame.ProjectKey);
+            Assert.Equal("ducts", frame.PageId);
+            Assert.DoesNotContain(sent, m => m.StartsWith("{\"t\":\"go\""));
+        }
+
+        [Fact]
         public void A_request_waits_for_the_button_that_still_runs()
         {
             StartGoing("ducts");
