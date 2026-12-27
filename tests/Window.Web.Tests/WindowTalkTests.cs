@@ -278,6 +278,24 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void The_host_shows_a_project_and_one_that_is_shown_stays_where_it_is()
+        {
+            WindowTalk talk = Ducts();
+            SampleProject next = DuctX.Sample(this);
+            ends.Add(next);
+            talk.Add(new FrameProject(next, new DuctX().CreatePages(next, next.Open), Array.Empty<string>()));
+            Ready(talk, Run);
+
+            Assert.True(talk.Show(next.Key));
+            string[] all = Run();
+            Assert.Equal(new[] { "frame", "table", "table" }, Kinds(all).Where(kind => kind != "words"));
+            Assert.Contains(@"""open"":{""project"":""" + next.Key, all[0]);
+            Assert.True(talk.Show(next.Key));
+            Assert.False(talk.Show("x"));
+            Assert.Empty(Run());
+        }
+
+        [Fact]
         public void A_project_that_is_taken_out_leaves_nothing_behind()
         {
             WindowTalk talk = Ducts();
