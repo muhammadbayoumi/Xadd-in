@@ -17,24 +17,37 @@ namespace mbi.window.pages
 
         private readonly OpenProject _project;
         private readonly Action<Action> _edit;
+        private readonly Action _changed;
         private readonly JoinWords _words;
         private readonly List<JoinArrival> _arrivals = new List<JoinArrival>();
         private readonly List<JoinNote> _notes = new List<JoinNote>();
-
-        // Values of the other side that stand where the user had typed others, each with the name its row has.
-        private readonly List<KeyValuePair<string, JoinCell>> _taken = new List<KeyValuePair<string, JoinCell>>();
+        private readonly List<Replaced> _replaced = new List<Replaced>();
         private ProjectQuestion _question;
-        private bool _isHidden;
+        private bool _isHidden, _isReading;
         private IReadOnlyList<PageBanner> _banners = new PageBanner[0];
+
+        // A typed value that another one replaced. Its row is followed by the window's own record of names, as the join follows it: another row can have
+        // the name by now.
+        private sealed class Replaced
+        {
+            internal string TableId, Then, Header;
+            internal CellValue Here, There;
+
+            // Null where no one row had the name: nothing can be written then, and only the user can say when it is seen to.
+            internal WindowNames Names;
+        }
 
         /// <summary>Follows a project.</summary>
         /// <param name="project">The project.</param>
         /// <param name="edit">Runs an answer of the user's, which changes the tables, once what is being typed is finished.</param>
-        internal ProjectNotices(OpenProject project, Action<Action> edit)
+        /// <param name="changed">Tells that the banners may be other ones.</param>
+        internal ProjectNotices(OpenProject project, Action<Action> edit, Action changed)
         {
             _project = project;
             _edit = edit;
+            _changed = changed;
             _words = new JoinWords(project.Product, "the file");
+            project.Edits.ModelChanged += OnModelChanged;
         }
 
         /// <summary>The banners, as the last <see cref="Read"/> found them.</summary>
@@ -53,7 +66,10 @@ namespace mbi.window.pages
         /// <summary>Takes in what a save brought, and says again what there is to say.</summary>
         internal void Read()
         {
+            if (_isReading) return;
+            _isReading = true;
             ProjectNews news = _project.TakeIn();
+            _isReading = false;
             if (news != null)
             {
                 foreach (JoinArrival arrival in news.Arrivals)
@@ -67,9 +83,7 @@ namespace mbi.window.pages
                 }
                 Tell(news.Notes);
             }
-            IReadOnlyList<ProjectQuestion> questions = _project.Questions;
-            _question = questions.FirstOrDefault();
-            _taken.RemoveAll(cell => !Stands(cell));
+            _question = _project.Questions.FirstOrDefault();
 
             var banners = new List<PageBanner>();
             void Add(PageBanner banner)
@@ -79,8 +93,17 @@ namespace mbi.window.pages
                 banners.Add(shown ?? banner);
             }
             if (_question != null && !_isHidden) Add(Ask(_question));
-            if (_taken.Count > 0)
-                Add(new PageBanner(TakenId, _words.Taken(_taken), BannerKind.Warning, _taken.All(c => RowOf(c) == null) ? null : new[] { Button("project.use-typed", _words.Use(_taken), () => _edit(UseTyped)) }));
+            List<(Replaced Value, RowSnapshot Row)> standing = Standing(_replaced);
+            if (standing.Count > 0)
+            {
+                List<TakenValue> values = standing.Select(s => new TakenValue(s.Value.TableId, s.Row?.Key ?? s.Value.Then, s.Value.Header, s.Value.Here, s.Value.There)).ToList();
+                Add(new PageBanner(TakenId, _words.Taken(values), BannerKind.Warning, !standing.Any(CanWrite) ? null : new[] { Button("project.use-typed", _words.Use(values), () =>
+                {
+                    // Those of now: another save can bring more until the typing is finished.
+                    List<Replaced> shown = Standing(_replaced).Select(s => s.Value).ToList();
+                    _edit(() => UseTyped(shown));
+                }) }));
+            }
             foreach (IGrouping<JoinNoteKind, JoinNote> kind in _notes.GroupBy(n => n.Kind)) Add(new PageBanner(NoteId + kind.Key, _words.Note(kind.ToList()), BannerKind.Warning));
             if (_arrivals.Count > 0) Add(new PageBanner(NewsId, _words.News(_arrivals)));
             _banners = banners;
@@ -90,66 +113,111 @@ namespace mbi.window.pages
         internal void Dismiss(string id)
         {
             if (id == NewsId) _arrivals.Clear();
-            else if (id == TakenId) _taken.Clear();
+            else if (id == TakenId) _replaced.Clear();
             else if (id == QuestionId) _isHidden = true;
             else _notes.RemoveAll(n => NoteId + n.Kind == id);
             Read();
         }
 
+        private void OnModelChanged(object sender, ModelChange change)
+        {
+            if (_replaced.Count == 0) return;
+            foreach (WindowNames names in _replaced.Select(r => r.Names).Where(n => n != null).Distinct()) names.Follow(change, _project.Edits.Current);
+            if (_isReading) return;
+            Read();
+            _changed();
+        }
+
         private void Tell(IEnumerable<JoinNote> notes)
         {
+            var names = new WindowNames(_project.Edits.Current);
+            Func<string, string, RowSnapshot> rowOf = Rows();
             foreach (JoinNote note in notes)
             {
                 // The question says it.
                 if (note.Kind == JoinNoteKind.KeptGoneThere && _project.Questions.Any(q => q.TableId == note.TableId && TableReading.KeyComparer.Equals(q.Key, note.Key))) continue;
                 HasCome = true;
-                if (note.Kind == JoinNoteKind.CellsTaken) _taken.AddRange(note.Cells.Select(c => new KeyValuePair<string, JoinCell>(note.Key, c)));
-                else _notes.Add(note);
+                if (note.Kind != JoinNoteKind.CellsTaken)
+                {
+                    _notes.Add(note);
+                    continue;
+                }
+                foreach (JoinCell cell in note.Cells)
+                {
+                    RowSnapshot row = rowOf(cell.TableId, note.Key);
+                    _replaced.Add(new Replaced { TableId = cell.TableId, Then = note.Key, Header = cell.Header, Here = cell.Here, There = row == null ? cell.There : row[cell.Header], Names = row == null ? null : names });
+                }
             }
         }
 
-        private static PageAction Button(string id, string label, Action job, Func<bool> can = null) => new PageAction(id, label, null, new ButtonAction(job, can));
+        private PageAction Button(string id, string label, Action job) =>
+            new PageAction(id, label, null, new ButtonAction(job, () => _project.ReadOnlyReason == null, () => _project.ReadOnlyReason));
 
+        // An answer is for the question that was shown as it was pressed. It may have ended by the time the typing is finished, and then it does nothing.
         private PageBanner Ask(ProjectQuestion question)
         {
-            var answers = new List<PageAction> { Button("project.keep", JoinWords.Keep(question), () => _edit(() => _project.Keep(_question))) };
-            if (question.CanRename) answers.Add(Button("project.renamed", JoinWords.Renamed(question), () => _edit(Rename)));
+            PageAction Answer(string id, string label, Action<ProjectQuestion> answer) => Button(id, label, () =>
+            {
+                ProjectQuestion asked = _question;
+                _edit(() => answer(asked));
+            });
+            var answers = new List<PageAction> { Answer("project.keep", JoinWords.Keep(question), asked => _project.Keep(asked)) };
+            if (question.CanRename) answers.Add(Answer("project.renamed", JoinWords.Renamed(question), Rename));
             return new PageBanner(QuestionId, _words.Question(question), BannerKind.Warning, answers);
         }
 
-        private void Rename()
+        private void Rename(ProjectQuestion question)
         {
-            if (_question == null || !_question.CanRename) return;
             IReadOnlyList<JoinNote> notes;
-            _project.Rename(_question, out notes);
+            _project.Rename(question, out notes);
             Tell(notes);
         }
 
-        // Its row, where the window can write the cell: not in a column of the user's own, nor where two rows have the name.
-        private RowSnapshot RowOf(KeyValuePair<string, JoinCell> cell)
+        // The one row of a name in the tables of now, or null. Each table is looked through once, however many values are asked for.
+        private Func<string, string, RowSnapshot> Rows()
         {
-            TableSnapshot table;
-            if (!_project.Edits.Current.Tables.TryGetValue(cell.Value.TableId, out table)) return null;
-            if (_project.Product.Format.Tables.First(t => t.TableId == cell.Value.TableId).FindColumn(cell.Value.Header) == null) return null;
-            List<RowSnapshot> rows = table.Rows.Where(r => TableReading.KeyComparer.Equals(r.Key, cell.Key)).Take(2).ToList();
-            return rows.Count == 1 ? rows[0] : null;
-        }
-
-        // Whether the value of the other side is there still, as far as that can be told.
-        private bool Stands(KeyValuePair<string, JoinCell> cell)
-        {
-            RowSnapshot row = RowOf(cell);
-            return row == null || row[cell.Value.Header] == cell.Value.There;
-        }
-
-        private void UseTyped()
-        {
-            var batch = new EditBatch(_words.Use(_taken));
-            foreach (KeyValuePair<string, JoinCell> cell in _taken.Where(Stands))
+            IReadOnlyDictionary<string, TableSnapshot> tables = _project.Edits.Current.Tables;
+            var known = new Dictionary<string, ILookup<string, RowSnapshot>>(StringComparer.Ordinal);
+            return (tableId, name) =>
             {
-                RowSnapshot row = RowOf(cell);
-                if (row != null) batch.Set(cell.Value.TableId, new RowRef(row.Key, row.SheetRow), cell.Value.Header, cell.Value.Here);
+                ILookup<string, RowSnapshot> rows;
+                TableSnapshot table;
+                if (string.IsNullOrEmpty(name) || !tables.TryGetValue(tableId, out table)) return null;
+                if (!known.TryGetValue(tableId, out rows)) known.Add(tableId, rows = table.Rows.ToLookup(r => r.Key, TableReading.KeyComparer));
+                return rows[name].Count() == 1 ? rows[name].Single() : null;
+            };
+        }
+
+        // The values that stand still where they came, each with its row, whatever that is called now. Not one whose row is gone, or that is another one by now.
+        private List<(Replaced Value, RowSnapshot Row)> Standing(IEnumerable<Replaced> all)
+        {
+            var known = new Dictionary<(WindowNames, string), IReadOnlyDictionary<string, string>>();
+            var standing = new List<(Replaced, RowSnapshot)>();
+            Func<string, string, RowSnapshot> rowOf = Rows();
+            foreach (Replaced value in all)
+            {
+                RowSnapshot row = null;
+                if (value.Names != null)
+                {
+                    IReadOnlyDictionary<string, string> names;
+                    if (!known.TryGetValue((value.Names, value.TableId), out names)) known.Add((value.Names, value.TableId), names = value.Names.All(value.TableId));
+                    string now;
+                    row = names.TryGetValue(value.Then, out now) ? rowOf(value.TableId, now) : null;
+                    if (row == null || row[value.Header] != value.There) continue;
+                }
+                standing.Add((value, row));
             }
+            return standing;
+        }
+
+        // Not in a column of the user's own.
+        private bool CanWrite((Replaced Value, RowSnapshot Row) one) =>
+            one.Row != null && _project.Product.Format.Tables.First(t => t.TableId == one.Value.TableId).FindColumn(one.Value.Header) != null;
+
+        private void UseTyped(IEnumerable<Replaced> shown)
+        {
+            var batch = new EditBatch("Use the typed values");
+            foreach ((Replaced value, RowSnapshot row) in Standing(shown).Where(CanWrite)) batch.Set(value.TableId, new RowRef(row.Key, row.SheetRow), value.Header, value.Here);
             if (!batch.IsEmpty) _project.Edits.Submit(batch);
         }
     }

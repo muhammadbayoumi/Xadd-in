@@ -67,7 +67,7 @@ namespace mbi.window.pages
             Close = new PageAction("project.close", "Close project", null, new ButtonAction(() => close(_ => { }), () => !_isGone));
             State = new StatusItem("project.state", "Saved", action: save);
             _discard = new PageAction("project.discard", "Discard…", null, new ButtonAction(Discard, () => WhyBusy() == null, WhyBusy));
-            _notices = new ProjectNotices(project, Edit);
+            _notices = new ProjectNotices(project, Edit, () => _changed());
             _isBack = project.CameBackFrom != null;
             Read();
         }
@@ -149,6 +149,7 @@ namespace mbi.window.pages
                 return;
             }
             _waiting = new List<Action<bool>>();
+            string was = Project.Edits.Current.Fingerprint;
             Step(() =>
             {
                 Task<ProjectOpened> read = _projects.ReadAgainAsync(Project);
@@ -156,23 +157,27 @@ namespace mbi.window.pages
                 {
                     // Closed meanwhile: nobody takes the one that was read.
                     if (_isGone && !read.IsFaulted) read.Result.Project?.Close();
-                    Step(() => Replace(read));
+                    Step(() => Replace(read, was));
                 }), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             });
         });
 
-        private void Replace(Task<ProjectOpened> read)
+        // was: what the tables held as the user said yes. What was typed since is not what they let go.
+        private void Replace(Task<ProjectOpened> read, string was)
         {
             ProjectOpened file = read.IsFaulted ? null : read.Result;
-            if (file?.Project == null)
+            string not = file == null ? read.Exception.GetBaseException().Message : file.Project == null ? file.Reason
+                : Project.Edits.Current.Fingerprint != was || _window.IsTyping(Project) ? Title + " was changed while its file was read." : null;
+            if (not != null)
             {
+                file?.Project?.Close();
                 _banners.RemoveAll(b => b.Id == NotSavedId);
-                _banners.Add(new PageBanner(NotSavedId, (file == null ? read.Exception.GetBaseException().Message : file.Reason) + " So the changes are here still.", BannerKind.Warning));
+                _banners.Add(new PageBanner(NotSavedId, not + " So nothing was discarded.", BannerKind.Warning));
                 End(false);
                 return;
             }
             _projects.Replace(Project, file.Project);
-            _window.Show(file.Project);
+            if (_projects.All.Contains(file.Project)) _window.Show(file.Project);
         }
 
         /// <summary>The project is closed: whoever waits for a save of it hears that there is none.</summary>

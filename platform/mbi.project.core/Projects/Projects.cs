@@ -185,11 +185,12 @@ namespace mbi.platform.projects
             return opened.Task;
         }
 
-        private async Task<ProjectOpened> Read(string path)
+        // only: the one product it may be of, or null for any of this host's.
+        private async Task<ProjectOpened> Read(string path, IProduct only = null)
         {
             try
             {
-                List<IProduct> products = Products.Where(p => p.Format != null).ToList();
+                List<IProduct> products = Products.Where(p => p.Format != null && (only == null || p == only)).ToList();
                 ProjectFileOpened file = null;
                 IProduct product = null;
                 foreach (IProduct candidate in products)
@@ -415,7 +416,7 @@ namespace mbi.platform.projects
             string path;
             lock (_gate) path = project != null && _all.Contains(project) ? project.Path : null;
             if (path == null) throw new ArgumentException("A project open here that has a file.", nameof(project));
-            return _scheduler.Background(() => Read(path));
+            return _scheduler.Background(() => Read(path, project.Product));
         }
 
         /// <summary>Puts a project in the place of another one, which closes, and what is unsaved in it goes. Where that one is closed already, the new one closes.</summary>

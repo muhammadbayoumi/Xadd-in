@@ -32,16 +32,35 @@ namespace Window.Pages.Tests
             internal readonly List<ConfirmRequest> Asked = new List<ConfirmRequest>();
             internal bool IsSure = true;
             internal string CannotEnd;
+            internal Action Ending = () => { };
+
+            /// <summary>A page that takes its time to finish the typing.</summary>
+            internal bool IsSlow;
+            internal Action EndsTyping;
             internal OpenProject Shown;
             internal ClosingAnswer Answer = ClosingAnswer.Save;
 
             public bool IsTyping(OpenProject project) => false;
-            public void EndTyping(OpenProject project, Action<string> ended) => ended(CannotEnd);
+            public void EndTyping(OpenProject project, Action<string> ended) 
+            {
+                Ending();
+                if (IsSlow) EndsTyping = () => ended(CannotEnd);
+                else ended(CannotEnd);
+            }
+
             public void AskWhere(OpenProject project, Action<string, bool> chosen) => chosen(Rig.Ramp, false);
             public void Ask(ClosingQuestion question, Action<ClosingAnswer> answered) => answered(Answer);
             public void Confirm(ConfirmRequest question, Action<bool> answered) { Asked.Add(question); answered(IsSure); }
             public void Show(OpenProject project) => Shown = project;
-            public void Post(Action action) => _posted.Enqueue(action);
+            internal int Posts => System.Threading.Volatile.Read(ref _posts);
+            private int _posts;
+
+            public void Post(Action action)
+            {
+                _posted.Enqueue(action);
+                System.Threading.Interlocked.Increment(ref _posts);
+            }
+
             internal void Run() { while (_posted.TryDequeue(out Action action)) action(); }
         }
 
@@ -168,6 +187,97 @@ namespace Window.Pages.Tests
             _one.Project.Set("types", "P2", "Diameter", 950);
             _window.Run();
             Assert.Equal("", Says);
+        }
+
+        [Fact]
+        public void What_was_being_typed_as_the_button_was_pressed_stays()
+        {
+            foreach (string type in new[] { "P1", "P2" }) _one.Project.Set("types", type, "Diameter", 1200);
+            Excel("P1 900 75; P2 900 75; P3 700 75");
+            Save();
+            _window.Ending = () => _one.Project.Set("types", "P2", "Diameter", 950);
+            Press("Use the typed values");
+            Assert.Equal(("", "P1 1200 75; P2 950 75; P3 700 75"), (Says, Rows("types")));
+        }
+
+        // The window calls P2 P9 by now, so a pile that the file gives P2 names P9 here.
+        [Fact]
+        public void A_replaced_name_is_told_by_the_name_the_window_has_for_it()
+        {
+            _one.Project.Rename("P2", "P9");
+            _one.Project.Set("piles", "K1", "Type", "P3");
+            Excel(piles: "K1 P2 -1; K2 P2 -2");
+            Save();
+            Assert.Equal("K1, Type: P9 from the file replaced P3 typed here. [Use P3]", Says);
+            Press("Use P3");
+            Assert.Equal("K1 P3 -1; K2 P2 -2", Rows("piles"));
+        }
+
+        [Fact]
+        public void The_button_writes_into_the_row_it_named_whatever_that_is_called_by_now()
+        {
+            _one.Project.Set("types", "P2", "Diameter", 1200);
+            Excel("P1 600 75; P2 900 75; P3 700 75");
+            Save();
+            _one.Project.Rename("P2", "P9");
+            _one.Project.Add("P2", 900);
+            _window.Run();
+            Assert.Equal("P9, Diameter: 900 from the file replaced 1200 typed here. [Use 1200]", Says);
+            Press("Use 1200");
+            Assert.Equal("P1 600 75; P9 1200 75; P3 700 75; P2 900 _", Rows("types"));
+        }
+
+        [Fact]
+        public void A_replaced_value_whose_row_goes_is_told_no_more_and_again_once_it_is_back()
+        {
+            _one.Project.Set("types", "P2", "Diameter", 1200);
+            Excel("P1 600 75; P2 900 75; P3 700 75");
+            Save();
+            _one.Project.Delete("P2");
+            Assert.Equal("", Says);
+            _one.Project.Edits.Undo();
+            Assert.Equal("P2, Diameter: 900 from the file replaced 1200 typed here. [Use 1200]", Says);
+        }
+
+        [Fact]
+        public void An_answer_is_for_the_question_that_was_shown()
+        {
+            foreach (string type in new[] { "P1", "P2" }) _one.Project.Set("types", type, "Diameter", 1200);
+            Excel("P3 700 75", piles: "K3 P3 -3");
+            Save();
+            Assert.StartsWith("P1 is gone from the file.", Says);
+            _window.IsSlow = true;
+            Press("Keep P1");
+            _one.Project.Delete("P1");
+            _window.Run();
+            Assert.StartsWith("P2 is gone from the file.", Says);
+            _window.EndsTyping();
+            _window.Run();
+            Assert.StartsWith("P2 is gone from the file.", Says);
+        }
+
+        [Fact]
+        public void Two_values_that_show_the_same_are_told_with_all_their_digits()
+        {
+            var words = new JoinWords(new PileX(format: Format), "the file");
+            var one = new TakenValue("piles", "K1", "Level", CellValue.FromNumber(1.2312345678901), CellValue.FromNumber(1.2312345678902));
+            Assert.Equal("K1, Level: 1.2312345678902 from the file replaced 1.2312345678901 typed here.", words.Taken(new[] { one }));
+            Assert.Equal("Use 1.2312345678901", words.Use(new[] { one }));
+        }
+
+        [Fact]
+        public void A_read_only_project_says_why_its_question_cannot_be_answered()
+        {
+            _one.Project.Set("types", "P2", "Diameter", 1200);
+            Excel("P1 600 75; P3 700 75", piles: "K1 P1 -1");
+            Save();
+            string questions = _rig.Files.Files[Rig.TowerA].OpenQuestions;
+            _rig.Projects.Close(_one.Project);
+            Excel("P1 600 75; P2 1200 75; P3 700 75", piles: "K1 P1 -1", readOnly: "A newer version of PileX saved this file.", questions: questions);
+            Open();
+            PageAction keep = _one.Banners.Single(b => b.Id == "project.question").Actions.Single();
+            var slot = new ButtonSlot(ButtonScope.PerProduct, keep.Id, null, keep.Action);
+            Assert.Equal((ButtonState.Inactive, "A newer version of PileX saved this file."), (slot.State, slot.ReasonText));
         }
 
         [Fact]
@@ -307,6 +417,19 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
+        public void Unsaved_work_that_came_back_is_told_no_more_once_the_project_is_as_its_file()
+        {
+            _one.Project.Set("types", "P2", "Diameter", 1200);
+            ComesBack();
+            _one.Project.Set("types", "P2", "Diameter", 1000);
+            _window.Run();
+            Assert.Equal(("", "Saved"), (Says, _one.State.Text));
+            _one.Project.Set("types", "P2", "Diameter", 1100);
+            _window.Run();
+            Assert.Equal("", Says);
+        }
+
+        [Fact]
         public void Of_another_day_it_names_the_day()
         {
             _one.Project.Set("types", "P2", "Diameter", 1200);
@@ -326,12 +449,14 @@ namespace Window.Pages.Tests
             Assert.Equal(("Discard the changes to Tower A?", "It goes back to what its file has.", "Discard"), (_window.Asked.Single().Title, _window.Asked.Single().Message, _window.Asked.Single().Label));
             Assert.Equal(1200, _one.Project.Edits.Current.Tables["types"].Rows[1]["Diameter"].Number);
 
+            // As the file is by now, and not as it was when the project was opened.
+            Excel("P1 600 75; P2 1010 75; P3 700 75");
             _window.IsSure = true;
             OpenProject old = _one.Project;
             Press("Discard…");
             _one = _places.All.Single();
             Assert.NotSame(old, _one.Project);
-            Assert.Equal((_one.Project, "", Types, "Saved"), (_window.Shown, Says, Rows("types"), _one.State.Text));
+            Assert.Equal((_one.Project, "", "P1 600 75; P2 1010 75; P3 700 75", "Saved"), (_window.Shown, Says, Rows("types"), _one.State.Text));
             Assert.Empty(_rig.Copies.Kept);
         }
 
@@ -342,9 +467,66 @@ namespace Window.Pages.Tests
             ComesBack();
             _rig.Files.Files.Clear();
             Press("Discard…");
-            Assert.Equal("It is gone. So the changes are here still. / Tower A has unsaved changes from 09:15. [Save] [Discard…]", Says);
+            Assert.Equal("It is gone. So nothing was discarded. / Tower A has unsaved changes from 09:15. [Save] [Discard…]", Says);
             Press("Save");
             Assert.Equal("Saved 09:15", _one.State.Text);
+        }
+
+        // The file is read on another thread, which can take its time.
+        private void DiscardMeanwhile(Action meanwhile)
+        {
+            _one.Project.Set("types", "P2", "Diameter", 1200);
+            ComesBack();
+            _rig.Files.HeldOpening = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            Press("Discard…");
+            meanwhile();
+            int posts = _window.Posts;
+            _rig.Files.HeldOpening.SetResult(true);
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => _window.Posts > posts, TimeSpan.FromSeconds(20)));
+            _window.Run();
+        }
+
+        [Fact]
+        public void What_is_typed_while_the_file_is_read_is_not_discarded()
+        {
+            DiscardMeanwhile(() => _one.Project.Set("types", "P3", "Diameter", 710));
+            Assert.Equal("Tower A was changed while its file was read. So nothing was discarded. / Tower A has unsaved changes from 09:15. [Save] [Discard…]", Says);
+            Assert.Equal("P1 600 75; P2 1200 75; P3 710 75", Rows("types"));
+            Assert.Single(_rig.Projects.All);
+        }
+
+        [Fact]
+        public void A_closing_that_waits_for_a_discard_shows_no_project_that_is_gone()
+        {
+            bool? closed = null;
+            OpenProject old = _one.Project;
+            DiscardMeanwhile(() =>
+            {
+                old = _one.Project;
+                _places.Close(new[] { old }, isClosed => closed = isClosed);
+            });
+            Assert.False(closed);
+            Assert.NotSame(old, _window.Shown);
+            Assert.Same(_places.All.Single().Project, _window.Shown);
+        }
+
+        [Fact]
+        public void A_project_that_closed_meanwhile_is_not_shown_and_the_one_that_was_read_is_let_go()
+        {
+            DiscardMeanwhile(() => _rig.Projects.Close(_one.Project));
+            Assert.Empty(_places.All);
+            Assert.Null(_window.Shown);
+            Assert.All(((PileX)_rig.Projects.Products[0]).All, opened => Assert.True(opened.Disposed));
+        }
+
+        [Fact]
+        public void A_file_that_is_another_products_by_now_takes_no_projects_place()
+        {
+            _one.Project.Set("types", "P2", "Diameter", 1200);
+            ComesBack();
+            _rig.Files.ProductOf[Rig.TowerA] = "WindX";
+            Press("Discard…");
+            Assert.StartsWith("This workbook holds no PileX project. So nothing was discarded.", Says);
         }
 
         [Fact]
@@ -382,7 +564,7 @@ namespace Window.Pages.Tests
             Assert.EndsWith(" Changed in the file and not taken: P1 / 2, Pitch 200.", Note(JoinNoteKind.PartsTaken, ("zones", "P1", new[] { Cell("zones", "P1\u001F2", "Pitch", 150, 200, false, true) })));
             Assert.Equal("The names in the file changed too, so P9 is P1 again and P8 is P2 again here.",
                 Note(JoinNoteKind.NamesTakenBack, ("types", null, new[] { Cell("types", "P9", "Type", "P9", "P1", true, false), Cell("types", "P8", "Type", "P8", "P2", true, false) })));
-            Assert.Equal("Two rows have one name now: P1 in Pile types. Give one of them another name.", Note(JoinNoteKind.NameTwice, ("types", "P1", none)));
+            Assert.Equal("More than one row has the same name now: P1 in Pile types. Give each a name of its own.", Note(JoinNoteKind.NameTwice, ("types", "P1", none)));
             Assert.Equal("Rows with no name, or with one name, were changed in both places in Piles. Both sides' rows are there now. Check them.", Note(JoinNoteKind.NameTwice, ("piles", "", none)));
             Assert.Equal("The file has no Piles any more, so it is kept as here.", Note(JoinNoteKind.TableGone, ("piles", null, none)));
             Assert.Equal("The file has no longer every column that you typed in. Not kept: P1, Cover 80.", Note(JoinNoteKind.ColumnGone, ("types", "P1", new[] { Cell("types", "P1", "Cover", 80, null, true, false) })));

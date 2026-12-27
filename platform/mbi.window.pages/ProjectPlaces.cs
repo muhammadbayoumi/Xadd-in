@@ -155,7 +155,8 @@ namespace mbi.window.pages
             // Its banner says why, so the user sees that project.
             void Stop(ProjectActions one)
             {
-                _window.Show(one.Project);
+                // Not one that its own file took the place of meanwhile (Discard).
+                if (_projects.All.Contains(one.Project)) _window.Show(one.Project);
                 End(false);
             }
 

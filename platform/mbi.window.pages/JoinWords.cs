@@ -10,6 +10,32 @@ using mbi.platform.window;
 
 namespace mbi.window.pages
 {
+    /// <summary>A value of the other side that stands where the user had typed another one.</summary>
+    internal sealed class TakenValue
+    {
+        internal TakenValue(string tableId, string row, string header, CellValue here, CellValue there)
+        {
+            TableId = tableId;
+            Row = row;
+            Header = header;
+            Here = here;
+            There = there;
+        }
+
+        internal string TableId { get; }
+
+        /// <summary>The name its row has now.</summary>
+        internal string Row { get; }
+
+        internal string Header { get; }
+
+        /// <summary>What was typed here.</summary>
+        internal CellValue Here { get; }
+
+        /// <summary>What stands now, with the names of this window: a pile whose type was renamed here names it by the new name.</summary>
+        internal CellValue There { get; }
+    }
+
     /// <summary>
     /// What a window says of a join of a project with what another program made of its file (#1956, section 4.1, pictures 09, 10, 21 and 23).
     /// No value changes silently (#1839): each sentence names the row, and what became of it.
@@ -63,25 +89,37 @@ namespace mbi.window.pages
             return All(parts) + " in " + Table(a.TableId);
         })) + ".";
 
-        /// <summary>"P2, Diameter: 900 from the file replaced 1000 typed here."</summary>
-        /// <param name="cells">Each with the name its row has now.</param>
-        internal string Taken(IReadOnlyList<KeyValuePair<string, JoinCell>> cells)
+        // The two values as the column shows them, or with as many digits as it takes to tell them apart: 1.231 and 1.234, and not 1.23 twice.
+        private (string There, string Here) Both(TakenValue value)
         {
-            string Place(KeyValuePair<string, JoinCell> cell) => Row(cell.Key) + ", " + cell.Value.Header;
-            string Of(JoinCell cell, CellValue value) => Value(cell.TableId, cell.Header, value);
-            if (cells.Count == 1) return Place(cells[0]) + ": " + Of(cells[0].Value, cells[0].Value.There) + " from " + _there + " replaced " + Of(cells[0].Value, cells[0].Value.Here) + " typed here.";
-            string places = cells.Count > Few ? Some(cells.Select(Place).ToList(), "; ")
-                : string.Join("; ", cells.Select(c => Place(c) + ", " + Of(c.Value, c.Value.There) + " for " + Of(c.Value, c.Value.Here)));
-            return Counts.Number(cells.Count) + " values from " + _there + " replaced values typed here: " + places + ".";
+            string there = Value(value.TableId, value.Header, value.There), here = Value(value.TableId, value.Header, value.Here);
+            if (there == here && value.There.Kind == CellKind.Number && value.Here.Kind == CellKind.Number)
+            {
+                foreach (string digits in new[] { "G15", "G17" })
+                {
+                    there = value.There.Number.ToString(digits, CultureInfo.InvariantCulture);
+                    here = value.Here.Number.ToString(digits, CultureInfo.InvariantCulture);
+                    if (there != here) break;
+                }
+            }
+            return (there, here);
+        }
+
+        /// <summary>"P2, Diameter: 900 from the file replaced 1000 typed here."</summary>
+        internal string Taken(IReadOnlyList<TakenValue> values)
+        {
+            string Place(TakenValue value) => Row(value.Row) + ", " + value.Header;
+            if (values.Count == 1) return Place(values[0]) + ": " + Both(values[0]).There + " from " + _there + " replaced " + Both(values[0]).Here + " typed here.";
+            string places = values.Count > Few ? Some(values.Select(Place).ToList(), "; ") : string.Join("; ", values.Select(v => Place(v) + ", " + Both(v).There + " for " + Both(v).Here));
+            return Counts.Number(values.Count) + " values from " + _there + " replaced values typed here: " + places + ".";
         }
 
         /// <summary>"Use 1000": the button that puts what was typed back.</summary>
-        internal string Use(IReadOnlyList<KeyValuePair<string, JoinCell>> cells)
+        internal string Use(IReadOnlyList<TakenValue> values)
         {
-            if (cells.Count > 1) return "Use the typed values";
-            JoinCell cell = cells[0].Value;
-            string value = Value(cell.TableId, cell.Header, cell.Here);
-            return cell.Here.IsBlank || value.Length > 20 ? "Use the typed value" : "Use " + value;
+            if (values.Count > 1) return "Use the typed values";
+            string here = Both(values[0]).Here;
+            return values[0].Here.IsBlank || here.Length > 20 ? "Use the typed value" : "Use " + here;
         }
 
         /// <summary>One banner for all the notes of a kind.</summary>
@@ -112,12 +150,14 @@ namespace mbi.window.pages
                 case JoinNoteKind.NamesTakenBack:
                     return "The names in " + _there + " changed too, so " + All(notes.SelectMany(n => n.Cells).Select(c => Value(c.TableId, c.Header, c.Here) + " is " + Value(c.TableId, c.Header, c.There) + " again").ToList()) + " here.";
                 case JoinNoteKind.NameTwice:
-                    return notes.All(n => !string.IsNullOrEmpty(n.Key)) ? "Two rows have one name now: " + rows + ". Give one of them another name."
+                    return notes.All(n => !string.IsNullOrEmpty(n.Key)) ? "More than one row has the same name now: " + rows + ". Give each a name of its own."
                         : "Rows with no name, or with one name, were changed in both places in " + All(notes.Select(n => Table(n.TableId)).Distinct().ToList()) + ". Both sides' rows are there now. Check them.";
                 case JoinNoteKind.TableGone:
                     return Upper(_there) + " has no " + All(notes.Select(n => Table(n.TableId)).Distinct().ToList()) + " any more, so " + (isOne ? "it is" : "they are") + " kept as here.";
-                default:
+                case JoinNoteKind.ColumnGone:
                     return Upper(_there) + " has no longer every column that you typed in. Not kept: " + Typed(notes.SelectMany(n => n.Cells), c => c.Here) + ".";
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(notes), one.Kind, "A kind of note with no words.");
             }
         }
 
