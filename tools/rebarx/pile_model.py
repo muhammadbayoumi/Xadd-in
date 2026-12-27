@@ -2218,8 +2218,9 @@ def schedule(case, suggest=True, rise=None):
         sizes_vary = len(set(z["bar"] for z in zones["longitudinal"])) > 1
         # An Error on the main bars' zones stops the spiral too where the pile may be made in more than one cage (#1222).
         inside = D - 2 * c - 2 * max((z["bar"] for z in zones["spiral"]), default=0)
-        typed_zones, zones["longitudinal"] = (head_layout([dict(z, inside=inside, headCover=c) for z in each], s, rise)
-                                              for each in (zones["longitudinal"], filled_sizes(zones["longitudinal"], s)))
+        filled = filled_sizes(zones["longitudinal"], s)
+        zones["longitudinal"], filled = (head_layout([dict(z, inside=inside, headCover=c) for z in each], s, rise)
+                                         for each in (zones["longitudinal"], filled))
         reach = cage + max((projection_mm(s, z) for z in zones["longitudinal"]), default=0.0)
         arrangement = {"longitudinal"} | ({"ring"} if sizes_vary else set()) | ({"spiral"} if reach > lift_limit(s) + TOL else set())
         blocked = set()
@@ -2237,10 +2238,8 @@ def schedule(case, suggest=True, rise=None):
                 if bottom < 75.0 - TOL or role == "spiral" and bottom <= 75.0 + TOL:
                     issues.append(issue("Z-02", "Warning", type=mark, role=role, cage=cage, first=75.0))
                     blocked.add(role)
-        if "longitudinal" in blocked:
-            zones["longitudinal"] = typed_zones     # no bars are laid, so the findings are of those typed
-        else:
-            zones["longitudinal"] = continued_zones(zones["longitudinal"], s)
+        if "longitudinal" not in blocked:       # else no bars are laid, so the findings are of those typed
+            zones["longitudinal"] = continued_zones(filled, s)
             for z in zones["longitudinal"]:
                 if "through" in z or "typedBar" in z:
                     size = {"typedBar": z["typedBar"], "bar": z["bar"]} if "typedBar" in z else {}
@@ -3878,6 +3877,16 @@ def smaller_zone_cases():
     gap = pile("gap", (4000, 25, 24, 2), short, (12000, 25, 24, 2))
     gap["input"]["longitudinal"][2]["from"] = 4600
     yield gap
+    # Left out by a gap, 12T25 project 1,743 as typed: past the 13,200 lifted, so the spiral is left out too. Filled, they would project 1,128.
+    gap = pile("gap-spiral", (500, 25, 12, 1), (1000, 16, 12, 1), toe, lift=13200)
+    gap["input"]["longitudinal"][2]["from"] = 1100
+    gap["input"]["preferences"].update(projection=None, spiralEndTurns="None")
+    yield gap
+    # 3T25 single take the 24 in pairs beside them (#1618): the ACI checks read those, so D-04 and D-08 and not D-01 and D-02.
+    count = pile("count-only", (3000, 25, 24, 2), (3500, 25, 3, 1), (12000, 25, 24, 2))
+    count["input"]["spiral"] = [{"type": "P1", "from": a, "to": b, "bar": bar, "pitch": pitch}
+                                for a, b, bar, pitch in ((0, 3000, 16, 150), (3000, 3500, 12, 425), (3500, 12000, 16, 150))]
+    yield count
 
 
 def short_zone_cases():
