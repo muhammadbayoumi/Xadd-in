@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using mbi.platform.editing;
+using mbi.platform.modules;
+using mbi.platform.projects;
+using mbi.platform.validation;
+using mbi.rebarx.ui;
+using mbi.rebarx.ui.results;
+
+namespace mbi.rebarx.project
+{
+    /// <summary>
+    /// RebarX as a product that keeps projects (#2337; #1956, section 5): its ten tables, its checks and its bar schedule, of a file or of a
+    /// new project, with no window and no Excel. It moves to an assembly of its own with #1956's task 11, which adds the columns that name
+    /// another table's rows.
+    /// </summary>
+    internal sealed class RebarXProduct : IProduct
+    {
+        private readonly Func<DateTimeOffset> _clock;
+
+        /// <param name="clock">When it is: the schedule's stamp says when it was worked out.</param>
+        internal RebarXProduct(Func<DateTimeOffset> clock)
+        {
+            _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        }
+
+        /// <inheritdoc/>
+        public string Id => RebarXModule.ModuleId;
+
+        /// <inheritdoc/>
+        public string Name => RebarXModule.Name;
+
+        /// <inheritdoc/>
+        public string Glyph => "rebarx";
+
+        // One for the product's life: the files keep a store for each format.
+        /// <inheritdoc/>
+        public ProjectFormat Format { get; } = new ProjectFormat("RebarX", 1, RebarXTables.All, new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>>(StringComparer.Ordinal)
+        {
+            [RebarXTables.Settings.TableId] = new[] { RebarXTables.StartingSettingsRow() },
+        });
+
+        /// <inheritdoc/>
+        public string SectionOf(string tableId) => RebarXPages.SectionOf(tableId);
+
+        /// <inheritdoc/>
+        public IProductProject Open(IProject project, IModuleLog log) => new RebarXProject(project, log, _clock);
+    }
+
+    /// <summary>
+    /// What RebarX makes of one open project: one read of the core for each state of its tables, which its pages, its drawings and its
+    /// results share, its checks, and its bar schedule. Used on the project's own thread, but for <see cref="ValidateAsync"/>.
+    /// </summary>
+    internal sealed class RebarXProject : IProductProject
+    {
+        private readonly IProject _project;
+        private readonly Func<DateTimeOffset> _clock;
+
+        // The tables as last read, and the snapshot they are of. The results know a read by its object, so it is made anew only with another
+        // snapshot: made for each question, the core would run for each.
+        private WorkbookSnapshot _snapshot;
+        private IReadOnlyDictionary<TableSchema, ReadResult> _reads;
+
+        // Set on the project's thread and read by the checks on another.
+        private volatile TypedRow _typed;
+
+        internal RebarXProject(IProject project, IModuleLog log, Func<DateTimeOffset> clock)
+        {
+            _project = project ?? throw new ArgumentNullException(nameof(project));
+            _clock = clock;
+            Results = new RebarXResults(project.Hasher, log, Reads) { Typed = () => _typed };
+        }
+
+        /// <summary>The core's results, as the result columns show them.</summary>
+        internal RebarXResults Results { get; }
+
+        /// <summary>What the core makes of the tables as they are now; null where it failed on them, which the log says.</summary>
+        internal RebarXRead Read => Results.Current;
+
+        /// <summary>The new row the user is typing, whose blank cells are not wrong yet; null for none.</summary>
+        internal TypedRow Typed
+        {
+            get => _typed;
+            set => _typed = value;
+        }
+
+        /// <summary>A table as it stands now, or <see cref="WriteOutcome.Missing"/>.</summary>
+        internal ReadResult ReadOf(TableSchema schema)
+        {
+            if (schema == null) throw new ArgumentNullException(nameof(schema));
+            ReadResult read;
+            return Reads().TryGetValue(schema, out read) ? read : Of(schema, _snapshot);
+        }
+
+        /// <inheritdoc/>
+        public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation) => Task.FromResult(RebarXFindings.Of(snapshot, cancellation, _typed));
+
+        /// <inheritdoc/>
+        public string Calculate()
+        {
+            WorkbookSnapshot piles = RebarXCalculate.SnapshotOf(RebarXCalculate.BbsReads(Reads()), 0, _project.Hasher);
+            _project.WriteResults(RebarXCalculate.SheetsOf(piles, _clock(), _project.Name), piles.Fingerprint);
+            return null;
+        }
+
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+        }
+
+        private IReadOnlyDictionary<TableSchema, ReadResult> Reads()
+        {
+            WorkbookSnapshot now = _project.Edits.Current;
+            if (ReferenceEquals(now, _snapshot)) return _reads;
+            _reads = RebarXTables.All.ToDictionary(schema => schema, schema => Of(schema, now));
+            _snapshot = now;
+            return _reads;
+        }
+
+        private static ReadResult Of(TableSchema schema, WorkbookSnapshot snapshot)
+        {
+            TableSnapshot table;
+            return snapshot.Tables.TryGetValue(schema.TableId, out table) ? ReadResult.Of(table)
+                : ReadResult.Fail(WriteOutcome.Missing, "The project has no table '" + schema.DefaultName + "'.");
+        }
+    }
+}

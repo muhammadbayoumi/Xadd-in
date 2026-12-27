@@ -58,7 +58,8 @@ namespace mbi.window.pages
         /// <summary>Whether a row is shown, from its values by header; null shows every row.</summary>
         public Func<IReadOnlyDictionary<string, CellValue>, bool> Shows { get; private set; }
 
-        /// <summary>The values and the place a row the user adds is given, or null: it goes to the end with what was typed.</summary>
+        /// <summary>The values and the place a row the user adds is given, or null: it goes to the end with what was typed.
+        /// Capture the choice when making the part. A row begun under it can be sent after another choice.</summary>
         public Func<NewRowRead, NewRowFill> NewRow { get; private set; }
 
         /// <summary>

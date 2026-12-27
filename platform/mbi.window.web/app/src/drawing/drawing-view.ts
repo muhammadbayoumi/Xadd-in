@@ -1,5 +1,6 @@
 import { fit, fixedIn, keepSize, wordsOf } from './fixed';
 import type { Place, Words } from './fixed';
+import { crowd } from './crowd';
 
 const step = 1.2; // Magnification per notch or key press.
 const panStep = 48; // Pixels moved by Ctrl and an arrow.
@@ -96,7 +97,7 @@ function mark(svg: SVGSVGElement, selected: Shape[], layer: 'halo' | 'ink'): SVG
   }
   for (const shape of selected) {
     if (shape.getAttribute('fill') === 'var(--drawing-paper)') continue;
-    if (layer === 'halo' && shape instanceof SVGTextElement) continue;
+    if (layer === 'halo' && shape instanceof SVGTextElement && !shape.parentElement!.dataset.short) continue;
     const copy = shape.cloneNode(true) as Shape;
     copy.removeAttribute('data-entity');
     const style = getComputedStyle(shape);
@@ -116,10 +117,12 @@ export class DrawingView {
   private fixed: ReturnType<typeof fixedIn> = []; // With the copies in the marks.
   private place: Place | null = null; // Millimetres at the centre, or null for fit.
 
+  private arrange: ReturnType<typeof crowd> = null;
   private picked = '';
   private marks: SVGElement[] = [];
 
-  constructor(private readonly box: HTMLElement, private readonly onPick: (entity: string) => void) {
+  constructor(private readonly box: HTMLElement, private readonly status: HTMLElement, private readonly onPick: (entity: string) => void,
+              private readonly onFit: (fitted: boolean) => void, private readonly several: boolean) {
     box.tabIndex = 0;
     box.setAttribute('role', 'img');
     box.addEventListener('keydown', event => this.key(event));
@@ -128,8 +131,11 @@ export class DrawingView {
     new ResizeObserver(() => this.draw()).observe(box);
   }
 
-  show(caption: string, text: string): void {
+  show(caption: string, text: string, message = ''): void {
+    this.arrange = null;
+    this.status.textContent = '';
     const same = this.svg && this.box.getAttribute('aria-label') === caption;
+    const previous = this.svg?.dataset.at;
     if (!same) this.place = null;
     this.box.replaceChildren();
     this.box.setAttribute('aria-label', caption);
@@ -143,31 +149,54 @@ export class DrawingView {
     this.svg.setAttribute('aria-hidden', 'true');
     // Copy the paper before the live viewBox starts changing.
     this.paper = DOMRect.fromRect(this.svg.viewBox.baseVal);
-    this.most = Number(this.svg.dataset.most ?? maximum);
+    const most = Number(this.svg.dataset.most ?? maximum);
+    const next = this.svg.dataset.at;
+    if (this.place && previous && next) {
+      // Go through scene metres. A change of paper width alone tells us nothing about its scale.
+      const [x, y] = previous.split(' ').map(Number);
+      const [left, top] = next.split(' ').map(Number);
+      const oldUnit = 20000 / this.most, unit = 20000 / most;
+      this.place.x = (this.place.x / oldUnit + x - left) * unit;
+      this.place.y = (this.place.y / oldUnit + y - top) * unit;
+      this.place.scale *= oldUnit / unit;
+    }
+    this.most = most;
     // The same drawing written anew can go in less far than the one the user was in.
     if (this.place) this.place.scale = Math.min(this.place.scale, this.most);
-    this.words = wordsOf(fixedIn(this.svg));
+    const originals = fixedIn(this.svg);
+    this.words = wordsOf(originals);
     this.box.append(this.svg);
+    this.arrange = crowd(this.svg, originals, this.words, this.status, message);
     this.pick(same ? this.picked : '', true);
   }
 
-  private pick(entity: string, redraw = false): void {
+  highlight(entity: string): void {
+    this.pick(entity, false, false);
+  }
+
+  private pick(entity: string, redraw = false, notify = true): void {
     if (!redraw && this.picked === entity) return;
     for (const group of this.marks) group.remove();
     this.marks = [];
     const svg = this.svg;
     const selected = svg && entity ? [...shapes(svg)].filter(s => s.dataset.entity === entity) : [];
-    if (svg && selected.length) {
-      this.marks = [mark(svg, selected, 'halo'), mark(svg, selected, 'ink')];
-    } else {
-      entity = '';
-    }
+    // Another part can still show this entity. A blank press here clears the shared selection too.
+    if (!selected.length && !this.several) entity = '';
+    const changed = this.picked !== entity;
+    this.picked = entity;
     this.fixed = svg ? fixedIn(svg) : [];
     this.draw();
-    if (this.picked !== entity) {
-      this.picked = entity;
-      this.onPick(entity);
+    // Clone only after placement has restored the selected name and scaled its group.
+    if (svg && selected.length) {
+      this.marks = [mark(svg, selected, 'halo'), mark(svg, selected, 'ink')];
+      this.fixed = fixedIn(svg);
     }
+    if (changed && notify) this.onPick(entity);
+  }
+
+  reset(): void {
+    this.place = null;
+    this.draw();
   }
 
   private fit(): Place {
@@ -179,12 +208,14 @@ export class DrawingView {
     if (!this.box.clientWidth || !this.box.clientHeight) return; // Hidden while words take the drawing's place.
     const fit = this.fit();
     if (this.place && this.place.scale < fit.scale) this.place = null;
+    this.onFit(this.place === null);
     const { x, y, scale } = this.place ?? fit;
     const width = this.box.clientWidth / scale;
     const height = this.box.clientHeight / scale;
     this.svg.setAttribute('viewBox', `${x - width / 2} ${y - height / 2} ${width} ${height}`);
     keepSize(this.fixed, scale);
-    for (const group of this.marks) group.style.setProperty('--px', `${1 / scale}px`);
+    this.arrange?.(scale, this.picked);
+    this.svg.style.setProperty('--px', `${1 / scale}px`);
   }
 
   // dx and dy are pixels from the centre to the point that stays still.
@@ -201,6 +232,7 @@ export class DrawingView {
   }
 
   private wheel(event: WheelEvent): void {
+    if (this.several && !event.ctrlKey) return;
     event.preventDefault();
     if (!this.svg) return;
     const { wheelDeltaY } = event as WheelEvent & { wheelDeltaY: number };
@@ -232,7 +264,7 @@ export class DrawingView {
         case '+':
         case '=': this.zoom(step); break;
         case '-': this.zoom(1 / step); break;
-        case 'Home': this.place = null; this.draw(); break;
+        case 'Home': this.reset(); break;
         case 'Escape': this.pick(''); break;
         default: return;
       }

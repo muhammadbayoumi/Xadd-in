@@ -14,6 +14,8 @@ namespace mbi.platform.window
         internal List<CellEditedEventArgs> Edits { get; } = new List<CellEditedEventArgs>();
         internal List<Dictionary<string, CellValue>> Inserted { get; } = new List<Dictionary<string, CellValue>>();
         internal PasteRefusedEventArgs Refusal { get; private set; }
+        internal bool UsedShownNumbers { get; private set; }
+        internal List<(TableEditorRow Row, string Header)> Covered { get; } = new List<(TableEditorRow, string)>();
 
         private static TablePaste Refuse(string header, TableEditorRow row, int line, string message) =>
             new TablePaste { Refusal = new PasteRefusedEventArgs(header, row, line, message) };
@@ -21,7 +23,7 @@ namespace mbi.platform.window
         internal static TablePaste Plan(TableSchema schema, TableCells cells, IReadOnlyList<string> columns,
             IReadOnlyList<TableEditorRow> rows, int height, int width, IReadOnlyList<string[]> block,
             ExactNumbers exact, TableEditorWords words, TableEditorRow fillFrom = null,
-            Func<TableEditorRow, string, bool> selected = null)
+            Func<TableEditorRow, string, bool> selected = null, bool canAdd = true)
         {
             int across = fillFrom == null ? block.Max(line => line.Length) : width;
             int down = fillFrom == null ? block.Count : 1;
@@ -40,12 +42,17 @@ namespace mbi.platform.window
             if (width > columns.Count)
                 return Refuse(columns.Last(), first, 1, words.PastePastLastColumn.Replace("{0}", columns.Last()));
 
+            if (!canAdd && height > rows.Count) return Refuse(columns[0], first, 1, words.PastePastLastRow);
+
             var plan = new TablePaste();
-            var numbers = exact != null && exact.Count > 0 && exact.Matches(block)
+            bool mismatch = exact != null && !exact.Matches(block);
+            var numbers = exact != null && exact.Count > 0 && !mismatch
                 ? exact.ToDictionary(n => (n.Row, n.Column), n => n.Value) : null;
             for (int r = 0; r < height; r++)
             {
                 TableEditorRow row = r < rows.Count ? rows[r] : null;
+                // A deleted selection still consumes its clipboard line. Only overflow can insert.
+                if (row == null && r < rows.Count) continue;
                 var inserted = row == null ? new Dictionary<string, CellValue>(TableHeaders.Comparer) : null;
                 int line = r % down;
                 for (int c = 0; c < width; c++)
@@ -61,10 +68,17 @@ namespace mbi.platform.window
                         // Short clipboard lines leave the remaining cells alone.
                         if (source >= block[line].Length) continue;
                         string text = block[line][source];
-                        value = cells.Typed(text, schema.FindColumn(header));
-                        if (value.Kind == CellKind.Number && numbers != null && numbers.TryGetValue((line, source), out CellValue full)
-                            && RoundsTo(full.Number, value.Number, text.Trim(), cells.Numbers))
-                            value = full;
+                        value = cells.Typed(text, header, row?[header] ?? CellValue.Empty);
+                        if (value.Kind == CellKind.Number)
+                        {
+                            if (mismatch) plan.UsedShownNumbers = plan.UsedShownNumbers || !exact.KnownWhole(value.Number, Tolerance(text.Trim(), cells.Numbers));
+                            else if (exact?.UnreadableNumber(line, source) == true) plan.UsedShownNumbers = true;
+                            else if (numbers != null && numbers.TryGetValue((line, source), out CellValue full))
+                            {
+                                if (RoundsTo(full.Number, value.Number, text.Trim(), cells.Numbers)) value = full;
+                                else plan.UsedShownNumbers = true;
+                            }
+                        }
                     }
 
                     // A new row's missing values are checked with the whole batch.
@@ -76,28 +90,55 @@ namespace mbi.platform.window
                         return Refuse(header, row, line + 1, prefix + problem.Message);
                     }
                     if (row == null) inserted[header] = value;
-                    else if (value != row[header]) plan.Edits.Add(new CellEditedEventArgs(row, header, row[header], value));
+                    else
+                    {
+                        plan.Covered.Add((row, header));
+                        if (value != row[header]) plan.Edits.Add(new CellEditedEventArgs(row, header, row[header], value));
+                    }
                 }
                 if (inserted != null) plan.Inserted.Add(inserted);
             }
             return plan;
         }
 
-        private static bool RoundsTo(double full, double shown, string text, NumberFormatInfo format)
+        private static bool RoundsTo(double full, double shown, string text, NumberFormatInfo format) => Math.Abs(full - shown) <= Tolerance(text, format);
+
+        // Half of the last decimal shown, and a hair; below 0 where the text's exponent cannot be read.
+        private static double Tolerance(string text, NumberFormatInfo format)
         {
             int exponent = 0;
             int e = text.IndexOfAny(new[] { 'e', 'E' });
             if (e >= 0)
             {
-                if (!int.TryParse(text.Substring(e + 1), NumberStyles.Integer, format, out exponent)) return false;
+                if (!int.TryParse(text.Substring(e + 1), NumberStyles.Integer, format, out exponent)) return -1;
                 text = text.Substring(0, e);
             }
             string point = format.NumberDecimalSeparator;
             int at = text.IndexOf(point, StringComparison.Ordinal);
             int decimals = at < 0 ? 0 : text.Length - at - point.Length;
-            return Math.Abs(full - shown) <= 0.500001 * Math.Pow(10, (double)exponent - decimals);
+            return 0.500001 * Math.Pow(10, (double)exponent - decimals);
         }
 
+
+        /// <summary>Excel's tab-separated text, read back by <see cref="ClipboardBlock"/>.</summary>
+        internal static string ClipboardText(IEnumerable<IEnumerable<string>> rows)
+        {
+            var text = new StringBuilder();
+            foreach (var row in rows)
+            {
+                bool first = true;
+                foreach (string field in row)
+                {
+                    if (!first) text.Append('\t');
+                    first = false;
+                    if (field.Contains("\t") || field.Contains("\r") || field.Contains("\n") || field.Contains("\""))
+                        text.Append('"').Append(field.Replace("\"", "\"\"")).Append('"');
+                    else text.Append(field);
+                }
+                text.Append("\r\n");
+            }
+            return text.ToString();
+        }
 
         /// <summary>
         /// The block a text from Excel's clipboard holds: lines of tab-separated cells. A cell Excel quotes, because it

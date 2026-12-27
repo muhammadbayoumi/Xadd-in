@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
@@ -60,6 +61,9 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The furthest from 0 a pile's Easting or Northing is drawn, in metres: more than twice round the Earth, and a difference of two stays inside <see cref="Scene.MostCoordinate"/>. The session's own value (#2096).</summary>
         public const double MostPlace = 1e8;
 
+        /// <summary>The count when the plan has no room for every name.</summary>
+        public const string Hidden = "{shown} of {all} names shown. Zoom in for the rest.";
+
         // v26's circle of radius 9 px, unfilled. The dot at its centre is not v26's: a ring is picked only near its line,
         // so with none a press in the middle would find nothing.
         private const double RingDip = 18, DotDip = 3;
@@ -86,6 +90,28 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>The piles left out, in the table's order. A row with no name, no type and no place is no pile, and is not among them.</summary>
         public IReadOnlyList<PlanLeftOut> LeftOut { get; }
+
+        internal string EmptyText => LeftOut.Count == 0 ? "No piles yet." : "No pile has an Easting and a Northing yet.";
+
+        internal static string Note(IGrouping<PlanLeftOutReason, PlanLeftOut> group, PileInput input)
+        {
+            string names = string.Join(", ", group.Take(3).Select(p => Words(p.Pile.Mark) ??
+                "row " + input.Find(new SourceRef(PileTables.Piles, p.Pile.Row, null)).SheetRow.ToString(CultureInfo.InvariantCulture)));
+            int more = group.Count() - 3;
+            if (more > 0) names += " and " + more.ToString(CultureInfo.InvariantCulture) + " more";
+            return "Not on the plan: " + names + " (" + ReasonText(group.Key) + ")";
+        }
+
+        private static string ReasonText(PlanLeftOutReason reason)
+        {
+            switch (reason)
+            {
+                case PlanLeftOutReason.NoPlace: return "no Easting or Northing";
+                case PlanLeftOutReason.NotANumber: return "Easting or Northing is not a number";
+                case PlanLeftOutReason.TooFar: return "Easting or Northing is over 100 000 000 m";
+                default: throw new ArgumentOutOfRangeException(nameof(reason));
+            }
+        }
 
         /// <summary>Draws the site plan of what one press read.</summary>
         /// <param name="input">The project's inputs.</param>
@@ -181,7 +207,13 @@ namespace mbi.rebarx.ui.drawing
                 List<int> here = together.ToList();
                 int named = here.Count > MostNames ? MostNames - 1 : here.Count;
                 for (int line = 0; line < named; line++)
-                    names.Add(Text(piles[here[line]].Entity, places[here[line]], NameOf(piles[here[line]].Row), LabelAlignment.BottomLeft, NameAcrossDip, NameUpDip - line * LineDip));
+                {
+                    int index = here[line];
+                    var pile = piles[index];
+                    string text = NameOf(pile.Row);
+                    names.Add(Text(pile.Entity, places[index], text, LabelAlignment.BottomLeft, NameAcrossDip, NameUpDip - line * LineDip)
+                        .WithShort(Words(pile.Row.Mark) ?? text));
+                }
                 if (named < here.Count)
                     names.Add(Text(default(EntityRef), places[here[0]], "+ " + (here.Count - named), LabelAlignment.BottomLeft, NameAcrossDip, NameUpDip - named * LineDip));
             }

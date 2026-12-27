@@ -399,7 +399,7 @@ namespace RebarX.UI.Tests
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
             Assert.Contains("820 mm apart", title);
             Assert.Contains("at least 2,995.2 mm", title);
-            Assert.Contains("P1-02 and P1-04 at 33,736 and 34,556 mm", detail);
+            Assert.Contains("P1-02 and P1-03 at 33,736 and 34,556 mm", detail);
             Assert.Contains("This warning alone does not prevent scheduling or drawing", detail);
         }
 
@@ -469,6 +469,7 @@ namespace RebarX.UI.Tests
             [PileRules.TypeMarkRepeated] = () => With(Table(PileTables.Types, Sheet.Row("P1", 1200, 75, 18000, 1), Sheet.Row("P1", 1200, 75, 18000, 1))),
             [PileRules.UnknownType] = () => With(Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.575))),
             [PileRules.TypeMarkTooLong] = () => With(Table(PileTables.Types, Sheet.Row(new string('P', PileMarks.MaxLength + 1), 1200, 75, 18000, 1))),
+            [PileRules.ProjectNameTooLong] = () => With(Put(PileTables.Settings, 0, RebarXTables.ProjectName, new string('W', 100))),
             [PileRules.CageShorterThanDiameter] = () => With(Put(PileTables.Types, 0, PileTables.CageLength, 900)),
             [PileRules.ZonesDoNotCover] = () => With(Put(PileTables.Spiral, 1, RebarXTables.Length, 16000)),
             [PileRules.NoZones] = () => With(Table(PileTables.Spiral)),

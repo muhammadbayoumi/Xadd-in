@@ -10,8 +10,8 @@
     - app.manifest declares what EXCEL.EXE declares, so a window here gets the DPI awareness it gets in Excel.
     - C# 7.3, the add-in's own level: a linked file that uses newer syntax fails here as it would in the add-in.
     - x64 by default, as Office is installed on this machine; build with -p:Platform=x86 for 32-bit Excel's view.
-    - Run with no argument for the picker, with capture and a folder for every scenario's picture, or with web for RebarX's
-      sheets in the web window (Program.cs).
+    - Run with no argument for the picker, with capture and a folder for every scenario's picture, with web for RebarX's
+      sheets in the web window, or with web-pages for the whole web window with DuctX (Program.cs).
   -->
 
   <PropertyGroup>
@@ -71,6 +71,9 @@
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeControlThemeApi.cs" Link="Shipped\NativeControlThemeApi.cs" />
     <!-- The web window keeps its place where the module window keeps its own. -->
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ShellSettingsFile.cs" Link="Shipped\ShellSettingsFile.cs" />
+    <!-- The web window's made-up product, and the timer and the thread of its checks. -->
+    <Compile Include="..\..\tests\Window.Pages.Tests\DuctX.cs" Link="Shared\DuctX.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\ValidationScheduler.cs" Link="Shipped\ValidationScheduler.cs" />
     <!-- Its samples hash a read as the host does (Conventions Rule 2: SHA-256 only through HashUtility). -->
     <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="Shipped\HashUtility.cs" />
   </ItemGroup>

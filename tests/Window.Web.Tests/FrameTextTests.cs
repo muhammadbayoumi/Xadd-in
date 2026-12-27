@@ -113,6 +113,24 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void The_row_over_the_tables_stands_in_the_page()
+        {
+            var open = new FrameProject(project, ducts, Array.Empty<string>());
+            XElement Choice(string page) => Read(frame.Write(new[] { open }, open, page, null, ducts.Body(page))).Element("page").Elements().Last();
+            var choice = Choice("fittings");
+            Assert.Equal("choice", choice.Name.LocalName);
+            Assert.Equal("Duct", choice.Element("label").Value);
+            Assert.Equal("D-01", choice.Element("chosen").Value);
+            var items = choice.Element("items").Elements().ToArray();
+            Assert.Equal(new[] { "D-01", "D-02" }, items.Select(i => i.Element("text").Value));
+            Null(items[0].Element("error"));
+            Assert.Equal("Duct D-02 has no size.", items[1].Element("error").Value);
+            var last = choice.Element("line").Elements().Last();
+            Assert.Equal(new[] { "", "2 fittings", "derived", "The rows of Fittings that name the duct." }, last.Elements().Select(e => e.Value));
+            Null(Choice("ducts"));
+        }
+
+        [Fact]
         public void Only_the_open_project_supplies_buttons()
         {
             using var next = DuctX.Sample(this);
@@ -264,6 +282,61 @@ namespace Window.Web.Tests
             finally { done.SetResult(true); await slot.Running.Task; }
         }
 
+        // The number that closes a banner, or null for one that stays.
+        private static int? Close(XElement root, string id)
+        {
+            var banner = root.Element("page").Element("banners").Elements().Single(b => b.Element("id").Value == id);
+            var close = banner.Elements().Last();
+            Assert.Equal("close", close.Name.LocalName);
+            return (string)close.Attribute("type") == "null" ? null : (int?)close;
+        }
+
+        [Fact]
+        public void A_banner_closes_by_the_number_of_its_words()
+        {
+            XElement With(string text, BannerKind kind, params PageAction[] actions)
+            {
+                var page = new WindowPage("one", "One");
+                page.Show(new PageBanner("stays", "Stop", BannerKind.StopsWork));
+                page.Show(new PageBanner("warns", "Careful", BannerKind.Warning));
+                page.Show(new PageBanner("note", text, kind, actions));
+                return Show(page);
+            }
+
+            var root = With("Saved.", BannerKind.Info);
+            int first = Close(root, "note").Value;
+            Assert.Null(Close(root, "stays"));
+            Assert.NotEqual(first, Close(root, "warns").Value);
+            Assert.Equal(first, Close(With("Saved.", BannerKind.Info), "note"));
+            int words = Close(With("Saved twice.", BannerKind.Info), "note").Value;
+            int kind = Close(With("Saved twice.", BannerKind.Warning), "note").Value;
+            Assert.Equal(3, new[] { first, words, kind }.Distinct().Count());
+            // Gone for one frame, it is another banner.
+            Show(new WindowPage("one", "One"));
+            root = With("Saved twice.", BannerKind.Warning, Job("a"), Job("b"));
+            int back = Close(root, "note").Value;
+            Assert.NotEqual(kind, back);
+            // As Tab goes: the banner's own buttons, then its close.
+            var numbers = root.Descendants("actions").SelectMany(a => a.Descendants("press")).Select(p => (int)p).ToArray();
+            Assert.Equal(new[] { back - 2, back - 1 }, numbers);
+        }
+
+        [Fact]
+        public void The_same_banner_elsewhere_has_another_number()
+        {
+            using var next = DuctX.Sample(this);
+            int Write(SampleProject source, string id)
+            {
+                var pages = new[] { new WindowPage("one", "One"), new WindowPage("two", "Two") };
+                foreach (var page in pages) page.Show(new PageBanner("note", "Saved."));
+                Content = new WindowContent(new[] { new PageGroup("group", "Group", PageGroupKind.Module, new[] { new PageElement("element", "Element", pages) }) });
+                var open = new FrameProject(source, this, Array.Empty<string>());
+                return Close(Read(frame.Write(new[] { open }, open, id, null, null)), "note").Value;
+            }
+
+            Assert.Equal(3, new[] { Write(project, "one"), Write(project, "two"), Write(next, "two") }.Distinct().Count());
+        }
+
         [Fact]
         public void Empty_wins_and_unusable_controls_disappear()
         {
@@ -276,7 +349,7 @@ namespace Window.Web.Tests
             var root = Show(page);
             Assert.Empty(root.Element("page").Descendants("press"));
             Assert.Empty(root.Element("tabs").Elements());
-            Null(root.Descendants("choice").Single());
+            Null(root.Element("page").Element("start").Element("choice"));
             Null(root.Descendants("export").Single());
             Assert.Equal("Empty", root.Descendants("start").Single().Element("title").Value);
             var live = new WindowPage("two", "Two", export: new PageAction("send", "Send", null, Job("job").Action,

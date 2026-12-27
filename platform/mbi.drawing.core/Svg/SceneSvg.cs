@@ -16,8 +16,8 @@ namespace mbi.platform.drawing.svg
     /// </para>
     /// <para>
     /// A label sized on the screen or on paper, and a marker sized on the screen, keep their size at every zoom, as in
-    /// today's window. Each is a group with one attribute, <c>data-anchor</c>: the point it stands on, x and y in the SVG's
-    /// own units; a label that stands off that point keeps its distance too. What is inside is at its true
+    /// today's window. Each is a group with <c>data-anchor</c>: the point it stands on, x and y in the SVG's
+    /// own units. A label may also offer shorter text in <c>data-short</c>. What is inside is at its true
     /// size, in millimetres. So at a zoom that draws one unit <c>s</c> CSS pixels long, the page gives the group
     /// <c>translate(x y) scale(k) translate(-x -y)</c> with <c>k = (96 / 25.4) / s</c>, and needs to know nothing else of
     /// it. Without that step the drawing is still right, at its true size. A label sized in metres has no mark, nor has a
@@ -50,6 +50,14 @@ namespace mbi.platform.drawing.svg
                                       scale, scene.VerticalExaggeration, all.Centre);
         }
 
+        /// <summary>Paper whose millimetres give the fitted scene its true size at 96 logical pixels per inch.</summary>
+        public static PaperTransform PaperOf(Scene scene, int width, int height, TextMeasure measure)
+        {
+            var size = new System.Drawing.Size(width, height);
+            var fit = LabelledFit.Of(scene, size, 96, LabelledFit.MostDipPerMetre, measure);
+            return PaperOf(scene, fit.Scale * PaperTransform.MillimetresPerInch / 96);
+        }
+
         /// <summary>A scene as one SVG element, with no line breaks. The same scene, transform and font give the same text.</summary>
         /// <param name="scene">The scene.</param>
         /// <param name="paper">
@@ -66,7 +74,9 @@ namespace mbi.platform.drawing.svg
             if (paper == null) throw new ArgumentNullException(nameof(paper));
             if (font == null) throw new ArgumentNullException(nameof(font));
             Require.SameExaggeration(scene, paper.View, nameof(paper));
-            var page = new SheetSvg.Page(paper.Paper, null, LabelledFit.MostDipPerMetre / paper.Scale);
+            var visible = paper.VisibleWorld(0);
+            var at = new Point2(visible.MinX, -visible.MaxY * paper.VerticalExaggeration);
+            var page = new SheetSvg.Page(paper.Paper, null, LabelledFit.MostDipPerMetre / paper.Scale, at);
             SheetPdf.DrawScene(scene, paper, font, FontSubset.Of(font, SheetPdf.TextOfScene(scene, paper)), page);
             return page.Finish();
         }

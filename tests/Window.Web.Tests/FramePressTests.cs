@@ -89,6 +89,23 @@ namespace Window.Web.Tests
             return root;
         }
 
+        [Fact]
+        public void Move_places_and_expands_the_open_pane()
+        {
+            Start();
+            Assert.Equal(Done, Open("", "drawing"));
+            var buttons = Read("ducts").Element("move");
+            Assert.NotNull(buttons);
+            Assert.Equal(new[] { "Left", "Right", "Expand" }, buttons.Descendants("label").Select(e => e.Value));
+            Assert.Equal(@"Ctrl+Shift+\", Button(buttons, "Expand").Element("key").Value);
+            foreach (string label in new[] { "Left", "Right", "Expand", "Expand" })
+            {
+                string before = regions.Message();
+                Assert.Equal(Done, Press((int)Button(buttons, label).Element("press")));
+                Assert.NotEqual(before, regions.Message());
+            }
+        }
+
         private XElement Start(PageAction job = null)
         {
             if (job != null) Replace(job);
@@ -432,6 +449,92 @@ namespace Window.Web.Tests
             Assert.Equal(Dropped, Press(next, true));
             Assert.Equal("Gone", Button(Read("one"), "Delete").Element("why").Value);
             Assert.Equal((2, 1), (first, second));
+        }
+
+        [Theory]
+        [InlineData(true, true)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(false, false)]
+        public void Yes_never_runs_what_took_the_place_since(bool told, bool nextAsks)
+        {
+            int first = 0, second = 0;
+            var ask = new ConfirmRequest("Delete A?", null, "Delete");
+            var slot = new ButtonSlot(ButtonScope.PerProduct, "delete", null, new ButtonAction(() => first++, confirm: ask));
+            string last = null;
+            using var window = new WindowFrame(json => last = json, action => action(), regions,
+                new FramePlaces(top: () => new[] { new FrameButton(slot, "Delete") }));
+            int Number()
+            {
+                using var reader = JsonReaderWriterFactory.CreateJsonReader(Encoding.UTF8.GetBytes(last), XmlDictionaryReaderQuotas.Max);
+                return (int)Button(XElement.Load(reader), "Delete").Element("press");
+            }
+            FrameAnswer Yes(int number) => window.Receive(PageMessage.Read(
+                WebMessages.Message("press").Add("button", number).Add("confirmed", true).ToString()));
+
+            window.Add(new FrameProject(project, ducts, Array.Empty<string>()));
+            int asked = Number();
+            window.Changed();
+            Assert.Equal(asked, Number());
+            slot.Put("delete", null, new ButtonAction(() => second++, confirm: nextAsks ? ask : null));
+            if (told)
+            {
+                window.Changed();
+                Assert.NotEqual(asked, Number());
+            }
+            Assert.Equal(Dropped, Yes(asked));
+            Assert.Equal((0, 0), (first, second));
+            // The window has said the new one by now.
+            Assert.NotEqual(asked, Number());
+            Assert.Equal(Done, Yes(Number()));
+            Assert.Equal((0, 1), (first, second));
+        }
+
+        // The product makes its pages anew, with one banner on the first.
+        private WindowPage Banner(string text)
+        {
+            Replace(new PageAction("go", "Go", null, new ButtonAction(() => { })));
+            var page = Content.Page("one");
+            page.Show(new PageBanner("note", text));
+            return page;
+        }
+
+        private static IEnumerable<int> Closes(XElement root) =>
+            root.Element("page").Element("banners").Elements().Select(b => (int)b.Element("close"));
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_banner_closes_on_the_page_that_is_open_then(bool anew)
+        {
+            var page = Banner("Saved.");
+            frame.Add(new FrameProject(project, this, Array.Empty<string>()));
+            int close = Closes(Read("one")).Single();
+            if (anew) page = Banner("Saved.");
+            Assert.Equal(Done, Press(close));
+            Assert.Empty(page.Banners);
+            Drain();
+            Assert.Empty(Closes(sent.Last()));
+            // Made anew, its page is written before the press and once more after it.
+            Assert.Equal(anew ? 2 : 1, sent.Count);
+            sent.Clear();
+            Assert.Equal(Dropped, Press(close));
+        }
+
+        [Fact]
+        public void Words_that_nobody_has_read_are_not_closed()
+        {
+            Banner("Saved.");
+            frame.Add(new FrameProject(project, this, Array.Empty<string>()));
+            int close = Closes(Read("one")).Single();
+            var page = Banner("Not saved.");
+            Assert.Equal(Dropped, Press(close));
+            Assert.Equal("Not saved.", Assert.Single(page.Banners).Text);
+            Drain();
+            int now = Closes(sent.Last()).Single();
+            Assert.NotEqual(close, now);
+            Assert.Equal(Done, Press(now));
+            Assert.Empty(page.Banners);
         }
 
         [Fact]

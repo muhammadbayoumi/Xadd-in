@@ -4,18 +4,18 @@
   position: relative;
   height: 100%;
   display: grid;
-  grid-template: "side page pane" minmax(0, 1fr) / auto minmax(0, 1fr) auto;
+  grid-template: "top top top" auto "side page pane" minmax(0, 1fr) / auto minmax(0, 1fr) auto;
   /* Tab goes the way the regions stand, not the way they are written. */
   reading-flow: grid-columns;
 }
 
 .frame[data-left] {
-  grid-template: "side pane page" minmax(0, 1fr) / auto auto minmax(0, 1fr);
+  grid-template: "top top top" auto "side pane page" minmax(0, 1fr) / auto auto minmax(0, 1fr);
 }
 
 /* After the one above: an expanded pane has the page's room on either side. */
 .frame[data-expanded] {
-  grid-template: "side pane" minmax(0, 1fr) / auto minmax(0, 1fr);
+  grid-template: "top top" auto "side pane" minmax(0, 1fr) / auto minmax(0, 1fr);
 }
 
 .side,
@@ -49,8 +49,322 @@
 
 .page {
   grid-area: page;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+/* Everything in the page but the status line. It takes a focus that has no other place, so it is never hidden. */
+.page-room {
+  container: room / inline-size;
+  --room-top: 14px;                          /* over what is under the banners: a banner has room under itself */
+  flex: 1;
+  min-height: 0;
+  outline: 0;
+}
+
+.page-room:has(> * > .banner) {
+  --room-top: 0px;
+}
+
+.page-room > :is(.banner-pinned, .banner-scroll) {
+  padding: 0 14px;
+}
+
+.page-room > .banner-scroll {
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-control-hover) transparent;
+}
+
+/* As wide as those that are pinned: the scroller stands in the room beside them. */
+.banner-scroll > .banner {
+  width: calc(100cqw - 28px);
+}
+
+.banner-pinned:not(:empty),
+.banner-pinned:empty + .banner-scroll {
+  padding-top: 14px;
+}
+
+/* A label longer than its place takes more lines, as in a card. */
+.page-room :is(.banner-actions, .empty) .button {
+  height: auto;
+  min-height: 30px;
+  max-width: 100%;
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* Out of sight and still read. */
+.page-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.page-fill {
+  display: flex;
+  flex-direction: column;
+}
+
+.page-body,
+.page-body > .body,
+.page-fill > .empty {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The row of choices, then the tables. */
+.page-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.page-fill > .loading {
+  min-height: 0;
+  margin: var(--room-top) 14px 14px;
+  overflow: hidden;
+}
+
+/* One line of words, cut at its own end. */
+.cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The top row is one element over all the columns: a part of it in the sidebar's column would hold that column open while the
+   sidebar is shut. */
+.top {
+  grid-area: top;
+  reading-order: -2;                         /* before a sidebar that lies over the page */
+  box-sizing: border-box;
+  display: flex;
+  height: 45px;
+  --button-height: 28px;
+}
+
+.top-side,
+.top-page {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.top-side {
+  flex: none;
+  gap: 4px;
+  padding: 1px 0 0 13px;                     /* Claude: the first icon is 19 in */
+}
+
+.top-side[data-beside] {
+  width: var(--side-width);
+  border-right: 1px solid var(--color-border);
+  border-bottom: 0;
+  background: var(--window-side);
+}
+
+.top-page {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px 0 16px;
+}
+
+.top-side[data-beside] + .top-page {
+  padding-left: 18px;
+}
+
+.top-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.top-row > span {
+  flex: none;
+  display: flex;
+}
+
+.top-title {
+  box-sizing: border-box;
+  min-width: 60px;
+  display: flex;
+  margin: 0;
+  padding-right: 2px;
+  font: 600 14px/20px "Segoe UI", sans-serif;
+}
+
+/* The project's name gives way first. */
+.top-project {
+  flex-shrink: 1000000;
+}
+
+.top-between {
+  flex: none;
+  white-space: pre;
+}
+
+.top-row > .top-drag {
+  flex: 1 1 0;
+  align-self: stretch;
+  min-width: 24px;
+}
+
+.top-main {
+  --button-height: 26px;
+}
+
+.top-main > .button {
+  padding: 0 10px;
+}
+
+.top-row .button-split {
+  margin: 0 4px;
+}
+
+/* The status line */
+.status {
+  container: status / inline-size;
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  height: 40px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-muted-foreground);
+  font-size: 13px;
+}
+
+.status-item {
+  --status-pad: 8px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  /* Words that no press hears give way first. At a thousand to one a button still lost a part of a pixel, and showed its dots. */
+  flex: 0 1000000 auto;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  padding: 0 var(--status-pad);
+  border: 0;
+  border-radius: var(--button-corner);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+
+button.status-item {
+  flex-shrink: 1;
+}
+
+.status-item:has(> svg) {
+  min-width: calc(16px + 2 * var(--status-pad)); /* a sign is never cut */
+}
+
+button.status-item:hover {
+  background: var(--color-accent);
+  color: var(--button-on-accent, var(--color-foreground));
+}
+
+.status-item:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+}
+
+.status-item[aria-disabled="true"],
+.status-item[aria-disabled="true"]:hover {
+  background: none;
+  color: var(--button-off-words, var(--color-tertiary-foreground));
+}
+
+.status-item > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+[data-tone="info"] > svg { color: var(--color-info); }
+[data-tone="warning"] > svg { color: var(--color-warning); }
+[data-tone="error"] > svg { color: var(--color-destructive-600); }
+[data-tone="success"] > svg { color: var(--color-success); }
+
+:root[data-theme="contrast"] .status-item > svg {
+  color: inherit;
+}
+
+.status-dot {
+  display: none;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-warning-500);
+}
+
+:root[data-theme="contrast"] .status-dot {
+  background: currentColor;
+}
+
+.status-project {
+  display: none;
+}
+
+/* A container is asked without its padding, 16 here: these are a line of 519 and of 419. */
+@container status (max-width: 503px) {
+  /* Out of sight and still read. */
+  [data-tone="success"] > .cut {
+    position: absolute;
+    width: 1px;
+    clip-path: inset(50%);
+  }
+}
+
+@container status (max-width: 403px) {
+  button.status-item {
+    --status-pad: 5px;
+  }
+
+  .status-rest {
+    display: none;
+  }
+
+  .status-dot {
+    display: block;
+  }
+}
+
+@media (max-width: 759px) {
+  .top-project,
+  .top-between {
+    display: none;
+  }
+
+  .status-project {
+    display: flex;
+  }
+}
+
+/* Under a sidebar that lies over the page: a press there closes it and does nothing else. */
+.over-press {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  grid-area: 2 / 1 / 3 / -1;
 }
 
 .pane {
@@ -78,7 +392,7 @@
   position: absolute;
   z-index: 4;
   inset: 0 auto 0 0;
-  grid-area: auto;
+  grid-area: 2 / 1 / 3 / -1;                 /* under the top row */
   reading-order: -1;                         /* out of the grid's columns it would come last for Tab */
   background: linear-gradient(var(--window-side), var(--window-side)) var(--color-background);
   box-shadow: 0 8px 24px var(--window-shadow);

@@ -60,6 +60,23 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(-10, ((Polygon)notes[7]).Outer[0].Y, 9);
         }
 
+        /// <summary>Two whole pieces at the same place across both reach the toe view.</summary>
+        [Fact]
+        public void Shared_pieces_at_one_place_across()
+        {
+            var type = PileSchedule.Build(new PileProject(
+                new PilePreferences(6000, 60, 48, 48, 100, projection: 3580, projectionUnit: ProjectionUnit.Millimetres,
+                                    maxLiftedCageLength: 12000, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 6500, 4, 32), new LongitudinalZoneRow(1, "P1", 6500, 9000, 2, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) }, new RingZoneRow[0], new PileRow[0])).Types.Single();
+            var plan = ToeDetailScene.PlanOf(type, 200, 125);
+            plan.Cage = 7000;
+            var bars = ToeDetailScene.Draw(type, plan, "v1").Layers.Single(l => l.Id == "toe.bar.32").Primitives.Cast<Polyline>();
+            Assert.Contains(bars.GroupBy(b => (b.Entity.Key, Math.Round(b.Points[0].X, 6))),
+                g => g.Select(b => b.Points.Last().Y).Distinct().Count() == 2);
+        }
+
         /// <summary>At 1:200 the 150 mm pitch leaves no gap for a dot, so the leader stays level.</summary>
         [Fact]
         public void Closely_spaced_turns_keep_the_original_dot()
@@ -145,6 +162,108 @@ namespace RebarX.UI.Tests.Drawing
             var words = ToeDetailScene.Draw(type, plan, "v").Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text);
             Assert.Contains("BOTTOM \u221210.500", words);
             Assert.DoesNotContain(words, t => t.Contains(" TURNS"));
+        }
+
+        private static PileTypeSchedule Lapped(int count = 12) => PileBottomTests.Type(new double?[] { 100 }, cage: 11500, cap: 1500,
+            runs: new[] { new LongitudinalZoneRow(0, "P1", 0, 11500, count, 25) });
+
+        private static Polyline[] MainBars(Viewport view) => view.Scene.Layers.Where(l => l.Id.StartsWith("toe.bar."))
+            .SelectMany(l => l.Primitives).Cast<Polyline>().ToArray();
+
+        /// <summary>Both bars at each near place share the side lines only at the two sides of an even cage.</summary>
+        [Theory]
+        [InlineData(12, 7)]
+        [InlineData(13, 6)]
+        public void A_lap_shows_both_marks_at_every_near_place(int count, int places)
+        {
+            var type = Lapped(count);
+            var view = Toe(type);
+            var bars = MainBars(view);
+            var lap = Assert.Single(type.Laps);
+            double radius = (type.SpiralInsideDiameter.Value - 25) / 2;
+            double half = Math.Asin(12.5 / radius);
+            var angles = Enumerable.Range(0, count).Select(i => type.Layout.AngleAt(type.Row.CageLength, i, count))
+                .Where(a => Math.Sin(a) <= 1e-9).ToArray();
+            Assert.Equal(places, angles.Length);
+            Assert.Equal(2 * places, bars.Length);
+            foreach (var mark in new[] { "P1-01", "P1-02" })
+            {
+                var run = type.Placements.Single(p => p.Mark == mark);
+                // The placement spans the run. Its upper stock piece stops at the foot of the lap.
+                double end = mark == "P1-01" ? lap.To : run.To;
+                var lines = bars.Where(b => b.Entity.Key == mark).ToArray();
+                var expected = angles.Select(a => Math.Round(radius * Math.Cos(a + (mark == "P1-01" ? half : -half)), 3));
+                Assert.Equal(expected.OrderBy(x => x), lines.Select(b => Math.Round(b.Points[0].X * 1000, 3)).OrderBy(x => x));
+                Assert.All(lines, b =>
+                {
+                    Assert.Equal(b.Points[0].X, b.Points[1].X);
+                    Assert.Equal(-end / 1000, b.Points[1].Y, 6);
+                    Assert.True(b.Points[0].Y > -lap.To / 1000);
+                });
+            }
+            var below = bars.Where(b => -b.Points[1].Y * 1000 > lap.To).ToArray();
+            Assert.All(below, b => Assert.Equal("P1-02", b.Entity.Key));
+            Assert.Equal(places, below.Select(b => Math.Round(b.Points[0].X, 6)).Distinct().Count());
+        }
+
+        /// <summary>The stopped mark points to its rightmost separate line, the continuing mark to the side.</summary>
+        [Fact]
+        public void The_stopped_dot_has_its_own_line()
+        {
+            var view = Toe(Lapped());
+            double Dot(string mark) => All(view).OfType<Marker>().Single(m => m.Entity.Key == mark).Point.X;
+            double[] Lines(string mark) => MainBars(view).Where(b => b.Entity.Key == mark).Select(b => b.Points[0].X).ToArray();
+            var lower = Lines("P1-02");
+            Assert.Equal(lower.Max(), Dot("P1-02"), 9);
+            Assert.Equal(Lines("P1-01").OrderByDescending(x => x).First(x => lower.All(y => Math.Abs(x - y) >= 0.001)), Dot("P1-01"), 9);
+        }
+
+        /// <summary>With an odd count the bar farthest right can be one at the back, which is not drawn: each dot is on a drawn line.</summary>
+        [Theory]
+        [InlineData(12)]
+        [InlineData(13)]
+        [InlineData(14)]
+        [InlineData(15)]
+        [InlineData(17)]
+        public void Each_dot_stands_on_a_line_of_its_mark(int count)
+        {
+            var view = Toe(Lapped(count));
+            foreach (string mark in new[] { "P1-01", "P1-02" })
+            {
+                double dot = All(view).OfType<Marker>().Single(m => m.Entity.Key == mark).Point.X;
+                Assert.Contains(MainBars(view), b => b.Entity.Key == mark && Math.Abs(b.Points[0].X - dot) < 1e-9);
+            }
+        }
+
+        /// <summary>Callouts count the whole cage.</summary>
+        [Fact]
+        public void Both_lapped_marks_keep_the_full_count()
+        {
+            var words = Labels(Toe(Lapped()));
+            Assert.Contains("(01) \u00B7 12 H25", words);
+            Assert.Contains("(02) \u00B7 12 H25", words);
+        }
+
+        /// <summary>Without a lap, an odd cage retains even the rear lines that have no front counterpart.</summary>
+        [Fact]
+        public void An_unspliced_odd_cage_keeps_every_line()
+        {
+            var type = PileBottomTests.Type(new double?[] { 100 }, runs: new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 13, 25) });
+            var view = Toe(type);
+            double radius = (type.SpiralInsideDiameter.Value - 25) / 2000;
+            double top = view.Scene.Layers.First().Primitives.OfType<Polygon>().Single().Outer.Max(p => p.Y);
+            var run = type.Placements.Single(p => p.Mark == "P1-01");
+            var lines = MainBars(view);
+            Assert.Equal(13, lines.Length);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                double x = radius * Math.Cos(type.Layout.AngleAt(type.Row.CageLength, i, 13));
+                Assert.Equal("P1-01", lines[i].Entity.Key);
+                Assert.Equal(x, lines[i].Points[0].X, 9);
+                Assert.Equal(x, lines[i].Points[1].X, 9);
+                Assert.Equal(Math.Min(top, -run.From / 1000), lines[i].Points[0].Y, 9);
+                Assert.Equal(-run.To / 1000, lines[i].Points[1].Y, 9);
+            }
         }
 
         /// <summary>The visible lap fills the spiral from the break down to the upper bars' ends.</summary>
@@ -285,12 +404,80 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(view.Scene.Layers.Single(l => l.Id == "toe.bar.25").Primitives.OfType<Polyline>(), bar => Assert.Equal(25 / 20.0, bar.Stroke.Width, 6));
         }
 
+        /// <summary>The last ring and turn stand 75 mm above the toe, even when the cage ends 50 mm above it.</summary>
+        [Theory]
+        [InlineData(0)]
+        [InlineData(50)]
+        public void The_last_ring_and_turn_are_dimensioned_to_the_toe(double below)
+        {
+            Viewport view = Toe(PileBottomTests.Type(new double?[] { below }));
+            double toe = -(9000 + below) / 1000;
+            Dimension cover = Assert.Single(All(view).OfType<Dimension>(), d => d.Text == "75" && d.From.Y != d.To.Y);
+            Assert.True(cover.Offset < 0);
+            Assert.Equal(toe + 0.075, cover.From.Y, 6);
+            Assert.Equal(Lowest(view, "toe.ring"), cover.From.Y, 6);
+            Assert.Equal(Lowest(view, "toe.spiral"), cover.From.Y, 6);
+            Assert.Equal(toe, cover.To.Y, 6);
+            Assert.Equal(Lowest(view, "toe.concrete"), cover.To.Y, 6);
+            Assert.DoesNotContain("50", Lengths(view));
+            Assert.Contains("CAGE BOTTOM \u221211.000", Labels(view));
+            if (below == 50) Assert.Contains("TOE \u221211.050", Labels(view));
+        }
+
+        /// <summary>Steel reaching the cage bottom leaves the shaft dimension in place, including the default cover.</summary>
+        [Theory]
+        [InlineData(100.0)]
+        [InlineData(null)]
+        public void The_shaft_keeps_its_cover_when_the_steel_reaches_the_cage_bottom(double? below)
+        {
+            Viewport view = Toe(PileBottomTests.Type(new[] { below }));
+            Assert.Equal(new[] { "100", "150", "75" }, Lengths(view));
+            Assert.Equal(new[] { -9, -9.1 }, Ends(view, "100"));
+        }
+
+        /// <summary>A single distance to the toe would hide the different shaft lengths.</summary>
+        [Fact]
+        public void A_range_keeps_both_lengths_even_with_one_toe_close_to_the_cage()
+        {
+            Viewport view = Toe(PileBottomTests.Type(new double?[] { 50, 100 }));
+            Assert.Equal(new[] { "150", "50 TO 100", "75" }, Lengths(view));
+            Assert.Equal(new[] { -9, -9.1 }, Ends(view, "50 TO 100"));
+        }
+
+        /// <summary>
+        /// The spiral's end gives the distance where the pile has no rings. Zones typed short of the cage give theirs, but not
+        /// beside a broken shaft, nor from steel that ends above the detail.
+        /// </summary>
+        [Theory]
+        [InlineData(false, 9000, 0, "150", "75", "75")]
+        [InlineData(true, 8700, 100, "150", "400", "75")]
+        [InlineData(true, 8700, 4000, "150", "75", "UNREINFORCED 4000")]
+        [InlineData(true, 6000, 100, "100", "75")]
+        public void The_distance_is_from_the_lowest_ring_or_turn_in_the_detail(bool rings, double steel, double below, params string[] lengths)
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 60, 30, 100, cover: 75, projection: 40, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 1200, 75, 9000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, steel, 12, 150) },
+                rings ? new[] { new RingZoneRow(0, "P1", 0, steel, 20, 2000) } : Array.Empty<RingZoneRow>(),
+                new[] { new PileRow(0, "P-0", "P1", 1000, 2000, -2, -11 - below / 1000) }, null);
+            Assert.Equal(lengths, Lengths(Toe(PileSchedule.Build(project).Types.Single())));
+        }
+
+        /// <summary>The broken shaft keeps its unreinforced length on the right.</summary>
+        [Fact]
+        public void A_broken_shaft_keeps_its_own_length()
+        {
+            Viewport view = Toe(PileBottomTests.Type(new double?[] { 4000 }));
+            Assert.Equal(new[] { "150", "75", "UNREINFORCED 4000" }, Lengths(view));
+        }
+
         [Theory]
         [InlineData(300.0, 15, "300", "TOE \u221211.300")]
         [InlineData(499.0, 24.95, "499", "TOE \u221211.499")]
-        [InlineData(50.0, 2.5, "50", "TOE \u221211.050")]
+        [InlineData(50.0, 2.5, "75", "TOE \u221211.050")]
         [InlineData(null, 5, "100", null)]          // its levels not known: the bottom cover, and no level of the toe
-        [InlineData(0.0, 0, null, null)]
+        [InlineData(0.0, 0, "75", null)]
         [InlineData(-500.0, 0, null, null)]
         public void AShortShaft_IsDrawnAtItsOwnLength(double? below, double paper, string length, string toe)
         {

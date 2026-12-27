@@ -1997,6 +1997,8 @@ def schedule(case, suggest=True, rise=None):
     laps = {role: lap_for(s, role) for role in LAP_KEYS}
     types_out, kg_all, detail = [], 0.0, []
     issues += grade_issues(s)
+    if case.get("projectNameFits") is False:
+        issues.append(issue("V-07", "Warning"))
 
     embedment = s.get("embedment") or 0.0               # a blank embedment is none
 
@@ -2237,16 +2239,26 @@ def schedule(case, suggest=True, rise=None):
                                 part="both" if turn and ring else "spiral" if turn else "rings"))
 
         kg_pile, kg_type = 0.0, 0.0
+        by_cut = {}
         for i, b in enumerate(bars, 1):
             items = list(b.items())                 # the code after the shape, where the vectors keep it
             b = bars[i - 1] = dict(items[:2] + [("code", codes[b["shape"]])] + items[2:])
-            b["mark"] = "%s-%02d" % (mark, i)
+            cut = tuple(b.get(field) for field in ("role", "shape", "bar", "length", "A", "B"))
+            b["mark"] = by_cut[cut]["mark"] if cut in by_cut else "%s-%02d" % (mark, len(by_cut) + 1)
             b["piles"] = piles
             b["total"] = b["perPile"] * piles
             b["kgEach"] = b["length"] / 1000.0 * kg_per_m(b["bar"])
             b["kgTotal"] = b["kgEach"] * b["total"]
             kg_pile += b["kgEach"] * b["perPile"]
             kg_type += b["kgTotal"]
+            # Keep every cut for the run slices and placements. Only the schedule combines counts.
+            if cut not in by_cut:
+                by_cut[cut] = {k: v for k, v in b.items() if k not in ("from", "to", "run", "row")}
+            else:
+                row = by_cut[cut]
+                row["perPile"] += b["perPile"]
+                row["total"] += b["total"]
+                row["kgTotal"] = row["kgEach"] * row["total"]
         if groups is not None:
             hint = None
             if suggest:         # called inside cutting_notices, before this loop moves on
@@ -2286,7 +2298,7 @@ def schedule(case, suggest=True, rise=None):
             detail += detailing(s, t, bottoms[key(mark)], shafts.get(key(mark), []), as_typed, blocked)
         # The schedule's rows, and where the bars of each stand: its run, or its zone's row (#1459).
         placements = [dict({k: b[k] for k in ("mark", "role", "perPile", "from", "to")}, run=b.get("run"), row=b.get("row")) for b in bars]
-        bars = [{k: v for k, v in b.items() if k not in ("from", "to", "run", "row")} for b in bars]
+        bars = list(by_cut.values())
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},
                               spiralInsideDiameter=Di, cutOff=shared, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars, placements=placements, spirals=spiral_out,
@@ -2324,6 +2336,11 @@ def preferences(lap_long=60.0, lap_spiral=60.0, lap_ring=60.0, stock=12000.0, mi
 
 
 def cases():
+    yield dict(
+        id="project-name-overflow",
+        note="The name overflows its sheet block. V-07 belongs to the project even before any piles are entered.",
+        input=dict(projectNameFits=False, preferences=preferences(), types=[], longitudinal=[], spiral=[], ring=[], piles=[]))
+
     yield dict(
         id="workbook-spiral",
         note="The owner's workbook (D 1200, cover 75, T12 at 150, 1 m, lap 60 bar diameters) with the exact helix: "

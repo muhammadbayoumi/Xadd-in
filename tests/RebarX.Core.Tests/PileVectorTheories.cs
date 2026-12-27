@@ -96,125 +96,126 @@ namespace RebarX.Core.Tests
             // #1936 adds one count per wound zone and eight comparisons per stretch (bounds and two turn ranges).
             var pinned = new Dictionary<string, int>(StringComparer.Ordinal)
             {
+                { "project-name-overflow", 4 },
                 { "workbook-spiral", 103 },
-                { "example-p1", 276 },
-                { "example-p1-one-lap", 276 },     // #1500: the study example as before #1494, #670's case
-                { "example-p1-whole-mm", 276 },
-                { "example-p1-projection", 298 },
-                { "projection-reaches-the-cut-off", 749 },
-                { "caps-example-p1", 277 },      // #788: the pile caps
-                { "caps-new-project-embedment", 277 },     // #1635: caps-example-p1 at a new project's 100 mm
+                { "example-p1", 262 },
+                { "example-p1-one-lap", 262 },     // #1500: the study example as before #1494, #670's case
+                { "example-p1-whole-mm", 262 },
+                { "example-p1-projection", 270 },
+                { "projection-reaches-the-cut-off", 693 },
+                { "caps-example-p1", 263 },      // #788: the pile caps
+                { "caps-new-project-embedment", 263 },     // #1635: caps-example-p1 at a new project's 100 mm
                 { "caps-embedment-refused", 103 },
                 { "caps-checks", 305 },
                 { "caps-cut-offs", 302 },
-                { "stock-off-the-step", 277 },
+                { "stock-off-the-step", 263 },
                 { "stock-off-the-step-size-change", 124 },
-                { "stock-off-the-25-step-at-1-mm", 276 },
-                { "spiral-sizes-and-ring-zones", 510 },
+                { "stock-off-the-25-step-at-1-mm", 262 },
+                { "spiral-sizes-and-ring-zones", 468 },
                 { "curtailment-at-the-bottom", 143 },
-                { "long-cage", 246 },
+                { "long-cage", 218 },
                 { "zones-that-do-not-cover", 147 },
                 { "clear-spacing", 124 },
-                { "count-drop-length-not-read", 280 },     // #1500: the length typed but not read, refused, stops nothing
-                { "count-drop-one-lap", 280 },
-                { "count-drop-typed-length", 280 },
-                { "count-drop-typed-length-blank", 501 },     // #1500, #1839: the run read as none, with a Warning
-                { "count-drop-typed-length-refused", 501 },
-                { "count-drop-zone-end", 279 },     // #1494: the bars that stop end at their zone
-                { "bundle-count-drop", 250 },     // #1501: #1494's pile, 13 pairs of T32 to 20,900, laps staggered 1.3 laps
-                { "bundle-count-drop-one-lap", 248 },     // #1501: staggered one lap, K-04 on the 2,800 bar
-                { "bundle-count-drop-each-bar-alone", 250 },
-                { "bundle-count-drop-25-mm", 250 },
-                { "bundle-of-three", 316 },
-                { "bundle-added-below-the-top", 228 },     // #1624: cut plainly, its lap clear of the first bar's
+                { "count-drop-length-not-read", 238 },     // #1500: the length typed but not read, refused, stops nothing
+                { "count-drop-one-lap", 252 },
+                { "count-drop-typed-length", 252 },
+                { "count-drop-typed-length-blank", 431 },     // #1500, #1839: the run read as none, with a Warning
+                { "count-drop-typed-length-refused", 431 },
+                { "count-drop-zone-end", 237 },     // #1494: the bars that stop end at their zone
+                { "bundle-count-drop", 236 },     // #1501: #1494's pile, 13 pairs of T32 to 20,900, laps staggered 1.3 laps
+                { "bundle-count-drop-one-lap", 234 },     // #1501: staggered one lap, K-04 on the 2,800 bar
+                { "bundle-count-drop-each-bar-alone", 236 },
+                { "bundle-count-drop-25-mm", 236 },
+                { "bundle-of-three", 288 },
+                { "bundle-added-below-the-top", 214 },     // #1624: cut plainly, its lap clear of the first bar's
                 { "bundle-added-too-near", 228 },     // #1624: a plain cut would lap within a stagger: on the grid
-                { "bundle-of-three-added", 273 },     // #1624: the third's grid laps beside the second: the longest first bar
-                { "bundle-of-three-added-25-mm", 273 },
-                { "bundle-of-three-longest-first", 273 },     // #1624: two first bars clear, the longer is cut
-                { "bundle-of-three-nothing-clears", 295 },     // #1624: no first bar clears both: the place on the grid
-                { "bundle-changes", 527 },     // #1501: Z-03, places for D1000 and size for E1000
-                { "bundle-first-bar-whole", 231 },     // #1624: a plain cut just a stagger clear, all whole bars
-                { "bundle-first-bar-whole-25-mm", 231 },     // a 5,990 first bar cut to 6,000: one mark with the whole bars
-                { "bundle-first-bar-whole-then-last", 228 },     // with no whole bar after it, it keeps its own mark
-                { "bundle-first-bar-whole-run-over-stock", 232 },   // K-06 on a folded run: first with the whole bars, no full
+                { "bundle-of-three-added", 259 },     // #1624: the third's grid laps beside the second: the longest first bar
+                { "bundle-of-three-added-25-mm", 259 },
+                { "bundle-of-three-longest-first", 259 },     // #1624: two first bars clear, the longer is cut
+                { "bundle-of-three-nothing-clears", 281 },     // #1624: no first bar clears both: the place on the grid
+                { "bundle-changes", 471 },     // #1501: Z-03, places for D1000 and size for E1000
+                { "bundle-first-bar-whole", 217 },     // #1624: a plain cut just a stagger clear, all whole bars
+                { "bundle-first-bar-whole-25-mm", 217 },     // a 5,990 first bar cut to 6,000: one mark with the whole bars
+                { "bundle-first-bar-whole-then-last", 214 },     // with no whole bar after it, it keeps its own mark
+                { "bundle-first-bar-whole-run-over-stock", 218 },   // K-06 on a folded run: first with the whole bars, no full
                 { "bundle-beside-a-size-lap", 249 },     // #1709's review: the first bars' lap at a size change counts
                 { "bundle-from-the-top-beside-a-size-lap", 248 },
-                { "bundle-beside-a-bar-that-comes-back", 269 },     // #1716: the third bars now continue
-                { "bundle-beside-a-bar-back-after-a-gap", 267 },     // with a gap between its runs there is no lap
-                { "bundle-comes-back-beside-itself", 400 },     // K-14 for the two different bars that return together
-                { "bundle-first-bar-all-lap", 296 },     // no first bar shorter than its lap
-                { "bundle-grid-first-bar-one-lap-long", 296 },     // nor one just a lap long on the grid
-                { "bundle-comes-back-lower", 248 },
-                { "bundle-of-three-to-two", 272 },
+                { "bundle-beside-a-bar-that-comes-back", 255 },     // #1716: the third bars now continue
+                { "bundle-beside-a-bar-back-after-a-gap", 253 },     // with a gap between its runs there is no lap
+                { "bundle-comes-back-beside-itself", 358 },     // K-14 for the two different bars that return together
+                { "bundle-first-bar-all-lap", 282 },     // no first bar shorter than its lap
+                { "bundle-grid-first-bar-one-lap-long", 254 },     // nor one just a lap long on the grid
+                { "bundle-comes-back-lower", 234 },
+                { "bundle-of-three-to-two", 258 },
                 { "counts-and-levels", 350 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
                 { "lengths-in-a-type", 124 },      // #592: P-07 beside P-05's toe above the cut-off
-                { "rising-count", 259 },
-                { "size-change", 216 },
-                { "size-change-options", 295 },
-                { "laps-and-spacing", 543 },
-                { "laps-each-bar-alone", 543 },
+                { "rising-count", 231 },
+                { "size-change", 202 },
+                { "size-change-options", 281 },
+                { "laps-and-spacing", 529 },
+                { "laps-each-bar-alone", 529 },
                 { "rings-even", 304 },
                 { "rings-from-top", 304 },
-                { "head-zones-in-the-top-75", 441 },     // #1561: a first zone that ends above, at and just below 75
+                { "head-zones-in-the-top-75", 413 },     // #1561: a first zone that ends above, at and just below 75
                 { "rings-bs8666-2020", 304 },     // #1555: rings-from-top under BS 8666:2020, every ring 25 mm longer
-                { "bottom-cover", 1096 },
-                { "bottom-cover-refused", 277 },
-                { "model-fields", 276 },
-                { "model-fields-high", 276 },
-                { "model-fields-low", 276 },
-                { "model-fields-refused", 285 },
-                { "lap-rise", 425 },      // #1447: K-04 suggests raising the lap where the bar size changes; one run made longer
-                { "lap-rise-lines-that-stop", 373 },      // the run's lines stop: no lap ends them, nothing suggested
-                { "lap-rise-size", 382 },     // the run made longer changes size at its zone's end
-                { "lap-rise-bottom", 290 },       // the run made longer reaches the cage's bottom
-                { "lap-rise-adds-steel", 313 },       // the rise saves the upper bars' last bar but adds more to the lower
-                { "lap-rise-whole-lap", 360 },        // the lap rises all its length, the owner's limit
-                { "lap-rise-past-the-whole-lap", 362 },     // the rise would pass the whole lap: nothing suggested
-                { "lap-rise-lower-bars-run-up", 382 },    // the lap already lies in the upper zone: nothing suggested
-                { "zone-end-past-the-bottom", 196 },     // #1547: a run past its zone, to the cage bottom, suggests nothing
-                { "lap-rise-three-bars", 290 },     // #1595's review: a run of three stock bars, cut as two
-                { "lap-rise-two-to-three", 497 },       // a run two stock bars held, then three
-                { "lap-rise-two-ends", 382 },       // one run made longer, its lines named by how they end
-                { "lap-rise-two-runs", 403 },       // two runs made longer, in mark order
-                { "lap-rise-merged-run", 382 },     // one run made longer, its lines named by the zone they end in
-                { "lap-rise-cut-off", 662 },        // the lap would start above the cut-off: nothing suggested
+                { "bottom-cover", 1040 },
+                { "bottom-cover-refused", 263 },
+                { "model-fields", 262 },
+                { "model-fields-high", 262 },
+                { "model-fields-low", 262 },
+                { "model-fields-refused", 271 },
+                { "lap-rise", 355 },      // #1447: K-04 suggests raising the lap where the bar size changes; one run made longer
+                { "lap-rise-lines-that-stop", 331 },      // the run's lines stop: no lap ends them, nothing suggested
+                { "lap-rise-size", 326 },     // the run made longer changes size at its zone's end
+                { "lap-rise-bottom", 248 },       // the run made longer reaches the cage's bottom
+                { "lap-rise-adds-steel", 285 },       // the rise saves the upper bars' last bar but adds more to the lower
+                { "lap-rise-whole-lap", 318 },        // the lap rises all its length, the owner's limit
+                { "lap-rise-past-the-whole-lap", 320 },     // the rise would pass the whole lap: nothing suggested
+                { "lap-rise-lower-bars-run-up", 326 },    // the lap already lies in the upper zone: nothing suggested
+                { "zone-end-past-the-bottom", 182 },     // #1547: a run past its zone, to the cage bottom, suggests nothing
+                { "lap-rise-three-bars", 262 },     // #1595's review: a run of three stock bars, cut as two
+                { "lap-rise-two-to-three", 413 },       // a run two stock bars held, then three
+                { "lap-rise-two-ends", 326 },       // one run made longer, its lines named by how they end
+                { "lap-rise-two-runs", 361 },       // two runs made longer, in mark order
+                { "lap-rise-merged-run", 326 },     // one run made longer, its lines named by the zone they end in
+                { "lap-rise-cut-off", 452 },        // the lap would start above the cut-off: nothing suggested
                 { "lap-rise-bundle-stagger", 253 }, // a bundle's second bars, their stagger raised, take a stock bar more
-                { "lap-rise-other-run-whole", 332 },    // a rise that cuts another run's whole stock bar short: not suggested
-                { "lap-rise-bundle-evens-out", 253 },     // a bundle lower down that loses its whole bar, nothing wasted: suggested
-                { "lap-rise-bundle-fewer-bars", 274 },     // a bundle lower down cut from two bars, not three: suggested
+                { "lap-rise-other-run-whole", 290 },    // a rise that cuts another run's whole stock bar short: not suggested
+                { "lap-rise-bundle-evens-out", 239 },     // a bundle lower down that loses its whole bar, nothing wasted: suggested
+                { "lap-rise-bundle-fewer-bars", 260 },     // a bundle lower down cut from two bars, not three: suggested
                 { "lap-rise-runs-apart", 253 },     // two runs, a bundle's second bars among them, named apart in mark order
                 { "round-as-code", 181 },     // #1556: the box ticked, A and B to 5 mm, lengths up to 25
                 { "round-as-code-not-ticked", 181 },
-                { "size-change-larger-runs-on", 1010 },     // #1558: the larger bar runs on, down or up; both kinds of bar
-                { "size-change-smaller-runs-on", 1010 },
-                { "blank-laps-none", 420 },     // #1527, #1800: every lap blank, over the steel and concrete grades
-                { "blank-laps-b500b-c25", 420 },
-                { "blank-laps-b500c-c40-cube", 421 },
-                { "blank-laps-unknown", 422 },
-                { "blank-laps-low", 421 },
-                { "blank-laps-strong", 420 },
-                { "bundle-lap-blank", 317 },     // #1580: a blank lap in a bundle of three
-                { "bundle-lap-refit-middle", 297 },     // #1846: refit the middle bar to clear the third
-                { "bundle-lap-blank-one-lap", 313 },
-                { "bundle-lap-blank-to-pairs", 274 },
-                { "bundle-lap-blank-added", 295 },
+                { "size-change-larger-runs-on", 996 },     // #1558: the larger bar runs on, down or up; both kinds of bar
+                { "size-change-smaller-runs-on", 996 },
+                { "blank-laps-none", 378 },     // #1527, #1800: every lap blank, over the steel and concrete grades
+                { "blank-laps-b500b-c25", 378 },
+                { "blank-laps-b500c-c40-cube", 379 },
+                { "blank-laps-unknown", 380 },
+                { "blank-laps-low", 379 },
+                { "blank-laps-strong", 378 },
+                { "bundle-lap-blank", 289 },     // #1580: a blank lap in a bundle of three
+                { "bundle-lap-refit-middle", 283 },     // #1846: refit the middle bar to clear the third
+                { "bundle-lap-blank-one-lap", 285 },
+                { "bundle-lap-blank-to-pairs", 260 },
+                { "bundle-lap-blank-added", 281 },
                 { "bundle-lap-blank-one-two-three", 268 },
                 { "bundle-lap-blank-second-pass", 268 },
-                { "bundle-lap-blank-three-two-three", 288 },
-                { "bundle-lap-blank-upper-shorter", 208 },
-                { "bundle-lap-typed", 314 },
-                { "bundle-lap-typed-enough", 313 },
+                { "bundle-lap-blank-three-two-three", 274 },
+                { "bundle-lap-blank-upper-shorter", 194 },
+                { "bundle-lap-typed", 286 },
+                { "bundle-lap-typed-enough", 285 },
                 { "spiral-laps-both-ways", 278 },     // #1214: the size changes both ways, then the pitch alone
                 { "warned-bundle", 123 },     // #1839: a finding warns, the bars are made
                 { "warned-bundle-uneven", 123 },
                 { "warned-close", 102 },
-                { "warned-collide", 176 },
+                { "warned-collide", 162 },
                 { "warned-count", 123 },
                 { "warned-cover-negative", 123 },
                 { "warned-cover-over", 124 },
-                { "warned-lap-half", 247 },
+                { "warned-lap-half", 219 },
                 { "warned-lap-short", 123 },
-                { "warned-lap-stock", 197 },
+                { "warned-lap-stock", 183 },
                 { "warned-no-zones", 23 },     // #1886: an Info
                 { "warned-one-level", 147 },     // K-14 measures the final zero spacing
                 { "warned-pairs-half", 147 },
@@ -223,79 +224,79 @@ namespace RebarX.Core.Tests
                 { "warned-pile", 122 },
                 { "warned-cage-in-metres", 45 },
                 { "warned-cage-75", 65 },
-                { "warned-lap-three", 254 },
+                { "warned-lap-three", 240 },
                 { "warned-lap-none-cuts", 82 },
-                { "warned-lap-rise", 426 },
-                { "warned-stock-0", 196 },
-                { "warned-stock-off-step", 196 },
-                { "cages-added", 239 },
-                { "cages-added-in-joint", 218 },
-                { "cages-added-long", 312 },
+                { "warned-lap-rise", 356 },
+                { "warned-stock-0", 182 },
+                { "warned-stock-off-step", 182 },
+                { "cages-added", 211 },
+                { "cages-added-in-joint", 204 },
+                { "cages-added-long", 256 },
                 { "cages-gap", 43 },
                 { "cages-gap-one", 102 },
-                { "cages-just-over", 194 },
-                { "cages-limit-refused", 196 },
-                { "cages-mostly-lap", 195 },
+                { "cages-just-over", 180 },
+                { "cages-limit-refused", 182 },
+                { "cages-mostly-lap", 181 },
                 { "cages-one-typed", 144 },
                 { "cages-over-limit", 123 },
-                { "cages-size", 238 },
+                { "cages-size", 224 },
                 { "cages-size-short", 164 },
-                { "cages-size-smaller", 215 },
-                { "cages-spiral-near", 313 },
+                { "cages-size-smaller", 201 },
+                { "cages-spiral-near", 299 },
                 { "cages-spiral-sizes", 204 },
-                { "cages-stops-in-joint", 216 },
-                { "cages-three", 245 },
-                { "cages-two", 195 },
-                { "cages-two-bars", 194 },
-                { "cages-closing-turns", 195 },
-                { "cages-lap-and-closing-turns", 245 },
-                { "cages-size-short-piece", 311 },
-                { "cages-added-larger", 381 },
-                { "cages-short-zone", 308 },
-                { "cages-short-zone-low-limit", 258 },
+                { "cages-stops-in-joint", 202 },
+                { "cages-three", 217 },
+                { "cages-two", 181 },
+                { "cages-two-bars", 180 },
+                { "cages-closing-turns", 181 },
+                { "cages-lap-and-closing-turns", 217 },
+                { "cages-size-short-piece", 283 },
+                { "cages-added-larger", 325 },
+                { "cages-short-zone", 280 },
+                { "cages-short-zone-low-limit", 244 },
                 { "cages-spiral-lap-crosses", 234 },
                 { "cages-spiral-lap-crosses-up", 234 },
-                { "cages-lap-rise", 238 },
-                { "cages-pairs", 247 },
-                { "cages-pairs-added", 310 },
-                { "cages-pairs-end-at-joint", 217 },
-                { "cages-pairs-two-bars", 346 },
-                { "cages-threes-two-bars", 454 },
-                { "cages-pairs-end-at-two-bar-joint", 302 },
-                { "cages-pairs-many-bars", 482 },
-                { "cages-long-lap-into-pairs", 294 },
-                { "cages-long-lap-from-bottom", 293 },
-                { "cages-long-lap-small-raise", 352 },
-                { "cages-blank-lap-beside-threes", 555 },
-                { "cages-from-bottom-foot-inside", 465 },
-                { "cages-from-bottom-pairs-decimal-lap", 397 },
-                { "cages-laps-from-one-level", 281 },
-                { "cages-under-stock-order", 239 },
-                { "cages-pairs-close", 250 },
+                { "cages-lap-rise", 224 },
+                { "cages-pairs", 219 },
+                { "cages-pairs-added", 254 },
+                { "cages-pairs-end-at-joint", 189 },
+                { "cages-pairs-two-bars", 262 },
+                { "cages-threes-two-bars", 328 },
+                { "cages-pairs-end-at-two-bar-joint", 246 },
+                { "cages-pairs-many-bars", 328 },
+                { "cages-long-lap-into-pairs", 238 },
+                { "cages-long-lap-from-bottom", 237 },
+                { "cages-long-lap-small-raise", 296 },
+                { "cages-blank-lap-beside-threes", 415 },
+                { "cages-from-bottom-foot-inside", 353 },
+                { "cages-from-bottom-pairs-decimal-lap", 285 },
+                { "cages-laps-from-one-level", 253 },
+                { "cages-under-stock-order", 225 },
+                { "cages-pairs-close", 222 },
                 { "counted-as-typed", 364 },
-                { "cages-from-bottom", 195 },
-                { "cages-from-bottom-added", 291 },
-                { "cages-from-bottom-mostly-lap", 195 },
-                { "cages-from-bottom-pairs", 247 },
-                { "cages-from-bottom-pairs-end", 188 },
-                { "cages-from-bottom-pairs-two-bars", 346 },
-                { "cages-from-bottom-sizes", 287 },
-                { "cages-from-bottom-stopped", 287 },
-                { "cages-from-bottom-three", 245 },
-                { "cages-from-bottom-threes", 388 },
-                { "cages-from-bottom-two-bars", 194 },
+                { "cages-from-bottom", 181 },
+                { "cages-from-bottom-added", 249 },
+                { "cages-from-bottom-mostly-lap", 181 },
+                { "cages-from-bottom-pairs", 219 },
+                { "cages-from-bottom-pairs-end", 174 },
+                { "cages-from-bottom-pairs-two-bars", 262 },
+                { "cages-from-bottom-sizes", 259 },
+                { "cages-from-bottom-stopped", 245 },
+                { "cages-from-bottom-three", 217 },
+                { "cages-from-bottom-threes", 304 },
+                { "cages-from-bottom-two-bars", 180 },
                 { "cages-stopped-past-toe", 44 },
                 { "cages-from-bottom-end-beside", 188 },
-                { "cages-from-bottom-k04-threes", 556 },
-                { "cages-from-bottom-pairs-above", 259 },
-                { "cages-from-bottom-pairs-sizes", 253 },
-                { "cages-from-bottom-tie", 353 },
-                { "cages-from-bottom-lap-at-cut-off", 196 },
-                { "cages-from-bottom-no-lap-at-cut-off", 196 },
-                { "cages-from-bottom-size-change", 238 },
-                { "cages-from-bottom-threes-end-at-joint", 366 },
+                { "cages-from-bottom-k04-threes", 528 },
+                { "cages-from-bottom-pairs-above", 231 },
+                { "cages-from-bottom-pairs-sizes", 239 },
+                { "cages-from-bottom-tie", 311 },
+                { "cages-from-bottom-lap-at-cut-off", 182 },
+                { "cages-from-bottom-no-lap-at-cut-off", 182 },
+                { "cages-from-bottom-size-change", 224 },
+                { "cages-from-bottom-threes-end-at-joint", 296 },
                 { "cages-from-bottom-rise-of-three", 186 },
-                { "cages-ring-zone-empty", 144 },
+                { "cages-ring-zone-empty", 130 },
                 { "caps-past-fits", 102 },
                 { "caps-past-h16", 103 },
                 { "caps-past-mm", 103 },
@@ -304,33 +305,33 @@ namespace RebarX.Core.Tests
                 { "caps-past-two-caps", 104 },
                 { "caps-past-two-sizes", 124 },
                 { "cages-from-bottom-stop-at-size-change", 231 },
-                { "cages-from-bottom-one-end", 239 },
-                { "cages-from-bottom-stop-run-on-to-bottom", 252 },
+                { "cages-from-bottom-one-end", 225 },
+                { "cages-from-bottom-stop-run-on-to-bottom", 238 },
                 { "cages-toe-ring-zones", 124 },
                 { "cages-toe-spiral-past-cage", 162 },
-                { "cages-joint-through-singles", 261 },
-                { "cages-joint-through-singles-threes", 304 },
+                { "cages-joint-through-singles", 219 },
+                { "cages-joint-through-singles-threes", 248 },
                 { "cages-uncut-after-a-joint", 81 },
-                { "cages-joint-two-stretches", 258 },
-                { "cages-staggered-bar-lengthens-cage", 391 },
-                { "cages-joint-pairs-named-single", 262 },
-                { "cages-joint-second-bar-whole", 237 },
+                { "cages-joint-two-stretches", 230 },
+                { "cages-staggered-bar-lengthens-cage", 349 },
+                { "cages-joint-pairs-named-single", 220 },
+                { "cages-joint-second-bar-whole", 195 },
                 { "warned-thin-spiral", 124 },
                 { "return-AtZoneTop-500-1", 146 },
-                { "return-AtZoneTop-500-2", 196 },
+                { "return-AtZoneTop-500-2", 182 },
                 { "return-AtZoneTop-1000-1", 186 },
-                { "return-AtZoneTop-1000-2", 258 },
+                { "return-AtZoneTop-1000-2", 230 },
                 { "return-AtZoneTop-1500-1", 186 },
-                { "return-AtZoneTop-1500-2", 258 },
+                { "return-AtZoneTop-1500-2", 230 },
                 { "return-OneLapAbove-500-1", 146 },
-                { "return-OneLapAbove-500-2", 196 },
+                { "return-OneLapAbove-500-2", 182 },
                 { "return-OneLapAbove-1000-1", 146 },
-                { "return-OneLapAbove-1000-2", 196 },
+                { "return-OneLapAbove-1000-2", 182 },
                 { "return-OneLapAbove-1500-1", 146 },
-                { "return-OneLapAbove-1500-2", 196 },
+                { "return-OneLapAbove-1500-2", 182 },
                 { "return-OneLapAbove-2000-1", 186 },
-                { "return-OneLapAbove-2000-2", 258 },
-                { "return-third-bar", 275 },
+                { "return-OneLapAbove-2000-2", 230 },
+                { "return-third-bar", 247 },
                 { "projection-automatic", 123 },
                 { "projection-fixed", 122 },
                 { "projection-grades", 123 },
@@ -340,61 +341,61 @@ namespace RebarX.Core.Tests
                 { "projection-head-overlap", 145 },
                 { "projection-head-return", 124 },
                 { "projection-head-third", 124 },
-                { "spacing-10-14", 240 },
-                { "spacing-lower-cage", 218 },
-                { "spacing-10-21", 240 },
-                { "spacing-13-20", 240 },
-                { "spacing-aggregate-20", 195 },
-                { "spacing-aggregate-25", 196 },
+                { "spacing-10-14", 212 },
+                { "spacing-lower-cage", 190 },
+                { "spacing-10-21", 212 },
+                { "spacing-13-20", 212 },
+                { "spacing-aggregate-20", 181 },
+                { "spacing-aggregate-25", 182 },
                 // #1522: the detailing checks at their limits; one comparison more for each finding they give.
-                { "detail-bars-3", 196 },
-                { "detail-bars-4", 195 },
-                { "detail-below-top", 236 },
-                { "detail-cover-74", 196 },
-                { "detail-cover-75", 195 },
-                { "detail-in-top", 238 },
-                { "detail-lap-k03", 196 },
-                { "detail-lap-over", 195 },
-                { "detail-lap-under", 196 },
-                { "detail-lap-unread", 195 },
-                { "detail-none", 195 },
+                { "detail-bars-3", 182 },
+                { "detail-bars-4", 181 },
+                { "detail-below-top", 222 },
+                { "detail-cover-74", 182 },
+                { "detail-cover-75", 181 },
+                { "detail-in-top", 224 },
+                { "detail-lap-k03", 182 },
+                { "detail-lap-over", 181 },
+                { "detail-lap-under", 182 },
+                { "detail-lap-unread", 181 },
+                { "detail-none", 181 },
                 { "detail-pitch-at", 176 },
                 { "detail-pitch-little-steel", 176 },
                 { "detail-pitch-over", 177 },
                 { "detail-pitch-tie-bars", 177 },
-                { "detail-steel-over", 195 },
-                { "detail-steel-under", 196 },
-                { "detail-tie-10", 195 },
-                { "detail-tie-12-h32", 195 },
-                { "detail-tie-12-h40", 196 },
+                { "detail-steel-over", 181 },
+                { "detail-steel-under", 182 },
+                { "detail-tie-10", 181 },
+                { "detail-tie-12-h32", 181 },
+                { "detail-tie-12-h40", 182 },
                 { "detail-tie-12-pairs", 188 },
                 { "detail-tie-16-pairs", 187 },
-                { "detail-tie-8", 196 },
-                { "detail-tie-8-below", 254 },
+                { "detail-tie-8", 182 },
+                { "detail-tie-8-below", 240 },
                 { "detail-top-3000", 123 },
                 { "detail-top-at", 122 },
                 { "detail-top-no-levels", 125 },
                 { "detail-top-under", 123 },
                 { "detail-top-whole", 122 },
                 { "detail-top-whole-under", 123 },
-                { "detail-top-no-length", 196 },
+                { "detail-top-no-length", 182 },
                 { "detail-bars-1-narrow", 176 },
                 { "detail-bar-3", 176 },
                 { "detail-bars-1-601", 176 },
-                { "detail-cover-project", 196 },
-                { "detail-cover-refused", 196 },
-                { "detail-lap-two-sizes", 255 },
+                { "detail-cover-project", 182 },
+                { "detail-cover-refused", 182 },
+                { "detail-lap-two-sizes", 241 },
                 { "detail-pitch-diameter", 178 },
                 { "detail-spiral-to-70", 88 },
-                { "detail-tie-12-h36", 196 },
+                { "detail-tie-12-h36", 182 },
                 { "detail-worst-place", 163 },
-                { "detail-lap-large-bar", 196 },
-                { "detail-lap-tight-pitch", 195 },
-                { "detail-lap-thin-cover", 197 },
-                { "detail-lap-thin-cover-blank", 196 },
+                { "detail-lap-large-bar", 182 },
+                { "detail-lap-tight-pitch", 181 },
+                { "detail-lap-thin-cover", 183 },
+                { "detail-lap-thin-cover-blank", 182 },
                 { "detail-top-zones-longer", 46 },
                 { "detail-top-zones-short", 123 },
-                { "detail-turns-none", 196 },
+                { "detail-turns-none", 182 },
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -498,7 +499,7 @@ namespace RebarX.Core.Tests
             var caps = input["caps"] == null ? Enumerable.Empty<PileCapRow>()
                 : Rows(input, "caps").Select((c, i) => new PileCapRow(i, (string)c["cap"], (double)c["thickness"]));
             return new PileProject(preferences, types.ToList(), longitudinal.ToList(), spiral.ToList(), rings.ToList(), piles.ToList(),
-                                   caps.ToList());
+                                   caps.ToList(), projectNameFits: (bool?)input["projectNameFits"] ?? true);
         }
 
         /// <summary>A Settings number the model may leave out (#1488): NaN, a blank, when absent or null.</summary>

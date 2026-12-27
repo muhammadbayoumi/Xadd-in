@@ -1,4 +1,4 @@
-# 24-pairs-singles-pairs: printed by RebarX at `cb14423c + changes`
+# 24-pairs-singles-pairs: printed by RebarX at `a000948d`
 
 **Against expected.json: matches**
 
@@ -9,7 +9,7 @@
 ## RebarX's findings
 
 - Info Z-04: P1 has 24 main bars from 20,500 to 21,900 mm. You entered 12. The returning bars continue through this zone because their ends would be less than one lap apart. The schedule and drawing use the actual count. Your entries are unchanged.
-- Info K-06: Bars P1-01 and P1-02 lap from 9,500 to 11,000 mm. The H25 bars run 20,550 mm with 12,000 mm stock bars. Bars P1-03 and P1-04 lap from 7,550 to 9,050 mm. The H25 bars run 20,550 mm with 12,000 mm stock bars.
+- Info K-06: Bars P1-01 and P1-02 lap from 9,500 to 11,000 mm. The H25 bars run 20,550 mm with 12,000 mm stock bars. Bars P1-02 and P1-01 lap from 7,550 to 9,050 mm. The H25 bars run 20,550 mm with 12,000 mm stock bars.
 - Warning K-15: P1's bundled bars lap at one place where two cages meet, from 18,050 to 19,550 mm. Each cage is made alone, so both bars of a bundle end level at its joint. The codes ask that laps in a bundle do not overlap (ACI 318-25 25.6.1.7), or stand 1.3 laps apart (EN 1992-1-1 8.9.3(3)). Correct Bars per bundle in Longitudinal zones, or for fewer joints Maximum lifted cage length in Settings.
 - Warning D-04: P1's spiral is a 12 mm bar, under the smallest, 13 mm. It is made as typed. ACI 318-25, 25.7.2.2 asks for this size round main bars that are large or bundled. The pile's own clause, 13.4.4.1.1(e), asks for 10 mm. Correct Bar in Spiral zones.
 
@@ -19,16 +19,13 @@ Lengths in mm, masses in kg.
 
 | Member | Bar mark | Type and size | No. of members | No. in each | Total no. | Length | Shape code | A | B | C | Mass |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| P1 | P1-01 | H25 | 4 | 12 | 48 | 12000 | 00 | 12000 |  |  | 2219.5 |
-| P1 | P1-02 | H25 | 4 | 12 | 48 | 10050 | 00 | 10050 |  |  | 1858.9 |
-| P1 | P1-03 | H25 | 4 | 12 | 48 | 10050 | 00 | 10050 |  |  | 1858.9 |
-| P1 | P1-04 | H25 | 4 | 12 | 48 | 12000 | 00 | 12000 |  |  | 2219.5 |
-| P1 | P1-05 | H25 | 4 | 24 | 96 | 9350 | 00 | 9350 |  |  | 3458.8 |
-| P1 | P1-06 | H12 | 4 | 35 | 140 | 12000 | 77 | 1000 | 150 | 3.861605332 | 1491.5 |
-| P1 | P1-07 | H12 | 4 | 1 | 4 | 8875 | 77 | 1000 | 150 | 2.855978944 | 31.5 |
-| P1 | P1-08 | H12 | 4 | 14 | 56 | 12000 | 77 | 1000 | 150 | 3.861605332 | 596.6 |
-| P1 | P1-09 | H12 | 4 | 1 | 4 | 7375 | 77 | 1000 | 150 | 2.373278277 | 26.2 |
-| P1 | P1-10 | H20 | 4 | 15 | 60 | 3850 | 75 | 925 | 960 |  | 569.7 |
+| P1 | P1-01 | H25 | 4 | 24 | 96 | 12000 | 00 | 12000 |  |  | 4439.1 |
+| P1 | P1-02 | H25 | 4 | 24 | 96 | 10050 | 00 | 10050 |  |  | 3717.7 |
+| P1 | P1-03 | H25 | 4 | 24 | 96 | 9350 | 00 | 9350 |  |  | 3458.8 |
+| P1 | P1-04 | H12 | 4 | 49 | 196 | 12000 | 77 | 1000 | 150 | 3.861605332 | 2088.1 |
+| P1 | P1-05 | H12 | 4 | 1 | 4 | 8875 | 77 | 1000 | 150 | 2.855978944 | 31.5 |
+| P1 | P1-06 | H12 | 4 | 1 | 4 | 7375 | 77 | 1000 | 150 | 2.373278277 | 26.2 |
+| P1 | P1-07 | H20 | 4 | 15 | 60 | 3850 | 75 | 925 | 960 |  | 569.7 |
 
 ## Clauses
 

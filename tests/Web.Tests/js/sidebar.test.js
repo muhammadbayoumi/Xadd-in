@@ -35,11 +35,11 @@ test('The tree has its rows, its mark and its counts', async () => {
   page.say(frame);
   equal(all('.nav-heading').map((each) => each.textContent), ['Input', 'Output']);
   equal([all('.nav-gap').length, all('.nav-count').map((each) => each.textContent)], [2, ['1,005']]);
-  equal(all('[role="group"]').map((each) => each.getAttribute('aria-label')), ['Level 3 ducts', 'Ducts', 'Input', 'Output']);
+  equal(all('.navigation [role="group"]').map((each) => each.getAttribute('aria-label')), ['Level 3 ducts', 'Ducts', 'Input', 'Output']);
 });
 
 test('A press asks, and the mark waits for the answer', async () => {
-  const { page, all, row, said } = await openSidebar();
+  const { page, get, all, row, said, active } = await openSidebar();
   await click(row('Fittings'));
   equal([said('open'), all('[aria-current="page"]').map((each) => each.textContent)], [[{ t: 'open', v: 1, project: 'project-1', page: 'fittings', tab: '' }], ['Ducts2']]);
   await click(row('New'));
@@ -56,7 +56,10 @@ test('A press asks, and the mark waits for the answer', async () => {
   await press('Enter');
   await press('End');
   await press('Enter');
-  equal([said('press').length, page.document.activeElement.getAttribute('aria-label')], [1, 'More for Level 3 ducts']);
+  // The row asks first: its card is open, and nothing has gone.
+  equal([said('press').length, get('.card h2').textContent, active().textContent], [1, 'Close?', 'Cancel']);
+  await press('Escape');
+  equal([said('press').length, get('.card'), active().getAttribute('aria-label')], [1, null, 'More for Level 3 ducts']);
 });
 
 test('What the user folds stays until another page opens', async () => {
@@ -127,7 +130,7 @@ test('An open menu stays with its row, and goes with it', async () => {
   await press('Tab');
   await press('Enter');
   const menu = () => get('.menu:popover-open');
-  equal([menu().getAttribute('aria-label'), active().textContent, menu().querySelectorAll('hr').length], ['More for Second', 'Save', 1]);
+  equal([menu().getAttribute('aria-label'), active().querySelector('span').textContent, menu().querySelectorAll('hr').length], ['More for Second', 'Save', 1]);
   await press('Escape');
   equal([menu(), active().getAttribute('aria-label')], [null, 'More for Second']);
   await press('Enter');
@@ -206,7 +209,7 @@ test('A row that is off says why, and sends nothing', async () => {
   await press('Tab');
   await press('Enter');
   const items = all('.menu:popover-open [role="menuitem"]');
-  equal(items.map((each) => [each.textContent, each.getAttribute('aria-description'), each.getAttribute('aria-disabled'), each.dataset.kind ?? null, each.querySelector('svg') !== null]),
+  equal(items.map((each) => [each.querySelector('span').textContent, each.getAttribute('aria-description'), each.getAttribute('aria-disabled'), each.dataset.kind ?? null, each.querySelector('svg') !== null]),
     [['Save', 'Nothing to save.', 'true', null, true], ['Remove', null, null, 'danger', false]]);
   equal(get('.menu:popover-open hr'), null);
   await press('Home');
@@ -268,7 +271,7 @@ test('A frame that fails leaves the page alone', async () => {
   expectFailures(page);
   await click(row('Ducts'));
   const before = rows(), box = cell(), bad = copy();
-  bad.projects[0].title = { a: 1 };
+  bad.projects[0].elements[0].title = { a: 1 };
   page.say(bad);
   equal([page.sent.filter((each) => each.t === 'failed').length, get('.nav-row'), get('#cell') === box, box.value, active() === box], [1, null, true, '12', true]);
   wide(300);

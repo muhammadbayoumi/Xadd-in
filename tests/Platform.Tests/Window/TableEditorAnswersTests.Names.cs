@@ -227,7 +227,7 @@ namespace Platform.Tests.Window
                 AccessibleObject delete = editor.Rows[0].Cells[editor.DeleteColumn.Name].AccessibilityObject;
                 Assert.Equal("Delete row", delete.Name);
                 Assert.Equal(AccessibleStates.Unavailable, delete.State & AccessibleStates.Unavailable);
-                Assert.Equal(TableEditorWords.Pending, delete.Help);
+                Assert.Equal(new TableEditorWords().OneRowRule, delete.Help);
                 Assert.Empty(errors);
             }
         }

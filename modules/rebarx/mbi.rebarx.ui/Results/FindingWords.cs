@@ -87,6 +87,10 @@ namespace mbi.rebarx.ui.results
                     title = PastTitle(data.Text("type"), new[] { data.Text("role") }, data.Number("to"), data.Number("from"));
                     detail = ZoneDifference(data, data.Number("to"), data.Number("from"), data.Text("role"));
                     return true;
+                case PileRules.ProjectNameTooLong:
+                    title = "The project's name is too long for its block on the sheets.";
+                    detail = "It prints past the block's edges. Shorten it in Settings.";
+                    return true;
                 case PileRules.CageShorterThanDiameter:
                     title = data.Text("type") + "'s cage is " + Number(data.Number("cage")) + " mm long, shorter than the pile is wide, "
                             + Number(data.Number("diameter")) + " mm.";
@@ -117,7 +121,8 @@ namespace mbi.rebarx.ui.results
                 case PileRules.BundleStaggerShort:
                     title = data.Text("type") + "'s bundle lap starts are " + Number(data.Number("actual"))
                           + " mm apart. The selected stagger requires at least " + Number(data.Number("required")) + " mm.";
-                    detail = "Check " + data.Text("upper") + " and " + data.Text("lower") + " at "
+                    detail = "Check " + (data.Text("upper") == data.Text("lower") ? "the " + data.Text("upper") + " bars"
+                           : data.Text("upper") + " and " + data.Text("lower")) + " at "
                            + Number(data.Number("from")) + " and " + Number(data.Number("to"))
                            + " mm from cut-off. Review the cuts or stock length. This warning alone does not prevent scheduling or drawing.";
                     return true;

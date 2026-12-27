@@ -86,11 +86,15 @@ namespace Window.WebView.Tests
                 Size smallest = Size.Empty;
                 windows.BoundsAsked = () => smallest = window.MinimumPixels;
                 // Windows sends equal words; they differ here to show that the low one is read.
+                var told = new System.Collections.Generic.List<string>();
+                window.DpiTaken += () => told.Add(window.Dpi + ", " + windows.Bounds.Count);
                 IntPtr result = SendMessage(window.Handle, WM_DPICHANGED, new IntPtr((96 << 16) | 144), new[] { 100, 50, 1300, 950 });
 
                 Assert.Equal(IntPtr.Zero, result);
                 Assert.Equal(new[] { Rectangle.FromLTRB(100, 50, 1300, 950) }, windows.Bounds);
                 Assert.Equal(new Size(900, 600), smallest);
+                // Once both are taken.
+                Assert.Equal(new[] { "144, 1" }, told);
             }
         }
 

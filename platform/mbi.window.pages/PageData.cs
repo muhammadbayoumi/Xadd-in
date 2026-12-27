@@ -168,17 +168,42 @@ namespace mbi.window.pages
         public Func<PagePlace> GoTo { get; }
     }
 
-    /// <summary>
-    /// One view of a drawing: a scene, a sheet, or the reason there is none. Drawings that stand together, such as an elevation and
-    /// its sections, are one sheet of several viewports.
-    /// </summary>
+    /// <summary>One independently fitted drawing in a view.</summary>
+    public sealed class DrawingPart
+    {
+        /// <summary>Creates a drawing with its own caption, height and optional count of crowded names.</summary>
+        public DrawingPart(string caption, Scene scene, int height, string hidden = null)
+        {
+            if (string.IsNullOrWhiteSpace(caption)) throw new ArgumentException("The caption is missing.", nameof(caption));
+            if (height < 0) throw new ArgumentOutOfRangeException(nameof(height));
+            if (hidden != null && string.IsNullOrWhiteSpace(hidden)) throw new ArgumentException("The count is blank.", nameof(hidden));
+            Caption = caption;
+            Scene = scene ?? throw new ArgumentNullException(nameof(scene));
+            Height = height;
+            Hidden = hidden;
+        }
+
+        /// <summary>The drawing's name.</summary>
+        public string Caption { get; }
+
+        /// <summary>The scene to fit.</summary>
+        public Scene Scene { get; }
+
+        /// <summary>Logical pixels, or zero for all the available height.</summary>
+        public int Height { get; }
+
+        /// <summary>Words with {shown} and {all}, or null to keep every name.</summary>
+        public string Hidden { get; }
+    }
+
+    /// <summary>One view holds independently scaled scenes, a sheet, or the reason there is nothing to draw.</summary>
     public sealed class DrawingView
     {
-        private DrawingView(string id, string title, Scene scene, Sheet sheet, string whyNone)
+        private DrawingView(string id, string title, IReadOnlyList<DrawingPart> parts, Sheet sheet, string whyNone)
         {
             Id = Need(id, nameof(id));
             Title = Need(title, nameof(title));
-            Scene = scene;
+            Parts = parts ?? Array.Empty<DrawingPart>();
             Sheet = sheet;
             WhyNone = whyNone;
         }
@@ -186,7 +211,15 @@ namespace mbi.window.pages
         /// <summary>A view of a scene, drawn on the pack's paper and zoomed freely.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="scene"/> is null.</exception>
         public static DrawingView Of(string id, string title, Scene scene)
-            => new DrawingView(id, title, scene ?? throw new ArgumentNullException(nameof(scene)), null, null);
+            => Of(id, title, new[] { new DrawingPart(title, scene, 0) });
+
+        /// <summary>A view of one or more drawings, each at its own scale.</summary>
+        public static DrawingView Of(string id, string title, IEnumerable<DrawingPart> parts)
+        {
+            var copy = PageData.Copy(parts, nameof(parts));
+            if (copy.Count == 0) throw new ArgumentException("A view needs a drawing.", nameof(parts));
+            return new DrawingView(id, title, copy, null, null);
+        }
 
         /// <summary>A view of a sheet, drawn as it prints.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="sheet"/> is null.</exception>
@@ -210,14 +243,14 @@ namespace mbi.window.pages
         /// <summary>The words of its choice, such as "Sheet 2".</summary>
         public string Title { get; }
 
-        /// <summary>The scene, or null.</summary>
-        public Scene Scene { get; }
+        /// <summary>The drawings in order, empty for a sheet or a view without a scene.</summary>
+        public IReadOnlyList<DrawingPart> Parts { get; }
 
         /// <summary>The sheet, or null.</summary>
         public Sheet Sheet { get; }
 
         /// <summary>Whether it holds a scene, a sheet, or the reason there is none.</summary>
-        public bool IsMade => Scene != null || Sheet != null || WhyNone != null;
+        public bool IsMade => Parts.Count != 0 || Sheet != null || WhyNone != null;
 
         /// <summary>Why there is nothing to draw, or null where there is, and in a view not made yet.</summary>
         public string WhyNone { get; }

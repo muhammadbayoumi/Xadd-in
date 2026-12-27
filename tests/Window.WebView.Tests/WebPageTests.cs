@@ -55,7 +55,7 @@ namespace Window.WebView.Tests
 
         private WebPage Page(int patience) => new WebPage(_window, _log, () =>
         {
-            var made = new FakeBrowser(this);
+            var made = new FakeBrowser(_windows, () => _opening(), () => _refusal);
             _made.Add(made);
             return made;
         }, () =>
@@ -683,59 +683,5 @@ namespace Window.WebView.Tests
         private static extern IntPtr SetActiveWindow(IntPtr window);
 
         /// <summary>A browser that notes what it was told. Its control can have the focus.</summary>
-        private sealed class FakeBrowser : IPageBrowser
-        {
-            private readonly WebPageTests _test;
-
-            public FakeBrowser(WebPageTests test)
-            {
-                _test = test;
-                test._windows.Ask("Make");
-            }
-
-            public List<string> Did { get; } = new List<string>();
-
-            public Control Control { get; } = new TextBox();
-
-            public event Action<string, string> Sent;
-
-            public event Action<PageRepair> Ended;
-
-            public Task OpenAsync()
-            {
-                _test._windows.Ask("Open");
-                Did.Add("open");
-                return _test._opening();
-            }
-
-            public int Asked { get; private set; }
-
-            public void Ask() => Asked++;
-
-            public bool Answered { get; set; } = true;
-
-            public void TakeAsHung() => Did.Add("hung");
-
-            public void Reload() => Take("reload");
-
-            public void Post(string message) => Take(message);
-
-            private void Take(string what)
-            {
-                if (_test._refusal != null) throw _test._refusal;
-                Did.Add(what);
-            }
-
-            public void Dispose()
-            {
-                if (_test._refusal != null) throw _test._refusal;
-                Did.Add("dispose");
-                Control.Dispose();
-            }
-
-            public void Send(string json, string source = "https://mbi-window.invalid/index.html") => Sent(source, json);
-
-            public void End(PageRepair repair) => Ended(repair);
-        }
     }
 }

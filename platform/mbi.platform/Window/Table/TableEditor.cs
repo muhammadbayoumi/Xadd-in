@@ -97,6 +97,7 @@ namespace mbi.platform.window
         private bool _bound;
         // The body rows of the last read.
         private int _bodyRows;
+        private string[] _copiedColumns = Array.Empty<string>();
         private TableEditorColours _colours;
 
         // The choice cells' combo box editor, which Windows makes once and reuses; held to give it the theme's face (#974).
@@ -394,6 +395,9 @@ namespace mbi.platform.window
                 TableEditorRow[] match = TableRows.Match(_schema, snapshot, _bodyRows, before,
                                                          (row, header) => waits.Cells.TryGetValue(row, out List<string> cells) && cells.Contains(header, TableHeaders.Comparer));
                 _bodyRows = snapshot.BodyRowCount;
+                // Keep the read's order even when only locally added rows are selected.
+                _copiedColumns = snapshot.Headers.Select(header => _schema.FindColumn(header))
+                    .Where(column => column != null).Select(column => column.Header).ToArray();
                 foreach (KeyValuePair<RowSnapshot, TableEditorRow> pair in snapshot.Rows.Select((read, i) => new KeyValuePair<RowSnapshot, TableEditorRow>(read, match[i])))
                 {
                     var values = new Dictionary<string, CellValue>(TableHeaders.Comparer);
@@ -504,6 +508,33 @@ namespace mbi.platform.window
             OnCellFormatting(e);
             if (!e.FormattingApplied) e.Value = value is CellValue ? _cells.Shown(Columns[columnIndex].Name, (CellValue)value) : value?.ToString();
             return e;
+        }
+
+        /// <summary>Whole rows go back to Excel in workbook order. Windows handles every other selection.</summary>
+        public override DataObject GetClipboardContent()
+        {
+            if (ClipboardCopyMode == DataGridViewClipboardCopyMode.Disable || SelectedRows.Count == 0 ||
+                SelectedCells.Cast<DataGridViewCell>().Any(cell => !cell.OwningRow.Selected))
+                return base.GetClipboardContent();
+
+            TableEditorRow star = NewRowLine;
+            var rows = SelectedRows.Cast<DataGridViewRow>().OrderBy(r => r.Index)
+                .Select(r => TableRowAt(r.Index)).Where(row => row != star).ToList();
+            if (rows.Count == 0) return null;
+
+            // Excel prefers HTML to text. Offer only the workbook layout.
+            var copy = new DataObject();
+            copy.SetData(DataFormats.UnicodeText, TablePaste.ClipboardText(
+                rows.Select(row => _copiedColumns.Select(header => CopyField(row, header)))));
+            return copy;
+        }
+
+        private string CopyField(TableEditorRow row, string header)
+        {
+            CellValue value = row[header];
+            ValueKind kind = _cells.KindOf(header, row, false, ref value, out _);
+            return kind == ValueKind.Typed && value.Kind == CellKind.Number
+                ? _cells.OpeningText(header, value) : _cells.Shown(header, value);
         }
 
         // ---------------------------------------------------------------------------------------------------------------
