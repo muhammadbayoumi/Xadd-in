@@ -473,6 +473,9 @@ namespace mbi.rebarx.core
         /// then those piles' Cap.
         /// </summary>
         public const string BarsPassCap = "C-05";
+
+        /// <summary>The requested cap steel exceeds the projection, lacks room or has no working spiral at the head.</summary>
+        public const string CapTies = "C-06";
     }
 
     /// <summary>The data keys of K-10 (<see cref="PileRules.BundleLapShort"/>), which the core writes and the window's words read.</summary>

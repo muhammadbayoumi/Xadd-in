@@ -69,6 +69,9 @@ namespace mbi.window.web
         /// </summary>
         internal event Action Settled;
 
+        /// <summary>A frame button is about to run.</summary>
+        internal event Action Pressing;
+
         internal string ProjectKey => current?.Project.Key;
         internal string PageId => page;
         internal string TabId => tab;
@@ -256,7 +259,10 @@ namespace mbi.window.web
                 if (pending) Refresh();
                 var slot = text.Place(number);
                 if (disposed || slot == null) return FrameAnswer.Dropped;
-                bool ran = slot.Confirm == null ? slot.Press() : confirmed && slot.PressConfirmed(slot.Action);
+                // The product can have put another action there and not have said so yet: a yes runs only what was asked about.
+                var asked = text.Asked(number);
+                if (slot.State == ButtonState.Active && (confirmed ? asked != null && asked == slot.Action : slot.Confirm == null)) Pressing?.Invoke();
+                bool ran = confirmed ? asked != null && slot.PressConfirmed(asked) : slot.Confirm == null && slot.Press();
                 if (!ran) return FrameAnswer.Dropped;
                 // Its own button is off while it runs. The rest of the window stays free, as in today's window.
                 slot.Running?.Task.ContinueWith(Completed, TaskScheduler.Default);
@@ -415,6 +421,7 @@ namespace mbi.window.web
             current = null;
             pageBody = null;
             BodyShown = null;
+            Pressing = null;
             Settled = null;
         }
     }

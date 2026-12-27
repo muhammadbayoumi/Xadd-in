@@ -25,9 +25,7 @@ namespace mbi.rebarx.ui.drawing
         // Two lengths this near are one, mm: the core's own tolerance.
         private const double Tol = 1e-6;
 
-        // Off the pile's face on paper, mm: a level's mark, its words, and the length's dimension line and words. The
-        // words stand under their line by their box, which has 1.9 mm of its own over the capitals. The session's own.
-        private const double MarkOutMm = 4, WordsOutMm = 6.5, WordsUnderMm = -0.7, DimensionOutMm = 4, DimensionWordsMm = 3,
+        private const double DimensionOutMm = 4, DimensionWordsMm = 3,
                              PitchMm = 1.45 * RebarXSheet2.TextMm;
 
         // What these words, all capitals, may take over DetailParts.Width's estimate, mm: «CAGE BOTTOM −8.000» takes 0.5 (the code review of #1913).
@@ -86,30 +84,13 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// The levels left of the pile, each under its line: the toe's, or the highest to the deepest, and over a break the cage's
-        /// bottom where the piles share a cut-off; and right of a break the length without steel. Words too long for the room
-        /// beside the pile, <paramref name="reach"/> mm out from its axis, take two lines.
+        /// The length without steel to the right of a break, on two lines where necessary.
         /// </summary>
         internal static IReadOnlyList<Primitive> Texts(EntityRef pile, PileTypeSchedule type, double toe, double reach, double across, double down)
         {
             var texts = new List<Primitive>();
             double half = type.Row.Diameter / 2, cage = type.Row.CageLength;
             Point2 P(double x, double at) => new Point2(x / 1000, -at / 1000);
-            void Level(string first, string second, double at)
-            {
-                string[] lines = half + (WordsOutMm + DetailParts.Width(first + " " + second) + CapitalsMm) * across <= reach ? new[] { (first + " " + second).Trim() } : new[] { first, second };
-                double mark = -half - MarkOutMm * across, right = -half - WordsOutMm * across;
-                texts.Add(new Polyline(pile, new[] { P(right - lines.Max(DetailParts.Width) * across, at), P(-half, at) }, false, DetailParts.Leader));
-                texts.Add(new Polygon(pile, new[] { P(mark, at), P(mark - 1.1 * across, at + 2 * down), P(mark + 1.1 * across, at + 2 * down) }, null, PileRoles.Annotation, null));
-                for (int i = 0; i < lines.Length; i++)
-                    texts.Add(new Label(pile, P(right, at + (WordsUnderMm + i * PitchMm) * down), lines[i], RebarXSheet2.TextMm, SizeUnit.Paper,
-                                        LabelAlignment.TopRight, 0, PileRoles.Annotation));
-            }
-
-            if (Broken(type) && type.CutOff.HasValue) Level("CAGE BOTTOM", ElevationScene.Level(type, cage), cage);
-            if (type.Toe != null && toe > cage)
-                Level("TOE " + ElevationScene.ThreeDecimals(type.Toe.Most),
-                      type.Toe.Most > type.Toe.Least ? "TO " + ElevationScene.ThreeDecimals(type.Toe.Least) : "", toe);
             if (!Broken(type)) return texts;
 
             string length = Unreinforced(type), over = null;

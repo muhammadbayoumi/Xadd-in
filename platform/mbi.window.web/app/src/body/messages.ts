@@ -1,13 +1,15 @@
 // The fields of the page in the middle, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
 // the window refuses a list, an object, and a message over 100,000 characters. A name whose task has not come has no field yet.
 export interface BodyToWindow {
-  /** Where the cursor is: the page as `table` gave it, the table, the row (0 on the new-row line) and the column's name, empty when there is no cell. */
-  select: { page: string; table: string; row: number; column: string };
+  /** Where the cursor is: the page as `table` gave it, the table, the row (negative on the new-row line) and the column's name, empty when there is no cell. */
+  select: { page: string; table: string; row: number; column: string; here?: boolean };
   /** The text of a cell that is still open. `open` false: it was closed and nothing was taken, and the other fields say nothing. */
   draft: { page: string; table: string; row: number; column: string; text: string; open: boolean };
   /** A text that was taken, with the page's number for it. `back`: a refused text is taken back, and the cell has the project's value again. */
   typed: { edit: number; page: string; table: string; row: number; column: string; text: string; back: boolean };
-  delete: Record<string, never>;
+  add: { page: string; table: string };
+  /** Comma-separated row ids. */
+  delete: { edit: number; page: string; table: string; rows: string };
   paste: Record<string, never>;
   clear: Record<string, never>;
   undo: Record<string, never>;
@@ -53,7 +55,19 @@ export interface Column extends Marked {
 /** A changed cell, whole, by its row's id and its column's place from 0. */
 export type ChangedCell = { row: number; at: number; text: string } & More;
 
+export interface RowStatus extends Marked {
+  state?: 'new' | 'adding' | 'deleting';
+  says?: string;
+  reason?: string;
+}
+
 export interface TableHead {
+  addOff?: string;
+  deleteOff?: string;
+  deletes: boolean;
+  deleting?: string;
+  readOnly?: string;
+  keys: number[];
   caption?: string;
   /** Why there is no such table: then it shows nothing else. */
   none?: string;
@@ -73,17 +87,19 @@ export interface BodyToPage {
     tables: string[];
     id: string;
     last: number;
+    /** New row ids continue below this number after a reload. */
+    lowest: number;
     /** A cell that was open, with the text the window heard last. Only a page that starts anew takes it. */
     draft?: { row: number; at: number; text: string };
     head: TableHead;
-    rows: ({ id: number; texts: string[]; more?: ({ at: number } & More)[] } & Marked)[];
+    rows: ({ id: number; texts: string[]; more?: ({ at: number } & More)[] } & RowStatus)[];
   };
   /** What changed in one. A row that is not in `order` is gone, and one that comes back brings all its cells. */
   rows: {
     id: string;
     order?: number[];
-    /** A row's own mark; an entry with none takes it away. */
-    marks?: ({ row: number } & Marked)[];
+    /** The whole row status. The id alone clears it. */
+    marks?: ({ row: number } & RowStatus)[];
     cells: ChangedCell[];
   };
   /** What became of an edit: written where there is no state. One that waits is answered again when it has ended. */
@@ -94,8 +110,9 @@ export interface BodyToPage {
     /** Also where no cell can say it: the row is gone. */
     reason?: string;
     order?: number[];
-    marks?: ({ row: number } & Marked)[];
+    marks?: ({ row: number } & RowStatus)[];
     cells: ChangedCell[];
   };
-  go: { table: string; row: number; column: string };
+  /** Row 0 names the new-row line. */
+  go: { page: string; table: string; row: number; column: string };
 }

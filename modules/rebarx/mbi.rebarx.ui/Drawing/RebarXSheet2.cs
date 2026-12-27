@@ -242,7 +242,7 @@ namespace mbi.rebarx.ui.drawing
         private const int RevisionRows = 5;
 
         // Each block's label, by its id in SheetBlocks.OwnerOrder (blk:78-83, :146, :153, :167, :178, :188); the title block has none.
-        private static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string>(StringComparer.Ordinal)
+        internal static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["contractor"] = "CONTRACTOR",
             ["contractor-designer"] = "CONTRACTOR'S DESIGNER",
@@ -739,18 +739,8 @@ namespace mbi.rebarx.ui.drawing
                                     IReadOnlyList<Party> parties, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
                                     IReadOnlyList<KeyPlanPile> keyPlan, int sheets, string version, SheetSize size, Func<string, double> projectWidth)
         {
-            var blocks = new List<SheetBlock>();
-            foreach (string id in SheetBlocks.OwnerOrder)
-            {
-                // The code block is optional (the owner's item 6, #1106 -7891703007): left out, as no field of it is read yet.
-                if (id == "code") continue;
-                Labels.TryGetValue(id, out string label);
-                blocks.Add(id == "keyplan" ? SheetBlock.Filling(id, label) : new SheetBlock(id, label, Height(id, notes.Count, revisions, references)));
-            }
-            // The key plan takes what the others leave: with piles to show, no less than the room it needs (#1786).
-            double plan = keyPlan != null && keyPlan.Count > 0 ? KeyPlanLeastMm(keyPlan) : SheetBlocks.LabelBandMm;
-            double over = blocks.Sum(b => b.Fills ? plan : b.Height) + SheetBlocks.GapMm * (blocks.Count - 1) - BlocksColumn.Height;
-            if (over > 1e-9) throw ListsTooLong(over);     // the hair's tolerance SheetBlocks.Stack allows
+            var blocks = Column(notes.Count, revisions, references.Count, keyPlan, out double over);
+            if (over > 0) throw ListsTooLong(over);
             IReadOnlyList<(SheetBlock Block, Bounds Box)> boxes = SheetBlocks.Stack(BlocksColumn, blocks, SheetBlocks.GapMm);
 
             var layers = new List<Layer>
@@ -765,6 +755,24 @@ namespace mbi.rebarx.ui.drawing
                 if (content.Count > 0) layers.Add(new Layer("block." + block.Id, SheetRoles.Text, content, 0));
             }
             return new Scene(new Point2(0, 0), layers, 1, version);
+        }
+
+        internal static IReadOnlyList<SheetBlock> Column(int notes, IReadOnlyList<Revision> revisions, int references,
+                                                       IReadOnlyList<KeyPlanPile> keyPlan, out double over)
+        {
+            var blocks = new List<SheetBlock>();
+            foreach (string id in SheetBlocks.OwnerOrder)
+            {
+                // The code block is optional (the owner's item 6, #1106 -7891703007): left out, as no field of it is read yet.
+                if (id == "code") continue;
+                Labels.TryGetValue(id, out string label);
+                blocks.Add(id == "keyplan" ? SheetBlock.Filling(id, label) : new SheetBlock(id, label, Height(id, notes, revisions, references)));
+            }
+            // The key plan takes what the others leave: with piles to show, no less than the room it needs (#1786).
+            double plan = keyPlan != null && keyPlan.Count > 0 ? KeyPlanLeastMm(keyPlan) : SheetBlocks.LabelBandMm;
+            over = blocks.Sum(b => b.Fills ? plan : b.Height) + SheetBlocks.GapMm * (blocks.Count - 1) - BlocksColumn.Height;
+            if (over <= 1e-9) over = 0; // SheetBlocks.Stack's tolerance.
+            return blocks;
         }
 
         // The refusal of blocks that need more height than their column has, marked with how much more, in mm, so the window
@@ -783,14 +791,14 @@ namespace mbi.rebarx.ui.drawing
         private const string ListsOverKey = "rebarx.lists-over";
 
         // Each block's height from its content (SheetBlockContent's heights, the example's).
-        private static double Height(string id, int notes, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references)
+        private static double Height(string id, int notes, IReadOnlyList<Revision> revisions, int references)
         {
             switch (id)
             {
                 case "title": return SheetBlockContent.TitleBlockHeightMm();
                 case "project": return SheetBlockContent.ProjectHeightMm();
                 case "revisions": return SheetBlockContent.RevisionsHeightMm(RevisionRows, Shown(revisions).Count);
-                case "references": return SheetBlockContent.ReferencesHeightMm(references.Count);
+                case "references": return SheetBlockContent.ReferencesHeightMm(references);
                 case "notes": return SheetBlockContent.NotesHeightMm(notes);
                 default: return SheetBlockContent.PartyHeightMm();
             }
@@ -930,24 +938,40 @@ namespace mbi.rebarx.ui.drawing
             // its sections sheet (the answers (c) and (d)): its middle column holds the head and toe row alone.
             public static Layout Of(PileTypeSchedule type)
             {
+                // A heading may use spare room but cannot cost a section or either detail its scale.
+                if (MainBarsRight(type, true) <= MainBarsRight(type, false)) return Fit(type, true);
+                Layout bare = Fit(type, false);
+                // Without a cap the heading has only the space left of the full level column.
+                double available = bare.CutOff.X - bare.Elevation.MinX - (MainBarsRight(type, true) - MainBarsRight(type, false));
+                if (type.Cap == null && ElevationScene.LeftMm(type, ElevationRatioOf(type), available) > available) return bare;
+                try
+                {
+                    Layout named = Fit(type, true);
+                    return named.Sections.Ratio > bare.Sections.Ratio || named.HeadPlan.Ratio > bare.HeadPlan.Ratio
+                        || named.ToePlan.Ratio > bare.ToePlan.Ratio
+                        || named.DetailsLeftOut != null && bare.DetailsLeftOut == null ? bare : named;
+                }
+                catch (InvalidOperationException ex) when (IsNoFit(ex)) { return bare; }
+            }
+
+            private static Layout Fit(PileTypeSchedule type, bool heading)
+            {
                 Bounds inside = Inside;
                 IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
                 if (RebarXSheet3.Needed(type))
                 {
                     string see = "SECTIONS " + cuts[0].Letter + " TO " + cuts[cuts.Count - 1].Letter + ": SEE SHEET "
                                  + RebarXSheet3.Number.ToString(CultureInfo.InvariantCulture);
-                    Layout alone = OffTheMark(type, inside, aside => Place(type, Array.Empty<SectionCut>(), Array.Empty<IReadOnlyList<DetailItem>>(), SectionRatio, inside, see, aside: aside));
+                    Layout alone = OffTheMark(type, inside, aside => Place(type, Array.Empty<SectionCut>(), Array.Empty<IReadOnlyList<DetailItem>>(), SectionRatio, inside, see, heading, aside: aside));
                     string conflict = alone.Refusal(inside);
                     if (conflict != null) throw NoFit(conflict);
-                    return Roomier(alone, type, inside, (head, aside) => Place(type, Array.Empty<SectionCut>(), Array.Empty<IReadOnlyList<DetailItem>>(), SectionRatio, inside, see, aside: aside, head: head));
+                    return Roomier(alone, type, inside, (head, aside) => Place(type, Array.Empty<SectionCut>(), Array.Empty<IReadOnlyList<DetailItem>>(), SectionRatio, inside, see, heading, aside: aside, head: head));
                 }
 
                 IReadOnlyList<IReadOnlyList<DetailItem>> details = Assign(cuts);
                 IReadOnlyList<IReadOnlyList<DetailItem>> none = cuts.Select(_ => (IReadOnlyList<DetailItem>)Array.Empty<DetailItem>()).ToList();
                 string refusal = null;
-                // The steps with the room the heading takes (#1707), and where no step fits with it, the same steps without the
-                // heading: so no pile that printed is refused for its heading.
-                foreach ((bool heading, double ratio) in new[] { true, false }.SelectMany(h => SectionUnits.Ratios.Select(r => (h, r))))
+                foreach (double ratio in SectionUnits.Ratios)
                 {
                     Layout with = null;
                     // The spirals' three turns, or fewer where the column is short of room for them (#1374): before any detail is left out.
@@ -1047,7 +1071,8 @@ namespace mbi.rebarx.ui.drawing
                 // The heading is often wider than the bars (#1707). It stands over the elevation's empty left first, and moves the
                 // elevation only by what that lacks, so that a wide pile's sections keep their scale at the sheet's text height (#1261).
                 double left = ElevationAxis - ElevationLeft + MainBarsGap / 2;       // mm: from the elevation's box to the pile's axis
-                double needed = Math.Min(left, ElevationScene.LeftMm(type, ElevationRatioOf(type)));
+                double available = left - (mainBarsRight - MainBarsRight(type, false));
+                double needed = heading ? Math.Min(left, ElevationScene.LeftMm(type, ElevationRatioOf(type), available)) : 0;
                 double elevationX = Math.Max(MainBarsRight(type, false), mainBarsRight + needed - left) + MainBarsGap - ElevationLeft;
                 double middleX = elevationX + ElevationWidth + MiddleGap + aside;
 

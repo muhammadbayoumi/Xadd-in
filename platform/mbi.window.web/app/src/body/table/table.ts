@@ -604,17 +604,9 @@ export class Table {
   }
 
   private openList() {
-    const { card, editor } = this, pane = this.root.parentElement!;
-    const place = () => [card.scrollTop, card.scrollLeft, pane.scrollTop].join();
-    const before = place();
-    if (editor.spot) this.reveal();
+    if (this.editor.spot) this.reveal();
     else this.open(true);
-    if (place() === before) return editor.choice.show();
-    // The cell was brought into view, and the browser tells of that scroll before the next picture: it would close the list.
-    const { spot } = editor;
-    requestAnimationFrame(() => {
-      if (spot && editor.spot === spot) editor.choice.show();
-    });
+    this.editor.choice.show();
   }
 
   private open(select: boolean, restored?: string) {
