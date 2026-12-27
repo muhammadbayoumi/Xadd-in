@@ -282,6 +282,7 @@ namespace mbi.platform.editing
                 Work work;
                 EditTicket refused = Plan(inverse, kind, step, out work);
                 if (refused != null) return refused;
+                work.AtOnce = !waits;
                 stack.RemoveAt(stack.Count - 1);
                 EditTicket ticket = Enqueue(work);
                 // Before anyone hears of the call: a listener can submit an edit of the user's, and that one goes on waiting.
@@ -736,9 +737,13 @@ namespace mbi.platform.editing
             // Each set's row as the window saw it: once the deletes have moved the rows up, its sheet row names another there.
             Dictionary<PlannedSet, RowSnapshot> was = sets.ToDictionary(s => s, s => RowAt(table, s.Row.SheetRow));
             if (deletes.Count > 0 && work.Batch.DeletesFirst) WriteDeletes();
-            if (end == null && sets.Count > 0) WriteSets();
+            // Restore a single deleted row before changing the numbers below it. An immediate undo never queues a remainder.
+            bool restoreFirst = work.AtOnce && work.Tables.Count == 1 && !work.PartlyWritten && deletes.Count == 0 &&
+                                sets.Count > 0 && work.Inserts.Count == 1;
+            if (end == null && sets.Count > 0 && !restoreFirst) WriteSets();
             if (end == null && deletes.Count > 0 && !work.Batch.DeletesFirst) WriteDeletes();
             List<PlannedRow> tracked = Tracked();
+            if (restoreFirst) tracked.AddRange(sets);
 
             // Lowest rows first, so a position above is not moved by an insert below it.
             foreach (IGrouping<int, PlannedInsert> group in work.Inserts.Where(i => i.Source.TableId == tableId)
@@ -773,6 +778,20 @@ namespace mbi.platform.editing
                         work.InsertedAt[written[n].Source] = at;
                         tracked.Add(at);
                     }
+                }
+            }
+
+            if (restoreFirst && end == null)
+            {
+                WriteSets();
+                // Busy or locked leaves the cells untouched. Only claim nothing changed if the store also took the row back.
+                if (end?.Status == EditStatus.Waiting &&
+                    _store.DeleteRows(schema, new[] { work.InsertedAt.Values.Single().Row }).Outcome == WriteOutcome.Written)
+                {
+                    work.InsertedAt.Clear();
+                    work.WrittenParts.Clear();
+                    work.PartlyWritten = false;
+                    return end;
                 }
             }
 
@@ -1235,6 +1254,21 @@ namespace mbi.platform.editing
         /// <summary>Whether the window wrote to the table and could not read it back yet: <see cref="Current"/> holds it as it was before that write.</summary>
         internal bool IsUnread(string tableId) => _unread.ContainsKey(tableId);
 
+        // An insert can make two nameless rows identical. For a cell still open in the window, follow the old row
+        // through that insert only if the next read confirms its position and every value.
+        internal Func<RowSnapshot, TableSnapshot, RowSnapshot> AfterInsert(string tableId)
+        {
+            if (!_unread.TryGetValue(tableId, out Unread written) || !written.From.Contains(-1)) return null;
+            TableSnapshot before = _tables[tableId];
+            return (row, now) =>
+            {
+                if (row == null || now.BodyRowCount != written.From.Count || !before.Rows.Contains(row)) return null;
+                int place = written.From.IndexOf(row.SheetRow - before.HeaderRow - 1);
+                int sheetRow = now.HeaderRow + 1 + place;
+                return place >= 0 && AsLeft(before, now, sheetRow, written) ? RowIndex.Of(now).BySheetRow[sheetRow] : null;
+            };
+        }
+
         /// <summary>
         /// Whether <see cref="Current"/> holds what a batch's set of a cell gives: for a batch that waits, and, while the service tells
         /// of a call, for one that ended in it. A batch that ended is no proof by itself: it can have been refused (#2308), or
@@ -1404,6 +1438,7 @@ namespace mbi.platform.editing
             public Dictionary<RowInsert, PlannedRow> InsertedAt { get; } = new Dictionary<RowInsert, PlannedRow>();
             public WaitReason WaitingFor { get; set; }
             public bool PartlyWritten { get; set; }
+            public bool AtOnce { get; set; }
 
             /// <summary>How the batch's last run ended.</summary>
             public EditTicket Last { get; set; }

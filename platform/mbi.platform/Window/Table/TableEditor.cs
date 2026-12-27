@@ -348,6 +348,8 @@ namespace mbi.platform.window
         /// </summary>
         internal Func<IReadOnlyDictionary<string, CellValue>, bool> RowFilter { get; set; }
 
+        internal Func<RowSnapshot, TableSnapshot, RowSnapshot> AfterInsert { get; set; }
+
         /// <summary>Covers the grid with the skeleton while the table is read; the column headers stay.</summary>
         public void BeginLoading()
         {
@@ -394,6 +396,19 @@ namespace mbi.platform.window
                 // Before the first read no row is held, and then none is told by the count.
                 TableEditorRow[] match = TableRows.Match(_schema, snapshot, _bodyRows, before,
                                                          (row, header) => waits.Cells.TryGetValue(row, out List<string> cells) && cells.Contains(header, TableHeaders.Comparer));
+                if (AfterInsert != null && snapshot.BodyRowCount != _bodyRows)
+                {
+                    if (kept.Text != null && kept.Row.Key.Length == 0 && !match.Contains(kept.Row))
+                    {
+                        RowSnapshot moved = AfterInsert(kept.Row.Read, snapshot);
+                        if (moved != null)
+                        {
+                            int index = snapshot.Rows.ToList().IndexOf(moved);
+                            if (match[index] == null) match[index] = kept.Row;
+                        }
+                    }
+                    AfterInsert = null;
+                }
                 _bodyRows = snapshot.BodyRowCount;
                 // Keep the read's order even when only locally added rows are selected.
                 _copiedColumns = snapshot.Headers.Select(header => _schema.FindColumn(header))

@@ -647,11 +647,22 @@ namespace mbi.platform.window
         /// </summary>
         public void TakeOff(RowRef gone)
         {
+            // ShowOnly binds this read again until the next one arrives. Keep the old sheet coordinates for the other rows.
+            if (_snapshot != null && _snapshot.Rows.Any(r => r.SheetRow == gone.SheetRow && TableReading.KeyComparer.Equals(r.Key, gone.Key)))
+            {
+                _snapshot = new TableSnapshot(_snapshot.TableId, _snapshot.ExcelName, _snapshot.Headers,
+                    _snapshot.Rows.Where(r => r.SheetRow != gone.SheetRow).ToList(),
+                    _snapshot.Problems.Where(p => p.SheetRow != gone.SheetRow).ToList(),
+                    _snapshot.HasFormulas, _snapshot.Fingerprint, _snapshot.HeaderRow, _snapshot.BodyRowCount);
+            }
             TableEditorRow row = RowAt(gone);
             if (row == null) return;
             _editor.EndRowDeleted(row);
             KeepNewRowLineSoon();
         }
+
+        /// <summary>Keeps the position of a row being edited across an undo whose insert has yet to be read back.</summary>
+        public void FollowInsert(EditService edits) => _editor.AfterInsert = edits.AfterInsert(_editor.Schema.TableId);
 
         private TableEditorRow RowAt(RowRef at) =>
             _editor.EditorRows.FirstOrDefault(r => !r.IsNew && r.SheetRow == at.SheetRow && TableReading.KeyComparer.Equals(r.Key, at.Key));
