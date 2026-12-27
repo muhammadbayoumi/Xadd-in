@@ -143,3 +143,96 @@ test('Changing a caption opens the whole set fitted', async () => {
   draw(page, part('One', 220), part('Three'));
   near(scale(), before);
 });
+
+const move = ['Left', 'Right', 'Expand'].map((label, i) => ({ ...frame.sidePane, label, press: 80 + i,
+  key: i === 2 ? 'Ctrl+Shift+\\' : null }));
+const choice = { label: 'Size', chosen: 'A', line: [], items: [{ text: 'A', error: null }, { text: 'B', error: 'Missing' }] };
+const arrow = el => el.dispatchEvent(new el.ownerDocument.defaultView.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+
+test('Tabs wrap and send the open project', async () => {
+  const page = await open();
+  const tabs = page.document.querySelectorAll('.pane [role=tab]');
+  equal(tabs.length, 2);
+  equal(tabs[0].ariaSelected, 'true');
+  arrow(tabs[0]);
+  equal(page.document.activeElement === tabs[1], true);
+  equal(page.sent.at(-1), { t: 'open', v: 1, project: 'project-1', page: '', tab: 'issues' });
+});
+
+test('Choices views and links name their values', async () => {
+  const page = await open();
+  page.say({ ...pane, choice, notes: [{ text: 'Go', go: true }] });
+  const [a, b, plan] = page.document.querySelectorAll('.pane [role=radio]');
+  a.click();
+  plan.click();
+  equal(b.dataset.tip, 'Missing');
+  arrow(a);
+  arrow(plan);
+  page.document.querySelector('.pane-notes button').click();
+  equal(page.sent.filter(m => m.t === 'choose').map(m => [m.project, m.tab, m.what, m.value]),
+    ['B', 'sheet', 'Go'].map((v, i) => ['project-1', 'drawing', ['choice', 'view', 'note'][i], v]));
+});
+
+test('Crowded choices use a list even without drawings', async () => {
+  const page = await open();
+  const items = Array.from({ length: 8 }, (_, i) => ({ text: 'Size ' + i, error: i === 1 ? 'Missing' : null }));
+  page.say({ ...pane, choice: { ...choice, items, chosen: 'Size 0' }, none: 'No drawing' });
+  const drop = page.document.querySelector('.pane .dropdown');
+  await until(() => drop.checkVisibility());
+  drop.click();
+  const option = page.document.querySelectorAll('.pane [role=option]')[1];
+  await until(() => option.dataset.tip === 'Missing');
+  option.click();
+  equal(page.sent.at(-1).value, 'Size 1');
+  widths(page, 780, true);
+  await until(() => !drop.checkVisibility());
+});
+
+test('Choice text is never markup', async () => {
+  const page = await open();
+  const text = '<img src=x onerror=alert(1)>';
+  page.say({ ...pane, choice: { ...choice, items: [{ text, error: null }], chosen: text } });
+  equal(page.document.querySelector('.pane [role=radio]').textContent, text);
+  equal(page.document.querySelector('.pane img'), null);
+});
+
+test('Move checks the current side and expansion', async () => {
+  const page = await open();
+  page.say({ ...frame, move });
+  const menu = page.document.querySelector('.pane .menu');
+  const checks = () => [...menu.querySelectorAll('button')].map(b => b.ariaChecked);
+  page.document.querySelector('.pane button[aria-label=Move]').click();
+  equal(menu.querySelector('.menu-words').textContent, 'Move to');
+  equal(menu.querySelector('kbd').textContent, move[2].key);
+  equal(checks(), ['false', 'true', 'false']);
+  menu.querySelector('button').click();
+  equal(page.sent.at(-1).button, 80);
+  widths(page, 780, true, true);
+  equal(checks(), ['true', 'false', 'true']);
+});
+
+test('Backslash expands and returns the page focus', async () => {
+  const page = await open();
+  page.say({ ...frame, move });
+  const box = page.document.createElement('input');
+  page.document.querySelector('main').prepend(box);
+  box.focus();
+  for (const expanded of [true, false]) {
+    page.document.activeElement.dispatchEvent(new page.KeyboardEvent('keydown', {
+      code: 'Backslash', key: 'ذ', ctrlKey: true, shiftKey: true, bubbles: true }));
+    equal(page.sent.pop().button, 82);
+    widths(page, expanded ? 780 : 332, expanded);
+    equal(page.document.activeElement === (expanded ? page.document.querySelector('.pane [aria-selected=true]') : box), true);
+  }
+});
+
+test('A status refresh leaves an open choice list alone', async () => {
+  const page = await open();
+  const items = Array.from({ length: 8 }, (_, i) => ({ text: 'Size ' + i, error: null }));
+  page.say({ ...pane, choice: { ...choice, items, chosen: 'Size 0' } });
+  const button = page.document.querySelector('.pane .dropdown');
+  button.click();
+  equal(button.ariaExpanded, 'true');
+  page.say({ ...frame, status: [] });
+  equal(button.ariaExpanded, 'true');
+});

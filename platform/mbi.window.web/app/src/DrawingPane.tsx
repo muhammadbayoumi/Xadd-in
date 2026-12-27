@@ -10,7 +10,7 @@ interface Group {
   fit: (view: DrawingView, fitted: boolean) => void;
 }
 
-export function DrawingPane({ caption, svg, hidden, height, group }: ToPage['drawing']['parts'][number] & { group: Group }) {
+export function DrawingPane({ caption, svg, hidden, height, group, visible }: ToPage['drawing']['parts'][number] & { group: Group; visible: boolean }) {
   const status = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<DrawingView | null>(null);
@@ -34,7 +34,7 @@ export function DrawingPane({ caption, svg, hidden, height, group }: ToPage['dra
   }, [caption, svg, hidden]);
 
   return <div className="drawing-part" style={height ? { height } : { flex: 1 }}>
-    <div ref={box} className="drawing" />
+    <div ref={box} className="drawing" hidden={!visible} />
     <div ref={status} className="drawing-count" role="status" />
   </div>;
 }

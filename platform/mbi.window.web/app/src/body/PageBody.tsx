@@ -1,4 +1,4 @@
-import { showingWords } from '../pane/SidePane';
+import { showingBody } from '../pane/SidePane';
 import { on } from '../host';
 import { place } from '../place';
 import { TablesPane, tableOf } from './TablesPane';
@@ -22,10 +22,11 @@ function Body({ words, tables }: View) {
 export const [PageBody, show] = place<View>({ words: '', tables: null }, Body);
 
 // The text goes in as text, never as markup.
-on('words', ({ text }) => { showingWords(); show({ words: text, tables: null }); });
+on('words', ({ text }) => { showingBody(); show({ words: text, tables: null }); });
 
 // A table comes with the ids of all its page's tables, so the page is laid out once and each finds its place.
 on('table', (table) => {
+  showingBody();
   show({ words: '', tables: { page: table.page, ids: table.tables } });
   tableOf(table.id)?.show(table);
 });

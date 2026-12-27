@@ -10,7 +10,7 @@ function buttonsOf(frame: FrameToPage['frame']): (FrameButton | null)[] {
     ...frame.status.map(({ action }) => action),
     ...(frame.projects.find(({ id }) => id === open?.project)?.menu ?? []).flatMap(({ buttons }) => buttons),
     ...frame.top, ...(frame.account?.menu ?? []).flatMap(({ buttons }) => buttons),
-    frame.back, frame.forward, frame.sidebar, frame.sidePane,
+    frame.back, frame.forward, frame.sidebar, frame.sidePane, ...(frame.move ?? []),
   ];
 }
 

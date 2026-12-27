@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { stopPressesWhenOff } from '../controls/button.js';
 import { showTips } from '../controls/tip.js';
 import { on } from '../host';
+import { showPane } from '../pane/SidePane';
 import { place } from '../place';
 import { Edge } from './Edge';
 import type { FrameToPage, Widths } from './messages';
@@ -56,6 +57,7 @@ function Regions({ widths, body, pane }: Shown & { body: ReactNode; pane: ReactN
 export const [Frame, show] = place<Shown, { body: ReactNode; pane: ReactNode }>({ widths: null }, Regions);
 
 let frame: FrameToPage['frame'] | null = null;
+let returnTo: HTMLElement | null = null;
 let over = false;
 let asked = false;
 const inSidebar = (target: EventTarget | null) => target instanceof Element && target.closest('.side') !== null;
@@ -65,7 +67,16 @@ on('widths', ({ sidebar, pane }) => {
   const widths = { sidebar, pane }, had = inSidebar(document.activeElement);
   over = sidebar.over && sidebar.width > 0;
   asked = false;
+  const active = document.activeElement;
+  const leaving = pane.expanded && active instanceof HTMLElement && active.closest('.page');
+  if (leaving) returnTo = active;
   show({ widths });
+  showPane({ region: pane });
+  if (leaving) document.querySelector<HTMLElement>('.pane [role=tab][aria-selected=true]')?.focus();
+  if (!pane.expanded && returnTo) {
+    returnTo.focus();
+    returnTo = null;
+  }
   showSidebar(sidebar.width > 0);
   showTop({ widths });
   // The browser leaves the focus on nothing when the sidebar goes with it.
@@ -76,6 +87,7 @@ on('widths', ({ sidebar, pane }) => {
 on('frame', (next) => {
   frame = next;
   tellSidebar(next);
+  showPane({ frame: next });
   showTop({ frame: next });
   showStatus({ frame: next });
 });
