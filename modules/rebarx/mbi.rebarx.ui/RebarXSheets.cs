@@ -15,7 +15,7 @@ namespace mbi.rebarx.ui
     /// #1839), the title block, the notes, the parties, the revisions, the references and the version. It makes a type's sheet 2
     /// and its sections sheet of it (<see cref="SheetOf"/>, <see cref="SectionsSheetOf"/>), keeps the last of each for its mark
     /// with the reason where there is none, and lists the drawn types with a sheet missing (<see cref="NoSheets"/>, #1983). It
-    /// holds too the names of the two sheets and the words that say why a type has no sheet (#1748). The class has no window: the
+    /// holds too the names of the sheets and the words that say why a type has no sheet (#1748). The class has no window: the
     /// Drawing tab (<see cref="RebarXDrawingTab"/>) reads it, and the window that comes after it reads the same (#1982).
     /// </summary>
     internal sealed class RebarXSheets
@@ -67,6 +67,13 @@ namespace mbi.rebarx.ui
         private string _sectionsMark;
         private Sheet _sectionsSheet;
         private string _noSectionsSheet;
+        private readonly Dictionary<PileTypeSchedule, RebarXListsSheet> _fits = new Dictionary<PileTypeSchedule, RebarXListsSheet>();
+        private string _listsMark;
+        private Sheet _listsSheet;
+        private string _noListsSheet;
+        internal Dictionary<string, (int Number, string Detail)> ListWarnings { get; }
+            = new Dictionary<string, (int, string)>(PileMarks.Comparer);
+
         // Why each drawn type with no sheet has none, once an export asked (NoSheets); null until then.
         private IReadOnlyDictionary<string, string> _noSheets;
 
@@ -155,10 +162,9 @@ namespace mbi.rebarx.ui
             }
             try
             {
-                // The notes block: the model's notes for the type, then the project's (#1450).
-                IReadOnlyList<string> notes = SheetNotes.Lines(type, Schedule.Preferences, Notes);
-                Sheet sheet = RebarXSheet2.Of(type, Title, notes, Parties, Revisions, References,
-                                              Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), Version, ProjectWidth());
+                var fit = Fit(type);
+                Sheet sheet = RebarXSheet2.Of(type, Title, fit.Notes, Parties, Revisions, fit.References,
+                                              Schedule.KeyPlan(type), fit.Sheets, Version, ProjectWidth());
                 string leftOut = RebarXSheet2.DetailsLeftOut(type);
                 if (leftOut != null)
                 {
@@ -177,7 +183,7 @@ namespace mbi.rebarx.ui
             {
                 // The type alone: a message may hold a cell's text.
                 _log?.Warning("RebarX has no sheet 2 of pile type " + type.Mark + " (" + ex.GetType().Name + ").");
-                noSheet = WhyNoSheet(type.Mark, SheetView, type, ex);
+                noSheet = NoSheetText(type.Mark, SheetView, type, ex);
                 return null;
             }
         }
@@ -194,6 +200,7 @@ namespace mbi.rebarx.ui
                 string why;
                 Compose(type, out why);
                 if (why == null && RebarXSheet3.Needed(type)) ComposeSections(type, out why);
+                if (why == null && NeedsListsSheet(type.Mark)) ListsSheetOf(type.Mark, out why);
                 if (why != null) none.Add(type.Mark, why);
             }
             return _noSheets = none;
@@ -227,15 +234,15 @@ namespace mbi.rebarx.ui
             noSheet = null;
             try
             {
-                IReadOnlyList<string> notes = SheetNotes.Lines(type, Schedule.Preferences, Notes);
-                return RebarXSheet3.Of(type, Title, notes, Parties, Revisions, References,
-                                       Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), Version, ProjectWidth());
+                var fit = Fit(type);
+                return RebarXSheet3.Of(type, Title, fit.Notes, Parties, Revisions, fit.References,
+                                       Schedule.KeyPlan(type), fit.Sheets, Version, ProjectWidth());
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
                 // The type alone: a message may hold a cell's text.
                 _log?.Warning("RebarX has no sheet " + SectionsSheet + " of pile type " + type.Mark + " (" + ex.GetType().Name + ").");
-                noSheet = WhyNoSheet(type.Mark, SectionsSheetView, type, ex);
+                noSheet = NoSheetText(type.Mark, SectionsSheetView, type, ex);
                 return null;
             }
         }
@@ -266,32 +273,57 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal static string NoCageText(string mark, string sheet) => mark + " has no " + sheet + ": its cage isn't entered yet. Type its zones in Cage first.";
 
-        /// <summary>
-        /// Why a type has no sheet where the lists beside the drawings overfill their column: it names the list whose
-        /// shortening is enough, either one where each is, or both where neither is (#1776 item 1).
-        /// </summary>
-        /// <param name="mark">The type's mark.</param>
-        /// <param name="sheet">The sheet as its view names it: «Sheet 2».</param>
-        /// <param name="over">How much more height the blocks need than their column has, in mm.</param>
-        /// <param name="references">How many references are typed.</param>
-        /// <param name="projectLines">How many lines of the notes block the project's notes take, their heading included.</param>
-        internal static string ListsTooLongText(string mark, string sheet, double over, int references, int projectLines)
+        private RebarXListsSheet Fit(PileTypeSchedule type)
         {
-            bool byReferences = SheetBlockContent.ReferencesHeightMm(references) - SheetBlockContent.ReferencesHeightMm(0) >= over;
-            bool byNotes = SheetBlockContent.NotesHeightMm(projectLines) - SheetBlockContent.NotesHeightMm(0) >= over;
-            const string table = "the References table", notes = "Project notes in Settings";
-            string shorten = byReferences == byNotes ? table + (byReferences ? " or " : " and ") + notes : byReferences ? table : notes;
-            return mark + " has no " + sheet + ": the lists beside the drawings don't fit on it. Shorten " + shorten + ".";
+            if (!_fits.TryGetValue(type, out var fit))
+            {
+                var own = SheetNotes.Lines(type, Schedule.Preferences, Array.Empty<string>());
+                var notes = Notes.Count == 0 ? own : SheetNotes.Lines(type, Schedule.Preferences, Notes);
+                fit = RebarXListsSheet.Fit(type, notes, own, Revisions, References, Schedule.KeyPlan(type));
+                _fits.Add(type, fit);
+            }
+            return fit;
         }
 
-        // The words of a sheet's refusal: the lists' where they are too long, or else NoSheetText's.
-        private string WhyNoSheet(string mark, string sheet, PileTypeSchedule type, Exception refusal)
+        internal bool NeedsListsSheet(string mark) => ListsSheetView(mark) != null;
+
+        internal string ListsSheetView(string mark)
         {
-            double? over = RebarXSheet2.ListsOver(refusal);
-            if (over == null) return NoSheetText(mark, sheet, type, refusal);
-            int projectLines = SheetNotes.Lines(type, Schedule.Preferences, Notes).Count
-                             - SheetNotes.Lines(type, Schedule.Preferences, Array.Empty<string>()).Count;
-            return ListsTooLongText(mark, sheet, over.Value, References.Count, projectLines);
+            if (mark == null || !Drawings.Types.Any(t => PileMarks.Comparer.Equals(t.Mark, mark))) return null;
+            var type = Schedule.Types.First(t => PileMarks.Comparer.Equals(t.Mark, mark));
+            if (type.Zones.Count == 0) return null;
+            var fit = Fit(type);
+            return fit.DocumentsLeft == 0 && fit.ProjectNotesLeft == 0 ? null : "Sheet " + fit.Sheets.ToString(CultureInfo.InvariantCulture);
+        }
+
+        internal Sheet ListsSheetOf(string mark, out string why)
+        {
+            why = null;
+            string view = ListsSheetView(mark);
+            if (view == null) return null;
+            if (_listsMark != mark)
+            {
+                _listsMark = mark;
+                _listsSheet = null;
+                _noListsSheet = null;
+                var type = Schedule.Types.First(t => PileMarks.Comparer.Equals(t.Mark, mark));
+                var fit = Fit(type);
+                try
+                {
+                    var extra = RebarXListsSheet.Of(fit, Title, Parties, Version, ProjectWidth());
+                    _listsSheet = extra.Sheet;
+                    // Of currently reports only documents omitted from the final sheet.
+                    ListWarnings[type.Mark] = (fit.Sheets, results.ProjectWarnings.ListDetail(
+                        fit.DocumentsLeft, References.Count, fit.ProjectNotesLeft, Notes.Count, fit.Sheets, extra.Unprinted, 0));
+                }
+                catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
+                {
+                    _log?.Warning("RebarX has no " + view + " of pile type " + mark + " (" + ex.GetType().Name + ").");
+                    _noListsSheet = NoSheetText(mark, view, type, ex);
+                }
+            }
+            why = _noListsSheet;
+            return _listsSheet;
         }
     }
 }

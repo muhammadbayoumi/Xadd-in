@@ -238,13 +238,28 @@ namespace RebarX.UI.Tests
             Assert.Null(noSheet);
         }
 
-        [Fact]
-        public void SheetOf_WhereTheListsAreTooLong_NamesTheOneToShorten()
+        /// <summary>Overflowing documents have a continuation and a single warning.</summary>
+        [Theory]
+        [InlineData(200, false)]
+        [InlineData(500, true)]
+        public void LongListsKeepBothSheets(int documents, bool omitted)
         {
-            RebarXSheets sheets = Of(References(200));
-
-            Assert.Null(sheets.SheetOf("P1", out string noSheet));
-            Assert.Equal("P1 has no Sheet 2: the lists beside the drawings don't fit on it. Shorten the References table.", noSheet);
+            RebarXSheets sheets = Of(References(documents));
+            Assert.NotNull(sheets.SheetOf("P1", out string why));
+            Assert.Null(why);
+            Assert.True(sheets.NeedsListsSheet("P1"));
+            var extra = sheets.ListsSheetOf("P1", out why);
+            Assert.Null(why);
+            Assert.NotNull(extra);
+            Assert.Same(extra, sheets.ListsSheetOf("P1", out _));
+            Assert.Empty(sheets.NoSheets());
+            string detail = Assert.Single(sheets.ListWarnings).Value.Detail;
+            if (omitted) Assert.EndsWith("documents are on no sheet. Shorten the References table.", detail);
+            else Assert.EndsWith("The whole list is on Sheet 4.", detail);
+            Assert.False(sheets.NeedsListsSheet(null));
+            Assert.False(sheets.NeedsListsSheet("missing"));
+            Assert.Null(Of().ListsSheetOf("P1", out why));
+            Assert.Null(why);
         }
 
         [Fact]

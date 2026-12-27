@@ -103,7 +103,7 @@ namespace mbi.rebarx.ui
         private DrawingCanvas _sheetCanvas;
         // The views' group, and in it the sections sheet's view while the type shown has a sections sheet (#1521).
         private FlowLayoutPanel _views;
-        private RadioButton _sectionsChoice;
+        private RadioButton _sectionsChoice, _listsChoice;
 
         // The tables read now, the content's; and what the content does when the status line changes.
         private readonly Func<IReadOnlyDictionary<TableSchema, ReadResult>> _reads;
@@ -250,6 +250,7 @@ namespace mbi.rebarx.ui
             ComboBox picker = drawn && InBody(_picker) ? _picker : null;
             Control views = drawn && InBody(_sheetChoice?.Parent) ? _sheetChoice.Parent : null;
             bool keepSheet = _sheetChoice != null && _sheetChoice.Checked;
+            bool keepLists = _listsChoice?.Checked == true;
             bool keepSections = _sectionsChoice != null && _sectionsChoice.Checked;
             DrawingCanvas[] canvases = drawn ? Canvases().ToArray() : new DrawingCanvas[0];
             Label[] notDrawn = NotDrawnLines(drawings);
@@ -263,6 +264,7 @@ namespace mbi.rebarx.ui
                 _drawingsChoice = null;
                 _sheetChoice = null;
                 _sectionsChoice = null;
+                _listsChoice = null;
                 _views = null;
             }
             if (canvases.Length == 0)
@@ -297,7 +299,7 @@ namespace mbi.rebarx.ui
             Stack(_picker);
             foreach (Label line in notDrawn) Stack(line);
 
-            Stack(views ?? Views(keepSheet || keepSections));
+            Stack(views ?? Views(keepSheet || keepSections || keepLists));
 
             int index = keepMark == null ? -1 : _picker.Items.IndexOf(keepMark);
             if (index < 0) index = Math.Max(0, _picker.Items.IndexOf(Current(reads).FirstDrawn));
@@ -312,8 +314,9 @@ namespace mbi.rebarx.ui
             if (_elevation == null) _elevation = Canvas(ElevationCaption(chosen.Mark), PileDrawingBodies.ElevationHeightDip);
             Show(chosen);
             // Views made again show the sections sheet again where the type kept has one, else its sheet 2. Views kept hold
-            // what was checked, and SectionsView keeps or takes away their sections sheet's view (#1574).
+            // what was checked, and OptionalView keeps or takes away their sections sheet's view (#1574).
             if (views == null && keepSections && _sectionsChoice != null) _sectionsChoice.Checked = true;
+            if (views == null && keepLists && _listsChoice != null) _listsChoice.Checked = true;
             _picker.SelectedIndex = index;
             _picker.SelectedIndexChanged += PickerChanged;
         }
@@ -334,7 +337,7 @@ namespace mbi.rebarx.ui
         private bool HoldForPress(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
             Control pressed = (Control.MouseButtons & MouseButtons.Left) == 0 ? null
-                : new Control[] { _drawingsChoice, _sheetChoice, _sectionsChoice }.Where(view => InBody(view?.Parent))
+                : new Control[] { _drawingsChoice, _sheetChoice, _sectionsChoice, _listsChoice }.Where(view => InBody(view?.Parent))
                     .Concat(Canvases()).Concat(_notDrawn.Where(InBody))
                     .FirstOrDefault(control => control.Focused);
             if (pressed == null)
@@ -418,7 +421,7 @@ namespace mbi.rebarx.ui
         }
 
         // The choice of the views, the sheet's chosen when it was before a Recognize. The sections sheet's view joins them for a
-        // type that has one (SectionsView).
+        // type that has one (OptionalView).
         private Control Views(bool sheet)
         {
             var views = new FlowLayoutPanel
@@ -437,23 +440,23 @@ namespace mbi.rebarx.ui
             return views;
         }
 
-        // The sections sheet's view, there while the type shown has a sections sheet (#1521): added after Sheet 2 when one
-        // comes, and taken away when it goes, Sheet 2 shown in its place if it was shown.
-        private void SectionsView(bool needed)
+        // Keep the same button when the lists sheet changes number between types.
+        private void OptionalView(ref RadioButton button, string title)
         {
             if (_views == null) return;
-            if (needed && _sectionsChoice == null)
+            if (title != null && button == null)
             {
-                var choice = new RadioButton { Text = SectionsSheetView, AutoSize = true };
+                var choice = new RadioButton { Text = title, AutoSize = true };
                 _views.Controls.Add(choice);
                 choice.CheckedChanged += (sender, e) => Picked(choice);
-                _sectionsChoice = choice;
+                button = choice;
             }
-            else if (!needed && _sectionsChoice != null)
+            else if (title != null) button.Text = title;
+            else if (button != null)
             {
-                RadioButton gone = _sectionsChoice;
+                RadioButton gone = button;
                 bool shown = gone.Checked;
-                _sectionsChoice = null;
+                button = null;
                 _views.Controls.Remove(gone);
                 gone.Dispose();
                 if (shown) _sheetChoice.Checked = true;
@@ -464,7 +467,7 @@ namespace mbi.rebarx.ui
         private void Picked(RadioButton picked)
         {
             if (!picked.Checked) return;
-            foreach (RadioButton other in new[] { _drawingsChoice, _sheetChoice, _sectionsChoice })
+            foreach (RadioButton other in new[] { _drawingsChoice, _sheetChoice, _sectionsChoice, _listsChoice })
                 if (other != null && other != picked) other.Checked = false;
             ShowView();
         }
@@ -487,7 +490,8 @@ namespace mbi.rebarx.ui
         {
             if (_sheetChoice == null || _elevation == null) return;
             bool sections = _sectionsChoice != null && _sectionsChoice.Checked;
-            bool sheet = _sheetChoice.Checked || sections;
+            bool lists = _listsChoice?.Checked == true;
+            bool sheet = _sheetChoice.Checked || sections || lists;
             _elevation.Visible = !sheet;
             foreach (DrawingCanvas section in _sections) section.Visible = !sheet;
             if (!sheet)
@@ -495,14 +499,15 @@ namespace mbi.rebarx.ui
                 if (_sheetCanvas != null) _sheetCanvas.Visible = false;
                 return;
             }
-            string caption = sections ? SectionsSheetCaption(_shownMark) : SheetCaption(_shownMark);
+            string caption = lists ? _listsChoice.Text + ", " + _shownMark : sections ? SectionsSheetCaption(_shownMark) : SheetCaption(_shownMark);
             if (_sheetCanvas == null) _sheetCanvas = Canvas(caption, SheetHeightDip);
             else if (_failed.Contains(_sheetCanvas)) _sheetCanvas = Remade(_sheetCanvas, SheetHeightDip);
             _sheetCanvas.MostScaleDipPerUnit = DrawingCanvas.MostScaleDipPerMillimetre;
             _sheetCanvas.AccessibleName = caption;
             _sheetCanvas.Visible = true;
             string none;
-            Sheet shown = sections ? SectionsSheetOf(_shownMark, out none) : SheetOf(_shownMark, out none);
+            Sheet shown = lists ? Current(ReadsShown()).ListsSheetOf(_shownMark, out none)
+                : sections ? SectionsSheetOf(_shownMark, out none) : SheetOf(_shownMark, out none);
             Scene scene = null;
             try
             {
@@ -510,7 +515,7 @@ namespace mbi.rebarx.ui
             }
             catch (InvalidOperationException ex)
             {
-                _context?.Log?.Warning("RebarX could not show sheet " + (sections ? SectionsSheet : "2") + " of pile type " + _shownMark
+                _context?.Log?.Warning("RebarX could not show " + (lists ? _listsChoice.Text : sections ? SectionsSheetView : SheetView) + " of pile type " + _shownMark
                                        + " (" + ex.GetType().Name + ").");
                 none = DrawingCanvas.FailureText;
             }
@@ -553,7 +558,9 @@ namespace mbi.rebarx.ui
                 _sections[i].AccessibleName = SectionCaption(type.Sections[i], type.Mark);
                 _sections[i].Scene = type.Sections[i].Scene;
             }
-            SectionsView(NeedsSectionsSheet(type.Mark));
+            OptionalView(ref _sectionsChoice, NeedsSectionsSheet(type.Mark) ? SectionsSheetView : null);
+            OptionalView(ref _listsChoice, Current(ReadsShown())?.ListsSheetView(type.Mark));
+            if (_listsChoice != null) _views.Controls.SetChildIndex(_listsChoice, _views.Controls.Count - 1);
             ShowView();
         }
 
@@ -626,20 +633,26 @@ namespace mbi.rebarx.ui
 
         private string WhyNoExport(string mark)
         {
-            if (Current(ReadsShown()) == null) return null;
+            var project = Current(ReadsShown());
+            if (project == null) return null;
             if (mark == null) return NothingDrawnText;
             string noSheet;
             if (SheetOf(mark, out noSheet) == null) return noSheet;
-            return NeedsSectionsSheet(mark) && SectionsSheetOf(mark, out noSheet) == null ? noSheet : null;
+            if (NeedsSectionsSheet(mark) && SectionsSheetOf(mark, out noSheet) == null) return noSheet;
+            return project.NeedsListsSheet(mark) && project.ListsSheetOf(mark, out noSheet) == null ? noSheet : null;
         }
 
         // Whether the chosen type's sheets compose: the split's condition.
         private bool HasSheet() => Exportable(ChosenMark());
 
-        // Whether a type's sheets all compose: its sheet 2, and its sections sheet where it has one (#1521). The export writes
-        // them together or not at all.
-        private bool Exportable(string mark) =>
-            SheetOf(mark, out _) != null && (!NeedsSectionsSheet(mark) || SectionsSheetOf(mark, out _) != null);
+        // The export writes all of a type's sheets together.
+        private bool Exportable(string mark)
+        {
+            var project = Current(ReadsShown());
+            return project?.SheetOf(mark, out _) != null
+                && (!project.NeedsSectionsSheet(mark) || project.SectionsSheetOf(mark, out _) != null)
+                && (!project.NeedsListsSheet(mark) || project.ListsSheetOf(mark, out _) != null);
+        }
 
         // Whether the type of the mark has a sections sheet (RebarXSheet3.Needed): false where the reads are not usable.
         private bool NeedsSectionsSheet(string mark)
@@ -673,11 +686,13 @@ namespace mbi.rebarx.ui
 
         // The sections sheet's file beside the chosen one: its name with the " - Sheet 2" FileBaseName ends it with made
         // " - Sheet 3", or else " - Sheet 3" after it, in the same folder with the same extension.
-        internal static string SectionsSheetPath(string path)
+        internal static string SectionsSheetPath(string path) => SheetPath(path, SectionsSheetView);
+
+        private static string SheetPath(string path, string view)
         {
-            string two = SheetFileSuffix + "2", three = SheetFileSuffix + SectionsSheet;
+            string two = SheetFileSuffix + "2", suffix = " - " + view;
             string name = Path.GetFileNameWithoutExtension(path);
-            name = name.EndsWith(two, StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - two.Length) + three : name + three;
+            name = name.EndsWith(two, StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - two.Length) + suffix : name + suffix;
             return Path.Combine(Path.GetDirectoryName(path) ?? "", name + Path.GetExtension(path));
         }
 
@@ -733,8 +748,11 @@ namespace mbi.rebarx.ui
             // Of the read the sheets were made of, so before the dialog.
             RebarXSheets project = Current(ReadsShown());
             if (project == null) return;
+            string listsView = project.ListsSheetView(mark);
+            Sheet lists = listsView == null ? null : project.ListsSheetOf(mark, out _);
+            if (listsView != null && lists == null) return;
             ProjectWarnings warnings = ProjectWarnings.Of(project.Read, project.Drawings.LeftOut, project.NoSheets(),
-                                                           project.ScaleWarnings, project.DetailsLeftOut);
+                                                           project.ScaleWarnings, project.DetailsLeftOut, project.ListWarnings);
             // Without the host's dialogs there is no one to ask where, so nothing is written.
             mbi.platform.IDialogs dialogs = _context?.Dialogs;
             if (dialogs == null) return;
@@ -743,6 +761,7 @@ namespace mbi.rebarx.ui
 
             var sheets = new List<KeyValuePair<string, Sheet>> { new KeyValuePair<string, Sheet>(path, sheet) };
             if (sections != null) sheets.Add(new KeyValuePair<string, Sheet>(SectionsSheetPath(path), sections));
+            if (lists != null) sheets.Add(new KeyValuePair<string, Sheet>(SheetPath(path, listsView), lists));
             var targets = new List<KeyValuePair<string, Action<Stream>>>();
             TrueTypeFont font = null;
             if (!cad || !warnings.IsEmpty)
@@ -788,7 +807,7 @@ namespace mbi.rebarx.ui
             }
 
             // Runs on the window's thread, by the owner's word on #1327 (architecture SHOULD-2, 2026-12-21: «Name the bound,
-            // merge»). Its bound: two sheets at most, sheet 2 and, where the type has one, its sections sheet; for each a PDF,
+            // merge»). Its bound: three sheets at most, sheet 2 and any sections and lists sheets; for each a PDF,
             // or a DWG and a DXF, of a few MB, written to the folder the user has just picked in the save dialog; the warnings page, a few
             // pages of text (#1839); and for the PDFs the font read above once (Segoe UI, about 1 MB). The slowest measured, a 16-cut type's first CAD export of a
             // session in a 32-bit process, took 0.85 s (#1597's performance review). The platform has no background runner
@@ -799,7 +818,7 @@ namespace mbi.rebarx.ui
             }
             catch (Exception ex)
             {
-                _context?.Log?.Warning("RebarX could not write " + (sections == null ? "sheet 2" : "sheets 2 and " + SectionsSheet) + " of pile type " + mark
+                _context?.Log?.Warning("RebarX could not write " + (lists != null ? "the sheets" : sections == null ? "sheet 2" : "sheets 2 and " + SectionsSheet) + " of pile type " + mark
                                        + " (" + ex.GetType().Name + ").");
                 dialogs.Error(title, ex.Message);
                 return;
