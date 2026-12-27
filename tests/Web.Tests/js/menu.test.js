@@ -52,6 +52,9 @@ async function openMenus(look = 'clay.light', width = 800, height = 600) {
   return { page, get, style, place, isOpen, focus, over, system, fill, putMenuOn, openMenu, putAt, watchToClose };
 }
 
+// A menu that has just opened is placed once more by itself. What a case changes after this is all that can place it again.
+const settled = (page) => new Promise((resolve) => page.setTimeout(resolve, 100));
+
 // Where a row's words and its icon start, from the menu's own edge.
 const starts = (get, menu, row) => ['svg', 'span'].map((part) => {
   const found = get(row).querySelector(part);
@@ -270,6 +273,145 @@ test('It opens where there is room', async () => {
   await click(get('clipped'));
   const cad = place('cad');
   equal(page.document.elementFromPoint(cad.left + 150, cad.top + 14).closest('button').id, 'cad');
+});
+
+test('An open menu follows the row above its button', async () => {
+  const { page, get, place, focus, putMenuOn, isOpen } = await openMenus();
+  // A new row moves the button without resizing it or scrolling the page.
+  const button = get('account'), above = page.document.createElement('div');
+  button.style.position = 'static';
+  button.before(above);
+  putMenuOn(button, get('menu'));
+  button.focus();
+  await press('ArrowDown');
+  await press('ArrowDown');
+  const start = place('menu').top;
+  above.style.height = '34px';
+  await until(() => place('menu').top === start + 34);
+  equal([place('menu').top - place('account').bottom, focus()], [4, 'checked']);
+  above.remove();
+  await until(() => place('menu').top === start);
+  equal(focus(), 'checked');
+  get('scroller').scrollTop = 40;
+  await until(() => !isOpen('menu'));
+});
+
+test('A menu follows a button that is half out of sight', async () => {
+  const { page, get, place, putMenuOn, isOpen } = await openMenus();
+  const list = page.document.createElement('div'), above = page.document.createElement('div'), button = get('account');
+  list.style.cssText = 'position: absolute; left: 20px; top: 100px; width: 300px; height: 100px; overflow: auto;';
+  above.style.height = '80px';
+  button.style.position = 'static';
+  list.append(above, button);
+  page.document.body.append(list);
+  putMenuOn(button, get('menu'));
+  await click(button);
+  const below = () => place('menu').top - place('account').bottom, start = place('menu').top;
+  equal([place('account').bottom > 200, below()], [true, 4]);
+  above.style.height = '46px';
+  await until(() => place('menu').top === start - 34);
+  equal([isOpen('menu'), below()], [true, 4]);
+});
+
+test('A menu closes when its button is out of sight', async () => {
+  const { page, get, focus, putMenuOn, isOpen } = await openMenus();
+  const button = get('account'), above = page.document.createElement('div');
+  button.style.position = 'static';
+  button.before(above);
+  putMenuOn(button, get('menu'));
+  // Pushed below the window, and then hidden where it stands.
+  for (const [property, value] of [['height', '700px'], ['display', 'none']]) {
+    above.style.height = '';
+    button.focus();
+    await press('ArrowDown');
+    equal([isOpen('menu'), focus()], [true, 'settings']);
+    (property === 'height' ? above : button).style[property] = value;
+    await until(() => !isOpen('menu'));
+    equal(button.getAttribute('aria-expanded'), 'false');
+  }
+});
+
+test('More rows leave the last one within reach', async () => {
+  const { page, get, place, focus, fill, putMenuOn } = await openMenus('clay.light', 800, 600);
+  const menu = get('long');
+  fill('long', 40, 'menuitem');
+  const more = [...menu.children].slice(2);
+  for (const row of more) row.remove();
+  putMenuOn(get('account'), menu);
+  get('account').focus();
+  await press('ArrowDown');
+  await press('ArrowDown');
+  await settled(page);
+  menu.append(...more);
+  await until(() => place('long').bottom <= 592 && menu.scrollHeight > menu.clientHeight);
+  equal(focus(), 'long-2');
+  await press('End');
+  equal([focus(), place('long-40').bottom <= place('long').bottom], ['long-40', true]);
+});
+
+test('A long menu that moves shows the same rows', async () => {
+  const { page, get, place, fill, focus, putMenuOn } = await openMenus();
+  const button = get('account'), above = page.document.createElement('div'), menu = get('long');
+  button.style.position = 'static';
+  button.before(above);
+  fill('long', 40, 'menuitem');
+  putMenuOn(button, menu);
+  const moveTo = async (high) => {
+    above.style.height = `${high}px`;
+    await until(() => place('long').top === place('account').bottom + 4);
+  };
+  // Opened with the pointer and scrolled with the wheel: it stays where it was scrolled to.
+  await click(button);
+  await settled(page);
+  menu.scrollTop = 200;
+  await moveTo(34);
+  equal(menu.scrollTop, 200);
+  // With the keys: the current row stays in sight as the menu gets less room.
+  await press('End');
+  await moveTo(100);
+  equal([focus(), place('long-40').bottom <= place('long').bottom], ['long-40', true]);
+});
+
+test('A menu keeps the end of a button that grows', async () => {
+  const { page, get, place, putMenuOn } = await openMenus();
+  putMenuOn(get('other'), get('plain'), { line: 'end' });
+  await click(get('other'));
+  await settled(page);
+  const start = place('other').right;
+  get('other').textContent = 'Other, with more words';
+  await until(() => place('plain').right === place('other').right);
+  equal(place('other').right > start, true);
+});
+
+test('Longer words stay inside the right edge', async () => {
+  const { page, get, place, focus, putMenuOn } = await openMenus();
+  get('other').style.left = '570px';
+  putMenuOn(get('other'), get('plain'));
+  get('other').focus();
+  await press('ArrowDown');
+  await settled(page);
+  const edge = place('plain').right;
+  get('pdf').firstElementChild.firstChild.data = 'Export the whole project and all its drawings to a single PDF';
+  await until(() => place('plain').right === 792);
+  equal([edge < 792, focus()], [true, 'pdf']);
+});
+
+test('A second click cannot press the page behind', async () => {
+  const { page, get, place, focus, putMenuOn } = await openMenus();
+  const seen = [];
+  get('settings').addEventListener('click', () => seen.push('settings'));
+  get('other').addEventListener('click', () => seen.push('other'));
+  putMenuOn(get('account'), get('menu'));
+  await click(get('account'));
+  const row = place('settings'), x = (row.left + row.right) / 2, y = (row.top + row.bottom) / 2;
+  get('other').style.cssText = `left: ${x - 10}px; top: ${y - 10}px`;
+  await click(get('settings'));
+  equal(page.document.elementFromPoint(x, y).id, 'other');
+  await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 2 });
+  await mouse('mouseReleased', x, y, { button: 'left', clickCount: 2 });
+  equal([seen, focus()], [['settings'], 'account']);
+  await click(get('other'));
+  equal(seen, ['settings', 'other']);
 });
 
 test('The account menu stands over its button', async () => {
