@@ -5,7 +5,7 @@ import { ducts, sizes, tableOf, changed } from './tables.js';
 
 // The built page with a table on it. Every colour is made up, so a colour that is seen here came from the role it is named for.
 const roles = { background: 'rgb(1, 1, 1)', card: 'rgb(2, 2, 2)', muted: 'rgb(3, 3, 3)', border: 'rgb(4, 4, 4)', foreground: 'rgb(5, 5, 5)', 'muted-foreground': 'rgb(6, 6, 6)',
-  'tertiary-foreground': 'rgb(7, 7, 7)', 'destructive-600': 'rgb(8, 8, 8)', 'warning-600': 'rgb(9, 9, 9)', 'warning-300': 'rgb(10, 10, 10)' };
+  'tertiary-foreground': 'rgb(7, 7, 7)', 'destructive-600': 'rgb(8, 8, 8)', 'warning-600': 'rgb(9, 9, 9)', 'warning-300': 'rgb(10, 10, 10)', 'brand-link': 'rgb(11, 11, 11)' };
 
 async function openTables(messages, { width = 800, height = 600, theme = 'clay.light', dark = false } = {}) {
   const page = await openPage(width, height);
@@ -636,6 +636,55 @@ test('An open box shows a number that is whole', async () => {
     const label = at.querySelector('.table-editor');
     equal([text, label.hidden, label.dataset.cut], [text, false, cut]);
     await press('Escape');
+  }
+});
+
+test('An edge and the bar stand at the first cell', async () => {
+  for (const theme of ['clay.light', 'clay.dark', 'supabase.light', 'supabase.dark', 'contrast']) for (const numbered of [true, false]) {
+    const { grid, cell, row, page, style, place } = await openTables(tableOf(4, 3, { head: { numbered }, rows: { 2: { mark: 'warning', note: 'Warning.' }, 3: { mark: 'error', note: 'Error.' } } }), { theme, dark: theme.endsWith('.dark') });
+    grid.focus();
+    await press('ArrowDown', { times: 3 });
+    const at = [theme, numbered], shadow = (id) => style(cell(id, 0)).boxShadow, plain = theme === 'contrast';
+    equal([at, shadow(1), shadow(2).startsWith(roles['warning-600']), shadow(3).startsWith(roles['destructive-600']), shadow(4).startsWith('rgb(11, 11, 11)')], [at, 'none', !plain, !plain, !plain]);
+    if (numbered) equal([at, [2, 3, 4].map((id) => style(row(id).querySelector('.table-left')).boxShadow)], [at, ['none', 'none', 'none']]);
+    // What waits there leaves the edge as it is.
+    page.say(changed({ cells: [{ row: 2, at: 0, text: 'N', state: 'waiting' }] }));
+    equal([at, style(cell(2, 0), '::before').left], [at, plain ? '2px' : '4px']);
+  }
+});
+
+test('Add has a plus, plain words and room under it', async () => {
+  for (const [width, height] of [[1100, 640], [600, 400]]) for (const theme of ['clay.light', 'clay.dark', 'supabase.light', 'supabase.dark']) for (const caption of ['Ducts', undefined]) {
+    const { page, card, style, place, cell } = await openTables({ ...ducts, head: { ...ducts.head, caption, deletes: true } }, { width, height, theme, dark: theme.endsWith('.dark') });
+    const add = page.document.querySelector('[data-kind="add"]'), icon = add.querySelector('svg'), at = [width, theme, caption];
+    equal([at, add.textContent, style(add).fontWeight, icon.querySelectorAll('path').length, place(icon).width, Math.round(place(card).top - place(add).bottom)], [at, 'Add duct', '400', 2, 16, 9]);
+    equal([at, icon === add.firstElementChild, style(add.parentElement).fontWeight], [at, true, '600']);
+    // A second message leaves one plus and the button of before.
+    page.say({ ...ducts, head: { ...ducts.head, caption, add: 'Add another' } });
+    equal([at, add.isConnected, add.textContent, add.querySelectorAll('svg').length], [at, true, 'Add another', 1]);
+  }
+});
+
+test('The bin has the quiet colour', async () => {
+  for (const theme of ['clay.light', 'clay.dark', 'supabase.light', 'supabase.dark']) {
+    const { row, style, page } = await openTables({ ...ducts, head: { ...ducts.head, deletes: true, keys: [0] } }, { theme, dark: theme.endsWith('.dark') });
+    equal([theme, style(row(1).querySelector('.table-action .button')).color], [theme, roles['muted-foreground']]);
+  }
+});
+
+test('Long words of an empty table wrap in view', async () => {
+  const empty = "No piles yet. Add one, or leave the table empty: the schedule then uses each type's typed count.";
+  for (const [width, columns] of [[600, 14], [320, 14], [320, 3], [1100, 3]]) {
+    const { page, card, scroll, newRow, place } = await openTables(tableOf(0, columns, { head: { empty, deletes: true } }), { width, height: 400 });
+    const words = newRow().nextElementSibling.querySelector('div'), at = [width, columns];
+    for (const left of [0, 200]) {
+      scroll(0, left);
+      const range = page.document.createRange();
+      range.selectNodeContents(words);
+      const box = range.getBoundingClientRect(), view = place(card);
+      equal([at, left, box.left >= view.left, box.right <= view.left + 1 + card.clientWidth, box.bottom <= view.top + 1 + card.clientHeight], [at, left, true, true, true]);
+    }
+    equal([at, words.offsetHeight > 34], [at, width === 320]);
   }
 });
 
