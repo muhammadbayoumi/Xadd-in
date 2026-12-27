@@ -2,8 +2,8 @@ namespace mbi.window.core
 {
     /// <summary>
     /// Whether the window follows Office's theme or is light or dark of its own: the Theme row of its Settings sheet
-    /// (F), F3.1 on the stage-4 reference sheet (W-S6 part 5b, #961). <see cref="WindowSettings"/> keeps the choice.
-    /// Nothing draws by it yet, as the theme the settings give is a later task's.
+    /// (F), F3.1 on the stage-4 reference sheet (W-S6 part 5b, #961). <see cref="WindowSettings"/> keeps the choice,
+    /// and the platform's <c>WindowTheme.ForSettings</c> gives its colours.
     /// </summary>
     public enum WindowThemeChoice
     {

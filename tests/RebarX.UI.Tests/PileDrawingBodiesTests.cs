@@ -1,4 +1,8 @@
 using System;
+using System.IO;
+using mbi.platform.projects;
+using mbi.project.file;
+using mbi.window.core;
 using System.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
@@ -14,6 +18,54 @@ namespace RebarX.UI.Tests
 {
     public class PileDrawingBodiesTests
     {
+        [Fact]
+        public void The_plan_and_drawing_follow_rows_until_a_manual_choice_of_the_same_type()
+        {
+            using var services = new RebarXProductPagesTests();
+            var product = new RebarXPaged(services);
+            using var projects = new Projects(new[] { product.Product }, new ProjectFiles(), TextHasher.Instance,
+                services, services, () => DateTimeOffset.Now, TimeSpan.Zero);
+            string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".xlsx");
+            try
+            {
+                using (var from = GetType().Assembly.GetManifestResourceStream("Cases/12-three-types.xlsx"))
+                using (var to = File.Create(path)) from.CopyTo(to);
+                var project = projects.OpenAsync(path).Result.Project;
+                using var pages = product.CreatePages(project, project.Work);
+                var piles = project.Edits.Current.Tables[PileTables.Piles];
+                var edit = new EditBatch("Five piles");
+                var names = new[] { "A-01", "A-02", "A-03", "B-01", "B-02" };
+                var types = new[] { "P1", "P1", "P2", "P2", "P3" };
+                for (int i = 0; i < names.Length; i++)
+                {
+                    var row = new RowRef(piles.Rows[i].Key, piles.Rows[i].SheetRow);
+                    edit.Set(PileTables.Piles, row, piles.Headers[0], CellValue.FromText(names[i]));
+                    edit.Set(PileTables.Piles, row, RebarXTables.HeaderOf(PileTables.Piles, PileTables.Type), CellValue.FromText(types[i]));
+                }
+                Assert.Equal(EditStatus.Written, project.Edits.Submit(edit).Status);
+                piles = project.Edits.Current.Tables[PileTables.Piles];
+                var channel = pages.Content.Page("piles").Selection;
+                DrawingBody Body(string tab) => (DrawingBody)pages.Body("rebarx." + tab);
+                var scene = Body("plan").Shown.Parts.Single().Scene;
+                void Select(int index, string expected)
+                {
+                    var row = piles.Rows[index];
+                    channel.Select(new PageSelection(PileTables.Piles, row.Key, row.SheetRow), SelectionSource.Page);
+                    var plan = Body("plan");
+                    Assert.Equal(TableEntities.Row(PileTables.Piles, row.Key), Assert.Single(plan.Marked));
+                    Assert.Same(scene, plan.Shown.Parts.Single().Scene);
+                    Assert.Equal(expected, Body("drawing").Choice.Chosen);
+                }
+                Select(0, "P1");
+                Select(2, "P2");
+                Body("drawing").Choice.Choose("P3");
+                Select(3, "P3");
+                Select(0, "P1");
+                channel.Select(null, SelectionSource.Page);
+                Assert.Empty(Body("plan").Marked);
+            }
+            finally { File.Delete(path); }
+        }
         private static RebarXSheets Sheets(params TableSnapshot[] tables)
         {
             var book = Example.Workbook(tables);

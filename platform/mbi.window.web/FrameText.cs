@@ -98,7 +98,7 @@ namespace mbi.window.web
 
             // The number belongs to what is read, and not to the object: a product makes its banners and its pages anew. So its press
             // closes the banner on the page that is shown then.
-            private int? Close(string project, string page, PageBanner banner) => banner.Kind == BannerKind.StopsWork ? (int?)null :
+            private int? Close(string project, string page, PageBanner banner) => banner.Stays || banner.Kind == BannerKind.StopsWork ? (int?)null :
                 Number((project, page, banner.Id, banner.Text, banner.Kind),
                     () => new ButtonSlot(ButtonScope.Fixed, banner.Id, "x", () => { previous.shown?.Close(banner.Id); }));
 

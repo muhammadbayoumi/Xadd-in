@@ -42,12 +42,13 @@ OUT = ARGS[1] if len(ARGS) > 1 else os.path.join(HERE, "index.html")
 STEP8 = os.path.join(REPO, "docs", "rebarx", "pages", "2026-12-18-drawing-sheet-title-block")
 
 _argv, _stdout = sys.argv, sys.stdout
-sys.argv = [os.path.join(STEP8, "build.py"), REPO, os.path.join(tempfile.gettempdir(), "rebarx-610-step8-index.html")]
-sys.stdout = open(os.devnull, "w", encoding="utf-8")          # the earlier steps' reports are not this page's
-_spec = importlib.util.spec_from_file_location("step8", os.path.join(STEP8, "build.py"))
-s8 = importlib.util.module_from_spec(_spec)
-sys.modules["step8"] = s8
-_spec.loader.exec_module(s8)
+with tempfile.TemporaryDirectory() as scratch:
+    sys.argv = [os.path.join(STEP8, "build.py"), REPO, os.path.join(scratch, "rebarx-610-step8-index.html")]
+    sys.stdout = open(os.devnull, "w", encoding="utf-8")          # the earlier steps' reports are not this page's
+    _spec = importlib.util.spec_from_file_location("step8", os.path.join(STEP8, "build.py"))
+    s8 = importlib.util.module_from_spec(_spec)
+    sys.modules["step8"] = s8
+    _spec.loader.exec_module(s8)
 sys.stdout.close()
 sys.argv, sys.stdout = _argv, _stdout
 s7, s6, s5, s4, s3, s2, s1 = s8.s7, s8.s6, s8.s5, s8.s4, s8.s3, s8.s2, s8.s1

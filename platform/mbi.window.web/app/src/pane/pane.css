@@ -76,6 +76,10 @@
   color: var(--color-muted-foreground);
 }
 .pane-choice .button[role=radio]:hover { color: var(--color-foreground); }
+.pane-choice .button[role=radio]:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+}
 .pane-choice .button[aria-checked=true] {
   background: var(--color-card);
   border-color: var(--color-border-control-hover);

@@ -108,6 +108,7 @@ namespace mbi.platform.window
             _editor.CellEdited += (s, e) => KeepNewRowLineSoon();
             _editor.EditsCommitted += (s, e) => KeepNewRowLineSoon();
             _editor.DeleteRequested += (s, e) => KeepNewRowLineSoon();
+            _editor.CellEndEdit += (s, e) => TakeNumbersSoon();
             _editor.CurrentCellChanged += (s, e) =>
             {
                 CursorMoved?.Invoke(this, EventArgs.Empty);
@@ -140,12 +141,40 @@ namespace mbi.platform.window
         /// </summary>
         internal TableEditor Editor => _editor;
 
-        /// <summary>The separators numbers are shown with: Excel's (<see cref="TableEditor.NumberFormat"/>).</summary>
+        // Excel's new separators, which wait while a cell is open; null for none.
+        private NumberFormatInfo _nextNumbers;
+
+        /// <summary>
+        /// The separators numbers are read and shown with: Excel's (<see cref="TableEditor.NumberFormat"/>). New ones wait while a
+        /// cell or a record's value is open, and are taken once it closes: a text typed as "1.234" is never read as 1234 because
+        /// Excel's signs changed meanwhile.
+        /// </summary>
         /// <exception cref="ArgumentNullException">The value is null.</exception>
         public NumberFormatInfo NumberFormat
         {
             get => _editor.NumberFormat;
-            set => _editor.NumberFormat = value;
+            set
+            {
+                if (value == null) throw new ArgumentNullException(nameof(value));
+                // The window sets them each time it comes forward: the same ones change nothing, and end a wait.
+                _nextNumbers = TableNumberFormat.Same(value, _editor.NumberFormat) ? null : value;
+                TakeNumbers();
+            }
+        }
+
+        private void TakeNumbers()
+        {
+            if (_nextNumbers == null || _editor.IsCurrentCellInEditMode || _record?.Typing == true) return;
+            _editor.NumberFormat = _nextNumbers;
+            _nextNumbers = null;
+            _record?.ShowNumbers();
+        }
+
+        // From the next turn of the message loop: a cell closes before its text is stored, and a read opens it again.
+        private void TakeNumbersSoon()
+        {
+            if (_nextNumbers == null || !IsHandleCreated) return;
+            BeginInvoke((MethodInvoker)(() => { if (!IsDisposed) TakeNumbers(); }));
         }
 
         /// <summary>Sets a column's description, the header's tooltip (<see cref="TableEditor.SetTip"/>).</summary>
@@ -514,6 +543,7 @@ namespace mbi.platform.window
                 }
             }
             _record = new TableRecord(_editor, sections, _theme, _dpi, _themeApi) { Dock = DockStyle.Fill };
+            _record.TypingEnded += (s, e) => TakeNumbersSoon();
             _editor.Visible = false;
             // Before the caption, so the caption docks first, at the top, and the record fills what is left.
             Controls.Add(_record);
@@ -647,11 +677,22 @@ namespace mbi.platform.window
         /// </summary>
         public void TakeOff(RowRef gone)
         {
+            // ShowOnly binds this read again until the next one arrives. Keep the old sheet coordinates for the other rows.
+            if (_snapshot != null && _snapshot.Rows.Any(r => r.SheetRow == gone.SheetRow && TableReading.KeyComparer.Equals(r.Key, gone.Key)))
+            {
+                _snapshot = new TableSnapshot(_snapshot.TableId, _snapshot.ExcelName, _snapshot.Headers,
+                    _snapshot.Rows.Where(r => r.SheetRow != gone.SheetRow).ToList(),
+                    _snapshot.Problems.Where(p => p.SheetRow != gone.SheetRow).ToList(),
+                    _snapshot.HasFormulas, _snapshot.Fingerprint, _snapshot.HeaderRow, _snapshot.BodyRowCount);
+            }
             TableEditorRow row = RowAt(gone);
             if (row == null) return;
             _editor.EndRowDeleted(row);
             KeepNewRowLineSoon();
         }
+
+        /// <summary>Keeps the position of a row being edited across an undo whose insert has yet to be read back.</summary>
+        public void FollowInsert(EditService edits) => _editor.AfterInsert = edits.AfterInsert(_editor.Schema.TableId);
 
         private TableEditorRow RowAt(RowRef at) =>
             _editor.EditorRows.FirstOrDefault(r => !r.IsNew && r.SheetRow == at.SheetRow && TableReading.KeyComparer.Equals(r.Key, at.Key));

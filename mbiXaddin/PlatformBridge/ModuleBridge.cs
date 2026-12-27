@@ -18,6 +18,7 @@ using mbiXaddin.Bootstrap;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.Modules;
+using mbiXaddin.Core.UI;
 
 namespace mbiXaddin.PlatformBridge
 {
@@ -183,18 +184,19 @@ namespace mbiXaddin.PlatformBridge
 
         /// <summary>
         /// The window's colours when it opens, in Excel's light or dark (Oxygen decision 0027; the owner's answer,
-        /// #306 -7806971430): <see cref="ThemeSignalSource"/> and <see cref="WindowTheme.ForStart"/> hold the rules and
-        /// their sources; this gives them the read of the user's hive, read only, and the log. A change of Office's theme
-        /// while the window is open, and the user's own choice in Settings › Appearance, are #717.
+        /// #306 -7806971430), or as the user chose in the web window's Settings, which keeps its choice in the same file (#2333):
+        /// <see cref="ThemeSignalSource"/> and <see cref="WindowTheme.ForSettings"/> hold the rules and
+        /// their sources; this gives them the read of the user's hive, read only, and the log. This window follows no
+        /// change while it is open: the web window does (#717).
         /// </summary>
-        private static WindowTheme WindowThemeFor(ILoggerService logger)
-        {
-            var signals = new ThemeSignalSource(
-                ReadUserValue,
-                () => System.Windows.Forms.SystemInformation.HighContrast,
-                (message, ex) => logger?.LogWarning(message, SourceName));
-            return signals.StartTheme();
-        }
+        private static WindowTheme WindowThemeFor(ILoggerService logger) =>
+            // A card can come before the first window, and there is no store then.
+            ThemeSignals(logger).ThemeFor(_shellServices?.Settings.ReadWindowSettings() ?? WindowSettings.Install);
+
+        private static ThemeSignalSource ThemeSignals(ILoggerService logger) => new ThemeSignalSource(
+            ReadUserValue,
+            () => System.Windows.Forms.SystemInformation.HighContrast,
+            (message, ex) => logger?.LogWarning(message, SourceName));
 
         private static object ReadUserValue(string keyPath, string valueName)
         {
@@ -214,9 +216,19 @@ namespace mbiXaddin.PlatformBridge
 #if DEBUG
             ILoggerService logger = Resolve<ILoggerService>();
             // First: it makes the services, which a first press has not made yet.
-            Shell();
-            var tables = new ExcelTableStore(() => _shellServices, logger, Thread.CurrentThread.ManagedThreadId);
-            return WebWindowRun.Open(tables, _shellServices, ActiveWorkbook(logger), excelWindow);
+            WorkbookRef front = ActiveWorkbook(logger);
+            ModuleDescriptor rebarX = ModuleCatalog.RebarX;
+            ModuleEntry entry = GetOrCreateEntry(rebarX, logger);
+            // The runtime tells a failure once, in its own dialog. After that a press on this button would do nothing without a word.
+            bool told = entry.Runtime.State == ModuleRuntimeState.Failed && !entry.Runtime.RetryPending;
+            if (!entry.Runtime.EnsureReady(() => entry.Adapter))
+            {
+                return told
+                    ? ModuleFailureCopy.Body(ModuleFailureDialogKind.StartFailed, ModuleRuntimeMap.StartFailureCause(entry.Runtime.Failure), rebarX.DisplayName)
+                    : null;
+            }
+
+            return WebWindowRun.Open(_shellServices, front, excelWindow, (mbi.window.pages.IPagedProduct)entry.Runtime.Module, ThemeSignals(logger).ThemeFor);
 #else
             return null;
 #endif

@@ -28,6 +28,7 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 | [22-full-bars-from-bottom](22-full-bars-from-bottom/README.md) | Case 02 with the full stock bars from the bottom (#1222) | Schedule and sheet right |
 | [23-cage-on-the-toe](23-cage-on-the-toe/README.md) | Case 02 with its cage on the toe and no bottom cover (#1561) | Schedule and sheet right |
 | [24-pairs-singles-pairs](24-pairs-singles-pairs/README.md) | Pairs that run on through a short stretch of single bars, beside a cage joint (#2083) | Schedule and sheet right |
+| [25-spiral-in-the-cap](25-spiral-in-the-cap/README.md) | The spiral and a ring in the pile cap (#1215) | Schedule and sheet right |
 
 **Every sheet's PDF, by revision, is in [pdf/](pdf/README.md).**
 

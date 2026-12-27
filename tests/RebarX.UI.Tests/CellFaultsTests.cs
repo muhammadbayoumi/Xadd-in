@@ -67,6 +67,7 @@ namespace RebarX.UI.Tests
             new object[] { PileTables.LapRing, "; 48d is used.", "It is what a blank cell takes. " },
             new object[] { PileTables.Embedment, "; none is used.", "It is what a blank cell takes. " },
             new object[] { PileTables.MaxLiftedCageLength, "; the stock length is used.", "It is what a blank cell takes. " },
+            new object[] { PileTables.SpiralIntoCapLength, "; it is not used.", "Spiral into the pile cap is off. " },
             new object[] { PileTables.MaxAggregateSize, "; none is used.", "It is what a blank cell takes. " },
             new object[] { PileTables.Cover, "; it is not used.", "No pile type takes it now; one with no Cover of its own would be left out. " },
             new object[] { PileTables.BottomCover, "; a pile type with none of its own takes 75 mm.", "It is what a blank cell takes. " },
@@ -209,6 +210,38 @@ namespace RebarX.UI.Tests
                 Assert.Contains(two, f => f.RuleId == TableRuleIds.MissingValue);
                 Assert.Contains(two, f => (f.Title + f.Detail).Contains("5,000"));
             }
+        }
+
+        /// <summary>The default height is used for text when cap steel is enabled.</summary>
+        [Fact]
+        public void Cap_height_text_when_enabled()
+        {
+            var fields = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            var row = Example.SettingsRow();
+            Array.Resize(ref row, fields.Count);
+            row[fields.IndexOf(PileTables.BottomCover)] = 0;
+            row[fields.IndexOf(PileTables.Projection)] = 40;
+            row[fields.IndexOf(PileTables.SpiralIntoCap)] = true;
+            row[fields.IndexOf(PileTables.SpiralIntoCapLength)] = "500 mm";
+            var book = Example.Workbook(Example.Settings(row));
+            var finding = Assert.Single(Shown(book), f => f.Subjects.Contains(TableEntities.Cell(PileTables.Settings, "", "Spiral height in the pile cap")));
+            Assert.Contains("the default height is used", finding.Title);
+            Assert.True(double.IsNaN(PileInput.Read(book).Project.Preferences.SpiralIntoCapLength));
+
+            var noZone = Example.Workbook(Example.Settings(row), Sheet.Read(RebarXTables.SpiralZones));
+            var zone = Assert.Single(Shown(noZone), f => f.RuleId == PileRules.CapTies);
+            Assert.Contains("No spiral is made", zone.Detail);
+            Assert.Contains(TableEntities.Cell(PileTables.Settings, "", "Spiral into the pile cap"), zone.Subjects);
+        }
+
+        /// <summary>A malformed box leaves cap steel off and identifies the cell.</summary>
+        [Fact]
+        public void Cap_box_rejects_text()
+        {
+            var book = FindingWordsTests.Workbook(FindingWordsTests.Put(PileTables.Settings, 0, PileTables.SpiralIntoCap, "maybe"));
+            Assert.False(PileInput.Read(book).Project.Preferences.SpiralIntoCap);
+            var finding = Assert.Single(Shown(book), f => f.Subjects.Contains(TableEntities.Cell(PileTables.Settings, "", "Spiral into the pile cap")));
+            Assert.Contains("maybe", finding.Title);
         }
 
         // As the validator joins them: RebarX's finding takes the place of the table's own of the same key.

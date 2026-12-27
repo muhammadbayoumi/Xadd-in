@@ -794,9 +794,11 @@ namespace RebarX.UI.Tests
                 return result;
             }
 
+            public WriteResult InsertFails { get; set; }
+
             public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows)
             {
-                WriteResult result = _store.InsertRows(schema, position, rows);
+                WriteResult result = InsertFails ?? _store.InsertRows(schema, position, rows);
                 AfterWrite?.Invoke();
                 return result;
             }

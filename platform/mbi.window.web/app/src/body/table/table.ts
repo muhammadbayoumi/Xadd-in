@@ -3,6 +3,7 @@
 import type { BodyToPage, Column, RowStatus, More } from '../messages';
 import { shapes } from '../../lucide';
 import { Selection } from './selection';
+import { copy, copiedColumns } from './clipboard';
 import type { Cell as Spot } from './selection';
 import { Editor, startsTyping } from './cell';
 import { choices, opensList } from './choice';
@@ -11,8 +12,12 @@ import { nextEdit, nextLine, received, Unanswered } from './edits';
 import { nameBin, Problems, rowWords } from './rows';
 import type { Head, RowMenu } from './rows';
 
+type Operation = 'paste' | 'fill' | 'clear';
+const fewer = 'Choose fewer rows: 10,000 at most at once.';
+
 interface Send {
-  delete(edit: number, rows: string): void;
+  range(name: Operation, rows: number[], columns: string[]): boolean;
+  delete(rows: number[]): boolean;
   select(cell: Spot & { here: boolean }): void;
   add(): void;
   draft(cell: Spot, text: string, open: boolean): void;
@@ -122,6 +127,8 @@ export class Table {
   private nameRoom = 0;
   private fitted = '';
   private readonly picked = new Selection();
+  private readonly source = Symbol();
+  private error = false;
   private readonly cursorId = `table-cursor-${++tables}`;
   private readonly words: HTMLElement;
   private newRow: HTMLTableRowElement | null = null;
@@ -448,6 +455,22 @@ export class Table {
     // One table is one stop of Tab, and names its current cell: so no focus is lost with a row that leaves the view.
     grid.tabIndex = 0;
     grid.addEventListener('focus', () => this.editor.resume());
+    grid.addEventListener('copy', event => {
+      if (this.editing) return;
+      event.preventDefault();
+      if (!event.clipboardData) return;
+      const { rows, columns } = this.picked.selected(), whole = this.picked.wholeRows;
+      copy(event.clipboardData, this.source, whole, rows, whole ? this.head.copied ?? [] : columns,
+        this.columns.map(column => column.name), (row, at) => {
+          const cell = this.rows.get(row)!.cells[at];
+          return this.kindOf(cell, at) === 'typed' ? cell.open ?? cell.text : cell.text;
+        });
+    });
+    grid.addEventListener('paste', event => {
+      if (this.editing) return;
+      event.preventDefault();
+      this.range('paste', false, event.clipboardData?.getData('text/plain'));
+    });
     grid.setAttribute('aria-label', head.caption || head.columns[0]?.title || '');
     const group = make('colgroup', '', grid);
     this.cols = Array.from({ length: head.columns.length + (this.numbered ? 1 : 0) + (head.deletes ? 1 : 0) }, () => make('col', '', group));
@@ -668,7 +691,7 @@ export class Table {
     const put = (element: HTMLTableRowElement, id: number, above: boolean, below: boolean) => {
       const current = cursor?.row === id, chosen = several && rows.has(id);
       element.toggleAttribute('data-current', current);
-      if (chosen) element.setAttribute('aria-selected', 'true');
+      if (chosen || current) element.setAttribute('aria-selected', 'true');
       else element.removeAttribute('aria-selected');
       element.querySelectorAll<HTMLElement>('td[data-at]').forEach((cell, at) => {
         const here = current && cursor!.column === names[at], inside = chosen && columns.has(names[at]);
@@ -700,9 +723,15 @@ export class Table {
   /** Puts the current cell's words under the table. They take their room from the card, and a cell that was in view stays there. */
   private speak() {
     const cell = this.picked.cursor, row = cell && this.rows.get(cell.row), words = this.reason || (row && lines(this.spoken(row, this.picked.at), rowWords(row))) || '';
-    if (this.words.textContent === words) return;
+    if (this.words.textContent === words && this.error === !!this.words.firstElementChild) return;
     const seen = this.away() === 0;
     this.words.textContent = words;
+    this.words.classList.toggle('table-problems', this.error);
+    if (this.error) {
+      const line = make('div', '');
+      line.append(sign('error'), words);
+      this.words.replaceChildren(line);
+    }
     this.words.hidden = !words;
     if (seen && this.away() !== 0) {
       this.card.scrollTop += this.away();
@@ -745,27 +774,37 @@ export class Table {
 
   get editing() { return !!this.editor.spot; }
 
+  get focused() { return this.here; }
+
+  notice(text: string, error = false) {
+    this.error = error;
+    this.reason = this.status.textContent = text;
+    this.speak();
+  }
+
   cancelGo() { this.deferred = undefined; }
 
-  requestGo(move: () => void) {
+  requestGo(move: () => void, stay = false) {
     if (this.editor.spot && this.editor.busy) this.deferred = move;
     else {
-      this.finish(false, true);
+      this.finish(false, !stay);
       move();
     }
   }
 
-  go(row: number, column: string) {
+  /** Puts the cursor on a cell, and the keyboard with it unless that is to stay where it is. */
+  go(row: number, column: string, stay = false) {
     const index = this.lineId && (!row || row === this.lineId) ? this.order.length : this.order.indexOf(row);
     const at = this.columns.findIndex(c => c.name === column);
     if (!this.grid || index < 0 || at < 0) return;
     this.picked.go(index, at);
     this.reveal();
-    this.grid.focus({ preventScroll: true });
+    if (!stay) this.focusCell();
   }
 
   private dismiss() {
     if (!this.reason) return;
+    this.error = false;
     this.reason = '';
     this.speak();
   }
@@ -829,7 +868,7 @@ export class Table {
     const { row, column } = spot, at = this.picked.at, creating = row === this.lineId;
     const data = this.rows.get(row) ?? { cells: this.columns.map(() => ({ text: '' } as Cell)) };
     const cell = data.cells[at];
-    const back = cancel && cell.state === 'refused' && this.pending.text(row, column) === undefined;
+    const back = cancel && cell.state === 'refused' && cell.held !== undefined && this.pending.text(row, column) === undefined;
     const active = this.editor.label.contains(document.activeElement);
     const text = this.editor.close(cancel || (creating && !this.editor.text), back);
     this.placeArrow(this.grid?.querySelector('[data-cursor]') ?? null);
@@ -861,8 +900,43 @@ export class Table {
     this.send.typed(spot, text ?? '', edit, back);
   }
 
+  private range(name: Operation, single = false, text?: string) {
+    const { cursor, wholeRows } = this.picked;
+    if (!cursor) return;
+    if (this.readOnly) return this.notice(this.readOnly);
+    const { rows, columns } = single ? { rows: [cursor.row], columns: [cursor.column] } : this.picked.selected();
+    const creating = cursor.row === this.lineId && (single || !wholeRows);
+    if (creating) {
+      if (name !== 'paste') return;
+      rows.push(this.lineId);
+    }
+    if (!rows.length || !columns.length) return;
+    const original = text !== undefined && (wholeRows || columns[0] === this.columns[0].name)
+      ? copiedColumns(this.source, text) : undefined;
+    if (rows.length > 10000) return this.notice(fewer);
+    this.flush();
+    if (!this.send.range(name, rows, original ?? columns)) return this.notice(fewer);
+    if (creating) {
+      this.lineId = nextLine();
+      this.picked.renewLine(this.lineId);
+      this.moved();
+    }
+  }
+
   private press(event: KeyboardEvent) {
     if (!this.grid || event.isComposing || event.metaKey) return;
+    // A held key pastes once: on the new-row line each paste goes to a line of its own, and the rows would come many times.
+    if (event.repeat && !this.editing && !event.altKey && (event.ctrlKey ? event.keyCode === 86 : event.shiftKey && event.key === 'Insert')) {
+      return event.preventDefault();
+    }
+    if (event.ctrlKey && !event.shiftKey && !event.altKey) {
+      const zero = event.code === 'Digit0' || event.code === 'Numpad0';
+      if (event.keyCode === 68 || (zero && !this.editing)) {
+        event.preventDefault();
+        if (!this.editing && !event.repeat) this.range(zero ? 'clear' : 'fill', zero);
+        return;
+      }
+    }
     if (!this.editing && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
       event.preventDefault();
       if (!event.repeat && this.picked.cursor && this.picked.cursor.row !== this.lineId) {
@@ -872,9 +946,12 @@ export class Table {
       }
       return;
     }
-    if (!this.editing && event.key === 'Delete' && this.picked.wholeRows) {
+    if (!this.editing && event.key === 'Delete') {
       event.preventDefault();
-      if (!event.repeat && !event.altKey && !event.ctrlKey && !event.shiftKey) this.remove(this.picked.rows);
+      if (!event.repeat && !event.altKey && !event.ctrlKey && !event.shiftKey) {
+        if (this.picked.wholeRows) this.remove(this.picked.rows);
+        else this.range('clear');
+      }
       return;
     }
     const list = opensList(event) && choices(this.columns[this.picked.at]);
@@ -928,6 +1005,10 @@ export class Table {
     this.moved();
   }
 
+  focusCell() {
+    this.grid?.focus({ preventScroll: true });
+  }
+
   // Capture only eligible ids. A later read may narrow this set, never widen it.
   private targets(ids: Set<number>) {
     const rows = this.order.filter(id => ids.has(id) && this.rows.get(id)?.state !== 'deleting');
@@ -938,6 +1019,8 @@ export class Table {
   private remove(ids: Set<number>) {
     if (!this.grid || !this.grid.isConnected || !ids.size) return;
     this.grid.focus({ preventScroll: true });
+    if (this.readOnly) return this.notice(this.readOnly);
+    if (ids.size > 10000) return this.notice(fewer);
     const { rows, off } = this.targets(ids);
     if (off || !rows.length || !this.head.deletes) {
       if (off) {
@@ -947,7 +1030,7 @@ export class Table {
       return;
     }
     this.flush();
-    this.send.delete(nextEdit(), rows.join(','));
+    if (!this.send.delete(rows)) this.notice(fewer);
   }
 
   private context(cell: HTMLElement, event?: MouseEvent) {

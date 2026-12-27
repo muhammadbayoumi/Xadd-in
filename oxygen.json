@@ -1,7 +1,7 @@
 {
   "oxygen": {
-    "tag": "v0.1.4",
-    "commit": "e7b66338af488e06ebedfb3daf4202a601c5a956"
+    "tag": "v0.1.5",
+    "commit": "52a10d904239d99769845f5644c4e3a3da8067f9"
   },
   "platform": "winforms-net48",
   "outputs": [
