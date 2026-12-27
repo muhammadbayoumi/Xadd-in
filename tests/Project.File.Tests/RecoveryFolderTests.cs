@@ -129,6 +129,8 @@ namespace Project.File.Tests
         [InlineData("half")]
         [InlineData("empty")]
         [InlineData("changed")]
+        [InlineData("hash")]
+        [InlineData("no version")]
         [InlineData("newer")]
         public async Task The_newest_whole_copy_counts(string what)
         {
@@ -138,6 +140,8 @@ namespace Project.File.Tests
             string newest = Files().Single().Replace("00000001", "00000002");
             byte[] broken = whole.ToArray();
             if (what == "changed") broken[broken.Length - 9] ^= 1;
+            if (what == "hash") broken[20] ^= 1;
+            if (what == "no version") broken[8] = 0;
             if (what == "newer") broken[8] = 2;
             System.IO.File.WriteAllBytes(newest, what == "half" ? whole.Take(whole.Length / 2).ToArray() : what == "empty" ? new byte[0] : broken);
             System.IO.File.Copy(newest, newest.Replace("a-00000002", "c-00000001"));
@@ -196,19 +200,26 @@ namespace Project.File.Tests
             Assert.Single(Files());
         }
 
-        // A copy that cannot be let go for longer than a save waits is let go with the next call, or as the program ends.
+        // A virus scanner holds the copy as it is let go. However the program ends after that, the work the user saved or threw away does not come back.
         [Theory]
-        [InlineData(true)]
-        [InlineData(false)]
-        public async Task What_was_let_go_and_held_goes_later(bool isByTheNextCall)
+        [InlineData("the next call")]
+        [InlineData("the end")]
+        [InlineData("the next program")]
+        public async Task What_was_let_go_and_held_never_comes_back(string goesBy)
         {
             RecoveryFolder program = Program();
             await Kept(program, "a", Copy());
-            using (new FileStream(Files().Single(), FileMode.Open, FileAccess.Read, FileShare.Read)) Assert.False(string.IsNullOrEmpty(await program.ForgetAsync("a")));
-            Assert.Single(Files());
-            if (isByTheNextCall) Assert.Null(await program.ForgetAsync("b"));
-            else program.Dispose();
+            using (new FileStream(Files().Single(), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Assert.Null(await program.ForgetAsync("a"));
+                Assert.Equal(2, Files().Length);
+                if (goesBy == "the next program") program.Dispose();
+            }
+            if (goesBy == "the next call") Assert.Null(await program.ForgetAsync("b"));
+            if (goesBy == "the end") program.Dispose();
+            if (goesBy == "the next program") Assert.Empty(await Program().TakeOverAsync());
             Assert.Empty(Files());
+            Assert.Empty(_logged);
         }
 
         // The disk is full halfway: no part of a copy is left to fill it further, and the one before it stands.
@@ -223,6 +234,31 @@ namespace Project.File.Tests
             Assert.Equal("There is not enough space.", await program.KeepAsync("a", Copy("P2")));
             Assert.Equal("There is not enough space.", await program.KeepAsync("b", Copy("P3")));
             Assert.Equal((12, "a-00000001.copy"), (disk.Tries, Path.GetFileName(Files().Single())));
+
+            // Held too, so nothing can say that it is gone: that is told, and it goes once it can.
+            using (new FileStream(Files().Single(), FileMode.Open, FileAccess.Read, FileShare.Read)) Assert.Equal("There is not enough space.", await program.ForgetAsync("a"));
+            Assert.Single(Files());
+            Assert.Null(await program.ForgetAsync("a"));
+            Assert.Empty(Files());
+        }
+
+        // The user saves while a scanner holds the copy, types on, saves and types on: the newest counts each time, and what is kept again is not let go once more.
+        [Fact]
+        public async Task A_copy_that_is_kept_again_after_it_was_let_go_stays()
+        {
+            RecoveryFolder program = Program();
+            await Kept(program, "a", Copy("P1"));
+            using (new FileStream(Files().Single(), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Assert.Null(await program.ForgetAsync("a"));
+                await Kept(program, "a", Copy("P2"));
+                Assert.Null(await program.ForgetAsync("a"));
+                await Kept(program, "a", Copy("P3"));
+                Assert.Equal(2, Files().Length);
+            }
+            await Kept(program, "b", Copy("P4"));
+            program.Dispose();
+            Assert.Equal(new[] { "a P3", "b P4" }, (await Program().TakeOverAsync()).Select(c => c.Key + " " + MarkOf(c.Value)).OrderBy(c => c));
         }
 
         private sealed class FullDisk : IProjectDisk
@@ -253,21 +289,10 @@ namespace Project.File.Tests
         }
 
         [Fact]
-        public async Task A_file_held_for_a_moment_is_waited_for_and_a_folder_that_cannot_be_made_is_said()
+        public async Task A_folder_that_cannot_be_made_is_said()
         {
-            RecoveryFolder program = Program();
-            await Kept(program, "a", Copy());
-            Task<string> gone;
-            using (new FileStream(Files().Single(), FileMode.Open, FileAccess.Read, FileShare.Read))
-            {
-                gone = program.ForgetAsync("a");
-                await Task.Delay(120);
-                Assert.False(gone.IsCompleted);
-            }
-            Assert.Null(await gone);
-            Assert.Empty(Files());
-
             string inTheWay = Path.Combine(Path.GetDirectoryName(_folder), "file");
+            Directory.CreateDirectory(Path.GetDirectoryName(_folder));
             System.IO.File.WriteAllText(inTheWay, "x");
             using (var nowhere = new RecoveryFolder(Path.Combine(inTheWay, "Unsaved"), this))
             {

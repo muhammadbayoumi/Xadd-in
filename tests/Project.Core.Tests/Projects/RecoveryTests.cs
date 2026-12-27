@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform.editing;
 using mbi.platform.modules;
@@ -351,6 +352,29 @@ namespace Platform.Tests.ProjectList
             Assert.Empty(_rig.CopyWaits);
         }
 
+        // The Save as ends just while the first copy is written: its project has another file by then, and the program waits for the copy that says so.
+        [Fact]
+        public void A_save_that_ends_as_the_last_copy_is_written_is_waited_for()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> save = _rig.Projects.SaveAsAsync(_project, Rig.Ramp, false);
+            _project.Set("types", "P2", "Pitch", 5);
+            var first = new TaskCompletionSource<bool>();
+            var second = new TaskCompletionSource<bool>();
+            _rig.Copies.Slow = first.Task;
+            Task ends = _rig.Projects.KeepUnsavedAsync();
+            _rig.Files.HeldSaves.Dequeue().SetResult(null);
+            Assert.True(SpinWait.SpinUntil(() => !_project.IsSaving, 5000));
+            _rig.Copies.Slow = second.Task;
+            first.SetResult(true);
+            Assert.False(ends.Wait(200));
+            Assert.Equal(Rig.TowerA, Copy.Path);
+            second.SetResult(true);
+            Assert.True(ends.Wait(5000));
+            Assert.Equal((Rig.Ramp, "P1 600 160; P2 700 5", true), (Copy.Path, Rows(Copy.Content.Tables[0]), save.Wait(5000)));
+        }
+
         // Excel closes while a save writes to a slow place, and the host waits no longer. The save ends all the same: what it wrote is no unsaved work, and
         // the renamed row must not come back beside itself.
         [Fact]
@@ -390,9 +414,39 @@ namespace Platform.Tests.ProjectList
 
             _rig = new Rig(_rig, _product);
             _project = _rig.Opened();
+            int told = 0;
+            _rig.Projects.Changed += () => told++;
             Assert.Equal(new[] { made.Name + " M1", "Ramp R1" }, _rig.Projects.BringBackAsync().Result.Select(p => p.Name + " " + p.Edits.Current.Tables["types"].Rows.Single().Key).OrderBy(n => n, StringComparer.Ordinal));
             Assert.Contains("'Broken' could not be brought back", Assert.Single(_rig.Logged));
-            Assert.Equal((3, 5), (_rig.Projects.All.Count, _rig.Copies.Kept.Count));
+            Assert.Equal((3, 5, true), (_rig.Projects.All.Count, _rig.Copies.Kept.Count, told > 0));
+        }
+
+        // The disk was full as the first copy was written, so a part of it may be there: it is let go as a whole one would be.
+        [Fact]
+        public void What_may_be_there_in_part_is_let_go_too()
+        {
+            _rig.Copies.Refusal = "The disk is full.";
+            _project.Set("types", "P1", "Pitch", 160);
+            _rig.CopyTimePasses();
+            _rig.Copies.Refusal = null;
+            _rig.Projects.Close(_project);
+            Assert.Equal(1, _rig.Copies.Forgets);
+        }
+
+        // The list is closed and the save ends after it, with a copy that cannot go: nothing waits to try again in a program that is ending.
+        [Fact]
+        public void Nothing_waits_once_the_list_is_closed()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> save = _rig.Projects.SaveAsync(_project);
+            _rig.CopyTimePasses();
+            _rig.Projects.Dispose();
+            _rig.Copies.Refusal = "It is held.";
+            _rig.Files.HeldSaves.Dequeue().SetResult(null);
+            Assert.True(save.Wait(5000));
+            Assert.Equal((1, true), (_rig.Copies.Forgets, Copy != null));
+            Assert.Empty(_rig.CopyWaits);
         }
 
         // A large copy is still being written as the user types on and saves: each write takes its turn, and the last one says what is there.
@@ -464,17 +518,22 @@ namespace Platform.Tests.ProjectList
             Assert.Equal((Rig.Ramp, "Ramp", "P1 600 160; P2 700 5", ProjectState.UnsavedChanges), (_project.Path, _project.Name, Rows(_project.Tables.ContentOf("types")), _project.State));
         }
 
-        // The user opens the file by hand while the work is brought back.
+        // The user opens the file by hand while the work is brought back, before it is looked at or just as it is made a project: one file is never two
+        // projects, and where the opening fails the work is there.
         [Theory]
-        [InlineData(true)]
-        [InlineData(false)]
-        public void A_file_on_its_way_in_is_waited_for(bool isOpened)
+        [InlineData(true, false)]
+        [InlineData(false, false)]
+        [InlineData(true, true)]
+        [InlineData(false, true)]
+        public void A_file_on_its_way_in_is_waited_for(bool isOpened, bool isAsItComes)
         {
             _project.Set("types", "P1", "Pitch", 160);
             _rig.CopyTimePasses();
             _rig = new Rig(_rig, _product);
             _rig.Files.HeldOpening = new TaskCompletionSource<bool>();
-            Task<ProjectOpened> opening = _rig.Projects.OpenAsync(Rig.TowerA);
+            Task<ProjectOpened> opening = null;
+            if (isAsItComes) _product.Opening = () => opening = _rig.Projects.OpenAsync(Rig.TowerA);
+            else opening = _rig.Projects.OpenAsync(Rig.TowerA);
             Task<IReadOnlyList<OpenProject>> back = _rig.Projects.BringBackAsync();
             Assert.False(back.IsCompleted);
             if (!isOpened) _rig.Files.OpeningProblem = FileProblem.DriveGone;
@@ -482,6 +541,48 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(isOpened ? 0 : 1, back.Result.Count);
             Assert.Equal(isOpened, opening.Result.Project != null);
             Assert.Single(_rig.Projects.All);
+            Assert.NotNull(Copy);
+        }
+
+        // The newest one's file is being opened from a network place that does not answer: the others are there all the same, and the window hears of them.
+        [Fact]
+        public void One_that_is_waited_for_keeps_the_others_from_nobody()
+        {
+            OpenProject made = _rig.Projects.New(_product);
+            made.Do(b => b.InsertRow("types", 0, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("M1") }));
+            _rig.CopyTimePasses();
+            _rig.Now = _rig.Now.AddMinutes(1);
+            _project.Set("types", "P1", "Pitch", 160);
+            _rig.CopyTimePasses();
+            _rig = new Rig(_rig, _product);
+            _rig.Files.HeldOpening = new TaskCompletionSource<bool>();
+            _ = _rig.Projects.OpenAsync(Rig.TowerA);
+            int told = _rig.Told;
+            Task<IReadOnlyList<OpenProject>> back = _rig.Projects.BringBackAsync();
+            Assert.Equal((false, made.Name, true), (back.IsCompleted, Assert.Single(_rig.Projects.All).Name, _rig.Told > told));
+            _rig.Files.HeldOpening.SetResult(true);
+            Assert.Equal(made.Name, Assert.Single(back.Result).Name);
+        }
+
+        // A timer of Excel's ticks on its window's thread alone. The wait for a copy ends on any: one that failed is tried again from a thread of the pool, and
+        // a window that hangs keeps no copy from being written.
+        [Fact]
+        public async Task The_wait_for_a_copy_needs_no_window()
+        {
+            var ended = new TaskCompletionSource<bool>();
+            int never = 0;
+            IDisposable wait = null;
+            await Task.Run(() =>
+            {
+                var host = new ProjectHost();
+                host.Wait(TimeSpan.FromMilliseconds(100), () => never++).Dispose();
+                wait = host.Wait(TimeSpan.FromMilliseconds(200), () => ended.SetResult(true));
+            });
+            Assert.Same(ended.Task, await Task.WhenAny(ended.Task, Task.Delay(10000)));
+            Assert.Equal(0, never);
+
+            // One nobody holds may be collected before it ends: the keeper holds its own.
+            wait.Dispose();
         }
 
         // The add-in was updated in between, and its product has a table more: the project has it as it starts, and can be saved.

@@ -8,6 +8,7 @@ using mbi.platform.modules;
 using mbi.platform.projects;
 using mbi.platform.validation;
 using Platform.Tests.Editing;
+using Xunit;
 
 namespace Platform.Tests.ProjectList
 {
@@ -50,8 +51,14 @@ namespace Platform.Tests.ProjectList
 
         internal readonly List<Opened> All = new List<Opened>();
 
+        /// <summary>What happens the next time it opens a project, once.</summary>
+        internal Action Opening;
+
         public IProductProject Open(IProject project, IModuleLog log)
         {
+            Action opening = Opening;
+            Opening = null;
+            opening?.Invoke();
             var opened = new Opened(this, project);
             All.Add(opened);
             return opened;
@@ -173,7 +180,7 @@ namespace Platform.Tests.ProjectList
         internal readonly Dictionary<string, RecoveryCopy> Kept = new Dictionary<string, RecoveryCopy>(StringComparer.Ordinal);
         internal string Refusal;
         internal Exception Throws;
-        internal int Keeps;
+        internal int Keeps, Forgets;
 
         /// <summary>What the next calls wait for, such as a disk that is slow.</summary>
         internal Task Slow = Task.CompletedTask;
@@ -195,6 +202,7 @@ namespace Platform.Tests.ProjectList
         public async Task<string> ForgetAsync(string id)
         {
             await Slow.ConfigureAwait(false);
+            Forgets++;
             if (Refusal == null) Kept.Remove(id);
             return Refusal;
         }
@@ -235,6 +243,12 @@ namespace Platform.Tests.ProjectList
             if (before != null) Now = before.Now;
             Projects = new mbi.platform.projects.Projects(products.Length == 0 ? new IProduct[] { PileX } : products, Files, Sha256Hasher.Instance, this, this, () => Now, TimeSpan.FromMilliseconds(300), Copies);
             Projects.Changed += () => Told++;
+            Projects.Wait = (delay, action) =>
+            {
+                Assert.Equal(RecoveryKeeper.Wait, delay);
+                CopyWaits.Add(action);
+                return new CopyWait { Ends = () => CopyWaits.Remove(action) };
+            };
         }
 
         internal const string TowerA = @"C:\Jobs\Tower A.xlsx", Ramp = @"C:\Jobs\Ramp.xlsx";
@@ -250,13 +264,8 @@ namespace Platform.Tests.ProjectList
 
         public IDisposable After(TimeSpan delay, Action action)
         {
-            if (delay != RecoveryKeeper.Wait)
-            {
-                Waits.Add(action);
-                return new Nothing();
-            }
-            CopyWaits.Add(action);
-            return new CopyWait { Ends = () => CopyWaits.Remove(action) };
+            Waits.Add(action);
+            return new Nothing();
         }
 
         /// <summary>Two seconds pass.</summary>

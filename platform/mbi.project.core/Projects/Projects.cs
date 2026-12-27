@@ -83,6 +83,9 @@ namespace mbi.platform.projects
             };
         }
 
+        // A test says when two seconds have passed.
+        internal Func<TimeSpan, Action, IDisposable> Wait { set => _host.Wait = value; }
+
         /// <summary>The products of this host.</summary>
         public IReadOnlyList<IProduct> Products { get; }
 
@@ -216,9 +219,10 @@ namespace mbi.platform.projects
         /// Brings back the unsaved work of a program that ended without saving it: each project as it was, not saved still, with its file, its
         /// questions and what its next save needs. Undo begins anew. The copy of one whose file is open here already, or whose product this
         /// host has not, stays for another time. One whose file is being opened waits for that, and comes back where it failed. Asked once, as the
-        /// host begins.
+        /// host begins. Each is in <see cref="All"/> as soon as it is back, and <see cref="Changed"/> says so: an opening from a network place that
+        /// does not answer keeps the others from nobody.
         /// </summary>
-        /// <returns>The projects that came back, the newest first.</returns>
+        /// <returns>The projects that came back, the newest first, once none is waited for any more.</returns>
         /// <exception cref="ObjectDisposedException">The list was closed.</exception>
         public Task<IReadOnlyList<OpenProject>> BringBackAsync()
         {
@@ -228,7 +232,6 @@ namespace mbi.platform.projects
 
         private async Task<IReadOnlyList<OpenProject>> BringBack()
         {
-            var back = new List<OpenProject>();
             IReadOnlyList<KeyValuePair<string, RecoveryCopy>> copies = new KeyValuePair<string, RecoveryCopy>[0];
             try
             {
@@ -238,46 +241,47 @@ namespace mbi.platform.projects
             {
                 _log.Error("Unsaved work could not be looked for.", exception);
             }
-            foreach (KeyValuePair<string, RecoveryCopy> kept in copies)
-            {
-                // One that cannot come back is no reason for the others to stay away.
-                try
-                {
-                    OpenProject project = await BringBack(kept.Key, kept.Value).ConfigureAwait(false);
-                    if (project != null) back.Add(project);
-                }
-                catch (Exception exception) when (!(exception is OutOfMemoryException))
-                {
-                    _log.Error("The unsaved work of '" + kept.Value.Name + "' could not be brought back. Its copy stays for the next time.", exception);
-                }
-            }
-            if (back.Count > 0) Tell();
-            return back;
+            OpenProject[] back = await Task.WhenAll(copies.Select(kept => BringBack(kept.Key, kept.Value))).ConfigureAwait(false);
+            return back.Where(p => p != null).ToList();
         }
 
-        // Null where it has no place here now.
+        // Each by itself: one that waits for its file, or cannot come back, is no reason for the others to stay away. Null where it has no place now.
         private async Task<OpenProject> BringBack(string id, RecoveryCopy copy)
         {
-            IProduct product = Products.FirstOrDefault(p => p.Format != null && p.Format.Product == copy.Product);
-            if (product == null) return null;
-            Task<ProjectOpened> onItsWay = null;
-            lock (_gate) if (copy.Path != null) _opening.TryGetValue(copy.Path, out onItsWay);
-            if (onItsWay != null) await onItsWay.ConfigureAwait(false);
-            var project = new OpenProject(product, id, copy, _host);
-            bool isHere;
-            lock (_gate)
+            try
             {
-                isHere = !_disposed && (copy.Path == null || (HolderOf(copy.Path) == null && !_opening.ContainsKey(copy.Path)));
-                if (isHere) _all.Add(project);
+                IProduct product = Products.FirstOrDefault(p => p.Format != null && p.Format.Product == copy.Product);
+                if (product == null) return null;
+                var project = new OpenProject(product, id, copy, _host);
+                for (;;)
+                {
+                    Task<ProjectOpened> onItsWay = null;
+                    bool isHere;
+                    lock (_gate)
+                    {
+                        isHere = !_disposed && (copy.Path == null || (HolderOf(copy.Path) == null && !_opening.TryGetValue(copy.Path, out onItsWay)));
+                        if (isHere) _all.Add(project);
+                    }
+                    if (isHere) break;
+                    if (onItsWay == null)
+                    {
+                        project.Close();
+                        return null;
+                    }
+
+                    // The user opens its file just now. Where that fails, the work comes back all the same.
+                    await Task.WhenAny(onItsWay).ConfigureAwait(false);
+                }
+                project.Calculate();
+                project.Check();
+                Tell();
+                return project;
             }
-            if (!isHere)
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
-                project.Close();
+                _log.Error("The unsaved work of '" + copy.Name + "' could not be brought back. Its copy stays for the next time.", exception);
                 return null;
             }
-            project.Calculate();
-            project.Check();
-            return project;
         }
 
         /// <summary>
@@ -287,14 +291,19 @@ namespace mbi.platform.projects
         /// </summary>
         public async Task KeepUnsavedAsync()
         {
-            Task[] others;
-            lock (_gate) others = _lettingGo.ToArray();
-            await Task.WhenAll(All.Select(p => p.KeepUnsaved()).Concat(others)).ConfigureAwait(false);
-            Task[] saves;
-            lock (_gate) saves = _going.Select(g => (Task)g.Ended.Task).ToArray();
-            if (saves.Length == 0) return;
-            await Task.WhenAll(saves).ConfigureAwait(false);
-            await Task.WhenAll(All.Select(p => p.KeepUnsaved())).ConfigureAwait(false);
+            for (;;)
+            {
+                // Asked before the copies are written: a save that ends meanwhile has given its project another file since.
+                Task[] saves, others;
+                lock (_gate)
+                {
+                    saves = _going.Select(g => (Task)g.Ended.Task).ToArray();
+                    others = _lettingGo.ToArray();
+                }
+                await Task.WhenAll(All.Select(p => p.KeepUnsaved()).Concat(others)).ConfigureAwait(false);
+                if (saves.Length == 0) return;
+                await Task.WhenAll(saves).ConfigureAwait(false);
+            }
         }
 
         private static ProjectOpened Refused(FileProblem problem, string reason) => new ProjectOpened(null, false, problem, reason);
