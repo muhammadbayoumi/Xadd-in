@@ -1151,7 +1151,7 @@ namespace RebarX.UI.Tests
         internal static PileTypeSchedule BundleTrialType(string row, double? pileDiameter = null)
         {
             double diameter = pileDiameter ?? (row == "D" ? 1500 : 1200);
-            double cage = row == "E" ? 9000 : row == "D" || row == "F" || row == "H" ? 24000 : 24900;
+            double cage = row == "E" ? 9000 : row == "D" || row == "F" || row == "H" || row == "I" ? 24000 : 24900;
             double lift = row == "B" || row == "F" ? Example.AnyCage : double.NaN;
             var zones = new List<LongitudinalZoneRow>();
             void Zone(double from, double to, int count, int size, int bundle = 1)
@@ -1163,6 +1163,7 @@ namespace RebarX.UI.Tests
                 case "C": Zone(0, 20900, 26, 32, 2); Zone(20900, cage, 26, 25, 2); break;
                 case "D": Zone(0, 12000, 36, 32, 3); Zone(12000, cage, 12, 32); break;
                 case "E": Zone(0, cage, 24, 32, 2); break;
+                case "I": Zone(0, 15000, 16, 32); Zone(15000, 20000, 12, 32); Zone(20000, cage, 8, 32); break;
                 case "H": Zone(0, 15000, 24, 32, 2); Zone(15000, cage, 6, 32); break;
                 case "F": Zone(0, 12000, 20, 32); Zone(12000, cage, 10, 32); break;
                 // One short bundled zone after A's first. Its name cannot fit there and must clear the whole column.
@@ -1216,6 +1217,37 @@ namespace RebarX.UI.Tests
             var xs = Lines(ElevationScene.Draw(type, "v1"), "bar.1").Where(l => l.Points[0].X > 0).Select(l => (l.Entity.Key, X: l.Points[0].X * 1000)).ToArray();
             Assert.Equal(Place(true), xs.Take(5).Max(l => l.X), 6);
             Assert.Contains(xs.Take(5), l => l.Key == mark);
+        }
+
+        /// <summary>
+        /// Both groups that stop lap, and stand at the same places seen from the side. The second one's band, not its first
+        /// track, is in the middle of the gap.
+        /// </summary>
+        [Fact]
+        public void A_lapped_pattern_in_the_gap_leaves_the_same_room_on_both_sides()
+        {
+            var xs = Lines(ElevationScene.Draw(BundleTrialType("I", 1700), "v1"), "bar.1").Select(l => Math.Round(l.Points[0].X * 1000, 6)).Where(x => x > 0)
+                .Distinct().OrderBy(x => x).ToArray();
+            Assert.Equal(6, xs.Length);                 // three bands of two tracks, 1.6 x 32 mm apart
+            Assert.All(new[] { 0, 2, 4 }, i => Assert.Equal(51.2, xs[i + 1] - xs[i], 4));
+            Assert.Equal(722, xs[5], 4);
+            Assert.Equal(722 * Math.Sin(Math.PI / 8), xs[1], 4);
+            Assert.Equal(xs[2] - xs[1], xs[4] - xs[3], 4);
+        }
+
+        /// <summary>
+        /// In a small pile the 72-degree place is over 0.2 of the radius, but its lap would end 32.8 mm from the axis, nearer
+        /// its mirror image than two patterns may stand.
+        /// </summary>
+        [Fact]
+        public void A_band_that_would_reach_the_axis_uses_the_gap()
+        {
+            const double radius = (800 - 2 * 100 - 2 * 12 - 32) / 2.0;
+            Assert.InRange(radius * Math.Cos(2 * Math.PI / 5) - 51.2, 0, 1.2 * 32);
+            var xs = Lines(ElevationScene.Draw(BundleTrialType("F", 800), "v1"), "bar.1").Select(l => l.Points[0].X * 1000).Where(x => x > 0).Skip(3).ToArray();
+            Assert.Equal(2, xs.Length);
+            double first = radius * Math.Cos(Math.PI / 10) - 51.2;
+            Assert.Equal(first / 2, xs.Average(), 4);
         }
 
         /// <summary>A lone stopping bar one slot from the axis clears the other pattern but lies inside 0.2 R.</summary>

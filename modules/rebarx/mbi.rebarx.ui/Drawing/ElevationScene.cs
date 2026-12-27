@@ -310,21 +310,8 @@ namespace mbi.rebarx.ui.drawing
                 if (share == 0)
                 {
                     double middle = WidestGapMidpoint(bands, radius);
-                    // For equal sizes all tracks translate together. Mixed sizes move at different rates,
-                    // so bisect the share until the two extreme tracks are centred on the gap.
                     var full = Band(1);
-                    share = (middle + (full.Outer - full.Inner) / 2) / radius;
-                    if (pattern.Any(bar => bar.Bar != diameter))
-                    {
-                        double low = 0, high = 1;
-                        for (int step = 0; step < 48; step++)
-                        {
-                            share = (low + high) / 2;
-                            var band = Band(share);
-                            if ((band.Inner + band.Outer) / 2 < middle) low = share;
-                            else high = share;
-                        }
-                    }
+                    share = (middle + (full.Outer - full.Inner) / 2) / radius;      // its first track, half the band out
                 }
                 if (patterns.Count > 1) bands.Add(Band(share));
                 int start = drawn.Count;
