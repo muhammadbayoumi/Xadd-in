@@ -150,6 +150,8 @@ namespace mbi.window.webview
             settings.IsSwipeNavigationEnabled = false;
             settings.IsGeneralAutofillEnabled = false;
             settings.IsPasswordAutosaveEnabled = false;
+            // The page's top row is the window's title bar: app-region in its styles. It counts from the next address on.
+            settings.IsNonClientRegionSupportEnabled = true;
 
             core.NavigationStarting += (s, e) =>
             {
