@@ -50,6 +50,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - RebarX Settings now lets you choose how the spirals meet at a cage joint. Choose a lap, closing turns, or both. Existing projects keep the lap by default. The pile's end turns remain a separate choice.
 - RebarX sheet 2 shows closing turns on both spirals at a cage joint when the schedule calls for them. The drawing spreads the turns for clarity and keeps their location at the joint even with a lap.
 - RebarX draws the pile head and toe at the same scale on sheet 2, so you can compare their dimensions directly.
+- RebarX runs the larger main bars through a zone of smaller bars that is shorter than a lap, and says so.
 - RebarX DWG and DXF exports keep the spiral and ring titles, bar lengths and dimensions that could disappear at a detail's edge.
 - CAD exports now set text spacing and the default table style so AutoCAD can open the drawings without repairing these settings.
 - In RebarX, the elevation and the head and toe details on sheet 2 now draw the spiral's 1.5 extra turns at the top and the bottom of the cage, lying flat, and name them. A new note says that these turns touch each other and are drawn apart for clarity. Each spiral's own detail now says them too, and shows one splice with the length of its lap. With no extra turns in Settings, none are drawn.

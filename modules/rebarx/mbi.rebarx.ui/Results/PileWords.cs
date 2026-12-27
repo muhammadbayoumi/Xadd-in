@@ -167,6 +167,17 @@ namespace mbi.rebarx.ui.results
                              + FindingWords.Cell(PileTables.Types, PileTables.CageLength) + ".";
                     return true;
                 case PileRules.BarsContinue:
+                    if (data.Has("typedBar"))
+                    {
+                        title = data.Text("type") + " has " + Of(data.Count("actual"), "main bar") + " of " + data.Mm("bar")
+                                + " mm from " + data.Mm("from") + " to " + data.Mm("to") + " mm. You entered "
+                                + Whole(data.Count("typed")) + " of " + data.Mm("typedBar") + " mm.";
+                        detail = "This zone is shorter than one lap, so the larger bars above and below run through it: "
+                                 + "smaller bars here would only lie beside them. The schedule and drawing use the actual bars. "
+                                 + "Your entries are unchanged. To keep the smaller bars, make the zone at least one lap long: correct "
+                                 + FindingWords.Cell(PileTables.Longitudinal, RebarXTables.Length) + ".";
+                        return true;
+                    }
                     title = data.Text("type") + " has " + Of(data.Count("actual"), "main bar") + " from " + data.Mm("from")
                             + " to " + data.Mm("to") + " mm. You entered " + Whole(data.Count("typed")) + ".";
                     detail = "The returning bars continue through this zone because their ends would be less than one lap apart. "

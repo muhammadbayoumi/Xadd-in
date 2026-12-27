@@ -838,7 +838,8 @@ namespace mbi.rebarx.core
                 else type.Blocked.Add(role);
             }
 
-            List<PileZoneRow> entered = sorted[BarRole.Longitudinal];
+            List<PileZoneRow> typed = sorted[BarRole.Longitudinal];
+            List<PileZoneRow> entered = type.ArrangementStopped ? typed : FilledSizes(typed);
             var through = new HashSet<(int Zone, int Line)>();
             List<PileZoneRow> spiralZones = sorted[BarRole.Spiral];
             List<PileZoneRow> ringZones = sorted[BarRole.Ring];
@@ -849,7 +850,8 @@ namespace mbi.rebarx.core
             List<PileZoneRow> longZones = entered;
             if (!type.ArrangementStopped)
             {
-                longZones = ContinuedZones(type, entered, through, projections, out bool headLap);
+                longZones = ContinuedZones(entered, through, projections, out bool headLap);
+                ReportContinuations(type, typed, longZones);
                 if (longZones != entered) _threes = BundlesOfThree(longZones);
                 if (double.IsNaN(_preferences.Projection) && (headLap || longZones != entered))
                     projections = HeadProjections(entered, inner, type.Cover, headLap);
@@ -1947,12 +1949,71 @@ namespace mbi.rebarx.core
                 ? Math.Max(0, zone.From - ZoneLap(BarRole.Longitudinal, zone)) : zone.From;
         }
 
+        // A smaller bar over less than one lap lies wholly beside the bars running past both changes.
+        // Each fill joins at least two blocks. Recheck the joined block against its new neighbours.
+        private List<PileZoneRow> FilledSizes(List<PileZoneRow> zones)
+        {
+            if (_preferences.BarPastSizeChange != BarPastSizeChange.Larger) return zones;
+            var result = new List<PileZoneRow>(zones);
+            int start = 0;
+            while (start < result.Count)
+            {
+                int end = start + 1;
+                while (end < result.Count && result[end].Bar == result[start].Bar) end++;
+                if (end == result.Count) break;
+                if (start > 0)
+                {
+                    double size = Math.Min(result[start - 1].Bar, result[end].Bar);
+                    if (result[start].Bar < size)
+                    {
+                        var filled = new List<LongitudinalZoneRow>();
+                        for (int i = start; i < end; i++)
+                        {
+                            var z = (LongitudinalZoneRow)result[i];
+                            filled.Add(new LongitudinalZoneRow(z.Row, z.Type, z.From, z.To, z.Count, size, z.BarsPerBundle));
+                        }
+                        if (result[end - 1].To - result[start].From < filled.Min(z => ZoneLap(BarRole.Longitudinal, z)) - Tol)
+                        {
+                            for (int i = start; i < end; i++) result[i] = filled[i - start];
+                            start = 0;
+                            continue;
+                        }
+                    }
+                }
+                start = end;
+            }
+            return result;
+        }
+
+        private void ReportContinuations(TypeState type, List<PileZoneRow> typed, List<PileZoneRow> laid)
+        {
+            for (int i = 0; i < laid.Count; i++)
+            {
+                var zone = (LongitudinalZoneRow)laid[i];
+                var original = (LongitudinalZoneRow)typed[i];
+                bool resized = original.Bar != zone.Bar;
+                if (!resized && original.Count == zone.Count) continue;
+                var data = new List<KeyValuePair<string, string>>
+                {
+                    IssueText.Pair("type", type.Mark), IssueText.Pair("from", zone.From), IssueText.Pair("to", zone.To),
+                    IssueText.Pair("typed", (long)original.Count), IssueText.Pair("actual", (long)zone.Count)
+                };
+                if (resized)
+                {
+                    data.Add(IssueText.Pair("typedBar", original.Bar));
+                    data.Add(IssueText.Pair("bar", zone.Bar));
+                }
+                Add(PileRules.BarsContinue, IssueSeverity.Info,
+                    Cells(Cell(zone.Table, zone.Row, resized ? PileTables.Bar : PileTables.Count)), null, data);
+            }
+        }
+
         /// <summary>
         /// #1618, #1511: pair each stopped line with its next return in the same size. Compare the two ends
         /// before cutting at stock lengths and cage joints. Keep the identities as well as the counts: one
         /// returning line can need a full lap while its neighbour runs through the same zone.
         /// </summary>
-        private List<PileZoneRow> ContinuedZones(TypeState type, List<PileZoneRow> zones, HashSet<(int Zone, int Line)> through,
+        private List<PileZoneRow> ContinuedZones(List<PileZoneRow> zones, HashSet<(int Zone, int Line)> through,
                                                  Dictionary<PileZoneRow, double> projections, out bool headLap)
         {
             headLap = false;
@@ -2010,9 +2071,6 @@ namespace mbi.rebarx.core
                     bundle = count / places;
                 else if (count % bundle != 0) bundle = 1;
                 laid[j] = new LongitudinalZoneRow(zone.Row, zone.Type, zone.From, zone.To, count, zone.Bar, bundle);
-                Add(PileRules.BarsContinue, IssueSeverity.Info, Cells(Cell(zone.Table, zone.Row, PileTables.Count)), null,
-                    new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("from", zone.From), IssueText.Pair("to", zone.To),
-                            IssueText.Pair("typed", (long)zone.Count), IssueText.Pair("actual", (long)count) });
             }
             return laid;
         }

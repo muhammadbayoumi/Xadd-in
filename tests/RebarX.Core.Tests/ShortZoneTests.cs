@@ -120,14 +120,30 @@ namespace RebarX.Core.Tests
             Assert.Equal((1200 - 200 - 24 - 25) * Math.Sin(Math.PI / 20) - 25, type.Zones[1].ClearSpacing.Value, 8);
         }
 
-        [Theory]
-        [InlineData(20, 25)]
-        [InlineData(25, 20)]
-        public void A_size_change_in_or_after_the_short_zone_prevents_continuation(int middle, int below)
+        [Fact]
+        public void Larger_bars_run_through_with_one_notice_for_size_and_count()
         {
             var input = Pile(500, AddedBarsStart.AtZoneTop);
-            input.Longitudinal[1] = new LongitudinalZoneRow(1, "P1", 6000, 6500, 10, middle);
-            input.Longitudinal[2] = new LongitudinalZoneRow(2, "P1", 6500, 18000, 20, below);
+            input.Longitudinal[1] = new LongitudinalZoneRow(1, "P1", 6000, 6500, 10, 20);
+            var schedule = input.Build();
+            var laid = schedule.Types.Single().LongitudinalZones[1];
+            Assert.Equal(25, laid.Bar);
+            Assert.Equal(20, laid.Count);
+            Assert.Equal(20, input.Longitudinal[1].Bar);
+            Assert.Equal(10, input.Longitudinal[1].Count);
+            Issue info = Expect.Single(schedule, PileRules.BarsContinue);
+            Assert.Equal(IssueSeverity.Info, info.Severity);
+            Assert.Empty(info.Blocks);
+            Assert.Equal(("10", "20"), (info.Data["typed"], info.Data["actual"]));
+            Assert.Equal(("20", "25"), (info.Data["typedBar"], info.Data["bar"]));
+            Expect.Cell(info.Cells.Single(), PileTables.Longitudinal, 1, PileTables.Bar);
+        }
+
+        [Fact]
+        public void A_size_change_after_the_short_zone_prevents_continuation()
+        {
+            var input = Pile(500, AddedBarsStart.AtZoneTop);
+            input.Longitudinal[2] = new LongitudinalZoneRow(2, "P1", 6500, 18000, 20, 20);
             var schedule = input.Build();
             Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.BarsContinue);
             Assert.Equal(10, schedule.Types.Single().LongitudinalZones[1].Count);
