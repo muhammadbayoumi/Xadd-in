@@ -277,7 +277,7 @@
 }
 
 /* A ring lies over all of the cell, and takes no room in it. The current cell's shows while the table has the keys. */
-.table-grid:focus td[data-cursor] {
+.table-card:focus-within .table-grid td[data-cursor] {
   outline: 2px solid var(--color-ring);
   outline-offset: -2px;
 }
@@ -293,6 +293,48 @@
 .table-grid td[data-sides*="b"] { --bottom: inset 0 -2px var(--color-ring); }
 .table-grid td[data-sides*="l"] { --left: inset 2px 0 var(--color-ring); --from: var(--color-ring); }
 .table-grid td[data-sides*="r"] { --right: inset -2px 0 var(--color-ring); --to: var(--color-ring); }
+
+.table-status {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.table-card > .input.table-editor {
+  --input-height: 28px;
+  --input-ring: 0;
+  --input-corner: 0;
+  position: absolute;
+  padding: 0 5px;                            /* the cell's 8, less 3 inside the ring */
+  border: 0;
+}
+
+.table-card > .table-editor:has(> input[aria-invalid]) {
+  box-shadow: none;
+}
+
+.table-editor[hidden] {
+  display: none;
+}
+
+.table-editor[data-first] {
+  z-index: 1;
+}
+
+.table-card:has(.table-editor:not([hidden])) td[data-cursor] > span {
+  visibility: hidden;
+}
+
+.table-card .table-editor > input {
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.table-card .table-editor[data-side="right"] > input { text-align: right; }
+.table-card .table-editor[data-side="middle"] > input { text-align: center; }
+
+:root[data-theme="contrast"] .table-card > .table-editor {
+  padding-right: 6px;
+}
 
 .table-words {
   flex: none;
