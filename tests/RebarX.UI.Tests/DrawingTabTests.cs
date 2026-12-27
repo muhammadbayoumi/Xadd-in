@@ -264,7 +264,7 @@ namespace RebarX.UI.Tests
             using (Panel body = Body(content))
             {
                 AssertNothingDrawn(body);
-                // The hasher's failure is the core read's, which the results catch and log themselves (RebarXResults.ReadOf):
+                // The hasher's failure is the core read's, which the results catch and log themselves (RebarXReads.ReadOf):
                 // the tab shares that read, and draws nothing.
                 Assert.Equal(new[] { "RebarX could not work out the results (InvalidOperationException)." }, context.Warnings);
             }

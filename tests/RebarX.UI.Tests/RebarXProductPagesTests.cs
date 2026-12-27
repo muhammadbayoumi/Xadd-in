@@ -129,7 +129,7 @@ namespace RebarX.UI.Tests
         public void Failed_core()
         {
             Open();
-            ((RebarXProject)_project.Work).Results.Make = (_, _) => throw new InvalidOperationException();
+            ((RebarXProject)_project.Work).Core.Make = (_, _) => throw new InvalidOperationException();
             Edit();
             Assert.Equal("Nothing to draw yet.", Plan.Shown.WhyNone);
             Assert.Equal("Nothing to draw yet.", Drawing.Shown.WhyNone);

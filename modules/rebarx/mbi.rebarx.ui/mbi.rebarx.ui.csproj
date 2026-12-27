@@ -30,7 +30,6 @@
   <ItemGroup>
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
-    <EmbeddedResource Include="Settings\Approved.xml" LogicalName="RebarX.Settings.Approved.xml" />
   </ItemGroup>
 
   <ItemGroup>
@@ -42,6 +41,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\platform\mbi.platform\mbi.platform.csproj" />
     <ProjectReference Include="..\mbi.rebarx.core\mbi.rebarx.core.csproj" />
+    <!-- RebarX with no window (#1956, task 11). -->
+    <ProjectReference Include="..\mbi.rebarx.project\mbi.rebarx.project.csproj" />
     <!-- Sheet 2's DWG and DXF export (#1315): the CAD assembly alone touches ACadSharp (guard G7's CadAssembly column). -->
     <ProjectReference Include="..\..\..\platform\mbi.cad\mbi.cad.csproj" />
   </ItemGroup>

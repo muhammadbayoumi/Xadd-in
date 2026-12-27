@@ -81,33 +81,11 @@ namespace mbi.rebarx.ui
         /// be written of half the inputs. The sheet's blocks' tables, which the BBS never reads, do not stop it.
         /// </summary>
         internal bool CanRun(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
-            _sheets != null && _hasher != null && _workbook != null && Usable(BbsReads(reads));
-
-        /// <summary>
-        /// Whether the reads can be used as RebarX's inputs: each table was read or is missing from the workbook. A table Excel
-        /// refused (Busy, Locked, Failed) stops them, since the core would read it as one the workbook lacks. Calculate asks it
-        /// of the pile tables (<see cref="BbsReads"/>), the Drawing tab (<see cref="RebarXDrawingTab"/>) of every table read.
-        /// </summary>
-        internal static bool Usable(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
-            reads.Values.All(read => read.Found || read.Outcome == WriteOutcome.Missing);
-
-        /// <summary>
-        /// The tables that were read, as one snapshot of the workbook: a table not found, whether missing or refused, is left
-        /// out. Calculate's input and the Drawing tab's are this one snapshot.
-        /// </summary>
-        internal static WorkbookSnapshot SnapshotOf(IReadOnlyDictionary<TableSchema, ReadResult> reads, long version, IContentHasher hasher) =>
-            new WorkbookSnapshot(reads.Values.Where(read => read.Found).Select(read => read.Snapshot), version, hasher);
-
-        /// <summary>
-        /// The reads of the seven pile tables alone (<see cref="RebarXTables.BbsTables"/>), the BBS's inputs: a table
-        /// <paramref name="reads"/> lacks stays out.
-        /// </summary>
-        internal static IReadOnlyDictionary<TableSchema, ReadResult> BbsReads(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
-            RebarXTables.BbsTables.Where(reads.ContainsKey).ToDictionary(schema => schema, schema => reads[schema]);
+            _sheets != null && _hasher != null && _workbook != null && RebarXInputs.Usable(RebarXInputs.BbsReads(reads));
 
         /// <summary>
         /// The fingerprint of the pile tables read, which the BBS sheet is stamped with as its input fingerprint: the found
-        /// tables of <see cref="BbsReads"/> as one snapshot (<see cref="WorkbookSnapshot.Fingerprint"/>), so an edit to a sheet's
+        /// tables of <see cref="RebarXInputs.BbsReads"/> as one snapshot (<see cref="WorkbookSnapshot.Fingerprint"/>), so an edit to a sheet's
         /// block table leaves it unchanged. The same reads give the same fingerprint, call after call.
         /// </summary>
         internal string FingerprintOf(IReadOnlyDictionary<TableSchema, ReadResult> reads) => Snapshot(reads).Fingerprint;
@@ -132,24 +110,14 @@ namespace mbi.rebarx.ui
                     "RebarX's Calculate runs only when the host writes result sheets and every table was read or is missing.");
             }
             WorkbookSnapshot snapshot = Snapshot(reads);
-            ResultSheetSet set = SheetsOf(snapshot, _clock(), _workbook.DisplayName);
+            ResultSheetSet set = RebarXInputs.SheetsOf(snapshot, _clock(), _workbook.DisplayName);
             ResultSheetsWrite write = _sheets.Write(_workbook, set, snapshot.Fingerprint, ResultSheetAgreements.None);
             if (write.Status == ResultSheetsWriteStatus.Written) LastWritten = snapshot.Fingerprint;
             return write;
         }
 
-        /// <summary>
-        /// The bar bending schedule of the pile tables, as the sheets to write: what a press here writes to a workbook, and what an open
-        /// project keeps (<c>RebarXProject.Calculate</c>).
-        /// </summary>
-        /// <param name="piles">The pile tables read, as one snapshot (<see cref="BbsReads"/>, <see cref="SnapshotOf"/>).</param>
-        /// <param name="calculated">When, for the stamp.</param>
-        /// <param name="name">The workbook's or the project's name, for the stamp.</param>
-        internal static ResultSheetSet SheetsOf(WorkbookSnapshot piles, DateTimeOffset calculated, string name) =>
-            RebarXBbs.Of(BbsSchedule.Of(PileInput.Read(piles)), calculated, name);
-
         // The pile tables that were read, as one snapshot of the workbook, numbered by this instance's count.
         private WorkbookSnapshot Snapshot(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
-            SnapshotOf(BbsReads(reads), ++_version, _hasher);
+            RebarXInputs.SnapshotOf(RebarXInputs.BbsReads(reads), ++_version, _hasher);
     }
 }

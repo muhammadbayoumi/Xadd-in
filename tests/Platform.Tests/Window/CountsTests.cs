@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Threading;
+using mbi.platform.validation;
 using mbi.platform.window;
 using Xunit;
 

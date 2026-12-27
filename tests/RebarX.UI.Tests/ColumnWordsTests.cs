@@ -11,7 +11,7 @@ namespace RebarX.UI.Tests
     {
         internal static IEnumerable<(string Table, string Header, string Words)> Columns()
         {
-            var results = new RebarXResults(null, null, () => null);
+            var results = new RebarXResults(new RebarXReads(null, null, () => null));
             foreach (var column in RebarXDerived.TypeFallbacks(null, null))
                 yield return (PileTables.Types, column.Header, column.Description);
             foreach (var column in results.TypeColumns(RebarXTables.PileTypes))

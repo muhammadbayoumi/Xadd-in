@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using mbi.platform.editing;
+using mbi.rebarx.project;
 
 namespace mbi.rebarx.ui.results
 {
@@ -65,7 +66,7 @@ namespace mbi.rebarx.ui.results
             IReadOnlyList<string> summary = BbsSummary.Lines(bbs);
             BbsMasses masses = BbsMasses.Of(bbs);
 
-            var stamp = new ResultStamp(Title, calculated, RebarXModule.Version.ToString(), CalculationVersion, workbookName, Note,
+            var stamp = new ResultStamp(Title, calculated, RebarXProduct.Version.ToString(), CalculationVersion, workbookName, Note,
                                         new[] { TableLayout });
             var sheet = new ResultSheet(SheetName, new[]
             {

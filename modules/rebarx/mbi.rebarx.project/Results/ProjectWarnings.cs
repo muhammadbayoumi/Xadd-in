@@ -5,7 +5,6 @@ using System.Linq;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.validation;
-using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui.drawing;
 

@@ -55,7 +55,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_page_list_names_no_window()
         {
-            string code = CodeOf("RebarXPages.cs");
+            string code = CodeOf("..", "mbi.rebarx.project", "RebarXPages.cs");
 
             Assert.Contains("class RebarXPages", code);
             Assert.Empty(Windows(code));

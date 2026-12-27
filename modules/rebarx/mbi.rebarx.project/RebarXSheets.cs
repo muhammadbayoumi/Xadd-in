@@ -16,7 +16,7 @@ namespace mbi.rebarx.ui
     /// and its sections sheet of it (<see cref="SheetOf"/>, <see cref="SectionsSheetOf"/>), keeps the last of each for its mark
     /// with the reason where there is none, and lists the drawn types with a sheet missing (<see cref="NoSheets"/>, #1983). It
     /// holds too the names of the sheets and the words that say why a type has no sheet (#1748). The class has no window: the
-    /// Drawing tab (<see cref="RebarXDrawingTab"/>) reads it, and the window that comes after it reads the same (#1982).
+    /// Drawing tab (<c>RebarXDrawingTab</c>) reads it, and the window that comes after it reads the same (#1982).
     /// </summary>
     internal sealed class RebarXSheets
     {

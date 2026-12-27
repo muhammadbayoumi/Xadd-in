@@ -117,7 +117,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// Makes the tab's maker. <paramref name="context"/> makes the canvases; <paramref name="core"/> gives what the core
-        /// makes of a reads, the one read the content shares with its result columns (<see cref="RebarXResults.ReadOf"/>:
+        /// makes of a reads, the one read the content shares with its result columns (<see cref="RebarXReads.ReadOf"/>:
         /// snapshot, input and schedule, as Calculate reads them), and where it gives none nothing is drawn.
         /// <paramref name="reads"/> gives the tables read now, which the export writes the sheet of;
         /// <paramref name="statusChanged"/> is called when <see cref="Saved"/> changes. Either may be null, and the export
