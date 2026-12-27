@@ -510,11 +510,13 @@ test('The next key shows a cell that was scrolled away', async () => {
 });
 
 test('Space where nothing is typed does nothing', async () => {
-  const { get, box } = await start(tableOf(100, 5, { head: { columns: [{}, { kind: 'derived' }] } }), false);
+  const { page, get, box } = await start(tableOf(100, 5, { head: { columns: [{}, { kind: 'derived' }] } }), false), stopped = [];
   get('.table-grid').focus();
-  await keys('ArrowRight', ' ');
-  await pause();
-  equal([get('.table-card').scrollTop, box()], [0, null]);
+  await press('ArrowRight');
+  // The browser scrolls by a space that nobody stops, and only some time later.
+  page.addEventListener('keydown', (event) => stopped.push(event.defaultPrevented));
+  await press(' ');
+  equal([stopped, box()], [[true], null]);
 });
 
 test('Undo of another cell is no change of this one', async () => {
