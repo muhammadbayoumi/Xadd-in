@@ -380,7 +380,8 @@ namespace RebarX.Core.Tests
 
         [Theory]
         [InlineData(1800, 3, true)]
-        [InlineData(1775, 3, true)]
+        [InlineData(2075, 3, true)]    // leaves 275 of the 300 mm a lap must leave (#1903)
+        [InlineData(2100, 3, false)]
         [InlineData(1800, 2, false)]
         [InlineData(2400, 3, false)]
         public void A_run_crossing_threes_must_advance_after_its_actual_lap(int stock, int bundle, bool impossible)
@@ -889,8 +890,8 @@ namespace RebarX.Core.Tests
         }
 
         /// <summary>
-        /// #2190: 2,500 stock bars, blank laps: an H16's lap beside threes is under them, but an H40's from the first zone, 2,880, is not, and a line
-        /// parted at a joint met it. The cut ran for ever. Now K-01 names that lap and the main bars are left out. Bars of 3,000 take it.
+        /// #2190: 2,700 stock bars, blank laps: an H16's lap beside threes is under them, but an H40's from the first zone, 2,880, is not, and a line
+        /// parted at a joint met it. The cut ran for ever. Now K-01 names that lap and the main bars are left out. Bars of 3,200 take it.
         /// </summary>
         [Theory]
         [InlineData(FullStockBars.FromTop)]
@@ -899,25 +900,25 @@ namespace RebarX.Core.Tests
         {
             Input Of(double stock) => new Input
             {
-                Preferences = new PilePreferences(stock, double.NaN, double.NaN, double.NaN, 100, projection: 40, bottomCover: 75, maxLiftedCageLength: 6000,
+                Preferences = new PilePreferences(stock, double.NaN, double.NaN, double.NaN, 100, projection: 40, bottomCover: 75, maxLiftedCageLength: 5000,
                                                   barsPastZoneChange: BarsPastZoneChange.TypedLength, barsPastZoneChangeLength: 4400, fullStockBars: full),
                 Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1500, 75, 24000, 1) },
-                Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 2500, 12, 40), new LongitudinalZoneRow(1, "P1", 2500, 6800, 8, 16),
+                Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 2700, 12, 40), new LongitudinalZoneRow(1, "P1", 2700, 6800, 8, 16),
                                                                new LongitudinalZoneRow(2, "P1", 6800, 24000, 24, 16, 3) },
                 Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 24000, 12, 150) }, Rings = new List<RingZoneRow>(), Piles = new List<PileRow>(),
             };
             PileSchedule Built(Input i) => PileSchedule.Build(new PileProject(i.Preferences, i.Types, i.Longitudinal, i.Spiral, i.Rings, i.Piles, i.Caps));
             PileSchedule schedule = null;
-            var thread = new System.Threading.Thread(() => schedule = Built(Of(2500))) { IsBackground = true };
+            var thread = new System.Threading.Thread(() => schedule = Built(Of(2700))) { IsBackground = true };
             thread.Start();
             Assert.True(thread.Join(TimeSpan.FromSeconds(20)), "still cutting after 20 s");
             Assert.True(schedule.Types[0].IsBlocked(BarRole.Longitudinal));
             Issue lap = schedule.Issues.Single(i => i.RuleId == PileRules.LapTooLong && i.Data["role"] == "longitudinal");
-            Assert.Equal(("2880", "2500"), (lap.Data["lap"], lap.Data["stock"]));
-            Assert.False(Built(Of(3000)).Types[0].IsBlocked(BarRole.Longitudinal));
+            Assert.Equal(("2880", "2700"), (lap.Data["lap"], lap.Data["stock"]));
+            Assert.False(Built(Of(3200)).Types[0].IsBlocked(BarRole.Longitudinal));
 
             // A second type whose bars can be cut keeps them: the first one's lap does not reach it (the tests review of #2248).
-            Input two = Of(2500);
+            Input two = Of(2700);
             two.Types.Add(new PileTypeRow(1, "P2", 1500, 75, 20000, 1));
             two.Longitudinal.Add(new LongitudinalZoneRow(3, "P2", 0, 20000, 24, 16, 3));
             two.Spiral.Add(new SpiralZoneRow(1, "P2", 0, 20000, 12, 150));

@@ -270,7 +270,34 @@ def first_piece(a, b, anchor, rank, stock, lap, stagger, step):
     return end + n * p - a
 
 
-def bundle_firsts(bars, stock, lap_of, stagger, step, plain=True, joints=()):
+def bundle_stretches(bars):
+    """Group staggered runs by overlap, including touching runs and chains of overlaps (#1726)."""
+    stretches, end = [], -math.inf
+    for i in sorted((i for i, bar in enumerate(bars) if bar[4] is not None), key=lambda i: bars[i][1]):
+        _, a, b, _, _ = bars[i]
+        if a >= end + TOL:
+            stretches.append(set())
+        stretches[-1].add(i)
+        end = max(end, b)
+    return stretches
+
+
+def bundle_firsts(bars, stock, lap_of, stagger, step, joints=()):
+    """Find immovable joins in line order before separating the stretches. Plain runs accompany every stretch."""
+    fixed = [(line, [(a, 0.0)]) for (before, _, end, *_), (line, a, *_) in zip(bars, bars[1:])
+            if line == before and a + TOL < end]    # (line, its laps as (top, length)); a join's 0: only the lap beside it counts
+
+    firsts = [None] * len(bars)
+    for stretch in bundle_stretches(bars):
+        indices = [i for i, bar in enumerate(bars) if bar[4] is None or i in stretch]
+        cuts = bundle_stretch([bars[i] for i in indices], stock, lap_of, stagger, step, fixed, joints)
+        for i, cut in zip(indices, cuts):
+            if i in stretch:
+                firsts[i] = cut
+    return firsts
+
+
+def bundle_stretch(bars, stock, lap_of, stagger, step, fixed, joints, plain=True):
     """The first stock bar of each run at one place, as first_piece gives it, or None where the run is cut plainly, a
     whole stock bar first (#1624, the owner's «A · نقطّعه عادي (موصى به)» and «A · نقصّر أول قطعة في التالت (موصى به)»).
     `bars` are the place's runs as (line, a, b, bar, grid), the bundle's first bar first, `grid` their first_piece. Each
@@ -278,9 +305,6 @@ def bundle_firsts(bars, stock, lap_of, stagger, step, plain=True, joints=()):
     are cut, and from every lap between two runs of another of its bars, where that bar changes size or comes back, which
     no cut moves. When lap lengths change, try a grid-first pass and then refit the suffix with one
     earlier choice changed (#1846)."""
-    fixed = [(line, [(a, 0.0)]) for (before, _, end, *_), (line, a, *_) in zip(bars, bars[1:])
-            if line == before and a + TOL < end]    # (line, its laps as (top, length)); a join's 0: only the lap beside it counts
-
     def apart(upper, lower):
         """From the start of a lap to the start of the one below: the upper lap, and the stagger's part past one lap of the
         longer (#1580); a stagger of equal laps. A join's 0 is as long as the lap beside it."""
@@ -349,7 +373,7 @@ def bundle_firsts(bars, stock, lap_of, stagger, step, plain=True, joints=()):
         return cuts
     if plain:
         if any(callable(lap_of.on(d, a, b)) for _, a, b, d, _ in bars):
-            return bundle_firsts(bars, stock, lap_of, stagger, step, plain=False, joints=joints)
+            return bundle_stretch(bars, stock, lap_of, stagger, step, fixed, joints, plain=False)
     else:
         for i in reversed(range(len(cuts))):
             if bars[i][0] == bars[len(cuts)][0]:
@@ -532,10 +556,8 @@ def usable(case):
 
 
 def cuts(s, lap):
-    """Whether a stock bar is longer than a lap by a step of the cut lengths or more: each bar then reaches further than the
-    one above it."""
-    step = steps(s)[0]
-    return floor_mm(s["stockLength"] - lap, step) >= step
+    """A lap must leave at least 300 mm of each stock bar (#1903)."""
+    return s["stockLength"] - lap >= 300.0 - TOL
 
 
 def in_bundle(s, z, typed=False):
@@ -546,8 +568,8 @@ def in_bundle(s, z, typed=False):
 
 
 def lap_findings(s, zones, role, mark, issues, level):
-    """K-03, a typed lap under 300 mm, and K-01, a lap of half a stock bar or more: Warnings (#1839), the typed lap used. One
-    as long as the stock bar is what a blank takes (lap_mm). True where that cannot be cut either: the bars are left out."""
+    """K-03, a typed lap under 300 mm, and K-01, a lap of half a stock bar or more: Warnings (#1839). A lap leaving
+    less than 300 mm takes the blank lap. True where that fails too and the bars are left out."""
     if role == "ring" or not zones:
         return False
     blank = dict(s, **{LAP_KEYS[role]: None})
@@ -660,8 +682,7 @@ def class_b(s, large):
 
 
 def lap_mm(s, role, bar):
-    """The lap a bar is cut with, mm: raw_lap_mm, or, where a typed one is as long as the stock bar, what a blank takes (K-01,
-    #1839)."""
+    """The lap a bar is cut with, mm: raw_lap_mm, or, where a typed one leaves less than 300 mm, what a blank takes (K-01)."""
     lap = raw_lap_mm(s, role, bar)
     return lap if role == "ring" or cuts(s, lap) else raw_lap_mm(dict(s, **{LAP_KEYS[role]: None}), role, bar)
 
@@ -2285,8 +2306,16 @@ def schedule(case, suggest=True, rise=None):
                     problem = "head" if top > z["typedTo"] + TOL else "toe" if typed or top > z["to"] + TOL else "shared"
                     issues.append(issue("Z-05", "Warning", type=mark, problem=problem, first=last if problem == "toe" else top,
                                         spacing=z["spacing"], **{"from": z["from"], "to": z["typedTo"]}))
-            bars += ring_bars(ring_zones, Di, stretches(groups) if sizes_vary else one, laps["ring"],
+            rings = ring_bars(ring_zones, Di, stretches(groups) if sizes_vary else one, laps["ring"],
                               s["ringDistribution"], step, dim, ring_extra)
+            bars += rings
+            # K-02: the longest ring in each zone is still listed when it exceeds the stock (#1903).
+            longest = {}
+            for bar in rings:
+                longest[bar["row"]] = max(longest.get(bar["row"], 0), bar["length"])
+            for length in longest.values():
+                if length > stock:
+                    issues.append(issue("K-02", "Warning", type=mark, length=length, stock=stock))
 
         if turn or ring:
             issues.append(issue("Z-06", "Info", type=mark, gap=max(0.0, last + LAST_TRANSVERSE - cage), last=last, cage=cage,
@@ -3196,6 +3225,25 @@ def bundle_lap_cases():
         return dict(inp, preferences=dict(inp["preferences"], lapLongitudinal=lap, **changed))
 
     three = [(0.0, 20900.0, 39, 32.0, 3), (20900.0, 24900.0, 13, 32.0, 1)]
+    # #1726. A pair below a gap can keep whole stock even when the threes need the grid.
+    apart = [(5000, 1), (20900, 3), (34000, 1), (50000, 2)]
+    for name, note, zones, lap in (
+            ("apart", "The lower pairs start with whole stock. The threes keep their grid.", apart, 70),
+            ("blank", "The same stretches with a blank lap.", apart, None),
+            ("bottom", "Turned over, full bars from the bottom.", [(16000, 2), (29100, 1), (45000, 3), (50000, 1)], 70),
+            ("touch", "The threes and pairs touch, so they are cut together.", [(5000, 1), (20900, 3), (34000, 2), (50000, 1)], 70),
+            ("lifts", "The same separated stretches in lifts of 24 m.", apart, 70),
+            ("long", "A blank lap with the lower pairs over 22 m.", [(4000, 1), (19500, 3), (35300, 1), (57300, 2)], None)):
+        inp = warned_pile(cage=zones[-1][0], diameter=1600, bar=32, laps=(lap, 48, 48),
+                          full="FromBottom" if name == "bottom" else None, lifted=24000 if name == "lifts" else 200000)
+        inp["preferences"]["projection"] = 0
+        inp["longitudinal"] = []
+        start = 0
+        for end, size in zones:
+            inp["longitudinal"].append({"type": "P1", "from": start, "to": end, "count": 13 * size, "bar": 32, "bundle": size})
+            start = end
+        yield dict(id="cages-bundle-stretch-" + name, note=note, input=inp)
+
     yield dict(id="bundle-lap-refit-middle",
                note="#1846: the last two H32 laps must start at least 2,995.2 mm apart. Refit the middle bar at 35,276.",
                input=pile([(0.0, 13700.0, 13, 32.0, 1), (13700.0, 30100.0, 26, 32.0, 2), (30100.0, 42500.0, 39, 32.0, 3)],
@@ -3514,6 +3562,24 @@ def warned_cases():
         if name == "cover-negative":
             pile["preferences"]["cover"] = 100.0
         yield dict(id="warned-" + name, note="#1839: " + note, input=pile)
+    for name, note, pile in (
+            ("main-300", "H32 leaves exactly 300 mm and keeps its lap.",
+             warned_pile(cage=20000.0, bar=32.0, stock=6000.0, laps=(178.125, 48.0, 48.0))),
+            ("main-299", "H32 leaves 299 mm and takes the blank lap of 1,920.",
+             warned_pile(cage=20000.0, bar=32.0, stock=6000.0, laps=(178.15625, 48.0, 48.0))),
+            ("main-240", "H32 leaves 240 mm and takes the blank lap of 1,920.",
+             warned_pile(cage=20000.0, bar=32.0, stock=6000.0, laps=(180.0, 48.0, 48.0))),
+            ("threes-240", "H32 in threes takes the blank lap of 2,304 at one level.",
+             warned_pile(cage=20000.0, bar=32.0, bundle=3, stock=6000.0, laps=(180.0, 48.0, 48.0))),
+            ("main-250", "H25 leaves 250 mm of 12 m stock and takes the blank lap of 1,500.",
+             warned_pile(cage=20000.0, laps=(470.0, 48.0, 48.0))),
+            ("spiral-300", "The spiral keeps its lap of 475 diameters despite V-01.",
+             warned_pile(bar=32.0, stock=6000.0, laps=(60.0, 475.0, 48.0))),
+            ("spiral-240", "The spiral takes the blank lap of 576 and V-01 reports a blank.",
+             warned_pile(bar=32.0, stock=6000.0, laps=(60.0, 480.0, 48.0))),
+            ("blank-80", "The blank H32 lap leaves only 80 mm, so the main bars are left out.",
+             warned_pile(bar=32.0, stock=2000.0, laps=(None, 48.0, 48.0)))):
+        yield dict(id="cages-stock-" + name, note="#1903: " + note, input=pile)
     yield dict(id="warned-pairs-long", note="#1901: six pairs of H32 lap at one level with 3,200 mm laps in 6 m stock.",
                input=warned_pile(cage=18000.0, bar=32.0, bundle=2, stock=6000.0, laps=(100.0, 48.0, 48.0)))
     yield dict(id="warned-pairs-half", note="#1901: a blank lap on pairs of H50 is exactly half of 6 m stock.",
@@ -3714,8 +3780,8 @@ def cage_cases():
             ("joint-second-bar-whole", "Second bars from 10,500 reach the joint in one stock bar, 11,000: no lap of theirs to stagger, so it stays at 21,500.",
              paired(32000.0, (0.0, 12000.0, 8, 1), (12000.0, 32000.0, 16, 2), lifted=24000.0, added="OneLapAbove")),
             # Blank laps beside threes that are longer than the stock bar, met only once a run is parted at a joint (#2190).
-            ("uncut-after-a-joint", "Stock 2,500: the H40 bars meet their lap beside the threes, 2,880, only once a joint parts their line. K-01, and no main bars.",
-             paired(24000.0, (0.0, 2500.0, 12, 1, 40.0), (2500.0, 6800.0, 8, 1, 16.0), (6800.0, 24000.0, 24, 3, 16.0), lifted=6000.0, stock=2500.0,
+            ("uncut-after-a-joint", "Stock 2,700: the H40 bars meet their lap beside the threes, 2,880, only once a joint parts their line. K-01, and no main bars.",
+             paired(24000.0, (0.0, 2700.0, 12, 1, 40.0), (2700.0, 6800.0, 8, 1, 16.0), (6800.0, 24000.0, 24, 3, 16.0), lifted=5000.0, stock=2700.0,
                     laps=(None, None, None), stopping="TypedLength", stopping_length=4400.0)),
             ("stopped-past-toe", "A stretch no zone covers leaves the main bars out, so Z-01 says the zones pass the cage, and not that "
              "bars pass the toe (#1968).", dict(zoned(18000.0, (0.0, 9000.0, 12, 25.0), (10000.0, 20000.0, 12, 25.0)), piles=[
