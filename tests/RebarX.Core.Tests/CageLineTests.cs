@@ -175,7 +175,7 @@ namespace RebarX.Core.Tests
         {
             // A_run_of_three_stock_bars_gives_each_its_mark's bars, 2 to a bundle (#1582's review): each second bar starts
             // with a 10,950 bar, 12,000 less 1.3 x 800 rounded down to 25, so its laps run 1,050 above the first bar's, and
-            // its run is 10,950 + 12,000 + 8,650, three marks of its own.
+            // its run is 10,950 + 12,000 + 8,650, sharing the full bar with the first run.
             var input = new Input
             {
                 Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 75, 30000, 2) },
@@ -197,12 +197,12 @@ namespace RebarX.Core.Tests
             for (int i = 0; i < 8; i++)
                 ExpectLine(p1.Lines[i], ("P1-01", 0, 12000, 20), ("P1-01", 11200, 23200, 20), ("P1-02", 22400, 30000, 20));
             for (int i = 8; i < 16; i++)
-                ExpectLine(p1.Lines[i], ("P1-03", 0, 10950, 20), ("P1-04", 10150, 22150, 20), ("P1-05", 21350, 30000, 20));
+                ExpectLine(p1.Lines[i], ("P1-03", 0, 10950, 20), ("P1-01", 10150, 22150, 20), ("P1-04", 21350, 30000, 20));
             ExpectLaps(p1.Laps, (10150, 10950), (11200, 12000), (21350, 22150), (22400, 23200));
-            Assert.Equal(new[] { ("P1-01", 16), ("P1-02", 8), ("P1-03", 8), ("P1-04", 8), ("P1-05", 8) },
-                         Expect.Bars(p1, BarRole.Longitudinal).Select(b => (b.Mark, b.PerPile)));
+            Assert.Equal(new[] { ("P1-01", 16), ("P1-02", 8), ("P1-03", 8), ("P1-01", 8), ("P1-04", 8) },
+                         Expect.Placed(p1, BarRole.Longitudinal).Select(b => (b.Mark, b.PerPile)));
             // both runs start, end and are sized alike, so only the run number tells their bars apart; the cage carries it,
-            // since identical bars of two runs are to share one mark (#1459, #1582's review)
+            // since identical bars of two runs share one mark (#1459, #1582's review)
             Assert.Single(Expect.Placed(p1, BarRole.Longitudinal).Select(b => (b.From, b.To, b.Bar.Bar)).Distinct());
             for (int i = 0; i < 16; i++)
                 Assert.All(p1.Lines[i].Bars, b => Assert.Equal(i < 8 ? 1 : 2, b.Run));
@@ -221,8 +221,8 @@ namespace RebarX.Core.Tests
             Assert.Equal(13, second.Count);
             foreach (CageLine line in second)
             {
-                ExpectLine(line, ("D1000-03", 5685, 11675, 32), ("D1000-03", 10275, 16275, 32),
-                           ("D1000-03", 14875, 20875, 32), ("D1000-04", 19475, 20900, 32));
+                ExpectLine(line, ("D1000-01", 5685, 11675, 32), ("D1000-01", 10275, 16275, 32),
+                           ("D1000-01", 14875, 20875, 32), ("D1000-03", 19475, 20900, 32));
                 Assert.All(line.Bars, b => Assert.Equal(2, b.Run));
             }
             Assert.All(d1000.Lines.Except(second), l => Assert.All(l.Bars, b => Assert.Equal(1, b.Run)));
@@ -307,9 +307,9 @@ namespace RebarX.Core.Tests
             Expect.Only(schedule, PileRules.RunOverStock);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(4, p1.Lines.Count);
-            ExpectLine(p1.Lines[0], ("P1-03", 0, 12000, 20), ("P1-04", 11200, 15800.0000015, 20));
-            ExpectLine(p1.Lines[1], ("P1-05", 0, 12000, 20), ("P1-06", 11200, 15800.00000075, 20));
-            ExpectLine(p1.Lines[2], ("P1-05", 0, 12000, 20), ("P1-06", 11200, 15800, 20));
+            ExpectLine(p1.Lines[0], ("P1-01", 0, 12000, 20), ("P1-03", 11200, 15800.0000015, 20));
+            ExpectLine(p1.Lines[1], ("P1-01", 0, 12000, 20), ("P1-04", 11200, 15800.00000075, 20));
+            ExpectLine(p1.Lines[2], ("P1-01", 0, 12000, 20), ("P1-04", 11200, 15800, 20));
             ExpectLine(p1.Lines[3], ("P1-01", 0, 12000, 20), ("P1-01", 11200, 23200, 20), ("P1-02", 22400, 30000, 20));
             ExpectLaps(p1.Laps, (11200, 12000), (22400, 23200));
             MatchesSchedule(p1);
@@ -338,7 +338,7 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void A_bar_added_where_one_stopped_keeps_its_own_mark()
+        public void A_bar_added_where_one_stopped_shares_the_matching_cut()
         {
             var input = new Input
             {
@@ -361,7 +361,7 @@ namespace RebarX.Core.Tests
             for (int i = 0; i < 8; i++)
                 ExpectLine(p1.Lines[i], ("P1-01", 0, 12000, 20), ("P1-02", 11200, 18000, 20));
             for (int i = 8; i < 16; i++)
-                ExpectLine(p1.Lines[i], ("P1-03", 0, 6000, 20), ("P1-04", 11200, 18000, 20));
+                ExpectLine(p1.Lines[i], ("P1-03", 0, 6000, 20), ("P1-02", 11200, 18000, 20));
             ExpectLaps(p1.Laps, (11200, 12000));
             MatchesSchedule(p1);
         }

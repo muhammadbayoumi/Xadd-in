@@ -19,6 +19,8 @@
 
 `tools/rebarx/pile_model.py`, the independent model, gives the same bars.
 
+The 21 full spiral bars of 12,000 share mark 03 across both cages.
+
 ## What the print shows
 
 [now/](now/) was printed on 2026-12-23, after the first part of #1222.
@@ -27,10 +29,7 @@ RebarX gives this schedule exactly. The 2,000 bar is 1,500 of lap to gain 500, a
 
 **Printed again on 2026-12-27, with the five sheet changes of #2236 to #2241:** the toe detail says that 01 ends at −13.000 and shades its lap (#2239).
 
-| On the sheet | Issue |
-|---|---|
-| Under the lap, two bars of 02 seen front and back look like a lapped pair, as if 01 went on. **New, found by this case** | #2277 |
-| Nothing says that the lower cage has one ring | #2275 |
+**Printed again on 2026-12-27, at main `3ca06d73`:** under the lap the toe detail has one line for each 02 (#2277), and the lower cage's one ring is named with its level (#2275).
 
 The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
 

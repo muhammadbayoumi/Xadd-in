@@ -59,7 +59,7 @@ namespace mbi.rebarx.ui.drawing
         internal static IReadOnlyList<(BarPlacement Bar, IReadOnlyList<string> Marks)> SpiralStretches(PileTypeSchedule type)
             => type.Zones.Where(zone => zone.Table == PileTables.Spiral && zone.Placements != null)
                    .SelectMany(zone => zone.Placements.GroupBy(bar => bar.From))
-                   .Select(run => (run.First(), (IReadOnlyList<string>)run.Select(bar => bar.Mark).ToArray())).ToArray();
+                   .Select(run => (run.First(), (IReadOnlyList<string>)run.Select(bar => bar.Mark).Distinct().ToArray())).ToArray();
 
         /// <summary>The type's ring zones that have bars to draw (<see cref="LongitudinalZones"/>).</summary>
         internal static IReadOnlyList<RingZoneRow> RingZones(PileTypeSchedule type)

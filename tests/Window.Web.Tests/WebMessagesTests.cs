@@ -26,7 +26,7 @@ namespace Window.Web.Tests
         [Fact]
         public void A_drawing_can_supply_its_own_count()
         {
-            Assert.Equal("""{"t":"drawing","v":1,"caption":"Plan","svg":"<svg/>","hidden":"{shown}/{all}"}""",
+            Assert.Equal("""{"t":"drawing","v":1,"parts":[{"caption":"Plan","svg":"<svg/>","height":0,"hidden":"{shown}/{all}"}]}""",
                 WebMessages.DrawingText("Plan", "<svg/>", "{shown}/{all}"));
         }
 
@@ -40,7 +40,7 @@ namespace Window.Web.Tests
             };
             Assert.Equal("""{"t":"theme","v":1,"id":"clay.dark","dark":true,"contrast":false,"values":{"--color-ring":"#faf9f5b3","--color-background":"#262624"}}""",
                 WebMessages.ThemeText("clay.dark", true, false, values));
-            Assert.Equal("""{"t":"drawing","v":1,"caption":"Pile P1","svg":"<svg id=\"a\"/>"}""",
+            Assert.Equal("""{"t":"drawing","v":1,"parts":[{"caption":"Pile P1","svg":"<svg id=\"a\"/>","height":0,"hidden":""}]}""",
                 WebMessages.DrawingText("Pile P1", "<svg id=\"a\"/>"));
             Assert.Equal("""{"t":"words","v":1,"text":"No piles yet."}""", WebMessages.WordsText("No piles yet."));
             Assert.Throws<ArgumentNullException>(() => WebMessages.ThemeText("clay.dark", true, false, null));

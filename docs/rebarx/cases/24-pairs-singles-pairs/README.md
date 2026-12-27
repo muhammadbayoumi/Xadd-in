@@ -21,6 +21,6 @@ Before #2083 was fixed, RebarX read the single bars at 21,500 and left the joint
 
 ## What the print shows
 
-RebarX gives this schedule exactly. The bars of 12,000 and of 10,050 have two marks each, as the cut makes them in two groups (#1459); `expected.json` holds them so until that is built. D-04 asks for a 13 mm spiral round bundled bars, which is so for this pile.
+RebarX gives this schedule exactly. The 24 bars of 12,000 share mark 01, the 24 of 10,050 share mark 02 and the 24 of 9,350 share mark 03. The 49 full spiral bars share mark 04. D-04 asks for a 13 mm spiral round bundled bars, which is so for this pile.
 
-**Printed again on 2026-12-27, with the five sheet changes of #2236 to #2241:** the sheet does not say that each pair holds one bar of (01) and one of (03) (#2273).
+Above the first lap each pair starts with a 12,000 bar and a 10,050 bar. The elevation names them «12×2H25 · (01) + (02)». Where both bars have the same mark, the name reads «12×2H25».

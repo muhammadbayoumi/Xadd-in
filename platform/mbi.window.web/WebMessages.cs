@@ -34,7 +34,7 @@ namespace mbi.window.web
         /// <summary>An edge was dragged, or moved by a key.</summary>
         public const string Drag = "drag";
 
-        /// <summary>The user chose another setting.</summary>
+        /// <summary>The user chose <c>value</c> for the setting <c>id</c>, both strings. A button's value is empty.</summary>
         public const string Setting = "setting";
 
         /// <summary>Where the table's cursor is. The selection stays the page's: paste, clear and delete name their own cells or rows.</summary>
@@ -67,7 +67,7 @@ namespace mbi.window.web
         /// <summary>The window sends a text <c>id</c>, flags <c>dark</c> and <c>contrast</c>, and an object of text <c>values</c>.</summary>
         public const string Theme = "theme";
 
-        /// <summary>The window sends the drawing's <c>caption</c> and <c>svg</c> as text.</summary>
+        /// <summary>The window sends the drawing's ordered <c>parts</c>.</summary>
         public const string Drawing = "drawing";
 
         /// <summary>The window sends words for the page in the string <c>text</c>.</summary>
@@ -79,7 +79,10 @@ namespace mbi.window.web
         /// <summary>The widths of the regions, and which of them are hidden.</summary>
         public const string Widths = "widths";
 
-        /// <summary>The settings as they are now.</summary>
+        /// <summary>
+        /// The settings as they are now, in ordered <c>sections</c> of rows. The flag <c>open</c> opens their card; false changes
+        /// only what an open card shows.
+        /// </summary>
         public const string Settings = "settings";
 
         /// <summary>A whole table: its columns and its rows.</summary>
@@ -125,11 +128,13 @@ namespace mbi.window.web
 
         /// <summary>Writes the complete drawing message.</summary>
         public static string DrawingText(string caption, string svg, string hidden = null)
-        {
-            JsonText message = Message(Drawing).Add("caption", caption).Add("svg", svg);
-            if (hidden != null) message.Add("hidden", hidden);
-            return message.ToString();
-        }
+            => DrawingText(new[] { Part(caption, svg, 0, hidden) });
+
+        internal static JsonText Part(string caption, string svg, int height, string hidden)
+            => new JsonText().Add("caption", caption).Add("svg", svg).Add("height", height).Add("hidden", hidden ?? "");
+
+        internal static string DrawingText(IEnumerable<JsonText> parts)
+            => Message(Drawing).Add("parts", parts).ToString();
 
         /// <summary>Writes the complete words message.</summary>
         public static string WordsText(string text) => Message(Words).Add("text", text).ToString();
