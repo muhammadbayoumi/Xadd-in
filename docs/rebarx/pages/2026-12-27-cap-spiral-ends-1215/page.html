@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>كانة القبعة وكانة الخازوق</title>
+<meta name="claude:search" content="A question page in Arabic on a pile's spiral inside the pile cap: whether it laps with the pile's own spiral or each closes with its own turns. It shows the pile head as printed, two options and a table of the steel.">
+<style>
+:root{color-scheme:light dark;--bg:#faf9f5;--card:#fff;--ink:#1f1e1b;--soft:#5e5c55;--line:#dcd9ce;--mark:#1f6b4a;--markbg:#e7f2ec}
+@media(prefers-color-scheme:dark){:root{--bg:#1f1e1c;--card:#292826;--ink:#f1efe8;--soft:#b8b5aa;--line:#45433e;--mark:#8fd3b0;--markbg:#21382d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.75 "Segoe UI",Tahoma,sans-serif}
+main{max-width:1040px;margin:auto;padding:32px 20px 56px}h1{font-size:30px;line-height:1.35;margin:0 0 12px}h2{font-size:22px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:68ch}.soft{color:var(--soft)}section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;margin:22px 0}
+section.pick{border:2px solid var(--mark)}.tag{display:inline-block;background:var(--markbg);color:var(--mark);border-radius:6px;padding:1px 10px;font-size:15px;font-weight:600;margin-bottom:8px}
+.pics{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;align-items:start;margin-top:14px}
+figure{margin:0;max-width:640px}img{width:100%;height:auto;display:block;background:#fff;border:1px solid var(--line);border-radius:6px}figcaption{font-size:15px;color:var(--soft);padding-top:6px}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:560px}th,td{text-align:start;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:15px;color:var(--soft)}
+bdi{direction:ltr;unicode-bidi:isolate}
+:root[data-theme=light]{--bg:#faf9f5;--card:#fff;--ink:#1f1e1b;--soft:#5e5c55;--line:#dcd9ce;--mark:#1f6b4a;--markbg:#e7f2ec}
+:root[data-theme=dark]{--bg:#1f1e1c;--card:#292826;--ink:#f1efe8;--soft:#b8b5aa;--line:#45433e;--mark:#8fd3b0;--markbg:#21382d}
+@media(max-width:600px){table{min-width:0;font-size:14px}}
+</style></head><body><main>
+<h1>كانة القبعة توصل على كانة الخازوق، ولا كل واحدة تقفل لوحدها؟</h1>
+<p>انت اخترت إن الكانة تقدر تكمل جوه القبعة، بزر وطول اختياري، وإن الجزء اللي في القبعة يبقى سيخ منفصل في الجدول. وقت السؤال ده كان مكتوب إنه يوصل على كانة الخازوق. لما جربتها على اللوحة ظهرت مشكلة في التنفيذ:</p>
+<p><b>كانة الخازوق بتبدأ {{first}} مم تحت الراس، يعني جوه خرسانة اتصبت خلاص.</b> كانة القبعة بتتركب بعدها فوق الراس، فالسيخين ما يقدروش يتلامسوا عشان يعملوا وصلة.</p>
+<figure><img src="img/head.png" alt="راس الخازوق داخل القبعة: كانة القبعة تنتهي عند الراس وكانة الخازوق تبدأ تحته"><figcaption>راس الخازوق في الاختيار المُوصى به، مطبوع من RebarX: خازوق <bdi>Ø1200</bdi>، والأسياخ طالعة <bdi>{{rise}}</bdi> مم في القبعة</figcaption></figure>
+
+<section class="pick"><span class="tag">مُوصى به</span><h2>أ · كل كانة تقفل بلفة ونص، من غير وصلة</h2>
+<p>كانة القبعة تبدأ من على راس الخازوق وتطلع لحد {{first}} مم تحت آخر الأسياخ، وتقفل بلفة ونص من الطرفين. كانة الخازوق تفضل زي ما هي.</p>
+<p><b>ليه:</b> بيتركب في الموقع من غير تكسير. والكود <cite>ACI 318M-25، البند 25.7.3.4</cite> بيثبت كل طرف كانة بلفة ونص زيادة. الوصلة في <cite>25.7.3.5</cite> مسموحة، مش مطلوبة.</p></section>
+
+<section><h2>ب · كانة القبعة توصل على كانة الخازوق</h2>
+<p>طرف كانة القبعة اللي تحت يزيد وصلة طولها <bdi>{{lap}}</bdi> مم بدل اللفة ونص.</p>
+<p><b>العيب:</b> عشان تتنفذ لازم حاجة من اتنين: كانة الخازوق تطلع فوق الراس، وده ضد قاعدة الـ {{first}} مم اللي وافقت عليها، أو المقاول يكسر الراس أكتر من {{first}} مم لحد ما يوصلها.</p></section>
+
+<h2>الفرق في الحديد</h2><div class="wrap"><table><tr><th>حديد القبعة لكل خازوق</th><th>أ · تقفل لوحدها</th><th>ب · توصل</th></tr>
+<tr><td>كانة <bdi>H12</bdi></td><td>{{na}} أسياخ، آخرهم <bdi>{{la}}</bdi> مم</td><td>{{nb}} أسياخ، آخرهم <bdi>{{lb}}</bdi> مم</td></tr>
+<tr><td>حلقات <bdi>H20</bdi></td><td>{{ring}}</td><td>{{ring}}</td></tr>
+<tr><td>وزن الكانة والحلقات</td><td><bdi>{{ka}}</bdi> كجم</td><td><bdi>{{kb}}</bdi> كجم</td></tr></table></div>
+<p style="margin-top:16px" class="soft"><b>في الاتنين:</b> الزر مقفول من الأول، زي ما طلبت. وكانة القبعة وحلقتها ليهم أرقام خاصة بيهم في الجدول حتى لو مقاسهم زي أسياخ الخازوق، لأنهم بيتركبوا في الموقع لوحدهم مش مع القفص.</p>
+</main></body></html>
