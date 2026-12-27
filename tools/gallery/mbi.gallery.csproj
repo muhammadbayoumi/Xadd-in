@@ -73,6 +73,7 @@
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ShellSettingsFile.cs" Link="Shipped\ShellSettingsFile.cs" />
     <!-- The web window's made-up product, and the timer and the thread of its checks. -->
     <Compile Include="..\..\tests\Window.Pages.Tests\DuctX.cs" Link="Shared\DuctX.cs" />
+    <Compile Include="..\..\tests\Window.Pages.Tests\PumpX.cs" Link="Shared\PumpX.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ValidationScheduler.cs" Link="Shipped\ValidationScheduler.cs" />
     <!-- Its samples hash a read as the host does (Conventions Rule 2: SHA-256 only through HashUtility). -->
     <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="Shipped\HashUtility.cs" />

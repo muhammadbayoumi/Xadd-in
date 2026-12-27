@@ -12,7 +12,7 @@ using static Gallery.Tests.WebRunTests;
 
 namespace Gallery.Tests
 {
-    /// <summary>The whole web window with DuctX, in the real browser (#2217).</summary>
+    /// <summary>The whole web window with DuctX and PumpX, in the real browser (#2217).</summary>
     [Collection(RealBrowserTests.Name)]
     public class WebProductTests
     {
@@ -55,8 +55,25 @@ namespace Gallery.Tests
                             // The project's check ends in its own time, and its rows can come between the two.
                             Assert.Equal("\"theme\"", Script(window, "got.filter(name => name !== 'rows').join()"));
                             string light = Script(window, Colour);
-                            // The page has no answer to an answer yet (#2215), and says so.
-                            Assert.DoesNotContain(log.Lines, line => !line.StartsWith("The page failed at \"host.ts\": The page knows no "));
+
+                            Assert.Equal("2", Script(window, "document.querySelectorAll('[data-project]').length"));
+                            Assert.Contains("West station", Text(window));
+                            ClickRow(window, "West station");
+                            ClickRow(window, "Pumps");
+                            Until(() => Text(window).Contains("P-1"));
+                            Assert.Equal("1", Script(window, "document.querySelectorAll('.tables table').length"));
+                            Script(window, "answer = ''; const key = document.querySelectorAll('[data-project]')[1].dataset.project;"
+                                + " chrome.webview.postMessage({ t: 'typed', v: 1, page: key.length + ':' + key + 'pumps', table: 'sizes',"
+                                + " row: 1, column: 'Flow', edit: 2, text: '20', back: false }); 0");
+                            Until(() => Script(window, "answer") != "\"\"");
+                            Assert.Contains("20.0", Script(window, "answer"));
+                            // Read the stored value from a fresh table, independently of the answer.
+                            Core(window).Reload();
+                            Until(() => Script(window, "document.querySelector('.tables tr[data-row=\"1\"] [data-at=\"1\"]')?.textContent") == "\"20.0\"");
+                            Script(window, "document.querySelector('[aria-label=\"Back\"]').click()");
+                            Until(() => Text(window).Contains("Duct sizes"));
+                            Assert.Equal("\"A,600,300\"", Script(window, "[...document.querySelectorAll('.tables table')[1].querySelectorAll('tr[data-row=\"1\"] td')].map(c => c.textContent).join()"));
+                            Assert.True(log.Lines.Count == 0, string.Join(Environment.NewLine, log.Lines));
 
                             window.Bounds = new Rectangle(90, 80, 1000, 700);
                             place = window.Bounds;
@@ -109,6 +126,9 @@ namespace Gallery.Tests
         // As the page sends it: the place is the project's key and the page's id.
         private static void Type(WebWindow window, int edit, string text) => Script(window, "(() => { const key = document.querySelector('[data-project]').dataset.project;"
             + " chrome.webview.postMessage({ t: 'typed', v: 1, page: key.length + ':' + key + 'ducts', table: 'ducts', row: 1, column: 'Length', edit: " + edit + ", text: '" + text + "', back: false }); return 0; })()");
+
+        private static void ClickRow(WebWindow window, string title) =>
+            Script(window, "[...document.querySelectorAll('.nav-row')].find(row => row.querySelector('.fade').textContent === '" + title + "').click()");
 
         private static string Text(WebWindow window) => Core(window) == null ? "" : Script(window, "document.body.innerText");
     }
