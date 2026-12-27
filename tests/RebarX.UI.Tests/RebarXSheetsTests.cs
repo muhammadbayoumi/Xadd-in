@@ -205,6 +205,20 @@ namespace RebarX.UI.Tests
             Assert.Null(why);
         }
 
+        /// <summary>A type left out of the drawings has no schedule sheet, though its zones are typed.</summary>
+        [Fact]
+        public void ScheduleSheetOfATypeLeftOut()
+        {
+            TableSnapshot[] tables = WithP5(1200);
+            tables[0] = Types(P1, Sheet.Row("P5", 1200, 75, null, 1));
+            var sheets = Of(tables);
+            Assert.Equal("P5", Assert.Single(sheets.Drawings.LeftOut).Mark);
+            Assert.NotEmpty(sheets.Schedule.Types.Single(t => t.Mark == "P5").Zones);
+            Assert.Null(sheets.ScheduleSheetView("P5"));
+            Assert.Null(sheets.ScheduleSheetOf("P5", out var why));
+            Assert.Null(why);
+        }
+
         /// <summary>A cage with its spiral left out still has a schedule.</summary>
         [Fact]
         public void ScheduleWithoutSpiral()
