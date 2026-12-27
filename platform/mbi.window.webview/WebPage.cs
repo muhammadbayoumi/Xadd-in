@@ -28,6 +28,12 @@ namespace mbi.window.webview
         private readonly Func<IPageBrowser> _make;
         private readonly Func<Task> _rest;
         private readonly System.Windows.Forms.Timer _patience;
+
+        // The user has closed the window, and the browser is asked once more before it is let go: five seconds at most, in turns
+        // for the reason of Turns. Windows gives a turn of 50 ms about every 62.
+        private const int LastTurns = 80;
+        private readonly System.Windows.Forms.Timer _leaving = new System.Windows.Forms.Timer { Interval = 50 };
+        private int _left;
         private IPageBrowser _browser;
         private int _starts;
         private int _waited;
@@ -49,15 +55,20 @@ namespace mbi.window.webview
             _patience = new System.Windows.Forms.Timer { Interval = Math.Max(1, patience / Turns) };
             _patience.Tick += (s, e) => ModuleGuard.Run(_log, "Waiting for the page", () =>
             {
+                // As long as there is a page, also once it is shown: a browser that hangs later has to be known when the window
+                // closes, or closing it holds Excel's thread. Only a page that is not ready yet can be given up.
                 _browser?.Ask();
-                if (++_waited >= Turns) StopWaiting();
+                if (!_ready && ++_waited >= Turns) StopWaiting();
             });
+            _leaving.Tick += (s, e) => ModuleGuard.Run(_log, "Closing the page", Leave);
+            _window.PutOffClosing = PutOffClosing;
             // As the window closes, before its controls are taken apart: a browser that does not answer has to be ended before its
             // control goes, or that holds the thread. Disposed is for a window that is disposed without being closed.
             _window.FormClosed += (s, e) => ModuleGuard.Run(_log, "Closing the page", Drop);
             _window.Disposed += (s, e) => ModuleGuard.Run(_log, "Closing the page", () =>
             {
                 _patience.Dispose();
+                _leaving.Dispose();
                 Drop();
             });
         }
@@ -199,7 +210,6 @@ namespace mbi.window.webview
             if (message.Name == WebMessages.Ready)
             {
                 _ready = true;
-                _patience.Stop();
                 // The first key the user types reaches the page. Only when the window has the keyboard: the page would take it
                 // from Excel otherwise.
                 if (_window.ContainsFocus) _browser.Control.Focus();
@@ -217,6 +227,12 @@ namespace mbi.window.webview
         private void BringBack(PageRepair repair)
         {
             _ready = false;
+            if (_leaving.Enabled)
+            {
+                CloseNow();
+                if (_window.IsDisposed) return;
+            }
+
             try
             {
                 Repair(repair);
@@ -248,6 +264,43 @@ namespace mbi.window.webview
             // The wait first: where the reload throws, it still gives the page up with words.
             Wait();
             _browser.Reload();
+        }
+
+        // Closing a browser that hangs holds the thread. So the user's close waits for its answer, with the window invisible and the
+        // thread free. Nothing is asked before the browser has opened, or where there is none, and the window closes at once.
+        private bool PutOffClosing()
+        {
+            // Closed again while it waits: the wait does not begin anew.
+            if (_leaving.Enabled) return true;
+            bool putOff = false;
+            ModuleGuard.Run(_log, "Closing the page", () =>
+            {
+                _browser?.Ask();
+                if (_browser == null || _browser.Answered) return;
+                _left = 0;
+                _leaving.Start();
+                putOff = true;
+            });
+            return putOff;
+        }
+
+        private void Leave()
+        {
+            if (_browser != null && !_browser.Answered)
+            {
+                if (++_left < LastTurns) return;
+                _browser.TakeAsHung();
+            }
+
+            CloseNow();
+        }
+
+        private void CloseNow()
+        {
+            _leaving.Stop();
+            _window.Close();
+            // A listener to the closing can refuse it, and the window has to be seen again then.
+            if (!_window.IsDisposed) _window.Opacity = 1;
         }
 
         // The wait for ready, from its beginning.

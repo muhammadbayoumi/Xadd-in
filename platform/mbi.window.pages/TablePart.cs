@@ -58,7 +58,8 @@ namespace mbi.window.pages
         /// <summary>Whether a row is shown, from its values by header; null shows every row.</summary>
         public Func<IReadOnlyDictionary<string, CellValue>, bool> Shows { get; private set; }
 
-        /// <summary>The values and the place a row the user adds is given, or null: it goes to the end with what was typed.</summary>
+        /// <summary>The values and the place a row the user adds is given, or null: it goes to the end with what was typed.
+        /// Capture the choice when making the part. A row begun under it can be sent after another choice.</summary>
         public Func<NewRowRead, NewRowFill> NewRow { get; private set; }
 
         /// <summary>
@@ -103,11 +104,16 @@ namespace mbi.window.pages
         public TablePart WithWords(TablePartWords words) => With(p => p.Words = words);
 
         /// <summary>The same part with columns the product works out.</summary>
-        /// <exception cref="ArgumentException">The table has no such column for one to follow.</exception>
+        /// <exception cref="ArgumentException">The table has no such column for one to follow, or a column has the header already: a window finds a column by it.</exception>
         public TablePart WithDerived(IEnumerable<DerivedColumn> derived) => With(p =>
         {
             p.Derived = PageData.Copy(derived, nameof(derived));
-            foreach (DerivedColumn column in p.Derived) p.Need(column.After, nameof(derived));
+            var headers = new HashSet<string>(p.Schema.Columns.Select(c => c.Header), TableHeaders.Comparer);
+            foreach (DerivedColumn column in p.Derived)
+            {
+                p.Need(column.After, nameof(derived));
+                if (!headers.Add(TableHeaders.Normalize(column.Header))) throw new ArgumentException(p.Schema.DefaultName + " already has a column " + column.Header + ".", nameof(derived));
+            }
         });
 
         /// <summary>The same part with what its blank cells show.</summary>
@@ -176,7 +182,7 @@ namespace mbi.window.pages
         /// <param name="add">The button that adds a row, such as "Add pile type".</param>
         /// <param name="newRow">What the empty last row says, such as "New pile type".</param>
         /// <param name="empty">What the table says while it has no row, or none that is shown.</param>
-        /// <param name="rowMarks">Whether each row carries its number at its left.</param>
+        /// <param name="rowMarks">Whether a narrow column stands at the left of the rows, with the new row's star. It holds no number (#1887).</param>
         /// <exception cref="ArgumentException">A word is blank.</exception>
         public TablePartWords(string add, string newRow, string empty, bool rowMarks = false)
         {
@@ -195,7 +201,7 @@ namespace mbi.window.pages
         /// <summary>What the table says while it shows no row.</summary>
         public string Empty { get; }
 
-        /// <summary>Whether each row carries its number at its left.</summary>
+        /// <summary>Whether a narrow column stands at the left of the rows, with the new row's star. It holds no number (#1887).</summary>
         public bool RowMarks { get; }
 
         private static string Need(string text, string name)

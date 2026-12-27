@@ -83,7 +83,7 @@ namespace RebarX.Core.Tests
 
         [Theory]
         [InlineData(false, "13700", "2496", "P1-05", "P1-07")]
-        [InlineData(true, "5416", "2995.2", "P1-01", "P1-03")]
+        [InlineData(true, "5416", "2995.2", "P1-01", "P1-01")]
         public void Coincident_laps_use_the_longer_overlap_then_the_mark(bool equalLengths, string depth,
                                                                        string required, string upper, string lower)
         {
@@ -114,7 +114,7 @@ namespace RebarX.Core.Tests
             Assert.Equal("33736", warning.Data["from"]);
             Assert.Equal("34556", warning.Data["to"]);
             Assert.Equal("P1-02", warning.Data["upper"]);
-            Assert.Equal("P1-04", warning.Data["lower"]);
+            Assert.Equal("P1-03", warning.Data["lower"]);
         }
 
         [Fact]
@@ -178,7 +178,7 @@ namespace RebarX.Core.Tests
             Input input = Pile(Blank, BundleLapStagger.OnePointThreeLaps, 0, 6000, 8, 32, 1, 6000, 12000, 24, 32, 3, 12000, 20000, 8, 32, 1);
             input.Preferences = new PilePreferences(12000, Blank, 48, 48, 100, addedBarsStart: AddedBarsStart.OneLapAbove, cover: 75, barsPastZoneChange: BarsPastZoneChange.OneLap,
                                                     maxLiftedCageLength: Input.AnyCage);
-            ScheduleBar added = Expect.Bars(Expect.Type(input.Build(), "P1"), BarRole.Longitudinal).Single(b => b.PerPile == 16);
+            BarPlacement added = Expect.Placed(Expect.Type(input.Build(), "P1"), BarRole.Longitudinal).Single(b => b.PerPile == 16);
 
             Assert.Equal(6000 - 2304, added.From, 6);
             Assert.Equal(12000 + 2304, added.To, 6);
@@ -286,6 +286,9 @@ namespace RebarX.Core.Tests
         {
             Assert.Equal(new[] { "LAPS: LONGITUDINAL 60d = 1,920 mm (H32), SPIRAL 60d = 720 mm (H12),",
                                  " LONGITUDINAL IN BUNDLES OF THREE 72d = 2,304 mm (H32)." },
+                         Note(Pile(Blank, BundleLapStagger.OneLap, 0, 10000, 24, 32, 3, 10000, 30000, 8, 32, 1)));
+            // On 20 m the single bars below do not lap each other: the only lap is the one beside the bundles, 2,304 mm (#2243).
+            Assert.Equal(new[] { "LAPS: LONGITUDINAL IN BUNDLES OF THREE 72d = 2,304 mm (H32), SPIRAL 60d = 720 mm (H12)." },
                          Note(Pile(Blank, BundleLapStagger.OneLap, 0, 10000, 24, 32, 3, 10000, 20000, 8, 32, 1)));
             Assert.Equal(new[] { "LAPS: LONGITUDINAL IN BUNDLES OF THREE 72d = 2,304 mm (H32), SPIRAL 60d = 720 mm (H12)." },
                          Note(Pile(Blank, BundleLapStagger.OneLap, 0, 20000, 24, 32, 3)));

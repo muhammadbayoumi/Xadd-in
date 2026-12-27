@@ -60,10 +60,17 @@ namespace Window.Pages.Tests
 
             Assert.Same(two, body.Shown);
             Assert.Same(show, body.Show);
-            Assert.Equal(("This type has no cage yet.", null, null, true), (two.WhyNone, two.Scene, two.Sheet, two.IsMade));
-            Assert.True(ReferenceEquals(sheet, three.Sheet) && three.Scene == null && three.WhyNone == null && three.IsMade);
-            Assert.True(ReferenceEquals(scene, one.Scene) && one.Sheet == null && one.WhyNone == null);
+            Assert.Equal(("This type has no cage yet.", 0, null, true), (two.WhyNone, two.Parts.Count, two.Sheet, two.IsMade));
+            Assert.True(ReferenceEquals(sheet, three.Sheet) && three.Parts.Count == 0 && three.WhyNone == null && three.IsMade);
+            Assert.True(ReferenceEquals(scene, Assert.Single(one.Parts).Scene) && one.Sheet == null && one.WhyNone == null);
             Assert.False(later.IsMade);
+            Assert.Equal(("Drawing", 0, (string)null), (one.Parts[0].Caption, one.Parts[0].Height, one.Parts[0].Hidden));
+            Assert.Throws<ArgumentException>(() => DrawingView.Of("1", "Plan", Array.Empty<DrawingPart>()));
+            Assert.Throws<ArgumentException>(() => DrawingView.Of("1", "Plan", new DrawingPart[] { null }));
+            Assert.Throws<ArgumentException>(() => new DrawingPart(" ", scene, 0));
+            Assert.Throws<ArgumentNullException>(() => new DrawingPart("Plan", null, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new DrawingPart("Plan", scene, -1));
+            Assert.Throws<ArgumentException>(() => new DrawingPart("Plan", scene, 0, " "));
             Assert.Throws<ArgumentException>(() => new DrawingBody(new[] { one, two }, "3", show));
             Assert.Throws<ArgumentException>(() => new DrawingBody(new[] { one, later }, "4", show));   // it would show nothing, and not say why
             Assert.Throws<ArgumentException>(() => new DrawingBody(new[] { one, two }, "1"));           // a choice that nobody hears
@@ -165,6 +172,9 @@ namespace Window.Pages.Tests
             Assert.Throws<ArgumentException>(() => Ducts.WithLists(new PickList("Size", new[] { "A" }), new PickList(" size ", new[] { "B" })));
             Assert.Throws<ArgumentException>(() => Ducts.WithNewRow(read => null, "Number"));
             Assert.Throws<ArgumentException>(() => Ducts.WithDerived(new[] { new DerivedColumn("Volume", "Lenght", rows => null) }));
+            // A window finds a column by its header, so no two have one.
+            Assert.Throws<ArgumentException>(() => Ducts.WithDerived(new[] { new DerivedColumn(" length ", "Length", rows => null) }));
+            Assert.Throws<ArgumentException>(() => Ducts.WithDerived(new[] { new DerivedColumn("Volume", "Length", rows => null), new DerivedColumn("volume", "Mark", rows => null) }));
             // Named as the table names it, however it was typed.
             Assert.Equal(new[] { "Mark" }, Ducts.WithNewRow(read => null, " mark ").Filled);
             Assert.Throws<ArgumentException>(() => Ducts.WithFallbacks(new[] { new BlankFallback("Lenght", row => CellValue.Empty, "x") }));

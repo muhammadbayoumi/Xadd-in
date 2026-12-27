@@ -29,6 +29,12 @@ namespace mbi.window.webview
         /// <summary>Asks the browser whether it still answers, at each turn of the wait for the page. It never waits for the answer.</summary>
         void Ask();
 
+        /// <summary>Whether the last question was answered; true where none was asked, as before the browser has opened.</summary>
+        bool Answered { get; }
+
+        /// <summary>The browser was waited for long enough: disposing it ends its process first, unless it answers by then.</summary>
+        void TakeAsHung();
+
         /// <summary>Sends the page a message, one JSON object.</summary>
         void Post(string message);
     }

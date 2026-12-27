@@ -1,0 +1,818 @@
+// One table on the page, with no React: the header, the rows in view and the look of the new-row line. It keeps what the window
+// sent, and works out only where things stand. Text goes in as text.
+import type { BodyToPage, Column, Marked, More } from '../messages';
+import { shapes } from '../../lucide';
+import { Selection, newLine } from './selection';
+import type { Cell as Spot } from './selection';
+import { Editor, startsTyping } from './cell';
+import { choices, opensList } from './choice';
+import type { PutList } from './choice';
+import { nextEdit, received, Unanswered } from './edits';
+
+interface Send {
+  select(cell: Spot): void;
+  draft(cell: Spot, text: string, open: boolean): void;
+  typed(cell: Spot, text: string, edit: number, back: boolean): void;
+}
+
+const rowHeight = 34; // v26. Always the same, so a row stands at its number times this, and nothing is measured.
+const around = 8; // Rows kept in the page above and below those in view.
+const pad = 16; // A cell's two sides.
+const signRoom = 20; // The sign, and what is free before it.
+const arrowRoom = (column: Column) => choices(column) ? 28 : 0;
+const leastWidth = 40;
+const leftWidth = 34; // The narrow column with the new row's star.
+const nameShare = 0.3; // Most of the width that the first column keeps while the others scroll: today's window (issue 1850).
+const still = 4; // How far a hand moves in a click that is no drag: Windows' own SM_CXDRAG at 100 %.
+const dragTime = 50; // Between two steps of a drag that has left the table.
+let tables = 0; // Two tables can have one title, so each names its current cell by a number of its own.
+const tail = 6; // Characters that a name cut in the middle keeps of its end: the same.
+
+type Cell = { text: string } & More;
+interface Row extends Marked {
+  cells: Cell[];
+}
+interface Line {
+  element: HTMLTableRowElement;
+  cells: HTMLTableCellElement[];
+}
+type Fault = 'error' | 'warning';
+
+const signs: Record<Fault, string> = { error: 'circle-x', warning: 'triangle-alert' };
+
+// An icon is made once and copied. The browser reads the shapes as HTML, which knows an <svg> without its address.
+const made = new Map<string, Element>();
+function sign(fault: Fault | 'chevron-down'): Element {
+  let icon = made.get(fault);
+  if (!icon) {
+    const parts = shapes[fault === 'chevron-down' ? fault : signs[fault]].map(({ tag, fields }) => `<${tag} ${Object.entries(fields).map(([name, value]) => `${name}="${value}"`).join(' ')}/>`);
+    const text = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${parts.join('')}</svg>`;
+    icon = new DOMParser().parseFromString(text, 'text/html').body.firstElementChild!;
+    if (fault !== 'chevron-down') icon.setAttribute('data-sign', fault);
+    made.set(fault, icon);
+  }
+  return document.importNode(icon, true);
+}
+
+const worse = (one?: Fault, other?: Fault): Fault | undefined => (one === 'error' || other === 'error' ? 'error' : one ?? other);
+const faultOf = (cell: Cell): Fault | undefined => (cell.state === 'refused' ? 'error' : cell.mark);
+const lines = (...texts: (string | undefined)[]) => texts.filter(Boolean).join('\n') || undefined;
+
+function set(element: Element, name: string, value: string | undefined) {
+  if (value === undefined) element.removeAttribute(name);
+  else if (element.getAttribute(name) !== value) element.setAttribute(name, value);
+}
+
+/** The words an element says, to the tooltip and to a screen reader. */
+function say(element: Element, words: string | undefined) {
+  set(element, 'data-tip', words);
+  set(element, 'aria-description', words);
+}
+
+/** The font an element's text has, as a canvas takes it. The short form is empty where digits have one width. */
+function fontOf(element: Element) {
+  const { fontStyle, fontWeight, fontSize, fontFamily } = getComputedStyle(element);
+  return `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
+}
+
+function make<Tag extends keyof HTMLElementTagNameMap>(tag: Tag, name: string, parent?: Element): HTMLElementTagNameMap[Tag] {
+  const element = document.createElement(tag);
+  if (name) element.className = name;
+  parent?.append(element);
+  return element;
+}
+
+export class Table {
+  private readonly caption: HTMLElement;
+  private readonly card: HTMLElement;
+  private readonly sizes: ResizeObserver;
+  private sizing = 0;
+  private readonly pen = document.createElement('canvas').getContext('2d')!;
+  private readonly widths = new Map<string, number>();
+  private columns: Column[] = [];
+  private order: number[] = [];
+  private rows = new Map<number, Row>();
+  private readonly drawn = new Map<number, Line>();
+  // The least width of each column, and whether one of its cells has a sign, which all of them then make room for.
+  private least: number[] = [];
+  private signed: boolean[] = [];
+  private numbered = false;
+  private grid: HTMLTableElement | null = null;
+  private body!: HTMLTableSectionElement;
+  private over!: HTMLTableRowElement;
+  private under!: HTMLTableRowElement;
+  private empty: HTMLTableRowElement | null = null;
+  private heads: HTMLTableCellElement[] = [];
+  private cols: HTMLElement[] = [];
+  private fonts = { typed: '', italic: '', head: '' };
+  // The canvas gives its font back in words of its own, so what was set last is kept here.
+  private font = '';
+  // How wide the first column is, and whether a name may have to be cut in it.
+  private nameRoom = 0;
+  private fitted = '';
+  private readonly picked = new Selection();
+  private readonly cursorId = `table-cursor-${++tables}`;
+  private readonly words: HTMLElement;
+  private newRow: HTMLTableRowElement | null = null;
+  // Where each column begins, and where the last one ends.
+  private starts: number[] = [0];
+  // What the window was told last, and whether it is told with the next picture.
+  private told: Spot = { row: -1, column: '' };
+  private telling = 0;
+  private stopDrag = () => {};
+
+  private readonly editor: Editor;
+  private readonly arrow = make('button', 'dropdown-chevron');
+  private readonly pending = new Unanswered();
+  private readonly status: HTMLElement;
+  private readonly events = new AbortController();
+  private reason = '';
+  private first = true;
+  private typed: number[] = [];
+
+  constructor(private readonly root: HTMLElement, private readonly send: Send, put: PutList) {
+    root.className = 'table';
+    this.caption = make('div', 'table-caption', root);
+    this.card = make('div', 'table-card', root);
+    this.words = make('div', 'table-words', root);
+    // A screen reader has them from the cell.
+    this.words.setAttribute('aria-hidden', 'true');
+    this.words.hidden = true;
+    this.status = make('div', 'table-status', root);
+    this.status.setAttribute('role', 'status');
+    const { arrow } = this;
+    arrow.tabIndex = -1;
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.append(sign('chevron-down'));
+    arrow.addEventListener('mousedown', (event) => event.preventDefault());
+    arrow.addEventListener('click', () => {
+      if (!this.editor.spot) this.openList();
+    });
+    this.editor = new Editor(this.card, send.draft, () => this.finish(), arrow, put, () => this.finish(false, true));
+    const options = { signal: this.events.signal, capture: true };
+    document.addEventListener('keydown', () => this.dismiss(), options);
+    document.addEventListener('mousedown', (event) => {
+      this.dismiss();
+      // The card's own scrollbar and the box leave the edit open.
+      const target = event.target as Node;
+      if (this.editor.spot && target !== this.card && !this.editor.label.contains(target) && !this.editor.choice.popup.contains(target)) this.finish();
+    }, options);
+    this.card.addEventListener('keydown', (event) => this.press(event));
+    this.card.addEventListener('mousedown', (event) => this.point(event));
+    this.card.addEventListener('scroll', () => this.draw());
+    // The pane has the window's size, and nothing here changes it: what follows from it is done at once, so no picture shows the
+    // columns of before. The card's own size also follows from what is done here, by a scrollbar or the words under it. The browser
+    // reports it as an error when that changes again while it is being told, so what follows from the card waits for the next picture.
+    const pane = root.parentElement!;
+    this.sizes = new ResizeObserver((changes) => {
+      if (changes.some(({ target }) => target === pane)) return this.sized();
+      cancelAnimationFrame(this.sizing);
+      this.sizing = requestAnimationFrame(() => this.sized());
+    });
+    this.sizes.observe(pane, { box: 'border-box' });
+    this.sizes.observe(this.card);
+  }
+
+  private sized() {
+    if (!this.grid) return;
+    this.fit();
+    this.draw();
+    // A name can be cut now, or no longer.
+    this.speak();
+  }
+
+  close() {
+    this.events.abort();
+    this.finish();
+    this.stopDrag();
+    cancelAnimationFrame(this.sizing);
+    cancelAnimationFrame(this.telling);
+    this.sizes.disconnect();
+    this.root.replaceChildren();
+  }
+
+  /** Shows a whole table. It keeps where it is scrolled. */
+  show({ head, rows, last, draft }: BodyToPage['table']) {
+    received(last);
+    this.pending.held(last);
+    const restore = this.first && draft;
+    this.first = false;
+    const editing = this.editor.spot;
+    if (editing && (head.none !== undefined || !rows.some(({ id }) => id === editing.row) || !head.columns.some(({ name }) => name === editing.column))) {
+      this.finish(false, true);
+    }
+    const focused = this.grid === document.activeElement;
+    const { scrollTop, scrollLeft } = this.card;
+    this.caption.textContent = head.caption ?? '';
+    this.caption.hidden = !head.caption;
+    this.columns = head.columns;
+    this.typed = this.columns.flatMap(({ kind }, at) => kind === 'typed' ? [at] : []);
+    this.numbered = head.numbered === true;
+    this.order = rows.map((row) => row.id);
+    this.rows = new Map(rows.map(({ id, texts, more = [], mark, note }) => {
+      const cells: Cell[] = texts.map((text) => ({ text }));
+      for (const { at, ...what } of more) Object.assign(cells[at], what);
+      this.columns.forEach(({ name }, at) => {
+        const text = this.pending.text(id, name);
+        if (text !== undefined) cells[at] = { text };
+      });
+      return [id, { cells, mark, note }];
+    }));
+    this.drawn.clear();
+    this.card.querySelector('.table-grid, .table-none')?.remove();
+    this.grid = null;
+    if (head.none !== undefined) {
+      this.card.prepend(make('p', 'table-none'));
+      this.card.firstElementChild!.textContent = head.none;
+      this.picked.take([], [], false);
+      this.moved();
+      return;
+    }
+    this.build(head);
+    this.picked.take(this.order, this.columns.map((column) => column.name), head.newRow !== undefined);
+    this.measure();
+    this.space(0, 0);
+    this.fit();
+    this.card.scrollTop = scrollTop;
+    this.card.scrollLeft = scrollLeft;
+    this.draw();
+    // Its own focus alone: a table never takes it from another part of the window.
+    if (focused) this.grid!.focus({ preventScroll: true });
+    if (restore && this.rows.has(restore.row) && this.typed.includes(restore.at)) {
+      this.picked.go(this.order.indexOf(restore.row), restore.at);
+      this.open(false, restore.text);
+    }
+    this.moved();
+  }
+
+  /** Takes the cells, the marks and the rows that changed. */
+  change(message: BodyToPage['rows'] | BodyToPage['answer']) {
+    const { order, marks = [], cells } = message;
+    const edit = 'edit' in message ? message.edit : undefined;
+    if ('reason' in message && message.reason) {
+      this.status.textContent = message.reason;
+      if (!cells.some((cell) => cell.reason === message.reason)) this.reason = message.reason;
+    }
+    if (edit !== undefined) this.pending.answered(edit);
+    if (!this.grid) return this.speak();
+    // The first row in view, and how much of it is scrolled away: it stays there, whatever comes above it.
+    const first = Math.floor(this.card.scrollTop / rowHeight), within = this.card.scrollTop - first * rowHeight, before = this.order;
+    if (order) {
+      const kept = new Set(order);
+      if (this.editor.spot && order.indexOf(this.editor.spot.row) !== this.picked.index) this.editor.choice.close();
+      if (this.editor.spot && !kept.has(this.editor.spot.row)) this.finish(false, true);
+      for (const id of before) {
+        if (kept.has(id)) continue;
+        this.rows.delete(id);
+        this.drawn.get(id)?.element.remove();
+        this.drawn.delete(id);
+      }
+      this.order = order;
+    }
+    const touched = new Set<number>();
+    for (const { row: id, at, ...what } of cells) {
+      let row = this.rows.get(id);
+      if (!row) this.rows.set(id, (row = { cells: this.columns.map(({ name }) => ({ text: this.pending.text(id, name) ?? '' })) }));
+      if (this.pending.text(id, this.columns[at].name) !== undefined) continue;
+      // Whole as it came: a field that is not there is not as before.
+      row.cells[at] = what;
+      this.widen(at, what);
+      touched.add(id);
+    }
+    for (const { row: id, mark, note } of marks) {
+      const row = this.rows.get(id);
+      if (!row) continue;
+      row.mark = mark;
+      row.note = note;
+      if (mark) this.signed[0] = true;
+      touched.add(id);
+    }
+    this.fit();
+    for (const id of touched) {
+      const line = this.drawn.get(id);
+      if (line) this.write(line, this.rows.get(id)!);
+    }
+    if (order) {
+      const now = new Map(order.map((id, index) => [id, index]));
+      const near = [...before.slice(first), ...before.slice(0, first).reverse()].find((id) => now.has(id));
+      // The table is as high as it will be before it is scrolled, or the browser would hold it to the old height.
+      this.space(0, this.drawn.size);
+      if (near !== undefined && before.length > 0) this.card.scrollTop = now.get(near)! * rowHeight + within;
+      this.count();
+      this.picked.take(order, this.columns.map((column) => column.name), this.newRow !== null);
+    }
+    this.draw();
+    this.moved();
+  }
+
+  // ---- What stands always ----
+
+  private build(head: BodyToPage['table']['head']) {
+    const grid = (this.grid = make('table', 'table-grid'));
+    grid.setAttribute('role', 'grid');
+    grid.setAttribute('aria-multiselectable', 'true');
+    // One table is one stop of Tab, and names its current cell: so no focus is lost with a row that leaves the view.
+    grid.tabIndex = 0;
+    grid.addEventListener('focus', () => this.editor.resume());
+    grid.setAttribute('aria-label', head.caption || head.columns[0]?.title || '');
+    const group = make('colgroup', '', grid);
+    this.cols = Array.from({ length: head.columns.length + (this.numbered ? 1 : 0) }, () => make('col', '', group));
+    const row = make('tr', '', make('thead', '', grid));
+    row.setAttribute('aria-rowindex', '1');
+    if (this.numbered) make('th', 'table-left', row);
+    this.heads = head.columns.map((column, at) => {
+      const cell = make('th', at === 0 ? 'table-first' : '', row);
+      cell.dataset.side = column.side;
+      cell.toggleAttribute('data-choice', !!choices(column));
+      make('span', '', cell).textContent = column.title;
+      if (column.mark) cell.append(sign(column.mark));
+      say(cell, column.note ?? column.tip);
+      return cell;
+    });
+    this.body = make('tbody', '', grid);
+    this.over = this.gap();
+    this.under = this.gap();
+    this.empty = null;
+    this.newRow = null;
+    if (head.newRow !== undefined) {
+      const line = make('tr', 'table-new', this.body), star = make('td', this.numbered ? 'table-left' : 'table-first', line);
+      star.textContent = this.numbered ? '*' : '* ';
+      const first = this.numbered ? make('td', 'table-first', line) : star;
+      make('b', '', first).textContent = head.newRow;
+      for (let at = 1; at < head.columns.length; at++) make('td', '', line);
+      line.querySelectorAll('td:not(.table-left)').forEach((cell, at) => ((cell as HTMLElement).dataset.at = String(at)));
+      this.newRow = line;
+      this.empty = make('tr', 'table-empty', this.body);
+      const cell = make('td', '', this.empty);
+      cell.colSpan = this.cols.length;
+      cell.textContent = head.empty ?? '';
+    }
+    this.card.prepend(grid);
+    this.count();
+    // The fonts the cells have, read from the page and typed nowhere.
+    const probe = make('td', '', make('tr', '', this.body));
+    this.fonts = { typed: fontOf(probe), italic: '', head: this.heads[0] ? fontOf(this.heads[0]) : '' };
+    probe.dataset.kind = 'derived';
+    this.fonts.italic = fontOf(probe);
+    probe.parentElement!.remove();
+  }
+
+  // An empty row that is as high as the rows that are not in the page.
+  private gap() {
+    const row = make('tr', 'table-gap', this.body);
+    row.setAttribute('aria-hidden', 'true');
+    make('td', '', row).colSpan = Math.max(1, this.cols.length);
+    return row;
+  }
+
+  private count() {
+    const line = this.body.querySelector('.table-new'), empty = this.empty !== null && this.order.length === 0;
+    this.grid!.setAttribute('aria-rowcount', String(1 + this.order.length + (line ? 1 : 0) + (empty ? 1 : 0)));
+    line?.setAttribute('aria-rowindex', String(this.order.length + 2));
+    this.empty?.setAttribute('aria-rowindex', '3');
+    if (this.empty) this.empty.hidden = !empty;
+  }
+
+  // ---- Widths ----
+
+  private widthOf(text: string, font: string): number {
+    const key = `${font}|${text}`;
+    let width = this.widths.get(key);
+    if (width === undefined) {
+      if (this.font !== font) this.pen.font = this.font = font;
+      // Most cells are numbers, whose characters are few and stand as wide together as each alone: they are added up.
+      width = text.length > 1 && /^[\d., -]+$/.test(text) ? [...text].reduce((sum, each) => sum + this.widthOf(each, font), 0) : this.pen.measureText(text).width;
+      this.widths.set(key, width);
+    }
+    return width;
+  }
+
+  private kindOf(cell: Cell, at: number) {
+    return cell.kind ?? (this.columns[at].kind === 'typed' ? 'typed' : 'derived');
+  }
+
+  private shown(cell: Cell, at: number) {
+    // Another table's value has an arrow behind it: today's window, ValueLook.
+    return this.kindOf(cell, at) === 'inherited' && cell.text ? `${cell.text} \u2193` : cell.text;
+  }
+
+  private need(cell: Cell, at: number) {
+    // A canvas gives a hair less than a slanted text takes.
+    return Math.ceil(this.widthOf(this.shown(cell, at), this.kindOf(cell, at) === 'typed' ? this.fonts.typed : this.fonts.italic)) + 1 + pad;
+  }
+
+  // Every text counts, also of rows that are not in view, or a column would jump as they come.
+  private measure() {
+    this.widths.clear();
+    this.least = this.columns.map(({ title }) => Math.max(leastWidth, Math.ceil(this.widthOf(title, this.fonts.head)) + 1 + pad));
+    this.signed = this.columns.map(({ mark }) => mark !== undefined);
+    for (const row of this.rows.values()) {
+      row.cells.forEach((cell, at) => this.widen(at, cell));
+      if (row.mark) this.signed[0] = true;
+    }
+  }
+
+  // A column grows with a text and never shrinks before the table comes anew, so nothing jumps while the user types.
+  private widen(at: number, cell: Cell) {
+    this.least[at] = Math.max(this.least[at], this.need(cell, at));
+    if (faultOf(cell)) this.signed[at] = true;
+  }
+
+  private fit() {
+    const left = this.numbered ? leftWidth : 0, room = this.card.clientWidth - left;
+    const least = this.least.map((width, at) => width + (this.signed[at] ? signRoom : 0) + arrowRoom(this.columns[at]));
+    const all = least.reduce((sum, width) => sum + width, 0);
+    // The first column stays while the others scroll, so it keeps to its share where they do.
+    const most = Math.floor(this.card.clientWidth * nameShare), cut = all > room && least[0] > most;
+    if (cut) least[0] = most;
+    const rest = cut ? least.slice(1) : least, sum = rest.reduce((total, width) => total + width, 0), free = room - (cut ? most : 0);
+    // Whole pixels, and together the whole room: each column ends where its share of it does.
+    let share = 0, end = 0;
+    const wide = sum >= free ? rest : rest.map((width) => {
+      share += width;
+      const start = end;
+      end = Math.round((share / sum) * free);
+      return end - start;
+    });
+    const widths = [...(this.numbered ? [leftWidth] : []), ...(cut ? [most] : []), ...wide];
+    const now = `${widths.join()}|${this.signed.join()}|${cut}`;
+    if (now === this.fitted && this.cols[0]?.style.width) return;
+    this.fitted = now;
+    this.starts = widths.slice(left ? 1 : 0).reduce((all, width) => [...all, all.at(-1)! + width], [left]);
+    widths.forEach((width, index) => (this.cols[index].style.width = `${width}px`));
+    this.grid!.style.width = `${widths.reduce((total, width) => total + width, 0)}px`;
+    this.grid!.toggleAttribute('data-numbered', this.numbered);
+    this.heads.forEach((cell, at) => cell.toggleAttribute('data-room', this.signed[at]));
+    const names = (widths[left ? 1 : 0] ?? 0) - pad - (this.signed[0] ? signRoom : 0) - arrowRoom(this.columns[0]);
+    this.nameRoom = cut ? names : Infinity;
+    this.title();
+    for (const [id, line] of this.drawn) this.write(line, this.rows.get(id)!);
+  }
+
+  // The first column's title is cut as its names are: it never scrolls into view.
+  private title() {
+    const [cell] = this.heads, [column] = this.columns;
+    if (!cell) return;
+    const words = this.cut(column.title, this.fonts.head);
+    cell.firstElementChild!.textContent = words;
+    say(cell, column.note ?? column.tip ?? (words === column.title ? undefined : column.title));
+  }
+
+  private name(cell: Cell) {
+    return this.cut(this.shown(cell, 0), this.kindOf(cell, 0) === 'typed' ? this.fonts.typed : this.fonts.italic);
+  }
+
+  // A name that is too long is cut in its middle and keeps its end, which is where names differ.
+  private cut(text: string, font: string): string {
+    if (this.widthOf(text, font) <= this.nameRoom) return text;
+    // By what a reader sees as one letter, so that none is cut in two.
+    const letters = [...new Intl.Segmenter().segment(text)].map(({ segment }) => segment);
+    let best = '\u2026', low = 1, high = letters.length - 1;
+    while (low <= high) {
+      const keep = (low + high) >> 1, end = Math.min(tail, (keep + 1) >> 1);
+      const candidate = `${letters.slice(0, keep - end).join('')}\u2026${letters.slice(letters.length - end).join('')}`;
+      if (this.widthOf(candidate, font) <= this.nameRoom) {
+        best = candidate;
+        low = keep + 1;
+      } else high = keep - 1;
+    }
+    return best;
+  }
+
+  // ---- The rows in view ----
+
+  private space(first: number, last: number) {
+    const put = (row: HTMLTableRowElement, count: number) => {
+      row.hidden = count === 0;
+      row.firstElementChild!.setAttribute('height', String(count * rowHeight));
+      (row.firstElementChild as HTMLElement).style.height = `${count * rowHeight}px`;
+    };
+    put(this.over, first);
+    put(this.under, this.order.length - last);
+  }
+
+  private draw() {
+    if (!this.grid) return;
+    const { scrollTop, clientHeight, scrollLeft } = this.card;
+    this.grid.toggleAttribute('data-sideways', scrollLeft > 0);
+    const first = Math.max(0, Math.min(this.order.length, Math.floor(scrollTop / rowHeight)) - around);
+    const last = Math.min(this.order.length, Math.ceil((scrollTop + clientHeight - rowHeight) / rowHeight) + around);
+    const wanted = this.order.slice(first, last), kept = new Set(wanted);
+    for (const [id, line] of this.drawn) {
+      if (kept.has(id)) continue;
+      line.element.remove();
+      this.drawn.delete(id);
+    }
+    let before: Element = this.over;
+    wanted.forEach((id, index) => {
+      let line = this.drawn.get(id);
+      if (!line) {
+        line = this.line(id);
+        this.write(line, this.rows.get(id)!);
+        this.drawn.set(id, line);
+      }
+      set(line.element, 'aria-rowindex', String(first + index + 2));
+      if (before.nextElementSibling !== line.element) before.after(line.element);
+      before = line.element;
+    });
+    this.space(first, last);
+    this.mark();
+    this.position();
+  }
+
+  // ---- The cursor and the selection ----
+
+  /** Shows them on the rows that are in the page. */
+  private mark() {
+    const { cursor, rows, columns, several, index } = this.picked, names = this.columns.map(({ name }) => name);
+    const put = (element: HTMLTableRowElement, id: number, above: boolean, below: boolean) => {
+      const current = cursor?.row === id, chosen = several && rows.has(id);
+      element.toggleAttribute('data-current', current);
+      if (chosen) element.setAttribute('aria-selected', 'true');
+      else element.removeAttribute('aria-selected');
+      element.querySelectorAll<HTMLElement>('td[data-at]').forEach((cell, at) => {
+        const here = current && cursor!.column === names[at], inside = chosen && columns.has(names[at]);
+        cell.toggleAttribute('data-cursor', here);
+        cell.toggleAttribute('data-picked', inside);
+        // One ring round the range: each cell draws the sides of it that it stands at.
+        const sides = inside ? `${above ? 't' : ''}${below ? 'b' : ''}${columns.has(names[at - 1]) ? '' : 'l'}${columns.has(names[at + 1]) ? '' : 'r'}` : '';
+        set(cell, 'data-sides', sides || undefined);
+        if (cell.id) cell.removeAttribute('id');
+      });
+    };
+    for (const [id, line] of this.drawn) {
+      const place = Number(line.element.getAttribute('aria-rowindex')) - 2;
+      put(line.element, id, !rows.has(this.order[place - 1]), !rows.has(this.order[place + 1]));
+    }
+    if (this.newRow) {
+      put(this.newRow, newLine, true, true);
+      // Its words go while the ring is on a cell they run over.
+      const words = this.newRow.querySelector('b')!, over = cursor?.row === newLine && this.starts[this.picked.at] < this.starts[0] + pad + this.widthOf(words.textContent!, this.fonts.typed);
+      this.newRow.toggleAttribute('data-over', over);
+    }
+    const there = cursor !== null && (cursor.row === newLine ? this.newRow !== null : this.drawn.has(cursor.row)) && index >= 0;
+    const cell = there ? this.grid?.querySelector('[data-cursor]') : null;
+    if (cell) cell.id = this.cursorId;
+    if (!this.editor.spot) this.placeArrow(cell ?? null);
+    if (this.grid) set(this.grid, 'aria-activedescendant', cell?.id);
+  }
+
+  /** Puts the current cell's words under the table. They take their room from the card, and a cell that was in view stays there. */
+  private speak() {
+    const cell = this.picked.cursor, row = cell && this.rows.get(cell.row), words = this.reason || (row && this.spoken(row, this.picked.at)) || '';
+    if (this.words.textContent === words) return;
+    const seen = this.away() === 0;
+    this.words.textContent = words;
+    this.words.hidden = !words;
+    if (seen && this.away() !== 0) {
+      this.card.scrollTop += this.away();
+      this.draw();
+    }
+  }
+
+  /** How far the view has to go down, or up below 0, to show the current row whole. */
+  private away() {
+    const top = this.picked.index * rowHeight - this.card.scrollTop, room = this.card.clientHeight - 2 * rowHeight;
+    const down = top < 0 ? top : Math.max(0, top - room);
+    // On a screen of 125 % the browser rounds where it is scrolled to a part of a pixel.
+    return this.picked.index < 0 || Math.abs(down) < 1 ? 0 : down;
+  }
+
+  // After the cursor moved, or what stands under it changed: the words under the table, and the window.
+  private moved() {
+    this.speak();
+    if (this.telling) return;
+    // Once for each picture, and the last place alone: a held arrow does not fill the window's queue.
+    this.telling = requestAnimationFrame(() => {
+      this.telling = 0;
+      const now = this.picked.cursor ?? { row: newLine, column: '' };
+      if (now.row === this.told.row && now.column === this.told.column) return;
+      this.told = { ...now };
+      this.send.select(this.told);
+    });
+  }
+
+  private dismiss() {
+    if (!this.reason) return;
+    this.reason = '';
+    this.speak();
+  }
+
+  private placeArrow(cell: Element | null) {
+    if (!cell?.hasAttribute('data-choice')) this.arrow.remove();
+    else if (this.arrow.parentElement !== cell) cell.append(this.arrow);
+  }
+
+  private openList() {
+    const { card, editor } = this, pane = this.root.parentElement!;
+    const place = () => [card.scrollTop, card.scrollLeft, pane.scrollTop].join();
+    const before = place();
+    if (editor.spot) this.reveal();
+    else this.open(true);
+    if (place() === before) return editor.choice.show();
+    // The cell was brought into view, and the browser tells of that scroll before the next picture: it would close the list.
+    const { spot } = editor;
+    requestAnimationFrame(() => {
+      if (spot && editor.spot === spot) editor.choice.show();
+    });
+  }
+
+  private open(select: boolean, restored?: string) {
+    const { cursor, at } = this.picked;
+    if (!cursor || cursor.row === newLine || !this.typed.includes(at)) return;
+    const row = this.rows.get(cursor.row)!, cell = row.cells[at], column = this.columns[at];
+    this.reveal();
+    this.editor.open(cursor, `${column.title}, ${row.cells[0].text}`, column.side === 'right',
+      faultOf(cell) === 'error', cell.open ?? cell.text, select, restored);
+    this.position();
+  }
+
+  private position() {
+    if (!this.editor.spot) return;
+    const { index, at, cursor } = this.picked, { label } = this.editor;
+    const list = choices(this.columns[at]);
+    label.toggleAttribute('data-room', this.signed[at]);
+    const left = this.starts[at], width = this.starts[at + 1] - left - (this.signed[at] && !list ? signRoom : 0);
+    label.dataset.side = this.rows.get(cursor!.row)!.cells[at].side ?? this.columns[at].side;
+    label.toggleAttribute('data-first', at === 0);
+    const before = label.style.cssText;
+    label.style.top = `${(index + 1) * rowHeight + 3}px`;
+    label.style.left = `${left + (at === 0 ? this.card.scrollLeft : 0) + 3}px`;
+    label.style.width = `${width - 6}px`;
+    this.editor.choice.set(list, before !== label.style.cssText);
+  }
+
+  private finish(cancel = false, focus = false) {
+    const spot = this.editor.spot;
+    if (!spot) return;
+    const { row, column } = spot, at = this.picked.at, data = this.rows.get(row)!, cell = data.cells[at];
+    const back = cancel && cell.state === 'refused' && this.pending.text(row, column) === undefined;
+    const active = this.editor.label.contains(document.activeElement);
+    const text = this.editor.close(cancel, back);
+    this.placeArrow(this.grid?.querySelector('[data-cursor]') ?? null);
+    if (focus && active) this.grid?.focus({ preventScroll: true });
+    if (!back && text === undefined) return;
+    const edit = nextEdit();
+    const shown = data.cells[at] = { text: back ? cell.held ?? '' : text! };
+    this.pending.sent(row, column, edit, shown.text);
+    this.widen(at, shown);
+    this.fit();
+    const line = this.drawn.get(row);
+    if (line) this.write(line, data);
+    this.speak();
+    this.send.typed(spot, text ?? '', edit, back);
+  }
+
+  private press(event: KeyboardEvent) {
+    if (!this.grid || event.isComposing || event.metaKey) return;
+    const list = opensList(event) && this.picked.cursor?.row !== newLine && choices(this.columns[this.picked.at]);
+    if (list && !this.editor.choice.isOpen()) {
+      event.preventDefault();
+      return this.openList();
+    }
+    if (this.editor.spot) {
+      // Edge brings an input into view, but not from under the header and the first column.
+      if (!this.editor.leaves(event)) return this.reveal();
+      this.finish(event.key === 'Escape', true);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        return;
+      }
+    } else {
+      // Alt+Left is the window's Back, and the Windows key is Windows'.
+      if (event.altKey) return;
+      if (event.key === 'F2' || startsTyping(event)) {
+        this.open(event.key !== 'F2');
+        // Where nothing is typed the browser would scroll by a space.
+        if (!this.editor.spot) event.preventDefault();
+        return;
+      }
+    }
+    const page = Math.max(1, Math.floor((this.card.clientHeight - rowHeight) / rowHeight));
+    if (!this.picked.key(event, page, this.typed)) return;
+    event.preventDefault();
+    this.reveal();
+  }
+
+  /** Brings the current cell into view, whole and by the least move, and draws: the browser would tell of the scroll later. */
+  private reveal() {
+    // First the words, since the card has the room that they leave.
+    this.speak();
+    const { index, at } = this.picked, { card } = this;
+    if (index >= 0) {
+      const down = this.away();
+      if (down !== 0) card.scrollTop += down;
+      const stays = this.starts[1], from = this.starts[at], to = this.starts[at + 1], along = card.scrollLeft;
+      if (at > 0 && from - along < stays) card.scrollLeft = from - stays;
+      else if (at > 0 && to - along > card.clientWidth) card.scrollLeft = Math.min(from - stays, to - card.clientWidth);
+    }
+    this.draw();
+    const cell = this.grid!.querySelector('[data-cursor]'), body = this.root.parentElement!;
+    // Of several tables of a page each is as high as its rows, and the page scrolls.
+    if (cell && body.scrollHeight > body.clientHeight) {
+      const { top, bottom } = cell.getBoundingClientRect(), view = body.getBoundingClientRect();
+      if (top < view.top) body.scrollTop -= view.top - top;
+      else if (bottom > view.bottom) body.scrollTop += bottom - view.bottom;
+    }
+    this.moved();
+  }
+
+  // ---- The pointer ----
+
+  private point(event: MouseEvent) {
+    if (this.arrow.contains(event.target as Node)) return;
+    const cell = event.target instanceof Element ? event.target.closest('td') : null, row = cell?.parentElement as HTMLTableRowElement | null;
+    if (event.button !== 0 || !this.grid || !cell || !(row!.dataset.row || row === this.newRow)) return;
+    // The table takes the keys itself, and no text is marked.
+    let opens = this.grid === document.activeElement && cell.hasAttribute('data-cursor') && !event.shiftKey && !event.ctrlKey;
+    event.preventDefault();
+    this.grid.focus({ preventScroll: true });
+    const index = row === this.newRow ? this.order.length : Number(row!.getAttribute('aria-rowindex')) - 2, whole = cell.dataset.at === undefined;
+    if (whole) this.picked.whole(index, event.shiftKey);
+    else this.picked.go(index, Number(cell.dataset.at), event.shiftKey);
+    this.reveal();
+    this.stopDrag();
+    // The new-row line begins no range.
+    if (row === this.newRow) return;
+    const ending = new AbortController(), view = this.card.ownerDocument.defaultView!;
+    let { clientX: x, clientY: y } = event;
+    const step = () => {
+      const { left, top } = this.card.getBoundingClientRect();
+      const inside = x - left - this.card.clientLeft, along = inside < this.starts[1] ? inside : inside + this.card.scrollLeft;
+      const to = Math.floor((y - top - this.card.clientTop - rowHeight + this.card.scrollTop) / rowHeight);
+      const at = Math.max(0, this.starts.filter((start) => start <= along).length - 1);
+      const { index: was, at: had } = this.picked, goal = Math.max(0, Math.min(this.order.length - 1, to)), side = whole ? had : Math.min(this.columns.length - 1, at);
+      if (goal === was && side === had) return;
+      opens = false;
+      if (whole) this.picked.whole(goal, true);
+      else this.picked.go(goal, side, true);
+      this.reveal();
+    };
+    // The view follows a drag past its edge, also while the pointer stands still there.
+    const timer = view.setInterval(step, dragTime);
+    this.stopDrag = () => {
+      view.clearInterval(timer);
+      ending.abort();
+    };
+    view.addEventListener('mousemove', (move) => {
+      ({ clientX: x, clientY: y } = move);
+      if (Math.max(Math.abs(x - event.clientX), Math.abs(y - event.clientY)) > still) opens = false;
+    }, { signal: ending.signal });
+    view.addEventListener('mouseup', (up) => {
+      ({ clientX: x, clientY: y } = up);
+      step();
+      this.stopDrag();
+      if (opens && cell.contains(up.target as Node)) this.open(true);
+    }, { signal: ending.signal });
+    view.addEventListener('blur', () => this.stopDrag(), { signal: ending.signal });
+  }
+
+  private line(id: number): Line {
+    const element = make('tr', '');
+    element.dataset.row = String(id);
+    if (this.numbered) make('td', 'table-left', element);
+    const cells = this.columns.map((column, at) => {
+      const cell = make('td', at === 0 ? 'table-first' : '', element);
+      cell.dataset.at = String(at);
+      cell.toggleAttribute('data-choice', !!choices(column));
+      if (column.kind !== 'typed') cell.setAttribute('aria-readonly', 'true');
+      // A text begins at the side of its own direction, and stands on the cell's side.
+      make('span', '', cell).dir = 'auto';
+      return cell;
+    });
+    return { element, cells };
+  }
+
+  // The words under the table: why a value was refused, else its marks', else a name that was cut.
+  private spoken(row: Row, at: number): string | undefined {
+    const cell = row.cells[at];
+    if (!cell) return undefined;
+    if (cell.state === 'refused') return cell.reason;
+    return lines(at === 0 ? row.note : undefined, cell.note) ?? (at === 0 && this.name(cell) !== this.shown(cell, 0) ? this.shown(cell, 0) : undefined);
+  }
+
+  private write({ element, cells }: Line, row: Row) {
+    let gravest = row.mark;
+    row.cells.forEach((cell, at) => {
+      const place = cells[at], text = place.firstElementChild!, words = at === 0 ? this.name(cell) : this.shown(cell, at), whole = this.shown(cell, at);
+      if (text.textContent !== words) text.textContent = words;
+      set(place, 'data-side', cell.side ?? this.columns[at].side);
+      const kind = this.kindOf(cell, at);
+      set(place, 'data-kind', kind === 'typed' ? undefined : kind);
+      set(place, 'data-state', cell.state);
+      place.toggleAttribute('data-room', this.signed[at]);
+      // One sign for one fault. The row's own stands in the first cell, joined with that cell's.
+      const own = faultOf(cell), refused = cell.state === 'refused', fault = at === 0 ? worse(row.mark, own) : own;
+      const drawn = place.querySelector('svg');
+      if (drawn?.getAttribute('data-sign') !== (fault ?? undefined)) {
+        drawn?.remove();
+        if (fault) place.append(sign(fault));
+      }
+      set(place, 'aria-invalid', fault === 'error' ? 'true' : undefined);
+      const notes = refused ? cell.reason : lines(at === 0 ? row.note : undefined, cell.note);
+      say(place, notes ?? (kind === 'typed' ? undefined : lines(cell.says ?? this.columns[at].says)) ?? (words === whole ? undefined : whole));
+      gravest = worse(gravest, own);
+    });
+    set(element, 'data-fault', gravest);
+  }
+}

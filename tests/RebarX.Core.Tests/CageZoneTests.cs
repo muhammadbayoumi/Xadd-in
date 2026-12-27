@@ -411,7 +411,7 @@ namespace RebarX.Core.Tests
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             foreach (CageZone zone in p1.Zones.Where(z => z.Table == PileTables.Spiral))
             {
-                ScheduleBar[] bars = zone.Marks.Select(mark => p1.Bars.Single(b => b.Mark == mark)).ToArray();
+                BarPlacement[] bars = zone.Placements.ToArray();
                 Assert.All(bars, bar => Assert.Equal((BarRole.Spiral, Math.Max(zone.From, 75), zone.To), (bar.Role, bar.From, bar.To)));
                 Assert.Equal(1, bars[1].PerPile);                                   // the last bar is one bar
             }
@@ -424,9 +424,9 @@ namespace RebarX.Core.Tests
             // (RuleTests' «a zone whose one ring is the zone above's»); 16T25, 16T20 and the spiral's two bars are P1-01 to P1-04.
             //   0–6000 at 1975 places 75, 2050, 4025 and 6000, all of one size: P1-05, 4 rings.
             //   6000–7000 at 2000 has one ring, at 6000, and the zone above has a ring there, so it places none.
-            //   7000–12000 at 2500 places 7000, 9500 and 12000. 7000, where the T25 lap ends, is the larger bar's: P1-06, one
-            //   ring from 7000 to 7000; 9500 and 12000 sit inside the T20 bars: P1-07, 2 rings.
-            // P1-06 lies inside the middle zone too (6000–7000). By position it is that zone's; the bottom zone placed it.
+            //   7000–12000 at 2500 places 7000, 9500 and 12000. 7000, where the T25 lap ends, is the larger bar's: P1-05, one
+            //   ring from 7000 to 7000; 9500 and 12000 sit inside the T20 bars: P1-06, 2 rings.
+            // P1-05 lies inside the middle zone too (6000–7000). By position it is that zone's; the bottom zone placed it.
             var input = new Input { Preferences = Input.With(rings: RingDistribution.FromTop) }
                 .WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20);
             input.Rings.Clear();
@@ -439,12 +439,12 @@ namespace RebarX.Core.Tests
             Expect.Only(schedule, PileRules.EmptyRingZone);     // the middle zone's (#1594)
             Assert.Equal(new[] { "P1-05" }, Zone(schedule, PileTables.Rings, 0).Marks);
             Assert.Empty(Zone(schedule, PileTables.Rings, 1).Marks);
-            Assert.Equal(new[] { "P1-06", "P1-07" }, Zone(schedule, PileTables.Rings, 2).Marks);
+            Assert.Equal(new[] { "P1-05", "P1-06" }, Zone(schedule, PileTables.Rings, 2).Marks);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
-            ScheduleBar boundary = p1.Bars.Single(b => b.Mark == "P1-06");
+            BarPlacement boundary = Zone(schedule, PileTables.Rings, 2).Placements.Single(b => b.Mark == "P1-05");
             Assert.Equal((BarRole.Ring, 7000.0, 7000.0, 1), (boundary.Role, boundary.From, boundary.To, boundary.PerPile));
             Assert.Equal(new[] { 4, 0, 3 }, p1.Zones.Where(z => z.Table == PileTables.Rings)
-                                                 .Select(z => z.Marks.Sum(mark => p1.Bars.Single(b => b.Mark == mark).PerPile)));
+                                                 .Select(z => z.Placements.Sum(p => p.PerPile)));
         }
 
         [Fact]
@@ -487,6 +487,39 @@ namespace RebarX.Core.Tests
             List<CageZone> found = Expect.Type(schedule, "P1").Zones.Where(z => z.Table == table && z.Row == row).ToList();
             Assert.True(found.Count == 1, "P1 has " + found.Count + " zones of " + table + " at row " + row + ".");
             return found[0];
+        }
+
+        /// <summary>
+        /// Each run and each zone gives its own placements (#1459), whose counts add up to the schedule's, and a ring stands in one of its
+        /// zone's. On the vectors' spread of piles, the placements of a run are its bar lines' stock bars.
+        /// </summary>
+        [Theory]
+        [MemberData(nameof(PileVectorTheories.CaseIds), MemberType = typeof(PileVectorTheories))]
+        public void The_placements_hold_every_bar_of_the_schedule_where_it_stands(string id)
+        {
+            foreach (PileTypeSchedule type in PileVectorTheories.Schedule(id).Types)
+            {
+                Assert.Equal(type.Bars.Count, type.Bars.Select(b => (b.Role, b.Shape, b.Bar, b.Length, b.A, b.B)).Distinct().Count());
+                Assert.Equal(type.KgPerPile, type.Placements.Sum(p => p.PerPile * p.Bar.KgEach), 9);
+                Assert.All(type.Zones.Where(z => z.Placements != null), z =>
+                    Assert.Equal(type.Bars.Where(b => z.Placements.Any(p => p.Bar == b)).Select(b => b.Mark), z.Marks));
+                Assert.Equal(type.Bars.Select(b => (b.Mark, b.PerPile)), type.Placements.GroupBy(p => p.Bar).Select(g => (g.Key.Mark, g.Sum(p => p.PerPile))));
+                Assert.Equal(type.Placements.Where(p => p.Role != BarRole.Longitudinal), type.Zones.Where(z => z.Placements != null).SelectMany(z => z.Placements));
+                Assert.All(type.Zones.Where(z => z.Placements != null), z =>
+                    Assert.All(z.Placements, p => Assert.Equal((z.Table, z.Row, (int?)null), (p.Table, p.Row.Value, p.Run))));
+                foreach (BarPlacement rings in type.Placements.Where(p => p.Role == BarRole.Ring))
+                {
+                    CageRing[] own = type.Rings.Where(r => r.Placement == rings).ToArray();
+                    Assert.Equal(rings.PerPile, own.Length);
+                    Assert.All(own, r => Assert.InRange(r.At, rings.From - 1e-6, rings.To + 1e-6));
+                }
+                ILookup<int, CageBar> cut = type.Lines.SelectMany(l => l.Bars).ToLookup(b => b.Run);
+                foreach (var run in type.Placements.Where(p => p.Role == BarRole.Longitudinal).GroupBy(p => p.Run.Value))
+                {
+                    Assert.Equal(run.Sum(p => p.PerPile), cut[run.Key].Count());
+                    Assert.Equal((cut[run.Key].Min(b => b.From), cut[run.Key].Max(b => b.To)), (run.First().From, run.First().To));
+                }
+            }
         }
     }
 }

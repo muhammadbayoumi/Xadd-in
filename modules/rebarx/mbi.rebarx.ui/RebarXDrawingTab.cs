@@ -11,6 +11,7 @@ using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.validation;
 using mbi.platform.window;
+using mbi.rebarx.pages;
 using mbi.rebarx.ui.drawing;
 using mbi.rebarx.ui.results;
 using mbi.window.core;
@@ -34,16 +35,12 @@ namespace mbi.rebarx.ui
     /// </summary>
     internal sealed class RebarXDrawingTab : IDisposable
     {
-        internal const string TabId = "rebarx.drawing";
-        internal const string TabTitle = "Drawing";
+        internal const string TabId = RebarXTabs.DrawingId;
+        internal const string TabTitle = RebarXTabs.DrawingTitle;
 
         /// <summary>The accessible name of the list of the drawn types' marks.</summary>
-        internal const string PickerName = "Pile type";
+        internal const string PickerName = PileDrawingBodies.PickerName;
 
-        // The canvases' heights, in device-independent pixels: the elevation is the tallest, as a pile is long and narrow; the
-        // body scrolls when they do not fit. The session's own values (no design gives them).
-        private const int ElevationHeightDip = 480;
-        private const int SectionHeightDip = 240;
         // The sheet's canvas: as high as the elevation's, so the A1 shows whole across the pane. The session's own value.
         private const int SheetHeightDip = 480;
         // A sheet's canvas while it says why there is no sheet (#1748): room for the sentence on four lines, and short enough
@@ -52,7 +49,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>The accessible name of the group of the tab's two views.</summary>
         internal const string ViewPickerName = "View";
-        internal const string DrawingsView = "Elevation and sections";
+        internal const string DrawingsView = PileDrawingBodies.DrawingsView;
         internal const string SheetView = RebarXSheets.SheetView;
         // The sections sheet's number as the tab writes it, from the one place that decides it (#1521).
         private static readonly string SectionsSheet = RebarXSheets.SectionsSheet;
@@ -76,8 +73,6 @@ namespace mbi.rebarx.ui
         internal const string SavedItemId = "rebarx.saved";
         private const int SavedShownMs = 4000;
 
-        // The font the PDF is written in: Segoe UI from the Windows fonts folder (#1106's own writer and a Segoe subset).
-        private const string FontFile = "segoeui.ttf";
         private const string FontName = "Segoe UI";
 
         private readonly IShellContext _context;
@@ -314,7 +309,7 @@ namespace mbi.rebarx.ui
                 canvas.Select(default(EntityRef));
                 canvas.FitToExtents();
             }
-            if (_elevation == null) _elevation = Canvas(ElevationCaption(chosen.Mark), ElevationHeightDip);
+            if (_elevation == null) _elevation = Canvas(ElevationCaption(chosen.Mark), PileDrawingBodies.ElevationHeightDip);
             Show(chosen);
             // Views made again show the sections sheet again where the type kept has one, else its sheet 2. Views kept hold
             // what was checked, and SectionsView keeps or takes away their sections sheet's view (#1574).
@@ -399,7 +394,7 @@ namespace mbi.rebarx.ui
             if (drawings == null) return new Label[0];
             return drawings.LeftOut.Select(type =>
             {
-                string words = "Not drawn: " + type.Mark + " (" + type.Why + ")";
+                string words = PileDrawingBodies.NotDrawnText(type);
                 return _notDrawn.FirstOrDefault(line => InBody(line) && line.Text == words) ?? NotDrawnLine(type, words);
             }).ToArray();
         }
@@ -407,7 +402,7 @@ namespace mbi.rebarx.ui
         private Label NotDrawnLine(PileLeftOut type, string words)
         {
             Label line = null;
-            if (type.Reason != PileLeftOutReason.Proportion && ShowWhatStops != null)
+            if (PileDrawingBodies.HasIssues(type) && ShowWhatStops != null)
             {
                 LinkLine link = _context.CreateLink(words);
                 string mark = type.Mark;
@@ -541,9 +536,9 @@ namespace mbi.rebarx.ui
                 // Added last, it takes the list's place in the order, which puts it right under the list.
                 _body.Controls.SetChildIndex(_noCage, _body.Controls.GetChildIndex(_picker));
             }
-            if (_failed.Contains(_elevation)) _elevation = Remade(_elevation, ElevationHeightDip);
+            if (_failed.Contains(_elevation)) _elevation = Remade(_elevation, PileDrawingBodies.ElevationHeightDip);
             for (int i = 0; i < _sections.Count; i++)
-                if (_failed.Contains(_sections[i])) _sections[i] = Remade(_sections[i], SectionHeightDip);
+                if (_failed.Contains(_sections[i])) _sections[i] = Remade(_sections[i], PileDrawingBodies.SectionHeightDip);
             _elevation.AccessibleName = ElevationCaption(type.Mark);
             _elevation.Scene = type.Elevation;
             if (_sections.Count != type.Sections.Count)
@@ -551,7 +546,7 @@ namespace mbi.rebarx.ui
                 foreach (DrawingCanvas old in _sections) old.Dispose();
                 _sections.Clear();
                 foreach (PileSectionDrawing section in type.Sections)
-                    _sections.Add(Canvas(SectionCaption(section, type.Mark), SectionHeightDip));
+                    _sections.Add(Canvas(SectionCaption(section, type.Mark), PileDrawingBodies.SectionHeightDip));
             }
             for (int i = 0; i < type.Sections.Count; i++)
             {
@@ -614,7 +609,7 @@ namespace mbi.rebarx.ui
             _body.Controls.SetChildIndex(control, 0);
         }
 
-        internal static string ElevationCaption(string mark) => "Elevation, " + mark;
+        internal static string ElevationCaption(string mark) => PileDrawingBodies.ElevationCaption(mark);
 
         internal static string SheetCaption(string mark) => "Sheet 2, " + mark;
 
@@ -752,15 +747,11 @@ namespace mbi.rebarx.ui
             TrueTypeFont font = null;
             if (!cad || !warnings.IsEmpty)
             {
-                string fontPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), FontFile);
-                try
-                {
-                    font = new TrueTypeFont(File.ReadAllBytes(fontPath));
-                }
-                catch (Exception ex)
+                font = SheetFont.Read(out Exception ex);
+                if (font == null)
                 {
                     _context?.Log?.Warning("RebarX could not read the font " + FontName + " (" + ex.GetType().Name + ").");
-                    dialogs.Error(title, "RebarX could not read the font " + FontName + " (" + fontPath + "). Nothing was written.");
+                    dialogs.Error(title, "RebarX could not read the font " + FontName + " (" + SheetFont.FilePath + "). Nothing was written.");
                     return;
                 }
             }
@@ -974,6 +965,6 @@ namespace mbi.rebarx.ui
         }
 
         internal static string SectionCaption(PileSectionDrawing section, string mark) =>
-            "Section " + section.Cut.Letter + ", " + mark + (section.Cut.AtLap ? ", at lap" : "");
+            PileDrawingBodies.SectionCaption(section, mark);
     }
 }

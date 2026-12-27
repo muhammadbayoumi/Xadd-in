@@ -51,6 +51,7 @@ namespace RebarX.Core.Tests
             {
                 PileTypeSchedule after = Expect.Type(y2020, before.Mark);
                 Assert.Equal(before.Bars.Count, after.Bars.Count);
+                Assert.Equal(before.Placements.Select(p => (p.Mark, p.PerPile, p.From, p.To, p.Run, p.Row)), after.Placements.Select(p => (p.Mark, p.PerPile, p.From, p.To, p.Run, p.Row)));
                 for (int i = 0; i < before.Bars.Count; i++)
                 {
                     ScheduleBar a = before.Bars[i], b = after.Bars[i];
@@ -150,7 +151,7 @@ namespace RebarX.Core.Tests
                 Piles = new List<PileRow>
                 {
                     new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -20.5), new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -20.5),
-                    new PileRow(2, "B1", "P2", 1000.0, 2010.0, -2.5, -14.5), new PileRow(3, "B2", "P2", 1003.6, 2010.0, -2.5, -14.5),
+                    new PileRow(2, "B1", "P2", 1000.0, 2010.0, -2.5, -14.575), new PileRow(3, "B2", "P2", 1003.6, 2010.0, -2.5, -14.575),
                 },
             };
             return input;
@@ -178,7 +179,7 @@ namespace RebarX.Core.Tests
         private static string Same(ScheduleBar bar)
         {
             return string.Join(" | ", bar.Mark, bar.Type, bar.Role, bar.Shape, bar.ShapeCode, bar.Bar, bar.PerPile, bar.Piles, bar.Total,
-                               bar.A, bar.B, bar.C, bar.From, bar.To, bar.KgPerMetre,
+                               bar.A, bar.B, bar.C, bar.KgPerMetre,
                                bar.Role == BarRole.Ring ? "ring" : bar.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 

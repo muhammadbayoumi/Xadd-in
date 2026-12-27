@@ -6,6 +6,7 @@ using System.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.rebarx.core;
+using mbi.rebarx.pages;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.drawing;
 using Xunit;
@@ -73,6 +74,39 @@ namespace RebarX.UI.Tests.Drawing
         {
             At(minX, minY, new Point2(plan.Scene.Extents.MinX, plan.Scene.Extents.MinY));
             At(maxX, maxY, new Point2(plan.Scene.Extents.MaxX, plan.Scene.Extents.MaxY));
+        }
+
+        [Fact]
+        public void Only_names_can_be_shortened()
+        {
+            Assert.Equal(new[] { "A-01", "A-02", "A-03", "B-01", "B-02" }, Names(Plan(Five)).Select(l => l.Short));
+            Assert.Equal(new[] { "A", "\u00B7 P1" }, Names(Plan(Pile("A", null, 0, 0), Pile(null, "P1", 1, 0))).Select(l => l.Short));
+            Assert.Equal(new[] { "E", "N", "+ 3" }, Of<Label>(Plan(SixAtOnePlace())).Where(l => l.Short == null).Select(l => l.Text));
+            Assert.Equal("{shown} of {all} names shown. Zoom in for the rest.", SitePlan.Hidden);
+        }
+
+        [Fact]
+        public void The_plan_body_picks_the_five_rows_and_accounts_for_a_missing_northing()
+        {
+            var bodies = new PileDrawingBodies();
+            var body = RebarXTabs.Plan(bodies, Read(Five), "v1");
+            var part = Assert.Single(Assert.Single(body.Views).Parts);
+            Assert.Equal(0, part.Height);
+            Assert.Equal(SitePlan.Hidden, part.Hidden);
+            Assert.Empty(body.Notes);
+            var rows = new SceneEntities(part.Scene).Order;
+            Assert.Equal(5, rows.Count);
+            Assert.All(rows, entity =>
+            {
+                Assert.Equal("piles", body.Picked(entity).PageOrTabId);
+                Assert.Equal(entity, body.Picked(entity).Entity);
+            });
+
+            var changed = Five.ToArray();
+            changed[1] = Pile("A-02", "P1", 512343.8, null);
+            body = RebarXTabs.Plan(bodies, Read(changed), "v2");
+            Assert.Equal("Not on the plan: A-02 (no Easting or Northing)", Assert.Single(body.Notes).Text);
+            Assert.Equal(4, new SceneEntities(body.Shown.Parts.Single().Scene).Order.Count);
         }
 
         // ---------- the places ----------

@@ -16,6 +16,15 @@ class LapSpacingTests(unittest.TestCase):
                     {"type": "P1", "from": 20100, "to": 25000, "bar": 12, "pitch": 150}],
             ring=[], piles=[])
 
+    def test_project_name_only_adds_a_warning(self):
+        normal = schedule(self.pile)
+        self.assertEqual(normal, schedule(dict(self.pile, projectNameFits=True)))
+        overflow = schedule(dict(self.pile, projectNameFits=False))
+        warning, = [i for i in overflow["issues"] if i["rule"] == "V-07"]
+        self.assertEqual("Warning", warning["severity"])
+        overflow["issues"].remove(warning)
+        self.assertEqual(normal, overflow)
+
     def test_26_to_13_alternates_lapped_pairs_and_stopping_singles(self):
         result = schedule(self.pile)
         self.assertEqual([26, 13], [lap["lines"] for lap in result["types"][0]["laps"]])

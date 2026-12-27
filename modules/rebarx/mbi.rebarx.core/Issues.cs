@@ -173,6 +173,9 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string CageShorterThanDiameter = "V-06";
 
+        /// <summary>V-07, Warning: the project name prints past the sheet block's edges. Stops nothing.</summary>
+        public const string ProjectNameTooLong = "V-07";
+
         /// <summary>
         /// Z-01 warns when a role's zones end short of or past the cage. Keep the entered lengths (#1839).
         /// Data gives the interval (from, to), problem = uncovered or beyond, and pastToe in mm where known.
@@ -199,9 +202,16 @@ namespace mbi.rebarx.core
         /// <summary>
         /// Z-05, Warning: a ring zone places no ring, while others of its type do (#1594). Data: type; from, to; spacing; first, the
         /// level its first ring would stand at; problem = shared, the zone above has a ring there and the next is past this
-        /// zone's end, or head, the zone ends above that level. The cells are its spacing and its end, or its end alone.
+        /// zone's end, head, the zone ends above that level, or toe, its rings would stand lower than 75 above the toe, first then giving that level (#1561). The cells are its spacing and its end, or its end alone.
         /// </summary>
         public const string EmptyRingZone = "Z-05";
+
+        /// <summary>
+        /// Z-06, Info: the spiral and the rings end 75 mm above the pile's toe, higher than the cage, whose main bars go on to its end
+        /// (#1561). Data: type; gap, the cage's end above the toe, mm; last, the lowest level they may stand at; cage, its length; by, levels where the
+        /// piles' toes decide and cover where none is given; part, spiral, rings or both, those that moved. The cells are the shortest piles' Toe, or the bottom cover's, then the cage length.
+        /// </summary>
+        public const string TransverseAboveToe = "Z-06";
 
         /// <summary>
         /// F-01, Error for the cage, a Warning for a ring, whose zone is left out (#1839): the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
@@ -241,7 +251,7 @@ namespace mbi.rebarx.core
         /// <summary>
         /// K-05, Info: a longitudinal run's last bar's lap with the bar above it in its run has a third bar beside it, so the
         /// bar laps two bars at once (data: type; mark; lapped, the bar above; beside, the third bar; from, to, where the
-        /// third bar overlaps the lap). Once a run, over every bar line: the overlap that starts highest, then the shorter,
+        /// third bar overlaps the lap). Any of the three may share a mark. Once a run, over every bar line: the overlap that starts highest, then the shorter,
         /// then the third bar first in mark order. It cites as K-04 does, the zone of the run the mark is cut from. A full
         /// bar's lap gets none, as #1447's row B is a run's last bar; where any lap crowds the bars, S-01 warns on the same
         /// stretch (#1447).
@@ -418,6 +428,13 @@ namespace mbi.rebarx.core
         public const string CountedAsTyped = "P-08";
 
         /// <summary>
+        /// P-09, Warning, once for a type: some of its piles have no cut-off or no toe, so the schedule has no toe and no length
+        /// below the cage for it, and sheet 2 does not write them (data: type; count, the piles with a blank; piles, the type's;
+        /// cutOffs and toes, how many of each are blank). The cells are the blanks, pile by pile. Silent if the type has no levels.
+        /// </summary>
+        public const string MissingPileLevels = "P-09";
+
+        /// <summary>
         /// C-01, Warning: a row of the pile caps table has no name; the row is left out, its thickness unread, and no pile can
         /// stand under it. The cell is the row's Cap. The pile caps are the owner's table (#788 issuecomment-7836615841).
         /// </summary>
@@ -592,7 +609,7 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string Full = "full";
 
-        /// <summary>K-06: the last bar's mark.</summary>
+        /// <summary>K-06: the last bar's mark, also first or full when the cuts match.</summary>
         public const string Last = "last";
 
         /// <summary>K-06: how many laps the run has.</summary>

@@ -1,12 +1,13 @@
 import type { Shape } from '../lucide';
+import type { Choice } from '../pane/messages';
 
 // The fields of what stands round the page, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
-// the window refuses a list, an object, and a message over 100,000 characters. A name whose task has not come has no field yet.
+// the window refuses a list, an object, and a message over 100,000 characters.
 export interface FrameToWindow {
-  press: Record<string, never>;
-  open: Record<string, never>;
-  drag: Record<string, never>;
-  setting: Record<string, never>;
+  press: { button: number; confirmed: boolean };
+  open: { project: string; page: string; tab: string };
+  drag: { edge: 'sidebar' | 'pane'; state: 'moving' | 'done'; width: number } | { edge: 'sidebar' | 'pane'; state: 'restored' };
+  setting: { id: string; value: string };
 }
 
 export interface FrameButton {
@@ -18,6 +19,18 @@ export interface FrameButton {
   on: boolean;
   why: string | null;
   confirm: { title: string; text: string | null; label: string } | null;
+  key: string | null;
+}
+
+export interface FrameGroup {
+  buttons: FrameButton[];
+}
+
+export interface FrameAccount {
+  name: string;
+  plan: string | null;
+  letter: string;
+  menu: FrameGroup[];
 }
 
 export interface PageRow {
@@ -32,6 +45,7 @@ export interface FrameProject {
   title: string;
   mark: Shape[];
   elements: { group: string; id: string; title: string; pages: PageRow[] }[];
+  menu: { buttons: (FrameButton & { from: number })[] }[];
 }
 
 interface FramePage {
@@ -39,7 +53,8 @@ interface FramePage {
   main: FrameButton | null;
   more: FrameButton[];
   export: (FrameButton & { others: FrameButton[] }) | null;
-  banners: { id: string; text: string; kind: 'info' | 'warning' | 'stop'; actions: FrameButton[] }[];
+  // close is the number that a press on its close sends; null for a stop, which stays.
+  banners: { id: string; text: string; kind: 'info' | 'warning' | 'stop'; actions: FrameButton[]; close: number | null }[];
   start: {
     title: string | null;
     text: string | null;
@@ -47,6 +62,37 @@ interface FramePage {
     actions: FrameButton[];
     choice: (Pick<FrameButton, 'id' | 'label' | 'glyph' | 'emphasis'> & { items: FrameButton[] }) | null;
   } | null;
+  /** The row of choices over the page's tables. */
+  choice: Choice | null;
+}
+
+// The value is the chosen choice's for a list, 'true' or 'false' for a switch, the words themselves for words, and empty for a button,
+// whose one choice holds its words. A switch and words have no choices.
+export interface SettingsRow {
+  id: string;
+  title: string;
+  help: string | null;
+  kind: 'list' | 'switch' | 'button' | 'words';
+  value: string;
+  choices: { value: string; text: string }[];
+}
+
+// The note is shown only while a Windows contrast theme is on.
+export interface SettingsSection {
+  id: string;
+  title: string;
+  glyph: string;
+  note: string | null;
+  rows: SettingsRow[];
+}
+
+// How far an edge is dragged; null where it cannot move.
+export type Limits = { least: number; most: number } | null;
+
+// A width of 0 is a region that is not there.
+export interface Widths {
+  sidebar: { width: number; over: boolean; edge: Limits };
+  pane: { width: number; left: boolean; expanded: boolean; edge: Limits };
 }
 
 export interface FrameToPage {
@@ -63,7 +109,14 @@ export interface FrameToPage {
       opensTab: string | null;
       action: FrameButton | null;
     }[];
+    back: FrameButton;
+    forward: FrameButton;
+    top: FrameButton[];
+    account: FrameAccount | null;
+    sidebar: FrameButton;
+    sidePane: FrameButton | null;
+    move?: FrameButton[];
   };
-  widths: Record<string, never>;
-  settings: Record<string, never>;
+  widths: Widths;
+  settings: { open: boolean; sections: SettingsSection[] };
 }

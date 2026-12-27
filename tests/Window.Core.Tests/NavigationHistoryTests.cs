@@ -18,6 +18,31 @@ namespace Window.Core.Tests
             return history;
         }
 
+        [Theory]
+        [InlineData("cab", 2, "bc", "cb", 1, false)]
+        [InlineData("aba", 1, "a", "a", 0, true)]
+        [InlineData("abc", 0, "bc", "bc", 0, true)]
+        [InlineData("ab", 1, "", "", -1, true)]
+        public void Keep_removes_missing_pages_and_equal_neighbours(string visits, int at, string left,
+            string expected, int index, bool changed)
+        {
+            var history = new NavigationHistory();
+            foreach (char id in visits) history.Visit(id.ToString());
+            for (int i = visits.Length - 1; i > at; i--) Assert.True(history.Back());
+            Assert.Throws<ArgumentNullException>(() => history.Keep(null));
+            Assert.Equal(changed, history.Keep(left.Contains));
+            Assert.Equal(index < 0 ? null : expected[index].ToString(), history.Current);
+            for (int i = index; i > 0; i--) Assert.True(history.Back());
+            Assert.False(history.Back());
+            for (int i = 0; i < expected.Length; i++)
+            {
+                Assert.Equal(expected[i].ToString(), history.Current);
+                // As many steps as pages: one page twice would be a step that shows nothing new.
+                Assert.Equal(i < expected.Length - 1, history.Forward());
+            }
+            Assert.False(history.CanGoForward);
+        }
+
         [Fact]
         public void A_new_history_has_no_page_and_cannot_move()
         {

@@ -283,6 +283,32 @@ namespace RebarX.UI.Tests
             Assert.Equal("13\u00D73H32", label.Text);
         }
 
+        /// <summary>At the first joint each cage keeps its pair, in the elevation's order from outside in.</summary>
+        [Fact]
+        public void Bundled_cages_meet_in_the_same_order_in_section_and_elevation()
+        {
+            var type = ElevationSceneTests.PairedPile(fewer: true, change: 18000);       // the bars that stop are shorter, so the lower pair has two marks (#1459)
+            var cut = PileSections.CutsOf(type).First(c => c.AtLap);
+            var dots = Dots(SectionScene.Draw(type, cut, "v1"), "bar.1");
+            var lines = ElevationScene.Draw(type, "v1").Layers.Single(l => l.Id == "bar.1").Primitives.Cast<Polyline>();
+            var order = lines.Where(l => l.Points[0].X > 0 && -1000 * l.Points[0].Y <= cut.At && cut.At <= -1000 * l.Points[1].Y)
+                .OrderByDescending(l => l.Points[0].X).Select(l => l.Entity.Key).ToArray();
+            Assert.Equal(new[] { "P1-01", "P1-01", "P1-03", "P1-01" }, order);
+            Assert.Equal(52, dots.Length);
+            for (int i = 0; i < dots.Length; i += order.Length)
+                Assert.Equal(order, dots.Skip(i).Take(order.Length).Select(d => d.Entity.Key));
+        }
+
+        /// <summary>Within a single cage the section keeps each line's original stock order.</summary>
+        [Fact]
+        public void A_lap_inside_one_cage_preserves_line_order()
+        {
+            var (type, cuts) = StockLap();
+            Assert.Single(type.Cages);
+            var dots = Dots(SectionScene.Draw(type, cuts.Last(), "v1"), "bar.1");
+            Assert.Equal(type.Lines.SelectMany(l => l.Bars).Select(b => b.Mark), dots.Select(d => d.Entity.Key));
+        }
+
         [Fact]
         public void A_cut_through_a_stock_lap_draws_both_bars_of_each_line_touching()
         {
@@ -457,7 +483,7 @@ namespace RebarX.UI.Tests
             (PileTypeSchedule starts, IReadOnlyList<SectionCut> startCuts) = Sectioned(Schedule(new PileTypeRow(0, "P1", 1000, 75, 18000, 2),
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 16, 20) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 4400, 10, 150), new SpiralZoneRow(1, "P1", 4400, 18000, 10, 100) },
-                new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2500) }, toe: -20.5));
+                new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2500) }, toe: -20.575));
             Marker[] pairs = Dots(SectionScene.Draw(starts, At(startCuts, 1, "B", 11200), "v1"), "bar.1");
             Assert.Equal(32, pairs.Length);
             Assert.Equal(new[] { "P1-01", "P1-02" }, pairs.Take(2).Select(dot => dot.Entity.Key));
@@ -618,7 +644,7 @@ namespace RebarX.UI.Tests
         {
             return Sectioned(Schedule(new PileTypeRow(0, "P1", 1000, 75, 18000, 2), new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 16, 20) },
                                       new[] { new SpiralZoneRow(0, "P1", 0, 4800, 10, 150), new SpiralZoneRow(1, "P1", 4800, 18000, 10, 100) },
-                                      new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2500) }, toe: -20.5));
+                                      new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2500) }, toe: -20.575));
         }
 
         /// <summary>
@@ -642,7 +668,7 @@ namespace RebarX.UI.Tests
             return Sectioned(Schedule(new PileTypeRow(0, "P1", 1000, 75, 18000, 2),
                                       new[] { new LongitudinalZoneRow(0, "P1", 0, 11500, 12, 25), new LongitudinalZoneRow(1, "P1", 11500, 18000, 12, 20) },
                                       new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150), new SpiralZoneRow(1, "P1", 12000, 18000, 10, 100) },
-                                      new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2500) }, toe: -20.5));
+                                      new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2500) }, toe: -20.575));
         }
 
         /// <summary>Five zones of 16 bars over a 12 m cage, 2.40 m each: T32, T28, T25, T20, then T16.</summary>
@@ -663,7 +689,7 @@ namespace RebarX.UI.Tests
         /// stand 3.6 m apart on a grid.
         /// </summary>
         private static PileSchedule Schedule(PileTypeRow type, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spiral,
-                                             RingZoneRow[] rings, double toe = -14.5)
+                                             RingZoneRow[] rings, double toe = -14.575)
         {
             var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, addedBarsStart: AddedBarsStart.OneLapAbove,
                                                              maxLiftedCageLength: Example.AnyCage), new[] { type }, longitudinal, spiral, rings,

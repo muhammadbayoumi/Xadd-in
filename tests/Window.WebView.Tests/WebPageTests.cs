@@ -55,7 +55,7 @@ namespace Window.WebView.Tests
 
         private WebPage Page(int patience) => new WebPage(_window, _log, () =>
         {
-            var made = new FakeBrowser(this);
+            var made = new FakeBrowser(_windows, () => _opening(), () => _refusal);
             _made.Add(made);
             return made;
         }, () =>
@@ -290,18 +290,22 @@ namespace Window.WebView.Tests
         }
 
         [Fact]
-        public void The_browser_is_asked_at_each_turn_until_the_page_is_ready()
+        public void The_browser_is_asked_at_each_turn_and_a_page_that_is_ready_is_never_given_up()
         {
             Page(300).Open();
-            Pump(() => _made[0].Asked == 3);
-            Assert.Equal(3, _made[0].Asked);
+            // At least: on a slow computer one pump can run two turns, so the count need never be three.
+            Pump(() => _made[0].Asked >= 3);
+            Assert.InRange(_made[0].Asked, 3, 29);
             _made[0].Send(Ready);
             Pump();
+            // Many more turns than a page has to be ready in.
             int asked = _made[0].Asked;
-            PumpFor(900);
-            Assert.Equal(asked, _made[0].Asked);
+            Pump(() => _made[0].Asked >= asked + 40);
+            Assert.True(_made[0].Asked >= asked + 40);
+            Assert.Equal(new[] { "open" }, _made[0].Did);
+            Assert.Empty(_log.Warnings);
 
-            // To the last turn.
+            // One that is not ready: to the last turn.
             Page(50).Open();
             Pump(() => _made[1].Did.Count == 2);
             Assert.Equal(30, _made[1].Asked);
@@ -544,6 +548,108 @@ namespace Window.WebView.Tests
             }
         }
 
+        // The X, Alt+F4 and the window's own menu.
+        private void CloseAsTheUser() => SendMessage(_window.Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
+
+        [Fact]
+        public void The_users_close_waits_unseen_for_the_browsers_answer()
+        {
+            _window.Open();
+            _page.Open();
+            _made[0].Answered = false;
+            CloseAsTheUser();
+            PumpFor(300);
+            Assert.False(_window.IsDisposed);
+            Assert.Equal(0, _window.Opacity);
+            Assert.Equal(new[] { "open" }, _made[0].Did);
+
+            _made[0].Answered = true;
+            Pump(() => _window.IsDisposed);
+            Assert.Equal(new[] { "open", "dispose" }, _made[0].Did);
+        }
+
+        [Fact]
+        public void The_users_close_ends_a_browser_that_does_not_answer()
+        {
+            _window.Open();
+            _page.Open();
+            _made[0].Answered = false;
+            CloseAsTheUser();
+            for (int i = 0; i < 4 && !_window.IsDisposed; i++) Pump(() => _window.IsDisposed);
+            Assert.True(_window.IsDisposed);
+            Assert.Equal(new[] { "open", "hung", "dispose" }, _made[0].Did);
+        }
+
+        [Fact]
+        public void A_browser_that_ends_while_the_user_closes_is_not_replaced()
+        {
+            _window.Open();
+            _page.Open();
+            _made[0].Answered = false;
+            CloseAsTheUser();
+            _made[0].End(PageRepair.NewBrowser);
+            Pump();
+            Assert.True(_window.IsDisposed);
+            Assert.Single(_made);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_close_that_is_refused_after_the_wait_shows_the_window_again(bool ends)
+        {
+            _window.Open();
+            _page.Open();
+            bool refuse = true;
+            _window.FormClosing += (s, e) => e.Cancel = refuse;
+            _made[0].Answered = false;
+            CloseAsTheUser();
+            Assert.Equal(0, _window.Opacity);
+            if (ends) _made[0].End(PageRepair.NewBrowser);
+            else _made[0].Answered = true;
+            Pump(() => _window.Opacity == 1);
+            Assert.False(_window.IsDisposed);
+            Assert.Equal(1, _window.Opacity);
+            // The page lives on in it, in a new browser where the old one has ended.
+            Pump(() => _made.Count == (ends ? 2 : 1));
+            Assert.Equal(ends ? 2 : 1, _made.Count);
+
+            refuse = false;
+            CloseAsTheUser();
+            Pump(() => _window.IsDisposed);
+            Assert.True(_window.IsDisposed);
+        }
+
+        [Fact]
+        public void The_users_second_close_does_not_make_the_wait_longer()
+        {
+            _window.Open();
+            _page.Open();
+            _made[0].Answered = false;
+            CloseAsTheUser();
+            int asked = _made[0].Asked;
+            CloseAsTheUser();
+            Assert.Equal(asked, _made[0].Asked);
+            Assert.False(_window.IsDisposed);
+        }
+
+        [Fact]
+        public void A_browser_that_answers_and_a_programs_close_wait_for_nothing()
+        {
+            _window.Open();
+            _page.Open();
+            CloseAsTheUser();
+            Assert.True(_window.IsDisposed);
+
+            using (WebWindow window = WebWindowTests.Create(new FakeWindows()))
+            {
+                window.PutOffClosing = () => true;
+                window.Open();
+                window.Close();
+                Assert.True(window.IsDisposed);
+            }
+        }
+
         [Fact]
         public void The_browser_ends_with_its_window()
         {
@@ -571,58 +677,11 @@ namespace Window.WebView.Tests
         }
 
         [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
         private static extern IntPtr SetActiveWindow(IntPtr window);
 
         /// <summary>A browser that notes what it was told. Its control can have the focus.</summary>
-        private sealed class FakeBrowser : IPageBrowser
-        {
-            private readonly WebPageTests _test;
-
-            public FakeBrowser(WebPageTests test)
-            {
-                _test = test;
-                test._windows.Ask("Make");
-            }
-
-            public List<string> Did { get; } = new List<string>();
-
-            public Control Control { get; } = new TextBox();
-
-            public event Action<string, string> Sent;
-
-            public event Action<PageRepair> Ended;
-
-            public Task OpenAsync()
-            {
-                _test._windows.Ask("Open");
-                Did.Add("open");
-                return _test._opening();
-            }
-
-            public int Asked { get; private set; }
-
-            public void Ask() => Asked++;
-
-            public void Reload() => Take("reload");
-
-            public void Post(string message) => Take(message);
-
-            private void Take(string what)
-            {
-                if (_test._refusal != null) throw _test._refusal;
-                Did.Add(what);
-            }
-
-            public void Dispose()
-            {
-                if (_test._refusal != null) throw _test._refusal;
-                Did.Add("dispose");
-                Control.Dispose();
-            }
-
-            public void Send(string json, string source = "https://mbi-window.invalid/index.html") => Sent(source, json);
-
-            public void End(PageRepair repair) => Ended(repair);
-        }
     }
 }

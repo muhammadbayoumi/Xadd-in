@@ -9,8 +9,7 @@ using mbi.platform.validation;
 namespace mbi.platform.modules
 {
     /// <summary>
-    /// A product with no window: what it is, and what it makes of an open project (#1956, section 5). The columns that name another
-    /// table's rows join it with the task that uses them (task 7).
+    /// A product with no window: what it is, and what it makes of an open project (#1956, section 5).
     /// </summary>
     public interface IProduct
     {
@@ -23,7 +22,7 @@ namespace mbi.platform.modules
         /// <summary>The name of its icon.</summary>
         string Glyph { get; }
 
-        /// <summary>Its tables, the rows they start with and its file's version; null for a product that keeps no projects.</summary>
+        /// <summary>Its tables, the rows they start with, the columns that name another table's rows, and its file's version; null for a product that keeps no projects.</summary>
         ProjectFormat Format { get; }
 
         /// <summary>The section a table's own findings count in, such as the page that shows it; null for none.</summary>

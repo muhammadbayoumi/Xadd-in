@@ -214,6 +214,22 @@ namespace Platform.Tests.Editing
             }
         }
 
+        [Fact]
+        public void A_set_that_waits_through_two_reads_goes_with_its_row_in_both()
+        {
+            Rig rig = Alike(None);
+            rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(new EditBatch("Length").Set("items", Named(rig, "b"), "Length", N(25)));
+            InsertAbove(rig, None);
+            rig.Service.Reload();
+            rig.Store.MoveRow("items", Named(rig, "b").SheetRow, Named(rig, "a").SheetRow);
+            rig.Service.Reload();
+
+            Assert.Equal(0, rig.Service.RetryPending());
+
+            Assert.Equal("z:90 new: b:25 a: c:", Lengths(rig));
+        }
+
         [Theory]
         [MemberData(nameof(Keys))]
         public void A_delete_that_waits_deletes_its_own_row_when_the_sheets_rows_move(bool repeated)

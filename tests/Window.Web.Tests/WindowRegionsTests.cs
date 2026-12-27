@@ -26,6 +26,9 @@ namespace Window.Web.Tests
         private static void Check(WindowRegions regions, int sidebar, bool over, int? sidebarLimit,
             int pane, bool left, bool expanded, int? paneLimit)
         {
+            Assert.Equal(sidebar > 0, regions.SidebarOpen);
+            Assert.Equal(over, regions.SidebarOverPage);
+            Assert.Equal(pane > 0, regions.SidePaneOpen);
             string Edge(int least, int? most) => most.HasValue ? $$"""{"least":{{least}},"most":{{most}}}""" : "null";
             string Flag(bool value) => value ? "true" : "false";
             Assert.Equal("""{"t":"widths","v":1,"sidebar":""" +
@@ -116,6 +119,31 @@ namespace Window.Web.Tests
             next.Change(s => s.OpenSidePane());
             Check(next, 270, false, 370, 410, true, false, 510);
             Assert.Equal(1, _writes);
+        }
+
+        [Fact]
+        public void Reset_puts_the_side_and_both_widths_back()
+        {
+            var regions = new WindowRegions(1100, true, _file, Keep);
+            regions.Change(s => s.OpenSidePane());
+            regions.Drag(Drag("sidebar", "done", 250));
+            regions.Drag(Drag("pane", "done", 400));
+            regions.Change(s => { s.PlacePane(true); s.CloseSidePane(); });
+            Assert.Equal(new KeptParts(250, 400, true), _file);
+            int count = 0;
+            regions.Changed += () => count++;
+            regions.Reset();
+            Assert.Equal(1, count);
+            Assert.Equal(KeptParts.Install, _file);
+            Assert.False(regions.PaneOnLeft);
+            Check(regions, 320, false, 420, 0, false, false, null);
+
+            _file = new KeptParts(270, 410, true);
+            regions.Reset();
+            Assert.Equal(1, count);
+            Assert.Equal(KeptParts.Install, _file);
+            regions.Change(s => s.OpenSidePane());
+            Check(regions, 320, false, 420, 332, false, false, 460);
         }
 
         [Fact]

@@ -288,11 +288,14 @@ namespace mbi.rebarx.core
         public int LastLength { get; }
     }
 
-    /// <summary>One line of the bar schedule: one bar mark of one pile type.</summary>
+    /// <summary>
+    /// One line of the bar schedule: one bar mark of one pile type. Where its bars stand is in <see cref="BarPlacement"/>, one for each
+    /// run or zone they are made for (#1459).
+    /// </summary>
     public sealed class ScheduleBar
     {
         internal ScheduleBar(string mark, string type, BarRole role, BarShape shape, BarShapeReference reference, double bar,
-                             int length, int perPile, int piles, double? a, double? b, double? c, double from, double to)
+                             int length, int perPile, int piles, double? a, double? b, double? c)
         {
             Mark = mark;
             Type = type;
@@ -308,8 +311,6 @@ namespace mbi.rebarx.core
             A = a;
             B = b;
             C = c;
-            From = from;
-            To = to;
             KgPerMetre = BarCutting.KgPerMetre(bar);
             KgEach = length / 1000.0 * KgPerMetre;
             KgTotal = KgEach * Total;
@@ -365,12 +366,6 @@ namespace mbi.rebarx.core
         /// <summary>BS 8666 dimension C: the number of turns for shape 77, from its A and B; null otherwise.</summary>
         public double? C { get; }
 
-        /// <summary>Where the stretch the bar serves starts, mm down from the top of the cage.</summary>
-        public double From { get; }
-
-        /// <summary>Where the stretch the bar serves ends, mm down from the top of the cage.</summary>
-        public double To { get; }
-
         /// <summary>The mass per metre, kg.</summary>
         public double KgPerMetre { get; }
 
@@ -379,6 +374,52 @@ namespace mbi.rebarx.core
 
         /// <summary>The mass of every bar of this mark in the project, kg.</summary>
         public double KgTotal { get; }
+    }
+
+    /// <summary>
+    /// The bars of one mark that are made for one run or in one zone, and where they stand (#1459): a run's stock bars alike, a spiral
+    /// zone's in one cage, whole or last, or a ring zone's inside one size of longitudinal bar. A reader of a zone's count or of a bar's
+    /// depths reads them here, never on the <see cref="ScheduleBar"/>, whose count is the whole pile's.
+    /// </summary>
+    public sealed class BarPlacement
+    {
+        internal BarPlacement(ScheduleBar bar, int perPile, double from, double to, int? run, PileZoneRow zone)
+        {
+            Bar = bar;
+            PerPile = perPile;
+            From = from;
+            To = to;
+            Run = run;
+            Table = zone?.Table;
+            Row = zone?.Row;
+        }
+
+        /// <summary>The line of the schedule these bars are counted in.</summary>
+        public ScheduleBar Bar { get; }
+
+        /// <summary>The bars' mark.</summary>
+        public string Mark => Bar.Mark;
+
+        /// <summary>Longitudinal, spiral or ring.</summary>
+        public BarRole Role => Bar.Role;
+
+        /// <summary>How many of the bars one pile takes here.</summary>
+        public int PerPile { get; }
+
+        /// <summary>Where the stretch the bars serve starts, mm down from the top of the cage.</summary>
+        public double From { get; }
+
+        /// <summary>Where the stretch the bars serve ends, mm down from the top of the cage.</summary>
+        public double To { get; }
+
+        /// <summary>The run longitudinal bars are cut for (<see cref="CageBar.Run"/>); null for the spiral and the rings.</summary>
+        public int? Run { get; }
+
+        /// <summary>The table of the zone that made spiral bars or rings (<see cref="CageZone.Table"/>); null for longitudinal bars.</summary>
+        public string Table { get; }
+
+        /// <summary>That zone's 0-based row in its table (<see cref="CageZone.Row"/>); null for longitudinal bars.</summary>
+        public int? Row { get; }
     }
 
     /// <summary>One stock bar of a longitudinal bar line, where it stands in the cage.</summary>
@@ -410,7 +451,7 @@ namespace mbi.rebarx.core
         /// The run it is cut for, numbered from 1 in the pile type's mark order: the bar lines that start and end together
         /// at one size and are cut alike. A line can hold more than one, as where its size changes. The bars of a bundle
         /// start, end and are sized together but are cut apart, each its own run (#1501), and identical bars of two runs
-        /// are to share one mark (#1459), so a reader that chains a run's bars keys on this, not on <see cref="Mark"/>, nor
+        /// share one mark (#1459), so a reader that chains a run's bars keys on this, not on <see cref="Mark"/>, nor
         /// on <see cref="From"/>, <see cref="To"/> and <see cref="Bar"/> (#1582's review).
         /// </summary>
         public int Run { get; }
@@ -529,16 +570,19 @@ namespace mbi.rebarx.core
     /// <summary>One ring, where it stands in the cage.</summary>
     public sealed class CageRing
     {
-        internal CageRing(string mark, double at, double bar, double diameter)
+        internal CageRing(BarPlacement placement, double at, double bar, double diameter)
         {
-            Mark = mark;
+            Placement = placement;
             At = at;
             Bar = bar;
             Diameter = diameter;
         }
 
+        /// <summary>The rings it is one of, those of its zone inside one size of longitudinal bar (#1459).</summary>
+        public BarPlacement Placement { get; }
+
         /// <summary>The mark of the ring <see cref="ScheduleBar"/> it is counted in.</summary>
-        public string Mark { get; }
+        public string Mark => Placement.Mark;
 
         /// <summary>Its level, mm down from the top of the cage.</summary>
         public double At { get; }
@@ -617,7 +661,7 @@ namespace mbi.rebarx.core
     /// </summary>
     public sealed class CageZone
     {
-        internal CageZone(PileZoneRow zone, double? clearSpacing, double? turns, double? spiralLength, IEnumerable<string> marks,
+        internal CageZone(PileZoneRow zone, double? clearSpacing, double? turns, double? spiralLength, IEnumerable<BarPlacement> placements,
                           SpiralExtraTurns topTurns = null, SpiralExtraTurns toeTurns = null, double? spiralLap = null,
                           IEnumerable<SpiralStretch> spiralStretches = null)
         {
@@ -633,7 +677,9 @@ namespace mbi.rebarx.core
             ClearSpacing = clearSpacing;
             Turns = turns;
             SpiralLength = spiralLength;
-            Marks = marks == null ? null : new ReadOnlyCollection<string>(marks.ToList());
+            Placements = placements == null ? null : new ReadOnlyCollection<BarPlacement>(placements.ToList());
+            Marks = Placements == null ? null : new ReadOnlyCollection<string>(Placements.Select(p => p.Mark).Distinct()
+                .OrderBy(mark => mark.Length).ThenBy(mark => mark, StringComparer.Ordinal).ToList());
         }
 
         /// <summary>
@@ -701,14 +747,16 @@ namespace mbi.rebarx.core
         public double? SpiralLapInBars { get; }
 
         /// <summary>
-        /// The marks of the bars the zone made, in mark order (#1532). A spiral zone's are its full stock bars, then its last
-        /// bar. A ring zone's are its ring bars, one for each stretch of the zone that sits inside one size of the
-        /// longitudinal bars. The core makes each of these bars in one zone and gives each bar its own mark, so a mark is in
-        /// one zone's list only, and the bars' <see cref="ScheduleBar.PerPile"/> summed over a zone's marks counts what the
-        /// zone made. A ring bar on the line between two zones is in the list of the zone that placed it, though it lies
-        /// inside both. Empty where the zone made no bar, as a ring zone whose one ring is the zone above's. Null for a
-        /// longitudinal zone, whose bars are cut from stock lengths across zones, and when the zone's bar type is stopped.
+        /// The bars the zone made, in placement order (#1532, #1459). A spiral zone's are, in each cage, its full stock bars, then its last
+        /// bar. A ring zone's are its rings, one entry for each stretch of the zone that sits inside one size of the longitudinal bars.
+        /// Their <see cref="BarPlacement.PerPile"/> summed counts what the zone made. A ring on the line between two zones is in the
+        /// list of the zone that placed it, though it lies inside both. Empty where the zone made no bar, as a ring zone whose one
+        /// ring is the zone above's. Null for a longitudinal zone, whose bars are cut from stock lengths across zones, and when the
+        /// zone's bar type is stopped.
         /// </summary>
+        public IReadOnlyList<BarPlacement> Placements { get; }
+
+        /// <summary>Each mark of <see cref="Placements"/> once in mark order, empty and null as they are.</summary>
         public IReadOnlyList<string> Marks { get; }
     }
 
@@ -716,7 +764,7 @@ namespace mbi.rebarx.core
     public sealed class PileTypeSchedule
     {
         internal PileTypeSchedule(PileTypeRow row, string mark, BarShapeReference shapeReference, int piles, double cover,
-                                  double ringLapInBars, IEnumerable<ScheduleBar> bars, IEnumerable<BarRole> blocked, double? spiralInsideDiameter,
+                                  double ringLapInBars, IEnumerable<ScheduleBar> bars, IEnumerable<BarPlacement> placements, IEnumerable<BarRole> blocked, double? spiralInsideDiameter,
                                   IEnumerable<CageLine> lines, IEnumerable<CageLap> laps, IEnumerable<PileCage> cages,
                                   IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
                                   IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones,
@@ -735,6 +783,7 @@ namespace mbi.rebarx.core
             Cover = cover;
             RingLapInBars = ringLapInBars;
             Bars = new ReadOnlyCollection<ScheduleBar>(bars.ToList());
+            Placements = new ReadOnlyCollection<BarPlacement>(placements.ToList());
             Blocked = new ReadOnlyCollection<BarRole>(blocked.Distinct().OrderBy(r => r).ToList());
             SpiralInsideDiameter = spiralInsideDiameter;
             Lines = new ReadOnlyCollection<CageLine>(lines.ToList());
@@ -793,9 +842,15 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// The bars, in mark order: longitudinal run by run (from the top, the longest first), then spiral zone by zone,
-        /// then rings zone by zone, a mark for each longitudinal bar size they sit inside.
+        /// then rings zone by zone. Identical cuts appear once, where first encountered.
         /// </summary>
         public IReadOnlyList<ScheduleBar> Bars { get; }
+
+        /// <summary>
+        /// Where the bars of <see cref="Bars"/> stand: for each run its longitudinal bars, then for each zone its spiral bars, then its
+        /// rings, each top down even where a mark recurs (#1459).
+        /// </summary>
+        public IReadOnlyList<BarPlacement> Placements { get; }
 
         /// <summary>
         /// The bars run into each other: the main bars have no clear spacing between them somewhere, laps included (S-01), or the

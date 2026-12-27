@@ -62,16 +62,16 @@ namespace mbi.rebarx.ui.drawing
 
             // The spiral and the ring at the cut: one circle each, about the pile's axis.
             // A zone's spiral has marks of its own in each cage: the one at the cut (#1222).
-            List<ScheduleBar> spirals = cut.Spiral == null ? new List<ScheduleBar>() : PileSections.SpiralBars(type, cut.Spiral).ToList();
-            ScheduleBar spiral = spirals.FirstOrDefault(b => cut.At <= b.To) ?? spirals.FirstOrDefault();
+            List<BarPlacement> spirals = cut.Spiral == null ? new List<BarPlacement>() : PileSections.SpiralBars(type, cut.Spiral).ToList();
+            BarPlacement spiral = spirals.FirstOrDefault(b => cut.At <= b.To) ?? spirals.FirstOrDefault();
             if (spiral != null)
                 layers.Add(new Layer("spiral", PileRoles.Spiral, new Primitive[] { Circle(spiral, Metres(PileScenes.SpiralRadius(type, spiral)), SpiralStroke) }, 1));
 
             // Where two ring marks hold the cut, they meet at a shared end: the rings inside one bar size end where those
             // inside the next start. The ring drawn is the one with the smaller diameter, inside the larger bar: it is where
             // the core puts a ring on that level (Profile.Pieces, «at the boundary of two the one of the larger bar»).
-            ScheduleBar ring = InnermostRing(type, cut);
-            CageRing placed = ring == null ? null : type.Rings.FirstOrDefault(r => r.Mark == ring.Mark);
+            BarPlacement ring = InnermostRing(type, cut);
+            CageRing placed = ring == null ? null : type.Rings.FirstOrDefault(r => r.Placement == ring);
             if (placed != null)
                 layers.Add(new Layer("ring", PileRoles.Ring, new Primitive[] { Circle(ring, Metres(placed.Diameter) / 2, PileStrokes.Ring) }, 1));
 
@@ -105,9 +105,10 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The section as the sheets print it, at 1:<paramref name="ratio"/>: <see cref="Draw"/>'s, with its dimensions
-        /// (<see cref="Dimensions"/>) and its title under it (#1412),
+        /// (<see cref="Dimensions"/>), bar names beside it and its title under it (#1412),
         /// «SECTION A–A» and its scale, as rev 7 writes them (s3:179-180, <see cref="SectionUnits"/>). The window's canvas has its
-        /// own caption, and no scale on paper.
+        /// own caption, and no scale on paper. Only the sheet lists the different marks of one complete bundle
+        /// a row below the zone name, using the bars at this cut.
         /// </summary>
         internal static Scene OnSheet(PileTypeSchedule type, SectionCut cut, double ratio, string version)
         {
@@ -123,7 +124,138 @@ namespace mbi.rebarx.ui.drawing
                 Line(name, line, RebarXSheet2.TitleMm), Line(SectionUnits.Scale(ratio), scaleLine, RebarXSheet2.TextMm),
             }, 3);
             var dimensions = new Layer("dimensions", PileRoles.Annotation, Dimensions(type.Mark, type.Row.Diameter, type.Cover, ratio).ToList<Primitive>(), 3);
-            return new Scene(drawn.LocalOrigin, drawn.Layers.Concat(new[] { dimensions, title }).ToList(), 1, version);
+            var callouts = new Layer("callouts", PileRoles.Annotation, Callouts(type, cut, drawn, paper).ToList(), 3);
+            var layers = drawn.Layers.Concat(new[] { dimensions, callouts, title }).ToList();
+            string marks = BundleMarks(type, cut.At, cut.Longitudinal);
+            if (marks != null && Fits(drawn, marks, ratio))
+                layers.Add(new Layer("bundle.marks", PileRoles.Annotation, new Primitive[]
+                {
+                    new Label(pile, paper.P(0, -DetailParts.RowMm), marks, RebarXSheet2.TextMm, SizeUnit.Paper,
+                              LabelAlignment.Centre, 0, PileRoles.Annotation),
+                }, 3));
+            return new Scene(drawn.LocalOrigin, layers, 1, version);
+        }
+
+        // Whether the marks' row stands clear of the ring and the bars: in a small pile they would run through its words. The
+        // elevation still names the pair there, and the names beside the section every mark.
+        private static bool Fits(Scene drawn, string marks, double ratio)
+        {
+            double inside = drawn.Layers.Where(l => l.Id == "ring").SelectMany(l => l.Primitives).Select(p => p.Bounds.MaxX)
+                .Concat(drawn.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).OfType<Marker>()
+                             .Select(b => Math.Sqrt(b.Point.X * b.Point.X + b.Point.Y * b.Point.Y) - b.Size / 2)).DefaultIfEmpty(0).Min();
+            double x = DetailParts.Width(marks) / 2, y = DetailParts.RowMm + RebarXSheet2.TextMm / 2;      // the row's lower corner, mm of paper
+            return Math.Sqrt(x * x + y * y) <= inside * 1000 / ratio;
+        }
+
+        /// <summary>The marks of one bundle, only where every place holds the same mix at this depth.</summary>
+        internal static string BundleMarks(PileTypeSchedule type, double at, LongitudinalZoneRow zone)
+        {
+            if (zone == null || !(zone.BarsPerBundle > 1)) return null;
+            var held = PlacesAt(type, at, type.Lines.SelectMany(l => l.Bars).Where(b => Holds(b.From, b.To, at)));
+            string[] marks = null;
+            foreach (var place in held)
+            {
+                if (place.Count != zone.BarsPerBundle) return null;
+                var here = place.Select(b => BarLabels.Number(b.Mark)).OrderBy(n => n.Length).ThenBy(n => n, StringComparer.Ordinal).ToArray();
+                if (here.First() == here.Last() || (marks != null && !marks.SequenceEqual(here))) return null;
+                marks = here;
+            }
+            return marks == null ? null : string.Join(" + ", marks.Select(n => "(" + n + ")"));
+        }
+
+        // Work in mm of paper. Keep the drawn circles as the authority on which spiral and ring meet the cut.
+        private static IEnumerable<Primitive> Callouts(PileTypeSchedule type, SectionCut cut, Scene drawn, DetailParts.Paper paper)
+        {
+            double right = SectionUnits.NamesRight(type, paper.Ratio);
+            var names = new List<(EntityRef Entity, string Words, double Start, Point2[] Places)>();
+            void Add(string mark, int? count, double size, double? pitch, IEnumerable<Point2> places)
+            {
+                // Equal abscissas on opposite sides of the horizontal can differ by a rounding error.
+                var points = places.OrderByDescending(p => Math.Round(p.X, 9)).ThenByDescending(p => p.Y).ToArray();
+                if (points.Length == 0) return;
+                if (points[0].X >= -1e-9) points = points.Where(p => p.X >= -1e-9).ToArray();
+                string words = BarLabels.Of(new[] { mark }, count, size, type.ShapeReference, pitch, null);
+                names.Add((new EntityRef(PileEntities.Bar, mark), words, right - DetailParts.Width(words), points));
+            }
+
+            Point2 Polar(double r, double angle) => new Point2(r * Math.Cos(angle), r * Math.Sin(angle));
+            var held = PlacesAt(type, cut.At, type.Lines.SelectMany(l => l.Bars).Where(b => Holds(b.From, b.To, cut.At)));
+            var bars = held.SelectMany((here, k) => Around(type, here, type.Layout.AngleAt(cut.At, k, held.Count))
+                .Select(b => (b.Bar, Angle: (b.Angle + FullTurn) % FullTurn, R: b.Radius / paper.Ratio,
+                              Size: b.Bar.Bar / (2 * paper.Ratio), Touch: here.Count > 1)))
+                .OrderBy(b => b.Angle).ToArray();
+            // A mark can lap itself on one line. Count both dots drawn at the cut.
+            var dots = drawn.Layers.SelectMany(l => l.Primitives).OfType<Marker>().ToLookup(m => m.Entity.Key);
+            foreach (var group in bars.GroupBy(b => b.Bar.Mark).OrderBy(g => g.Key, StringComparer.Ordinal))
+            {
+                Add(group.Key, dots[group.Key].Count(), group.First().Bar.Bar, null,
+                    group.Select(b => Polar(b.R + (b.Touch ? b.Size : 0), b.Angle)));
+            }
+
+            var gaps = new List<double>();
+            var spaces = new List<double>();
+            for (int i = 0; i < bars.Length; i++)
+            {
+                var a = bars[i];
+                var b = bars[(i + 1) % bars.Length];
+                double turn = b.Angle - a.Angle + (i == bars.Length - 1 ? FullTurn : 0);
+                double middle = a.Angle + turn / 2;
+                spaces.Add(middle);
+                if (turn * (a.R + b.R) / 2 >= a.Size + b.Size + 1) gaps.Add(middle);
+            }
+            foreach (var arc in drawn.Layers.Where(l => l.Id == "spiral" || l.Id == "ring").SelectMany(l => l.Primitives).OfType<Arc>())
+            {
+                var bar = type.Bars.First(b => b.Mark == arc.Entity.Key);
+                Add(bar.Mark, null, bar.Bar, bar.Role == BarRole.Ring ? null : cut.Spiral?.Pitch,
+                    (gaps.Count == 0 ? spaces : gaps).Select(angle => Polar(arc.Radius / paper.Mm, angle)));
+            }
+
+            const double height = RebarXSheet2.TextMm;
+            double radius = type.Row.Diameter / (2 * paper.Ratio);
+            bool Fits(Point2 p, double start)
+            {
+                double near = Math.Max(0, Math.Abs(p.Y) - height);
+                return near >= radius || Math.Sqrt(radius * radius - near * near) + 1 <= start - 0.8;
+            }
+
+            var centres = bars.Select(b => (Point: Polar(b.R, b.Angle), b.Size)).ToArray();
+            bool Clear(Point2 p) => centres.All(b => b.Point.X <= p.X + 1e-9 || Math.Abs(b.Point.Y - p.Y) >= b.Size + 0.6);
+
+            // Relax clearance, then fit, then separation. Search in order of constraint, draw in mark order.
+            var chosen = new Point2[names.Count];
+            for (int pass = 0; pass < 5; pass++)
+            {
+                double apart = 1.45 * height * (pass < 3 ? 1 : pass == 3 ? 0.5 : 0);
+                var order = names.Select((name, i) => (Index: i, Places: name.Places
+                    .Where(p => (pass >= 2 || Fits(p, name.Start)) && (pass >= 1 || Clear(p))).ToArray()))
+                    .OrderBy(n => n.Places.Length).ToArray();
+                int steps = 0;
+                bool Search(int depth)
+                {
+                    if (depth == order.Length) return true;
+                    var next = order[depth];
+                    foreach (Point2 p in next.Places)
+                    {
+                        if (++steps > 20000) return false;
+                        if (order.Take(depth).Any(n => Math.Abs(chosen[n.Index].Y - p.Y) < apart)) continue;
+                        chosen[next.Index] = p;
+                        if (Search(depth + 1)) return true;
+                    }
+                    return false;
+                }
+                if (Search(0)) break;
+            }
+
+            var stroke = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, 0.25, SizeUnit.Paper);
+            for (int i = 0; i < names.Count; i++)
+            {
+                var name = names[i];
+                Point2 p = chosen[i], dot = paper.P(p.X, p.Y);
+                yield return new Marker(name.Entity, dot, MarkerKind.Dot, 1.2, SizeUnit.Paper, PileRoles.Annotation);
+                yield return new Polyline(name.Entity, new[] { dot, paper.P(name.Start - 0.8, p.Y) }, false, stroke);
+                yield return new Label(name.Entity, paper.P(name.Start, p.Y), name.Words, height, SizeUnit.Paper,
+                                       LabelAlignment.MiddleLeft, 0, PileRoles.Annotation, true);
+            }
         }
 
         /// <summary>
@@ -155,11 +287,11 @@ namespace mbi.rebarx.ui.drawing
         /// where none does, or none of them has a ring placed. Where two ring marks hold one cut, the smallest is the ring
         /// inside the larger bar, the one the core counts on that level (Profile.Pieces).
         /// </summary>
-        private static ScheduleBar InnermostRing(PileTypeSchedule type, SectionCut cut)
+        private static BarPlacement InnermostRing(PileTypeSchedule type, SectionCut cut)
         {
-            return type.Bars.Where(bar => bar.Role == BarRole.Ring && Holds(bar.From, bar.To, cut.At))
-                            .Where(bar => type.Rings.Any(ring => ring.Mark == bar.Mark))
-                            .OrderBy(bar => type.Rings.First(ring => ring.Mark == bar.Mark).Diameter)
+            return type.Placements.Where(bar => bar.Role == BarRole.Ring && Holds(bar.From, bar.To, cut.At))
+                            .Where(bar => type.Rings.Any(ring => ring.Placement == bar))
+                            .OrderBy(bar => type.Rings.First(ring => ring.Placement == bar).Diameter)
                             .FirstOrDefault();
         }
 
@@ -187,7 +319,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>A full circle about the pile's axis, standing for a bar mark.</summary>
-        private static Arc Circle(ScheduleBar bar, double radius, StrokeStyle stroke)
+        private static Arc Circle(BarPlacement bar, double radius, StrokeStyle stroke)
         {
             return new Arc(new EntityRef(PileEntities.Bar, bar.Mark), Axis, radius, 0, FullTurn, stroke);
         }
@@ -221,10 +353,13 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// Where the bars that share one place round the cage stand, as <see cref="AddBars"/> draws them: each one's distance
-        /// from the pile's axis, mm, and its angle. The pile head's detail stands them there too (<see cref="DetailParts"/>, #1359).
+        /// from the pile's axis, mm, and its angle. At a joint the upper cage comes first. The stable sort keeps
+        /// each cage's bars in their given order, including laps. The pile head's detail stands them there too (<see cref="DetailParts"/>, #1359).
         /// </summary>
         internal static IEnumerable<(CageBar Bar, double Radius, double Angle)> Around(PileTypeSchedule type, List<CageBar> here, double place)
         {
+            if (here.Count > 1 && type.Cages.Count > 1)
+                here = here.OrderBy(bar => type.Cages.LastOrDefault(c => c.From <= bar.From + BarCutting.Tolerance)?.From).ToList();
             double radius = (type.SpiralInsideDiameter.Value - here.Max(bar => bar.Bar)) / 2.0;      // mm
             // The turn from each bar to the next, so that they touch: their chord, 2R sin(turn / 2), is half the sum of their sizes.
             var turns = new double[here.Count - 1];

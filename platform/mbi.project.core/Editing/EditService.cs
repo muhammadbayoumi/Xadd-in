@@ -38,6 +38,10 @@ namespace mbi.platform.editing
         private readonly List<Notes> _signalled = new List<Notes>();
         private long _reads;
 
+        // The batches that ended in the calls now being told: what they wrote is still asked for (Shows).
+        private readonly List<Work> _ended = new List<Work>();
+        private int _telling;
+
         // The window's own steps (design 3.6.7): the last one at the end. Not persisted.
         private readonly List<Step> _undo = new List<Step>();
         private readonly List<Step> _redo = new List<Step>();
@@ -180,6 +184,8 @@ namespace mbi.platform.editing
         {
             foreach (Work work in _queue) Finish(work, false);
             _queue.Clear();
+            // Nothing is told of this call, so nobody asks.
+            if (_telling == 0) _ended.Clear();
         }
 
         /// <summary>Whether a step of the window's own can be undone (design 3.6.7).</summary>
@@ -193,6 +199,31 @@ namespace mbi.platform.editing
 
         /// <summary>The gesture <see cref="Redo"/> would redo, as its batch named it; <c>null</c> when none.</summary>
         public string RedoDescription => _redo.Count > 0 ? _redo[_redo.Count - 1].Description : null;
+
+        /// <summary>
+        /// Does something that changes no cell, such as an answer to a question, as one step: <see cref="Undo"/> takes it back and
+        /// <see cref="Redo"/> does it again. No table changes, so <see cref="ModelChanged"/> is not raised.
+        /// </summary>
+        /// <param name="description">The gesture, as the undo list names it.</param>
+        /// <param name="mark">Does it, given true, and takes it back, given false.</param>
+        internal EditTicket Mark(string description, Action<bool> mark)
+        {
+            var batch = new EditBatch(description);
+            if (ReadOnly) return EditTicket.Refused(batch, EditRefusal.ReadOnly, "The workbook is read-only, so the window only shows it.");
+            if (_queue.Count > 0) return EditTicket.Refused(batch, EditRefusal.Waiting, "An edit is still waiting for Excel.");
+            Keep(new Step(description, new List<TableStep>(), mark));
+            _redo.Clear();
+
+            // Last, so that whoever hears of it finds the step.
+            mark(true);
+            return EditTicket.Written(batch);
+        }
+
+        private void Keep(Step step)
+        {
+            _undo.Add(step);
+            if (_undo.Count > UndoDepth) _undo.RemoveAt(0);
+        }
 
         /// <summary>
         /// Undoes the window's last step (design 3.6.7): the step's inverse, written through the same path as any batch, at
@@ -217,6 +248,14 @@ namespace mbi.platform.editing
             {
                 return EditTicket.Refused(inverse, EditRefusal.Waiting, "An edit is still waiting for Excel; " +
                                                                         (kind == StepKind.Undo ? "undo" : "redo") + " waits until it is written or discarded.");
+            }
+            if (step.Mark != null)
+            {
+                stack.RemoveAt(stack.Count - 1);
+                if (kind == StepKind.Undo) _redo.Add(step);
+                else Keep(step);
+                step.Mark(kind == StepKind.Redo);
+                return EditTicket.Written(inverse);
             }
 
             try
@@ -319,6 +358,7 @@ namespace mbi.platform.editing
         /// </summary>
         private void Finish(Work work, bool written)
         {
+            _ended.Add(work);
             if (written)
             {
                 // A newer edit that replaced cells of this undo or redo counts each as holding the value it would have written.
@@ -330,8 +370,7 @@ namespace mbi.platform.editing
                     _redo.Add(step);
                     return;
                 }
-                _undo.Add(step);
-                if (_undo.Count > UndoDepth) _undo.RemoveAt(0);
+                Keep(step);
                 if (work.Kind == StepKind.Edit) _redo.Clear();
             }
             else if (work.PartlyWritten)
@@ -730,7 +769,7 @@ namespace mbi.platform.editing
                 }
                 else if (_stale.Contains(tableId))
                 {
-                    _unread[tableId] = new Unread(changes, expected, step, table.BodyRowCount);
+                    _unread[tableId] = new Unread(changes, expected, step, table.BodyRowCount, sets.Select(s => s.Source));
                 }
             }
             else if (end != null && end.Status == EditStatus.Refused)
@@ -865,11 +904,11 @@ namespace mbi.platform.editing
         }
 
         /// <summary>
-        /// The rows of the other batches in this table, still there, the rows written batches inserted whose tickets are not
-        /// given yet, and those the caller follows too.
+        /// The rows of the other batches in this table, still there, with those they have inserted while the rest of them waits, the
+        /// rows written batches inserted whose tickets are not given yet, and those the caller follows too.
         /// </summary>
         private IEnumerable<PlannedRow> Following(Work running, string tableId, IEnumerable<PlannedRow> also) =>
-            _queue.Where(w => w != running).SelectMany(w => w.Rows)
+            _queue.Where(w => w != running).SelectMany(w => w.Rows.Concat(w.InsertedAt.Values))
                   .Concat(_insertedUntilFlush.SelectMany(e => e.Work.InsertedAt.Values))
                   .Concat(also).Where(r => r.TableId == tableId && !r.Gone);
 
@@ -905,10 +944,10 @@ namespace mbi.platform.editing
                 insert.Position += count;
         }
 
-        /// <summary>A key the window wrote is carried into the batches still waiting, which named the row by its old key.</summary>
+        /// <summary>A key the window wrote is carried into every row still followed (<see cref="Following"/>), which was named by its old key.</summary>
         private void Remap(string tableId, RowRef old, RowRef now)
         {
-            foreach (PlannedRow row in _queue.SelectMany(w => w.Rows).Where(r => r.TableId == tableId && !r.Gone && EditBatch.SameRow(r.Row, old)))
+            foreach (PlannedRow row in Following(null, tableId, Enumerable.Empty<PlannedRow>()).Where(r => EditBatch.SameRow(r.Row, old)).ToList())
                 row.Row = now;
         }
 
@@ -1088,6 +1127,20 @@ namespace mbi.platform.editing
         /// <summary>Publishes what changed: a new <see cref="Current"/>, then the events, once the state has settled.</summary>
         private void Flush()
         {
+            _telling++;
+            try
+            {
+                Tell();
+            }
+            finally
+            {
+                // A handler can submit an edit, which is told within this telling: the outer one still asks.
+                if (--_telling == 0) _ended.Clear();
+            }
+        }
+
+        private void Tell()
+        {
             foreach ((EditTicket ticket, Work work) in _insertedUntilFlush) ticket.SetInserted(InsertedRows(work));
             _insertedUntilFlush.Clear();
             List<Notes> all = new List<Notes>(_signalled) { _notes };
@@ -1098,8 +1151,9 @@ namespace mbi.platform.editing
                 _reads++;
                 Current = new WorkbookSnapshot(_schemas.Where(s => _tables.ContainsKey(s.TableId)).Select(s => _tables[s.TableId]), _reads, _hasher);
             }
-            foreach (Notes notes in all.Where(notes => notes.Tables.Count > 0))
-                ModelChanged?.Invoke(this, new ModelChange(notes.Origin ?? ChangeOrigin.Reload, notes.Tables, notes.Rekeyed));
+            List<Notes> changes = all.Where(notes => notes.Tables.Count > 0).ToList();
+            foreach (Notes notes in changes)
+                ModelChanged?.Invoke(this, new ModelChange(notes.Origin ?? ChangeOrigin.Reload, notes.Tables, notes.Rekeyed, notes == changes[changes.Count - 1]));
             foreach (EditTicket ticket in all.SelectMany(notes => notes.Ended)) PendingEnded?.Invoke(this, ticket);
         }
 
@@ -1145,11 +1199,22 @@ namespace mbi.platform.editing
             }
         }
 
+        /// <summary>Whether the window wrote to the table and could not read it back yet: <see cref="Current"/> holds it as it was before that write.</summary>
+        internal bool IsUnread(string tableId) => _unread.ContainsKey(tableId);
+
+        /// <summary>
+        /// Whether <see cref="Current"/> holds what a batch's set of a cell gives: for a batch that waits, and, while the service tells
+        /// of a call, for one that ended in it. A batch that ended is no proof by itself: it can have been refused (#2308), or
+        /// Excel would not let the table be read back after it.
+        /// </summary>
+        internal bool Shows(CellSet set) => _queue.Concat(_ended).Any(work => work.WrittenParts.Contains(set)) && !_unread.Values.Any(unread => unread.Sets.Contains(set));
+
         /// <summary>What the window wrote to a table it could not read back yet.</summary>
         private sealed class Unread
         {
-            public Unread(List<KeyChange> rekeyed, List<(string Key, int SheetRow)> expected, TableStep step, int rows)
+            public Unread(List<KeyChange> rekeyed, List<(string Key, int SheetRow)> expected, TableStep step, int rows, IEnumerable<CellSet> sets)
             {
+                Sets = new HashSet<CellSet>(sets);
                 Rekeyed = rekeyed;
                 Expected = expected;
                 From = Enumerable.Range(0, rows).ToList();
@@ -1166,6 +1231,9 @@ namespace mbi.platform.editing
 
             /// <summary>The cells the batch wrote, with what it wrote, where they stand after it.</summary>
             public Dictionary<(int SheetRow, string Header), CellValue> Cells { get; } = new Dictionary<(int SheetRow, string Header), CellValue>();
+
+            /// <summary>The batch's own sets of the run that is not read back.</summary>
+            public HashSet<CellSet> Sets { get; }
 
             /// <summary>The re-keys the window's sets made, named once the table is read.</summary>
             public List<KeyChange> Rekeyed { get; }
@@ -1320,7 +1388,8 @@ namespace mbi.platform.editing
             public PendingEdit ToPending() => new PendingEdit(Batch, WaitingFor,
                 new ReadOnlyCollection<CellSet>(Sets.Select(s => new CellSet(s.TableId, s.Row, s.Header, s.Value)).ToList()),
                 new ReadOnlyCollection<RowInsert>(Inserts.Select(i => i.Source).ToList()),
-                new ReadOnlyCollection<RowDelete>(Deletes.Select(d => new RowDelete(d.TableId, d.Row)).ToList()));
+                new ReadOnlyCollection<RowDelete>(Deletes.Select(d => new RowDelete(d.TableId, d.Row)).ToList()),
+                InsertedAt.Where(i => !i.Value.Gone).ToDictionary(i => i.Key, i => i.Value.Row));
         }
     }
 }

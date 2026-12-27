@@ -121,4 +121,10 @@ namespace mbi.platform.drawing.pdf
         /// </summary>
         void HitPriority(int priority);
     }
+
+    // Only a scene on screen can use a shorter label. Printed pages need no second form.
+    internal interface IScenePage : IPaperPage
+    {
+        void StartFixedSize(double x, double y, string shortText);
+    }
 }

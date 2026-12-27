@@ -88,9 +88,46 @@ namespace Window.Web.Tests
             Assert.Equal("Calculate · inputs changed", status.Element("text").Value);
             Assert.Equal("neutral", status.Element("tone").Value);
             Null(status.Element("action"));
+            Assert.Equal("3", root.Element("back")?.Element("press").Value);
+            Assert.Equal("4", root.Element("forward").Element("press").Value);
+            Assert.False((bool)root.Element("back").Element("on"));
+            Assert.Equal("No page before this one", root.Element("back").Element("why").Value);
+            Assert.All(root.Descendants("press"), press => Null(press.Parent.Element("key")));
+            Assert.Equal(5, (int)root.Element("sidebar").Element("press"));
+            Assert.Equal(6, (int)root.Element("sidePane").Element("press"));
             string path = Path.Combine(AppContext.BaseDirectory, "../../../../Web.Tests/js/frame.data.js");
             string sample = "export const frame = " + message.Replace(project.Key, "project-1") + ";\n";
+            FrameButton Job(string id, string label, string glyph = null, ButtonShortcut key = null, int from = 0) =>
+                new(new ButtonSlot(ButtonScope.Fixed, id, glyph, new ButtonAction(() => { }, shortcut: key)), label, from);
+            var top = new[] {
+                Job(WindowButtons.NewId, "New", "plus", new ButtonShortcut(ConsoleKey.N, ConsoleModifiers.Control)),
+                Job("open", "Open") };
+            var save = Job("save", "Save", key: new ButtonShortcut(ConsoleKey.S, ConsoleModifiers.Control), from: 760);
+            var menu = new[] { new[] { save }, new[] { Job("close", "Close project") } };
+            var account = new FrameAccount("Sample user", "Premium", new[] {
+                new[] { Job(WindowButtons.SettingsId, "Settings") }, new[] { Job("logout", "Log out") } });
+            var places = new FramePlaces(() => top, key => menu, () => account);
+            string full = frame.Write(new[] { open }, open, "ducts", "drawing", null, places);
+            sample += "export const full = " + full.Replace(project.Key, "project-1") + ";\n";
             Assert.True(File.Exists(path) && File.ReadAllText(path).Replace("\r\n", "\n") == sample, sample);
+        }
+
+        [Fact]
+        public void The_row_over_the_tables_stands_in_the_page()
+        {
+            var open = new FrameProject(project, ducts, Array.Empty<string>());
+            XElement Choice(string page) => Read(frame.Write(new[] { open }, open, page, null, ducts.Body(page))).Element("page").Elements().Last();
+            var choice = Choice("fittings");
+            Assert.Equal("choice", choice.Name.LocalName);
+            Assert.Equal("Duct", choice.Element("label").Value);
+            Assert.Equal("D-01", choice.Element("chosen").Value);
+            var items = choice.Element("items").Elements().ToArray();
+            Assert.Equal(new[] { "D-01", "D-02" }, items.Select(i => i.Element("text").Value));
+            Null(items[0].Element("error"));
+            Assert.Equal("Duct D-02 has no size.", items[1].Element("error").Value);
+            var last = choice.Element("line").Elements().Last();
+            Assert.Equal(new[] { "", "2 fittings", "derived", "The rows of Fittings that name the duct." }, last.Elements().Select(e => e.Value));
+            Null(Choice("ducts"));
         }
 
         [Fact]
@@ -110,15 +147,18 @@ namespace Window.Web.Tests
             Assert.Equal("read", read.Element("id").Value);
             Assert.False((bool)read.Element("on"));
             Assert.Equal("No model is open.", read.Element("why").Value);
-            Assert.Single(root.Descendants("press"));
+            Assert.Single(root.Element("page").Descendants("press"));
         }
 
         [Fact]
         public void Nothing_open()
         {
             var root = Read(frame.Write(Array.Empty<FrameProject>(), null, null, null, null));
-            foreach (string key in new[] { "open", "page" }) Null(root.Element(key));
+            Assert.NotNull(root.Element("sidebar"));
+            foreach (string key in new[] { "open", "page", "sidePane" }) Null(root.Element(key));
             foreach (string key in new[] { "projects", "tabs", "status" }) Assert.Empty(root.Element(key).Elements());
+            Assert.False((bool)root.Element("back").Element("on"));
+            Assert.False((bool)root.Element("forward").Element("on"));
         }
 
         [Fact]
@@ -138,6 +178,8 @@ namespace Window.Web.Tests
 
         [Theory]
         [InlineData("ellipse 1 2")]
+        [InlineData("ellipse 1 2 3")]
+        [InlineData("path   ")]
         [InlineData("line 1 2 3")]
         [InlineData("circle 1 2 3 4")]
         [InlineData("path")]
@@ -164,7 +206,7 @@ namespace Window.Web.Tests
             Assert.Same(slot, frame.Place(1));
             Show(new WindowPage("two", "Two"));
             Assert.Null(frame.Place(1));
-            Assert.Equal("2", Show(page).Descendants("press").Single().Value);
+            Assert.Equal("5", Show(page).Element("page").Descendants("press").Single().Value);
         }
 
         [Fact]
@@ -180,7 +222,7 @@ namespace Window.Web.Tests
                 Content = new WindowContent(new[] { new PageGroup("group", "Group", PageGroupKind.Module,
                     new[] { new PageElement("element", "Element", new[] { page, other }) }) });
                 var root = Read(frame.Write(new[] { open }, open, "one", null, null));
-                var numbers = root.Descendants("press").Select(p => (int)p).ToArray();
+                var numbers = root.Element("page").Descendants("press").Select(p => (int)p).ToArray();
                 Assert.Equal(2, numbers.Length);
                 Assert.Equal(numbers[0], numbers[1]);
                 return numbers[0];
@@ -190,6 +232,35 @@ namespace Window.Web.Tests
             int replacement = Write(Job("go"));
             Assert.True(replacement > old);
             Assert.Null(frame.Place(old));
+        }
+
+        [Fact]
+        public void Each_word_stands_under_its_own_name()
+        {
+            var ask = new ButtonAction(() => { }, confirm: new ConfirmRequest("Go?", "It is far.", "Go there"));
+            var choice = new PageChoice("pick", "Pick one", null, new[] { Job("a") });
+            var page = new WindowPage("one", "One", new[] { new PageAction("go", "Go", null, ask) }, emptyText: "Nothing yet",
+                emptyDetail: "Add the first.", emptyChoice: choice, section: "Input") { State = PageState.Empty };
+            var root = Show(page, new StatusItem("places", "Places", opensPage: "other"));
+            string Of(XElement at, string name) => at.Element(name).Value;
+            var asked = root.Descendants("confirm").Single(c => (string)c.Attribute("type") == "object");
+            Assert.Equal(new[] { "Go?", "It is far.", "Go there" }, new[] { Of(asked, "title"), Of(asked, "text"), Of(asked, "label") });
+            var start = root.Element("page").Element("start");
+            Assert.Equal(new[] { "Nothing yet", "Add the first." }, new[] { Of(start, "title"), Of(start, "text") });
+            Assert.Equal(new[] { "pick", "Pick one", "secondary" }, new[] { "id", "label", "emphasis" }.Select(n => Of(start.Element("choice"), n)));
+            Assert.Equal("Input", Of(root.Descendants("pages").Elements().First(), "section"));
+            var status = root.Element("status").Elements().Single();
+            Assert.Equal("other", Of(status, "opensPage"));
+            Null(status.Element("opensTab"));
+            status = Show(new WindowPage("two", "Two"), new StatusItem("places", "Places", opensTab: "later")).Element("status").Elements().Single();
+            Assert.Equal("later", Of(status, "opensTab"));
+            Null(status.Element("opensPage"));
+            using var next = DuctX.Sample(this);
+            using var pages = new DuctX().CreatePages(next, next.Open);
+            var open = new FrameProject(next, pages, Array.Empty<string>());
+            var body = (StartBody)pages.Body("start");
+            var words = Read(frame.Write(new[] { open }, open, "start", null, new StartBody(body.Title, "Choose a model.", body.Actions, body.Notice)));
+            Assert.Equal("Choose a model.", Of(words.Element("page").Element("start"), "text"));
         }
 
         [Fact]
@@ -211,6 +282,61 @@ namespace Window.Web.Tests
             finally { done.SetResult(true); await slot.Running.Task; }
         }
 
+        // The number that closes a banner, or null for one that stays.
+        private static int? Close(XElement root, string id)
+        {
+            var banner = root.Element("page").Element("banners").Elements().Single(b => b.Element("id").Value == id);
+            var close = banner.Elements().Last();
+            Assert.Equal("close", close.Name.LocalName);
+            return (string)close.Attribute("type") == "null" ? null : (int?)close;
+        }
+
+        [Fact]
+        public void A_banner_closes_by_the_number_of_its_words()
+        {
+            XElement With(string text, BannerKind kind, params PageAction[] actions)
+            {
+                var page = new WindowPage("one", "One");
+                page.Show(new PageBanner("stays", "Stop", BannerKind.StopsWork));
+                page.Show(new PageBanner("warns", "Careful", BannerKind.Warning));
+                page.Show(new PageBanner("note", text, kind, actions));
+                return Show(page);
+            }
+
+            var root = With("Saved.", BannerKind.Info);
+            int first = Close(root, "note").Value;
+            Assert.Null(Close(root, "stays"));
+            Assert.NotEqual(first, Close(root, "warns").Value);
+            Assert.Equal(first, Close(With("Saved.", BannerKind.Info), "note"));
+            int words = Close(With("Saved twice.", BannerKind.Info), "note").Value;
+            int kind = Close(With("Saved twice.", BannerKind.Warning), "note").Value;
+            Assert.Equal(3, new[] { first, words, kind }.Distinct().Count());
+            // Gone for one frame, it is another banner.
+            Show(new WindowPage("one", "One"));
+            root = With("Saved twice.", BannerKind.Warning, Job("a"), Job("b"));
+            int back = Close(root, "note").Value;
+            Assert.NotEqual(kind, back);
+            // As Tab goes: the banner's own buttons, then its close.
+            var numbers = root.Descendants("actions").SelectMany(a => a.Descendants("press")).Select(p => (int)p).ToArray();
+            Assert.Equal(new[] { back - 2, back - 1 }, numbers);
+        }
+
+        [Fact]
+        public void The_same_banner_elsewhere_has_another_number()
+        {
+            using var next = DuctX.Sample(this);
+            int Write(SampleProject source, string id)
+            {
+                var pages = new[] { new WindowPage("one", "One"), new WindowPage("two", "Two") };
+                foreach (var page in pages) page.Show(new PageBanner("note", "Saved."));
+                Content = new WindowContent(new[] { new PageGroup("group", "Group", PageGroupKind.Module, new[] { new PageElement("element", "Element", pages) }) });
+                var open = new FrameProject(source, this, Array.Empty<string>());
+                return Close(Read(frame.Write(new[] { open }, open, id, null, null)), "note").Value;
+            }
+
+            Assert.Equal(3, new[] { Write(project, "one"), Write(project, "two"), Write(next, "two") }.Distinct().Count());
+        }
+
         [Fact]
         public void Empty_wins_and_unusable_controls_disappear()
         {
@@ -221,9 +347,9 @@ namespace Window.Web.Tests
                 emptyAction: missing, export: split) { State = PageState.Empty };
             page.Show(new PageBanner("note", "Note", actions: new[] { missing }));
             var root = Show(page);
-            Assert.Empty(root.Descendants("press"));
+            Assert.Empty(root.Element("page").Descendants("press"));
             Assert.Empty(root.Element("tabs").Elements());
-            Null(root.Descendants("choice").Single());
+            Null(root.Element("page").Element("start").Element("choice"));
             Null(root.Descendants("export").Single());
             Assert.Equal("Empty", root.Descendants("start").Single().Element("title").Value);
             var live = new WindowPage("two", "Two", export: new PageAction("send", "Send", null, Job("job").Action,
@@ -248,12 +374,13 @@ namespace Window.Web.Tests
                 var item = new StatusItem("result", "Result", value is StatusTone t ? t : StatusTone.Neutral,
                     action: new ButtonAction(() => { }, emphasis: value is ButtonEmphasis e ? e : ButtonEmphasis.Secondary));
                 var root = Show(page, item);
-                Assert.Same(item.Place, frame.Place((int)root.Descendants("press").Single()));
-                Assert.Equal("Result", root.Descendants("label").Single().Value);
+                var status = root.Element("status");
+                Assert.Same(item.Place, frame.Place((int)status.Descendants("press").Single()));
+                Assert.Equal("Result", status.Descendants("label").Single().Value);
                 Assert.Single(root.Descendants("kind"));
                 if (page.State == PageState.Loading) Null(root.Descendants("start").Single());
                 string key = value is PageState ? "state" : value is BannerKind ? "kind" : value is StatusTone ? "tone" : "emphasis";
-                actual.Add(root.Descendants(key).Single().Value);
+                actual.Add((value is ButtonEmphasis ? status : root).Descendants(key).Single().Value);
             }
             Assert.Equal(words, string.Join(" ", actual));
         }

@@ -1,0 +1,423 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.ExceptionServices;
+using System.Threading.Tasks;
+using mbi.platform.window;
+using mbi.window.core;
+using mbi.window.pages;
+
+namespace mbi.window.web
+{
+    /// <summary>
+    /// Tracks the frame on the window's thread. The caller supplies WebWindow.Post with ModuleGuard.Run
+    /// inside the posted callback, so errors reading product bodies stay inside the guard.
+    /// The caller owns the projects and their pages.
+    /// </summary>
+    internal sealed class WindowFrame : IDisposable
+    {
+        private readonly Action<string> send;
+        private readonly Action<Action> later;
+        private readonly FrameText text;
+        private readonly FrameButton[] move;
+        private readonly FramePlaces places;
+        private readonly WindowRegions regions;
+        private readonly NavigationHistory history = new NavigationHistory();
+        private readonly Dictionary<string, (string Project, string Page)> destinations =
+            new Dictionary<string, (string, string)>();
+        private bool busy;
+        private readonly List<FrameProject> projects = new List<FrameProject>();
+        private readonly Dictionary<FrameProject, Action> detach = new Dictionary<FrameProject, Action>();
+        private FrameProject current;
+        private string page, tab, chosen, last;
+        private PageData pageBody;
+        private bool sidebarOpen, stalePage, staleTab, pending, disposed;
+
+        internal WindowFrame(Action<string> send, Action<Action> later, WindowRegions regions, FramePlaces places = null)
+        {
+            this.send = send ?? throw new ArgumentNullException(nameof(send));
+            this.later = later ?? throw new ArgumentNullException(nameof(later));
+            this.regions = regions ?? throw new ArgumentNullException(nameof(regions));
+            sidebarOpen = regions.SidebarOpen;
+            FrameButton Move(string id, string label, Action<WidthShare> change, ButtonShortcut key = null)
+                => new FrameButton(new ButtonSlot(ButtonScope.Fixed, id, "check",
+                    new ButtonAction(() => regions.Change(change), shortcut: key)), label);
+            move = new[]
+            {
+                Move(WindowButtons.PaneLeftId, "Left", share => share.PlacePane(true)),
+                Move(WindowButtons.PaneRightId, "Right", share => share.PlacePane(false)),
+                Move(WindowButtons.ExpandId, "Expand", share => share.ToggleExpand(),
+                    new ButtonShortcut(ConsoleKey.Oem5, ConsoleModifiers.Control | ConsoleModifiers.Shift))
+            };
+            text = new FrameText(history, ShowCurrent, () => regions.Change(s => s.ToggleSidebar()),
+                () => ShowPane(!regions.SidePaneOpen));
+            regions.Changed += RegionsChanged;
+            this.places = places;
+        }
+
+        private void RegionsChanged()
+        {
+            if (sidebarOpen != regions.SidebarOpen || regions.SidePaneOpen != (tab != null)) Changed();
+            sidebarOpen = regions.SidebarOpen;
+        }
+
+        internal event Action<FrameProject, string, PageData> BodyShown;
+
+        /// <summary>
+        /// The frame was brought up to date, sent or the same as before; <see cref="BodyShown"/> comes after it. It tells that a page
+        /// was left, which no body tells where the next page has none. The four below can be read then.
+        /// </summary>
+        internal event Action Settled;
+
+        internal string ProjectKey => current?.Project.Key;
+        internal string PageId => page;
+        internal string TabId => tab;
+
+        /// <summary>What the page shows; null while it is empty or loading, or where its body could not be read.</summary>
+        internal PageData PageBody => pageBody;
+
+        /// <summary>The text that names a page and its project: two projects of one product have the same page ids.</summary>
+        // The length prefix separates the ids even when either contains a separator.
+        internal static string PlaceOf(string project, string page) => FormattableString.Invariant($"{project.Length}:{project}{page}");
+
+        internal void Add(FrameProject project)
+        {
+            if (disposed) return;
+            if (project == null) throw new ArgumentNullException(nameof(project));
+            if (Find(project.Project.Key) != null)
+                throw new ArgumentException("The project is already open.", nameof(project));
+
+            projects.Add(project);
+            Listen(project);
+            if (current == null) Select(project, FirstPage(project));
+            Changed();
+        }
+
+        internal bool Remove(string key)
+        {
+            var project = Find(key);
+            if (project == null) return false;
+            detach[project]();
+            detach.Remove(project);
+            projects.Remove(project);
+            if (current == project)
+            {
+                var next = projects.LastOrDefault();
+                Select(next, FirstPage(next));
+            }
+            Changed();
+            return true;
+        }
+
+        private FrameProject Find(string key) => projects.Find(p => p.Project.Key == key);
+
+        private static string FirstPage(FrameProject project) => project?.Pages.Content.Groups
+            .SelectMany(g => g.Elements).SelectMany(e => e.Pages).FirstOrDefault()?.Id;
+
+        private void Select(FrameProject project, string id)
+        {
+            if (current != project) staleTab = true;
+            if (current != project || page != id) stalePage = true;
+            current = project;
+            page = id;
+        }
+
+        internal bool Open(string project, string page)
+        {
+            var target = Find(project);
+            if (target?.Pages.Content.Page(page) == null) return false;
+            Select(target, page);
+            regions.Change(share =>
+            {
+                if (share.SidebarOverPage) share.ToggleSidebar();
+                if (share.Expanded) share.ToggleExpand();
+            });
+            Changed();
+            return true;
+        }
+
+        private bool Active(string id) => id != null && current?.Pages.Content.Tab(id)?.IsActive == true;
+
+        internal bool ShowTab(string tab)
+        {
+            if (!Active(tab)) return false;
+            chosen = tab;
+            return ShowPane(true);
+        }
+
+        internal bool ShowPane(bool open)
+        {
+            if (disposed) return false;
+            regions.Change(share =>
+            {
+                if (open) share.OpenSidePane();
+                else share.CloseSidePane();
+            });
+            Changed();
+            return true;
+        }
+
+        internal void Go(FrameProject project, PagePlace place)
+        {
+            if (current != project || place == null) return;
+            if (!Open(project.Project.Key, place.PageOrTabId)) ShowTab(place.PageOrTabId);
+        }
+
+        // Asked before anything the page sends reaches a page's body, so it never reaches one from before a change. False where
+        // the window ends, or runs a button.
+        internal bool BringUpToDate()
+        {
+            if (disposed || busy) return false;
+            if (pending) Refresh();
+            return true;
+        }
+
+        // Whether the tab's body that was told last is still what the window shows. It is not where reading it anew failed, or
+        // closed its project.
+        internal bool Shows(string tab) => !disposed && this.tab == tab && !staleTab;
+
+        private void Listen(FrameProject project)
+        {
+            var pages = project.Pages;
+            void ContentChanged()
+            {
+                // A product may still have the old drawing until its edit finishes.
+                if (current == project) stalePage = staleTab = true;
+                Changed();
+            }
+
+            void BodyChanged(string id)
+            {
+                if (current != project) return;
+                if (id == page) stalePage = true;
+                else if (id == tab) staleTab = true;
+                else return;
+                Changed();
+            }
+
+            void Going(PagePlace place) => Go(project, place);
+
+            pages.ContentChanged += ContentChanged;
+            pages.StatusChanged += Changed;
+            pages.BodyChanged += BodyChanged;
+            pages.Going += Going;
+            detach.Add(project, () =>
+            {
+                pages.ContentChanged -= ContentChanged;
+                pages.StatusChanged -= Changed;
+                pages.BodyChanged -= BodyChanged;
+                pages.Going -= Going;
+            });
+        }
+
+        internal FrameAnswer Receive(PageMessage message)
+        {
+            switch (message.Name)
+            {
+                case WebMessages.Press:
+                    return Press(message.Number("button"), message.Flag("confirmed"));
+                case WebMessages.Open:
+                    string project = message.Text("project");
+                    string target = message.Text("page");
+                    string side = message.Text("tab");
+                    if (!BringUpToDate()) return FrameAnswer.Dropped;
+                    bool opened = side.Length == 0 ? target.Length != 0 && Open(project, target)
+                        : target.Length == 0 && current?.Project.Key == project && ShowTab(side);
+                    return opened ? FrameAnswer.Done : FrameAnswer.Dropped;
+                // With a tab it is the side pane's.
+                case WebMessages.Choose when message.Text("tab").Length == 0:
+                    return Choose(message.Text("project"), message.Text("page"), message.Text("what"), message.Text("value"));
+                default:
+                    return FrameAnswer.NotMine;
+            }
+        }
+
+        private FrameAnswer Choose(string project, string id, string what, string value)
+        {
+            // A body that went stale while it was asked for is another page's, or could not be read.
+            if (!BringUpToDate() || stalePage || current?.Project.Key != project || page != id || what != "choice") return FrameAnswer.Dropped;
+            var choice = (pageBody as TablesBody)?.Choice;
+            if (choice?.Items.Any(i => i.Text == value) != true) return FrameAnswer.Dropped;
+            choice.Choose(value);
+            return FrameAnswer.Done;
+        }
+
+        private FrameAnswer Press(int number, bool confirmed)
+        {
+            if (disposed || busy)
+            {
+                Changed();
+                return FrameAnswer.Dropped;
+            }
+
+            busy = true;
+            try
+            {
+                if (pending) Refresh();
+                var slot = text.Place(number);
+                if (disposed || slot == null) return FrameAnswer.Dropped;
+                // The product can have put another action there and not have said so yet: a yes runs only what was asked about.
+                var asked = text.Asked(number);
+                bool ran = confirmed ? asked != null && slot.PressConfirmed(asked) : slot.Confirm == null && slot.Press();
+                if (!ran) return FrameAnswer.Dropped;
+                // Its own button is off while it runs. The rest of the window stays free, as in today's window.
+                slot.Running?.Task.ContinueWith(Completed, TaskScheduler.Default);
+                return FrameAnswer.Done;
+            }
+            finally
+            {
+                busy = false;
+                Changed();
+            }
+        }
+
+        private void Completed(Task work)
+        {
+            var failure = work.Exception?.InnerException;
+            later(() =>
+            {
+                Changed();
+                if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+            });
+        }
+
+        private void ShowCurrent()
+        {
+            var destination = destinations[history.Current];
+            Open(destination.Project, destination.Page);
+        }
+
+        private void Visit()
+        {
+            destinations.Clear();
+            foreach (var project in projects)
+            {
+                string key = project.Project.Key;
+                foreach (var item in project.Pages.Content.Groups.SelectMany(g => g.Elements).SelectMany(e => e.Pages))
+                    destinations.Add(PlaceOf(key, item.Id), (key, item.Id));
+            }
+            history.Keep(destinations.ContainsKey);
+            if (page != null) history.Visit(PlaceOf(current.Project.Key, page));
+        }
+
+        internal void Ready()
+        {
+            last = null;
+            stalePage = staleTab = true;
+            Changed();
+        }
+
+        internal void Changed()
+        {
+            if (disposed || pending) return;
+            pending = true;
+            later(Refresh);
+        }
+
+        private WindowPage Resolve()
+        {
+            var content = current?.Pages.Content;
+            var shown = content?.Page(page);
+            if (shown == null)
+            {
+                page = FirstPage(current);
+                shown = content?.Page(page);
+                stalePage = true;
+            }
+
+            if (!Active(chosen)) chosen = null;
+            string next = null;
+            if (regions.SidePaneOpen && shown != null)
+                next = chosen ?? (Active(shown.OpensWithTab) ? shown.OpensWithTab :
+                    content.Tabs.FirstOrDefault(t => t.IsActive)?.Id);
+            if (next != tab) staleTab = true;
+            tab = next;
+            if (regions.SidePaneOpen && content?.Tabs.Any(t => t.IsActive) != true)
+                regions.Change(share => share.CloseSidePane());
+            return shown;
+        }
+
+        private void Refresh()
+        {
+            if (!pending) return;
+            pending = false;
+            if (disposed) return;
+
+            var shown = Resolve();
+            Visit();
+            bool content = shown?.State == PageState.Content;
+            bool readPage = content && (stalePage || pageBody == null);
+            bool readTab = tab != null && staleTab;
+            stalePage = staleTab = false;
+
+            // A product or a listener may close the project, open another page or end the window while it is asked. What was read
+            // is then no longer what is shown, and the turn that this has asked for reads again.
+            var project = current;
+            string pageRead = page, tabRead = tab;
+            bool Moved() => disposed || current != project || page != pageRead;
+
+            // A body that fails holds nothing back: the frame goes without it, never with the words of the page before, and the
+            // next change asks again. The failure is thrown on its own turn, inside the caller's guard.
+            PageData Read(string id)
+            {
+                try { return project.Pages.Body(id); }
+                catch (Exception problem)
+                {
+                    later(() => ExceptionDispatchInfo.Capture(problem).Throw());
+                    return null;
+                }
+            }
+
+            try
+            {
+                if (!content) pageBody = null;
+                if (readPage)
+                {
+                    pageBody = null;
+                    var body = Read(pageRead);
+                    if (!Moved()) pageBody = body;
+                }
+                var tabBody = readTab && !Moved() ? Read(tabRead) : null;
+                if (Moved())
+                {
+                    staleTab |= readTab;
+                    return;
+                }
+                if (readTab && tabBody == null) staleTab = true;
+
+                string message = text.Write(projects, current, page, tab, pageBody, places, regions.SidebarOpen, move);
+                if (message != last)
+                {
+                    send(message);
+                    last = message;
+                }
+
+                Settled?.Invoke();
+                if (readPage && pageBody != null && !Moved()) BodyShown?.Invoke(project, pageRead, pageBody);
+                if (tabBody != null && !Moved() && tab == tabRead) BodyShown?.Invoke(project, tabRead, tabBody);
+            }
+            catch
+            {
+                // What was due and may not have been told is due again.
+                stalePage |= readPage;
+                staleTab |= readTab;
+                throw;
+            }
+        }
+
+        /// <summary>Stop listening and cancel any pending refresh.</summary>
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            regions.Changed -= RegionsChanged;
+            foreach (var stop in detach.Values) stop();
+            detach.Clear();
+            projects.Clear();
+            current = null;
+            pageBody = null;
+            BodyShown = null;
+            Settled = null;
+        }
+    }
+}

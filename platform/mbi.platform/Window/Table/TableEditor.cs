@@ -95,6 +95,9 @@ namespace mbi.platform.window
         private readonly TableCells _cells;
         // Whether a read was shown (Bind): a column becomes a list column only before.
         private bool _bound;
+        // The body rows of the last read.
+        private int _bodyRows;
+        private string[] _copiedColumns = Array.Empty<string>();
         private TableEditorColours _colours;
 
         // The choice cells' combo box editor, which Windows makes once and reuses; held to give it the theme's face (#974).
@@ -384,11 +387,18 @@ namespace mbi.platform.window
             {
                 EndEditing();
                 // The rows the grid showed and those the filter keeps off it: the read finds both again.
-                List<TableEditorRow> before = _rows.Concat(_hidden).ToList();
+                List<TableEditorRow> shown = _rows.ToList(), before = _rows.Concat(_hidden).ToList();
                 ClearRows();
                 _loading = false;
                 ScrollBars = ScrollBars.Both;
-                foreach (KeyValuePair<RowSnapshot, TableEditorRow> pair in MatchRead(snapshot, before))
+                // Before the first read no row is held, and then none is told by the count.
+                TableEditorRow[] match = TableRows.Match(_schema, snapshot, _bodyRows, before,
+                                                         (row, header) => waits.Cells.TryGetValue(row, out List<string> cells) && cells.Contains(header, TableHeaders.Comparer));
+                _bodyRows = snapshot.BodyRowCount;
+                // Keep the read's order even when only locally added rows are selected.
+                _copiedColumns = snapshot.Headers.Select(header => _schema.FindColumn(header))
+                    .Where(column => column != null).Select(column => column.Header).ToArray();
+                foreach (KeyValuePair<RowSnapshot, TableEditorRow> pair in snapshot.Rows.Select((read, i) => new KeyValuePair<RowSnapshot, TableEditorRow>(read, match[i])))
                 {
                     var values = new Dictionary<string, CellValue>(TableHeaders.Comparer);
                     foreach (ColumnSpec spec in _schema.Columns) values[spec.Header] = pair.Key[spec.Header];
@@ -396,12 +406,13 @@ namespace mbi.platform.window
                     {
                         // A row the window added stays the window's, and shown, until Excel's answer makes it the table's: the loop
                         // below puts it back. Any other row the filter refuses is kept off the grid.
-                        if (pair.Value == null || !pair.Value.IsNew) HideRow(pair.Key, pair.Value, values, waits);
+                        if (pair.Value == null || !pair.Value.IsNew) HideRow(pair.Key, snapshot.Headers, pair.Value, values, waits);
                         continue;
                     }
                     TableEditorRow row = pair.Value;
                     if (row == null) row = new TableEditorRow(pair.Key.Key ?? string.Empty, pair.Key.SheetRow, values);
                     else Refresh(row, pair.Key, values, waits);
+                    row.ReadFrom(pair.Key, snapshot.Headers);
                     AddRow(row, -1);
                 }
                 // Rows added in the window that the read does not hold yet stay at the end, waiting.
@@ -414,7 +425,7 @@ namespace mbi.platform.window
                 Recompute();
                 ApplyTips();
                 FitColumns();
-                Restore(kept);
+                Restore(kept, shown, before);
             }
             finally
             {
@@ -426,13 +437,14 @@ namespace mbi.platform.window
 
         /// <summary>
         /// A row of the read the window's filter refuses (<see cref="RowFilter"/>): kept off the grid for the next read to
-        /// find again as a shown one is (<see cref="MatchRead"/>), with the read's values and its waits (<see cref="Refresh"/>).
+        /// find again as a shown one is (<see cref="TableRows.Match"/>), with the read's values and its waits (<see cref="Refresh"/>).
         /// A problem the read found on it is then the table's own (<see cref="ShowProblems"/>), on no cell.
         /// </summary>
-        private void HideRow(RowSnapshot read, TableEditorRow row, Dictionary<string, CellValue> values, Waits waits)
+        private void HideRow(RowSnapshot read, IReadOnlyList<string> headers, TableEditorRow row, Dictionary<string, CellValue> values, Waits waits)
         {
             if (row == null) row = new TableEditorRow(read.Key ?? string.Empty, read.SheetRow, values);
             else Refresh(row, read, values, waits);
+            row.ReadFrom(read, headers);
             _hidden.Add(row);
         }
 
@@ -496,6 +508,33 @@ namespace mbi.platform.window
             OnCellFormatting(e);
             if (!e.FormattingApplied) e.Value = value is CellValue ? _cells.Shown(Columns[columnIndex].Name, (CellValue)value) : value?.ToString();
             return e;
+        }
+
+        /// <summary>Whole rows go back to Excel in workbook order. Windows handles every other selection.</summary>
+        public override DataObject GetClipboardContent()
+        {
+            if (ClipboardCopyMode == DataGridViewClipboardCopyMode.Disable || SelectedRows.Count == 0 ||
+                SelectedCells.Cast<DataGridViewCell>().Any(cell => !cell.OwningRow.Selected))
+                return base.GetClipboardContent();
+
+            TableEditorRow star = NewRowLine;
+            var rows = SelectedRows.Cast<DataGridViewRow>().OrderBy(r => r.Index)
+                .Select(r => TableRowAt(r.Index)).Where(row => row != star).ToList();
+            if (rows.Count == 0) return null;
+
+            // Excel prefers HTML to text. Offer only the workbook layout.
+            var copy = new DataObject();
+            copy.SetData(DataFormats.UnicodeText, TablePaste.ClipboardText(
+                rows.Select(row => _copiedColumns.Select(header => CopyField(row, header)))));
+            return copy;
+        }
+
+        private string CopyField(TableEditorRow row, string header)
+        {
+            CellValue value = row[header];
+            ValueKind kind = _cells.KindOf(header, row, false, ref value, out _);
+            return kind == ValueKind.Typed && value.Kind == CellKind.Number
+                ? _cells.OpeningText(header, value) : _cells.Shown(header, value);
         }
 
         // ---------------------------------------------------------------------------------------------------------------
@@ -959,7 +998,6 @@ namespace mbi.platform.window
         private sealed class Kept
         {
             public TableEditorRow Row;
-            public string Key;
             public int SheetRow;
             public string Column;
             public int FirstRow = -1;
@@ -981,7 +1019,6 @@ namespace mbi.platform.window
             TableEditorRow row = CurrentCell == null ? null : TableRowAt(CurrentCell.RowIndex);
             if (row == null) return kept;
             kept.Row = row;
-            kept.Key = row.Key;
             kept.SheetRow = row.SheetRow;
             kept.Column = Columns[CurrentCell.ColumnIndex].Name;
             if (IsCurrentCellInEditMode && EditingControl != null)
@@ -1004,10 +1041,10 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// The row the user was on, after a read: the same row when the read found it again (<see cref="MatchRead"/>), else
-        /// the row under its key, or, for a row with a blank key, the row on its sheet row (#147 N8).
+        /// The user's place after a read: the same row, or the one in its place, or the nearest (<see cref="TableRows.Current"/>), in
+        /// the same column. A half-typed text goes on in the same row only.
         /// </summary>
-        private void Restore(Kept kept)
+        private void Restore(Kept kept, IReadOnlyList<TableEditorRow> shownBefore, IReadOnlyList<TableEditorRow> held)
         {
             if (kept.FirstRow >= 0 && kept.FirstRow < Rows.Count) FirstDisplayedScrollingRowIndex = kept.FirstRow;
             if (kept.FirstColumn >= 0 && kept.FirstColumn < Columns.Count && Columns[kept.FirstColumn].Visible
@@ -1015,16 +1052,12 @@ namespace mbi.platform.window
                 FirstDisplayedScrollingColumnIndex = kept.FirstColumn;
             if (kept.Column == null) return;
 
-            TableEditorRow row = _gridRowOf.ContainsKey(kept.Row) ? kept.Row
-                               : kept.Row.IsNew ? null
-                               : kept.Key.Length > 0 ? FindRow(kept.Key)
-                               : _rows.FirstOrDefault(r => r.Key.Length == 0 && !r.IsNew && r.SheetRow == kept.SheetRow);
+            TableEditorRow row = TableRows.Current(kept.Row, kept.SheetRow, shownBefore, _rows, held, NewRowLine, out bool same);
             DataGridViewColumn column = Columns[kept.Column];
-            // The row under the key may be one the filter hides: the current cell cannot go there.
             DataGridViewRow back;
             if (row == null || column == null || !_gridRowOf.TryGetValue(row, out back)) return;
             CurrentCell = back.Cells[column.Index];
-            if (kept.Text == null || !BeginEdit(false) || EditingControl == null) return;
+            if (!same || kept.Text == null || !BeginEdit(false) || EditingControl == null) return;
             EditingControl.Text = kept.Text;
             NotifyCurrentCellDirty(true);
             var box = EditingControl as TextBox;
