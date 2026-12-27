@@ -88,6 +88,17 @@ namespace mbiXaddin.UI.Modules
         }
 
         /// <summary>
+        /// Opens the web window on the workbook in front, in a Developer build (#2029): null when it is open, and else why it is
+        /// not, in words for the user. It shows RebarX's sheets, so the press counts as RebarX's: the start-up audit expects its
+        /// assemblies, and Excel's exit closes the window.
+        /// </summary>
+        public static string OpenWebWindow(IntPtr excelWindow)
+        {
+            Activations.Record(ModuleCatalog.RebarX.Id);
+            return ModuleBridge.OpenWebWindow(excelWindow);
+        }
+
+        /// <summary>
         /// Stops every activated module during shutdown, with the reason given, or
         /// <see cref="ModuleActivations.ExcelShutdown"/> when it is null or empty. Does nothing (and never touches
         /// <see cref="ModuleBridge"/>) when no module was activated this session (rule L7).
