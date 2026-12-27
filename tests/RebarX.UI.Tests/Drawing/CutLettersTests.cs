@@ -65,12 +65,14 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void EachLeftLetterStandsOverItsMark_AndOneIsLeftOutOnlyWhereItCannot()
         {
-            int written = 0, moved = 0;
+            int written = 0, moved = 0, struck = 0;
             // Zones equal in length, and then three changes at steps of 150 mm to 2 m up from the toe.
             var piles = (from cage in new double[] { 1500, 3000, 6000, 30000 } from bars in new[] { 1, 2, 3, 4 } from spirals in new[] { 1, 2, 3 }
                          select (Cage: cage, Bars: Even(cage, bars), Spirals: Even(cage, spirals)))
                 .Concat(from cage in new double[] { 12000, 30000 } from step in new double[] { 150, 300, 450, 600, 900, 1200, 1500, 2000 }
-                        select (Cage: cage, Bars: new[] { cage - 2 * step }, Spirals: new[] { cage - 3 * step, cage - step })).ToArray();
+                        select (Cage: cage, Bars: new[] { cage - 2 * step }, Spirals: new[] { cage - 3 * step, cage - step }))
+                // One short zone in the middle of a long cage, whose cut stands alone, close under the zone's line.
+                .Concat(from zone in new double[] { 200, 300, 400, 500, 700, 1000 } select (Cage: 30000.0, Bars: new double[0], Spirals: new[] { 15000, 15000 + zone })).ToArray();
             foreach (var pile in piles)
             {
                 PileTypeSchedule type = Pile(900, pile.Cage, pile.Bars, pile.Spirals);
@@ -78,21 +80,42 @@ namespace RebarX.UI.Tests.Drawing
                 Dictionary<string, Label> left = Letters(view, true).ToDictionary(l => l.Text), right = Letters(view, false).ToDictionary(l => l.Text);
                 IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
                 Assert.Equal(cuts.Select(c => c.Letter), right.Keys.OrderBy(k => k, StringComparer.Ordinal));
-                double[] marks = cuts.Select(c => Paper(view, c)).ToArray();
+                double[] marks = cuts.Select(c => Paper(view, c)).ToArray(), lines = LevelLines(view);
+                // Both marks of each cut are drawn at its depth, whatever happens to its letters.
+                foreach (double mark in marks) Assert.Equal(2, Drawn(view, "section-cut").Count(l => Math.Abs(l.MinY - mark) < 1e-3));
+                // The right letters stand apart, in the cuts' order.
+                double[] down = cuts.Select(c => view.Transform.ToPaper(right[c.Letter].Anchor).Y).ToArray();
+                for (int i = 1; i < down.Length; i++) Assert.True(down[i - 1] - down[i] > 5, pile.Cage + " mm, " + cuts[i].Letter);
                 for (int i = 0; i < cuts.Count; i++)
                 {
                     string at = pile.Cage + " mm, " + string.Join("/", pile.Bars) + " and " + string.Join("/", pile.Spirals) + ", " + cuts[i].Letter;
                     bool aside = Math.Abs(view.Transform.ToPaper(right[cuts[i].Letter].Anchor).Y - marks[i]) > 1e-3;
-                    Assert.True(left.ContainsKey(cuts[i].Letter) != aside, at);
+                    bool through = lines.Any(l => l > marks[i] + 1e-3 && l < marks[i] + 4.8 - 1e-3);
+                    Assert.True(left.ContainsKey(cuts[i].Letter) == (!aside && !through), at);
                     if (aside) moved++;
+                    else if (through) struck++;
                     if (!left.TryGetValue(cuts[i].Letter, out Label letter)) continue;
                     written++;
                     Bounds box = RebarXSheet2Tests.OnPaper(view, letter, Font);
                     Assert.True(Math.Abs(view.Transform.ToPaper(letter.Anchor).Y - marks[i]) < 1e-3, at + " is off its mark");
-                    Assert.DoesNotContain(marks, m => m > box.MinY + 0.5 && m < box.MaxY);
+                    Assert.DoesNotContain(marks.Concat(lines), y => y > box.MinY + 1.25 && y < box.MaxY);
                 }
             }
-            Assert.True(written > 40 && moved > 5, written + " written, " + moved + " moved");
+            Assert.True(written > 40 && moved > 5 && struck > 1, written + " written, " + moved + " moved, " + struck + " struck");
+        }
+
+        // The strokes of a layer on the sheet, mm.
+        private static IEnumerable<Bounds> Drawn(Viewport view, string layer)
+            => view.Scene.Layers.Single(l => l.Id == layer).Primitives.Where(p => !(p is Label)).Select(p => Bounds.Of(new[]
+            {
+                view.Transform.ToPaper(new Point2(p.Bounds.MinX, p.Bounds.MinY)), view.Transform.ToPaper(new Point2(p.Bounds.MaxX, p.Bounds.MaxY)),
+            }));
+
+        // The heights of the level lines that run through the left letters' place, 4.25 mm off the pile's face.
+        private static double[] LevelLines(Viewport view)
+        {
+            double x = Drawn(view, "section-cut").Min(m => m.MinX) + 6.5 - 4.25;
+            return Drawn(view, "annotation").Where(l => l.MaxY - l.MinY < 1e-3 && l.MinX < x && l.MaxX > x).Select(l => l.MinY).ToArray();
         }
 
         // The height of a cut's mark on the sheet, mm.
