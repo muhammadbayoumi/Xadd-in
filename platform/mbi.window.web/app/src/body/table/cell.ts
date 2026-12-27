@@ -132,7 +132,7 @@ export class Editor {
         return false;
       case 'Tab': return !ctrlKey;
       case 'Enter': case 'Escape': case 'ArrowUp': case 'ArrowDown': return true;
-      case 'F2': case 'F4': event.preventDefault();
+      case 'F2': case 'F4': if (!event.altKey) event.preventDefault();
     }
     return false;
   }
