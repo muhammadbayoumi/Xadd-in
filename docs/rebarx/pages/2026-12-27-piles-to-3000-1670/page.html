@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الخوازيق لحد Ø3000</title>
+<style>
+:root{color-scheme:light dark;--bg:#faf9f5;--card:#fff;--ink:#1f1e1b;--soft:#5e5c55;--line:#dcd9ce;--mark:#1f6b4a;--markbg:#e7f2ec}
+@media(prefers-color-scheme:dark){:root{--bg:#1f1e1c;--card:#292826;--ink:#f1efe8;--soft:#b8b5aa;--line:#45433e;--mark:#8fd3b0;--markbg:#21382d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.75 "Segoe UI",Tahoma,sans-serif}
+main{max-width:1040px;margin:auto;padding:32px 20px 56px}h1{font-size:30px;line-height:1.35;margin:0 0 12px}h2{font-size:22px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:68ch}.soft{color:var(--soft)}section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;margin:22px 0}
+section.pick{border:2px solid var(--mark)}.tag{display:inline-block;background:var(--markbg);color:var(--mark);border-radius:6px;padding:1px 10px;font-size:15px;font-weight:600;margin-bottom:8px}
+.pics{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;align-items:start;margin-top:14px}
+figure{margin:0}img{width:100%;height:auto;display:block;background:#fff;border:1px solid var(--line);border-radius:6px}figcaption{font-size:15px;color:var(--soft);padding-top:6px}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:560px}th,td{text-align:start;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:15px;color:var(--soft)}
+bdi{direction:ltr;unicode-bidi:isolate}
+</style>
+</head><body><main>
+<h1>الخوازيق لحد <bdi>Ø3000</bdi>: القطاعات تترسم إزاي؟</h1>
+<p>انت قلت إن لوحة 2 ولوحة 3 لازم يرسموا لحد <bdi>Ø3000</bdi>. ده الرسم قبل ما يتبني، متطبوع من RebarX نفسه.</p>
+<p><b>النهارده بيقف فين:</b></p>
+<ul><li>خازوق بـ 3 قطاعات: بيقف من <bdi>Ø{{two}}</bdi>. القطاعات فوق بعض أطول من لوحة 2 بـ {{tall0}} مم، وعند <bdi>Ø3000</bdi> بـ {{tall1}} مم.</li>
+<li>خازوق بـ 4 أو 5 أو 6 قطاعات: بيقف من <bdi>Ø{{three}}</bdi>. القطاعات أعرض من لوحة 3 بـ {{wide0}} مم، وعند <bdi>Ø3000</bdi> بـ {{wide1}} مم.</li>
+<li>خازوق بقطاع أو اتنين بيترسم لحد <bdi>Ø3000</bdi>. وطول القفص والهامة ومقاسات الأسياخ مش بيفرقوا.</li></ul>
+
+<h2>السؤال الأول: الخوازيق اللي مش بتترسم النهارده</h2>
+<p class="soft">الاختيارين بيرسموا كل الخوازيق دي بكل تفاصيلها، ومش بيغيروا أي خازوق بيتطبع النهارده. اللي يفضل واقف في الاتنين: الخازوق الكبير جدًا بـ 7 قطاعات أو أكتر، زي النهارده.</p>
+<section class="pick"><span class="tag">مُوصى به</span><h2>أ · القطاعات بمقياس <bdi>{{a}}</bdi> لما <bdi>{{b}}</bdi> ما تكفيش</h2>
+<p>قطاع <bdi>Ø3000</bdi> يبقى {{amm}} مم على الورق بدل {{bmm}}، والتفاصيل جنب القطاعات في عمود واحد. عدد اللوحات زي ما هو.</p>
+<p><b>ليه:</b> خازوق الـ 3 قطاعات يفضل كله على لوحة واحدة، والحداد يشوف القطاع وتفاصيله جنب بعض. وRebarX بيستخدم <bdi>{{a}}</bdi> النهارده في تفاصيل راس وقاع الخازوق الكبير.</p>
+<p><b>العيب:</b> <bdi>{{a}}</bdi> مش من المقاييس المفضلة في <bdi>ISO 5455</bdi>، لكن المواصفة بتسمح بمقياس وسط لما يكون فيه سبب (بند <bdi>5.1</bdi>). والسيخ <bdi>25</bdi> مم يبان <bdi>{{abar}}</bdi> مم بدل <bdi>{{bbar}}</bdi>.</p>
+<div class="pics"><figure><img src="img/today-2400.png" alt="لوحة 2 النهارده لخازوق 2400 بثلاث قطاعات"><figcaption>النهارده، أكبر خازوق بـ 3 قطاعات بيترسم: <bdi>Ø2400</bdi></figcaption></figure><figure><img src="img/a-3000.png" alt="لوحة 2 لخازوق 3000 بثلاث قطاعات وتفاصيلها جنبها"><figcaption>بعد التعديل، لوحة 2: <bdi>Ø3000</bdi> بـ 3 قطاعات</figcaption></figure></div><div class="pics" style="margin-top:14px"><figure><img src="img/a-crowded.png" alt="لوحة 3 لخازوق 3000 بستة قطاعات"><figcaption>لوحة 3، أزحم خازوق جربته: <bdi>Ø3000</bdi> بـ 6 قطاعات</figcaption></figure></div></section>
+
+<section><h2>ب · القطاعات تفضل <bdi>{{b}}</bdi> والتفاصيل تبعد عنها</h2>
+<p>خازوق الـ 3 قطاعات ياخد لوحة زيادة: {{bsheets}} لوحات بدل {{asheets}}. والتفاصيل كلها في عمود لوحدها على يمين القطاعات.</p>
+<p><b>الميزة:</b> الرسم أكبر، والمقياس من المقاييس المفضلة.</p>
+<p><b>العيب:</b> لوحة زيادة، ولوحة 2 نصها فاضي. والتفصيلة مش جنب قطاعها، فاللي بيقرا لازم يدور عليها برقم السيخ.</p>
+<div class="pics"><figure><img src="img/b-3000-sheet3.png" alt="لوحة 3 لخازوق 3000 بثلاث قطاعات وتفاصيلها في عمود لوحدها"><figcaption>لوحة 3 الزيادة، <bdi>Ø3000</bdi> بـ 3 قطاعات</figcaption></figure><figure><img src="img/b-crowded.png" alt="لوحة 3 لخازوق 3000 بستة قطاعات بمقياس واحد لعشرين"><figcaption>لوحة 3، نفس الخازوق المزحوم بـ 6 قطاعات</figcaption></figure><figure><img src="img/b-3000-sheet2.png" alt="لوحة 2 من غير قطاعات"><figcaption>لوحة 2 بعد ما القطاعات خرجت منها</figcaption></figure></div></section>
+
+<h2>عن قرب: طرف قطاع <bdi>Ø3000</bdi> بالمقياسين</h2><p class="soft">الصورتين بنفس حجم الورق، والخط واحد في الاتنين.</p>
+<div class="pics"><figure><img src="img/a-close.png" alt="ركن قطاع بمقياس واحد لخمسة وعشرين"><figcaption>أ، بمقياس <bdi>{{a}}</bdi></figcaption></figure><figure><img src="img/b-close.png" alt="طرف نفس القطاع بمقياس واحد لعشرين"><figcaption>ب، بمقياس <bdi>{{b}}</bdi></figcaption></figure></div>
+
+<div class="wrap" style="margin-top:22px"><table><tr><th></th><th>أ · <bdi>{{a}}</bdi></th><th>ب · <bdi>{{b}}</bdi> والتفاصيل بعيد</th></tr>
+<tr><td>قطر القطاع على الورق عند <bdi>Ø3000</bdi></td><td>{{amm}} مم</td><td>{{bmm}} مم</td></tr>
+<tr><td>لوحات خازوق بـ 3 قطاعات</td><td>{{asheets}}</td><td>{{bsheets}}</td></tr>
+<tr><td>مكان التفاصيل</td><td>جنب القطاعات</td><td>في عمود لوحدها</td></tr>
+<tr><td>خوازيق النهارده</td><td>ما بتتغيرش</td><td>ما بتتغيرش</td></tr></table></div>
+
+<h2 style="margin-top:40px">السؤال التاني: خوازيق بتتطبع النهارده من غير تفاصيل</h2>
+<p>وأنا بقيس لقيت إن الخازوق اللي فيه 3 خطوات للكانة الحلزونية بيتطبع ساعات من غير تفاصيل الكانات والحلقات، لأنها مش بتدخل جنب قطاعاتها. مثال: <bdi>Ø1200</bdi>. وترتيب العمود الواحد بيدخلها في المكان الفاضي، من غير ما القطاعات تصغر.</p>
+<section class="pick"><span class="tag">مُوصى به</span><h2>أ · نرجّع التفاصيل في المكان الفاضي</h2>
+<p>القطاعات بنفس المقياس ونفس المكان، ويتزود جنبها {{found}} تفاصيل. بيتغير بس الخازوق اللي ناقصه تفاصيل النهارده.</p>
+<div class="pics"><figure><img src="img/today-1200.png" alt="لوحة 2 لخازوق 1200 النهارده من غير تفاصيل"><figcaption>النهارده، <bdi>Ø1200</bdi></figcaption></figure><figure><img src="img/d-1200.png" alt="نفس الخازوق وتفاصيله جنب القطاعات"><figcaption>بعد التعديل، نفس الخازوق</figcaption></figure></div></section>
+<section><h2>ب · نسيبها زي النهارده</h2><p>اللوحة تتطبع من غير التفاصيل دي، وRebarX يقول في التحذيرات إنها ناقصة.</p></section>
+
+<p class="soft">القياس اتعمل على {{swept}} خازوق من <bdi>Ø1500</bdi> إلى <bdi>Ø3000</bdi>: من قطاع لـ 6، بهامة ومن غير، وأقفاص 6 و18 و30 متر، وبمقاس سيخ واحد واتنين.</p>
+</main></body></html>
