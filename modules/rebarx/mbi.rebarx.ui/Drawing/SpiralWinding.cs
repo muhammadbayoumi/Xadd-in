@@ -107,6 +107,7 @@ namespace mbi.rebarx.ui.drawing
         internal static string Words(PileTypeSchedule type, BarPlacement bar)
         {
             (CageZone zone, SpiralStretch part) = Stretch(type, bar);
+            if (bar.From < 0) return part.UpperTurns == null ? null : At(part.UpperTurns.Turns, "BOTH ENDS");
             SpiralExtraTurns upper = part.UpperTurns, lower = part.LowerTurns;
             bool top = upper != null && upper == zone.TopTurns, toe = lower != null && lower == zone.ToeTurns;
             if ((upper == null || top) && (lower == null || toe)) return Words(upper, lower);

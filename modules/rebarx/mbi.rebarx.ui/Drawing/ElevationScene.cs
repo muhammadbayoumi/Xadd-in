@@ -251,6 +251,7 @@ namespace mbi.rebarx.ui.drawing
             double box = HeadDetailScene.BoxTop(type, paperRatio, exaggeration);      // the pile head's dashed box, which sheet 2 adds
             bool crossed = !fits || bars.OfType<Polyline>().SelectMany(b => b.Points).Any(p => p.Y > 0 && Math.Abs(p.X) < reach)
                            || type.Cap != null && type.Cap.Thickness - type.Cap.Embedment < (DiameterOverMm + FigureRoomMm) * down
+                           || type.Placements.Any(b => b.Role != BarRole.Longitudinal && b.From < 0)
                            || box > DiameterOverMm - 1 && box < DiameterOverMm + FigureRoomMm;
             double at = crossed ? toe : 0;
             Point2? beside = fits ? (Point2?)null : Place(half + (BesideMm + wide / 2) * paperRatio, at + DiameterUnderMm * down);
@@ -758,7 +759,7 @@ namespace mbi.rebarx.ui.drawing
             }
 
             double firstFrom = stretches.Count == 0 ? 0 : stretches.Min(s => s.Bar.From);
-            foreach ((BarPlacement stretch, IReadOnlyList<string> spiralMarks) in stretches)
+            foreach ((BarPlacement stretch, IReadOnlyList<string> spiralMarks) in stretches.Where(s => s.Bar.From >= 0))
             {
                 SpiralHalf[] front = Winding(type, stretch, across / down).Where(half => half.Front).ToArray();
                 // It names the pitch, so it points at a turn that has it, where the stretch holds one.
@@ -781,10 +782,10 @@ namespace mbi.rebarx.ui.drawing
             }
 
             bool hasLastGap = false;
-            double highestRing = type.Rings.Count == 0 ? 0 : type.Rings.Min(r => r.At);
+            double highestRing = type.Rings.Where(r => r.At > 0).Select(r => r.At).DefaultIfEmpty(0).Min();
             foreach (RingZoneRow zone in type.RingZones)
             {
-                var runs = (cageRings ? DetailParts.CageRuns(type, zone) : DetailParts.RingRuns(type, zone)).ToArray();
+                var runs = (cageRings ? DetailParts.CageRuns(type, zone) : DetailParts.RingRuns(type, zone)).Where(run => run.Rings[0].At >= 0).ToArray();
                 foreach (var (mark, rings, firstGap, lastGap) in runs)
                 {
                     hasLastGap |= lastGap != null;

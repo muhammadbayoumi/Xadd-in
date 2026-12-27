@@ -3205,18 +3205,18 @@ namespace mbi.rebarx.core
                 SpiralHelix helix = helices[zone];
                 helix.Stretches.Insert(0, new SpiralStretch(-top, 0, ds, extra, lower));
                 helices[zone] = helix;
-                int at = bars.FindLastIndex(b => b.Role == BarRole.Longitudinal) + 1;
                 if (cut.FullBars > 0)
-                    bars.Insert(at++, new Pending(BarRole.Spiral, BarShape.Helix, ds, BarCutting.RoundUp(stock, _step), cut.FullBars, outside, pitch, stock / perTurn, -top, 0) { Zone = zone, InCap = true });
-                bars.Insert(at, new Pending(BarRole.Spiral, BarShape.Helix, ds, cut.LastLength, 1, outside, pitch, cut.LastLength / perTurn, -top, 0) { Zone = zone, InCap = true });
+                    bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, BarCutting.RoundUp(stock, _step), cut.FullBars, outside, pitch, stock / perTurn, -top, 0) { Zone = zone, InCap = true });
+                bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, cut.LastLength, 1, outside, pitch, cut.LastLength / perTurn, -top, 0) { Zone = zone, InCap = true });
             }
             PileZoneRow ring = ringZones.FirstOrDefault(z => z.From <= first + Tol && rings.TryGetValue(z, out List<double> at) && at.Count > 0);
             Pending own = ring == null ? null : bars.FirstOrDefault(b => b.Role == BarRole.Ring && b.Zone == ring);
             if (own == null) return;
             var levels = new List<double>();
-            for (double y = -top; y <= Tol; y += ((RingZoneRow)ring).Spacing) levels.Add(y);
-            bars.Insert(bars.FindIndex(b => b.Role == BarRole.Ring),
-                new Pending(BarRole.Ring, BarShape.Ring, own.Bar, own.Length, levels.Count, own.A, own.B, null, -top, 0) { Levels = levels, Centre = own.Centre, Zone = ring, InCap = true });
+            double spacing = ((RingZoneRow)ring).Spacing;
+            for (double y = -top; y <= Tol; y += spacing) levels.Add(y);
+            if (rings[ring][0] - levels.Last() > spacing + Tol && levels.Last() < -Tol) levels.Add(0);
+            bars.Add(new Pending(BarRole.Ring, BarShape.Ring, own.Bar, own.Length, levels.Count, own.A, own.B, null, -top, 0) { Levels = levels, Centre = own.Centre, Zone = ring, InCap = true });
         }
 
         /// <summary>A turn of a spiral zone as it is made: its outside diameter, its pitch and its length along the bar, mm (#1556).</summary>

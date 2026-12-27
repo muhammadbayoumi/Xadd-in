@@ -272,6 +272,8 @@ namespace mbi.rebarx.ui.drawing
             var notes = new List<Primitive>();
             notes.AddRange(DetailParts.Levels(pile, paper, type.Cap == null ? face : half, Levels(type, sc, plan.Cut)));
             var names = ringNames.Concat(spiralNames).Concat(DetailParts.BarCallouts(type, paper, bars, foot, soffit).Select(c => c.Fit(plan.BarWidth)));
+            // From the top down, so that no leader crosses another where bars stand in the cap (#1215).
+            names = names.OrderByDescending(c => c.Places.Max(p => p.High) > 1e-6 || c.Places.Min(p => p.Low) >= -1e-6 ? c.Places.Min(p => p.Low) : 0 - 1e-3).ToList();
             notes.AddRange(DetailParts.Callouts(paper, face + CalloutOutMm, soffit - CalloutDownMm, names));
 
             if (type.Cap != null)
@@ -290,6 +292,10 @@ namespace mbi.rebarx.ui.drawing
                 (CageBar highest, double x) = pieces.OrderBy(b => b.Bar.From).ThenBy(b => b.X).First();
                 notes.Add(Dim(new EntityRef(PileEntities.Bar, highest.Mark), paper, x / sc, tip / sc, 0, ProjectionOutMm + (x - bars.Min(b => b.X)) / sc, projection));
             }
+            // How high the spiral stands on the bars in the cap (#1215), nearer the bars than their projection.
+            BarPlacement inCap = type.Placements.FirstOrDefault(b => b.Role == BarRole.Spiral && b.From < 0);
+            if (inCap != null)
+                notes.Add(Dim(new EntityRef(PileEntities.Bar, inCap.Mark), paper, bars.Min(b => b.X) / sc, -inCap.From / sc, 0, 3.4, -inCap.From));
             (string mark, double radius, double first) = FirstTie(type);
             if (mark != null && first > 0 && first <= plan.Below)
             {
@@ -385,8 +391,8 @@ namespace mbi.rebarx.ui.drawing
 
         // The highest ring or spiral turn as the core placed it: its mark, the radius it is drawn at and its depth under the cut-off.
         private static (string Mark, double Radius, double At) FirstTie(PileTypeSchedule type)
-            => type.Rings.Select(r => (r.Mark, r.Diameter / 2, r.At))
-                .Concat(type.Placements.Where(b => b.Role == BarRole.Spiral).Select(b => (b.Mark, PileScenes.SpiralRadius(type, b), b.From)))
+            => type.Rings.Where(r => r.At > 0).Select(r => (r.Mark, r.Diameter / 2, r.At))
+                .Concat(type.Placements.Where(b => b.Role == BarRole.Spiral && b.From >= 0).Select(b => (b.Mark, PileScenes.SpiralRadius(type, b), b.From)))
                 .OrderBy(t => t.Item3).FirstOrDefault();
 
         // The cap's top over the cut-off, mm.
