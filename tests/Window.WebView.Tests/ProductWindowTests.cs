@@ -121,11 +121,13 @@ namespace Window.WebView.Tests
         }
 
         // The names of what the newest browser got since the last time.
-        private string[] Got(bool ready = false)
+        private string[] Got(bool ready = false, WebWindow window = null)
         {
             FakeBrowser browser = _made.Last();
             if (ready) browser.Send(@"{""t"":""ready"",""v"":1,""protocol"":1}");
             Pump();
+            // Finish this window's queued sends even if DoEvents returned before their wake-up message.
+            if (window != null) window.EndInvoke(window.BeginInvoke(new Action(() => { })));
             string[] got = browser.Did.ToArray();
             browser.Did.Clear();
             return got;
@@ -370,24 +372,26 @@ namespace Window.WebView.Tests
             ProductWindow window = Make();
             Ducts(window);
             window.Open();
+            string[] Read(bool ready = false) => Got(ready, window.Window);
+
             // Drawn at the height it was made with: a hand on its edge that changes nothing draws nothing.
-            Assert.Contains("drawing", Kinds(Got(true)));
+            Assert.Contains("drawing", Kinds(Read(true)));
             SendMessage(window.Window.Handle, 0x0231, IntPtr.Zero, null);
             SendMessage(window.Window.Handle, 0x0232, IntPtr.Zero, null);
-            Assert.Empty(Got());
+            Assert.Empty(Read());
 
             window.Window.ClientSize = new Size(1000, 640);
-            Got();
+            Read();
             // WM_ENTERSIZEMOVE and WM_EXITSIZEMOVE.
             SendMessage(window.Window.Handle, 0x0231, IntPtr.Zero, null);
             window.Window.ClientSize = new Size(1000, 600);
             window.Window.ClientSize = new Size(1000, 560);
-            Assert.Empty(Got());
+            Assert.Empty(Read());
             SendMessage(window.Window.Handle, 0x0232, IntPtr.Zero, null);
-            Assert.Equal(new[] { "drawing" }, Kinds(Got()));
+            Assert.Equal(new[] { "drawing" }, Kinds(Read()));
             // With no hand on the edge, as when it is maximized, at once.
             window.Window.ClientSize = new Size(1000, 640);
-            Assert.Equal(new[] { "drawing" }, Kinds(Got()));
+            Assert.Equal(new[] { "drawing" }, Kinds(Read()));
         }
 
         [Fact]
