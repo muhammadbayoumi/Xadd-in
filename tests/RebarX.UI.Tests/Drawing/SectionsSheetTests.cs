@@ -945,11 +945,9 @@ namespace RebarX.UI.Tests.Drawing
                     Near(axis.Y, to.Y);
 
                     // Their figures stand in the unit, the cover's clear of the circle and of the diameter's line up from its side.
-                    double em = 3.5 / Label.CapHeightPerEm;
-                    double Wide(string text) => text.Sum(c => font.Advance(font.GlyphOf(c))) * em / font.UnitsPerEm;
-                    Point2 at = view.Transform.ToPaper(dims[1].TextAt.Value);
-                    Assert.True(at.X + Wide(dims[1].Text) / 2 < axis.X - r - 1, "The cover's figure meets the circle.");
-                    Assert.True(axis.Y + r + 5 + 1 + 1.4 * em < view.Paper.MaxY, "The diameter's figure passes the unit's top.");
+                    Bounds Figure(Dimension d) => FontMeasure.OnPaper(d.Parts(view.Transform.View).OfType<Label>().Single(), view.Transform, font);
+                    Assert.True(Figure(dims[1]).MaxX < axis.X - r - 1, "The cover's figure meets the circle.");
+                    Assert.True(Figure(dims[0]).MaxY < view.Paper.MaxY, "The diameter's figure passes the unit's top.");
                 }
         }
 

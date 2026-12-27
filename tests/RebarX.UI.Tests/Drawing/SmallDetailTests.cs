@@ -141,7 +141,7 @@ namespace RebarX.UI.Tests.Drawing
             var scene = DetailsScene.Draw(type, new[] { new DetailItem(DetailKind.Ring, type.RingZones[0], 5000) }, 10, "v1");
             Label note = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Single(l => l.Text.Contains("DRAWN SHORTER"));
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
-            double width = note.Text.Sum(c => (double)font.Advance(font.GlyphOf(c))) * note.Em / font.UnitsPerEm;
+            double width = FontMeasure.Of(font)(note, note.Em).Width;
             Assert.InRange(DetailsScene.Widths(type, 10).Words, width, width * 1.02);
         }
     }
