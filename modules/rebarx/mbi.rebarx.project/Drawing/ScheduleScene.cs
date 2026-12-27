@@ -61,11 +61,7 @@ namespace mbi.rebarx.ui.drawing
             double notes = NotesTop(type) + Note / 2;
             Write("LENGTHS AND DIMENSIONS IN mm; MASSES IN kg.", notes);
             Write("\u00D8 OUTSIDE DIAMETER, @ PITCH (SHAPE 77), T TURNS (SHAPE 77), LAP (SHAPE 75).", notes + Note);
-            if (type.Blocked.Count != 0)
-            {
-                var roles = type.Blocked.Select(r => r == BarRole.Ring ? "RINGS" : r.ToString().ToUpperInvariant());
-                Write("NOT IN THIS SCHEDULE: " + string.Join(", ", roles) + ". SEE THE WARNINGS.", notes + 2 * Note);
-            }
+            if (BarScheduleForm.LeftOut(type) is string leftOut) Write(leftOut, notes + 2 * Note);
 
             var layers = new List<Layer> { SheetTable.Build("schedule.bars", At(0, Title), rows, size) };
             if (type.Bars.Count != 0)
@@ -91,25 +87,12 @@ namespace mbi.rebarx.ui.drawing
             }
             string total = type.Blocked.Count == 0 ? "TOTAL" : "TOTAL WRITTEN";
             bool counted = type.Piles > 0;
-            var table = SheetTable.Build("schedule.summary", start, new[]
+            return SheetTable.Build("schedule.summary", start, new[]
             {
                 Line("TYPE AND SIZE", m => m.Size ?? total, Centre),
                 Line("PER PILE, kg", m => Kg(m.KgPerPile), MiddleRight),
                 Line((counted ? Piles(type.Piles) : "ALL PILES") + ", kg", m => counted ? Kg(m.Kg) : "-", MiddleRight)
-            }, size);
-
-            // Undo SheetTable's fixed padding for flush names and rev 4's 2 mm inset for masses.
-            var parts = new List<Primitive>();
-            foreach (var part in table.Primitives)
-            {
-                if (part is Label label && label.Alignment != Centre)
-                {
-                    double x = label.Alignment == MiddleLeft ? start.X : label.Anchor.X + SheetTable.CellPaddingMm - 2 * f;
-                    parts.Add(new Label(default, new Point2(x, label.Anchor.Y), label.Text, size, SizeUnit.Paper, label.Alignment, 0, SheetRoles.Text));
-                }
-                else parts.Add(part);
-            }
-            return new Layer(table.Id, table.Role, parts, table.HitPriority);
+            }, size, SheetTable.CellPaddingMm * f);
         }
 
         private static void Sketch(List<Primitive> ink, ScheduleBar bar, Point2 origin, double f, double size)

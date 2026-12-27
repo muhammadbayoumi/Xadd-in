@@ -128,11 +128,11 @@ namespace RebarX.UI.Tests.Drawing
                 else if (y > 49 + 12 * type.Bars.Count)
                 {
                     Assert.True(box.Height <= 6.5);
-                    if (x < edges[1]) Assert.Equal(0, x, 8);
+                    if (x < edges[1]) Assert.Equal(SheetTable.CellPaddingMm, x, 8);
                     else if (y > 55.5 + 12 * type.Bars.Count)
                     {
                         Assert.Equal(LabelAlignment.MiddleRight, label.Alignment);
-                        Assert.Equal(2, edges.First(e => e > x) - x, 8);
+                        Assert.Equal(SheetTable.CellPaddingMm, edges.First(e => e > x) - x, 8);
                     }
                 }
                 double left = x + Label.BoxOffset(label.Alignment).Across * w;
