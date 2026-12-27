@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from 'react';
-import { tableOf } from '../body/TablesPane';
+import { onStayed, tableOf } from '../body/TablesPane';
 import { Choice } from '../ChoiceRow';
 import { DrawingPane } from '../DrawingPane';
 import type { DrawingView } from '../drawing/drawing-view';
@@ -25,9 +25,8 @@ export function Drawings({ pane, parts, project, identity, visible }: {
     let target = '', waiting = false;
     return {
       several, views,
-      go(table: string, row: number, column: string) {
+      went(table: string) {
         target = table;
-        tableOf(table)?.go(row, column);
         if (waiting) tableOf(table)?.focusCell();
         waiting = false;
       },
@@ -53,7 +52,7 @@ export function Drawings({ pane, parts, project, identity, visible }: {
     on('marked', ({ entities }) => {
       for (const view of group.views) view.marked(entities);
     });
-    on('go', ({ table, row, column }) => group.go(table, row, column));
+    onStayed(group.went);
   }, [group]);
 
   const drawings = parts.map((part, i) => <DrawingPane key={i} {...part} group={group} visible={visible} />);

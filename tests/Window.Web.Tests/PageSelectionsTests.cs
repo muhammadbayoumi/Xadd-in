@@ -115,7 +115,7 @@ namespace Window.Web.Tests
             sent.Clear();
             pane.Receive(PageMessage.Read("""{"t":"picked","v":1,"entity":"row:ducts/D-01"}"""));
             Flush();
-            Assert.Contains("\"table\":\"ducts\",\"row\":1,\"column\":\"Length\"", Assert.Single(sent));
+            Assert.Contains("\"page\":\"" + WindowFrame.PlaceOf(project.Key, "ducts") + "\",\"table\":\"ducts\",\"row\":1,\"column\":\"Length\",\"stay\":true", Assert.Single(sent));
         }
     }
 }

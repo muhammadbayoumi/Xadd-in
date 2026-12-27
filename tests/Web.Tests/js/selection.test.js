@@ -388,7 +388,7 @@ async function plan() {
     <path data-entity="B" d="M89 49h2v2h-2Z"/></svg>`);
   const get = selector => page.document.querySelector(selector);
   const mark = (...entities) => page.say({ t: 'marked', v: 1, entities });
-  const go = row => page.say({ t: 'go', v: 1, table: 'made', row, column: 'C2' });
+  const go = row => page.say({ t: 'go', v: 1, page: tableOf(1).page, table: 'made', row, column: 'C2', stay: true });
   return { page, get, mark, go };
 }
 

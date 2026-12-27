@@ -16,14 +16,21 @@ const open = new Map<string, Table>();
 /** The table of that id that is on the page now. */
 export const tableOf = (id: string) => open.get(id);
 
+let hear: (table: string) => void = () => {};
+
+/** Tells one listener of each table whose cursor went where a press on a drawing asked. */
+export const onStayed = (listener: (table: string) => void) => { hear = listener; };
+
 on('go', (place) => {
   const target = tableOf(place.table);
   if (!target || target.page !== place.page) return;
   for (const table of open.values()) table.cancelGo();
   const editor = [...open.values()].find(table => table.editing);
   (editor ?? target).requestGo(() => {
-    if (tableOf(place.table) === target) target.go(place.row, place.column);
-  });
+    if (tableOf(place.table) !== target) return;
+    target.go(place.row, place.column, place.stay);
+    if (place.stay) hear(place.table);
+  }, place.stay);
 });
 
 on('answer', (answer) => tableOf(answer.id)?.change(answer));

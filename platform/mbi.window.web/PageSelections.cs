@@ -102,7 +102,7 @@ namespace mbi.window.web
             if (line == 0) return;
             string to = header ?? (table == name ? column : null);
             send(WebMessages.Message(WebMessages.Go).Add("page", WindowFrame.PlaceOf(owner.Project.Key, page)).Add("table", name).Add("row", line)
-                .Add("column", session.Headers.Contains(to) ? to : session.Headers.First()).ToString());
+                .Add("column", session.Headers.Contains(to) ? to : session.Headers.First()).Add("stay", true).ToString());
         }
 
         private void Clear()
