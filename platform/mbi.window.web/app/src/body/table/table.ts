@@ -127,6 +127,7 @@ export class Table {
   // How wide the first column is, and whether a name may have to be cut in it.
   private nameRoom = 0;
   private fitted = '';
+  private sides = pad;
   private readonly picked = new Selection();
   private readonly source = Symbol();
   private error = false;
@@ -600,9 +601,10 @@ export class Table {
       return end - start;
     });
     const widths = [...(this.numbered ? [leftWidth] : []), ...(cut ? [most] : []), ...wide];
-    const now = `${widths.join()}|${this.signed.join()}|${cut}`;
+    const now = `${widths.join()}|${this.signed.join()}|${cut}|${tight}`;
     if (now === this.fitted && this.cols[0]?.style.width) return;
     this.fitted = now;
+    this.sides = tight ? pad - spare : pad;
     this.card.toggleAttribute('data-tight', tight);
     this.starts = widths.slice(left ? 1 : 0).reduce((all, width) => [...all, all.at(-1)! + width], [left]);
     if (this.actionWidth) widths.push(this.actionWidth);
@@ -714,7 +716,7 @@ export class Table {
     if (this.newRow) {
       put(this.newRow, this.lineId, true, true);
       // Its words go while the ring is on a cell they run over.
-      const words = this.newRow.querySelector('b')!, over = cursor?.row === this.lineId && this.starts[this.picked.at] < this.starts[0] + pad + this.widthOf(words.textContent!, this.fonts.typed);
+      const words = this.newRow.querySelector('b')!, over = cursor?.row === this.lineId && this.starts[this.picked.at] < this.starts[0] + this.sides + this.widthOf(words.textContent!, this.fonts.typed);
       this.newRow.toggleAttribute('data-over', over);
     }
     const there = cursor !== null && (cursor.row === this.lineId ? this.newRow !== null : this.drawn.has(cursor.row)) && index >= 0;
