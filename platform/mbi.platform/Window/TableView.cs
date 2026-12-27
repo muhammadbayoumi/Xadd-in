@@ -158,16 +158,22 @@ namespace mbi.platform.window
                 if (value == null) throw new ArgumentNullException(nameof(value));
                 // The window sets them each time it comes forward: the same ones change nothing, and end a wait.
                 _nextNumbers = TableNumberFormat.Same(value, _editor.NumberFormat) ? null : value;
+                _editor.PasteNumbers = _nextNumbers;
                 TakeNumbers();
             }
         }
+
+        /// <summary>Raised when the table takes new separators, after any open edit has closed.</summary>
+        public event EventHandler NumberFormatChanged;
 
         private void TakeNumbers()
         {
             if (_nextNumbers == null || _editor.IsCurrentCellInEditMode || _record?.Typing == true) return;
             _editor.NumberFormat = _nextNumbers;
             _nextNumbers = null;
+            _editor.PasteNumbers = null;
             _record?.ShowNumbers();
+            NumberFormatChanged?.Invoke(this, EventArgs.Empty);
         }
 
         // From the next turn of the message loop: a cell closes before its text is stored, and a read opens it again.

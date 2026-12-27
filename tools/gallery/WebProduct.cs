@@ -57,6 +57,7 @@ namespace mbi.gallery
                                           settings => pack != null ? WindowTheme.From(pack) : signals.ThemeFor(settings), product.Product.Name, typeof(WebProduct).Assembly.GetName().Version.ToString(),
                                           NumberFormatInfo.CurrentInfo, font, places);
             WebWindow window = shown.Window;
+            window.ShowMark(product.Product.Glyph);
             void Add(IPagedProduct sampleOwner, SampleProject sample)
             {
                 var project = new WindowProject(sample, (Validator)sample.Findings, window, log);

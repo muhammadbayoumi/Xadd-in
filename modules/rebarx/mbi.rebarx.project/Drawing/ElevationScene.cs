@@ -1428,7 +1428,8 @@ namespace mbi.rebarx.ui.drawing
             List<RingZoneRow> rings = PileScenes.RingZones(type).Where(zone => !PileSections.Empty(type, PileTables.Rings, zone)).ToList();
             if (rings.Count == 0) return type.Mark;
             return type.Mark + " \u00B7 rings " + string.Join(", ", rings.Select(zone =>
-                BarShapes.SteelLetter(type.ShapeReference) + Number(zone.Bar) + " @ " + TwoDecimals(zone.Spacing / 1000) + " m"));
+                BarShapes.SteelLetter(type.ShapeReference) + Number(zone.Bar) + " @ " +
+                (zone.Spacing / 1000).ToString("0.00#############", CultureInfo.InvariantCulture) + " m"));
         }
 
         /// <summary>
@@ -1485,7 +1486,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// A level, a spacing in metres or an exaggeration to two decimals, with a point in every culture: 3.00.
+        /// A level or an exaggeration to two decimals, with a point in every culture: 3.00.
         /// </summary>
         private static string TwoDecimals(double value)
         {

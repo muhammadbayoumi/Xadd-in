@@ -1,6 +1,7 @@
 <Solution>
   <Project Path="mbiXaddin/mbiXaddin.csproj" Id="f0056f9f-4954-4e56-a739-177a70f3ef61" />
   <Project Path="modules/rebarx/mbi.rebarx.core/mbi.rebarx.core.csproj" />
+  <Project Path="modules/rebarx/mbi.rebarx.project/mbi.rebarx.project.csproj" />
   <Project Path="modules/rebarx/mbi.rebarx.ui/mbi.rebarx.ui.csproj" />
   <Project Path="modules/stationx/mbi.stationx.core/mbi.stationx.core.csproj" />
   <Project Path="modules/stationx/mbi.stationx.ui/mbi.stationx.ui.csproj" />
@@ -26,6 +27,7 @@
   <Project Path="tests/Project.Core.Tests/Project.Core.Tests.csproj" />
   <Project Path="tests/Project.File.Tests/Project.File.Tests.csproj" />
   <Project Path="tests/RebarX.Core.Tests/RebarX.Core.Tests.csproj" />
+  <Project Path="tests/RebarX.Project.Tests/RebarX.Project.Tests.csproj" />
   <Project Path="tests/RebarX.UI.Tests/RebarX.UI.Tests.csproj" />
   <Project Path="tests/StationX.Core.Tests/StationX.Core.Tests.csproj" />
   <Project Path="tests/Sync.Tests/Sync.Tests.csproj" />
