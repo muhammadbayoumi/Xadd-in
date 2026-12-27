@@ -62,12 +62,14 @@ namespace RebarX.Core.Tests
             }
         }
 
-        /// <summary>An H60 ring has no room in the top zone (F-01), so the first ring made is at 5,000, and the Warning names the spiral alone.</summary>
-        [Fact]
-        public void Rings_that_start_lower_are_not_named_in_the_head_warning()
+        /// <summary>An H60 ring has no room in the top zone (F-01), so the first ring made is lower, and the Warning names the spiral alone.</summary>
+        [Theory]
+        [InlineData(3000, 5000)]
+        [InlineData(50, 2050)]
+        public void Rings_that_start_lower_are_not_named_in_the_head_warning(double end, double first)
         {
-            PileTypeSchedule type = Loose(260, false, new RingZoneRow(0, "P1", 0, 3000, 60, 2000), new RingZoneRow(1, "P1", 3000, 9000, 10, 2000));
-            Assert.Equal(5000, type.Rings.First().At);
+            PileTypeSchedule type = Loose(260, false, new RingZoneRow(0, "P1", 0, end, 60, 2000), new RingZoneRow(1, "P1", end, 9000, 10, 2000));
+            Assert.Equal(first, Levels(type).First(at => at > 0));       // the loose rings in the cap are above it
             Issue warning = Assert.Single(_loose.Issues, i => i.RuleId == PileRules.TransverseAtHead);
             Assert.Equal("spiral", warning.Data["part"]);
         }
@@ -78,6 +80,18 @@ namespace RebarX.Core.Tests
         [InlineData(true, new[] { -500.0, 0, 75 })]
         public void No_two_rings_share_the_cut_off(bool below, double[] first)
             => Assert.Equal(first, Levels(Loose(1200, below, new RingZoneRow(0, "P1", 0, 9000, 20, 500))).Take(3));
+
+        /// <summary>The last turn of a 140 mm cage on its toe is at 65, so a zone from 66 has none because of the toe, not of the head.</summary>
+        [Fact]
+        public void A_zone_under_75_that_the_toe_leaves_empty_is_named_at_the_toe()
+        {
+            PileSchedule schedule = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 40, 60, 40, 100, bottomCover: 0, transverseBelowHead: false),
+                new[] { new PileTypeRow(0, "P1", 1200, 75, 140, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 140, 20, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 66, 12, 150), new SpiralZoneRow(1, "P1", 66, 74, 12, 150), new SpiralZoneRow(2, "P1", 74, 140, 12, 150) },
+                new RingZoneRow[0], new PileRow[0]));
+            Assert.Equal("toe", Assert.Single(schedule.Issues, i => i.RuleId == PileRules.EmptySpiralZone).Data["problem"]);
+        }
 
         private PileSchedule _loose;
 

@@ -1000,7 +1000,7 @@ namespace mbi.rebarx.core
             if (_preferences.TransverseBelowHead == false)
             {
                 // Only what starts there: with the top zone's rings left out for lack of room (F-01), the next zone's start lower.
-                bool AtHead(BarRole role) => bars.Any(b => b.Role == role && b.From < PilePreferences.FirstTransverseBelowHead - Tol);
+                bool AtHead(BarRole role) => bars.Any(b => b.Role == role && (b.Levels == null ? b.From : b.Levels[0]) < Tol);
                 bool spiral = AtHead(BarRole.Spiral), ring = AtHead(BarRole.Ring);
                 if (spiral || ring)
                     Add(PileRules.TransverseAtHead, IssueSeverity.Warning, Cells(Cell(PileTables.Settings, 0, PileTables.TransverseBelowHead)), null,

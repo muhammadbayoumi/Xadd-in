@@ -456,6 +456,7 @@ namespace RebarX.Core.Tests
                 { "at-head-short-cage", 103 },
                 { "at-head-cap", 199 },
                 { "at-head-cap-ring", 199 },
+                { "at-head-tie", 162 },
                 { "cap-ties-off", 122 },
                 { "cap-ties-blank", 198 },
                 { "cap-ties-short", 198 },

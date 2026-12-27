@@ -178,7 +178,11 @@ namespace RebarX.UI.Tests
             Assert.Equal(depth, type.Rings.First().At);
             Assert.Equal(depth, type.Placements.First(p => p.Role == BarRole.Spiral).From);
             Assert.Equal(depth == 0, schedule.Issues.Any(i => i.RuleId == "Z-11"));
-            Assert.Equal(cell is string, schedule.Issues.Any(i => i.RuleId == "V-01" && i.Cells.Any(c => c.Column == PileTables.TransverseBelowHead)));
+            var refused = schedule.Issues.Where(i => i.RuleId == "V-01" && i.Cells.Any(c => c.Column == PileTables.TransverseBelowHead)).ToList();
+            Assert.Equal(cell is string ? 1 : 0, refused.Count);
+            if (refused.Count == 0) return;
+            Assert.True(IssueWords.TryWord(refused[0], BarShapeReference.Bs8666Of2020, out string title, out _));
+            Assert.EndsWith("is neither TRUE nor FALSE; TRUE is used.", title);
         }
 
         /// <summary>

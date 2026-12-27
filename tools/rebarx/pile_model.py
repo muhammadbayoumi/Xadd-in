@@ -2386,7 +2386,7 @@ def schedule(case, suggest=True, rise=None):
                                 part="both" if turn and ring else "spiral" if turn else "rings"))
 
         if first_transverse(s) == 0:
-            roles = {b["role"] for b in bars if b["from"] < FIRST_TRANSVERSE - TOL}
+            roles = {b["role"] for b in bars if b["from"] < TOL}
             if "spiral" in roles or "ring" in roles:
                 part = "both" if {"spiral", "ring"} <= roles else "spiral" if "spiral" in roles else "rings"
                 issues.append(issue("Z-11", "Warning", type=mark, part=part, first=FIRST_TRANSVERSE))
@@ -4087,9 +4087,12 @@ def detailing_cases():
 def at_head_cases():
     for name, mode in (("bottom", "FromTopWithBottomRing"), ("even", "EvenWithBothEnds"), ("top", "FromTop"),
                        ("short-zone", "FromTopWithBottomRing"), ("short-cage", "FromTopWithBottomRing"),
-                       ("cap", "FromTopWithBottomRing"), ("cap-ring", "FromTopWithBottomRing")):
+                       ("cap", "FromTopWithBottomRing"), ("cap-ring", "FromTopWithBottomRing"), ("tie", "FromTopWithBottomRing")):
         p = warned_pile(cage=60.0 if name == "short-cage" else 9000.0, rings=mode)
         p["preferences"]["transverseBelowHead"] = False
+        if name == "tie":           # D-04 judges the H8 of the first 50 mm too
+            zone = dict(p["spiral"][0], bar=8.0)
+            p["spiral"] = [dict(zone, to=50.0), dict(zone, **{"from": 50.0})]
         if name == "short-zone":
             for role in ("spiral", "ring"):
                 zone = p[role][0]

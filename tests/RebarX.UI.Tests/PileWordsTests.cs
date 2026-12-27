@@ -173,6 +173,18 @@ namespace RebarX.UI.Tests
                          + "ACI MNL-66 asks for the first one 75 mm or more below the head. Tick the box to start them there.", detail);
         }
 
+        [Theory]
+        [InlineData(PileTables.Spiral, "P1's rings start at the pile head, 0 mm.")]
+        [InlineData(PileTables.Rings, "P1's spiral starts at the pile head, 0 mm.")]
+        public void The_warning_names_only_what_the_type_has(string left, string words)
+        {
+            PileProject p = RingZones(3000, 6000, below: false);
+            var issue = Assert.Single(PileSchedule.Build(new PileProject(p.Preferences, p.Types, p.Longitudinal, left == PileTables.Spiral ? new SpiralZoneRow[0] : p.Spiral,
+                                                                         left == PileTables.Rings ? new RingZoneRow[0] : p.Rings, p.Piles)).Issues, i => i.RuleId == "Z-11");
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out _));
+            Assert.Equal(words, title);
+        }
+
         private static PileProject SpiralChange(double end) =>
             Caged(20000, new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 16, 25) },
                   new[] { new SpiralZoneRow(0, "P1", 0, end, 12, 148), new SpiralZoneRow(1, "P1", end, 20000, 12, 154.9) });
