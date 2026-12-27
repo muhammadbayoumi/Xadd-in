@@ -98,6 +98,20 @@ namespace RebarX.UI.Tests
             Assert.Empty(errors);
         }
 
+        /// <summary>Levels a few hundred millimetres apart move for each other, and still read from the top down.</summary>
+        [Fact]
+        public void Window_elevation_keeps_the_order_of_close_levels()
+        {
+            var pile = One(Schedule(new PileTypeRow(0, "P1", 1000, 75, 30000, 2), "P1",
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 15000, 16, 25), new LongitudinalZoneRow(1, "P1", 15000, 30000, 8, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 15150, 12, 100), new SpiralZoneRow(1, "P1", 15150, 30000, 12, 200) },
+                new[] { new RingZoneRow(0, "P1", 0, 15300, 20, 2000), new RingZoneRow(1, "P1", 15300, 30000, 16, 3000) }, toe: -32.6));
+            using var renderer = new SceneRenderer(DrawingPalettes.From(Oxygen.Tokens.PackRegistry.ClayLight));
+            var (scene, _) = ElevationScene.WindowLayout(ElevationScene.Draw(pile, "test"), new System.Drawing.Size(405, 480), 96, LabelledFit.MostDipPerMetre, renderer.Measure, null);
+            var levels = Labels(scene, "annotation").Where(l => l.Alignment == LabelAlignment.MiddleRight && char.IsDigit(l.Text[0]));
+            Assert.Equal(new[] { "0.00", "15.00", "15.15", "15.30", "30.00" }, levels.OrderByDescending(l => l.Anchor.Y).Select(l => l.Text));
+        }
+
         /// <summary>A large, clear elevation must keep its original fit and all of its primitives.</summary>
         [Fact]
         public void Window_elevation_leaves_a_clear_drawing_unchanged()

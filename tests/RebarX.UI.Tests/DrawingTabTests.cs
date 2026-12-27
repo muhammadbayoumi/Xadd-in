@@ -905,6 +905,8 @@ namespace RebarX.UI.Tests
                             "Section " + s.Cut.Letter + ", " + type.Mark + (s.Cut.AtLap ? ", at lap" : ""))),
                          canvases.Select(c => c.AccessibleName));
             AssertSame(type.Elevation, canvases[0].Scene);
+            Assert.NotNull(canvases[0].ArrangeAnnotations);   // its words are laid out for its size; a section's are not
+            Assert.All(canvases.Skip(1), c => Assert.Null(c.ArrangeAnnotations));
             for (int i = 0; i < type.Sections.Count; i++) AssertSame(type.Sections[i].Scene, canvases[i + 1].Scene);
         }
 

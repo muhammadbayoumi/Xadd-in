@@ -96,15 +96,15 @@ namespace mbi.platform.drawing
                 title = Copy(title, view.ToWorld(anchor), title.Text);
             }
 
-            var occupied = new List<RectangleF>();
+            var occupied = new List<(RectangleF Box, float From)>();
             var placed = new List<Primitive>();
-            void Add(Label l)
+            void Add(Label l, Label original)
             {
                 placed.Add(l);
-                occupied.Add(Box(l));
+                occupied.Add((Box(l), Box(original).Top));
             }
 
-            Add(title);
+            Add(title, title);
 
             // A moved mark replaces its original leader, even when several marks share an entity.
             var leaders = new HashSet<Primitive>(labels.Select(l => l.Leader));
@@ -122,11 +122,14 @@ namespace mbi.platform.drawing
                 RectangleF box = Box(l);
                 // Adjacent text on the same baseline must still read as two words.
                 float gap = optional ? 3 * dip : dip;
-                var obstacles = occupied.Where(b => b.Left < box.Right + gap && b.Right > box.Left - gap).ToList();
-                if (obstacles.All(b => box.Bottom <= b.Top || box.Top >= b.Bottom)) return l;
+                var beside = occupied.Where(b => b.Box.Left < box.Right + gap && b.Box.Right > box.Left - gap).ToList();
+                // The words keep the order of their places: none goes over a word that stands higher on the drawing.
+                float least = beside.Where(b => b.From <= box.Top).Select(b => b.Box.Top).DefaultIfEmpty(top).Max();
+                var obstacles = beside.Select(b => b.Box).ToList();
+                if (box.Top >= least && obstacles.All(b => box.Bottom <= b.Top || box.Top >= b.Bottom)) return l;
                 // The closest free centre must be immediately above or below one of the blocking boxes.
                 var starts = obstacles.SelectMany(b => new[] { b.Top - dip - box.Height, b.Bottom + dip })
-                    .OrderBy(y => Math.Abs(y - box.Top));
+                    .OrderBy(y => y < least).ThenBy(y => Math.Abs(y - box.Top));
                 foreach (float y in starts)
                 {
                     if (y < top || y + box.Height > bottom || obstacles.Any(b => y < b.Bottom && y + box.Height > b.Top)) continue;
@@ -140,24 +143,24 @@ namespace mbi.platform.drawing
             {
                 Label moved = Nearest(l, false);
                 Connect(l, moved);
-                Add(moved);
+                Add(moved, l);
             }
             // Try the note last. If a letter has to use its space, the note gives way first.
-            bool showNote = note != null && !occupied.Any(Box(note).IntersectsWith);
-            if (showNote) occupied.Add(Box(note));
+            bool showNote = note != null && !occupied.Any(b => b.Box.IntersectsWith(Box(note)));
+            if (showNote) occupied.Add((Box(note), Box(note).Top));
             foreach (Label l in marks)
             {
                 Label moved = Nearest(l, true);
                 if (moved == null && showNote)
                 {
-                    occupied.Remove(Box(note));
+                    occupied.Remove((Box(note), Box(note).Top));
                     top = zoom == null ? 0 : float.NegativeInfinity;
                     showNote = false;
                     moved = Nearest(l, true);
                 }
                 if (moved == null) continue;
                 Connect(l, moved);
-                Add(moved);
+                Add(moved, l);
             }
             if (showNote) placed.Add(note);
             return (Replace(source, layer, placed), view);
