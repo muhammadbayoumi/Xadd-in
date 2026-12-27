@@ -122,7 +122,20 @@ namespace mbi.platform.editing
             int[] others = Enumerable.Range(0, before.Headers.Count).Where(c => !keys.Contains(TableHeaders.Normalize(before.Headers[c]), TableHeaders.Comparer)).ToArray();
             RowSnapshot held = were[0];
             bool Same(RowSnapshot row) => others.All(c => row.At(c) == held.At(c));
-            return !Same(are[0]) && now.Rows.Count(Same) > before.Rows.Count(r => r != held && Same(r));
+            if (!now.HasFormulas)
+                return !Same(are[0]) && now.Rows.Count(Same) > before.Rows.Count(r => r != held && Same(r));
+
+            // At the old place a changed name can be the very sign of renumbering. Comparing by key
+            // would make every name look calculated. Only allow for recalculation across a move.
+            bool Matches(RowSnapshot row) => row.SheetRow == held.SheetRow ? Same(row) :
+                others.All(c => row.At(c) == held.At(c) || IsWorkedOut(before, now, c, held, row));
+            if (Same(are[0])) return false;
+            // A sort keeps the keys. With new or missing keys even the replacement may have moved.
+            if (are[0].SheetRow != held.SheetRow && before.Rows.Count == now.Rows.Count && Matches(are[0]) &&
+                RowIndex.Of(before).ByKey.All(pair => RowIndex.Of(now).ByKey.TryGetValue(pair.Key, out var rows) && rows.Count == pair.Value.Count))
+                return false;
+            int twins = before.Rows.Count(r => r != held && Same(r));
+            return now.Rows.Where(r => r != are[0] && Matches(r)).Skip(twins).Any();
         }
 
         private static bool At(TableSnapshot table, RowRef row, out RowSnapshot held) =>

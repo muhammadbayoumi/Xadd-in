@@ -7,6 +7,59 @@ namespace Platform.Tests.Editing
 {
     public partial class EditServiceTests
     {
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void WaitingCell_Numbered_again_does_not_give_the_previous_row_the_length(bool running, bool sortAfter)
+        {
+            CellValue[] Item(int no, string name, int length) => running
+                ? new[] { N(no), T(name), N(length), N(HeaderRow + no - 4) }
+                : Row(no, name, length);
+            var rig = new Rig(running ? new[] { "No", "Name", "Length", "Running" } : Headers,
+                Item(1, "a", 10), Item(2, "b", 10), Item(3, "c", 30));
+            rig.Script.Formulas = running;
+            rig.Service.Reload();
+            WaitForExcel(rig, LengthEdit(rig, "b", 100));
+            rig.Store.InsertRows(Items(), 0, new[] { (IReadOnlyDictionary<string, CellValue>)
+                new Dictionary<string, CellValue> { ["No"] = N(4), ["Name"] = T("new"), ["Length"] = N(40) } });
+            for (int n = 1; n <= 4; n++) rig.Store.SetCell("items", HeaderRow + n, "No", N(n));
+            if (sortAfter) rig.Store.MoveRow("items", 5, 4);
+            if (running)
+                for (int n = 1; n <= 4; n++) rig.Store.SetCell("items", HeaderRow + n, "Running", N(HeaderRow + n - 4));
+
+            rig.Service.RetryPending();
+            Assert.Equal(sortAfter ? "a:10 new:40 b:10 c:30" : "new:40 a:10 b:10 c:30", Lengths(rig));
+            EditTicket ticket = Assert.Single(rig.Ended);
+            Assert.Equal((EditStatus.Refused, EditRefusal.Conflict), (ticket.Status, ticket.Refusal));
+            Assert.Contains("moved or changed in the sheet", ticket.Detail);
+            Assert.Equal(N(100), Assert.Single(ticket.Batch.Sets).Value);
+        }
+
+        [Theory]
+        [InlineData(true, 1)]
+        [InlineData(true, 20)]
+        [InlineData(false, 1)]
+        public void WaitingCell_Sort_of_twins_distinguishes_calculated_and_hand_entered_numbers(bool formulas, int step)
+        {
+            // =ROW()-4 or length times a position-dependent factor, or the same running numbers filled by hand.
+            var rig = new Rig(new[] { "No", "Name", "Length", "Extra" },
+                new[] { N(1), T("same"), N(10), N(0) }, new[] { N(2), T("same"), N(10), N(step) });
+            rig.Script.Formulas = formulas;
+            rig.Service.Reload();
+            WaitForExcel(rig, new EditBatch("Length").Set("items", rig.At(5), "Length", N(100)));
+            rig.Store.MoveRow("items", 5, 4);
+            rig.Store.SetCell("items", 4, "Extra", N(0));
+            rig.Store.SetCell("items", 5, "Extra", N(step));
+
+            rig.Service.RetryPending();
+            EditTicket ticket = Assert.Single(rig.Ended);
+            Assert.Equal(formulas ? EditStatus.Written : EditStatus.Refused, ticket.Status);
+            Assert.Equal(N(2), rig.Cell(4, "No"));
+            Assert.Equal(N(formulas ? 100 : 10), rig.Cell(4, "Length"));
+            Assert.Equal(N(10), rig.Cell(5, "Length"));
+        }
+
         private static EditBatch LengthEdit(Rig rig, string name, int value) =>
             new EditBatch("Length").Set("items", Named(rig, name), "Length", N(value));
 
