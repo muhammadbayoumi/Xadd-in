@@ -21,6 +21,8 @@ namespace Gallery.Tests
 
         private const string Colour = "getComputedStyle(document.querySelector('.frame')).getPropertyValue('--color-background') + getComputedStyle(document.body).backgroundColor";
 
+        private const string Look = "document.documentElement.dataset.theme";
+
         [RealBrowserFact]
         public void It_shows_the_product_writes_what_is_typed_and_comes_back_whole()
         {
@@ -47,15 +49,17 @@ namespace Gallery.Tests
                             Assert.Contains("5000", answer);
                             Assert.Contains("0.9", answer);
                             Assert.DoesNotContain("refused", answer);
-                            // F9 sends the look alone, which is another one.
-                            string dark = Script(window, Colour);
+                            // A choice in Settings gives the page another look, which is kept.
+                            string before = Script(window, Colour);
                             Script(window, "got.length = 0");
-                            Press(window, Keys.F9);
-                            Until(() => Script(window, "got.includes('theme')") == "true" && Script(window, Colour) != dark);
+                            Script(window, "chrome.webview.postMessage({ t: 'setting', v: 1, id: 'look', value: 'mint' }); chrome.webview.postMessage({ t: 'setting', v: 1, id: 'theme', value: 'light' }); 0");
+                            Until(() => Script(window, Look) == "\"supabase.light\"");
+                            Assert.NotEqual(before, Script(window, Colour));
                             // The project's check ends in its own time, and its rows can come between the two.
-                            Assert.Equal("\"theme\"", Script(window, "got.filter(name => name !== 'rows').join()"));
+                            // How many of each depends on this computer's Office: the same look is not sent again.
+                            Assert.Equal("\"\"", Script(window, "got.filter(name => name !== 'rows' && name !== 'theme' && name !== 'settings').join()"));
                             string light = Script(window, Colour);
-                            // The page has no answer to an answer yet (#2215), and says so.
+                            // The page takes no answer (#2215) and no settings (#2332) yet, and says so.
                             Assert.DoesNotContain(log.Lines, line => !line.StartsWith("The page failed at \"host.ts\": The page knows no "));
 
                             window.Bounds = new Rectangle(90, 80, 1000, 700);
@@ -71,7 +75,11 @@ namespace Gallery.Tests
                             window.Close();
                         }
 
-                        using (WebWindow window = Open(engine, root, log)) Assert.Equal(place, window.Bounds);
+                        using (WebWindow window = Open(engine, root, log))
+                        {
+                            Assert.Equal(place, window.Bounds);
+                            Until(() => Core(window) != null && Script(window, Look) == "\"supabase.light\"");
+                        }
                     }
                 }
                 catch (Exception caught)
@@ -104,7 +112,7 @@ namespace Gallery.Tests
         public void A_look_that_does_not_exist_is_refused_with_words() =>
             Assert.Equal("There is no look pink.", Assert.Throws<ArgumentException>(() => WebProduct.Open("pink", null, null, new WebLog())).Message);
 
-        private static WebWindow Open(WebEngine engine, string root, WebLog log) => WebProduct.Open("clay.dark", engine, new ShellSettingsFile(root, log), log).Window;
+        private static WebWindow Open(WebEngine engine, string root, WebLog log) => WebProduct.Open(null, engine, new ShellSettingsFile(root, log), log).Window;
 
         // As the page sends it: the place is the project's key and the page's id.
         private static void Type(WebWindow window, int edit, string text) => Script(window, "(() => { const key = document.querySelector('[data-project]').dataset.project;"

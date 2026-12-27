@@ -57,10 +57,10 @@ namespace Gallery.Tests
         }
 
         [Theory]
-        [InlineData(null, "clay.dark")]
+        [InlineData(null, null)]
         [InlineData("supabase.light", "supabase.light")]
         [InlineData("pink", "pink")]
-        public void Web_pages_takes_a_look_or_opens_the_first_one(string look, string expected)
+        public void Web_pages_takes_a_look_or_leaves_it_to_the_window(string look, string expected)
         {
             GalleryArguments parsed = GalleryArguments.Parse(new[] { "--web-pages", look }.Where(a => a != null).ToArray());
 

@@ -183,9 +183,10 @@ namespace mbiXaddin.PlatformBridge
 
         /// <summary>
         /// The window's colours when it opens, in Excel's light or dark (Oxygen decision 0027; the owner's answer,
-        /// #306 -7806971430): <see cref="ThemeSignalSource"/> and <see cref="WindowTheme.ForStart"/> hold the rules and
-        /// their sources; this gives them the read of the user's hive, read only, and the log. A change of Office's theme
-        /// while the window is open, and the user's own choice in Settings › Appearance, are #717.
+        /// #306 -7806971430), or as the user chose in the web window's Settings, which keeps its choice in the same file (#2333):
+        /// <see cref="ThemeSignalSource"/> and <see cref="WindowTheme.ForSettings"/> hold the rules and
+        /// their sources; this gives them the read of the user's hive, read only, and the log. This window follows no
+        /// change while it is open: the web window does (#717).
         /// </summary>
         private static WindowTheme WindowThemeFor(ILoggerService logger)
         {
@@ -193,7 +194,8 @@ namespace mbiXaddin.PlatformBridge
                 ReadUserValue,
                 () => System.Windows.Forms.SystemInformation.HighContrast,
                 (message, ex) => logger?.LogWarning(message, SourceName));
-            return signals.StartTheme();
+            // A card can come before the first window, and there is no store then.
+            return signals.ThemeFor(_shellServices?.Settings.ReadWindowSettings() ?? WindowSettings.Install);
         }
 
         private static object ReadUserValue(string keyPath, string valueName)
