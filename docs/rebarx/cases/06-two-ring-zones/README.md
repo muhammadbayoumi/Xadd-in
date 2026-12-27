@@ -20,7 +20,7 @@
 
 RebarX gives this schedule exactly, with no finding. All seven rings share mark 04. The elevation names four at 1,000 in the upper zone and three at 2,000 in the lower zone.
 
-The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
+The problems that case 01's sheet has are here too: #1557 · #1560.
 
 ## Clauses that fail
 
