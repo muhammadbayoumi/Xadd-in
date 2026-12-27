@@ -297,6 +297,8 @@ namespace RebarX.UI.Tests
                 .Select(f => (string)f.GetRawConstantValue())
                 .Except(tables)
                 .Except(new[] { PileTables.From, PileTables.To })
+                // #1215: no Settings row until its last part, which then fails here and takes this line out.
+                .Except(new[] { PileTables.SpiralIntoCap, PileTables.SpiralIntoCapLength })
                 .OrderBy(n => n, StringComparer.Ordinal);
             Assert.Equal(coreColumns, used.OrderBy(n => n, StringComparer.Ordinal));
         }
