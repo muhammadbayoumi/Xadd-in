@@ -178,7 +178,11 @@ So **Save** writes a temporary file in the same folder, then puts it in place wi
 
 After a success the backup is deleted. A new file, Save as… to a new name, and a file that was moved or deleted have nothing to replace, so they use `File.Move`.
 
-If the file changed on disk since it was opened, Save first reads it and joins it by the rule in 4.1.
+If the file changed on disk since it was opened, Save first reads it and joins it by the rule in 4.1. The bar schedule it writes is that of the joined project. If the other program saves again meanwhile, it is joined again, up to three times in one save.
+
+- **The window takes in what came on its own thread, after the save.** Typing goes on while a save runs, so what came is joined once more with what was typed since. Until then the project counts as saved, since it holds nothing that its file lacks. The next save takes it in first by itself.
+- **A save that was pressed while another one joins was taken without what that one brought.** It is joined with it before it is written, or it would take it out of the file again.
+- **What is not joined:** a file that cannot be read, one with a formula that has no saved value (the save would write an error over the formula), and one whose dates now count from another year. The save stops there, both sides stay as they are, and the banner offers **Save as…**
 
 All three files must be on one volume (the same page), which is why they share the folder. A workbook on OneDrive or SharePoint that is open in Excel has a web address, not a path, so it is read and saved through Excel.
 
