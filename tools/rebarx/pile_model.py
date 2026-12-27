@@ -492,10 +492,11 @@ def usable(case):
     maximum = 12000.0 if fixed else 200.0
     if s.get("projection") is not None and not 0 <= s["projection"] <= maximum:
         s["projection"] = took(s["projection"], 0, 0, maximum, field="Projection", **({"unit": "mm"} if fixed else {}))
-    if s.get("spiralIntoCap"):
-        length = s.get("spiralIntoCapLength")
-        if length is not None and not 0 < length <= 12000:
-            s["spiralIntoCapLength"] = took(length, None, 0, 12000, above=True, field="SpiralIntoCapLength")
+    length = s.get("spiralIntoCapLength")
+    if length is not None and not 0 < length <= 12000:
+        s["spiralIntoCapLength"] = took(length, None, 0, 12000, above=True, field="SpiralIntoCapLength")
+        if not s.get("spiralIntoCap"):                  # nothing uses it while the box is off (#2416)
+            found[-1]["data"]["used"] = "unused"
     for name, hi in (("maxLiftedCageLength", 200000.0), ("embedment", 1000.0)):
         if s.get(name) is not None and not 0.0 <= s[name] <= hi:
             s[name] = took(s[name], None, 0.0, hi, field=name[0].upper() + name[1:])
