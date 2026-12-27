@@ -31,7 +31,6 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, a cell no longer keeps saying "Waiting for Excel" when you typed over a paste that was still waiting.
 - RebarX's notice after your first change no longer promises Ctrl+Z, which doesn't work in the window yet.
 - In a Windows contrast theme, Delete in the window's menus can now be read while the pointer is on it.
-- In the web window, an open menu now follows its button and stays inside the window as it grows. Double-clicking a menu item no longer presses what was behind it.
 - In RebarX, when fewer main bars continue down a pile, the sections spread the continuing bars around the cage and keep them in their original positions. The spacing check uses the same positions, including at laps.
 - In RebarX's tables, a number with a comma in the wrong place is now refused. Before, 512343,80 was stored as 51234380 without a warning when Windows' decimal sign is a point.
 - In RebarX's lists, such as a bar's size, you can open and close the list while typing and go on: 1, then 2, is 12 again, not 2. After the arrow keys, Enter takes the item the list shows.
