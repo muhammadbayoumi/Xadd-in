@@ -1330,13 +1330,24 @@ namespace RebarX.UI.Tests
             Assert.True(named[0].Dot.Point.Y > -6 && named[1].Dot.Point.Y < -8);
         }
 
+        /// <summary>Two runs beside each other but for 100 mm have one callout, with the level where the lower one ends (ChatGPT's review of #2319).</summary>
+        [Fact]
+        public void Runs_that_stand_together_are_named_once()
+        {
+            var type = Added(12000, AddedBarsStart.AtZoneTop, (0, 100, 10), (100, 12100, 20));
+            var named = Assert.Single(MainBarCallouts(type), c => c.Dot.Entity.Key == "P1-01");
+            Assert.Equal(new[] { "(01) \u00B7 20 H25", "BOTTOM 12.100" }, named.Lines.Select(l => l.Text));
+        }
+
         /// <summary>A main bar's callout counts the bar lines that hold its mark where its dot stands, whatever shares the mark elsewhere.</summary>
         [Fact]
         public void Every_main_bar_callout_counts_the_bars_at_its_dot()
         {
-            // ChatGPT's review of #2319: ten bars from the head beside ten identical ones that start at 6,000, on a turn.
+            // ChatGPT's review of #2319: ten bars from the head, and ten identical ones that start lower down, at a turn for one of these depths.
+            // The last two share a mark over all but 100 and 10 mm.
             var types = new[] { "A", "B", "C", "D", "E", "F", "G" }.Select(row => BundleTrialType(row)).Concat(new[] { Case24(), PairedPile(fewer: true), PairedPile(fewer: true, change: 10300),
-                Added(18000, AddedBarsStart.AtZoneTop, (0, 6000, 10), (6000, 18000, 20)) });
+                Added(12000, AddedBarsStart.AtZoneTop, (0, 100, 10), (100, 12100, 20)), Added(20000, AddedBarsStart.AtZoneTop, (0, 19900, 10), (19900, 19910, 16), (19910, 20000, 20)) })
+                .Concat(Enumerable.Range(0, 8).Select(i => 5925.0 + 25 * i).Select(at => Added(at + 12000, AddedBarsStart.AtZoneTop, (0, at, 10), (at, at + 12000, 20))));
             foreach (PileTypeSchedule type in types)
                 foreach (var callout in MainBarCallouts(type))
                 {
@@ -1346,7 +1357,7 @@ namespace RebarX.UI.Tests
                 }
         }
 
-        internal static IEnumerable<(Marker Dot, Polyline Leader, Label[] Lines)> MainBarCallouts(PileTypeSchedule type) => Callouts(BundlePaper(type)).Where(c =>
+        private static IEnumerable<(Marker Dot, Polyline Leader, Label[] Lines)> MainBarCallouts(PileTypeSchedule type) => Callouts(BundlePaper(type)).Where(c =>
             type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == c.Dot.Entity.Key));
 
         /// <summary>Case 24 names the two staggered lines together only above their first lap.</summary>

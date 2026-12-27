@@ -720,36 +720,37 @@ namespace mbi.rebarx.ui.drawing
             // again lower down on the same lines is named again.
             string Holding(Func<CageBar, bool> there) => string.Join(",", type.Lines.Select((line, i) => (Line: i, Bar: line.Bars.FirstOrDefault(there)))
                 .Where(l => l.Bar != null).Select(l => l.Line + ":" + l.Bar.Run));
-            (string Lines, (double First, double Last, double X)[] Places) Stand(CageBar piece, double x)
+            double lowest = MainBarBottom(type);
+            // A piece that ends away from the cage's bottom is named itself, though another of its mark stands over it.
+            bool Ends(CageBar piece) => Math.Abs(lowest - type.Row.CageLength) > Slack && Math.Abs(piece.To - lowest) <= Slack;
+            (string Lines, bool Ends, (double First, double Last, double X)[] Places) Stand(CageBar piece, double x)
             {
                 double[] ends = type.Lines.SelectMany(line => line.Bars).Where(b => b.Mark == piece.Mark).SelectMany(b => new[] { b.From, b.To })
                     .Where(at => at > piece.From + Slack && at < piece.To - Slack).Concat(new[] { piece.From, piece.To }).OrderBy(at => at).ToArray();
                 // Off the depth where another run of the mark starts or ends: which bars the dot counts would not be plain there.
                 double off = ClearMm * down;
-                var depths = ends.Zip(ends.Skip(1), (from, to) => (From: from == piece.From ? from : from + off, To: to == piece.To ? to : to - off, At: (from + to) / 2))
-                    .Where(s => s.To - s.From > Slack).Select(s => (s.From, s.To, Lines: Holding(b => b.Mark == piece.Mark && b.From < s.At && s.At < b.To))).ToList();
+                var whole = ends.Zip(ends.Skip(1), (from, to) => (From: from, To: to, At: (from + to) / 2))
+                    .Select(s => (s.From, s.To, s.At, Lines: Holding(b => b.Mark == piece.Mark && b.From < s.At && s.At < b.To))).ToList();
+                var depths = whole.Select(s => (From: s.From == piece.From ? s.From : s.From + off, To: s.To == piece.To ? s.To : s.To - off, s.At, s.Lines))
+                    .Where(s => s.To - s.From > Slack).ToList();
                 string own = Holding(b => b.Mark == piece.Mark && Math.Abs(b.From - piece.From) <= Slack && Math.Abs(b.To - piece.To) <= Slack);
-                var places = clear.OnBar(piece.From, piece.To, x, lap: false);
-                if (depths.Count == 0) return (own, places);
-                var alone = places.SelectMany(p => depths.Where(s => s.Lines == own)
+                var alone = clear.OnBar(piece.From, piece.To, x, lap: false).SelectMany(p => depths.Where(s => s.Lines == own)
                     .Select(s => (First: Math.Max(p.First, s.From), Last: Math.Min(p.Last, s.To), p.X))).Where(p => p.First <= p.Last).ToArray();
-                if (alone.Length > 0) return (own, alone);
-                var shared = depths.OrderByDescending(s => s.To - s.From).First();
-                return (shared.Lines, clear.OnBar(shared.From, shared.To, x, lap: false));
+                if (alone.Length > 0) return (own, Ends(piece), alone);
+                var shared = (depths.Count > 0 ? depths : whole).OrderByDescending(s => s.To - s.From).First();
+                return (shared.Lines, type.Lines.SelectMany(line => line.Bars).Any(b => b.Mark == piece.Mark && b.From < shared.At && shared.At < b.To && Ends(b)),
+                        depths.Count > 0 ? clear.OnBar(shared.From, shared.To, x, lap: false) : new[] { (shared.At, shared.At, x) });
             }
 
             var named = new HashSet<(string Mark, PileCage Cage, bool Ends, string Lines)>();
-            double lowest = MainBarBottom(type);
             foreach (var (bar, x, first) in drawn)
             {
                 if (!type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark)) continue;
-                // A piece that ends away from the cage's bottom is named itself, though another of its mark stands over it.
-                bool ends = Math.Abs(lowest - type.Row.CageLength) > Slack && Math.Abs(bar.To - lowest) <= Slack;
                 var stand = Stand(bar, x);
-                if (!named.Add((bar.Mark, Cage(bar), ends, stand.Lines))) continue;
+                if (!named.Add((bar.Mark, Cage(bar), stand.Ends, stand.Lines))) continue;
                 string name = BarLabels.Of(new[] { bar.Mark }, stand.Lines.Split(',').Length, bar.Bar, type.ShapeReference, null, null);
                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, bar.Mark),
-                                         ends ? new[] { name, "BOTTOM " + Level(type, bar.To) } : new[] { name },
+                                         stand.Ends ? new[] { name, "BOTTOM " + Level(type, lowest) } : new[] { name },
                                          stand.Places, first ? (bar.From + bar.To) / 2 : bar.From + 0.3 * (bar.To - bar.From)));
             }
 
