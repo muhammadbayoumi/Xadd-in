@@ -116,7 +116,7 @@ namespace mbi.rebarx.ui.results
 
             internal TableFaults(TableSnapshot table)
             {
-                Findings = TableFindings.Of(table, RebarXPages.SectionOf(table.TableId))
+                Findings = TableFindings.Of(table, RebarXSections.SectionOf(table.TableId))
                     .Where(f => f.RuleId == TableRuleIds.DuplicateKey || f.RuleId == TableRuleIds.MissingKey)
                     .SelectMany(f => f.Subjects, (f, subject) => (Finding: f, Subject: subject))
                     .ToLookup(pair => (pair.Finding.RuleId, pair.Subject), pair => pair.Finding);

@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
-using mbi.platform.hosting;
-using mbi.platform.modules;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
@@ -92,7 +90,7 @@ namespace mbi.rebarx.ui
             {
                 return new[]
                 {
-                    Column(zones, ClearSpacing, RebarXColumnWords.ClearSpacing, Millimetres, TableEditor.WholeNumberFormat,
+                    Column(zones, ClearSpacing, RebarXColumnWords.ClearSpacing, Millimetres, TableNumbers.Whole,
                            (read, index, row) => Number(ZoneOf(read, table, index)?.ClearSpacing)),
                 };
             }
@@ -102,7 +100,7 @@ namespace mbi.rebarx.ui
                 {
                     Column(zones, Turns, RebarXColumnWords.Turns, null, "0.0",
                            (read, index, row) => Number(ZoneOf(read, table, index)?.Turns)),
-                    Column(zones, SpiralLength, RebarXColumnWords.SpiralLength, Millimetres, TableEditor.WholeNumberFormat,
+                    Column(zones, SpiralLength, RebarXColumnWords.SpiralLength, Millimetres, TableNumbers.Whole,
                            (read, index, row) => Number(ZoneOf(read, table, index)?.SpiralLength)),
                     Column(zones, Bars, RebarXColumnWords.Bars, null, null,
                            (read, index, row) => SpiralBars(BarsOf(read, PileTables.Spiral, index))),
@@ -112,9 +110,9 @@ namespace mbi.rebarx.ui
             {
                 return new[]
                 {
-                    Column(zones, Rings, RebarXColumnWords.Rings, null, TableEditor.WholeNumberFormat,
+                    Column(zones, Rings, RebarXColumnWords.Rings, null, TableNumbers.Whole,
                            (read, index, row) => RingCount(BarsOf(read, PileTables.Rings, index))),
-                    Column(zones, CutLength, RebarXColumnWords.CutLength, Millimetres, TableEditor.WholeNumberFormat,
+                    Column(zones, CutLength, RebarXColumnWords.CutLength, Millimetres, TableNumbers.Whole,
                            (read, index, row) => CutLengths(BarsOf(read, PileTables.Rings, index))),
                 };
             }
@@ -233,7 +231,7 @@ namespace mbi.rebarx.ui
 
         // A whole number in a cell of words, as the grid writes one in a whole-number column beside it: in its format and in
         // the separators it takes by default, as a zone's span does (RebarXDerived.Span, #1395).
-        private static string Whole(int value) => value.ToString(TableEditor.WholeNumberFormat, CultureInfo.CurrentCulture);
+        private static string Whole(int value) => value.ToString(TableNumbers.Whole, CultureInfo.CurrentCulture);
 
         private static string Plural(int count, string word) =>
             count.ToString(CultureInfo.InvariantCulture) + " " + (count == 1 ? word : word + "s");

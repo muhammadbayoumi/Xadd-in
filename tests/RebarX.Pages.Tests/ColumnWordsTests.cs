@@ -3,26 +3,13 @@ using System.Linq;
 using mbi.platform.editing;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using RebarX.UI.Tests;
 using Xunit;
 
-namespace RebarX.UI.Tests
+namespace RebarX.Pages.Tests
 {
     public class ColumnWordsTests
     {
-        internal static IEnumerable<(string Table, string Header, string Words)> Columns()
-        {
-            var results = new RebarXResults(new RebarXReads(null, null, () => null));
-            foreach (var column in RebarXDerived.TypeFallbacks(null, null))
-                yield return (PileTables.Types, column.Header, column.Description);
-            foreach (var column in results.TypeColumns(RebarXTables.PileTypes))
-                yield return (PileTables.Types, column.Header, column.Description);
-            foreach (TableSchema zones in new[] { RebarXTables.LongitudinalZones, RebarXTables.SpiralZones, RebarXTables.RingZones })
-                foreach (var column in RebarXDerived.ZoneSpans(zones, () => System.Globalization.CultureInfo.InvariantCulture.NumberFormat).Concat(results.ZoneColumns(zones)))
-                    yield return (zones.TableId, column.Header, column.Description);
-            foreach (var column in RebarXDerived.SettingsFallbacks())
-                yield return (PileTables.Settings, column.Header, column.Description);
-        }
-
         [Fact]
         public void Each_column_says_the_words_the_owner_approved()
         {
@@ -55,13 +42,13 @@ namespace RebarX.UI.Tests
                 "Spiral into the pile cap",
             };
             expected.AddRange(choices.Select(header => (PileTables.Settings, header, "Left blank, so RebarX takes this choice.")));
-            Assert.Equal(expected, Columns());
+            Assert.Equal(expected, ColumnWords.Columns());
         }
 
         [Fact]
         public void Every_sentence_is_short_and_plain()
         {
-            foreach (string words in Columns().Select(c => c.Words).Distinct())
+            foreach (string words in ColumnWords.Columns().Select(c => c.Words).Distinct())
             {
                 Assert.InRange(words.Length, 1, 109);
                 Assert.DoesNotMatch(@"#\d|\b[A-Z]{1,2}(-[A-Z]{1,2})?-?\d{1,2}\b", words);
@@ -70,6 +57,6 @@ namespace RebarX.UI.Tests
 
         [Fact]
         public void The_default_bottom_cover_is_the_one_the_words_name() =>
-            Assert.Contains(PilePreferences.DefaultBottomCover + " mm", Columns().Single(c => c.Header == "Bottom cover").Words);
+            Assert.Contains(PilePreferences.DefaultBottomCover + " mm", ColumnWords.Columns().Single(c => c.Header == "Bottom cover").Words);
     }
 }

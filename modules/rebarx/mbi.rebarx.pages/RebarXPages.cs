@@ -9,14 +9,14 @@ namespace mbi.rebarx.ui
     /// <summary>One page of RebarX's tree: its place, its words and its tables, for any window.</summary>
     internal sealed class RebarXPage
     {
-        internal RebarXPage(string id, string title, string section, bool showsDrawing, params (TableSchema Schema, string Caption)[] tables)
+        internal RebarXPage(string id, string title, string section, bool showsDrawing, params string[] captions)
         {
             Id = id;
+            Tables = RebarXSections.TablesOf(id).Select((schema, i) => (schema, captions.Length == 0 ? null : captions[i])).ToList();
             // A page of one table is named as its sheet is, by the table's name in words ("PileTypes" reads "Pile types").
-            Title = title ?? RebarXTables.Words(tables[0].Schema.TableId);
+            Title = title ?? RebarXTables.Words(Tables[0].Schema.TableId);
             Section = section;
             ShowsDrawing = showsDrawing;
-            Tables = tables;
         }
 
         internal string Id { get; }
@@ -42,12 +42,12 @@ namespace mbi.rebarx.ui
     /// </summary>
     internal static class RebarXPages
     {
-        internal const string PileTypesPage = "pile-types";
-        internal const string CagePage = "cage";
-        internal const string PilesPage = "piles";
-        internal const string PileCapsPage = "pile-caps";
-        internal const string SchedulePage = "schedule";
-        internal const string SettingsPage = "settings";
+        internal const string PileTypesPage = RebarXSections.PileTypes;
+        internal const string CagePage = RebarXSections.Cage;
+        internal const string PilesPage = RebarXSections.Piles;
+        internal const string PileCapsPage = RebarXSections.PileCaps;
+        internal const string SchedulePage = RebarXSections.Schedule;
+        internal const string SettingsPage = RebarXSections.Settings;
 
         // The two headings of the concept's list, under which an element's pages sit in the tree (v26,
         // docs/rebarx/pages/2026-12-16-piles-module-concept-v26/review-v26.html lines 187-188 and 594-597; README
@@ -56,19 +56,23 @@ namespace mbi.rebarx.ui
         internal const string InputSection = "Input";
         internal const string OutputSection = "Output";
 
-        /// <summary>The pages, in the tree's order.</summary>
+        // RebarX's group in the tree with its mark in the icon column, the owner's choice, B, mesh outline (#1027 -7883642283), and its one element.
+        internal const string GroupId = "rebarx";
+        internal const string Glyph = "rebarx";
+        internal const string ElementId = "pile";
+
+        /// <summary>The pages, in the tree's order, which is that of <see cref="RebarXSections"/>.</summary>
         internal static readonly IReadOnlyList<RebarXPage> All = new[]
         {
-            new RebarXPage(PileTypesPage, null, InputSection, true, (RebarXTables.PileTypes, null)),
-            new RebarXPage(CagePage, "Cage", InputSection, true,
-                           (RebarXTables.LongitudinalZones, "Longitudinal"), (RebarXTables.SpiralZones, "Spiral"), (RebarXTables.RingZones, "Rings")),
-            new RebarXPage(PilesPage, null, InputSection, true, (RebarXTables.Piles, null)),
-            new RebarXPage(PileCapsPage, null, InputSection, false, (RebarXTables.PileCaps, null)),
+            new RebarXPage(PileTypesPage, null, InputSection, true),
+            new RebarXPage(CagePage, "Cage", InputSection, true, "Longitudinal", "Spiral", "Rings"),
+            new RebarXPage(PilesPage, null, InputSection, true),
+            new RebarXPage(PileCapsPage, null, InputSection, false),
             // Calculate's output, read back, under Output (#1097): the concept's name for the page, which its first version gave
             // and v26 keeps (v1.html line 146), and its role (review-v26.html line 185).
-            new RebarXPage(SchedulePage, "Bar schedule", OutputSection, false, (BbsTable.Schema, null)),
+            new RebarXPage(SchedulePage, "Bar schedule", OutputSection, false),
             // Last, under neither heading, after a line (v22).
-            new RebarXPage(SettingsPage, null, null, false, (RebarXTables.Settings, null)),
+            new RebarXPage(SettingsPage, null, null, false),
         };
 
         /// <summary>The page with this id, or null.</summary>
@@ -78,7 +82,7 @@ namespace mbi.rebarx.ui
         /// The section a table's findings count in: the page that shows it, as the window's sidebar counts a page (design-shell
         /// 5.3). Null for a table no page shows.
         /// </summary>
-        internal static string SectionOf(string tableId) => Showing(tableId)?.Id;
+        internal static string SectionOf(string tableId) => RebarXSections.SectionOf(tableId);
 
         /// <summary>A table's caption on its page, where the page holds several tables (Cage's zones); null where it holds only it.</summary>
         internal static string CaptionOf(string tableId) =>

@@ -38,8 +38,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- RebarX's own other half, which draws it, the tests and the gallery. No other module and nothing of the platform. -->
+    <!-- RebarX's own other halves, its pages and what draws them, the tests and the gallery. No other module and nothing of the platform. -->
+    <InternalsVisibleTo Include="mbi.rebarx.pages" />
     <InternalsVisibleTo Include="mbi.rebarx.ui" />
+    <InternalsVisibleTo Include="RebarX.Pages.Tests" />
     <InternalsVisibleTo Include="RebarX.Project.Tests" />
     <InternalsVisibleTo Include="RebarX.UI.Tests" />
     <InternalsVisibleTo Include="mbi.gallery" />

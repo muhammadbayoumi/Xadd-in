@@ -3,13 +3,18 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using mbi.rebarx.ui;
+using RebarX.UI.Tests;
 using Xunit;
 
-namespace RebarX.UI.Tests
+namespace RebarX.Pages.Tests
 {
     /// <summary>RebarX's page tree as data (#2066), which every window builds its tree from.</summary>
     public class RebarXPagesTests
     {
+        // A finding counts in a section and shows on its page: one list of ids, in one order.
+        [Fact]
+        public void Each_section_is_a_page_in_the_same_order() => Assert.Equal(RebarXSections.Ids, RebarXPages.All.Select(p => p.Id));
+
         [Fact]
         public void The_tree_is_these_six_pages_in_this_order()
         {
@@ -50,33 +55,6 @@ namespace RebarX.UI.Tests
         {
             string id = mbi.rebarx.ui.results.BbsTable.Schema.TableId;
             Assert.Equal(("schedule", null), (RebarXPages.SectionOf(id), RebarXPages.CaptionOf(id)));
-        }
-
-        [Fact]
-        public void The_page_list_names_no_window()
-        {
-            string code = CodeOf("..", "mbi.rebarx.project", "RebarXPages.cs");
-
-            Assert.Contains("class RebarXPages", code);
-            Assert.Empty(Windows(code));
-            Assert.Equal(new[] { "System.Windows.Forms" }, Windows("using System.Windows.Forms;\r\n" + code));
-            Assert.Empty(Windows("// not a TableView\r\n/* nor\r\nRebarXContent */" + code));
-        }
-
-        // A file of RebarX's window project, as it is in the repository.
-        internal static string CodeOf(params string[] file)
-        {
-            var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "mbiXaddin.slnx"))) dir = dir.Parent;
-            Assert.NotNull(dir);
-            return File.ReadAllText(Path.Combine(dir.FullName, "modules", "rebarx", "mbi.rebarx.ui", Path.Combine(file)));
-        }
-
-        // What of a window a file's code names, its comments left out.
-        internal static string[] Windows(string code)
-        {
-            string bare = Regex.Replace(code, @"/\*.*?\*/|//[^\r\n]*", " ", RegexOptions.Singleline);
-            return new[] { "System.Windows.Forms", "mbi.platform.hosting", "TableView", "RebarXContent" }.Where(bare.Contains).ToArray();
         }
     }
 }
