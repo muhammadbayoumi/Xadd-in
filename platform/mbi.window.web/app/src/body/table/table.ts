@@ -106,7 +106,7 @@ export class Table {
   private starts: number[] = [0];
   // What the window was told last, and whether it is told with the next picture.
   private told: Spot = { row: -1, column: '' };
-  private telling = false;
+  private telling = 0;
   private stopDrag = () => {};
 
   constructor(private readonly root: HTMLElement, private readonly tell: (cell: Spot) => void) {
@@ -144,6 +144,7 @@ export class Table {
   close() {
     this.stopDrag();
     cancelAnimationFrame(this.sizing);
+    cancelAnimationFrame(this.telling);
     this.sizes.disconnect();
     this.root.replaceChildren();
   }
@@ -507,10 +508,9 @@ export class Table {
   private moved() {
     this.speak();
     if (this.telling) return;
-    this.telling = true;
     // Once for each picture, and the last place alone: a held arrow does not fill the window's queue.
-    requestAnimationFrame(() => {
-      this.telling = false;
+    this.telling = requestAnimationFrame(() => {
+      this.telling = 0;
       const now = this.picked.cursor ?? { row: newLine, column: '' };
       if (now.row === this.told.row && now.column === this.told.column) return;
       this.told = { ...now };

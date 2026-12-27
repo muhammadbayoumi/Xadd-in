@@ -341,10 +341,10 @@ test('A new size of the window leaves no error', async () => {
       page.frameElement.style.height = `${height}px`;
       await picture();
       await picture();
-      // The columns fill the card, or go on beside it.
-      equal([width, seen, grids().map((grid) => grid.offsetWidth >= grid.parentElement.clientWidth)], [width, [], grids().map(() => true)]);
+      // The columns fill the card, and at 420, where they have no room, go on beside it.
+      const over = grids().map((grid) => grid.offsetWidth - grid.parentElement.clientWidth);
+      equal([width, height, seen, over.map((each) => (width === 420 ? each >= 0 : each === 0))], [width, height, [], over.map(() => true)]);
     }
-    equal(grids().map((grid) => grid.offsetWidth - grid.parentElement.clientWidth), grids().map(() => 0));
   }
 });
 
@@ -369,6 +369,23 @@ test('No picture shows the columns of the size before', async () => {
   equal(seen, [0, 0, 0, 0]);
 });
 
+test('A higher window shows more rows', async () => {
+  const { page, covered } = await openTables(tableOf(500, 5), { width: 1100, height: 300 });
+  await painted(page);
+  page.frameElement.style.height = '1100px';
+  await painted(page);
+  await painted(page);
+  equal(covered(), [true, true, true, true]);
+});
+
+test('A table that is gone says nothing more', async () => {
+  const { page } = await openTables(tableOf(3));
+  page.say({ t: 'words', v: 1, text: 'Open a project.' });
+  await painted(page);
+  await painted(page);
+  equal(page.sent.filter(({ t }) => t === 'select'), []);
+});
+
 test('The columns fit when a scrollbar comes with rows', async () => {
   const { page, grid, card } = await openTables(tableOf(3, 4), { height: 300 }), wide = grid.offsetWidth, seen = [];
   page.addEventListener('error', (event) => { seen.push(event.message); event.preventDefault(); });
@@ -376,7 +393,8 @@ test('The columns fit when a scrollbar comes with rows', async () => {
   await painted(page);
   const order = Array.from({ length: 40 }, (_, index) => index + 1);
   page.say(changed({ order, cells: order.slice(3).flatMap((row) => [0, 1, 2, 3].map((at) => ({ row, at, text: '1' }))) }));
-  await until(() => grid.offsetWidth === card.clientWidth);
+  // The scrollbar is told of with one picture, and followed with the next.
+  await painted(page);
   await painted(page);
   equal([grid.offsetWidth < wide, card.scrollWidth === card.clientWidth, seen], [true, true, []]);
 });
