@@ -140,6 +140,10 @@ internal static class Program
             export(3, () => RebarXSheet3.Of(type, title, notes, input.Parties, input.Revisions, input.References, schedule.KeyPlan(type),
                                             RebarXSheet3.SheetsOf(type), "cases"));
 
+        if (type.Zones.Count != 0)
+            export(RebarXScheduleSheet.NumberOf(type), () => RebarXScheduleSheet.Of(type, title, notes, input.Parties,
+                input.Revisions, input.References, schedule.KeyPlan(type), RebarXScheduleSheet.NumberOf(type), "cases"));
+
         var levels = new List<object>();
         foreach (SchedulePile s in schedule.Piles.Where(s => s.TypeMark == type.Mark && s.Row.CutOff != null && s.Row.Toe != null))
         {

@@ -67,6 +67,9 @@ namespace mbi.rebarx.ui
         private string _sectionsMark;
         private Sheet _sectionsSheet;
         private string _noSectionsSheet;
+        private string _scheduleMark;
+        private Sheet _scheduleSheet;
+        private string _noScheduleSheet;
         private readonly Dictionary<PileTypeSchedule, RebarXListsSheet> _fits = new Dictionary<PileTypeSchedule, RebarXListsSheet>();
         private string _listsMark;
         private Sheet _listsSheet;
@@ -216,6 +219,7 @@ namespace mbi.rebarx.ui
                 string why;
                 Compose(type, out why);
                 if (why == null && RebarXSheet3.Needed(type)) ComposeSections(type, out why);
+                if (why == null) ScheduleSheetOf(type.Mark, out why);
                 if (why == null && NeedsListsSheet(type.Mark)) ListsSheetOf(type.Mark, out why);
                 if (why != null) none.Add(type.Mark, why);
             }
@@ -303,13 +307,52 @@ namespace mbi.rebarx.ui
             return fit;
         }
 
+        private PileTypeSchedule DrawnWithCage(string mark)
+        {
+            if (mark == null || !Drawings.Types.Any(t => PileMarks.Comparer.Equals(t.Mark, mark))) return null;
+            var type = Schedule.Types.First(t => PileMarks.Comparer.Equals(t.Mark, mark));
+            return type.Zones.Count == 0 ? null : type;
+        }
+
+        internal string ScheduleSheetView(string mark)
+        {
+            var type = DrawnWithCage(mark);
+            return type == null ? null : "Sheet " + RebarXScheduleSheet.NumberOf(type).ToString(CultureInfo.InvariantCulture);
+        }
+
+        internal Sheet ScheduleSheetOf(string mark, out string why)
+        {
+            why = null;
+            var type = DrawnWithCage(mark);
+            if (type == null) return null;
+            if (_scheduleMark != type.Mark)
+            {
+                _scheduleMark = type.Mark;
+                _scheduleSheet = null;
+                _noScheduleSheet = null;
+                try
+                {
+                    var fit = Fit(type);
+                    _scheduleSheet = RebarXScheduleSheet.Of(type, Title, fit.Notes, Parties, Revisions, fit.References,
+                                                           Schedule.KeyPlan(type), fit.Sheets, Version, ProjectWidth());
+                }
+                catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
+                {
+                    string view = ScheduleSheetView(type.Mark);
+                    _log?.Warning("RebarX has no " + view + " for " + type.Mark + ".");
+                    _noScheduleSheet = NoSheetText(type.Mark, view, type, ex);
+                }
+            }
+            why = _noScheduleSheet;
+            return _scheduleSheet;
+        }
+
         internal bool NeedsListsSheet(string mark) => ListsSheetView(mark) != null;
 
         internal string ListsSheetView(string mark)
         {
-            if (mark == null || !Drawings.Types.Any(t => PileMarks.Comparer.Equals(t.Mark, mark))) return null;
-            var type = Schedule.Types.First(t => PileMarks.Comparer.Equals(t.Mark, mark));
-            if (type.Zones.Count == 0) return null;
+            var type = DrawnWithCage(mark);
+            if (type == null) return null;
             var fit = Fit(type);
             return fit.DocumentsLeft == 0 && fit.ProjectNotesLeft == 0 ? null : "Sheet " + fit.Sheets.ToString(CultureInfo.InvariantCulture);
         }
