@@ -87,7 +87,9 @@ namespace Window.Core.Tests
         {
             int sum = share.SidebarWidth + share.PageWidth + share.SidePaneWidth + share.ActivityPanelWidth;
             bool sidebar = share.SidebarWidth == 0 || (share.SidebarWidth >= 216 && share.SidebarWidth <= 420);
-            if (sum != width || !sidebar || (width >= 600 && share.PageWidth < 320)) Assert.Fail(Case(share, what));
+            // Under 600 an open pane has the page's room: nothing of it is squeezed (#2336).
+            bool whole = !share.SidePaneOpen || width >= 600 || (share.Expanded && share.PageWidth == 0 && share.SidePaneWidth == width);
+            if (sum != width || !sidebar || !whole || (width >= 600 && share.PageWidth < 320)) Assert.Fail(Case(share, what));
         }
 
         private static string Case(WidthShare share, string what) => share.Width + " " + what + ": " + Parts(share);
@@ -268,6 +270,93 @@ namespace Window.Core.Tests
             Assert.Equal("width", Assert.Throws<ArgumentOutOfRangeException>(() => WidthShare.WithDraggedEdges(-1, null, null)).ParamName);
         }
 
+        // ---------- under the minimum width ----------
+
+        // The web window is under 600 where its screen is too small for its smallest one, as where Windows' text is big: 1920 at
+        // 150 % with a text of 225 % leaves 569 (#2336). The open pane then has the page's room, as an expanded one does.
+        [Theory]
+        [InlineData(600, false, "0 / 320 / 280")]
+        [InlineData(599, true, "0 / 0 / 599")]
+        [InlineData(320, true, "0 / 0 / 320")]
+        [InlineData(0, true, "0 / 0 / 0")]
+        public void A_web_window_under_600_shows_its_open_pane_expanded(int width, bool expanded, string parts)
+        {
+            WidthShare share = Open(width, "pane", 400, 600);
+
+            Assert.Equal(expanded, share.Expanded);
+            Assert.Equal(parts, Parts(share));
+
+            // No edge is dragged there, and what the user kept stays.
+            Assert.Equal(0, share.SidebarDragLimit);
+            Assert.Equal(share.SidePaneWidth, share.SidePaneDragLimit);
+            share.DragSidebar(300);
+            share.DragSidePane(300);
+            Assert.Equal(parts, Parts(share));
+            Assert.Equal(400, share.KeptSidebarWidth);
+            Assert.Equal(600, share.KeptSidePaneWidth);
+        }
+
+        [Fact]
+        public void Under_600_a_closed_pane_leaves_the_page_the_window()
+        {
+            Assert.Equal("0 / 599 / 0", Parts(Open(599)));
+
+            // Closed while it had the page's room: it is not expanded when it opens again, wider.
+            WidthShare share = Open(599, "pane");
+            Assert.True(share.Expanded);
+            share.CloseSidePane();
+            Assert.False(share.Expanded);
+            Assert.Equal("0 / 599 / 0", Parts(share));
+            share.Resize(1100);
+            share.OpenSidePane();
+            Assert.Equal("320 / 448 / 332", Parts(share));
+            Assert.False(share.Expanded);
+        }
+
+        [Fact]
+        public void ToggleExpand_changes_nothing_under_600_and_the_users_choice_comes_back()
+        {
+            WidthShare share = Open(599, "pane");
+            share.ToggleExpand();
+            Assert.True(share.Expanded);
+            Assert.Equal("0 / 0 / 599", Parts(share));
+
+            share.Resize(1100);
+            Assert.False(share.Expanded);
+            Assert.Equal("320 / 448 / 332", Parts(share));
+        }
+
+        [Fact]
+        public void What_the_user_expanded_is_expanded_under_600_and_above()
+        {
+            WidthShare share = Open(1100, "pane");
+            share.ToggleExpand();
+            foreach (int width in new[] { 599, 0, 1100 })
+            {
+                share.Resize(width);
+                Assert.True(share.Expanded);
+                Assert.Equal(0, share.PageWidth);
+            }
+            Assert.Equal("320 / 0 / 780", Parts(share));
+            share.ToggleExpand();
+            Assert.Equal("320 / 448 / 332", Parts(share));
+        }
+
+        [Fact]
+        public void Under_600_the_sidebar_still_opens_over_the_pane_that_keeps_the_whole_width()
+        {
+            WidthShare share = Open(599, "pane");
+            share.ToggleSidebar();
+            Assert.True(share.SidebarOverPage);
+            Assert.Equal("320 / 0 / 599", Parts(share));
+            Assert.Equal(320, share.SidebarDragLimit);
+
+            // As anywhere else, it closes once there is room for it beside the page.
+            share.Resize(1100);
+            Assert.False(share.SidebarOverPage);
+            Assert.Equal("320 / 448 / 332", Parts(share));
+        }
+
         // ---------- today's window ----------
 
         [Fact]
@@ -285,6 +374,20 @@ namespace Window.Core.Tests
             Assert.Null(today.KeptSidebarWidth);
             Assert.Null(today.KeptSidePaneWidth);
             Assert.Equal("320 / 640 / 320", Parts(today));
+        }
+
+        // It is never drawn under 600: there its numbers are as they were, and only the user expands the pane (#2336).
+        [Fact]
+        public void Todays_window_under_600_is_as_it_was()
+        {
+            var today = new WidthShare(599, WindowSizes.SidebarWidth, WindowSizes.SidePaneWidth);
+            today.OpenSidePane();
+            Assert.False(today.Expanded);
+            Assert.Equal("0 / 319 / 280", Parts(today));
+
+            today.ToggleExpand();
+            Assert.True(today.Expanded);
+            Assert.Equal("0 / 0 / 599", Parts(today));
         }
 
         [Theory]

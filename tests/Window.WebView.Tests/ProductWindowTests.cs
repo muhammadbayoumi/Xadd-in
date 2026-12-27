@@ -469,6 +469,39 @@ namespace Window.WebView.Tests
             Assert.Empty(Got());
         }
 
+        // A screen whose work area holds less than the smallest window at Windows' text of 200 %, which is 1200 × 800 inside
+        // (#2336). The window can then be 1100 × 640 inside, as the widest one on 1920 at 150 % with a text of 225 % is under 600.
+        private static readonly MonitorInfo Small = new MonitorInfo(new Rectangle(0, 0, 1024, 640), new Rectangle(0, 0, 1024, 600), 96, true);
+
+        [Fact]
+        public void The_page_hears_its_width_at_the_scale_it_is_drawn_with_and_again_once_Windows_text_size_changes()
+        {
+            _windows.Screen = Small;
+            _windows.Text = 200;
+            _store.Settings = WindowSettings.Install.WithSidePaneAtStart(true);
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            Got(true);
+            window.Window.ClientSize = new Size(1100, 640);
+            Assert.Equal(new Size(1100, 640), window.Window.ClientSize);
+
+            // 1100 pixels are 550 on the page: under 600, where the open pane has the page's room.
+            Assert.Contains(@"""sidebar"":{""width"":0,""over"":false,""edge"":null},""pane"":{""width"":550,""left"":false,""expanded"":true,""edge"":null}",
+                Got().Last(m => m.Contains("\"widths\"")));
+
+            // The user made the text smaller in Settings and comes back to the window.
+            _windows.Text = 100;
+            SendMessage(window.Window.Handle, 0x0006, IntPtr.Zero, null);
+            SendMessage(window.Window.Handle, 0x0006, new IntPtr(1), null);
+            Assert.Contains(@"""sidebar"":{""width"":320,""over"":false,""edge"":{""least"":216,""most"":420}}," +
+                            @"""pane"":{""width"":332,""left"":false,""expanded"":false,""edge"":{""least"":332,""most"":460}}",
+                Got().First(m => m.Contains("\"widths\"")));
+            // The window itself stays where it was.
+            Assert.Equal(new Size(1100, 640), window.Window.ClientSize);
+            Assert.Empty(_log.Errors);
+        }
+
         [Fact]
         public void The_drawing_waits_until_the_windows_edge_is_let_go()
         {

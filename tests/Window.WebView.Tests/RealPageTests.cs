@@ -51,7 +51,9 @@ namespace Window.WebView.Tests
                     shown.Page.Send(WebMessages.WordsText("Hello"));
                     Until(() => Script(shown.Core, "document.getElementById('words').textContent") == "\"Hello\"");
                     Assert.Equal("true", Script(shown.Core, "document.hasFocus()"));
-                    double ratio = shown.Window.Dpi / 96.0;
+                    // WebView2 draws the page at the screen's scale times Windows' text size: the page's own scale, whatever
+                    // this computer is set to (#2336).
+                    double ratio = shown.Window.PageDpi / 96.0;
                     Assert.Equal("true", Script(shown.Core, "Math.abs(devicePixelRatio - " + ratio.ToString(System.Globalization.CultureInfo.InvariantCulture) + ") < 0.01"));
                     Assert.InRange(int.Parse(Script(shown.Core, "innerWidth")) * ratio, shown.Window.ClientSize.Width - 2, shown.Window.ClientSize.Width + 2);
                     Assert.InRange(int.Parse(Script(shown.Core, "innerHeight")) * ratio, shown.Window.ClientSize.Height - 2, shown.Window.ClientSize.Height + 2);
