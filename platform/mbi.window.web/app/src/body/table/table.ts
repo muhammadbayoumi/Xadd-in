@@ -339,6 +339,7 @@ export class Table {
       this.rows.set(id, { cells });
     }
     this.drawn.clear();
+    this.covered = [];
     this.card.querySelector('.table-grid, .table-none')?.remove();
     this.grid = null;
     if (head.none !== undefined) {
@@ -699,19 +700,26 @@ export class Table {
     const { scrollLeft, clientWidth } = this.card, { starts, grid } = this, left = scrollLeft + starts[1], right = scrollLeft + clientWidth - this.actionWidth;
     grid!.toggleAttribute('data-under', starts.at(-1)! - right >= 1);
     const now = this.columns.map((_, at) => at).filter((at) => at > 0 && starts[at] < right && starts[at + 1] > left && (starts[at] < left || starts[at + 1] > right));
+    for (const at of now) {
+      if (starts[at] < left) this.card.style.setProperty('--cut-left', `${left - starts[at]}px`);
+      if (starts[at + 1] > right) this.card.style.setProperty('--cut-right', `${starts[at + 1] - right}px`);
+    }
     for (const at of new Set([...this.covered, ...now])) {
-      if (starts[at] < left) grid!.style.setProperty('--cut-left', `${left - starts[at]}px`);
-      if (starts[at + 1] > right) grid!.style.setProperty('--cut-right', `${starts[at + 1] - right}px`);
       for (const [id, { cells }] of this.drawn) set(cells[at], 'data-cut', now.includes(at) ? this.cutAt(this.rows.get(id)!.cells[at], at, left, right) : undefined);
     }
     this.covered = now;
+    // An open box as its cell, but where the column is wider than the view and is read by scrolling. The next key brings it into view.
+    const { spot, label, text } = this.editor, at = this.picked.at;
+    const hides = spot && text && now.includes(at) && starts[at + 1] - starts[at] <= right - left;
+    set(label, 'data-cut', hides ? (starts[at] < left ? 'left' : 'right') : undefined);
   }
 
   private cutAt(cell: Cell, at: number, left: number, right: number) {
     const text = this.shown(cell, at), wide = this.widthOf(text, this.kindOf(cell, at) === 'typed' ? this.fonts.typed : this.fonts.italic);
     // Words that no scroll shows whole are read by scrolling.
     if (!/\p{Nd}/u.test(text) || wide > right - left) return undefined;
-    const from = this.starts[at] + this.sides / 2, to = this.starts[at + 1] - this.sides / 2 - (this.signed[at] ? signRoom : 0) - arrowRoom(this.columns[at]);
+    // A contrast theme draws a line at each cell's right.
+    const lined = document.documentElement.dataset.theme === 'contrast' ? 1 : 0, from = this.starts[at] + this.sides / 2, to = this.starts[at + 1] - lined - this.sides / 2 - (this.signed[at] ? signRoom : 0) - arrowRoom(this.columns[at]);
     const side = cell.side ?? this.columns[at].side, begins = side === 'right' ? to - wide : side === 'middle' ? (from + to - wide) / 2 : from;
     return begins < left - 0.5 ? 'left' : begins + wide > right + 0.5 ? 'right' : undefined;
   }
@@ -929,6 +937,7 @@ export class Table {
     this.fit();
     const line = this.drawn.get(row);
     if (line) this.write(line, data);
+    this.cover();
     this.speak();
     if (creating) this.draw();
     this.send.typed(spot, text ?? '', edit, back);

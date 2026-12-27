@@ -497,9 +497,15 @@ async function openPiles(count, width, height, theme) {
       if (!text) { if (each.dataset.cut) found.push('a mark on nothing'); continue; }
       range.selectNodeContents(each.firstElementChild);
       const box = range.getBoundingClientRect(), short = Math.max(left - box.left, box.right - right), seen = place(each).right > left + 1 && place(each).left < right - 1;
-      const marked = each.dataset.cut !== undefined && style(each.firstElementChild).clipPath === 'inset(50%)' && style(each, '::after').content.startsWith('"\u2026"');
-      if (seen && /\d/.test(text) && short > 1.5 && !marked) found.push(`${text} is cut by ${short}`);
-      if (short < -1.5 && each.dataset.cut) found.push(`${text} is whole and has a mark`);
+      const mark = style(each, '::after'), marked = each.dataset.cut !== undefined && style(each.firstElementChild).clipPath === 'inset(50%)' && mark.content.startsWith('"\u2026"');
+      if (seen && /\d/.test(text) && short > 0.8 && !marked) found.push(`${text} is cut by ${short}`);
+      if (short < -0.8 && each.dataset.cut) found.push(`${text} is whole and has a mark`);
+      if (!marked) continue;
+      // The mark lies in what is in sight of its cell, clear of a sign, and shows wherever there is room for it.
+      const cellAt = place(each), from = cellAt.left + parseFloat(mark.left), to = from + parseFloat(mark.width), icon = each.querySelector('svg[data-sign]');
+      const room = Math.min(right, cellAt.right - parseFloat(style(each).paddingRight)) - Math.max(left, cellAt.left);
+      if (to > from && (from < left - 0.8 || to > right + 0.8 || (icon && place(icon).left < right && to > place(icon).left))) found.push(`the mark of ${text} lies at ${from} to ${to}`);
+      if (mark.overflow !== 'clip' || mark.opacity !== '1' || (room > 26 && to - from < 10)) found.push(`the mark of ${text} is not seen in ${room}`);
     }
     return found;
   };
@@ -519,6 +525,15 @@ test('No number is cut to another one', async () => {
       marks += cell(1, 4).dataset.cut ? 1 : 0;
     }
     equal([at, marks > 0], [at, true]);
+    // Pixel by pixel where values begin and end to be cut, and in jumps back.
+    for (let left = 60; left < 160; left++) {
+      scroll(0, left);
+      equal([at, left, wrong()], [at, left, []]);
+    }
+    for (const left of [most(), 170, 120, 40, 0]) {
+      scroll(0, left);
+      equal([at, 'back', left, wrong()], [at, 'back', left, []]);
+    }
   }
 });
 
@@ -550,6 +565,41 @@ test('The cursor on a cut number shows it whole', async () => {
   const under = [2, 3, 4, 5, 6].find((at) => cell(1, at).dataset.cut);
   page.say(changed({ cells: [{ row: 1, at: under, text: '-7' }, { row: 3, at: under, text: '' }] }));
   equal([wrong(), cell(3, under).dataset.cut], [[], undefined]);
+});
+
+test('An open box shows no part of its number', async () => {
+  const { page, cell, card, grid, wrong, scroll, style, place, bin } = await openPiles(4, 600, 400, 'clay.light');
+  grid.focus();
+  for (let at = 0; at < 4; at++) await press('ArrowRight');
+  await press('F2');
+  const box = card.querySelector('.table-editor'), input = box.querySelector('input'), hidden = () => style(input).color === 'rgba(0, 0, 0, 0)';
+  equal([input.value, hidden(), style(box, '::after').content], ['-12.75', false, 'none']);
+  // Under the first column, then under the trash.
+  for (const left of [place(cell(1, 4)).right - place(cell(1, 0)).right - 30, 0]) {
+    scroll(0, left);
+    if (!left) page.frameElement.style.width = `${600 - (bin().left - place(cell(1, 4)).right) - 30}px`;
+    await painted(page);
+    await painted(page);
+    scroll(0, left);
+    const mark = style(box, '::after'), from = place(box).left + parseFloat(mark.left);
+    equal([left > 0, hidden(), mark.content.startsWith('"\u2026"'), from >= place(cell(1, 0)).right, from + parseFloat(mark.width) <= bin().left + 0.8, input.value], [left > 0, true, true, true, true, '-12.75']);
+  }
+  // The next key brings the box into view, and its text with it.
+  input.select();
+  await press('9');
+  equal([hidden(), input.value, page.document.activeElement === input], [false, '9', true]);
+  // Taken by a press elsewhere, its new value is measured at once: a short one can be whole where the old one was cut.
+  const edge = place(cell(1, 4)).right - place(cell(1, 0)).right;
+  scroll(0, card.scrollLeft + edge - 48);
+  page.document.dispatchEvent(new page.MouseEvent('mousedown', { bubbles: true }));
+  equal([cell(1, 4).textContent, cell(1, 4).dataset.cut, wrong()], ['9', undefined, []]);
+});
+
+test('A narrower table takes the place of a scrolled one', async () => {
+  const { page, scroll, rows, head } = await openTables(tableOf(4, 14), { width: 600 });
+  scroll(0, 300);
+  page.say(tableOf(4, 1));
+  equal([head().length, rows().length], [1, 4]);
 });
 
 test('No line runs through the words of the new row', async () => {

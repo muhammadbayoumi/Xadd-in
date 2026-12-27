@@ -97,14 +97,15 @@
 }
 
 .table-grid [data-room] {
-  padding-right: calc(20px + var(--cell));   /* 16 of the sign, 4 before it and the cell's own */
+  --end: calc(20px + var(--cell));           /* 16 of the sign, 4 before it and the cell's own */
+  padding-right: var(--end);
 }
 
 .table-grid td[data-leading] { padding-left: calc(20px + var(--cell)); }
 .table-grid td[data-leading] svg[data-sign] { left: 7px; right: auto; }
 
-.table-grid [data-choice] { padding-right: calc(28px + var(--cell)); }
-.table-grid [data-choice][data-room] { padding-right: calc(48px + var(--cell)); }
+.table-grid [data-choice] { --end: calc(28px + var(--cell)); padding-right: var(--end); }
+.table-grid [data-choice][data-room] { --end: calc(48px + var(--cell)); }
 .table-grid [data-choice] svg[data-sign] { right: 36px; }
 
 .table-card .dropdown-chevron {
@@ -189,12 +190,43 @@
 .table-grid td[data-cut]::after {
   content: "\2026" / "";
   position: absolute;
-  inset-block: 0;
+  inset: 0;
+  overflow: clip;
   line-height: 33px;                         /* the row less its line */
 }
 
-.table-grid td[data-cut="left"]::after { left: calc(var(--cut-left) + var(--cell)); }
-.table-grid td[data-cut="right"]::after { right: calc(var(--cut-right) + var(--cell)); }
+.table-grid td[data-cut="left"]::after {
+  left: calc(var(--cut-left) + var(--cell));
+  right: var(--end, var(--cell));
+  text-align: left;
+}
+
+.table-grid td[data-cut="right"]::after {
+  right: calc(var(--cut-right) + var(--cell));
+  text-align: right;
+}
+
+/* The box of an open cell stands 3 inside it. */
+.table-card > .table-editor[data-cut] > input,
+.table-card > .table-editor[data-cut] > input::selection {
+  color: transparent;
+}
+
+.table-card > .table-editor[data-cut]::after {
+  content: "\2026" / "";
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 28px;
+  pointer-events: none;
+}
+
+.table-card > .table-editor[data-cut="left"]::after { left: calc(var(--cut-left) + var(--cell) - 3px); }
+
+.table-card > .table-editor[data-cut="right"]::after {
+  right: calc(var(--cut-right) + var(--cell) - 3px);
+  text-align: right;
+}
 
 .table-card:has(.table-editor:not([hidden])) td[data-cursor]::after {
   content: none;
