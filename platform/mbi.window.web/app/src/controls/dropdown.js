@@ -181,11 +181,16 @@ export function putListOnBox(input, chevron, popup, { read, pick, at = input.par
     pick(texts[index], index);
   } });
 
+  const match = () => {
+    const value = input.value.trim().toUpperCase();
+    return texts.findIndex((text) => text.toUpperCase() === value);
+  };
+
   /** Opens the list on the row that is the box's own text, or on none. */
   const show = () => {
     if (input.readOnly || isShut(input)) return false;
     texts = read();
-    const index = texts.indexOf(input.value);
+    const index = match();
     list.fill(texts, index);
     return list.open(index);
   };
@@ -203,6 +208,14 @@ export function putListOnBox(input, chevron, popup, { read, pick, at = input.par
   return {
     ...list,
     show,
+    /** Follow edits without rebuilding the rows or replaying the opening animation. */
+    sync() {
+      const index = match();
+      popup.querySelector('[aria-selected="true"]')?.setAttribute('aria-selected', 'false');
+      popup.querySelectorAll('[role="option"]')[index]?.setAttribute('aria-selected', 'true');
+      list.to(index);
+    },
+    match,
     takeOff() {
       list.takeOff();
       taken.abort();

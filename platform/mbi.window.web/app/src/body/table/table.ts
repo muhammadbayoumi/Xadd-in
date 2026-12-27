@@ -5,6 +5,8 @@ import { shapes } from '../../lucide';
 import { Selection, newLine } from './selection';
 import type { Cell as Spot } from './selection';
 import { Editor, startsTyping } from './cell';
+import { choices, opensList } from './choice';
+import type { PutList } from './choice';
 import { nextEdit, received, Unanswered } from './edits';
 
 interface Send {
@@ -17,6 +19,7 @@ const rowHeight = 34; // v26. Always the same, so a row stands at its number tim
 const around = 8; // Rows kept in the page above and below those in view.
 const pad = 16; // A cell's two sides.
 const signRoom = 20; // The sign, and what is free before it.
+const arrowRoom = (column: Column) => choices(column) ? 28 : 0;
 const leastWidth = 40;
 const leftWidth = 34; // The narrow column with the new row's star.
 const nameShare = 0.3; // Most of the width that the first column keeps while the others scroll: today's window (issue 1850).
@@ -39,13 +42,13 @@ const signs: Record<Fault, string> = { error: 'circle-x', warning: 'triangle-ale
 
 // An icon is made once and copied. The browser reads the shapes as HTML, which knows an <svg> without its address.
 const made = new Map<string, Element>();
-function sign(fault: Fault): Element {
+function sign(fault: Fault | 'chevron-down'): Element {
   let icon = made.get(fault);
   if (!icon) {
-    const parts = shapes[signs[fault]].map(({ tag, fields }) => `<${tag} ${Object.entries(fields).map(([name, value]) => `${name}="${value}"`).join(' ')}/>`);
+    const parts = shapes[fault === 'chevron-down' ? fault : signs[fault]].map(({ tag, fields }) => `<${tag} ${Object.entries(fields).map(([name, value]) => `${name}="${value}"`).join(' ')}/>`);
     const text = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${parts.join('')}</svg>`;
     icon = new DOMParser().parseFromString(text, 'text/html').body.firstElementChild!;
-    icon.setAttribute('data-sign', fault);
+    if (fault !== 'chevron-down') icon.setAttribute('data-sign', fault);
     made.set(fault, icon);
   }
   return document.importNode(icon, true);
@@ -119,6 +122,7 @@ export class Table {
   private stopDrag = () => {};
 
   private readonly editor: Editor;
+  private readonly arrow = make('button', 'dropdown-chevron');
   private readonly pending = new Unanswered();
   private readonly status: HTMLElement;
   private readonly events = new AbortController();
@@ -126,7 +130,7 @@ export class Table {
   private first = true;
   private typed: number[] = [];
 
-  constructor(private readonly root: HTMLElement, private readonly send: Send) {
+  constructor(private readonly root: HTMLElement, private readonly send: Send, put: PutList) {
     root.className = 'table';
     this.caption = make('div', 'table-caption', root);
     this.card = make('div', 'table-card', root);
@@ -136,13 +140,22 @@ export class Table {
     this.words.hidden = true;
     this.status = make('div', 'table-status', root);
     this.status.setAttribute('role', 'status');
-    this.editor = new Editor(this.card, send.draft, () => this.finish());
+    const { arrow } = this;
+    arrow.tabIndex = -1;
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.append(sign('chevron-down'));
+    arrow.addEventListener('mousedown', (event) => event.preventDefault());
+    arrow.addEventListener('click', () => {
+      if (!this.editor.spot) this.openList();
+    });
+    this.editor = new Editor(this.card, send.draft, () => this.finish(), arrow, put, () => this.finish(false, true));
     const options = { signal: this.events.signal, capture: true };
     document.addEventListener('keydown', () => this.dismiss(), options);
     document.addEventListener('mousedown', (event) => {
       this.dismiss();
       // The card's own scrollbar and the box leave the edit open.
-      if (this.editor.spot && event.target !== this.card && !this.editor.label.contains(event.target as Node)) this.finish();
+      const target = event.target as Node;
+      if (this.editor.spot && target !== this.card && !this.editor.label.contains(target) && !this.editor.choice.popup.contains(target)) this.finish();
     }, options);
     this.card.addEventListener('keydown', (event) => this.press(event));
     this.card.addEventListener('mousedown', (event) => this.point(event));
@@ -246,6 +259,7 @@ export class Table {
     const first = Math.floor(this.card.scrollTop / rowHeight), within = this.card.scrollTop - first * rowHeight, before = this.order;
     if (order) {
       const kept = new Set(order);
+      if (this.editor.spot && order.indexOf(this.editor.spot.row) !== this.picked.index) this.editor.choice.close();
       if (this.editor.spot && !kept.has(this.editor.spot.row)) this.finish(false, true);
       for (const id of before) {
         if (kept.has(id)) continue;
@@ -309,6 +323,7 @@ export class Table {
     this.heads = head.columns.map((column, at) => {
       const cell = make('th', at === 0 ? 'table-first' : '', row);
       cell.dataset.side = column.side;
+      cell.toggleAttribute('data-choice', !!choices(column));
       make('span', '', cell).textContent = column.title;
       if (column.mark) cell.append(sign(column.mark));
       say(cell, column.note ?? column.tip);
@@ -405,7 +420,7 @@ export class Table {
 
   private fit() {
     const left = this.numbered ? leftWidth : 0, room = this.card.clientWidth - left;
-    const least = this.least.map((width, at) => width + (this.signed[at] ? signRoom : 0));
+    const least = this.least.map((width, at) => width + (this.signed[at] ? signRoom : 0) + arrowRoom(this.columns[at]));
     const all = least.reduce((sum, width) => sum + width, 0);
     // The first column stays while the others scroll, so it keeps to its share where they do.
     const most = Math.floor(this.card.clientWidth * nameShare), cut = all > room && least[0] > most;
@@ -428,7 +443,7 @@ export class Table {
     this.grid!.style.width = `${widths.reduce((total, width) => total + width, 0)}px`;
     this.grid!.toggleAttribute('data-numbered', this.numbered);
     this.heads.forEach((cell, at) => cell.toggleAttribute('data-room', this.signed[at]));
-    const names = (widths[left ? 1 : 0] ?? 0) - pad - (this.signed[0] ? signRoom : 0);
+    const names = (widths[left ? 1 : 0] ?? 0) - pad - (this.signed[0] ? signRoom : 0) - arrowRoom(this.columns[0]);
     this.nameRoom = cut ? names : Infinity;
     this.title();
     for (const [id, line] of this.drawn) this.write(line, this.rows.get(id)!);
@@ -538,6 +553,7 @@ export class Table {
     const there = cursor !== null && (cursor.row === newLine ? this.newRow !== null : this.drawn.has(cursor.row)) && index >= 0;
     const cell = there ? this.grid?.querySelector('[data-cursor]') : null;
     if (cell) cell.id = this.cursorId;
+    if (!this.editor.spot) this.placeArrow(cell ?? null);
     if (this.grid) set(this.grid, 'aria-activedescendant', cell?.id);
   }
 
@@ -582,6 +598,25 @@ export class Table {
     this.speak();
   }
 
+  private placeArrow(cell: Element | null) {
+    if (!cell?.hasAttribute('data-choice')) this.arrow.remove();
+    else if (this.arrow.parentElement !== cell) cell.append(this.arrow);
+  }
+
+  private openList() {
+    const { card, editor } = this, pane = this.root.parentElement!;
+    const place = () => [card.scrollTop, card.scrollLeft, pane.scrollTop].join();
+    const before = place();
+    if (editor.spot) this.reveal();
+    else this.open(true);
+    if (place() === before) return editor.choice.show();
+    // The cell was brought into view, and the browser tells of that scroll before the next picture: it would close the list.
+    const { spot } = editor;
+    requestAnimationFrame(() => {
+      if (spot && editor.spot === spot) editor.choice.show();
+    });
+  }
+
   private open(select: boolean, restored?: string) {
     const { cursor, at } = this.picked;
     if (!cursor || cursor.row === newLine || !this.typed.includes(at)) return;
@@ -595,12 +630,16 @@ export class Table {
   private position() {
     if (!this.editor.spot) return;
     const { index, at, cursor } = this.picked, { label } = this.editor;
-    const left = this.starts[at], width = this.starts[at + 1] - left - (this.signed[at] ? signRoom : 0);
+    const list = choices(this.columns[at]);
+    label.toggleAttribute('data-room', this.signed[at]);
+    const left = this.starts[at], width = this.starts[at + 1] - left - (this.signed[at] && !list ? signRoom : 0);
     label.dataset.side = this.rows.get(cursor!.row)!.cells[at].side ?? this.columns[at].side;
     label.toggleAttribute('data-first', at === 0);
+    const before = label.style.cssText;
     label.style.top = `${(index + 1) * rowHeight + 3}px`;
     label.style.left = `${left + (at === 0 ? this.card.scrollLeft : 0) + 3}px`;
     label.style.width = `${width - 6}px`;
+    this.editor.choice.set(list, before !== label.style.cssText);
   }
 
   private finish(cancel = false, focus = false) {
@@ -610,6 +649,7 @@ export class Table {
     const back = cancel && cell.state === 'refused' && this.pending.text(row, column) === undefined;
     const active = this.editor.label.contains(document.activeElement);
     const text = this.editor.close(cancel, back);
+    this.placeArrow(this.grid?.querySelector('[data-cursor]') ?? null);
     if (focus && active) this.grid?.focus({ preventScroll: true });
     if (!back && text === undefined) return;
     const edit = nextEdit();
@@ -625,6 +665,11 @@ export class Table {
 
   private press(event: KeyboardEvent) {
     if (!this.grid || event.isComposing || event.metaKey) return;
+    const list = opensList(event) && this.picked.cursor?.row !== newLine && choices(this.columns[this.picked.at]);
+    if (list && !this.editor.choice.isOpen()) {
+      event.preventDefault();
+      return this.openList();
+    }
     if (this.editor.spot) {
       // Edge brings an input into view, but not from under the header and the first column.
       if (!this.editor.leaves(event)) return this.reveal();
@@ -675,6 +720,7 @@ export class Table {
   // ---- The pointer ----
 
   private point(event: MouseEvent) {
+    if (this.arrow.contains(event.target as Node)) return;
     const cell = event.target instanceof Element ? event.target.closest('td') : null, row = cell?.parentElement as HTMLTableRowElement | null;
     if (event.button !== 0 || !this.grid || !cell || !(row!.dataset.row || row === this.newRow)) return;
     // The table takes the keys itself, and no text is marked.
@@ -728,6 +774,7 @@ export class Table {
     const cells = this.columns.map((column, at) => {
       const cell = make('td', at === 0 ? 'table-first' : '', element);
       cell.dataset.at = String(at);
+      cell.toggleAttribute('data-choice', !!choices(column));
       if (column.kind !== 'typed') cell.setAttribute('aria-readonly', 'true');
       // A text begins at the side of its own direction, and stands on the cell's side.
       make('span', '', cell).dir = 'auto';
