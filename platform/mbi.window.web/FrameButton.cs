@@ -4,9 +4,12 @@ using mbi.window.core;
 namespace mbi.window.web
 {
     /// <summary>A window slot with its current label.</summary>
-    internal sealed class FrameButton
+    public sealed class FrameButton
     {
-        internal FrameButton(ButtonSlot slot, string label, int from = 0)
+        /// <param name="slot">The button's action, with its state and its reason.</param>
+        /// <param name="label">Its words.</param>
+        /// <param name="from">The window's width in logical pixels from which it stands in the row; below it, it is in the menu. 0 for always.</param>
+        public FrameButton(ButtonSlot slot, string label, int from = 0)
         {
             if (from < 0) throw new ArgumentOutOfRangeException(nameof(from));
             From = from;

@@ -52,11 +52,11 @@ namespace mbi.window.web
             if (body != null) Write();
         }
 
+        // The page has lost what it was sent. The frame's own Ready shows the tab's body again, and it goes whole then.
         internal void Ready()
         {
             written = null;
             last = null;
-            if (body != null) Write();
         }
 
         // A final drag can repeat the last moving width, in which case Changed does not fire.
