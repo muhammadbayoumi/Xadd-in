@@ -1,11 +1,11 @@
 import { useLayoutEffect } from 'react';
-import { ignoreHeldKey } from '../controls/held.js';
+import { ignoreHeldKey, ignoreSecondClick } from '../controls/held.js';
 import { post } from '../host';
 import { Icon } from '../Icon';
 import { place } from '../place';
 import { WithMenu } from './MenuRows';
 import type { FrameToPage } from './messages';
-import { kindOf, PressButton } from './PressButton';
+import { kindOf, PressButton, sameButton } from './PressButton';
 
 // What stands in the page beside its body: the banners over it, and the start page or the loading lines in its place. Each is a
 // place of its own and none is round the body, so one that fails to draw takes nothing from it.
@@ -16,11 +16,21 @@ type Start = NonNullable<Frame['page']>['start'];
 // Two projects of one product have the same ids.
 const pageOf = ({ open }: Frame) => (open === null ? null : JSON.stringify([open.project, open.page]));
 
+function leaveRoom({ target }: FocusEvent) {
+  // When the window itself lost the keyboard, it is still the active element.
+  if (target instanceof Element && target !== document.activeElement) target.removeAttribute('tabindex');
+}
+
 // The one element that is always there for a focus whose own place has gone. An expanded pane hides the page, and then its tab has it.
+// It can take the focus only while it has it: always, a press on a table's scrollbar would take the focus from the cell being typed in.
 export function focusRoom() {
   const room = document.querySelector<HTMLElement>('.page-room')!;
+  room.tabIndex = -1;
+  room.addEventListener('blur', leaveRoom);
   room.focus({ preventScroll: true });
-  if (document.activeElement !== room) document.querySelector<HTMLElement>('.pane [role=tab][aria-selected=true]')?.focus();
+  if (document.activeElement === room) return;
+  room.removeAttribute('tabindex');
+  document.querySelector<HTMLElement>('.pane [role=tab][aria-selected=true]')?.focus();
 }
 
 // Says words to a screen reader, in an element that was there before them. Made new each time, so the same words are said again.
@@ -28,16 +38,30 @@ function say(...words: string[]) {
   document.querySelector('.page-said')!.replaceChildren(...words.map((each) => Object.assign(document.createElement('p'), { textContent: each })));
 }
 
+// How long words stay after their banner has gone, so that those just said are not cut off. This file's own value: a screen reader
+// takes new words well within it.
+const SAID_FOR = 1000;
+
+// Takes away what was said of banners that have gone: a screen reader would still find it in the page. The rest is not touched, or
+// it would be said again.
+function forget({ banners, line }: Stacked) {
+  if (filled.lines) return;
+  const standing = [line, ...banners.map(({ text }) => text)];
+  const gone = [...document.querySelector('.page-said')!.children].filter((each) => !standing.includes(each.textContent));
+  if (gone.length > 0) setTimeout(() => gone.forEach((each) => each.remove()), SAID_FOR);
+}
+
 const signs = { info: 'info', warning: 'triangle-alert', stop: 'circle-x' };
 
-function Banner({ banner: { text, kind, actions }, onClose }: { banner: Pick<PageBanner, 'text' | 'kind' | 'actions'>; onClose: (() => void) | null }) {
-  return <div className="banner" data-kind={kind} role={kind === 'stop' ? 'alert' : 'status'}>
+// Only a stop is said by itself. The words of the others are said in .page-said, and would be heard twice.
+function Banner({ banner: { text, kind, actions, close }, onClose }: { banner: Pick<PageBanner, 'text' | 'kind' | 'actions' | 'close'>; onClose: () => void }) {
+  return <div className="banner" data-kind={kind} role={kind === 'stop' ? 'alert' : 'status'} aria-live={kind === 'stop' ? undefined : 'off'}>
     <Icon name={signs[kind]} />
     <div className="banner-content">
       <p dir="auto">{text}</p>
-      {actions.length > 0 && <div className="banner-actions">{actions.map((button) => <PressButton key={button.id} button={button} />)}</div>}
+      {actions.length > 0 && <div className="banner-actions">{actions.map((button) => <PressButton key={button.press} button={button} />)}</div>}
     </div>
-    {onClose && <button className="button" data-kind="icon" aria-label="Close" onClick={onClose}><Icon name="x" /></button>}
+    {close !== null && <button key={close} className="button" data-kind="icon" data-id="" aria-label="Close" onClick={onClose}><Icon name="x" /></button>}
   </div>;
 }
 
@@ -56,13 +80,13 @@ let news: string[] = [];
 function Stack(shown: Stacked) {
   useLayoutEffect(() => { stacked = shown; });
   const { page, banners, line } = shown;
-  // By its ids: new words, or a new number under the same button, leave the focus where it is.
+  // By its ids: new words are of the same banner.
   const draw = (banner: PageBanner) => <Banner key={JSON.stringify([page, banner.id])} banner={banner}
-    onClose={banner.close === null ? null : () => post('press', { button: banner.close!, confirmed: false })} />;
+    onClose={() => post('press', { button: banner.close!, confirmed: false })} />;
   return <>
     <div className="banner-pinned">{banners.filter(({ kind }) => kind === 'stop').map(draw)}</div>
     <div className="banner-scroll">
-      {line !== null && <Banner key="line" banner={{ text: line, kind: 'info', actions: [] }} onClose={() => showLine(null)} />}
+      {line !== null && <Banner key="line" banner={{ text: line, kind: 'info', actions: [], close: 0 }} onClose={() => showLine(null)} />}
       {banners.filter(({ kind }) => kind !== 'stop').map(draw)}
     </div>
   </>;
@@ -70,16 +94,19 @@ function Stack(shown: Stacked) {
 
 const [Banners, showBanners] = place<Stacked>(stacked, Stack);
 
-// Draws the banners. A focus that goes with one goes to the banner now in its place, else to the last one, else to the page.
+// Draws the banners. A focus that goes with a button goes to the one of the same id in its banner, else to another there; with a
+// banner, to the one now in its place, else to the last one, else to the page.
 function stack(change: Partial<Stacked>) {
   const all = () => [...document.querySelectorAll('.page-room .banner')];
   const held = document.activeElement, banner = held?.closest('.page-room .banner'), at = banner ? all().indexOf(banner) : -1;
   showBanners(change);
+  forget(stacked);
   if (!held || !banner || held.isConnected) return;
-  // Held down on a close, Enter would close them all, one after the other.
+  // Held down on a close, Enter would close them all, one after the other, and a double click two.
   ignoreHeldKey(document);
+  ignoreSecondClick(document);
   const now = all(), near = banner.isConnected ? [banner] : [now[at], now.at(-1)];
-  const next = near.map((each) => each?.querySelector<HTMLElement>('button:not([aria-disabled="true"])')).find(Boolean);
+  const next = sameButton(held, banner.isConnected ? banner : null) ?? near.map((each) => each?.querySelector<HTMLElement>('button:not([aria-disabled="true"])')).find(Boolean);
   if (next) next.focus();
   else focusRoom();
 }
@@ -134,7 +161,7 @@ function StartPage({ start: { title, text, notice, actions, choice } }: { start:
       {choice && <WithMenu key={`choice ${choice.id}`} name={choice.label} groups={[{ buttons: choice.items }]} className="button" kind={kindOf[choice.emphasis]} off={off} placing={() => ({})}>
         {choice.glyph !== null && <Icon name={choice.glyph} />}<span dir="auto">{choice.label}</span><Icon name="chevron-down" />
       </WithMenu>}
-      {actions.map((button) => <PressButton key={button.id} button={button} />)}
+      {actions.map((button) => <PressButton key={button.press} button={button} />)}
     </div>}
   </div>;
 }
@@ -145,7 +172,7 @@ function Fill(shown: Filled) {
     filled = shown;
   });
   if (shown.start !== null) return <StartPage key={shown.page} start={shown.start} />;
-  return shown.lines && <div className="loading" role="status" aria-label="Loading">{Array.from({ length: 6 }, (_, at) => <i key={at} />)}</div>;
+  return shown.lines && <div className="loading" role="status" aria-live="off" aria-label="Loading">{Array.from({ length: 6 }, (_, at) => <i key={at} />)}</div>;
 }
 
 const [InPlaceOfBody, showFill] = place<Filled>(filled, Fill);
@@ -155,13 +182,20 @@ function fill(page: string | null, start: Start, loading: boolean) {
   if (loading && same && filled.loading) return;
   clearTimeout(timer);
   if (filled.lines) say();
-  const inStart = document.activeElement?.closest('.page-fill > .empty');
+  const held = document.activeElement, inStart = held?.closest('.page-fill > .empty');
   // A page that was just opened shows an empty room, and not the page before it.
   const body = !loading ? (start === null ? 'seen' : 'covered') : same && filled.body === 'seen' ? 'still' : 'covered';
   // Should this drawing fail, the page is no longer taken to be loading, and its next frame begins anew.
   filled = { ...filled, loading: false };
   showFill({ page, start, loading, lines: false, body });
-  if (inStart && document.activeElement === document.body) focusRoom();
+  if (held && inStart && document.activeElement === document.body) {
+    // What is held or pressed again belongs to the button that has gone.
+    ignoreHeldKey(document);
+    ignoreSecondClick(document);
+    const again = inStart.isConnected ? sameButton(held, inStart) : undefined;
+    if (again) again.focus();
+    else focusRoom();
+  }
   if (loading) timer = setTimeout(() => {
     showFill({ lines: true, body: 'covered' });
     say('Loading');
