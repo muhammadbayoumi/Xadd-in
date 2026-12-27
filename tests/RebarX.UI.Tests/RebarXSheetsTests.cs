@@ -262,6 +262,31 @@ namespace RebarX.UI.Tests
             Assert.Null(why);
         }
 
+        /// <summary>Project notes that even the lists' sheet has no room for are counted in the warning, beside the documents.</summary>
+        [Theory]
+        [InlineData(0, "are on no sheet. Shorten Project notes in Settings.")]
+        [InlineData(500, "are on no sheet. Shorten the References table and Project notes in Settings.")]
+        public void NotesOnNoSheet_AreInTheWarning(int documents, string end)
+        {
+            const int typed = 600;
+            RebarXSheets sheets = Of(References(documents), Example.Settings(Example.SettingsRow().Concat(new object[]
+            {
+                "Bridge", null, null, null, string.Join("\n", Enumerable.Range(1, typed).Select(i => "Note " + i)),
+            }).ToArray()));
+            Assert.NotNull(sheets.ListsSheetOf("P1", out string why));
+            Assert.Null(why);
+
+            string detail = Assert.Single(sheets.ListWarnings).Value.Detail;
+            Assert.EndsWith(end, detail);
+            PileTypeSchedule type = sheets.Schedule.Types.Single();
+            var own = SheetNotes.Lines(type, sheets.Schedule.Preferences, new string[0]);
+            var fit = mbi.rebarx.ui.drawing.RebarXListsSheet.Fit(type, SheetNotes.Lines(type, sheets.Schedule.Preferences, sheets.Notes), own,
+                                           sheets.Revisions, sheets.References, sheets.Schedule.KeyPlan(type));
+            int left = mbi.rebarx.ui.drawing.RebarXListsSheet.Of(fit, sheets.Title, sheets.Parties, sheets.Version).UnprintedNotes;
+            Assert.InRange(left, 1, typed - 1);
+            Assert.Contains(left + " project notes are on no sheet", detail);
+        }
+
         [Fact]
         public void SheetOf_ATypeThatDoesNotFit_SaysSo_AndLogsTheTypeAlone_Once()
         {

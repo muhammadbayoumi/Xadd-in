@@ -678,6 +678,48 @@ namespace RebarX.UI.Tests
             }
         }
 
+        /// <summary>One type's export warns of every type whose lists need a further sheet, and its sheets count that sheet.</summary>
+        [Fact]
+        public void OneTypesExport_WarnsOfEveryTypesLists()
+        {
+            Reader reader = FourCuts();
+            reader.Add(ListTables(38, 8));
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (var content = Content(context, reader))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                Assert.True(Slot(Export(content)).Press());
+                Assert.Empty(context.Errors);
+            }
+            Assert.Contains(Squeezed("2 OF 4"), PdfText(Path.Combine(_folder, "Tower A - P1 - Sheet 2.pdf")));
+            using (PdfDocument pdf = PdfDocument.Open(File.ReadAllBytes(Path.Combine(_folder, "Tower A - Warnings.pdf"))))
+            {
+                string text = Squeezed(string.Concat(pdf.GetPages().Select(p => p.Text)));
+                Assert.Contains(Squeezed("P1's lists are longer than the space beside its drawings."), text);
+                Assert.Contains(Squeezed("P5's lists are longer than the space beside its drawings."), text);
+            }
+        }
+
+        /// <summary>The keyboard goes through the views in the order they stand in, where Sheet 3 comes after the lists' view.</summary>
+        [Fact]
+        public void TheViewsKeyboardOrder_IsTheirOrder()
+        {
+            Reader reader = FourCuts();
+            reader.Add(ListTables(38, 8));
+            using (var content = Content(new Context(), reader))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                foreach (string mark in new[] { "P5", "P1", "P5" })
+                {
+                    body.Controls.OfType<ComboBox>().Single().SelectedItem = mark;
+                    var views = Choices(body);
+                    Assert.Equal(mark == "P5" ? "Sheet 5" : "Sheet 4", views.Last().Text);
+                    Assert.Equal(views.Select(v => v.Text), views.OrderBy(v => v.TabIndex).Select(v => v.Text));
+                    Assert.Equal(views.Count(), views.Select(v => v.TabIndex).Distinct().Count());
+                }
+            }
+        }
+
         /// <summary>A locked last sheet leaves no partial export.</summary>
         [Fact]
         public void LockedListsSheetLeavesTheSetUnwritten()

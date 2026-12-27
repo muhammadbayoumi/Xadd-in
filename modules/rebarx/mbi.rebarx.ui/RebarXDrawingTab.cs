@@ -560,7 +560,12 @@ namespace mbi.rebarx.ui
             }
             OptionalView(ref _sectionsChoice, NeedsSectionsSheet(type.Mark) ? SectionsSheetView : null);
             OptionalView(ref _listsChoice, Current(ReadsShown())?.ListsSheetView(type.Mark));
-            if (_listsChoice != null) _views.Controls.SetChildIndex(_listsChoice, _views.Controls.Count - 1);
+            if (_listsChoice != null)
+            {
+                // Last on screen and for the keyboard, where a sections view came after it.
+                _views.Controls.SetChildIndex(_listsChoice, _views.Controls.Count - 1);
+                if (_sectionsChoice != null) _listsChoice.TabIndex = _sectionsChoice.TabIndex + 1;
+            }
             ShowView();
         }
 
