@@ -80,6 +80,7 @@ namespace mbiXaddin
             this.btnEmail = this.Factory.CreateRibbonButton();
             this.btnGithub = this.Factory.CreateRibbonButton();
             this.btnWebsite = this.Factory.CreateRibbonButton();
+            this.btnWebWindow = this.Factory.CreateRibbonButton();
             this.tabRepository = this.Factory.CreateRibbonTab();
             this.group8 = this.Factory.CreateRibbonGroup();
             this.mnuRepository = this.Factory.CreateRibbonMenu();
@@ -564,6 +565,7 @@ namespace mbiXaddin
             // grpRebarX
             // 
             this.grpRebarX.Items.Add(this.btnRebarX);
+            this.grpRebarX.Items.Add(this.btnWebWindow);
             this.grpRebarX.Label = "RebarX";
             this.grpRebarX.Name = "grpRebarX";
             this.grpRebarX.Visible = false;
@@ -574,6 +576,17 @@ namespace mbiXaddin
             this.btnRebarX.Label = "RebarX";
             this.btnRebarX.Name = "btnRebarX";
             this.btnRebarX.ShowImage = true;
+            // 
+            // btnWebWindow
+            // 
+            this.btnWebWindow.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.btnWebWindow.Label = "New window";
+            this.btnWebWindow.Name = "btnWebWindow";
+            this.btnWebWindow.OfficeImageId = "WindowNew";
+            this.btnWebWindow.ScreenTip = "RebarX in its new window";
+            this.btnWebWindow.ShowImage = true;
+            this.btnWebWindow.SuperTip = "Opens the new window, which is still being built. The RebarX button beside it still opens today's window.";
+            this.btnWebWindow.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnWebWindow_Click);
             // 
             // group8
             // 
@@ -984,6 +997,7 @@ namespace mbiXaddin
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLinkedin;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnGithub;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnWebsite;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnWebWindow;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnEmail;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnWhatsapp;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnYouTube;

@@ -91,6 +91,12 @@ class PlaceLayoutTests(unittest.TestCase):
         _, _, bottom = place_layouts([(set(range(n)), True) for n in (10, 8, 4)])
         self.assertEqual([0, .2, .5, .7], bottom)
 
+    def test_lap_names_the_larger_count_when_a_place_returns_at_the_same_gap(self):
+        chains = [[(0, 5000, 20, k, None), (3000, 9000, 20, k, None)] for k in range(7)]
+        chains += [[(0, 2000, 20, 7, None)], [(4000, 9000, 20, 7, None)]]
+        warning, = lap_spacing(chains, 500, 12000, MainLaps(preferences(), []), 200, "PairAsOneBar", "P1")
+        self.assertEqual(8, warning["data"]["count"])
+
     def test_middle_keys_can_join_and_leave_without_moving_the_outer_keys(self):
         sparse = [*range(12), *range(14, 18)]
         chains = [[(0, 9000, 20, key, None)] for key in sparse]
