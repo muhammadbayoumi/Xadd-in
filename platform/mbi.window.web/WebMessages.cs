@@ -55,6 +55,9 @@ namespace mbi.window.web
         /// <summary>Paste at a cell, without the text: the window reads the clipboard itself, for Excel's exact numbers never reach a page.</summary>
         public const string Paste = "paste";
 
+        /// <summary>Fill down from the first selected row or the row above.</summary>
+        public const string Fill = "fill";
+
         /// <summary>The selected cells are to be emptied.</summary>
         public const string Clear = "clear";
 
@@ -110,7 +113,7 @@ namespace mbi.window.web
         public static readonly IReadOnlyList<string> ToWindow = Array.AsReadOnly(new[]
         {
             Ready, Failed, Picked, Press, Open, Drag, Setting, Select,
-            Draft, Typed, Add, Delete, Paste, Clear, Undo, Redo, Choose
+            Draft, Typed, Add, Delete, Paste, Fill, Clear, Undo, Redo, Choose
         });
 
         /// <summary>Message names the window sends to the page.</summary>

@@ -442,6 +442,10 @@ namespace mbi.platform.editing
             foreach (RowDelete delete in batch.Deletes) SchemaOf(delete.TableId);
         }
 
+        /// <summary>The name of a table's sheet, for words about a table that no open page shows.</summary>
+        /// <exception cref="ArgumentException">The project has no such table.</exception>
+        public string SheetNameOf(string tableId) => SchemaOf(tableId).Layout.SheetName;
+
         private TableSchema SchemaOf(string tableId)
         {
             TableSchema schema;

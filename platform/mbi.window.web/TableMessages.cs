@@ -41,12 +41,14 @@ namespace mbi.window.web
         /// <exception cref="PageMessageException">A required field is missing or invalid, or the column is unknown.</exception>
         public bool Take(PageMessage message) => Take(message, out _);
 
-        internal bool Take(PageMessage message, out int added)
+        internal static bool IsBlock(string name) => name == WebMessages.Paste || name == WebMessages.Fill || name == WebMessages.Clear;
+
+        internal bool Take(PageMessage message, out int added, IWindowClipboard clipboard = null, bool late = false)
         {
             added = 0;
             if (message == null) throw new ArgumentNullException(nameof(message));
             if (message.Name != WebMessages.Typed && message.Name != WebMessages.Draft &&
-                message.Name != WebMessages.Add && message.Name != WebMessages.Delete) return false;
+                message.Name != WebMessages.Add && message.Name != WebMessages.Delete && !IsBlock(message.Name)) return false;
             if (message.Text("page") != _page || message.Text("table") != Id) return false;
 
             if (message.Name == WebMessages.Add)
@@ -54,17 +56,29 @@ namespace mbi.window.web
                 added = _session.Add();
                 return true;
             }
-            if (message.Name == WebMessages.Delete)
+            if (message.Name == WebMessages.Delete || IsBlock(message.Name))
             {
                 int edit = message.Number("edit");
                 var rows = new List<int>();
                 foreach (string field in message.Text("rows").Split(','))
                 {
                     if (!int.TryParse(field, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int id) || id == 0)
-                        throw new PageMessageException("Delete needs comma-separated, nonzero row numbers.");
+                        throw new PageMessageException("Expected comma-separated, nonzero row numbers.");
                     rows.Add(id);
                 }
-                _session.Delete(edit, rows);
+                if (message.Name == WebMessages.Delete) _session.Delete(edit, rows);
+                else
+                {
+                    List<string> columns = ReadColumns(message.Text("columns"));
+                    if (edit <= _session.HighestEdit)
+                        throw new PageMessageException("An edit needs a new number.");
+                    if (rows.Distinct().Count() != rows.Count || columns.Distinct().Count() != columns.Count)
+                        throw new PageMessageException("Select distinct rows and columns.");
+                    if (message.Name == WebMessages.Fill) _session.Fill(edit, rows, columns, late);
+                    else if (message.Name == WebMessages.Clear)
+                        _session.Clear(edit, rows.SelectMany(id => columns.Select(header => (id, header))));
+                    else _session.Paste(edit, rows, columns, Read(clipboard), late);
+                }
                 return true;
             }
 
@@ -90,11 +104,40 @@ namespace mbi.window.web
             return true;
         }
 
-        internal string Go(int row)
+        private List<string> ReadColumns(string text)
         {
-            Column first = Columns().FirstOrDefault(column => column.Kind == "typed");
-            return first == null ? null : WebMessages.Message(WebMessages.Go).Add("page", _page).Add("table", Id)
-                .Add("row", row).Add("column", first.Name).ToString();
+            var columns = new List<string>();
+            int start = 0;
+            do
+            {
+                int colon = text.IndexOf(':', start);
+                if (colon <= start || !int.TryParse(text.Substring(start, colon - start), NumberStyles.None,
+                    CultureInfo.InvariantCulture, out int length) || length == 0 || length > text.Length - colon - 1)
+                    throw new PageMessageException("Each column needs its length, a colon and its name.");
+                string name = text.Substring(colon + 1, length);
+                if (!_session.Headers.Contains(name))
+                    throw new PageMessageException($"The table '{Id}' has no column '{name}'.");
+                columns.Add(name);
+                start = colon + 1 + length;
+            } while (start < text.Length);
+            return columns;
+        }
+
+        private static CopiedText Read(IWindowClipboard clipboard)
+        {
+            string text;
+            try { text = clipboard?.ReadText(); }
+            catch (System.Runtime.InteropServices.ExternalException) { return new CopiedText(null, null, false, true); }
+            if (text == null) return new CopiedText(null, null, false, false);
+            string xml = clipboard.ReadSpreadsheet(text, out bool failed);
+            return new CopiedText(text, xml, failed, false);
+        }
+
+        internal string Go(int row, string header = null)
+        {
+            string name = header ?? Columns().FirstOrDefault(column => column.Kind == "typed")?.Name;
+            return name == null ? null : WebMessages.Message(WebMessages.Go).Add("page", _page).Add("table", Id)
+                .Add("row", row).Add("column", name).ToString();
         }
 
         /// <summary>The messages for one session answer, in the order the page needs them.</summary>
@@ -232,6 +275,7 @@ namespace mbi.window.web
             AddText(head, "deleting", Written(_words.AlreadyDeleting));
             head.Add("keys", columns.Select((column, at) => new { column.Name, at })
                 .Where(column => keys.Contains(column.Name, StringComparer.OrdinalIgnoreCase)).Select(column => column.at));
+            head.Add("copied", _session.CopiedColumns);
             head.Add("columns", columns.Select(column =>
             {
                 JsonText said = new JsonText().Add("name", column.Name).Add("title", column.Title).Add("side", column.Right ? "right" : "left").Add("kind", column.Kind);

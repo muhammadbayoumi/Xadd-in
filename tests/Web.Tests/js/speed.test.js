@@ -74,3 +74,14 @@ test('D and Enter on the new line under 50 ms', async () => {
     equal(keys.filter((_, i) => Math.min(...rounds.map(times => times[i])) >= limit), []);
   }
 });
+
+test('Deleting whole rows under 50 ms', async () => {
+  for (const count of [500, 1000]) {
+    const page = await openPage(1100, 640), rounds = [];
+    page.say(tableOf(count, 12, { head: { deletes: true, keys: [0] } }));
+    page.document.querySelector('table').focus();
+    for (let n = 0; n < 3; n++) rounds.push(await keyTimes(page, ['Shift+ ', 'Delete']));
+    equal(page.sent.filter(m => m.t === 'delete').map(m => m.rows), ['1', '1', '1']);
+    equal([0, 1].every(i => Math.min(...rounds.map(times => times[i])) < limit), true);
+  }
+});

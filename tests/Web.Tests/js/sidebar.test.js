@@ -38,6 +38,92 @@ test('The tree has its rows, its mark and its counts', async () => {
   equal(all('.navigation [role="group"]').map((each) => each.getAttribute('aria-label')), ['Level 3 ducts', 'Ducts', 'Input', 'Output']);
 });
 
+test('A project mark has all its shapes', async () => {
+  const { row } = await openSidebar();
+  const mark = row('Level 3 ducts').querySelector('svg');
+  equal([...mark.children].map((part) => part.localName), ['path', 'circle']);
+  equal(['cx', 'cy', 'r'].map((key) => mark.lastElementChild.getAttribute(key)), ['5', '6', '2']);
+});
+
+test('Pages stand inside their element', async () => {
+  const { row } = await openSidebar();
+  const part = row('Ducts'), child = row('Fittings');
+  equal([part.dataset.level, child.dataset.level], ['2', '3']);
+  const left = (button) => button.querySelector('.fade').getBoundingClientRect().left;
+  equal(left(child) > left(part), true);
+});
+
+test('The chevron turns when a project folds', async () => {
+  const { row, get } = await openSidebar();
+  const project = row('Level 3 ducts'), shape = () => project.querySelector('.nav-chevron').innerHTML;
+  const down = get('.nav-foot svg').innerHTML;
+  equal(shape(), down);
+  await click(project);
+  equal(shape() !== down, true);
+  await click(project);
+  equal(shape(), down);
+});
+
+test('The project menu ends at the end of its button', async () => {
+  const { row, get, active } = await openSidebar();
+  row('Level 3 ducts').focus();
+  await press('Tab');
+  const button = active();
+  await press('Enter');
+  const menu = get('.menu:popover-open');
+  await until(() => menu.getAnimations().length === 0);
+  equal(menu.getBoundingClientRect().right, button.getBoundingClientRect().right);
+});
+
+test('Menu items stay out of the Tab order', async () => {
+  const { get, all } = await openSidebar();
+  await click(get('.nav-foot'));
+  const items = all('.menu:popover-open [role="menuitem"]');
+  equal(items.length > 0 && items.every((item) => item.tabIndex === -1), true);
+});
+
+test('Headings and initials are not announced twice', async () => {
+  const frame = copy();
+  frame.projects[0].elements[0].pages[0].section = 'Input';
+  const { get } = await openSidebar(frame);
+  const heading = get('.nav-heading');
+  equal([heading.parentElement.ariaLabel, heading.ariaHidden, get('.nav-letter').ariaHidden], ['Input', 'true', 'true']);
+});
+
+test('An Arabic account name reads right to left', async () => {
+  const frame = copy();
+  frame.account.name = 'مكتب 3';
+  const { page, get } = await openSidebar(frame);
+  await click(get('.nav-foot'));
+  const title = get('.menu:popover-open .menu-words');
+  equal([title.dir, page.getComputedStyle(title).direction], ['auto', 'rtl']);
+});
+
+test('An account without a plan shows its name alone', async () => {
+  const frame = copy();
+  frame.account.plan = null;
+  const { get } = await openSidebar(frame);
+  const foot = get('.nav-foot');
+  await click(foot);
+  equal([foot.querySelector('.fade').textContent, get('.menu:popover-open .menu-words').textContent], ['Sample user', 'Sample user']);
+});
+
+test('With no open page the first row takes lost focus', async () => {
+  const { page, row, active } = await openSidebar();
+  row('Level 3 ducts').focus();
+  page.say({ ...copy(), projects: [], open: null, page: null });
+  equal(active() === row('New'), true);
+});
+
+test('No early sidebar or gap above a lone project', async () => {
+  const page = await openPage(1100, 640);
+  const get = (selector) => page.document.querySelector(selector);
+  page.say({ t: 'widths', v: 1, sidebar: { width: 320, over: false, edge: null }, pane: { width: 0, left: false, expanded: false, edge: null } });
+  equal(get('.navigation'), null);
+  page.say({ ...copy(), top: [] });
+  equal(get('.navigation').firstElementChild.hasAttribute('data-project'), true);
+});
+
 test('A press asks, and the mark waits for the answer', async () => {
   const { page, get, all, row, said, active } = await openSidebar();
   await click(row('Fittings'));
@@ -259,7 +345,8 @@ test('The open page is brought into view, once', async () => {
   page.say(structuredClone(frame));
   wide(320);
   const list = get('.navigation'), box = list.getBoundingClientRect(), at = row('p35').getBoundingClientRect();
-  equal([at.top >= box.top, at.bottom <= box.bottom, list.scrollTop > 0], [true, true, true]);
+  // Scrolling to the centre would also show the row, but would move the list farther than needed.
+  equal([at.top >= box.top, Math.abs(at.bottom - box.bottom) <= 1, list.scrollTop > 0], [true, true, true]);
   list.scrollTop = 0;
   page.say(structuredClone(frame));
   wide(300);

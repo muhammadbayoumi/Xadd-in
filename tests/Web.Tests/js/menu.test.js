@@ -52,6 +52,9 @@ async function openMenus(look = 'clay.light', width = 800, height = 600) {
   return { page, get, style, place, isOpen, focus, over, system, fill, putMenuOn, openMenu, putAt, watchToClose };
 }
 
+// A menu that has just opened is placed once more by itself. What a case changes after this is all that can place it again.
+const settled = (page) => new Promise((resolve) => page.setTimeout(resolve, 100));
+
 // Where a row's words and its icon start, from the menu's own edge.
 const starts = (get, menu, row) => ['svg', 'span'].map((part) => {
   const found = get(row).querySelector(part);
@@ -73,6 +76,25 @@ test('Rows have their size and their words line up', async () => {
   equal([style('plain').backgroundColor, style('plain').borderTopColor, style('plain').boxShadow], [roles.popover, roles.border, 'rgb(9, 9, 9) 0px 8px 24px 0px']);
 });
 
+test('A shortcut has 24 pixels before it', async () => {
+  const { page, get, openMenu } = await openMenus();
+  openMenu(get('menu'), get('account'));
+  equal(page.getComputedStyle(get('settings').querySelector('kbd')).paddingInlineStart, '24px');
+});
+
+test('The divider has margins of 4 and 10 pixels', async () => {
+  const { get, style, openMenu } = await openMenus();
+  openMenu(get('menu'), get('account'));
+  const line = style('line');
+  equal([line.marginTop, line.marginBottom, line.marginLeft, line.marginRight], ['4px', '4px', '10px', '10px']);
+});
+
+test('The account name is set at 12 pixels', async () => {
+  const { get, style, openMenu } = await openMenus();
+  openMenu(get('menu'), get('account'));
+  equal(style('who').fontSize, '12px');
+});
+
 test('Keys open it on its first or its last row', async () => {
   const { get, focus, isOpen, putMenuOn } = await openMenus();
   putMenuOn(get('account'), get('menu'));
@@ -92,6 +114,54 @@ test('A press lights no row, and Down goes to the first', async () => {
   equal(focus(), 'menu');
   await press('ArrowDown');
   equal(focus(), 'off');
+});
+
+test('Up after a pointer press goes to the last row', async () => {
+  const { get, focus, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  await click(get('account'));
+  equal(focus(), 'menu');
+  await press('ArrowUp');
+  equal(focus(), 'danger');
+});
+
+test('A screen reader starts on the first active row', async () => {
+  const { get, focus, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  get('account').click();  // click with no pointer and no preceding keydown
+  equal(focus(), 'settings');
+});
+
+test('Alt with a letter does not search the words', async () => {
+  const { get, focus, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  await click(get('account'));
+  await press('Alt+s');
+  equal(focus(), 'menu');
+  await press('s');
+  equal(focus(), 'settings');
+});
+
+test('F2 and Ctrl+C both pass through to the page', async () => {
+  const { page, get, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  await click(get('account'));
+  const heard = [];
+  page.document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Control') heard.push([event.key, event.ctrlKey, event.defaultPrevented]);
+  });
+  await press('F2');
+  await press('Ctrl+c');
+  equal(heard, [['F2', false, false], ['c', true, false]]);
+});
+
+test('A search uses the Arabic letter on the key', async () => {
+  const { get, focus, putMenuOn } = await openMenus();
+  get('send').querySelector('span').textContent = 'سجل';
+  putMenuOn(get('account'), get('menu'));
+  await click(get('account'));
+  await press('s', { as: 'س' });  // The same key would find Settings on an English keyboard.
+  equal(focus(), 'send');
 });
 
 test('Arrows go round, and a letter finds its row', async () => {
@@ -131,6 +201,30 @@ test('A row can have a key of its own', async () => {
   await browser('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ش', text: 'ش', code: 'KeyA', windowsVirtualKeyCode: 65 });
   await browser('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ش', code: 'KeyA', windowsVirtualKeyCode: 65 });
   equal([presses, isOpen('menu')], [['settings'], false]);
+});
+
+// Which rows act on one keystroke, with the character that key types on another layout if given.
+async function pressRowKey(keys, key, as) {
+  const { get, putMenuOn } = await openMenus();
+  for (const [id, shortcut] of Object.entries(keys)) get(id).setAttribute('aria-keyshortcuts', shortcut);
+  const presses = [];
+  get('menu').addEventListener('click', (event) => presses.push(event.target.id));
+  putMenuOn(get('account'), get('menu'));
+  await click(get('account'));
+  await press(key, { as });
+  return presses;
+}
+
+test('A digit presses the row that names it', async () => {
+  equal(await pressRowKey({ send: '7' }, '7'), ['send']);
+});
+
+test('An Arabic digit works by its key position', async () => {
+  equal(await pressRowKey({ send: '7' }, '7', '٧'), ['send']);
+});
+
+test('When two rows share a key only the first acts', async () => {
+  equal(await pressRowKey({ settings: 'S', send: 'S' }, 's'), ['settings']);
 });
 
 test('A value stands where a shortcut does', async () => {
@@ -194,6 +288,33 @@ test('A press outside closes it', async () => {
   await click(get('account'));
   await click(get('other'));
   equal([isOpen('menu'), isOpen('plain'), page.document.querySelectorAll(':popover-open').length], [false, true, 1]);
+});
+
+test('A press on the account name leaves the menu open', async () => {
+  const { get, isOpen, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  await click(get('account'));
+  await click(get('who'));
+  equal(isOpen('menu'), true);
+});
+
+test('A press outside respects tabindex', async () => {
+  const { get, focus, isOpen, putMenuOn } = await openMenus();
+  const cell = get('scroller');
+  cell.tabIndex = -1;
+  putMenuOn(get('account'), get('menu'));
+  await click(get('account'));
+  await click(cell);
+  equal([isOpen('menu'), focus()], [false, 'scroller']);
+});
+
+test('Stopping the outside press still closes the menu', async () => {
+  const { get, isOpen, putMenuOn } = await openMenus();
+  get('cell').addEventListener('mousedown', (event) => event.stopPropagation());
+  putMenuOn(get('account'), get('menu'));
+  await click(get('account'));
+  await click(get('cell'));
+  equal(isOpen('menu'), false);
 });
 
 test('A held Enter opens it and presses nothing', async () => {
@@ -272,6 +393,13 @@ test('It opens where there is room', async () => {
   equal(page.document.elementFromPoint(cad.left + 150, cad.top + 14).closest('button').id, 'cad');
 });
 
+test('An end inset starts at the right edge', async () => {
+  const { get, place, putMenuOn } = await openMenus();
+  putMenuOn(get('other'), get('plain'), { line: 'end', inset: 12 });
+  await click(get('other'));
+  equal(place('other').right - place('plain').right, 12);
+});
+
 test('An open menu follows the row above its button', async () => {
   const { page, get, place, focus, putMenuOn, isOpen } = await openMenus();
   // A new row moves the button without resizing it or scrolling the page.
@@ -329,7 +457,7 @@ test('A menu closes when its button is out of sight', async () => {
 });
 
 test('More rows leave the last one within reach', async () => {
-  const { get, place, focus, fill, putMenuOn } = await openMenus('clay.light', 800, 600);
+  const { page, get, place, focus, fill, putMenuOn } = await openMenus('clay.light', 800, 600);
   const menu = get('long');
   fill('long', 40, 'menuitem');
   const more = [...menu.children].slice(2);
@@ -338,6 +466,7 @@ test('More rows leave the last one within reach', async () => {
   get('account').focus();
   await press('ArrowDown');
   await press('ArrowDown');
+  await settled(page);
   menu.append(...more);
   await until(() => place('long').bottom <= 592 && menu.scrollHeight > menu.clientHeight);
   equal(focus(), 'long-2');
@@ -345,12 +474,47 @@ test('More rows leave the last one within reach', async () => {
   equal([focus(), place('long-40').bottom <= place('long').bottom], ['long-40', true]);
 });
 
+test('A long menu that moves shows the same rows', async () => {
+  const { page, get, place, fill, focus, putMenuOn } = await openMenus();
+  const button = get('account'), above = page.document.createElement('div'), menu = get('long');
+  button.style.position = 'static';
+  button.before(above);
+  fill('long', 40, 'menuitem');
+  putMenuOn(button, menu);
+  const moveTo = async (high) => {
+    above.style.height = `${high}px`;
+    await until(() => place('long').top === place('account').bottom + 4);
+  };
+  // Opened with the pointer and scrolled with the wheel: it stays where it was scrolled to.
+  await click(button);
+  await settled(page);
+  menu.scrollTop = 200;
+  await moveTo(34);
+  equal(menu.scrollTop, 200);
+  // With the keys: the current row stays in sight as the menu gets less room.
+  await press('End');
+  await moveTo(100);
+  equal([focus(), place('long-40').bottom <= place('long').bottom], ['long-40', true]);
+});
+
+test('A menu keeps the end of a button that grows', async () => {
+  const { page, get, place, putMenuOn } = await openMenus();
+  putMenuOn(get('other'), get('plain'), { line: 'end' });
+  await click(get('other'));
+  await settled(page);
+  const start = place('other').right;
+  get('other').textContent = 'Other, with more words';
+  await until(() => place('plain').right === place('other').right);
+  equal(place('other').right > start, true);
+});
+
 test('Longer words stay inside the right edge', async () => {
-  const { get, place, focus, putMenuOn } = await openMenus();
+  const { page, get, place, focus, putMenuOn } = await openMenus();
   get('other').style.left = '570px';
   putMenuOn(get('other'), get('plain'));
   get('other').focus();
   await press('ArrowDown');
+  await settled(page);
   const edge = place('plain').right;
   get('pdf').firstElementChild.firstChild.data = 'Export the whole project and all its drawings to a single PDF';
   await until(() => place('plain').right === 792);
@@ -453,6 +617,33 @@ test('Closed, it leaves nothing behind', async () => {
   equal([page.document.activeElement.id, get('scroller').scrollTop], ['inside', 200]);
 });
 
+test('Taking the menu off its button closes it at once', async () => {
+  const { get, focus, isOpen, putMenuOn } = await openMenus();
+  const takeOff = putMenuOn(get('account'), get('menu'));
+  await click(get('account'));
+  equal(isOpen('menu'), true);
+  takeOff();
+  equal([isOpen('menu'), focus(), get('account').hasAttribute('aria-expanded')], [false, 'account', false]);
+});
+
+test('Removing the menu clears its expanded state', async () => {
+  const { get, putMenuOn } = await openMenus();
+  const button = get('account');
+  putMenuOn(button, get('menu'));
+  await click(button);
+  equal(button.getAttribute('aria-expanded'), 'true');
+  get('menu').remove();
+  await until(() => button.getAttribute('aria-expanded') === 'false');
+});
+
+test('A late close cannot take focus from the next menu', async () => {
+  const { get, focus, isOpen, openMenu } = await openMenus();
+  const closeFirst = openMenu(get('menu'), get('account'), { button: get('account') });
+  openMenu(get('plain'), get('other'), { button: get('other'), row: 'first' });
+  closeFirst();
+  equal([isOpen('plain'), focus()], [true, 'pdf']);
+});
+
 test('A button that is off opens nothing', async () => {
   const { get, isOpen, putMenuOn } = await openMenus();
   putMenuOn(get('account'), get('menu'));
@@ -522,6 +713,19 @@ test('One row is current, for the keys and the pointer', async () => {
   equal([lit, focus(), style('send').outlineStyle], [['send'], 'send', 'none']);
   await press('ArrowDown');
   equal([focus(), style('danger').outlineStyle], ['danger', 'solid']);
+});
+
+test('Pointing at a partly seen row leaves it in place', async () => {
+  const { get, fill, focus, place, putMenuOn } = await openMenus();
+  fill('long', 30, 'menuitem');
+  putMenuOn(get('account'), get('long'));
+  await click(get('account'));
+  const menu = get('long');
+  menu.scrollTop = 20;
+  const row = place('long-1'), top = place('long').top;
+  equal(row.top < top && row.bottom > top, true);
+  await mouse('mouseMoved', row.left + 10, (top + row.bottom) / 2);
+  equal([focus(), menu.scrollTop], ['long-1', 20]);
 });
 
 test('Rows have their roles, at rest and current', async () => {
