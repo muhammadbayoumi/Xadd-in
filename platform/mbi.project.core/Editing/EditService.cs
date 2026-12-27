@@ -236,7 +236,13 @@ namespace mbi.platform.editing
         /// <summary>Redoes the last step undone, as <see cref="Undo"/> undoes one. A new edit written clears what can be redone.</summary>
         public EditTicket Redo() => Apply(_redo, StepKind.Redo);
 
-        private EditTicket Apply(List<Step> stack, StepKind kind)
+        /// <summary>
+        /// <see cref="Undo"/>, or <see cref="Redo"/>, written at once or not at all: the ticket of one that Excel refuses for now still
+        /// says Waiting, but nothing waits, and the step is back in its list. Both lists are empty where a part was written.
+        /// </summary>
+        internal EditTicket StepAtOnce(bool undo) => undo ? Apply(_undo, StepKind.Undo, false) : Apply(_redo, StepKind.Redo, false);
+
+        private EditTicket Apply(List<Step> stack, StepKind kind, bool waits = true)
         {
             if (stack.Count == 0)
                 throw new InvalidOperationException(kind == StepKind.Undo ? "There is nothing to undo." : "There is nothing to redo.");
@@ -277,7 +283,10 @@ namespace mbi.platform.editing
                 EditTicket refused = Plan(inverse, kind, step, out work);
                 if (refused != null) return refused;
                 stack.RemoveAt(stack.Count - 1);
-                return Enqueue(work);
+                EditTicket ticket = Enqueue(work);
+                // Before anyone hears of the call: a listener can submit an edit of the user's, and that one goes on waiting.
+                if (!waits && _queue.Remove(work)) Finish(work, false);
+                return ticket;
             }
             finally
             {
@@ -1085,6 +1094,7 @@ namespace mbi.platform.editing
         private ReadResult ReadAgain(TableSchema schema, ChangeOrigin origin, bool quiet = false)
         {
             string tableId = schema.TableId;
+            if (origin == ChangeOrigin.Window) _notes.Wrote = true;
             ReadResult read = _store.Read(schema);
             TableSnapshot before;
             _tables.TryGetValue(tableId, out before);
@@ -1159,7 +1169,7 @@ namespace mbi.platform.editing
             }
             List<Notes> changes = all.Where(notes => notes.Tables.Count > 0).ToList();
             foreach (Notes notes in changes)
-                ModelChanged?.Invoke(this, new ModelChange(notes.Origin ?? ChangeOrigin.Reload, notes.Tables, notes.Rekeyed, notes == changes[changes.Count - 1]));
+                ModelChanged?.Invoke(this, new ModelChange(notes.Origin ?? ChangeOrigin.Reload, notes.Tables, notes.Rekeyed, notes == changes[changes.Count - 1], notes.Wrote));
             foreach (EditTicket ticket in all.SelectMany(notes => notes.Ended)) PendingEnded?.Invoke(this, ticket);
         }
 
@@ -1196,6 +1206,7 @@ namespace mbi.platform.editing
             public readonly List<KeyChange> Rekeyed = new List<KeyChange>();
             public readonly List<EditTicket> Ended = new List<EditTicket>();
             public ChangeOrigin? Origin;
+            public bool Wrote;
 
             /// <summary>The window's own write names the change; otherwise the first origin noted does.</summary>
             public void Changed(ChangeOrigin origin, string tableId)

@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows.Forms;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.projects;
 using mbi.testing;
 using mbi.window.webview;
 using mbiXaddin.PlatformBridge;
@@ -12,7 +13,7 @@ namespace mbi.gallery
 {
     internal static class Program
     {
-        /// <summary>No argument: the picker. Web: RebarX's sheets in the web window (WebRun). WebPages: the whole web window with DuctX (WebProduct). Anything else is a command a script runs: see <see cref="RunCommand"/>.</summary>
+        /// <summary>No argument: the picker. Web: RebarX's sheets in the web window (WebRun). WebPages: the whole web window with the samples or RebarX (WebProduct). Anything else is a command a script runs: see <see cref="RunCommand"/>.</summary>
         [STAThread]
         private static int Main(string[] args)
         {
@@ -25,8 +26,26 @@ namespace mbi.gallery
                 return 0;
             }
             if (parsed.Command == GalleryCommand.Web) return ShowWeb((engine, store, log) => WebRun.Open(RebarXScenarios.SampleSheets(parsed.Look, parsed.Type, log), engine, store, log));
-            if (parsed.Command == GalleryCommand.WebPages) return ShowWeb((engine, store, log) => WebProduct.Open(parsed.Look, engine, store, log).Window);
+            if (parsed.Command == GalleryCommand.WebPages) return ShowPages(parsed);
             return RunCommand(parsed, ScenarioCatalog.All, Console.Error);
+        }
+
+        private static int ShowPages(GalleryArguments args)
+        {
+            Projects projects = null;
+            try
+            {
+                return ShowWeb((engine, store, log) =>
+                {
+                    if (args.File == null) return WebProduct.Open(args.Look, engine, store, log).Window;
+                    var owner = WebProduct.RebarX(log);
+                    projects = WebProduct.ProjectsFor(owner, log);
+                    var opened = projects.OpenAsync(Path.GetFullPath(args.File)).GetAwaiter().GetResult();
+                    if (opened.Project == null) throw new InvalidOperationException(opened.Reason);
+                    return WebProduct.Open(args.Look, engine, store, log, owner, opened.Project).Window;
+                });
+            }
+            finally { projects?.Dispose(); }
         }
 
         /// <summary>--web and --web-pages: shows the window and waits until it is closed, then 0; or 1 when it could not be opened, with the reason in a dialog.</summary>

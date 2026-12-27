@@ -288,8 +288,9 @@ namespace mbi.platform.editing
     /// <summary>The tables changed; <see cref="EditService.Current"/> already shows it.</summary>
     public sealed class ModelChange : EventArgs
     {
-        internal ModelChange(ChangeOrigin origin, IReadOnlyList<string> tables, IReadOnlyList<KeyChange> rekeyed, bool last = true)
+        internal ModelChange(ChangeOrigin origin, IReadOnlyList<string> tables, IReadOnlyList<KeyChange> rekeyed, bool last = true, bool written = false)
         {
+            IsWritten = written;
             IsLast = last;
             Origin = origin;
             Tables = new ReadOnlyCollection<string>(new List<string>(tables));
@@ -301,6 +302,12 @@ namespace mbi.platform.editing
         /// one, so who follows rows by <see cref="Rekeyed"/> takes every change's first, and reads the tables at the last.
         /// </summary>
         internal bool IsLast { get; }
+
+        /// <summary>
+        /// Whether the window wrote in this call. A change of the window's own (<see cref="Origin"/>) is not where a table it wrote
+        /// before is only now read back.
+        /// </summary>
+        public bool IsWritten { get; }
 
         /// <summary>Who changed them.</summary>
         public ChangeOrigin Origin { get; }

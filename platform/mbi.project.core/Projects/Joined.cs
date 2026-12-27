@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using mbi.platform.editing;
 
 namespace mbi.platform.projects
@@ -165,11 +166,29 @@ namespace mbi.platform.projects
         public int Changed { get; }
     }
 
+    /// <summary>A row of a joined table, by its names: here and there, null where that side had none, and in the result.</summary>
+    internal sealed class JoinedRow
+    {
+        internal JoinedRow(string here, string there, string now)
+        {
+            Here = here;
+            There = there;
+            Now = now;
+        }
+
+        internal string Here { get; }
+
+        internal string There { get; }
+
+        internal string Now { get; }
+    }
+
     /// <summary>A project joined with what another program made of its file.</summary>
     public sealed class Joined
     {
-        internal Joined(IReadOnlyList<TableContent> tables, IReadOnlyList<JoinNote> notes, IReadOnlyList<JoinArrival> arrivals)
+        internal Joined(IReadOnlyList<TableContent> tables, IReadOnlyDictionary<string, IReadOnlyList<JoinedRow>> rows, IReadOnlyList<JoinNote> notes, IReadOnlyList<JoinArrival> arrivals)
         {
+            Rows = rows;
             Tables = tables;
             Notes = notes;
             Arrivals = arrivals;
@@ -177,6 +196,13 @@ namespace mbi.platform.projects
 
         /// <summary>Every table, in the format's order.</summary>
         public IReadOnlyList<TableContent> Tables { get; }
+
+        /// <summary>For each table, which row of either side became which row of it. What follows names from one version to the next begins here.</summary>
+        internal IReadOnlyDictionary<string, IReadOnlyList<JoinedRow>> Rows { get; }
+
+        /// <summary>The rows of a table by one of their names: those that have it alone. A name of several rows, or none, tells no row.</summary>
+        internal IReadOnlyDictionary<string, JoinedRow> By(string tableId, Func<JoinedRow, string> name) => Rows[tableId].Where(r => !string.IsNullOrEmpty(name(r)))
+            .GroupBy(name, TableReading.KeyComparer).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single(), TableReading.KeyComparer);
 
         /// <summary>What the user is told, in the tables' order.</summary>
         public IReadOnlyList<JoinNote> Notes { get; }
