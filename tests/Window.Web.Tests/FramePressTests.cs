@@ -89,6 +89,23 @@ namespace Window.Web.Tests
             return root;
         }
 
+        [Fact]
+        public void Move_places_and_expands_the_open_pane()
+        {
+            Start();
+            Assert.Equal(Done, Open("", "drawing"));
+            var buttons = Read("ducts").Element("move");
+            Assert.NotNull(buttons);
+            Assert.Equal(new[] { "Left", "Right", "Expand" }, buttons.Descendants("label").Select(e => e.Value));
+            Assert.Equal(@"Ctrl+Shift+\", Button(buttons, "Expand").Element("key").Value);
+            foreach (string label in new[] { "Left", "Right", "Expand", "Expand" })
+            {
+                string before = regions.Message();
+                Assert.Equal(Done, Press((int)Button(buttons, label).Element("press")));
+                Assert.NotEqual(before, regions.Message());
+            }
+        }
+
         private XElement Start(PageAction job = null)
         {
             if (job != null) Replace(job);

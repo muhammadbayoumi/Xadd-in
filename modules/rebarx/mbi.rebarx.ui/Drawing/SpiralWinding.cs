@@ -128,7 +128,7 @@ namespace mbi.rebarx.ui.drawing
             foreach (var group in groups)
             {
                 if (group.Key == null) continue;
-                string marks = BarLabels.Numbers(group.Select(bar => bar.Mark));
+                string marks = BarLabels.Numbers(group.Select(bar => bar.Mark).Distinct());
                 foreach (string line in Lines("(" + marks + ") \u00B7 " + group.Key, room))
                 {
                     // Even the marks and count before "AT" can be wider than a narrow detail.

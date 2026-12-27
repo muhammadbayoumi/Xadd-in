@@ -68,9 +68,9 @@ namespace RebarX.UI.Tests.Drawing
 
         /// <summary>Only a complete bundle with different marks needs a second line.</summary>
         [Theory]
-        [InlineData("A", 1, "(01) + (03)")]
+        [InlineData("A", 1, null)]
         [InlineData("C", 1, null)]
-        [InlineData("D", 1, "(01) + (03) + (03)")]
+        [InlineData("D", 1, null)]
         [InlineData("A", 9500, null)]
         [InlineData("A", 22000, null)]
         public void MarksOfOneBundle(string row, double at, string expected)
@@ -80,11 +80,11 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(expected, SectionScene.BundleMarks(type, at, zone));
         }
 
-        /// <summary>Case 16 shows the pair at B only. A cuts a lap and C cuts singles.</summary>
+        /// <summary>Case 16 has one mark for both bars at B. A cuts a lap and C cuts singles.</summary>
         [Theory]
         [InlineData(10)]
         [InlineData(20)]
-        public void BundleMarksBelowTheName(double ratio)
+        public void SharedMarksStayOutOfTheBundleName(double ratio)
         {
             var type = Case16();
             var cuts = PileSections.CutsOf(type);
@@ -93,17 +93,9 @@ namespace RebarX.UI.Tests.Drawing
             {
                 Assert.DoesNotContain(SectionScene.Draw(type, cut, "v").Layers, l => l.Id == "bundle.marks");
                 var scene = Print(type, cut, ratio);
-                if (cut.Letter != "B")
-                {
-                    Assert.DoesNotContain(scene.Layers, l => l.Id == "bundle.marks");
-                    continue;
-                }
-                var name = Assert.Single(scene.Layers.Single(l => l.Id == "bar.bundles").Primitives.OfType<Label>());
-                var marks = Assert.IsType<Label>(Assert.Single(scene.Layers.Single(l => l.Id == "bundle.marks").Primitives));
-                Assert.Equal("13\u00D72H32", name.Text);
-                Assert.Equal("(01) + (04)", marks.Text);
-                Assert.Equal(0, marks.Anchor.X);
-                Assert.Equal(DetailParts.RowMm, (name.Anchor.Y - marks.Anchor.Y) * 1000 / ratio, 8);
+                Assert.DoesNotContain(scene.Layers, l => l.Id == "bundle.marks");
+                if (cut.Letter == "B")
+                    Assert.Equal("13\u00D72H32", Assert.Single(scene.Layers.Single(l => l.Id == "bar.bundles").Primitives.OfType<Label>()).Text);
             }
         }
 

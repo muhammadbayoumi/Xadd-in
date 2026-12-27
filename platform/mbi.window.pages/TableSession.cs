@@ -24,7 +24,6 @@ namespace mbi.window.pages
         {
             public readonly List<int> Numbers = new List<int>();
             public readonly List<Piece> Parts = new List<Piece>();
-            public EditBatch Batch;
             // What the cells of a clear were before it: one that is refused leaves them so.
             public readonly List<Was> Took = new List<Was>();
         }
@@ -45,6 +44,8 @@ namespace mbi.window.pages
             public Line Line;
             public string Header, Text;
             public CellValue Value;
+            // What the service was given of it.
+            public CellSet Set;
             // A newer step took the cell before this one wrote it.
             public bool Replaced;
         }
@@ -103,8 +104,8 @@ namespace mbi.window.pages
         private OpenCell _open;
         // While an edit is being sent, what a read brings goes into the edit's answer.
         private bool _sending;
-        // Whether one of the changes the service is telling now was in this table, and whether the window's own write was.
-        private bool _touched, _wrote;
+        // Whether one of the changes the service is telling now was in this table.
+        private bool _touched;
 
         /// <summary>Opens a table as the service holds it now.</summary>
         /// <param name="edits">The project's edits.</param>
@@ -156,6 +157,12 @@ namespace mbi.window.pages
 
         /// <summary>The cell the user is typing in, as <see cref="Draft"/> told it last; null for none, or where the table shows no such cell to type in.</summary>
         public OpenCell Open => _open != null && _told.ContainsKey(_open.Row) && Headers.Contains(_open.Header) && !_cells.WorkedOut(_open.Header) ? _open : null;
+
+        /// <summary>
+        /// Whether something the user typed is here alone: a cell that waits, one that was refused, or the one they are typing in, in a
+        /// row that is not shown too. A window that lets such a session go loses it.
+        /// </summary>
+        public bool HoldsTyped => _lines.Any(line => line.Id == _open?.Row || line.Typed.Values.Any(cell => cell.Open.Count > 0 || cell.Reason != null));
 
         /// <summary>The highest edit number the window's tables received, answered or not.</summary>
         public int HighestEdit => _numbers.Highest;
@@ -345,14 +352,15 @@ namespace mbi.window.pages
         {
             edit.Numbers.Add(number);
             var step = new TableStep(name);
-            edit.Batch = step.Batch;
             _sent.Add(step, edit);
             _sending = true;
             try
             {
                 foreach (Piece part in edit.Parts)
                 {
-                    _steps.Set(step, new CellEdit(part.Line.Row, part.Header, part.Line.Row[part.Header], part.Value));
+                    var cell = new CellEdit(part.Line.Row, part.Header, part.Line.Row[part.Header], part.Value);
+                    _steps.Set(step, cell);
+                    part.Set = cell.Part;
                     // From here on no read takes the value (#1441): the cell has an edit that has not ended.
                     TypingOf(part.Line, part.Header).Open.Add(part);
                     part.Line.Row.Set(part.Header, part.Value);
@@ -578,15 +586,11 @@ namespace mbi.window.pages
             // The service holds the tables as they are after the last of its changes. So the rows are followed through all of them
             // before the table is taken: a name in it may be explained only by the last one.
             Rekey(change.Rekeyed);
-            if (change.Tables.Contains(Part.Schema.TableId))
-            {
-                _touched = true;
-                _wrote |= change.Origin == ChangeOrigin.Window;
-            }
+            _touched |= change.Tables.Contains(Part.Schema.TableId);
             if (!change.IsLast) return;
             // Only when this table was read: it can wait to be read back, and is shown as it was before the write until then.
             if (_touched) Read();
-            _touched = _wrote = false;
+            _touched = false;
             if (_sending) return;
             TellChange();
         }
@@ -657,11 +661,11 @@ namespace mbi.window.pages
         }
 
         /// <summary>
-        /// Whether the sheet does not hold a typed value yet, for telling rows apart by what they hold. An edit has not ended while
-        /// the service tells of its write, though the sheet holds its value by then.
+        /// Whether the table as read does not hold a typed value, for telling rows apart by what they hold. While the service tells of
+        /// a call, none of its edits has ended here yet: one that was written and read back stands in it, and one refused does not.
         /// </summary>
         private bool Waits(Line line, string header) =>
-            line.Typed.TryGetValue(header, out Typing cell) && cell.Open.Count > 0 && (!_wrote || cell.Open.Any(part => _edits.Pending.Any(pending => pending.Batch == part.Edit.Batch)));
+            line.Typed.TryGetValue(header, out Typing cell) && cell.Open.Count > 0 && !_edits.Shows(cell.Open[cell.Open.Count - 1].Set);
 
         // As today's table places them: two that follow one column stand in the order the product gave them.
         private static IReadOnlyList<string> HeadersOf(TablePart part) =>

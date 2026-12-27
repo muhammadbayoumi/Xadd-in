@@ -1,4 +1,5 @@
 import type { Shape } from '../lucide';
+import type { Choice } from '../pane/messages';
 
 // The fields of what stands round the page, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
 // the window refuses a list, an object, and a message over 100,000 characters.
@@ -60,6 +61,8 @@ interface FramePage {
     actions: FrameButton[];
     choice: (Pick<FrameButton, 'id' | 'label' | 'glyph' | 'emphasis'> & { items: FrameButton[] }) | null;
   } | null;
+  /** The row of choices over the page's tables. */
+  choice: Choice | null;
 }
 
 // The value is the chosen choice's for a list, 'true' or 'false' for a switch, the words themselves for words, and empty for a button,
@@ -111,6 +114,7 @@ export interface FrameToPage {
     account: FrameAccount | null;
     sidebar: FrameButton;
     sidePane: FrameButton | null;
+    move?: FrameButton[];
   };
   widths: Widths;
   settings: { open: boolean; sections: SettingsSection[] };

@@ -43,17 +43,16 @@ namespace mbi.rebarx.ui.results
                     detail = Run(data, reference) + Suggestion(data, reference);
                     break;
                 case PileRules.LapOnLap:
-                    title = "Bar " + data.Text(CuttingKeys.Mark) + " laps " + data.Text(CuttingKeys.Lapped) + " and "
-                            + data.Text(CuttingKeys.Beside) + " at once, from " + data.Mm(CuttingKeys.From) + " to "
-                            + data.Mm(CuttingKeys.To) + " mm.";
-                    detail = "Its lap with " + data.Text(CuttingKeys.Lapped) + " overlaps its lap with "
-                             + data.Text(CuttingKeys.Beside) + ".";
+                    string mark = data.Text(CuttingKeys.Mark), above = data.Text(CuttingKeys.Lapped), beside = data.Text(CuttingKeys.Beside);
+                    bool same = above == beside, shared = mark == above || mark == beside;
+                    title = (shared ? "One " + mark + " bar" : "Bar " + mark) + " laps "
+                          + (same ? "two " + (shared ? "other " : "") + above + " bars" : above + " and " + beside)
+                          + " at once, from " + data.Mm(CuttingKeys.From) + " to " + data.Mm(CuttingKeys.To) + " mm.";
+                    detail = same ? "Its lap with one overlaps its lap with the other."
+                                  : "Its lap with " + above + " overlaps its lap with " + beside + ".";
                     break;
                 case PileRules.RunOverStock:
-                    // Lap j joins stock bar j - 1 to bar j, and every bar but the last is a whole stock bar of the first mark
-                    // (Issues.cs), so only the last lap joins the two marks. In a bundle's staggered run the first bar has a mark
-                    // of its own and the whole stock bars another, full (#1501), so its first lap joins those two. The words for
-                    // three bars or more are the session's own: #1447's example has two.
+                    // A whole last bar shares the mark of the preceding whole bars, including in a staggered run.
                     int laps = data.Count(CuttingKeys.Laps);
                     if (laps < 1)
                     {
@@ -63,13 +62,16 @@ namespace mbi.rebarx.ui.results
                     List<string> where = Enumerable.Range(1, laps).Select(
                         j => "from " + data.Mm(CuttingKeys.LapFrom(j)) + " to " + data.Mm(CuttingKeys.LapTo(j))).ToList();
                     string first = data.Text(CuttingKeys.First), last = data.Text(CuttingKeys.Last);
-                    if (laps == 1) title = "Bars " + first + " and " + last + " lap " + where[0] + " mm.";
+                    if (!data.Has(CuttingKeys.Full) && first == last)
+                        title = "Bars " + first + " lap each other " + And(where) + " mm.";
+                    else if (laps == 1) title = "Bars " + first + " and " + last + " lap " + where[0] + " mm.";
                     else if (data.Has(CuttingKeys.Full))
                     {
                         string full = data.Text(CuttingKeys.Full);
-                        title = "Bars " + first + " and " + full + " lap " + where[0] + " mm, "
-                                + (laps == 2 ? "" : "bars " + full + " lap each other " + And(where.Skip(1).Take(laps - 2).ToList()) + " mm, ")
-                                + "and bars " + full + " and " + last + " " + where[laps - 1] + " mm.";
+                        title = "Bars " + first + " and " + full + " lap " + where[0] + " mm, ";
+                        if (full == last) title += "and bars " + full + " lap each other " + And(where.Skip(1).ToList()) + " mm.";
+                        else title += (laps == 2 ? "" : "bars " + full + " lap each other " + And(where.Skip(1).Take(laps - 2).ToList()) + " mm, ")
+                                    + "and bars " + full + " and " + last + " " + where[laps - 1] + " mm.";
                     }
                     else title = "Bars " + first + " lap each other " + And(where.Take(laps - 1).ToList()) + " mm, and bars "
                                  + first + " and " + last + " " + where[laps - 1] + " mm.";

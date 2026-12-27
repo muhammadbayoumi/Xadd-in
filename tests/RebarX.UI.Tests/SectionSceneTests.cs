@@ -287,13 +287,13 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Bundled_cages_meet_in_the_same_order_in_section_and_elevation()
         {
-            var type = ElevationSceneTests.PairedPile(fewer: true);
+            var type = ElevationSceneTests.PairedPile(fewer: true, change: 18000);       // the bars that stop are shorter, so the lower pair has two marks (#1459)
             var cut = PileSections.CutsOf(type).First(c => c.AtLap);
             var dots = Dots(SectionScene.Draw(type, cut, "v1"), "bar.1");
             var lines = ElevationScene.Draw(type, "v1").Layers.Single(l => l.Id == "bar.1").Primitives.Cast<Polyline>();
             var order = lines.Where(l => l.Points[0].X > 0 && -1000 * l.Points[0].Y <= cut.At && cut.At <= -1000 * l.Points[1].Y)
                 .OrderByDescending(l => l.Points[0].X).Select(l => l.Entity.Key).ToArray();
-            Assert.Equal(new[] { "P1-03", "P1-01", "P1-04", "P1-01" }, order);
+            Assert.Equal(new[] { "P1-01", "P1-01", "P1-03", "P1-01" }, order);
             Assert.Equal(52, dots.Length);
             for (int i = 0; i < dots.Length; i += order.Length)
                 Assert.Equal(order, dots.Skip(i).Take(order.Length).Select(d => d.Entity.Key));

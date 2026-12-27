@@ -993,13 +993,21 @@ namespace mbi.rebarx.core
 
             var schedule = new List<ScheduleBar>();
             var placements = new List<BarPlacement>();      // placements[i] is of bars[i] (#1459)
-            var made = new Dictionary<PileZoneRow, List<BarPlacement>>();     // each spiral and ring zone's, in mark order (#1532)
+            var made = new Dictionary<PileZoneRow, List<BarPlacement>>();     // each spiral and ring zone's, in placement order (#1532)
             Dictionary<Group, int> runs = RunsOf(bars);
+            var byCut = new Dictionary<Pending, ScheduleBar>();
+            foreach (var group in bars.GroupBy(b => (b.Role, b.Shape, b.Bar, b.Length, b.A, b.B)))
+            {
+                Pending first = group.First();
+                var bar = new ScheduleBar(PileMarks.BarMark(type.Mark, schedule.Count + 1), type.Mark, first.Role, first.Shape,
+                                          _preferences.BarShapeReference, first.Bar, first.Length, group.Sum(b => b.PerPile),
+                                          type.Piles, first.A, first.B, first.C);
+                schedule.Add(bar);
+                foreach (Pending cut in group) byCut.Add(cut, bar);
+            }
             foreach (Pending p in bars)
             {
-                var bar = new ScheduleBar(PileMarks.BarMark(type.Mark, schedule.Count + 1), type.Mark, p.Role, p.Shape, _preferences.BarShapeReference,
-                                          p.Bar, p.Length, p.PerPile, type.Piles, p.A, p.B, p.C);
-                schedule.Add(bar);
+                ScheduleBar bar = byCut[p];
                 var placement = new BarPlacement(bar, p.PerPile, p.From, p.To, p.Group == null ? (int?)null : runs[p.Group], p.Zone);
                 placements.Add(placement);
                 if (p.Zone == null) continue;
@@ -1014,7 +1022,7 @@ namespace mbi.rebarx.core
                 CheckBundleStagger(type, longZones, cageLines, arrangement.Cages);
                 if (double.IsNaN(_preferences.Projection)) ProjectionNotice(type, cageLines, cap);
                 else BarsPastCap(type, cageLines, cap);
-                CuttingNotices(type, arrangement, barsOf, entered, schedule.Sum(b => b.KgEach * b.PerPile));
+                CuttingNotices(type, arrangement, barsOf, entered, placements.Sum(p => p.Bar.KgEach * p.PerPile));
                 CageFindings(type, arrangement.Cages);
                 LevelBundles(type, arrangement, longZones);
             }

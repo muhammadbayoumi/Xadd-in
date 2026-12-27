@@ -51,7 +51,7 @@ namespace RebarX.UI.Tests.Drawing
             {
                 int first = 3 * i;
                 Assert.Equal(new[] { "P1-01", "P1-02" }, new[] { c[first].Entity.Key, c[first + 1].Entity.Key }.OrderBy(k => k));
-                Assert.Equal("P1-04", c[first + 2].Entity.Key);
+                Assert.Equal("P1-03", c[first + 2].Entity.Key);
                 Assert.Equal(0, gaps[first], 6);
                 Assert.Equal(clear, gaps[first + 1], 6);
                 Assert.Equal(clear, gaps[first + 2], 6);

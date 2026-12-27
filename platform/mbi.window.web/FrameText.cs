@@ -32,7 +32,7 @@ namespace mbi.window.web
         internal ButtonSlot Place(int press) => places.TryGetValue(press, out var slot) ? slot : null;
 
         internal string Write(IReadOnlyList<FrameProject> projects, FrameProject open, string page, string tab, PageData body,
-            FramePlaces window = null, bool sidebarOpen = true)
+            FramePlaces window = null, bool sidebarOpen = true, FrameButton[] move = null)
         {
             var content = open?.Pages.Content;
             var current = page == null ? null : content?.Page(page);
@@ -40,7 +40,7 @@ namespace mbi.window.web
                 .Add("page", current.Id).Text("tab", tab);
             var buttons = new Buttons(this);
             window = window ?? Empty;
-            string message = WebMessages.Message(WebMessages.Frame).Object("open", selection)
+            var result = WebMessages.Message(WebMessages.Frame).Object("open", selection)
                 .Add("projects", projects.Select(p => Project(p).Add("menu", buttons.Groups(window.Menu(p.Project.Key), project: true))))
                 .Object("page", current == null ? null : buttons.Page(current, body))
                 .Add("tabs", content == null ? Enumerable.Empty<JsonText>() : content.Tabs.Where(t => t.IsActive)
@@ -52,8 +52,9 @@ namespace mbi.window.web
                 .Object("account", buttons.Account(window.Account()))
                 .Add("sidebar", buttons.WriteButton(sidebar, sidebarOpen ? "Collapse navigation" : "Expand navigation", () => sidebar))
                 .Object("sidePane", content?.Tabs.Any(t => t.IsActive) == true
-                    ? buttons.WriteButton(sidePane, "Side pane", () => sidePane) : null)
-                .ToString();
+                    ? buttons.WriteButton(sidePane, "Side pane", () => sidePane) : null);
+            if (tab != null && move != null) result.Add("move", buttons.Rows(move));
+            string message = result.ToString();
             presses = buttons.Presses;
             places = buttons.Places;
             return message;
@@ -83,7 +84,8 @@ namespace mbi.window.web
                 .Object("export", Button(page.Export)?.Add("others", Actions(page.Export.Alternatives)))
                 .Add("banners", page.Banners.Select(b => new JsonText().Add("id", b.Id).Add("text", b.Text)
                     .Add("kind", b.Kind == BannerKind.StopsWork ? "stop" : Word(b.Kind)).Add("actions", Actions(b.Actions))))
-                .Object("start", Start(page, body));
+                .Object("start", Start(page, body))
+                .Object("choice", PaneText.Choice((body as TablesBody)?.Choice));
 
             internal JsonText Status(StatusItem item) => new JsonText().Add("id", item.Id).Add("text", item.Text)
                 .Add("tone", Word(item.Tone)).Text("opensPage", item.OpensPage).Text("opensTab", item.OpensTab)
