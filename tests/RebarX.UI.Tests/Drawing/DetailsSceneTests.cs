@@ -81,16 +81,16 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(halves, h => Assert.Equal(PileRoles.Spiral, h.Stroke.Role));
             Assert.All(halves, h => Assert.Equal(new EntityRef(PileEntities.Bar, "P1-04"), h.Entity));
 
-            // The helix of Helix.Of(0, 105, -14.5, 10, 3) in mm, taken to metres.
-            (IReadOnlyList<Point2[]> f, IReadOnlyList<Point2[]> b) = Helix.Of(0, 105, -14.5, 10, 3);
+            // The helix of Helix.Of(0.6, 105.6, -14.5, 10, 3) in mm, taken to metres.
+            (IReadOnlyList<Point2[]> f, IReadOnlyList<Point2[]> b) = Helix.Of(0.6, 105.6, -14.5, 10, 3);
             for (int k = 0; k < 3; k++)
             {
                 Assert.Equal(f[k].Select(p => new Point2(p.X * Mm, p.Y * Mm)), front[k].Points);
                 Assert.Equal(b[k].Select(p => new Point2(p.X * Mm, p.Y * Mm)), back[k].Points);
             }
             Bounds helix = halves.Aggregate(Bounds.Empty, (all, h) => all.Union(h.Bounds));
-            Near(0, helix.MinX);
-            Near(105 * Mm, helix.MaxX);
+            Near(0.6 * Mm, helix.MinX);
+            Near(105.6 * Mm, helix.MaxX);
             Near(-14.5 * Mm, helix.MaxY);
             Near(-(14.5 + 3 * 10) * Mm, helix.MinY);
 
@@ -98,8 +98,8 @@ namespace RebarX.UI.Tests.Drawing
             Polyline[] faint = LayerOf(scene, "details.dims").Primitives.OfType<Polyline>().Where(l => l.Stroke.Kind == LineKind.Dashed).ToArray();
             Assert.Equal(2, faint.Length);
             Assert.All(faint, l => Assert.Equal(new StrokeStyle(PileRoles.Annotation, LineKind.Dashed, 0.18, SizeUnit.Paper), l.Stroke));
-            Assert.Equal(new[] { new Point2(0, -13.5 * Mm), new Point2(0, -45.5 * Mm) }, faint[0].Points);
-            Assert.Equal(new[] { new Point2(105 * Mm, -13.5 * Mm), new Point2(105 * Mm, -45.5 * Mm) }, faint[1].Points);
+            Assert.Equal(new[] { new Point2(0.6 * Mm, -13.5 * Mm), new Point2(0.6 * Mm, -45.5 * Mm) }, faint[0].Points);
+            Assert.Equal(new[] { new Point2(105.6 * Mm, -13.5 * Mm), new Point2(105.6 * Mm, -45.5 * Mm) }, faint[1].Points);
         }
 
         [Fact]
@@ -113,16 +113,16 @@ namespace RebarX.UI.Tests.Drawing
             // s2:722-724: A across the foot, its line 7 mm under it: a negative offset, the left of a line drawn left to right
             // being up.
             Dimension a = dims[0];
-            At(0, -44.5 * Mm, a.From);
-            At(105 * Mm, -44.5 * Mm, a.To);
+            At(0.6 * Mm, -44.5 * Mm, a.From);
+            At(105.6 * Mm, -44.5 * Mm, a.To);
             Near(-7 * Mm, a.Offset);
             Assert.Equal("A = 1050", a.Text);
             Assert.Equal(DimensionTextSide.Above, a.TextSide);
 
             // s2:725-729: B over two successive turns on the right edge, its line 2.5 mm right of it, its text on the far side.
             Dimension b = dims[1];
-            At(105 * Mm, -19.5 * Mm, b.From);
-            At(105 * Mm, -29.5 * Mm, b.To);
+            At(105.6 * Mm, -19.5 * Mm, b.From);
+            At(105.6 * Mm, -29.5 * Mm, b.To);
             Near(2.5 * Mm, b.Offset);
             Assert.Equal("B = 100", b.Text);
             Assert.Equal(DimensionTextSide.Below, b.TextSide);
@@ -371,7 +371,7 @@ namespace RebarX.UI.Tests.Drawing
             Polyline[] back = halves.Where(h => h.Stroke.Kind == LineKind.Dashed).ToArray();
             Assert.All(front, h => Near(0.6, h.Stroke.Width));
             Assert.All(back, h => Near(0.7 * 0.6, h.Stroke.Width));
-            (IReadOnlyList<Point2[]> f, IReadOnlyList<Point2[]> b) = Helix.Of(0, 52.5, -14.5, 5, 3);
+            (IReadOnlyList<Point2[]> f, IReadOnlyList<Point2[]> b) = Helix.Of(0.3, 52.8, -14.5, 5, 3);
             for (int k = 0; k < 3; k++)
             {
                 Assert.Equal(f[k].Select(p => new Point2(p.X * Mm20, p.Y * Mm20)), front[k].Points);
@@ -379,12 +379,12 @@ namespace RebarX.UI.Tests.Drawing
             }
 
             Dimension[] dims = LayerOf(spiral, "details.dims").Primitives.OfType<Dimension>().ToArray();
-            At(0, -29.5 * Mm20, dims[0].From);
-            At(52.5 * Mm20, -29.5 * Mm20, dims[0].To);
+            At(0.3 * Mm20, -29.5 * Mm20, dims[0].From);
+            At(52.8 * Mm20, -29.5 * Mm20, dims[0].To);
             Near(-7 * Mm20, dims[0].Offset);
             Assert.Equal("A = 1050", dims[0].Text);
-            At(52.5 * Mm20, -17 * Mm20, dims[1].From);
-            At(52.5 * Mm20, -22 * Mm20, dims[1].To);
+            At(52.8 * Mm20, -17 * Mm20, dims[1].From);
+            At(52.8 * Mm20, -22 * Mm20, dims[1].To);
             Near(2.5 * Mm20, dims[1].Offset);
             Assert.All(dims, d => Near(3.5, d.Size));
 
