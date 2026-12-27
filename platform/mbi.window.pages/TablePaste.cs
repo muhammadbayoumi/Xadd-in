@@ -15,6 +15,8 @@ namespace mbi.platform.window
         internal List<Dictionary<string, CellValue>> Inserted { get; } = new List<Dictionary<string, CellValue>>();
         internal PasteRefusedEventArgs Refusal { get; private set; }
         internal bool UsedShownNumbers { get; private set; }
+        internal const string PastePastLastRow = "You copied more rows than there are from here to the last one. Copy fewer, or start further up.";
+        internal List<(TableEditorRow Row, string Header)> Covered { get; } = new List<(TableEditorRow, string)>();
 
         private static TablePaste Refuse(string header, TableEditorRow row, int line, string message) =>
             new TablePaste { Refusal = new PasteRefusedEventArgs(header, row, line, message) };
@@ -22,7 +24,7 @@ namespace mbi.platform.window
         internal static TablePaste Plan(TableSchema schema, TableCells cells, IReadOnlyList<string> columns,
             IReadOnlyList<TableEditorRow> rows, int height, int width, IReadOnlyList<string[]> block,
             ExactNumbers exact, TableEditorWords words, TableEditorRow fillFrom = null,
-            Func<TableEditorRow, string, bool> selected = null)
+            Func<TableEditorRow, string, bool> selected = null, bool canAdd = true)
         {
             int across = fillFrom == null ? block.Max(line => line.Length) : width;
             int down = fillFrom == null ? block.Count : 1;
@@ -41,6 +43,8 @@ namespace mbi.platform.window
             if (width > columns.Count)
                 return Refuse(columns.Last(), first, 1, words.PastePastLastColumn.Replace("{0}", columns.Last()));
 
+            if (!canAdd && height > rows.Count) return Refuse(columns[0], first, 1, PastePastLastRow);
+
             var plan = new TablePaste();
             bool mismatch = exact != null && !exact.Matches(block);
             var numbers = exact != null && exact.Count > 0 && !mismatch
@@ -48,6 +52,8 @@ namespace mbi.platform.window
             for (int r = 0; r < height; r++)
             {
                 TableEditorRow row = r < rows.Count ? rows[r] : null;
+                // A deleted selection still consumes its clipboard line. Only overflow can insert.
+                if (row == null && r < rows.Count) continue;
                 var inserted = row == null ? new Dictionary<string, CellValue>(TableHeaders.Comparer) : null;
                 int line = r % down;
                 for (int c = 0; c < width; c++)
@@ -63,7 +69,7 @@ namespace mbi.platform.window
                         // Short clipboard lines leave the remaining cells alone.
                         if (source >= block[line].Length) continue;
                         string text = block[line][source];
-                        value = cells.Typed(text, schema.FindColumn(header));
+                        value = cells.Typed(text, header, row?[header] ?? CellValue.Empty);
                         if (value.Kind == CellKind.Number)
                         {
                             if (mismatch) plan.UsedShownNumbers = plan.UsedShownNumbers || !exact.KnownWhole(value.Number, Tolerance(text.Trim(), cells.Numbers));
@@ -85,7 +91,11 @@ namespace mbi.platform.window
                         return Refuse(header, row, line + 1, prefix + problem.Message);
                     }
                     if (row == null) inserted[header] = value;
-                    else if (value != row[header]) plan.Edits.Add(new CellEditedEventArgs(row, header, row[header], value));
+                    else
+                    {
+                        plan.Covered.Add((row, header));
+                        if (value != row[header]) plan.Edits.Add(new CellEditedEventArgs(row, header, row[header], value));
+                    }
                 }
                 if (inserted != null) plan.Inserted.Add(inserted);
             }

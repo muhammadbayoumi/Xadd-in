@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
+using mbi.window.pages;
 
 namespace mbi.platform.window
 {
@@ -32,6 +33,16 @@ namespace mbi.platform.window
                 failed = true;
                 return null;
             }
+        }
+
+        /// <summary>Reads one paste, distinguishing a busy clipboard from a failed second format.</summary>
+        public static CopiedText Read(Func<string> read, Func<string> readSpreadsheet)
+        {
+            string text;
+            try { text = read(); }
+            catch (ExternalException) { return new CopiedText(null, null, false, true); }
+            string xml = ReadSpreadsheet(text, readSpreadsheet ?? (() => null), out bool failed);
+            return new CopiedText(text, xml, failed, false);
         }
 
         internal static string ReadStream()

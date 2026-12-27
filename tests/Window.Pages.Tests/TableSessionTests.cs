@@ -137,6 +137,281 @@ namespace Window.Pages.Tests
             public CellValue Held(string header, int row = 0) => Edits.Current.Tables[Piles].Rows[row][header];
         }
 
+        private static TableAnswer Paste(Desk desk, int row, string header, string text, int number = 1)
+        {
+            desk.Session.Paste(number, new[] { row }, new[] { header }, new CopiedText(text, null, false, false));
+            return desk.Told.Last();
+        }
+
+        [Fact]
+        public void Paste_writes_changes_and_inserts_as_one_step()
+        {
+            var d = TakingRows();
+            var answer = Paste(d, 2, Pile, "P2\t20\nP3\t30\nP4\t40");
+            Assert.Equal((2, "Paste"), (d.Writes, d.Edits.UndoDescription));
+            Assert.Equal(new[] { 1, 2, 3, 4 }, answer.Order);
+            Assert.Equal(10, answer.Cells.Count);
+            Assert.Equal(new[] { N(20), N(30), N(40) }, Enumerable.Range(1, 3).Select(i => d.Held(Length, i)));
+        }
+
+        [Fact]
+        public void Paste_respects_selection_order_and_leaves_a_gap_for_a_deleted_row()
+        {
+            var d = TakingRows();
+            d.Type(1, -1, Pile, "P3");
+            d.Session.Paste(2, new[] { 1, -1 }, new[] { Cover, Length }, new CopiedText("7", null, false, false));
+            Assert.Equal((N(7), N(12), N(7)), (d.Held(Length), d.Held(Length, 1), d.Held(Cover, 2)));
+            d.Session.Delete(3, new[] { 2 });
+            d.Session.Paste(4, new[] { 1, 2, -1 }, new[] { Length }, new CopiedText("10\n20\n30", null, false, false));
+            Assert.Equal((N(10), N(30)), (d.Held(Length), d.Held(Length, 1)));
+            Assert.Equal(new[] { 1, -1 }, d.Session.Rows);
+            d.Session.Delete(5, new[] { -1 });
+            Assert.Equal(Gone, Paste(d, -1, Pile, "P4", 6).Reason);
+        }
+
+        [Theory]
+        [InlineData(1, Length, "5\t6", Double)]
+        [InlineData(2, Pile, "P3\t30\nP4\tx", Pile)]
+        [InlineData(1, Pile, "P2", Pile)]
+        [InlineData(2, Pile, "P5\nP5", Pile)]
+        public void Paste_refused_whole_keeps_the_old_value_and_names_the_cell(int row, string header, string text, string at)
+        {
+            var d = TakingRows();
+            var answer = Paste(d, row, header, text);
+            Assert.Equal(CellState.Refused, answer.Became);
+            Assert.Equal(new[] { 1, 2 }, d.Session.Rows);
+            var cell = d.Session.CellsOf(row).Single(c => c.Header == at);
+            Assert.Equal(answer.Reason, cell.Reason);
+            Assert.Null(cell.Held);
+            if (text.Contains("x")) Assert.StartsWith("Line 2 of what you copied:", answer.Reason);
+            Assert.Equal((T("P1"), T("P2"), N(11)), (d.Held(Pile), d.Held(Pile, 1), d.Held(Length)));
+        }
+
+        [Fact]
+        public void Paste_cannot_extend_a_fixed_table()
+        {
+            var d = new Desk(null, Line("A", 11));
+            Assert.Equal("You copied more rows than there are from here to the last one. Copy fewer, or start further up.",
+                Paste(d, 1, Length, "5\n6").Reason);
+            Assert.Equal(0, d.Writes);
+            Assert.Single(d.Session.Rows);
+        }
+
+        [Fact]
+        public void Paste_uses_the_first_nonblank_line_and_does_not_retire_a_refused_id()
+        {
+            var d = TakingRows();
+            Assert.Equal(CellState.Refused, Paste(d, -1, Pile, "P1").Became);
+            Assert.DoesNotContain(-1, d.Session.Rows);
+            Paste(d, -1, Pile, "\nP3", 2);
+            Assert.Equal(new[] { 1, 2, -1 }, d.Session.Rows);
+            Assert.Equal(T("P3"), d.Held(Pile, 2));
+        }
+
+        [Fact]
+        public void Paste_removes_only_refusals_in_fields_it_reaches()
+        {
+            var d = TakingRows();
+            d.Type(1, 1, Length, "x");
+            Paste(d, 1, Length, "11", 2);
+            Assert.Equal("1.Length=11.0<11>", d.Cell(1, Length));
+            Assert.Equal(0, d.Writes);
+            d.Type(3, 1, Length, "x");
+            d.Session.Paste(4, new[] { 1 }, new[] { Pile, Length }, new CopiedText("P5\nP6\t6", null, false, false));
+            Assert.Contains("x", d.Cell(1, Length));
+            Assert.Equal(T("P5"), d.Held(Pile));
+            Assert.Equal(N(6), d.Held(Length, 1));
+        }
+
+        [Theory]
+        [InlineData(1, false)]
+        [InlineData(2, false)]
+        [InlineData(1, true)]
+        public void Fill_uses_the_selected_source_or_the_row_above(int row, bool both)
+        {
+            var d = TakingRows();
+            d.Session.Fill(1, both ? new[] { 1, 2 } : new[] { row }, new[] { Length });
+            if (!both && row == 1) Assert.Equal(0, d.Writes);
+            else Assert.Equal(("Fill down", N(11)), (d.Edits.UndoDescription, d.Held(Length, 1)));
+        }
+
+        [Fact]
+        public void Paste_warns_on_a_failed_second_read_until_an_edit()
+        {
+            var d = TakingRows();
+            var words = new TableEditorWords();
+            d.Session.Paste(1, new[] { 1 }, new[] { Length }, new CopiedText(null, null, false, true));
+            Assert.Equal(words.ClipboardBusy, d.Told.Last().Reason);
+            d.Session.Paste(2, new[] { 1 }, new[] { Length }, new CopiedText("12.12", null, true, false));
+            Assert.Equal(N(12.12), d.Held(Length));
+            Assert.Contains(words.PasteAsShown, d.Cell(1, Length));
+            d.Type(3, 1, Length, "13");
+            Assert.Null(d.Session.CellsOf(1).Single(c => c.Header == Length).Mark);
+        }
+
+        [Fact]
+        public void Paste_keeps_what_was_written_and_the_unsaved_row_after_a_conflict()
+        {
+            var d = TakingRows();
+            d.Store.FailInserts = WriteOutcome.Busy;
+            Assert.Equal(CellState.Waiting, Paste(d, 2, Length, "5\n6").Became);
+            d.Store.FailInserts = WriteOutcome.Conflict;
+            d.Edits.RetryPending();
+            Assert.EndsWith(new TableEditorWords().PartlyWritten, d.Told.Last().Reason);
+            Assert.Equal((N(5), RowState.New), (d.Held(Length, 1), d.Session.States[3].State));
+            Assert.Contains("6.0", d.Cell(3, Length));
+        }
+
+        [Fact]
+        public void Paste_answers_once_after_both_steps()
+        {
+            var d = TakingRows();
+            int id = d.Session.Add();
+            d.Store.FailInserts = WriteOutcome.Busy;
+            d.Type(1, id, Pile, "P3");
+            Paste(d, 2, Length, "5\n6", 2);
+            d.Store.FailInserts = null;
+            d.Edits.RetryPending();
+            Assert.Equal(CellState.Waiting, Assert.Single(d.Told, a => a.Number == 2).Became);
+            d.Later.Dequeue()();
+            Assert.Equal(new[] { CellState.Waiting, CellState.Written }, d.Told.Where(a => a.Number == 2).Select(a => a.Became.Value));
+            Assert.Equal((N(5), N(6)), (d.Held(Length, 1), d.Held(Length, 2)));
+        }
+
+        [Fact]
+        public void Paste_fills_each_fitting_in_order()
+        {
+            using var project = DuctX.Sample(new Never());
+            using var pages = ((IPagedProduct)new DuctX()).CreatePages(project, project.Open);
+            var part = ((TablesBody)pages.Body(DuctX.FittingsPage)).Tables[0];
+            using var session = new TableSession(project.Edits, part, new EditNumbers(), English);
+            session.Paste(1, new[] { -1 }, new[] { "Kind" }, new CopiedText("Bend\nBend", null, false, false));
+            Assert.Equal(new[] { N(3), N(4) }, project.Edits.Current.Tables["fittings"].Rows.Skip(2).Select(r => r["No."]));
+            session.Paste(2, new[] { 1 }, new[] { "No." }, new CopiedText("9", null, false, false));
+            Assert.NotNull(session.CellsOf(1).Single(c => c.Header == "No.").Reason);
+        }
+
+        [Fact]
+        public void Copied_columns_follow_the_sheet_and_skip_extra_and_derived_columns()
+        {
+            Assert.Equal(new[] { Pile, Length, Cover }, TakingRows().Session.CopiedColumns);
+            var store = new InMemoryTableStore(new NoHash());
+            store.Add(Piles, "Piles", 1, new[] { Pile, "Other", Cover, Length }, new[] { new[] { T("A"), N(0), N(1), N(2) } });
+            var edits = new EditService(new[] { Schema }, store, new NoHash());
+            edits.Reload();
+            using var session = new TableSession(edits, new TablePart(Schema), new EditNumbers(), English);
+            Assert.Equal(new[] { Pile, Cover, Length }, session.CopiedColumns);
+        }
+
+        [Fact]
+        public void A_partial_paste_retains_both_ids_and_only_marks_the_unsaved_insert()
+        {
+            var d = TakingRows();
+            d.Session.Take(d.Part.WithNewRow(read => new NewRowFill(new Dictionary<string, CellValue>(),
+                read.Placed.Count == 0 ? read.Table.BodyRowCount : 0)));
+            d.Store.InsertsBeforeFail = 1;
+            Assert.Equal(CellState.Waiting, Paste(d, -1, Pile, "C-05\t30\nC-06\t31").Became);
+            Assert.Equal((RowState.Written, RowState.Adding), (d.Session.States[-1].State, d.Session.States[3].State));
+            d.Store.FailInserts = WriteOutcome.Conflict;
+            d.Edits.RetryPending();
+            Assert.Null(d.Session.CellsOf(-1)[0].Reason);
+            Assert.NotNull(d.Session.States[3].Reason);
+            Assert.Equal(RowState.New, d.Session.States[3].State);
+            d.Store.FailInserts = null;
+            d.Type(2, -1, Length, "9");
+            d.Type(3, 3, Length, "9");
+            // The retry is the first insert of a fresh step, so it goes at the end.
+            Assert.Equal(new[] { 1, 2, -1, 3 }, d.Session.Rows);
+            Assert.Equal((N(9), N(9)), (d.Held(Length, 2), d.Held(Length, 3)));
+            Assert.Equal(T("C-06"), d.Held(Pile, 3));
+        }
+
+        [Fact]
+        public void A_partial_paste_does_not_mark_a_written_set_as_refused()
+        {
+            var d = TakingRows();
+            d.Store.FailInserts = WriteOutcome.Conflict;
+            Paste(d, 2, Length, "5\n6");
+            Assert.Equal("2.Length=5.0<5>", d.Cell(2, Length));
+            Assert.Equal(RowState.New, d.Session.States[3].State);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_refused_paste_restores_only_the_refused_text_it_still_owns(bool newer)
+        {
+            var d = TakingRows();
+            d.Type(1, 1, Length, "x");
+            d.Store.WritesBeforeFail = 0;
+            Paste(d, 1, Pile, "A\t11", 2);
+            if (newer) d.Type(3, 1, Length, "y");
+            d.Store.WritesBeforeFail = 0;
+            d.Store.FailWith = WriteOutcome.Conflict;
+            d.Edits.RetryPending();
+            Assert.StartsWith(newer ? "1.Length=y" : "1.Length=x", d.Cell(1, Length));
+        }
+
+        [Fact]
+        public void A_paste_into_a_deleting_row_is_refused_before_any_set()
+        {
+            var d = TakingRows();
+            d.Store.Inner.FailNext(WriteOutcome.Busy);
+            d.Session.Delete(1, new[] { 2 });
+            Assert.Equal(new TableEditorWords().DeletingRowLocked, Paste(d, 1, Length, "5\n6", 2).Reason);
+            Assert.Equal(N(11), d.Held(Length));
+        }
+
+        [Fact]
+        public void Typing_the_waiting_pasted_value_again_gets_a_last_answer_too()
+        {
+            var d = TakingRows();
+            d.Store.WritesBeforeFail = 0;
+            Paste(d, 1, Length, "5");
+            d.Type(2, 1, Length, "5");
+            d.Edits.RetryPending();
+            Assert.Equal(new[] { CellState.Waiting, CellState.Written }, d.Told.Where(a => a.Number == 2).Select(a => a.Became.Value));
+        }
+
+        [Fact]
+        public void Pasting_only_blanks_is_a_paste_and_a_picture_is_no_step()
+        {
+            var d = TakingRows();
+            Paste(d, 1, Length, "\r\n");
+            Assert.Equal(("Paste", CellValue.Empty), (d.Edits.UndoDescription, d.Held(Length)));
+            Assert.Equal(CellState.Written, Paste(d, 1, Length, null, 2).Became);
+            Assert.Equal(1, d.Writes);
+        }
+
+        [Fact]
+        public void A_second_step_refused_after_the_first_was_saved_marks_only_the_waiting_cell()
+        {
+            var d = TakingRows();
+            d.Store.FailInserts = WriteOutcome.Busy;
+            d.Type(1, -1, Pile, "P3");
+            Paste(d, 2, Length, "5\n6", 2);
+            d.Store.FailInserts = null;
+            d.Edits.RetryPending();
+            d.Store.WritesBeforeFail = 0;
+            d.Store.FailWith = WriteOutcome.Conflict;
+            d.Later.Dequeue()();
+            Assert.Equal(CellState.Refused, d.Told.Last().Became);
+            Assert.EndsWith(new TableEditorWords().PartlyWritten, d.Told.Last().Reason);
+            Assert.Equal("2.Length=5.0<5>", d.Cell(2, Length));
+            Assert.Contains("Refused", d.Cell(-1, Length));
+        }
+
+        [Fact]
+        public void A_delete_queued_behind_an_insert_blocks_the_whole_paste()
+        {
+            var d = TakingRows();
+            d.Store.FailInserts = WriteOutcome.Busy;
+            d.Type(1, -1, Pile, "P3");
+            d.Session.Delete(2, new[] { -1 });
+            Assert.Equal(new TableEditorWords().DeletingRowLocked, Paste(d, 2, Length, "5\n6", 3).Reason);
+            Assert.Equal(N(12), d.Held(Length, 1));
+        }
+
         private static Desk TakingRows() => new Desk(part => part.WithWords(new TablePartWords("Add", "New", "Empty")).WithAddCopyingLast());
 
         [Fact]
