@@ -282,6 +282,17 @@ namespace Window.Web.Tests
             finally { done.SetResult(true); await slot.Running.Task; }
         }
 
+        [Fact]
+        public void A_banner_that_stays_has_no_number_that_closes_it()
+        {
+            var page = new WindowPage("one", "One");
+            page.Show(new PageBanner("copy", "This is a copy.", stays: true));
+            page.Show(new PageBanner("note", "Saved."));
+            var root = Show(page);
+            Assert.Null(Close(root, "copy"));
+            Assert.NotNull(Close(root, "note"));
+        }
+
         // The number that closes a banner, or null for one that stays.
         private static int? Close(XElement root, string id)
         {

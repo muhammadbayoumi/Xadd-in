@@ -33,13 +33,14 @@ namespace mbi.window.webview
         /// <param name="places">The window's own buttons; null for none.</param>
         public ProductWindow(IShellWindowApi api, IDpiApi dpiApi, WebEngine engine, IShellSettingsStore store, IModuleLog log, string title, IntPtr near,
                              string oldModule, Func<string> look, NumberFormatInfo separators, byte[] font, FramePlaces places = null)
-            : this(api, dpiApi, window => new WebPage(window, engine, log), store, log, title, near, oldModule, look, separators, font, places)
+            : this(api, dpiApi, window => new WebPage(window, engine, log), store, log, title, near, oldModule, look, separators, font, places, new WindowClipboard())
         {
         }
 
         /// <summary>The same, with a page of the caller's.</summary>
         internal ProductWindow(IShellWindowApi api, IDpiApi dpiApi, Func<WebWindow, WebPage> page, IShellSettingsStore store, IModuleLog log, string title,
-                               IntPtr near, string oldModule, Func<string> look, NumberFormatInfo separators, byte[] font, FramePlaces places = null)
+                               IntPtr near, string oldModule, Func<string> look, NumberFormatInfo separators, byte[] font, FramePlaces places = null,
+                               IWindowClipboard clipboard = null)
         {
             if (store == null) throw new ArgumentNullException(nameof(store));
             WindowPlacementRecord saved;
@@ -53,7 +54,8 @@ namespace mbi.window.webview
                 void Later(Action action) => Window.Post(() => ModuleGuard.Run(log, "Bringing the window up to date", action));
                 Size inside = Inside();
                 _talk = new WindowTalk(_page.Send, Later, log, inside.Width, inside.Height, store.ReadWindowSettings() ?? WindowSettings.Install,
-                                       store.ReadParts() ?? KeptParts.Install, store.ChangeParts, look, separators, font, places);
+                                       store.ReadParts() ?? KeptParts.Install, store.ChangeParts, look, separators, font, places,
+                                       clipboard == null ? null : new QuietClipboard(clipboard, _page));
             }
             catch
             {
@@ -100,6 +102,9 @@ namespace mbi.window.webview
 
         /// <summary>Adds an open project. The first one is shown. The window closes no project: who opened it does, after the window's end.</summary>
         public void Add(FrameProject project) => _talk.Add(project);
+
+        /// <summary>Shows an open project at its first page; one that is shown stays as it is. False where it is not open.</summary>
+        public bool Show(string key) => _talk.Show(key);
 
         /// <summary>Takes a project out. Whoever opened it closes it after this. False where it is not open.</summary>
         public bool Remove(string key) => _talk.Remove(key);

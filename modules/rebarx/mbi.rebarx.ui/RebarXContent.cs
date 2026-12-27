@@ -800,7 +800,12 @@ namespace mbi.rebarx.ui
         private void OnUndoAnswered(object sender, UndoAnswer answer)
         {
             if (_disposed) return;
-            // The place of an earlier step, told late and with no words, leaves a refusal the user has not read yet.
+            if (_stepPage != null && answer.Became == CellState.Written)
+                foreach (var shown in _views) shown.View.FollowInsert(_edits);
+            // A late formula notice belongs beside the refusal that came after it, on the page that showed the refusal.
+            bool keepWarning = _stepPage == null && _undoAnswer?.Kind == BannerKind.Warning && answer.Words != null;
+            string warning = keepWarning ? _undoAnswer.Text : null;
+            string warningPage = keepWarning ? _answerPage : null;
             if (_stepPage != null || answer.Words != null || _undoAnswer?.Kind != BannerKind.Warning) CloseUndoAnswer();
             string table = null;
             if (answer.Place.HasValue) TableEntities.TryRead(answer.Place.Value, out table, out _, out _);
@@ -820,9 +825,9 @@ namespace mbi.rebarx.ui
             foreach (RowDelete gone in answer.Gone)
                 AfterBinds(gone.TableId, () => _views.FirstOrDefault(v => v.Schema.TableId == gone.TableId).View?.TakeOff(gone.Row));
             if (answer.Words == null) return;
-            _answerPage = table != null ? SectionOf(table) : _stepPage;
-            _undoAnswer = new PageBanner(RebarXWords.UndoSaidId, answer.Words,
-                answer.Became == CellState.Refused ? BannerKind.Warning : BannerKind.Info,
+            _answerPage = warningPage ?? (table != null ? SectionOf(table) : _stepPage);
+            _undoAnswer = new PageBanner(RebarXWords.UndoSaidId, keepWarning ? warning + " " + answer.Words : answer.Words,
+                keepWarning || answer.Became == CellState.Refused ? BannerKind.Warning : BannerKind.Info,
                 new[] { new PageAction(RebarXWords.UndoSaidCloseId, RebarXWords.UndoNoticeCloseText, null, new ButtonAction(() =>
                 {
                     string page = _answerPage;

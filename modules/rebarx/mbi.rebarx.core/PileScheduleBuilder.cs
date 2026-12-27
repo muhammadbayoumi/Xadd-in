@@ -1287,9 +1287,9 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// K-01: a Warning where a zone's lap takes half a stock bar or more (#1839). It is used as typed while a stock bar is
-        /// longer than it; as long as the stock bar, what a blank lap takes is used in its place (data: used). Where that cannot
-        /// be cut either, the bars are left out.
+        /// K-01: a Warning where a zone's lap takes half a stock bar or more (#1839). If the typed lap leaves less than
+        /// <see cref="PilePreferences.LeastLeftOfStock"/> mm, the blank cell's lap is used (data: used).
+        /// If that too leaves too little stock, the bars are left out.
         /// </summary>
         private void LapCheck(TypeState type, BarRole role, List<PileZoneRow> zones)
         {
@@ -1322,8 +1322,7 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// Whether a stock bar is longer than a lap by one step of the cut lengths or more, so that each bar of a run reaches
-        /// further than the one above it.
+        /// Whether the lap leaves at least <see cref="PilePreferences.LeastLeftOfStock"/> mm of each stock bar.
         /// </summary>
         private bool Cuts(double lap)
         {
@@ -2163,7 +2162,7 @@ namespace mbi.rebarx.core
             return _uncut;
         }
 
-        /// <summary>Set by <see cref="CutRun"/> where a lap is as long as the stock bar, so that no next bar would reach further (#2190).</summary>
+        /// <summary>Set by <see cref="CutRun"/> where a lap leaves too little of the stock bar for a next one (#2190, #1903).</summary>
         private double _uncut;
 
         /// <summary>
@@ -2414,7 +2413,7 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// The groups of the runs, in the order they <paramref name="ended"/>: the bar lines that run alike, a staggered first
-        /// bar's length included (#1501). The runs at one place are cut together, the bundle's first bar first
+        /// bar's length included (#1501). Each place is cut stretch by stretch, the bundle's first bar first
         /// (<see cref="CutPlace"/>), so this waits until every run is known: the walk ends a bundle's last bar before its first.
         /// </summary>
         private List<Group> GroupRuns(List<PlacedRun> ended, List<double> joints)
@@ -2458,23 +2457,58 @@ namespace mbi.rebarx.core
         private Piece RunAsCut(PlacedRun placed) => Turn(placed.Line.Runs[placed.Run]);
 
         /// <summary>
-        /// The first stock bar of each run at one place, in line order and in the levels of the cut. Prefer whole stock (#1624), then the
-        /// rank's grid, then the longest first piece that clears. Where lap lengths vary (#1580), retry without
-        /// the preference for whole stock. If the third member still cannot fit, revisit the earlier cut (#1846).
+        /// Cut each stretch with all the plain runs in line order. Only that stretch falls back to the grid (#1726).
         /// </summary>
         private List<double> CutPlace(List<PlacedRun> runs, List<double> feet)
+        {
+            var grids = runs.Select(StaggeredFirst).ToList();
+            if (grids.All(double.IsNaN)) return grids;
+            // Find joints before filtering: runs adjacent in a stretch may not be neighbours on their line.
+            // A zero length here takes the neighbouring lap's length.
+            var fixedLaps = runs.Skip(1)
+                .Where((next, i) => runs[i].Line == next.Line
+                                    && RunAsCut(next).From + Tol < RunAsCut(runs[i]).To)
+                .Select(next => (next.Line, lap: new LaidLap(RunAsCut(next).From, 0))).ToList();
+            var firsts = new List<double>(grids);
+            foreach (var stretch in BundleStretches(runs, grids))
+            {
+                var indices = Enumerable.Range(0, runs.Count).Where(i => double.IsNaN(grids[i]) || stretch.Contains(i)).ToList();
+                var cuts = CutStretch(indices.Select(i => runs[i]).ToList(), indices.Select(i => grids[i]).ToList(),
+                                      feet, fixedLaps.ToList());
+                for (int j = 0; j < indices.Count; j++)
+                    if (stretch.Contains(indices[j])) firsts[indices[j]] = cuts[j];
+            }
+            return firsts;
+        }
+
+        // In level order the furthest end includes overlaps through a third run. Touching runs stay together.
+        private List<HashSet<int>> BundleStretches(List<PlacedRun> runs, List<double> grids)
+        {
+            var stretches = new List<HashSet<int>>();
+            double end = double.NegativeInfinity;
+            foreach (int i in Enumerable.Range(0, runs.Count).Where(i => !double.IsNaN(grids[i]))
+                                        .OrderBy(i => RunAsCut(runs[i]).From))
+            {
+                Piece run = RunAsCut(runs[i]);
+                if (run.From >= end + Tol) stretches.Add(new HashSet<int>());
+                stretches[stretches.Count - 1].Add(i);
+                end = Math.Max(end, run.To);
+            }
+            return stretches;
+        }
+
+        /// <summary>
+        /// Prefer whole stock (#1624), then the rank's grid, then the longest first piece that clears.
+        /// Where lap lengths vary (#1580), retry without the preference for whole stock.
+        /// If the third member still cannot fit, revisit the earlier cut (#1846).
+        /// </summary>
+        private List<double> CutStretch(List<PlacedRun> runs, List<double> grids, List<double> feet,
+                                        List<(Line Line, LaidLap lap)> laid)
         {
             // A stock lap ending at a cage joint is deliberately level (#1222).
             IEnumerable<LaidLap> Inside(Piece run, double first) =>
                 LapsOf(run, first).Where(lap => feet.All(foot => Math.Abs(lap.Top + lap.Length - foot) > Tol));
-            var grids = runs.Select(StaggeredFirst).ToList();
             var firsts = new List<double>(grids);
-            if (firsts.All(double.IsNaN)) return firsts;
-            // Joints between runs cannot move. A zero length here takes the neighbouring lap's length.
-            var laid = runs.Skip(1)
-                .Where((next, i) => runs[i].Line == next.Line
-                                    && RunAsCut(next).From + Tol < RunAsCut(runs[i]).To)
-                .Select(next => (next.Line, lap: new LaidLap(RunAsCut(next).From, 0))).ToList();
             var before = new int[runs.Count];
             int joints = laid.Count;
             if (Fit(0, true) == runs.Count) return firsts;

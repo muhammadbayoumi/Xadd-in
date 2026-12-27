@@ -130,16 +130,16 @@ namespace RebarX.Core.Tests
         }
 
         /// <summary>
-        /// The issue's pile in pairs, 479 bar diameters typed: a lap leaves 25 mm of a stock bar, one step, so each line takes 761 of
-        /// them, each 25 below the one above it, and each is a cage: the shortest step a rounded schedule can have.
+        /// The issue's pile in pairs, 468 bar diameters typed: a lap leaves 300 mm of a stock bar, the least it may, so each line takes 65
+        /// of them, each 300 below the one above it, and each is a cage: the shortest step a schedule can have.
         /// </summary>
         [Fact]
-        public void Pairs_at_a_lap_that_leaves_one_step_of_the_stock_bar_are_laid_25_mm_apart()
+        public void Pairs_at_a_lap_that_leaves_300_mm_of_the_stock_bar_are_laid_300_mm_apart()
         {
-            var expected = Enumerable.Range(0, 761).Select(i => (-1000.0 + 25 * i, 11000.0 + 25 * i)).ToList();
+            var expected = Enumerable.Range(0, 65).Select(i => (-1000.0 + 300 * i, Math.Min(11000.0 + 300 * i, 30000.0))).ToList();
             Ends(() =>
             {
-                PileTypeSchedule type = PileSchedule.Build(Pile(false, 12000, 479, double.NaN, BundleLapStagger.OnePointThreeLaps,
+                PileTypeSchedule type = PileSchedule.Build(Pile(false, 12000, 468, double.NaN, BundleLapStagger.OnePointThreeLaps,
                                                                 new double[] { 0, 30000, 12, 25, 2 }, projection: 40)).Types.Single();
                 Assert.Equal(12, type.Lines.Count);
                 Assert.All(type.Lines, line => Assert.Equal(expected, line.Bars.Select(b => (b.From, b.To))));

@@ -191,6 +191,33 @@ namespace mbi.platform.window
             PerformLayout();
         }
 
+        /// <summary>Whether a value or a unit is open. A box stays in its edit while it is current, and holds no text.</summary>
+        internal bool Typing => _parts.Any(p => p.Grid.IsCurrentCellInEditMode && !(p.Grid.CurrentCell is RecordBoxCell));
+
+        /// <summary>Raised when a value or a unit has closed, after the table took it.</summary>
+        internal event EventHandler TypingEnded;
+
+        /// <summary>
+        /// Writes every value again with the table's new separators, as its editor opens with the text shown. Each keeps what is
+        /// said of it, a refusal too, which <see cref="Fill"/> would take away.
+        /// </summary>
+        internal void ShowNumbers()
+        {
+            int row = RowShown();
+            foreach (Part part in _parts)
+            {
+                for (int i = 0; i < part.Section.Rows.Count; i++)
+                {
+                    RecordRow record = part.Section.Rows[i];
+                    DataGridViewRow line = part.Grid.Rows[i];
+                    if (record.IsFixed || line.Cells[ValueName] is RecordBoxCell) continue;
+                    ShowValue(line, _editor.Schema.FindColumn(record.Header), line.Tag as List<TableProblem> ?? new List<TableProblem>(), row);
+                }
+            }
+            ColourProblems();
+            FitColumns();
+        }
+
         /// <summary>
         /// What the Unit cell says: a number's unit; for a choice column, the choices other than the one shown, so the row
         /// says what else it could be; otherwise nothing.
@@ -336,27 +363,52 @@ namespace mbi.platform.window
         /// <inheritdoc />
         protected override void OnLayout(LayoutEventArgs levent)
         {
+            if (_problems == null)
+            {
+                base.OnLayout(levent);
+                return;
+            }
+            // AutoScroll measures the children's bounds in base.OnLayout.
+            int width = ClientSize.Width, least = LeastWidth();
+            LayoutSections();
             base.OnLayout(levent);
-            // AutoScroll lays the panel out as it is set, before its parts are made.
-            if (_problems == null) return;
+            // A vertical bar that comes or goes changes the space the grids can use, and the columns take it at once (FitColumns), while
+            // Windows starts no layout inside another. It settles: a narrower page never makes the columns need more room. Three times
+            // is more than it was ever seen to take.
+            for (int again = 0; again < 3 && (ClientSize.Width != width || LeastWidth() != least); again++)
+            {
+                width = ClientSize.Width;
+                least = LeastWidth();
+                LayoutSections();
+                AdjustFormScrollbars(AutoScroll);
+            }
+        }
+
+        // What the columns need. Source fills spare space, so only its minimum counts towards genuine overflow.
+        private int LeastWidth() => _parts.Count == 0 ? 0 : _parts.Max(part =>
+            part.Grid.Columns[ColumnName].Width + part.Grid.Columns[ValueName].Width + part.Grid.Columns[UnitName].Width + part.Grid.Columns[SourceName].MinimumWidth);
+
+        private void LayoutSections()
+        {
             int width = Math.Max(0, ClientSize.Width - _edgeRoom);
-            int y = AutoScrollPosition.Y;
+            // All of them where the page is scrolled to: one left at 0 would reach past the page by as much, and keep the bar.
+            int x = AutoScrollPosition.X, y = AutoScrollPosition.Y, least = LeastWidth();
             int problems = ProblemsHeight(width);
-            _problems.Bounds = new Rectangle(0, y, width, problems);
+            _problems.Bounds = new Rectangle(x, y, width, problems);
             y += problems;
             bool first = problems == 0;
             foreach (Part part in _parts)
             {
                 y += first ? 0 : Scaled(SectionGap);
-                part.Heading.Bounds = new Rectangle(0, y, width, part.Heading.Font.Height);
+                part.Heading.Bounds = new Rectangle(x, y, width, part.Heading.Font.Height);
                 y += part.Heading.Height + Scaled(LineGap);
                 if (part.Line != null)
                 {
-                    part.Line.Bounds = new Rectangle(0, y, width, part.Line.Font.Height);
+                    part.Line.Bounds = new Rectangle(x, y, width, part.Line.Font.Height);
                     y += part.Line.Height;
                 }
                 y += Scaled(GridGap);
-                part.Grid.Bounds = new Rectangle(0, y, width, GridHeight(part.Grid));
+                part.Grid.Bounds = new Rectangle(x, y, Math.Max(width, least), GridHeight(part.Grid));
                 y += part.Grid.Height;
                 first = false;
             }
@@ -603,6 +655,7 @@ namespace mbi.platform.window
             {
                 if (grid.Rows[e.RowIndex].Cells[e.ColumnIndex] is UnitCell unit) ShowUnit(unit, RowShown());
                 else EndTyping(grid, e.RowIndex);
+                TypingEnded?.Invoke(this, EventArgs.Empty);
             };
             // A box takes its click or Space at once: the grid commits it, and the table takes TRUE or FALSE (Tick).
             grid.CurrentCellDirtyStateChanged += (s, e) =>
@@ -1232,16 +1285,20 @@ namespace mbi.platform.window
                         string text = UnitOf(choice, line.Cells[ValueName].Value as string, c => Piece(cell, c) <= unit);
                         if (!Equals(cell.Value, text)) cell.Value = text;
                     }
+            // The page is laid out by the columns' widths (LayoutSections), so again where one is another now.
+            bool resized = false;
             foreach (Part part in _parts)
                 foreach (KeyValuePair<string, int> width in widths)
                 {
                     DataGridViewColumn column = part.Grid.Columns[width.Key];
-                    column.Width = Math.Max(column.MinimumWidth, Math.Min(TableEditor.MostWidth, width.Value));
+                    int now = Math.Max(column.MinimumWidth, Math.Min(TableEditor.MostWidth, width.Value));
+                    if (column.Width == now) continue;
+                    column.Width = now;
+                    resized = true;
                 }
             // Each cell's wrap follows what it holds now; a row grows when
             // a cell's wrap makes it taller than the row on one line, measured on the row itself, and keeps the template's
             // spare height, so its label and its value both sit in its middle.
-            bool resized = false;
             foreach (Part part in _parts)
             {
                 List<DataGridViewRow> lines = part.Grid.Rows.Cast<DataGridViewRow>().ToList();

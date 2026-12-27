@@ -209,7 +209,10 @@ namespace mbi.platform.window
             }
         }
 
-        /// <summary>The separators numbers are shown with: Excel's. Defaults to the current culture's.</summary>
+        /// <summary>
+        /// The separators numbers are read and shown with: Excel's. Defaults to the current culture's. A text being typed is read
+        /// with the new ones at once, so the view sets them only while no cell is open (<see cref="TableView.NumberFormat"/>).
+        /// </summary>
         /// <exception cref="ArgumentNullException">The value is null.</exception>
         public NumberFormatInfo NumberFormat
         {
@@ -217,6 +220,9 @@ namespace mbi.platform.window
             set
             {
                 _cells.Numbers = value;
+                // Kept made with the old ones: a list's warning, which quotes the value, and the columns' widths.
+                MarkOffList();
+                if (IsHandleCreated) FitColumns();
                 Invalidate();
             }
         }
@@ -351,6 +357,8 @@ namespace mbi.platform.window
         /// </summary>
         internal Func<IReadOnlyDictionary<string, CellValue>, bool> RowFilter { get; set; }
 
+        internal Func<RowSnapshot, TableSnapshot, RowSnapshot> AfterInsert { get; set; }
+
         /// <summary>Covers the grid with the skeleton while the table is read; the column headers stay.</summary>
         public void BeginLoading()
         {
@@ -397,6 +405,19 @@ namespace mbi.platform.window
                 // Before the first read no row is held, and then none is told by the count.
                 TableEditorRow[] match = TableRows.Match(_schema, snapshot, _bodyRows, before,
                                                          (row, header) => waits.Cells.TryGetValue(row, out List<string> cells) && cells.Contains(header, TableHeaders.Comparer));
+                if (AfterInsert != null && snapshot.BodyRowCount != _bodyRows)
+                {
+                    if (kept.Text != null && kept.Row.Key.Length == 0 && !match.Contains(kept.Row))
+                    {
+                        RowSnapshot moved = AfterInsert(kept.Row.Read, snapshot);
+                        if (moved != null)
+                        {
+                            int index = snapshot.Rows.ToList().IndexOf(moved);
+                            if (match[index] == null) match[index] = kept.Row;
+                        }
+                    }
+                    AfterInsert = null;
+                }
                 _bodyRows = snapshot.BodyRowCount;
                 // Keep the read's order even when only locally added rows are selected.
                 _copiedColumns = TablePaste.CopyColumns(_schema, snapshot);

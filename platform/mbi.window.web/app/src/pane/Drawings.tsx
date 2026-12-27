@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
+import { onStayed, tableOf } from '../body/TablesPane';
 import { Choice } from '../ChoiceRow';
 import { DrawingPane } from '../DrawingPane';
 import type { DrawingView } from '../drawing/drawing-view';
-import { post } from '../host';
+import { on, post } from '../host';
 import type { ToPage } from '../host';
 
 type Pane = ToPage['pane'];
@@ -21,9 +22,21 @@ export function Drawings({ pane, parts, project, identity, visible }: {
   const several = parts.length > 1;
   const group = useMemo(() => {
     const views = new Set<DrawingView>(), moved = new Set<DrawingView>();
+    let target = '', waiting = false;
     return {
       several, views,
+      went(table: string) {
+        target = table;
+        if (waiting) tableOf(table)?.focusCell();
+        waiting = false;
+      },
+      enter() {
+        if (target) tableOf(target)?.focusCell();
+        else waiting = true;
+      },
       pick(entity: string) {
+        target = '';
+        waiting = false;
         for (const view of views) view.highlight(entity);
         post('picked', { entity });
       },
@@ -34,6 +47,13 @@ export function Drawings({ pane, parts, project, identity, visible }: {
       },
     };
   }, [several]);
+
+  useLayoutEffect(() => {
+    on('marked', ({ entities }) => {
+      for (const view of group.views) view.marked(entities);
+    });
+    onStayed(group.went);
+  }, [group]);
 
   const drawings = parts.map((part, i) => <DrawingPane key={i} {...part} group={group} visible={visible} />);
   return <>
@@ -49,7 +69,8 @@ export function Drawings({ pane, parts, project, identity, visible }: {
         : <div key={i} className="fade" dir="auto">{text}</div>)}
     </div>}
     {pane?.none != null ? <div className="pane-none">{pane.none}</div> :
-      <div className="drawings" key={identity}>
+      <div className="drawings" key={identity} onDoubleClick={group.enter}
+        onKeyDown={event => { if (event.key === 'Enter') group.enter(); }}>
         {drawings[0]}
         {several && <div className="drawing-column">{drawings.slice(1)}</div>}
       </div>}
