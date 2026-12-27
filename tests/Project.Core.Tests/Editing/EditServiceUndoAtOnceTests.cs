@@ -86,6 +86,17 @@ namespace Platform.Tests.Editing
             Assert.True(_edits.CanUndo);
         }
 
+        [Fact]
+        public void An_undo_that_may_wait_still_brings_the_row_back_when_it_is_tried_again()
+        {
+            _store.OnWrite = _ => WriteResult.Fail(WriteOutcome.Busy, "As asked.");
+            Assert.Equal(EditStatus.Waiting, _edits.Undo().Status);
+
+            Assert.Equal(0, _edits.RetryPending());
+
+            Assert.Equal((Before, Before), (Sheet(), Shown()));
+        }
+
         private EditTicket Undo(Action<IReadOnlyList<CellWrite>> between, WriteOutcome outcome)
         {
             _store.OnWrite = writes =>
