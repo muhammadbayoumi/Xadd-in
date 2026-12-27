@@ -40,6 +40,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, Add pile now starts with the last pile's values. Type its name and change what differs.
 - In RebarX, the Bar projection warning now shows the text you entered, such as 40d, and explains why it gives 0 mm. Only an empty cell uses the development length.
 - In RebarX's tables, the cursor stays in its place when the row it is on is cleared, renamed or deleted in Excel. Before, it jumped to the top of the table.
+- In RebarX's tables, whole rows you copy now paste into the right columns in Excel, with full numbers. Before, they started with an empty cell and held an ×.
 
 - In RebarX, undoing a deleted row now brings its values back as they were. Before, text such as 1-01 could come back as a date and an error such as #N/A as a long negative number. A cell could also come back empty in a table where two column names differ only by spaces or capital letters.
 - In RebarX, when Piles holds piles but none of a pile type, the Issues tab now says the type is counted from its typed Pile count, and gives the number. The counts, the masses and the drawings stay the same.
