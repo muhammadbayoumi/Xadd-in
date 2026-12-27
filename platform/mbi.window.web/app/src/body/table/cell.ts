@@ -14,6 +14,7 @@ export class Editor {
   readonly label = document.createElement('label');
   private readonly input = document.createElement('input');
   private changed = false;
+  private opened = '';
   private composing = false;
   private timer = 0;
   private sent?: string;
@@ -41,7 +42,9 @@ export class Editor {
       this.composing = false;
       this.schedule();
     });
-    input.addEventListener('input', () => {
+    input.addEventListener('input', (event) => {
+      // The one box serves every cell, and Edge still undoes what was typed in the cell before: here that changes nothing.
+      if (!this.changed && (event as InputEvent).inputType.startsWith('history') && input.value === this.opened) return;
       input.removeAttribute('aria-invalid');
       this.changed = true;
       this.schedule();
@@ -70,6 +73,7 @@ export class Editor {
     if (wrong && !this.changed) input.setAttribute('aria-invalid', 'true');
     else input.removeAttribute('aria-invalid');
     input.value = intoBox(restored ?? value);
+    this.opened = input.value;
     this.label.hidden = false;
     if (!this.changed || document.activeElement === document.body) input.focus({ preventScroll: true });
     input.setSelectionRange(select ? 0 : input.value.length, input.value.length);
