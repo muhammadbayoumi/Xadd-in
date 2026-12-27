@@ -242,7 +242,7 @@ namespace mbi.rebarx.ui.drawing
         private const int RevisionRows = 5;
 
         // Each block's label, by its id in SheetBlocks.OwnerOrder (blk:78-83, :146, :153, :167, :178, :188); the title block has none.
-        private static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string>(StringComparer.Ordinal)
+        internal static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["contractor"] = "CONTRACTOR",
             ["contractor-designer"] = "CONTRACTOR'S DESIGNER",
@@ -739,18 +739,8 @@ namespace mbi.rebarx.ui.drawing
                                     IReadOnlyList<Party> parties, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
                                     IReadOnlyList<KeyPlanPile> keyPlan, int sheets, string version, SheetSize size, Func<string, double> projectWidth)
         {
-            var blocks = new List<SheetBlock>();
-            foreach (string id in SheetBlocks.OwnerOrder)
-            {
-                // The code block is optional (the owner's item 6, #1106 -7891703007): left out, as no field of it is read yet.
-                if (id == "code") continue;
-                Labels.TryGetValue(id, out string label);
-                blocks.Add(id == "keyplan" ? SheetBlock.Filling(id, label) : new SheetBlock(id, label, Height(id, notes.Count, revisions, references)));
-            }
-            // The key plan takes what the others leave: with piles to show, no less than the room it needs (#1786).
-            double plan = keyPlan != null && keyPlan.Count > 0 ? KeyPlanLeastMm(keyPlan) : SheetBlocks.LabelBandMm;
-            double over = blocks.Sum(b => b.Fills ? plan : b.Height) + SheetBlocks.GapMm * (blocks.Count - 1) - BlocksColumn.Height;
-            if (over > 1e-9) throw ListsTooLong(over);     // the hair's tolerance SheetBlocks.Stack allows
+            var blocks = Column(notes.Count, revisions, references.Count, keyPlan, out double over);
+            if (over > 0) throw ListsTooLong(over);
             IReadOnlyList<(SheetBlock Block, Bounds Box)> boxes = SheetBlocks.Stack(BlocksColumn, blocks, SheetBlocks.GapMm);
 
             var layers = new List<Layer>
@@ -765,6 +755,24 @@ namespace mbi.rebarx.ui.drawing
                 if (content.Count > 0) layers.Add(new Layer("block." + block.Id, SheetRoles.Text, content, 0));
             }
             return new Scene(new Point2(0, 0), layers, 1, version);
+        }
+
+        internal static IReadOnlyList<SheetBlock> Column(int notes, IReadOnlyList<Revision> revisions, int references,
+                                                       IReadOnlyList<KeyPlanPile> keyPlan, out double over)
+        {
+            var blocks = new List<SheetBlock>();
+            foreach (string id in SheetBlocks.OwnerOrder)
+            {
+                // The code block is optional (the owner's item 6, #1106 -7891703007): left out, as no field of it is read yet.
+                if (id == "code") continue;
+                Labels.TryGetValue(id, out string label);
+                blocks.Add(id == "keyplan" ? SheetBlock.Filling(id, label) : new SheetBlock(id, label, Height(id, notes, revisions, references)));
+            }
+            // The key plan takes what the others leave: with piles to show, no less than the room it needs (#1786).
+            double plan = keyPlan != null && keyPlan.Count > 0 ? KeyPlanLeastMm(keyPlan) : SheetBlocks.LabelBandMm;
+            over = blocks.Sum(b => b.Fills ? plan : b.Height) + SheetBlocks.GapMm * (blocks.Count - 1) - BlocksColumn.Height;
+            if (over <= 1e-9) over = 0; // SheetBlocks.Stack's tolerance.
+            return blocks;
         }
 
         // The refusal of blocks that need more height than their column has, marked with how much more, in mm, so the window
@@ -783,14 +791,14 @@ namespace mbi.rebarx.ui.drawing
         private const string ListsOverKey = "rebarx.lists-over";
 
         // Each block's height from its content (SheetBlockContent's heights, the example's).
-        private static double Height(string id, int notes, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references)
+        private static double Height(string id, int notes, IReadOnlyList<Revision> revisions, int references)
         {
             switch (id)
             {
                 case "title": return SheetBlockContent.TitleBlockHeightMm();
                 case "project": return SheetBlockContent.ProjectHeightMm();
                 case "revisions": return SheetBlockContent.RevisionsHeightMm(RevisionRows, Shown(revisions).Count);
-                case "references": return SheetBlockContent.ReferencesHeightMm(references.Count);
+                case "references": return SheetBlockContent.ReferencesHeightMm(references);
                 case "notes": return SheetBlockContent.NotesHeightMm(notes);
                 default: return SheetBlockContent.PartyHeightMm();
             }
