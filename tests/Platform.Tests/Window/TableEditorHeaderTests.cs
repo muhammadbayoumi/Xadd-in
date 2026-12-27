@@ -359,6 +359,41 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void Copied_rows_go_by_place_in_another_table_and_after_a_copy_of_cells()
+        {
+            var store = new InMemoryTableStore(TextHasher.Instance);
+            string[] headers = { "Pile", "Mine", "Type", "Length", "Count", "Bar", "Kind" };
+            var rows = new[] {
+                new[] { T("A"), T("note"), T("P1"), N(10), N(4), N(16), T("Bored") }, new[] { T("B"), T("note"), T("P2"), N(20), N(5), N(20), T("Driven") } };
+            var twin = new TableSchema("twin", "Twin", Piles.KeyHeaders, Piles.Columns, Piles.Layout);
+            store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow, headers, rows);
+            store.Add(twin.TableId, twin.DefaultName, TableSheetLayout.HeaderRow, headers, rows);
+            With((form, editor) =>
+            {
+                using (var other = new TableEditor(twin, TableEditorColours.From(PackRegistry.ClayLight)))
+                {
+                    form.Controls.Add(other);
+                    IntPtr unused = other.Handle;
+                    other.Bind(store.Read(twin).Snapshot);
+                    var changed = new List<string>();
+                    other.EditsCommitted += (_, e) => changed.AddRange(e.Edits.Select(edit => edit.Header));
+                    editor.EditsCommitted += (_, e) => changed.AddRange(e.Edits.Select(edit => edit.Header));
+                    editor.Rows[0].Selected = true;
+                    string text = editor.GetClipboardContent().GetText();
+                    // The same columns, but the text is not this table's: it has a field more than the table shows, so it is refused.
+                    other.CurrentCell = other.Rows[1].Cells["Pile"];
+                    Assert.False(other.PasteText(text));
+                    // A copy of cells is the last copy, whatever the clipboard is given after it.
+                    editor.ClearSelection();
+                    editor.CurrentCell = editor.Rows[1].Cells["Pile"];
+                    editor.GetClipboardContent();
+                    Assert.False(editor.PasteText(text));
+                    Assert.Empty(changed);
+                }
+            }, read: store.Read(Piles).Snapshot);
+        }
+
+        [Fact]
         public void An_added_formula_copies_its_result_and_a_local_row_keeps_its_place_empty()
         {
             var raw = new RawTable(Piles.DefaultName, TableSheetLayout.HeaderRow, 7,
