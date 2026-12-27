@@ -1591,7 +1591,7 @@ namespace mbi.rebarx.ui
         // type's Mass per pile (MassPerPile), and why the type is not drawn, where it is not. Each value nobody typed says
         // what its cell says of it, so a screen reader hears where it comes from on the line as in the table (#1299 stage 5
         // round 6, reviewer 2's S1): Cover's and Pile count's words are read where their fallbacks read them
-        // (RebarXDerived), and the mass's as MassPerPileDescription says. A typed one says nothing more, as a typed cell.
+        // (RebarXDerived), and the mass's as RebarXColumnWords.MassPerPile says. A typed one says nothing more, as a typed cell.
         private IReadOnlyList<ChoiceRowRun> LineOf(string type, string notDrawn)
         {
             if (type == null) return null;
@@ -1602,14 +1602,14 @@ namespace mbi.rebarx.ui
                 AddLength(runs, "\u00d8", row, PileTables.Diameter, string.Empty);
                 AddLength(runs, "cover ", row, PileTables.Cover, Millimetres,
                           RebarXDerived.SettingsCover(SnapshotOf(RebarXTables.Settings)),
-                          FallbackKind.Inherited, RebarXDerived.CoverDescription);
+                          FallbackKind.Inherited, RebarXColumnWords.Cover);
                 AddLength(runs, "cage ", row, PileTables.CageLength, Millimetres);
                 CellValue typed = row[TypeHeader(PileTables.PileCount)];
                 bool counted = IsBlank(typed);
                 CellValue count = counted ? RebarXDerived.TypeCount(SnapshotOf(RebarXTables.Piles))(row[TypeHeader(PileTables.Type)]) : typed;
                 if (!IsBlank(count))
                     runs.Add(new ChoiceRowRun(string.Empty, Piles(count), counted ? FallbackKind.Derived : (FallbackKind?)null,
-                                              counted ? RebarXDerived.PileCountDescription : null));
+                                              counted ? RebarXColumnWords.PileCount : null));
                 runs.Add(MassPerPile(type));
             }
             if (notDrawn != null) runs.Add(new ChoiceRowRun(notDrawn));
@@ -1618,12 +1618,6 @@ namespace mbi.rebarx.ui
 
         // The words of the sheet's by-type column the line's last value is (BbsMasses.ByTypeColumns), Pile types' column's.
         private const string MassPerPileHeader = RebarXResults.MassPerPile;
-
-        // What the line's Mass per pile says of its value: what Pile types' Mass per pile column says of each type's
-        // (RebarXResults.TypeColumns, #1378 part 2; the placeholder until #296), read from the column once.
-        private string MassPerPileDescription => _massPerPileDescription ?? (_massPerPileDescription =
-            _results.TypeColumns(RebarXTables.PileTypes).Single(c => c.Header == MassPerPileHeader).Description);
-        private string _massPerPileDescription;
 
         // The type's Mass per pile (#1378 study row 4, moved here by the coordinator, #1378 -7960577236). It is what Calculate
         // prints for the type for the tables as they stand, read where every place that shows it reads it (BbsMasses.KgPerPile,
@@ -1641,7 +1635,7 @@ namespace mbi.rebarx.ui
             double? kg = KgPerPileOf(type);
             return kg.HasValue
                 ? new ChoiceRowRun(words, kg.Value.ToString(column.NumberFormat, CultureInfo.CurrentCulture) + " kg", FallbackKind.Derived,
-                                   MassPerPileDescription)
+                                   RebarXColumnWords.MassPerPile)
                 : new ChoiceRowRun(words + "\u2013");
         }
 

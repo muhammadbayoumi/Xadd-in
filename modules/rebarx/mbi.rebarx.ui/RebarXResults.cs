@@ -123,9 +123,10 @@ namespace mbi.rebarx.ui
             string type = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
             return new[]
             {
-                MassColumn(types, MassPerPile, BbsMasses.KgPerPile),
-                MassColumn(types, Mass, t => BbsMasses.TypeKg(t)),
-                Column(types, Checks, null, null, (read, index, row) => ChecksOf(read, PileInput.MarkOf(row[type]))),
+                MassColumn(types, MassPerPile, RebarXColumnWords.MassPerPile, BbsMasses.KgPerPile),
+                MassColumn(types, Mass, RebarXColumnWords.Mass, t => BbsMasses.TypeKg(t)),
+                Column(types, Checks, RebarXColumnWords.Checks, null, null,
+                       (read, index, row) => ChecksOf(read, PileInput.MarkOf(row[type]))),
             };
         }
 
@@ -143,7 +144,7 @@ namespace mbi.rebarx.ui
             {
                 return new[]
                 {
-                    Column(zones, ClearSpacing, Millimetres, TableEditor.WholeNumberFormat,
+                    Column(zones, ClearSpacing, RebarXColumnWords.ClearSpacing, Millimetres, TableEditor.WholeNumberFormat,
                            (read, index, row) => Number(ZoneOf(read, table, index)?.ClearSpacing)),
                 };
             }
@@ -151,18 +152,21 @@ namespace mbi.rebarx.ui
             {
                 return new[]
                 {
-                    Column(zones, Turns, null, "0.0", (read, index, row) => Number(ZoneOf(read, table, index)?.Turns)),
-                    Column(zones, SpiralLength, Millimetres, TableEditor.WholeNumberFormat,
+                    Column(zones, Turns, RebarXColumnWords.Turns, null, "0.0",
+                           (read, index, row) => Number(ZoneOf(read, table, index)?.Turns)),
+                    Column(zones, SpiralLength, RebarXColumnWords.SpiralLength, Millimetres, TableEditor.WholeNumberFormat,
                            (read, index, row) => Number(ZoneOf(read, table, index)?.SpiralLength)),
-                    Column(zones, Bars, null, null, (read, index, row) => SpiralBars(BarsOf(read, PileTables.Spiral, index))),
+                    Column(zones, Bars, RebarXColumnWords.Bars, null, null,
+                           (read, index, row) => SpiralBars(BarsOf(read, PileTables.Spiral, index))),
                 };
             }
             if (table == PileTables.Rings)
             {
                 return new[]
                 {
-                    Column(zones, Rings, null, TableEditor.WholeNumberFormat, (read, index, row) => RingCount(BarsOf(read, PileTables.Rings, index))),
-                    Column(zones, CutLength, Millimetres, TableEditor.WholeNumberFormat,
+                    Column(zones, Rings, RebarXColumnWords.Rings, null, TableEditor.WholeNumberFormat,
+                           (read, index, row) => RingCount(BarsOf(read, PileTables.Rings, index))),
+                    Column(zones, CutLength, RebarXColumnWords.CutLength, Millimetres, TableEditor.WholeNumberFormat,
                            (read, index, row) => CutLengths(BarsOf(read, PileTables.Rings, index))),
                 };
             }
@@ -188,7 +192,7 @@ namespace mbi.rebarx.ui
         // A result column in its table's place, with its unit (null where it has none), its value for each row the window
         // holds: the dash for a row the read does not hold with the values the window holds (RebarXRead.TryRead), and for every
         // row with no read.
-        private DerivedColumn Column(TableSchema schema, string header, string unit, string numberFormat,
+        private DerivedColumn Column(TableSchema schema, string header, string description, string unit, string numberFormat,
                                      Func<RebarXRead, int, RowSnapshot, CellValue> value)
         {
             // Pile types' results sit right after Pile count, as the study's map placed them (row 11, -7943814720) and concept
@@ -197,7 +201,7 @@ namespace mbi.rebarx.ui
                 ? RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)
                 : schema.Columns[schema.Columns.Count - 1].Header;
             // Every result is a number or numbers, set on the right as #1377 decided for them (Q1 A), but Checks, which is words.
-            return new DerivedColumn(header, after, rows => Values(schema, rows, value), numberFormat, description: TableEditorWords.Pending,
+            return new DerivedColumn(header, after, rows => Values(schema, rows, value), numberFormat, description: description,
                                      numeric: header != Checks, unit: unit);
         }
 
@@ -217,10 +221,10 @@ namespace mbi.rebarx.ui
 
         // A type's mass in the sheet's own column, its words and its format, as the sheet prints it (#1449): the dash for a type
         // the sheet leaves out or the core did not schedule (the study's row 15), and for a Mass per pile of no pile.
-        private DerivedColumn MassColumn(TableSchema types, string header, Func<PileTypeSchedule, double?> kg)
+        private DerivedColumn MassColumn(TableSchema types, string header, string description, Func<PileTypeSchedule, double?> kg)
         {
             ResultColumn sheet = BbsMasses.ByTypeColumns.Single(column => column.Header == header);
-            return Column(types, sheet.Header, Kilograms, sheet.NumberFormat, (read, index, row) =>
+            return Column(types, sheet.Header, description, Kilograms, sheet.NumberFormat, (read, index, row) =>
             {
                 PileTypeSchedule type = read.TypeAt(index);
                 return type != null && read.IsWritten(type) ? Number(kg(type)) : Dash;

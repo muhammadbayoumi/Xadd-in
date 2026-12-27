@@ -133,14 +133,14 @@ namespace mbi.gallery
             {
                 Whole(h),
                 Cell(h, 1, "Length", "Typed Length"),
-                Cell(h, 1, RebarXDerived.SpanHeader, "From–to, derived: italic, on the right, read-only; tooltip [words pending #296]"),
+                Cell(h, 1, RebarXDerived.SpanHeader, "From–to, derived: italic, on the right, read-only; tooltip: where it comes from"),
                 Delete(h, 0, "× after the keys Type and No."),
             });
 
             yield return Make("Pile types, italic Cover and Pile count", name, theme, () => Editor(RebarXTables.PileTypes, theme), null, null, h => new[]
             {
                 Whole(h),
-                Cell(h, 0, "Cover", "Blank Cover: Settings' cover in italics; tooltip [words pending #296]"),
+                Cell(h, 0, "Cover", "Blank Cover: Settings' cover in italics; tooltip: where it comes from"),
                 Cell(h, 2, "Cover", "Typed Cover, upright"),
                 Cell(h, 0, "Pile count", "Blank Pile count: P1's piles in Piles, in italics"),
             });
