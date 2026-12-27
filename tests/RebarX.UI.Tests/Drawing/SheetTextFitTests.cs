@@ -166,6 +166,9 @@ namespace RebarX.UI.Tests.Drawing
                     // Grid coordinates belong in the margin, between its ticks and outside the inside line.
                     bool grid = layer.Id == "sheet.grid";
                     if (!grid) Within("frame", RebarXSheet2.Inside);
+                    else if (box.MinX < RebarXSheet2.Inside.MaxX && box.MaxX > RebarXSheet2.Inside.MinX
+                             && box.MinY < RebarXSheet2.Inside.MaxY && box.MaxY > RebarXSheet2.Inside.MinY)
+                        failures.Add($"{name} grid letter '{label.Text}' stands inside the frame");
                     if (view.Id == RebarXSheet2.PaperId) Within("cell", Cell(view, label.Anchor, grid));
                 }
             }
