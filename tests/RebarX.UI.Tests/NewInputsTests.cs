@@ -38,7 +38,7 @@ namespace RebarX.UI.Tests
         {
             const string box = "Spiral into the pile cap", length = "Spiral height in the pile cap";
             var host = new NoHost();
-            using var projects = new Projects(new[] { new RebarXProduct(() => DateTimeOffset.Now) },
+            using var projects = new Projects(new[] { new RebarXProduct(() => DateTimeOffset.Now, SheetFontFile.Read) },
                 new ProjectFiles(), TextHasher.Instance, host, host, () => DateTimeOffset.Now, TimeSpan.Zero);
             string folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
             try
@@ -100,7 +100,7 @@ namespace RebarX.UI.Tests
         public void Cap_settings_survive_reopening()
         {
             var host = new NoHost();
-            var product = new RebarXProduct(() => DateTimeOffset.Now);
+            var product = new RebarXProduct(() => DateTimeOffset.Now, SheetFontFile.Read);
             using var projects = new Projects(new[] { product }, new ProjectFiles(), TextHasher.Instance, host, host, () => DateTimeOffset.Now, TimeSpan.Zero);
             string folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
             try

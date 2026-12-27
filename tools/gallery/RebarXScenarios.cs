@@ -12,6 +12,7 @@ using mbi.platform.hosting;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.drawing;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.results;
 using mbi.window.core;
@@ -698,6 +699,7 @@ namespace mbi.gallery
         private static IReadOnlyList<CellValue[]> ScheduleRows()
         {
             IEnumerable<TableSnapshot> tables = RebarXTables.BbsTables.Select(t => TableEditorSamples.Read(t, SampleRows(t)));
+            SheetFont.From(SheetFontFile.Read);
             PileInput input = PileInput.Read(new WorkbookSnapshot(tables, 1, TableEditorSamples.Hasher.Instance));
             ResultSheetSet set = RebarXBbs.Of(BbsSchedule.Of(input), Calculated, Workbook.DisplayName);
             ResultTable table = set.Sheets.SelectMany(s => s.Blocks).Select(b => b.Table).Single(t => t != null && t.Name == BbsSchedule.TableName);
