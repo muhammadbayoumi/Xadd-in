@@ -38,6 +38,8 @@ namespace Window.WebView.Tests
         public bool Reads = true;
         public bool Maximized;
         public Action BoundsAsked = () => { };
+        public Action<IntPtr> PlacedNow = hwnd => { };
+        public Rectangle Normal = new Rectangle(10, 20, 800, 600);
         public DpiAwareness Thread = DpiAwareness.SystemAware;
         public readonly List<string> Outside = new List<string>();
         public readonly List<Rectangle> Placed = new List<Rectangle>();
@@ -70,7 +72,7 @@ namespace Window.WebView.Tests
         public bool TryGetPlacement(IntPtr hwnd, out Rectangle normal, out bool maximized)
         {
             Ask();
-            normal = new Rectangle(10, 20, 800, 600);
+            normal = Normal;
             maximized = Maximized;
             return Reads;
         }
@@ -79,6 +81,7 @@ namespace Window.WebView.Tests
         {
             Ask();
             Placed.Add(normal);
+            PlacedNow(hwnd);
             Dpi = DpiOnceMoved ?? Dpi;
             return true;
         }

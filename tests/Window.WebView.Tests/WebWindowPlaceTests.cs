@@ -19,11 +19,19 @@ namespace Window.WebView.Tests
         private static readonly string Layout = MonitorLayout.KeyOf(new[] { FakeWindows.First, FakeWindows.Second });
 
         // ptMinTrackSize, as the window answers WM_GETMINMAXINFO.
-        private static Size SmallestTrack(WebWindow window)
+        private static Size SmallestTrack(WebWindow window) => SmallestTrack(window.Handle);
+
+        private static Size SmallestTrack(IntPtr window)
         {
             var info = new int[10];
-            SendMessage(window.Handle, WM_GETMINMAXINFO, IntPtr.Zero, info);
+            SendMessage(window, WM_GETMINMAXINFO, IntPtr.Zero, info);
             return new Size(info[6], info[7]);
+        }
+
+        // Windows' frame round a window of its own on this computer: a place is the outside.
+        private static Size Frame()
+        {
+            using (WebWindow window = WebWindowTests.Create(new FakeWindows())) return window.Size - window.ClientSize;
         }
 
         [Fact]
@@ -41,7 +49,7 @@ namespace Window.WebView.Tests
             // A saved size under the smallest one is opened at the smallest.
             windows = new FakeWindows();
             using (WebWindowTests.Create(windows, new WindowPlacementRecord(Layout, new Rectangle(50, 60, 10, 10), false, 96))) { }
-            Assert.Equal(new[] { new Rectangle(50, 60, 600, 400) }, windows.Placed);
+            Assert.Equal(new[] { new Rectangle(new Point(50, 60), new Size(600, 400) + Frame()) }, windows.Placed);
         }
 
         [Fact]
@@ -163,7 +171,8 @@ namespace Window.WebView.Tests
 
             Assert.Equal(kept, Opened(100));
             // Raised by the main screen's 96, and brought inside it.
-            Assert.Equal(new Rectangle(0, 240, 1200, 800), Opened(200));
+            Size raised = new Size(1200, 800) + Frame();
+            Assert.Equal(new Rectangle(new Point(0, 1040 - raised.Height), raised), Opened(200));
         }
 
         [Fact]
@@ -171,8 +180,104 @@ namespace Window.WebView.Tests
         {
             var small = new MonitorInfo(new Rectangle(0, 0, 1366, 768), new Rectangle(0, 0, 1366, 728), 192, true);
             var windows = new FakeWindows { Dpi = 192, Screen = small };
-            using (WebWindowTests.Create(windows, new WindowPlacementRecord(MonitorLayout.KeyOf(new[] { small, FakeWindows.Second }), new Rectangle(0, 0, 1200, 728), false, 192))) { }
-            Assert.Equal(new Rectangle(0, 0, 1200, 728), Assert.Single(windows.Placed));
+            using (WebWindowTests.Create(windows, new WindowPlacementRecord(MonitorLayout.KeyOf(new[] { small, FakeWindows.Second }), new Rectangle(0, 0, 1240, 728), false, 192))) { }
+            Assert.Equal(new Rectangle(0, 0, 1240, 728), Assert.Single(windows.Placed));
+        }
+
+        // A taskbar at the left and the top: a place counts from the corner of the main work area, and the width is held too.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void With_a_taskbar_at_the_left_and_the_top_it_opens_inside_the_rest(bool remembered)
+        {
+            var screen = new MonitorInfo(new Rectangle(0, 0, 1366, 768), new Rectangle(62, 40, 1304, 728), 96, true);
+            var windows = new FakeWindows { Text = 225, Screen = screen };
+            WindowPlacementRecord saved = remembered ? new WindowPlacementRecord(MonitorLayout.KeyOf(new[] { screen, FakeWindows.Second }), new Rectangle(5, 5, 600, 400), false, 96) : null;
+            using (WebWindowTests.Create(windows, saved)) { }
+            Assert.Equal(new Rectangle(0, 0, 1304, 728), Assert.Single(windows.Placed));
+        }
+
+        // 220 of it on the first screen of the list and 380 on the second.
+        [Fact]
+        public void The_screen_that_holds_the_most_need_not_be_the_first()
+        {
+            var first = new MonitorInfo(new Rectangle(0, 0, 1920, 1080), new Rectangle(0, 0, 1920, 1040), 96, true);
+            var windows = new FakeWindows { Text = 200, Screen = first };
+            using (WebWindowTests.Create(windows, new WindowPlacementRecord(MonitorLayout.KeyOf(new[] { first, FakeWindows.Second }), new Rectangle(1700, 100, 600, 400), false, 96))) { }
+            Assert.Equal(new Rectangle(new Point(1920, 100), new Size(1200, 800) + Frame()), Assert.Single(windows.Placed));
+        }
+
+        // Windows still has the hidden window on the first screen while it is sent to the second, which is smaller.
+        [Fact]
+        public void As_it_opens_on_a_smaller_screen_that_one_counts()
+        {
+            var second = new MonitorInfo(new Rectangle(1920, 0, 1366, 640), new Rectangle(1920, 0, 1366, 600), 96, false);
+            Size asked = Size.Empty;
+            var windows = new FakeWindows { Text = 200, Other = second };
+            windows.PlacedNow = hwnd => asked = SmallestTrack(hwnd);
+            using (WebWindow window = WebWindowTests.Create(windows, new WindowPlacementRecord(MonitorLayout.KeyOf(new[] { FakeWindows.First, second }), new Rectangle(2000, 0, 600, 400), false, 96)))
+            {
+                Assert.Equal(600, asked.Height);
+                Assert.True(SmallestTrack(window).Height > 800);
+            }
+        }
+
+        // Windows gives a window its smallest size at the next restore: a window that a bigger text has outgrown stays as it is.
+        [Fact]
+        public void A_text_that_grows_under_the_window_does_not_make_it_grow_at_the_next_restore()
+        {
+            var windows = new FakeWindows { Normal = new Rectangle(1000, 450, 700, 560) };
+            using (WebWindow window = WebWindowTests.Create(windows))
+            {
+                Size before = SmallestTrack(window);
+                Assert.True(before.Width < 700 && before.Height < 560);
+                windows.Text = 200;
+                Activate(window);
+                Assert.Equal(new Size(1200, 800), window.MinimumPixels);
+                Assert.Equal(new Size(700, 560), SmallestTrack(window));
+
+                // Another screen's DPI brings bounds of its own, and the smallest size counts again.
+                SendMessage(window.Handle, WM_DPICHANGED, new IntPtr((96 << 16) | 96), new[] { 100, 50, 1500, 950 });
+                Assert.True(SmallestTrack(window).Width >= 1200);
+            }
+        }
+
+        // The real calls, with a bigger text said by a fake: a small place low on the screen opens whole, also the second time.
+        [Theory]
+        [InlineData(100)]
+        [InlineData(150)]
+        [InlineData(225)]
+        public void On_this_computer_a_raised_place_ends_inside_the_work_area(int text)
+        {
+            var api = NativeShellWindowApi.Instance;
+            var dpi = new BiggerText { Text = text };
+            using (DpiContext.Enter(DpiAwareness.PerMonitorV2, dpi))
+            {
+                IReadOnlyList<MonitorInfo> screens = api.Monitors();
+                Point origin = api.PrimaryWorkAreaOrigin();
+                MonitorInfo screen = screens.First(s => s.IsPrimary);
+                int width = DpiScale.ToPixels(620, screen.Dpi), height = DpiScale.ToPixels(440, screen.Dpi);
+                var saved = new WindowPlacementRecord(MonitorLayout.KeyOf(screens), new Rectangle(screen.WorkArea.Right - origin.X - width, screen.WorkArea.Bottom - origin.Y - height, width, height), false, screen.Dpi);
+                for (int time = 0; time < 2; time++)
+                {
+                    using (WebWindow window = WebWindow.Create(api, dpi, new RecordingLog(), "Title", IntPtr.Zero, saved))
+                    {
+                        window.Open();
+                        Assert.True(screen.WorkArea.Contains(window.Bounds), window.Bounds + " in " + screen.WorkArea);
+                        WindowPlacementRecord kept = window.CapturePlacement();
+                        if (time == 1) Assert.Equal(saved.Normal, kept.Normal);
+                        saved = kept;
+                    }
+                }
+            }
+        }
+
+        private sealed class BiggerText : IDpiApi
+        {
+            public int Text;
+            public IntPtr ContextOf(DpiAwareness awareness) => NativeDpiApi.Instance.ContextOf(awareness);
+            public IntPtr SetThreadContext(IntPtr context) => NativeDpiApi.Instance.SetThreadContext(context);
+            public int TextSize() => Text;
         }
 
         [Fact]
@@ -180,15 +285,15 @@ namespace Window.WebView.Tests
         {
             var windows = new FakeWindows { Text = 200 };
             using (WebWindowTests.Create(windows, new WindowPlacementRecord(Layout, new Rectangle(100, 100, 600, 400), false, 96))) { }
-            Assert.Equal(new[] { new Rectangle(100, 100, 1200, 800) }, windows.Placed);
+            Assert.Equal(new[] { new Rectangle(new Point(100, 100), new Size(1200, 800) + Frame()) }, windows.Placed);
         }
 
         // Raised no further than the screen holds, and brought inside its work area. The first opening is in the middle of the
         // screen; a remembered place keeps its corner where it can.
         [Theory]
-        [InlineData(false, 8, 0)]
-        [InlineData(true, 16, 0)]
-        public void Where_it_opens_is_raised_to_the_smallest_inside_no_further_than_the_screen_holds(bool remembered, int x, int y)
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Where_it_opens_is_raised_to_the_smallest_inside_no_further_than_the_screen_holds(bool remembered)
         {
             var windows = new FakeWindows { Text = 225, Screen = FakeWindows.Small };
             string layout = MonitorLayout.KeyOf(new[] { FakeWindows.Small, FakeWindows.Second });
@@ -196,7 +301,8 @@ namespace Window.WebView.Tests
             using (WebWindowTests.Create(windows, saved)) { }
 
             Rectangle placed = Assert.Single(windows.Placed);
-            Assert.Equal(new Rectangle(x, y, 1350, 728), placed);
+            int width = Math.Min(1350 + Frame().Width, 1366);
+            Assert.Equal(new Rectangle(remembered ? 1366 - width : (1366 - width) / 2, 0, width, 728), placed);
             Assert.True(FakeWindows.Small.WorkArea.Contains(placed), placed.ToString());
         }
 
