@@ -19,10 +19,10 @@ using Oxygen.Tokens;
 
 namespace mbi.gallery
 {
-    /// <summary>The whole web window with DuctX, the made-up product, for a person who tries it. F9 shows the next look.</summary>
+    /// <summary>The whole web window with DuctX and PumpX, for a person who tries it. F9 shows the next look.</summary>
     internal static class WebProduct
     {
-        /// <summary>Opens the window with DuctX's sample in it. Its project is closed with it.</summary>
+        /// <summary>Opens DuctX first and closes both samples with the window.</summary>
         /// <exception cref="ArgumentException">There is no such look: words for the person.</exception>
         internal static ProductWindow Open(string look, WebEngine engine, IShellSettingsStore store, IModuleLog log)
         {
@@ -41,15 +41,19 @@ namespace mbi.gallery
             var shown = new ProductWindow(api, NativeDpiApi.Instance, engine, store, log, product.Name, api.Foreground(), WebRun.PlaceId, Look,
                                           NumberFormatInfo.CurrentInfo, font, places);
             WebWindow window = shown.Window;
-            SampleProject sample = DuctX.Sample(new ValidationScheduler(fault => log.Error("Checking the project failed.", fault)));
-            var project = new WindowProject(sample, (Validator)sample.Findings, window, log);
-            IProductPages pages = product.CreatePages(project, sample.Open);
-            window.Disposed += (s, e) => ModuleGuard.Run(log, "Closing the project", () =>
+            void Add(IPagedProduct owner, SampleProject sample)
             {
-                pages.Dispose();
-                project.Dispose();
-                sample.Dispose();
-            });
+                var project = new WindowProject(sample, (Validator)sample.Findings, window, log);
+                IProductPages pages = owner.CreatePages(project, sample.Open);
+                window.Disposed += (s, e) => ModuleGuard.Run(log, "Closing the project", () =>
+                {
+                    pages.Dispose();
+                    project.Dispose();
+                    sample.Dispose();
+                });
+                shown.Add(new FrameProject(project, pages, LucideIcons.ShapesOf(owner.Product.Glyph)));
+            }
+
             // The browser has the keyboard, and a page that comes back can have another one.
             window.ControlAdded += (s, e) =>
             {
@@ -61,8 +65,9 @@ namespace mbi.gallery
                     shown.SendLook();
                 });
             };
-            // The icon family has none by DuctX's own name, wind, and the mark would be blank.
-            shown.Add(new FrameProject(project, pages, LucideIcons.ShapesOf("layers-2")));
+            var scheduler = new ValidationScheduler(fault => log.Error("Checking the project failed.", fault));
+            Add(product, DuctX.Sample(scheduler));
+            Add(new PumpX(), PumpX.Sample(scheduler));
             shown.Open();
             return shown;
         }
