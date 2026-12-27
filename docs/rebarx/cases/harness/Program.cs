@@ -39,7 +39,7 @@ internal static class Program
 
     private static int Main(string[] args)
     {
-        SheetFont.From(SheetFontFile.Read);
+        SheetFont.From(() => File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
         if (args.Length == 2 && args[0] == "schema") { Write(args[1], RebarXTables.All.Select(Schema).ToList()); return 0; }
         if (args.Length == 3 && args[0] == "run") { Run(args[1], args[2]); return 0; }
         if (args.Length == 3 && args[0] == "check-cad")

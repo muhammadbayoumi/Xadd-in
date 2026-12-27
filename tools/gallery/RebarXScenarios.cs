@@ -35,6 +35,9 @@ namespace mbi.gallery
     /// </summary>
     public static class RebarXScenarios
     {
+        // The gallery is a host: it gives the sheets' font before the first of these is asked for, whichever that is (#2486).
+        static RebarXScenarios() => SheetFont.From(SheetFontFile.Read);
+
         public const string Surface = "RebarX";
 
         private static readonly ScenarioSize[] Sizes = { ScenarioSize.Logical(1100, 640) };
@@ -699,7 +702,6 @@ namespace mbi.gallery
         private static IReadOnlyList<CellValue[]> ScheduleRows()
         {
             IEnumerable<TableSnapshot> tables = RebarXTables.BbsTables.Select(t => TableEditorSamples.Read(t, SampleRows(t)));
-            SheetFont.From(SheetFontFile.Read);
             PileInput input = PileInput.Read(new WorkbookSnapshot(tables, 1, TableEditorSamples.Hasher.Instance));
             ResultSheetSet set = RebarXBbs.Of(BbsSchedule.Of(input), Calculated, Workbook.DisplayName);
             ResultTable table = set.Sheets.SelectMany(s => s.Blocks).Select(b => b.Table).Single(t => t != null && t.Name == BbsSchedule.TableName);
