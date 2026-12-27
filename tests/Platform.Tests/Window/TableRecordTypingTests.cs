@@ -332,6 +332,24 @@ namespace Platform.Tests.Window
         private static readonly NumberFormatInfo English = CultureInfo.InvariantCulture.NumberFormat;
         private static readonly NumberFormatInfo German = CultureInfo.GetCultureInfo("de-DE").NumberFormat;
 
+        [Fact]
+        public void Excel_signs_at_paste_apply_to_an_open_record_value()
+        {
+            With((store, edits, view) =>
+            {
+                view.NumberFormat = English;
+                DataGridView grid = view.Record.Grids[Bars];
+                Open(grid, Cover, "9.87");
+                view.NumberFormat = German;
+                view.Record.ReadClipboard = () => "1,234";
+                var box = Assert.IsAssignableFrom<TextBox>(grid.EditingControl);
+                box.SelectAll();
+                Paste(box);
+                Assert.True(MoveTo(grid, Stock));
+                Assert.Equal(CellValue.FromNumber(1.234), store.Read(Settings).Snapshot.Rows[0]["Cover"]);
+            });
+        }
+
         // Excel's signs change while the window is behind it, and the window takes them as the user comes back (#2076).
         [Theory]
         [InlineData(false)]

@@ -410,13 +410,13 @@ namespace mbi.platform.window
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            IntPtr list = ListWindow();
+            IntPtr list = ComboWindow(false);
             if (list != IntPtr.Zero) _list.AssignHandle(list);
         }
 
         // The box's own list window, as Windows answers CB_GETCOMBOBOXINFO. The message goes by WinForms' own managed
         // DefWndProc, with no native call of the platform's, as PageTree's does.
-        private IntPtr ListWindow()
+        internal IntPtr ComboWindow(bool edit)
         {
             int size = Marshal.SizeOf(typeof(ComboBoxInfo));
             IntPtr at = Marshal.AllocHGlobal(size);
@@ -425,7 +425,9 @@ namespace mbi.platform.window
                 Marshal.StructureToPtr(new ComboBoxInfo { Size = size }, at, false);
                 Message m = Message.Create(Handle, CB_GETCOMBOBOXINFO, IntPtr.Zero, at);
                 DefWndProc(ref m);
-                return m.Result == IntPtr.Zero ? IntPtr.Zero : ((ComboBoxInfo)Marshal.PtrToStructure(at, typeof(ComboBoxInfo))).List;
+                if (m.Result == IntPtr.Zero) return IntPtr.Zero;
+                var info = (ComboBoxInfo)Marshal.PtrToStructure(at, typeof(ComboBoxInfo));
+                return edit ? info.Item : info.List;
             }
             finally
             {

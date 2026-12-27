@@ -611,6 +611,20 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void Excel_signs_at_paste_apply_in_an_open_cell_and_typing_keeps_the_opening_signs()
+        {
+            WithSignsChangedWhileTyping("9.87", (table, editor) =>
+            {
+                var box = Assert.IsAssignableFrom<TextBox>(editor.EditingControl);
+                box.SelectAll();
+                Assert.True(editor.PasteFromClipboard(() => "1,234"));
+                Assert.Equal("1.234", box.Text);
+                Assert.True(LeavesTheCell(editor));
+                Assert.Equal(CellValue.FromNumber(1.234), editor.EditorRows[0]["Length"]);
+            });
+        }
+
+        [Fact]
         public void A_number_typed_back_after_Excel_s_signs_change_is_no_edit()
         {
             WithSignsChangedWhileTyping("1.234", (table, editor) =>

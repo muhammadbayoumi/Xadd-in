@@ -252,7 +252,8 @@ namespace Platform.Tests.Window
                 DataObject copied = editor.GetClipboardContent();
                 string text = copied.GetText();
                 Assert.Equal("A-01\t12000\t4\tP1\t16\tBored\r\nA-02\t14500\t6\tP2\t20\tDriven\r\n", text);
-                Assert.Equal(new[] { DataFormats.UnicodeText }, copied.GetFormats(false));
+                Assert.Equal(new[] { DataFormats.UnicodeText, ExcelClipboard.ExactNumbersFormat },
+                    copied.GetFormats(false).OrderBy(name => name, StringComparer.Ordinal));
                 string csv = TextOf(copied.GetData(DataFormats.CommaSeparatedValue));
                 string html = TextOf(copied.GetData(DataFormats.Html));
                 foreach (string words in new[] { "Pile", "Length", "Span", "Count", "Type", "Bar", "Kind", "(mm)" })
@@ -323,10 +324,59 @@ namespace Platform.Tests.Window
                 editor.ClearSelection();
                 editor.Rows[0].Cells["Length"].Selected = true;
                 editor.Rows[apart ? 1 : 0].Cells[apart ? "Type" : "Count"].Selected = true;
-                Assert.Contains("12000", TextOf(editor.GetClipboardContent().GetData(DataFormats.Html)));
+                DataObject copy = editor.GetClipboardContent();
+                Assert.Equal(new[] { DataFormats.CommaSeparatedValue, DataFormats.Html, DataFormats.Text,
+                    DataFormats.UnicodeText, ExcelClipboard.ExactNumbersFormat },
+                    copy.GetFormats(false).OrderBy(name => name, StringComparer.Ordinal));
+                Assert.Contains("12000", TextOf(copy.GetData(DataFormats.Html)));
                 editor.Rows[0].Selected = true;
                 if (apart) Assert.True(editor.GetClipboardContent().GetDataPresent(DataFormats.Html));
             });
+        }
+
+        [Theory]
+        [InlineData(false, 1.234)]
+        [InlineData(true, 1.234)]
+        [InlineData(false, 12.71234567890123)]
+        [InlineData(true, 12.71234567890123)]
+        public void Excel_signs_can_change_between_copy_and_paste(bool whole, double number)
+        {
+            With((form, editor) =>
+            {
+                editor.NumberFormat = System.Globalization.CultureInfo.InvariantCulture.NumberFormat;
+                editor.CurrentCell = editor.Rows[0].Cells["Length"];
+                if (whole) editor.Rows[0].Selected = true;
+                DataObject data = editor.GetClipboardContent();
+                string text = data.GetText();
+                Assert.Equal(whole ? "A\t" + number.ToString("G15", editor.NumberFormat) + "\t4\tP1\t16\tBored\r\n"
+                    : number.ToString(TableEditor.GeneralNumberFormat, editor.NumberFormat), text);
+                editor.NumberFormat = System.Globalization.CultureInfo.GetCultureInfo("de-DE").NumberFormat;
+                editor.ClearSelection();
+                editor.CurrentCell = editor.Rows[1].Cells[whole ? "Pile" : "Length"];
+                Assert.True(editor.PasteFromClipboard(() => text, () => ExcelClipboard.ReadStream(data.GetData, data.GetDataPresent)));
+                Assert.Equal(N(number), editor.EditorRows[1]["Length"]);
+            }, read: Read(new[] { T("A"), N(number), N(4), T("P1"), N(16), T("Bored") },
+                          new[] { T("B"), N(2), N(6), T("P2"), N(20), T("Driven") }));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Only_an_absent_private_format_calls_for_Excel_s_XML(bool privateCopy)
+        {
+            var data = new DataObject();
+            data.SetData("XML Spreadsheet", false, new MemoryStream(Encoding.UTF8.GetBytes("<excel/>")));
+            if (privateCopy)
+                data.SetData(ExcelClipboard.ExactNumbersFormat, false, new MemoryStream(Encoding.UTF8.GetBytes("<ours/>")));
+            var reads = new List<string>();
+            string xml = ExcelClipboard.ReadStream(format =>
+            {
+                reads.Add(format);
+                return data.GetData(format);
+            }, data.GetDataPresent);
+            Assert.Equal(privateCopy ? "<ours/>" : "<excel/>", xml);
+            Assert.Equal(privateCopy ? new[] { ExcelClipboard.ExactNumbersFormat }
+                : new[] { ExcelClipboard.ExactNumbersFormat, "XML Spreadsheet" }, reads);
         }
 
         [Fact]

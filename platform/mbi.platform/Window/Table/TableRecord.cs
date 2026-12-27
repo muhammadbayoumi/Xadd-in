@@ -766,7 +766,7 @@ namespace mbi.platform.window
                 PasteReader reader;
                 if (!_pastes.TryGetValue(box, out reader))
                 {
-                    _pastes[box] = reader = new PasteReader(box, () => ReadClipboard(), refused => { if (refused) RefusePaste(grid); else ClearPasteRefusal(); },
+                    _pastes[box] = reader = new PasteReader(_editor, box, () => ReadClipboard(), refused => { if (refused) RefusePaste(grid); else ClearPasteRefusal(); },
                                                                 () => ShowCaret(box));
                     box.Disposed += (s, args) => _pastes.Remove(box);
                     box.TextChanged += (s, args) =>
@@ -785,6 +785,7 @@ namespace mbi.platform.window
                 ColumnSpec spec = grid.CurrentCell == null ? null
                                   : TypedSpec(grid, grid.CurrentCell.RowIndex, grid.CurrentCell.ColumnIndex);
                 reader.Lines = spec != null && spec.Lines;
+                reader.Header = spec?.Header;
             }
         }
 
@@ -1441,11 +1442,14 @@ namespace mbi.platform.window
             private readonly Action<bool> _read;
             private readonly Action _pressed;
             internal bool Lines;
+            internal string Header;
+            private readonly TableEditor _editor;
 
             // read: told whether each read was refused (true) or worked (false). pressed: told of each key the box has taken.
-            internal PasteReader(TextBox box, Func<string> clipboard, Action<bool> read, Action pressed)
+            internal PasteReader(TableEditor editor, TextBox box, Func<string> clipboard, Action<bool> read, Action pressed)
             {
                 _box = box;
+                _editor = editor;
                 _clipboard = clipboard;
                 _read = read;
                 _pressed = pressed;
@@ -1475,7 +1479,11 @@ namespace mbi.platform.window
                     }
                     // A read that works clears an earlier refusal.
                     _read(false);
-                    if (text.Length > 0) _box.Paste(Pasted(text, Lines));
+                    if (text.Length > 0)
+                    {
+                        string value = _editor.OpenCellPaste(Pasted(text, Lines), Header);
+                        if (value != null) _box.Paste(value);
+                    }
                     return;
                 }
                 base.WndProc(ref m);

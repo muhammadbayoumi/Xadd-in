@@ -536,7 +536,7 @@ namespace mbi.platform.window
         {
             if (ClipboardCopyMode == DataGridViewClipboardCopyMode.Disable || SelectedRows.Count == 0 ||
                 SelectedCells.Cast<DataGridViewCell>().Any(cell => !cell.OwningRow.Selected))
-                return base.GetClipboardContent();
+                return WithExactCells(base.GetClipboardContent());
 
             TableEditorRow star = NewRowLine;
             var rows = SelectedRows.Cast<DataGridViewRow>().OrderBy(r => r.Index)
@@ -547,7 +547,7 @@ namespace mbi.platform.window
             var copy = new DataObject();
             copy.SetData(DataFormats.UnicodeText, TablePaste.ClipboardText(
                 rows.Select(row => _copiedColumns.Select(header => CopyField(row, header)))));
-            return copy;
+            return WithExactNumbers(copy, (r, c) => CopyValue(rows[r], _copiedColumns[c]));
         }
 
         private string CopyField(TableEditorRow row, string header)

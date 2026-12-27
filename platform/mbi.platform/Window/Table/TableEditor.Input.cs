@@ -162,6 +162,112 @@ namespace mbi.platform.window
             return Paste(TablePaste.ClipboardBlock(text), null);
         }
 
+        // Windows copies the visible rectangle, leaving holes where a cell was not selected.
+        private DataObject WithExactCells(DataObject copy)
+        {
+            if (copy == null || SelectedCells.Count == 0) return copy;
+            var selected = SelectedCells.Cast<DataGridViewCell>().Where(c => c.Visible).ToList();
+            if (selected.Count == 0) return copy;
+            int top = selected.Min(c => c.RowIndex), bottom = selected.Max(c => c.RowIndex);
+            int left = selected.Min(c => c.OwningColumn.DisplayIndex), right = selected.Max(c => c.OwningColumn.DisplayIndex);
+            var rows = Rows.Cast<DataGridViewRow>().Where(r => r.Index >= top && r.Index <= bottom && r.Visible).ToList();
+            var columns = Columns.Cast<DataGridViewColumn>().Where(c => c.Visible && c.DisplayIndex >= left && c.DisplayIndex <= right)
+                .OrderBy(c => c.DisplayIndex).ToList();
+            return WithExactNumbers(copy, (r, c) =>
+            {
+                if (r >= rows.Count || c >= columns.Count || !rows[r].Cells[columns[c].Index].Selected) return CellValue.Empty;
+                return CopyValue(TableRowAt(rows[r].Index), columns[c].Name);
+            });
+        }
+
+        private CellValue CopyValue(TableEditorRow row, string header)
+        {
+            if (row == null || header == DeleteColumnName) return CellValue.Empty;
+            CellValue value = row[header];
+            _cells.KindOf(header, row, row == NewRowLine, ref value, out _);
+            return value;
+        }
+
+        private DataObject WithExactNumbers(DataObject copy, Func<int, int, CellValue> valueAt)
+        {
+            string text = copy.GetText();
+            if (string.IsNullOrEmpty(text)) return copy;
+            try
+            {
+                string xml = ExactNumbers.Write(TablePaste.ClipboardBlock(text), NumberFormat, valueAt);
+                if (xml != null) copy.SetData(ExcelClipboard.ExactNumbersFormat, false,
+                    new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(xml)));
+            }
+            catch (ArgumentException) { /* A character XML cannot hold leaves the original text available. */ }
+            return copy;
+        }
+
+        internal NumberFormatInfo PasteNumbers { get; set; }
+
+        // Translate a pasted number into the open box's signs. Further typing and validation keep their original format.
+        internal string OpenCellPaste(string text, string header)
+        {
+            if (PasteNumbers == null || header == null || !_cells.HoldsNumbers(header)) return text;
+            if (TypedNumber.TryRead(text, PasteNumbers, out double number)) return number.ToString("R", NumberFormat);
+            // Never let a number refused by the new signs become a different number under the old ones.
+            return TypedNumber.TryRead(text, NumberFormat, out _) ? null : text;
+        }
+
+        private bool PasteIntoBox(CopiedText copied)
+        {
+            string header = CurrentCell.OwningColumn.Name;
+            if (!_cells.HoldsNumbers(header)) return false;
+            List<string[]> block = ClipboardBlock(copied.Text);
+            string text = block[0][0];
+            NumberFormatInfo source = copied.Exact?.SourceFormat(NumberFormat);
+            if (source != null && copied.Exact.Matches(block) && copied.Exact.Count > 0 &&
+                copied.Exact[0].Row == 0 && copied.Exact[0].Column == 0 &&
+                TablePaste.Agrees(copied.Exact[0].Value.Number, text, source))
+                text = copied.Exact[0].Value.Number.ToString("R", NumberFormat);
+            else text = OpenCellPaste(text, header);
+            if (text == null) return false;
+            if (EditingControl is TextBox box) box.Paste(text);
+            else if (EditingControl is TableChoiceBox choice) choice.SelectedText = text;
+            else return false;
+            return true;
+        }
+
+        // The edit box handles Ctrl+V and its own menu before the grid sees them. Follow its native
+        // window, including the editable field inside a list, while Windows reuses the control.
+        private sealed class NumberPaste : NativeWindow
+        {
+            private readonly TableEditor _editor;
+
+            internal NumberPaste(TableEditor editor, Control box)
+            {
+                _editor = editor;
+                box.HandleCreated += (s, e) => Attach(box);
+                box.HandleDestroyed += (s, e) => ReleaseHandle();
+                if (box.IsHandleCreated) Attach(box);
+            }
+
+            private void Attach(Control box)
+            {
+                IntPtr handle = box is TableChoiceBox choice ? choice.ComboWindow(true) : box.Handle;
+                if (handle != IntPtr.Zero) AssignHandle(handle);
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                const int WmPaste = 0x0302, WmKeyDown = 0x0100;
+                bool shiftInsert = m.Msg == WmKeyDown && (Keys)(int)(long)m.WParam == Keys.Insert && ModifierKeys == Keys.Shift;
+                if ((m.Msg == WmPaste || shiftInsert) && _editor.IsCurrentCellInEditMode &&
+                    _editor.CurrentCell != null && _editor._cells.HoldsNumbers(_editor.CurrentCell.OwningColumn.Name))
+                {
+                    _editor.PasteFromClipboard(ExcelClipboard.ReadText, ExcelClipboard.ReadStream);
+                    return;
+                }
+                base.WndProc(ref m);
+            }
+        }
+
+        private readonly HashSet<Control> _pasteBoxes = new HashSet<Control>();
+
         private bool Paste(List<string[]> block, ExactNumbers exact)
         {
             if (CurrentCell == null || _loading || IsCurrentCellInEditMode) return false;
@@ -282,7 +388,8 @@ namespace mbi.platform.window
                 string header = Columns[at.ColumnIndex].Name;
                 return RefusePaste(at, header, TableRowAt(at.RowIndex), 1, _words.ClipboardBusy);
             }
-            return !string.IsNullOrEmpty(copied.Text) && Paste(TablePaste.ClipboardBlock(copied.Text), copied.Exact);
+            if (string.IsNullOrEmpty(copied.Text)) return false;
+            return IsCurrentCellInEditMode ? PasteIntoBox(copied) : Paste(TablePaste.ClipboardBlock(copied.Text), copied.Exact);
         }
 
         /// <summary>Opens the row menu on a row's header, as the Apps key does.</summary>
@@ -333,6 +440,11 @@ namespace mbi.platform.window
             e.Control.LostFocus -= OnBoxFocusChanged;
             e.Control.LostFocus += OnBoxFocusChanged;
             if (e.Control is TableChoiceBox choice) TakeText(choice);
+            if ((e.Control is TextBox || e.Control is TableChoiceBox) && _pasteBoxes.Add(e.Control))
+            {
+                new NumberPaste(this, e.Control);
+                e.Control.Disposed += (s, args) => _pasteBoxes.Remove((Control)s);
+            }
             // The editor lines its text up as the cell shows the value: on its column's side (ColumnSpec.Side), else a number
             // column's to the right (#147 O3). Windows reuses one editor for every cell and applies this style to it after this
             // event, so each cell sets it here.
