@@ -59,6 +59,23 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void With_nothing_chosen_the_window_opens_as_it_did()
+        {
+            // Office's theme as it can be stored, one it does not know, and none.
+            foreach (object office in new object[] { null, 0, 1, 3, 4, 5, 6, 7, 99, "4" })
+                foreach (object apps in new object[] { null, 0, 1 })
+                    foreach (bool contrast in new[] { false, true })
+                    {
+                        var hive = new Hive();
+                        hive.Values[User + "|UI Theme"] = office;
+                        hive.Values[Personalize + "|AppsUseLightTheme"] = apps;
+                        WindowTheme before = hive.Source(contrast).StartTheme(), now = hive.Source(contrast).ThemeFor(WindowSettings.Install);
+                        Assert.Equal(before.IsContrast, now.IsContrast);
+                        Assert.Same(before.Pack, now.Pack);
+                    }
+        }
+
+        [Fact]
         public void No_settings_give_no_theme() => Assert.Throws<ArgumentNullException>(() => new Hive().Source().ThemeFor(null));
 
         [Fact]
