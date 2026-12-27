@@ -136,6 +136,8 @@ namespace mbi.window.web
         {
             var target = Find(project);
             if (target?.Pages.Content.Page(page) == null) return false;
+            // What the user opens now is newer than a place that still waits for its turn.
+            destination = null;
             Select(target, page);
             regions.Change(share =>
             {
@@ -334,8 +336,9 @@ namespace mbi.window.web
             later(() =>
             {
                 // Only the posted turn can take the last request. A synchronous refresh may still be inside the edit.
-                var place = destination;
-                destination = null;
+                // Nor may a turn inside a button that still runs, as under a dialog: the button's end asks for another.
+                var place = busy ? null : destination;
+                if (!busy) destination = null;
                 if (!disposed && place != null) Going?.Invoke(current, place);
                 Refresh();
             });

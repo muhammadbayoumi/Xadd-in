@@ -85,6 +85,36 @@ namespace Window.Web.Tests
             Assert.Contains("\"table\":\"ducts\",\"row\":0,\"column\":\"Mark\",\"stay\":false", sent.Last());
         }
 
+        [Fact]
+        public void A_page_the_user_opens_wins_over_a_request_that_waits()
+        {
+            StartGoing("ducts");
+            Going(PagePlace.NewRow("fittings", "fittings"));
+            Assert.Equal(FrameAnswer.Done, frame.Receive(PageMessage.Read(WebMessages.Message("open")
+                .Add("project", project.Key).Add("page", mbi.samples.DuctX.SettingsPage).Add("tab", "").ToString())));
+            Flush();
+            Assert.Equal(mbi.samples.DuctX.SettingsPage, frame.PageId);
+            Assert.Empty(sent);
+        }
+
+        [Fact]
+        public void A_request_waits_for_the_button_that_still_runs()
+        {
+            StartGoing("ducts");
+            void Pressing()
+            {
+                Going(Length("D-02"));
+                // As a dialog does: the window's turns run before the button has ended.
+                Flush();
+                Assert.Empty(sent);
+            }
+            frame.Pressing += Pressing;
+            Assert.Equal(FrameAnswer.Done, frame.Receive(PageMessage.Read(WebMessages.Message("press")
+                .Add("button", 5).Add("confirmed", false).ToString())));
+            Flush();
+            Assert.Contains("\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"stay\":false", Assert.Single(sent));
+        }
+
         private FrameAnswer SelectCell(int row, string column = "Length")
         {
             var message = PageMessage.Read(new JsonText().Add("t", "select").Add("v", 1)
