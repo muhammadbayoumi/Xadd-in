@@ -82,7 +82,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             // P1 as s2 draws it, with the 40 diameters' projection into the pile cap (#1324): two runs, both lapped. The page prints
             // its pieces (20, 10, [(-1000.0, 11000.0, 'P1-01'), (9500.0, 18000.0, 'P1-02')]) and
-            // (25, 10, [(-1000.0, 11000.0, 'P1-03'), (9500.0, 11500.0, 'P1-04')]).
+            // (25, 10, [(-1000.0, 11000.0, 'P1-01'), (9500.0, 11500.0, 'P1-03')]).
             PileTypeSchedule type = RebarXSheet2Tests.P1();
             Scene scene = Draw(type);
             List<Polyline> pieces = Pieces(scene);
@@ -102,7 +102,7 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Equal(2, piece.Points.Count);
                 Near(piece.Points[0].X, piece.Points[1].X);
                 // Every bar line's piece of that mark: ten lines run alike, so ten hold it, all from the same place to the same.
-                CageBar[] bars = type.Lines.SelectMany(line => line.Bars).Where(b => b.Mark == piece.Entity.Key).ToArray();
+                CageBar[] bars = type.Lines.SelectMany(line => line.Bars).Where(b => b.Mark == piece.Entity.Key && b.Run == (piece.Points[0].X < Column / 2 ? 1 : 2)).ToArray();
                 Assert.Equal(10, bars.Length);
                 foreach (CageBar bar in bars)
                 {
@@ -119,17 +119,17 @@ namespace RebarX.UI.Tests.Drawing
 
             // The runs stand 24.8 mm apart, the first on the scene's origin (s2:661), and a lapped bar 3.5 mm left of its run's
             // line (s2:663).
-            Near(0, Piece(pieces, "P1-01").Points[0].X);
+            Near(0, pieces.First(p => p.Entity.Key == "P1-01").Points[0].X);
             Near(-BarGap, Piece(pieces, "P1-02").Points[0].X);
-            Near(Column, Piece(pieces, "P1-03").Points[0].X);
-            Near(Column - BarGap, Piece(pieces, "P1-04").Points[0].X);
-            Near(1.0, Piece(pieces, "P1-01").Points[0].Y);
-            Near(-11.0, Piece(pieces, "P1-01").Points[1].Y);
+            Near(Column, pieces.Last(p => p.Entity.Key == "P1-01").Points[0].X);
+            Near(Column - BarGap, Piece(pieces, "P1-03").Points[0].X);
+            Near(1.0, pieces.First(p => p.Entity.Key == "P1-01").Points[0].Y);
+            Near(-11.0, pieces.First(p => p.Entity.Key == "P1-01").Points[1].Y);
 
-            // The marks drawn are the schedule's longitudinal marks, each once: the one schedule's, which holds the projection, not
+            // The marks drawn are the longitudinal placements' marks: the one schedule's, which holds the projection, not
             // a schedule run again (#1324).
             Assert.Equal(
-                type.Bars.Where(b => b.Role == BarRole.Longitudinal).Select(b => b.Mark).OrderBy(m => m, StringComparer.Ordinal),
+                type.Placements.Where(b => b.Role == BarRole.Longitudinal).Select(b => b.Mark).OrderBy(m => m, StringComparer.Ordinal),
                 pieces.Select(p => p.Entity.Key).OrderBy(m => m, StringComparer.Ordinal));
 
             // The highest piece starts in the pile cap, above the cut-off, by the projection: 40 diameters of H25.
@@ -148,13 +148,13 @@ namespace RebarX.UI.Tests.Drawing
 
             foreach (Polyline piece in Pieces(scene))
             {
-                BarPlacement bar = type.Placements.Single(b => b.Mark == piece.Entity.Key);
+                BarPlacement bar = type.Placements.Single(b => b.Mark == piece.Entity.Key && b.Run == (piece.Points[0].X < Column / 2 ? 1 : 2));
                 // A run's count is its last piece's bar's: 10 in either of P1's runs.
                 int count = type.Placements.Last(b => b.Role == BarRole.Longitudinal && b.From == bar.From && b.To == bar.To).PerPile;
                 string words = BarLabels.Of(bar.Mark, count + " " + BarLabels.Bar(bar.Bar.Bar, BarShapeReference.Bs8666Of2005), bar.Bar.Length);
 
                 // Exactly one label stands for the piece, and it says its words: its mark is not written a second time (#1734).
-                Label label = Assert.Single(scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Entity == piece.Entity);
+                Label label = Assert.Single(scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Entity == piece.Entity && Math.Abs(l.Anchor.X + WordsOff - piece.Points[0].X) < 1e-9);
                 Assert.Equal(3.5, label.Size);
                 Assert.Equal(words, label.Text);
                 // s2:669: reading from below, its bottom 1.2 mm left of the bar's line, at the piece's middle depth, but
@@ -165,13 +165,13 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Equal(PileRoles.Annotation, label.Role);
                 double middle = (piece.Points[0].Y + piece.Points[1].Y) / 2;
                 Near(piece.Points[0].X - WordsOff, label.Anchor.X);
-                if (piece.Entity.Key == "P1-04") Assert.InRange(label.Anchor.Y, middle, piece.Points[0].Y);
+                if (piece.Entity.Key == "P1-03") Assert.InRange(label.Anchor.Y, middle, piece.Points[0].Y);
                 else Near(middle, label.Anchor.Y);
             }
 
             // s2:667's words for P1: the mark's number, the run's lines and bar, and the stock bar's length.
             Assert.Equal(
-                new[] { "(01) \u00B7 10 H25 \u00B7 L = 12,000", "(02) \u00B7 10 H25 \u00B7 L = 8,500", "(03) \u00B7 10 H25 \u00B7 L = 12,000", "(04) \u00B7 10 H25 \u00B7 L = 2,000" },
+                new[] { "(01) \u00B7 10 H25 \u00B7 L = 12,000", "(02) \u00B7 10 H25 \u00B7 L = 8,500", "(01) \u00B7 10 H25 \u00B7 L = 12,000", "(03) \u00B7 10 H25 \u00B7 L = 2,000" },
                 texts.Where(l => l.Alignment == LabelAlignment.BottomCentre).Select(l => l.Text));
 
             // s2:657-658: the title and its note over the highest piece, which starts 1,000 mm above the cut-off, 14 mm left of the
@@ -325,10 +325,10 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new PileCapRow(0, "PC1", 2500) })).Types.Single();
             var bars = RebarXSheet2Tests.SheetOf(type).Find(RebarXSheet2.MainBarsSlot);
             var pieces = Pieces(bars.Scene);
-            var last = Piece(pieces, "TP1-05");
-            Near(1.4, last.Points[0].Y - Piece(pieces, "TP1-04").Points[1].Y);
+            var last = Piece(pieces, "TP1-04");
+            Near(1.4, last.Points[0].Y - pieces.Last(p => p.Entity.Key == "TP1-01").Points[1].Y);
             var labels = bars.Scene.Layers.Last().Primitives.OfType<Label>().ToArray();
-            var shortLabel = Assert.Single(labels, l => l.Text == "(05) \u00B7 13 H32 \u00B7 L = 3,225");
+            var shortLabel = Assert.Single(labels, l => l.Text == "(04) \u00B7 13 H32 \u00B7 L = 3,225");
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             var lines = pieces.Select(p => Bounds.Of(p.Points.Select(pt => bars.Transform.ToPaper(pt)))
                 .Inflate(p.Stroke.Width / 2, p.Stroke.Width / 2)).ToArray();
@@ -342,7 +342,7 @@ namespace RebarX.UI.Tests.Drawing
             }
             double foot = bars.Transform.ToPaper(last.Points[1]).Y;
             double clearance = RebarXSheet2Tests.OnPaper(bars, shortLabel, font).MinY - foot;
-            Assert.True(clearance >= 0, $"Mark 05 clearance at the column foot: {clearance:F2} mm");
+            Assert.True(clearance >= 0, $"Mark 04 clearance at the column foot: {clearance:F2} mm");
         }
 
         private static PileTypeSchedule CloseLaps(bool wide = false)

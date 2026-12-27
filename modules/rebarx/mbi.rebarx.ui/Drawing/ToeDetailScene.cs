@@ -208,7 +208,7 @@ namespace mbi.rebarx.ui.drawing
             foreach (IGrouping<double, (CageBar Bar, double X)> size in ending.Concat(above).GroupBy(b => b.Bar.Bar))
             {
                 string role = PileRoles.Bar(type, size.Key);
-                layers.Add(new Layer("toe.bar." + DetailParts.Length(size.Key), role, size.GroupBy(b => (b.Bar.Mark, Math.Round(b.X, 3))).Select(b => b.First()).Select(b =>
+                layers.Add(new Layer("toe.bar." + DetailParts.Length(size.Key), role, size.GroupBy(b => (b.Bar.Mark, Math.Round(b.X, 3), b.Bar.From, b.Bar.To)).Select(b => b.First()).Select(b =>
                     (Primitive)new Polyline(new EntityRef(PileEntities.Bar, b.Bar.Mark),
                                             new[] { paper.M(b.X, -Math.Max(b.Bar.From, from)), paper.M(b.X, -b.Bar.To) }, false,
                                             new StrokeStyle(role, LineKind.Solid, b.Bar.Bar / sc, SizeUnit.Paper))).ToList(), 2));
@@ -304,6 +304,8 @@ namespace mbi.rebarx.ui.drawing
             double face = type.Row.Diameter / 2 / ratio, pixel = 2 * face / 110, length = type.Row.CageLength;
             // Nearer the pile than the head's 6 mm: inside the levels' marks, which start 2.9 mm out, and the length's line (PileBottom).
             double side = face + Math.Min(2.4, 15 * pixel);
+            // On the left, inside the cut marks, which start 2 mm out, as the head's box is.
+            double left = face + 1.5;
             double high = Y(length - plan.Cage), toe = Y(length + PileBottom.Depth(type, RebarXSheet2.CageHeight(type)));
             double low = Math.Min(toe, Y(length + PileBottom.SteelBelowCage(type))) - 2.2;
             // The name stands right of every text under the toe: the elevation's own name and, on a narrow pile, its diameter. The
@@ -314,7 +316,7 @@ namespace mbi.rebarx.ui.drawing
             double x = Math.Min(Math.Max(side + 6, texts), reach / ratio - 2.5 - DetailParts.Width(Name)), y = low - 2.5;
             return new Layer("detail-box.toe", PileRoles.Annotation, new Primitive[]
             {
-                new Polyline(pile, new[] { P(-side, high), P(side, high), P(side, low), P(-side, low) }, true, DetailParts.DetailBox),
+                new Polyline(pile, new[] { P(-left, high), P(side, high), P(side, low), P(-left, low) }, true, DetailParts.DetailBox),
                 // On a pile so wide that its name starts under the box, straight down from the box's foot, not back through the name.
                 new Polyline(pile, x < side ? new[] { P(x, low), P(x, y), P(x + 1.5, y) } : new[] { P(side, low), P(Math.Max(side, x - 3), low), P(x, y), P(x + 1.5, y) }, false, DetailParts.Leader),
                 new Label(pile, P(x + 2.5, y), Name, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation),

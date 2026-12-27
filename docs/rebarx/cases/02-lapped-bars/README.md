@@ -27,9 +27,9 @@ RebarX gives this schedule exactly, with two notices: K-06 says where the two ba
 
 **Printed again on 2026-12-27, with the five sheet changes of #2236 to #2241:** the lower spiral says «TOP −13.000» (#2237).
 
-**Printed again on 2026-12-27, at main `3ca06d73`:** 6 rings are named in the upper cage, and in the lower «(07) · 4 H20 @2000, LAST 1925, TOP −14.075» (#2275).
+Mark 03 covers all 33 full spiral bars. The upper cage has 6 rings and the lower cage has «(06) · 4 H20 @2000, LAST 1925, TOP −14.075» (#2275).
 
-The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
+The problems that case 01's sheet has are here too: #1557 · #1560.
 
 ## Clauses that fail
 

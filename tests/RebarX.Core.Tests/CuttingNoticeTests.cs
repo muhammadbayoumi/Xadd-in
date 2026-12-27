@@ -173,7 +173,7 @@ namespace RebarX.Core.Tests
                 "from1", "20300", "to1", "21500");
             Issue half = Expect.Single(schedule, HalfLap);
             IsNotice(half, 1);
-            Has(half, "type", "p", "mark", "p-05", "length", "1700", "lap", "1200", "excess", "500", "bar", "20",
+            Has(half, "type", "p", "mark", "p-04", "length", "1700", "lap", "1200", "excess", "500", "bar", "20",
                 "run", "12500", "stock", "12000");
         }
 
@@ -320,7 +320,7 @@ namespace RebarX.Core.Tests
                    "run", "23700", "stock", "12000");
             Assert.Equal(8, half[0].Data.Count);
             IsNotice(half[1], 1);
-            Starts(half[1], "type", "p", "mark", "p-04", "length", "2000", "lap", "1500", "excess", "500", "bar", "25",
+            Starts(half[1], "type", "p", "mark", "p-03", "length", "2000", "lap", "1500", "excess", "500", "bar", "25",
                    "run", "12500", "stock", "12000");
             Suggests(half[1], 20, 500, 20700, 22200, 1, -71.6);
         }
@@ -513,7 +513,7 @@ namespace RebarX.Core.Tests
             Has(runs[0], "type", "p", "first", "p-02", "last", "p-03", "bar", "20", "run", "14700", "stock", "12000", "laps", "1",
                 "from1", "19300", "to1", "20500");
             IsNotice(runs[1], 1);
-            Has(runs[1], "type", "p", "first", "p-04", "last", "p-05", "bar", "20", "run", "13500", "stock", "12000", "laps", "1",
+            Has(runs[1], "type", "p", "first", "p-02", "last", "p-04", "bar", "20", "run", "13500", "stock", "12000", "laps", "1",
                 "from1", "19300", "to1", "20500");
             Expect.Only(schedule, OverStock);
         }
@@ -547,17 +547,17 @@ namespace RebarX.Core.Tests
         public void Only_a_runs_last_bar_is_told_it_laps_two_bars_at_once()
         {
             // 6,000 mm stock bars lapped 2,900 (116 diameters), no projection. Ten bar lines stop at 20,000, so they run to
-            // 22,900 as seven bars, p-03 six times and p-04 last; they go on again at 20,500, a lap above it, from 17,600 as
-            // p-05, six times, and p-06 last. Three bars stand together where p-05 meets the fifth p-03 lap (17,600 to
-            // 18,400), the sixth, p-04's (18,600 to 21,500), and p-05's own first lap (20,700 to 21,500); of those only p-04
+            // 22,900 as seven bars, p-01 six times and p-03 last; they go on again at 20,500, a lap above it, from 17,600 as
+            // p-01, six times, and p-04 last. Three bars stand together where p-01 meets the fifth p-01 lap (17,600 to
+            // 18,400), the sixth, p-03's (18,600 to 21,500), and p-01's own first lap (20,700 to 21,500); of those only p-03
             // is a run's last bar, as #1447's row B asks; S-01 warns where the full bars' laps crowd.
             PileSchedule schedule = Example(stock: 6000, lap: 116, projection: 0, cage: 40000,
                                             zones: new double[] { 0, 20000, 20, 25, 20000, 20500, 10, 25, 20500, 40000, 20, 25 });
 
             Issue onLap = Assert.Single(Notices(schedule, OnLap));
             IsNotice(onLap, 0);
-            Has(onLap, "type", "p", "mark", "p-04", "lapped", "p-03", "beside", "p-05", "from", "18600", "to", "21500");
-            Assert.Equal(new[] { "p-04", "p-06" }, Notices(schedule, HalfLap).Select(i => i.Data["mark"]));
+            Has(onLap, "type", "p", "mark", "p-03", "lapped", "p-01", "beside", "p-01", "from", "18600", "to", "21500");
+            Assert.Equal(new[] { "p-03", "p-04" }, Notices(schedule, HalfLap).Select(i => i.Data["mark"]));
             Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.ClearSpacing);
         }
 

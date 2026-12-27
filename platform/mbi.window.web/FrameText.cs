@@ -11,6 +11,7 @@ namespace mbi.window.web
     internal sealed class FrameText
     {
         private int last;
+        private WindowPage shown;
         private static readonly FramePlaces Empty = new FramePlaces();
         private readonly ButtonSlot back, forward, sidebar, sidePane;
 
@@ -28,11 +29,15 @@ namespace mbi.window.web
 
         private Dictionary<object, int> presses = new Dictionary<object, int>();
         private Dictionary<int, ButtonSlot> places = new Dictionary<int, ButtonSlot>();
+        private Dictionary<int, ButtonAction> actions = new Dictionary<int, ButtonAction>();
 
         internal ButtonSlot Place(int press) => places.TryGetValue(press, out var slot) ? slot : null;
 
+        /// <summary>What the button did when it was written: a yes was given to that, and not to what its place holds now.</summary>
+        internal ButtonAction Asked(int press) => actions.TryGetValue(press, out var action) ? action : null;
+
         internal string Write(IReadOnlyList<FrameProject> projects, FrameProject open, string page, string tab, PageData body,
-            FramePlaces window = null, bool sidebarOpen = true)
+            FramePlaces window = null, bool sidebarOpen = true, FrameButton[] move = null)
         {
             var content = open?.Pages.Content;
             var current = page == null ? null : content?.Page(page);
@@ -40,9 +45,9 @@ namespace mbi.window.web
                 .Add("page", current.Id).Text("tab", tab);
             var buttons = new Buttons(this);
             window = window ?? Empty;
-            string message = WebMessages.Message(WebMessages.Frame).Object("open", selection)
+            var result = WebMessages.Message(WebMessages.Frame).Object("open", selection)
                 .Add("projects", projects.Select(p => Project(p).Add("menu", buttons.Groups(window.Menu(p.Project.Key), project: true))))
-                .Object("page", current == null ? null : buttons.Page(current, body))
+                .Object("page", current == null ? null : buttons.Page(open.Project.Key, current, body))
                 .Add("tabs", content == null ? Enumerable.Empty<JsonText>() : content.Tabs.Where(t => t.IsActive)
                     .Select(t => new JsonText().Add("id", t.Id).Add("title", t.Title)))
                 .Add("status", content == null ? Enumerable.Empty<JsonText>() : content.StatusItems.Select(buttons.Status))
@@ -52,10 +57,13 @@ namespace mbi.window.web
                 .Object("account", buttons.Account(window.Account()))
                 .Add("sidebar", buttons.WriteButton(sidebar, sidebarOpen ? "Collapse navigation" : "Expand navigation", () => sidebar))
                 .Object("sidePane", content?.Tabs.Any(t => t.IsActive) == true
-                    ? buttons.WriteButton(sidePane, "Side pane", () => sidePane) : null)
-                .ToString();
+                    ? buttons.WriteButton(sidePane, "Side pane", () => sidePane) : null);
+            if (tab != null && move != null) result.Add("move", buttons.Rows(move));
+            string message = result.ToString();
             presses = buttons.Presses;
             places = buttons.Places;
+            actions = buttons.Written;
+            shown = current;
             return message;
         }
 
@@ -74,16 +82,25 @@ namespace mbi.window.web
             private readonly FrameText previous;
             internal readonly Dictionary<object, int> Presses = new Dictionary<object, int>();
             internal readonly Dictionary<int, ButtonSlot> Places = new Dictionary<int, ButtonSlot>();
+            internal readonly Dictionary<int, ButtonAction> Written = new Dictionary<int, ButtonAction>();
 
             internal Buttons(FrameText previous) => this.previous = previous;
 
-            internal JsonText Page(WindowPage page, PageData body) => new JsonText()
+            internal JsonText Page(string project, WindowPage page, PageData body) => new JsonText()
                 .Add("state", Word(page.State)).Object("main", Button(page.MainAction))
                 .Add("more", Actions(page.OtherActions))
                 .Object("export", Button(page.Export)?.Add("others", Actions(page.Export.Alternatives)))
                 .Add("banners", page.Banners.Select(b => new JsonText().Add("id", b.Id).Add("text", b.Text)
-                    .Add("kind", b.Kind == BannerKind.StopsWork ? "stop" : Word(b.Kind)).Add("actions", Actions(b.Actions))))
-                .Object("start", Start(page, body));
+                    .Add("kind", b.Kind == BannerKind.StopsWork ? "stop" : Word(b.Kind)).Add("actions", Actions(b.Actions))
+                    .Number("close", Close(project, page.Id, b))))
+                .Object("start", Start(page, body))
+                .Object("choice", PaneText.Choice((body as TablesBody)?.Choice));
+
+            // The number belongs to what is read, and not to the object: a product makes its banners and its pages anew. So its press
+            // closes the banner on the page that is shown then.
+            private int? Close(string project, string page, PageBanner banner) => banner.Kind == BannerKind.StopsWork ? (int?)null :
+                Number((project, page, banner.Id, banner.Text, banner.Kind),
+                    () => new ButtonSlot(ButtonScope.Fixed, banner.Id, "x", () => { previous.shown?.Close(banner.Id); }));
 
             internal JsonText Status(StatusItem item) => new JsonText().Add("id", item.Id).Add("text", item.Text)
                 .Add("tone", Word(item.Tone)).Text("opensPage", item.OpensPage).Text("opensTab", item.OpensTab)
@@ -146,13 +163,11 @@ namespace mbi.window.web
 
             internal JsonText WriteButton(object key, string label, Func<ButtonSlot> make, ButtonState? state = null)
             {
-                if (!Presses.TryGetValue(key, out int press))
-                {
-                    if (!previous.presses.TryGetValue(key, out press)) press = checked(++previous.last);
-                    Presses.Add(key, press);
-                    Places.Add(press, previous.Place(press) ?? make());
-                }
+                // Another action in a place that asks is another question, so it is another number, and the open card closes.
+                if (key is ButtonSlot place && place.Confirm != null) key = (place, place.Action);
+                int press = Number(key, make);
                 ButtonSlot slot = Places[press];
+                Written[press] = slot.Action;
                 bool on = (state ?? slot.State) == ButtonState.Active;
                 string why = on ? null : slot.ReasonText ?? (slot.Running?.IsRunning == true ? "Running" : "Not available yet");
                 var ask = slot.Confirm;
@@ -161,6 +176,15 @@ namespace mbi.window.web
                     .Object("confirm", ask == null ? null : new JsonText().Add("title", ask.Title)
                         .Text("text", ask.Message).Add("label", ask.Label))
                     .Text("key", slot.Shortcut == null ? null : ShortcutText.Of(slot.Shortcut));
+            }
+
+            private int Number(object key, Func<ButtonSlot> make)
+            {
+                if (Presses.TryGetValue(key, out int press)) return press;
+                if (!previous.presses.TryGetValue(key, out press)) press = checked(++previous.last);
+                Presses.Add(key, press);
+                Places.Add(press, previous.Place(press) ?? make());
+                return press;
             }
 
             private static string Word(Enum value) => value.ToString().ToLowerInvariant();
@@ -174,5 +198,8 @@ namespace mbi.window.web
 
         internal static JsonText Object(this JsonText json, string name, JsonText value) =>
             value == null ? json.AddNull(name) : json.Add(name, value);
+
+        internal static JsonText Number(this JsonText json, string name, int? value) =>
+            value == null ? json.AddNull(name) : json.Add(name, value.Value);
     }
 }

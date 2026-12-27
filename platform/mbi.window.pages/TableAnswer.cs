@@ -6,6 +6,55 @@ using mbi.platform.window;
 
 namespace mbi.window.pages
 {
+    /// <summary>The two clipboard formats read by the host for one paste.</summary>
+    public sealed class CopiedText
+    {
+        /// <summary>A failed second read leaves the text usable, with a warning for shown numbers.</summary>
+        public CopiedText(string text, string xml, bool failed, bool busy)
+        {
+            Text = text;
+            Busy = busy;
+            Exact = xml == null && !failed ? null : ExactNumbers.Read(xml);
+        }
+
+        internal string Text { get; }
+        internal bool Busy { get; }
+        internal ExactNumbers Exact { get; }
+    }
+
+    /// <summary>Where a table row stands between the window and the project.</summary>
+    public enum RowState
+    {
+        /// <summary>The project holds the row.</summary>
+        Written,
+        /// <summary>Only the window holds the row.</summary>
+        New,
+        /// <summary>The insert waits.</summary>
+        Adding,
+        /// <summary>The delete waits.</summary>
+        Deleting
+    }
+
+    /// <summary>What the page shows beside a row.</summary>
+    public sealed class ShownRow
+    {
+        internal ShownRow(RowState state, string reason, string deleteReason)
+        {
+            State = state;
+            Reason = reason;
+            DeleteReason = deleteReason;
+        }
+
+        /// <summary>Whether the row is saved or waits.</summary>
+        public RowState State { get; }
+
+        /// <summary>Why the last insert or delete failed, if any.</summary>
+        public string Reason { get; }
+
+        /// <summary>Why Delete is off, or null.</summary>
+        public string DeleteReason { get; }
+    }
+
     /// <summary>What became of a typed text: in the project, on its way there, or refused.</summary>
     public enum CellState
     {
@@ -157,7 +206,11 @@ namespace mbi.window.pages
         public TableProblem[] Problems;
         public bool Part;
 
-        public bool Any => Part || Cells.Count > 0 || Order != null || Rows.Count > 0 || Headers.Count > 0 || Problems != null;
+        public readonly Dictionary<int, ShownRow> States = new Dictionary<int, ShownRow>();
+        public bool AddChanged;
+        public string AddReason;
+
+        public bool Any => States.Count > 0 || AddChanged || Part || Cells.Count > 0 || Order != null || Rows.Count > 0 || Headers.Count > 0 || Problems != null;
     }
 
     /// <summary>
@@ -178,7 +231,19 @@ namespace mbi.window.pages
             HeaderMarks = news.Headers.ToArray();
             Problems = news.Problems?.ToArray();
             NewPart = news.Part;
+            States = news.States;
+            AddChanged = news.AddChanged;
+            AddReason = news.AddReason;
         }
+
+        /// <summary>New or changed rows, by id.</summary>
+        public IReadOnlyDictionary<int, ShownRow> States { get; }
+
+        /// <summary>Whether the availability of Add or its reason changed.</summary>
+        public bool AddChanged { get; }
+
+        /// <summary>Why Add is off, or null when available.</summary>
+        public string AddReason { get; }
 
         /// <summary>The number of the edit it answers; null for a change that no edit of the window made.</summary>
         public int? Number { get; }

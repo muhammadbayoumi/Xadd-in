@@ -383,7 +383,7 @@ namespace mbi.rebarx.core
     /// </summary>
     public sealed class BarPlacement
     {
-        internal BarPlacement(ScheduleBar bar, int perPile, double from, double to, int? run, PileZoneRow zone)
+        internal BarPlacement(ScheduleBar bar, int perPile, double from, double to, int? run, PileZoneRow zone, bool inCap)
         {
             Bar = bar;
             PerPile = perPile;
@@ -392,7 +392,11 @@ namespace mbi.rebarx.core
             Run = run;
             Table = zone?.Table;
             Row = zone?.Row;
+            InCap = inCap;
         }
+
+        /// <summary>Loose spiral or rings fixed above cut-off, separate from the cage.</summary>
+        public bool InCap { get; }
 
         /// <summary>The line of the schedule these bars are counted in.</summary>
         public ScheduleBar Bar { get; }
@@ -451,7 +455,7 @@ namespace mbi.rebarx.core
         /// The run it is cut for, numbered from 1 in the pile type's mark order: the bar lines that start and end together
         /// at one size and are cut alike. A line can hold more than one, as where its size changes. The bars of a bundle
         /// start, end and are sized together but are cut apart, each its own run (#1501), and identical bars of two runs
-        /// are to share one mark (#1459), so a reader that chains a run's bars keys on this, not on <see cref="Mark"/>, nor
+        /// share one mark (#1459), so a reader that chains a run's bars keys on this, not on <see cref="Mark"/>, nor
         /// on <see cref="From"/>, <see cref="To"/> and <see cref="Bar"/> (#1582's review).
         /// </summary>
         public int Run { get; }
@@ -678,7 +682,8 @@ namespace mbi.rebarx.core
             Turns = turns;
             SpiralLength = spiralLength;
             Placements = placements == null ? null : new ReadOnlyCollection<BarPlacement>(placements.ToList());
-            Marks = Placements == null ? null : new ReadOnlyCollection<string>(Placements.Select(p => p.Mark).ToList());
+            Marks = Placements == null ? null : new ReadOnlyCollection<string>(Placements.Select(p => p.Mark).Distinct()
+                .OrderBy(mark => mark.Length).ThenBy(mark => mark, StringComparer.Ordinal).ToList());
         }
 
         /// <summary>
@@ -746,7 +751,7 @@ namespace mbi.rebarx.core
         public double? SpiralLapInBars { get; }
 
         /// <summary>
-        /// The bars the zone made, in mark order (#1532, #1459). A spiral zone's are, in each cage, its full stock bars, then its last
+        /// The bars the zone made, in placement order (#1532, #1459). A spiral zone's are, in each cage, its full stock bars, then its last
         /// bar. A ring zone's are its rings, one entry for each stretch of the zone that sits inside one size of the longitudinal bars.
         /// Their <see cref="BarPlacement.PerPile"/> summed counts what the zone made. A ring on the line between two zones is in the
         /// list of the zone that placed it, though it lies inside both. Empty where the zone made no bar, as a ring zone whose one
@@ -755,7 +760,7 @@ namespace mbi.rebarx.core
         /// </summary>
         public IReadOnlyList<BarPlacement> Placements { get; }
 
-        /// <summary>The marks of <see cref="Placements"/>; empty and null as they are.</summary>
+        /// <summary>Each mark of <see cref="Placements"/> once in mark order, empty and null as they are.</summary>
         public IReadOnlyList<string> Marks { get; }
     }
 
@@ -841,13 +846,13 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// The bars, in mark order: longitudinal run by run (from the top, the longest first), then spiral zone by zone,
-        /// then rings zone by zone, a mark for each longitudinal bar size they sit inside.
+        /// then rings zone by zone. Identical cuts appear once, where first encountered.
         /// </summary>
         public IReadOnlyList<ScheduleBar> Bars { get; }
 
         /// <summary>
         /// Where the bars of <see cref="Bars"/> stand: for each run its longitudinal bars, then for each zone its spiral bars, then its
-        /// rings, each top down as the marks are given (#1459).
+        /// rings, each top down even where a mark recurs (#1459).
         /// </summary>
         public IReadOnlyList<BarPlacement> Placements { get; }
 

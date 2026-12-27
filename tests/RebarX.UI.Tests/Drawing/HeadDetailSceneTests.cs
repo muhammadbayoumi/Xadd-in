@@ -267,13 +267,13 @@ namespace RebarX.UI.Tests.Drawing
         [Theory]
         [InlineData(2639)]
         [InlineData(2640)]
-        public void Five_zone_marks_leave_the_full_bar_size_inside_the_head(double diameter)
+        public void Five_zones_leave_the_full_bar_size_inside_the_head(double diameter)
         {
             var runs = Enumerable.Range(0, 5).Select(i => new LongitudinalZoneRow(i, "P1", i * 3600, (i + 1) * 3600, 24 - 2 * i, 25)).ToArray();
             var sheet = PileBottomTests.Sheet(PileBottomTests.Type(new double?[] { 100 }, diameter, 18000, runs: runs));
             Viewport head = sheet.Find(RebarXSheet2.HeadDetailSlot);
             Assert.Equal(head.Transform.Ratio, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
-            Assert.Contains(Texts(head), text => text.Contains("(01, 03, 05, 06, 07)"));
+            Assert.Contains(Texts(head), text => text.Contains("(01, 04, 05, 06)"));
             Assert.Contains(Texts(head), text => text.Contains("24 H25"));
             AssertStandsInside(head);
         }
@@ -666,7 +666,8 @@ namespace RebarX.UI.Tests.Drawing
             Layer named = Assert.Single(Sheet(Other(diameter, cage, null, 0, 25)).Find(RebarXSheet2.ElevationId).Scene.Layers, l => l.Id == "detail-box.head");
             List<Polyline> lines = named.Primitives.OfType<Polyline>().ToList();
             Label name = Assert.Single(named.Primitives.OfType<Label>());
-            Assert.True(lines[0].Bounds.MaxX > name.Anchor.X, "a pile this wide has its box's corner past the name's start");
+            Assert.True(lines[1].Points[0].X <= lines[0].Bounds.MaxX);
+            Assert.Equal(lines[0].Bounds.MaxY, lines[1].Points[0].Y, 9);
             Assert.All(lines[1].Points, p => Assert.True(p.X < name.Anchor.X));
         }
 
@@ -683,10 +684,11 @@ namespace RebarX.UI.Tests.Drawing
             Viewport elevation = Sheet(PileSchedule.Build(project).Types.Single()).Find(RebarXSheet2.ElevationId);
             Bounds box = Assert.Single(elevation.Scene.Layers, l => l.Id == "detail-box.head").Primitives.OfType<Polyline>().First().Bounds;
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
-            Label text = Assert.Single(elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text == capTop);
-            // The text runs right from its anchor, its size in mm of paper.
-            double width = capTop.Sum(c => font.Advance(font.GlyphOf(c))) * text.Em / font.UnitsPerEm;
-            Assert.True(elevation.Transform.ToPaper(text.Anchor).X + width < elevation.Transform.ToPaper(new Point2(box.MinX, 0)).X, "the box meets " + capTop);
+            var labels = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
+            Label text = Assert.Single(labels, l => l.Text.StartsWith("CAP TOP"));
+            Assert.Equal(capTop, text.Text == "CAP TOP" ? text.Text + " " + labels[Array.IndexOf(labels, text) + 1].Text : text.Text);
+            Bounds words = RebarXSheet2Tests.OnPaper(elevation, text, font);
+            Assert.True(words.MaxX < elevation.Transform.ToPaper(new Point2(box.MinX, 0)).X, "the box meets " + capTop);
         }
 
         private static void AssertNamedInside(Viewport elevation)

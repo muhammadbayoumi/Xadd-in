@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
+using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
@@ -23,6 +24,53 @@ namespace RebarX.UI.Tests
     /// </summary>
     public class ResultColumnsTests
     {
+        /// <summary>The results and drawing of each zone use that zone's count in cases 06 and 11.</summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Shared_marks_keep_zone_counts(bool rings)
+        {
+            var columns = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            var settings = new object[columns.Count];
+            Array.Copy(Example.SettingsRow(), settings, Example.SettingsRow().Length);
+            settings[columns.IndexOf(PileTables.BarShapeReference)] = "BS 8666:2020";
+            settings[columns.IndexOf(PileTables.Projection)] = 40;
+            settings[columns.IndexOf(PileTables.BottomCover)] = 100;
+            settings[columns.IndexOf(PileTables.LapSpiral)] = 48;
+            settings[columns.IndexOf(PileTables.LapRing)] = 48;
+            var reads = Reads(Example.Settings(settings), Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 100, 9000, 4)),
+                rings ? Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 9000, 12, 25))
+                      : Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 4500, 12, 25), Sheet.Row("P1", 2, 4500, 6, 25)),
+                rings ? Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 9000, 12, 150))
+                      : Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 3000, 12, 100), Sheet.Row("P1", 2, 3000, 12, 150), Sheet.Row("P1", 3, 3000, 12, 100)),
+                rings ? Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 3000, 20, 1000), Sheet.Row("P1", 2, 6000, 20, 2000))
+                      : Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 9000, 20, 2000)));
+            var type = Assert.Single(Schedule(reads).Types);
+            if (rings)
+            {
+                Assert.Equal(new[] { CellValue.FromNumber(4), CellValue.FromNumber(3) }, Values(Results(reads), PileTables.Rings, RebarXResults.Rings, reads));
+                var row = Assert.Single(type.Bars, b => b.Role == BarRole.Ring);
+                Assert.Equal(("P1-04", 3850, 7), (row.Mark, row.Length, row.PerPile));
+                Assert.Equal(new[] { 4, 3 }, type.Placements.Where(p => p.Bar == row).Select(p => p.PerPile));
+                var scene = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, 100);
+                var texts = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text);
+                Assert.Contains("(04) \u00B7 4 H20 @1000,", texts);
+                Assert.Contains("LAST 925", texts);
+                Assert.Contains("(04) \u00B7 3 H20 @2000", texts);
+                return;
+            }
+            Assert.Equal(new[] { CellValue.FromText("9 (last 4125)"), CellValue.FromText("6 (last 5625)"), CellValue.FromText("9 (last 7025)") },
+                         Values(Results(reads), PileTables.Spiral, RebarXResults.Bars, reads));
+            Assert.Equal(16, Assert.Single(type.Bars, b => b.Mark == "P1-03").PerPile);
+            for (int i = 0; i < 3; i++)
+            {
+                var zone = type.SpiralZones[i];
+                var scene = DetailsScene.Draw(type, new[] { new DetailItem(DetailKind.Spiral, zone, zone.From) }, 10, "v1");
+                var texts = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text);
+                Assert.Contains((i == 1 ? "(05) \u00B7 5" : "(03) \u00B7 8") + " H12 \u00B7 L = 12,000", texts);
+            }
+        }
+
         private static readonly CellValue Dash = CellValue.FromText("–");
 
         [Fact]

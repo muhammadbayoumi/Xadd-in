@@ -34,7 +34,7 @@ namespace mbi.window.web
         /// <summary>An edge was dragged, or moved by a key.</summary>
         public const string Drag = "drag";
 
-        /// <summary>The user chose another setting.</summary>
+        /// <summary>The user chose <c>value</c> for the setting <c>id</c>, both strings. A button's value is empty.</summary>
         public const string Setting = "setting";
 
         /// <summary>Where the table's cursor is. The selection stays the page's: paste, clear and delete name their own cells or rows.</summary>
@@ -45,6 +45,9 @@ namespace mbi.window.web
 
         /// <summary>A value was typed. On the new-row line it adds the row.</summary>
         public const string Typed = "typed";
+
+        /// <summary>A row is to be added, as the Add button does.</summary>
+        public const string Add = "add";
 
         /// <summary>Rows are to be deleted.</summary>
         public const string Delete = "delete";
@@ -79,7 +82,10 @@ namespace mbi.window.web
         /// <summary>The widths of the regions, and which of them are hidden.</summary>
         public const string Widths = "widths";
 
-        /// <summary>The settings as they are now.</summary>
+        /// <summary>
+        /// The settings as they are now, in ordered <c>sections</c> of rows. The flag <c>open</c> opens their card; false changes
+        /// only what an open card shows.
+        /// </summary>
         public const string Settings = "settings";
 
         /// <summary>A whole table: its columns and its rows.</summary>
@@ -104,7 +110,7 @@ namespace mbi.window.web
         public static readonly IReadOnlyList<string> ToWindow = Array.AsReadOnly(new[]
         {
             Ready, Failed, Picked, Press, Open, Drag, Setting, Select,
-            Draft, Typed, Delete, Paste, Clear, Undo, Redo, Choose
+            Draft, Typed, Add, Delete, Paste, Clear, Undo, Redo, Choose
         });
 
         /// <summary>Message names the window sends to the page.</summary>

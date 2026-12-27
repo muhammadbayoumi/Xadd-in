@@ -55,9 +55,80 @@
   min-height: 0;
 }
 
-.page-body {
+/* Everything in the page but the status line. It takes a focus that has no other place, so it is never hidden. */
+.page-room {
+  container: room / inline-size;
+  --room-top: 14px;                          /* over what is under the banners: a banner has room under itself */
   flex: 1;
   min-height: 0;
+  outline: 0;
+}
+
+.page-room:has(> * > .banner) {
+  --room-top: 0px;
+}
+
+.page-room > :is(.banner-pinned, .banner-scroll) {
+  padding: 0 14px;
+}
+
+.page-room > .banner-scroll {
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-control-hover) transparent;
+}
+
+/* As wide as those that are pinned: the scroller stands in the room beside them. */
+.banner-scroll > .banner {
+  width: calc(100cqw - 28px);
+}
+
+.banner-pinned:not(:empty),
+.banner-pinned:empty + .banner-scroll {
+  padding-top: 14px;
+}
+
+/* A label longer than its place takes more lines, as in a card. */
+.page-room :is(.banner-actions, .empty) .button {
+  height: auto;
+  min-height: 30px;
+  max-width: 100%;
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* Out of sight and still read. */
+.page-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.page-fill {
+  display: flex;
+  flex-direction: column;
+}
+
+.page-body,
+.page-body > .body,
+.page-fill > .empty {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The row of choices, then the tables. */
+.page-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.page-fill > .loading {
+  min-height: 0;
+  margin: var(--room-top) 14px 14px;
+  overflow: hidden;
 }
 
 /* One line of words, cut at its own end. */

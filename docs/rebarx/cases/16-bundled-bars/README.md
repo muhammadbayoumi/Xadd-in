@@ -31,7 +31,7 @@ The cap's thickness, the rings and the clear spacing of 80 are this case's own. 
 
 Since each pile is made in cages (#1222), the laps of a pair are level at the joints and the total is 20,569.9 kg.
 
-**The case fails, on one thing:** RebarX gives the 12,000 mm H32 bar three marks, TP1-01 (26), TP1-03 (13) and TP1-04 (13). The later marks move by two, which is why result.md lists many differences. Every length, count and the total mass agree.
+All 52 H32 bars of 12,000 share mark TP1-01. The 30 full H16 spiral bars share mark TP1-03.
 
 Section A shows 13 touching pairs and says 13×2H32; section B shows 13 bars and says 13H32. The laps stand at two levels only, −10.900 and −21.500.
 
@@ -39,7 +39,6 @@ RebarX warns of the first joint twice: K-15, both bars of a pair lap at one plac
 
 | On the sheet | Issue |
 |---|---|
-| One bar has three marks, 01, 03 and 04 | #1459 |
 | The section and the elevation order a joint's bars in two ways | #2242 |
 
 **Printed again on 2026-12-27, with the five sheet changes of #2236 to #2241:** the elevation draws each pair side by side and names it, «13×2H32» (#1808); note 6 says how a pair's laps stand (#1809); the second joint says «13 OF 26 BARS», and each cage names all its bars (#2241).
