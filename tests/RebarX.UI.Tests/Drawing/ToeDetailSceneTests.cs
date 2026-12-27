@@ -101,8 +101,9 @@ namespace RebarX.UI.Tests.Drawing
 
         private static PileTypeSchedule Crowded()
         {
+            // No short zone of smaller bars between larger ones: those would take the larger size (#1822).
             var runs = Enumerable.Range(0, 5).Select(i =>
-                new LongitudinalZoneRow(i, "P1", i * 600, (i + 1) * 600, 24 - 2 * i, i % 2 == 0 ? 25 : 20)).ToArray();
+                new LongitudinalZoneRow(i, "P1", i * 600, (i + 1) * 600, 24 - 2 * i, i < 3 ? 25 : 20)).ToArray();
             return PileBottomTests.Type(new double?[] { 75, 300 }, 2500, 3000, runs: runs);
         }
 

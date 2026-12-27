@@ -96,6 +96,7 @@ export interface Widths {
 }
 
 export interface FrameToPage {
+  caption: { over: '' | 'minimize' | 'maximize' | 'close'; held: boolean; active: boolean; maximized: boolean };
   frame: {
     open: { project: string; page: string; tab: string | null } | null;
     projects: FrameProject[];

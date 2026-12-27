@@ -225,6 +225,17 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Short_zone_reports_the_actual_size_and_how_to_keep_the_smaller_bars()
+        {
+            var rows = Zones(Sheet.Row("P1", 1, 6000, 12, 25), Sheet.Row("P1", 2, 500, 12, 20), Sheet.Row("P1", 3, 11500, 12, 25));
+            Assert.Equal("P1 has 12 main bars of 25 mm from 6,000 to 6,500 mm. You entered 12 of 20 mm."
+                         + " | This zone is shorter than one lap, so the larger bars above and below run through it: smaller bars here would only lie beside them. "
+                         + "The schedule and drawing use the actual bars. Your entries are unchanged. "
+                         + "To keep the smaller bars, make the zone at least one lap long: correct Length in Longitudinal zones.",
+                         Of(PileRules.BarsContinue, rows));
+        }
+
+        [Fact]
         public void Short_zone_reports_the_actual_count_and_keeps_the_workbook_values()
         {
             var rows = Zones(Sheet.Row("P1", 1, 6000, 20, 25), Sheet.Row("P1", 2, 500, 10, 25), Sheet.Row("P1", 3, 11500, 20, 25));

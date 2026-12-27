@@ -315,15 +315,24 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
-        public void Copied_columns_follow_the_sheet_and_skip_extra_and_derived_columns()
+        public void Copied_columns_follow_the_sheet_and_reserve_extra_fields_but_skip_derived_columns()
         {
             Assert.Equal(new[] { Pile, Length, Cover }, TakingRows().Session.CopiedColumns);
             var store = new InMemoryTableStore(new NoHash());
             store.Add(Piles, "Piles", 1, new[] { Pile, "Other", Cover, Length }, new[] { new[] { T("A"), N(0), N(1), N(2) } });
             var edits = new EditService(new[] { Schema }, store, new NoHash());
             edits.Reload();
-            using var session = new TableSession(edits, new TablePart(Schema), new EditNumbers(), English);
-            Assert.Equal(new[] { Pile, Cover, Length }, session.CopiedColumns);
+            using var session = new TableSession(edits, new TablePart(Schema).WithWords(new TablePartWords("Add", "New", "Empty")), new EditNumbers(), English);
+            Assert.Equal(new[] { Pile, "", Cover, Length }, session.CopiedColumns);
+            var columns = session.CopiedColumns;
+            session.Paste(1, new[] { 1 }, columns, new CopiedText("A\t0\t1\t2\r\n", null, false, false));
+            Assert.Null(session.CellsOf(1)[0].Reason);
+            Assert.Equal(0, store.Calls);
+            session.Paste(2, new[] { 1 }, columns, new CopiedText("B\tignored\t3\t4\r\nC\tignored\t5\t6\r\n", null, false, false));
+            var rows = edits.Current.Tables[Piles].Rows;
+            Assert.Equal(2, rows.Count);
+            Assert.Equal((T("B"), N(0), N(3), N(4)), (rows[0][Pile], rows[0]["Other"], rows[0][Cover], rows[0][Length]));
+            Assert.Equal((T("C"), CellValue.Empty, N(5), N(6)), (rows[1][Pile], rows[1]["Other"], rows[1][Cover], rows[1][Length]));
         }
 
         [Fact]

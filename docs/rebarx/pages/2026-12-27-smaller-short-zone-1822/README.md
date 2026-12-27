@@ -39,3 +39,9 @@ python -X utf8 <this folder>/random_piles.py <folder> 2 3500
 ```
 
 The two runs change 1,461 piles. 70 of them come out heavier. 5 gain an S-01, where the larger bars do not clear at a lap. On four other piles that gained one, typing the larger size in the zone gives the same S-01 and the same weight.
+
+## As built
+
+Sheet 2 of the owner's case, printed by RebarX before and after [the build](https://github.com/muhammadbayoumi/Xadd-in/pull/2469): Ø1200, 12 H25 with 12 H20 from 6,000 to 6,500 mm, laps of 60 bar sizes, 12,000 mm stock.
+
+![Before and after](before-after.png)

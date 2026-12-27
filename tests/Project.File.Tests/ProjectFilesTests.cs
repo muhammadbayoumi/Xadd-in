@@ -68,6 +68,47 @@ namespace Project.File.Tests
             Assert.Equal("Tower A.xlsx", Path.GetFileName(Directory.GetFiles(_folder).Single()), ignoreCase: true);
         }
 
+        // The program ends without a word, twice. In between another one saves the file.
+        [Fact]
+        public async Task Unsaved_work_comes_back_and_its_save_joins_a_file_that_changed_meanwhile()
+        {
+            string path = Path.Combine(_folder, "Tower A.xlsx"), copies = Path.Combine(_folder, "Unsaved");
+            Projects With(RecoveryFolder folder) => new Projects(new IProduct[] { this }, new ProjectFiles(), this, this, this, () => DateTimeOffset.Now, TimeSpan.Zero, folder);
+            using (var folder = new RecoveryFolder(copies, this))
+            using (Projects first = With(folder))
+            {
+                OpenProject project = first.New(this);
+                Add(project, "K1", 10.25);
+                Assert.Equal(FileProblem.None, (await first.SaveAsAsync(project, path, false)).Problem);
+                Add(project, "K2", 11);
+                await first.KeepUnsavedAsync();
+            }
+            OpenProject theirs = (await _projects.OpenAsync(path)).Project;
+            Add(theirs, "K3", 12);
+            Assert.Equal(FileProblem.None, (await _projects.SaveAsync(theirs)).Problem);
+
+            using (var folder = new RecoveryFolder(copies, this))
+            using (Projects second = With(folder))
+            {
+                OpenProject back = (await second.BringBackAsync()).Single();
+                Assert.Equal(("K1 10.25, K2 11", "Tower A", ProjectState.UnsavedChanges), (Piles(back), back.Name, back.State));
+                Add(back, "K4", 13);
+                await second.KeepUnsavedAsync();
+            }
+            using (var folder = new RecoveryFolder(copies, this))
+            using (Projects third = With(folder))
+            {
+                OpenProject back = (await third.BringBackAsync()).Single();
+                Assert.Equal(FileProblem.None, (await third.SaveAsync(back)).Problem);
+                back.TakeIn();
+                Assert.Equal(("K1 10.25, K3 12, K2 11, K4 13", ProjectState.Saved), (Piles(back), back.State));
+                await third.KeepUnsavedAsync();
+                Assert.Empty(Directory.GetFiles(copies, "*.copy", SearchOption.AllDirectories));
+            }
+            // Nothing is left in it.
+            Directory.Delete(copies);
+        }
+
         [Fact]
         public async Task The_results_are_in_the_file_under_its_own_name()
         {

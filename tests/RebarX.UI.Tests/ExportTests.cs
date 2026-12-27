@@ -840,6 +840,27 @@ namespace RebarX.UI.Tests
         }
 
         [Theory]
+        [InlineData(12, 20, "Bar")]
+        [InlineData(6, 25, "Count")]
+        public void Bars_laid_in_place_of_those_typed_are_counted_marked_on_their_cell_and_on_the_warnings_page(int count, int bar, string column)
+        {
+            // #2470: 500 mm of fewer or smaller bars, through which the 12 of 25 mm run.
+            WorkbookSnapshot book = Example.Workbook(
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 4)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 6000, 12, 25), Sheet.Row("P1", 2, 500, count, bar),
+                                                           Sheet.Row("P1", 3, 11500, 12, 25)));
+            RebarXRead read = RebarXRead.Of(RebarXTables.All.ToDictionary(schema => schema, schema => ReadResult.Of(book.Tables[schema.TableId])), TextHasher.Instance);
+
+            ProjectWarnings page = ProjectWarnings.Of(read, PileDrawings.LeftOutOf(read.Schedule));
+
+            Finding laid = Assert.Single(page.Types.Single(t => t.Mark == "P1").Findings, f => f.RuleId == PileRules.BarsContinue);
+            Assert.Equal(Severity.Warning, laid.Severity);
+            Assert.True(page.Warnings >= 1);
+            Assert.True(TableEntities.TryRead(Assert.Single(laid.Subjects), out string table, out _, out string header));
+            Assert.Equal((RebarXTables.LongitudinalZones.TableId, column), (table, header));
+        }
+
+        [Theory]
         [InlineData(false)]
         [InlineData(true)]
         public void Export_WithATypeWhoseCageIsNotEntered_WritesTheReadyOne_AndNamesTheOther(bool first)

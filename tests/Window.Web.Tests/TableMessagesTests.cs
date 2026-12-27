@@ -598,6 +598,53 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_whole_row_has_the_extra_values_in_sheet_order_even_after_a_reread()
+        {
+            var store = new InMemoryTableStore(new NoHash());
+            store.Add("ducts", "DuctX_Ducts", 1, new[] { "Mark", "Other", "Size", "Length", "Last" }, new[] {
+                new[] { CellValue.FromText("D-01"), CellValue.FromText("note"), CellValue.Empty, CellValue.FromNumber(42), CellValue.FromNumber(7) } });
+            var edits = new EditService(new[] { DuctX.Ducts }, store, new NoHash());
+            edits.Reload();
+            using var session = new TableSession(edits, new TablePart(DuctX.Ducts), new EditNumbers(), English);
+            var table = new TableMessages("ducts", new[] { "ducts" }, session);
+            string whole = table.Whole();
+            Assert.Contains(@"""copied"":[""Mark"","""",""Size"",""Length"",""""]", whole);
+            Assert.Contains(@"""extra"":{""1"":[""note"",""7""]}", whole);
+            Assert.True(table.Take(PageMessage.Read("""{"t":"paste","v":1,"page":"ducts","table":"ducts","edit":1,"rows":"1","columns":"4:Mark0:4:Size6:Length0:"}""")));
+            TableAnswer change = null;
+            session.Answered += (_, answer) => change = answer;
+            store.SetCell("ducts", 2, "Other", CellValue.FromText("changed"));
+            edits.Reload();
+            Assert.Contains(@"""extra"":{""1"":[""changed"",""7""]}", table.Changed(change));
+        }
+
+        [Fact]
+        public void Copied_rows_land_in_their_columns_after_the_sheet_has_others()
+        {
+            var store = new InMemoryTableStore(new NoHash());
+            store.Add("ducts", "DuctX_Ducts", 1, new[] { "Mark", "Size", "Length" }, new[] {
+                new[] { CellValue.FromText("D-01"), CellValue.Empty, CellValue.FromNumber(42) } });
+            var edits = new EditService(new[] { DuctX.Ducts }, store, new NoHash());
+            edits.Reload();
+            using var session = new TableSession(edits, new TablePart(DuctX.Ducts), new EditNumbers(), English);
+            // Copied while the user's own column stood between Mark and Size. It has gone since.
+            var copied = new CopiedText("D-01\tnote\t\t77\r\n", null, false, false);
+            session.Paste(1, new[] { 1 }, new[] { "Mark", "", "Size", "Length" }, copied);
+            Assert.Equal(CellValue.FromNumber(77), edits.Current.Tables["ducts"].Rows[0]["Length"]);
+
+            // Another program has put a text of other columns on the clipboard since the page looked at it.
+            TableAnswer answer = null;
+            session.Answered += (_, told) => answer = told;
+            session.Paste(2, new[] { 1 }, new[] { "Mark", "", "Size", "Length" }, new CopiedText("5\t6\r\n", null, false, false));
+            Assert.Equal(CellState.Refused, answer.Became);
+            Assert.Equal((CellValue.FromText("D-01"), CellValue.FromNumber(77)), (edits.Current.Tables["ducts"].Rows[0]["Mark"], edits.Current.Tables["ducts"].Rows[0]["Length"]));
+
+            var table = new TableMessages("ducts", new[] { "ducts" }, session);
+            table.Whole();
+            Assert.True(table.Take(PageMessage.Read(@"{""t"":""paste"",""v"":1,""page"":""ducts"",""table"":""ducts"",""edit"":3,""rows"":""1"",""columns"":""4:Mark0:4:Size6:Length""}")));
+        }
+
+        [Fact]
         public void A_header_and_a_hidden_problem_change_the_head()
         {
             var store = new InMemoryTableStore(new NoHash());
