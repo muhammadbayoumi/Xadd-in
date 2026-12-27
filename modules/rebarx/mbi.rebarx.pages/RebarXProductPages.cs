@@ -44,8 +44,8 @@ namespace mbi.rebarx.pages
             var piles = RebarXPages.Of(RebarXPages.PilesPage);
             _page = new WindowPage(piles.Id, piles.Title, opensWithTab: RebarXTabs.OpensWith(piles.Id), section: piles.Section);
             Count();
-            var element = new PageElement(RebarXContent.ElementId, "Piles", new[] { _page });
-            var group = new PageGroup(RebarXContent.GroupId, RebarXModule.Name, PageGroupKind.Module, new[] { element }, RebarXContent.Glyph);
+            var element = new PageElement(RebarXPages.ElementId, "Piles", new[] { _page });
+            var group = new PageGroup(RebarXPages.GroupId, RebarXProduct.ProductName, PageGroupKind.Module, new[] { element }, RebarXPages.Glyph);
             Content = new WindowContent(new[] { group }, RebarXTabs.All.Select(tab => new SideTab(tab.Id, tab.Title)));
             project.Edits.ModelChanged += Changed;
             _page.Selection.Changed += Selected;

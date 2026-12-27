@@ -13,9 +13,10 @@ using mbi.rebarx.pages;
 using mbi.rebarx.project;
 using mbi.window.core;
 using mbi.window.pages;
+using RebarX.UI.Tests;
 using Xunit;
 
-namespace RebarX.UI.Tests
+namespace RebarX.Pages.Tests
 {
     public sealed class RebarXProductPagesTests : IDisposable, IModuleLog, IValidationScheduler
     {

@@ -18,6 +18,8 @@ namespace Platform.Tests.Window
     /// numbers in the column's format, derived and italic values, a choice cell, the ×'s request and words, the skeleton,
     /// and the contrast-theme path. The scrolling and selection tests need a laid-out grid.
     /// </summary>
+    // Table rows that were copied are remembered once for the whole process, so the classes that copy take turns (#2515).
+    [Collection("Copies table rows")]
     public class TableEditorReadViewTests
     {
         private static readonly TableSchema Piles = new TableSchema("piles", "Piles", new[] { "Pile" }, new[]
