@@ -207,6 +207,25 @@ namespace Platform.Tests.ProjectList
             Assert.Equal((window, window, ProjectState.Saved), (Window, File, _project.State));
         }
 
+        // The same moment with a row renamed in that save. The file has P9, and nobody knows that it is P1: nothing is lost, and the user is told.
+        [Fact]
+        public void A_save_that_was_written_and_never_ended_leaves_both_names_of_a_renamed_row_and_says_so()
+        {
+            _project.Rename("P1", "P9");
+            _project.Set("types", "P9", "Pitch", 160);
+            _rig.Files.Holds = true;
+            _rig.Projects.SaveAsync(_project);
+            _rig.CopyTimePasses();
+            Excel("P9 600 160; P2 700 200");
+            _rig.Files.HeldSaves.Clear();
+            _rig.Files.Holds = false;
+            Dies();
+            Assert.Equal("P9 600 160; P2 700 200", Rows(_project.Tables.ContentOf("types")));
+            Saved();
+            ProjectNews news = _project.TakeIn();
+            Assert.Equal(("P9 600 160; P1 600 160; P2 700 200", true), (Rows(_project.Tables.ContentOf("types")), news.Notes.Any(n => n.Kind == JoinNoteKind.NamesTakenBack)));
+        }
+
         // A save brought a pile of Excel's, and the program ends before the window has it. The copy is counted from the file as that save left it, or its
         // own 160 there would stand against the 170 that was typed after it.
         [Fact]
