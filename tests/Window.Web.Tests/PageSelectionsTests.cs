@@ -86,6 +86,50 @@ namespace Window.Web.Tests
             Flush();
         }
 
+        private void Edit(EditBatch batch)
+        {
+            Assert.Equal(EditStatus.Written, project.Edits.Submit(batch).Status);
+            Flush();
+        }
+
+        private RowRef Row(string key)
+        {
+            var row = project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == key);
+            return new RowRef(row.Key, row.SheetRow);
+        }
+
+        [Fact]
+        public void A_selected_row_is_followed_as_it_moves_and_marked_again_as_the_drawing_is_drawn_anew()
+        {
+            frame.Add(new FrameProject(project, ducts, Array.Empty<string>()));
+            frame.ShowTab("drawing");
+            Flush();
+            SelectCell(2);
+            int? sheet = Content.Page("ducts").Selection.Current.SheetRow;
+            Edit(new EditBatch("Insert").InsertRow("ducts", 0, new System.Collections.Generic.Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("D-00") }));
+            Assert.Equal(("D-02", sheet + 1), (Content.Page("ducts").Selection.Current.Key, Content.Page("ducts").Selection.Current.SheetRow));
+
+            sent.Clear();
+            Edit(new EditBatch("Length").Set("ducts", Row("D-02"), "Length", CellValue.FromNumber(5600)));
+            Assert.StartsWith("{\"t\":\"drawing\"", sent[0]);
+            Assert.Contains(sent.Skip(1), text => text.StartsWith("{\"t\":\"marked\"") && text.Contains("row:ducts/D-02"));
+        }
+
+        [Fact]
+        public void A_page_that_was_left_is_not_followed_any_more()
+        {
+            frame.Add(new FrameProject(project, ducts, Array.Empty<string>()));
+            Flush();
+            SelectCell(1);
+            var before = Content.Page("ducts").Selection.Current;
+            frame.Go(new FrameProject(project, ducts, Array.Empty<string>()), PagePlace.Of("sizes"));
+            Flush();
+            Assert.Equal("sizes", frame.PageId);
+            Edit(new EditBatch("Length").Set("ducts", Row("D-01"), "Length", CellValue.FromNumber(5600)));
+            SelectCell(2);
+            Assert.Same(before, Content.Page("ducts").Selection.Current);
+        }
+
         [Fact]
         public void Selection_reaches_the_replacement_channel()
         {
