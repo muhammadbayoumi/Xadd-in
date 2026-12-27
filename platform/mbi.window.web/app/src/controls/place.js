@@ -75,7 +75,16 @@ export function watchToClose(box, at, leave) {
   /** @param {Event} event @param {boolean} [alsoAt] */
   const inside = ({ target }, alsoAt = false) => target instanceof Node && (box.contains(target) || (alsoAt && at instanceof Element && at.contains(target)));
   page.addEventListener('mousedown', (event) => { if (!inside(event, true)) leave(event); }, { signal, capture: true });
-  page.addEventListener('scroll', (event) => { if (!inside(event)) leave(); }, { signal, capture: true });
+  // The browser tells of a scroll only with the next picture. One from before the box opened is told after it, and is known by this:
+  // what scrolled still stands where it stood then.
+  /** @type {Map<Element, string>} */
+  const stood = new Map();
+  const placeOf = (/** @type {Element} */ { scrollLeft, scrollTop }) => `${scrollLeft} ${scrollTop}`;
+  for (let each = at instanceof Element ? at : null; each; each = each.parentElement) stood.set(each, placeOf(each));
+  page.addEventListener('scroll', (event) => {
+    const { target } = event;
+    if (!inside(event) && !(target instanceof Element && stood.get(target) === placeOf(target))) leave();
+  }, { signal, capture: true });
   view?.addEventListener('blur', () => leave(), { signal });
   view?.addEventListener('resize', () => leave(), { signal });
   const changes = new MutationObserver(() => {

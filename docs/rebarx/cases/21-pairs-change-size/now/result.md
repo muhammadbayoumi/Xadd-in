@@ -1,4 +1,4 @@
-# 21-pairs-change-size: printed by RebarX at `a000948d`
+# 21-pairs-change-size: printed by RebarX at `18a136d3`
 
 **Against expected.json: matches**
 
