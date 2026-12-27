@@ -191,5 +191,46 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("SHORTEN THE REFERENCES TABLE", words);
             CheckText(result.Sheet);
         }
+
+        /// <summary>Notes past the sheet's room end with a line that counts the rest, and the documents keep a column.</summary>
+        [Theory]
+        [InlineData(0)]
+        [InlineData(50)]
+        public void NotesPastTheSheet(int documents)
+        {
+            var fit = RebarXListsSheet.Fit(Type, Notes(700), Notes(0), Revisions, Docs(documents), Plan);
+            var result = RebarXListsSheet.Of(fit, Title, Parties, "v");
+            int lines = Enumerable.Range(1, 200).Last(i => SheetBlockContent.NotesHeightMm(i) <= RebarXSheet3.Room.Height - 28);
+            // The own notes, the heading and the line that counts the rest take room too.
+            int printed = lines * (documents > 0 ? 3 : 4) - Notes(0).Count - 2;
+            Assert.Equal(700 - printed, result.UnprintedNotes);
+            Assert.Equal(0, result.Unprinted);
+            var words = Words(result.Sheet).Where(l => l.Anchor.X < RebarXSheet3.Room.MaxX).Select(l => l.Text).ToArray();
+            Assert.Equal(printed, words.Count(s => s.StartsWith("PROJECT NOTE ")));
+            Assert.Contains("AND " + (700 - printed) + " MORE PROJECT NOTES: SHORTEN PROJECT NOTES IN SETTINGS.", words);
+            Assert.Equal(Docs(documents).Select(r => r.Document), words.Where(s => s.StartsWith("D-")));
+            CheckText(result.Sheet);
+        }
+
+        /// <summary>Notes that fill the sheet to its last line lose none; one more costs two, for the line that counts them.</summary>
+        [Theory]
+        [InlineData(0, 0)]
+        [InlineData(1, 2)]
+        public void NotesToTheLastLine(int more, int left)
+        {
+            int lines = Enumerable.Range(1, 200).Last(i => SheetBlockContent.NotesHeightMm(i) <= RebarXSheet3.Room.Height - 28);
+            var fit = RebarXListsSheet.Fit(Type, Notes(4 * lines - Notes(0).Count - 1 + more), Notes(0), Revisions, Docs(0), Plan);
+            Assert.Equal(left, RebarXListsSheet.Of(fit, Title, Parties, "v").UnprintedNotes);
+        }
+
+        /// <summary>With no project note to cut, the lists stay as they are and the column's own guard answers.</summary>
+        [Fact]
+        public void OwnNotesAlonePastTheColumn()
+        {
+            var own = Enumerable.Repeat("A NOTE OF THE PROGRAM.", 120).ToArray();
+            var fit = RebarXListsSheet.Fit(Type, own, own, Revisions, Docs(1), Plan);
+            Assert.Same(own, fit.Notes);
+            Assert.Equal(0, fit.ProjectNotesLeft);
+        }
     }
 }
