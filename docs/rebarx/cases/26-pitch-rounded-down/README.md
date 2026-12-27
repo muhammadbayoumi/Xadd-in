@@ -29,4 +29,4 @@ RebarX gives this schedule exactly, with its two Warnings. The spiral is @145 at
 
 | On the sheet | Issue |
 |---|---|
-| Beside the pile, the spiral's 8940 stands in line with LONGITUDINAL 12 H25 and reads as the main bars' length | #ISSUE |
+| Beside the pile, the spiral's 8940 stands in line with LONGITUDINAL 12 H25 and reads as the main bars' length | #2520 |

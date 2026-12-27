@@ -30,7 +30,7 @@ RebarX gives this schedule exactly, with no finding.
 
 | On the sheet | Issue |
 |---|---|
-| Beside the pile, the spiral's 3000 and 6000 stand in line with the main bars' names and read as their lengths | #ISSUE |
+| Beside the pile, the spiral's 3000 and 6000 stand in line with the main bars' names and read as their lengths | #2520 |
 
 ## Clauses that fail
 
