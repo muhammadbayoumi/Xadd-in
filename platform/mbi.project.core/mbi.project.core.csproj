@@ -33,6 +33,7 @@
     <!-- What a file held, and how opening or saving it ended, are made by what keeps the files. -->
     <InternalsVisibleTo Include="mbi.project.file" />
     <InternalsVisibleTo Include="Project.Core.Tests" />
+    <InternalsVisibleTo Include="Window.Pages.Tests" />
     <InternalsVisibleTo Include="Platform.Tests" />
   </ItemGroup>
 

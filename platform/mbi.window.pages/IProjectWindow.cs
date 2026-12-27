@@ -1,0 +1,41 @@
+using System;
+using mbi.platform.projects;
+
+namespace mbi.window.pages
+{
+    /// <summary>
+    /// What the places of a window's projects (<see cref="ProjectPlaces"/>) ask of the window itself (#1956, task 10). Every member is
+    /// called on the window's thread but <see cref="Post"/>, and each answer is given there, once: at once, or later, as a page that
+    /// ends its typing in a browser does.
+    /// </summary>
+    public interface IProjectWindow
+    {
+        /// <summary>Whether a cell or a new row of the project is open and holds something typed, which is not in its tables yet.</summary>
+        bool IsTyping(OpenProject project);
+
+        /// <summary>Finishes the open cell and the new row of the project, as leaving them would.</summary>
+        /// <param name="project">The project.</param>
+        /// <param name="ended">Null once nothing is open any more, or why the row could not be finished, in words for the user.</param>
+        void EndTyping(OpenProject project, Action<string> ended);
+
+        /// <summary>
+        /// Asks for a name and a place for the project's file, with its name and folder of now to begin with. Windows' own dialog asks
+        /// before a file that is there may go.
+        /// </summary>
+        /// <param name="project">The project.</param>
+        /// <param name="chosen">The file with its whole path, or null where the user cancelled.</param>
+        void AskWhere(OpenProject project, Action<string> chosen);
+
+        /// <summary>Asks before unsaved work goes. Cancel has the keys first and is what Esc gives, as in every card (#778).</summary>
+        void Ask(ClosingQuestion question, Action<ClosingAnswer> answered);
+
+        /// <summary>Brings a project to the front: something of it needs the user.</summary>
+        void Show(OpenProject project);
+
+        /// <summary>
+        /// Runs something on the window's thread, later. Called on any thread, since a save ends on another one; after the window has
+        /// closed it does nothing.
+        /// </summary>
+        void Post(Action action);
+    }
+}
