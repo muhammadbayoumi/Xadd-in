@@ -1,3 +1,5 @@
+import { Choice } from './choice';
+import type { PutList } from './choice';
 import type { Cell } from './selection';
 
 // Edge puts the first character into the element focused during keydown. The Arabic lam-alef key
@@ -19,13 +21,19 @@ export class Editor {
   private timer = 0;
   private sent?: string;
   spot?: Cell;
+  readonly choice: Choice;
 
-  constructor(card: HTMLElement, private readonly draft: (cell: Cell, text: string, open: boolean) => void, leave: () => void) {
+  constructor(card: HTMLElement, private readonly draft: (cell: Cell, text: string, open: boolean) => void, leave: () => void,
+    arrow: HTMLElement, put: PutList, take: () => void) {
     const { label, input } = this;
     label.className = 'input table-editor';
     label.hidden = true;
     Object.assign(input, { type: 'text', dir: 'auto', spellcheck: false, autocomplete: 'off', maxLength: 32767, tabIndex: -1 });
     label.append(input);
+    this.choice = new Choice(input, arrow, put, (text) => {
+      this.replace(text);
+      take();
+    });
     card.append(label);
     input.addEventListener('blur', (event) => {
       // When the window itself lost the keyboard, Edge still has this input as the active element.
@@ -40,6 +48,7 @@ export class Editor {
     input.addEventListener('compositionstart', () => { this.composing = true; });
     input.addEventListener('compositionend', () => {
       this.composing = false;
+      this.choice.changed();
       this.schedule();
     });
     input.addEventListener('input', (event) => {
@@ -47,8 +56,15 @@ export class Editor {
       if (!this.changed && (event as InputEvent).inputType.startsWith('history') && input.value === this.opened) return;
       input.removeAttribute('aria-invalid');
       this.changed = true;
+      if (!this.composing) this.choice.changed();
       this.schedule();
     });
+  }
+
+  private replace(text: string) {
+    if (this.input.value === intoBox(text)) return;
+    this.input.select();
+    document.execCommand('insertText', false, intoBox(text));
   }
 
   private schedule() {
@@ -87,6 +103,7 @@ export class Editor {
   close(cancel: boolean, back: boolean) {
     const text = !cancel && this.changed ? fromBox(this.input.value) : undefined;
     if (text === undefined && !back && this.sent !== undefined) this.draft({ row: 0, column: '' }, '', false);
+    this.choice.set();
     this.spot = undefined;
     this.composing = false;
     clearTimeout(this.timer);
@@ -96,6 +113,7 @@ export class Editor {
 
   /** True when the grid should take the text and handle this key. Leave editing commands to the input. */
   leaves(event: KeyboardEvent) {
+    if (this.composing || this.choice.handles(event, this.changed, (text) => this.replace(text))) return false;
     const { key, ctrlKey, code } = event, { input } = this;
     const start = input.selectionStart, end = input.selectionEnd, length = input.value.length;
     if (ctrlKey && (code === 'Digit0' || code === 'Numpad0')) {
@@ -114,7 +132,7 @@ export class Editor {
         return false;
       case 'Tab': return !ctrlKey;
       case 'Enter': case 'Escape': case 'ArrowUp': case 'ArrowDown': return true;
-      case 'F2': case 'F4': event.preventDefault();
+      case 'F2': case 'F4': if (!event.altKey) event.preventDefault();
     }
     return false;
   }

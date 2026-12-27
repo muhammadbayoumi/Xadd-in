@@ -39,7 +39,7 @@ test('The tree has its rows, its mark and its counts', async () => {
 });
 
 test('A press asks, and the mark waits for the answer', async () => {
-  const { page, all, row, said } = await openSidebar();
+  const { page, get, all, row, said, active } = await openSidebar();
   await click(row('Fittings'));
   equal([said('open'), all('[aria-current="page"]').map((each) => each.textContent)], [[{ t: 'open', v: 1, project: 'project-1', page: 'fittings', tab: '' }], ['Ducts2']]);
   await click(row('New'));
@@ -56,7 +56,10 @@ test('A press asks, and the mark waits for the answer', async () => {
   await press('Enter');
   await press('End');
   await press('Enter');
-  equal([said('press').length, page.document.activeElement.getAttribute('aria-label')], [1, 'More for Level 3 ducts']);
+  // The row asks first: its card is open, and nothing has gone.
+  equal([said('press').length, get('.card h2').textContent, active().textContent], [1, 'Close?', 'Cancel']);
+  await press('Escape');
+  equal([said('press').length, get('.card'), active().getAttribute('aria-label')], [1, null, 'More for Level 3 ducts']);
 });
 
 test('What the user folds stays until another page opens', async () => {
