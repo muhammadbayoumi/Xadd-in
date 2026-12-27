@@ -1,4 +1,4 @@
-# 01-simple-pile: printed by RebarX at `18a136d3`
+# 01-simple-pile: printed by RebarX at `7e623226`
 
 **Against expected.json: matches**
 
