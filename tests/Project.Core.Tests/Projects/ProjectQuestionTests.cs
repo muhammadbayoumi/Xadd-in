@@ -206,6 +206,12 @@ namespace Platform.Tests.ProjectList
             Assert.Equal("P1 {P9}*", Asked(project));
             project.Set("types", "P2", "Pitch", 3);
             Assert.False(project.Edits.CanRedo);
+
+            // And so does an answer.
+            project.Edits.Undo();
+            Assert.True(project.Edits.CanRedo);
+            project.Keep(project.Questions.Single());
+            Assert.False(project.Edits.CanRedo);
         }
 
         [Fact]
@@ -354,10 +360,25 @@ namespace Platform.Tests.ProjectList
             // P1 has pitch 160 in the file by now. Its diameter is changed here, and in Excel it is P7.
             OpenProject project = Renamed();
             project.Set("types", "P1", "Diameter", 640);
-            project = Save(project, Tables("P7 600 160; P2 700 200", "P7 1 10; P7 2 20; P2 1 30", Piles9.Replace("P9", "P7")));
-            Assert.Equal(("P7 600 160; P1 640 160; P2 700 200", "P1 {P7}*"), (Rows(project, "types"), Asked(project)));
+            project = Save(project, Tables("P7 600 170; P2 700 200", "P7 1 10; P7 2 20; P2 1 30", Piles9.Replace("P9", "P7")));
+            Assert.Equal(("P7 600 170; P1 640 160; P2 700 200", "P1 {P7}*"), (Rows(project, "types"), Asked(project)));
+
+            // The pitch was the file's by then, so only Excel changed it since.
             project.Rename(project.Questions.Single(), out IReadOnlyList<JoinNote> notes);
-            Assert.Equal(("P7 640 160; P2 700 200", ""), (Rows(project, "types"), Told(notes)));
+            Assert.Equal(("P7 640 170; P2 700 200", ""), (Rows(project, "types"), Told(notes)));
+        }
+
+        [Fact]
+        public void A_sheet_that_is_gone_there_and_columns_in_another_order_leave_a_question_as_it_is()
+        {
+            OpenProject project = Renamed();
+            IReadOnlyList<TableContent> file = _rig.Files.Files[Rig.TowerA].Tables;
+            string questions = _rig.Files.Files[Rig.TowerA].OpenQuestions;
+            project.Set("piles", "K3", "Level", -9);
+            Assert.Equal("P1 {P9}*", Asked(Save(project, file.Skip(1).ToArray())));
+
+            TableContent[] turned = file.Select(t => new TableContent(t.TableId, t.ExcelName, t.HeaderRow, t.Headers.Reverse().ToList(), t.Rows.Select(r => (IReadOnlyList<CellValue>)r.Reverse().ToList()))).ToArray();
+            Assert.Equal("P1 {P9}*", Asked(Open(turned, questions)));
         }
 
         [Fact]

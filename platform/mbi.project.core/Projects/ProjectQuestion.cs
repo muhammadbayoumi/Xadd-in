@@ -222,8 +222,9 @@ namespace mbi.platform.projects
         }
 
         /// <summary>
-        /// The questions a file holds, against what is in it now. One about a row that is not there any more has ended, and a new row that is
-        /// not there leaves its question. Where the row or its parts are not as the window left them, the question keeps its names alone.
+        /// The questions a file holds, against what is in it now. One about a row that is not there any more has ended. Where the row or its
+        /// parts are not as the window left them, the question keeps its names alone. A new row that is not there any more is left in it:
+        /// <see cref="OpenQuestions"/> asks with those that are.
         /// </summary>
         /// <param name="text">The text, or null for none.</param>
         /// <param name="tables">The file's tables.</param>
@@ -255,7 +256,6 @@ namespace mbi.platform.projects
             var news = new List<string>();
             for (int i = 0; i < count; i++) news.Add(Next());
             if (news.Contains(null)) return null;
-            news = news.Where(n => tables.RowsOf(tableId, n).Count > 0).ToList();
             string left = Next();
             if (left == null) return new ProjectQuestion(tableId, key, news, null, null);
 
