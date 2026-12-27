@@ -108,7 +108,7 @@ namespace mbi.window.pages
             _open.Add(step);
             try
             {
-                step.Ended(undo ? _edits.Undo() : _edits.Redo(), _edits.Current);
+                step.Ticket = undo ? _edits.Undo() : _edits.Redo();
             }
             catch
             {
@@ -125,7 +125,8 @@ namespace mbi.window.pages
         {
             Step step = _open.FirstOrDefault(s => s.Ticket?.Batch == ticket.Batch);
             if (step == null) return;
-            step.Ended(ticket, _edits.Current);
+            step.Ticket = ticket;
+            step.Late = true;
             _later(() => Answer(step));
         }
 
@@ -140,7 +141,7 @@ namespace mbi.window.pages
             }
             if (ticket.Status == EditStatus.Written && Unread(ticket))
             {
-                step.Unread = true;
+                step.Unread = step.Late = true;
                 // Subscribe after the open sessions so their cell answers precede the place.
                 _edits.ModelChanged -= Read;
                 _edits.ModelChanged += Read;
@@ -199,7 +200,7 @@ namespace mbi.window.pages
             {
                 // A later step can have deleted a row that came back.
                 if (ticket.Inserted[i] == null) continue;
-                RowSnapshot row = InsertedNow(step, batch.Inserts[i], ticket.Inserted[i]);
+                RowSnapshot row = RowNow(step, batch.Inserts[i].TableId, ticket.Inserted[i], batch.Inserts[i].Values);
                 if (row != null)
                     return new UndoAnswer(step.Number, CellState.Written, words, TableEntities.Row(batch.Inserts[i].TableId, row.Key), new RowRef(row.Key, row.SheetRow));
             }
@@ -208,15 +209,15 @@ namespace mbi.window.pages
             foreach (var cells in sets.GroupBy(s => (s.TableId, s.Row.SheetRow, s.Row.Key.ToUpperInvariant())))
             {
                 CellSet set = cells.First();
-                // The batch addresses the row before its deletes.
-                int sheetRow = set.Row.SheetRow - batch.Deletes.Count(d => d.TableId == set.TableId && d.Row.SheetRow < set.Row.SheetRow);
-                RowSnapshot row = RowNow(step, set.TableId, set.Row, sheetRow, cells.ToDictionary(s => TableHeaders.Normalize(s.Header), s => s.Value, TableHeaders.Comparer), false);
-                if (row == null) continue;
                 // A one-row settings table has an empty key without a missing-key finding.
-                TableSnapshot table = _edits.Current.Tables[set.TableId];
-                if (row.Key.Length == 0 && table.Rows.Count == 1 && !table.Problems.Any(p => p.Kind == TableProblemKind.MissingKey))
+                if (_edits.Current.Tables.TryGetValue(set.TableId, out TableSnapshot table) && table.Rows.Count == 1 &&
+                    table.Rows[0].Key.Length == 0 && !table.Problems.Any(p => p.Kind == TableProblemKind.MissingKey))
                     return new UndoAnswer(step.Number, CellState.Written, words, TableEntities.Column(set.TableId, set.Header));
-                return new UndoAnswer(step.Number, CellState.Written, words, TableEntities.Cell(set.TableId, row.Key, set.Header), new RowRef(row.Key, row.SheetRow));
+                // The batch addresses the row before its deletes.
+                var at = new RowRef(set.Row.Key, set.Row.SheetRow - batch.Deletes.Count(d => d.TableId == set.TableId && d.Row.SheetRow < set.Row.SheetRow));
+                RowSnapshot row = RowNow(step, set.TableId, at, cells.ToDictionary(s => TableHeaders.Normalize(s.Header), s => s.Value, TableHeaders.Comparer));
+                if (row != null)
+                    return new UndoAnswer(step.Number, CellState.Written, words, TableEntities.Cell(set.TableId, row.Key, set.Header), new RowRef(row.Key, row.SheetRow));
             }
 
             // Where no row can be named for certain, the table is. Only a step whose every part was replaced has no place.
@@ -224,59 +225,32 @@ namespace mbi.window.pages
             return new UndoAnswer(step.Number, CellState.Written, words, tableId == null ? (EntityRef?)null : TableEntities.Table(tableId));
         }
 
-        /// <summary>A row the step brought in, as the table shows it now; null where it shows none for certain.</summary>
-        private RowSnapshot InsertedNow(Step step, RowInsert insert, RowRef at)
-        {
-            // The ticket names the row in the tables as they were when it was given. While those stand, it is exact.
-            if (_edits.Current.Tables.TryGetValue(insert.TableId, out TableSnapshot now) &&
-                step.After.Tables.TryGetValue(insert.TableId, out TableSnapshot then) && now == then)
-                return now.Rows.FirstOrDefault(r => r.SheetRow == at.SheetRow);
-            return RowNow(step, insert.TableId, at, at.SheetRow, insert.Values, true);
-        }
-
         /// <summary>
-        /// The row a step wrote, as the table shows it now; null where it cannot be told for certain. Rows move by a sort, or by
-        /// a step that waited behind this one, so the sheet row alone can name another row. A key that no other row had, a blank one
-        /// too, finds its row anywhere. Rows that share a blank or repeated key are told apart by their place and their other values, and only
-        /// while the table has the rows this step left: otherwise the row itself can be the one that is gone.
+        /// The row a step wrote, as the table shows it now; null where it cannot be told for certain. It has the row's key, or the
+        /// one the window gave it since, and holds the values written. Rows move by a sort, or by a step that waited behind this
+        /// one, so the sheet row tells rows that share a key apart only in an answer given at once.
         /// </summary>
-        private RowSnapshot RowNow(Step step, string tableId, RowRef from, int sheetRow, IReadOnlyDictionary<string, CellValue> values, bool inserted)
+        private RowSnapshot RowNow(Step step, string tableId, RowRef at, IReadOnlyDictionary<string, CellValue> values)
         {
             if (!_edits.Current.Tables.TryGetValue(tableId, out TableSnapshot now)) return null;
-            var keys = new HashSet<string>(TableReading.KeyComparer) { from.Key };
-            foreach (KeyChange rename in step.Renames.Where(r => r.TableId == tableId))
+            List<KeyChange> renames = step.Renames.Where(r => r.TableId == tableId).ToList();
+            var keys = new HashSet<string>(TableReading.KeyComparer) { at.Key };
+            foreach (KeyChange rename in renames)
                 if (keys.Contains(rename.OldKey)) keys.Add(rename.NewKey);
-            List<RowSnapshot> named = now.Rows.Where(r => keys.Contains(r.Key)).ToList();
-            List<RowSnapshot> holding = named.Where(r => values.All(v => Holds(r, v.Key, v.Value))).ToList();
+            List<RowSnapshot> holding = now.Rows.Where(r => keys.Contains(r.Key) && values.All(v => Holds(r, v.Key, v.Value))).ToList();
 
-            step.Before.Tables.TryGetValue(tableId, out TableSnapshot before);
-            List<RowSnapshot> had = before == null ? new List<RowSnapshot>() : before.Rows.Where(r => keys.Contains(r.Key)).ToList();
-            RowSnapshot was = null;
-            if (!inserted)
-            {
-                List<RowSnapshot> same = had.Where(r => TableReading.KeyComparer.Equals(r.Key, from.Key)).ToList();
-                was = same.FirstOrDefault(r => r.SheetRow == from.SheetRow) ?? (from.Key.Length > 0 && same.Count == 1 ? same[0] : null);
-            }
-            if (had.All(r => r == was))
-            {
-                // A calculated column of a row that came back can differ from what was put in it; its own key is enough.
-                List<RowSnapshot> found = inserted ? named : holding;
-                if (found.Count < 2) return found.FirstOrDefault();
-            }
-
-            EditBatch batch = step.Ticket.Batch;
-            if (before == null || now.BodyRowCount != before.BodyRowCount + batch.Inserts.Count(i => i.TableId == tableId) -
-                                                      batch.Deletes.Count(d => d.TableId == tableId)) return null;
-            RowSnapshot here = holding.FirstOrDefault(r => r.SheetRow == sheetRow);
-            if (here != null && (was == null || SameElsewhere(now.Headers, was, here, values))) return here;
-            return holding.Count == 1 ? holding[0] : null;
+            int had = step.Before.Tables.TryGetValue(tableId, out TableSnapshot before) ? before.Rows.Count(r => keys.Contains(r.Key)) : 0;
+            if (at.Key.Length > 0 && had < 2) return holding.Count == 1 ? holding[0] : null;
+            if (step.Late) return null;
+            // A key another row has too is this row's where it had it before, or where the window wrote it on this very sheet row.
+            return holding.FirstOrDefault(r => r.SheetRow == at.SheetRow && (TableReading.KeyComparer.Equals(r.Key, at.Key) || renames.Any(n => n.SheetRow == at.SheetRow)));
         }
 
         private static bool Holds(RowSnapshot row, string header, CellValue value)
         {
             try
             {
-                return Same(row[header], value);
+                return row[header] == value || row[header].IsBlank && value.IsBlank;
             }
             catch (KeyNotFoundException)
             {
@@ -284,12 +258,6 @@ namespace mbi.window.pages
                 return false;
             }
         }
-
-        private static bool Same(CellValue a, CellValue b) => a == b || a.IsBlank && b.IsBlank;
-
-        /// <summary>Whether two rows hold the same in every column the step did not write.</summary>
-        private static bool SameElsewhere(IReadOnlyList<string> headers, RowSnapshot was, RowSnapshot row, IReadOnlyDictionary<string, CellValue> written) =>
-            Enumerable.Range(0, headers.Count).All(i => written.ContainsKey(headers[i]) || Same(was.At(i), row.At(i)));
 
         /// <summary>An undo or redo from the call until its last answer.</summary>
         private sealed class Step
@@ -305,22 +273,16 @@ namespace mbi.window.pages
             /// <summary>The tables as the window showed them when the step was asked for.</summary>
             public WorkbookSnapshot Before { get; }
 
-            /// <summary>The tables when <see cref="Ticket"/> was given.</summary>
-            public WorkbookSnapshot After { get; private set; }
+            public EditTicket Ticket { get; set; }
 
-            public EditTicket Ticket { get; private set; }
+            /// <summary>Whether it waited or was not read back at once, so that other changes can have come between.</summary>
+            public bool Late { get; set; }
 
             /// <summary>Whether it was told as written while a table it wrote was not read back.</summary>
             public bool Unread { get; set; }
 
             /// <summary>The keys the window wrote since, oldest first.</summary>
             public List<KeyChange> Renames { get; } = new List<KeyChange>();
-
-            public void Ended(EditTicket ticket, WorkbookSnapshot after)
-            {
-                Ticket = ticket;
-                After = after;
-            }
         }
     }
 }

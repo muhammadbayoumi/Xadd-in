@@ -501,22 +501,23 @@ namespace Window.Pages.Tests
                 At("Q1", 2);
             }
 
-            [Fact]
-            public void A_nameless_row_is_found_after_a_wait_and_never_mistaken()
+            [Theory]
+            [InlineData(true)]
+            [InlineData(false)]
+            public void A_nameless_row_is_named_at_once_and_never_after_a_wait(bool deleted)
             {
                 // The undo gives the second nameless row 12, which the third one holds too.
                 var (desk, undo) = Four("", "", "", "P4");
                 desk.Type(1, 3, Length, "12");
                 desk.Type(2, 2, Length, "5");
-                desk.Store.Inner.FailNext(WriteOutcome.Busy);
                 undo.Undo(3);
-                desk.Edits.RetryPending();
                 At("", 3);
                 undo.Redo(4);
-                // With the row itself deleted behind the undo, the other one comes to its place with the same value.
                 desk.Store.Inner.FailNext(WriteOutcome.Busy, 2);
                 undo.Undo(5);
-                desk.Session.Delete(6, new[] { desk.Session.Rows[1] });
+                // With the row itself deleted behind the undo, the other one comes to its place with the same value.
+                if (deleted) desk.Session.Delete(6, new[] { desk.Session.Rows[1] });
+                desk.Edits.RetryPending();
                 desk.Edits.RetryPending();
                 Assert.Equal((CellValue.Empty, N(12)), (desk.Held(Pile, 1), desk.Held(Length, 1)));
                 AtTheTable();
@@ -850,18 +851,6 @@ namespace Window.Pages.Tests
             }
 
             [Fact]
-            public void A_returned_row_is_known_by_its_own_name_whatever_was_typed_in_it()
-            {
-                d.Session.Delete(1, new[] { 1 });
-                d.Shy.AfterMove = () => d.Shy.Unread = true;
-                steps.Undo(2);
-                d.Shy.Unread = false;
-                d.Store.Inner.SetCell(Piles, 2, Cover, N(80));
-                d.Edits.Reload();
-                Assert.Equal(TableEntities.Row(Piles, "P1"), Last.Place);
-            }
-
-            [Fact]
             public void A_cell_given_back_blank_is_the_place_however_blank_is_held()
             {
                 d.Type(1, 1, Cover, "5");
@@ -874,37 +863,17 @@ namespace Window.Pages.Tests
             }
 
             [Fact]
-            public void A_nameless_row_that_came_back_is_found()
+            public void A_nameless_row_that_came_back_is_named_at_once_only()
             {
                 var (desk, undo) = Four("", "", "P3", "P4");
                 desk.Session.Delete(1, new[] { 1 });
-                desk.Shy.AfterMove = () => desk.Shy.Unread = true;
                 undo.Undo(2);
-                desk.Shy.Unread = false;
-                desk.Shy.AfterMove = () => { };
-                desk.Edits.Reload();
                 Assert.Equal((TableEntities.Row(Piles, ""), 2), (Last.Place, Last.Row?.SheetRow));
                 undo.Redo(3);
-                // Behind a wait the ticket names the row itself, also with a row deleted since.
-                desk.Store.Inner.FailNext(WriteOutcome.Busy, 2);
+                desk.Store.Inner.FailNext(WriteOutcome.Busy);
                 undo.Undo(4);
-                desk.Session.Delete(5, new[] { 4 });
                 desk.Edits.RetryPending();
-                Assert.Equal((4, TableEntities.Row(Piles, ""), 2), (Last.Number, Last.Place, Last.Row?.SheetRow));
-            }
-
-            [Fact]
-            public void A_nameless_row_is_found_by_the_value_written_after_a_sort()
-            {
-                var (desk, undo) = Four("", "", "P3", "P4");
-                desk.Type(1, 1, Length, "5");
-                desk.Shy.AfterWrite = () => desk.Shy.Unread = true;
-                undo.Undo(2);
-                desk.Shy.Unread = false;
-                desk.Store.Inner.MoveRow(Piles, 2, 3);
-                desk.Edits.Reload();
-                Assert.Equal(N(11), desk.Held(Length, 1));
-                At("", 3);
+                AtTheTable();
             }
 
             [Fact]
@@ -963,6 +932,41 @@ namespace Window.Pages.Tests
                 undo.Answered += (_, a) => answers.Add(a);
                 undo.Undo();
                 Assert.Equal((TableEntities.Cell("settings", "", Length), 3), (Last.Place, Last.Row?.SheetRow));
+            }
+
+            [Fact]
+            public void A_nameless_row_left_blank_is_not_taken_for_the_other()
+            {
+                var (desk, undo) = Four("", "");
+                desk.Store.Inner.SetCell(Piles, 3, Length, CellValue.Empty);
+                desk.Store.Inner.SetCell(Piles, 3, Cover, N(80));
+                desk.Edits.Reload();
+                desk.Session.Clear(1, new[] { (1, Length) });
+                undo.Undo(2);
+                At("", 2);
+                undo.Redo(3);
+                AtTheTable();
+            }
+
+            [Fact]
+            public void A_returned_row_that_moved_before_the_read_is_named_where_it_is()
+            {
+                d.Session.Delete(1, new[] { 1 });
+                d.Shy.AfterMove = () => d.Store.Inner.MoveRow(Piles, 2, 3);
+                steps.Undo(2);
+                Assert.Equal((TableEntities.Row(Piles, "P1"), 3), (Last.Place, Last.Row?.SheetRow));
+            }
+
+            [Fact]
+            public void Another_row_of_the_returned_rows_name_is_not_the_place()
+            {
+                d.Session.Delete(1, new[] { 1 });
+                d.Shy.AfterMove = () => d.Shy.Unread = true;
+                steps.Undo(2);
+                d.Shy.Unread = false;
+                d.Store.Inner.SetCell(Piles, 2, Length, N(50));
+                d.Edits.Reload();
+                AtTheTable();
             }
 
             [Fact]
