@@ -39,9 +39,8 @@ const [Part, show] = place<{ button: FrameButton | null }>({ button: null }, ({ 
 // It stands outside the page's column: an expanded pane hides that, and a dialog inside it with it.
 export const Question = Part;
 
-// Opens the card of a button that asks first. One asks at a time.
+// Opens the card of a button that asks first. While one is open nothing behind it can be pressed, by a key too: shortcuts.ts.
 export function askFirst(button: FrameButton) {
-  if (open !== null) return;
   showLine(null);
   show({ button });
 }

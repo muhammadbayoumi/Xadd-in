@@ -57,6 +57,7 @@
 
 /* Everything in the page but the status line. It takes a focus that has no other place, so it is never hidden. */
 .page-room {
+  container: room / inline-size;
   --room-top: 14px;                          /* over what is under the banners: a banner has room under itself */
   flex: 1;
   min-height: 0;
@@ -69,8 +70,17 @@
 
 .page-room > :is(.banner-pinned, .banner-scroll) {
   padding: 0 14px;
+}
+
+.page-room > .banner-scroll {
+  overflow-x: hidden;
   scrollbar-width: thin;
   scrollbar-color: var(--color-border-control-hover) transparent;
+}
+
+/* As wide as those that are pinned: the scroller stands in the room beside them. */
+.banner-scroll > .banner {
+  width: calc(100cqw - 28px);
 }
 
 .banner-pinned:not(:empty),

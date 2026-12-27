@@ -516,12 +516,13 @@ test('Words are text, wherever they stand', async () => {
 
 test('Long words and labels stay in a small window', async () => {
   const long = 'Open the project of the other building in Excel and read it again';
-  const { page, all, box, say } = await openSays(made(), 600, 400);
+  const { page, get, all, box, say } = await openSays(made(), 600, 400);
   await resize(page, 320, 400);
   const frame = made({ banners: [banner('a', 'warning', { text: long, actions: [button(61, long, { emphasis: 'primary' })] })], start: startWith({ text: long, actions: [button(31, long)] }) });
   say(frame);
   equal(all('.banner button, .empty button').map((each) => [box(each).left >= 0, box(each).right <= 320, each.scrollWidth <= each.clientWidth + 1]), [[true, true, true], [true, true, true], [true, true, true]]);
   // The page keeps half of its room, and what is over that scrolls.
-  say(made({ banners: Array.from('abcdefgh', (id) => banner(id)) }));
+  say(made({ banners: [banner('z', 'stop'), ...Array.from('abcdefgh', (id) => banner(id))] }));
   equal([box('.page-fill').height >= box('.page-room').height / 2 - 1, box('.page-fill').bottom, box('.page-room').bottom], [true, box('.status').top, box('.status').top]);
+  equal([get('.banner-scroll').scrollHeight > get('.banner-scroll').clientHeight, new Set(all('.banner').map((each) => box(each).right)).size, box('.banner').right], [true, 1, 306]);
 });
