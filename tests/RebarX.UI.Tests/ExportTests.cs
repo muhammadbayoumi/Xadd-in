@@ -425,11 +425,11 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Export_OfATypeWhoseSectionsSheetIsRefused_CannotAct()
         {
-            // The export writes both sheets or neither (#1521). At Ø2700, P5's sheet 2 composes and its sections sheet does
+            // The export writes both sheets or neither (#1521). At Ø3500, P5's sheet 2 composes and its sections sheet does
             // not, its first section passing the frame: the export is off for P5, as for a type with no sheet (#1597's tests
             // review, SHOULD-3).
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
-            using (var content = Content(context, FourCuts(2700)))
+            using (var content = Content(context, FourCuts(3500)))
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
                 body.Controls.OfType<ComboBox>().Single().SelectedItem = "P5";
@@ -484,7 +484,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void SheetView_OfATypeWithNoSheet2_SaysSoAndWhy_AndExportGivesTheReason()
         {
-            // At 2700 mm across no scale fits P1's drawings on sheet 2: the view was blank and the export off, with no word of
+            // At 3100 mm across no scale fits P1's drawings on sheet 2: the view was blank and the export off, with no word of
             // either (#1748).
             const string why = "P1 has no Sheet 2: its drawings don't fit on the sheet.";
             using (var content = Content(new Context(), WideP1()))
@@ -505,10 +505,10 @@ namespace RebarX.UI.Tests
         [Fact]
         public void SheetView_OfATypeWhoseSectionsSheetIsRefused_SaysSo_AndTheWordsGoWithTheType()
         {
-            // P5's sheet 2 composes at 2700 mm across and its sheet 3 does not. The export writes both or neither, so it gives
+            // P5's sheet 2 composes at 3500 mm across and its sheet 3 does not. The export writes both or neither, so it gives
             // sheet 3's reason on every view (#1748).
             const string why = "P5 has no Sheet 3: its drawings don't fit on the sheet.";
-            using (var content = Content(new Context(), FourCuts(2700)))
+            using (var content = Content(new Context(), FourCuts(3500)))
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
                 ComboBox picker = body.Controls.OfType<ComboBox>().Single();
@@ -537,11 +537,11 @@ namespace RebarX.UI.Tests
         {
             // The export stays off from P1 to P5, and its reason changes (#1748).
             var context = new Context();
-            Reader reader = FourCuts(2700);
+            Reader reader = FourCuts(3500);
             object[][] types = Example.Rows()[PileTables.Types];
             types[0] = (object[])types[0].Clone();
-            types[0][1] = 2700;
-            reader.Add(new[] { Sheet.Read(RebarXTables.PileTypes, types.Concat(new[] { Sheet.Row("P5", 2700, 75, 18000, null) }).ToArray()) });
+            types[0][1] = 3100;
+            reader.Add(new[] { Sheet.Read(RebarXTables.PileTypes, types.Concat(new[] { Sheet.Row("P5", 3500, 75, 18000, null) }).ToArray()) });
             using (var content = Content(context, reader))
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
@@ -918,13 +918,13 @@ namespace RebarX.UI.Tests
                          RebarXSheets.NoSheetText("P1", "Sheet 2", type, new InvalidOperationException("no bar")));
         }
 
-        // The example's tables with P1 made 2700 mm across.
+        // The example's tables with P1 made 3100 mm across.
         private static Reader WideP1()
         {
             Dictionary<string, object[][]> rows = Example.Rows();
             Reader reader = Reader.Example();
             object[] p1 = (object[])rows[PileTables.Types][0].Clone();
-            p1[1] = 2700;
+            p1[1] = 3100;
             rows[PileTables.Types][0] = p1;
             reader.Add(new[] { Sheet.Read(RebarXTables.PileTypes, rows[PileTables.Types]) });
             return reader;
@@ -1045,6 +1045,24 @@ namespace RebarX.UI.Tests
             Assert.DoesNotContain(Squeezed("middle column"), text);
         }
 
+        // The sections sheet that leaves out one detail, and the spiral zone another stands for, are on the warnings page too (#1670, #2470).
+        [Theory]
+        [InlineData(true, "Sheet 3 for pile type P4 omits the details of the H25 rings because they do not fit beside the sections.")]
+        [InlineData(false, "Sheet 2 for pile type P4 has no detail of the spiral from 3000 to 9000 mm: the bar and pitch are the same as in the zone beside it, whose section and detail stand for both.")]
+        public void Export_OfASheetThatLeavesOutADetail_SaysWhichAndWhy(bool six, string warning)
+        {
+            object[][] spirals = six ? Enumerable.Range(0, 6).Select(i => new object[] { "P4", i + 1, 3000, 12, i % 2 == 0 ? 1000 : 1100 }).ToArray()
+                                     : new[] { new object[] { "P4", 1, 3000, 12, 100 }, new object[] { "P4", 2, 6000, 12, 100 }, new object[] { "P4", 3, 9000, 12, 150 } };
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (RebarXContent content = Content(context, Overflowing(six ? 3000 : 1200, spirals, six ? new[] { 16, 20, 25 } : new[] { 20 })))
+            {
+                Assert.True(Slot(Export(content)).Press());
+                Assert.Empty(context.Errors);
+            }
+            string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
+            Assert.Contains(Squeezed(warning), text);
+        }
+
         [Fact]
         public void Sheet2_OfATypeWhoseDetailsDoNotFit_IsDrawnWithoutThem_AndTheTabSaysSoOnce()
         {
@@ -1065,8 +1083,8 @@ namespace RebarX.UI.Tests
                 // P4's sheet is drawn and can be exported; the tab says once, naming the type, what it left out and why.
                 Assert.Single(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Sheet 2, P4");
                 Assert.Equal(ButtonState.Active, Slot(Export(content)).State);
-                Assert.Equal("RebarX drew sheet 2 of pile type P4 without its spiral and ring details. The spiral and ring details do "
-                             + "not fit the middle column (876.56 of 574 mm); sheet 2 is drawn without them.", Assert.Single(context.Warnings));
+                Assert.Equal("Sheet 2 for pile type P4 omits the spiral and ring details because they do not fit beside the other drawings on this sheet.",
+                             Assert.Single(context.Warnings));
             }
         }
 
@@ -1153,7 +1171,7 @@ namespace RebarX.UI.Tests
             {
                 Sheet.Read(RebarXTables.PileTypes, new[]
                 {
-                    p1, Sheet.Row("P2", 1000, 75, 12000, null), Sheet.Row("P3", 2500, 75, 18000, null), Sheet.Row("P4", 1000, 75, null, null),
+                    p1, Sheet.Row("P2", 1000, 75, 12000, null), Sheet.Row("P3", 3100, 75, 18000, null), Sheet.Row("P4", 1000, 75, null, null),
                 }),
                 Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
                 {
@@ -1530,8 +1548,8 @@ namespace RebarX.UI.Tests
         }
 
         // The example with two more types: P2, 1000 mm across with a 12000 mm cage, which has a sheet 2; and P3, P1's cage on
-        // a 2500 mm pile, which the tab draws and sheet 2 refuses, as its three sections do not fit the middle column even at
-        // 1:20 (RebarXSheet2Tests' Sheet2_ATypeThatCannotFit_IsRefused_NamingTheBox). Each has two piles of its own.
+        // a 3100 mm pile, which the tab draws and sheet 2 refuses, as its three sections do not fit the middle column even at
+        // 1:25 (SectionsSheetTests' Sheet2_ATypeTooTallEvenAt1To25_IsRefused_NamingTheBoxAndTheScale). Each has two piles of its own.
         private static Reader ThreeTypes()
         {
             Dictionary<string, object[][]> rows = Example.Rows();
@@ -1540,7 +1558,7 @@ namespace RebarX.UI.Tests
             {
                 Sheet.Read(RebarXTables.PileTypes, rows[PileTables.Types].Concat(new[]
                 {
-                    Sheet.Row("P2", 1000, 75, 12000, null), Sheet.Row("P3", 2500, 75, 18000, null),
+                    Sheet.Row("P2", 1000, 75, 12000, null), Sheet.Row("P3", 3100, 75, 18000, null),
                 }).ToArray()),
                 Sheet.Read(RebarXTables.LongitudinalZones, rows[PileTables.Longitudinal].Concat(new[]
                 {
@@ -1568,24 +1586,22 @@ namespace RebarX.UI.Tests
         // The example with P4: a 1200 mm pile, an 18 m cage of 20 T25, and its spiral at 100 for 3 m at the top and the toe and
         // at 150 between, with no cap. Its three sections each show a spiral zone, so the ring's detail would grow the last
         // unit and the middle column would need 611.25 mm of 574 (RebarXSheet2Tests' overflow case).
-        private static Reader Overflowing()
+        private static Reader Overflowing(int diameter = 1200, object[][] spirals = null, int[] ringSizes = null)
         {
+            object[][] rings = ringSizes == null
+                // Three sizes: one size's ring fits a column of details beside the sections (#1670).
+                ? new[] { new object[] { "P4", 1, 3000, 16, 2000 }, new object[] { "P4", 2, 12000, 20, 2000 }, new object[] { "P4", 3, 3000, 25, 2000 } }
+                : ringSizes.Select((size, i) => new object[] { "P4", i + 1, 18000 / ringSizes.Length, size, 2000 }).ToArray();
+            spirals = spirals ?? new[] { new object[] { "P4", 1, 3000, 12, 100 }, new object[] { "P4", 2, 12000, 12, 150 }, new object[] { "P4", 3, 3000, 12, 100 } };
             Dictionary<string, object[][]> rows = Example.Rows();
             Reader reader = Reader.Example();
             reader.Add(new[]
             {
-                Sheet.Read(RebarXTables.PileTypes, rows[PileTables.Types].Concat(new[] { Sheet.Row("P4", 1200, 75, 18000, null) }).ToArray()),
+                Sheet.Read(RebarXTables.PileTypes, rows[PileTables.Types].Concat(new[] { Sheet.Row("P4", diameter, 75, 18000, null) }).ToArray()),
                 Sheet.Read(RebarXTables.LongitudinalZones,
                            rows[PileTables.Longitudinal].Concat(new[] { Sheet.Row("P4", 1, 18000, 20, 25) }).ToArray()),
-                Sheet.Read(RebarXTables.SpiralZones, rows[PileTables.Spiral].Concat(new[]
-                {
-                    Sheet.Row("P4", 1, 3000, 12, 100), Sheet.Row("P4", 2, 12000, 12, 150), Sheet.Row("P4", 3, 3000, 12, 100),
-                }).ToArray()),
-                Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[]
-                {
-                    // Three sizes: one size's ring fits a column of details beside the sections (#1670).
-                    Sheet.Row("P4", 1, 3000, 16, 2000), Sheet.Row("P4", 2, 12000, 20, 2000), Sheet.Row("P4", 3, 3000, 25, 2000),
-                }).ToArray()),
+                Sheet.Read(RebarXTables.SpiralZones, rows[PileTables.Spiral].Concat(spirals.Select(row => Sheet.Row(row))).ToArray()),
+                Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(rings.Select(row => Sheet.Row(row))).ToArray()),
                 Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
                 {
                     Sheet.Row("S1", "P4", 1300, 2300, -2.5, -20.575, null, null, null),

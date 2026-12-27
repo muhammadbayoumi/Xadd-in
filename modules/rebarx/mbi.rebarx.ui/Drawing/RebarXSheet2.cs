@@ -333,6 +333,38 @@ namespace mbi.rebarx.ui.drawing
             return Layout.Of(type).DetailsLeftOut;
         }
 
+        /// <summary>
+        /// What the user is told of the spiral and ring details no sheet of the type draws, and why, or null where every one is
+        /// drawn: those left out for want of room, on sheet 2 all of them and on the sections sheet the fewest (#1670); and a
+        /// spiral zone with the bar and pitch of its neighbour, which one section and one detail stand for (#2470).
+        /// </summary>
+        /// <param name="type">The pile type's schedule.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
+        /// <exception cref="InvalidOperationException">The type does not fit the sheet its sections are on.</exception>
+        internal static string DetailsWarning(PileTypeSchedule type)
+        {
+            if (type == null) throw new ArgumentNullException(nameof(type));
+            bool own = RebarXSheet3.Needed(type);
+            string sheet = "Sheet " + RebarXSheet3.SectionsSheetOf(type).ToString(CultureInfo.InvariantCulture) + " for pile type " + type.Mark;
+            if (!own && DetailsLeftOut(type) != null)
+                return sheet + " omits the spiral and ring details because they do not fit beside the other drawings on this sheet.";
+
+            List<PileZoneRow> assigned = Assign(PileSections.CutsOf(type)).SelectMany(items => items).Select(i => i.Zone).ToList();
+            var drawn = own ? new HashSet<PileZoneRow>(RebarXSheet3.Layout(type).Units.SelectMany(u => u.Details).Select(i => i.Zone)) : new HashSet<PileZoneRow>(assigned);
+            string Name(PileZoneRow zone) => zone is RingZoneRow ? "the " + BarLabels.Bar(zone.Bar, type.ShapeReference) + " rings"
+                : string.Format(CultureInfo.InvariantCulture, "the spiral from {0:0.##} to {1:0.##} mm", zone.From, zone.To);
+            string All(IEnumerable<PileZoneRow> zones) => string.Join(", ", zones.Select(Name));
+
+            var said = new List<string>();
+            List<PileZoneRow> noRoom = assigned.Where(z => !drawn.Contains(z)).ToList();
+            if (noRoom.Count > 0)
+                said.Add(sheet + " omits the details of " + All(noRoom) + " because they do not fit beside the sections.");
+            List<SpiralZoneRow> alike = type.SpiralZones.Where(z => PileSections.SpiralBars(type, z).Any() && !assigned.Any(a => a is SpiralZoneRow && a.From == z.From && a.To == z.To)).ToList();
+            if (alike.Count > 0)
+                said.Add(sheet + " has no detail of " + All(alike) + ": the bar and pitch are the same as in the zone beside it, whose section and detail stand for both.");
+            return said.Count == 0 ? null : string.Join(" ", said);
+        }
+
         /// <summary>The slot id of a section's details, the spiral and the ring beside it: "details-" and its cut's letter.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="cut"/> is null.</exception>
         public static string DetailsSlotId(SectionCut cut)

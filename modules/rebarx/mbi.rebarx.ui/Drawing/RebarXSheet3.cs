@@ -152,26 +152,35 @@ namespace mbi.rebarx.ui.drawing
             => "The pile type has no sections sheet: it has " + RebarXSheet2.MostSections.ToString(CultureInfo.InvariantCulture) + " cuts or fewer.";
 
         // The ladder: the sections and their details at 1:10, else at 1:20 (#1521's choice A, as sheet 2's middle column takes
-        // it), else at 1:25 (#1670's), each with fewer spiral turns and then with the rings elsewhere before the next. A type that fits none is refused, the 1:25 step saying why.
+        // it), else at 1:25 (#1670's), each with fewer spiral turns and then with the rings elsewhere before the next. Where no
+        // scale holds every detail, the same again with one detail fewer at a time, the rings' first and the lowest first (the
+        // session's own order), as findings never stop the drawing (#1839): RebarXSheet2.DetailsWarning names what is left out.
+        // A type whose sections alone fit no scale is refused, the last step saying why.
         internal static SectionsLayout Layout(PileTypeSchedule type)
         {
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
             IReadOnlyList<IReadOnlyList<DetailItem>> details = RebarXSheet2.Assign(cuts);
+            List<PileZoneRow> droppable = new[] { DetailKind.Ring, DetailKind.Spiral }
+                .SelectMany(kind => details.SelectMany(items => items).Where(i => i.Kind == kind).Select(i => i.Zone).Reverse()).ToList();
             string refusal = null;
-            foreach (double ratio in SectionUnits.Ratios)
+            for (int left = 0; left <= droppable.Count; left++)
             {
-                // The spirals' three turns, or fewer where the sheet is short of room for them, as on sheet 2 (#1374).
-                foreach (int halves in DetailItem.HalfTurnSteps)
+                var kept = details.Select(items => (IReadOnlyList<DetailItem>)items.Where(i => !droppable.Take(left).Contains(i.Zone)).ToList()).ToList();
+                foreach (double ratio in SectionUnits.Ratios)
                 {
-                    SectionsLayout sections = Place(type, cuts, RebarXSheet2.With(details, halves), ratio, out refusal);
-                    if (refusal == null) return sections;
-                }
+                    // The spirals' three turns, or fewer where the sheet is short of room for them, as on sheet 2 (#1374).
+                    foreach (int halves in DetailItem.HalfTurnSteps)
+                    {
+                        SectionsLayout sections = Place(type, cuts, RebarXSheet2.With(kept, halves), ratio, out refusal);
+                        if (refusal == null) return sections;
+                    }
 
-                // Then the rings beside the cuts with the most room, as on sheet 2 (#1976).
-                foreach (int halves in DetailItem.HalfTurnSteps)
-                {
-                    SectionsLayout sections = Place(type, cuts, RebarXSheet2.RingsWithMostRoom(type, RebarXSheet2.With(details, halves), ratio), ratio, out refusal);
-                    if (refusal == null) return sections;
+                    // Then the rings beside the cuts with the most room, as on sheet 2 (#1976).
+                    foreach (int halves in DetailItem.HalfTurnSteps)
+                    {
+                        SectionsLayout sections = Place(type, cuts, RebarXSheet2.RingsWithMostRoom(type, RebarXSheet2.With(kept, halves), ratio), ratio, out refusal);
+                        if (refusal == null) return sections;
+                    }
                 }
             }
             throw RebarXSheet2.NoFit(refusal);

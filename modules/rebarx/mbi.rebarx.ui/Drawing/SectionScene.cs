@@ -175,15 +175,19 @@ namespace mbi.rebarx.ui.drawing
         private static IEnumerable<Primitive> Callouts(PileTypeSchedule type, SectionCut cut, Scene drawn, DetailParts.Paper paper)
         {
             double right = SectionUnits.NamesRight(type, paper.Ratio);
-            var names = new List<(EntityRef Entity, string Words, double Start, Point2[] Places)>();
-            void Add(string mark, int? count, double size, double? pitch, IEnumerable<Point2> places)
+            var names = new List<(EntityRef Entity, string Words, double Start, Point2[] Places, Point2[] More)>();
+            // Equal abscissas on opposite sides of the horizontal can differ by a rounding error.
+            Point2[] Ordered(IEnumerable<Point2> places)
             {
-                // Equal abscissas on opposite sides of the horizontal can differ by a rounding error.
                 var points = places.OrderByDescending(p => Math.Round(p.X, 9)).ThenByDescending(p => p.Y).ToArray();
+                return points.Length > 0 && points[0].X >= -1e-9 ? points.Where(p => p.X >= -1e-9).ToArray() : points;
+            }
+            void Add(string mark, int? count, double size, double? pitch, IEnumerable<Point2> places, IEnumerable<Point2> more = null)
+            {
+                Point2[] points = Ordered(places);
                 if (points.Length == 0) return;
-                if (points[0].X >= -1e-9) points = points.Where(p => p.X >= -1e-9).ToArray();
                 string words = BarLabels.Of(new[] { mark }, count, size, type.ShapeReference, pitch, null);
-                names.Add((new EntityRef(PileEntities.Bar, mark), words, right - DetailParts.Width(words), points));
+                names.Add((new EntityRef(PileEntities.Bar, mark), words, right - DetailParts.Width(words), points, more == null ? points : Ordered(places.Concat(more))));
             }
 
             Point2 Polar(double r, double angle) => new Point2(r * Math.Cos(angle), r * Math.Sin(angle));
@@ -201,6 +205,7 @@ namespace mbi.rebarx.ui.drawing
             }
 
             var gaps = new List<double>();
+            var wide = new List<double>();
             var spaces = new List<double>();
             for (int i = 0; i < bars.Length; i++)
             {
@@ -209,7 +214,11 @@ namespace mbi.rebarx.ui.drawing
                 double turn = b.Angle - a.Angle + (i == bars.Length - 1 ? FullTurn : 0);
                 double middle = a.Angle + turn / 2;
                 spaces.Add(middle);
-                if (turn * (a.R + b.R) / 2 >= a.Size + b.Size + 1) gaps.Add(middle);
+                if (turn * (a.R + b.R) / 2 < a.Size + b.Size + 1) continue;
+                gaps.Add(middle);
+                // More places in a wide gap, half a line apart and 1 mm clear of the bars, for the few bars that leave one gap (#1670).
+                double step = DetailParts.Line / a.R / 2, reach = turn / 2 - (Math.Max(a.Size, b.Size) + 1) / a.R;
+                for (double off = step; off <= reach; off += step) wide.AddRange(new[] { middle - off, middle + off });
             }
             // With no main bar to stand between, the circles take 24 places of their own, at half steps of 1/24 of a turn, so none
             // stands at the top, a side or the bottom (#2278). The search below chooses among them as it does between the bars.
@@ -219,7 +228,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 var bar = type.Bars.First(b => b.Mark == arc.Entity.Key);
                 Add(bar.Mark, null, bar.Bar, bar.Role == BarRole.Ring ? null : cut.Spiral?.Pitch,
-                    (gaps.Count == 0 ? spaces : gaps).Select(angle => Polar(arc.Radius / paper.Mm, angle)));
+                    (gaps.Count == 0 ? spaces : gaps).Select(angle => Polar(arc.Radius / paper.Mm, angle)), wide.Select(angle => Polar(arc.Radius / paper.Mm, angle)));
             }
 
             const double height = RebarXSheet2.TextMm;
@@ -237,13 +246,15 @@ namespace mbi.rebarx.ui.drawing
             var centres = bars.Select(b => (Point: Polar(b.R, b.Angle), b.Size)).ToArray();
             bool Clear(Point2 p) => centres.All(b => b.Point.X <= p.X + 1e-9 || Math.Abs(b.Point.Y - p.Y) >= b.Size + 0.6);
 
-            // Relax clearance, then fit, then separation. Search in order of constraint, draw in mark order.
+            // Relax clearance, then fit; the same with more places in the wide gaps; then separation. Search in order of constraint,
+            // draw in mark order.
             var chosen = new Point2[names.Count];
-            for (int pass = 0; pass < 5; pass++)
+            for (int pass = 0; pass < 8; pass++)
             {
-                double apart = lines * (pass < 3 ? 1 : pass == 3 ? 0.5 : 0);
-                var order = names.Select((name, i) => (Index: i, Places: name.Places
-                    .Where(p => (pass >= 2 || Fits(p, name.Start)) && (pass >= 1 || Clear(p))).ToArray()))
+                double apart = lines * (pass < 6 ? 1 : pass == 6 ? 0.5 : 0);
+                int relaxed = pass < 6 ? pass % 3 : 2;
+                var order = names.Select((name, i) => (Index: i, Places: (pass < 3 ? name.Places : name.More)
+                    .Where(p => (relaxed >= 2 || Fits(p, name.Start)) && (relaxed >= 1 || Clear(p))).ToArray()))
                     .OrderBy(n => n.Places.Length).ToArray();
                 int steps = 0;
                 bool Search(int depth)

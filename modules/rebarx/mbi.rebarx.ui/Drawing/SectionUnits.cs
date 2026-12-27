@@ -150,10 +150,10 @@ namespace mbi.rebarx.ui.drawing
         {
             double unit = Height(type, ratio), bottom = top + details.Count * (unit + GapMm) - GapMm;
             double[] tall = details.Select(items => items.Count == 0 ? 0 : DetailsHeight(type, items, ratio)).ToArray();
-            // The last line ends above the frame's bottom centring mark where the column has the room (#1670).
+            // The last line ends above the frame's bottom centring mark where the column has the room (#1670), and never under the last section.
             double overMark = RebarXSheet2.Size.Height - SheetFrame.DefaultMarginMm - SheetFrame.CentringMarkReachMm - CentringMarks.ClearMm + DetailsRoom;
-            if (tall.Sum() <= overMark - top) bottom = overMark;
-            else if (tall.Sum() > bottom - top + 1e-6) return null;
+            if (tall.Sum() > bottom - top + 1e-6) return null;
+            if (tall.Sum() <= overMark - top) bottom = Math.Min(bottom, overMark);
 
             var places = new (double Top, double Bottom)?[details.Count];
             double next = top;
