@@ -26,7 +26,7 @@ namespace mbi.window.web
         private readonly PaneView _pane;
         private readonly TablesView _tables;
         private int _height;
-        private bool _openPane, _disposed;
+        private bool _openPane, _ready, _disposed;
 
         /// <summary>A window that has no project yet.</summary>
         /// <param name="send">Sends a message to the page. What is sent while the page is not ready is lost, and its next <c>ready</c> asks for all.</param>
@@ -53,7 +53,8 @@ namespace mbi.window.web
             _log = log ?? throw new ArgumentNullException(nameof(log));
             _look = look ?? throw new ArgumentNullException(nameof(look));
             // An action that another thread posted while the window closed can still run after its end.
-            _send = message => { if (!_disposed) send(message); };
+            // And what is said before the first ready would reach the page before its look, where the ready is already on its way.
+            _send = message => { if (_ready && !_disposed) send(message); };
             _later = action => later(() => { if (!_disposed) action(); });
 
             _height = height;
@@ -124,6 +125,7 @@ namespace mbi.window.web
         // The page has lost everything. Its colours and its places first, then what is drawn in them.
         private void Ready()
         {
+            _ready = true;
             SendLook();
             SendWidths();
             _tables.Ready();
