@@ -27,10 +27,9 @@ namespace Window.WebView.Tests
     [Collection(ActiveWindowTests.Name)]
     public sealed class ProductWindowTests : IDisposable, IValidationScheduler
     {
-        private const string Look = @"{""t"":""theme"",""v"":1}";
-
         private readonly FakeWindows _windows = new FakeWindows();
         private readonly RecordingLog _log = new RecordingLog();
+        private Func<WindowSettings, WindowTheme> _theme = settings => WindowTheme.ForSettings(settings.Look, settings.Theme, false, 4, true);
         private readonly Store _store = new Store();
         private readonly List<FakeBrowser> _made = new List<FakeBrowser>();
         private readonly List<IDisposable> _ends = new List<IDisposable>();
@@ -63,6 +62,8 @@ namespace Window.WebView.Tests
             public KeptParts Parts;
             public readonly List<string> Asked = new List<string>();
             public int Written;
+            public bool Held;
+            public Action Keeping = () => { };
 
             public WindowPlacementRecord ReadWindowPlacement(string layoutKey, string oldModuleId)
             {
@@ -79,7 +80,11 @@ namespace Window.WebView.Tests
             public WindowSettings ReadWindowSettings() => Settings;
             public KeptParts ReadParts() => Parts;
             public void ChangeParts(Func<KeptParts, KeptParts> change) => Parts = change(Parts ?? KeptParts.Install);
-            public void ChangeWindowSettings(Func<WindowSettings, WindowSettings> change) => throw new NotSupportedException();
+            public void ChangeWindowSettings(Func<WindowSettings, WindowSettings> change)
+            {
+                Keeping();
+                if (!Held) Settings = change(Settings ?? WindowSettings.Install);
+            }
             public WindowPlacementRecord ReadPlacement(string moduleId, string layoutKey) => throw new NotSupportedException();
             public void WritePlacement(string moduleId, WindowPlacementRecord record) => throw new NotSupportedException();
         }
@@ -91,7 +96,7 @@ namespace Window.WebView.Tests
                 var made = new FakeBrowser(_windows);
                 _made.Add(made);
                 return made;
-            }, () => Task.CompletedTask, 30000), _store, _log, "DuctX", FakeWindows.Near, "web", () => Look, CultureInfo.InvariantCulture.NumberFormat,
+            }, () => Task.CompletedTask, 30000), _store, _log, "DuctX", FakeWindows.Near, "web", settings => _theme(settings), "DuctX", "1.2.3", CultureInfo.InvariantCulture.NumberFormat,
                 File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")), clipboard: clipboard);
             _ends.Add(window.Window);
             return window;
@@ -231,7 +236,7 @@ namespace Window.WebView.Tests
         {
             var engine = new WebEngine(Path.Combine(Path.GetTempPath(), "mbi-no-browser"));
             _ends.Add(engine);
-            var window = new ProductWindow(_windows, _windows, engine, _store, _log, "DuctX", FakeWindows.Near, "web", () => Look, CultureInfo.InvariantCulture.NumberFormat,
+            var window = new ProductWindow(_windows, _windows, engine, _store, _log, "DuctX", FakeWindows.Near, "web", settings => _theme(settings), "DuctX", "1.2.3", CultureInfo.InvariantCulture.NumberFormat,
                 File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             _ends.Add(window.Window);
             object Held(object by, string field) => by.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(by);
@@ -253,10 +258,142 @@ namespace Window.WebView.Tests
             Pump();
             Assert.Equal(2, _made.Count);
             Assert.Equal(all, Kinds(Got(true)));
-            window.SendLook();
-            Assert.Equal(new[] { Look }, Got());
             Assert.Empty(_log.Errors);
             Assert.Empty(_windows.Outside);
+        }
+
+        private void Choose(string id, string value) => _made.Last().Send(@"{""t"":""setting"",""v"":1,""id"":""" + id + @""",""value"":""" + value + @"""}");
+
+        private static string Theme(IEnumerable<string> messages) => messages.Where(m => m.StartsWith(@"{""t"":""theme""", StringComparison.Ordinal)).Select(m => m.Substring(0, m.IndexOf(@",""values""", StringComparison.Ordinal))).SingleOrDefault();
+
+        private static string Pack(string id, bool dark, bool contrast = false) => @"{""t"":""theme"",""v"":1,""id"":""" + id + @""",""dark"":" + (dark ? "true" : "false") + @",""contrast"":" + (contrast ? "true" : "false");
+
+        [Fact]
+        public void It_opens_in_the_kept_look_and_a_choice_changes_only_what_was_chosen()
+        {
+            _store.Settings = WindowSettings.Install.WithLook(WindowLook.Mint).WithTheme(WindowThemeChoice.Dark).WithSidebarAtStart(false);
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            string[] all = Got(true);
+            Assert.Equal(Pack("supabase.dark", true), Theme(all));
+            Assert.Contains(all, m => m.Contains(@"""sidebar"":{""width"":0,"));
+
+            // Another Excel's window has changed another row meanwhile.
+            _store.Settings = _store.Settings.WithSidebarAtStart(true);
+            // The file can keep its writer waiting, so the page has the look by then.
+            int shown = 0;
+            _store.Keeping = () => shown = _made[0].Did.Count;
+            Choose("look", "clay");
+            Assert.Equal(Pack("clay.dark", true), Theme(Got()));
+            Assert.Equal(2, shown);
+            _store.Keeping = () => { };
+            Choose("look", "clay");
+            Assert.Contains("Version 1.2.3", Assert.Single(Got()));
+            Assert.Equal(WindowSettings.Install.WithTheme(WindowThemeChoice.Dark), _store.Settings);
+
+            // It cannot be kept, as where another program holds the file: the window shows the choice all the same.
+            _store.Held = true;
+            Choose("theme", "light");
+            Assert.Equal(Pack("clay.light", false), Theme(Got()));
+            Assert.Equal(WindowThemeChoice.Dark, _store.Settings.Theme);
+            Assert.Empty(_log.Errors);
+        }
+
+        [Fact]
+        public void Offices_new_colours_come_when_the_user_is_back_in_the_window()
+        {
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            Assert.Equal(Pack("clay.dark", true), Theme(Got(true)));
+            _theme = settings => WindowTheme.ForSettings(settings.Look, settings.Theme, false, 5, true);
+            Assert.Empty(Got());
+            void Activate()
+            {
+                SendMessage(window.Window.Handle, 0x0006, IntPtr.Zero, null);
+                SendMessage(window.Window.Handle, 0x0006, new IntPtr(1), null);
+            }
+            Activate();
+            string[] all = Got();
+            Assert.Equal(new[] { "theme" }, Kinds(all));
+            Assert.Equal(Pack("clay.light", false), Theme(all));
+            Activate();
+            Assert.Empty(Got());
+        }
+
+        private delegate bool EachWindow(IntPtr window, IntPtr state);
+        [DllImport("user32.dll")] private static extern bool EnumWindows(EachWindow each, IntPtr state);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int length);
+
+        // As when the user changes Windows' colours, but told to this program's own listener alone: nothing of the computer changes.
+        private static void WindowsColoursChanged()
+        {
+            int here = System.Diagnostics.Process.GetCurrentProcess().Id;
+            var found = new List<IntPtr>();
+            EnumWindows((window, state) =>
+            {
+                var name = new System.Text.StringBuilder(256);
+                GetClassName(window, name, name.Capacity);
+                GetWindowThreadProcessId(window, out int process);
+                if (process == here && name.ToString().StartsWith(".NET-BroadcastEventWindow", StringComparison.Ordinal)) found.Add(window);
+                return true;
+            }, IntPtr.Zero);
+            Assert.NotEmpty(found);
+            foreach (IntPtr window in found) SendMessage(window, 0x001A, IntPtr.Zero, IntPtr.Zero);
+        }
+
+        [Fact]
+        public void A_contrast_theme_of_Windows_comes_at_once_and_a_closed_window_asks_no_more()
+        {
+            // The first look is asked for before the window listens: .NET's own listener, which forgets Windows' old answer, is put on by
+            // that and has to run first.
+            Func<WindowSettings, WindowTheme> usual = _theme;
+            int before = -1;
+            _theme = settings =>
+            {
+                if (before < 0) before = Listeners();
+                return usual(settings);
+            };
+            ProductWindow window = Make();
+            Assert.Equal(0, before);
+            Assert.Equal(1, Listeners());
+            Ducts(window);
+            window.Open();
+            Got(true);
+            int here = Thread.CurrentThread.ManagedThreadId;
+            var asked = new List<int>();
+            _theme = settings =>
+            {
+                lock (asked) asked.Add(Thread.CurrentThread.ManagedThreadId);
+                return WindowTheme.Contrast();
+            };
+            WindowsColoursChanged();
+            Pump(() => asked.Count > 0);
+            string[] all = Got();
+            Assert.Equal(Pack("contrast", false, true), Theme(all));
+            Assert.All(asked, thread => Assert.Equal(here, thread));
+
+            int listeners = Listeners();
+            window.Window.Close();
+            Assert.Equal(listeners - 1, Listeners());
+            asked.Clear();
+            WindowsColoursChanged();
+            Thread.Sleep(100);
+            Pump();
+            Assert.Empty(asked);
+            Assert.Empty(_log.Errors);
+        }
+
+        // How many of ProductWindow's own listeners the program's event holds: one left there would keep a closed window alive.
+        private static int Listeners()
+        {
+            const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var handlers = (System.Collections.IDictionary)typeof(Microsoft.Win32.SystemEvents).GetField("_handlers", any).GetValue(null);
+            return handlers.Values.Cast<System.Collections.IEnumerable>().SelectMany(list => list.Cast<object>())
+                .Select(info => ((Delegate)info.GetType().GetField("_delegate", any).GetValue(info)).Target)
+                .Count(target => target != null && target.GetType().FullName.StartsWith("mbi.window.webview.ProductWindow", StringComparison.Ordinal));
         }
 
         [Fact]

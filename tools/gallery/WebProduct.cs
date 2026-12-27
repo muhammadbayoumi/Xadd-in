@@ -17,12 +17,12 @@ using mbi.window.pages;
 using mbi.window.web;
 using mbi.window.webview;
 using mbiXaddin.PlatformBridge;
-using Microsoft.Web.WebView2.WinForms;
+using Microsoft.Win32;
 using Oxygen.Tokens;
 
 namespace mbi.gallery
 {
-    /// <summary>The web window with the samples or a saved RebarX workbook. F9 shows the next look.</summary>
+    /// <summary>The web window with the samples or a saved RebarX workbook.</summary>
     internal static class WebProduct
     {
         internal static IPagedProduct RebarX(IModuleLog log) => new RebarXPaged(log);
@@ -35,23 +35,26 @@ namespace mbi.gallery
             new ValidationScheduler(fault => log.Error("Checking the project failed.", fault));
 
         /// <summary>Opens a copy, or both samples with DuctX first.</summary>
+        /// <param name="look">A pack's id, which the window keeps whatever is chosen in Settings; null for the user's choice and Office's colours.</param>
+        /// <param name="engine">The browser.</param>
+        /// <param name="store">Where the window's place and the user's choices are kept.</param>
+        /// <param name="log">Takes what goes wrong.</param>
+        /// <param name="owner">The product of the copy; null for the samples.</param>
+        /// <param name="copy">An open project, which the caller closes; null for the samples.</param>
         /// <exception cref="ArgumentException">There is no such look: words for the person.</exception>
         internal static ProductWindow Open(string look, WebEngine engine, IShellSettingsStore store, IModuleLog log,
                                            IPagedProduct owner = null, OpenProject copy = null)
         {
-            int at = PackRegistry.All.ToList().FindIndex(pack => pack.Id == look);
-            if (at < 0) throw new ArgumentException("There is no look " + look + ".");
-            string Look()
-            {
-                Pack pack = PackRegistry.All[at];
-                return WebMessages.ThemeText(pack.Id, pack.Appearance == "dark", false, PackVariables.Of(pack));
-            }
+            Pack pack = PackRegistry.All.FirstOrDefault(p => p.Id == look);
+            if (look != null && pack == null) throw new ArgumentException("There is no look " + look + ".");
+            var signals = new ThemeSignalSource(ReadUserValue, () => SystemInformation.HighContrast, (message, problem) => log.Warning(message));
 
             var product = owner ?? new DuctX();
             byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
             IShellWindowApi api = NativeShellWindowApi.Instance;
             var places = new FramePlaces(account: () => Sample);
-            var shown = new ProductWindow(api, NativeDpiApi.Instance, engine, store, log, product.Product.Name, api.Foreground(), WebRun.PlaceId, Look,
+            var shown = new ProductWindow(api, NativeDpiApi.Instance, engine, store, log, product.Product.Name, api.Foreground(), WebRun.PlaceId,
+                                          settings => pack != null ? WindowTheme.From(pack) : signals.ThemeFor(settings), product.Product.Name, typeof(WebProduct).Assembly.GetName().Version.ToString(),
                                           NumberFormatInfo.CurrentInfo, font, places);
             WebWindow window = shown.Window;
             void Add(IPagedProduct sampleOwner, SampleProject sample)
@@ -64,20 +67,11 @@ namespace mbi.gallery
                     project.Dispose();
                     sample.Dispose();
                 });
-                shown.Add(new FrameProject(project, pages, LucideIcons.ShapesOf(sampleOwner.Product.Glyph)));
+                // The icon family has none by DuctX's own name, wind, and its mark would be blank.
+                string glyph = sampleOwner.Product.Glyph;
+                shown.Add(new FrameProject(project, pages, LucideIcons.ShapesOf(glyph == "wind" ? "layers-2" : glyph)));
             }
 
-            // The browser has the keyboard, and a page that comes back can have another one.
-            window.ControlAdded += (s, e) =>
-            {
-                if (!(e.Control is WebView2 browser)) return;
-                browser.KeyDown += (sender, key) => ModuleGuard.Run(log, "Showing the next look", () =>
-                {
-                    if (key.KeyCode != Keys.F9) return;
-                    at = (at + 1) % PackRegistry.All.Count;
-                    shown.SendLook();
-                });
-            };
             if (copy != null) ProjectCopy.Add(shown, copy, product, log);
             else
             {
@@ -89,10 +83,13 @@ namespace mbi.gallery
             return shown;
         }
 
-        // One object, so that its button keeps its number from frame to frame.
-        private static readonly FrameAccount Sample = new FrameAccount("Sample user", null, new[]
+        // As ModuleBridge reads it, and as little: nothing is written there.
+        private static object ReadUserValue(string key, string name)
         {
-            new[] { new FrameButton(new ButtonSlot(ButtonScope.Fixed, WindowButtons.SettingsId, "settings", new ButtonAction(() => { }, () => false, () => "Settings come later.")), "Settings") },
-        });
+            using (RegistryKey opened = Registry.CurrentUser.OpenSubKey(key, false)) return opened?.GetValue(name);
+        }
+
+        // The window puts Settings in its menu.
+        private static readonly FrameAccount Sample = new FrameAccount("Sample user", null, new FrameButton[0][]);
     }
 }
