@@ -225,6 +225,21 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(Window, File);
         }
 
+        // The same, and what was typed since is what Excel has too: with what came, the project holds what its file does.
+        [Fact]
+        public void There_is_no_copy_where_what_a_save_brought_is_all_that_differs()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel("P1 600 150; P2 710 200");
+            Saved();
+            _project.Set("types", "P2", "Diameter", 710);
+            Assert.True(_project.HasUnsavedWork);
+            _rig.CopyTimePasses();
+            Assert.Null(Copy);
+            _project.TakeIn();
+            Assert.Equal(ProjectState.Saved, _project.State);
+        }
+
         [Fact]
         public void Closing_a_project_lets_its_copy_go_and_ending_the_program_keeps_it_at_once()
         {

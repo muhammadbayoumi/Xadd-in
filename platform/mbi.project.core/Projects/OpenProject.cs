@@ -168,7 +168,14 @@ namespace mbi.platform.projects
                 path = _path;
             }
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names = since[kept];
-            if (kept.HasCome) here = Again(kept, here, v => since[v], null, out names).Side;
+            if (kept.HasCome)
+            {
+                here = Again(kept, here, v => since[v], null, out names).Side;
+
+                // With what came it can be what the file holds.
+                ProjectFileRead file = kept.Version.Content;
+                if (here.Questions == file.OpenQuestions && here.Tables.All(t => t.HoldsWhat(file.Tables.First(f => f.TableId == t.TableId)))) return null;
+            }
             return new RecoveryCopy(Product.Format.Product, name, path, now, new ProjectFileContent(here.Tables, null, here.Questions, _date1904), kept.Version, names);
         }
 
