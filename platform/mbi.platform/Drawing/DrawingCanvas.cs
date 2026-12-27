@@ -81,6 +81,15 @@ namespace mbi.platform.drawing
         public const string GoToRowAction = "Go to row";
 
         private Scene scene;
+        private Scene arranged;
+        private ViewTransform arrangedAt;
+
+        /// <summary>Places device-sized annotations for a fit (zoom is null) or a given zoom, preserving the scene's entities.</summary>
+        public delegate (Scene Drawing, ViewTransform View) AnnotationLayout(Scene source, Size size, double dpi,
+            double mostScale, TextMeasure measure, ViewTransform zoom);
+
+        /// <summary>Optional device layout, set before assigning the scene. The original scene stays available at every scale.</summary>
+        public AnnotationLayout ArrangeAnnotations { get; set; }
         private SceneEntities entities;
         private ViewTransform view;
         private bool viewIsFit = true;
@@ -138,6 +147,8 @@ namespace mbi.platform.drawing
             {
                 int was = IndexOf(selected);
                 scene = value;
+                arranged = value;
+                arrangedAt = null;
                 entities = value == null ? null : new SceneEntities(value);
                 hovered = default(EntityRef);
                 if (viewIsFit || (view != null && value != null && view.VerticalExaggeration != value.VerticalExaggeration))
@@ -316,7 +327,7 @@ namespace mbi.platform.drawing
         /// The device box of everything a view draws: the scene's extents, and each label's measured box, a turned label by
         /// its corners. A label too small or too large to be drawn (<see cref="SceneRenderer.LabelDrawn"/>) is left out.
         /// </summary>
-        protected RectangleF DrawnBounds(ViewTransform at) => LabelledFit.Drawn(scene, at, renderer.Measure);
+        protected RectangleF DrawnBounds(ViewTransform at) => LabelledFit.Drawn(arranged, at, renderer.Measure);
 
         /// <inheritdoc />
         protected override void OnPaint(PaintEventArgs e)
@@ -614,7 +625,14 @@ namespace mbi.platform.drawing
         private ViewTransform CurrentView()
         {
             if (scene == null || ClientSize.Width <= 0 || ClientSize.Height <= 0) return null;
-            if (view == null) view = FitWithLabels(ClientSize);
+            if (ArrangeAnnotations != null && (view == null || arrangedAt == null || view.Scale != arrangedAt.Scale
+                || view.Device != arrangedAt.Device || view.Dpi != arrangedAt.Dpi))
+            {
+                (arranged, view) = ArrangeAnnotations(scene, ClientSize, dpi, MostScale(), renderer.Measure, view);
+                arrangedAt = view;
+                entities = new SceneEntities(arranged);
+            }
+            else if (view == null) view = FitWithLabels(ClientSize);
             return view;
         }
 
@@ -633,7 +651,7 @@ namespace mbi.platform.drawing
 
         private EntityRef PickAt(ViewTransform at, Point point)
         {
-            Primitive hit = HitTesting.Pick(scene, at, at.ToWorld(point), PickToleranceDip * dpi / 96, renderer.Measure);
+            Primitive hit = HitTesting.Pick(arranged, at, at.ToWorld(point), PickToleranceDip * dpi / 96, renderer.Measure);
             return hit == null ? default(EntityRef) : hit.Entity;
         }
 
@@ -697,7 +715,7 @@ namespace mbi.platform.drawing
             }
 
             bufferKey = null;
-            using (Graphics g = Graphics.FromImage(buffer)) PaintScene(g, scene, at);
+            using (Graphics g = Graphics.FromImage(buffer)) PaintScene(g, arranged, at);
             bufferKey = key;
         }
 
@@ -817,7 +835,9 @@ namespace mbi.platform.drawing
         }
 
         // The fitted view of the scene, its labels taken in: the rule every window opens a drawing by.
-        private ViewTransform FitWithLabels(Size size) => LabelledFit.Of(scene, size, dpi, MostScale(), renderer.Measure);
+        private ViewTransform FitWithLabels(Size size) => ArrangeAnnotations == null
+            ? LabelledFit.Of(scene, size, dpi, MostScale(), renderer.Measure)
+            : ArrangeAnnotations(scene, size, dpi, MostScale(), renderer.Measure, null).View;
 
         // A centred line in ink and, under it when given, a link in the brand's link colour, underlined (stage 5 items 6
         // and 10). Set in Segoe UI at MessageDip with grayscale anti-aliasing, never ClearType, whose coloured fringes

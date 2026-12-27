@@ -19,6 +19,80 @@ namespace RebarX.UI.Tests
     /// </summary>
     public class ElevationSceneTests
     {
+        /// <summary>Measure the same device text the elevation canvas draws, including both ends of every cut.</summary>
+        [Theory]
+        [InlineData(2)]
+        [InlineData(27)]
+        [InlineData(50)]
+        public void Window_elevation_keeps_the_whole_title_and_separates_the_labels(int count)
+        {
+            string mark = count == 2 ? "P1" : count == 27 ? "P4-NORTH-ABUTMENT-TEMPORARY" : new string('W', count);
+            Assert.Contains(mark, mbi.rebarx.ui.RebarXDrawingTab.ElevationCaption(mark));
+            var pile = One(Schedule(new PileTypeRow(0, mark, 600, 75, 40000, 2), mark,
+                new[] { new LongitudinalZoneRow(0, mark, 0, 1000, 8, 16), new LongitudinalZoneRow(1, mark, 1000, 40000, 8, 20) },
+                new[] { new SpiralZoneRow(0, mark, 0, 40000, 10, 150) },
+                new[] { new RingZoneRow(0, mark, 0, 40000, 20, 2000) }, toe: -42.575));
+            Scene source = ElevationScene.Draw(pile, "test");
+            Label[] original = Labels(source, "annotation");
+            string title = original.Single(l => l.Text.StartsWith(mark, StringComparison.Ordinal)).Text;
+            var errors = new List<string>();
+            using var renderer = new SceneRenderer(DrawingPalettes.From(Oxygen.Tokens.PackRegistry.ClayLight));
+            foreach (int width in new[] { 345, 405 })
+            foreach (int height in new[] { 300, 393, 560, 700, 900 })
+            {
+                var size = new System.Drawing.Size(width, height);
+                var (scene, view) = mbi.rebarx.ui.ElevationLayout.Place(source, size, 96, LabelledFit.MostDipPerMetre, renderer.Measure, null);
+
+                Label[] labels = Labels(scene, "annotation");
+                var boxes = new List<(string Text, System.Drawing.RectangleF Box)>();
+                foreach (Label label in labels)
+                {
+                    var p = view.ToDevice(label.Anchor);
+                    var s = renderer.Measure(label, view.DeviceLength(label.Em, label.Unit));
+                    var offset = label.BoxCorner(s.Width, s.Height, 1);
+                    var box = new System.Drawing.RectangleF(p.X + (float)offset.Item1, p.Y + (float)offset.Item2, s.Width, s.Height);
+                    if (box.Left < 0 || box.Right > width || box.Top < 0 || box.Bottom > height)
+                        errors.Add($"{width}x{height} clipped {label.Text} {box}");
+                    foreach (var other in boxes.Where(b => b.Box.IntersectsWith(box)))
+                        errors.Add($"{width}x{height} {other.Text} / {label.Text}");
+                    boxes.Add((label.Text, box));
+                }
+                Label heading = labels.Single(l => l.Alignment == LabelAlignment.Centre && !l.Text.StartsWith("drawn "));
+                Assert.Equal(title, heading.Text.Replace("\n", ""));
+                foreach (Label required in original.Where(l => l.Text.Length > 1 && l.Alignment != LabelAlignment.Centre))
+                    Assert.Contains(labels, l => l.Text == required.Text);
+                Assert.Equal(2, labels.Count(l => l.Text == "A"));
+                Assert.Equal(original.First(l => l.Alignment == LabelAlignment.Centre).Em, heading.Em);
+                if (count == 50)
+                {
+                    Assert.Contains("\n", heading.Text);
+                    Assert.True(boxes.Single(b => b.Text == heading.Text).Box.Bottom < view.ToDevice(new Point2(0, 0)).Y);
+                }
+                if (height == 900)
+                {
+                    Assert.Contains(labels, l => l.Text.StartsWith("drawn "));
+                    var cage = LabelledFit.Of(source, size, 96, LabelledFit.MostDipPerMetre,
+                        (l, em) => l.Text == title ? new System.Drawing.SizeF(0, renderer.Measure(l, em).Height) : renderer.Measure(l, em));
+                    Assert.True(view.Scale >= cage.Scale - 0.001, $"{width}x{height} {view.Scale} < {cage.Scale}");
+                }
+            }
+            Assert.Empty(errors);
+        }
+
+        /// <summary>A large, clear elevation must keep its original fit and all of its primitives.</summary>
+        [Fact]
+        public void Window_elevation_leaves_a_clear_drawing_unchanged()
+        {
+            Scene source = ElevationScene.Draw(Uniform(), "clear");
+            using var renderer = new SceneRenderer(DrawingPalettes.From(Oxygen.Tokens.PackRegistry.ClayLight));
+            var size = new System.Drawing.Size(800, 1000);
+            var fit = LabelledFit.Of(source, size, 96, LabelledFit.MostDipPerMetre, renderer.Measure);
+            var (scene, view) = mbi.rebarx.ui.ElevationLayout.Place(source, size, 96, LabelledFit.MostDipPerMetre, renderer.Measure, null);
+            Assert.Same(source, scene);
+            Assert.Equal(fit.Scale, view.Scale);
+            Assert.Equal(fit.WorldCentre, view.WorldCentre);
+        }
+
         private const string Bar1 = "drawing.bar.1";
         private const string Bar2 = "drawing.bar.2";
         private const string Bar3 = "drawing.bar.3";
