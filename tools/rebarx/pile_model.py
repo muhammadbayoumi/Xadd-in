@@ -3688,6 +3688,8 @@ def cage_cases():
                    diameter=800, stock=6000, laps=(40, 48, 48), past_size="Smaller", full="FromBottom")
     rising["preferences"]["projection"] = 0
     yield dict(id="spacing-tie-rising", note="#2280: the same gap first at 12 places and then at 16.", input=rising)
+    yield dict(id="spacing-fewer-tightest", note="#2280: 14 bars stand in the lap from 8200, but its tightest place has 8.",
+               input=zoned(12000, (0, 8300, 14, 20), (8300, 12000, 8, 12), diameter=800, stock=6000, laps=(75, 48, 48)))
 
 
 def short_zone_cases():

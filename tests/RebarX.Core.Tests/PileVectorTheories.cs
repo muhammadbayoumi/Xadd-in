@@ -345,6 +345,7 @@ namespace RebarX.Core.Tests
                 { "spacing-tie-c", 461 },
                 { "spacing-tie-d", 448 },
                 { "spacing-tie-rising", 455 },
+                { "spacing-fewer-tightest", 291 },
                 { "spacing-lower-cage", 190 },
                 { "spacing-10-21", 212 },
                 { "spacing-13-20", 212 },
