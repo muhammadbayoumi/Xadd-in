@@ -650,6 +650,16 @@ test('An edge and the bar stand at the first cell', async () => {
     // What waits there leaves the edge as it is.
     page.say(changed({ cells: [{ row: 2, at: 0, text: 'N', state: 'waiting' }] }));
     equal([at, style(cell(2, 0), '::before').left], [at, plain ? '2px' : '4px']);
+    if (plain) continue;
+    // The cursor's ring and a range's lie over 2 pixels, and the edge goes on inside them.
+    const wide = (id) => / (\d)px 0px 0px 0px inset/.exec(shadow(id).slice(roles['warning-600'].length))[1];
+    equal([at, wide(2), wide(3)], [at, '2', '2']);
+    await press('ArrowUp');
+    equal([at, wide(2), wide(3)], [at, '2', '4']);
+    await press('ArrowUp');
+    equal([at, wide(2), wide(3), style(cell(2, 0), '::before').left], [at, '4', '2', '6px']);
+    await press('Shift+ArrowDown');
+    equal([at, [2, 3].every((id) => shadow(id).includes(roles[id === 2 ? 'warning-600' : 'destructive-600'] + ' 4px 0px'))], [at, true]);
   }
 });
 
@@ -685,6 +695,14 @@ test('Long words of an empty table wrap in view', async () => {
       equal([at, left, box.left >= view.left, box.right <= view.left + 1 + card.clientWidth, box.bottom <= view.top + 1 + card.clientHeight], [at, left, true, true, true]);
     }
     equal([at, words.offsetHeight > 34], [at, width === 320]);
+    // The same table in a narrower window, scrolled as it is.
+    page.frameElement.style.width = '300px';
+    await painted(page);
+    await painted(page);
+    const now = page.document.createRange();
+    now.selectNodeContents(words);
+    const box = now.getBoundingClientRect(), view = place(card);
+    equal([at, 'narrower', box.left >= view.left, box.right <= view.left + 1 + card.clientWidth], [at, 'narrower', true, true]);
   }
 });
 

@@ -326,7 +326,13 @@
 }
 
 .table-grid tr[data-fault] > td[data-at="0"] {
-  --edge: inset 2px 0 var(--row-fault), inset 4px 0 var(--color-card);
+  --edge: inset calc(2px + var(--ringed, 0px)) 0 var(--row-fault), inset calc(4px + var(--ringed, 0px)) 0 var(--color-card);
+}
+
+/* A ring takes the first 2 of a cell, and the edge goes on inside it. */
+.table-card:focus-within .table-grid td[data-cursor],
+.table-grid td[data-sides*="l"] {
+  --ringed: 2px;
 }
 
 /* A cell's one shadow: the edge here, and the range's ring over it below. */
@@ -336,7 +342,7 @@
 
 /* What waits in the first cell leaves both as they are. */
 :root:not([data-theme="contrast"]) .table-grid tr[data-fault] > td[data-at="0"][data-state="waiting"]::before {
-  left: 4px;
+  left: calc(4px + var(--ringed, 0px));
 }
 
 /* The cursor and the selection. The shade is the current row's, and on a page with several tables only of the one with the keys.
