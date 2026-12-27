@@ -289,12 +289,9 @@ namespace mbi.window.pages
                 CloseDraft(line, header);
                 line.Typed.TryGetValue(header, out Typing cell);
                 bool blank = line.Row[header].IsBlank && !(cell?.Open.Count > 0);
-                if (blank && cell?.Reason == null)
-                {
-                    // Nothing to do here, and still the cell is this edit's: an older one refused late puts nothing back.
-                    if (cell != null) cell.Newest = number;
-                    continue;
-                }
+                // Nothing was ever typed here. Else the cell is this edit's, though it writes nothing: an older one that is refused
+                // late puts nothing back in it, unless this one is refused too.
+                if (blank && cell == null) continue;
                 cell = TypingOf(line, header);
                 edit.Took.Add(new Was { Cell = cell, Number = number, Newest = cell.Newest, Refused = cell.Refused, Reason = cell.Reason, Waited = cell.Open.LastOrDefault() });
                 cell.Newest = number;

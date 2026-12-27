@@ -1062,6 +1062,19 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
+        public void A_newer_clear_that_is_refused_too_leaves_the_text_to_the_older_one()
+        {
+            var desk = new Desk();
+            desk.Type(1, 1, Cover, "x");
+            desk.Store.Inner.FailNext(WriteOutcome.Busy);
+            desk.Clear(2, (1, Cover), (2, Length));
+            desk.Clear(3, (1, Cover), (1, Pile));
+            Assert.Equal("1.Cover=75<>", desk.Cell(1, Cover));
+            Refuse(desk);
+            Assert.StartsWith("1.Cover=x Refused ['Cover' needs a number", desk.Cell(1, Cover));
+        }
+
+        [Fact]
         public void The_cell_that_refused_a_clear_is_found_though_its_row_moved()
         {
             var desk = new Desk();
