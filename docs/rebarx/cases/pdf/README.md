@@ -231,3 +231,5 @@ All the cases' sheets in one folder. A sheet gets a new revision only when its p
 | [24-pairs-singles-pairs - P1 - Sheet 2 - rev 6.pdf](<24-pairs-singles-pairs - P1 - Sheet 2 - rev 6.pdf>) | `cc6346ac` | LAST on an end detail's shorter last ring gap, where it shows and fits (#2244); a detail's words up to 0.8 mm along (#2134); white behind words a line crosses (#1344) |
 | [25-spiral-in-the-cap - P1 - Sheet 2 - rev 0.pdf](<25-spiral-in-the-cap - P1 - Sheet 2 - rev 0.pdf>) | `7e623226` | no comma in the sheets' numbers (#1979); a section says AT LAP or NO MAIN BARS (#2278); case 25, the spiral in the pile cap (#1215) |
 | [25-spiral-in-the-cap - P1 - Sheet 2 - rev 1.pdf](<25-spiral-in-the-cap - P1 - Sheet 2 - rev 1.pdf>) | `cc6346ac` | LAST on an end detail's shorter last ring gap, where it shows and fits (#2244); a detail's words up to 0.8 mm along (#2134); white behind words a line crosses (#1344) |
+| [26-pitch-rounded-down - P1 - Sheet 2 - rev 0.pdf](<26-pitch-rounded-down - P1 - Sheet 2 - rev 0.pdf>) | `71d023b1` | First print |
+| [27-diameter-2500 - P1 - Sheet 2 - rev 0.pdf](<27-diameter-2500 - P1 - Sheet 2 - rev 0.pdf>) | `71d023b1` | First print |
