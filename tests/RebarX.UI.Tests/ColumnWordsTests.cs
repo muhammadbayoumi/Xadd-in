@@ -52,7 +52,7 @@ namespace RebarX.UI.Tests
                 "Round as the code says", "Bar shape reference", "Key plan piles", "Bars past zone change",
                 "Stagger of the laps in a bundle", "Test pile title", "Setting-out piles", "Coordinate grid",
                 "Bar projection unit", "Show lap sections", "Spiral at a cage joint", "Full stock bars", "Detailing reference",
-                "Spiral into the pile cap",
+                "Spiral into the pile cap", "Start the spiral and rings 75 mm below the pile head",
             };
             expected.AddRange(choices.Select(header => (PileTables.Settings, header, "Left blank, so RebarX takes this choice.")));
             Assert.Equal(expected, Columns());

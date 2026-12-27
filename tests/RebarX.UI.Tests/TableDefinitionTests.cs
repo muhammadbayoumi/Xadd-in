@@ -110,6 +110,7 @@ namespace RebarX.UI.Tests
                     "Detailing reference | Choice | optional |  | ACI 318-25",
                     "Spiral into the pile cap | Boolean | optional | ",
                     "Spiral height in the pile cap | Number | optional | mm",
+                    "Start the spiral and rings 75 mm below the pile head | Boolean | optional | ",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -372,7 +373,7 @@ namespace RebarX.UI.Tests
                 CellValue.Empty,     // the crane's limit, blank for the stock length (#1222)
                 CellValue.FromText("Lap"), CellValue.FromText("From top"),     // the spiral at a joint between cages
                 CellValue.FromText("ACI 318-25"),   // the code a cage is checked against (#1522)
-                CellValue.FromBoolean(false), CellValue.Empty,
+                CellValue.FromBoolean(false), CellValue.Empty, CellValue.FromBoolean(true),
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

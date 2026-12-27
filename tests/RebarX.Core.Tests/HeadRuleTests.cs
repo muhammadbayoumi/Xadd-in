@@ -7,7 +7,7 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The first ring and the first spiral turn sit 75 mm below the pile head (#1561 -7965409129, ACI MNL-66(20), FND-150
+    /// By default the first ring and the first spiral turn sit 75 mm below the pile head (#1561 -7965409129, ACI MNL-66(20), FND-150
     /// item 9), while the zones stay typed from 0 and Z-01 checks them from the head.
     /// </summary>
     public class HeadRuleTests
@@ -36,6 +36,41 @@ namespace RebarX.Core.Tests
         }
 
         private static double[] Levels(PileTypeSchedule type) => type.Rings.Select(r => r.At).ToArray();
+
+        [Theory]
+        [InlineData(true, true, "both")]
+        [InlineData(true, false, "spiral")]
+        [InlineData(false, true, "rings")]
+        [InlineData(false, false, null)]
+        public void Clearing_the_box_warns_once_for_the_roles_made(bool spiral, bool rings, string part)
+        {
+            var input = new Input { Preferences = new PilePreferences(12000, 40, 60, 40, 100, transverseBelowHead: false) };
+            if (!spiral) input.Spiral.Clear();
+            if (!rings) input.Rings.Clear();
+            var schedule = input.Build();
+            var type = Expect.Type(schedule, "P1");
+            if (spiral) Assert.Equal(0, type.Placements.First(p => p.Role == BarRole.Spiral).From);
+            if (rings) Assert.Equal(0, type.Rings.First().At);
+            var warning = schedule.Issues.SingleOrDefault(i => i.RuleId == "Z-11");
+            if (part == null) Assert.Null(warning);
+            else
+            {
+                Assert.Equal(IssueSeverity.Warning, warning.Severity);
+                Assert.Equal(part, warning.Data["part"]);
+                Assert.Equal("75", warning.Data["first"]);
+                Expect.Cell(warning.Cells.Single(), PileTables.Settings, 0, "TransverseBelowHead");
+            }
+        }
+
+        [Fact]
+        public void A_stopped_spiral_is_not_named_in_the_head_warning()
+        {
+            var input = new Input { Preferences = new PilePreferences(12000, 40, 60, 40, 100, transverseBelowHead: false) };
+            input.Spiral[0] = new SpiralZoneRow(0, "P1", 500, 12000, 10, 150);
+            var schedule = input.Build();
+            Assert.True(Expect.Type(schedule, "P1").IsBlocked(BarRole.Spiral));
+            Assert.Equal("rings", Assert.Single(schedule.Issues, i => i.RuleId == PileRules.TransverseAtHead).Data["part"]);
+        }
 
         [Fact]
         public void The_distance_is_75_mm() => Assert.Equal(75, PilePreferences.FirstTransverseBelowHead);

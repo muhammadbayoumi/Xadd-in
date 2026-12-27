@@ -156,6 +156,7 @@ namespace mbi.rebarx.ui
                                  "Above pile cut-off, excluding embedment. Blank uses ACI 318-25 tension development length (Ld). Enter 0 for none, or a number in d or mm.",
                                  unitHeader: RebarXTables.HeaderOf(PileTables.Settings, PileTables.ProjectionUnit)),
                 Row(PileTables.Embedment, EmbedmentSource),
+                Row(PileTables.TransverseBelowHead, "ACI MNL-66(20), FND-150 item 9. Cleared: they start at the pile head"),
                 Row(PileTables.SpiralIntoCap, "Off: the spiral and rings stop at the pile head. On: they go on round the bars in the cap"),
                 Row(PileTables.SpiralIntoCapLength, "Above pile cut-off; blank = "
                     + PilePreferences.FirstTransverseBelowHead.ToString(CultureInfo.InvariantCulture) + " mm below the bars' ends"),
