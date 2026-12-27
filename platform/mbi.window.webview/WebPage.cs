@@ -39,8 +39,8 @@ namespace mbi.window.webview
         private int _starts;
         private int _waited;
         private bool _ready;
-        private readonly Queue<Action> _next = new Queue<Action>();
-        private bool _taking;
+        private readonly Queue<Action> _held = new Queue<Action>();
+        private bool _alone;
 
         /// <summary>The page of <paramref name="window"/>, not opened yet.</summary>
         /// <param name="window">The window the page stands in.</param>
@@ -171,19 +171,40 @@ namespace mbi.window.webview
                 SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
         }
 
-        // Out of the browser's own call, only while this browser is the one held, and one ends before the next begins. A paste waits for the clipboard, and while the program that copied is slow Windows can run
-        // what the window has posted to itself: a value typed after the paste would be taken before it, and the paste refused. The
-        // browser's end waits too, since what the page sent before it is still taken.
+        // Out of the browser's own call, and only while this browser is the one held. What comes while the clipboard is read waits, and
+        // is taken in its order once the paste has ended.
         private void InTurn(IPageBrowser browser, string operation, Action action)
         {
-            _next.Enqueue(() =>
+            void Take()
             {
                 if (ReferenceEquals(browser, _browser)) ModuleGuard.Run(_log, operation, action);
-            });
-            if (_taking) return;
-            _taking = true;
-            while (_next.Count > 0) _next.Dequeue()();
-            _taking = false;
+            }
+
+            if (_alone || _held.Count > 0)
+            {
+                _held.Enqueue(Take);
+                return;
+            }
+
+            Take();
+            while (_held.Count > 0) _held.Dequeue()();
+        }
+
+        /// <summary>
+        /// Reads the clipboard with nothing of the page taken meanwhile. While the program that copied is slow Windows can run what the
+        /// window has posted to itself: a value typed after the paste would be taken before it, and the paste refused.
+        /// </summary>
+        internal T Alone<T>(Func<T> read)
+        {
+            _alone = true;
+            try
+            {
+                return read();
+            }
+            finally
+            {
+                _alone = false;
+            }
         }
 
         private void Read(string source, string json)
@@ -286,7 +307,7 @@ namespace mbi.window.webview
             ModuleGuard.Run(_log, "Closing the page", () =>
             {
                 _browser?.Ask();
-                if (_browser == null || (_browser.Answered && !_taking)) return;
+                if (_browser == null || (_browser.Answered && !_alone)) return;
                 _left = 0;
                 _leaving.Start();
                 putOff = true;
@@ -297,7 +318,7 @@ namespace mbi.window.webview
         private void Leave()
         {
             bool hangs = _browser != null && !_browser.Answered;
-            if ((hangs || _taking) && ++_left < LastTurns) return;
+            if ((hangs || _alone) && ++_left < LastTurns) return;
             if (hangs) _browser.TakeAsHung();
 
             CloseNow();

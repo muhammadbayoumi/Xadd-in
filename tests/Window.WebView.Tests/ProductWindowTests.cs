@@ -234,7 +234,8 @@ namespace Window.WebView.Tests
                 File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             _ends.Add(window.Window);
             object Held(object by, string field) => by.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(by);
-            var clipboard = Assert.IsType<WindowClipboard>(Held(Held(Held(window, "_talk"), "_tables"), "clipboard"));
+            var quiet = Assert.IsType<QuietClipboard>(Held(Held(Held(window, "_talk"), "_tables"), "clipboard"));
+            var clipboard = Assert.IsType<WindowClipboard>(Held(quiet, "_clipboard"));
             Assert.Equal((Func<string>)ExcelClipboard.ReadText, Held(clipboard, "_text"));
             Assert.Equal((WindowClipboard.SpreadsheetReader)ExcelClipboard.ReadSpreadsheet, Held(clipboard, "_spreadsheet"));
         }

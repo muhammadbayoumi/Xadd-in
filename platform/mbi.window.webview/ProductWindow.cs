@@ -54,7 +54,8 @@ namespace mbi.window.webview
                 void Later(Action action) => Window.Post(() => ModuleGuard.Run(log, "Bringing the window up to date", action));
                 Size inside = Inside();
                 _talk = new WindowTalk(_page.Send, Later, log, inside.Width, inside.Height, store.ReadWindowSettings() ?? WindowSettings.Install,
-                                       store.ReadParts() ?? KeptParts.Install, store.ChangeParts, look, separators, font, places, clipboard);
+                                       store.ReadParts() ?? KeptParts.Install, store.ChangeParts, look, separators, font, places,
+                                       clipboard == null ? null : new QuietClipboard(clipboard, _page));
             }
             catch
             {

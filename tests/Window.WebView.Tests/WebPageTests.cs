@@ -97,6 +97,37 @@ namespace Window.WebView.Tests
         // The words in the window once the page is given up.
         private string Said() => Assert.IsType<Label>(Assert.Single(_window.Controls.Cast<Control>())).Text;
 
+        // As a press that opens a dialog does. Kept until it ends, the second press of a double click would open the dialog again.
+        [Theory]
+        [InlineData(false, "press, select, select ended, press ended")]
+        [InlineData(true, "press, press ended, select, select ended")]
+        public void Only_a_clipboard_that_is_read_keeps_the_next_message_waiting(bool clipboard, string expected)
+        {
+            var order = new List<string>();
+            _page.Received += message =>
+            {
+                if (message.Name == "ready") return;
+                order.Add(message.Name);
+                int Wait()
+                {
+                    if (message.Name == "press") _made[0].Send("{\"t\":\"select\",\"v\":1}");
+                    Pump();
+                    return 0;
+                }
+                if (clipboard) _page.Alone(Wait);
+                else Wait();
+                order.Add(message.Name + " ended");
+            };
+            _page.Open();
+            Pump();
+            _made[0].Send(Ready);
+            _made[0].Send("{\"t\":\"press\",\"v\":1}");
+            Pump();
+
+            Assert.Equal(expected, string.Join(", ", order));
+            Assert.Empty(_log.Errors);
+        }
+
         [Fact]
         public void The_page_and_the_window_hold_the_same_names()
         {
