@@ -336,9 +336,20 @@ namespace mbi.platform.window
         /// <inheritdoc />
         protected override void OnLayout(LayoutEventArgs levent)
         {
+            // AutoScroll measures the children's bounds in base.OnLayout.
+            int width = ClientSize.Width;
+            if (_problems != null) LayoutSections();
             base.OnLayout(levent);
-            // AutoScroll lays the panel out as it is set, before its parts are made.
-            if (_problems == null) return;
+            // A vertical bar appearing or disappearing changes the space the grids can use.
+            if (_problems != null && ClientSize.Width != width)
+            {
+                LayoutSections();
+                AdjustFormScrollbars(AutoScroll);
+            }
+        }
+
+        private void LayoutSections()
+        {
             int width = Math.Max(0, ClientSize.Width - _edgeRoom);
             int y = AutoScrollPosition.Y;
             int problems = ProblemsHeight(width);
@@ -356,7 +367,11 @@ namespace mbi.platform.window
                     y += part.Line.Height;
                 }
                 y += Scaled(GridGap);
-                part.Grid.Bounds = new Rectangle(0, y, width, GridHeight(part.Grid));
+                // Source fills spare space. Only its minimum counts towards genuine overflow.
+                DataGridViewColumnCollection columns = part.Grid.Columns;
+                int minimum = columns[ColumnName].Width + columns[ValueName].Width
+                    + columns[UnitName].Width + columns[SourceName].MinimumWidth;
+                part.Grid.Bounds = new Rectangle(AutoScrollPosition.X, y, Math.Max(width, minimum), GridHeight(part.Grid));
                 y += part.Grid.Height;
                 first = false;
             }
