@@ -85,6 +85,17 @@ namespace RebarX.UI.Tests
             Assert.Same(moved, Plan.Shown.Parts.Single().Scene);
         }
 
+        // The sheets are made once for a reading of the tables, and again for the next one.
+        [Fact]
+        public void The_drawing_is_made_anew_after_an_edit_and_only_then()
+        {
+            Open();
+            var before = Drawing.Shown.Parts.First().Scene;
+            Assert.Same(before, Drawing.Shown.Parts.First().Scene);
+            Edit("Cut-off");
+            Assert.NotSame(before, Drawing.Shown.Parts.First().Scene);
+        }
+
         [Fact]
         public void Status_has_the_new_count()
         {

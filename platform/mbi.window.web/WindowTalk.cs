@@ -64,7 +64,7 @@ namespace mbi.window.web
             _regions.Changed += SendWidths;
             _frame = new WindowFrame(_send, _later, _regions, places);
             _tables = new TablesView(_frame, _send, _later, separators);
-            _pane = new PaneView(_frame, _regions, new TrueTypeFont(font), _send, () => Math.Max(1, _height - RowsOverTheDrawing));
+            _pane = new PaneView(_frame, _regions, new TrueTypeFont(font), _send, () => Math.Max(1, _height - RowsOverTheDrawing), _tables.SessionOf);
         }
 
         /// <summary>Adds an open project. The first one is shown.</summary>

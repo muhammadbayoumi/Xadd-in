@@ -28,11 +28,12 @@ namespace mbi.window.web
         private Dictionary<string, EntityRef> entities;
 
         // The owner supplies the height left below the tabs and choices, and gives every drag to Drag.
+        // sessionOf: the session of a table of the open page, from whoever keeps them, who hears the frame first.
         internal PaneView(WindowFrame frame, WindowRegions regions, TrueTypeFont font, Action<string> send,
-                          Func<int> availableHeight)
+                          Func<int> availableHeight, Func<string, TableSession> sessionOf)
         {
             this.frame = frame;
-            selections = new PageSelections(frame, send);
+            selections = new PageSelections(frame, sessionOf, send);
             this.regions = regions;
             this.font = font;
             measure = FontMeasure.Of(font);
