@@ -13,6 +13,7 @@ const leastWidth = 40;
 const leftWidth = 34; // The narrow column with the new row's star.
 const nameShare = 0.3; // Most of the width that the first column keeps while the others scroll: today's window (issue 1850).
 const dragTime = 50; // Between two steps of a drag that has left the table.
+let tables = 0; // Two tables can have one title, so each names its current cell by a number of its own.
 const tail = 6; // Characters that a name cut in the middle keeps of its end: the same.
 
 type Cell = { text: string } & More;
@@ -97,6 +98,7 @@ export class Table {
   private nameRoom = 0;
   private fitted = '';
   private readonly picked = new Selection();
+  private readonly cursorId = `table-cursor-${++tables}`;
   private readonly words: HTMLElement;
   private newRow: HTMLTableRowElement | null = null;
   // Where each column begins, and where the last one ends.
@@ -121,6 +123,8 @@ export class Table {
       if (!this.grid) return;
       this.fit();
       this.draw();
+      // A name can be cut now, or no longer.
+      this.speak();
     });
     this.sizes.observe(this.card);
   }
@@ -459,17 +463,35 @@ export class Table {
       this.newRow.toggleAttribute('data-over', over);
     }
     const there = cursor !== null && (cursor.row === newLine ? this.newRow !== null : this.drawn.has(cursor.row)) && index >= 0;
-    // It names a cell of its own: two tables of a page have one each.
     const cell = there ? this.grid?.querySelector('[data-cursor]') : null;
-    if (cell) cell.id = `cursor-${this.grid!.getAttribute('aria-label')!.replace(/\W+/g, '-')}`;
+    if (cell) cell.id = this.cursorId;
     if (this.grid) set(this.grid, 'aria-activedescendant', cell?.id);
+  }
+
+  /** Puts the current cell's words under the table. They take their room from the card, and a cell that was in view stays there. */
+  private speak() {
+    const cell = this.picked.cursor, row = cell && this.rows.get(cell.row), words = (row && this.spoken(row, this.picked.at)) ?? '';
+    if (this.words.textContent === words) return;
+    const seen = this.away() === 0;
+    this.words.textContent = words;
+    this.words.hidden = !words;
+    if (seen && this.away() !== 0) {
+      this.card.scrollTop += this.away();
+      this.draw();
+    }
+  }
+
+  /** How far the view has to go down, or up below 0, to show the current row whole. */
+  private away() {
+    const top = this.picked.index * rowHeight - this.card.scrollTop, room = this.card.clientHeight - 2 * rowHeight;
+    const down = top < 0 ? top : Math.max(0, top - room);
+    // On a screen of 125 % the browser rounds where it is scrolled to a part of a pixel.
+    return this.picked.index < 0 || Math.abs(down) < 1 ? 0 : down;
   }
 
   // After the cursor moved, or what stands under it changed: the words under the table, and the window.
   private moved() {
-    const cell = this.picked.cursor, row = cell && this.rows.get(cell.row), words = row ? this.spoken(row, this.picked.at) : undefined;
-    this.words.hidden = !words;
-    if (this.words.textContent !== (words ?? '')) this.words.textContent = words ?? '';
+    this.speak();
     if (this.telling) return;
     this.telling = true;
     // Once for each picture, and the last place alone: a held arrow does not fill the window's queue.
@@ -493,11 +515,12 @@ export class Table {
 
   /** Brings the current cell into view, whole and by the least move, and draws: the browser would tell of the scroll later. */
   private reveal() {
+    // First the words, since the card has the room that they leave.
+    this.speak();
     const { index, at } = this.picked, { card } = this;
     if (index >= 0) {
-      const high = card.clientHeight - rowHeight, top = index * rowHeight, down = card.scrollTop;
-      if (top < down) card.scrollTop = top;
-      else if (top + rowHeight > down + high) card.scrollTop = top + rowHeight - high;
+      const down = this.away();
+      if (down !== 0) card.scrollTop += down;
       const stays = this.starts[1], from = this.starts[at], to = this.starts[at + 1], along = card.scrollLeft;
       if (at > 0 && from - along < stays) card.scrollLeft = from - stays;
       else if (at > 0 && to - along > card.clientWidth) card.scrollLeft = Math.min(from - stays, to - card.clientWidth);
@@ -526,6 +549,8 @@ export class Table {
     else this.picked.go(index, Number(cell.dataset.at), event.shiftKey);
     this.reveal();
     this.stopDrag();
+    // The new-row line begins no range.
+    if (row === this.newRow) return;
     const ending = new AbortController(), view = this.card.ownerDocument.defaultView!;
     let { clientX: x, clientY: y } = event;
     const step = () => {

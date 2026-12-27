@@ -11,6 +11,8 @@ export const newLine = 0;
 /** A key as the table hears it. */
 export interface Key {
   key: string;
+  /** The letter by the user's layout: 65 is A, also where the key gives an Arabic letter. */
+  keyCode: number;
   ctrlKey: boolean;
   shiftKey: boolean;
 }
@@ -75,13 +77,12 @@ export class Selection {
     const column = names.includes(this.cursor.column) ? this.cursor.column : names[0];
     let row = this.cursor.row;
     if (row === newLine ? !adds : !now.has(row)) row = this.nearest(before, was, now, held);
-    const moved = row !== this.cursor.row || column !== this.cursor.column;
     this.cursor = { row, column };
     if (this.start && !there(this.start)) this.start = this.cursor;
     for (const id of this.rows) if (id === newLine ? !adds : !now.has(id)) this.rows.delete(id);
     for (const name of this.columns) if (!names.includes(name)) this.columns.delete(name);
-    // The cursor stands in the range it ended. One that had to move, with nothing else left, is a range of itself.
-    if (this.rows.size === 0 || this.columns.size === 0 || (moved && !this.rows.has(row))) this.only();
+    // What is left of a range stays chosen, also where the cursor had to leave it. One cell is no range.
+    if (!this.several) this.only();
   }
 
   private nearest(before: number[], was: number, now: Set<number>, held: Set<number>): number {
@@ -102,14 +103,22 @@ export class Selection {
 
   /** Goes to a cell by its places, or lengthens the range to it from the cell where it began. */
   go(index: number, at: number, lengthen = false) {
+    const passed = lengthen ? this.passed() : null;
     // The new-row line is in no range of several cells.
     const row = Math.max(0, Math.min(lengthen ? Math.max(0, this.order.length - 1) : this.last, index));
     this.cursor = this.cellAt(row, Math.max(0, Math.min(this.names.length - 1, at)));
     if (!lengthen || !this.start || this.start.row === newLine || this.cursor.row === newLine) return this.only();
     const [top, bottom] = [this.placeOf(this.start.row), this.index].sort((a, b) => a - b);
     const [left, right] = [this.names.indexOf(this.start.column), this.at].sort((a, b) => a - b);
-    this.rows = new Set(this.order.slice(top, bottom + 1));
+    this.rows = new Set(this.order.slice(top, bottom + 1).filter((id) => !passed!.has(id)));
     this.columns = new Set(this.names.slice(left, right + 1));
+  }
+
+  // The rows that came between the selected ones: the user did not choose them, so a longer range does not take them either.
+  private passed() {
+    if (!this.start || !this.cursor) return new Set<number>();
+    const [top, bottom] = [this.placeOf(this.start.row), this.index].sort((a, b) => a - b);
+    return new Set(this.order.slice(top, bottom + 1).filter((id) => !this.rows.has(id) && id !== this.cursor!.row));
   }
 
   /** Selects whole rows: the one of that place, or all from where the range began. */
@@ -120,10 +129,15 @@ export class Selection {
   }
 
   /** Does what a key says, and whether it was one of the table's. page is how many rows a page goes. */
-  key({ key, ctrlKey, shiftKey }: Key, page: number): boolean {
+  key({ key, keyCode, ctrlKey, shiftKey }: Key, page: number): boolean {
     if (!this.cursor) return false;
     const { index, at } = this, bottom = Math.max(0, this.order.length - 1), end = this.names.length - 1;
     const to = (row: number, column: number) => (this.go(row, column, shiftKey), true);
+    if (keyCode === 65 && ctrlKey && !shiftKey && this.order.length > 0) {
+      this.rows = new Set(this.order);
+      this.columns = new Set(this.names);
+      return true;
+    }
     switch (key) {
       case 'ArrowUp': return to(ctrlKey ? 0 : index - 1, at);
       case 'ArrowDown': return to(ctrlKey ? Math.max(index, bottom) : index + 1, at);
@@ -135,12 +149,6 @@ export class Selection {
       case 'PageDown': return to(Math.max(index, Math.min(bottom, index + page)), at);
       case ' ':
         if (!shiftKey || ctrlKey || this.cursor.row === newLine) return false;
-        this.columns = new Set(this.names);
-        return true;
-      case 'a':
-      case 'A':
-        if (!ctrlKey || shiftKey || this.order.length === 0) return false;
-        this.rows = new Set(this.order);
         this.columns = new Set(this.names);
         return true;
       default: return false;

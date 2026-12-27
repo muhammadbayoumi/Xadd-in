@@ -242,7 +242,7 @@
   font-weight: inherit;
 }
 
-.table-new[data-over] b {
+.table-grid:focus .table-new[data-over] b {
   visibility: hidden;
 }
 
@@ -272,7 +272,7 @@
   background-image: linear-gradient(var(--color-tertiary), var(--color-tertiary));
 }
 
-.table-grid tr[data-current] > td[data-picked]:not([data-cursor]) {
+.table:is(:only-child, :focus-within) .table-grid tr[data-current] > td[data-picked]:not(.table-left, [data-cursor]) {
   background-image: linear-gradient(var(--color-tertiary), var(--color-tertiary)), linear-gradient(var(--color-tertiary), var(--color-tertiary));
 }
 

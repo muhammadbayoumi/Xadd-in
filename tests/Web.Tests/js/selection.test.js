@@ -171,12 +171,18 @@ test('The window hears where the cursor is, once a frame', async () => {
   const { page, selects, frame } = await openTable();
   await frame();
   equal([selects(), page.sent.find(({ t }) => t === 'select')], [['1/C0'], { t: 'select', v: 1, page: 'made', table: 'made', row: 1, column: 'C0' }]);
-  let frames = 0;
-  const count = () => { frames += 1; page.requestAnimationFrame(count); };
+  // How many it hears between two pictures: never two.
+  let before = selects().length, most = 0;
+  const count = () => { most = Math.max(most, selects().length - before); before = selects().length; page.requestAnimationFrame(count); };
   page.requestAnimationFrame(count);
   await press('ArrowDown', { times: 10 });
   await frame();
-  equal([selects().at(-1), selects().length - 1 <= frames], ['11/C0', true]);
+  equal([selects().at(-1), most], ['11/C0', 1]);
+  // Ten keys before one picture: the last place alone.
+  const heard = selects().length;
+  for (let each = 0; each < 10; each++) page.document.activeElement.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+  await frame();
+  equal(selects().slice(heard), ['1/C0']);
   await press('Ctrl+End');
   await press('ArrowDown');
   await frame();
@@ -186,6 +192,9 @@ test('The window hears where the cursor is, once a frame', async () => {
   page.say(changed({ cells: [{ row: 100, at: 1, text: '9' }] }));
   await frame();
   equal(selects().length, told);
+  page.say({ ...tableOf(5, 5), page: 'second' });
+  await frame();
+  equal(page.sent.filter(({ t }) => t === 'select').at(-1), { t: 'select', v: 1, page: 'second', table: 'made', row: 1, column: 'C0' });
   page.say({ ...tableOf(0, 0, { head: { newRow: undefined } }), page: 'other' });
   await frame();
   equal(page.sent.filter(({ t }) => t === 'select').at(-1), { t: 'select', v: 1, page: 'other', table: 'made', row: 0, column: '' });
@@ -196,7 +205,7 @@ test('Keys that are not the table are left alone', async () => {
   const stopped = [];
   page.addEventListener('keydown', (event) => { if (event.key !== 'Alt') stopped.push(event.defaultPrevented); });
   for (const key of ['Alt+ArrowLeft', 'x', 'Enter', 'F2', 'Delete', 'Escape', 'ArrowDown', 'Tab']) await press(key);
-  equal([stopped, at()], [[false, false, false, false, false, false, true, false], '2/0']);
+  equal([stopped, at(), page.document.activeElement.closest('.table')], [[false, false, false, false, false, false, true, false], '2/0', null]);
 });
 
 test('The words of a fault stand under the table', async () => {
@@ -255,12 +264,14 @@ test('Of several tables, the one with the keys is shaded', async () => {
   const [first, second] = page.document.querySelectorAll('[role="grid"]');
   const looks = () => [first, second].map((grid) => { const cell = grid.querySelector('[data-cursor]'), { backgroundImage, outlineStyle } = page.getComputedStyle(cell); return [backgroundImage !== 'none', outlineStyle]; });
   equal(looks(), [[false, 'none'], [false, 'none']]);
-  second.focus();
+  second.focus({ preventScroll: true });
   equal(looks(), [[false, 'none'], [true, 'solid']]);
   // Each is as high as its rows, and the page scrolls to the row.
   await press('Ctrl+End');
-  const { top, bottom } = second.querySelector('[data-cursor]').getBoundingClientRect();
-  equal([top >= 0, bottom <= 300, first.getAttribute('aria-activedescendant') === second.getAttribute('aria-activedescendant')], [true, true, false]);
+  const whole = () => { const { top, bottom } = second.querySelector('[data-cursor]').getBoundingClientRect(); return [top >= 0, bottom <= 300]; };
+  equal(whole(), [true, true]);
+  await press('Ctrl+Home');
+  equal(whole(), [true, true]);
 });
 
 test('One table keeps its shade without the keys', async () => {
@@ -283,4 +294,78 @@ test('A cut name is said whole, and many lines scroll', async () => {
   equal([words.textContent, words.scrollHeight > words.clientHeight], [long, false]);
   page.say(changed({ cells: [{ row: 1, at: 0, text: 'x', state: 'refused', reason: 'One line.\n'.repeat(12), held: 'N' }] }));
   equal([words.offsetHeight, words.scrollHeight > words.clientHeight], [120, true]);
+});
+
+test('Two tables of one title name each its own cell', async () => {
+  const page = await openPage(800, 600), made = tableOf(3, 3);
+  for (const id of ['a', 'b']) page.say({ ...made, tables: ['a', 'b'], id, head: { ...made.head, caption: '\u062e\u0648\u0627\u0632\u064a\u0642' } });
+  equal([...page.document.querySelectorAll('[role="grid"]')].map((grid) => grid.contains(page.document.getElementById(grid.getAttribute('aria-activedescendant')))), [true, true]);
+});
+
+test('A click on the new-row line stays there', async () => {
+  const { at, picked, page, frame, selects } = await openTable({ count: 4 });
+  await click(page.document.querySelector('.table-new [data-at="1"]'));
+  await frame();
+  equal([at(), picked(), selects().at(-1)], ['0/1', [], '0/C1']);
+});
+
+test('The rows left of a range stay selected', async () => {
+  const { page, at, picked } = await openTable({ count: 6 });
+  for (const key of ['ArrowDown', 'ArrowDown', 'Shift+ArrowDown', 'Shift+ArrowDown']) await press(key);
+  page.say(changed({ order: [1, 2, 3, 4, 6] }));
+  equal([at(), picked()], ['6/0', ['3/0', '4/0']]);
+});
+
+test('A row that came between is not taken later', async () => {
+  const { page, at, picked } = await openTable({ count: 6 });
+  for (const key of ['ArrowDown', 'ArrowDown', 'Shift+ArrowDown', 'Shift+ArrowDown']) await press(key);
+  page.say(changed({ order: [1, 2, 3, 20, 4, 5, 6], cells: [0, 1, 2, 3, 4].map((column) => ({ row: 20, at: column, text: 'new' })) }));
+  await press('Shift+ArrowRight');
+  equal([at(), picked()], ['5/1', ['3/0', '3/1', '4/0', '4/1', '5/0', '5/1']]);
+  await press('Shift+ArrowDown');
+  equal([at(), picked().filter((each) => each.endsWith('/0'))], ['6/1', ['3/0', '4/0', '5/0', '6/0']]);
+});
+
+test('The words under the table never hide the cell', async () => {
+  const refused = (row) => changed({ cells: [{ row, at: 0, text: 'x', state: 'refused', reason: 'No.', held: 'N' }] });
+  const { page, at, whole, card } = await openTable();
+  page.say(refused(12));
+  const high = card().clientHeight;
+  await press('ArrowDown', { times: 11 });
+  equal([at(), card().clientHeight < high, whole()], ['12/0', true, true]);
+  // Also where the words come to a cell that is in view at the lower edge.
+  await press('ArrowDown', { times: 9 });
+  equal(whole(), true);
+  page.say(refused(21));
+  equal([at(), page.document.querySelector('.table-words').textContent, whole()], ['21/0', 'No.', true]);
+});
+
+test('All of it, on an Arabic keyboard', async () => {
+  const { picked } = await openTable({ count: 3 });
+  await press('Ctrl+a', { as: '\u0634' });
+  equal(picked().length, 15);
+});
+
+test('The range lies over the shade of its row', async () => {
+  const { cell, style } = await openTable();
+  for (const key of ['Shift+ArrowDown', 'Shift+ArrowRight']) await press(key);
+  equal([cell(1, 0), cell(2, 0), cell(2, 1), cell(2, 2)].map((each) => style(each).backgroundImage.split('linear-gradient').length - 1), [1, 2, 1, 1]);
+});
+
+test('The new-row words come back without the keys', async () => {
+  const { page, style } = await openTable({ count: 1 });
+  await press('ArrowDown');
+  const words = page.document.querySelector('.table-new b'), ringed = style(words).visibility;
+  await press('Tab');
+  equal([ringed, style(words).visibility], ['hidden', 'visible']);
+});
+
+test('The words follow the width of the name', async () => {
+  const name = 'A name of some length that fits a wide window';
+  const { page } = await openTable({ width: 1400, message: tableOf(2, 5, { name: () => name }) }), words = page.document.querySelector('.table-words');
+  equal(words.textContent, '');
+  page.frameElement.style.width = '500px';
+  await until(() => words.textContent === name);
+  page.frameElement.style.width = '1400px';
+  await until(() => words.textContent === '' && words.offsetHeight === 0);
 });
