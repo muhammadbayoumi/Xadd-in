@@ -424,6 +424,25 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void LaterSet_IsNotSentOnceTheTableIsDetached()
+        {
+            With(rig =>
+            {
+                IDisposable attached = TableEdits.Attach(rig.View, rig.Edits, Piles.TableId);
+                rig.Store.FailNext(WriteOutcome.Busy);
+                rig.View.AddRow();
+                rig.Type(2, "Pile", "C-01");
+                rig.Type(2, "Length", "9");
+                Assert.Equal(0, rig.Edits.RetryPending());
+
+                // The view stays open, so its next turn comes with the later Set posted.
+                attached.Dispose();
+                Application.DoEvents();
+                Assert.True(rig.Stored.Rows[2]["Length"].IsBlank);
+            }, attach: false);
+        }
+
+        [Fact]
         public void DisposedView_Detaches()
         {
             With(rig =>
