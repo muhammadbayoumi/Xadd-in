@@ -131,6 +131,8 @@ namespace RebarX.Core.Tests
                 { "BarsContinue", "Z-04" },
                 { "EmptyRingZone", "Z-05" },
                 { "TransverseAboveToe", "Z-06" },
+                { "SpiralPitchRounded", "Z-07" },
+                { "EmptySpiralZone", "Z-08" },
                 { "NoRoom", "F-01" },
                 { "LapTooLong", "K-01" },
                 { "RingLongerThanStock", "K-02" },

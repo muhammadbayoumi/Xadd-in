@@ -164,7 +164,7 @@ namespace RebarX.Core.Tests
                 { "laps-each-bar-alone", 529 },
                 { "rings-even", 304 },
                 { "rings-from-top", 304 },
-                { "head-zones-in-the-top-75", 413 },     // #1561: a first zone that ends above, at and just below 75
+                { "head-zones-in-the-top-75", 415 },     // #1561: a first zone that ends above, at and just below 75
                 { "rings-bs8666-2020", 304 },     // #1555: rings-from-top under BS 8666:2020, every ring 25 mm longer
                 { "bottom-cover", 1040 },
                 { "bottom-cover-refused", 263 },
@@ -192,8 +192,12 @@ namespace RebarX.Core.Tests
                 { "lap-rise-bundle-evens-out", 239 },     // a bundle lower down that loses its whole bar, nothing wasted: suggested
                 { "lap-rise-bundle-fewer-bars", 260 },     // a bundle lower down cut from two bars, not three: suggested
                 { "lap-rise-runs-apart", 253 },     // two runs, a bundle's second bars among them, named apart in mark order
-                { "round-as-code", 181 },     // #1556: the box ticked, A and B to 5 mm, lengths up to 25
+                { "round-as-code", 182 },     // #1556: the box ticked, A and B to 5 mm, lengths up to 25
                 { "round-as-code-not-ticked", 181 },
+                { "round-near-bar", 161 },
+                { "round-two-cages", 162 },
+                { "round-two-zones", 221 },
+                { "round-toe", 162 },
                 { "size-change-larger-runs-on", 996 },     // #1558: the larger bar runs on, down or up; both kinds of bar
                 { "size-change-smaller-runs-on", 996 },
                 { "blank-laps-none", 378 },     // #1527, #1800: every lap blank, over the steel and concrete grades
@@ -342,6 +346,7 @@ namespace RebarX.Core.Tests
                 { "caps-past-mm", 103 },
                 { "caps-past-no-room", 103 },
                 { "caps-past-thin", 103 },
+                { "caps-past-tied-caps", 103 },
                 { "caps-past-two-caps", 104 },
                 { "caps-past-two-sizes", 124 },
                 { "cages-from-bottom-stop-at-size-change", 231 },
@@ -406,9 +411,9 @@ namespace RebarX.Core.Tests
                 { "detail-lap-under", 182 },
                 { "detail-lap-unread", 181 },
                 { "detail-none", 181 },
-                { "detail-pitch-at", 176 },
-                { "detail-pitch-little-steel", 176 },
-                { "detail-pitch-over", 177 },
+                { "detail-pitch-at", 177 },
+                { "detail-pitch-little-steel", 177 },
+                { "detail-pitch-over", 178 },
                 { "detail-pitch-tie-bars", 177 },
                 { "detail-steel-over", 181 },
                 { "detail-steel-under", 182 },
@@ -432,10 +437,10 @@ namespace RebarX.Core.Tests
                 { "detail-cover-project", 182 },
                 { "detail-cover-refused", 182 },
                 { "detail-lap-two-sizes", 241 },
-                { "detail-pitch-diameter", 178 },
+                { "detail-pitch-diameter", 179 },
                 { "detail-spiral-to-70", 88 },
                 { "detail-tie-12-h36", 182 },
-                { "detail-worst-place", 163 },
+                { "detail-worst-place", 164 },
                 { "detail-lap-large-bar", 182 },
                 { "detail-lap-tight-pitch", 181 },
                 { "detail-lap-thin-cover", 183 },

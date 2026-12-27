@@ -233,23 +233,23 @@ namespace RebarX.UI.Tests
             Assert.Equal(words, RebarXResults.ChecksWords(errors, warnings));
         }
 
-        // P1 is typed 23 piles where Piles has 24 rows (P-06, a Warning naming P1). P2 has the same zones and no piles, an
-        // Info (P-03) that is not counted. With P2's diameter 0, a Warning (V-01) leaves out P2's
+        // P1 is typed 23 piles where Piles has 24 rows (P-06, a Warning naming P1). P2 has the same zones and no piles, a
+        // Warning (P-03). With P2's diameter 0, a Warning (V-01) leaves out P2's
         // bars and is counted on P2 alone.
         [Fact]
         public void A_types_Checks_are_the_issues_that_name_it_or_leave_its_bars_out()
         {
             TableSnapshot[] p2 = WithP2(23, 0);
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(p2);
-            Assert.Contains(Schedule(reads).Issues, i => i.RuleId == PileRules.TypeWithoutPiles && i.Severity == IssueSeverity.Info);
+            Assert.Contains(Schedule(reads).Issues, i => i.RuleId == PileRules.TypeWithoutPiles && i.Severity == IssueSeverity.Warning);
 
-            Assert.Equal(new[] { CellValue.FromText("1 warning"), CellValue.Empty },
+            Assert.Equal(new[] { CellValue.FromText("1 warning"), CellValue.FromText("2 warnings") },
                          Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
 
             p2[p2.Length - 1] = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 23), Sheet.Row("P2", 0, 75, 18000, 0));
             IReadOnlyDictionary<TableSchema, ReadResult> stopped = Reads(p2);
             Assert.Single(Schedule(stopped).Issues, i => i.RuleId == PileRules.ValueImpossible && i.Severity == IssueSeverity.Warning);
-            Assert.Equal(new[] { CellValue.FromText("1 warning"), CellValue.FromText("1 warning") },
+            Assert.Equal(new[] { CellValue.FromText("1 warning"), CellValue.FromText("2 warnings") },
                          Values(Results(stopped), PileTables.Types, RebarXResults.Checks, stopped));
         }
 
@@ -279,9 +279,12 @@ namespace RebarX.UI.Tests
             IReadOnlyDictionary<TableSchema, ReadResult> before = Reads(type, Sheet.Read(RebarXTables.Piles)),
                 other = Reads(type, Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P9")));
 
-            Assert.Equal((0, 0), Counted(before));
+            Assert.Equal((0, 1), Counted(before));
             ProjectWarnings page = Warnings(before);
-            Finding told = Assert.Single(Assert.Single(page.Types).Findings);
+            var findings = Assert.Single(page.Types).Findings;
+            Assert.Equal(2, findings.Count);
+            Assert.Single(findings, f => f.RuleId == PileRules.TransverseAboveToe && f.Severity == Severity.Warning);
+            Finding told = Assert.Single(findings, f => f.Severity == Severity.Info);
             Assert.Equal((Severity.Info, "P1's number of piles isn't known, so it has no totals.", "Add its piles in Piles, or type its Pile count in Pile types."),
                          (told.Severity, told.Title, told.Detail));
             Assert.StartsWith("1 pile type with no totals", page.Count);
@@ -311,6 +314,18 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { CellValue.FromText("1 warning") }, Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
             Assert.Equal((0, 1), Counted(reads));
             Assert.Equal(1, Warnings(reads).Warnings);
+        }
+
+        /// <summary>A rounded pitch and an omitted zone count once each and travel with the exported drawings.</summary>
+        [Fact]
+        public void Spiral_changes_are_counted_and_exported()
+        {
+            var reads = Reads(Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 60, 12, 148), Sheet.Row("P1", 2, 17940, 12, 148)));
+            Assert.Equal((0, 2), Counted(reads));
+            var findings = Assert.Single(Warnings(reads).Types).Findings;
+            Assert.Equal(2, findings.Count);
+            Assert.Single(findings, f => f.RuleId == PileRules.EmptySpiralZone && f.Severity == Severity.Warning);
+            Assert.Single(findings, f => f.RuleId == PileRules.SpiralPitchRounded && f.Severity == Severity.Warning);
         }
 
         // Two issues of one rule on one cell, no turn and no ring in a cage of 50 mm, are one finding.

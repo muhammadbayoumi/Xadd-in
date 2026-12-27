@@ -210,17 +210,17 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Info_MapsToInfo_AndBlocksNothing()
+        public void ZeroPiles_MapsToWarning_AndBlocksNothing()
         {
-            // A pile type with no pile in Piles and 0 typed: the core's P-03, an Info, on the type's Pile count cell.
+            // A pile type with no pile in Piles and 0 typed: the core's P-03, a Warning, on the type's Pile count cell.
             WorkbookSnapshot workbook = Example.Workbook(
                 Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0)), Sheet.Read(RebarXTables.Piles));
             Issue issue = PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Single(i => i.RuleId == PileRules.TypeWithoutPiles);
-            Assert.Equal(IssueSeverity.Info, issue.Severity);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
 
             Finding finding = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == issue.RuleId);
 
-            Assert.Equal(Severity.Info, finding.Severity);
+            Assert.Equal(Severity.Warning, finding.Severity);
             Assert.Empty(finding.Blocks);
             Assert.Equal(new[] { TableEntities.Cell(PileTables.Types, "P1", "Pile count") }, finding.Subjects);
         }

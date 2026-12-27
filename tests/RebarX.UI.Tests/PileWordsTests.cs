@@ -159,8 +159,41 @@ namespace RebarX.UI.Tests
                          + " | The drawings show 1,800 mm, the thickness most of them have." + advice,
                          Of(PileRules.CapThicknessesDiffer, caps, Piles(Pile("A1", cap: "PC1"), Pile("A2", cap: "PC2"), Pile("A3", cap: "PC2"))));
             Assert.Equal("P1's piles stand under caps of different thickness: A2 is under 1,500 mm; A1 is under 1,800 mm."
-                         + " | The drawings show one of them, the one that comes first in Piles." + advice,
+                         + " | The drawings show 1,800 mm, the thickness that comes first in Piles." + advice,
                          Of(PileRules.CapThicknessesDiffer, caps, Piles(Pile("A1", cap: "PC2"), Pile("A2", cap: "PC1"))));
+        }
+
+        private static PileProject SpiralChange(double end) =>
+            Caged(20000, new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 16, 25) },
+                  new[] { new SpiralZoneRow(0, "P1", 0, end, 12, 148), new SpiralZoneRow(1, "P1", end, 20000, 12, 154.9) });
+
+        /// <summary>Each changed pitch and each omitted zone is named in the warning.</summary>
+        [Fact]
+        public void Spiral_warnings_name_the_zones_and_the_correction()
+        {
+            Issue rounded = PileSchedule.Build(SpiralChange(10000)).Issues.Single(i => i.RuleId == PileRules.SpiralPitchRounded);
+            Assert.True(IssueWords.TryWord(rounded, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Contains("145 mm from 0 to 10,000 mm", title);
+            Assert.Contains("148 mm", title);
+            Assert.Contains("150 mm from 10,000 to 20,000 mm", title);
+            Assert.Contains("154.9 mm", title);
+            Assert.Contains("Round as the code says", detail);
+            Assert.Contains("multiple of 5 mm", detail);
+
+            Issue head = PileSchedule.Build(SpiralChange(60)).Issues.Single(i => i.RuleId == PileRules.EmptySpiralZone);
+            Assert.True(IssueWords.TryWord(head, BarShapeReference.Bs8666Of2020, out title, out detail));
+            Assert.Equal("P1's spiral zone from 0 to 60 mm has no turn of its own.", title);
+            Assert.Equal("It ends before the first turn's level, 75 mm down. The other zones' spiral is made. Correct Length in Spiral zones.", detail);
+
+            var project = new PileProject(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: 0),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 20000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 16, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 19950, 12, 150), new SpiralZoneRow(1, "P1", 19950, 20000, 12, 148) },
+                new RingZoneRow[0], new PileRow[0]);
+            Issue toe = PileSchedule.Build(project).Issues.Single(i => i.RuleId == PileRules.EmptySpiralZone);
+            Assert.True(IssueWords.TryWord(toe, BarShapeReference.Bs8666Of2020, out title, out detail));
+            Assert.Equal("P1's spiral zone from 19,950 to 20,000 mm has no turn of its own.", title);
+            Assert.Equal("No turn fits below 19,925 mm, the lowest a turn may stand, 75 mm above the pile's toe. The other zones' spiral is made. "
+                         + "Correct the Length of the zones above it in Spiral zones, so that it starts higher.", detail);
         }
 
         // A 9 m cage with the bottom cover given and no levels (#1561).
@@ -486,6 +519,8 @@ namespace RebarX.UI.Tests
             [PileRules.NoZones] = () => With(Table(PileTables.Spiral)),
             [PileRules.BundleChange] = () => With(Zones(Sheet.Row("P1", 1, 10000, 20, 25, 2), Sheet.Row("P1", 2, 8000, 12, 25))),
             [PileRules.EmptyRingZone] = () => RingZones(6075, 7000),
+            [PileRules.SpiralPitchRounded] = () => With(Put(PileTables.Spiral, 0, PileTables.Pitch, 148)),
+            [PileRules.EmptySpiralZone] = () => SpiralChange(60),
             [PileRules.TransverseAboveToe] = () => OnToe(50),
             [PileRules.BarsContinue] = () => With(Zones(Sheet.Row("P1", 1, 6000, 20, 25), Sheet.Row("P1", 2, 500, 10, 25),
                                                        Sheet.Row("P1", 3, 11500, 20, 25))),

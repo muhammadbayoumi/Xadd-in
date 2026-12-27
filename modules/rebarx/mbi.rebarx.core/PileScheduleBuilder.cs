@@ -162,7 +162,7 @@ namespace mbi.rebarx.core
                     new[] { grade, IssueText.Pair(GradeKeys.Problem, GradeKeys.Low), strength,
                             IssueText.Pair(GradeKeys.Least, LapGrades.LeastConcrete), IssueText.Pair(GradeKeys.Cube, cube ? "true" : "false") });
             else if (cube)
-                Add(PileRules.ConcreteGradeAsCube, IssueSeverity.Info, concrete, null, new[] { grade, strength });
+                Add(PileRules.ConcreteGradeAsCube, IssueSeverity.Warning, concrete, null, new[] { grade, strength });
         }
 
         // ---- Reading -------------------------------------------------------------------------------------------
@@ -665,12 +665,15 @@ namespace mbi.rebarx.core
             List<List<PileValue>> kinds = Kinds(type.Caps);
             if (kinds.Count == 0) return null;
 
+            List<PileValue> drawn = kinds.OrderByDescending(k => k.Count).ThenBy(k => k.Min(p => p.Row)).First();
             if (kinds.Count > 1)
+            {
+                var data = KindsData(type, "thicknesses", "thickness", kinds);
+                data.Add(IssueText.Computed("drawn", drawn[0].Value));
                 Add(PileRules.CapThicknessesDiffer, IssueSeverity.Warning,
                     kinds.SelectMany(k => k.OrderBy(p => p.Row).Select(p => Cell(PileTables.Piles, p.Row, PileTables.Cap))), null,
-                    KindsData(type, "thicknesses", "thickness", kinds));
-
-            List<PileValue> drawn = kinds.OrderByDescending(k => k.Count).ThenBy(k => k.Min(p => p.Row)).First();
+                    data);
+            }
             return new PileTypeCap(drawn[0].Value, double.IsNaN(_preferences.Embedment) ? 0 : _preferences.Embedment);
         }
 
@@ -769,7 +772,7 @@ namespace mbi.rebarx.core
             PileTypeRow row = type.Row;
             if (type.CountOk && type.Piles == 0)
             {
-                Add(PileRules.TypeWithoutPiles, IssueSeverity.Info, Cells(Cell(PileTables.Types, row.Row, PileTables.PileCount)),
+                Add(PileRules.TypeWithoutPiles, IssueSeverity.Warning, Cells(Cell(PileTables.Types, row.Row, PileTables.PileCount)),
                     null, new[] { IssueText.Pair("type", type.Mark) });
             }
             if (type.CountOk && type.Coordinates > 0 && type.Coordinates != type.Piles)
@@ -3218,8 +3221,15 @@ namespace mbi.rebarx.core
             var bars = new List<Pending>();
             // A zone that ends above the first turn's level, or starts below the last one's, makes no turn (#1561).
             bool Wound(PileZoneRow z) => z.To > PilePreferences.FirstTransverseBelowHead + Tol && FirstTransverse(z) < LastTransverse(z) - Tol;
-            foreach (PileZoneRow outside in zones.Where(z => !Wound(z))) results[outside] = new SpiralHelix();
             List<PileZoneRow> wound = zones.Where(Wound).ToList();
+            List<PileZoneRow> empty = zones.Where(z => !Wound(z)).ToList();
+            foreach (PileZoneRow outside in empty) results[outside] = new SpiralHelix();
+            if (wound.Count > 0)
+            {
+                SpiralFinding(type, wound.Where(z => SpiralPitch(z) != ((SpiralZoneRow)z).Pitch).ToList(), null);
+                foreach (var end in empty.GroupBy(z => z.To <= PilePreferences.FirstTransverseBelowHead + Tol ? "head" : "toe"))
+                    SpiralFinding(type, end.ToList(), end.Key);
+            }
             List<double> joints = cages.Take(Math.Max(0, cages.Count - 1)).Select(c => c.To).ToList();
             var parts = new List<(PileZoneRow Zone, double From, double To)>();     // each zone's stretch in each cage
             foreach (PileZoneRow zone in wound)
@@ -3334,12 +3344,43 @@ namespace mbi.rebarx.core
         /// <summary>A turn of a spiral zone as it is made: its outside diameter, its pitch and its length along the bar, mm (#1556).</summary>
         private (double Outside, double Pitch, double Length) Turn(PileZoneRow zone, double inner)
         {
-            // The pitch is checked to be more than the bar, and 1 mm at least, so one within a step of the bar would round down
-            // onto it, or to nothing: it stays as given there.
-            double ds = zone.Bar, given = ((SpiralZoneRow)zone).Pitch, pitch = DimensionDown(given);
-            if (pitch <= ds) pitch = given;
+            double ds = zone.Bar, pitch = SpiralPitch(zone);
             double outside = DimensionUp(inner + 2 * ds);
             return (outside, pitch, BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(outside - 2 * ds, ds), pitch));
+        }
+
+        private double SpiralPitch(PileZoneRow zone)
+        {
+            // The pitch is checked to be more than the bar, and 1 mm at least, so one within a step of the bar would round down
+            // onto it, or to nothing: it stays as given there.
+            double given = ((SpiralZoneRow)zone).Pitch, pitch = DimensionDown(given);
+            return pitch <= zone.Bar ? given : pitch;
+        }
+
+        /// <summary>Report whole typed zones before the cage joints divide them. A null end means a rounded pitch.</summary>
+        private void SpiralFinding(TypeState type, List<PileZoneRow> zones, string end)
+        {
+            if (zones.Count == 0) return;
+            var data = new List<KeyValuePair<string, string>> { IssueText.Pair("type", type.Mark) };
+            if (end == null) data.Add(IssueText.Pair("step", (long)_dimension));
+            else
+            {
+                data.Add(IssueText.Pair("problem", end));
+                data.Add(IssueText.Computed("first", end == "head" ? PilePreferences.FirstTransverseBelowHead : _last));
+            }
+            data.Add(IssueText.Pair("zones", (long)zones.Count));
+            for (int i = 0; i < zones.Count; i++)
+            {
+                var zone = (SpiralZoneRow)zones[i];
+                string n = IssueText.Integer(i + 1);
+                data.Add(IssueText.Pair("from" + n, zone.From));
+                data.Add(IssueText.Pair("to" + n, zone.To));
+                if (end != null) continue;
+                data.Add(IssueText.Pair("pitch" + n, zone.Pitch));
+                data.Add(IssueText.Pair("used" + n, SpiralPitch(zone)));
+            }
+            Add(end == null ? PileRules.SpiralPitchRounded : PileRules.EmptySpiralZone, IssueSeverity.Warning,
+                zones.Select(z => Cell(PileTables.Spiral, z.Row, end == null ? PileTables.Pitch : PileTables.To)), null, data);
         }
 
         /// <summary>
@@ -3451,7 +3492,7 @@ namespace mbi.rebarx.core
             bool levels = type.Shafts.Any(s => s.HasValue && s.Value.CutOff > s.Value.Toe);
             IEnumerable<SourceRef> source = levels ? type.Lengths.Where(p => Math.Abs(p.Value - cage - gap) <= Tol).OrderBy(p => p.Row).Select(p => Cell(PileTables.Piles, p.Row, PileTables.Toe))
                                                    : new[] { type.BottomCoverCell };
-            Add(PileRules.TransverseAboveToe, IssueSeverity.Info, source.Concat(new[] { Cell(PileTables.Types, type.Row.Row, PileTables.CageLength) }), null,
+            Add(PileRules.TransverseAboveToe, IssueSeverity.Warning, source.Concat(new[] { Cell(PileTables.Types, type.Row.Row, PileTables.CageLength) }), null,
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Computed("gap", Math.Max(0, gap)), IssueText.Computed("last", _last),
                         IssueText.Pair("cage", cage), IssueText.Pair("by", levels ? "levels" : "cover"),
                         IssueText.Pair("part", turn && ring ? "both" : turn ? "spiral" : "rings") });

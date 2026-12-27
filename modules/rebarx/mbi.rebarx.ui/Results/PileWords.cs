@@ -102,12 +102,11 @@ namespace mbi.rebarx.ui.results
                 case PileRules.CapThicknessesDiffer:
                 {
                     title = data.Text("type") + "'s piles stand under caps of different thickness: " + Kinds(data, "thicknesses", "thickness", Names(project, issue, 1), "under ") + ".";
-                    // Of two as common, the core draws the one whose first pile comes first, which the issue does not name.
                     List<KeyValuePair<double, int>> kinds = Read(data, "thicknesses", "thickness");
                     int most = kinds.Count == 0 ? 0 : kinds.Max(k => k.Value);
                     List<KeyValuePair<double, int>> common = kinds.Where(k => k.Value == most).ToList();
                     detail = (!drawn(data.Text("type")) ? "" : common.Count == 1 ? "The drawings show " + Texts(kinds)[kinds.IndexOf(common[0])] + " mm, the thickness most of them have. "
-                                               : "The drawings show one of them, the one that comes first in Piles. ")
+                                               : "The drawings show " + data.Mm("drawn") + " mm, the thickness that comes first in Piles. ")
                              + "Correct Cap in Piles, or give each thickness a pile type of its own.";
                     return true;
                 }
@@ -142,6 +141,40 @@ namespace mbi.rebarx.ui.results
                 case PileRules.BundleChange:
                     Bundles(data, out title, out detail);
                     return true;
+                case PileRules.SpiralPitchRounded:
+                {
+                    int count = data.Count("zones");
+                    var pitches = new List<string>();
+                    for (int i = 1; i <= count; i++)
+                    {
+                        string n = i.ToString(CultureInfo.InvariantCulture);
+                        pitches.Add(data.Mm("used" + n) + " mm " + SpiralRange(data, n)
+                                    + (count == 1 ? ". You entered " : " instead of ") + data.Mm("pitch" + n) + " mm");
+                    }
+                    title = data.Text("type") + "'s spiral is wound at " + IssueWords.And(pitches) + ".";
+                    string step = "a multiple of " + data.Mm("step") + " mm";
+                    detail = "Dimensions go down to " + step + " because " + RebarXTables.HeaderOf(PileTables.Settings, PileTables.RoundAsCode)
+                             + " is ticked in " + RebarXTables.Words(PileTables.Settings) + ". Enter a "
+                             + RebarXTables.HeaderOf(PileTables.Spiral, PileTables.Pitch) + " that is " + step + ", or untick that box to keep "
+                             + (count == 1 ? data.Mm("pitch1") + " mm." : "the pitches you entered.");
+                    return true;
+                }
+                case PileRules.EmptySpiralZone:
+                {
+                    int count = data.Count("zones");
+                    bool one = count == 1, head = data.Text("problem") == "head";
+                    var ranges = Enumerable.Range(1, count).Select(i => SpiralRange(data, i.ToString(CultureInfo.InvariantCulture))).ToList();
+                    title = data.Text("type") + (one ? "'s spiral zone " : "'s spiral zones ") + IssueWords.And(ranges)
+                            + (one ? " has no turn of its own." : " have no turns of their own.");
+                    detail = (head ? (one ? "It ends" : "They end") + " before the first turn's level, " + data.Mm("first") + " mm down."
+                                   : "No turn fits below " + data.Mm("first") + " mm, the lowest a turn may stand, 75 mm above the pile's toe.")
+                             + " The other zones' spiral is made. Correct "
+                             + (head ? FindingWords.Cell(PileTables.Spiral, RebarXTables.Length) + "."
+                                     : "the " + RebarXTables.HeaderOf(PileTables.Spiral, RebarXTables.Length) + " of the zones above "
+                                       + (one ? "it" : "them") + " in " + RebarXTables.Words(PileTables.Spiral)
+                                       + (one ? ", so that it starts higher." : ", so that they start higher."));
+                    return true;
+                }
                 case PileRules.EmptyRingZone:
                     title = data.Text("type") + "'s ring zone from " + data.Mm("from") + " to " + data.Mm("to") + " mm has no ring of its own.";
                     detail = (data.Text("problem") == "toe" ? "No ring of its own fits above " + data.Mm("first") + " mm, the lowest a ring may stand, 75 mm above the pile's toe."
@@ -347,6 +380,9 @@ namespace mbi.rebarx.ui.results
         }
 
         private static string Of(int count, string thing) => Whole(count) + " " + thing + (count == 1 ? "" : "s");
+
+        private static string SpiralRange(IssueWords.Reader data, string n) =>
+            "from " + data.Mm("from" + n) + " to " + data.Mm("to" + n) + " mm";
 
         private static string Whole(int value) => value.ToString("#,0", CultureInfo.InvariantCulture);
     }

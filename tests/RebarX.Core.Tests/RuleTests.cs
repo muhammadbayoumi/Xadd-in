@@ -2438,7 +2438,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Issue issue = Expect.Single(schedule, PileRules.TypeWithoutPiles);
-            Assert.Equal(IssueSeverity.Info, issue.Severity);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
             Expect.Cell(issue.Cells.Single(), PileTables.Types, 0, PileTables.PileCount);
             Expect.Only(schedule, PileRules.TypeWithoutPiles);
             Assert.True(schedule.IsComplete);

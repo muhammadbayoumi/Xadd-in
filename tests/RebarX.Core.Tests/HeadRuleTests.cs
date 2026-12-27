@@ -93,6 +93,36 @@ namespace RebarX.Core.Tests
             Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.ZonesDoNotCover && i.Severity == IssueSeverity.Error);
         }
 
+        /// <summary>Only wound zones report a changed pitch, once each, even across cage joints.</summary>
+        [Fact]
+        public void Spiral_findings_group_the_affected_cells_by_cause()
+        {
+            Input input = AboveToe(0, new double[0], new[] { 0.0, 30, 148, 30, 75, 148, 75, 15000, 148, 15000, 17925, 154.9, 17925, 18000, 148 },
+                                   new[] { 0.0, 18000, 2000 });
+            input.Preferences = new PilePreferences(12000, 40, 60, 40, 100, roundAsCode: true, bottomCover: 0);
+            PileSchedule schedule = input.Build();
+            Issue pitch = Expect.Single(schedule, PileRules.SpiralPitchRounded);
+            Assert.Equal(IssueSeverity.Warning, pitch.Severity);
+            Assert.Equal(new[] { 5.0, 2, 148, 145, 154.9, 150 },
+                         new[] { "step", "zones", "pitch1", "used1", "pitch2", "used2" }
+                             .Select(k => double.Parse(pitch.Data[k], System.Globalization.CultureInfo.InvariantCulture)));
+            Assert.Equal(new[] { 2, 3 }, pitch.Cells.Select(c => c.Row));
+            Assert.All(pitch.Cells, c => Expect.Cell(c, PileTables.Spiral, c.Row, PileTables.Pitch));
+
+            Issue[] empty = schedule.Issues.Where(i => i.RuleId == PileRules.EmptySpiralZone).ToArray();
+            Assert.Equal(2, empty.Length);
+            Issue head = empty.Single(i => i.Data["problem"] == "head"), toe = empty.Single(i => i.Data["problem"] == "toe");
+            Assert.Equal("75", head.Data["first"]);
+            Assert.Equal("17925", toe.Data["first"]);
+            Assert.Equal(new[] { 0, 1 }, head.Cells.Select(c => c.Row));
+            Expect.Cell(Assert.Single(toe.Cells), PileTables.Spiral, 4, PileTables.To);
+            Assert.All(empty, i =>
+            {
+                Assert.Equal(IssueSeverity.Warning, i.Severity);
+                Assert.All(i.Cells, c => Expect.Cell(c, PileTables.Spiral, c.Row, PileTables.To));
+            });
+        }
+
         // ---- The bottom: the last ring and turn 75 above the toe ---------------------------------------------------
 
         /// <summary><see cref="Zones"/>' 18 m cage, with piles whose toes are the given depths below the cut-off, mm, or none and the bottom cover given.</summary>
@@ -129,7 +159,7 @@ namespace RebarX.Core.Tests
             Issue[] told = schedule.Issues.Where(i => i.RuleId == PileRules.TransverseAboveToe).ToArray();
             Assert.Equal(last < 18000 ? 1 : 0, told.Length);
             if (told.Length == 0) return;
-            Assert.Equal(IssueSeverity.Info, told[0].Severity);
+            Assert.Equal(IssueSeverity.Warning, told[0].Severity);
             Assert.Empty(told[0].Blocks);
             // The cell that cures it: the shortest pile's toe, or with no levels the bottom cover.
             Assert.Equal(new[] { shafts.Length == 0 ? PileTables.BottomCover : PileTables.Toe, PileTables.CageLength }, told[0].Cells.Select(c => c.Column));
