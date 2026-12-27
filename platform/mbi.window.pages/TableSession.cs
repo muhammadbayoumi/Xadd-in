@@ -114,6 +114,7 @@ namespace mbi.window.pages
         private readonly HashSet<int> _gone = new HashSet<int>();
         private readonly Dictionary<int, TablePart> _drafts = new Dictionary<int, TablePart>();
         private readonly Action<Action> _later;
+        private int _posted;
         private readonly Func<string> _readOnlyReason;
         private TablePart _filling;
         private Edit _deleting;
@@ -160,11 +161,20 @@ namespace mbi.window.pages
             _separators = separators;
             _findings = findings;
             _readOnlyReason = readOnlyReason;
-            _later = later ?? Post;
+            Action<Action> post = later ?? Post;
+            _later = action =>
+            {
+                _posted++;
+                post(() =>
+                {
+                    _posted--;
+                    action();
+                });
+            };
             _cells = new TableCells(part, separators);
             Headers = HeadersOf(part);
             _steps = new TableSteps(edits, part.Schema, this, (ticket, table) => Part.RefusalWords?.Invoke(ticket, table),
-                                    _later, read => _filling.NewRow?.Invoke(read), deleted => Part.AfterDelete?.Invoke(deleted));
+                                    post, read => _filling.NewRow?.Invoke(read), deleted => Part.AfterDelete?.Invoke(deleted));
             Read();
             Changes();
             _edits.ModelChanged += OnModelChanged;
@@ -220,6 +230,9 @@ namespace mbi.window.pages
 
         /// <summary>The highest edit number the window's tables received, answered or not.</summary>
         public int HighestEdit => _numbers.Highest;
+
+        /// <summary>Whether a step still awaits its turn to be sent.</summary>
+        public bool HasLater => !_disposed && (_posted != 0 || _steps.HasLater);
 
         /// <summary>The lowest page row id received across the window's tables.</summary>
         public int LowestRow => _numbers.LowestRow;

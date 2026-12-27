@@ -19,7 +19,7 @@ namespace Window.Pages.Tests
     /// One open table of a window (#2101), over the edit service and a project in memory. A pile's table: Pile is the key, Length
     /// shows one decimal, Cover shows 75 while it is blank, and Double is worked out from Length.
     /// </summary>
-    public class TableSessionTests
+    public partial class TableSessionTests
     {
         private const string Pile = "Pile", Length = "Length", Cover = "Cover", Double = "Double", Caps = "caps", Piles = "piles";
 
@@ -56,7 +56,8 @@ namespace Window.Pages.Tests
 
             public ShyStore(ITableStore inner) => _inner = inner;
 
-            public ReadResult Read(TableSchema schema) => Unread || schema.TableId == UnreadTable ? ReadResult.Fail(WriteOutcome.Busy, "Not now.") : _inner.Read(schema);
+            public Func<TableSchema, ReadResult> FormulaRead;
+            public ReadResult Read(TableSchema schema) => Unread || schema.TableId == UnreadTable ? ReadResult.Fail(WriteOutcome.Busy, "Not now.") : FormulaRead?.Invoke(schema) ?? _inner.Read(schema);
             public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes)
             {
                 WriteResult result = _inner.Write(schema, writes);
