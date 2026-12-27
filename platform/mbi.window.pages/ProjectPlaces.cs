@@ -93,8 +93,7 @@ namespace mbi.window.pages
                 {
                     if (isOver) return;
                     isOver = true;
-                    if (failed.Count > 0) Stop(failed[0]);
-                    else Each(which, (one, then) => one.EndTyping(then), Ask);
+                    Each(which, (one, then) => one.EndTyping(then), Ask);
                 }
                 foreach (ProjectActions one in which)
                 {
@@ -110,6 +109,12 @@ namespace mbi.window.pages
 
             void Ask()
             {
+                // One can fail while the typing is finished, too.
+                if (failed.Count > 0)
+                {
+                    Stop(failed[0]);
+                    return;
+                }
                 List<ProjectActions> unsaved = which.Where(a => a.Project.HasUnsavedWork || a.Project.IsSaving).ToList();
                 if (unsaved.Count == 0)
                 {
@@ -126,9 +131,12 @@ namespace mbi.window.pages
                     if (answer == ClosingAnswer.Cancel) End(false);
                     else if (answer == ClosingAnswer.DontSave) CloseAll();
                     else if (failed.Count > 0) Stop(failed[0]);
-                    else Each(unsaved, (one, then) => one.SaveNow(then), WaitForSaves);   // Something may be typed meanwhile.
+                    else Each(unsaved, Save, WaitForSaves);   // Something may be typed meanwhile.
                 }));
             }
+
+            // After the save on its way, and not once another closing took the place of this one.
+            void Save(ProjectActions one, Action<bool> then) => one.WhenQuiet(isSaved => Step(() => { if (isSaved) one.SaveNow(then); else then(false); }));
 
             void CloseAll()
             {

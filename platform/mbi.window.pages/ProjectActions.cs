@@ -49,7 +49,7 @@ namespace mbi.window.pages
             var save = new ButtonAction(Work(ended => Begin(false, null, false, ended)), () => WhyNotSave() == null, WhyNotSave, shortcut: new ButtonShortcut(ConsoleKey.S, ConsoleModifiers.Control));
             Save = new PageAction("project.save", "Save", null, save);
             SaveAs = new PageAction("project.save-as", "Save as…", null, new ButtonAction(Work(ended => Begin(true, null, false, ended)), () => WhyBusy() == null, WhyBusy));
-            Close = new PageAction("project.close", "Close project", null, new ButtonAction(Work(close), () => !_isGone));
+            Close = new PageAction("project.close", "Close project", null, new ButtonAction(() => close(_ => { }), () => !_isGone));
             State = new StatusItem("project.state", "Saved", action: save);
             Read();
         }
@@ -66,7 +66,10 @@ namespace mbi.window.pages
         /// <summary>Saves the project under another name, which is its file from then on.</summary>
         public PageAction SaveAs { get; }
 
-        /// <summary>Closes the project, with a question where it has unsaved work.</summary>
+        /// <summary>
+        /// Closes the project, with a question where it has unsaved work. It can be pressed again while a save is waited for, which may never
+        /// end (<see cref="ProjectPlaces.Close"/>), so it is no work that runs.
+        /// </summary>
         public PageAction Close { get; }
 
         /// <summary>
@@ -120,13 +123,9 @@ namespace mbi.window.pages
             ended(reason == null);
         });
 
-        /// <summary>Saves what is unsaved, after the save that runs.</summary>
+        /// <summary>Saves what is unsaved. Only while no save runs (<see cref="WhenQuiet"/>).</summary>
         /// <param name="ended">Whether everything is saved: not where it failed, or the user gave no name.</param>
-        internal void SaveNow(Action<bool> ended)
-        {
-            if (_waiting != null) WhenQuiet(isSaved => { if (isSaved) SaveNow(ended); else ended(false); });
-            else Begin(false, null, false, ended);
-        }
+        internal void SaveNow(Action<bool> ended) => Begin(false, null, false, ended);
 
         // The work of a button: its task ends as the save does, so the window draws the button at work until then.
         private static Func<CancellationToken, IProgress<double>, Task> Work(Action<Action<bool>> begin) => (cancellation, progress) =>

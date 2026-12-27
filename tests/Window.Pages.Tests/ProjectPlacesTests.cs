@@ -33,12 +33,17 @@ namespace Window.Pages.Tests
             internal Action Ending = () => { };
             internal Action<ClosingAnswer> Waits;
 
+            /// <summary>A page that takes its time to finish the typing.</summary>
+            internal bool IsSlow;
+            internal Action EndsTyping;
+
             public bool IsTyping(OpenProject project) => project == Typing;
 
             public void EndTyping(OpenProject project, Action<string> ended)
             {
                 if (project == Typing && CannotEnd == null) { Typing = null; Ending(); }
-                ended(project == Typing ? CannotEnd : null);
+                if (IsSlow) EndsTyping = () => ended(null);
+                else ended(project == Typing ? CannotEnd : null);
             }
 
             public void AskWhere(OpenProject project, Action<string, bool> chosen)
@@ -364,6 +369,14 @@ namespace Window.Pages.Tests
             Assert.Equal((0, "Saved"), (told, one.State.Text));
             _window.Run();
             Assert.Equal((1, "Unsaved changes"), (told, one.State.Text));
+
+            // A save ends on another thread.
+            var threads = new List<int>();
+            _places.Changed += () => threads.Add(Thread.CurrentThread.ManagedThreadId);
+            _rig.Files.Holds = true;
+            Press(one.Save);
+            Release(null);
+            Assert.Equal(new[] { Thread.CurrentThread.ManagedThreadId }, threads.Distinct());
         }
 
         [Fact]
@@ -614,6 +627,56 @@ namespace Window.Pages.Tests
             _window.Run();
             Assert.True(again);
             Assert.Empty(_places.All);
+        }
+
+        [Fact]
+        public void Close_project_can_be_pressed_again_while_a_save_does_not_end()
+        {
+            ProjectActions one = Changed();
+            _rig.Files.Holds = true;
+            _window.Answers.Enqueue(ClosingAnswer.Save);
+            Press(one.Close);
+            Press(one.Close);
+            _window.Answers.Enqueue(ClosingAnswer.DontSave);
+            _timePasses();
+            _window.Run();
+            Assert.Empty(_places.All);
+        }
+
+        [Fact]
+        public void A_closing_that_another_one_replaced_saves_nothing_more()
+        {
+            ProjectActions one = Changed();
+            _rig.Files.Holds = true;
+            Press(one.Save);
+            Close(one);
+            _window.Answers.Enqueue(ClosingAnswer.Save);
+            _timePasses();
+            _window.Run();
+            one.Project.Add("P10");
+            _window.Answers.Enqueue(ClosingAnswer.Cancel);
+            Close(one);
+            _timePasses();
+            _window.Run();
+            Release(null);
+            Assert.Equal((1, "Unsaved changes"), (_rig.Files.Saves.Count, one.State.Text));
+        }
+
+        [Fact]
+        public void A_Save_as_that_fails_while_the_typing_is_finished_is_heard()
+        {
+            ProjectActions one = Open();
+            _rig.Files.Holds = true;
+            _window.Chosen.Enqueue(Rig.Ramp);
+            Press(one.SaveAs);
+            Close(one);
+            _window.IsSlow = true;
+            _timePasses();
+            _window.Run();
+            Release(Refusal(FileProblem.Held));
+            _window.EndsTyping();
+            Assert.False(_closed);
+            Assert.Same(one.Project, _window.Shown);
         }
 
         [Fact]
