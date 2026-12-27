@@ -1,0 +1,367 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.platform.modules;
+using mbi.platform.projects;
+using mbi.platform.validation;
+using mbi.project.file;
+using mbi.rebarx.core;
+using mbi.rebarx.project;
+using mbi.rebarx.ui;
+using mbi.rebarx.ui.results;
+using Xunit;
+
+namespace RebarX.UI.Tests
+{
+    /// <summary>
+    /// RebarX as a product (#2337): a workbook opened as a project, with the real reader and no Excel. Each file is written to a folder of the
+    /// test's own.
+    /// </summary>
+    public sealed class RebarXProductTests : IDisposable
+    {
+        private const string Simple = "01-simple-pile.xlsx", Three = "12-three-types.xlsx";
+
+        private static readonly DateTimeOffset Opened = new DateTimeOffset(2026, 12, 27, 9, 30, 0, TimeSpan.FromHours(3));
+
+        private readonly string _folder = Path.Combine(Path.GetTempPath(), "RebarXProductTests-" + Guid.NewGuid().ToString("N"));
+        private readonly List<string> _logged = new List<string>();
+        private readonly RebarXProduct _product = new RebarXProduct(() => Opened);
+        private readonly Projects _projects;
+
+        public RebarXProductTests()
+        {
+            Directory.CreateDirectory(_folder);
+            _projects = new Projects(new IProduct[] { _product }, new ProjectFiles(), new Sha256(), new AtOnce(), new Log(_logged), () => Opened, TimeSpan.Zero);
+        }
+
+        public void Dispose()
+        {
+            _projects.Dispose();
+            Directory.Delete(_folder, true);
+        }
+
+        private string FileOf(string name)
+        {
+            string path = Path.Combine(_folder, name);
+            using (Stream from = typeof(RebarXProductTests).Assembly.GetManifestResourceStream("Cases/" + name))
+            using (Stream to = File.Create(path)) from.CopyTo(to);
+            return path;
+        }
+
+        private OpenProject Open(string name) => OpenPath(FileOf(name));
+
+        private OpenProject OpenPath(string path)
+        {
+            ProjectOpened opened = Press(path);
+            Assert.Equal((FileProblem.None, null, false), (opened.Problem, opened.Reason, opened.WasOpen));
+            return opened.Project;
+        }
+
+        private ProjectOpened Press(string path) => _projects.OpenAsync(path).Result;
+
+        private static RebarXProject Of(OpenProject project) => (RebarXProject)project.Work;
+
+        private static IReadOnlyList<RowSnapshot> Piles(OpenProject project) => project.Edits.Current.Tables[PileTables.Piles].Rows;
+
+        private static void Type(OpenProject project, double easting)
+        {
+            RowSnapshot first = Piles(project)[0];
+            Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Type").Set(PileTables.Piles, new RowRef(first.Key, first.SheetRow), "Easting", CellValue.FromNumber(easting))).Status);
+        }
+
+        // A pile with nothing but its name.
+        private static void AddPile(OpenProject project)
+        {
+            TableSnapshot piles = project.Edits.Current.Tables[PileTables.Piles];
+            EditTicket ticket = project.Edits.Submit(new EditBatch("Add").InsertRow(PileTables.Piles, piles.BodyRowCount, new Dictionary<string, CellValue> { [piles.Headers[0]] = CellValue.FromText("P-99") }));
+            Assert.Equal((EditStatus.Written, "P-99"), (ticket.Status, Piles(project).Last().Key));
+        }
+
+        [Theory]
+        [InlineData(Simple, 4)]
+        [InlineData(Three, 10)]
+        public void A_workbook_opens_as_a_project(string name, int piles)
+        {
+            OpenProject project = Open(name);
+            Assert.Equal((Path.GetFileNameWithoutExtension(name), ProjectState.Saved, false), (project.Name, project.State, project.HasUnsavedWork));
+            Assert.Equal(piles, Piles(project).Count);
+            Assert.Equal(10, project.Edits.Current.Tables.Count);
+            if (name == Simple) Assert.Equal(1000, Piles(project)[0]["Easting"].Number);
+            Assert.Empty(_logged);
+        }
+
+        // The core finds nothing in the two workbooks as they are, so each is also made wrong: a pile of no type, which the table and the core both find, and
+        // one of a type that is not there, which only the core does.
+        [Theory]
+        [InlineData(Simple)]
+        [InlineData(Three)]
+        public void Its_findings_are_those_of_RebarX_and_of_the_tables(string name)
+        {
+            OpenProject project = Open(name);
+            (string expected, string found) = Findings(project);
+            Assert.Equal(expected, found);
+            int asOpened = found.Split('\n').Length;
+
+            RowSnapshot first = Piles(project)[0];
+            AddPile(project);
+            Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Wrong").Set(PileTables.Piles, new RowRef(first.Key, first.SheetRow), "Type", CellValue.FromText("Nowhere"))).Status);
+            project.Check();
+            (expected, found) = Findings(project);
+            Assert.Equal(expected, found);
+            Assert.True(found.Split('\n').Length >= asOpened + 2, found);
+        }
+
+        private static (string Expected, string Found) Findings(OpenProject project)
+        {
+            var expected = TableFindings.Of(project.Edits.Current, RebarXPages.SectionOf).ToDictionary(f => f.Key);
+            foreach (Finding finding in RebarXFindings.Of(project.Edits.Current, default).Findings) expected[finding.Key] = finding;
+            Assert.False(project.Findings.Current.ChecksFailed);
+            string Lines(IEnumerable<Finding> findings) => string.Join("\n", findings.Select(Line).OrderBy(l => l, StringComparer.Ordinal));
+            return (Lines(expected.Values), Lines(project.Findings.Current.Findings));
+        }
+
+        private static string Line(Finding finding) => finding.Severity + " " + finding.SectionId + " " + finding.Key + ": " + finding.Title + " " + finding.Detail;
+
+        [Theory]
+        [InlineData(Simple, 0)]
+        [InlineData(Three, 12)]
+        public void Its_bar_schedule_is_worked_out_as_it_opens(string name, int rows)
+        {
+            OpenProject project = Open(name);
+            ReadResult read = project.ReadResults(BbsTable.Schema);
+            Assert.True(read.Found, read.Detail);
+
+            ResultTable expected = BbsSchedule.Of(PileInput.Read(project.Edits.Current)).Table;
+            Assert.Equal(expected.Rows.Select(r => string.Join("|", r)), read.Snapshot.Rows.Select(r => string.Join("|", BbsSchedule.Columns.Select(c => r[c.Header]))));
+            if (rows > 0) Assert.Equal(rows, read.Snapshot.Rows.Count);
+        }
+
+        [Fact]
+        public void The_schedule_says_whose_it_is_when_it_was_worked_out_and_from_which_tables()
+        {
+            var given = new List<(ResultSheetSet Sheets, string Fingerprint)>();
+            OpenProject project = Open(Simple);
+            var kept = new Kept(project, given);
+            using (IProductProject work = _product.Open(kept, new Log(_logged)))
+            {
+                Assert.Null(work.Calculate());
+                ResultStamp stamp = given.Single().Sheets.Stamp;
+                Assert.Equal(("01-simple-pile", Opened), (stamp.WorkbookName, stamp.Calculated));
+
+                // Of the seven pile tables: a change in Settings of the sheet's own words changes no schedule.
+                string before = given.Single().Fingerprint;
+                Type(project, 7);
+                work.Calculate();
+                Assert.NotEqual(before, given[1].Fingerprint);
+                var seven = new WorkbookSnapshot(RebarXTables.BbsTables.Select(t => project.Edits.Current.Tables[t.TableId]), 0, new Sha256());
+                Assert.Equal(seven.Fingerprint, given[1].Fingerprint);
+                Assert.NotEqual(project.Edits.Current.Fingerprint, given[1].Fingerprint);
+            }
+        }
+
+        [Fact]
+        public void It_opens_while_Excel_holds_the_file()
+        {
+            string path = FileOf(Simple);
+            using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read)) Assert.Equal(4, Piles(OpenPath(path)).Count);
+        }
+
+        [Fact]
+        public void What_is_typed_stays_in_the_project_until_it_is_closed_and_never_reaches_the_file()
+        {
+            string path = FileOf(Simple);
+            byte[] bytes = File.ReadAllBytes(path);
+            DateTime written = File.GetLastWriteTimeUtc(path);
+            OpenProject project = OpenPath(path);
+            Type(project, 123.456);
+            Assert.Equal((ProjectState.UnsavedChanges, true), (project.State, project.HasUnsavedWork));
+
+            // A second press on the same file.
+            ProjectOpened again = Press(path);
+            Assert.Same(project, again.Project);
+            Assert.Equal((true, 123.456), (again.WasOpen, Piles(again.Project)[0]["Easting"].Number));
+
+            project.Edits.Undo();
+            Assert.Equal((false, 1000.0), (project.HasUnsavedWork, Piles(project)[0]["Easting"].Number));
+
+            Type(project, 123.456);
+            _projects.Close(project);
+            OpenProject anew = OpenPath(path);
+            Assert.NotSame(project, anew);
+            Assert.Equal((false, 1000.0), (anew.HasUnsavedWork, Piles(anew)[0]["Easting"].Number));
+            Assert.Equal(bytes, File.ReadAllBytes(path));
+            Assert.Equal(written, File.GetLastWriteTimeUtc(path));
+        }
+
+        [Fact]
+        public void A_new_project_has_no_pile_and_one_row_of_settings()
+        {
+            OpenProject project = _projects.New(_product);
+            Assert.Equal(("Project 1", ProjectState.NotSavedYet), (project.Name, project.State));
+            Assert.Empty(Piles(project));
+            RowSnapshot settings = project.Edits.Current.Tables[RebarXTables.Settings.TableId].Rows.Single();
+            foreach (KeyValuePair<string, CellValue> cell in RebarXTables.StartingSettingsRow()) Assert.Equal(cell.Value, settings[cell.Key]);
+            Assert.Null(project.Work.Calculate());
+            Assert.True(project.ReadResults(BbsTable.Schema).Found);
+        }
+
+        [Fact]
+        public void A_pile_being_typed_is_not_told_what_it_lacks_until_it_is_left()
+        {
+            OpenProject project = Open(Simple);
+            HashSet<string> before = Told(project);
+            AddPile(project);
+
+            Of(project).Typed = new TypedRow(PileTables.Piles, Piles(project).Last().SheetRow);
+            project.Check();
+            Assert.Empty(Told(project).Except(before));
+            Assert.Equal(Of(project).Typed, Of(project).Read.Typed);
+
+            Of(project).Typed = null;
+            project.Check();
+            Assert.Contains("Error Type is empty, so the pile is left out.", Told(project).Except(before));
+            Assert.Null(Of(project).Read.Typed);
+        }
+
+        private static HashSet<string> Told(OpenProject project) =>
+            new HashSet<string>(project.Findings.Current.Findings.Where(f => f.Severity == Severity.Error || f.Severity == Severity.Warning).Select(f => f.Severity + " " + f.Title));
+
+        [Fact]
+        public void The_core_runs_once_for_each_state_of_the_tables()
+        {
+            OpenProject project = Open(Simple);
+            RebarXProject work = Of(project);
+            int runs = 0;
+            Func<IReadOnlyDictionary<TableSchema, ReadResult>, IContentHasher, RebarXRead> make = work.Results.Make;
+            work.Results.Make = (reads, hasher) =>
+            {
+                runs++;
+                return make(reads, hasher);
+            };
+            Type(project, 1);
+            RebarXRead read = work.Read;
+            Assert.NotNull(read);
+            Assert.Same(read, work.Read);
+            Assert.Same(project.Edits.Current.Tables[PileTables.Piles], work.ReadOf(RebarXTables.All.Single(t => t.TableId == PileTables.Piles)).Snapshot);
+            Assert.Same(read, work.Read);
+
+            Type(project, 2);
+            Assert.NotSame(read, work.Read);
+            Assert.Equal((2, 2.0), (runs, work.Read.Snapshot.Tables[PileTables.Piles].Rows[0]["Easting"].Number));
+        }
+
+        [Fact]
+        public void Where_the_core_fails_there_is_no_read_and_the_log_says_so_once()
+        {
+            OpenProject project = Open(Simple);
+            RebarXProject work = Of(project);
+            work.Results.Make = (reads, hasher) => throw new InvalidOperationException();
+            Type(project, 1);
+            Assert.Null(work.Read);
+            Assert.Null(work.Read);
+            Assert.Single(_logged, m => m.Contains("could not work out the results"));
+
+            // The tables are there all the same.
+            Assert.True(work.ReadOf(RebarXTables.PileTypes).Found);
+        }
+
+        [Fact]
+        public void A_table_that_is_none_of_the_projects_is_missing()
+        {
+            ReadResult read = Of(Open(Simple)).ReadOf(BbsTable.Schema);
+            Assert.Equal((false, WriteOutcome.Missing), (read.Found, read.Outcome));
+            Assert.Contains(BbsSchedule.TableName, read.Detail);
+        }
+
+        [Fact]
+        public void The_product_is_RebarX_with_one_format_and_its_pages()
+        {
+            Assert.Equal((RebarXModule.ModuleId, "RebarX", "rebarx"), (_product.Id, _product.Name, _product.Glyph));
+            Assert.Same(_product.Format, _product.Format);
+            Assert.Equal(("RebarX", 1, 0), (_product.Format.Product, _product.Format.Version, _product.Format.Links.Count));
+            Assert.Equal(RebarXTables.All, _product.Format.Tables);
+            Assert.Equal(RebarXPages.SectionOf(PileTables.Piles), _product.SectionOf(PileTables.Piles));
+            Assert.Throws<ArgumentNullException>(() => new RebarXProduct(null));
+        }
+
+        [Fact]
+        public void The_product_names_no_window()
+        {
+            string code = RebarXPagesTests.CodeOf("Project", "RebarXProduct.cs");
+            Assert.Contains("class RebarXProduct", code);
+            Assert.Empty(RebarXPagesTests.Windows(code));
+            string bare = Regex.Replace(code, @"/\*.*?\*/|//[^\r\n]*", " ", RegexOptions.Singleline);
+            foreach (string name in new[] { "WorkbookRef", "IResultSheets", "IWorkbook" }) Assert.DoesNotContain(name, bare);
+        }
+
+        // A project that keeps what it is given, on the tables of another.
+        private sealed class Kept : IProject
+        {
+            private readonly OpenProject _project;
+            private readonly List<(ResultSheetSet, string)> _given;
+
+            internal Kept(OpenProject project, List<(ResultSheetSet, string)> given)
+            {
+                _project = project;
+                _given = given;
+            }
+
+            public string Key => _project.Key;
+            public string Name => _project.Name;
+            public EditService Edits => _project.Edits;
+            public IContentHasher Hasher => _project.Hasher;
+            public IFindingsView Findings => _project.Findings;
+            public string ReadOnlyReason => null;
+            public void Check() => _project.Check();
+            public ReadResult ReadResults(TableSchema schema) => _project.ReadResults(schema);
+
+            public ResultSheetsWrite WriteResults(ResultSheetSet results, string inputFingerprint)
+            {
+                _given.Add((results, inputFingerprint));
+                return _project.WriteResults(results, inputFingerprint);
+            }
+        }
+
+        private sealed class Sha256 : IContentHasher
+        {
+            public string Sha256Hex(string text)
+            {
+                using (SHA256 hash = SHA256.Create()) return string.Concat(hash.ComputeHash(Encoding.UTF8.GetBytes(text)).Select(b => b.ToString("x2")));
+            }
+        }
+
+        // The background's work runs where it is asked, so a test needs no wait. No change is waited out: the tests ask for the checks.
+        private sealed class AtOnce : IValidationScheduler, IDisposable
+        {
+            public IDisposable After(TimeSpan delay, Action action) => this;
+
+            public Task<T> Background<T>(Func<Task<T>> work) => work();
+
+            public void Dispose()
+            {
+            }
+        }
+
+        private sealed class Log : IModuleLog
+        {
+            private readonly List<string> _lines;
+
+            internal Log(List<string> lines) => _lines = lines;
+
+            public void Info(string message)
+            {
+            }
+
+            public void Warning(string message) => _lines.Add(message);
+
+            public void Error(string message, Exception exception) => _lines.Add(message + " " + exception);
+        }
+    }
+}

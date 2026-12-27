@@ -132,12 +132,21 @@ namespace mbi.rebarx.ui
                     "RebarX's Calculate runs only when the host writes result sheets and every table was read or is missing.");
             }
             WorkbookSnapshot snapshot = Snapshot(reads);
-            BbsSchedule bbs = BbsSchedule.Of(PileInput.Read(snapshot));
-            ResultSheetSet set = RebarXBbs.Of(bbs, _clock(), _workbook.DisplayName);
+            ResultSheetSet set = SheetsOf(snapshot, _clock(), _workbook.DisplayName);
             ResultSheetsWrite write = _sheets.Write(_workbook, set, snapshot.Fingerprint, ResultSheetAgreements.None);
             if (write.Status == ResultSheetsWriteStatus.Written) LastWritten = snapshot.Fingerprint;
             return write;
         }
+
+        /// <summary>
+        /// The bar bending schedule of the pile tables, as the sheets to write: what a press here writes to a workbook, and what an open
+        /// project keeps (<c>RebarXProject.Calculate</c>).
+        /// </summary>
+        /// <param name="piles">The pile tables read, as one snapshot (<see cref="BbsReads"/>, <see cref="SnapshotOf"/>).</param>
+        /// <param name="calculated">When, for the stamp.</param>
+        /// <param name="name">The workbook's or the project's name, for the stamp.</param>
+        internal static ResultSheetSet SheetsOf(WorkbookSnapshot piles, DateTimeOffset calculated, string name) =>
+            RebarXBbs.Of(BbsSchedule.Of(PileInput.Read(piles)), calculated, name);
 
         // The pile tables that were read, as one snapshot of the workbook, numbered by this instance's count.
         private WorkbookSnapshot Snapshot(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
