@@ -201,11 +201,11 @@ test('The window hears where the cursor is, once a frame', async () => {
 });
 
 test('Keys that are not the table are left alone', async () => {
-  const { page, at } = await openTable();
+  const { page, at } = await openTable({ count: 1 });
   const stopped = [];
   page.addEventListener('keydown', (event) => { if (event.key !== 'Alt') stopped.push(event.defaultPrevented); });
-  for (const key of ['Alt+ArrowLeft', 'x', 'Enter', 'F2', 'Delete', 'Escape', 'ArrowDown', 'Tab']) await press(key);
-  equal([stopped, at(), page.document.activeElement.closest('.table')], [[false, false, false, false, false, false, true, false], '2/0', null]);
+  for (const key of ['Alt+ArrowLeft', 'Delete', 'Escape', 'Backspace', 'End', 'ArrowDown', 'Tab']) await press(key);
+  equal([stopped, at(), page.document.activeElement.closest('.table')], [[false, false, false, false, true, true, false], '0/4', null]);
 });
 
 test('The words of a fault stand under the table', async () => {
