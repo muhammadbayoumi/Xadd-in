@@ -608,7 +608,8 @@ namespace mbi.rebarx.ui.drawing
                             && Math.Abs(Soffit(type.Cap)) * exaggeration / paperRatio.Value < LevelClearMm;
             // The cage's foot has its depth on its tick too, over the levels under it (PileBottom).
             List<double> levels = Levels(type);
-            foreach (double at in levels)
+            if (paperRatio.HasValue) texts.AddRange(ZoneChains(pile, type, toe, paperRatio.Value, paperRatio.Value / exaggeration));
+            else foreach (double at in levels)
             {
                 texts.Add(Line(pile, -halfWidth - 14 * across, at, -halfWidth, at, Tick));
                 texts.Add(Text(pile, -halfWidth - 17 * across, at, TwoDecimals(at / 1000),
@@ -625,7 +626,8 @@ namespace mbi.rebarx.ui.drawing
                     texts.Add(Line(pile, -halfWidth - 12 * across, cut.At, -halfWidth - 14 * across, at, Tick));
                     texts.Add(Line(pile, halfWidth + 12 * across, cut.At, halfWidth + 14 * across, at, Tick));
                 }
-                texts.Add(Text(pile, -halfWidth - 15 * across, at, cut.Letter, LabelAlignment.MiddleRight, paperRatio.HasValue));
+                texts.Add(paperRatio.HasValue ? new Label(pile, Place(-halfWidth - 8 * across, at - 0.8 * paperRatio.Value / exaggeration), cut.Letter, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, PileRoles.Annotation)
+                    : Text(pile, -halfWidth - 15 * across, at, cut.Letter, LabelAlignment.MiddleRight, false));
                 texts.Add(Text(pile, halfWidth + 15 * across, at, cut.Letter, LabelAlignment.MiddleLeft, paperRatio.HasValue));
             }
 
@@ -1292,8 +1294,7 @@ namespace mbi.rebarx.ui.drawing
             double left = -half + 8 * across, right = half - 8 * across;                                         // mm: the marks' points
             return new List<Primitive>
             {
-                LevelMark(pile, left, top, 6 * down, across),
-                Text(pile, -half + 14 * across, top + 3 * down, "CAP TOP " + Level(type, top), LabelAlignment.TopLeft, paperRatio.HasValue),
+                LevelMark(pile, paperRatio.HasValue ? right : left, paperRatio.HasValue ? soffit : top, 0.001, across * 0.001),
                 LevelMark(pile, right, soffit, -6 * down, across),
                 Text(pile, half - 14 * across, soffit - 3 * down, "SOFFIT " + Level(type, soffit), LabelAlignment.BottomRight, paperRatio.HasValue),
             };
@@ -1353,8 +1354,85 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal static double LeftMm(PileTypeSchedule type, double ratio)
         {
-            double across = type.Row.Diameter / PageWidth, levels = (type.Row.Diameter / 2 + 17 * across) / ratio + 13;
+            double across = type.Row.Diameter / PageWidth, levels = type.Row.Diameter / 2 / ratio + ColumnOutMm + 2 + Column(type).Max(l => DetailParts.Width(l.Text));
             return type.Cap == null ? levels : Math.Max(levels, (type.Row.Diameter / 2 + (CapInset + Zigzag) * across) / ratio + CapWordsMm + 0.5);
+        }
+
+        // TRIAL of S8 (#1980): one chain of zone lengths per kind of bar, the spiral's nearest the pile, then the main bars', then the
+        // rings' (the owner, #1412 -7947847857), mm of paper out from the face; and the levels in one column out from them.
+        private static readonly double[] ChainOutMm = { 11.5, 22, 32.5 };
+        private const double ColumnOutMm = 34.9, LeftBoxMm = 105.28;
+
+        private static List<(double At, string Text)> Column(PileTypeSchedule type, double toe = double.NaN)
+        {
+            var levels = new List<(double, string)>();
+            if (type.Cap != null) levels.Add((CapTop(type.Cap), "CAP TOP " + Level(type, CapTop(type.Cap))));
+            levels.Add((0, "CUT-OFF " + Level(type, 0)));
+            double cage = type.Row.CageLength;
+            if (PileBottom.Broken(type) || type.Toe == null) levels.Add((cage, "CAGE BOTTOM " + Level(type, cage)));
+            if (type.Toe != null) levels.Add((double.IsNaN(toe) ? cage : toe, "TOE " + ThreeDecimals(type.Toe.Most) + (type.Toe.Most > type.Toe.Least ? "\nTO " + ThreeDecimals(type.Toe.Least) : "")));
+            return levels;
+        }
+
+        private static IEnumerable<Primitive> ZoneChains(EntityRef pile, PileTypeSchedule type, double toe, double mm, double down)
+        {
+            double face = -type.Row.Diameter / 2;
+            string steel = BarShapes.SteelLetter(type.ShapeReference);
+            var chains = new[]
+            {
+                PileScenes.SpiralZones(type).Where(z => !PileSections.Empty(type, PileTables.Spiral, z)).Select(z => (z.From, z.To, Kind: "SPIRAL", Bar: steel + Number(z.Bar) + " @" + Number(z.Pitch))).ToList(),
+                PileScenes.LongitudinalZones(type).Select(z => (z.From, z.To, Kind: "LONGITUDINAL", Bar: BarLabels.Zone(z, type.ShapeReference).Replace(z.BarsPerBundle > 1 ? "\0" : steel, " " + steel))).ToList(),
+                PileScenes.RingZones(type).Where(z => !PileSections.Empty(type, PileTables.Rings, z)).Select(z => (z.From, z.To, Kind: "RING", Bar: steel + Number(z.Bar) + " @" + Number(z.Spacing))).ToList(),
+            }.Where(c => c.Count > 0).ToList();
+            var taken = new List<(double Out, double From, double To)>();      // each chain's texts, mm of the model down
+            var ticks = new HashSet<(int, double)>();
+            for (int i = 0; i < chains.Count; i++)
+            {
+                double x = face - ChainOutMm[i] * mm;
+                foreach (var zone in chains[i])
+                {
+                    double room = (zone.To - zone.From) / down - 2, middle = (zone.From + zone.To) / 2;
+                    string words = new[] { zone.Kind + " " + zone.Bar, zone.Bar }.FirstOrDefault(w => DetailParts.Width(w) <= room);
+                    string figure = DetailParts.Length(zone.To - zone.From);
+                    bool upright = DetailParts.Width(figure) <= room;
+                    double half = Math.Max(words == null ? 0 : DetailParts.Width(words), upright ? DetailParts.Width(figure) : 3.5) / 2 * down;
+                    foreach (double at in new[] { zone.From, zone.To })
+                        if (ticks.Add((i, Math.Round(at, 3))))
+                        {
+                            // From the face to the chain, stopped where it would run through a nearer chain's texts.
+                            double start = face - 1.5 * mm;
+                            foreach (var t in taken.Where(t => at > t.From - 1 * down && at < t.To + 1 * down).OrderBy(t => t.Out))
+                            {
+                                double stop = face - (t.Out - 5) * mm;
+                                if (start > stop) yield return Line(pile, start, at, stop, at, DetailParts.Leader);
+                                start = face - (t.Out + 5) * mm;
+                            }
+                            yield return Line(pile, start, at, x - 1.5 * mm, at, DetailParts.Leader);
+                        }
+                    if (upright)
+                        yield return new Dimension(pile, Place(x + 0.5 * mm, zone.From), Place(x + 0.5 * mm, zone.To), -Metres(0.5 * mm), figure, RebarXSheet2.TextMm, SizeUnit.Paper,
+                                                   null, PileRoles.Annotation, DimensionTextSide.Above, false);
+                    else
+                    {
+                        yield return Line(pile, x, zone.From, x, zone.To, DetailParts.Leader);
+                        yield return new Label(pile, Place(x - 1 * mm, middle), figure, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.MiddleRight, 0, PileRoles.Annotation);
+                    }
+                    if (words != null)
+                        yield return new Label(pile, Place(x + 2.6 * mm, middle), words, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.Centre, Math.PI / 2, PileRoles.Annotation);
+                    taken.Add((ChainOutMm[i], middle - half, middle + half));
+                }
+            }
+
+            double mark = face - ColumnOutMm * mm;
+            foreach (var (at, text) in Column(type, toe))
+            {
+                string[] lines = (-mark / mm + 1.8 + text.Split('\n').Max(DetailParts.Width) > LeftBoxMm ? text.Replace("CAP TOP ", "CAP TOP\n").Replace("CUT-OFF ", "CUT-OFF\n").Replace("CAGE BOTTOM ", "CAGE BOTTOM\n").Replace("TOE ", "TOE\n") : text).Split('\n');
+                double wide = lines.Max(DetailParts.Width);
+                yield return Line(pile, mark - (wide + 2) * mm, at, face - (at == 0 ? ChainOutMm[chains.Count - 1] : 0) * mm, at, DetailParts.Leader);
+                yield return new Polyline(pile, new[] { Place(mark, at), Place(mark - 1.3 * mm, at - 2.2 * down), Place(mark + 1.3 * mm, at - 2.2 * down) }, true, DetailParts.Leader);
+                for (int k = 0; k < lines.Length; k++)
+                    yield return new Label(pile, Place(mark - 1.8 * mm, at - (0.6 + 5 * (lines.Length - 1 - k)) * down), lines[k], RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.BottomRight, 0, PileRoles.Annotation);
+            }
         }
 
         /// <summary>The cap's top as a depth below the cut-off, mm (#788 issuecomment-7836615841): the soffit less the thickness.</summary>

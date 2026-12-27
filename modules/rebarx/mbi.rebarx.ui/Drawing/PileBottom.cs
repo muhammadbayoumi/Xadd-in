@@ -106,8 +106,8 @@ namespace mbi.rebarx.ui.drawing
                                         LabelAlignment.TopRight, 0, PileRoles.Annotation));
             }
 
-            if (Broken(type) && type.CutOff.HasValue) Level("CAGE BOTTOM", ElevationScene.Level(type, cage), cage);
-            if (type.Toe != null && toe > cage)
+            if (false && Broken(type) && type.CutOff.HasValue) Level("CAGE BOTTOM", ElevationScene.Level(type, cage), cage);
+            if (false && type.Toe != null && toe > cage)
                 Level("TOE " + ElevationScene.ThreeDecimals(type.Toe.Most),
                       type.Toe.Most > type.Toe.Least ? "TO " + ElevationScene.ThreeDecimals(type.Toe.Least) : "", toe);
             if (!Broken(type)) return texts;
