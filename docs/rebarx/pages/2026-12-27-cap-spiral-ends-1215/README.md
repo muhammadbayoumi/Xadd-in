@@ -15,4 +15,4 @@ The last open question of the option the owner chose on 2026-12-22 and 23: a tog
 
 **The page:** https://claude.ai/artifact/6TvY94bGJ858uwsd7zF49Z
 
-The owner's answer: awaited.
+**The owner's answer, 2026-12-27, word for word:** «أ · كل كانة تقفل بلفة ونص، من غير وصلة». The spiral in the cap closes with 1.5 turns at both ends and does not lap with the pile's. Built by #2358 (the schedule) and #2359 (the drawings).
