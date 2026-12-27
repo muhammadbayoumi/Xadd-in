@@ -83,7 +83,7 @@ namespace RebarX.Core.Tests
 
         [Theory]
         [InlineData(false, "13700", "2496", "P1-05", "P1-07")]
-        [InlineData(true, "5416", "2995.2", "P1-01", "P1-03")]
+        [InlineData(true, "5416", "2995.2", "P1-01", "P1-01")]
         public void Coincident_laps_use_the_longer_overlap_then_the_mark(bool equalLengths, string depth,
                                                                        string required, string upper, string lower)
         {
@@ -114,7 +114,7 @@ namespace RebarX.Core.Tests
             Assert.Equal("33736", warning.Data["from"]);
             Assert.Equal("34556", warning.Data["to"]);
             Assert.Equal("P1-02", warning.Data["upper"]);
-            Assert.Equal("P1-04", warning.Data["lower"]);
+            Assert.Equal("P1-03", warning.Data["lower"]);
         }
 
         [Fact]

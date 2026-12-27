@@ -60,6 +60,23 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(-10, ((Polygon)notes[7]).Outer[0].Y, 9);
         }
 
+        /// <summary>Two whole pieces at the same place across both reach the toe view.</summary>
+        [Fact]
+        public void Shared_pieces_at_one_place_across()
+        {
+            var type = PileSchedule.Build(new PileProject(
+                new PilePreferences(6000, 60, 48, 48, 100, projection: 3580, projectionUnit: ProjectionUnit.Millimetres,
+                                    maxLiftedCageLength: 12000, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 6500, 4, 32), new LongitudinalZoneRow(1, "P1", 6500, 9000, 2, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) }, new RingZoneRow[0], new PileRow[0])).Types.Single();
+            var plan = ToeDetailScene.PlanOf(type, 200, 125);
+            plan.Cage = 7000;
+            var bars = ToeDetailScene.Draw(type, plan, "v1").Layers.Single(l => l.Id == "toe.bar.32").Primitives.Cast<Polyline>();
+            Assert.Contains(bars.GroupBy(b => (b.Entity.Key, Math.Round(b.Points[0].X, 6))),
+                g => g.Select(b => b.Points.Last().Y).Distinct().Count() == 2);
+        }
+
         /// <summary>At 1:200 the 150 mm pitch leaves no gap for a dot, so the leader stays level.</summary>
         [Fact]
         public void Closely_spaced_turns_keep_the_original_dot()

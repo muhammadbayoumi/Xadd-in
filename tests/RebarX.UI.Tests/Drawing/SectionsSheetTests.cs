@@ -67,11 +67,11 @@ namespace RebarX.UI.Tests.Drawing
         /// <summary>The spiral details in the six workbook cases give turns only to the scheduled marks.</summary>
         [Theory]
         [InlineData(1, 9000, "+1.5 TURNS AT TOP AND TOE")]
-        [InlineData(2, 18000, "(03, 04) \u00B7 +1.5 TURNS AT TOP (05, 06) \u00B7 +1.5 TURNS AT TOE")]
-        [InlineData(7, 11500, "(03, 04) \u00B7 +1.5 TURNS AT TOP (05, 06) \u00B7 +1.5 TURNS AT TOE")]
-        [InlineData(16, 24900, "(05, 06) \u00B7 +1.5 TURNS AT TOP +1.5 TURNS AT TOE")]
+        [InlineData(2, 18000, "(03, 04) \u00B7 +1.5 TURNS AT TOP (03, 05) \u00B7 +1.5 TURNS AT TOE")]
+        [InlineData(7, 11500, "(03, 04) \u00B7 +1.5 TURNS AT TOP (03, 05) \u00B7 +1.5 TURNS AT TOE")]
+        [InlineData(16, 24900, "(03, 04) \u00B7 +1.5 TURNS AT TOP +1.5 TURNS AT TOE")]
         [InlineData(21, 24900, "(04, 05) \u00B7 +1.5 TURNS AT TOP +1.5 TURNS AT TOE")]
-        [InlineData(22, 18000, "(03, 04) \u00B7 +1.5 TURNS AT TOP (05, 06) \u00B7 +1.5 TURNS AT TOE")]
+        [InlineData(22, 18000, "(03, 04) \u00B7 +1.5 TURNS AT TOP (03, 05) \u00B7 +1.5 TURNS AT TOE")]
         public void Spiral_turns_by_mark(int number, double length, string expected)
         {
             bool bundled = number == 16 || number == 21;

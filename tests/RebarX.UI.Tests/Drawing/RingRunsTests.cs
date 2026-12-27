@@ -161,8 +161,8 @@ namespace RebarX.UI.Tests.Drawing
             var type = Pile(11500, 25);
             var head = HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(type, 200, 125), "v1");
             var toe = ToeDetailScene.Draw(type, ToeDetailScene.PlanOf(type, 200, 80), "v1");
-            Assert.Equal("(07) \u00B7 6 H20 @2000", Assert.Single(Labels(type, head)).Text);
-            Assert.Equal("(07) \u00B7 1 H20", Assert.Single(Labels(type, toe)).Text);
+            Assert.Equal("(06) \u00B7 6 H20 @2000", Assert.Single(Labels(type, head)).Text);
+            Assert.Equal("(06) \u00B7 1 H20", Assert.Single(Labels(type, toe)).Text);
         }
 
         /// <summary>Each end names just its visible size with the full count.</summary>

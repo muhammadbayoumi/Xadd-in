@@ -663,9 +663,9 @@ namespace mbi.rebarx.ui.drawing
         /// leader out to one column right of the pile, and stands where <see cref="Placed"/> puts it, among the places where the
         /// dot touches what it names alone (<see cref="ClearDots"/>, #1987):
         /// <list type="bullet">
-        /// <item>each cage names each longitudinal mark on its first bar right of the axis, in <see cref="AddBars"/>' order of patterns
+        /// <item>each cage names each longitudinal mark, once for each set of bar lines it stands on together, on its first bar right of the axis, in <see cref="AddBars"/>' order of patterns
         /// and tracks, where the spiral is at the cage's left, clear of the rings and out of the laps. It would stand at the bar's middle on the first line of the longest pattern and 0.3 of the
-        /// way down the bar in the others, as step 2 staggers them (s2e:192). Its count is the bar lines holding the mark in that cage.
+        /// way down the bar in the others, as step 2 staggers them (s2e:192). Its count is the bar lines holding the mark at that bar's own depths (#1459).
         /// A bar belongs to the last cage starting at or above its top. Where the lowest bars end away from the cage's
         /// bottom, each of their callouts keeps its BOTTOM level even in a full column.</item>
         /// <item>a bundled zone is named once. When its top bundle has different marks, name them and restrict the
@@ -714,20 +714,44 @@ namespace mbi.rebarx.ui.drawing
             var callouts = new List<Callout>();
 
             PileCage Cage(CageBar piece) => byCage ? type.Cages.LastOrDefault(c => c.From <= piece.From + Slack) : null;
-            var named = new HashSet<(string Mark, PileCage Cage, bool Ends)>();
+            // Runs that share a mark (#1459) can stand at different depths. Each is then named, at a place where it stands alone and with its own
+            // count. A run with no such place clear is named on its longest stretch beside the same bars, with the count of them all there: a
+            // callout never counts more or fewer bars than stand where its dot is. Each bar line is listed with its run, so a run that starts
+            // again lower down on the same lines is named again.
+            string Holding(Func<CageBar, bool> there) => string.Join(",", type.Lines.Select((line, i) => (Line: i, Bar: line.Bars.FirstOrDefault(there)))
+                .Where(l => l.Bar != null).Select(l => l.Line + ":" + l.Bar.Run));
             double lowest = MainBarBottom(type);
+            // A piece that ends away from the cage's bottom is named itself, though another of its mark stands over it.
+            bool Ends(CageBar piece) => Math.Abs(lowest - type.Row.CageLength) > Slack && Math.Abs(piece.To - lowest) <= Slack;
+            (string Lines, bool Ends, (double First, double Last, double X)[] Places) Stand(CageBar piece, double x)
+            {
+                double[] ends = type.Lines.SelectMany(line => line.Bars).Where(b => b.Mark == piece.Mark).SelectMany(b => new[] { b.From, b.To })
+                    .Where(at => at > piece.From + Slack && at < piece.To - Slack).Concat(new[] { piece.From, piece.To }).OrderBy(at => at).ToArray();
+                // Off the depth where another run of the mark starts or ends: which bars the dot counts would not be plain there.
+                double off = ClearMm * down;
+                var whole = ends.Zip(ends.Skip(1), (from, to) => (From: from, To: to, At: (from + to) / 2))
+                    .Select(s => (s.From, s.To, s.At, Lines: Holding(b => b.Mark == piece.Mark && b.From < s.At && s.At < b.To))).ToList();
+                var depths = whole.Select(s => (From: s.From == piece.From ? s.From : s.From + off, To: s.To == piece.To ? s.To : s.To - off, s.At, s.Lines))
+                    .Where(s => s.To - s.From > Slack).ToList();
+                string own = Holding(b => b.Mark == piece.Mark && Math.Abs(b.From - piece.From) <= Slack && Math.Abs(b.To - piece.To) <= Slack);
+                var alone = clear.OnBar(piece.From, piece.To, x, lap: false).SelectMany(p => depths.Where(s => s.Lines == own)
+                    .Select(s => (First: Math.Max(p.First, s.From), Last: Math.Min(p.Last, s.To), p.X))).Where(p => p.First <= p.Last).ToArray();
+                if (alone.Length > 0) return (own, Ends(piece), alone);
+                var shared = (depths.Count > 0 ? depths : whole).OrderByDescending(s => s.To - s.From).First();
+                return (shared.Lines, type.Lines.SelectMany(line => line.Bars).Any(b => b.Mark == piece.Mark && b.From < shared.At && shared.At < b.To && Ends(b)),
+                        depths.Count > 0 ? clear.OnBar(shared.From, shared.To, x, lap: false) : new[] { (shared.At, shared.At, x) });
+            }
+
+            var named = new HashSet<(string Mark, PileCage Cage, bool Ends, string Lines)>();
             foreach (var (bar, x, first) in drawn)
             {
-                var cage = Cage(bar);
-                // A piece that ends away from the cage's bottom is named itself, though another of its mark stands over it.
-                bool ends = Math.Abs(lowest - type.Row.CageLength) > Slack && Math.Abs(bar.To - lowest) <= Slack;
-                if (!named.Add((bar.Mark, cage, ends)) || !type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark)) continue;
-                int count = type.Lines.Count(line => line.Bars.Any(b => b.Mark == bar.Mark && Cage(b) == cage));
-                string name = BarLabels.Of(new[] { bar.Mark }, count, bar.Bar, type.ShapeReference, null, null);
+                if (!type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark)) continue;
+                var stand = Stand(bar, x);
+                if (!named.Add((bar.Mark, Cage(bar), stand.Ends, stand.Lines))) continue;
+                string name = BarLabels.Of(new[] { bar.Mark }, stand.Lines.Split(',').Length, bar.Bar, type.ShapeReference, null, null);
                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, bar.Mark),
-                                         ends ? new[] { name, "BOTTOM " + Level(type, bar.To) } : new[] { name },
-                                         clear.OnBar(bar.From, bar.To, x, lap: false),
-                                         first ? (bar.From + bar.To) / 2 : bar.From + 0.3 * (bar.To - bar.From)));
+                                         stand.Ends ? new[] { name, "BOTTOM " + Level(type, lowest) } : new[] { name },
+                                         stand.Places, first ? (bar.From + bar.To) / 2 : bar.From + 0.3 * (bar.To - bar.From)));
             }
 
             double firstFrom = stretches.Count == 0 ? 0 : stretches.Min(s => s.Bar.From);

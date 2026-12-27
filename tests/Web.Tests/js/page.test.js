@@ -148,7 +148,7 @@ test('Half a character reaches the window whole', async () => {
 test('No parts clears the drawing', async () => {
   const page = await openPage();
   draw(page, 'Plan', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>');
-  equal(page.document.querySelectorAll('.drawing svg').length, 1);
+  equal(page.document.querySelectorAll('.pane .drawing svg').length, 1);
   page.say({ t: 'drawing', v: 1, parts: [] });
   equal(page.document.querySelector('.drawing'), null);
 });
