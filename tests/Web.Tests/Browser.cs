@@ -107,6 +107,9 @@ namespace mbi.Tests.Web
                     "--disable-component-update", "--no-default-browser-check",
                     // Without these, Edge started by an administrator starts itself again under another process id. CI runs as one.
                     "--do-not-de-elevate", "--edge-skip-compat-layer-relaunch",
+                    // Without it a tab behind another runs only when the computer has nothing else to do, and a case that puts a second
+                    // tab in front waited seconds for its own page.
+                    "--disable-renderer-backgrounding",
                     "about:blank",
                 }));
                 await ConnectAsync();

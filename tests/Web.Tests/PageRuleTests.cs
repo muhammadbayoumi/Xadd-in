@@ -13,6 +13,10 @@ namespace mbi.Tests.Web
     {
         private const string Policy = """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">""";
         private static readonly string Source = Path.Combine(PageBuild.AppFolder, "src");
+        private static readonly string ProductWords = string.Join("|",
+            Directory.EnumerateDirectories(Path.Combine(PageBuild.AppFolder, "../../../modules"))
+                .Select(folder => Regex.Escape(Path.GetFileName(folder)))
+                .Concat(new[] { "rebarx", "stationx", "pile", "bar", "ductx", "duct", "pumpx", "pump", "fitting" }));
 
         public static IEnumerable<object[]> SourceFiles() =>
             Directory.EnumerateFiles(Source, "*", SearchOption.AllDirectories)
@@ -37,6 +41,8 @@ namespace mbi.Tests.Web
         [InlineData("a.ts", "x = 'http://www.w3.org/2000/svg';", "an address")]
         [InlineData("a.ts", "// a pile's row", "a product's word")]
         [InlineData("a.css", "/* RebarX */", "a product's word")]
+        [InlineData("a.ts", "if (page === 'ducts') { }", "a product's word")]
+        [InlineData("a.ts", "// PumpX's own", "a product's word")]
         [InlineData("a.ts", "import { x } from 'lodash';", "another package")]
         [InlineData("a.ts", "import 'react-dom/server';", "another package")]
         [InlineData("a.ts", "await import(\"lodash\");", "another package")]
@@ -67,6 +73,7 @@ namespace mbi.Tests.Web
         [InlineData("a.css", "#words, .tan { color: var(--red); fill: transparent; stroke: currentColor; white-space: pre; }")]
         [InlineData("a.tsx", "import { useState } from 'react'; import { a } from './drawing/a'; const id = '#words'; // the scrollbar")]
         [InlineData("host.ts", "window.chrome.webview.postMessage({});")]
+        [InlineData("a.ts", "// The product's own words")]
         [InlineData("drawing/a.ts", "import { b } from './b';")]
         [InlineData("controls/a.js", "import { b } from './b.js';")]
         [InlineData("body/table/a.ts", "import type { A } from '../messages'; import { shapes } from '../../lucide'; import { b } from './b';")]
@@ -118,7 +125,7 @@ namespace mbi.Tests.Web
             if (script && Has(@"(['""`])(" + Colours + @")\1")) yield return "a colour name";
             if (Has("prefers-color-scheme")) yield return "the computer's own light or dark";
             if (Has("https?:")) yield return "an address";
-            if (Has(@"\b(?:rebarx|stationx|piles?|bars?)\b")) yield return "a product's word";
+            if (Has(@"\b(?:" + ProductWords + @")s?\b")) yield return "a product's word";
 
             if (script)
             {

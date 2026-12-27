@@ -19,8 +19,8 @@ namespace Core.Tests
     /// or its nuspec) and look inside its DLLs for work that needs a section of its own, as <c>Svg.dll</c> carries W3C's
     /// SVG 1.1 DTD and <c>SQLite.Interop.dll</c> carries zlib.
     ///
-    /// The web window does not ship yet. Once the add-in references <c>mbi.window.webview</c>, these tests ask by
-    /// themselves for WebView2's section and for React's notice (<c>app/react-LICENSE.txt</c>):
+    /// The web window does not ship yet: the add-in references it in Debug alone (#2029), and what stands under exactly that
+    /// condition does not count. Once the condition goes, these tests ask by themselves for WebView2's section and for React's notice (<c>app/react-LICENSE.txt</c>):
     /// <see cref="Shipping_the_web_window_asks_for_WebView2_s_section_and_React_s_notice"/>.
     /// </summary>
     public class ThirdPartyNoticesTests
@@ -111,6 +111,62 @@ namespace Core.Tests
             Assert.Equal(2, problems.Length);
             Assert.Matches(@"^Microsoft\.Web\.WebView2 \S+ ships and has no section\.$", problems[0]);
             Assert.Equal("No section starts with platform/mbi.window.web/app/react-LICENSE.txt word for word.", problems[1]);
+        }
+
+        private const string DebugOnly = " Condition=\" '$(Configuration)' == 'Debug' \"";
+        private const string PlantedReference = "<ProjectReference Include=\"..\\part\\part.csproj\" />";
+        private const string PlantedPlace = "<Reference Include=\"Pack\"><HintPath>..\\packages\\Pack.1.0\\lib\\Pack.dll</HintPath></Reference>";
+
+        private static string Group(string items, string condition = "") => "<ItemGroup" + condition + ">" + items + "</ItemGroup>";
+
+        // A project that references one of ours, which has a notice beside it, and names the folder of a package it lists.
+        [Theory]
+        [InlineData("both in Debug alone", DebugOnly, DebugOnly, "", "")]
+        [InlineData("both without a condition", "", "", "", "Pack 1.0; part/icons-NOTICE.txt")]
+        [InlineData("the package alone in Debug", "", DebugOnly, "", "part/icons-NOTICE.txt")]
+        [InlineData("not Release", " Condition=\" '$(Configuration)' != 'Release' \"", " Condition=\" '$(Configuration)' != 'Release' \"", "", "Pack 1.0; part/icons-NOTICE.txt")]
+        [InlineData("where the file exists", " Condition=\"Exists('x')\"", " Condition=\"Exists('x')\"", "", "Pack 1.0; part/icons-NOTICE.txt")]
+        [InlineData("one of the package's two places in every build", DebugOnly, DebugOnly, "<Import Project=\"..\\packages\\Pack.1.0\\build\\Pack.targets\" />", "Pack 1.0")]
+        public void What_only_a_Debug_build_takes_does_not_ship(string shape, string onReference, string onPackage, string more, string expected)
+        {
+            string root = Path.Combine(Path.GetTempPath(), "mbi-notices-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(root, "app"));
+                Directory.CreateDirectory(Path.Combine(root, "part"));
+                File.WriteAllText(Path.Combine(root, "app", "packages.config"), "<packages><package id=\"Pack\" version=\"1.0\" /></packages>");
+                File.WriteAllText(Path.Combine(root, "app", "app.csproj"),
+                    "<Project>" + Group(PlantedReference, onReference) + Group(PlantedPlace, onPackage) + more + "</Project>");
+                File.WriteAllText(Path.Combine(root, "part", "part.csproj"), "<Project />");
+                File.WriteAllText(Path.Combine(root, "part", "icons-NOTICE.txt"), PlantedNotice);
+
+                Shipped shipped = Shipped.Read(root, "app/app.csproj");
+
+                Assert.True(expected == string.Join("; ", shipped.Works.Select(w => w.Name + " " + w.Version).Concat(shipped.Notices.Keys)), shape);
+            }
+            finally
+            {
+                Directory.Delete(root, true);
+            }
+        }
+
+        // Nothing in the project says that such a package stays out of a release.
+        [Fact]
+        public void A_package_that_the_project_names_nowhere_ships()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "mbi-notices-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(root);
+                File.WriteAllText(Path.Combine(root, "packages.config"), "<packages><package id=\"Pack\" version=\"1.0\" /></packages>");
+                File.WriteAllText(Path.Combine(root, "app.csproj"), "<Project />");
+
+                Assert.Equal(("Pack", "1.0"), Assert.Single(Shipped.Read(root, "app.csproj").Works));
+            }
+            finally
+            {
+                Directory.Delete(root, true);
+            }
         }
 
         private const string PlantedNotice = "Copyright (c) Planted\nOTHER DEALINGS IN THE SOFTWARE.";
@@ -298,13 +354,22 @@ namespace Core.Tests
                     string folder = Path.GetDirectoryName(path), config = Path.Combine(folder, "packages.config");
                     XElement[] items = XDocument.Load(path).Descendants().ToArray();
                     XElement[] Of(string name) => items.Where(e => e.Name.LocalName == name && e.Attribute("Include") != null).ToArray();
+                    // A package this project takes in Debug alone: every place that names its folder stands under that condition.
+                    // One that the project names nowhere counts, since nothing says that it stays out.
+                    bool OnlyInDebug(XElement package)
+                    {
+                        string named = @"packages\" + (string)package.Attribute("id") + "." + (string)package.Attribute("version") + @"\";
+                        bool Names(string text) => text.Replace('/', '\\').IndexOf(named, StringComparison.OrdinalIgnoreCase) >= 0;
+                        XElement[] places = items.Where(e => e.Attributes().Any(a => Names(a.Value)) || e.Nodes().OfType<XText>().Any(t => Names(t.Value))).ToArray();
+                        return places.Length > 0 && places.All(DebugOnly);
+                    }
                     string Child(XElement item, string name) => item.Elements().FirstOrDefault(e => e.Name.LocalName == name)?.Value.Trim() ?? "";
 
                     shipped.Assemblies.Add((items.FirstOrDefault(e => e.Name.LocalName == "AssemblyName")?.Value ?? Path.GetFileNameWithoutExtension(path)) + ".dll");
                     foreach (XElement package in Of("PackageReference"))
                         shipped.Works.Add(((string)package.Attribute("Include"), (string)package.Attribute("Version") ?? Child(package, "Version")));
                     if (File.Exists(config))
-                        foreach (XElement package in XDocument.Load(config).Root.Elements("package"))
+                        foreach (XElement package in XDocument.Load(config).Root.Elements("package").Where(p => !OnlyInDebug(p)))
                             shipped.Works.Add(((string)package.Attribute("id"), (string)package.Attribute("version")));
                     foreach (XElement copied in Of("Reference").Where(r => Child(r, "Private") == "True" && !Child(r, "HintPath").StartsWith(@"..\packages\")))
                         shipped.Works.Add((((string)copied.Attribute("Include")).Split(',')[0], ""));
@@ -315,11 +380,16 @@ namespace Core.Tests
                         if (Path.GetFileName(file) != FileName && !relative.Split('/').Any(part => part == "bin" || part == "obj" || part == "node_modules"))
                             shipped.Notices[relative] = File.ReadAllText(file);
                     }
-                    foreach (XElement reference in Of("ProjectReference"))
+                    foreach (XElement reference in Of("ProjectReference").Where(r => !DebugOnly(r)))
                         open.Enqueue(Path.GetFullPath(Path.Combine(folder, ((string)reference.Attribute("Include")).Replace('\\', Path.DirectorySeparatorChar))));
                 }
                 return shipped;
             }
+
+            // Whether an item is taken in a Debug build alone: it, or an element over it, has this condition to the letter.
+            // Any other condition counts as shipping, also one that comes to the same.
+            private static bool DebugOnly(XElement item) =>
+                item.AncestorsAndSelf().Any(e => ((string)e.Attribute("Condition"))?.Trim() == "'$(Configuration)' == 'Debug'");
         }
 
         private static string Lines(string text) => text.Replace("\r\n", "\n");
