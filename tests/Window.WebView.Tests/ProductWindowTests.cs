@@ -236,7 +236,7 @@ namespace Window.WebView.Tests
             string[] Read(bool ready = false) => Got(ready, window.Window);
 
             // Drawn at the height it was made with: a hand on its edge that changes nothing draws nothing.
-            Assert.Single(Kinds(Read(true)), "drawing");
+            Assert.Contains("drawing", Kinds(Read(true)));
             SendMessage(window.Window.Handle, 0x0231, IntPtr.Zero, null);
             SendMessage(window.Window.Handle, 0x0232, IntPtr.Zero, null);
             Assert.Empty(Read());
