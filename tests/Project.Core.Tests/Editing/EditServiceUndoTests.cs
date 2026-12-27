@@ -98,6 +98,21 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
+        public void Undo_of_a_delete_restores_cover_typed_by_hand_since_the_last_read()
+        {
+            Rig rig = new Rig(new[] { "No", "Name", "Length", "Cover" },
+                              new[] { N(1), T("P1"), N(11), CellValue.Empty });
+            rig.Store.SetCell("items", 4, "Cover", N(80));
+
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("Delete").DeleteRow("items", rig.At(4))).Status);
+            Assert.Empty(rig.Store.Read(Items()).Snapshot.Rows);
+            Assert.Equal(EditStatus.Written, rig.Service.Undo().Status);
+            RowSnapshot row = Assert.Single(rig.Store.Read(Items()).Snapshot.Rows);
+            Assert.Equal(N(11), row["Length"]);
+            Assert.Equal(N(80), row["Cover"]);
+        }
+
+        [Fact]
         public void A_deleted_row_comes_back_with_the_users_own_columns()
         {
             Rig rig = new Rig(new[] { "No", "Name", "Length", "Note" },
@@ -535,6 +550,46 @@ namespace Platform.Tests.Editing
             Assert.Equal(EditRefusal.Conflict, rig.Ended.Last().Refusal);
             Assert.Equal(3, rig.Store.Read(Items()).Snapshot.BodyRowCount);
             Assert.True(rig.Service.CanUndo);
+        }
+
+        [Fact]
+        public void Typing_twice_behind_a_waiting_undo_preserves_the_earlier_step()
+        {
+            Rig rig = new Rig(Row(1, "P1", 11), Row(2, "P2", 12));
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("Length").Set("items", rig.At(5), "Length", N(3))).Status);
+            TypeTwiceWhilePasteWaits(rig, redo: false);
+
+            Assert.Equal(EditStatus.Written, rig.Service.Undo().Status);
+            Assert.Equal(N(12), rig.Cell(5, "Length"));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Typing_twice_behind_a_waiting_undo_or_redo_restores_its_value(bool redo)
+        {
+            Rig rig = new Rig(Row(1, "P1", 11), Row(2, "P2", 12));
+            TypeTwiceWhilePasteWaits(rig, redo);
+            Assert.Equal(N(redo ? 5 : 12), rig.Cell(5, "Length"));
+        }
+
+        private static void TypeTwiceWhilePasteWaits(Rig rig, bool redo)
+        {
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("Paste")
+                .Set("items", rig.At(4), "Length", N(1)).Set("items", rig.At(5), "Length", N(5))).Status);
+            if (redo) Assert.Equal(EditStatus.Written, rig.Service.Undo().Status);
+            rig.Store.FailNext(WriteOutcome.Busy);
+            Assert.Equal(EditStatus.Waiting, (redo ? rig.Service.Redo() : rig.Service.Undo()).Status);
+            foreach (int length in new[] { 7, 8 })
+            {
+                rig.Store.FailNext(WriteOutcome.Busy);
+                Assert.Equal(EditStatus.Waiting, rig.Service.Submit(new EditBatch("Length").Set("items", rig.At(5), "Length", N(length))).Status);
+            }
+
+            Assert.Equal(0, rig.Service.RetryPending());
+            Assert.Equal(N(redo ? 1 : 11), rig.Cell(4, "Length"));
+            Assert.Equal(N(8), rig.Cell(5, "Length"));
+            Assert.Equal(EditStatus.Written, rig.Service.Undo().Status);
         }
 
         [Fact]
