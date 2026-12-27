@@ -272,6 +272,74 @@ test('It opens where there is room', async () => {
   equal(page.document.elementFromPoint(cad.left + 150, cad.top + 14).closest('button').id, 'cad');
 });
 
+test('An open menu follows the row above its button', async () => {
+  const { page, get, place, focus, putMenuOn, isOpen } = await openMenus();
+  // A new row moves the button without resizing it or scrolling the page.
+  const button = get('account'), above = page.document.createElement('div');
+  button.style.position = 'static';
+  button.before(above);
+  putMenuOn(button, get('menu'));
+  button.focus();
+  await press('ArrowDown');
+  await press('ArrowDown');
+  const start = place('menu').top;
+  above.style.height = '34px';
+  await until(() => place('menu').top === start + 34);
+  equal([place('menu').top - place('account').bottom, focus()], [4, 'checked']);
+  above.remove();
+  await until(() => place('menu').top === start);
+  equal(focus(), 'checked');
+  get('scroller').scrollTop = 40;
+  await until(() => !isOpen('menu'));
+});
+
+test('More rows leave the last one within reach', async () => {
+  const { get, place, focus, fill, putMenuOn } = await openMenus('clay.light', 800, 600);
+  const menu = get('long');
+  fill('long', 40, 'menuitem');
+  const more = [...menu.children].slice(2);
+  for (const row of more) row.remove();
+  putMenuOn(get('account'), menu);
+  get('account').focus();
+  await press('ArrowDown');
+  await press('ArrowDown');
+  menu.append(...more);
+  await until(() => place('long').bottom <= 592 && menu.scrollHeight > menu.clientHeight);
+  equal(focus(), 'long-2');
+  await press('End');
+  equal([focus(), place('long-40').bottom <= place('long').bottom], ['long-40', true]);
+});
+
+test('Longer words stay inside the right edge', async () => {
+  const { get, place, focus, putMenuOn } = await openMenus();
+  get('other').style.left = '570px';
+  putMenuOn(get('other'), get('plain'));
+  get('other').focus();
+  await press('ArrowDown');
+  const edge = place('plain').right;
+  get('pdf').firstElementChild.firstChild.data = 'Export the whole project and all its drawings to a single PDF';
+  await until(() => place('plain').right === 792);
+  equal([edge < 792, focus()], [true, 'pdf']);
+});
+
+test('A second click cannot press the page behind', async () => {
+  const { page, get, place, focus, putMenuOn } = await openMenus();
+  const seen = [];
+  get('settings').addEventListener('click', () => seen.push('settings'));
+  get('other').addEventListener('click', () => seen.push('other'));
+  putMenuOn(get('account'), get('menu'));
+  await click(get('account'));
+  const row = place('settings'), x = (row.left + row.right) / 2, y = (row.top + row.bottom) / 2;
+  get('other').style.cssText = `left: ${x - 10}px; top: ${y - 10}px`;
+  await click(get('settings'));
+  equal(page.document.elementFromPoint(x, y).id, 'other');
+  await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 2 });
+  await mouse('mouseReleased', x, y, { button: 'left', clickCount: 2 });
+  equal([seen, focus()], [['settings'], 'account']);
+  await click(get('other'));
+  equal(seen, ['settings', 'other']);
+});
+
 test('The account menu stands over its button', async () => {
   const { get, place, putMenuOn } = await openMenus();
   get('account').style.cssText = 'left: 0; top: 560px; width: 320px; height: 40px';
