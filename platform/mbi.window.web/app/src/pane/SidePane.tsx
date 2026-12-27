@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef } from 'react';
+import { Fragment, useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
+import { putChoiceOn } from '../controls/choice.js';
 import { putMenuOn } from '../controls/menu.js';
 import { pressButton } from '../frame/press';
 import type { FrameButton, Widths } from '../frame/messages';
@@ -9,7 +10,58 @@ import type { ToPage } from '../host';
 import { place } from '../place';
 import { show as showBody } from '../body/PageBody';
 import { Drawings } from './Drawings';
+import type { Choice } from './messages';
 import './pane.css';
+import '../looks/choice-row.css';
+
+// The pane marks a press immediately. Over the tables the mark waits for the next frame.
+export function ChoiceRow({ choice, choose, wait = false }: {
+  choice: Choice; choose: (value: string) => void; wait?: boolean;
+}) {
+  const { label, items, chosen, line } = choice;
+  const host = useRef<HTMLDivElement>(null), row = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const group = row.current!;
+    function mark() {
+      for (const item of group.querySelectorAll('button')) {
+        item.ariaChecked = String(item.value === chosen);
+        item.tabIndex = item.value === chosen ? 0 : -1;
+      }
+    }
+    mark();
+    const detach = putChoiceOn(host.current!, group, button.current!, list.current!, value => {
+      if (wait) mark();
+      choose(value);
+    });
+    if (wait && group.contains(document.activeElement)) group.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus();
+    return detach;
+  }, [choice, choose, wait]);
+  const current = items.find(item => item.text === chosen);
+  return <div className="choice-row">
+    <div className="choice-items">
+      {wait && <span className="choice-label">{label}</span>}
+      <div className="pane-choice" ref={host}>
+        <div className="choice" role="radiogroup" aria-label={label} ref={row}>
+          {items.map(({ text, error }) => <button className="button" role="radio" key={text} value={text}
+            aria-checked={text === chosen} data-tip={error ?? undefined} aria-description={error ?? undefined}>
+            {error && <Icon name="triangle-alert" />}{text}
+          </button>)}
+        </div>
+        <button ref={button} className="button dropdown" aria-label={label} data-tip={current?.error ?? undefined} hidden>
+          {current?.error && <Icon name="triangle-alert" />}<span dir="auto">{current?.text}</span><Icon name="chevron-down" />
+        </button>
+        <div ref={list} className="list" aria-label={label} />
+      </div>
+    </div>
+    {line.length > 0 && <div className="choice-line">
+      {line.map(({ words, value, kind, says }, i) => <Fragment key={i}>
+        {i > 0 && ' · '}{words}{value && <span data-kind={kind} data-tip={says ?? undefined}
+          aria-description={says ?? undefined}>{value}{kind === 'inherited' && ' ↓'}</span>}
+      </Fragment>)}
+    </div>}
+  </div>;
+}
 
 interface Shown {
   frame?: ToPage['frame'];
@@ -69,6 +121,11 @@ function Tabs({ frame, region }: { frame: ToPage['frame']; region?: Widths['pane
 }
 
 function Panel({ pane, parts, visible, frame, region }: Shown) {
+  const project = frame?.open?.project;
+  const choose = useCallback((value: string) => {
+    if (project && pane) post('choose', { project, tab: pane.tab, what: 'choice', value });
+  }, [project, pane]);
+  const drawing = useMemo(() => pane?.choice ? { ...pane, choice: null } : pane, [pane]);
   if (!pane && !parts.length && !frame?.open?.tab) return null;
   const key = JSON.stringify([pane?.tab, pane?.view, pane?.choice?.chosen, pane && parts.map(part => part.caption)]);
   const tab = frame?.tabs.find(t => t.id === frame.open?.tab);
@@ -78,7 +135,8 @@ function Panel({ pane, parts, visible, frame, region }: Shown) {
     {frame && tab && <Tabs frame={frame} region={region} />}
     <div className="pane-content" role={tab ? 'tabpanel' : undefined} aria-label={tab?.title}
       data-alone={(!pane && !frame) || undefined} hidden={!shown}>
-      <Drawings visible={shown} identity={key} pane={pane} parts={parts} project={frame?.open?.project} />
+      {pane?.choice && <ChoiceRow choice={pane.choice} choose={choose} />}
+      <Drawings visible={shown} identity={key} pane={drawing} parts={parts} project={project} />
     </div>
   </>;
 }
