@@ -366,3 +366,17 @@ test('Tabs with long titles keep Move and their keys', async () => {
   const at = async key => { await press(key); return tabs(page).indexOf(page.document.activeElement); };
   equal([await at('End'), await at('ArrowRight'), await at('Ctrl+ArrowRight'), await at('ArrowRight'), await at('Home')], [2, 0, 0, 1, 0]);
 });
+
+test('Move stays closed when its pane comes back', async () => {
+  const page = await open();
+  page.say({ ...frame, move });
+  const isOpen = () => page.document.querySelector('.pane .menu:popover-open') !== null;
+  for (const back of [() => {}, () => { page.say({ ...frame, open: { ...frame.open, tab: null } }); page.say({ ...frame, move }); }]) {
+    page.document.querySelector('.pane button[aria-label=Move]').click();
+    equal(isOpen(), true);
+    widths(page, 0);
+    back();
+    widths(page, 332);
+    equal(isOpen(), false);
+  }
+});

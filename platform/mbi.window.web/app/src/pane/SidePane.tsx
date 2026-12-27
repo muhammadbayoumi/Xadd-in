@@ -19,6 +19,7 @@ interface Shown {
   visible: boolean;
 }
 
+// Made anew when the pane is hidden or comes back, and so closed: an open menu that nobody sees would hold every shortcut.
 function Move({ buttons, region }: { buttons: FrameButton[]; region: Widths['pane'] }) {
   const trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => putMenuOn(trigger.current!, menu.current!, { line: 'end' }), []);
@@ -63,7 +64,7 @@ function Tabs({ frame, region }: { frame: ToPage['frame']; region?: Widths['pane
       {tabs.map(({ id, title }) => <button className="button" data-kind="plain" role="tab" key={id}
         aria-selected={id === open?.tab} tabIndex={id === open?.tab ? 0 : -1} onClick={() => press(id)}><span className="fade" dir="auto">{title}</span></button>)}
     </div>
-    {frame.move && region && <Move buttons={frame.move} region={region} />}
+    {frame.move && region && <Move key={String(region.width > 0)} buttons={frame.move} region={region} />}
   </div>;
 }
 
