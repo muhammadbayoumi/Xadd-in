@@ -51,7 +51,7 @@ namespace Core.Tests
             Assert.Equal("RebarX", rebarX.DisplayName);
             Assert.Equal("mbi.rebarx.ui", rebarX.AssemblyName);
             Assert.Equal("mbi.rebarx.ui.RebarXModule", rebarX.EntryTypeName);
-            Assert.Equal(new[] { "mbi.rebarx.ui", "mbi.rebarx.core" }, rebarX.Assemblies);
+            Assert.Equal(new[] { "mbi.rebarx.ui", "mbi.rebarx.core", "mbi.rebarx.project" }, rebarX.Assemblies);
             Assert.Equal(1, rebarX.ContractMajor);
             Assert.Equal("grpRebarX", rebarX.GroupControl);
             EntryCommandDescriptor open = Assert.Single(rebarX.Commands);

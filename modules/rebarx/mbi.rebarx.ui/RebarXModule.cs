@@ -6,6 +6,7 @@ using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbi.rebarx.pages;
+using mbi.rebarx.project;
 using mbi.window.core;
 using mbi.window.pages;
 
@@ -20,7 +21,7 @@ namespace mbi.rebarx.ui
     public sealed class RebarXModule : IModule, IPagedProduct
     {
         /// <summary>The module's id, which the host's descriptor repeats (design 2.1; guard G6).</summary>
-        public const string ModuleId = "rebarx";
+        public const string ModuleId = RebarXProduct.ProductId;
 
         /// <summary>The entry capability, the only one a module has in phase 1 (design 2.2.5).</summary>
         public const string EntryCapability = "rebarx.core";
@@ -28,7 +29,7 @@ namespace mbi.rebarx.ui
         /// <summary>The entry command of RebarX's button, as the host's descriptor names it.</summary>
         public const string OpenCommand = "open";
 
-        private static readonly ModuleIdentity Own = new ModuleIdentity(ModuleId, "RebarX", typeof(RebarXModule).Assembly.GetName().Version,
+        private static readonly ModuleIdentity Own = new ModuleIdentity(ModuleId, RebarXProduct.ProductName, RebarXProduct.Version,
                                                                          ModuleContract.Major, ModuleContract.Minor, new[] { EntryCapability });
 
         private IModuleHost _host;
@@ -37,9 +38,6 @@ namespace mbi.rebarx.ui
         // The workbooks, by key, whose window has shown the one-time undo notice in this Excel session (#1285 rule 9): a
         // second window on the same workbook does not show it again.
         private readonly HashSet<string> _undoNoticed = new HashSet<string>(StringComparer.Ordinal);
-
-        /// <summary>The module's version, the add-in's, as its identity gives it; the stamp of its results writes it.</summary>
-        internal static Version Version => Own.Version;
 
         /// <summary>The module's name, as its identity gives it; the dialogs after a write that wrote nothing name it (#1095).</summary>
         internal static string Name => Own.DisplayName;

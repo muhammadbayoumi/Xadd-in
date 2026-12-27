@@ -900,7 +900,7 @@ namespace mbi.gallery
 
         /// <summary>
         /// The tables, with one of them refused to every read as Excel refuses it while a cell is being edited (Busy): RebarX
-        /// then draws nothing, as Calculate does not run (RebarXCalculate.Usable). Writes go to the tables as they are.
+        /// then draws nothing, as Calculate does not run (RebarXInputs.Usable). Writes go to the tables as they are.
         /// </summary>
         private sealed class Refusing : ITableStore
         {

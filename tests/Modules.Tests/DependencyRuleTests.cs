@@ -27,7 +27,7 @@ namespace Modules.Tests
     public class DependencyRuleTests
     {
         /// <summary>A referenced assembly, by the table's columns.</summary>
-        public enum Column { BaseLibrary, WinFormsAndDrawing, OfficeOrVsto, Platform, WindowCore, WindowWeb, WindowWebView, ProjectCore, ProjectFile, DrawingCore, WindowPages, Core, Ui, AddIn, CadLibrary, CadAssembly, WebView2, NotInTheTable }
+        public enum Column { BaseLibrary, WinFormsAndDrawing, OfficeOrVsto, Platform, WindowCore, WindowWeb, WindowWebView, ProjectCore, ProjectFile, DrawingCore, WindowPages, Core, ModuleProject, Ui, AddIn, CadLibrary, CadAssembly, WebView2, NotInTheTable }
 
         /// <summary>
         /// One row per production assembly: the columns it may reference. The rows are design 2.3.1's, apart from the
@@ -53,7 +53,9 @@ namespace Modules.Tests
         private static readonly Dictionary<string, Column[]> Rows = new Dictionary<string, Column[]>(StringComparer.OrdinalIgnoreCase)
         {
             ["mbi.rebarx.core"] = new[] { Column.BaseLibrary },
-            ["mbi.rebarx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.WindowCore, Column.ProjectCore, Column.DrawingCore, Column.WindowPages, Column.Core, Column.CadAssembly },
+            // RebarX with no window (#1956 task 11): its tables, checks, schedule and sheets as shapes. RebarX's ui alone may reference it.
+            ["mbi.rebarx.project"] = new[] { Column.BaseLibrary, Column.ProjectCore, Column.DrawingCore, Column.Core },
+            ["mbi.rebarx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.WindowCore, Column.ProjectCore, Column.DrawingCore, Column.WindowPages, Column.Core, Column.ModuleProject, Column.CadAssembly },
             ["mbi.stationx.core"] = new[] { Column.BaseLibrary },
             ["mbi.platform"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.WindowCore, Column.ProjectCore, Column.DrawingCore, Column.WindowPages },
             ["mbi.stationx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.WindowCore, Column.ProjectCore, Column.DrawingCore, Column.WindowPages, Column.Core },
@@ -112,13 +114,14 @@ namespace Modules.Tests
         [Theory]
         [InlineData("mbi.rebarx.ui", "mscorlib;mbi.platform;mbi.rebarx.core", "")]
         [InlineData("mbi.rebarx.ui", "mbi.rebarx.core;mbi.stationx.core", "mbi.stationx.core (module stationx)")]
+        [InlineData("mbi.stationx.ui", "mbi.rebarx.project", "mbi.rebarx.project (module rebarx)")]
         [InlineData("mbi.stationx.ui", "MBI.REBARX.CORE", "MBI.REBARX.CORE (module rebarx)")]
         [InlineData("mbi.platform", "mbi.rebarx.core;mbi.stationx.ui", "mbi.rebarx.core (module rebarx); mbi.stationx.ui (module stationx)")]
         public void A_reference_to_another_modules_assembly_is_found(string assemblyName, string references, string expected)
         {
             var moduleOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                ["mbi.rebarx.core"] = "rebarx", ["mbi.rebarx.ui"] = "rebarx", ["mbi.stationx.core"] = "stationx", ["mbi.stationx.ui"] = "stationx",
+                ["mbi.rebarx.core"] = "rebarx", ["mbi.rebarx.project"] = "rebarx", ["mbi.rebarx.ui"] = "rebarx", ["mbi.stationx.core"] = "stationx", ["mbi.stationx.ui"] = "stationx",
             };
 
             Assert.Equal(expected, string.Join("; ", ForeignReferences(assemblyName, references.Split(';'), moduleOf)));
@@ -130,6 +133,7 @@ namespace Modules.Tests
             Dictionary<string, string> moduleOf = ModuleAssemblies();
 
             Assert.Equal("rebarx", moduleOf["mbi.rebarx.core"]);
+            Assert.Equal("rebarx", moduleOf["mbi.rebarx.project"]);
             Assert.Equal("rebarx", moduleOf["mbi.rebarx.ui"]);
             Assert.Equal("stationx", moduleOf["mbi.stationx.core"]);
             Assert.Equal("stationx", moduleOf["mbi.stationx.ui"]);
@@ -197,6 +201,8 @@ namespace Modules.Tests
         [InlineData("mbi.stationx.core", Column.Core)]
         [InlineData("mbi.stationx.ui", Column.Ui)]
         [InlineData("mbi.rebarx.core", Column.Core)]
+        [InlineData("mbi.rebarx.project", Column.ModuleProject)]
+        [InlineData("mbi.rebarx.project.extra", Column.NotInTheTable)]
         [InlineData("mbi.rebarx.ui", Column.Ui)]
         [InlineData("ACadSharp", Column.CadLibrary)]
         [InlineData("ACadSharp.Extra", Column.NotInTheTable)]
@@ -328,6 +334,7 @@ namespace Modules.Tests
             if (Is(name, "mbi.drawing.core")) return Column.DrawingCore;
             if (Is(name, "mbi.window.pages")) return Column.WindowPages;
             if (Is(name, "mbi.stationx.core") || Is(name, "mbi.rebarx.core")) return Column.Core;
+            if (Is(name, "mbi.rebarx.project")) return Column.ModuleProject;
             if (Is(name, "mbi.stationx.ui") || Is(name, "mbi.rebarx.ui")) return Column.Ui;
             if (Is(name, "mbiXaddin")) return Column.AddIn;
             if (Is(name, "ACadSharp")) return Column.CadLibrary;
