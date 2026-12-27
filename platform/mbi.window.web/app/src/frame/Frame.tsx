@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { stopPressesWhenOff } from '../controls/button.js';
 import { showTips } from '../controls/tip.js';
 import { on } from '../host';
+import { showPane } from '../pane/SidePane';
 import { place } from '../place';
 import { Edge } from './Edge';
 import type { FrameToPage, Widths } from './messages';
@@ -56,16 +57,28 @@ function Regions({ widths, body, pane }: Shown & { body: ReactNode; pane: ReactN
 export const [Frame, show] = place<Shown, { body: ReactNode; pane: ReactNode }>({ widths: null }, Regions);
 
 let frame: FrameToPage['frame'] | null = null;
+let returnTo: HTMLElement | null = null;
 let over = false;
 let asked = false;
 const inSidebar = (target: EventTarget | null) => target instanceof Element && target.closest('.side') !== null;
+const openTab = () => document.querySelector<HTMLElement>('.pane [role=tab][aria-selected=true]');
 const toggle = () => document.querySelector<HTMLElement>('.top-side > button');
 
 on('widths', ({ sidebar, pane }) => {
   const widths = { sidebar, pane }, had = inSidebar(document.activeElement);
   over = sidebar.over && sidebar.width > 0;
   asked = false;
+  const active = document.activeElement;
+  const leaving = pane.expanded && active instanceof HTMLElement && active.closest('.page, .pane > .edge');
+  if (leaving) returnTo = active;
   show({ widths });
+  showPane({ region: pane });
+  if (leaving) openTab()?.focus();
+  if (!pane.expanded && returnTo) {
+    // What was pressed in the sidebar or the top row keeps the focus.
+    if (!document.activeElement?.closest('.side, .top')) returnTo.focus();
+    returnTo = null;
+  }
   showSidebar(sidebar.width > 0);
   showTop({ widths });
   // The browser leaves the focus on nothing when the sidebar goes with it.
@@ -76,6 +89,10 @@ on('widths', ({ sidebar, pane }) => {
 on('frame', (next) => {
   frame = next;
   tellSidebar(next);
+  const inPane = document.activeElement?.closest('.pane-content');
+  showPane({ frame: next });
+  // Another tab hides what had the focus.
+  if (inPane?.closest('[hidden]')) openTab()?.focus();
   showTop({ frame: next });
   showStatus({ frame: next });
 });
