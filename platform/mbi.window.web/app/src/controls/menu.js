@@ -36,15 +36,20 @@ const keyOf = (row) => /^(\S|Backspace)$/i.exec(row.getAttribute('aria-keyshortc
  */
 const pressedKey = ({ key, code }) => (/^[^\x00-\x7f]$/.test(key) ? /^(?:Key|Digit)(\w)$/.exec(code)?.[1] ?? key : key).toLowerCase();
 
+// Every hundredth. A button that its scroll box half hides never fills the rectangle it is watched in, so 1 alone would tell nothing.
+const steps = Array.from({ length: 101 }, (_, at) => at / 100);
+
 /**
  * A new row can move a button without resizing it. Watch the rectangle it occupied, and measure again only on a move
  * or a resize. Wait until the next frame to change the height of a menu whose size was just reported.
+ * A button that nobody can see any more, below its list's edge or hidden, has nothing for a menu to stand at: it closes.
  * @param {HTMLElement} menu
  * @param {Element | Point} at
  * @param {Placing} placing
  * @param {AbortSignal} signal
+ * @param {() => void} close
  */
-function follow(menu, at, placing, signal) {
+function follow(menu, at, placing, signal, close) {
   let frame = 0;
   /** @type {IntersectionObserver | undefined} */
   let moved;
@@ -66,17 +71,22 @@ function follow(menu, at, placing, signal) {
     moved = new IntersectionObserver(() => {
       const next = at.getBoundingClientRect();
       if (next.top !== top || next.left !== left) request();
-    }, { root, rootMargin: margins.map((edge) => `${-Math.floor(edge)}px`).join(' '), threshold: 1 });
+    }, { root, rootMargin: margins.map((edge) => `${-Math.floor(edge)}px`).join(' '), threshold: steps });
     moved.observe(at);
   };
   update();
   const sizes = new ResizeObserver(request);
+  const sight = new IntersectionObserver((seen) => { if (!seen[seen.length - 1].isIntersecting) close(); });
   sizes.observe(menu);
-  if (at instanceof Element) sizes.observe(at);
+  if (at instanceof Element) {
+    sizes.observe(at);
+    sight.observe(at);
+  }
   signal.addEventListener('abort', () => {
     cancelAnimationFrame(frame);
     moved?.disconnect();
     sizes.disconnect();
+    sight.disconnect();
   });
 }
 
@@ -172,7 +182,7 @@ export function openMenu(menu, at, { row, button, closed, ...placing } = {}) {
   menu.popover = 'manual';
   menu.tabIndex = -1;
   menu.showPopover();
-  follow(menu, at, placing, signal);
+  follow(menu, at, placing, signal, close);
   closeOpen = close;
   menu.addEventListener('keydown', onKey, { signal });
   menu.addEventListener('pointermove', onMove, { signal });

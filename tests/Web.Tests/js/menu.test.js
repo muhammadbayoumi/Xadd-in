@@ -293,6 +293,41 @@ test('An open menu follows the row above its button', async () => {
   await until(() => !isOpen('menu'));
 });
 
+test('A menu follows a button that is half out of sight', async () => {
+  const { page, get, place, putMenuOn, isOpen } = await openMenus();
+  const list = page.document.createElement('div'), above = page.document.createElement('div'), button = get('account');
+  list.style.cssText = 'position: absolute; left: 20px; top: 100px; width: 300px; height: 100px; overflow: auto;';
+  above.style.height = '80px';
+  button.style.position = 'static';
+  list.append(above, button);
+  page.document.body.append(list);
+  putMenuOn(button, get('menu'));
+  await click(button);
+  const below = () => place('menu').top - place('account').bottom, start = place('menu').top;
+  equal([place('account').bottom > 200, below()], [true, 4]);
+  above.style.height = '46px';
+  await until(() => place('menu').top === start - 34);
+  equal([isOpen('menu'), below()], [true, 4]);
+});
+
+test('A menu closes when its button is out of sight', async () => {
+  const { page, get, focus, putMenuOn, isOpen } = await openMenus();
+  const button = get('account'), above = page.document.createElement('div');
+  button.style.position = 'static';
+  button.before(above);
+  putMenuOn(button, get('menu'));
+  // Pushed below the window, and then hidden where it stands.
+  for (const [property, value] of [['height', '700px'], ['display', 'none']]) {
+    above.style.height = '';
+    button.focus();
+    await press('ArrowDown');
+    equal([isOpen('menu'), focus()], [true, 'settings']);
+    (property === 'height' ? above : button).style[property] = value;
+    await until(() => !isOpen('menu'));
+    equal(button.getAttribute('aria-expanded'), 'false');
+  }
+});
+
 test('More rows leave the last one within reach', async () => {
   const { get, place, focus, fill, putMenuOn } = await openMenus('clay.light', 800, 600);
   const menu = get('long');
