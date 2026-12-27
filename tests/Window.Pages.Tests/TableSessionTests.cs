@@ -579,6 +579,64 @@ namespace Window.Pages.Tests
             Assert.Equal((N(12), N(50)), (desk.Held(Length), desk.Held(Length, 1)));
         }
 
+        [Theory]
+        [InlineData(Length, "20", "2:/20.0/75 1:/50!/75")]
+        // A row that holds nothing any more is no row of the table.
+        [InlineData(Cover, "", "1:/11.0/50!")]
+        public void A_row_with_no_name_stays_when_its_edit_is_refused_as_another_is_written(string header, string text, string table)
+        {
+            var desk = new Desk(null, Line(null, 11), Line(null, 12));
+            desk.Store.Inner.FailNext(WriteOutcome.Busy);
+            desk.Type(1, 1, header, "50");
+            desk.Store.Inner.MoveRow(Piles, 3, 2);
+            desk.Store.Inner.FailNext(WriteOutcome.Conflict);
+
+            string[] told = desk.Type(2, 2, Length, text);
+
+            // The refusal names its own cell, and the text stays in it (#2308).
+            Assert.Contains(told, answer => answer.StartsWith("1 Refused [") && answer.Contains("1." + header + "=50 Refused [Refused as asked (Conflict).]"));
+            Assert.Contains(told, answer => answer.StartsWith("2 Written: "));
+            Assert.Equal(table, Table(desk));
+        }
+
+        [Fact]
+        public void A_row_with_no_name_stays_when_its_edit_is_refused_as_an_older_one_is_written()
+        {
+            var desk = new Desk(null, Line(null, 11), Line(null, 12));
+            desk.Store.Inner.FailNext(WriteOutcome.Busy);
+            desk.Type(1, 1, Length, "50");
+            desk.Store.Inner.MoveRow(Piles, 3, 2);
+            desk.Store.WritesBeforeFail = 1;
+            desk.Store.FailWith = WriteOutcome.Conflict;
+
+            string[] told = desk.Type(2, 2, Cover, "40");
+
+            Assert.Contains(told, answer => answer.StartsWith("1 Written: 1.Length="));
+            Assert.Contains(told, answer => answer.StartsWith("2 Refused [") && answer.Contains("2.Cover=40 Refused [Write refused as asked (Conflict).]"));
+            Assert.Equal("2:/12.0/40! 1:/50.0/75", Table(desk));
+        }
+
+        [Fact]
+        public void A_row_with_no_name_stays_when_its_write_is_not_read_back()
+        {
+            var desk = new Desk(null, Line(null, 11), Line(null, 12));
+            desk.Store.Inner.FailNext(WriteOutcome.Busy);
+            desk.Type(1, 1, Length, "50");
+            desk.Store.Inner.MoveRow(Piles, 3, 2);
+            desk.Shy.AfterWrite = () => desk.Shy.Unread = true;
+
+            // The table shown is the moved one, as it was before the write.
+            string[] told = desk.During(() => desk.Edits.RetryPending());
+
+            Assert.Contains(told, answer => answer.StartsWith("1 Written: 1.Length="));
+            Assert.Equal("2:/12.0/75 1:/50.0/75", Table(desk));
+
+            desk.Shy.AfterWrite = () => { };
+            desk.Shy.Unread = false;
+            desk.Edits.Reload();
+            Assert.Equal("2:/12.0/75 1:/50.0/75", Table(desk));
+        }
+
         [Fact]
         public void A_row_with_no_name_takes_one_and_stays()
         {
