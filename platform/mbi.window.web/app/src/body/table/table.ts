@@ -837,7 +837,7 @@ export class Table {
 
   private press(event: KeyboardEvent) {
     if (!this.grid || event.isComposing || event.metaKey) return;
-    const list = opensList(event) && this.picked.cursor?.row !== newLine && choices(this.columns[this.picked.at]);
+    const list = opensList(event) && choices(this.columns[this.picked.at]);
     if (list && !this.editor.choice.isOpen()) {
       event.preventDefault();
       return this.openList();
