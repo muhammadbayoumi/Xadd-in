@@ -1,0 +1,86 @@
+diff --git a/modules/rebarx/mbi.rebarx.ui/Drawing/RebarXSheet2.cs b/modules/rebarx/mbi.rebarx.ui/Drawing/RebarXSheet2.cs
+index df362f49..26613c69 100644
+--- a/modules/rebarx/mbi.rebarx.ui/Drawing/RebarXSheet2.cs
++++ b/modules/rebarx/mbi.rebarx.ui/Drawing/RebarXSheet2.cs
+@@ -474,7 +474,7 @@ namespace mbi.rebarx.ui.drawing
+             var title = new SheetTitle("PILE TYPE " + type.Mark + ": REINFORCEMENT DETAILS",
+                                        layout.Sections.Units.Count > 0 ? "ELEVATION, SECTIONS AND BAR SCHEDULE" : "ELEVATION AND BAR SCHEDULE", 2);
+             Scene paper = Paper(type, title, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size);
+-            if (layout.SeeSections != null)
++            if (layout.SeeSections != null && Environment.GetEnvironmentVariable("R2176") != "L")
+                 paper = new Scene(paper.LocalOrigin, paper.Layers.Concat(new[] { new Layer(SeeSectionsId, SheetRoles.Text, new Primitive[] { layout.SeeSections }, 0) }).ToList(),
+                                   paper.VerticalExaggeration, paper.Version);
+             var viewports = new List<Viewport> { Viewport.PaperSpace(PaperId, paper, size) };
+@@ -508,6 +508,7 @@ namespace mbi.rebarx.ui.drawing
+             // Each section at the column's scale, and its details beside it at the same scale (#1521), as the sections sheet
+             // draws them.
+             viewports.AddRange(layout.Sections.Viewports(type, version));
++            if (Environment.GetEnvironmentVariable("R2176") == "L") return new Sheet(size, viewports.Take(1).ToList());
+             return new Sheet(size, viewports);
+         }
+ 
+@@ -738,6 +739,28 @@ namespace mbi.rebarx.ui.drawing
+                                     IReadOnlyList<Party> parties, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
+                                     IReadOnlyList<KeyPlanPile> keyPlan, int sheets, string version, SheetSize size)
+         {
++            // TRIAL ONLY (#2176): the options for a full side column, by an environment variable.
++            string option = Environment.GetEnvironmentVariable("R2176") ?? "";
++            IReadOnlyList<Reference> allReferences = references; IReadOnlyList<string> allNotes = notes;
++            SheetBlockContent.Trial = 1;
++            double Need() => SheetBlocks.OwnerOrder.Where(id => id != "code").Sum(id => id == "keyplan"
++                                 ? (keyPlan != null && keyPlan.Count > 0 ? KeyPlanLeastMm(keyPlan) : SheetBlocks.LabelBandMm) : Height(id, notes.Count, revisions, references))
++                             + SheetBlocks.GapMm * (SheetBlocks.OwnerOrder.Count(id => id != "code") - 1) - BlocksColumn.Height;
++            if (option == "C") while (Need() > 1e-9 && SheetBlockContent.Trial > 0.2) SheetBlockContent.Trial -= 0.01;
++            if (option == "A" || option == "B" || option == "L")
++            {
++                string where = option == "A" ? "SEE THE WARNINGS PAGE" : "SEE SHEET 5";
++                int left = 0;
++                while (Need() > 1e-9 && allReferences.Count - left > 1)
++                {
++                    left++;
++                    references = allReferences.Take(allReferences.Count - left - 1)
++                        .Concat(new[] { new Reference(0, "AND " + (left + 1) + " MORE DOCUMENTS", where) }).ToArray();
++                }
++            }
++            Console.Error.WriteLine("R2176 " + option + " references " + allReferences.Count + " shown " + references.Count + " scale " + SheetBlockContent.Trial);
++            if (option == "L") heading = new SheetTitle("PILE TYPE " + type.Mark + ": NOTES AND REFERENCES", "NOTES AND REFERENCES", 5);
++            if (option == "B" || option == "L") sheets++;
+             var blocks = new List<SheetBlock>();
+             foreach (string id in SheetBlocks.OwnerOrder)
+             {
+@@ -763,6 +786,16 @@ namespace mbi.rebarx.ui.drawing
+                 IReadOnlyList<Primitive> content = Content(block.Id, box, type, heading, titleBlock, notes, parties, revisions, references, keyPlan, sheets);
+                 if (content.Count > 0) layers.Add(new Layer("block." + block.Id, SheetRoles.Text, content, 0));
+             }
++            if (option == "L")
++            {
++                double width = BlocksColumn.Width, top = Inside.MaxY - 14, x = Inside.MinX + 14;
++                var whole = new[] { (Block: new SheetBlock("notes", Labels.TryGetValue("notes", out string a) ? a : "", Height("notes", allNotes.Count, revisions, allReferences)), X: x),
++                                    (Block: new SheetBlock("references", Labels.TryGetValue("references", out string b) ? b : "", Height("references", allNotes.Count, revisions, allReferences)), X: x + width + 14) }
++                    .Select(w => (w.Block, new Bounds(w.X, top - w.Block.Height, w.X + width, top))).ToArray();
++                layers.Add(SheetBlocks.Frames("lists", whole));
++                foreach ((SheetBlock block, Bounds box) in whole)
++                    layers.Add(new Layer("lists." + block.Id, SheetRoles.Text, Content(block.Id, box, type, heading, titleBlock, allNotes, parties, revisions, allReferences, keyPlan, sheets), 0));
++            }
+             return new Scene(new Point2(0, 0), layers, 1, version);
+         }
+ 
+diff --git a/platform/mbi.drawing.core/SheetBlockContent.cs b/platform/mbi.drawing.core/SheetBlockContent.cs
+index 8c3e850a..b036b344 100644
+--- a/platform/mbi.drawing.core/SheetBlockContent.cs
++++ b/platform/mbi.drawing.core/SheetBlockContent.cs
+@@ -48,8 +48,12 @@ namespace mbi.platform.drawing
+ 
+         private const double Band = SheetBlocks.LabelBandMm;
+         private const double RevisionRowMm = 6, RevisionMm = 14, DateMm = 26, PersonMm = 20;
+-        private const double ReferenceRowMm = 5.5, ReferenceTypeShare = 0.62;
+-        private const double NotePitchMm = 4.4, NoteTextMm = 2.2, NoteNumberInsetMm = 3, NoteTextInsetMm = 9;
++        private static double ReferenceRowMm => 5.5 * Trial; private const double ReferenceTypeShare = 0.62;
++        /// <summary>Trial only (#2176).</summary>
++        public static double Trial = 1;
++        private static double NotePitchMm => 4.4 * Trial;
++        private static double NoteTextMm => 2.2 * Trial;
++        private const double NoteNumberInsetMm = 3, NoteTextInsetMm = 9;
+         private const double BodyTextMm = 2.1, HeaderTextMm = 1.9, CellLabelMm = 1.7, CellValueMm = 2.6;
+ 
+         private static readonly StrokeStyle Rule = new StrokeStyle(SheetRoles.TableRule, LineKind.Solid, 0.25, SizeUnit.Paper);

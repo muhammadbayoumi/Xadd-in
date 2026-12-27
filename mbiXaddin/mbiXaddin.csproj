@@ -635,6 +635,42 @@
       <Private>True</Private>
     </ProjectReference>
   </ItemGroup>
+  <!-- The web window from Excel, in a Developer build only (#2029): a release build holds none of it, so these assemblies are
+       not in ModuleCatalog, whose list must ship. -->
+  <ItemGroup Condition=" '$(Configuration)' == 'Debug' ">
+    <ProjectReference Include="..\platform\mbi.window.web\mbi.window.web.csproj">
+      <Name>mbi.window.web</Name>
+      <Private>True</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\platform\mbi.window.webview\mbi.window.webview.csproj">
+      <Name>mbi.window.webview</Name>
+      <Private>True</Private>
+    </ProjectReference>
+    <Reference Include="Microsoft.Web.WebView2.Core">
+      <HintPath>..\packages\Microsoft.Web.WebView2.1.0.3537.50\lib\net462\Microsoft.Web.WebView2.Core.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="Microsoft.Web.WebView2.WinForms">
+      <HintPath>..\packages\Microsoft.Web.WebView2.1.0.3537.50\lib\net462\Microsoft.Web.WebView2.WinForms.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Compile Include="PlatformBridge\WebWindowRun.cs" />
+    <!-- The gallery's own window run, so that the test reads the same things in both. -->
+    <Compile Include="..\tools\gallery\WebRun.cs">
+      <Link>PlatformBridge\Shared\WebRun.cs</Link>
+    </Compile>
+    <Compile Include="..\tools\gallery\WebSheets.cs">
+      <Link>PlatformBridge\Shared\WebSheets.cs</Link>
+    </Compile>
+    <Content Include="..\packages\Microsoft.Web.WebView2.1.0.3537.50\runtimes\win-x64\native\WebView2Loader.dll">
+      <Link>runtimes\win-x64\native\WebView2Loader.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\packages\Microsoft.Web.WebView2.1.0.3537.50\runtimes\win-x86\native\WebView2Loader.dll">
+      <Link>runtimes\win-x86\native\WebView2Loader.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
   <PropertyGroup>
     <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">10.0</VisualStudioVersion>
     <VSToolsPath Condition="'$(VSToolsPath)' == ''">$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)</VSToolsPath>

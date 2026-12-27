@@ -141,6 +141,26 @@ namespace RebarX.Core.Tests
             Assert.Equal(BarRole.Ring, Assert.Single(Loose(late.Types.Single())).Role);
         }
 
+        /// <summary>
+        /// A head zone of 75 makes no turn, so the zone under it goes up. Its own 75 mm take 2 turns, 6,215 mm in one piece, and
+        /// the cap's are in pieces: the zone gives the lap they join by, 48 x 12. The rings stay listed top down.
+        /// </summary>
+        [Fact]
+        public void Short_head_zones()
+        {
+            var p = Pile();
+            p.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 75, 12, 150);
+            p.Spiral.Add(new SpiralZoneRow(1, "P1", 75, 150, 12, 150));
+            p.Spiral.Add(new SpiralZoneRow(2, "P1", 150, 9000, 12, 150));
+            p.Rings[0] = new RingZoneRow(0, "P1", 0, 9000, 20, 900);
+            var type = p.Build().Types.Single();
+            Assert.Equal(new int?[] { 1, 1, 0 }, Loose(type).Select(b => b.Row));
+            var zone = type.Zones.Single(z => z.Table == PileTables.Spiral && z.Row == 1);
+            Assert.Equal(new[] { 6225, 12000, 5650 }, zone.Placements.Select(b => b.Bar.Length));
+            Assert.Equal(576, zone.SpiralLap);
+            Assert.Equal(new double[] { -925, -25, 75, 975 }, type.Rings.Take(4).Select(r => r.At));
+        }
+
         /// <summary>An overlap stops only its own table.</summary>
         [Theory]
         [InlineData(true)]

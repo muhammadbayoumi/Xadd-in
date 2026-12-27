@@ -530,10 +530,10 @@ namespace RebarX.UI.Tests
         // Case 14's 12 H25 in a 9 m cage, 40 diameters or mm typed above the cut-off, one pile under each cap (#1747).
         /// <summary>C-06 explains the limit and what was made.</summary>
         [Theory]
-        [InlineData(40, 0, "past", "1,200", "925 mm")]
-        [InlineData(0, 0, "room", "75 mm", "No spiral or rings")]
-        [InlineData(60, 500, "zone", "spiral zone", "No spiral")]
-        public void Cap_tie_words(int projection, int start, string problem, string reason, string action)
+        [InlineData(40, 0, "past", "1,200", "925 mm", "Shorten their length in Settings")]
+        [InlineData(0, 0, "room", "75 mm", "No spiral or rings", "Correct Bar projection in Settings")]
+        [InlineData(60, 500, "zone", "spiral zone", "No spiral", "Correct P1's rows in Spiral zones")]
+        public void Cap_tie_words(int projection, int start, string problem, string reason, string action, string correct)
         {
             var issue = PileSchedule.Build(ThinCap(2000, projection: projection, ties: true, start: start))
                                     .Issues.Single(i => i.RuleId == PileRules.CapTies);
@@ -542,6 +542,7 @@ namespace RebarX.UI.Tests
             Assert.Contains("P1", title);
             Assert.Contains(reason, title + detail);
             Assert.Contains(action, detail);
+            Assert.Contains(correct, detail);
         }
 
         private static PileProject ThinCap(double thickness, double? second = null, double projection = 40, ProjectionUnit unit = ProjectionUnit.BarDiameters, double embedment = 75,

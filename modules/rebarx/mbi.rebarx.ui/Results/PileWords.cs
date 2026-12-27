@@ -116,18 +116,22 @@ namespace mbi.rebarx.ui.results
                     {
                         case "past":
                             title = data.Text("type") + "'s requested cap steel extends past the main bars.";
-                            detail = "The main bars project " + data.Mm("above") + " mm above cut-off. The spiral and rings start "
-                                     + data.Mm("used") + " mm above cut-off instead of " + data.Mm("length") + " mm.";
+                            detail = "The main bars project " + data.Mm("above") + " mm above cut-off, and nothing holds a spiral or ring above them. "
+                                     + "The spiral and rings start " + data.Mm("used") + " mm above cut-off instead of " + data.Mm("length") + " mm. "
+                                     + "Shorten their length in Settings, or leave it blank.";
                             return true;
                         case "room":
                             title = data.Text("type") + "'s main bars leave no room for cap steel.";
                             detail = "No spiral or rings are made in the cap. The bars project " + data.Mm("above")
-                                     + " mm above cut-off and must project more than " + data.Mm("first") + " mm.";
+                                     + " mm above cut-off and must project more than " + data.Mm("first") + " mm. "
+                                     + "Correct " + FindingWords.Cell(PileTables.Settings, PileTables.Projection)
+                                     + ", or the main bars where an error stops them.";
                             return true;
                         case "zone":
                             title = data.Text("type") + " has no working spiral zone at the pile head.";
                             detail = "No spiral is made in the cap. The first zone must make turns and start within "
-                                     + data.Mm("first") + " mm of cut-off. Rings can still continue into the cap.";
+                                     + data.Mm("first") + " mm of cut-off. Rings can still continue into the cap. "
+                                     + "Correct " + data.Text("type") + "'s rows in " + RebarXTables.Words(PileTables.Spiral) + ".";
                             return true;
                         default:
                             return false;
