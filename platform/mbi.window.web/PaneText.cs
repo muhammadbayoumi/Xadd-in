@@ -8,18 +8,18 @@ namespace mbi.window.web
     {
         internal static string Write(string tab, DrawingBody body)
         {
-            var pane = WebMessages.Message(WebMessages.Pane).Add("tab", tab);
-            var choice = body.Choice;
-            if (choice == null) pane.AddNull("choice");
-            else pane.Add("choice", new JsonText().Add("label", choice.Label).Add("chosen", choice.Chosen)
-                .Add("items", choice.Items.Select(i => Optional(new JsonText().Add("text", i.Text), "error", i.Error)))
-                .Add("line", choice.Line.Select(Run)));
+            var pane = WebMessages.Message(WebMessages.Pane).Add("tab", tab).Object("choice", Choice(body.Choice));
             pane.Add("views", body.Views.Where(v => body.Views.Count > 1)
                 .Select(v => new JsonText().Add("id", v.Id).Add("title", v.Title)))
                 .Add("view", body.Shown.Id)
                 .Add("notes", body.Notes.Select(n => new JsonText().Add("text", n.Text).Add("go", n.GoTo != null)));
             return Optional(pane, "none", body.Shown.WhyNone).ToString();
         }
+
+        /// <summary>A row of choices, over the pane or over the page's tables; null for none.</summary>
+        internal static JsonText Choice(RowChoice choice) => choice == null ? null : new JsonText().Add("label", choice.Label).Add("chosen", choice.Chosen)
+            .Add("items", choice.Items.Select(i => Optional(new JsonText().Add("text", i.Text), "error", i.Error)))
+            .Add("line", choice.Line.Select(Run));
 
         private static JsonText Run(ChoiceRowRun run)
         {

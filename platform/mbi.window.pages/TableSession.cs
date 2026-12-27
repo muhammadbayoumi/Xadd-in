@@ -210,6 +210,14 @@ namespace mbi.window.pages
         /// <summary>The cell the user is typing in, as <see cref="Draft"/> told it last; null for none, or where the table shows no such cell to type in.</summary>
         public OpenCell Open => _open != null && !_edits.ReadOnly && (_told.ContainsKey(_open.Row) || (_drafts.ContainsKey(_open.Row) && AddReason == null)) && Headers.Contains(_open.Header) && !_cells.WorkedOut(_open.Header) ? _open : null;
 
+        /// <summary>
+        /// Whether something the user typed is here alone: a cell that waits, one that was refused, or the one they are typing in, in a
+        /// row that is not shown too; and a row that is not saved yet, or waits to be deleted. A window that lets such a session go
+        /// loses it.
+        /// </summary>
+        public bool HoldsTyped => _open != null && _drafts.ContainsKey(_open.Row) || _lines.Any(line => line.Id == _open?.Row || line.Row.IsNew ||
+            line.Delete != null || line.Typed.Values.Any(cell => cell.Open.Count > 0 || cell.Reason != null));
+
         /// <summary>The highest edit number the window's tables received, answered or not.</summary>
         public int HighestEdit => _numbers.Highest;
 
@@ -728,9 +736,6 @@ namespace mbi.window.pages
 
         /// <summary>What stands beside each shown row.</summary>
         public IReadOnlyDictionary<int, ShownRow> States { get; private set; } = new Dictionary<int, ShownRow>();
-
-        /// <summary>Whether closing the session would lose something typed or added.</summary>
-        public bool HoldsTyped => _open != null || _lines.Any(l => l.Row.IsNew || l.Delete != null || l.Typed.Values.Any(c => c.Refused != null || c.Open.Count > 0));
 
         private string ReadOnlyWords
         {

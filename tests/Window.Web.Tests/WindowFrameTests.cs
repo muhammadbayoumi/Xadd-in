@@ -151,6 +151,23 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void It_says_when_it_has_settled_after_the_frame_and_before_the_bodies()
+        {
+            using var frame = Start();
+            string at = null;
+            frame.Settled += () => { order.Add("settled"); at = frame.ProjectKey + "/" + frame.PageId + "/" + frame.TabId; };
+            Assert.True(frame.Open(project.Key, "start"));
+            Run("frame", "settled", "start");
+            Assert.Equal(project.Key + "/start/drawing", at);
+            // The same frame again is not sent.
+            frame.Changed();
+            Run("settled");
+            frame.Remove(project.Key);
+            Run("frame", "settled");
+            Assert.Equal("//", at);
+        }
+
+        [Fact]
         public void Length_changes_only_the_drawing()
         {
             using var frame = Start();

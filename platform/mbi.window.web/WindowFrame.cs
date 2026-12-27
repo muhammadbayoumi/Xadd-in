@@ -63,6 +63,23 @@ namespace mbi.window.web
 
         internal event Action<FrameProject, string, PageData> BodyShown;
 
+        /// <summary>
+        /// The frame was brought up to date, sent or the same as before; <see cref="BodyShown"/> comes after it. It tells that a page
+        /// was left, which no body tells where the next page has none. The four below can be read then.
+        /// </summary>
+        internal event Action Settled;
+
+        internal string ProjectKey => current?.Project.Key;
+        internal string PageId => page;
+        internal string TabId => tab;
+
+        /// <summary>What the page shows; null while it is empty or loading, or where its body could not be read.</summary>
+        internal PageData PageBody => pageBody;
+
+        /// <summary>The text that names a page and its project: two projects of one product have the same page ids.</summary>
+        // The length prefix separates the ids even when either contains a separator.
+        internal static string PlaceOf(string project, string page) => FormattableString.Invariant($"{project.Length}:{project}{page}");
+
         internal void Add(FrameProject project)
         {
             if (disposed) return;
@@ -207,9 +224,22 @@ namespace mbi.window.web
                     bool opened = side.Length == 0 ? target.Length != 0 && Open(project, target)
                         : target.Length == 0 && current?.Project.Key == project && ShowTab(side);
                     return opened ? FrameAnswer.Done : FrameAnswer.Dropped;
+                // With a tab it is the side pane's.
+                case WebMessages.Choose when message.Text("tab").Length == 0:
+                    return Choose(message.Text("project"), message.Text("page"), message.Text("what"), message.Text("value"));
                 default:
                     return FrameAnswer.NotMine;
             }
+        }
+
+        private FrameAnswer Choose(string project, string id, string what, string value)
+        {
+            // A body that went stale while it was asked for is another page's, or could not be read.
+            if (!BringUpToDate() || stalePage || current?.Project.Key != project || page != id || what != "choice") return FrameAnswer.Dropped;
+            var choice = (pageBody as TablesBody)?.Choice;
+            if (choice?.Items.Any(i => i.Text == value) != true) return FrameAnswer.Dropped;
+            choice.Choose(value);
+            return FrameAnswer.Done;
         }
 
         private FrameAnswer Press(int number, bool confirmed)
@@ -257,17 +287,15 @@ namespace mbi.window.web
 
         private void Visit()
         {
-            // The length prefix separates the ids even when either contains a separator.
-            string Key(string project, string id) => FormattableString.Invariant($"{project.Length}:{project}{id}");
             destinations.Clear();
             foreach (var project in projects)
             {
                 string key = project.Project.Key;
                 foreach (var item in project.Pages.Content.Groups.SelectMany(g => g.Elements).SelectMany(e => e.Pages))
-                    destinations.Add(Key(key, item.Id), (key, item.Id));
+                    destinations.Add(PlaceOf(key, item.Id), (key, item.Id));
             }
             history.Keep(destinations.ContainsKey);
-            if (page != null) history.Visit(Key(current.Project.Key, page));
+            if (page != null) history.Visit(PlaceOf(current.Project.Key, page));
         }
 
         internal void Ready()
@@ -362,7 +390,8 @@ namespace mbi.window.web
                     last = message;
                 }
 
-                if (readPage && pageBody != null) BodyShown?.Invoke(project, pageRead, pageBody);
+                Settled?.Invoke();
+                if (readPage && pageBody != null && !Moved()) BodyShown?.Invoke(project, pageRead, pageBody);
                 if (tabBody != null && !Moved() && tab == tabRead) BodyShown?.Invoke(project, tabRead, tabBody);
             }
             catch
@@ -386,6 +415,7 @@ namespace mbi.window.web
             current = null;
             pageBody = null;
             BodyShown = null;
+            Settled = null;
         }
     }
 }
