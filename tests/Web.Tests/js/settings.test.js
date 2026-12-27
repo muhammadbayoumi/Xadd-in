@@ -1,8 +1,8 @@
-import { test, equal, until, click, mouse, press, browser } from './run.js';
+import { test, equal, until, click, mouse, press, type, browser } from './run.js';
 import { openPage, expectFailures } from './page.js';
-import { resize } from './drawing.js';
 import { full } from './frame.data.js';
 import { settings } from './settings.data.js';
+import { ducts } from './tables.js';
 
 // The card of Settings in the built page. The test stands in for the window: it says what the window sends, changed by the test.
 const copy = (value) => structuredClone(value);
@@ -15,7 +15,7 @@ async function openSettings(width = 1100, height = 640, { over = false, card = t
   const page = await openPage(width, height);
   const get = (selector) => page.document.querySelector(selector), all = (selector) => [...page.document.querySelectorAll(selector)];
   const theme = (id, values = {}) => page.say({ t: 'theme', v: 1, id, dark: false, contrast: id === 'contrast', values });
-  theme('clay.light', { '--color-border': 'rgb(4, 4, 4)' });
+  theme('clay.light', { '--color-border': 'rgb(4, 4, 4)', '--window-dim': 'rgb(9, 9, 9)' });
   page.say({ t: 'widths', v: 1, sidebar: { width: 260, over, edge: null }, pane: { width: 0, left: false, expanded: false, edge: null } });
   page.say(copy(sample));
   // The message with some of its rows' fields changed, by their ids.
@@ -51,15 +51,15 @@ test('A press asks the window, and opens nothing itself', async () => {
   equal([sent(), get('.settings')], [[{ t: 'press', v: 1, button: asks.press, confirmed: false }], null]);
 });
 
-test('It opens on its first section, under the top row', async () => {
+test('It opens on its first section, over the window', async () => {
   const { page, get, all, box, active, rows } = await openSettings();
   const card = get('.settings');
-  equal([card.matches(':modal'), page.document.getElementById(card.getAttribute('aria-labelledby')).textContent, box(card)], [true, 'Settings', [37, 77, 1026, 531]]);
+  equal([card.matches(':modal'), page.document.getElementById(card.getAttribute('aria-labelledby')).textContent, box(card)], [true, 'Settings', [37, 32, 1026, 576]]);
   equal(all('.settings .nav-row').map((each) => [each.textContent, each.getAttribute('aria-current'), each.querySelectorAll('svg > *').length > 0]),
     [['Appearance', 'page', true], ['Window', null, true], ['About', null, true]]);
   equal([active().textContent, get('.settings h3').textContent], ['Appearance', 'Appearance']);
   // Written last, for Tab, and drawn first.
-  equal([box('.settings > header'), box('.settings-sections'), box('.settings-rows')], [[38, 78, 1024, 45], [38, 123, 212, 484], [250, 123, 812, 484]]);
+  equal([box('.settings > header'), box('.settings-sections'), box('.settings-rows')], [[38, 33, 1024, 45], [38, 78, 212, 529], [250, 78, 812, 529]]);
   equal(rows(), [['Look', 'The colours of the window.', 'Clay'], ['Theme', 'The same as Office, until you choose.', 'Same as Office']]);
 });
 
@@ -69,6 +69,8 @@ test('A section shows its rows and keeps the focus', async () => {
   equal([rows().length, active().textContent, get('.settings-rows').getAttribute('role')], [4, 'Window', 'group']);
   // Each control is named by its row and described by its help.
   const said = (each, name) => page.document.getElementById(each.getAttribute(name)).textContent;
+  const reset = find('Reset window settings');
+  equal(reset.getAttribute('aria-labelledby').split(' ').map((id) => page.document.getElementById(id).textContent), ['Reset', 'Reset window settings']);
   equal(all('.settings-row > :is([role=combobox], [role=switch])').map((each) => [said(each, 'aria-labelledby'), said(each, 'aria-describedby')]), [
     ['Side pane', 'The side of the page it stands on.'], ['Sidebar at start', 'Shows the sidebar when the window opens.'], ['Side pane at start', 'Opens the side pane when the window opens.']]);
   await click(find('About'));
@@ -123,7 +125,7 @@ test('A press outside closes it, and a drag does not', async () => {
   await mouse('mouseMoved', 10, 600, { button: 'left', buttons: 1 });
   await up(10, 600);
   equal(get('.settings').open, true);
-  for (const close of [() => pressAt(10, 600), () => pressAt(500, 20), () => click(find('Close'))]) {
+  for (const close of [async () => { await click(find('Clay')); await pressAt(10, 600); }, () => pressAt(10, 600), () => pressAt(500, 20), () => click(find('Close'))]) {
     await close();
     await until(() => get('.settings') === null);
     say(true);
@@ -143,6 +145,20 @@ test('A half-typed text is there again after the card', async () => {
   await press('Escape');
   await until(() => get('.settings') === null);
   equal([active() === cell, cell.value], [true, '12']);
+});
+
+test('A typed cell keeps its text, its table the focus', async () => {
+  const { page, get, say, active } = await openSettings(1100, 640, { card: false });
+  page.say(copy(ducts));
+  await click(get('[data-row="1"] [data-at="2"]'));
+  await type('42');
+  page.sent.length = 0;
+  say(true);
+  // Once, as when the cell is left in any other way.
+  equal(page.sent.filter(({ t }) => t === 'typed').map(({ row, column, text }) => [row, column, text]), [[1, 'Length', '42']]);
+  await press('Escape');
+  await until(() => get('.settings') === null);
+  equal([active() === get('.table-grid'), page.sent.filter(({ t }) => t === 'typed').length], [true, 1]);
 });
 
 test('With its opener gone the page has the focus', async () => {
@@ -237,7 +253,7 @@ test('A contrast theme shows the note', async () => {
 
 test('A small window has the sections in one line', async () => {
   const { get, all, find, box } = await openSettings(600, 400);
-  equal(box('.settings'), [16, 61, 568, 323]);
+  equal(box('.settings'), [16, 16, 568, 368]);
   await click(find('Window'));
   equal(new Set(all('.settings .nav-row').map((each) => box(each)[1])).size, 1);
   const header = box('.settings > header'), last = () => all('.settings-row').at(-1).getBoundingClientRect(), card = get('.settings').getBoundingClientRect();
@@ -261,20 +277,47 @@ test('Only the rows scroll, and a new section starts', async () => {
 });
 
 test('Words are shown as they are, and none runs', async () => {
-  const { page, get, all } = await openSettings();
+  const { page, get, all, find } = await openSettings();
   const bad = '<img src=x onerror="window.ran = true">', next = copy(settings);
   next.sections[0].title = bad;
   next.sections[0].rows[0].title = bad;
   next.sections[0].rows[0].choices[0].text = bad;
+  next.sections[2].rows[0].title = bad;
   page.say({ ...next, open: false });
-  equal([get('.settings h3').textContent, all('.settings img').length, all('.settings-row > .button')[0].textContent, page.ran === undefined], [bad, 0, bad, true]);
+  equal([get('.settings h3').textContent, all('.settings-row > .button')[0].textContent], [bad, bad]);
+  await click(find('About'));
+  equal([get('.settings-words').textContent, all('.settings img').length, page.ran === undefined], [bad, 0, true]);
 });
 
-test('The dark layer and the card begin at one place', async () => {
-  const { page, get, box } = await openSettings();
-  const top = () => page.getComputedStyle(get('.settings'), '::backdrop').top;
-  equal(top(), '45px');
-  get('.settings').style.setProperty('--settings-top', '0px');
-  equal([top(), box('.settings')], ['0px', [37, 32, 1026, 576]]);
-  await resize(page, 1100, 640);
+test('The dark layer covers the whole window', async () => {
+  const { page, get, all } = await openSettings();
+  const layer = page.getComputedStyle(get('.settings'), '::backdrop');
+  equal([layer.top, layer.height, layer.backgroundColor], ['0px', '640px', 'rgb(9, 9, 9)']);
+  // It comes with the question card's movement, and with none where motion is reduced.
+  const moves = () => page.getComputedStyle(get('.settings')).animationName;
+  equal([moves(), all('.settings').length], ['none', 1]);
+  await browser('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  equal(moves(), 'card-grow');
+});
+
+test('An open list keeps the choices it opened with', async () => {
+  const { page, all, find, sent } = await openSettings();
+  await click(find('Clay'));
+  const next = copy(settings);
+  next.sections[0].rows[0].choices.reverse();
+  page.say({ ...next, open: false });
+  const list = all('.settings [role=listbox]').find((each) => each.checkVisibility());
+  equal(list.getAttribute('aria-label'), 'Look');
+  await click([...list.children].find((each) => each.textContent === 'Mint'));
+  equal(sent(), [setting('look', 'mint')]);
+});
+
+test('Long words take more lines and stay in their row', async () => {
+  const { page, get, find } = await openSettings(600, 400);
+  const next = copy(settings), long = 'Put every one of the settings of this window back to what they were when it was installed '.repeat(2).trim();
+  next.sections[1].rows[3].choices[0].text = long;
+  page.say({ ...next, open: false });
+  await click(find('Window'));
+  const button = find(long), row = button.parentElement.getBoundingClientRect(), at = button.getBoundingClientRect(), words = button.firstElementChild.getBoundingClientRect();
+  equal([at.left >= row.left, at.right <= row.right, words.right <= at.right, words.bottom <= at.bottom, at.height > 40, get('.settings-rows').scrollWidth <= get('.settings-rows').clientWidth], [true, true, true, true, true, true]);
 });

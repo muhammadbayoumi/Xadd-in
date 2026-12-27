@@ -23,10 +23,16 @@ const choose = ({ id }: SettingsRow, value: string) => post('setting', { id, val
 function List({ row, said }: { row: SettingsRow; said: Said }) {
   const button = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null);
   const texts = row.choices.map(({ text }) => text), at = row.choices.findIndex(({ value }) => value === row.value);
-  const read = useEffectEvent(() => ({ texts, value: texts[at] ?? '' }));
-  // What stands already is no choice.
+  // The rows of an open list are the ones it opened with, also where the window has sent others since.
+  const listed = useRef(row.choices);
+  const read = useEffectEvent(() => {
+    listed.current = row.choices;
+    return { texts, value: texts[at] ?? '' };
+  });
   const take = useEffectEvent((_: string, index: number) => {
-    if (index !== at) choose(row, row.choices[index].value);
+    const { value } = listed.current[index];
+    // What stands already is no choice.
+    if (value !== row.value) choose(row, value);
   });
   useLayoutEffect(() => putDropDownOn(button.current!, list.current!, {
     read: () => read(),
@@ -36,11 +42,12 @@ function List({ row, said }: { row: SettingsRow; said: Said }) {
   return <>
     <button ref={button} className="button dropdown" data-kind="plain" {...said}><span dir="auto">{texts[at]}</span><Icon name="chevron-down" /></button>
     {/* In the card: what stands outside it takes no press while it is open. */}
-    <div ref={list} className="list" aria-labelledby={said['aria-labelledby']} />
+    <div ref={list} className="list" aria-label={row.title} />
   </>;
 }
 
 function Control({ row, said }: { row: SettingsRow; said: Said }) {
+  const own = useId();
   switch (row.kind) {
     case 'list':
       return <List row={row} said={said} />;
@@ -48,7 +55,8 @@ function Control({ row, said }: { row: SettingsRow; said: Said }) {
       // It turns when the window says so.
       return <button className="switch" role="switch" aria-checked={row.value === 'true'} {...said} onClick={() => choose(row, String(row.value !== 'true'))} />;
     case 'button':
-      return <button className="button" aria-describedby={said['aria-describedby']} onClick={() => choose(row, '')}><span dir="auto">{row.choices[0].text}</span></button>;
+      // Its row's name and then its own words.
+      return <button className="button" id={own} {...said} aria-labelledby={`${said['aria-labelledby']} ${own}`} onClick={() => choose(row, '')}><span dir="auto">{row.choices[0].text}</span></button>;
     case 'words':
       return <span className="settings-value" dir="auto">{row.value}</span>;
   }
@@ -78,14 +86,16 @@ function Card({ sections }: { sections: SettingsSection[] }) {
   const card = useRef<HTMLDialogElement>(null), title = useId();
   const [at, open] = useState(sections[0].id);
   useLayoutEffect(() => {
-    const dialog = card.current!, leaving = new AbortController();
+    const dialog = card.current!, leaving = new AbortController(), had = document.activeElement;
     // The browser's own: the layers, the page behind that takes nothing, how it closes, the focus on the first section, and back on
     // what had it.
     dialog.showModal();
     dialog.addEventListener('close', () => {
       ignoreHeldKey(document);
       show({ sections: null });
-      // What had the focus has left the page.
+      if (document.activeElement !== document.body) return;
+      // What had the focus has left the page. A cell that was typed in took its text as the card opened, and its table is still there.
+      had?.closest('.table-card')?.querySelector<HTMLElement>('.table-grid')?.focus({ preventScroll: true });
       if (document.activeElement === document.body) focusRoom();
     }, { signal: leaving.signal });
     dialog.addEventListener('keydown', (event) => {

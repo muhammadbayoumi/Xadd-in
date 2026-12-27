@@ -1,16 +1,15 @@
-/* The window's settings: a card over the window, below its top row. Sizes are the drawn frame's of 2026-12-26 and Xadd-in issue
+/* The window's settings: a card over the whole window. Sizes are the drawn frame's of 2026-12-26 and Xadd-in issue
    2332's. The card is the browser's own dialog; its rows come from the window, and nothing here knows one. */
 .settings[open] {
-  --settings-top: 45px;                      /* where the dark layer and the card's room begin: the top row with its line */
   --settings-room: 32px;
   position: fixed;
-  inset: var(--settings-top) 0 0;
+  inset: 0;
   box-sizing: border-box;
   display: grid;
   grid-template: 45px minmax(0, 1fr) / 212px minmax(0, 1fr);
   width: min(1026px, 100vw - 2 * var(--settings-room));
   max-width: none;
-  height: calc(100vh - var(--settings-top) - 2 * var(--settings-room));
+  height: calc(100vh - 2 * var(--settings-room));
   max-height: none;
   margin: auto;
   padding: 0;
@@ -23,8 +22,7 @@
 }
 
 .settings::backdrop {
-  inset: var(--settings-top) 0 0;
-  background: var(--window-dim);
+  background: var(--window-dim);              /* the top row too: the owner, Xadd-in issue 2332, 2026-12-27 */
 }
 
 .settings > header {
@@ -108,6 +106,15 @@
 
 .settings-row > .button {
   max-width: 100%;
+}
+
+/* As a card's answers: words wider than the row take more lines. */
+.settings-row > .button:not(.dropdown) {
+  --button-height: auto;
+  min-height: 28px;
+  padding-block: 3px;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .settings-value {
