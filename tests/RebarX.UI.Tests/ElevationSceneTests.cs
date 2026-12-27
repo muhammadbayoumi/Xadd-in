@@ -439,7 +439,7 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData(2)]
         [InlineData(3)]
-        public void Separate_patterns_take_the_widest_clear_section_place_or_their_even_share(int count)
+        public void Separate_patterns_take_the_widest_clear_section_place_or_the_widest_gap_midpoint(int count)
         {
             var zones = Enumerable.Range(0, count).Select(i => new LongitudinalZoneRow(i, "P1", 4000 * i,
                 i == count - 1 ? 12000 : 4000 * (i + 1), 16 - 4 * i, 20)).ToArray();
@@ -452,18 +452,42 @@ namespace RebarX.UI.Tests
                 var previous = lines.Take(i).Select(l => l.Points[0].X);
                 bool Clear(double x) => previous.All(p => Math.Abs(x - p) >= 2.4 * 0.020);
                 var places = dots.Where(d => d.Entity == lines[i].Entity).Select(d => Math.Abs(d.Point.X));
-                double expected = places.Where(x => x > 0.2 * 0.405 && Clear(x)).DefaultIfEmpty(0.405 * (1 - (double)i / count)).Max();
+                // The only fallback here is the third line, midway between the two already drawn.
+                double expected = places.Where(x => x > 0.2 * 0.405 && Clear(x)).DefaultIfEmpty(previous.DefaultIfEmpty().Average()).Max();
                 Assert.Equal(expected, lines[i].Points[0].X, 9);
                 Assert.True(Clear(lines[i].Points[0].X), "Expected at least 48 mm between H20 patterns at " + string.Join(", ", lines.Select(l => l.Points[0].X * 1000)));
             }
         }
 
+        /// <summary>The axis bounds the innermost gap. Equal gaps favour the one farther from the axis.</summary>
+        [Theory]
+        [InlineData(10, 8, 6, 18, 54, false)]
+        [InlineData(12, 9, 8, 0, 60, true)]
+        public void A_pattern_without_a_clear_place_uses_the_widest_gap(int top, int middle, int bottom,
+                                                                          int outerAngle, int innerAngle, bool outerGap)
+        {
+            var zones = new[] { new LongitudinalZoneRow(0, "P1", 0, 4000, top, 20),
+                                new LongitudinalZoneRow(1, "P1", 4000, 8000, middle, 20),
+                                new LongitudinalZoneRow(2, "P1", 8000, 12000, bottom, 20) };
+            var type = Assert.Single(Schedule(Pile, "P1", zones, Spiral, Rings).Types);
+            var lines = Lines(ElevationScene.Draw(type, "v1"), "bar.1").Select(l => l.Points[0].X).Where(x => x > 0).ToArray();
+            // Ten places give shares 0.951 and 0.588, leaving more room to the axis.
+            // Twelve give 1 and 0.5, leaving equal gaps. The outer midpoint is 0.75.
+            double outer = 0.405 * Math.Cos(outerAngle * Math.PI / 180);
+            double inner = 0.405 * Math.Cos(innerAngle * Math.PI / 180);
+            Assert.Equal(3, lines.Length);
+            Assert.Equal(outer, lines[0], 9);
+            Assert.Equal(inner, lines[1], 9);
+            Assert.Equal((inner + (outerGap ? outer : 0)) / 2, lines[2], 9);
+        }
+
         [Fact]
-        public void Bar_lines_that_stop_take_their_section_places_or_the_even_share()
+        public void Bar_lines_that_stop_take_their_section_places_or_the_widest_gap_midpoint()
         {
             // 16T20, then 12, then 8: four lines stop at 8.00 m, four at 4.00 m, each at its zone's end (#1494), and eight
             // run the whole cage. The longest takes the full radius. Of the diagonal places at 22.5 and 67.5 degrees,
-            // only 67.5 clears the full radius by 48 mm. The last pattern has neither place free and falls back to 1/3.
+            // only 67.5 clears the full radius by 48 mm. The last pattern has neither place free.
+            // The gap from 155 to 405 is wider than the 155 to the axis, so it takes their midpoint, 280 mm.
             PileTypeSchedule three = One(Schedule(Pile, "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 4000, 16, 20), new LongitudinalZoneRow(1, "P1", 4000, 8000, 12, 20), new LongitudinalZoneRow(2, "P1", 8000, 12000, 8, 20) },
                 Spiral, Rings));
@@ -476,8 +500,8 @@ namespace RebarX.UI.Tests
                 (Bar1, "P1-01", (830 - 20) / 2000.0, 0, -12),
                 (Bar1, "P1-02", -(830 - 20) / 2000.0 * Math.Sin(Math.PI / 8), 0, -8),
                 (Bar1, "P1-02", (830 - 20) / 2000.0 * Math.Sin(Math.PI / 8), 0, -8),
-                (Bar1, "P1-03", -(830 - 20) / 2000.0 * (1 - 2.0 / 3), 0, -4),
-                (Bar1, "P1-03", (830 - 20) / 2000.0 * (1 - 2.0 / 3), 0, -4));
+                (Bar1, "P1-03", -(830 - 20) / 2000.0 * ((1 + Math.Sin(Math.PI / 8)) / 2), 0, -4),
+                (Bar1, "P1-03", (830 - 20) / 2000.0 * ((1 + Math.Sin(Math.PI / 8)) / 2), 0, -4));
 
             // 16T20, then 12, then 16 again: four lines stop at 4.00 m and start again a lap above 8 m, at 7.20 m. Both
             // patterns span the cage, so they keep the core's order; the two bars of such a line do not overlap, so both

@@ -282,12 +282,13 @@ namespace mbi.rebarx.ui.drawing
                 double diameter = pattern.Max(b => b.Bar);
                 double largest = lines.Length > 1 ? diameter : 0;
                 double radius = (inside - diameter) / 2;
-                // Longest runs choose first. If no section place clears the earlier patterns, retain the even share.
+                // Longest runs choose first. Use the widest gap only when no section place is clear.
                 double share = patterns.Count == 1 ? 1 : positions
                     .Where(pair => lines.Any(line => RunAlike(line.Bars, pair.Key.Bars)))
                     .Select(pair => pair.Value)
                     .Where(x => x > 0.2 && shares.All(previous => Math.Abs(previous - x) * radius >= 2.4 * diameter))
-                    .DefaultIfEmpty(1 - (double)p / patterns.Count).Max();
+                    .DefaultIfEmpty().Max();
+                if (share == 0) share = WidestGapMidpoint(shares);
                 shares.Add(share);
                 int start = drawn.Count;
                 for (int j = 0; j < pattern.Count; j++)
@@ -307,6 +308,24 @@ namespace mbi.rebarx.ui.drawing
                     }
             }
             return drawn;
+        }
+
+        /// <summary>Measure from the axis outwards, preferring the outer gap when widths agree within rounding.</summary>
+        private static double WidestGapMidpoint(List<double> shares)
+        {
+            if (shares.Count == 0) return 1;
+            double inner = 0, widest = 0, middle = 0;
+            foreach (double outer in shares.OrderBy(x => x))
+            {
+                double width = outer - inner;
+                if (width >= widest - 1e-12)
+                {
+                    widest = width;
+                    middle = (inner + outer) / 2;
+                }
+                inner = outer;
+            }
+            return middle;
         }
 
         /// <summary>
