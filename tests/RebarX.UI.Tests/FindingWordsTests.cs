@@ -163,7 +163,15 @@ namespace RebarX.UI.Tests
             // 200 diameters of 25 mm are 5,000 mm, more than a 4,000 mm stock bar.
             string[] words = Of(PileRules.LapTooLong, Put(PileTables.Settings, 0, PileTables.StockLength, 4000), Put(PileTables.Settings, 0, PileTables.LapLongitudinal, 200));
             Assert.Contains(words, w => System.Text.RegularExpressions.Regex.IsMatch(w,
-                "^Warning: P1's main bar lap is 5,000 mm, too long for a 4,000 mm stock bar; [0-9,]+ mm is used. \\| No bar could be cut with it, so the lap of a blank cell is used. Correct Longitudinal lap in Settings.$"));
+                "^Warning: P1's main bar lap is 5,000 mm, too long for a 4,000 mm stock bar; [0-9,]+ mm is used. \\| A lap must leave at least 300 mm of each stock bar, so the lap of a blank cell is used. Correct Longitudinal lap in Settings.$"));
+        }
+
+        /// <summary>K-01 explains why even the default lap leaves the main bars out.</summary>
+        [Fact]
+        public void A_stock_bar_too_short_for_the_default_lap_names_the_setting()
+        {
+            string[] words = Of(PileRules.LapTooLong, Put(PileTables.Settings, 0, PileTables.StockLength, 1500));
+            Assert.Contains(words, w => w.EndsWith("P1's main bars are left out. A lap must leave at least 300 mm of each stock bar. Correct Stock length in Settings.", StringComparison.Ordinal));
         }
 
         [Fact]

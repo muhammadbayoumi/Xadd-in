@@ -682,6 +682,9 @@ namespace mbi.rebarx.core
         /// </summary>
         public const double MinimumLap = 300;
 
+        /// <summary>The least length of stock beyond a lap, in mm (#1903).</summary>
+        public const double LeastLeftOfStock = 300;
+
         /// <summary>
         /// How far below the pile head the first ring and the first spiral turn sit, mm, a fixed rule and no setting (#1561,
         /// the owner's answer issuecomment-7965409129): ACI MNL-66(20), FND-150 item 9, the first transverse tie not less than
@@ -1051,12 +1054,11 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// Whether a stock bar is longer than a lap by one step of the cut lengths or more, so that each bar of a run reaches
-        /// further than the one above it.
+        /// Whether the lap leaves at least <see cref="PilePreferences.LeastLeftOfStock"/> mm of each stock bar.
         /// </summary>
         internal bool Cuts(double lap)
         {
-            return lap < StockLength && BarCutting.RoundDown(StockLength - lap, CutLengthStep) >= CutLengthStep;
+            return StockLength - lap >= LeastLeftOfStock - BarCutting.Tolerance;
         }
 
         /// <summary>The bar type's lap as typed, in bar diameters; NaN when blank.</summary>
