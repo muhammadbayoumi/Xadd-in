@@ -671,11 +671,12 @@ namespace mbi.rebarx.ui.drawing
         /// <item>a bundled zone is named once. When its top bundle has different marks, name them and restrict the
         /// dot to the stretch before any main bar starts or ends. Otherwise use the whole zone. Aim for the middle, using
         /// the same clear places as a mark first, after the other callouts and before the cover.</item>
-        /// <item>a spiral stretch names its marks and pitch, then its TOP below the first stretch, then any extra turns.
+        /// <item>a spiral stretch names its marks and pitch. If another stretch uses any of its marks, it gives each
+        /// mark's own count on a separate line, the pitch on the first. Its TOP below the first stretch and any extra turns follow.
         /// Its dot stands on the front half nearest the middle where it crosses the axis clear of rings, or at the end
         /// of a partial half if clear. Without a place for the dot there is no callout.</item>
         /// <item>each run of one ring mark in a zone and cage names its mark, count and own gaps, with TOP except for the
-        /// highest ring's run. A crowded column gives up the TOPs, and then keeps the zone's runs by mark alone. The dot stands on the right
+        /// highest ring's run. A crowded column gives up the TOPs, then the spiral counts, then keeps the zone's runs by mark alone. The dot stands on the right
         /// end of one of its rings, clear of the spiral's turns, nearest the run's middle or, for a single run, the zone's
         /// middle. A zone that placed no rings has no callout (#1581).</item>
         /// <item>a lap is one of the main bars' (<see cref="MainBarsScene.Laps"/>): two bars of a bar line where they
@@ -697,7 +698,8 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="across">How many of the model's mm a mm of paper is, across.</param>
         /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
         /// <param name="ringTops">Whether to give the level of each cage's first ring. Give this up first.</param>
-        /// <param name="cageRings">Whether to split ring marks by cage, as the head and toe details do. Give this up second.</param>
+        /// <param name="spiralCounts">Whether to count the bars of stretches sharing a mark. Give this up second.</param>
+        /// <param name="cageRings">Whether to split ring marks by cage, as the head and toe details do. Give this up third.</param>
         /// <param name="byCage">Whether to name marks per cage and count partial laps.</param>
         /// <param name="insideTops">Whether to give the start levels of stretches that start inside a cage.</param>
         /// <param name="turns">Whether a spiral's callout says its extra turns.</param>
@@ -705,7 +707,8 @@ namespace mbi.rebarx.ui.drawing
         private static List<Primitive> Callouts(PileTypeSchedule type, IReadOnlyList<(CageBar Bar, double X, bool First)> drawn,
                                                 IReadOnlyList<(BarPlacement Bar, IReadOnlyList<string> Marks)> stretches, IReadOnlyList<double> cuts,
                                                 double toe, double reach, double across, double down, bool nameDown,
-                                                bool ringTops = true, bool cageRings = true, bool byCage = true, bool insideTops = true, bool turns = true)
+                                                bool ringTops = true, bool spiralCounts = true, bool cageRings = true,
+                                                bool byCage = true, bool insideTops = true, bool turns = true)
         {
             double inside = type.SpiralInsideDiameter.Value;                                    // mm
             double above = type.Cap != null ? Soffit(type.Cap) : 0;
@@ -761,8 +764,16 @@ namespace mbi.rebarx.ui.drawing
                 // It names the pitch, so it points at a turn that has it, where the stretch holds one.
                 (double First, double Last, double X)[] places = clear.OnSpiral(front.Any(half => half.AtPitch) ? front.Where(half => half.AtPitch).ToArray() : front);
                 if (places.Length == 0) continue;
-                string name = BarLabels.Of(spiralMarks, null, stretch.Bar.Bar, type.ShapeReference, stretch.Bar.B.Value, null);
-                var words = new List<string> { name };
+                var words = new List<string>();
+                if (spiralCounts && stretches.Any(other => other.Bar != stretch && other.Marks.Any(spiralMarks.Contains)))
+                {
+                    var own = type.Placements.Where(p => p.Table == stretch.Table && p.Row == stretch.Row && Math.Abs(p.From - stretch.From) <= Slack);
+                    // A last bar cut at the stock length has the stock bars' mark, and counts with them.
+                    foreach (var mark in own.GroupBy(p => p.Mark))
+                        words.Add(BarLabels.Of(new[] { mark.Key }, mark.Sum(p => p.PerPile), stretch.Bar.Bar, type.ShapeReference,
+                                              words.Count == 0 ? stretch.Bar.B : null, null));
+                }
+                else words.Add(BarLabels.Of(spiralMarks, null, stretch.Bar.Bar, type.ShapeReference, stretch.Bar.B.Value, null));
                 if (stretch.From > firstFrom + Slack && (insideTops || type.Cages.Take(type.Cages.Count - 1).Any(cage => Math.Abs(cage.To - stretch.From) <= Slack)))
                     words.Add("TOP " + Level(type, stretch.From));
                 if (turns) words.AddRange(SpiralWinding.Lines(SpiralWinding.Words(type, stretch), RebarXSheet2.CalloutRoomMm));
@@ -859,14 +870,15 @@ namespace mbi.rebarx.ui.drawing
                 column = Column();
             }
             bool PastFoot() => column.OfType<Label>().Count(l => -l.Anchor.Y * 1000 > type.Row.CageLength + Slack) > (bottom?.Length ?? 0);
-            // The counts of each cage first go without their levels: the details name the cage's rings too, and one sheet should give one count.
-            List<Primitive> FewerRings() => Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown, ringTops: false, cageRings: ringTops);
-            if (cageRings && PastFoot()) return FewerRings();
+            // Lose ring levels first, then spiral counts, then the ring counts also given in the head and toe details.
+            List<Primitive> FewerLines() => Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown,
+                                                   ringTops: false, spiralCounts: ringTops, cageRings: spiralCounts);
+            if (cageRings && PastFoot()) return FewerLines();
 
             // Give up per-cage names and lap counts, then starts inside a cage, then the turns (also on the spiral detail). Keep every joint's TOP.
             if (turns && PastFoot())
                 return Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown,
-                                cageRings: false, byCage: false, insideTops: byCage, turns: insideTops);
+                                ringTops: false, spiralCounts: false, cageRings: false, byCage: false, insideTops: byCage, turns: insideTops);
 
             // Keep the column's order and pitch even if a short zone has to put its name below the column.
             int before = callouts.Count;
@@ -894,7 +906,7 @@ namespace mbi.rebarx.ui.drawing
             if (callouts.Count == before) return column;
             // A bundle name can be the first line to fall below the foot, beside the toe detail.
             column = Ordered(byPlace);
-            return cageRings && PastFoot() ? FewerRings() : column;
+            return cageRings && PastFoot() ? FewerLines() : column;
         }
 
         /// <summary>
