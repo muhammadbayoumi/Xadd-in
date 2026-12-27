@@ -180,6 +180,9 @@ namespace Window.WebView.Tests
             Choose("look", "clay");
             Assert.Equal(Pack("clay.dark", true), Theme(Got()));
             Assert.Equal(2, shown);
+            _store.Keeping = () => { };
+            Choose("look", "clay");
+            Assert.Contains("Version 1.2.3", Assert.Single(Got()));
             Assert.Equal(WindowSettings.Install.WithTheme(WindowThemeChoice.Dark), _store.Settings);
 
             // It cannot be kept, as where another program holds the file: the window shows the choice all the same.
@@ -238,7 +241,18 @@ namespace Window.WebView.Tests
         [Fact]
         public void A_contrast_theme_of_Windows_comes_at_once_and_a_closed_window_asks_no_more()
         {
+            // The first look is asked for before the window listens: .NET's own listener, which forgets Windows' old answer, is put on by
+            // that and has to run first.
+            Func<WindowSettings, WindowTheme> usual = _theme;
+            int before = -1;
+            _theme = settings =>
+            {
+                if (before < 0) before = Listeners();
+                return usual(settings);
+            };
             ProductWindow window = Make();
+            Assert.Equal(0, before);
+            Assert.Equal(1, Listeners());
             Ducts(window);
             window.Open();
             Got(true);
