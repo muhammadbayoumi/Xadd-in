@@ -97,5 +97,5 @@ export interface BodyToPage {
     marks?: ({ row: number } & Marked)[];
     cells: ChangedCell[];
   };
-  go: Record<string, never>;
+  go: { table: string; row: number; column: string };
 }

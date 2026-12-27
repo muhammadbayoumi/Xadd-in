@@ -528,7 +528,7 @@ export class Table {
     const put = (element: HTMLTableRowElement, id: number, above: boolean, below: boolean) => {
       const current = cursor?.row === id, chosen = several && rows.has(id);
       element.toggleAttribute('data-current', current);
-      if (chosen) element.setAttribute('aria-selected', 'true');
+      if (chosen || current) element.setAttribute('aria-selected', 'true');
       else element.removeAttribute('aria-selected');
       element.querySelectorAll<HTMLElement>('td[data-at]').forEach((cell, at) => {
         const here = current && cursor!.column === names[at], inside = chosen && columns.has(names[at]);
@@ -715,6 +715,18 @@ export class Table {
       else if (bottom > view.bottom) body.scrollTop += bottom - view.bottom;
     }
     this.moved();
+  }
+
+  go(row: number, column: string) {
+    const index = row === newLine ? this.order.length : this.order.indexOf(row);
+    if (!this.grid || index < 0 || (row === newLine && !this.newRow)) return;
+    this.finish();
+    this.picked.go(index, this.columns.findIndex(c => c.name === column));
+    this.reveal();
+  }
+
+  focusCell() {
+    this.grid?.focus({ preventScroll: true });
   }
 
   // ---- The pointer ----

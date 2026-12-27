@@ -17,7 +17,7 @@ using Xunit;
 
 namespace Window.Web.Tests
 {
-    public sealed class PaneViewTests : IProductPages, IValidationScheduler
+    public sealed partial class PaneViewTests : IProductPages, IValidationScheduler
     {
         private readonly SampleProject project;
         private readonly IProductPages ducts;
@@ -42,8 +42,9 @@ namespace Window.Web.Tests
         private sealed class Idle : IDisposable { public void Dispose() { } }
         public Task<T> Background<T>(Func<Task<T>> work) => work();
         public void Dispose() { pane.Dispose(); frame.Dispose(); ducts.Dispose(); project.Dispose(); }
-        public WindowContent Content => ducts.Content;
-        public event Action ContentChanged { add { } remove { } }
+        private WindowContent replacement;
+        public WindowContent Content => replacement ?? ducts.Content;
+        public event Action ContentChanged;
         public event Action StatusChanged { add { } remove { } }
         public event Action<PagePlace> Going { add { } remove { } }
         public event Action<string> BodyChanged;

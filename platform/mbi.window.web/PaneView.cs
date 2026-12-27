@@ -12,6 +12,7 @@ namespace mbi.window.web
     internal sealed class PaneView : IDisposable
     {
         private readonly WindowFrame frame;
+        private readonly PageSelections selections;
         private readonly WindowRegions regions;
         private readonly TrueTypeFont font;
         private readonly TextMeasure measure;
@@ -21,6 +22,7 @@ namespace mbi.window.web
         private string tab, last;
         private DrawingBody body;
         private DrawingView written;
+        private string[] marks = Array.Empty<string>();
         private int width, high;
         private bool dragging;
         private Dictionary<string, EntityRef> entities;
@@ -30,6 +32,7 @@ namespace mbi.window.web
                           Func<int> availableHeight)
         {
             this.frame = frame;
+            selections = new PageSelections(frame, send);
             this.regions = regions;
             this.font = font;
             measure = FontMeasure.Of(font);
@@ -56,6 +59,7 @@ namespace mbi.window.web
         internal void Ready()
         {
             written = null;
+            marks = Array.Empty<string>();
             last = null;
             body = null;
         }
@@ -101,7 +105,11 @@ namespace mbi.window.web
             int left = view.Parts.Any(part => part.Height == 0) ? availableHeight() : 0;
             if (written != null && width == across && high == left && written.Sheet == view.Sheet &&
                 (view.Sheet == null || written.Title == view.Title) && written.Parts.Count == view.Parts.Count &&
-                written.Parts.Zip(view.Parts, Same).All(same => same)) return;
+                written.Parts.Zip(view.Parts, Same).All(same => same))
+            {
+                Mark(false);
+                return;
+            }
 
             var next = new Dictionary<string, EntityRef>();
             var parts = new List<JsonText>();
@@ -122,6 +130,15 @@ namespace mbi.window.web
             written = view;
             width = across;
             high = left;
+            Mark(true);
+        }
+
+        private void Mark(bool redrawn)
+        {
+            var next = body.Marked.Select(entity => entity.ToString()).ToArray();
+            if (marks.SequenceEqual(next) && (!redrawn || next.Length == 0)) return;
+            send(WebMessages.Message(WebMessages.Marked).Add("entities", next).ToString());
+            marks = next;
         }
 
         private static bool Same(DrawingPart a, DrawingPart b)
@@ -135,6 +152,8 @@ namespace mbi.window.web
 
         internal FrameAnswer Receive(PageMessage message)
         {
+            // TablesView also hears select to retire the previous page.
+            if (message.Name == WebMessages.Select && frame.BringUpToDate()) selections.Select(message);
             if (message.Name != WebMessages.Choose && message.Name != WebMessages.Picked) return FrameAnswer.NotMine;
             bool choose = message.Name == WebMessages.Choose;
             if (choose && message.Text("tab").Length == 0) return FrameAnswer.NotMine;
@@ -144,7 +163,7 @@ namespace mbi.window.web
                 string key = message.Text("entity");
                 if (key.Length == 0) return FrameAnswer.Done;
                 if (body.Picked == null || !entities.TryGetValue(key, out var entity)) return FrameAnswer.Dropped;
-                frame.Go(project, body.Picked(entity));
+                selections.Go(project, body.Picked(entity));
                 return FrameAnswer.Done;
             }
 
@@ -171,6 +190,7 @@ namespace mbi.window.web
 
         public void Dispose()
         {
+            selections.Dispose();
             frame.BodyShown -= Shown;
             regions.Changed -= Changed;
             body = null;
