@@ -156,7 +156,13 @@ namespace RebarX.UI.Tests.Drawing
                         if (excess > 1e-6)
                             failures.Add($"{name} {view.Id} {layer.Id} '{label.Text}' passes {edge} by {excess:F4} mm");
                     }
+                    // A detail's title is RebarX's own, in capitals and figures. Its letters stay in the view, and the empty room the font
+                    // keeps over them may pass its top. A typed text can carry an accent there, so every other text keeps its full box.
+                    Bounds full = box;
+                    if (view.Id.StartsWith("details-", StringComparison.Ordinal) && label.Size == RebarXSheet2.TitleMm)
+                        box = new Bounds(box.MinX, box.MinY, box.MaxX, FontMeasure.OnPaper(label, view.Transform, Font, fromCapitals: true).MaxY);
                     Within("clip", view.Paper);
+                    box = full;
                     // Grid coordinates belong in the margin, between its ticks and outside the inside line.
                     bool grid = layer.Id == "sheet.grid";
                     if (!grid) Within("frame", RebarXSheet2.Inside);
