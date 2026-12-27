@@ -430,6 +430,18 @@ namespace Platform.Tests.ProjectList
             Assert.Contains(_rig.Logged, m => m.Contains("question"));
         }
 
+        [Theory]
+        [InlineData("walls", "Type", "types")]
+        [InlineData("piles", "Kind", "types")]
+        [InlineData("piles", "Type", "walls")]
+        [InlineData("piles", "Type", "zones")]
+        public void A_link_that_leads_nowhere_is_refused(string tableId, string header, string target) =>
+            Assert.Throws<ArgumentException>(() => new ProjectFormat("PileX", 1, Format.Tables, links: new[] { new KeyLink(tableId, header, target) }));
+
+        [Fact]
+        public void A_link_to_a_table_whose_own_name_is_a_link_is_refused() =>
+            Assert.Throws<ArgumentException>(() => new ProjectFormat("PileX", 1, Format.Tables, links: new[] { new KeyLink("types", "Type", "piles"), new KeyLink("piles", "Type", "types") }));
+
         [Fact]
         public void A_text_Excel_may_not_keep_whole_is_written_with_names_alone()
         {
