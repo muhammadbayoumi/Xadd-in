@@ -358,6 +358,26 @@ namespace Platform.Tests.ProjectList
                 return then.Where(t => IsOwn(then, t)).Join(now.Where(n => IsOwn(now, n)), l => l.Row, l => l.Row, (a, b) => (Then: a.Name, Now: b.Name)).ToDictionary(n => n.Then, n => n.Now);
             }
 
+            /// <summary>Whether no row has a name that another row of the first version had.</summary>
+            internal bool GivesNoNameOf(Sides before) => _types.All(t => before._types.All(b => b.Name != t.Name || b.Row == t.Row)) && _piles.All(t => before._piles.All(b => b.Name != t.Name || b.Row == t.Row));
+
+            /// <summary>The side that holds these tables, as <see cref="Tables"/> writes them.</summary>
+            internal static Sides From(IReadOnlyList<TableContent> tables)
+            {
+                List<Line> Lines(int table, int name, int type, int row) => tables[table].Rows.Select(r => new Line { Name = name < 0 ? null : r[name].ToString(), Type = type < 0 ? null : r[type].ToString(), Row = r[row].Number, A = r[row + 1].Number, B = r[row + 2].Number }).ToList();
+                return new Sides { _types = Lines(0, 0, -1, 1), _zones = Lines(1, -1, 0, 2), _piles = Lines(2, 0, 1, 2) };
+            }
+
+            /// <summary>Gives each row that has the number of another a new one, but for those that the named types and piles are or hold.</summary>
+            internal void Renumber(Numbers numbers, ICollection<string> kept)
+            {
+                foreach (List<Line> table in new[] { _types, _zones, _piles })
+                {
+                    var seen = new HashSet<double>();
+                    foreach (Line line in table.OrderBy(l => kept.Contains(l.Name ?? l.Type) ? 0 : 1).ToList()) if (!seen.Add(line.Row)) line.Row = numbers.Row();
+                }
+            }
+
             internal IReadOnlyList<TableContent> Tables()
             {
                 CellValue[] Cells(params object[] cells) => cells.Select(c => c is string text ? (text.Length == 0 ? CellValue.Empty : CellValue.FromText(text)) : CellValue.FromNumber(Convert.ToDouble(c))).ToArray();

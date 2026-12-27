@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
+import { ChoiceRow } from '../ChoiceRow';
 import { putMenuOn } from '../controls/menu.js';
 import { pressButton } from '../frame/press';
 import type { FrameButton, Widths } from '../frame/messages';
@@ -69,6 +70,10 @@ function Tabs({ frame, region }: { frame: ToPage['frame']; region?: Widths['pane
 }
 
 function Panel({ pane, parts, visible, frame, region }: Shown) {
+  const project = frame?.open?.project;
+  const choose = useCallback((value: string) => {
+    if (project && pane) post('choose', { project, tab: pane.tab, what: 'choice', value });
+  }, [project, pane]);
   if (!pane && !parts.length && !frame?.open?.tab) return null;
   const key = JSON.stringify([pane?.tab, pane?.view, pane?.choice?.chosen, pane && parts.map(part => part.caption)]);
   const tab = frame?.tabs.find(t => t.id === frame.open?.tab);
@@ -78,7 +83,8 @@ function Panel({ pane, parts, visible, frame, region }: Shown) {
     {frame && tab && <Tabs frame={frame} region={region} />}
     <div className="pane-content" role={tab ? 'tabpanel' : undefined} aria-label={tab?.title}
       data-alone={(!pane && !frame) || undefined} hidden={!shown}>
-      <Drawings visible={shown} identity={key} pane={pane} parts={parts} project={frame?.open?.project} />
+      {pane?.choice && <ChoiceRow choice={pane.choice} choose={choose} />}
+      <Drawings visible={shown} identity={key} pane={pane} parts={parts} project={project} />
     </div>
   </>;
 }

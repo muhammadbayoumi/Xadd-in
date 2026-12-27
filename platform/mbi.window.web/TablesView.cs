@@ -43,6 +43,8 @@ namespace mbi.window.web
         // The page that is open, and the one before it while messages that name it can still come.
         private Place open, left;
         private bool sweeping;
+        // Whether the page has tables, which it keeps until it gets others or is told to take them away.
+        private bool drawn;
         // The table that takes what the page sent, and what the others tell meanwhile: that goes after its answer.
         private Table taking;
         private readonly HashSet<int> visited = new HashSet<int>();
@@ -77,8 +79,11 @@ namespace mbi.window.web
             // A row that is not shown can go and take the last typed text with it, and no session tells of it.
             LetGoOfKept();
             FollowReadOnly();
-            if (open == null || frame.PageBody is TablesBody) return;
+            if (frame.PageBody is TablesBody) return;
             EndTyping();
+            if (drawn) send(WebMessages.WordsText(string.Empty));
+            drawn = false;
+            if (open == null) return;
             // The page shows no table now: none of them speaks until a body has them again, and then they go whole.
             open.Ids = new string[0];
             foreach (Table table in open.Tables.Values) table.InBody = false;
@@ -154,6 +159,7 @@ namespace mbi.window.web
             // A product makes a new part at each reading, which may say nothing new.
             if (text == table.Last) return;
             table.Last = text;
+            drawn = true;
             if (taking == null || taking == table) send(text);
             else after.Add(text);
         }
@@ -297,6 +303,7 @@ namespace mbi.window.web
         /// <summary>The page was loaded again and has no table: each goes whole at its next body, or before it with an answer.</summary>
         internal void Ready()
         {
+            drawn = false;
             foreach (Table table in open?.Tables.Values ?? Enumerable.Empty<Table>()) Anew(open, table);
         }
 

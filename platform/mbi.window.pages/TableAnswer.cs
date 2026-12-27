@@ -6,6 +6,22 @@ using mbi.platform.window;
 
 namespace mbi.window.pages
 {
+    /// <summary>The two clipboard formats read by the host for one paste.</summary>
+    public sealed class CopiedText
+    {
+        /// <summary>A failed second read leaves the text usable, with a warning for shown numbers.</summary>
+        public CopiedText(string text, string xml, bool failed, bool busy)
+        {
+            Text = text;
+            Busy = busy;
+            Exact = xml == null && !failed ? null : ExactNumbers.Read(xml);
+        }
+
+        internal string Text { get; }
+        internal bool Busy { get; }
+        internal ExactNumbers Exact { get; }
+    }
+
     /// <summary>Where a table row stands between the window and the project.</summary>
     public enum RowState
     {
