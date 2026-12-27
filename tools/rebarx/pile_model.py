@@ -136,7 +136,7 @@ STEPS = {"Bs8666Of2020": (25, 5), "Bs8666Of2005": (25, 5)}
 SHAPE_CODES = {"Bs8666Of2020": {"straight": "00", "helix": "77", "ring": "75"},
                "Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
 RING_EXTRA = {"Bs8666Of2020": 25.0, "Bs8666Of2005": 0.0}
-SCHEMA = "rebarx-pile-vectors/28"
+SCHEMA = "rebarx-pile-vectors/29"
 # The BundleLapStagger option (#1501): the stagger between the laps of a bundle's bars, in laps; the first is the default.
 BUNDLE_STAGGER = {"OnePointThreeLaps": 1.3, "OneLap": 1.0}
 RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
@@ -492,6 +492,10 @@ def usable(case):
     maximum = 12000.0 if fixed else 200.0
     if s.get("projection") is not None and not 0 <= s["projection"] <= maximum:
         s["projection"] = took(s["projection"], 0, 0, maximum, field="Projection", **({"unit": "mm"} if fixed else {}))
+    if s.get("spiralIntoCap"):
+        length = s.get("spiralIntoCapLength")
+        if length is not None and not 0 < length <= 12000:
+            s["spiralIntoCapLength"] = took(length, None, 0, 12000, above=True, field="SpiralIntoCapLength")
     for name, hi in (("maxLiftedCageLength", 200000.0), ("embedment", 1000.0)):
         if s.get(name) is not None and not 0.0 <= s[name] <= hi:
             s[name] = took(s[name], None, 0.0, hi, field=name[0].upper() + name[1:])
@@ -1908,6 +1912,45 @@ def ring_bars(zones, Di, sizes, lap_of, mode, step, dim, extra):
     return bars
 
 
+def cap_ties(s, mark, chains, bars, spirals, rings, stock, step, issues):
+    """Loose steel follows the first working turn and ring, independent of cage joints."""
+    above = min((-r[0] for line in chains or [] for r in line if r[0] < -TOL), default=0)
+    if above <= FIRST_TRANSVERSE:
+        issues.append(issue("C-06", "Warning", type=mark, problem="room", above=above, first=FIRST_TRANSVERSE))
+        return []
+    height = s.get("spiralIntoCapLength") or above - FIRST_TRANSVERSE
+    if height > above:
+        height = above - FIRST_TRANSVERSE
+        issues.append(issue("C-06", "Warning", type=mark, problem="past", above=above,
+                            length=s["spiralIntoCapLength"], used=height))
+    bounds = {"from": -height, "to": 0.0}
+    helix = next((b for b in bars if b["role"] == "spiral" and b["from"] <= FIRST_TRANSVERSE), None)
+    if helix:
+        extra = 1.5 if s["spiralEndTurns"] == "OneAndAHalf" else 0
+        turn = math.hypot(math.pi * (helix["A"] - helix["bar"]), helix["B"])
+        lap = lap_mm(s, "spiral", helix["bar"])
+        _, full, last = pieces(turn * (height / helix["B"] + 2 * extra), stock, lap, step)
+        for n, cut in ((full, ceil_mm(stock, step)), (1, last)):
+            if n:
+                bars.append(dict(helix, length=cut, perPile=n, C=cut / turn, inCap=True, **bounds))
+        stretch = spiral_ends(bounds, helix["bar"], extra, extra, None)
+        del stretch["lap"]
+        spirals[0]["stretches"].insert(0, stretch)
+        if full:
+            spirals[0]["lap"] = lap
+    else:
+        issues.append(issue("C-06", "Warning", type=mark, problem="zone", first=FIRST_TRANSVERSE))
+    ring = next((b for b in bars if b["role"] == "ring" and b["from"] <= FIRST_TRANSVERSE), None)
+    if not ring:
+        return []
+    spacing = next(z["spacing"] for z in rings if z["row"] == ring["row"])
+    levels = [min(0, i * spacing - height) for i in range(1 + math.floor((height + TOL) / spacing))]
+    if levels[-1] < -TOL and FIRST_TRANSVERSE - levels[-1] > spacing + TOL:
+        levels.append(0.0)
+    bars.append(dict(ring, perPile=len(levels), inCap=True, **bounds))
+    return levels
+
+
 def steps(s):
     """The step cut lengths round up to and the step bending dimensions round to, mm: the bar-shapes reference's
     while the RoundAsCode box is ticked, else the whole mm and none (#1556). schedule and lap_rise both read it."""
@@ -2239,12 +2282,13 @@ def schedule(case, suggest=True, rise=None):
                                 by="levels" if any(p and p[0] > p[1] for p in shafts.get(key(mark), [])) else "cover",
                                 part="both" if turn and ring else "spiral" if turn else "rings"))
 
+        cap_levels = cap_ties(s, mark, chains, bars, spiral_out, ring_zones, stock, step, issues) if s.get("spiralIntoCap") else []
         kg_pile, kg_type = 0.0, 0.0
         by_cut = {}
         for i, b in enumerate(bars, 1):
             items = list(b.items())                 # the code after the shape, where the vectors keep it
             b = bars[i - 1] = dict(items[:2] + [("code", codes[b["shape"]])] + items[2:])
-            cut = tuple(b.get(field) for field in ("role", "shape", "bar", "length", "A", "B"))
+            cut = tuple(b.get(field) for field in ("role", "shape", "bar", "length", "A", "B", "inCap"))
             b["mark"] = by_cut[cut]["mark"] if cut in by_cut else "%s-%02d" % (mark, len(by_cut) + 1)
             b["piles"] = piles
             b["total"] = b["perPile"] * piles
@@ -2254,7 +2298,7 @@ def schedule(case, suggest=True, rise=None):
             kg_type += b["kgTotal"]
             # Keep every cut for the run slices and placements. Only the schedule combines counts.
             if cut not in by_cut:
-                by_cut[cut] = {k: v for k, v in b.items() if k not in ("from", "to", "run", "row")}
+                by_cut[cut] = {k: v for k, v in b.items() if k not in ("from", "to", "run", "row", "inCap")}
             else:
                 row = by_cut[cut]
                 row["perPile"] += b["perPile"]
@@ -2299,11 +2343,15 @@ def schedule(case, suggest=True, rise=None):
             detail += detailing(s, t, bottoms[key(mark)], shafts.get(key(mark), []), as_typed, blocked)
         # The schedule's rows, and where the bars of each stand: its run, or its zone's row (#1459).
         placements = [dict({k: b[k] for k in ("mark", "role", "perPile", "from", "to")}, run=b.get("run"), row=b.get("row")) for b in bars]
+        for b, placement in zip(bars, placements):
+            if b.get("inCap"):
+                placement["inCap"] = True
         bars = list(by_cut.values())
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},
                               spiralInsideDiameter=Di, cutOff=shared, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars, placements=placements, spirals=spiral_out,
                               toe=toe_out, belowCage=below, bottomCover=bottoms[key(mark)],
+                              **({"capRings": cap_levels} if s.get("spiralIntoCap") else {}),
                               laps=[] if groups is None else line_laps(zones["longitudinal"], chains, s, stock, ends)))
     return dict(types=types_out, issues=issues + detail, kgTotal=kg_all)
 
@@ -3826,11 +3874,25 @@ def detailing_cases():
     yield pile("pitch-tie-bars", "D-08: 48 x 8 = 384 governs over 16 x 25; the H8 is D-04 too.", diameter=1000.0, count=17, bar=25.0, spiral=8.0, pitch=385.0)
 
 
+def cap_cases():
+    for name, length in (("off", None), ("blank", None), ("short", 500), ("ends", 1000), ("past", 1200),
+                         ("open", None), ("room", None), ("zone", None), ("900", None), ("950", None)):
+        p = warned_pile(spacing=int(name) if name.isdigit() else 2000)
+        p["preferences"].update(spiralIntoCap=name != "off", spiralIntoCapLength=length)
+        if name == "open":
+            p["preferences"]["spiralEndTurns"] = "None"
+        if name == "room":
+            p["preferences"]["projection"] = 0
+        if name == "zone":
+            p["spiral"][0]["from"] = 500
+        yield dict(id="cap-ties-" + name, note="Loose spiral and rings above cut-off.", input=p)
+
+
 def vectors():
     out = []
     for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()) + list(rounding_cases()) \
             + list(blank_lap_cases()) + list(bundle_lap_cases()) + list(spiral_lap_cases()) + list(size_change_cases()) \
-            + list(warned_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()) + list(added_spacing_cases()) + list(detailing_cases()):
+            + list(warned_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()) + list(added_spacing_cases()) + list(detailing_cases()) + list(cap_cases()):
         given = case["input"]
         if not case["id"].startswith("cages-") and any(bundle_of(z) in (2, 3) for z in given["longitudinal"]):
             given["preferences"]["maxLiftedCageLength"] = 200000.0      # one cage: these are about the stagger (#1222)

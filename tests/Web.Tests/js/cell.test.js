@@ -4,6 +4,9 @@ import { ducts, sizes, tableOf, changed } from './tables.js';
 
 const keys = async (...names) => { for (const name of names) await press(name); };
 const pause = () => new Promise((resolve) => setTimeout(resolve, 400));
+// The drafts of a cell in which 42 was typed. A slow computer can take the page's 300 ms between the two keys: the 4 is then kept
+// alone first, as it should be.
+const drafts = (sent) => sent('draft').filter(({ text }) => text !== '4');
 const draft = { row: 1, at: 2, text: '42' };
 const length = (text, row = 1) => ({ row, at: 2, text });
 const refused = { state: 'refused', reason: 'Enter a number.', held: '4200' };
@@ -196,7 +199,7 @@ test('A late draft cannot replace newer typing', async () => {
   equal([box() === input, doc.activeElement === input, box().value, box().selectionStart], [true, true, '421', 3]);
   await pause();
   await press('Enter');
-  equal([sent('draft').map(({ text }) => text), sent().map(({ text }) => text)], [['42', '421'], ['421']]);
+  equal([drafts(sent).map(({ text }) => text), sent().map(({ text }) => text)], [['42', '421'], ['421']]);
 });
 
 test('A late draft cannot reopen after Escape', async () => {
@@ -205,7 +208,7 @@ test('A late draft cannot reopen after Escape', async () => {
   await pause();
   await press('Escape');
   page.say({ ...ducts, draft });
-  equal([box(), cell().textContent, sent('draft').map(({ open, row, column, text }) => [open, row, column, text])],
+  equal([box(), cell().textContent, drafts(sent).map(({ open, row, column, text }) => [open, row, column, text])],
     [null, '4200', [[true, 1, 'Length', '42'], [false, 0, '', '']]]);
 });
 
@@ -440,7 +443,7 @@ test('Draft changes and cancellation are sent once', async () => {
   await press('1');
   await pause();
   await press('Escape');
-  equal(sent('draft').map(({ open, text }) => [open, text]), [[true, '42'], [true, '421'], [false, '']]);
+  equal(drafts(sent).map(({ open, text }) => [open, text]), [[true, '42'], [true, '421'], [false, '']]);
 });
 
 test('Tab leaves a last open cell in both directions', async () => {

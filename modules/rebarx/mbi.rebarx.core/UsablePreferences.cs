@@ -48,6 +48,9 @@ namespace mbi.rebarx.core
                             millimetres: used.ProjectionUnit == ProjectionUnit.Millimetres);
                 used.Projection = 0;
             }
+            if (typed.SpiralIntoCap)
+                used.SpiralIntoCapLength = read.Blankable(PileTables.SpiralIntoCapLength, typed.SpiralIntoCapLength,
+                                                          PileScheduleBuilder.MaxProjection * PileTables.MaxBar, positive: true);
             used.MaxLiftedCageLength = read.Blankable(PileTables.MaxLiftedCageLength, typed.MaxLiftedCageLength, PileTables.MaxCageLength);
             used.Embedment = read.Blankable(PileTables.Embedment, typed.Embedment, PileScheduleBuilder.MaxEmbedment);
             used.BarPastSizeChange = read.Option(PileTables.BarPastSizeChange, typed.BarPastSizeChange, BarPastSizeChange.Larger);
@@ -108,10 +111,10 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>A number from 0 that a blank leaves out.</summary>
-        private double Blankable(string column, double typed, double max, bool millimetres = false)
+        private double Blankable(string column, double typed, double max, bool millimetres = false, bool positive = false)
         {
-            if (double.IsNaN(typed) || (typed >= 0 && typed <= max)) return typed;
-            Refuse(column, typed, 0, max, double.NaN, millimetres: millimetres);
+            if (double.IsNaN(typed) || ((positive ? typed > 0 : typed >= 0) && typed <= max)) return typed;
+            Refuse(column, typed, 0, max, double.NaN, millimetres: millimetres, positive: positive);
             return double.NaN;
         }
 
@@ -132,7 +135,7 @@ namespace mbi.rebarx.core
             return otherwise;
         }
 
-        private void Refuse(string column, double typed, double min, double max, double used, bool whole = false, bool millimetres = false)
+        private void Refuse(string column, double typed, double min, double max, double used, bool whole = false, bool millimetres = false, bool positive = false)
         {
             var data = new List<KeyValuePair<string, string>>
             {
@@ -140,6 +143,7 @@ namespace mbi.rebarx.core
                 // What a blank takes is not always one number: a lap goes by the bar and the grades.
                 double.IsNaN(used) ? IssueText.Pair(UsedKey, Blank) : IssueText.Pair(UsedKey, used),
             };
+            if (positive) data.Add(IssueText.Pair("above", "true"));
             if (whole) data.Add(IssueText.Pair("whole", "true"));
             if (millimetres) data.Add(IssueText.Pair("unit", "mm"));
             Add(column, data.ToArray());
