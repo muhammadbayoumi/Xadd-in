@@ -47,6 +47,7 @@
 }
 
 .table-card {
+  --cell: 8px;                               /* the free room at each side of a cell */
   position: relative;
   min-height: 0;
   overflow: auto;
@@ -55,6 +56,9 @@
   border-radius: var(--table-corner);
   background: var(--color-card);
 }
+
+/* The columns lack a little room. It comes from the cells, so that no scrollbar comes for it. */
+.table-card[data-tight] { --cell: 6px; }
 
 .table-none,
 .table-empty > td {
@@ -78,7 +82,7 @@
   position: relative;
   box-sizing: border-box;
   height: 34px;
-  padding: 0 8px;
+  padding: 0 var(--cell);
   text-align: left;
   white-space: nowrap;
   background-color: var(--color-card);
@@ -93,14 +97,14 @@
 }
 
 .table-grid [data-room] {
-  padding-right: 28px;                       /* 16 of the sign, 4 before it and the cell's own 8 */
+  padding-right: calc(20px + var(--cell));   /* 16 of the sign, 4 before it and the cell's own */
 }
 
-.table-grid td[data-leading] { padding-left: 28px; }
+.table-grid td[data-leading] { padding-left: calc(20px + var(--cell)); }
 .table-grid td[data-leading] svg[data-sign] { left: 7px; right: auto; }
 
-.table-grid [data-choice] { padding-right: 36px; }
-.table-grid [data-choice][data-room] { padding-right: 56px; }
+.table-grid [data-choice] { padding-right: calc(28px + var(--cell)); }
+.table-grid [data-choice][data-room] { padding-right: calc(48px + var(--cell)); }
 .table-grid [data-choice] svg[data-sign] { right: 36px; }
 
 .table-card .dropdown-chevron {
@@ -331,7 +335,7 @@
   --input-ring: 0;
   --input-corner: 0;
   position: absolute;
-  padding: 0 5px;                            /* the cell's 8, less 3 inside the ring */
+  padding: 0 calc(var(--cell) - 3px);        /* the cell's own, less 3 inside the ring */
   border: 0;
 }
 
@@ -360,18 +364,18 @@
 .table-card .table-editor[data-side="middle"] > input { text-align: center; }
 
 :root[data-theme="contrast"] .table-card > .table-editor {
-  --editor-end: 6px;
+  --editor-end: calc(var(--cell) - 2px);
   padding-right: var(--editor-end);
 }
 
 /* The label spans the sign and chevron so both belong to the popup anchor. Leave the sign visible underneath. */
 .table-card > .input.table-editor:has(.dropdown-chevron) {
-  padding-right: calc(var(--editor-end, 5px) + 28px);
+  padding-right: calc(var(--editor-end, var(--cell) - 3px) + 28px);
   background: none;
 }
 
 .table-card > .input.table-editor[data-room]:has(.dropdown-chevron) {
-  padding-right: calc(var(--editor-end, 5px) + 48px);
+  padding-right: calc(var(--editor-end, var(--cell) - 3px) + 48px);
 }
 
 .table-words {

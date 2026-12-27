@@ -1303,6 +1303,43 @@ namespace RebarX.UI.Tests.Drawing
             Level(bars.Transform.ToPaper(last.Points[0]).X - 1.2, bars.Transform.ToPaper(words.Anchor).X);
         }
 
+        [Theory]
+        // #1762: a single column, every bar on its line (a 9 m run, each bar one piece); and an 18 m run, whose lines are two lapped
+        // stock bars, one on the line and one left of it where they lap (MainBarsScene's piece.Left), so that the words of a bar
+        // on the line and of one left of it are both met. The places the bars stand at: one, or a line and a lapped bar's.
+        [InlineData(9000.0, 1)]
+        [InlineData(18000.0, 2)]
+        public void Sheet2_MainBars_EveryBarsWords_StandWordsOffMmFromTheirBar(double cage, int places)
+        {
+            // The gap from the words' box to the line's centre is MainBarsScene's WordsOffMm, 1.2 mm (s2:669), alone. The font's box
+            // adds nothing on that side: the words are set by their bottom on the anchor (BottomCentre) and read from below, so
+            // their bottom faces the bar and is the box's edge by it. What the font adds lies inside the box, away from the bar:
+            // the descent, 0.251 em, between that edge and the baseline.
+            const double wordsOff = 1.2, by = 0.01;
+            Viewport bars = RebarXSheet2.Of(OneRun(1200, cage, null), Title, Notes, 3, "v1").Find(RebarXSheet2.MainBarsSlot);
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+
+            // Each bar's line on paper.
+            (EntityRef Mark, double X, double Top, double Foot)[] lines = MainBars(bars).Select(p =>
+            {
+                Point2 top = bars.Transform.ToPaper(p.Points[0]), foot = bars.Transform.ToPaper(p.Points[1]);
+                return (p.Entity, top.X, top.Y, foot.Y);
+            }).ToArray();
+            Assert.Equal(places, lines.Select(l => l.X).Distinct().Count());
+
+            List<Label> words = bars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Entity.Kind == PileEntities.Bar).ToList();
+            Assert.Equal(lines.Length, words.Count);
+            foreach (Label label in words)
+            {
+                Bounds box = OnPaper(bars, label, font);
+                // The bar it names, of its mark and level with its words: the nearest of its lines right of them, the side they stand on.
+                double[] right = lines.Where(l => l.Mark == label.Entity && l.X >= box.MaxX && l.Foot < box.MaxY && box.MinY < l.Top)
+                                      .Select(l => l.X).OrderBy(x => x).ToArray();
+                Assert.True(right.Length > 0, label.Text + " " + box + " has no bar of its mark at its level, right of it.");
+                Assert.InRange(right[0] - box.MaxX, wordsOff - by, wordsOff + by);
+            }
+        }
+
         [Fact]
         public void Sheet2_MainBars_WhereTwoRunsLapOne_TheRunOfMoreBarsSharesItsColumn()
         {
@@ -1378,8 +1415,9 @@ namespace RebarX.UI.Tests.Drawing
 
         [Theory]
         // #1734: a bar's words give its mark in brackets, «(01) \u00B7 12 H25», and are the longer for them.
-        // Beside the bars, in the elevation's callouts and under the details, they print whole and over no other label of their view.
-        // The last two are wide piles without a cap, at 1:20, whose callouts reach nearest the view's edge: the first with two sizes
+        // Beside the bars, in the elevation's callouts and under the details, they print whole and over no other text of their view,
+        // what its dimensions write included (#1762).
+        // The next two are wide piles without a cap, at 1:20, whose callouts reach nearest the view's edge: the first with two sizes
         // of main bars, so that a ring zone names two marks. Their last digit was cut, «@2000» printing as «@200» (#1743's gate).
         [InlineData(800.0, 9000.0, 1500.0, 25.0)]
         [InlineData(1200.0, 18000.0, 1500.0, 25.0)]
@@ -1390,6 +1428,10 @@ namespace RebarX.UI.Tests.Drawing
         // Wide piles under thick caps, whose ring's «@1000» and «@2000» printed as «@100» and «@20» (#1837's gate).
         [InlineData(2400.0, 9000.0, 2500.0, 25.0)]
         [InlineData(2500.0, 6000.0, 2000.0, 25.0)]
+        // Wider piles still (#1757): without a cap, and under one as thick as the short cage is long.
+        [InlineData(3000.0, 18000.0, null, 25.0)]
+        [InlineData(3200.0, 18000.0, null, 25.0)]
+        [InlineData(3000.0, 6000.0, 2500.0, 25.0)]
         public void Sheet2_EveryBarsWords_PrintInFull_ClearOfEachOther(double diameter, double cage, double? cap, double lower)
         {
             PileTypeSchedule type = Type(diameter, cage,
@@ -1401,7 +1443,12 @@ namespace RebarX.UI.Tests.Drawing
             var slots = new List<string>();
             foreach (Viewport viewport in sheet.Viewports)
             {
-                List<Label> texts = viewport.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Unit == SizeUnit.Paper).ToList();
+                // Every text of the view: its labels, and what its dimensions write, which the scene holds as Dimension and
+                // ArcDimension and lays out only as each is drawn (CentringMarksTests reads them so).
+                List<Label> texts = viewport.Scene.Layers.SelectMany(l => l.Primitives)
+                    .SelectMany(p => p is Dimension d ? d.Parts(viewport.Transform.View)
+                                     : p is ArcDimension a ? a.Parts(viewport.Transform.View) : new[] { p })
+                    .OfType<Label>().Where(l => l.Unit == SizeUnit.Paper).ToList();
                 foreach (Label words in texts.Where(l => l.Text.StartsWith("(", StringComparison.Ordinal)))
                 {
                     Bounds box = OnPaper(viewport, words, font);

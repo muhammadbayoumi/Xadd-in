@@ -5,6 +5,7 @@ using System.Threading;
 using System.Windows.Forms;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.window;
 using mbi.window.core;
 
 namespace mbi.window.webview
@@ -20,22 +21,28 @@ namespace mbi.window.webview
     /// </summary>
     public sealed class WebWindow : PlacementForm, IShellDispatcher
     {
+        private const int WM_SYSCOLORCHANGE = 0x0015;
+        private const int WM_SETTINGCHANGE = 0x001A;
         private const int WM_GETMINMAXINFO = 0x0024;
+        private const int WM_SETICON = 0x0080;
         private const int WM_SYSCOMMAND = 0x0112;
         private const int WM_DPICHANGED = 0x02E0;
         private const int SC_CLOSE = 0xF060;
 
         private readonly IShellWindowApi _api;
         private readonly IDpiApi _dpiApi;
+        private readonly IModuleLog _log;
         private readonly int _threadId;
         private Control _content;
         private Size _frame;
         private bool _opened;
+        private WindowMark _mark;
 
-        private WebWindow(IShellWindowApi api, IDpiApi dpiApi, string title)
+        private WebWindow(IShellWindowApi api, IDpiApi dpiApi, IModuleLog log, string title)
         {
             _api = api;
             _dpiApi = dpiApi;
+            _log = log;
             _threadId = Thread.CurrentThread.ManagedThreadId;
 
             Text = title;
@@ -85,7 +92,7 @@ namespace mbi.window.webview
             using (DpiContext block = DpiContext.Enter(DpiAwareness.PerMonitorV2, dpiApi))
             {
                 if (!block.Entered) log.Warning("Windows refused the Per Monitor v2 block, so the window can look blurred.");
-                var window = new WebWindow(api, dpiApi, title);
+                var window = new WebWindow(api, dpiApi, log, title);
                 window.CreateHandle();
                 window.Place(near, saved);
                 return window;
@@ -99,6 +106,26 @@ namespace mbi.window.webview
             if (_opened) throw new InvalidOperationException("A web window is opened once.");
             _opened = true;
             using (Block()) Show();
+        }
+
+        /// <summary>Shows a product's mark in the title bar and on the taskbar, once. Without one of that name nothing changes.</summary>
+        /// <param name="glyph">The mark's name among <see cref="LucideIcons"/>.</param>
+        /// <exception cref="InvalidOperationException">The window shows a mark already.</exception>
+        public void ShowMark(string glyph)
+        {
+            if (_mark != null) throw new InvalidOperationException("A web window shows one mark.");
+            if (LucideIcons.ShapesOf(glyph).Count == 0) return;
+            _mark = new WindowMark(this, _log, glyph, WindowMark.OnTitle, WindowMark.OnTaskbar);
+            Disposed += (s, e) => _mark.Dispose();
+            DpiTaken += _mark.Draw;
+            _mark.Draw();
+        }
+
+        /// <summary>Gives Windows one icon of the window's: 0 is the title bar's, 1 the taskbar's. <c>Icon</c> would give both the same picture.</summary>
+        internal void TakeIcon(int which, Icon icon)
+        {
+            Message message = Message.Create(Handle, WM_SETICON, new IntPtr(which), icon.Handle);
+            DefWndProc(ref message);
         }
 
         /// <summary>
@@ -160,6 +187,8 @@ namespace mbi.window.webview
         {
             base.OnHandleCreated(e);
             TakeDpi(_api.DpiOf(Handle));
+            // A handle made again gets WinForms' own icons after this.
+            if (_mark != null) Post(_mark.Draw);
         }
 
         /// <inheritdoc/>
@@ -172,6 +201,13 @@ namespace mbi.window.webview
                     // Not Hide: it tells the browser's control, which waits for the browser, and one that hangs never answers.
                     Opacity = 0;
                     m.Result = IntPtr.Zero;
+                    return;
+
+                // Windows' colours, or its light and dark.
+                case WM_SYSCOLORCHANGE:
+                case WM_SETTINGCHANGE:
+                    base.WndProc(ref m);
+                    _mark?.Draw();
                     return;
 
                 case WM_GETMINMAXINFO:
