@@ -52,8 +52,9 @@ def _load(name, path, argv):
     return mod
 
 
-s11 = _load("step11", os.path.join(STEP11, "build.py"),
-            [os.path.join(STEP11, "build.py"), REPO, os.path.join(tempfile.gettempdir(), "rebarx-610-step11-index.html")])
+with tempfile.TemporaryDirectory() as scratch:
+    s11 = _load("step11", os.path.join(STEP11, "build.py"),
+                [os.path.join(STEP11, "build.py"), REPO, os.path.join(scratch, "rebarx-610-step11-index.html")])
 probe = _load("approval_probe", os.path.join(HERE, "probe.py"), [os.path.join(HERE, "probe.py")])
 s1, s2 = s11.s1, s11.s2
 S, N, f = s2.S, s2.N, s2.f
@@ -80,7 +81,8 @@ GAPS = {s.no: next(g for g in s.free if g[0] == "right") for s in SHEETS}
 
 # ---- what the probe measures: the three sheets written as a PDF and as DXF --------------------------------------------
 
-M = probe.measure([SVG[n] for n in (1, 2, 3)], os.path.join(tempfile.gettempdir(), "rebarx-approval-probe"))
+with tempfile.TemporaryDirectory() as scratch:
+    M = probe.measure([SVG[n] for n in (1, 2, 3)], os.path.join(scratch, "rebarx-approval-probe"))
 FONT = M["font"]
 assert M["not_winansi"] == ["\u2212"], M["not_winansi"]     # the minus of every level below datum
 assert not FONT["missing"]
