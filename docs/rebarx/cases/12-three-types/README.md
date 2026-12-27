@@ -22,7 +22,7 @@ RebarX gives this schedule exactly, with no finding. Marks start again at 01 in 
 
 In [before/](before/) the lap's dimension of P2's ring runs through the title and the label (#1745). That is fixed, and the print of 2026-12-27 shows it clear of both.
 
-The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
+The problems that case 01's sheet has are here too: #1557 · #1560.
 
 ## Clauses that fail
 
