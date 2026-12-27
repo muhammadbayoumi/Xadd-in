@@ -18,6 +18,9 @@ namespace RebarX.UI.Tests.Drawing
         // A1 lies 841 by 594 mm: the marks stand at 420.5 and end 10 mm inside the frame, itself 10 mm inside the sheet.
         private const double Middle = 420.5, Top = 594 - 20, Bottom = 20;
 
+        // The 1 mm asked for, less the drawings' rounding.
+        private const double Clear = 0.99;
+
         private static readonly TrueTypeFont Font =
             new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
 
@@ -90,7 +93,7 @@ namespace RebarX.UI.Tests.Drawing
                from words in (drawn is Dimension line ? line.Parts(view.Transform.View) : drawn is ArcDimension arc ? arc.Parts(view.Transform.View) : new[] { drawn }).OfType<Label>()
                where words.Angle == 0
                let box = RebarXSheet2Tests.OnPaper(view, words, Font)
-               where box.MinX < Middle + 0.5 && box.MaxX > Middle - 0.5 && (box.MinY < Bottom || box.MaxY > Top)
+               where box.MinX < Middle + Clear && box.MaxX > Middle - Clear && (box.MinY < Bottom + Clear || box.MaxY > Top - Clear)
                select view.Id + " \u00AB" + words.Text + "\u00BB " + box;
 
         [Theory]

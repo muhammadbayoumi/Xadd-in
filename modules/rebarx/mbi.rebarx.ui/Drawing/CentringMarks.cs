@@ -38,8 +38,11 @@ namespace mbi.rebarx.ui.drawing
             return closed.SelectMany(c => new[] { c.From, c.To }).Concat(new[] { 0.0 }).Where(Free).OrderBy(Math.Abs).FirstOrDefault();
         }
 
-        // The box of each level word on paper, a dimension's included: as wide as the sheets take a text to be (DetailParts.Width),
-        // from its first line's capitals to under its last line.
+        // A text's width at most, in ems a character: a capital is wider than the digits and small letters the sheets' estimate is
+        // made for (DetailParts.Width), so that «SECTION W–W» and «Ø1100» are not taken for narrower than Segoe UI draws them.
+        private const double CapitalEms = 0.75, OtherEms = 0.55;
+
+        /// <summary>The box of each level word on paper, a dimension's included, from its first line's capitals to under its last line.</summary>
         internal static IEnumerable<Bounds> Words(Viewport view)
         {
             foreach (Primitive drawn in view.Scene.Layers.SelectMany(l => l.Primitives))
@@ -48,8 +51,9 @@ namespace mbi.rebarx.ui.drawing
                     : drawn is ArcDimension arc ? arc.Parts(view.Transform.View) : new[] { drawn };
                 foreach (Label label in parts.OfType<Label>().Where(l => l.Angle == 0 && l.Unit == SizeUnit.Paper))
                 {
-                    double width = DetailParts.Width(label.Text) * label.Size / RebarXSheet2.TextMm;
-                    double height = label.Text.Split('\n').Length * (Label.AscentPerEm + Label.DescentPerEm) * label.Em;
+                    string[] lines = label.Text.Split('\n');
+                    double width = lines.Max(l => l.Sum(c => char.IsUpper(c) ? CapitalEms : OtherEms)) * label.Em;
+                    double height = lines.Length * (Label.AscentPerEm + Label.DescentPerEm) * label.Em;
                     (double across, double down) = label.BoxCorner(width, height, 1);
                     Point2 at = view.Transform.ToPaper(label.Anchor);
                     double x = at.X + across, top = at.Y - down;
