@@ -138,7 +138,8 @@ namespace mbi.platform.editing
         /// The columns by which a row is known again under another key: all but the keys. A table says only that it has formulas, not where. So a
         /// running number, such as =ROW()-4, is left out: its cells stand as far from their rows as before. The other formulas, such as a running
         /// total, are told by what no move does to a typed column: its cells are the same by their place, or values of it are gone though no row
-        /// went. One value can be gone by hand, so the columns are given with and without those that lost one.
+        /// went. One value can be gone by hand, or with a row that went as another came: so the columns are given with those that lost one too,
+        /// unless texts that differ all stand where they stood, and nothing moved.
         /// </summary>
         private IEnumerable<int[]> Proofs(TableSnapshot before, TableSnapshot now)
         {
@@ -148,20 +149,21 @@ namespace mbi.platform.editing
             {
                 others = others.Where(c => !IsRunning(before, now, c)).ToArray();
                 int went = System.Math.Max(0, before.Rows.Count - now.Rows.Count);
-                var gone = others.Where(c => !IsByPlace(before, now, c)).ToDictionary(c => c, c => Gone(before, now, c) - went);
+                ILookup<bool, int> byPlace = others.ToLookup(c => IsByPlace(before, now, c));
+                Dictionary<int, int> gone = byPlace[false].ToDictionary(c => c, c => Gone(before, now, c) - went);
                 yield return gone.Where(g => g.Value <= 0).Select(g => g.Key).ToArray();
-                yield return gone.Where(g => g.Value <= 1).Select(g => g.Key).ToArray();
+                if (!byPlace[true].Any(c => before.Rows.Select(r => r.At(c)).Where(v => v.Kind == CellKind.Text).Distinct().Skip(1).Any()))
+                    yield return gone.Where(g => g.Value <= 1).Select(g => g.Key).ToArray();
             }
             yield return others;
         }
 
-        // Whether every number of a column stands at one distance from its row, the same in both reads.
+        // Whether every cell of a column that holds something is a number, at one distance from its row, the same in both reads.
         private static bool IsRunning(TableSnapshot before, TableSnapshot now, int column)
         {
-            double[] Distances(TableSnapshot table) =>
-                table.Rows.Where(r => r.At(column).Kind == CellKind.Number).Select(r => r.At(column).Number - r.SheetRow).Distinct().Take(2).ToArray();
-            double[] was = Distances(before), then = Distances(now);
-            return was.Length == 1 && then.Length == 1 && was[0] == then[0];
+            double?[] all = before.Rows.Concat(now.Rows).Select(r => (Cell: r.At(column), r.SheetRow)).Where(r => !r.Cell.IsBlank)
+                .Select(r => r.Cell.Kind == CellKind.Number ? r.Cell.Number - r.SheetRow : (double?)null).Distinct().Take(2).ToArray();
+            return all.Length == 1 && all[0] != null;
         }
 
         private static bool IsByPlace(TableSnapshot before, TableSnapshot now, int column) =>

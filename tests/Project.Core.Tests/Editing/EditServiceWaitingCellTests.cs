@@ -78,8 +78,9 @@ namespace Platform.Tests.Editing
                 .Concat(formulas.Contains("total") ? new[] { N(total += x.Length) } : new CellValue[0]).ToArray()).ToArray();
         }
 
-        // The row that got the waiting value: its id, or 0 where it was kept back. The value is for the row with this id.
-        private static int WhoGot(List<Thing> things, string formulas, int id, Func<List<Thing>, IEnumerable<Thing>> meanwhile)
+        // The row that got the waiting value: its id, or 0 where it was kept back. The value is for the row with this id. What happens meanwhile is
+        // read each time, as Excel's own signal has it read, and the value is tried again after the last.
+        private static int WhoGot(List<Thing> things, string formulas, int id, params Func<List<Thing>, IEnumerable<Thing>>[] meanwhile)
         {
             string[] headers = new[] { "No", "Name", "Length", "Cover" }.Concat(formulas.Split(' ').Where(f => f.Length > 0)).ToArray();
             var rig = new Rig(headers, Sheets(things, formulas));
@@ -87,13 +88,19 @@ namespace Platform.Tests.Editing
             rig.Service.Reload();
             WaitForExcel(rig, new EditBatch("Length").Set("items", rig.At(HeaderRow + 1 + things.FindIndex(x => x.Id == id)), "Length", N(777)));
 
-            List<Thing> then = meanwhile(things).ToList();
-            for (int more = then.Count - things.Count; more > 0; more--)
-                rig.Store.InsertRows(Items(), 0, new[] { (IReadOnlyDictionary<string, CellValue>)new Dictionary<string, CellValue> { ["No"] = N(50) } });
-            if (then.Count < things.Count) rig.Store.DeleteRows(Items(), rig.Table.Rows.Take(things.Count - then.Count).Select(r => new RowRef(r.Key, r.SheetRow)).ToArray());
-            CellValue[][] cells = Sheets(then, formulas);
-            for (int row = 0; row < cells.Length; row++)
-                for (int c = 0; c < headers.Length; c++) rig.Store.SetCell("items", HeaderRow + 1 + row, headers[c], cells[row][c]);
+            List<Thing> then = things;
+            foreach (Func<List<Thing>, IEnumerable<Thing>> step in meanwhile)
+            {
+                if (then != things) rig.Service.Reload();
+                int more = -rig.Store.Read(Items()).Snapshot.Rows.Count;
+                then = step(then).ToList();
+                for (more += then.Count; more > 0; more--)
+                    rig.Store.InsertRows(Items(), 0, new[] { (IReadOnlyDictionary<string, CellValue>)new Dictionary<string, CellValue> { ["No"] = N(50) } });
+                if (more < 0) rig.Store.DeleteRows(Items(), rig.Table.Rows.Take(-more).Select(r => new RowRef(r.Key, r.SheetRow)).ToArray());
+                CellValue[][] cells = Sheets(then, formulas);
+                for (int row = 0; row < cells.Length; row++)
+                    for (int c = 0; c < headers.Length; c++) rig.Store.SetCell("items", HeaderRow + 1 + row, headers[c], cells[row][c]);
+            }
 
             rig.Service.RetryPending();
             EditTicket ticket = Assert.Single(rig.Ended);
@@ -124,6 +131,41 @@ namespace Platform.Tests.Editing
         public void WaitingCell_A_length_changed_in_another_row_is_no_sign_of_a_move(string formulas) =>
             Assert.Equal(2, WhoGot(Things("same 10 75", "same 10 75", "same 30 75"), formulas, 2, all => { all[0].Length = 20; return all; }));
 
+        // The total of the row the value is for stands beside the next one now, but every name is where it was.
+        [Fact]
+        public void WaitingCell_A_total_that_went_down_by_a_row_is_no_sign_of_a_move() =>
+            Assert.Equal(2, WhoGot(Things("a 20 75", "b 10 75", "c 10 75"), "total", 2, all => { all[0].Length = 10; return all; }));
+
+        // One number and texts in a column: the number stands at one distance from its row, and the texts tell the rows apart.
+        [Fact]
+        public void WaitingCell_A_column_of_texts_with_a_number_among_them_tells_the_rows()
+        {
+            var rig = new Rig(new[] { "No", "Mark", "Length", "Running" }, new[] { N(1), N(1), N(10), N(1) }, new[] { N(2), T("B"), N(10), N(2) }, new[] { N(3), T("A"), N(10), N(3) });
+            rig.Script.Formulas = true;
+            rig.Service.Reload();
+            WaitForExcel(rig, new EditBatch("Length").Set("items", rig.At(5), "Length", N(777)));
+            rig.Store.SetCell("items", 5, "Mark", T("A"));
+            rig.Store.SetCell("items", 6, "Mark", T("B"));
+            rig.Service.RetryPending();
+            Assert.Equal(EditStatus.Refused, Assert.Single(rig.Ended).Status);
+            Assert.All(rig.Store.Read(Items()).Snapshot.Rows, row => Assert.Equal(N(10), row["Length"]));
+        }
+
+        // Excel gives a running number to a new row only where the column is one formula. Else the new cell is blank.
+        [Fact]
+        public void WaitingCell_A_running_number_with_a_blank_among_them_is_one_still()
+        {
+            var rig = new Rig(new[] { "No", "Name", "Length", "Running" }, new[] { N(1), T("a"), N(10), N(1) }, new[] { N(2), T("b"), N(10), N(2) }, new[] { N(3), T("c"), N(30), N(3) });
+            rig.Script.Formulas = true;
+            rig.Service.Reload();
+            WaitForExcel(rig, LengthEdit(rig, "b", 777));
+            rig.Store.InsertRows(Items(), 0, new[] { (IReadOnlyDictionary<string, CellValue>)new Dictionary<string, CellValue> { ["No"] = N(9), ["Name"] = T("new"), ["Length"] = N(40) } });
+            for (int i = 1; i <= 4; i++) rig.Store.SetCell("items", HeaderRow + i, "No", N(i));
+            for (int i = 2; i <= 4; i++) rig.Store.SetCell("items", HeaderRow + i, "Running", N(i));
+            rig.Service.RetryPending();
+            Assert.Equal("new:40 a:10 b:10 c:30", Lengths(rig));
+        }
+
         [Theory]
         [InlineData("")]
         [InlineData("number")]
@@ -142,14 +184,60 @@ namespace Platform.Tests.Editing
         [InlineData("total")]
         [InlineData("number total")]
         public void WaitingCell_Is_kept_back_where_a_row_was_added_and_all_numbered_again(string formulas) =>
-            Assert.Equal(0, WhoGot(Things("a 10 75", "b 10 75", "c 30 75"), formulas, 2, all => Numbered(new[] { new Thing { Id = 9, Name = "new", Length = 40, Cover = 75 } }.Concat(all))));
+            Assert.Equal(0, WhoGot(Things("a 10 75", "b 10 75", "c 30 75"), formulas, 2, all => Numbered(new[] { New() }.Concat(all))));
 
-        // Most rows here have a twin, so the numbers that Excel works out are what a wrong rule goes by. Each history is one that Excel's dialogs or a few
-        // keys give while a value waits.
+        private static Thing New(int length = 40) => new Thing { Id = 9, Name = "new", Length = length, Cover = 75 };
+
+        // The columns are looked through anew for each read: those of the first, where one cell changed, would not show what the second did.
+        [Fact]
+        public void WaitingCell_Is_kept_back_where_the_rows_were_numbered_again_after_another_change() =>
+            Assert.Equal(0, WhoGot(Things("a 10 75", "b 10 75", "c 30 75"), "total", 2, all => { all[2].Cover = 50; return all.ToList(); }, all => Numbered(new[] { New() }.Concat(all))));
+
+        [Fact]
+        public void WaitingCell_Is_kept_back_where_rows_went_and_the_others_were_numbered_again() =>
+            Assert.Equal(0, WhoGot(Things("a 10 75", "b 20 75", "c 10 75", "d 30 75", "e 10 75"), "total", 3, all => Numbered(all.Skip(2))));
+
+        // One name is gone with the row that went, as many rows as before are there, and every total is another one.
+        [Fact]
+        public void WaitingCell_Is_kept_back_where_a_row_went_another_came_and_all_were_numbered_again() =>
+            Assert.Equal(0, WhoGot(Things("a 10 75", "b 10 75", "c 30 75", "d 40 75"), "total", 2, all => Numbered(new[] { New(70) }.Concat(all.Take(3)))));
+
+        // Numbers typed 1, 2, 3 beside a formula move with their rows. They stand at one distance from their rows before and after, but not at the same.
+        [Fact]
+        public void WaitingCell_Numbers_typed_in_order_tell_the_rows_that_moved()
+        {
+            var rig = new Rig(new[] { "No", "Length", "Order", "Total" }, new[] { N(1), N(10), N(1), N(10) }, new[] { N(2), N(10), N(2), N(20) }, new[] { N(3), N(10), N(3), N(30) });
+            rig.Script.Formulas = true;
+            rig.Service.Reload();
+            WaitForExcel(rig, new EditBatch("Length").Set("items", rig.At(5), "Length", N(777)));
+            rig.Store.InsertRows(Items(), 0, new[] { (IReadOnlyDictionary<string, CellValue>)new Dictionary<string, CellValue> { ["No"] = N(9), ["Length"] = N(40) } });
+            for (int i = 1; i <= 4; i++)
+            {
+                rig.Store.SetCell("items", HeaderRow + i, "No", N(i));
+                rig.Store.SetCell("items", HeaderRow + i, "Total", N(30 + 10 * i));
+            }
+            rig.Service.RetryPending();
+            Assert.Equal(EditStatus.Refused, Assert.Single(rig.Ended).Status);
+        }
+
+        // Nothing is left out in a table with no formulas: the third column tells the rows, wherever it stands.
+        [Fact]
+        public void WaitingCell_In_a_table_with_no_formulas_every_column_counts()
+        {
+            var rig = new Rig(new[] { "No", "Length", "Cover", "Weight" }, new[] { N(1), N(20), N(20), N(5) }, new[] { N(2), N(10), N(30), N(9) }, new[] { N(3), N(10), N(40), N(7) });
+            WaitForExcel(rig, new EditBatch("Length").Set("items", rig.At(5), "Length", N(777)));
+            rig.Store.SetCell("items", 4, "Length", N(10));
+            for (int i = 1; i <= 3; i++) rig.Store.SetCell("items", HeaderRow + i, "Cover", N(10 * i));
+            rig.Service.RetryPending();
+            Assert.Equal(N(777), rig.Cell(5, "Length"));
+        }
+
+        // Each history is one that Excel's dialogs or a few keys give while a value waits: all rows are numbered again in each. A row with the same name,
+        // length and cover as the user's cannot be told from it once it has its number and its place, so it may get the value.
         [Theory]
         [InlineData("number")]
         [InlineData("total")]
-        public void WaitingCell_Random_histories_reach_no_other_row(string formulas)
+        public void WaitingCell_Random_histories_reach_no_row_with_other_cells(string formulas)
         {
             for (int seed = 0; seed < 400; seed++)
             {
@@ -163,7 +251,7 @@ namespace Platform.Tests.Editing
                 int got = WhoGot(things, formulas, id, all =>
                 {
                     IEnumerable<Thing> rows = history == 0 ? all : all.OrderBy(x => x.Cover).ThenByDescending(x => x.No).ToList();
-                    if (history != 1) rows = rows.Take(id / 2).Concat(new[] { new Thing { Id = 9, Name = "new", Length = random.Next(1, 4) * 10, Cover = 75 } }).Concat(rows.Skip(id / 2)).ToList();
+                    if (history != 1) rows = rows.Take(id / 2).Concat(new[] { New(random.Next(1, 4) * 10) }).Concat(rows.Skip(id / 2)).ToList();
                     return then = Numbered(rows).ToList();
                 });
                 Thing who = then.SingleOrDefault(x => x.Id == got);
