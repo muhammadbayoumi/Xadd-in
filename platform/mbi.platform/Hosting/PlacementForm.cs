@@ -28,9 +28,10 @@ namespace mbi.platform.hosting
         {
             switch (m.Msg)
             {
-                // Back from minimized or maximized, WinForms sets the window's size again, with the frame of the main screen's
-                // scale, and on another scale the window grew each time. Windows has already set the right size by then, so what
-                // WinForms asks for meanwhile is refused.
+                // Back from minimized or maximized, WinForms sets the window's size again, with Windows' own caption and the frame
+                // of the main screen's scale. So a window that draws its caption itself grew by one each time, on any screen, and
+                // on another scale any window grew. Windows has already set the right size by then, so what WinForms asks for
+                // meanwhile is refused.
                 case WM_WINDOWPOSCHANGED:
                     bool before = _handlingPositionChange;
                     _handlingPositionChange = true;
