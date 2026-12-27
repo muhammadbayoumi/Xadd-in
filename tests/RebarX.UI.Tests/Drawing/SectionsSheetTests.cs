@@ -653,9 +653,9 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
-        // The third bar zone's bars stand just clear of the figure over the head; a fourth's would run through it. Sheet 2 refuses
+        // With section places, an inner pattern crosses the figure over the head even with three zones. Sheet 2 refuses
         // four zones today (#1655), so the elevation is drawn on its own, at its scale across.
-        [InlineData(1200.0, 9000.0, 1500.0, 3, false)]
+        [InlineData(1200.0, 9000.0, 1500.0, 3, true)]
         [InlineData(1200.0, 9000.0, 1500.0, 4, true)]
         // Long piles are drawn narrow (ElevationRatioOf): the bars would pass behind the figure, and in the last the cap's top too.
         [InlineData(1000.0, 30000.0, 1000.0, 1, true)]

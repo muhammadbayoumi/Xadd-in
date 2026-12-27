@@ -258,7 +258,7 @@ namespace RebarX.UI.Tests
             Assert.DoesNotContain(LapCallouts(type), text => text.Contains(" OF "));
         }
 
-        private static PileTypeSchedule PairedPile(bool fewer = false, double change = 20900)
+        internal static PileTypeSchedule PairedPile(bool fewer = false, double change = 20900)
             => PileSchedule.Build(new PileProject(
                 new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100),
                 new[] { new PileTypeRow(0, "P1", 1000, 100, 24900, 1) },
@@ -368,12 +368,13 @@ namespace RebarX.UI.Tests
                 ("section-cut", "drawing.section-cut", 1), ("annotation", "drawing.annotation", 1));
 
             // The T25 takes drawing.bar.1 though the T20 comes first top down. Of its two patterns, the one that spans the
-            // cage comes first and stands at the full radius; the other spans 7 m of 12, at half the radius.
+            // cage takes the full radius. At 5.001 m the added lines at 15 degrees are too close to it,
+            // so the 75-degree places give the next share.
             AssertBars(scene, "bar.1",
                 (Bar1, "P1-02", -((830 - 25) / 2000.0 - 1.6 * 0.025), -5, -12),        // track 1
                 (Bar1, "P1-02", (830 - 25) / 2000.0 - 1.6 * 0.025, -5, -12),
-                (Bar1, "P1-02", -(830 - 25) / 2000.0 * (1 - 1.0 / 2), -5, -12),
-                (Bar1, "P1-02", (830 - 25) / 2000.0 * (1 - 1.0 / 2), -5, -12));
+                (Bar1, "P1-02", -(830 - 25) / 2000.0 * Math.Sin(Math.PI / 12), -5, -12),
+                (Bar1, "P1-02", (830 - 25) / 2000.0 * Math.Sin(Math.PI / 12), -5, -12));
             AssertBars(scene, "bar.2",
                 (Bar2, "P1-01", -(830 - 20) / 2000.0, 0, -6),
                 (Bar2, "P1-01", (830 - 20) / 2000.0, 0, -6));
@@ -387,12 +388,106 @@ namespace RebarX.UI.Tests
                 AssertRing(rings[i], "P1-08", at[i], 764 / 2000.0);             // inside the T25
         }
 
+        private static PileTypeSchedule SixStop()
+            => One(Schedule(new PileTypeRow(0, "P1", 1200, 100, 9000, 2), "P1",
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 5000, 12, 25), new LongitudinalZoneRow(1, "P1", 5000, 9000, 6, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) },
+                toe: -11.6, projection: 40, embedment: 75, capThickness: 1500));
+
+        private static Marker[] UpperBars(PileTypeSchedule type)
+            => Layer(SectionScene.Draw(type, Cuts(type).First(), "v1"), "bar.1").Primitives.Cast<Marker>().ToArray();
+
+        /// <summary>Each of the two runs reaches as far across as its outermost dot in the upper section.</summary>
         [Fact]
-        public void Bar_lines_that_stop_stand_inside_the_longer_ones()
+        public void Six_of_twelve_stop_at_the_sides_of_the_section()
+        {
+            var type = SixStop();
+            var dots = UpperBars(type);
+            var lines = Lines(ElevationScene.Draw(type, "v1"), "bar.1");
+            Assert.Equal(12, dots.Length);
+            Assert.Equal(4, lines.Length);
+            foreach (var line in lines)
+                Assert.Equal(dots.Where(d => d.Entity == line.Entity).Max(d => Math.Abs(d.Point.X)), Math.Abs(line.Points[0].X), 9);
+        }
+
+        /// <summary>Nearby singles each have their own leader above the change, without a bundle name.</summary>
+        [Fact]
+        public void Six_stopping_bars_and_six_continuing_bars_are_named_separately()
+        {
+            var type = SixStop();
+            var paper = BundlePaper(type);
+            var calls = Callouts(paper);
+            Assert.DoesNotContain(calls.SelectMany(c => c.Lines), l => l.Text.Contains("\u00D7"));
+            var bars = type.Placements.Where(p => p.Role == BarRole.Longitudinal).ToArray();
+            Assert.Equal(2, bars.Length);
+            Assert.All(bars, p => Assert.Equal(6, p.PerPile));
+            var lines = Layer(paper, "bar.1").Primitives.OfType<Polyline>().Where(l => l.Points[0].X > 0).ToArray();
+            foreach (var bar in bars)
+            {
+                var call = Assert.Single(calls, c => c.Dot.Entity.Key == bar.Mark);
+                Assert.Equal("(" + bar.Mark.Substring(3) + ") \u00B7 " + bar.PerPile + " H25", call.Lines[0].Text);
+                var point = call.Dot.Point;
+                Assert.InRange(-1000 * point.Y, bars.Max(p => p.From), bars.Min(p => p.To) - 1e-6);
+                Assert.True(OnOutline(Assert.Single(lines, l => l.Entity == call.Dot.Entity), point));
+                var other = Assert.Single(lines, l => l.Entity != call.Dot.Entity);
+                Assert.True(Math.Abs(point.X - other.Points[0].X) * 1000 >= 2.4 * 25);
+            }
+            AssertDotsClear(type);
+        }
+
+        /// <summary>Every fourth bar stops. With a further reduction, the third pattern also needs its own room.</summary>
+        [Theory]
+        [InlineData(2)]
+        [InlineData(3)]
+        public void Separate_patterns_take_the_widest_clear_section_place_or_the_widest_gap_midpoint(int count)
+        {
+            var zones = Enumerable.Range(0, count).Select(i => new LongitudinalZoneRow(i, "P1", 4000 * i,
+                i == count - 1 ? 12000 : 4000 * (i + 1), 16 - 4 * i, 20)).ToArray();
+            var type = One(Schedule(Pile, "P1", zones, Spiral, Rings));
+            var dots = UpperBars(type);
+            var lines = Lines(ElevationScene.Draw(type, "v1"), "bar.1").Where(l => l.Points[0].X > 0).ToArray();
+            Assert.Equal(count, lines.Length);
+            for (int i = 0; i < count; i++)
+            {
+                var previous = lines.Take(i).Select(l => l.Points[0].X);
+                bool Clear(double x) => previous.All(p => Math.Abs(x - p) >= 2.4 * 0.020);
+                var places = dots.Where(d => d.Entity == lines[i].Entity).Select(d => Math.Abs(d.Point.X));
+                // The only fallback here is the third line, midway between the two already drawn.
+                double expected = places.Where(x => x > 0.2 * 0.405 && Clear(x)).DefaultIfEmpty(previous.DefaultIfEmpty().Average()).Max();
+                Assert.Equal(expected, lines[i].Points[0].X, 9);
+                Assert.True(Clear(lines[i].Points[0].X), "Expected at least 48 mm between H20 patterns at " + string.Join(", ", lines.Select(l => l.Points[0].X * 1000)));
+            }
+        }
+
+        /// <summary>The axis bounds the innermost gap. Equal gaps favour the one farther from the axis.</summary>
+        [Theory]
+        [InlineData(10, 8, 6, 18, 54, false)]
+        [InlineData(12, 9, 8, 0, 60, true)]
+        public void A_pattern_without_a_clear_place_uses_the_widest_gap(int top, int middle, int bottom,
+                                                                          int outerAngle, int innerAngle, bool outerGap)
+        {
+            var zones = new[] { new LongitudinalZoneRow(0, "P1", 0, 4000, top, 20),
+                                new LongitudinalZoneRow(1, "P1", 4000, 8000, middle, 20),
+                                new LongitudinalZoneRow(2, "P1", 8000, 12000, bottom, 20) };
+            var type = Assert.Single(Schedule(Pile, "P1", zones, Spiral, Rings).Types);
+            var lines = Lines(ElevationScene.Draw(type, "v1"), "bar.1").Select(l => l.Points[0].X).Where(x => x > 0).ToArray();
+            // Ten places give shares 0.951 and 0.588, leaving more room to the axis.
+            // Twelve give 1 and 0.5, leaving equal gaps. The outer midpoint is 0.75.
+            double outer = 0.405 * Math.Cos(outerAngle * Math.PI / 180);
+            double inner = 0.405 * Math.Cos(innerAngle * Math.PI / 180);
+            Assert.Equal(3, lines.Length);
+            Assert.Equal(outer, lines[0], 9);
+            Assert.Equal(inner, lines[1], 9);
+            Assert.Equal((inner + (outerGap ? outer : 0)) / 2, lines[2], 9);
+        }
+
+        [Fact]
+        public void Bar_lines_that_stop_take_their_section_places_or_the_widest_gap_midpoint()
         {
             // 16T20, then 12, then 8: four lines stop at 8.00 m, four at 4.00 m, each at its zone's end (#1494), and eight
-            // run the whole cage. The core lists the lines that stop first; here the pattern that spans the most of the cage
-            // stands outermost.
+            // run the whole cage. The longest takes the full radius. Of the diagonal places at 22.5 and 67.5 degrees,
+            // only 67.5 clears the full radius by 48 mm. The last pattern has neither place free.
+            // The gap from 155 to 405 is wider than the 155 to the axis, so it takes their midpoint, 280 mm.
             PileTypeSchedule three = One(Schedule(Pile, "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 4000, 16, 20), new LongitudinalZoneRow(1, "P1", 4000, 8000, 12, 20), new LongitudinalZoneRow(2, "P1", 8000, 12000, 8, 20) },
                 Spiral, Rings));
@@ -403,14 +498,14 @@ namespace RebarX.UI.Tests
             AssertBars(scene, "bar.1",
                 (Bar1, "P1-01", -(830 - 20) / 2000.0, 0, -12),
                 (Bar1, "P1-01", (830 - 20) / 2000.0, 0, -12),
-                (Bar1, "P1-02", -(830 - 20) / 2000.0 * (1 - 1.0 / 3), 0, -8),
-                (Bar1, "P1-02", (830 - 20) / 2000.0 * (1 - 1.0 / 3), 0, -8),
-                (Bar1, "P1-03", -(830 - 20) / 2000.0 * (1 - 2.0 / 3), 0, -4),
-                (Bar1, "P1-03", (830 - 20) / 2000.0 * (1 - 2.0 / 3), 0, -4));
+                (Bar1, "P1-02", -(830 - 20) / 2000.0 * Math.Sin(Math.PI / 8), 0, -8),
+                (Bar1, "P1-02", (830 - 20) / 2000.0 * Math.Sin(Math.PI / 8), 0, -8),
+                (Bar1, "P1-03", -(830 - 20) / 2000.0 * ((1 + Math.Sin(Math.PI / 8)) / 2), 0, -4),
+                (Bar1, "P1-03", (830 - 20) / 2000.0 * ((1 + Math.Sin(Math.PI / 8)) / 2), 0, -4));
 
             // 16T20, then 12, then 16 again: four lines stop at 4.00 m and start again a lap above 8 m, at 7.20 m. Both
             // patterns span the cage, so they keep the core's order; the two bars of such a line do not overlap, so both
-            // take track 0.
+            // take track 0 at the same 67.5-degree place as the second pattern above.
             var returning = Schedule(Pile, "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 4000, 16, 20), new LongitudinalZoneRow(1, "P1", 4000, 8000, 12, 20), new LongitudinalZoneRow(2, "P1", 8000, 12000, 16, 20) },
                 Spiral, Rings);
@@ -427,10 +522,10 @@ namespace RebarX.UI.Tests
             AssertBars(sameSpan, "bar.1",
                 (Bar1, "P1-01", -(830 - 20) / 2000.0, 0, -12),
                 (Bar1, "P1-01", (830 - 20) / 2000.0, 0, -12),
-                (Bar1, "P1-02", -(830 - 20) / 2000.0 * (1 - 1.0 / 2), 0, -4),
-                (Bar1, "P1-03", -(830 - 20) / 2000.0 * (1 - 1.0 / 2), -7.2, -12),
-                (Bar1, "P1-02", (830 - 20) / 2000.0 * (1 - 1.0 / 2), 0, -4),
-                (Bar1, "P1-03", (830 - 20) / 2000.0 * (1 - 1.0 / 2), -7.2, -12));
+                (Bar1, "P1-02", -(830 - 20) / 2000.0 * Math.Sin(Math.PI / 8), 0, -4),
+                (Bar1, "P1-03", -(830 - 20) / 2000.0 * Math.Sin(Math.PI / 8), -7.2, -12),
+                (Bar1, "P1-02", (830 - 20) / 2000.0 * Math.Sin(Math.PI / 8), 0, -4),
+                (Bar1, "P1-03", (830 - 20) / 2000.0 * Math.Sin(Math.PI / 8), -7.2, -12));
         }
 
         [Fact]
@@ -488,18 +583,19 @@ namespace RebarX.UI.Tests
                 ("lap", PileRoles.Lap, 0), ("ring", PileRoles.Ring, 1), ("bar.1", Bar1, 2), ("bar.2", Bar2, 2),
                 ("section-cut", "drawing.section-cut", 1), ("annotation", "drawing.annotation", 1));
 
-            // The eight lines that run the whole cage are one pattern, at the full radius; the four added are the other, at half.
+            // The eight lines that run the whole cage are one pattern, at the full radius; the four added take the 67.5-degree
+            // places at 5.201 m, since 22.5 degrees leaves less than 2.4 times 32 mm beside the first pattern.
             // Each laps, so its T32, P1-02, is on track 1.
             AssertBars(scene, "bar.2",                                                     // the T20
                 (Bar2, "P1-01", -(830 - 20) / 2000.0, 0, -6.3),
                 (Bar2, "P1-01", (830 - 20) / 2000.0, 0, -6.3),
-                (Bar2, "P1-03", -(830 - 20) / 2000.0 * (1 - 1.0 / 2), -5.2, -6.3),
-                (Bar2, "P1-03", (830 - 20) / 2000.0 * (1 - 1.0 / 2), -5.2, -6.3));
+                (Bar2, "P1-03", -(830 - 20) / 2000.0 * Math.Sin(Math.PI / 8), -5.2, -6.3),
+                (Bar2, "P1-03", (830 - 20) / 2000.0 * Math.Sin(Math.PI / 8), -5.2, -6.3));
             AssertBars(scene, "bar.1",                                                     // the T32
                 (Bar1, "P1-02", -((830 - 32) / 2000.0 - 1.6 * 0.032), -5.02, -12),                  // track 1
                 (Bar1, "P1-02", (830 - 32) / 2000.0 - 1.6 * 0.032, -5.02, -12),
-                (Bar1, "P1-02", -((830 - 32) / 2000.0 * (1 - 1.0 / 2) - 1.6 * 0.032), -5.02, -12),  // track 1, though it starts above P1-03
-                (Bar1, "P1-02", (830 - 32) / 2000.0 * (1 - 1.0 / 2) - 1.6 * 0.032, -5.02, -12));
+                (Bar1, "P1-02", -((830 - 32) / 2000.0 * Math.Sin(Math.PI / 8) - 1.6 * 0.032), -5.02, -12),  // track 1, though it starts above P1-03
+                (Bar1, "P1-02", (830 - 32) / 2000.0 * Math.Sin(Math.PI / 8) - 1.6 * 0.032, -5.02, -12));
         }
 
         [Fact]
@@ -926,7 +1022,7 @@ namespace RebarX.UI.Tests
         {
             // #1361: sheet 2 names the elevation «ELEVATION P1 · NTS», as step 2's elevation block writes it and rev 7 keeps it
             // (docs/rebarx/pages/2026-12-16-drawing-sheet-elevation-full/build.py:427): 5 mm of paper, centred on the pile's
-            // axis, its line 13 mm of paper under the cage's foot. The capped P1 is printed at 1:29.66 across under a vertical
+            // axis, its line 18.5 mm below the foot to clear the diameter. The capped P1 is printed at 1:29.66 across under a vertical
             // exaggeration of 0.8 (#1329), so a millimetre of paper down is 29.66 / 0.8 of the model's.
             PileTypeSchedule type = Capped();
             double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type);
@@ -957,12 +1053,12 @@ namespace RebarX.UI.Tests
                 .Select(p => (p.GetType(), p.Entity, Math.Round(p.Bounds.MinY, 9), Math.Round(p.Bounds.MaxY, 9), Math.Round(p.Bounds.MaxX - p.Bounds.MinX, 9))).ToArray();
             Assert.NotEmpty(Marks(shown.Skip(20)));
             Assert.Equal(Marks(shown.Skip(20)), Marks(named.Skip(48).Take(4)));
-            // Last, the pile's diameter over its top (#1412).
-            Assert.IsType<Dimension>(named[52]);
+            // At 72 degrees the stopping bars cross the figure above the head. The diameter moves below the foot.
+            Assert.Equal(-18.0, Assert.IsType<Dimension>(named[52]).From.Y, 9);
             Label name = Assert.IsType<Label>(named[47]);
             Assert.Equal("ELEVATION P1 \u00B7 NTS", name.Text);
             Assert.Equal(0, name.Anchor.X, 9);
-            Assert.Equal(-(18000 + 13 * ratio / exaggeration) / 1000, name.Anchor.Y, 9);
+            Assert.Equal(-(18000 + 18.5 * ratio / exaggeration) / 1000, name.Anchor.Y, 9);
             Assert.Equal((5.0, SizeUnit.Paper, LabelAlignment.BottomCentre, 0.0, "drawing.annotation"),
                          (name.Size, name.Unit, name.Alignment, name.Angle, name.Role));
             Assert.Equal(new EntityRef("type", "P1"), name.Entity);
@@ -999,7 +1095,8 @@ namespace RebarX.UI.Tests
             // turn at the right.
             // - 04, 05 would stand at its stretch's middle, 1.5375 m, too near cut A's level, 1.5 m. It stands on the front half
             //   nearest it that is a line's pitch from the level or more, 1.7 to 1.75 m: at its middle, 1.725 m, on the axis.
-            // - 03, the second pattern, would stand 0.3 of the way down its bar (s2e:192), at 3.6 m, 250.25 mm out (AddBars). The
+            // - 03, the second pattern, would stand 0.3 of the way down its bar (s2e:192), at 3.6 m, at the 72-degree place.
+            //   The lap at 436 mm leaves only 31 mm to the 36-degree place, short of the required 60 mm. The
             //   turn at the left nearest that is at 3.5625 m.
             // - 01 would stand at its bar's middle, 6 m. A ring is at 6.075 m, and the turn at 5.9625 m is 112.5 mm from it, so it
             //   stands at the one before, 5.8125 m.
@@ -1018,12 +1115,12 @@ namespace RebarX.UI.Tests
             var expected = new[]
             {
                 ("bar:P1-04", "spiral", "(04, 05) \u00B7 H12 @100 / +1.5 TURNS AT TOP", 0.0, -1.725),
-                ("bar:P1-03", "bar.", "(03) \u00B7 10 H25", 0.25025, -3.5625),
-                ("bar:P1-01", "bar.", "(01) \u00B7 10 H25", 0.5005, -5.8125),
+                ("bar:P1-03", "bar.", "(03) \u00B7 10 H25", 0.5005 * Math.Cos(2 * Math.PI / 5), -3.5625),
+                ("bar:P1-01", "bar.", "(01) \u00B7 10 H25", 0.5005 * Math.Cos(Math.PI / 10), -5.8125),
                 ("bar:P1-08", "ring", "(08) \u00B7 10 H16 @2000, / LAST 1850", 0.48, -8.075),
                 ("bar:P1-06", "spiral", "(06, 07) \u00B7 H12 @150 / TOP \u22125.500 / +1.5 TURNS AT TOE", 0.0, -10.5),
                 ("type:P1", "lap", "LAP 1000 mm (40d) / 10 OF 20 BARS / TOP \u221213.500", 0.513, -11.5125),
-                ("bar:P1-02", "bar.", "(02) \u00B7 10 H25", 0.4605, -14.8125),
+                ("bar:P1-02", "bar.", "(02) \u00B7 10 H25", 0.5005 * Math.Cos(Math.PI / 10) - 0.040, -14.8125),
                 ("type:P1", "concrete", "COVER 75", 0.6, -17.25),
             };
             Assert.Equal(expected.Select(e => (e.Item1, e.Item3)),
@@ -1051,10 +1148,10 @@ namespace RebarX.UI.Tests
         }
 
         // #2070, A to F. A and B differ only in where the cage is lifted.
-        internal static PileTypeSchedule BundleTrialType(string row)
+        internal static PileTypeSchedule BundleTrialType(string row, double? pileDiameter = null)
         {
-            double diameter = row == "D" ? 1500 : 1200;
-            double cage = row == "E" ? 9000 : row == "D" || row == "F" ? 24000 : 24900;
+            double diameter = pileDiameter ?? (row == "D" ? 1500 : 1200);
+            double cage = row == "E" ? 9000 : row == "D" || row == "F" || row == "H" || row == "I" ? 24000 : 24900;
             double lift = row == "B" || row == "F" ? Example.AnyCage : double.NaN;
             var zones = new List<LongitudinalZoneRow>();
             void Zone(double from, double to, int count, int size, int bundle = 1)
@@ -1066,6 +1163,8 @@ namespace RebarX.UI.Tests
                 case "C": Zone(0, 20900, 26, 32, 2); Zone(20900, cage, 26, 25, 2); break;
                 case "D": Zone(0, 12000, 36, 32, 3); Zone(12000, cage, 12, 32); break;
                 case "E": Zone(0, cage, 24, 32, 2); break;
+                case "I": Zone(0, 15000, 16, 32); Zone(15000, 20000, 12, 32); Zone(20000, cage, 8, 32); break;
+                case "H": Zone(0, 15000, 24, 32, 2); Zone(15000, cage, 6, 32); break;
                 case "F": Zone(0, 12000, 20, 32); Zone(12000, cage, 10, 32); break;
                 // One short bundled zone after A's first. Its name cannot fit there and must clear the whole column.
                 case "G": Zone(0, 20900, 26, 32, 2); Zone(20900, 21000, 26, 32, 2); Zone(21000, cage, 13, 32); break;
@@ -1078,6 +1177,93 @@ namespace RebarX.UI.Tests
                 new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -2 - (cage + 100) / 1000, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1500) })).Types.Single();
         }
 
+        /// <summary>Every lap track stays clear of the other pattern, including the fourth track of a pair.</summary>
+        [Theory]
+        [InlineData("H", 1700, 529.3, 625.3, 265.0, 361.0)]
+        [InlineData("F", 1400, 492.8, 544.0, 125.6, 176.8)]
+        public void Lapped_patterns_keep_their_whole_bands_apart(string row, double diameter, double firstInner,
+            double firstOuter, double secondInner, double secondOuter)
+        {
+            var type = BundleTrialType(row, diameter);
+            var xs = Lines(ElevationScene.Draw(type, "v1"), "bar.1").Select(l => l.Points[0].X * 1000).Where(x => x > 0).ToArray();
+            // H continues one member of a pair. Its five pieces use four tracks inwards from 625.3 mm, its place at 30 degrees.
+            // The other four tracks start from 361 mm, the 60-degree place. F has three single pieces followed by two.
+            int split = row == "H" ? 5 : 3;
+            var first = xs.Take(split).ToArray();
+            var second = xs.Skip(split).ToArray();
+            Assert.Equal(row == "H" ? 9 : 5, xs.Length);
+            Assert.True(first.Min() - second.Max() >= 2.4 * 32, string.Join(", ", xs));
+            Assert.Equal(firstInner, first.Min(), 1);
+            Assert.Equal(firstOuter, first.Max(), 1);
+            Assert.Equal(secondInner, second.Min(), 1);
+            Assert.Equal(secondOuter, second.Max(), 1);
+        }
+
+        /// <summary>
+        /// On the Ø1700 pile the bars that go on are paired with bars that stop, and other places hold two that stop. Each pair
+        /// stands where a section has that very pair, not where it has another pair with one bar alike.
+        /// </summary>
+        [Fact]
+        public void A_bundle_stands_where_the_section_has_that_bundle()
+        {
+            var type = BundleTrialType("H", 1700);
+            var held = SectionScene.PlacesAt(type, 1, type.Lines.SelectMany(l => l.Bars).Where(b => b.From <= 1 && 1 <= b.To));
+            var going = type.Lines.Where(l => l.Bars.Max(b => b.To) > 15001).SelectMany(l => l.Bars).ToHashSet();
+            double Place(bool goesOn) => held.Select((here, i) => (here, x: 722 * Math.Abs(Math.Cos(type.Layout.AngleAt(1, i, held.Count)))))
+                .Where(h => h.here.Any(going.Contains) == goesOn).Max(h => h.x);
+            Assert.Equal(722 * Math.Cos(Math.PI / 6), Place(true), 6);
+            Assert.Equal(722, Place(false), 6);
+            string mark = going.First(b => b.From < 0).Mark;
+            var xs = Lines(ElevationScene.Draw(type, "v1"), "bar.1").Where(l => l.Points[0].X > 0).Select(l => (l.Entity.Key, X: l.Points[0].X * 1000)).ToArray();
+            Assert.Equal(Place(true), xs.Take(5).Max(l => l.X), 6);
+            Assert.Contains(xs.Take(5), l => l.Key == mark);
+        }
+
+        /// <summary>
+        /// Both groups that stop lap, and stand at the same places seen from the side. The second one's band, not its first
+        /// track, is in the middle of the gap.
+        /// </summary>
+        [Fact]
+        public void A_lapped_pattern_in_the_gap_leaves_the_same_room_on_both_sides()
+        {
+            var xs = Lines(ElevationScene.Draw(BundleTrialType("I", 1700), "v1"), "bar.1").Select(l => Math.Round(l.Points[0].X * 1000, 6)).Where(x => x > 0)
+                .Distinct().OrderBy(x => x).ToArray();
+            Assert.Equal(6, xs.Length);                 // three bands of two tracks, 1.6 x 32 mm apart
+            Assert.All(new[] { 0, 2, 4 }, i => Assert.Equal(51.2, xs[i + 1] - xs[i], 4));
+            Assert.Equal(722, xs[5], 4);
+            Assert.Equal(722 * Math.Sin(Math.PI / 8), xs[1], 4);
+            Assert.Equal(xs[2] - xs[1], xs[4] - xs[3], 4);
+        }
+
+        /// <summary>
+        /// In a small pile the 72-degree place is over 0.2 of the radius, but its lap would end 32.8 mm from the axis, nearer
+        /// its mirror image than two patterns may stand.
+        /// </summary>
+        [Fact]
+        public void A_band_that_would_reach_the_axis_uses_the_gap()
+        {
+            const double radius = (800 - 2 * 100 - 2 * 12 - 32) / 2.0;
+            Assert.InRange(radius * Math.Cos(2 * Math.PI / 5) - 51.2, 0, 1.2 * 32);
+            var xs = Lines(ElevationScene.Draw(BundleTrialType("F", 800), "v1"), "bar.1").Select(l => l.Points[0].X * 1000).Where(x => x > 0).Skip(3).ToArray();
+            Assert.Equal(2, xs.Length);
+            double first = radius * Math.Cos(Math.PI / 10) - 51.2;
+            Assert.Equal(first / 2, xs.Average(), 4);
+        }
+
+        /// <summary>A lone stopping bar one slot from the axis clears the other pattern but lies inside 0.2 R.</summary>
+        [Fact]
+        public void A_section_place_inside_one_fifth_of_the_radius_uses_the_gap()
+        {
+            var zones = new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 32, 20),
+                                new LongitudinalZoneRow(1, "P1", 6000, 12000, 31, 20) };
+            var type = Assert.Single(Schedule(new PileTypeRow(0, "P1", 1700, 75, 12000, 2), "P1", zones, Spiral, Rings).Types);
+            var dot = Assert.Single(UpperBars(type), d => d.Entity.Key == "P1-02");
+            double radius = 0.755;
+            Assert.Equal(radius * Math.Sin(Math.PI / 16), Math.Abs(dot.Point.X), 9);
+            var lines = Lines(ElevationScene.Draw(type, "v1"), "bar.1");
+            Assert.Equal(radius / 2, Assert.Single(lines, l => l.Entity == dot.Entity && l.Points[0].X > 0).Points[0].X, 9);
+        }
+
         private static Scene BundlePaper(PileTypeSchedule type)
             => ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type));
 
@@ -1087,7 +1273,9 @@ namespace RebarX.UI.Tests
         [InlineData("C", "01 472 -1700 10300,01 440 -1700 10300,01 408 8900 20900,01 376 8900 20900,02 472 19500 22300,02 440 19500 22300,03 411.5 20900 24900,03 379.5 20900 24900")]
         [InlineData("D", "03 622 -1700 10300,03 590 -1700 10300,01 558 -1700 10300,04 526 8900 12000,04 494 8900 12000,01 462 8900 20900,02 622 19500 24000")]
         [InlineData("E", "01 472 -1700 9000,01 440 -1700 9000")]
-        [InlineData("F", "01 472 -1700 10300,01 420.8 8900 20900,02 472 19500 24000,03 236 -1700 10300,04 184.8 8900 12000")]
+        // F has singles. At radius 472, 18 degrees leaves only 23 mm to the side, so the second pattern takes
+        // 72 degrees (36 leaves only 67 mm of the required 76.8). Each second track is 1.6 times 32 mm inside its first.
+        [InlineData("F", "01 448.899 -1700 10300,01 397.699 8900 20900,02 448.899 19500 24000,03 145.856 -1700 10300,04 94.656 8900 12000")]
         public void Bundle_bars_stand_side_by_side_and_mirror_one_another(string row, string expected)
         {
             PileTypeSchedule type = BundleTrialType(row);
@@ -1471,7 +1659,8 @@ namespace RebarX.UI.Tests
             // zone change None). So 03's callout follows the bar's new end: it would stand 0.3 of the way down the bar, at
             // 3.3 m, and stands at the turn at the left nearest that and a line's pitch from the ring at 3.1 m, 3.4125 m (#1987).
             (Marker Dot, Polyline Leader, Label[] Lines) stopping = Assert.Single(callouts, c => c.Lines[0].Text == "(03) \u00B7 10 H25");
-            Assert.Equal(0.25025, stopping.Dot.Point.X, 9);
+            // As in TwoPatterns, the lap leaves less than 60 mm to the 36-degree place, so 03 takes 72 degrees.
+            Assert.Equal(0.5005 * Math.Cos(2 * Math.PI / 5), stopping.Dot.Point.X, 9);
             Assert.Equal(-3.4125, stopping.Dot.Point.Y, 9);
             Assert.Equal(-3.4125, stopping.Lines[0].Anchor.Y, 9);
 
@@ -1975,6 +2164,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_elevations_match_their_pictures()
         {
+            // Only the capped and two-pattern pictures move: 18 and 72 degrees replace full and half radius.
             AssertPicture("rebarx-elevation-cap", Capped(-20.575), "P1's elevation under a 1500 mm cap, its bars 40\u00D8 into it");
             AssertPicture("rebarx-elevation-default", Uniform(), "P1's elevation: a 12.000 m cage of 16H20");
             AssertPicture("rebarx-elevation-two-patterns", TwoPatterns(), "P1's elevation: 20H25, ten of them stopping at 12.000 m");

@@ -1,12 +1,10 @@
-import { useId, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { FocusEvent, ReactNode } from 'react';
-import { putMenuOn } from '../controls/menu.js';
-import type { Placing } from '../controls/place.js';
 import { post } from '../host';
 import { Icon, Picture } from '../Icon';
 import { place } from '../place';
-import { MenuRows } from './MenuRows';
-import type { FrameAccount, FrameButton, FrameProject, FrameToPage, PageRow } from './messages';
+import { WithMenu } from './MenuRows';
+import type { FrameAccount, FrameProject, FrameToPage, PageRow } from './messages';
 import { pressButton } from './press';
 
 type Frame = FrameToPage['frame'];
@@ -46,21 +44,6 @@ function Fold({ open, level, words, children, onFold }: { open: boolean; level?:
     <Words>{words}</Words>
     <Icon name={open ? 'chevron-down' : 'chevron-right'} className="nav-chevron" />
   </button>;
-}
-
-// A button with a menu of its own. The menu is always in the page, closed, as controls/menu.js wants it.
-function WithMenu({ name, groups, words, placing, className, kind, label, children }: { name: string; groups: { buttons: FrameButton[] }[]; words?: ReactNode;
-  placing: (button: HTMLElement) => Placing; className: string; kind?: string; label?: string; children: ReactNode }) {
-  const button = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null), who = useId();
-  // Once: what the menu holds can change while it is open.
-  useLayoutEffect(() => putMenuOn(button.current!, menu.current!, placing(button.current!)), []);
-  return <>
-    <button ref={button} className={className} data-kind={kind} aria-label={label}>{children}</button>
-    <div ref={menu} className="menu" role="menu" aria-label={name} aria-describedby={words === undefined ? undefined : who}>
-      {words !== undefined && <div className="menu-words" id={who} dir="auto">{words}</div>}
-      <MenuRows groups={groups} />
-    </div>
-  </>;
 }
 
 function Project({ project, open, folds, fold }: { project: FrameProject; open: Frame['open']; folds: Shown['folds']; fold: (key: string, open: boolean) => void }) {
