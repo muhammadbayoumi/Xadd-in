@@ -1172,7 +1172,7 @@ namespace Platform.Tests.ProjectList
             Assert.Equal((Piles + "; K5 _ _; K4 P1 -4", Piles + "; K5 _ _; K4 P1 -4"), (Here("piles"), Excel("piles")));
         }
 
-        // A level was written, Excel could not be read, and the user moved that pile, which has no mark, under K7.
+        // A level was written, Excel could not be read, and the user moved that pile, which has no mark, under K7, and changed the level here once more.
         [Fact]
         public void A_pile_with_no_mark_that_moved_after_a_refused_look_is_found()
         {
@@ -1183,8 +1183,11 @@ namespace Platform.Tests.ProjectList
             Writes(true);
             _excel.BusyTable = null;
             _excel.Moves("piles", 0, 1);
+            InHere("piles", 0, "Level", -6);
             Assert.Null(_project.Meet(_excel, null).News);
-            Assert.Equal(("K7 P1 -3; _ P1 -5", "K7 P1 -3; _ P1 -5"), (Here("piles"), Excel("piles")));
+            Assert.Equal(("K7 P1 -3; _ P1 -6", "K7 P1 -3; _ P1 -5"), (Here("piles"), Excel("piles")));
+            Writes();
+            Assert.Equal((2, Here("piles")), (_excel.Rows("piles").Count, Excel("piles")));
         }
 
         [Fact]
