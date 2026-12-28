@@ -341,23 +341,24 @@ namespace Window.WebView.Tests
             Assert.DoesNotContain(FormWindowState.Normal, states);
         }
 
-        // Its script never ends, and its browser answers all the same. The page neither draws the question nor finishes what is typed.
+        private bool ClosesIn(int ms) => SpinWait.SpinUntil(() => { Application.DoEvents(); return Window.IsDisposed; }, ms);
+
+        // Its script never ends, and its browser answers all the same. It neither draws the question nor finishes what is typed; or it does
+        // that, and hangs then.
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public void A_page_that_hangs_does_not_keep_the_window_open(bool asks)
+        public void A_page_that_hangs_does_not_keep_the_window_open(bool finishes)
         {
             Start();
             Change();
-            browser.PageAnswered = false;
+            browser.PageHangs = true;
             CloseByUser();
-            if (asks)
-            {
-                Pump();
-                Assert.True(Asking);
-            }
+            if (finishes) Pump();
+            Assert.Equal(finishes, Asking);
+            Assert.False(ClosesIn(3000));
             Assert.True(Window.Visible);
-            Assert.True(SpinWait.SpinUntil(() => { Application.DoEvents(); return Window.IsDisposed; }, 10000));
+            Assert.True(ClosesIn(8000));
             Assert.True(projects.All.Single().HasUnsavedWork);
             Assert.Single(log.Warnings, "The page does not answer. The window closes without its question.");
         }
@@ -367,18 +368,68 @@ namespace Window.WebView.Tests
         {
             Start();
             Change();
-            browser.PageAnswered = false;
+            browser.PageHangs = true;
             CloseByUser();
             Pump();
             Assert.True(Asking);
-            browser.PageAnswered = true;
-            SpinWait.SpinUntil(() => { Pump(); return Window.IsDisposed; }, 8000);
-            Assert.False(Window.IsDisposed);
+            // It was only slow.
+            browser.PageHangs = false;
+            browser.AnswerPage();
+            Assert.False(ClosesIn(8000));
             Assert.True(Asking);
             // It hangs with the question in sight: the next X tells.
-            browser.PageAnswered = false;
+            browser.PageHangs = true;
             CloseByUser();
-            Assert.True(SpinWait.SpinUntil(() => { Application.DoEvents(); return Window.IsDisposed; }, 10000));
+            Assert.True(ClosesIn(10000));
+            Assert.True(projects.All.Single().HasUnsavedWork);
+        }
+
+        // Cancelled, and it hangs just then.
+        [Fact]
+        public void Cancel_keeps_the_window_open_whatever_the_page_does_then()
+        {
+            Start();
+            Change();
+            CloseByUser();
+            Pump();
+            Assert.True(Asking);
+            browser.PageHangs = true;
+            CloseByUser();
+            Press("cancel");
+            Assert.False(ClosesIn(8000));
+            Assert.False(Asking);
+            Assert.Empty(log.Warnings);
+        }
+
+        // Loaded again within the wait: the new page is asked, and not the one that has gone.
+        [Fact]
+        public void A_page_that_comes_back_is_asked_itself()
+        {
+            Start();
+            Change();
+            browser.PageHangs = true;
+            CloseByUser();
+            Pump();
+            browser.PageHangs = false;
+            Ready();
+            Assert.False(ClosesIn(8000));
+            Assert.True(Asking);
+        }
+
+        // The first is answered and not looked at yet, and the page hangs just then. A third X does not begin the wait again.
+        [Fact]
+        public void Each_X_asks_a_page_that_owes_no_answer()
+        {
+            Start();
+            Change();
+            CloseByUser();
+            browser.PageHangs = true;
+            CloseByUser();
+            Assert.Equal(2, browser.PageAsked);
+            Assert.False(ClosesIn(3000));
+            CloseByUser();
+            Assert.Equal(2, browser.PageAsked);
+            Assert.True(ClosesIn(5000));
             Assert.True(projects.All.Single().HasUnsavedWork);
         }
 

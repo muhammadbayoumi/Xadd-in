@@ -53,9 +53,18 @@ namespace Window.WebView.Tests
 
         public int PageAsked { get; private set; }
 
-        public void AskPage() => PageAsked++;
+        /// <summary>The page's script never ends, so it answers no question from here on.</summary>
+        public bool PageHangs { get; set; }
 
-        public bool PageAnswered { get; set; } = true;
+        public void AskPage()
+        {
+            PageAsked++;
+            PageAnswered = !PageHangs;
+        }
+
+        public bool PageAnswered { get; private set; } = true;
+
+        public void AnswerPage() => PageAnswered = true;
 
         public void TakeAsHung() => Did.Add("hung");
 

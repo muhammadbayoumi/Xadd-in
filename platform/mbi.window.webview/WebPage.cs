@@ -141,7 +141,15 @@ namespace mbi.window.webview
                     {
                         browser = _make();
                         _browser = browser;
-                        browser.Sent += (source, json) => _window.Post(() => InTurn(browser, "Reading the page's message", () => Read(source, json)));
+                        browser.Sent += (source, json) => _window.Post(() =>
+                        {
+                            InTurn(browser, "Reading the page's message", () =>
+                            {
+                                // It lived when it sent this, and can have hung since. Or it is another page than the one that was asked.
+                                if (_listening.Enabled) AskPage();
+                                Read(source, json);
+                            });
+                        });
                         browser.Ended += repair => _window.Post(() => InTurn(browser, "Bringing the page back", () => BringBack(repair)));
                         _window.SetContent(browser.Control);
                         // From here, as a browser can hang while it starts; and from the beginning once it has opened.
@@ -326,15 +334,25 @@ namespace mbi.window.webview
 
         /// <summary>
         /// Asks the page whether it lives, and calls <paramref name="silent"/> once where it does not answer within five seconds. A page
-        /// that is not ready is not asked. Asked again meanwhile, the wait goes on as it began.
+        /// that is not ready is not asked. Called again while the page owes an answer, the wait goes on as it began. Any message of the
+        /// page begins it anew.
         /// </summary>
         internal void WhenSilent(Action silent)
         {
-            if (!_ready || _listening.Enabled) return;
-            _browser.AskPage();
+            if (!_ready || (_listening.Enabled && !_browser.PageAnswered)) return;
             _silent = silent;
-            _listened = 0;
+            // Anew: an answer to an earlier question can be of a page that has hung since.
+            AskPage();
             _listening.Start();
+        }
+
+        /// <summary>The user has decided, so nobody waits for the page's answer any more.</summary>
+        internal void WaitNoMore() => _listening.Stop();
+
+        private void AskPage()
+        {
+            _listened = 0;
+            _browser.AskPage();
         }
 
         private void Listen()

@@ -113,14 +113,22 @@ namespace mbi.window.webview
 
         public bool Answered => _question?.IsCompleted ?? true;
 
-        // The page's own thread runs it, so a script that never ends keeps it waiting. An error is an answer too, as in Ask.
+        // The page's own thread runs it, so a script that never ends keeps it waiting. An error is no answer: the page has not run it.
         public void AskPage()
         {
-            _pageQuestion = _view.CoreWebView2.ExecuteScriptAsync("0");
+            try
+            {
+                _pageQuestion = _view.CoreWebView2.ExecuteScriptAsync("0");
+            }
+            catch (Exception problem)
+            {
+                _pageQuestion = Task.FromException<string>(problem);
+            }
+
             _pageQuestion.ContinueWith(asked => _ = asked.Exception, TaskContinuationOptions.ExecuteSynchronously);
         }
 
-        public bool PageAnswered => _pageQuestion?.IsCompleted ?? true;
+        public bool PageAnswered => _pageQuestion == null || _pageQuestion.Status == TaskStatus.RanToCompletion;
 
         public void TakeAsHung() => _silent = MostSilent;
 

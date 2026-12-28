@@ -21,6 +21,8 @@ namespace mbi.window.webview
         private readonly WebPage _page;
         private readonly WindowTalk _talk;
         private readonly IModuleLog _log;
+        // An X is being taken: a closing that ends just then ends for the one that begins.
+        private bool _beginning;
 
         /// <summary>Makes the window in its place, still hidden.</summary>
         /// <param name="api">The host's window calls.</param>
@@ -161,24 +163,30 @@ namespace mbi.window.webview
         {
             // Also where the question fails: the user could never close the window otherwise.
             bool asking = false;
+            _beginning = true;
             ModuleGuard.Run(_log, "Asking before closing the window", () =>
             {
                 asking = Window.BrowserSilent?.Invoke() != true && _talk.CloseAll(close =>
                 {
+                    // Cancelled, or a save failed: the window stays, also where the page hangs just after. Not where this X only takes the place
+                    // of the one before it.
+                    if (!close && !_beginning) _page.WaitNoMore();
                     // Not closed: something in the window says why, or still asks.
                     Window.Post(() => ModuleGuard.Run(_log, "Closing the window", close ? (Action)Window.CloseAsked : Window.ComeInSight));
                 });
                 // The page has to draw the question, and to finish what is typed. One that hangs does neither, while its browser answers.
                 if (asking) _page.WhenSilent(CloseUnasked);
             });
+            _beginning = false;
             return asking;
         }
 
         // As where there is no page: the projects stay in the list, and their work comes back.
         private void CloseUnasked()
         {
-            _log.Warning("The page does not answer. The window closes without its question.");
             Window.CloseAsked();
+            // Last: a log that throws must not keep the window open.
+            _log.Warning("The page does not answer. The window closes without its question.");
         }
 
         /// <summary>Shows the window and opens its page, once.</summary>
