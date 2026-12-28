@@ -26,7 +26,7 @@ export function ProjectsList({ projects: { add, headers, rows }, title }: { proj
   }
 
   function move(event: KeyboardEvent) {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing || event.defaultPrevented) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing || event.defaultPrevented) return;
     const { key } = event;
     if (!['ArrowUp', 'ArrowDown', 'Home', 'End', 'Enter', 'Delete'].includes(key)) return;
     event.preventDefault();
