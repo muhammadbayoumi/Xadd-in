@@ -282,7 +282,7 @@ export class DrawingView {
     this.fromWindow = !!this.picked;
     if (pressed || !this.place || !this.marks.length) return;
     const box = this.box.getBoundingClientRect(), ink = this.marks[1].getBoundingClientRect();
-    // Marks larger than the view, as the bars of a long zone, move it only where none of them is in it.
+    // Marks larger than the view move it only where none of them is in it.
     const shift = (low: number, high: number, size: number, room: number) =>
       size > room && low < room && high > -room ? 0 : low < 0 ? low - 16 : high > 0 ? high + 16 : 0;
     const dx = shift(ink.left - box.left, ink.right - box.right, ink.width, box.width);
