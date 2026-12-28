@@ -16,13 +16,20 @@ namespace mbi.window.web
         private static readonly FramePlaces Empty = new FramePlaces();
         private readonly ButtonSlot back, forward, sidebar, sidePane;
         private ProjectPlaces followed;
-        private ButtonSlot add, list;
+        private ButtonSlot add, list, openMenu;
+        private IReadOnlyList<PageAction> openLines;
+        private int answer;
 
-        internal void Follow(ProjectPlaces projects, Action show)
+        internal void Follow(ProjectPlaces projects, Action show, bool hasMenu)
         {
             followed = projects;
             add = new ButtonSlot(ButtonScope.Fixed, WindowButtons.NewId, "plus", projects.New.Action);
             list = new ButtonSlot(ButtonScope.Fixed, WindowButtons.ProjectsId, "archive", show);
+            if (hasMenu) openMenu = new ButtonSlot(ButtonScope.Fixed, "projects.open.menu", null, () =>
+            {
+                openLines = projects.OpenLines();
+                answer++;
+            });
         }
 
         internal FrameText() : this(new NavigationHistory(), () => { }, () => { }, () => { }) { }
@@ -69,8 +76,8 @@ namespace mbi.window.web
             var current = page == null ? null : content?.Page(page);
             var selection = current == null ? null : new JsonText().Add("project", open.Project.Key)
                 .Add("page", current.Id).Text("tab", tab);
-            var buttons = new Buttons(this);
             bool onProjects = followed != null && open == null;
+            var buttons = new Buttons(this, onProjects ? openMenu : null);
             if (onProjects) selection = new JsonText().Add("project", "").Add("page", WindowFrame.ProjectsPage).AddNull("tab");
             var all = followed?.All;
             ProjectActions Of(FrameProject project) => all?.FirstOrDefault(a => a.Project.Key == project.Project.Key);
@@ -105,6 +112,7 @@ namespace mbi.window.web
             if (tab != null && move != null) result.Add("move", buttons.Rows(move));
             if (question != null) result.Add("ask", buttons.Question(question));
             if (followed != null && current != null) result.Add("keys", buttons.Actions(new[] { followed.Open }));
+            if (openLines != null) result.Add("openLines", new JsonText().Add("number", answer).Add("buttons", buttons.Actions(openLines)));
             string message = result.ToString();
             presses = buttons.Presses;
             places = buttons.Places;
@@ -126,11 +134,16 @@ namespace mbi.window.web
         private sealed class Buttons
         {
             private readonly FrameText previous;
+            private readonly ButtonSlot openMenu;
             internal readonly Dictionary<object, int> Presses = new Dictionary<object, int>();
             internal readonly Dictionary<int, ButtonSlot> Places = new Dictionary<int, ButtonSlot>();
             internal readonly Dictionary<int, ButtonAction> Written = new Dictionary<int, ButtonAction>();
 
-            internal Buttons(FrameText previous) => this.previous = previous;
+            internal Buttons(FrameText previous, ButtonSlot openMenu)
+            {
+                this.previous = previous;
+                this.openMenu = openMenu;
+            }
 
             internal IEnumerable<JsonText> Menu(ProjectActions actions, IEnumerable<IEnumerable<FrameButton>> menu)
             {
@@ -208,8 +221,13 @@ namespace mbi.window.web
             internal IEnumerable<JsonText> Actions(IEnumerable<PageAction> actions) =>
                 actions.Where(a => a?.Action != null).Select(Button);
 
-            private JsonText Button(PageAction action) => action?.Action == null ? null :
-                WriteButton(action, action.Label, () => new ButtonSlot(ButtonScope.Fixed, action.Id, action.Glyph, action.Action));
+            private JsonText Button(PageAction action)
+            {
+                if (action?.Action == null) return null;
+                var button = WriteButton(action, action.Label, () => new ButtonSlot(ButtonScope.Fixed, action.Id, action.Glyph, action.Action));
+                if (openMenu != null && action == previous.followed.Open) button.Add("menu", Number(openMenu, () => openMenu));
+                return button;
+            }
 
             internal IEnumerable<JsonText> Rows(IEnumerable<FrameButton> rows, bool project = false)
             {

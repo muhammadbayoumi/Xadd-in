@@ -1,0 +1,46 @@
+import { useLayoutEffect, useRef } from 'react';
+import { openMenu } from '../controls/menu.js';
+import { post } from '../host';
+import { MenuRows } from './MenuRows';
+import type { FrameButton, FrameToPage } from './messages';
+
+type Row = 'first' | 'last' | undefined;
+
+// Only one Open button stands at a time. Its pending press goes away with it, even when the next button has the same number.
+export function OpenMenu({ button, lines, kind }: { button: FrameButton; lines: FrameToPage['frame']['openLines']; kind?: string }) {
+  const anchor = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
+  const pending = useRef<{ row: Row } | null>(null), close = useRef<(() => void) | null>(null);
+
+  function ask(row: Row) {
+    if (!button.on) return;
+    // The window can drop a press. Ask again even when the last one has no answer yet.
+    pending.current = { row };
+    post('press', { button: button.menu!, confirmed: false });
+  }
+
+  useLayoutEffect(() => () => close.current?.(), []);
+  useLayoutEffect(() => {
+    if (!lines || !pending.current) return;
+    const at = anchor.current!, { row } = pending.current;
+    pending.current = null;
+    close.current = openMenu(menu.current!, at, { button: at, row, closed: () => {
+      close.current = null;
+      at.ariaExpanded = 'false';
+    } });
+    at.ariaExpanded = 'true';
+  }, [lines?.number]);
+
+  return <>
+    <button ref={anchor} className="button" data-kind={kind} data-id={button.id} data-key={button.key ?? undefined}
+      aria-haspopup="menu" aria-expanded="false" aria-disabled={!button.on || undefined} aria-description={button.why ?? undefined}
+      onClick={event => close.current ? close.current() : ask(event.detail === 0 ? 'first' : undefined)}
+      onKeyDown={event => {
+        if (!['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
+        event.preventDefault();
+        ask(event.key === 'ArrowUp' ? 'last' : 'first');
+      }}><span dir="auto">{button.label}</span></button>
+    <div ref={menu} className="menu" role="menu" aria-label={button.label}>
+      <MenuRows groups={lines ? [lines] : []} />
+    </div>
+  </>;
+}

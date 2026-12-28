@@ -37,6 +37,90 @@ async function show(frame = projects(), width = 1100) {
   return { page, get, all, say, presses, current, active: () => page.document.activeElement };
 }
 
+function spreadsheet(titles) {
+  const frame = projects(titles);
+  const button = { ...open, menu: 40 };
+  if (frame.page.projects) frame.page.projects.open = button;
+  else frame.page.start.actions[0] = button;
+  return frame;
+}
+
+const lines = (number, ...labels) => ({ number, buttons: labels.map((label, i) =>
+  ({ ...open, label, key: null, press: number * 100 + i })) });
+const trigger = '.empty [data-key="Ctrl+O"], .top-row [data-key="Ctrl+O"]';
+const menu = '.menu:popover-open';
+
+test('Both buttons ask and Ctrl+O opens a file', async () => {
+  for (const frame of [spreadsheet([]), spreadsheet()]) {
+    const { get, say, presses, active } = await show(frame);
+    const button = get(trigger);
+    equal([button.ariaHasPopup, button.ariaExpanded], ['menu', 'false']);
+    await press('Ctrl+o');
+    equal(presses(), [10]);
+    await click(button);
+    equal([presses(), get(menu)], [[40], null]);
+    say({ ...frame, openLines: lines(1, 'Project file…', 'Tower A.xlsx') });
+    equal([button.ariaExpanded, active() === get(menu)], ['true', true]);
+    await click(button);
+    equal([button.ariaExpanded, get(menu), presses()], ['false', null, []]);
+  }
+});
+
+test('Open focuses a row only on a new answer', async () => {
+  const frame = spreadsheet([]);
+  frame.openLines = lines(1, 'Old');
+  const { get, say, presses, active } = await show(frame);
+  const button = get(trigger);
+  button.focus();
+  for (const key of ['Enter', ' ', 'ArrowDown', 'ArrowUp']) {
+    await press(key);
+    say(frame);
+    equal([presses(), get(menu)], [[40], null]);
+    frame.openLines = lines(frame.openLines.number + 1, 'Off', 'First', 'Last', 'Off');
+    for (const i of [0, 3]) frame.openLines.buttons[i].on = false;
+    say(frame);
+    equal(active().textContent, key === 'ArrowUp' ? 'Last' : 'First');
+    await press('Escape');
+    say(frame);
+    equal([get(menu), active() === button], [null, true]);
+  }
+});
+
+test('Open retries and renews the same menu', async () => {
+  const frame = spreadsheet(), { get, say, presses } = await show(frame);
+  await click(get(trigger));
+  await click(get(trigger));
+  equal(presses(), [40, 40]);
+  say({ ...frame, openLines: lines(1, 'First') });
+  const box = get(menu);
+  equal(box.textContent, 'First');
+  say({ ...frame, openLines: lines(2, 'Next') });
+  equal([box === get(menu), box.textContent], [true, 'Next']);
+  await click(box.querySelector('button'));
+  equal(presses(), [200]);
+});
+
+test('A late start answer cannot open over the list', async () => {
+  const { get, say, presses } = await show(spreadsheet([]));
+  await click(get(trigger));
+  equal(presses(), [40]);
+  say(spreadsheet());
+  say({ ...spreadsheet(), openLines: lines(1, 'Late') });
+  equal(get(menu), null);
+});
+
+test('Workbook names are cut with a whole tooltip', async () => {
+  const frame = spreadsheet(), { get, say } = await show(frame, 600);
+  await click(get(trigger));
+  const name = '<img src=x onerror=alert(1)>';
+  say({ ...frame, openLines: lines(1, file, name) });
+  const cut = get(menu + ' button span');
+  equal([cut.scrollWidth > cut.clientWidth, get('img'), get(menu).textContent], [true, null, file + name]);
+  const { x, y } = cut.getBoundingClientRect();
+  await mouse('mouseMoved', x + 4, y + 4);
+  await until(() => get('.tip')?.textContent === file);
+});
+
 test('Start shows the notice and both actions', async () => {
   const { page, get, all } = await show(projects([]));
   equal([page.document.title, get('.empty h2').textContent, get('.empty p').textContent], ['Projects', 'Start or open a project', notice]);

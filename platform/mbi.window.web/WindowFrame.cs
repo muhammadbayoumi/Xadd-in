@@ -101,7 +101,14 @@ namespace mbi.window.web
             if (disposed) return;
             if (projectPlaces != null) throw new InvalidOperationException();
             projectPlaces = places ?? throw new ArgumentNullException(nameof(places));
-            text.Follow(places, () => Open("", ProjectsPage));
+            bool hasMenu = true;
+            try { hasMenu = places.OpenLines() != null; }
+            catch (Exception problem)
+            {
+                // Let the window start and the next press try again. Report the failure inside the caller's guard.
+                later(() => ExceptionDispatchInfo.Capture(problem).Throw());
+            }
+            text.Follow(places, () => Open("", ProjectsPage), hasMenu);
             places.Changed += Changed;
             Changed();
         }
