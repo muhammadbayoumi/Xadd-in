@@ -149,6 +149,23 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void AfterRunsOnceOnTheWindowsThreadUnlessStopped() => DrawingTabTests.OnSta(() =>
+        {
+            int thread = Environment.CurrentManagedThreadId, stopped = 0;
+            var ran = new List<int>();
+            _export.After(20, () => stopped++).Dispose();
+            using (_export.After(20, () => ran.Add(Environment.CurrentManagedThreadId)))
+            {
+                Assert.Empty(ran);
+                var time = System.Diagnostics.Stopwatch.StartNew();
+                while (time.ElapsedMilliseconds < 400) { System.Windows.Forms.Application.DoEvents(); System.Threading.Thread.Sleep(5); }
+            }
+            Assert.Equal(new[] { thread }, ran);
+            Assert.Equal(0, stopped);
+            Assert.Throws<ArgumentNullException>(() => _export.After(1, null));
+        });
+
+        [Fact]
         public void SlashAndLongPath()
         {
             var sheets = Sheets(Example.Workbook(Example.Settings(Example.SettingsRow().Concat(new object[] { "East/West" }).ToArray())));
@@ -160,7 +177,6 @@ namespace RebarX.UI.Tests
                 Directory.GetFiles(deep).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
         }
 
-        // Hash names and bytes together, so extra, missing and renamed files also fail.
         // A case's workbook through RebarX's own project file, as a web window opens it; with a pitch, P1's spiral zone's.
         private static async System.Threading.Tasks.Task<WorkbookSnapshot> Case(int number, double? pitch)
         {
