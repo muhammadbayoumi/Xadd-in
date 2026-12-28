@@ -17,8 +17,8 @@ namespace mbi.rebarx.ui
 {
     /// <summary>
     /// RebarX's export of a pile type's sheets (#1315, #1106 T6d): its sheet 2 as a PDF, or as a DWG with a DXF beside it, the
-    /// type's other sheets each in a file of its own beside it, and the project's warnings page beside them where there is
-    /// anything to warn of (#1839). The class has no window and no control: a window gives it the host's dialogs and the module's
+    /// type's other sheets each in a file of its own beside it, with a PDF the type's A4 bar schedule too (#2635), and the
+    /// project's warnings page beside them where there is anything to warn of (#1839). The class has no window and no control: a window gives it the host's dialogs and the module's
     /// log, and asks it through <see cref="ISheetExport"/> for the type its page shows. Today's Drawing tab
     /// (<see cref="RebarXDrawingTab"/>) does, and the web window after it (#1969 phase 3), so both write the same files. It stays
     /// in this assembly, since <c>mbi.cad</c> writes the DWG, and neither the pages nor the project half may see it.

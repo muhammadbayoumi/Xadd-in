@@ -74,12 +74,12 @@ namespace RebarX.UI.Tests.Drawing
         {
             var sheets = Case("01-simple-pile");
             var title = new TitleBlock("", "", "", "", "", "", "", new string('W', prefixLength), null);
-            var revisions = new[] { new Revision(0, "A", "2026-02-01", "", "", "", "") };
+            var revisions = new[] { new Revision(0, "A", "2026-02-01", "", "", "", ""), new Revision(1, "B", "2026-03-01", "", "", "", "") };
             var width = SheetFont.Width(new TrueTypeFont(SheetFontFile.Read()));
             var sheet = RebarXScheduleSheet.Of(sheets.Schedule.Types.Single(), title, sheets.Notes,
                 sheets.Parties, revisions, sheets.References, null, 3, sheets.Version, width);
             var line = CuttingLine(sheet);
-            Assert.Equal("FOR CUTTING AND BENDING: THE A4 SCHEDULE, " + title.DrawingNumber("P1", 3) + " 01 A.", line.Text);
+            Assert.Equal("FOR CUTTING AND BENDING: THE A4 SCHEDULE, " + title.DrawingNumber("P1", 3) + " 01 B.", line.Text);
             var table = sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "schedule.bars");
             double available = table.Primitives[0].Bounds.Width;
             double normal = table.Primitives.OfType<Label>().First().Size;

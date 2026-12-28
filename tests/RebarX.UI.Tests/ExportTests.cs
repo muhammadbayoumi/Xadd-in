@@ -737,7 +737,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(2.5, Assert.Single(dxf.Entities.OfType<MText>(), t => t.Value == "REINFORCEMENT SHOP DRAWING").Height, 9);
             }
             var extensions = cad ? new[] { ".dwg", ".dxf" } : new[] { ".pdf" };
-            var files = numbers.SelectMany(n => extensions.Select(e => "Bridge - P1 - Sheet " + n + e)).Concat(new[] { "Bridge - Warnings.pdf" });
+            var files = numbers.SelectMany(n => extensions.Select(e => "Bridge - P1 - Sheet " + n + e)).Concat(paired || lists ? new[] { "Bridge - Warnings.pdf" } : new string[0]);
             if (!cad) files = files.Append("Bridge - P1 - Bar schedule.pdf");
             Assert.Equal(files.OrderBy(f => f), Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(f => f));
             if (!paired && !lists) return;      // nothing to warn of
