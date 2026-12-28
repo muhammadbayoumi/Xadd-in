@@ -166,6 +166,33 @@ namespace RebarX.UI.Tests
                 "^Warning: P1's main bar lap is 5,000 mm, too long for a 4,000 mm stock bar; [0-9,]+ mm is used. \\| A lap must leave at least 300 mm of each stock bar, so the lap of a blank cell is used. Correct Longitudinal lap in Settings.$"));
         }
 
+        /// <summary>K-01 keeps the ordinary replacement in the title and gives the longer lap before the stagger warning.</summary>
+        [Fact]
+        public void A_replaced_lap_beside_threes_names_both_lengths()
+        {
+            var zones = new KeyValuePair<string, object[][]>(PileTables.Longitudinal,
+                new[] { Sheet.Row("P1", 1, 6000, 12, 40), Sheet.Row("P1", 2, 12000, 36, 32, 3) });
+            string[] words = Of(PileRules.LapTooLong, zones, Put(PileTables.Settings, 0, PileTables.StockLength, 6000),
+                Put(PileTables.Settings, 0, PileTables.LapLongitudinal, 150));
+            Assert.Contains(Warning("P1's main bar lap is 6,000 mm, too long for a 6,000 mm stock bar; 2,400 mm is used.",
+                "A lap must leave at least 300 mm of each stock bar, so the lap of a blank cell is used."
+                + " Beside bundles of three it is 20 % longer, 2,880 mm."
+                + " Where the stock bar is too short for the selected stagger, the bars in each bundle lap at one level."
+                + " Correct Longitudinal lap in Settings."), words);
+        }
+
+        /// <summary>Only the second H40 zone laps beside threes. K-01 names the first.</summary>
+        [Fact]
+        public void A_later_zone_of_the_same_size_does_not_change_the_replacement_warning()
+        {
+            var zones = new KeyValuePair<string, object[][]>(PileTables.Longitudinal,
+                new[] { Sheet.Row("P1", 1, 4000, 12, 40), Sheet.Row("P1", 2, 8000, 12, 32), Sheet.Row("P1", 3, 6000, 36, 40, 3) });
+            string warning = Assert.Single(Of(PileRules.LapTooLong, zones, Put(PileTables.Settings, 0, PileTables.StockLength, 6000),
+                Put(PileTables.Settings, 0, PileTables.LapLongitudinal, 150)));
+            Assert.Contains("2,400 mm is used.", warning);
+            Assert.DoesNotContain("Beside bundles of three", warning);
+        }
+
         /// <summary>K-01 explains why even the default lap leaves the main bars out.</summary>
         [Fact]
         public void A_stock_bar_too_short_for_the_default_lap_names_the_setting()
