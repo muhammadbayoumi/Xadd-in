@@ -113,8 +113,25 @@ namespace RebarX.Pages.Tests
             }
         }
 
+        /// <summary>A type that the drawings leave out: the button gives the page's own reason, and the writer is not asked.</summary>
         [Fact]
-        public void Export_explains_an_omitted_type()
+        public void Export_of_a_type_that_is_not_drawn_gives_the_reason_of_the_page()
+        {
+            Open("12-three-types");
+            string mark = Sheets.Choice.Chosen;
+            Assert.Equal(ButtonState.Active, Pdf().State);
+            var row = _project.Edits.Current.Tables[mbi.rebarx.core.PileTables.Types].Rows.Single(r => r.Key == mark);
+            Assert.Equal(EditStatus.Written, _project.Edits.Submit(new EditBatch("Type").Set(mbi.rebarx.core.PileTables.Types,
+                new RowRef(row.Key, row.SheetRow), "Diameter", CellValue.FromNumber(0))).Status);
+            string reason = Sheets.Shown.WhyNone;
+            Assert.StartsWith("Not drawn: " + mark + " (", reason);
+            Assert.Equal(reason, Pdf().ReasonText);
+            Assert.False(Pdf().Press());
+            Assert.Null(_export.Written);
+        }
+
+        [Fact]
+        public void Export_explains_a_type_whose_sheet_does_not_compose()
         {
             Open("13-wrong-input");
             var reason = Sheets.Shown.WhyNone;

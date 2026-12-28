@@ -134,8 +134,10 @@ namespace mbi.rebarx.pages
             var body = _bodies.Sheets(Sheets, _cage.CageType, _view, type => Choose(type),
                 view => { _view = view; BodyChanged?.Invoke(RebarXPages.DrawingPage); }, why, cell);
             // Availability is queried even with Drawing closed. Only ask the writer when displaying the sheets.
-            _canExport = _export.Can(Sheets, _cage.CageType);
-            _whyNot = _canExport ? null : _export.WhyNot(Sheets, _cage.CageType) ?? why;
+            // A type that the drawings leave out has no sheets: the page says why, and so does the button.
+            var omitted = Sheets?.Drawings.LeftOut.FirstOrDefault(type => PileMarks.Comparer.Equals(type.Mark, _cage.CageType));
+            _canExport = omitted == null && _export.Can(Sheets, _cage.CageType);
+            _whyNot = _canExport ? null : omitted != null ? PileDrawingBodies.NotDrawnText(omitted) : _export.WhyNot(Sheets, _cage.CageType) ?? why;
             _view = body.Shown.Id;
             return body;
         }
