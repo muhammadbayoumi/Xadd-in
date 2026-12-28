@@ -95,7 +95,6 @@ namespace mbi.platform.projects
                     string[] texts = null;
                     if (old >= 0 && formulas.Tells) texts = Enumerable.Range(0, here[r].Length).Select(c => formulas.TextAt(old, c)).ToArray();
                     if (old < 0 && onTheWay != null && onTheWay.TryGetValue(keys[r], out IReadOnlyDictionary<string, string> its)) texts = Enumerable.Range(0, here[r].Length).Select(c => IsWritten(c) && its.TryGetValue(from.Headers[c], out string text) ? text : null).ToArray();
-                    HasLeft |= old >= 0 && texts != null && Enumerable.Range(0, texts.Length).Any(c => texts[c] != null && !ProjectJoin.Alike(from.Rows[old][c], here[r][c]));
                     _rows.Add(new Row { Meant = here[r].Select((cell, c) => old >= 0 && texts?[c] != null ? from.Rows[old][c] : old < 0 && texts == null && formulas.IsKeptOut(c) ? CellValue.Empty : cell).ToArray(), To = r, Formulas = texts });
                     continue;
                 }
@@ -116,7 +115,7 @@ namespace mbi.platform.projects
             .GroupBy(r => KeyOf(r.Meant), TableReading.KeyComparer).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => (IReadOnlyDictionary<string, string>)Enumerable.Range(0, _from.Headers.Count)
                 .Where(c => IsWritten(c) && g.Single().Formulas[c] != null).ToDictionary(c => _from.Headers[c], c => g.Single().Formulas[c], TableHeaders.Comparer), TableReading.KeyComparer);
 
-        /// <summary>Whether a formula there gives something else than the project holds, and is left as it is.</summary>
+        /// <summary>Whether a formula in a row that stays gives something else than the project holds, and is left as it is.</summary>
         internal bool HasLeft { get; }
 
         // The first column under its header, which is the one a store finds.

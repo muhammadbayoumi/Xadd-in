@@ -942,6 +942,32 @@ namespace Platform.Tests.ProjectList
             Assert.Equal((Excel("piles"), true, typed == null, 0), (Here("piles"), _excel.HasFormula("piles", "K1", "Mine") && _excel.HasFormula("piles", "K2", "Mine"), _excel.HasFormula("piles", "K1", "Level"), _excel.WrittenOver));
         }
 
+        // The workbook was closed while a pile was on its way. Another one of the project's knows nothing of its formulas.
+        [Fact]
+        public void The_formulas_of_a_pile_on_its_way_end_with_the_workbook()
+        {
+            _excel.Works("piles", "K1", "Level", r => CellValue.FromNumber(-1));
+            Meets();
+            GoneHere("piles", 0);
+            Meets();
+            _excel.Moves("piles", 0, 2);
+            Meets();
+            _project.Edits.Undo();
+            _excel.RefuseAt = 2;
+            Assert.Equal(WriteOutcome.Busy, _project.WriteTo(_excel).Outcome);
+            Assert.DoesNotContain("K1", Excel("piles"));
+            _project.BookClosed();
+
+            Workbook(piles: "K2 P1 -2; K3 P2 -3");
+            Meets();
+            Assert.DoesNotContain("K1", Here("piles"));
+            _project.Do(b => b.InsertRow("piles", 0, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K1"), ["Type"] = CellValue.FromText("P1"), ["Level"] = CellValue.FromNumber(-1) }));
+            Meets();
+            Writes();
+            Assert.Contains("K1 P1 -1", Excel("piles"));
+            Assert.False(_excel.HasFormula("piles", "K1", "Level"));
+        }
+
         // Excel's own formula names each pile, and K99 is typed here: it is one pile, and the window says what its name is there.
         [Theory]
         [InlineData(false)]
@@ -1140,17 +1166,20 @@ namespace Platform.Tests.ProjectList
         }
 
         // Excel saved the workbook, and cannot be looked at. A column was moved there, a formula gave something else, and K1 and K2 are deleted here.
-        // Nobody changed K1. The user did change K2.
-        [Fact]
-        public void The_file_of_a_save_that_was_not_looked_at_goes_by_its_formulas_too()
+        // Nobody changed K1. The user did change K2. So too where only the columns can be told.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void The_file_of_a_save_that_was_not_looked_at_goes_by_its_formulas_too(bool isVague)
         {
             WithNotes(Noted, Pile("K1", -1, "a"), Pile("K2", -2, "b"), Pile("K3", -3, "c"));
+            _excel.IsVague = isVague;
             double level = -1;
             _excel.Works("piles", "K1", "Level", r => CellValue.FromNumber(level));
             Meets();
             GoneHere("piles", 0);
             GoneHere("piles", 0);
-            level = -10;
+            if (!isVague) level = -10;
             Cell("piles", "K2", "Level", -20);
             _excel.MovesColumn("piles", 3, 2);
             Saves(false);
