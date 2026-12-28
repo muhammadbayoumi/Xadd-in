@@ -37,6 +37,7 @@ namespace Window.Pages.Tests
             var body = new FactsBody("Details", sections);
             Assert.Throws<ArgumentException>(() => new Fact(" ", "P1"));
             Assert.Throws<ArgumentException>(() => new Fact("Type", " "));
+            Assert.Throws<ArgumentException>(() => new Fact("Type", null));
             Assert.Throws<ArgumentException>(() => new FactSection(" ", facts));
             Assert.Throws<ArgumentException>(() => new FactSection(null, Array.Empty<Fact>()));
             Assert.Throws<ArgumentException>(() => new FactSection(null, new Fact[] { null }));
