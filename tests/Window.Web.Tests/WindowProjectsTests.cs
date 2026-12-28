@@ -83,6 +83,7 @@ namespace Window.Web.Tests
             Assert.False(receiving);
             minimized++;
         }
+        void IWindowHost.ComeInSight() => Assert.False(receiving);
 
         private FrameProject Make(OpenProject project)
         {
