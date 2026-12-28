@@ -18,11 +18,9 @@
 
 [now/](now/) was printed on 2026-12-23, after #1561's first piece.
 
-RebarX gives this schedule exactly, with one Warning: the last two rings are 925 apart, not 2,000 (Z-09, #2532). The sheet agrees with it: section A has 12 bars and section B has 6, which are every second bar of A, and bar 02 ends at 5.00.
+RebarX gives this schedule exactly, with no finding. The sheet agrees with it: section A has 12 bars and section B has 6, which are every second bar of A, and bar 02 ends at 5.00.
 
 No new problem.
-
-The problem that case 01's sheet has is here too: #1560.
 
 ## Clauses that fail
 

@@ -19,13 +19,11 @@
 
 [now/](now/) was printed on 2026-12-23, after #1561's first piece and the lap of the two spirals (#1214).
 
-RebarX gives this schedule exactly, with one Warning: the last two rings are 925 apart, not 2,000 (Z-09, #2532). The sheet agrees with it: a section, a detail and a callout for each pitch.
+RebarX gives this schedule exactly, with no finding. The sheet agrees with it: a section, a detail and a callout for each pitch.
 
 | On the sheet | Issue |
 |---|---|
 | The schedule holds the lap of the two spirals at 3 m, but the sheet does not show it | #1214 |
-
-The problem that case 01's sheet has is here too: #1560.
 
 ## Clauses that fail
 

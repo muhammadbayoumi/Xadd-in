@@ -31,8 +31,6 @@ RebarX gives this schedule exactly. The 2,000 bar is 1,500 of lap to gain 500, a
 
 **Printed again on 2026-12-27, at main `3ca06d73`:** under the lap the toe detail has one line for each 02 (#2277), and the lower cage's one ring is named with its level (#2275).
 
-The problem that case 01's sheet has is here too: #1560.
-
 ## Clauses that fail
 
 - **At most half of the splices at one level (GEC 10 6.5, a recommendation): 100 %.** This is RebarX's own rule, not the input's: it laps every bar line at one level. It is in #1522's list.

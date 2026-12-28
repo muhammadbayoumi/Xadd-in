@@ -1,5 +1,5 @@
 {
- "findings": ["V-06", "Z-01", "Z-09"],
+ "findings": ["V-06", "Z-01"],
  "refused": [
   "P1 - Sheet 2"
  ],

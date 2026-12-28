@@ -1,5 +1,5 @@
 {
-  "findings": ["Z-07", "Z-08", "Z-09"],
+  "findings": ["Z-07", "Z-08"],
   "refused": [],
   "bbs": [
     {
