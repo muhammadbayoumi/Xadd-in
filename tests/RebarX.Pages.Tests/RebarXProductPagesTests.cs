@@ -19,7 +19,7 @@ using Xunit;
 
 namespace RebarX.Pages.Tests
 {
-    public sealed class RebarXProductPagesTests : IDisposable, IModuleLog, IValidationScheduler
+    public sealed partial class RebarXProductPagesTests : IDisposable, IModuleLog, IValidationScheduler
     {
         private readonly string _folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
         private readonly IPagedProduct _owner;
@@ -60,12 +60,16 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
-        public void Only_piles_and_its_two_tabs_are_offered()
+        public void Pile_types_opens_first_with_drawing()
         {
             Open();
             var group = Assert.Single(_pages.Content.Groups);
             Assert.Equal(("RebarX", "rebarx"), (group.Title, group.Glyph));
-            var page = Assert.Single(Assert.Single(group.Elements).Pages);
+            var pages = Assert.Single(group.Elements).Pages;
+            Assert.Equal(new[] { "Pile types", "Piles" }, pages.Select(p => p.Title));
+            var types = pages.First();
+            Assert.Equal(("pile-types", "Input", (int?)1, "rebarx.drawing"), (types.Id, types.Section, types.Count, types.OpensWithTab));
+            var page = pages.Last();
             Assert.Equal(("piles", "Input", (int?)4, "rebarx.plan"), (page.Id, page.Section, page.Count, page.OpensWithTab));
             Assert.Equal(new[] { "Drawing", "Plan" }, _pages.Content.Tabs.Select(t => t.Title));
             Assert.Single(Assert.IsType<TablesBody>(_pages.Body("piles")).Tables);
@@ -80,7 +84,8 @@ namespace RebarX.Pages.Tests
         {
             Open();
             Assert.Equal("piles", _pages.PlaceOf("Piles", Piles.Rows.First()).PageOrTabId);
-            foreach (var schema in mbi.rebarx.ui.RebarXTables.All.Where(s => s.TableId != "Piles")) Assert.Null(_pages.PlaceOf(schema.TableId, null));
+            Assert.Equal("pile-types", _pages.PlaceOf("PileTypes", null).PageOrTabId);
+            foreach (var schema in mbi.rebarx.ui.RebarXTables.All.Where(s => s.TableId != "Piles" && s.TableId != "PileTypes")) Assert.Null(_pages.PlaceOf(schema.TableId, null));
             Assert.Null(_pages.PlaceOf("unknown", null));
         }
 
@@ -90,7 +95,7 @@ namespace RebarX.Pages.Tests
             Open();
             var before = Plan.Shown.Parts.Single().Scene;
             Edit();
-            Assert.Equal(new[] { "count 4", "rebarx.plan", "rebarx.drawing" }, _events);
+            Assert.Equal(new[] { "count 4", "rebarx.plan", "rebarx.drawing", "pile-types" }, _events);
             var moved = Plan.Shown.Parts.Single().Scene;
             Assert.NotSame(before, moved);
             Edit("Cut-off");
@@ -143,6 +148,43 @@ namespace RebarX.Pages.Tests
             Assert.Equal("P3", Drawing.Choice.Chosen);
             channel.Select(cell, SelectionSource.Page);
             Assert.Equal("P1", Drawing.Choice.Chosen);
+        }
+
+        private void SelectType(string mark, SelectionSource source = SelectionSource.Page, string column = "Type")
+        {
+            var row = _project.Edits.Current.Tables["PileTypes"].Rows.Single(r => r.Key == mark);
+            _pages.Content.Page("pile-types").Selection.Select(new PageSelection("PileTypes", row.Key, row.SheetRow, column), source);
+        }
+
+        [Theory]
+        [InlineData(true, "P1")]
+        [InlineData(false, "P3")]
+        public void An_edit_follows_only_the_last_selection(bool typesLast, string expected)
+        {
+            Open("12-three-types");
+            if (!typesLast) SelectType("P1");
+            var pile = Piles.Rows.First(r => r["Type"].ToString() == "P3");
+            _pages.Content.Page("piles").Selection.Select(new PageSelection("Piles", pile.Key, pile.SheetRow, "Type"), SelectionSource.Page);
+            if (typesLast) SelectType("P1");
+            Change("PileTypes", "Diameter", CellValue.FromNumber(1250));
+            Assert.Equal(expected, Drawing.Choice.Chosen);
+        }
+
+        [Fact]
+        public void Opening_types_leaves_the_drawing_until_the_cell_is_pressed()
+        {
+            Open("12-three-types");
+            Drawing.Choice.Choose("P3");
+            SelectType("P1", SelectionSource.Opened);
+            Assert.Equal("P3", Drawing.Choice.Chosen);
+            Edit();
+            Assert.Equal("P3", Drawing.Choice.Chosen);
+            SelectType("P1");
+            Assert.Equal("P1", Drawing.Choice.Chosen);
+            SelectType("P2");
+            Drawing.Choice.Choose("P3");
+            SelectType("P2", column: "Diameter");
+            Assert.Equal("P3", Drawing.Choice.Chosen);
         }
 
         [Fact]
