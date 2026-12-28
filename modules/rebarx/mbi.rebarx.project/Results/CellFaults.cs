@@ -61,9 +61,10 @@ namespace mbi.rebarx.ui.results
         }
 
         /// <summary>
-        /// The Settings cells that may be blank and hold no number, each with what RebarX does without it (#1661). They are read
-        /// as blank, which the core has nothing to say of, so the table's own words would leave out the value used. One the core
-        /// does speak of is in <paramref name="told"/> (<see cref="Told"/>). Bar projection takes zero for text.
+        /// The Settings cells that may be blank and hold nothing RebarX can use, each with what RebarX does without it (#1661).
+        /// They are read as blank, which the core has nothing to say of, so the table's own words would leave out the value
+        /// used. The legal owner is one too, though a wrong one is nobody and not a blank (#1557). One the core does speak of is
+        /// in <paramref name="told"/> (<see cref="Told"/>). Bar projection takes zero for text.
         /// </summary>
         internal static IReadOnlyDictionary<TableProblem, (string Title, string Detail)> Unread(PileInput input, IEnumerable<TableProblem> told)
         {
@@ -73,8 +74,13 @@ namespace mbi.rebarx.ui.results
             foreach (TableProblem problem in settings.Problems)
             {
                 // Only the first row is read.
-                if (problem.SheetRow != settings.Rows[0].SheetRow || problem.Header == null || said.Contains(problem)
-                    || problem.Kind != TableProblemKind.WrongType && problem.Kind != TableProblemKind.ErrorValue) continue;
+                if (problem.SheetRow != settings.Rows[0].SheetRow || problem.Header == null || said.Contains(problem)) continue;
+                if (problem.Header == RebarXTables.LegalOwnerSpec.Header)
+                {
+                    words[problem] = FindingWords.LegalOwner(problem);
+                    continue;
+                }
+                if (problem.Kind != TableProblemKind.WrongType && problem.Kind != TableProblemKind.ErrorValue) continue;
                 string field = RebarXTables.CoreColumns(PileTables.Settings).FirstOrDefault(
                     column => !RebarXTables.IsLeftOut(PileTables.Settings, column) && RebarXTables.HeaderOf(PileTables.Settings, column) == problem.Header);
                 if (PileInput.IsWarning(problem))

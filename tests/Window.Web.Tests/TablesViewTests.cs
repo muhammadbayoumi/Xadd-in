@@ -1761,6 +1761,7 @@ namespace Window.Web.Tests
             public IFindingsView Findings => null;
             public string ReadOnlyReason { get; set; }
             public void Check() { }
+            public ProjectFileResults Results => throw new NotSupportedException();
             public ReadResult ReadResults(TableSchema schema) => throw new NotSupportedException();
             public ResultSheetsWrite WriteResults(ResultSheetSet results, string inputFingerprint) => throw new NotSupportedException();
             string IContentHasher.Sha256Hex(string text) => text.Length.ToString(CultureInfo.InvariantCulture);
