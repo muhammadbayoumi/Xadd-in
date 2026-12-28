@@ -35,7 +35,7 @@ namespace mbi.window.pages
             public readonly List<Line> Created = new List<Line>();
             // What the cells of a clear were before it: one that is refused leaves them so.
             // A mixed clear drops empty local rows only once the project accepts the rest.
-            public readonly List<(Line Line, string Header, CellValue Value)> Local = new List<(Line, string, CellValue)>();
+            public readonly List<(Line Line, string Header, CellValue Value, bool Entered)> Local = new List<(Line, string, CellValue, bool)>();
             public readonly List<Was> Took = new List<Was>();
         }
 
@@ -73,6 +73,8 @@ namespace mbi.window.pages
             public readonly List<Piece> Open = new List<Piece>();
             // The cell is its newest edit's: an older one that ends late changes only the value beside it.
             public int Newest;
+            // A value in a row of Add can be a copy. A paste that waited can keep its value but give back its edit number.
+            public bool Entered;
             public string Refused, Reason;
 
             /// <summary>What the cell holds under a refused text: the value that waits, else the project's.</summary>
@@ -246,6 +248,44 @@ namespace mbi.window.pages
             line.Row.CopiedFrom != null && line.Row.Key.Length == 0 ||
             line.Delete != null || line.Typed.Values.Any(cell => cell.Open.Count > 0 || cell.Reason != null));
 
+        private bool Unwritten(Line line) => line.Row.IsNew && line.Sent && line.Row.Values.Any(v =>
+            !v.Value.IsBlank && !_cells.WorkedOut(v.Key) && !line.Began.Filled.Contains(v.Key, TableHeaders.Comparer) &&
+            (!line.Asked || line.Typed.TryGetValue(v.Key, out Typing cell) && cell.Entered));
+
+        private OpenCell DraftToFinish => _open != null && !_cells.WorkedOut(_open.Header) ? _open : null;
+
+        private string Refusal(Line line)
+        {
+            foreach (var pair in line.Typed)
+                if (pair.Value.Refused != null && !_cells.WorkedOut(pair.Key)) return pair.Value.Reason;
+            return null;
+        }
+
+        /// <summary>Whether the session still holds user input outside the table.</summary>
+        public bool IsTyping => DraftToFinish != null || _lines.Any(line => Unwritten(line) ||
+            Refusal(line) != null || line.Typed.Values.Any(cell => cell.Open.Count > 0));
+
+        /// <summary>The first unfinished text or refused value in row order, including hidden rows.</summary>
+        public string WhyNotFinished
+        {
+            get
+            {
+                OpenCell draft = DraftToFinish;
+                foreach (Line line in _lines)
+                {
+                    if (draft?.Row == line.Id) return UnfinishedDraft();
+                    string reason = Refusal(line);
+                    if (reason != null) return reason;
+                    if (line.State == RowState.New && Unwritten(line))
+                        return line.Reason ?? "A new row is not in the table yet. Finish it, or delete it.";
+                }
+                // A draft on the new-row line has no Line yet.
+                return draft == null ? null : UnfinishedDraft();
+            }
+        }
+
+        private string UnfinishedDraft() => $"'{_open.Text}' in {_open.Header} is not finished. Go to its cell and press Enter, or Esc.";
+
         /// <summary>The highest edit number the window's tables received, answered or not.</summary>
         public int HighestEdit => _numbers.Highest;
 
@@ -360,9 +400,15 @@ namespace mbi.window.pages
                 // The value that waits owns the cell again: should it be refused, its text and the reason stand there.
                 cell.Newest = cell.Open.LastOrDefault()?.Edit.Numbers.Last() ?? edit;
             }
+            if (line.Row.IsNew && Refusal(line) == null) line.Reason = null;
             DropEmpty(line);
             Tell(edit, CellState.Written, null, new[] { (line, column) });
+            // What was refused is gone, and nobody would send the rest of the row.
+            if (ReadOnlyWords == null && IsReady(line)) Insert(0, new[] { line }, null, null);
         }
+
+        // A new row that is on its way nowhere, with a value of the user's and no refused text.
+        private bool IsReady(Line line) => _lines.Contains(line) && line.State == RowState.New && Unwritten(line) && Refusal(line) == null;
 
         /// <summary>
         /// Takes the text the user typed in a cell. Its answer is told before this returns; one that waits is told again when it has
@@ -493,17 +539,16 @@ namespace mbi.window.pages
                 cell.Refused = cell.Reason = null;
                 if (line.State == RowState.New)
                 {
-                    edit.Local.Add((line, header, line.Row[header]));
+                    edit.Local.Add((line, header, line.Row[header], cell.Entered));
                     SetLocal(line, header, CellValue.Empty);
                 }
                 else if (!blank) edit.Parts.Add(new Piece { Edit = edit, Line = line, Header = header, Value = CellValue.Empty });
             }
-            if (edit.Parts.Count == 0) EndLocalClear(edit, true);
+            edit.Numbers.Add(number);
             if (edit.Parts.Any(p => p.Line.Row.IsNew))
             {
                 // Keep a mixed clear together until every insert has a sheet row.
                 _clears.Add(edit);
-                edit.Numbers.Add(number);
                 foreach (Piece part in edit.Parts)
                 {
                     TypingOf(part.Line, part.Header).Open.Add(part);
@@ -511,8 +556,7 @@ namespace mbi.window.pages
                 }
                 Tell(number, CellState.Waiting, null, CellsOf(edit));
             }
-            else if (edit.Parts.Count > 0) Send(number, edit, edit.Parts.Count == 1 ? "Edit " + edit.Parts[0].Header : "Clear");
-            else Tell(number, CellState.Written, null, Nothing);
+            else SendClear(edit);
         }
 
         /// <summary>Pastes the host's clipboard at the selected rows and columns, in display order.</summary>
@@ -632,7 +676,8 @@ namespace mbi.window.pages
                 cell.Refused = cell.Reason = null;
             }
             // A value that waits is taken over, though it is the same: its own edit can still be refused, or gives way to this one.
-            var same = plan.Covered.Where(at => taken.Contains(TypingOf(lines[at.Row], at.Header)) && !plan.Edits.Any(e => e.Row == at.Row && e.Header == at.Header))
+            // In a new row it is the user's from now on, though Add had copied the same.
+            var same = plan.Covered.Where(at => (taken.Contains(TypingOf(lines[at.Row], at.Header)) || lines[at.Row].State == RowState.New) && !plan.Edits.Any(e => e.Row == at.Row && e.Header == at.Header))
                 .Select(at => new CellEditedEventArgs(at.Row, at.Header, at.Row[at.Header], at.Row[at.Header]));
             foreach (var change in plan.Edits.Concat(same.ToList()))
             {
@@ -640,7 +685,7 @@ namespace mbi.window.pages
                 line.Reason = null;
                 if (line.State == RowState.New)
                 {
-                    now.Local.Add((line, change.Header, change.Before));
+                    now.Local.Add((line, change.Header, change.Before, line.Typed[change.Header].Entered));
                     SetLocal(line, change.Header, change.After);
                     continue;
                 }
@@ -798,7 +843,7 @@ namespace mbi.window.pages
             {
                 if (written) DropEmpty(local.Line);
                 else if (local.Line.State == RowState.New && edit.Numbers.Contains(local.Line.Typed[local.Header].Newest))
-                    SetLocal(local.Line, local.Header, local.Value);
+                    SetLocal(local.Line, local.Header, local.Value, local.Entered);
             }
         }
 
@@ -815,13 +860,21 @@ namespace mbi.window.pages
                     edit.Parts.Remove(part);
                     if (edit.Numbers.Contains(cell.Newest) && line.State == RowState.New)
                     {
+                        edit.Local.Add((line, part.Header, cell.Value, cell.Entered));
                         SetLocal(line, part.Header, CellValue.Empty);
-                        DropEmpty(line);
                     }
                     else line.Row.Set(part.Header, cell.Value);
                 }
             }
-            if (edit.Parts.Count > 0) Send(0, edit, edit.Parts.Count == 1 ? "Edit " + edit.Parts[0].Header : "Clear");
+            SendClear(edit);
+        }
+
+        private void SendClear(Edit edit)
+        {
+            foreach (Line line in edit.Local.Select(c => c.Line).Distinct())
+                if (IsReady(line)) edit.Inserts.Add(line);
+            if (edit.Inserts.Count > 0) Send(0, edit, "Clear");
+            else if (edit.Parts.Count > 0) Send(0, edit, edit.Parts.Count == 1 ? "Edit " + edit.Parts[0].Header : "Clear");
             else
             {
                 EndLocalClear(edit, true);
@@ -936,11 +989,12 @@ namespace mbi.window.pages
             return true;
         }
 
-        private static void SetLocal(Line line, string header, CellValue value)
+        private static void SetLocal(Line line, string header, CellValue value, bool entered = true)
         {
             line.Row.Set(header, value);
             if (!line.Typed.TryGetValue(header, out Typing cell)) return;
             cell.Project = value;
+            cell.Entered = entered && !value.IsBlank;
             cell.Reason = cell.Refused = null;
         }
 
@@ -1112,6 +1166,7 @@ namespace mbi.window.pages
                     // A clear from before this value can still wait for its turn, and does not count over it.
                     cell.Open.Clear();
                     cell.Project = part.Value;
+                    cell.Entered = !part.Value.IsBlank;
                 }
                 if (line.Row.IsNew || line.Delete != null || !_lines.Contains(line) || cell.Newest != number || cell.Project == part.Value)
                 {
@@ -1279,7 +1334,9 @@ namespace mbi.window.pages
                     else if (edit.Waited || ticket?.PartlyWritten == true) line.Reason = words;
                 }
                 TakeKeptRead();
-                if (edit.Paste == null) Tell(edit.Numbers[0], words == null ? CellState.Written : CellState.Refused, words, CellsOf(edit));
+                if (edit.Local.Count > 0 && edit.Paste == null) EndCells(edit, words, ticket, step);
+                if (edit.Paste == null)
+                    foreach (int number in edit.Numbers) Tell(number, words == null ? CellState.Written : CellState.Refused, words, CellsOf(edit));
                 foreach (Line line in edit.Inserts) FollowInsert(line);
                 foreach (Edit clear in _clears.Where(c => c.Parts.All(p => p.Line.State != RowState.Adding)).ToList())
                 {
@@ -1298,9 +1355,14 @@ namespace mbi.window.pages
                 EndPaste(edit, words, ticket, step);
                 return;
             }
+            EndCells(edit, words, ticket, step);
+            foreach (int number in edit.Numbers) Tell(number, words == null ? CellState.Written : CellState.Refused, words, CellsOf(edit));
+        }
+
+        private void EndCells(Edit edit, string words, EditTicket ticket, TableStep step)
+        {
             EndLocalClear(edit, words == null);
             if (words != null && !_edits.ReadOnly) Refuse(edit, words, NamedBy(ticket, step, edit));
-            foreach (int number in edit.Numbers) Tell(number, words == null ? CellState.Written : CellState.Refused, words, CellsOf(edit));
         }
 
         private void RefuseInsert(Line line, Edit edit, string words, EditTicket ticket)

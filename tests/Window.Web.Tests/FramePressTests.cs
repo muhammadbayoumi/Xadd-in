@@ -61,6 +61,7 @@ namespace Window.Web.Tests
         private Func<string, PageData> bodies = id => new StartBody("Body");
         public PageData Body(string id) => bodies(id);
         public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
+        void IProductPages.Opened(string pageId) { }
         void IProductPages.Typing(TypedRow row) { }
 
         private void Replace(PageAction job, params SideTab[] tabs)

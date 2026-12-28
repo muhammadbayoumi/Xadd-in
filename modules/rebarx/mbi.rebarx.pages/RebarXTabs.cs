@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using mbi.rebarx.ui;
+using mbi.window.core;
 using mbi.window.pages;
 
 namespace mbi.rebarx.pages
@@ -24,8 +25,9 @@ namespace mbi.rebarx.pages
         }
 
         internal static DrawingBody Drawing(RebarXSheets sheets, string mark, string view, Action<string> choose,
-                                            Action<string> show, Func<string, PagePlace> issues = null, string whyNone = null)
-            => PileDrawingBodies.Drawing(sheets, mark, view, choose, show, issues, whyNone);
+                                            Action<string> show, Func<string, PagePlace> issues = null, string whyNone = null,
+                                            PageSelection cage = null, bool onCage = false)
+            => PileDrawingBodies.Drawing(sheets, mark, view, choose, show, issues, whyNone, cage, onCage || cage != null);
 
         internal static DrawingBody Plan(PileDrawingBodies bodies, PileInput input, string version)
             => bodies.Plan(input, version);

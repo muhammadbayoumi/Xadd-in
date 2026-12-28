@@ -139,6 +139,11 @@ namespace mbi.window.web
 
         internal event Action<FrameProject, Finding> AtFinding;
 
+        // Whether the cursor of the open page stands in the row of this place.
+        internal bool IsAt(FrameProject project, PagePlace place) =>
+            project == owner && page == place.PageOrTabId && owner.Pages.Content.Page(page)?.Selection.Current is PageSelection cell &&
+            cell.Key != null && TableEntities.Row(cell.TableId, cell.Key).Equals(place.Entity);
+
         internal TableGoTo Go(FrameProject project, PagePlace place, bool stay = false)
         {
             if (place == null || frame.ProjectKey != project.Project.Key) return TableGoTo.NotThisTable;

@@ -401,7 +401,8 @@ export class Table {
     } else if (editing && (head.none !== undefined || rows.some(row => row.id === editing.row && row.state === 'deleting') || (editing.row !== this.lineId && !order.includes(editing.row)) ||
       !head.columns.some(({ name }) => name === editing.column))) this.finish(false, true);
     if (initial && !adds && draft && draft.row < 0 && !order.includes(draft.row)) this.suspended = draft;
-    const restore = adds && this.suspended ? this.suspended : initial ? draft : undefined;
+    const returning = draft && !editing && held.has(draft.row) && !this.order.includes(draft.row);
+    const restore = adds && this.suspended ? this.suspended : initial || returning ? draft : undefined;
     const creation = restore && restore.row < 0 && !order.includes(restore.row);
     this.lineId = adds ? (creation ? restore.row : this.lineId || nextLine()) : 0;
     this.readOnly = head.readOnly;
@@ -977,6 +978,9 @@ export class Table {
   typedSince(edit?: number) { return this.pending.typedSince(edit); }
 
   get editing() { return !!this.editor.spot; }
+
+  /** Confirm the value without moving off the row the page action will use. */
+  confirmCell() { this.finish(false, true); }
 
   /** Whether that message would take away the row of the cell that is open. */
   losesCell(message: BodyToPage['table' | 'rows' | 'answer']) {
