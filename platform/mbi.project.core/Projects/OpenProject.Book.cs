@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using mbi.platform.editing;
 
 namespace mbi.platform.projects
@@ -13,10 +14,10 @@ namespace mbi.platform.projects
             News = news;
         }
 
-        internal BookAnswer(WriteOutcome outcome, string table, string detail, ProjectNews news = null)
+        internal BookAnswer(WriteOutcome outcome, string tableId, string detail, ProjectNews news = null)
         {
             Outcome = outcome;
-            Table = table;
+            TableId = tableId;
             Detail = detail;
             News = news;
         }
@@ -24,14 +25,30 @@ namespace mbi.platform.projects
         /// <summary>Written where it went well; else what the program answered, such as Busy while a cell is being edited there.</summary>
         internal WriteOutcome Outcome { get; } = WriteOutcome.Written;
 
-        /// <summary>The name of the table it stopped at, or null.</summary>
-        internal string Table { get; }
+        /// <summary>The id of the table it stopped at, or null.</summary>
+        internal string TableId { get; }
 
         /// <summary>A sentence for the log, or null.</summary>
         internal string Detail { get; }
 
         /// <summary>What came from the workbook, or null where nothing did.</summary>
         internal ProjectNews News { get; }
+
+        /// <summary>Whether everything else went into the workbook, though it lacks the table of <see cref="TableId"/>.</summary>
+        internal bool IsRestThere { get; set; }
+    }
+
+    /// <summary>What became of a file that the spreadsheet program saved.</summary>
+    internal sealed class BookTaken
+    {
+        /// <summary>Whether the project is compared with it now. Else it counts as unsaved.</summary>
+        internal bool IsTaken { get; set; }
+
+        /// <summary>What came from it, or null.</summary>
+        internal ProjectNews News { get; set; }
+
+        /// <summary>Ends once the copy of unsaved work goes by it: a program that ended before would bring back what is saved.</summary>
+        internal Task Copied { get; set; }
     }
 
     // A workbook of the project that a spreadsheet program has open, saved there or not (#1956, section 4.1). Two versions are remembered, and not one:
@@ -78,7 +95,7 @@ namespace mbi.platform.projects
                 ReadResult read = cells.Read(schema);
                 if (read.Found) tables.Add(schema.TableId, ContentOf(read.Snapshot));
                 else if (read.Outcome == WriteOutcome.Missing) lacks.Add(schema.TableId);
-                else return new BookAnswer(read.Outcome, schema.DefaultName, read.Detail);
+                else return new BookAnswer(read.Outcome, schema.TableId, read.Detail);
                 if (read.Found && read.Snapshot.HasFormulas) formulas.Add(schema.TableId);
             }
             return tables.Count == 0 ? new BookAnswer(WriteOutcome.Missing, null, "The workbook has none of the project's tables.") : new BookAnswer(TakeIn(tables, lacks, formulas, questions));
@@ -147,8 +164,11 @@ namespace mbi.platform.projects
                 PutIn(new Incoming(join.Side, Through(_kept, joined), new[] { joined }) { Book = book, BookNames = byThere, File = file });
             else
             {
-                lock (_gate) BookIs(book, byThere, null, file);
-                if (file != null) TellState();
+                lock (_gate)
+                {
+                    BookIs(book, byThere, null, file);
+                    if (file != null) CountDifferences();
+                }
             }
             return !isNews ? null : new ProjectNews(joined.Notes, joined.Arrivals.Concat(filled).ToList());
         }
@@ -180,10 +200,10 @@ namespace mbi.platform.projects
             return (table, name) => keys[table].Contains(name);
         }
 
-        private void TellState()
+        // Tells of the project once its copy is right: after a save, whoever reads "Saved" finds no unsaved work of before it at the next start.
+        private async Task TellOnceCopied()
         {
-            lock (_gate) CountDifferences();
-            _recovery?.Changed();
+            await KeepUnsaved().ConfigureAwait(false);
             _changed();
         }
 
@@ -261,7 +281,7 @@ namespace mbi.platform.projects
         /// Writes what the project has and the open workbook lacks into its cells, and nothing else: its other cells, sheets and formats stay. Asked
         /// after <see cref="Meet"/>, on the project's thread. The workbook is looked at again before this ends, since the program can have worked out
         /// some cells, or stopped inside a call that it refused: what is there then is known, and the rest is written the next time. Where that look is
-        /// refused too, or something throws, the next <see cref="Meet"/> finds it.
+        /// refused, that is the answer, and the next <see cref="Meet"/> finds it, as where something throws.
         /// </summary>
         /// <param name="cells">The workbook's tables.</param>
         /// <returns>
@@ -286,15 +306,19 @@ namespace mbi.platform.projects
                 WriteResult result = writing.Run(cells);
                 if (!writing.HasCalled) _unsure.Remove(schema.TableId);
                 if (result.Outcome == WriteOutcome.Written) continue;
-                stopped = new BookAnswer(result.Outcome, schema.DefaultName, result.Detail);
+                stopped = new BookAnswer(result.Outcome, schema.TableId, result.Detail);
                 break;
             }
-            ProjectNews news = null;
-            if (_unsure.Count > 0) news = Meet(cells, _book.Questions).News;
+            BookAnswer look = new BookAnswer(null);
+            if (_unsure.Count > 0) look = Meet(cells, _book.Questions);
             else lock (_gate) _wrote = null;
-            if (stopped != null) return new BookAnswer(stopped.Outcome, stopped.Table, stopped.Detail, news);
+            ProjectNews news = look.News;
+            if (stopped != null) return new BookAnswer(stopped.Outcome, stopped.TableId, stopped.Detail, news);
+
+            // It is all written, and what it made of that is not known.
+            if (look.Outcome != WriteOutcome.Written) return look;
             TableSchema lost = Product.Format.Tables.FirstOrDefault(s => _bookLacks.Contains(s.TableId) && !_now[s.TableId].HoldsWhat(Product.Format.Starting(s)));
-            return lost == null ? new BookAnswer(news) : new BookAnswer(WriteOutcome.Missing, lost.DefaultName, "The workbook has no table '" + lost.DefaultName + "' any more.", news);
+            return lost == null ? new BookAnswer(news) : new BookAnswer(WriteOutcome.Missing, lost.TableId, "The workbook has no table '" + lost.DefaultName + "' any more.", news) { IsRestThere = true };
         }
 
         /// <summary>The questions as the workbook is to hold them, or null for none, once every table is written.</summary>
@@ -310,6 +334,85 @@ namespace mbi.platform.projects
         }
 
         /// <summary>
+        /// Brings an open workbook and the project together: what changed there comes in, and what the project has and the workbook lacks goes into its
+        /// cells, with the questions that wait. The workbook is not saved, and the project counts as unsaved still. Called on the project's thread,
+        /// while no save runs.
+        /// </summary>
+        /// <returns>What came, and where it stopped: then nothing after that is written.</returns>
+        internal BookAnswer GiveTo(IOpenBook book)
+        {
+            if (book == null) throw new ArgumentNullException(nameof(book));
+            if (ReadOnlyReason != null) throw new InvalidOperationException("The project is read-only, and so is its workbook to it.");
+            BookAnswer met = LookAt(book);
+            if (met.Outcome != WriteOutcome.Written) return met;
+            BookAnswer given = Heard(WriteTo(book.Cells));
+            ProjectNews news = ProjectNews.Of(met.News, given.News);
+
+            // The questions go with the rows they are about, also where a table is gone there.
+            if (given.Outcome == WriteOutcome.Written || given.IsRestThere)
+            {
+                WriteResult asked = _book.Questions == QuestionsForBook ? WriteResult.Written : book.WriteQuestions(QuestionsForBook);
+                if (asked.Outcome != WriteOutcome.Written) return Heard(new BookAnswer(asked.Outcome, null, asked.Detail, news));
+                WroteQuestions();
+            }
+            return new BookAnswer(given.Outcome, given.TableId, given.Detail, news) { IsRestThere = given.IsRestThere };
+        }
+
+        /// <summary>
+        /// Saves the project through its open workbook: <see cref="GiveTo"/>, the results worked out now, and then the program saves it, with whatever else
+        /// was changed in it. The file is to be read then, for <see cref="BookSaved"/>.
+        /// </summary>
+        /// <param name="book">The workbook of the project's own file.</param>
+        /// <param name="noResults">Why the results are not in it, or null.</param>
+        /// <returns>What came, and where it stopped: then it is not saved.</returns>
+        internal BookAnswer SaveIn(IOpenBook book, out string noResults)
+        {
+            noResults = null;
+            BookAnswer given = GiveTo(book);
+            if (given.Outcome != WriteOutcome.Written) return given;
+            ProjectFileResults results = ResultsAs(Name, out noResults);
+            if (results != null) noResults = book.WriteResults(results);
+            WriteResult saved = book.Save();
+            return Heard(new BookAnswer(saved.Outcome, null, saved.Detail, given.News));
+        }
+
+        /// <summary>What changed in an open workbook comes in (<see cref="Meet"/>).</summary>
+        internal BookAnswer LookAt(IOpenBook book)
+        {
+            string questions;
+            WriteResult asked = book.ReadQuestions(out questions);
+            return Heard(asked.Outcome == WriteOutcome.Written ? Meet(book.Cells, questions) : new BookAnswer(asked.Outcome, null, asked.Detail));
+        }
+
+        /// <summary>
+        /// Whether its open workbook lacks something that the project holds. That can be so where nothing is unsaved: a value from there that was changed
+        /// back to what the file has.
+        /// </summary>
+        internal bool IsAheadOfBook
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    if (_book == null) return false;
+                    string mark = Mark;
+                    if (_ahead.Book != _book || _ahead.Mark != mark) _ahead = (_book, mark, _book.Questions != _questions || _now.Any(t => !HoldsTheSame(t.Value, _book.Tables[t.Key])));
+                    return _ahead.IsAhead;
+                }
+            }
+        }
+
+        // The last answer: a window asks each time it draws its buttons.
+        private (Kept Book, string Mark, bool IsAhead) _ahead;
+
+        // What the program refused for no reason that a sentence tells is in the log.
+        private BookAnswer Heard(BookAnswer answer)
+        {
+            if (answer.Outcome == WriteOutcome.Failed) _log.Warning("The open workbook of '" + Name + "' refused a call. " + answer.Detail);
+            return answer;
+        }
+
+        /// <summary>
         /// The spreadsheet program saved the workbook to the project's own file, whoever asked it to, and the file was read since: from now on it is what the
         /// project is compared with. A row that was deleted there and saved stays deleted. Where the workbook could not be read after that save
         /// (<see cref="Meet"/>), the file says what it held, and that comes into the project. Asked before <see cref="BookClosed"/>. A file that cannot be
@@ -317,35 +420,49 @@ namespace mbi.platform.projects
         /// </summary>
         /// <param name="file">What the file holds, as <see cref="IProjectFiles.OpenAsync"/> read it after the save.</param>
         /// <param name="isRead">Whether the workbook was read since that save.</param>
-        /// <returns>What came, or null.</returns>
         /// <exception cref="InvalidOperationException">A save is on its way.</exception>
-        internal ProjectNews BookSaved(FileVersion file, bool isRead)
+        internal BookTaken BookSaved(FileVersion file, bool isRead)
         {
             if (file == null) throw new ArgumentNullException(nameof(file));
             NoSave();
             TakeWhatCame();
             ProjectFileRead content = file.Content;
-            if (content.Unread.Count > 0 || content.Date1904 != _date1904)
-            {
-                lock (_gate) _kept.IsOther = true;
-                TellState();
-                return null;
-            }
-            if (isRead && _book != null)
-            {
-                lock (_gate) FileIs(file);
-                TellState();
-                return null;
-            }
+            if (content.Unread.Count > 0 || content.Date1904 != _date1904) return new BookTaken { Copied = FileIsOther() };
             bool hasBook = _book != null;
+            var taken = new BookTaken { IsTaken = true };
             try
             {
-                return TakeIn(content.Tables.Where(t => !content.Missing.Contains(t.TableId)).ToDictionary(t => t.TableId, StringComparer.Ordinal), new HashSet<string>(content.Missing, StringComparer.Ordinal), _bookFormulas, content.OpenQuestions, file);
+                if (!isRead || !hasBook)
+                {
+                    taken.News = TakeIn(content.Tables.Where(t => !content.Missing.Contains(t.TableId)).ToDictionary(t => t.TableId, StringComparer.Ordinal), new HashSet<string>(content.Missing, StringComparer.Ordinal), _bookFormulas,
+                        content.OpenQuestions, file);
+                }
+                else
+                {
+                    lock (_gate)
+                    {
+                        FileIs(file);
+                        CountDifferences();
+                    }
+                }
             }
             finally
             {
                 if (!hasBook) BookClosed();
+                taken.Copied = TellOnceCopied();
             }
+            return taken;
+        }
+
+        /// <summary>
+        /// The project's file is another one by now, and what it holds is not known: the spreadsheet program saved it, and it could not be read. The project
+        /// counts as unsaved until a save, and that looks at the file.
+        /// </summary>
+        /// <returns>Ends once the copy of unsaved work says so too.</returns>
+        internal Task FileIsOther()
+        {
+            lock (_gate) _kept.IsOther = true;
+            return TellOnceCopied();
         }
 
         /// <summary>The workbook was closed there, saved or not. The project keeps what it holds.</summary>
