@@ -234,6 +234,39 @@ namespace mbi.platform.drawing
 
         // ---- notes -------------------------------------------------------------------------------------------
 
+        /// <summary>Wraps one note to its block, keeping measurements together even when wider than a line.</summary>
+        /// <exception cref="ArgumentNullException">The text or its width measure is null.</exception>
+        public static IReadOnlyList<string> NoteLines(string text, double boxWidth, Func<string, double> widthAtOne)
+        {
+            if (text == null) throw new ArgumentNullException(nameof(text));
+            if (widthAtOne == null) throw new ArgumentNullException(nameof(widthAtOne));
+            double room = boxWidth - NoteTextInsetMm - 1.5;
+            bool FitsLine(string value) => widthAtOne(value) * NoteTextMm <= room;
+            if (FitsLine(text)) return new[] { text };
+
+            bool Joined(string before, string word) => before.EndsWith("=", StringComparison.Ordinal)
+                || word[0] == '=' || word[0] == '('
+                || (word.StartsWith("mm", StringComparison.Ordinal) && (word.Length == 2 || !char.IsLetterOrDigit(word[2])));
+
+            var words = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var lines = new List<string>();
+            string line = null;
+            for (int i = 0; i < words.Length;)
+            {
+                int start = i++;
+                while (i < words.Length && Joined(words[i - 1], words[i])) i++;
+                string group = string.Join(" ", words, start, i - start);
+                if (line != null && !FitsLine(line + " " + group))
+                {
+                    lines.Add(line);
+                    line = null;
+                }
+                line = line == null ? group : line + " " + group;
+            }
+            if (line != null) lines.Add(line);
+            return lines;
+        }
+
         /// <summary>The notes block's height: the label band, 3 mm, and 4.4 mm for each line.</summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is negative.</exception>
         public static double NotesHeightMm(int count)
@@ -246,6 +279,7 @@ namespace mbi.platform.drawing
         /// The notes, one line each 4.4 mm apart from 4 mm below the label band, at 2.2 mm and aligned left: a number
         /// ("1.", "2.", …) 3 mm in and the text 9 mm in. A line that starts with a space continues the one before: it takes
         /// no number, and its text is trimmed. A blank line keeps its place and takes no number.
+        /// Use <see cref="NoteLines"/> to break a long note before laying out the block.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="lines"/> is null.</exception>
         /// <exception cref="ArgumentException">The box is empty or lower than <see cref="NotesHeightMm"/>.</exception>
