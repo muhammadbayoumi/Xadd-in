@@ -288,6 +288,23 @@ namespace Window.WebView.Tests
             Assert.True(projects.All.Single().HasUnsavedWork);
         }
 
+        // As the product calls it: with the window's own host.
+        [Fact]
+        public void With_its_own_host_the_window_asks_in_sight_and_closes()
+        {
+            product.Follow(new WindowProjects(projects, Make, this));
+            Start(follow: false);
+            Change();
+            Window.WindowState = FormWindowState.Minimized;
+            CloseByUser();
+            Wait(() => Asking);
+            Pump();
+            Assert.Equal(FormWindowState.Normal, Window.WindowState);
+            Press("second");
+            Assert.True(Window.IsDisposed);
+            Assert.Empty(projects.All);
+        }
+
         // The taskbar closes a window that is minimized, and nobody would see the question, or why it did not close.
         [Fact]
         public void A_minimized_window_comes_in_sight_with_the_question_and_with_a_save_that_failed()
