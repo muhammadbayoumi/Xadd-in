@@ -366,6 +366,25 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void The_title_bar_is_told_before_the_frame_and_the_same_one_once()
+        {
+            WindowTalk talk = Ducts();
+            Assert.DoesNotContain("caption", Kinds(Ready(talk, Run)));
+
+            talk.Caption("close", true, true, false);
+            Assert.Equal(new[] { @"{""t"":""caption"",""v"":1,""over"":""close"",""held"":true,""active"":true,""maximized"":false}" }, Run());
+            talk.Caption("close", true, true, false);
+            Assert.Empty(Run());
+            // Gone, the page is told nothing, and the next one hears the last of it after its look.
+            talk.Gone();
+            talk.Caption("", false, false, true);
+            Assert.Empty(Run());
+            string[] kinds = Kinds(Ready(talk, Run));
+            Assert.Equal(new[] { "theme", "widths", "caption" }, kinds.Take(3));
+            Assert.Contains("frame", kinds.Skip(3));
+        }
+
+        [Fact]
         public void A_project_that_is_taken_out_leaves_nothing_behind()
         {
             WindowTalk talk = Ducts();

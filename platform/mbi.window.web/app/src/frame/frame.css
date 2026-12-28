@@ -149,8 +149,9 @@
   --button-height: 28px;
 }
 
-/* The first press outside an overlaid sidebar closes it. WebView2 suspends dragging itself for popovers and modals. */
-.frame:has(> .over-press) .top,
+/* The first press outside an overlaid sidebar closes it. WebView2 suspends dragging itself for popovers and modals. No
+   ".frame:has() .top": with one, the browser styles all of the frame again for every node that comes or goes in it. */
+.frame[data-covered] .top,
 .top button,
 .top .button-split {
   app-region: no-drag;

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Security;
 using mbi.window.core;
@@ -9,7 +10,7 @@ namespace mbi.platform.window
     /// The signals the window's colours start from (design-shell.md, "One signal source"): Office's theme, Windows' app
     /// mode and the contrast flag. The decisions are here and tested, one test per stored value; the host gives only the
     /// read of a value under the user's registry hive and the log (ModuleBridge).
-    /// A value that cannot be read counts as none and is logged; any other exception is a bug and is not caught.
+    /// A value that cannot be read counts as none and is logged once per source; any other exception is a bug and is not caught.
     /// </summary>
     public sealed class ThemeSignalSource
     {
@@ -28,6 +29,7 @@ namespace mbi.platform.window
         private readonly Func<string, string, object> _read;
         private readonly Func<bool> _highContrast;
         private readonly Action<string, Exception> _log;
+        private readonly HashSet<string> _warned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Makes the source over the host's reads.</summary>
         /// <param name="readUserValue">
@@ -90,6 +92,8 @@ namespace mbi.platform.window
             }
             catch (Exception ex) when (ex is SecurityException || ex is UnauthorizedAccessException || ex is IOException)
             {
+                // Keep reading on each change. Only the warning belongs to the window's lifetime.
+                if (!_warned.Add(key + "\\" + name)) return null;
                 _log($"{nameof(ThemeSignalSource)}: {name} under HKCU\\{key} could not be read ({ex.GetType().Name}); "
                     + "it counts as none.", ex);
                 return null;

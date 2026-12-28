@@ -1433,8 +1433,19 @@ namespace mbiXaddin
             Microsoft.Office.Interop.Excel.Window window = null;
             try
             {
-                window = Globals.ThisAddIn.Application.ActiveWindow;
-                string problem = ModuleSession.OpenWebWindow(new IntPtr(window?.Hwnd ?? Globals.ThisAddIn.Application.Hwnd));
+                IntPtr excel = IntPtr.Zero;
+                try
+                {
+                    window = Globals.ThisAddIn.Application.ActiveWindow;
+                    excel = new IntPtr(window?.Hwnd ?? Globals.ThisAddIn.Application.Hwnd);
+                }
+                catch (COMException ex)
+                {
+                    // Excel is busy. No window tells the press so, and it answers in words for the user.
+                    _logger?.LogWarning($"The press's Excel window could not be read ({ex.GetType().Name}).", SourceName);
+                }
+
+                string problem = ModuleSession.OpenWebWindow(excel);
                 if (problem != null) DialogHelper.ShowWarning(problem, title);
             }
             catch (Exception ex)

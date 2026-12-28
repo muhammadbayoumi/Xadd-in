@@ -18,11 +18,16 @@ namespace mbi.platform.drawing
         /// <param name="topLeft">The table's upper left corner on paper, in millimetres.</param>
         /// <param name="rows">The rows, top to bottom; at least one, all of the first row's width.</param>
         /// <param name="textSize">The cells' text size in millimetres: over 0 and at most <see cref="Scene.MostSize"/>.</param>
+        /// <param name="padding">
+        /// The room between a cell's side and text set to that side, in millimetres, 0 or more: for a table drawn enlarged, whose room
+        /// grows with its text.
+        /// </param>
         /// <returns>The border, then the rules between rows, then the rules between cells row by row, then a label for each cell with text.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="rows"/> is null.</exception>
         /// <exception cref="ArgumentException">The list of rows is empty, holds a null row or rows of different widths, or the id is null, empty or white space.</exception>
-        /// <exception cref="ArgumentOutOfRangeException">A coordinate of <paramref name="topLeft"/> passes <see cref="Scene.MostCoordinate"/>, or the text size is out of range.</exception>
-        public static Layer Build(string id, Point2 topLeft, IReadOnlyList<SheetTableRow> rows, double textSize)
+        /// <exception cref="ArgumentOutOfRangeException">A coordinate of <paramref name="topLeft"/> passes <see cref="Scene.MostCoordinate"/>, the text size is out of range, or the padding is negative or not finite.</exception>
+        public static Layer Build(string id, Point2 topLeft, IReadOnlyList<SheetTableRow> rows, double textSize,
+                                  double padding = CellPaddingMm)
         {
             rows = Require.Items(rows, nameof(rows));
             if (rows.Count == 0) throw new ArgumentException("A table has at least one row.", nameof(rows));
@@ -33,6 +38,8 @@ namespace mbi.platform.drawing
                                                               r + 1, rows[r].Width, width), nameof(rows));
             Require.Point(topLeft, nameof(topLeft));
             Require.Size(textSize, nameof(textSize));
+            if (!(padding >= 0 && padding <= Scene.MostSize))
+                throw new ArgumentOutOfRangeException(nameof(padding), padding, "A cell's padding is 0 mm or more, and finite.");
 
             double left = topLeft.X, top = topLeft.Y, height = 0;
             foreach (SheetTableRow row in rows) height += row.Height;
@@ -75,8 +82,8 @@ namespace mbi.platform.drawing
                 {
                     if (cell.HasText)
                     {
-                        double anchorX = cell.Alignment == LabelAlignment.MiddleLeft ? x + CellPaddingMm
-                                       : cell.Alignment == LabelAlignment.MiddleRight ? x + cell.Width - CellPaddingMm
+                        double anchorX = cell.Alignment == LabelAlignment.MiddleLeft ? x + padding
+                                       : cell.Alignment == LabelAlignment.MiddleRight ? x + cell.Width - padding
                                        : x + cell.Width / 2;
                         primitives.Add(new Label(default(EntityRef), new Point2(anchorX, middle), cell.Text, textSize, SizeUnit.Paper,
                                                  cell.Alignment, 0, SheetRoles.Text));

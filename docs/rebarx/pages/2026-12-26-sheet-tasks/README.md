@@ -14,3 +14,9 @@ Each picture shows what a build task asks for, printed from a local trial on mai
 In the trial the head's and the toe's details also said LAST. That is not wanted: the extra line made the head's detail smaller, 1:50 in place of 1:20 on one tested pile.
 
 `bundle-note.patch` is the trial of the note on a bundle's laps (#1809).
+
+## S7, the bars named on the sections (#2202)
+
+`section-names.png` is the picture, `section-names.patch` its trial and `section-names-sweep.txt` the script that tried it on 240 random piles. A drawing aid, not code to copy.
+
+S8's trial stands with [the sheets' reading](../2026-12-27-sheets-read/), and S11, the legend, has none: #1980 keeps it.

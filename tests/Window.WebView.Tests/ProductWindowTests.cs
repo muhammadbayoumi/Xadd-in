@@ -28,6 +28,9 @@ namespace Window.WebView.Tests
     public sealed class ProductWindowTests : IDisposable, IValidationScheduler
     {
         private readonly FakeWindows _windows = new FakeWindows();
+        private readonly FakeFrame _frame = new FakeFrame();
+        // The window made last.
+        private WebWindow _shown;
         private readonly RecordingLog _log = new RecordingLog();
         private Func<WindowSettings, WindowTheme> _theme = settings => WindowTheme.ForSettings(settings.Look, settings.Theme, false, 4, true);
         private readonly Store _store = new Store();
@@ -91,7 +94,7 @@ namespace Window.WebView.Tests
 
         private ProductWindow Make(IWindowClipboard clipboard = null)
         {
-            var window = new ProductWindow(_windows, _windows, w => new WebPage(w, _log, () =>
+            var window = new ProductWindow(_windows, _windows, _frame, w => new WebPage(w, _log, () =>
             {
                 var made = new FakeBrowser(_windows);
                 _made.Add(made);
@@ -99,7 +102,139 @@ namespace Window.WebView.Tests
             }, () => Task.CompletedTask, 30000), _store, _log, "DuctX", FakeWindows.Near, "web", settings => _theme(settings), "DuctX", "1.2.3", CultureInfo.InvariantCulture.NumberFormat,
                 File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")), clipboard: clipboard);
             _ends.Add(window.Window);
+            _shown = window.Window;
             return window;
+        }
+
+        // The inside grows by Windows' title bar as the page is ready, and the page hears of that size and no other. The page gone, by
+        // a new browser or a reload, Windows' title bar is there until the next one is ready.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void The_page_has_the_title_bar_for_as_long_as_it_is_there(bool newBrowser)
+        {
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            // FakeWindows places nothing, and the form's own size is under the smallest: it would grow as the title bar goes.
+            window.Window.Size = new Size(1000, 700);
+            Rectangle outside = window.Window.Bounds;
+            int windows = window.Window.ClientSize.Height;
+            Assert.Null(window.Window.Caption);
+
+            string[] first = Got(true).Where(m => m[0] == '{').ToArray();
+            int page = window.Window.ClientSize.Height;
+            Assert.True(page > windows + 20, page + " and " + windows);
+            Assert.Equal(new[] { "theme", "widths", "caption" }, first.Take(3).Select(m => m.Split('"')[3]));
+            Assert.Single(first, m => m.Contains("\"widths\""));
+            Assert.Equal(new[] { _theme(WindowSettings.Install).Edge }, _frame.Edges.Distinct());
+
+            SendMessage(window.Window.Controls.OfType<TitleBarButtons>().Single().Handle, 0xA0, new IntPtr(20), IntPtr.Zero);
+            Got();
+            _made.Last().End(newBrowser ? PageRepair.NewBrowser : PageRepair.LoadAgain);
+            Pump(() => window.Window.Caption == null);
+            Assert.Null(window.Window.Caption);
+            Assert.Equal(windows, window.Window.ClientSize.Height);
+            Assert.Equal(outside, window.Window.Bounds);
+            if (newBrowser) Pump(() => _made.Count == 2);
+
+            // The button that was under the pointer is not: what the new page hears first is its look.
+            string[] again = Got(true).Where(m => m[0] == '{').ToArray();
+            Assert.NotNull(window.Window.Caption);
+            Assert.Equal(page, window.Window.ClientSize.Height);
+            Assert.Equal(new[] { "theme", "widths", "caption" }, again.Take(3).Select(m => m.Split('"')[3]));
+            Assert.Single(again, m => m.Contains("\"caption\",\"v\""));
+            Assert.Empty(_log.Errors);
+        }
+
+        private void InFront(ProductWindow window)
+        {
+            SendMessage(window.Window.Handle, 0x0006, IntPtr.Zero, null);
+            SendMessage(window.Window.Handle, 0x0006, new IntPtr(1), null);
+            Pump();
+        }
+
+        [Fact]
+        public void Brought_in_front_before_its_page_is_ready_it_keeps_Windows_title_bar()
+        {
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            InFront(window);
+            Assert.Null(window.Window.Caption);
+        }
+
+        [Fact]
+        public void A_bad_message_of_a_page_that_is_there_leaves_it_the_title_bar()
+        {
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            Got(true);
+            _made.Last().Send(@"{""t"":""drag"",""v"":1}");
+            Pump();
+            Assert.NotEmpty(_log.Errors.Concat(_log.Warnings));
+            Assert.NotNull(window.Window.Caption);
+        }
+
+        [Fact]
+        public void A_window_at_its_smallest_is_as_high_with_its_page_as_without()
+        {
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            window.Window.Size = new Size(10, 10);
+            int opening = window.Window.Height;
+            Got(true);
+            window.Window.Size = new Size(10, 10);
+            Assert.Equal(opening, window.Window.Height);
+        }
+
+        [Fact]
+        public void The_page_is_told_what_is_under_the_pointer_and_that_it_is_maximized()
+        {
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            Got(true);
+            SendMessage(window.Window.Controls.OfType<TitleBarButtons>().Single().Handle, 0xA0, new IntPtr(20), IntPtr.Zero);
+            Assert.Contains(Got(), m => m.Contains(@"""over"":""close"""));
+            SendMessage(window.Window.Controls.OfType<TitleBarButtons>().Single().Handle, 0x2A2, IntPtr.Zero, IntPtr.Zero);
+            Got();
+            _frame.Maximized = true;
+            window.Window.Height += 10;
+            Assert.Contains(Got(), m => m.Contains(@"""maximized"":true"));
+        }
+
+        [Fact]
+        public void The_edge_follows_a_new_look()
+        {
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            Got(true);
+            _frame.Edges.Clear();
+            _theme = settings => WindowTheme.ForSettings(settings.Look, settings.Theme, false, 5, true);
+            InFront(window);
+            Assert.Equal(_theme(WindowSettings.Install).Edge, _frame.Edges.Last());
+        }
+
+        [Fact]
+        public void A_page_that_cannot_be_told_its_look_leaves_Windows_its_title_bar()
+        {
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            Func<WindowSettings, WindowTheme> usual = _theme;
+            _theme = settings => throw new InvalidOperationException("no look");
+            Got(true);
+            Assert.Null(window.Window.Caption);
+            Assert.NotEmpty(_log.Errors);
+            Assert.All(_log.Errors, error => Assert.EndsWith(" no look", error));
+
+            _theme = usual;
+            Got(true);
+            Assert.NotNull(window.Window.Caption);
         }
 
         private SampleProject Ducts(ProductWindow window, Func<IProductPages, IProductPages> with = null)
@@ -128,8 +263,9 @@ namespace Window.WebView.Tests
             FakeBrowser browser = _made.Last();
             if (ready) browser.Send(@"{""t"":""ready"",""v"":1,""protocol"":1}");
             Pump();
-            // Finish this window's queued sends even if DoEvents returned before their wake-up message.
-            if (window != null) window.EndInvoke(window.BeginInvoke(new Action(() => { })));
+            // Finish the window's queued sends even if DoEvents returned before their wake-up message: a late one was taken for the next (#2551).
+            window = window ?? _shown;
+            if (window?.IsHandleCreated == true) window.EndInvoke(window.BeginInvoke(new Action(() => { })));
             string[] got = browser.Did.ToArray();
             browser.Did.Clear();
             return got;
@@ -236,7 +372,7 @@ namespace Window.WebView.Tests
         {
             var engine = new WebEngine(Path.Combine(Path.GetTempPath(), "mbi-no-browser"));
             _ends.Add(engine);
-            var window = new ProductWindow(_windows, _windows, engine, _store, _log, "DuctX", FakeWindows.Near, "web", settings => _theme(settings), "DuctX", "1.2.3", CultureInfo.InvariantCulture.NumberFormat,
+            var window = new ProductWindow(_windows, _windows, _frame, engine, _store, _log, "DuctX", FakeWindows.Near, "web", settings => _theme(settings), "DuctX", "1.2.3", CultureInfo.InvariantCulture.NumberFormat,
                 File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             _ends.Add(window.Window);
             object Held(object by, string field) => by.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(by);
@@ -252,7 +388,7 @@ namespace Window.WebView.Tests
             ProductWindow window = Make();
             Ducts(window);
             window.Open();
-            var all = new[] { "theme", "widths", "frame", "table", "table" };
+            var all = new[] { "theme", "widths", "caption", "frame", "table", "table" };
             Assert.Equal(all, Kinds(Got(true)));
             _made[0].End(PageRepair.NewBrowser);
             Pump();
@@ -463,10 +599,11 @@ namespace Window.WebView.Tests
             Assert.Equal(1000, window.Window.ClientSize.Width);
             Assert.Contains(@"""sidebar"":{""width"":320", Got().First());
 
+            // But for the title bar: where the desktop is a live one, a minimized window is no longer in front.
             window.Window.WindowState = FormWindowState.Minimized;
-            Assert.Empty(Got());
+            Assert.DoesNotContain(Kinds(Got()), kind => kind != "caption");
             window.Window.WindowState = FormWindowState.Normal;
-            Assert.Empty(Got());
+            Assert.DoesNotContain(Kinds(Got()), kind => kind != "caption");
         }
 
         // A screen whose work area holds less than the smallest window at Windows' text of 200 %, which is 1200 × 800 inside
@@ -522,13 +659,14 @@ namespace Window.WebView.Tests
 
             // WM_ENTERSIZEMOVE and WM_EXITSIZEMOVE.
             SendMessage(window.Window.Handle, 0x0231, IntPtr.Zero, null);
-            window.Window.ClientSize = new Size(1000, 600);
-            window.Window.ClientSize = new Size(1000, 560);
+            // The outside: .NET counts Windows' title bar in where a program gives the inside.
+            window.Window.Height -= 40;
+            window.Window.Height -= 40;
             Assert.Empty(Read());
             SendMessage(window.Window.Handle, 0x0232, IntPtr.Zero, null);
             Assert.Equal(new[] { "drawing" }, Kinds(Read()));
             // With no hand on the edge, as when it is maximized, at once.
-            window.Window.ClientSize = new Size(1000, 640);
+            window.Window.Height += 80;
             Assert.Equal(new[] { "drawing" }, Kinds(Read()));
         }
 

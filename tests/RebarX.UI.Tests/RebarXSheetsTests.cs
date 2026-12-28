@@ -151,6 +151,7 @@ namespace RebarX.UI.Tests
             // P4 has no cage length, so the drawings leave it out: the first type drawn comes first.
             RebarXSheets withP1 = Of(Types(Sheet.Row("P4", 1200, 75, null, 4), P1));
             Assert.Equal(new[] { "P4" }, withP1.Drawings.LeftOut.Select(t => t.Mark));
+            Assert.Null(withP1.ScheduleSheetView("P4"));
             Assert.Equal("P1", withP1.FirstDrawn);
 
             // Alone, nothing is drawn and there is no first type.
@@ -189,6 +190,44 @@ namespace RebarX.UI.Tests
             Assert.Null(noSheet);
         }
 
+        /// <summary>Only the last requested schedule is kept.</summary>
+        [Fact]
+        public void ScheduleSheetByMark()
+        {
+            var sheets = Of(WithP5(1200));
+            var first = sheets.ScheduleSheetOf("P1", out var why);
+            Assert.NotNull(first);
+            Assert.Null(why);
+            Assert.Same(first, sheets.ScheduleSheetOf("P1", out _));
+            var other = sheets.ScheduleSheetOf("P5", out why);
+            Assert.NotNull(other);
+            Assert.NotSame(first, other);
+            Assert.Null(why);
+        }
+
+        /// <summary>A type left out of the drawings has no schedule sheet, though its zones are typed.</summary>
+        [Fact]
+        public void ScheduleSheetOfATypeLeftOut()
+        {
+            TableSnapshot[] tables = WithP5(1200);
+            tables[0] = Types(P1, Sheet.Row("P5", 1200, 75, null, 1));
+            var sheets = Of(tables);
+            Assert.Equal("P5", Assert.Single(sheets.Drawings.LeftOut).Mark);
+            Assert.NotEmpty(sheets.Schedule.Types.Single(t => t.Mark == "P5").Zones);
+            Assert.Null(sheets.ScheduleSheetView("P5"));
+            Assert.Null(sheets.ScheduleSheetOf("P5", out var why));
+            Assert.Null(why);
+        }
+
+        /// <summary>A cage with its spiral left out still has a schedule.</summary>
+        [Fact]
+        public void ScheduleWithoutSpiral()
+        {
+            var sheets = Of(Sheet.Read(RebarXTables.SpiralZones));
+            Assert.NotNull(sheets.ScheduleSheetOf("P1", out var why));
+            Assert.Null(why);
+        }
+
         [Theory]
         [InlineData(null)]
         [InlineData("P9")]
@@ -217,6 +256,9 @@ namespace RebarX.UI.Tests
                     Assert.Null(why);
                     Assert.Null(sheets.SectionsSheetOf(mark, out why));
                     Assert.Null(why);
+                    Assert.Null(sheets.ScheduleSheetView(mark));
+                    Assert.Null(sheets.ScheduleSheetOf(mark, out why));
+                    Assert.Null(why);
                 }
             }
         }
@@ -227,6 +269,7 @@ namespace RebarX.UI.Tests
             var log = new Log();
             RebarXSheets sheets = Of(log, Types(P1, Sheet.Row("P2", 1200, 75, 18000, 4)));
             const string words = "P2 has no Sheet 2: its cage isn't entered yet. Type its zones in Cage first.";
+            Assert.Null(sheets.ScheduleSheetView("P2"));
 
             Assert.Null(sheets.SheetOf("P2", out string noSheet));
             Assert.Equal(words, noSheet);
@@ -251,6 +294,8 @@ namespace RebarX.UI.Tests
             var extra = sheets.ListsSheetOf("P1", out why);
             Assert.Null(why);
             Assert.NotNull(extra);
+            Assert.Contains("3 OF 4", Drawing.RebarXScheduleSheetTests.Title(sheets.ScheduleSheetOf("P1", out _)));
+            Assert.Contains("4 OF 4", Drawing.RebarXScheduleSheetTests.Title(extra));
             Assert.Same(extra, sheets.ListsSheetOf("P1", out _));
             Assert.Empty(sheets.NoSheets());
             string detail = Assert.Single(sheets.ListWarnings).Value.Detail;
@@ -288,7 +333,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void SheetOf_ATypeThatDoesNotFit_SaysSo_AndLogsTheTypeAlone_Once()
+        public void SheetOf_ATypeThatDoesNotFit_SaysSo_AndLogsTheRow_Once()
         {
             var log = new Log();
             RebarXSheets sheets = Of(log, Types(Sheet.Row("P1", 3100, 75, 18000, 24)));
@@ -298,9 +343,9 @@ namespace RebarX.UI.Tests
             Assert.Null(sheets.SheetOf("P1", out noSheet));
             Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", noSheet);
 
-            // The refusal is logged once, in all, and names the type alone.
+            // The refusal is logged once, in all, and names the row alone.
             string warning = Assert.Single(log.Warnings);
-            Assert.StartsWith("RebarX has no sheet 2 of pile type P1 (", warning);
+            Assert.StartsWith("RebarX has no sheet 2 for Pile types, row 1 (", warning);
         }
 
         [Fact]
@@ -333,7 +378,7 @@ namespace RebarX.UI.Tests
             Assert.Equal("P5 has no Sheet 3: its drawings don't fit on the sheet.", noSheet);
 
             string warning = Assert.Single(log.Warnings);
-            Assert.StartsWith("RebarX has no sheet 3 of pile type P5 (", warning);
+            Assert.StartsWith("RebarX has no sheet 3 for Pile types, row 2 (", warning);
         }
 
         [Fact]
@@ -383,7 +428,7 @@ namespace RebarX.UI.Tests
             KeyValuePair<string, string> warning = Assert.Single(sheets.ScaleWarnings);
             Assert.Equal("P1", warning.Key);
             Assert.Contains("head detail at 1:25", warning.Value);
-            Assert.Equal(new[] { "Pile types, P1, Diameter. " + warning.Value }, log.Warnings);
+            Assert.Equal(new[] { "Pile types, row 1, Diameter. " + warning.Value }, log.Warnings);
         }
     }
 }

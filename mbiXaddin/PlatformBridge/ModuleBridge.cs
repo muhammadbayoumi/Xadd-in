@@ -18,7 +18,6 @@ using mbiXaddin.Bootstrap;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.Modules;
-using mbiXaddin.Core.UI;
 
 namespace mbiXaddin.PlatformBridge
 {
@@ -208,27 +207,36 @@ namespace mbiXaddin.PlatformBridge
 
         /// <summary>
         /// Opens the web window on the workbook in front, in a Developer build only (#2029). Null when it is open, and else why
-        /// it is not, in words for the user. A release build holds none of it.
+        /// it is not, in words for the user. No Excel window (zero) means that Excel would not say. A release build holds none of it.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static string OpenWebWindow(IntPtr excelWindow)
         {
 #if DEBUG
+            // Excel did not answer the press, which logged it.
+            if (excelWindow == IntPtr.Zero) return WebWindowRun.Unreadable;
             ILoggerService logger = Resolve<ILoggerService>();
-            // First: it makes the services, which a first press has not made yet.
-            WorkbookRef front = ActiveWorkbook(logger);
+            Shell();
+            WorkbookRef front;
+            try
+            {
+                front = _anchors.ForActiveWorkbook();
+            }
+            catch (Exception failure) when (failure is COMException || failure is InvalidComObjectException)
+            {
+                logger?.LogWarning($"The press's workbook could not be read ({failure.GetType().Name}).", SourceName);
+                return WebWindowRun.Unreadable;
+            }
             ModuleDescriptor rebarX = ModuleCatalog.RebarX;
             ModuleEntry entry = GetOrCreateEntry(rebarX, logger);
-            // The runtime tells a failure once, in its own dialog. After that a press on this button would do nothing without a word.
+            // The reporter speaks only on the first permanent failure. Cover the pending retry and later presses here.
             bool told = entry.Runtime.State == ModuleRuntimeState.Failed && !entry.Runtime.RetryPending;
             if (!entry.Runtime.EnsureReady(() => entry.Adapter))
             {
-                return told
-                    ? ModuleFailureCopy.Body(ModuleFailureDialogKind.StartFailed, ModuleRuntimeMap.StartFailureCause(entry.Runtime.Failure), rebarX.DisplayName)
-                    : null;
+                return ModuleRuntimeMap.WebStartProblem(entry.Runtime, told, rebarX.DisplayName);
             }
 
-            return WebWindowRun.Open(_shellServices, front, excelWindow, (mbi.window.pages.IPagedProduct)entry.Runtime.Module, ThemeSignals(logger).ThemeFor);
+            return WebWindowRun.Open(_shellServices, front, excelWindow, (mbi.window.pages.IPagedProduct)entry.Runtime.Module, () => ThemeSignals(logger));
 #else
             return null;
 #endif

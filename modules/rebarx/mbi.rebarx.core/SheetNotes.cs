@@ -21,9 +21,8 @@ namespace mbi.rebarx.core
         /// The notes block's lines for one pile type, in the page's order:
         /// <list type="number">
         /// <item>the units;</item>
-        /// <item>the bar-shapes reference, the project's edition of BS 8666 (#1555): the schedule complies with it where it
-        /// rounds as the code says, and takes its shape codes and steel notation alone where it does not (#1556, the
-        /// owner's answer issuecomment-7964322326);</item>
+        /// <item>the BS 8666 edition for shape codes and steel notation, regardless of rounding. The compliance claim
+        /// belongs to the A4 schedule (#1649).</item>
         /// <item>the steel's letter and grades, which BS 8666:2020 gives on two lines;</item>
         /// <item>the cover to the spiral, or to the main bars where the spiral is left out (#1839): the type's own or the project's;</item>
         /// <item>the sizes that set the main bar laps and all spiral and ring sizes, each once in mark order, written as
@@ -63,8 +62,7 @@ namespace mbi.rebarx.core
             var lines = new List<string>
             {
                 "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE.",
-                (preferences.RoundAsCode == true ? "THIS SCHEDULE COMPLIES WITH " : "SHAPE CODES AND STEEL NOTATION TO ")
-                    + BarShapes.Name(type.ShapeReference) + ".",
+                "SHAPE CODES AND STEEL NOTATION TO " + BarShapes.Name(type.ShapeReference) + ".",
             };
             lines.AddRange(Steel(letter, type.ShapeReference));
 
