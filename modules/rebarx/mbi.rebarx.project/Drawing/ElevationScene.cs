@@ -15,6 +15,8 @@ namespace mbi.rebarx.ui.drawing
     /// </summary>
     public static class ElevationScene
     {
+        internal static readonly AnnotationLayout WindowLayout = AnnotationFit.ForLayer("annotation");
+
         // The cage is drawn four times as tall as the pile is wide (plan #310 issuecomment-7690083367): the concept page's
         // cage, 400 by 96 px.
         private const double Tall = 4;
@@ -615,7 +617,8 @@ namespace mbi.rebarx.ui.drawing
                 foreach (double at in levels)
                 {
                     texts.Add(Line(pile, -halfWidth - 14 * across, at, -halfWidth, at, Tick));
-                    texts.Add(Text(pile, -halfWidth - 17 * across, at, TwoDecimals(at / 1000), LabelAlignment.MiddleRight, false));
+                    texts.Add(Text(pile, -halfWidth - 17 * across, at, TwoDecimals(at / 1000), LabelAlignment.MiddleRight, false)
+                        .WithAnnotation(AnnotationKind.Required, Place(-halfWidth - 14 * across, at)));
                 }
             }
 
@@ -624,18 +627,26 @@ namespace mbi.rebarx.ui.drawing
             {
                 SectionCut cut = cuts[i];
                 double at = letters[i];
+                Primitive leftLeader = null, rightLeader = null;
                 if (Math.Abs(at - cut.At) > Slack)
                 {
-                    if (!paperRatio.HasValue) texts.Add(Line(pile, -halfWidth - 12 * across, cut.At, -halfWidth - 14 * across, at, Tick));
-                    texts.Add(Line(pile, halfWidth + 12 * across, cut.At, halfWidth + 14 * across, at, Tick));
+                    if (!paperRatio.HasValue)
+                    {
+                        leftLeader = Line(pile, -halfWidth - 12 * across, cut.At, -halfWidth - 14 * across, at, Tick);
+                        texts.Add(leftLeader);
+                    }
+                    rightLeader = Line(pile, halfWidth + 12 * across, cut.At, halfWidth + 14 * across, at, Tick);
+                    texts.Add(rightLeader);
                 }
                 // On paper the left letter stands over its own mark, or not at all where the letters had to spread or a zone's line runs
                 // through it: the levels and the other marks crowd that side, and the right keeps every letter (#1910).
                 if (!paperRatio.HasValue)
-                    texts.Add(Text(pile, -halfWidth - 15 * across, at, cut.Letter, LabelAlignment.MiddleRight, false));
+                    texts.Add(Text(pile, -halfWidth - 15 * across, at, cut.Letter, LabelAlignment.MiddleRight, false)
+                        .WithAnnotation(AnnotationKind.Mark, Place(-halfWidth - 12 * across, cut.At), leftLeader));
                 else if (Math.Abs(at - cut.At) <= Slack && !levels.Any(l => l < cut.At && l > cut.At - LetterMm * paperRatio.Value / exaggeration))
                     texts.Add(Text(pile, -halfWidth - 4.25 * paperRatio.Value, at, cut.Letter, LabelAlignment.BottomCentre, true));
-                texts.Add(Text(pile, halfWidth + 15 * across, at, cut.Letter, LabelAlignment.MiddleLeft, paperRatio.HasValue));
+                var right = Text(pile, halfWidth + 15 * across, at, cut.Letter, LabelAlignment.MiddleLeft, paperRatio.HasValue);
+                texts.Add(paperRatio.HasValue ? right : right.WithAnnotation(AnnotationKind.Mark, Place(halfWidth + 12 * across, cut.At), rightLeader));
             }
 
             if (paperRatio.HasValue)
@@ -658,10 +669,10 @@ namespace mbi.rebarx.ui.drawing
                 texts.Add(Text(pile, halfWidth + 30 * across, (stretch.From + stretch.To) / 2 + 14 * down,
                                steel + Number(stretch.Bar.Bar) + "@" + Number(stretch.Bar.B.Value), LabelAlignment.MiddleLeft, paperRatio.HasValue));
 
-            texts.Add(Text(pile, 0, length + 18 * down, Title(type), LabelAlignment.Centre, paperRatio.HasValue));
+            texts.Add(Text(pile, 0, length + 18 * down, Title(type), LabelAlignment.Centre, false).WithAnnotation(AnnotationKind.Title));
             texts.Add(Text(pile, 0, length + 34 * down,
                            "drawn " + Number(Math.Round(tall, 2)) + "\u00D7 as tall as wide \u00B7 vertical " + TwoDecimals(exaggeration),
-                           LabelAlignment.Centre, paperRatio.HasValue));
+                           LabelAlignment.Centre, false).WithAnnotation(AnnotationKind.Note));
             return texts;
         }
 

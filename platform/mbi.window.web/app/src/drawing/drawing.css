@@ -52,6 +52,10 @@
   line-height: 16px;
   color: var(--drawing-annotation);
   pointer-events: none;
+  /* One line: a second one would lie over the drawing's lowest words. The elevation writes the whole name. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .drawing-count {
