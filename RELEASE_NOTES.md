@@ -26,10 +26,12 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX sheets, where some main bars stop higher than others, the elevation now draws each bar where the sections show it. At a cage joint the sections keep the bars of each cage side by side.
 - In RebarX, Checks on Pile types updates faster after an edit when many piles share names.
 - RebarX export warnings now tell you which pile types have no spiral and ring details on sheet 2, why they do not fit and where to find the bar dimensions.
+- On RebarX sheet 2, a section letter now stands clear of the line under the pile cap. Before, the line could run through the letter.
 - In RebarX's tables, a paste from Excel keeps every decimal, and one copied value fills all the cells you selected. Ctrl+D copies the first row's values down. A paste that is refused now says why and what to do.
 - On RebarX's sheet 2, a ring callout now gives the spacing the rings are drawn at, and the last gap where it is shorter, such as @2000, LAST 925.
 - RebarX: the sheets have a new title block, with the fields of ISO 7200. It adds the legal owner (the contractor in Parties), the document type, the sheet size, the units, and the revision beside the drawing number.
 - RebarX now checks each pile's cage against ACI 318-25: the number of main bars, their steel and how far down they go, the spiral's size, pitch, lap and end turns, and the cover. Each is a warning that names the clause, says why, and which cell to correct. No bar or drawing changes. Settings names the code, Detailing reference; ACI 318-25 is the one RebarX has so far.
+- On RebarX's sheets, where the piles of a type have different cut-offs, each level is now given from the highest pile to the lowest. Before, only depths were given. A new Settings choice, Levels where cut-offs differ, offers two other ways.
 - On RebarX's sheets, the elevation now writes each reinforcement zone's steel and length together, in one line beside the dimension line. A new Settings choice, Zone lengths, can put them in a break of the line instead.
 - In RebarX Settings, the bottom scroll bar now appears only when the columns need more room, even after you narrow or restore the window.
 - In RebarX, text or an Excel error in a Settings cell that needs a number, such as a lap or the embedment, now says what RebarX used in its place and why. Before, it said only that the cell was wrong.
@@ -86,10 +88,12 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, Z-02 now tells you when the clearance above the toe leaves no room for a spiral or a ring, even with the first level at the head.
 - RebarX no longer runs without end on some piles with very short stock bars, bundles of three and blank laps. It says that the lap is too long for the stock bar, and leaves the main bars out.
 - RebarX adjusts bundled bar cuts when the number of bars changes. If the final lap starts are still too close, a warning shows the measured and required spacing. The bars remain in the schedule and drawing.
+- In RebarX, when Excel is busy, Undo and Redo of several deleted rows now leave the table as it was. Before, the other rows kept their new numbers, and nothing could be undone or redone any more.
 
 - RebarX can resize BBS tables during Calculate even when a row change cuts through an array formula. It clears the whole blocking formula on the BBS sheet.
 - RebarX can calculate again after Excel expands the empty mass by pile type table when you type just below it.
 - RebarX now keeps a typed main bar lap that fits the stock bar, even beside bundles of three where another bar size needs a replacement lap.
+- Add zone starts with the last zone's values.
 - RebarX measures clear spacing between the facing bars of evenly spaced bundles and lap groups. Warnings show extra decimal places when rounding would hide a shortfall.
 - On RebarX sheet 2, where two cages' spirals use the same bar, each cage now gives the number of its own, such as (04) · 35 H12 @150.
 - In RebarX Settings, choose **At lower cage start** under **Added bars start** to extend added bars to match a lower cage bar of the same size. Where there is no matching cage, the bars start at the zone top. The default remains **At zone top**.
@@ -143,6 +147,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX sheets, a long note now goes on to a next line instead of running past the frame.
 - A long project name now prints whole on RebarX's sheets, on up to three lines and then smaller. Before, it ran past the sheet's edge and was cut.
 - RebarX now warns you in Settings if the project name still prints past its block after fitting it on up to three lines in smaller type. You can still print the sheets.
+- RebarX now writes single bars as 13 H32, with a space after the count. Bundles still read 13×2H32.
 - If a row's name reappears elsewhere with different details while Excel is busy, the window now explains why it skipped the waiting edit.
 - RebarX's sheet notes now say that one spiral laps the other where its pitch or size changes inside a cage, and that the rings in a cage joint belong to the upper cage.
 - RebarX's sheet note on laps now gives only the main bar laps that the pile has. Where the bars change size it says that the lap is the larger bar's. Before, it also gave the smaller bar's own lap, which was shorter than the one drawn.

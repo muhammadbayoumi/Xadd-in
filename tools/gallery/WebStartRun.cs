@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using mbi.platform.projects;
 using mbi.window.webview;
@@ -75,12 +76,17 @@ namespace mbi.gallery
                 using (var window = WebProduct.Open("clay.light", engine, store, log, owner, copy).Window)
                 {
                     long shown = clock.ElapsedMilliseconds;
-                    return (read, shown, WaitForRows(window, clock));
+                    Task<string> QueryRows()
+                    {
+                        var core = window.Controls.OfType<WebView2>().FirstOrDefault()?.CoreWebView2;
+                        return core?.ExecuteScriptAsync("!!document.querySelector('.tables tr[data-row]')");
+                    }
+                    return (read, shown, WaitForRows(window, () => clock.ElapsedMilliseconds, QueryRows));
                 }
             }
         }
 
-        private static long WaitForRows(WebWindow window, Stopwatch clock)
+        internal static long WaitForRows(Form window, Func<long> elapsedMilliseconds, Func<Task<string>> query)
         {
             long? rows = null;
             Exception failure = null;
@@ -91,16 +97,16 @@ namespace mbi.gallery
                 {
                     try
                     {
-                        if (clock.ElapsedMilliseconds < 60000)
+                        if (elapsedMilliseconds() < 60000)
                         {
                             if (pending) return;
-                            var core = window.Controls.OfType<WebView2>().FirstOrDefault()?.CoreWebView2;
-                            if (core == null) return;
+                            var request = query();
+                            if (request == null) return;
                             pending = true;
-                            string answer = await core.ExecuteScriptAsync("!!document.querySelector('.tables tr[data-row]')");
+                            string answer = await request;
                             pending = false;
                             if (window.IsDisposed || answer != "true") return;
-                            long elapsed = clock.ElapsedMilliseconds;
+                            long elapsed = elapsedMilliseconds();
                             if (elapsed < 60000) rows = elapsed;
                         }
                         if (!rows.HasValue) failure = new TimeoutException("The page showed no row within 60 seconds.");

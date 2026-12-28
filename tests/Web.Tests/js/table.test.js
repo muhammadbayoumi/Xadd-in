@@ -885,3 +885,10 @@ test('No line runs through the words of the new row', async () => {
   short.scroll(0, 60);
   equal(short.style(short.newRow().querySelector('.table-first'), '::after').backgroundColor, roles.border);
 });
+
+test('New row words select the first typed column', async () => {
+  const { head } = steps.fittings.find(each => each.t === 'table');
+  const { grid, newRow } = await openTables(tableOf(3, 10, { head }));
+  await click(newRow().querySelector('b'));
+  equal(grid.querySelector('[data-cursor]')?.dataset.at, '2');
+});

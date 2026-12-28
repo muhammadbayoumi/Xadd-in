@@ -207,9 +207,22 @@ namespace RebarX.UI.Tests
         {
             var sheets = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, null, 4)));
             var body = RebarXTabs.Drawing(sheets, null, null, _ => { }, _ => { });
-            Assert.Null(body.Choice);
-            Assert.Equal("Nothing to draw yet.", Assert.Single(body.Views).WhyNone);
+            Assert.Equal("P1", body.Choice.Chosen);
+            Assert.Equal(Assert.Single(body.Notes).Text, Assert.Single(body.Views).WhyNone);
             Assert.Equal("Not drawn: P1 (needs a valid Diameter, Cover and Cage length)", Assert.Single(body.Notes).Text);
+        }
+
+        [Fact]
+        public void An_omitted_choice_never_shows_another_elevation()
+        {
+            var sheets = Sheets(Sheet.Read(RebarXTables.PileTypes, Example.Rows()[PileTables.Types][0],
+                Sheet.Row("P3", 1200, 75, null, 4)));
+            var body = RebarXTabs.Drawing(sheets, "P3", null, _ => { }, _ => { });
+            Assert.Equal(new[] { "P1", "P3" }, body.Choice.Items.Select(i => i.Text));
+            Assert.Equal("P3", body.Choice.Chosen);
+            Assert.NotNull(body.Choice.Items.Last().Error);
+            Assert.Empty(body.Shown.Parts);
+            Assert.Equal("Not drawn: P3 (needs a valid Diameter, Cover and Cage length)", body.Shown.WhyNone);
         }
 
         private readonly PileDrawingBodies _bodies = new PileDrawingBodies();

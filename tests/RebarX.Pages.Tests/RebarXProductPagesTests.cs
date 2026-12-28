@@ -68,7 +68,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal(("RebarX", "rebarx"), (group.Title, group.Glyph));
             var pages = Assert.Single(group.Elements).Pages;
             var work = (RebarXProject)_project.Work;
-            var offered = new ProductPage[] { new PileTypesPage(work), new CagePage(), new PilesPage(work), new PileCapsPage() };
+            var offered = new ProductPage[] { new PileTypesPage(work), new CagePage(work, this, _ => { }), new PilesPage(work), new PileCapsPage() };
             Assert.Equal(offered.Where(p => p.Offered).Select(p => p.Id), pages.Select(p => p.Id));
             var types = pages.First();
             Assert.Equal(("pile-types", "Input", (int?)1, "rebarx.drawing"), (types.Id, types.Section, types.Count, types.OpensWithTab));
@@ -102,7 +102,7 @@ namespace RebarX.Pages.Tests
             Open();
             var before = Plan.Shown.Parts.Single().Scene;
             Edit();
-            Assert.Equal(new[] { "count 4", "rebarx.plan", "rebarx.drawing", "pile-types" }, _events);
+            Assert.Equal(new[] { "count 4", "rebarx.plan", "rebarx.drawing", "pile-types", "cage" }, _events);
             var moved = Plan.Shown.Parts.Single().Scene;
             Assert.NotSame(before, moved);
             Edit("Cut-off");
@@ -135,7 +135,7 @@ namespace RebarX.Pages.Tests
             Open("12-three-types");
             Assert.Equal("P1", Drawing.Choice.Chosen);
             Drawing.Choice.Choose("P3");
-            Assert.Equal("rebarx.drawing", Assert.Single(_events));
+            Assert.Equal(new[] { "cage", "rebarx.drawing" }, _events);
             Edit();
             Assert.Equal("P3", Drawing.Choice.Chosen);
         }

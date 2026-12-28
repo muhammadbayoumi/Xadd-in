@@ -201,11 +201,11 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void DifferentCutOffs_ShowDepths_AndKeepTheLength()
+        public void DifferentCutOffs_ShowBothLevels_AndKeepTheLength()
         {
             var view = Elevation(Type(new double?[] { 4000, 4000 }, 600, cutOffs: new[] { -2.0, -3.0 }));
-            Assert.Equal(new[] { "CAGE BOTTOM", "TOE 13.000", "UNREINFORCED 4000" }, Words(view));
-            Assert.Contains(All(view).OfType<Label>(), l => l.Text == "9.000");
+            Assert.Equal(new[] { "CAGE BOTTOM", "TO \u221212.000", "TO \u221216.000", "TO \u22123.000", "TOE \u221215.000", "UNREINFORCED 4000" }, Words(view));
+            Assert.Contains(All(view).OfType<Label>(), l => l.Text == "\u221211.000");
         }
 
         [Fact]
