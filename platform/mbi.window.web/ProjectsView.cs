@@ -102,10 +102,13 @@ namespace mbi.window.web
         }
         public void ShowProjects() => frame.Open("", WindowFrame.ProjectsPage);
 
-        public void Ask(ClosingQuestion question, Action<ClosingAnswer> answered) =>
+        public void Ask(ClosingQuestion question, Action<ClosingAnswer> answered)
+        {
             frame.Ask(new WindowQuestion(question.Title, question.Message, question.Cancel, question.DontSave, question.Save,
                 answer => answered(answer == CardAnswer.Action ? ClosingAnswer.Save :
                     answer == CardAnswer.Second ? ClosingAnswer.DontSave : ClosingAnswer.Cancel)));
+            later(host.ComeInSight);
+        }
 
         public void Confirm(ConfirmRequest question, Action<bool> answered) =>
             frame.Ask(new WindowQuestion(question.Title, question.Message, "Cancel", null, question.Label,
