@@ -116,7 +116,9 @@ function Row({ frame, widths, drags }: Shown) {
     <div className="top-page">
       <div className="top-row" ref={row}>
         {/* A tooltip takes the dragging away while it is open, and one here would keep it away under the pointer. */}
-        {project && title !== undefined && <h1 className="top-title" data-tip={drags ? undefined : `${project.title} / ${title}`}>
+        {page?.title !== undefined ? <h1 className="top-title" data-tip={drags ? undefined : page.title}>
+          <span className="cut" dir="auto">{page.title}</span>
+        </h1> : project && title !== undefined && <h1 className="top-title" data-tip={drags ? undefined : `${project.title} / ${title}`}>
           <bdi className="cut top-project">{project.title}</bdi><span className="top-between"> / </span><span className="cut" dir="auto">{title}</span>
         </h1>}
         {/* A menu whose button folds is made new, and so closed: hidden while it is open, it would come back with its button. */}
@@ -124,6 +126,7 @@ function Row({ frame, widths, drags }: Shown) {
           <WithMenu key={String(groups.length === 0)} name="More for this page" label="More for this page" groups={groups} className="button" kind="icon" placing={() => ({})}><Icon name="ellipsis" /></WithMenu>
         </span>
         <span className="top-drag" />
+        {page?.projects && <RowButton key={page.projects.open.press} button={page.projects.open} kind="plain" />}
         {own.map((button) => <span key={button.press} data-gives={button.press} hidden={!inRow(button)}><RowButton button={button} kind="plain" /></span>)}
         {/* By its number: another project's is another button, and a press that began on this one never ends on that. */}
         {page?.main && <span key={page.main.press} className="top-main" data-gives={page.main.press} hidden={away(page.main)}><RowButton button={page.main} kind="main" /></span>}

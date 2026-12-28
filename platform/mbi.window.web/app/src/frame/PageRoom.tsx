@@ -6,18 +6,20 @@ import { place } from '../place';
 import { WithMenu } from './MenuRows';
 import type { FrameToPage } from './messages';
 import { kindOf, PressButton, sameButton } from './PressButton';
+import { ProjectsList } from './ProjectsList';
 
 // What stands in the page beside its body: the banners over it, and the start page or the loading lines in its place. Each is a
 // place of its own and none is round the body, so one that fails to draw takes nothing from it.
 type Frame = FrameToPage['frame'];
 type PageBanner = NonNullable<Frame['page']>['banners'][number];
 type Start = NonNullable<Frame['page']>['start'];
+type Projects = NonNullable<Frame['page']>['projects'];
 
 // The last frame that came.
 let told: Frame | null = null;
 
 // What stands in the room: the page, its choice, and whether something covers its body.
-const bodyOf = (frame: Frame | null) => JSON.stringify([frame?.open?.project, frame?.open?.page, frame?.page?.choice?.chosen, frame?.page?.state, !frame?.page?.start]);
+const bodyOf = (frame: Frame | null) => JSON.stringify([frame?.open?.project, frame?.open?.page, frame?.page?.choice?.chosen, frame?.page?.state, !frame?.page?.start && !frame?.page?.projects]);
 
 /** Whether that frame changes more than what stands round the body. */
 export const changesBody = (frame: Frame) => bodyOf(frame) !== bodyOf(told);
@@ -137,13 +139,15 @@ const LOADING_AFTER = 300;
 interface Filled {
   page: string | null;
   start: Start;
+  projects: Projects;
+  title?: string;
   loading: boolean;
   lines: boolean;
   // still: in sight, and takes nothing, since what is typed now would be lost.
   body: 'seen' | 'still' | 'covered';
 }
 
-let filled: Filled = { page: null, start: null, loading: false, lines: false, body: 'seen' };
+let filled: Filled = { page: null, start: null, projects: null, loading: false, lines: false, body: 'seen' };
 let timer = 0;
 // What had the focus in the body when it was covered, and the page it is of.
 let left: { element: HTMLElement; page: string | null } | null = null;
@@ -184,22 +188,27 @@ function Fill(shown: Filled) {
     filled = shown;
   });
   if (shown.start !== null) return <StartPage key={shown.page} start={shown.start} />;
+  if (shown.projects) return <div className="tables projects"><ProjectsList projects={shown.projects} title={shown.title} /></div>;
   return shown.lines && <div className="loading" role="status" aria-live="off" aria-label="Loading">{Array.from({ length: 6 }, (_, at) => <i key={at} />)}</div>;
 }
 
 const [InPlaceOfBody, showFill] = place<Filled>(filled, Fill);
 
-function fill(page: string | null, start: Start, loading: boolean) {
+function fill(page: string | null, content: Frame['page']) {
+  const start = content?.start ?? null, projects = content?.projects ?? null;
+  const loading = !start && !projects && content?.state === 'loading';
   const same = page === filled.page;
   if (loading && same && filled.loading) return;
   clearTimeout(timer);
   if (filled.lines) say();
   const held = document.activeElement, inStart = held?.closest('.page-fill > .empty');
   // A page that was just opened shows an empty room, and not the page before it.
-  const body = !loading ? (start === null ? 'seen' : 'covered') : same && filled.body === 'seen' ? 'still' : 'covered';
+  const body = !loading ? (start || projects ? 'covered' : 'seen') : same && filled.body === 'seen' ? 'still' : 'covered';
   // Should this drawing fail, the page is no longer taken to be loading, and its next frame begins anew.
   filled = { ...filled, loading: false };
-  showFill({ page, start, loading, lines: false, body });
+  const fromList = held?.closest('.projects');
+  showFill({ page, start, projects, title: content?.title, loading, lines: false, body });
+  if (fromList && start && page === null) document.querySelector<HTMLElement>('.page-fill .empty [data-kind=main]')?.focus();
   if (held && inStart && document.activeElement === document.body) {
     // What is held or pressed again belongs to the button that has gone.
     ignoreHeldKey(document);
@@ -218,7 +227,7 @@ function fill(page: string | null, start: Start, loading: boolean) {
 export function tellRoom(frame: Frame) {
   told = frame;
   const page = pageOf(frame), before = stacked, opened = page !== before.page, banners = frame.page?.banners ?? [];
-  fill(page, frame.page?.start ?? null, frame.page?.start === null && frame.page.state === 'loading');
+  fill(page, frame.page);
   stack({ page, banners, ...(opened && { line: null }) });
   // Of what was drawn: a frame that failed says nothing.
   news = opened ? [] : stacked.banners.filter((each) => each.kind !== 'stop'
