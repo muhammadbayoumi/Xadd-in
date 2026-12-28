@@ -51,6 +51,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, undoing a deleted row now brings its values back as they were. Before, text such as 1-01 could come back as a date and an error such as #N/A as a long negative number. A cell could also come back empty in a table where two column names differ only by spaces or capital letters.
 - RebarX tables now use Excel's decimal and thousands separators when you type or paste numbers, even when you turn off “Use system separators”.
 - In RebarX, when Piles holds piles but none of a pile type, the Issues tab now says the type is counted from its typed Pile count, and gives the number. The counts, the masses and the drawings stay the same.
+- In RebarX's Drawing tab, the elevation's name and its note now stand above the drawing. A long pile name wraps onto more lines, and section letters and levels that are close together move clear of each other and of the bar labels.
 - On RebarX's sheets, the frame's centring marks no longer run through the words of a detail or a section.
 - RebarX Settings now lets you choose how the spirals meet at a cage joint. Choose a lap, closing turns, or both. Existing projects keep the lap by default. The pile's end turns remain a separate choice.
 - RebarX sheet 2 shows closing turns on both spirals at a cage joint when the schedule calls for them. The drawing spreads the turns for clarity and keeps their location at the joint even with a lap.
@@ -75,6 +76,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 - RebarX can resize BBS tables during Calculate even when a row change cuts through an array formula. It clears the whole blocking formula on the BBS sheet.
 - RebarX can calculate again after Excel expands the empty mass by pile type table when you type just below it.
+- RebarX now keeps a typed main bar lap that fits the stock bar, even beside bundles of three where another bar size needs a replacement lap.
 - RebarX measures clear spacing between the facing bars of evenly spaced bundles and lap groups. Warnings show extra decimal places when rounding would hide a shortfall.
 - On RebarX sheet 2, where two cages' spirals use the same bar, each cage now gives the number of its own, such as (04) · 35 H12 @150.
 - In RebarX Settings, choose **At lower cage start** under **Added bars start** to extend added bars to match a lower cage bar of the same size. Where there is no matching cage, the bars start at the zone top. The default remains **At zone top**.
@@ -191,6 +193,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - RebarX uses the ACI 318-25 laps when a lap in Settings is left blank: with no grades given, 48 bar diameters for main bars and spirals up to 19 mm, and 60 from 20 mm; a ring takes 48, which is not from the code. A new workbook now draws on its first Calculate.
 - In RebarX's window, the Output heading now has Bar schedule: the bar bending schedule Calculate wrote to the RebarX BBS sheet.
 - In RebarX's window tables, Tab now moves only between cells you can type in: it passes over × and the worked-out columns such as From–to.
+- RebarX: note 2 on the drawing sheets gives the code of the shape codes and the steel notation. It no longer says that a schedule complies.
 - In RebarX, sheet 2 now draws the spiral and ring details beside the sections at 1:10: the spiral as a true helix with its diameter and pitch, the ring with its diameter and its lap, and each bar's label. A sheet with a single section grows that section's row to hold both details.
 - In RebarX, sheet 2 now prints the spiral lighter in the elevation and at the bar's own width in the details. In the elevation, which is not drawn to scale, each turn's front and back halves print at 0.35 mm, lighter than the main bars. In the spiral details at 1:10, the spiral prints as wide as the bar is at that scale: an H12 is 1.2 mm in front and 0.84 mm behind. This holds in the PDF and in the window's view of sheet 2; the DWG and DXF files hold the nearest standard lineweights, 1.20 and 0.80 mm. In the PDF, the dashes of a dashed line now end square, so a wide dashed line keeps its gaps.
 - In RebarX's window, Settings has a Bar sizes list: the bar sizes the project uses, separated by commas, starting with 8, 10, 12, 16, 20, 25, 32 and 40 mm. An entry that is not a whole number of millimetres from 4 to 60 is marked.

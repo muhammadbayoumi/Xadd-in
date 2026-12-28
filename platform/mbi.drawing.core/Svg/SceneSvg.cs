@@ -53,9 +53,19 @@ namespace mbi.platform.drawing.svg
         /// <summary>Paper whose millimetres give the fitted scene its true size at 96 logical pixels per inch.</summary>
         public static PaperTransform PaperOf(Scene scene, int width, int height, TextMeasure measure)
         {
+            return Fit(scene, width, height, measure, null).Paper;
+        }
+
+        /// <summary>Fits the original scene to the pane and returns the drawing whose labels match that scale.</summary>
+        public static (Scene Drawing, PaperTransform Paper) Fit(Scene scene, int width, int height, TextMeasure measure, AnnotationLayout layout)
+        {
             var size = new System.Drawing.Size(width, height);
-            var fit = LabelledFit.Of(scene, size, 96, LabelledFit.MostDipPerMetre, measure);
-            return PaperOf(scene, fit.Scale * PaperTransform.MillimetresPerInch / 96);
+            ViewTransform fit;
+            if (layout == null)
+                fit = LabelledFit.Of(scene, size, 96, LabelledFit.MostDipPerMetre, measure);
+            else
+                (scene, fit) = layout(scene, size, 96, LabelledFit.MostDipPerMetre, measure, null);
+            return (scene, PaperOf(scene, fit.Scale * PaperTransform.MillimetresPerInch / 96));
         }
 
         /// <summary>A scene as one SVG element, with no line breaks. The same scene, transform and font give the same text.</summary>
