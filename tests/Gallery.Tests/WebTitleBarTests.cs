@@ -39,7 +39,7 @@ namespace Gallery.Tests
             {
                 try
                 {
-                    using (var engine = new WebEngine(root))
+                    using (var engine = new WebEngine(root, HoldWatch.Instance))
                     using (WebWindow window = WebProduct.Open("clay.light", engine, new ShellSettingsFile(root, log), log).Window)
                     {
                         Until(() => Core(window) != null && Script(window, "!!document.querySelector('.tables table')") == "true");
@@ -111,7 +111,7 @@ namespace Gallery.Tests
             {
                 try
                 {
-                    using (var engine = new WebEngine(root))
+                    using (var engine = new WebEngine(root, HoldWatch.Instance))
                     using (WebWindow window = WebProduct.Open("clay.light", engine, new ShellSettingsFile(root, log), log).Window)
                     {
                         Until(() => Core(window) != null && Script(window, "!!document.querySelector('.caps') && !!document.querySelector('.tables table')") == "true");

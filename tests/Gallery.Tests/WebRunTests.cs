@@ -58,7 +58,7 @@ namespace Gallery.Tests
                 ExceptionDispatchInfo problem = null;
                 try
                 {
-                    using (var engine = new WebEngine(root))
+                    using (var engine = new WebEngine(root, HoldWatch.Instance))
                     {
                         Rectangle place;
                         using (WebWindow window = Open(engine, root, log))
