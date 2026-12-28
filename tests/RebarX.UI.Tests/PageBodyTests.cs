@@ -608,7 +608,7 @@ namespace RebarX.UI.Tests
                 // The drawing sheet's values: its key plan, then its title block and notes (#755, #681).
                 Assert.Equal(new[]
                 {
-                    H(PileTables.KeyPlanPiles), H(PileTables.ShowLapSections), H(PileTables.TestPileTitle), H(PileTables.SettingOutPiles), H(PileTables.CoordinateGrid),
+                    H(PileTables.KeyPlanPiles), H(PileTables.ShowLapSections), H(PileTables.ZoneLengths), H(PileTables.TestPileTitle), H(PileTables.SettingOutPiles), H(PileTables.CoordinateGrid),
                     H(RebarXTables.ProjectName), H(RebarXTables.DrawnBy), H(RebarXTables.CheckedBy),
                     H(RebarXTables.ApprovedBy), H(RebarXTables.Notes),
                 }, Column(sections[2]));
@@ -787,6 +787,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.TestPileTitle), "TEST PILE TYPE <type>" },
                     { H(PileTables.SettingOutPiles), "Key plan piles" },
                     { H(PileTables.CoordinateGrid), "WGS 84 / UTM zone 38N" },
+                    { H(PileTables.ZoneLengths), "Beside the line" },
                 };
                 // The box beside the code (#1556) is an option too: blank, it is ticked, as the reading takes it.
                 Assert.Equal("d", Row(sections, H(PileTables.Projection)).Cells["Unit"].Value);
@@ -863,9 +864,8 @@ namespace RebarX.UI.Tests
             Assert.DoesNotMatch(InternalCode, words);
         }
 
-        // The Legal owner control belongs to the new Settings page (#1948).
         private static IEnumerable<string> VisibleSettingsHeaders() => RebarXTables.Settings.Columns
-            .Select(c => c.Header).Where(h => h != RebarXTables.LegalOwnerSpec.Header);
+            .Select(c => c.Header).Except(RebarXSettings.NotShown);
 
         [Fact]
         public void Every_Settings_column_shows_once_in_the_sections()

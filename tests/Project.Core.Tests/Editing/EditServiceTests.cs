@@ -668,6 +668,213 @@ namespace Platform.Tests.Editing
             Assert.Equal(hasNote ? EditStatus.Refused : EditStatus.Written, rig.Ended.Single().Status);
         }
 
+        // Twins, swapped and numbered again with no row more or less (#2688): what the window wrote is on the other number by now, and that alone tells it. The
+        // column can have been there before, or have come with the write, or stand before a column of the user's own that came as well.
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        public void Twins_that_were_swapped_after_a_write_are_told_apart_by_it(bool hadColumn, bool hasNotes)
+        {
+            var rig = hadColumn ? new Rig(Row(1, "x", 5), Row(2, "x", 5)) : new Rig(new[] { "No", "Name" }, new[] { N(1), T("x") }, new[] { N(2), T("x") });
+            CellValue was = hadColumn ? N(5) : None;
+            RowRef one = rig.At(HeaderRow + 1), two = rig.At(HeaderRow + 2);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", one, "Length", N(10))).Status);
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Length" }.Concat(hasNotes ? new[] { "Mine" } : new string[0]).ToArray(), new[]
+            {
+                new[] { N(1), T("x"), was }.Concat(hasNotes ? new[] { T("a") } : new CellValue[0]).ToArray(), new[] { N(2), T("x"), N(10) }.Concat(hasNotes ? new[] { T("b") } : new CellValue[0]).ToArray(),
+            });
+
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", two, "Length", N(25))).Status);
+            Assert.Equal(new[] { was, N(10) }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
+        }
+
+        // The write also deleted the row above them, so each stands one row higher than the window shows. And once it was read, all of it can happen again.
+        [Fact]
+        public void Twins_are_told_apart_after_a_write_that_deleted_a_row_and_after_the_next_one_too()
+        {
+            var rig = new Rig(Row(1, "a", 1), Row(2, "x", 5), Row(3, "x", 5));
+            void Sheet(params CellValue[][] rows)
+            {
+                rig.Store.Remove("items");
+                rig.Store.Add("items", "Demo_Items", HeaderRow, Headers, rows);
+            }
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("One").Set("items", rig.At(HeaderRow + 2), "Length", N(10)).DeleteRow("items", rig.At(HeaderRow + 1))).Status);
+            Sheet(Row(2, "x", 5), Row(3, "x", 10));
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", new RowRef(rig.At(HeaderRow + 3).Key, HeaderRow + 3), "Length", N(25))).Status);
+
+            // The window shows it by now: 2 has 5, and 3 has 10. The same again, with the other value.
+            Assert.Equal(new[] { N(5), N(10) }, rig.Table.Rows.Select(r => r["Length"]));
+            Sheet(Row(2, "x", 7), Row(3, "x", 7));
+            rig.Service.Reload();
+            RowRef three = rig.At(HeaderRow + 2);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("Two").Set("items", rig.At(HeaderRow + 1), "Length", N(20))).Status);
+            Sheet(Row(2, "x", 7), Row(3, "x", 20));
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", three, "Length", N(25))).Status);
+        }
+
+        // The write also put a row in, which is one of those that can stand under another number by now.
+        [Fact]
+        public void A_row_that_the_write_put_in_is_told_from_the_others_too()
+        {
+            var rig = new Rig(Row(1, "x", 5), Row(2, "x", 10), Row(3, "z", 30));
+            RowRef two = rig.At(HeaderRow + 2);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("One").Set("items", rig.At(HeaderRow + 1), "Length", N(10)).DeleteRow("items", rig.At(HeaderRow + 3))
+                .InsertRow("items", 3, new Dictionary<string, CellValue> { ["No"] = N(4), ["Name"] = T("x"), ["Length"] = N(15) })).Status);
+            Assert.Equal(new[] { "1 x 10", "2 x 10", "4 x 15" }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["No"] + " " + r["Name"] + " " + r["Length"]));
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, Headers, new[] { Row(1, "x", 10), Row(2, "x", 15) });
+
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", two, "Length", N(25))).Status);
+            Assert.Equal(new[] { N(10), N(15) }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
+        }
+
+        // One out and one in, so that as many rows are alike as before: counting them tells nothing.
+        [Fact]
+        public void Rows_that_were_numbered_again_are_noticed_though_as_many_are_alike()
+        {
+            var rig = new Rig(Row(1, "x", 10), Row(2, "x", 15));
+            RowRef one = rig.At(HeaderRow + 1);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("In").InsertRow("items", 2, new Dictionary<string, CellValue> { ["No"] = N(3), ["Name"] = T("x"), ["Length"] = N(10) })).Status);
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, Headers, new[] { Row(1, "x", 15), Row(2, "x", 10), Row(3, "x", 15) });
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", one, "Length", N(25))).Status);
+            Assert.Equal(new[] { N(15), N(10), N(15) }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
+        }
+
+        // The user changed the other twin in Excel, and swapped nothing: each number is its own row's still.
+        [Fact]
+        public void Twins_of_which_the_user_changed_one_stay_themselves()
+        {
+            var rig = new Rig(Row(1, "x", 5), Row(2, "x", 5));
+            RowRef one = rig.At(HeaderRow + 1), two = rig.At(HeaderRow + 2);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", one, "Length", N(10))).Status);
+            rig.Store.SetCell("items", two.SheetRow, "Length", N(30));
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("N").Set("items", two, "Name", T("y"))).Status);
+            Assert.Equal(new[] { "1 x 10", "2 y 30" }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["No"] + " " + r["Name"] + " " + r["Length"]));
+        }
+
+        // The user gave the second row the first one's name, and moved nothing. With what the window wrote beside it, each is known still.
+        [Fact]
+        public void A_name_that_two_rows_have_now_is_no_new_number_where_the_windows_value_tells_them()
+        {
+            var rig = new Rig(new[] { "No", "Name" }, new[] { N(1), T("x") }, new[] { N(2), T("y") });
+            RowRef one = rig.At(HeaderRow + 1), two = rig.At(HeaderRow + 2);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", one, "Length", N(10))).Status);
+            rig.Store.SetCell("items", two.SheetRow, "Name", T("x"));
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", two, "Length", N(25))).Status);
+            Assert.Equal(new[] { N(10), N(25) }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
+        }
+
+        // The window gave a blank value under a column that the table lacks, which brings none. The user added that column, filled it, and swapped two rows.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_blank_value_is_no_column_that_the_window_brought(bool isInNewRow)
+        {
+            var rig = new Rig(new[] { "No", "Name" }, new[] { N(1), T("x") }, new[] { N(2), T("y") }, new[] { N(3), T("z") });
+            RowRef one = rig.At(HeaderRow + 1), three = rig.At(HeaderRow + 3);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            EditBatch batch = isInNewRow ? new EditBatch("In").InsertRow("items", 3, new Dictionary<string, CellValue> { ["No"] = N(4), ["Name"] = T("w"), ["Length"] = None })
+                : new EditBatch("Set").Set("items", three, "Name", T("w")).Set("items", three, "Length", None);
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(batch).Status);
+            List<RowSnapshot> rows = rig.Store.Read(Items()).Snapshot.Rows.ToList();
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Length" }, new[] { new[] { N(1), T("y"), N(22) }, new[] { N(2), T("x"), N(21) } }
+                .Concat(rows.Skip(2).Select((r, i) => new[] { r["No"], r["Name"], N(23 + i) })).ToArray());
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", one, "Length", N(99))).Status);
+        }
+
+        // The window brought the column with a value of the third row, or with a new row. The user filled it for the first two, and swapped them: their names tell.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Rows_with_names_of_their_own_are_told_by_them_whatever_the_new_column_holds(bool isInNewRow)
+        {
+            var rows = new[] { new[] { N(1), T("x") }, new[] { N(2), T("y") }, new[] { N(3), T("z") } };
+            var rig = new Rig(new[] { "No", "Name" }, rows.Take(isInNewRow ? 2 : 3).ToArray());
+            RowRef one = rig.At(HeaderRow + 1);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            EditBatch batch = isInNewRow ? new EditBatch("In").InsertRow("items", 2, new Dictionary<string, CellValue> { ["No"] = N(3), ["Name"] = T("z"), ["Length"] = N(30) })
+                : new EditBatch("Set").Set("items", rig.At(HeaderRow + 3), "Length", N(30));
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(batch).Status);
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Length" }, new[] { new[] { N(1), T("y"), N(22) }, new[] { N(2), T("x"), N(21) }, new[] { N(3), T("z"), N(30) } });
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", one, "Length", N(99))).Status);
+        }
+
+        // The window numbered a row itself, and that one stands as it left it: the name that the user then gave another row is no sign of a move.
+        [Fact]
+        public void A_row_that_the_window_numbered_is_no_sign_of_a_move()
+        {
+            var rig = new Rig(new[] { "No", "Name" }, new[] { N(1), T("x") }, new[] { N(2), T("y") });
+            RowRef one = rig.At(HeaderRow + 1), two = rig.At(HeaderRow + 2);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("First").Set("items", one, "No", N(3)).Set("items", one, "Length", N(10))).Status);
+            rig.Store.SetCell("items", two.SheetRow, "Name", T("x"));
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", two, "Length", N(25))).Status);
+            Assert.Equal(new[] { N(10), N(25) }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
+        }
+
+        // The user put a column of notes before the one that the window brought, and swapped the two rows: only the window's value tells them, wherever it stands.
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        public void The_windows_new_column_tells_rows_apart_where_another_stands_before_it(int asked)
+        {
+            var rig = new Rig(new[] { "No", "Name" }, new[] { N(1), T("x") }, new[] { N(2), T("x") });
+            RowRef[] rows = { rig.At(HeaderRow + 1), rig.At(HeaderRow + 2) };
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("First").Set("items", rows[0], "Length", N(10))).Status);
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Notes", "Length" }, new[] { new[] { N(1), T("x"), T("B"), None }, new[] { N(2), T("x"), T("A"), N(10) } });
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", rows[asked], "Length", N(99))).Status);
+        }
+
+        // In a table with formulas, the lengths happen to run with the rows once the window has written one. It typed there, so they are no running number of a formula's.
+        [Fact]
+        public void A_column_that_the_window_wrote_in_is_no_running_number()
+        {
+            var rig = new Rig(new[] { "No", "Name", "Length", "Sequence" }, new[] { N(2), T("x"), N(10), N(HeaderRow + 1) }, new[] { N(1), T("x"), N(12), N(HeaderRow + 2) });
+            RowRef two = rig.At(HeaderRow + 1), one = rig.At(HeaderRow + 2);
+            rig.Script.Formulas = true;
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("First").Set("items", one, "Length", N(11))).Status);
+            rig.Store.SetCell("items", two.SheetRow, "No", N(1));
+            rig.Store.SetCell("items", one.SheetRow, "No", N(2));
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", two, "Length", N(25))).Status);
+            Assert.Equal(new[] { N(10), N(11) }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
+        }
+
+        // The lengths are a running formula of the user's, such as =ROW(). The window clears one, or puts in a row with none, and that makes no typed column of it. Its
+        // numbers change as the rows move down for the new one, which is no sign that anybody numbered them again.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_blank_that_the_window_wrote_makes_no_typed_column_of_a_running_number(bool isInNewRow)
+        {
+            var rig = new Rig(new[] { "No", "Name", "Length" }, new[] { N(1), T("x"), N(HeaderRow + 1) }, new[] { N(2), T("x"), N(HeaderRow + 2) }, new[] { N(3), T("x"), N(HeaderRow + 3) });
+            RowRef one = rig.At(HeaderRow + 1), three = rig.At(HeaderRow + 3);
+            rig.Script.Formulas = true;
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            var values = new Dictionary<string, CellValue> { ["No"] = N(4), ["Name"] = T("x") };
+            if (isInNewRow) values["Length"] = None;
+            EditBatch batch = new EditBatch("First").InsertRow("items", 0, values);
+            if (!isInNewRow) batch.Set("items", three, "Length", None);
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(batch).Status);
+            foreach (RowSnapshot row in rig.Store.Read(Items()).Snapshot.Rows.Where(r => isInNewRow || r["No"] != N(3)).ToList()) rig.Store.SetCell("items", row.SheetRow, "Length", N(row.SheetRow));
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("Name").Set("items", one, "Name", T("mine"))).Status);
+            Assert.Equal(new[] { N(1) }, rig.Store.Read(Items()).Snapshot.Rows.Where(r => r["Name"] == T("mine")).Select(r => r["No"]));
+        }
+
         // Nobody numbered anything again: a note beside each row is no sign of it, and the edit is written.
         [Fact]
         public void Notes_that_came_beside_the_rows_are_no_new_numbers()

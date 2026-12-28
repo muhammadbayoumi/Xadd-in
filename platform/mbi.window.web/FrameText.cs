@@ -15,6 +15,22 @@ namespace mbi.window.web
         private WindowPage shown;
         private static readonly FramePlaces Empty = new FramePlaces();
         private readonly ButtonSlot back, forward, sidebar, sidePane;
+        private ProjectPlaces followed;
+        private ButtonSlot add, list, openMenu;
+        private IReadOnlyList<PageAction> openLines;
+        private int answer;
+
+        internal void Follow(ProjectPlaces projects, Action show, bool hasMenu)
+        {
+            followed = projects;
+            add = new ButtonSlot(ButtonScope.Fixed, WindowButtons.NewId, "plus", projects.New.Action);
+            list = new ButtonSlot(ButtonScope.Fixed, WindowButtons.ProjectsId, "archive", show);
+            if (hasMenu) openMenu = new ButtonSlot(ButtonScope.Fixed, "projects.open.menu", null, () =>
+            {
+                openLines = projects.OpenLines();
+                answer++;
+            });
+        }
 
         internal FrameText() : this(new NavigationHistory(), () => { }, () => { }, () => { }) { }
 
@@ -37,29 +53,66 @@ namespace mbi.window.web
         /// <summary>What the button did when it was written: a yes was given to that, and not to what its place holds now.</summary>
         internal ButtonAction Asked(int press) => actions.TryGetValue(press, out var action) ? action : null;
 
+        private static readonly CardAnswer[] Answers = { CardAnswer.Cancel, CardAnswer.Second, CardAnswer.Action };
+
+        internal bool TakeAnswer(WindowQuestion question, int number, out CardAnswer answer)
+        {
+            foreach (var choice in Answers)
+            {
+                if (!presses.TryGetValue((question, choice), out int press) || press != number) continue;
+                // Retire all three even if the callback immediately asks the very same object again.
+                foreach (var old in Answers) presses.Remove((question, old));
+                answer = choice;
+                return true;
+            }
+            answer = default;
+            return false;
+        }
+
         internal string Write(IReadOnlyList<FrameProject> projects, FrameProject open, string page, string tab, PageData body,
-            FramePlaces window = null, bool sidebarOpen = true, FrameButton[] move = null)
+            FramePlaces window = null, bool sidebarOpen = true, FrameButton[] move = null, WindowQuestion question = null)
         {
             var content = open?.Pages.Content;
             var current = page == null ? null : content?.Page(page);
             var selection = current == null ? null : new JsonText().Add("project", open.Project.Key)
                 .Add("page", current.Id).Text("tab", tab);
-            var buttons = new Buttons(this);
+            bool onProjects = followed != null && open == null;
+            var buttons = new Buttons(this, onProjects ? openMenu : null);
+            if (onProjects) selection = new JsonText().Add("project", "").Add("page", WindowFrame.ProjectsPage).AddNull("tab");
+            var all = followed?.All;
+            ProjectActions Of(FrameProject project) => all?.FirstOrDefault(a => a.Project.Key == project.Project.Key);
+            var selected = open == null ? null : Of(open);
+            var status = content?.StatusItems.AsEnumerable() ?? Enumerable.Empty<StatusItem>();
+            if (selected != null) status = new[] { selected.State }.Concat(status);
             window = window ?? Empty;
+            IEnumerable<JsonText> Top()
+            {
+                if (followed != null)
+                {
+                    yield return buttons.WriteButton(add, "New", () => add);
+                    var button = buttons.WriteButton(list, ProjectPlaces.Title, () => list);
+                    yield return onProjects ? button.Add("current", true) : button;
+                }
+                foreach (var button in buttons.Rows(window.Top())) yield return button;
+            }
             var result = WebMessages.Message(WebMessages.Frame).Object("open", selection)
-                .Add("projects", projects.Select(p => Project(p).Add("menu", buttons.Groups(window.Menu(p.Project.Key), project: true))))
-                .Object("page", current == null ? null : buttons.Page(open.Project.Key, current, body))
+                .Add("projects", projects.Select(p => Project(p).Add("menu", buttons.Menu(Of(p), window.Menu(p.Project.Key)))))
+                .Object("page", onProjects ? buttons.Projects(followed) :
+                    current == null ? null : buttons.Page(open.Project.Key, current, body, selected))
                 .Add("tabs", content == null ? Enumerable.Empty<JsonText>() : content.Tabs.Where(t => t.IsActive)
                     .Select(t => new JsonText().Add("id", t.Id).Add("title", t.Title)))
-                .Add("status", content == null ? Enumerable.Empty<JsonText>() : content.StatusItems.Select(buttons.Status))
+                .Add("status", status.Select(buttons.Status))
                 .Add("back", buttons.WriteButton(back, "Back", () => back))
                 .Add("forward", buttons.WriteButton(forward, "Forward", () => forward))
-                .Add("top", buttons.Rows(window.Top()))
+                .Add("top", Top())
                 .Object("account", buttons.Account(window.Account()))
                 .Add("sidebar", buttons.WriteButton(sidebar, sidebarOpen ? "Collapse navigation" : "Expand navigation", () => sidebar))
                 .Object("sidePane", content?.Tabs.Any(t => t.IsActive) == true
                     ? buttons.WriteButton(sidePane, "Side pane", () => sidePane) : null);
             if (tab != null && move != null) result.Add("move", buttons.Rows(move));
+            if (question != null) result.Add("ask", buttons.Question(question));
+            if (followed != null && current != null) result.Add("keys", buttons.Actions(new[] { followed.Open }));
+            if (openLines != null) result.Add("openLines", new JsonText().Add("number", answer).Add("buttons", buttons.Actions(openLines)));
             string message = result.ToString();
             presses = buttons.Presses;
             places = buttons.Places;
@@ -81,27 +134,63 @@ namespace mbi.window.web
         private sealed class Buttons
         {
             private readonly FrameText previous;
+            private readonly ButtonSlot openMenu;
             internal readonly Dictionary<object, int> Presses = new Dictionary<object, int>();
             internal readonly Dictionary<int, ButtonSlot> Places = new Dictionary<int, ButtonSlot>();
             internal readonly Dictionary<int, ButtonAction> Written = new Dictionary<int, ButtonAction>();
 
-            internal Buttons(FrameText previous) => this.previous = previous;
+            internal Buttons(FrameText previous, ButtonSlot openMenu)
+            {
+                this.previous = previous;
+                this.openMenu = openMenu;
+            }
 
-            internal JsonText Page(string project, WindowPage page, PageData body) => new JsonText()
+            internal IEnumerable<JsonText> Menu(ProjectActions actions, IEnumerable<IEnumerable<FrameButton>> menu)
+            {
+                if (actions != null)
+                {
+                    // PageAction is stable for the life of the project. Button keeps its slot across frames.
+                    var files = new List<JsonText>();
+                    if (actions.OpenThere != null) files.Add(Button(actions.OpenThere).Add("from", 1000));
+                    files.Add(Button(actions.Save).Add("from", 760));
+                    files.Add(Button(actions.SaveAs).Add("from", 0));
+                    yield return new JsonText().Add("buttons", files);
+                    yield return new JsonText().Add("buttons", new[] { Button(actions.Close).Add("from", 0) });
+                }
+                foreach (var group in Groups(menu, project: true)) yield return group;
+            }
+
+            internal JsonText Projects(ProjectPlaces places)
+            {
+                var start = places.Start;
+                var table = start != null ? null : new JsonText().Add("open", Button(places.Open)).Add("add", Button(places.New))
+                    .Add("headers", ProjectRow.Headers).Add("rows", places.Rows.Select(row => new JsonText()
+                        .Add("id", row.Key).Add("show", Number(row.Key, () =>
+                            new ButtonSlot(ButtonScope.Fixed, row.Key, null, row.Show)))
+                        .Add("cells", row.Cells).Add("close", Button(row.Close))));
+                return new JsonText().Add("state", "content").AddNull("main").Add("more", Array.Empty<JsonText>())
+                    .AddNull("export").Add("banners", Banners("", null, places.Banners, places.Dismiss))
+                    .Object("start", start == null ? null : Start(start, start.Actions.Skip(1).Concat(start.Actions.Take(1))))
+                    .AddNull("choice").Add("title", ProjectPlaces.Title).Object("projects", table);
+            }
+
+            internal JsonText Page(string project, WindowPage page, PageData body, ProjectActions actions) => new JsonText()
                 .Add("state", Word(page.State)).Object("main", Button(page.MainAction))
                 .Add("more", Actions(page.OtherActions))
                 .Object("export", Button(page.Export)?.Add("others", Actions(page.Export.Alternatives)))
-                .Add("banners", page.Banners.Select(b => new JsonText().Add("id", b.Id).Add("text", b.Text)
-                    .Add("kind", b.Kind == BannerKind.StopsWork ? "stop" : Word(b.Kind)).Add("actions", Actions(b.Actions))
-                    .Number("close", Close(project, page.Id, b))))
+                .Add("banners", (actions == null ? Enumerable.Empty<JsonText>() : Banners(project, null, actions.Banners, actions.Dismiss))
+                    .Concat(Banners(project, page.Id, page.Banners, id => previous.shown?.Close(id))))
                 .Object("start", Start(page, body))
                 .Object("choice", PaneText.Choice((body as TablesBody)?.Choice));
 
             // The number belongs to what is read, and not to the object: a product makes its banners and its pages anew. So its press
             // closes the banner on the page that is shown then.
-            private int? Close(string project, string page, PageBanner banner) => banner.Stays || banner.Kind == BannerKind.StopsWork ? (int?)null :
-                Number((project, page, banner.Id, banner.Text, banner.Kind),
-                    () => new ButtonSlot(ButtonScope.Fixed, banner.Id, "x", () => { previous.shown?.Close(banner.Id); }));
+            private IEnumerable<JsonText> Banners(string project, string page, IEnumerable<PageBanner> banners, Action<string> dismiss)
+                => banners.Select(b => new JsonText().Add("id", b.Id).Add("text", b.Text)
+                    .Add("kind", b.Kind == BannerKind.StopsWork ? "stop" : Word(b.Kind)).Add("actions", Actions(b.Actions))
+                    .Number("close", b.Stays || b.Kind == BannerKind.StopsWork ? (int?)null :
+                        Number((project, page, b.Id, b.Text, b.Kind),
+                            () => new ButtonSlot(ButtonScope.Fixed, b.Id, "x", () => dismiss(b.Id)))));
 
             internal JsonText Status(StatusItem item) => new JsonText().Add("id", item.Id).Add("text", item.Text)
                 .Add("tone", Word(item.Tone)).Text("opensPage", item.OpensPage).Text("opensTab", item.OpensTab)
@@ -113,10 +202,13 @@ namespace mbi.window.web
                     return new JsonText().Text("title", page.EmptyText).Text("text", page.EmptyDetail).AddNull("notice")
                         .Add("actions", Actions(new[] { page.EmptyAction })).Object("choice", Choice(page.EmptyChoice));
                 if (page.State == PageState.Content && body is StartBody start)
-                    return new JsonText().Add("title", start.Title).Text("text", start.Text).Text("notice", start.Notice)
-                        .Add("actions", Actions(start.Actions)).AddNull("choice");
+                    return Start(start, start.Actions);
                 return null;
             }
+
+            private JsonText Start(StartBody start, IEnumerable<PageAction> actions) =>
+                new JsonText().Add("title", start.Title).Text("text", start.Text).Text("notice", start.Notice)
+                    .Add("actions", Actions(actions)).AddNull("choice");
 
             private JsonText Choice(PageChoice choice)
             {
@@ -126,11 +218,16 @@ namespace mbi.window.web
                     .Text("glyph", choice.Glyph).Add("emphasis", Word(choice.Emphasis)).Add("items", items);
             }
 
-            private IEnumerable<JsonText> Actions(IEnumerable<PageAction> actions) =>
+            internal IEnumerable<JsonText> Actions(IEnumerable<PageAction> actions) =>
                 actions.Where(a => a?.Action != null).Select(Button);
 
-            private JsonText Button(PageAction action) => action?.Action == null ? null :
-                WriteButton(action, action.Label, () => new ButtonSlot(ButtonScope.Fixed, action.Id, action.Glyph, action.Action));
+            private JsonText Button(PageAction action)
+            {
+                if (action?.Action == null) return null;
+                var button = WriteButton(action, action.Label, () => new ButtonSlot(ButtonScope.Fixed, action.Id, action.Glyph, action.Action));
+                if (openMenu != null && action == previous.followed.Open) button.Add("menu", Number(openMenu, () => openMenu));
+                return button;
+            }
 
             internal IEnumerable<JsonText> Rows(IEnumerable<FrameButton> rows, bool project = false)
             {
@@ -179,12 +276,23 @@ namespace mbi.window.web
                     .Text("key", slot.Shortcut == null ? null : ShortcutText.Of(slot.Shortcut));
             }
 
-            private int Number(object key, Func<ButtonSlot> make)
+            internal JsonText Question(WindowQuestion question)
+            {
+                var answers = new List<JsonText>();
+                void Add(CardAnswer answer, string label) => answers.Add(new JsonText().Add("answer", Word(answer))
+                    .Add("press", Number((question, answer))).Add("label", label));
+                Add(CardAnswer.Cancel, question.Cancel);
+                if (question.Second != null) Add(CardAnswer.Second, question.Second);
+                Add(CardAnswer.Action, question.Action);
+                return new JsonText().Add("title", question.Title).Text("text", question.Text).Add("answers", answers);
+            }
+
+            private int Number(object key, Func<ButtonSlot> make = null)
             {
                 if (Presses.TryGetValue(key, out int press)) return press;
                 if (!previous.presses.TryGetValue(key, out press)) press = checked(++previous.last);
                 Presses.Add(key, press);
-                Places.Add(press, previous.Place(press) ?? make());
+                if (make != null) Places.Add(press, previous.Place(press) ?? make());
                 return press;
             }
 

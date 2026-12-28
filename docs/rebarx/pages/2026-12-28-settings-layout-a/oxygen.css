@@ -1,0 +1,73 @@
+/* Oxygen v0.1.5, 52a10d90. Subset of OxygenTokens.g.cs, with ARGB written as CSS RGBA. */
+:root[data-theme="clay.dark"] {
+  color-scheme: dark;
+  --background: #262624;
+  --foreground: #FAF9F5;
+  --card: #30302E;
+  --mutedForeground: #C2C0B6;
+  --primary: #D97757;
+  --field: #30302E;
+  --warning: #D1A041;
+  --destructive: #EE8884;
+  --info: #80AADD;
+  --success: #7AB948;
+  --border: #DEDCD126;
+  --borderControlHover: #9C9A92;
+  --brandLink: #D97757;
+  --muted: #FAF9F50F;
+  --tertiary: #FAF9F51C;
+}
+:root[data-theme="clay.light"] {
+  color-scheme: light;
+  --background: #FAF9F5;
+  --foreground: #141413;
+  --card: #FFFFFF;
+  --mutedForeground: #3D3D3A;
+  --primary: #D97757;
+  --field: #FFFFFF;
+  --warning: #5A4815;
+  --destructive: #7F2C28;
+  --info: #3266AD;
+  --success: #265B19;
+  --border: #1F1E1D26;
+  --borderControlHover: #73726C;
+  --brandLink: #AE5630;
+  --muted: #1F1E1D0D;
+  --tertiary: #1F1E1D14;
+}
+:root[data-theme="supabase.dark"] {
+  color-scheme: dark;
+  --background: #131413;
+  --foreground: #EDEFEE;
+  --card: #181A19;
+  --mutedForeground: #BCBDBC;
+  --primary: #45CD8E;
+  --field: #0000001F;
+  --warning: #F2AF48;
+  --destructive: #FA8880;
+  --info: #9B8FF0;
+  --success: #00C573;
+  --border: #EEEFEE13;
+  --borderControlHover: #989A99;
+  --brandLink: #00C573;
+  --muted: #EDEFEE08;
+  --tertiary: #EDEFEE11;
+}
+:root[data-theme="supabase.light"] {
+  color-scheme: light;
+  --background: #FDFDFD;
+  --foreground: #030303;
+  --card: #FFFFFF;
+  --mutedForeground: #464646;
+  --primary: #45CD8E;
+  --field: #00000004;
+  --warning: #C08100;
+  --destructive: #AB413E;
+  --info: #6C5EBA;
+  --success: #0A844E;
+  --border: #03030315;
+  --borderControlHover: #696969;
+  --brandLink: #0A844E;
+  --muted: #03030307;
+  --tertiary: #0303030E;
+}
