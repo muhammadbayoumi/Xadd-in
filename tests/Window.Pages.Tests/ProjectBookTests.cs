@@ -236,6 +236,43 @@ namespace Window.Pages.Tests
             }
         }
 
+        // The page hung, so the X closed the window with no question, and the project stayed in the list. Nobody heard then that its workbook was closed without
+        // saving and opened again: the next window must not take the old values there for a change that the user made.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void The_next_window_keeps_the_unsaved_work_whatever_became_of_the_workbook_meanwhile(bool isOpenedAgain)
+        {
+            _one.Project.Set("types", "P1", "Diameter", 700);
+            Press(_one.OpenThere);
+            Assert.Contains("P1 700", There);
+            _places.Dispose();
+            Assert.Equal(0, _excel.Listeners);
+            if (isOpenedAgain)
+            {
+                Book.Closes();
+                _excel.Opens();
+                Assert.Contains("P1 600", There);
+            }
+
+            _excel.InFront = Book;
+            using (var next = new ProjectPlaces(_rig.Projects, _window, _excel))
+            {
+                _one = next.All.Single();
+                next.Begin();
+                next.Pressed();
+                Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return _window.Shown == _one.Project; }, TimeSpan.FromSeconds(20)));
+                next.ComeBack();
+                _window.Run();
+                Assert.Contains("P1 700", Here);
+                Assert.Equal(("", "Unsaved changes"), (Says, _one.State.Text));
+                Press(_one.Save);
+                Assert.Contains("P1 700", File());
+                Assert.Contains("P1 700", There);
+                Assert.StartsWith("Saved", _one.State.Text);
+            }
+        }
+
         // P1's diameter is a formula there. What is typed here does not go over it, and the window says what stands.
         [Fact]
         public void A_formula_there_stands_and_the_window_says_so()
