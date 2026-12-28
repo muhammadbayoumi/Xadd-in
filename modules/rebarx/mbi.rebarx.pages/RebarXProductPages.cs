@@ -44,6 +44,7 @@ namespace mbi.rebarx.pages
         private readonly ProductPage[] _inputs;
         private SelectionChannel _followed;
         private readonly PileDrawingBodies _bodies = new PileDrawingBodies();
+        private readonly PileTypesBody.CopyBanner _copyBanner = new PileTypesBody.CopyBanner();
         private RebarXRead _drawn;
         internal RebarXSheets Sheets { get; private set; }
         private readonly CageZones _cage;
@@ -129,7 +130,13 @@ namespace mbi.rebarx.pages
                     return place == null ? null : PagePlace.Of(place.PageOrTabId, subject);
                 }, (finding, result) => _issues.WordsOf(result, finding), _issues.Options(_project.Check, _log));
             }
-            var input = _inputs.FirstOrDefault(p => p.Id == pageOrTabId);
+            var input = _inputs.FirstOrDefault(page => page.Id == pageOrTabId);
+            if (input is PileTypesPage)
+            {
+                var part = ((TablesBody)input.Body()).Tables[0];
+                return new TablesBody(part.WithRowsBeside(_copyBanner.Announcing(part,
+                    () => Content.Page(pageOrTabId), () => StatusChanged?.Invoke())));
+            }
             if (input != null) return input.Body();
             if (pageOrTabId != RebarXPages.DrawingPage && pageOrTabId != RebarXTabs.PlanId && pageOrTabId != RebarXTabs.DrawingId)
                 throw new ArgumentException("Unknown RebarX page or tab.", nameof(pageOrTabId));
@@ -268,7 +275,10 @@ namespace mbi.rebarx.pages
             {
                 if (page.Id == RebarXPages.CagePage) page.State = _cage.CageHasNoType() ? PageState.Empty : PageState.Content;
                 var definition = RebarXPages.Of(page.Id);
-                if (definition?.CountsRows == true) page.Count = _work.ReadOf(definition.Tables[0].Schema).Snapshot?.Rows.Count;
+                if (definition?.CountsRows != true) continue;
+                int? count = _work.ReadOf(definition.Tables[0].Schema).Snapshot?.Rows.Count;
+                if (page.Id == RebarXPages.PileTypesPage) _copyBanner.Check(page, _work.ReadOf, page.Count != count);
+                page.Count = count;
             }
         }
 

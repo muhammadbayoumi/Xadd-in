@@ -189,7 +189,8 @@ namespace mbi.window.pages
             _cells = new TableCells(part, separators);
             Headers = HeadersOf(part);
             _steps = new TableSteps(edits, part.Schema, this, (ticket, table) => Part.RefusalWords?.Invoke(ticket, table),
-                                    post, read => _filling.NewRow?.Invoke(read), deleted => Part.AfterDelete?.Invoke(deleted));
+                                    post, read => _filling.NewRow?.Invoke(read), deleted => Part.AfterDelete?.Invoke(deleted),
+                                    copy => Part.RowsBeside?.Invoke(copy));
             Read();
             Changes();
             _edits.ModelChanged += OnModelChanged;
@@ -240,10 +241,11 @@ namespace mbi.window.pages
 
         /// <summary>
         /// Whether something the user typed is here alone: a cell that waits, one that was refused, or the one they are typing in, in a
-        /// row that is not shown too; and a row that is not saved yet, or waits to be deleted. A window that lets such a session go
+        /// row that is not shown too; and a row that is not saved yet, awaits its first name after Add, or waits to be deleted. A window that lets such a session go
         /// loses it.
         /// </summary>
         public bool HoldsTyped => _open != null && _drafts.ContainsKey(_open.Row) || _lines.Any(line => line.Id == _open?.Row || line.Row.IsNew ||
+            line.Row.CopiedFrom != null && line.Row.Key.Length == 0 ||
             line.Delete != null || line.Typed.Values.Any(cell => cell.Open.Count > 0 || cell.Reason != null));
 
         private bool Unwritten(Line line) => line.Row.IsNew && line.Sent && line.Row.Values.Any(v =>
@@ -979,6 +981,7 @@ namespace mbi.window.pages
             var part = line.Began;
             Line last = _lines.LastOrDefault(l => l.Row.Values.Values.Any(v => !v.IsBlank) && ShownIn(l, part));
             line.Asked = true;
+            if (part.AddCopiesLast && part.RowsBeside != null) line.Row.CopiedFrom = last?.Row;
             foreach (var pair in part.AddedRow(last?.Row.Values)) line.Row.Set(pair.Key, pair.Value);
             if (!part.WriteCopy || !HoldsValue(line)) return false;
             line.Row.ImmediateCopy = true;
@@ -1192,7 +1195,7 @@ namespace mbi.window.pages
         private void Send(int number, Edit edit, string name)
         {
             if (number != 0) edit.Numbers.Add(number);
-            var step = new TableStep(name);
+            var step = new TableStep(name) { IsBlockEdit = edit.Paste != null };
             _sent.Add(step, edit);
             _sending = true;
             try
