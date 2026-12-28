@@ -605,6 +605,11 @@ namespace Window.Pages.Tests
             Press("Save again");
             Assert.Equal((saves + 1, 2), (Book.Saves, _one.Project.Questions.Count));
             Assert.All(new[] { "P1", "P2" }, type => Assert.Contains(type, Book.Questions));
+
+            // That is over. Questions that go from the workbook now were answered by another program.
+            Book.Questions = null;
+            ComesBack();
+            Assert.Empty(_one.Project.Questions);
         }
 
         // A question waits, and another table is gone there. The rows it is about are in the workbook, and so is it.
