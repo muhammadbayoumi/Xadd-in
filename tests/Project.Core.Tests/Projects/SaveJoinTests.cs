@@ -152,6 +152,45 @@ namespace Platform.Tests.ProjectList
             Assert.Equal((3d, _project.Edits.Current.Fingerprint), (PilesInResults(), _project.Results.InputFingerprint));
         }
 
+        // The same tables worked out again are no newer than what the save took: the joined schedule comes in, and is right once the tables are.
+        [Fact]
+        public void A_schedule_made_again_of_the_same_tables_gives_way_to_the_joined_one()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel(piles: Piles + "; K4 P2 -4");
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> save = Save();
+            Assert.Null(_project.Work.Calculate());
+            Release(save);
+            Assert.Equal(4, PilesInResults());
+            _project.TakeIn();
+            Assert.Equal(_project.Edits.Current.Fingerprint, _project.Results.InputFingerprint);
+        }
+
+        // The second save has no schedule of its own as it is taken, only of what it joins. That is newer than the one that the first save joined.
+        [Fact]
+        public void The_joined_schedule_of_a_later_save_comes_in_where_its_own_could_not_be_worked_out()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel(piles: Piles + "; K4 P2 -4");
+            _product.Calculating = project =>
+            {
+                int piles = project.Edits.Current.Tables["piles"].Rows.Count;
+                if (piles == 2) return "Two piles are too few.";
+                PileX.Give(project, piles);
+                return null;
+            };
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> first = Save();
+            _project.Do(b => b.DeleteRow("piles", _project.Row("piles", "K1")));
+            Task<ProjectFileSaved> second = Save();
+            Assert.Equal(3, PilesInResults());
+            Release(first, second);
+            Assert.Equal((FileProblem.None, 3d), (second.Result.Problem, PilesInResults()));
+            _project.TakeIn();
+            Assert.Equal(_project.Edits.Current.Fingerprint, _project.Results.InputFingerprint);
+        }
+
         // The schedule that the second save took is newer than the first one's, and gives way to the one that this save joins.
         [Fact]
         public void The_schedule_of_a_later_save_stays_as_the_one_before_it_ends()

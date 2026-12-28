@@ -64,6 +64,10 @@ namespace mbi.platform.projects
         private ProjectFileResults _results;
         private ProjectFileResults _fresh;
 
+        // How often results were worked out and saves taken, so that the results can say which of those they are from (_from): a save that ends late, and has
+        // joined another program's change by then, brings some of its own (#2801).
+        private int _turn, _from;
+
         // The questions that wait, as a file would hold them.
         private string _questions;
 
@@ -307,7 +311,12 @@ namespace mbi.platform.projects
         {
             var given = new ProjectFileResults(results, inputFingerprint, Hasher);
             var written = ResultSheetsWrite.Written(results.Sheets.Select(sheet => new WrittenResultSheet(sheet.Name, true, false, FingerprintOf(sheet), null, null, sheet.PageSetup != null)));
-            lock (_gate) _results = _fresh = given;
+            lock (_gate)
+            {
+                // Of the same tables again they are no newer.
+                if (_results == null || _results.InputFingerprint != given.InputFingerprint) _from = ++_turn;
+                _results = _fresh = given;
+            }
             return written;
         }
 
@@ -421,7 +430,7 @@ namespace mbi.platform.projects
             {
                 var kept = new Kept(Copy(), _questions, new WindowNames(Edits.Current));
                 var content = new ProjectFileContent(kept.Tables.Values.ToList(), results, kept.Questions, _date1904);
-                var saving = new Saving(path, over, content, kept, noResults, Named.ToDictionary(v => v, v => NamesOf(v))) { Stood = _results };
+                var saving = new Saving(path, over, content, kept, noResults, Named.ToDictionary(v => v, v => NamesOf(v))) { Turn = ++_turn };
                 _saves.Add(saving);
                 return saving;
             }
@@ -529,8 +538,8 @@ namespace mbi.platform.projects
                     _kept.Steps = steps;
                     _kept.Wrote = join?.Joined;
 
-                    // A joined project's, in place of those that this was taken with. Any that were made since are newer (#2801), and none are no better than those.
-                    if (content.Results != null && _results == saving.Stood) _results = content.Results;
+                    // A joined project's, but where newer ones were worked out since this was taken; and none are no better than those that stand.
+                    if (content.Results != null && saving.Turn > _from) _results = content.Results;
                     _path = saving.Path;
                     _name = FilePaths.NameOf(_path);
                     _savedAt = _clock();
@@ -853,8 +862,8 @@ namespace mbi.platform.projects
 
             internal string NoResults { get; }
 
-            /// <summary>The results that the project had as this was taken.</summary>
-            internal ProjectFileResults Stood { get; set; }
+            /// <summary>When it was taken, among the times that results were worked out.</summary>
+            internal int Turn { get; set; }
 
             /// <summary>For each version it may be written over, what the window called its rows as this was taken.</summary>
             internal IReadOnlyDictionary<Kept, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> Names { get; }
