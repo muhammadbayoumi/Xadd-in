@@ -211,10 +211,13 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(2, words.Count(t => t.Contains("6 H25")));
         }
 
-        /// <summary>Different cut-offs leave a depth instead of a common level.</summary>
-        [Fact]
-        public void A_stop_without_a_common_cut_off_gives_its_depth()
-            => Assert.Contains("BOTTOM 8.500", Labels(Toe(Stops(new[] { -2.0, -3.0 }))));
+        /// <summary>Different cut-offs leave no common level: the stop's is written the way Settings chooses (#1739).</summary>
+        [Theory]
+        [InlineData(VaryingLevels.HighestToLowest, "BOTTOM \u221210.500 TO \u221211.500")]
+        [InlineData(VaryingLevels.CutOffAndToe, "BOTTOM 8.500 BELOW CUT-OFF")]
+        [InlineData(VaryingLevels.FromCutOff, "BOTTOM \u22128.500")]
+        public void A_stop_without_a_common_cut_off_is_written_the_way_chosen(VaryingLevels way, string words)
+            => Assert.Contains(words, Labels(Toe(Stops(new[] { -2.0, -3.0 }).WithLevels(way))));
 
         /// <summary>The five zones of a short cage leave no room for stop levels.</summary>
         [Fact]

@@ -1,0 +1,71 @@
+using System;
+using System.Linq;
+using mbi.platform.drawing;
+using mbi.rebarx.core;
+using mbi.rebarx.ui.drawing;
+using Xunit;
+
+namespace RebarX.UI.Tests.Drawing
+{
+    /// <summary>The three ways a pile type's levels are written where its piles' cut-offs differ (#1739).</summary>
+    public class LevelWaysTests
+    {
+        // A cap 1.5 m thick with the piles 75 mm into it, a 9 m cage and a toe 0.1 m under it.
+        private static PileTypeSchedule Type(double second = -2.4, double?[] below = null, double diameter = 1200, double cage = 9000, double? cap = 1500) =>
+            PileBottomTests.Type(below ?? new double?[] { 100, 100 }, diameter, cage, cap, new[] { -2.0, second });
+
+        // A drawing's words in one run, whatever lines they stand on.
+        private static string Words(Viewport view) => string.Join(" ", view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
+            .Select(l => l.Text.Replace('\n', ' ')));
+
+        [Theory]
+        [InlineData(VaryingLevels.HighestToLowest, "CAP TOP \u22120.575 TO \u22120.975", "CUT-OFF \u22122.000 TO \u22122.400", "SOFFIT \u22122.075 TO \u22122.475", "TOE \u221211.100 TO \u221211.500")]
+        [InlineData(VaryingLevels.CutOffAndToe, "CAP TOP 1.425 ABOVE CUT-OFF", "CUT-OFF \u22122.000 TO \u22122.400", "SOFFIT 0.075 BELOW CUT-OFF", "TOE \u221211.100 TO \u221211.500")]
+        [InlineData(VaryingLevels.FromCutOff, "CAP TOP +1.425", "CUT-OFF \u00B10.000", "SOFFIT \u22120.075", "TOE \u22129.100")]
+        public void Each_way_writes_every_level_on_sheet_2(VaryingLevels way, string capTop, string cutOff, string soffit, string toe)
+        {
+            var sheet = PileBottomTests.Sheet(Type().WithLevels(way));
+            string elevation = Words(sheet.Find("elevation")), head = Words(sheet.Find("detail-pile-head"));
+            foreach (string level in new[] { capTop, cutOff, soffit })
+            {
+                Assert.Contains(level, elevation);
+                Assert.Contains(level, head);
+            }
+            Assert.Contains(toe, elevation);
+            Assert.Contains(toe, Words(sheet.Find("detail-pile-toe")));
+        }
+
+        /// <summary>From the cut-off, toes at two depths are a range too.</summary>
+        [Fact]
+        public void Two_depths_of_toe_from_the_cut_off_are_a_range() =>
+            Assert.Contains("TOE \u22129.100 TO \u22129.900", Words(PileBottomTests.Sheet(Type(below: new double?[] { 100, 900 }).WithLevels(VaryingLevels.FromCutOff)).Find("elevation")));
+
+        /// <summary>One cut-off is written as a level whatever Settings says, and a missing toe leaves the depths as they were.</summary>
+        [Theory]
+        [InlineData(VaryingLevels.HighestToLowest)]
+        [InlineData(VaryingLevels.CutOffAndToe)]
+        [InlineData(VaryingLevels.FromCutOff)]
+        public void The_way_changes_only_piles_whose_cut_offs_differ(VaryingLevels way)
+        {
+            string shared = Words(PileBottomTests.Sheet(Type(-2.0).WithLevels(way)).Find("elevation"));
+            Assert.Contains("CAP TOP \u22120.575 CUT-OFF \u22122.000", shared);
+            string missing = Words(PileBottomTests.Sheet(Type(below: new double?[] { 100, null }).WithLevels(way)).Find("elevation"));
+            Assert.Contains("CUT-OFF 0.000", missing);
+            Assert.Contains("SOFFIT 0.075", missing);
+        }
+
+        /// <summary>No level meets another, a zone's words, a line or the paper's edge, in either way the zones' lengths are written (#2520).</summary>
+        [Theory]
+        [InlineData(700, 9000, 1500)]
+        [InlineData(1200, 9000, null)]
+        [InlineData(1200, 18000, 1500)]
+        [InlineData(1800, 12000, 1000)]
+        [InlineData(2500, 18000, 2000)]
+        public void No_level_meets_anything(double diameter, double cage, int? cap)
+        {
+            foreach (VaryingLevels way in Enum.GetValues(typeof(VaryingLevels)))
+                foreach (ZoneLengths lengths in Enum.GetValues(typeof(ZoneLengths)))
+                    ZoneChainsTests.Check(Type(below: new double?[] { 600, 900 }, diameter: diameter, cage: cage, cap: cap).WithLevels(way), "ways " + way, lengths);
+        }
+    }
+}

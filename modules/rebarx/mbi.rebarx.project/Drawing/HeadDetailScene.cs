@@ -125,7 +125,7 @@ namespace mbi.rebarx.ui.drawing
                 foreach (bool turns in new[] { true, false })
                 {
                     Plan plan = At(type, ratio, width, mostHeight, turns: turns);
-                    if (plan != null) yield return (width, Math.Max(heightMm, plan.Foot + Over(type) / ratio + TopMm));
+                    if (plan != null) yield return (width, Math.Max(heightMm, plan.Foot + Over(type) / ratio + (TopMm + Second(type))));
                 }
             }
         }
@@ -141,6 +141,9 @@ namespace mbi.rebarx.ui.drawing
                 if (type.Cap != null && r <= limit) yield return (r, true);
             }
         }
+
+        // A level of two lines (#1739) needs one more over the cap and under the soffit.
+        private static double Second(PileTypeSchedule type) => type.Cap != null && ElevationScene.LevelLines(type, 1).Length > 1 ? DetailParts.RowMm : 0;
 
         // How far the detail reaches over the cut-off, mm: to the cap's top, or to the bars' where they stand out of it.
         private static double Over(PileTypeSchedule type) => Math.Max(0, Math.Max(type.Cap == null ? 0 : CapTop(type), Projection(type)));
@@ -169,26 +172,26 @@ namespace mbi.rebarx.ui.drawing
             if (cut)
             {
                 // What the least of the pile and its callouts lack, out of what the cap has over the bars and PlainMm.
-                taken = over + TopMm + FootMm + Math.Max(least / ratio, embedded + CalloutDownMm + (CalloutLines(type, ratio, least, turns, gaps, barLines) - 1) * DetailParts.RowMm + 1) - heightMm;
+                taken = over + (TopMm + Second(type)) + FootMm + Math.Max(least / ratio, embedded + (CalloutDownMm + Second(type)) + (CalloutLines(type, ratio, least, turns, gaps, barLines) - 1) * DetailParts.RowMm + 1) - heightMm;
                 if (type.Cap == null || taken <= 0 || taken > (CapTop(type) - Projection(type)) / ratio - PlainMm) return null;
                 over -= taken;
             }
-            double below = (heightMm - TopMm - FootMm - over) * ratio;   // mm of the model
+            double below = (heightMm - (TopMm + Second(type)) - FootMm - over) * ratio;   // mm of the model
             if (below < least - 1e-6 && !last) return null;
             // The pile goes down to level with the last callout where it can, and what more of it is drawn may show one more.
             double drawn = least, callouts;
             for (int count = 0; ; )
             {
                 int now = CalloutLines(type, ratio, drawn, turns, gaps, barLines);
-                callouts = embedded + CalloutDownMm + (now - 1) * DetailParts.RowMm + 1;
+                callouts = embedded + (CalloutDownMm + Second(type)) + (now - 1) * DetailParts.RowMm + 1;
                 if (now == count) break;
                 count = now;
                 drawn = Math.Max(drawn, Math.Min(Math.Min(below, callouts * ratio), deepest));
             }
             double foot = Math.Max(drawn / ratio, callouts) + FootMm;
-            if (foot + over + TopMm > heightMm + 1e-6 && !last) return null;
+            if (foot + over + (TopMm + Second(type)) > heightMm + 1e-6 && !last) return null;
             return new Plan { Ratio = ratio, Half = half, BarWidth = barWidth, Below = drawn, Foot = foot, Cut = taken, Turns = turns, Gaps = gaps,
-                              Above = Math.Max(0, heightMm - foot - TopMm) * ratio };
+                              Above = Math.Max(0, heightMm - foot - (TopMm + Second(type))) * ratio };
         }
 
         // How many lines the detail's callouts take with this much of the pile drawn: its ring zones', its spiral stretches' and its bars'.
@@ -284,7 +287,7 @@ namespace mbi.rebarx.ui.drawing
             // The rows are below the cap, so its spiral leader lands on the lowest front turn.
             if (from < 0) ties = ties.OrderByDescending(c => c.Places.Min(p => p.Low));
             var names = ties.Concat(DetailParts.BarCallouts(type, paper, bars, foot, soffit).Select(c => c.Fit(plan.BarWidth)));
-            notes.AddRange(DetailParts.Callouts(paper, face + CalloutOutMm, soffit - CalloutDownMm, names));
+            notes.AddRange(DetailParts.Callouts(paper, face + CalloutOutMm, soffit - (CalloutDownMm + Second(type)), names));
 
             if (type.Cap != null)
             {
@@ -412,7 +415,7 @@ namespace mbi.rebarx.ui.drawing
         // The levels, written as the elevation writes them, at 1:ratio, the cap's top brought down by what a break line leaves out.
         private static IReadOnlyList<LevelText> Levels(PileTypeSchedule type, double ratio, double cut = 0)
         {
-            LevelText At(string name, double over, double less = 0) => new LevelText(name + " " + ElevationScene.Level(type, -over), over / ratio - less);
+            LevelText At(string name, double over, double less = 0) => new LevelText(name + " " + string.Join("\n", ElevationScene.LevelLines(type, -over)), over / ratio - less);
             return type.Cap == null ? new[] { At("CUT-OFF", 0) }
                                     : new[] { At("CAP TOP", CapTop(type), cut), At("CUT-OFF", 0), At("SOFFIT", -type.Cap.Embedment) };
         }

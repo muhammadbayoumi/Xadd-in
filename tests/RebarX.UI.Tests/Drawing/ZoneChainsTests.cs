@@ -351,7 +351,7 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
-        private static void Check(PileTypeSchedule type, string id, ZoneLengths way)
+        internal static void Check(PileTypeSchedule type, string id, ZoneLengths way)
         {
             By(type, way);
             var sheet = PileBottomTests.Sheet(type);
