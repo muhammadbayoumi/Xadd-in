@@ -1431,6 +1431,7 @@ namespace RebarX.UI.Tests
             public void TrackNonClientLeave(IntPtr hwnd) { }
             public void SetExplorerLook(IntPtr hwnd, bool on, bool dark) { }
             public bool AnimatesClientArea() => false;
+            public bool SetTaskbarIdentity(IntPtr hwnd, string id) => true;
         }
     }
 }

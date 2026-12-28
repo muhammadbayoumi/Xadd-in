@@ -617,6 +617,7 @@ namespace mbi.gallery
             public void TrackNonClientLeave(IntPtr hwnd) => Native.TrackNonClientLeave(hwnd);
             public void SetExplorerLook(IntPtr hwnd, bool on, bool dark) => Native.SetExplorerLook(hwnd, on, dark);
             public bool AnimatesClientArea() => false;
+            public bool SetTaskbarIdentity(IntPtr hwnd, string id) => Native.SetTaskbarIdentity(hwnd, id);
         }
 
         /// <summary>No product body: every page and tab has none, so the view draws the open page's empty state.</summary>
