@@ -47,6 +47,8 @@ namespace mbi.rebarx.ui
         internal const string PilesPage = RebarXSections.Piles;
         internal const string PileCapsPage = RebarXSections.PileCaps;
         internal const string SchedulePage = RebarXSections.Schedule;
+        // The web window alone offers this page. It owns no table.
+        internal const string DrawingPage = "drawing";
         internal const string SettingsPage = RebarXSections.Settings;
 
         // The two headings of the concept's list, under which an element's pages sit in the tree (v26,

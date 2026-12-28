@@ -59,6 +59,7 @@ namespace mbi.rebarx.ui
         }
 
         // The sheet 2 of the mark last asked of (SheetOf), and why the mark has none, kept until another mark is asked of.
+        internal int Made { get; private set; }
         private string _sheetMark;
         private Sheet _sheet;
         // Why that mark has no sheet 2 (NoSheetText), or null where it has one.
@@ -182,6 +183,7 @@ namespace mbi.rebarx.ui
             }
             try
             {
+                Made++;
                 Sheet Of(PileTypeSchedule written)
                 {
                     var fit = Fit(written);
@@ -277,6 +279,7 @@ namespace mbi.rebarx.ui
             try
             {
                 var fit = Fit(type);
+                Made++;
                 Sheet sheet = RebarXSheet3.Of(type, Title, fit.Notes, Parties, Revisions, fit.References,
                                               Schedule.KeyPlan(type), fit.Sheets, Version, ProjectWidth());
                 WarnOfDetails(type);
@@ -356,6 +359,7 @@ namespace mbi.rebarx.ui
                 try
                 {
                     var fit = Fit(type);
+                    Made++;
                     _scheduleSheet = RebarXScheduleSheet.Of(type, Title, fit.Notes, Parties, Revisions, fit.References,
                                                            Schedule.KeyPlan(type), fit.Sheets, Version, ProjectWidth());
                 }
@@ -394,6 +398,7 @@ namespace mbi.rebarx.ui
                 var fit = Fit(type);
                 try
                 {
+                    Made++;
                     var extra = RebarXListsSheet.Of(fit, Title, Parties, Version, ProjectWidth());
                     _listsSheet = extra.Sheet;
                     ListWarnings[type.Mark] = (fit.Sheets, results.ProjectWarnings.ListDetail(

@@ -30,6 +30,9 @@ namespace RebarX.Pages.Tests
                 string.Join(", ", p.Tables.Select(t => t.Schema.TableId + (t.Caption == null ? "" : " (" + t.Caption + ")"))))));
         }
 
+        [Fact]
+        public void Drawing_is_outside_the_table_tree() => Assert.Null(RebarXPages.Of("drawing"));
+
         [Theory]
         [InlineData("PileTypes", "pile-types", null)]
         [InlineData("LongitudinalZones", "cage", "Longitudinal")]
