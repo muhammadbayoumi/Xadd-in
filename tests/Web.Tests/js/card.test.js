@@ -211,12 +211,21 @@ test('A title that fits is whole, with no scroll bar', async () => {
   equal(seen, wanted);
 });
 
+test('A title that just fits does not scroll', async () => {
+  // 40 % of 310 is the room of five lines and the 24 over them.
+  const { get, asks } = await openCards('clay.light', 360, 310);
+  get('title').innerHTML = Array(5).fill('Tower g').join('<br>');
+  asks();
+  equal([get('title').scrollHeight > get('title').clientHeight, get('title').offsetWidth - get('title').clientWidth, get('message').offsetTop], [false, 0, get('title').offsetTop + 126]);
+});
+
 test('A long title scrolls inside the card', async () => {
   const { get, asks } = await openCards('clay.light', 360, 300);
   get('title').textContent = 'Delete ' + 'a long path '.repeat(30);
   asks();
   const [, top] = place(get('title')), [, cardTop, , bottom] = place(get('card'));
-  equal([top >= cardTop, get('title').scrollHeight > get('title').clientHeight, place(get('action'))[3] < bottom], [true, true, true]);
+  // Its bar shows that there is more.
+  equal([top >= cardTop, get('title').scrollHeight > get('title').clientHeight, get('title').offsetWidth > get('title').clientWidth, place(get('action'))[3] < bottom], [true, true, true, true]);
 });
 
 test('A card put back into the page can ask again', async () => {

@@ -41,7 +41,7 @@
 
 .card > h2 {
   flex: none;
-  max-height: 40vh;                          /* a long path scrolls, and leaves room for the message and the buttons */
+  max-height: calc(40vh + 2px);              /* a long path scrolls, and leaves room for the message and the buttons */
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--color-border-control-hover) transparent;
