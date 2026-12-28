@@ -29,7 +29,7 @@ def goto(params=""):
 
 
 def field(name):
-    return page.locator('.value [aria-label="' + name + '"]')
+    return page.locator(f'.value [aria-label="{name}"], .value [data-rule-id="{name}"]')
 
 
 def topic(name):
@@ -68,6 +68,7 @@ def check():
     keys("Enter")
     assert page.locator("[data-types]:focus").count() == 1
     page.locator("#search").fill("lap")
+    assert "If blank / Recommended" in page.locator(".heads").inner_text()
     assert page.locator(".row").count() >= 5
     page.locator("#search").fill("zzq")
     assert "No matching settings" in page.locator("main").inner_text()
@@ -87,9 +88,9 @@ def check():
     page.select_option("#pack", "Mint")
     page.select_option("#mode", "Debug")
     assert field("Project").input_value().startswith("برج")
-    assert page.evaluate("activeRows().length") == 55
+    assert page.evaluate("activeRows().filter(f=>!f.rule).length") == 55
     page.select_option("#mode", "Release")
-    assert page.evaluate("activeRows().length") == 42
+    assert page.evaluate("activeRows().filter(f=>!f.rule).length") == 42
     topic("codes")
     assert field("Detailing reference").evaluate("el=>el.tagName") == "SPAN"
     field("Round as the code says").uncheck()
@@ -145,6 +146,37 @@ def check():
     assert page.evaluate("document.activeElement.id") == "mobileRef"
     page.select_option("#compactTopics", "head")
     assert field("Embedment").count() == 1
+    goto("topic=warnings")
+    assert page.locator(".row").count() == 60
+    assert page.locator(".lockedRule").count() == 17
+    assert "0 off" in page.locator("#offSummary").inner_text()
+    assert field("Z-09").input_value() == "Only where it matters"
+    field("Z-09").focus()
+    field("Z-09").select_option("Every difference")
+    page.locator('[aria-label="Reset Z-09"]').click()
+    assert field("Z-09").input_value() == "Only where it matters"
+    page.select_option("#sample", "muted")
+    assert page.locator("#status").inner_text().strip() == "2 warnings are turned off in Settings."
+    assert field("S-01").get_attribute("aria-label") == "Tight bar spacing S-01"
+    click("status")
+    assert page.locator(".offLine").is_visible()
+    page.locator(".offLine").click()
+    page.select_option("#ruleGroup", "Cage")
+    assert "All groups" in page.locator("#offSummary").inner_text()
+    assert field("F-01").inner_text() == "Always on"
+    field("S-01").check()
+    assert "1 warning is turned off in Settings." in page.locator("#status").inner_text()
+    field("K-11").uncheck()
+    assert "2 off" in page.locator("#offSummary").inner_text()
+    assert "1 warning is turned off in Settings." in page.locator("#status").inner_text()
+    click("status")
+    page.locator(".issue").filter(has_text="Tight bar spacing").click()
+    assert field("S-01").evaluate("el=>el===document.activeElement")
+    page.locator("#search").fill("P-06")
+    field("P-06").check()
+    assert "turned off" not in page.locator("#status").inner_text()
+    page.select_option("#sample", "start")
+    assert "0 off" in page.locator("#offSummary").inner_text()
     assert not errors, errors
     print("Interaction checks passed")
 
@@ -176,7 +208,7 @@ def matrix():
                             ...document.querySelectorAll('.field,.fallback,.navrow,.row,.value')]
                             .filter(e=>e.clientWidth && e.scrollWidth>e.clientWidth+2);
                         if(bad.length) issues.push([build,t.id,f.name,bad[0].id||bad[0].className||bad[0].tagName,bad[0].scrollWidth-bad[0].clientWidth]);
-                        if(!document.querySelector('.row.selected') || !$('figure').querySelector('svg')) issues.push(['Missing row or sketch',f.name]);
+                        if(!document.querySelector('.row.selected') || (f.rule ? $('ruleIntro').hidden : !$('figure').querySelector('svg'))) issues.push(['Missing row or sketch',f.name]);
                       }
                     }
                   }
@@ -191,9 +223,12 @@ def matrix():
         "horizontal overflow or missing visuals:",
         overflow[:2],
     )
-    assert visited == 776
+    assert visited == 1736
     assert not overflow, overflow
     examples = [
+        ("warnings", 1320, 800, "topic=warnings&field=S-01&sample=muted&pack=mint"),
+        ("warnings-narrow", 600, 400, "topic=warnings&field=S-01&sample=muted&light=dark"),
+        ("warnings-issues", 1100, 640, "topic=warnings&field=S-01&sample=muted&panel=issues"),
         ("legal-owner", 1320, 800, "topic=title&field=Legal%20owner&pack=mint"),
         (
             "legal-narrow",

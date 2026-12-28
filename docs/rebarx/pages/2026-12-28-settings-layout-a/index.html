@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="oxygen.css">
 <link rel="stylesheet" href="settings.css">
 <script defer src="data.js"></script>
+<script defer src="warnings.js"></script>
 <script defer src="figures.js"></script>
 <script defer src="settings.js"></script>
 </head>
@@ -37,6 +38,13 @@
       <button id="changed" aria-pressed="false"></button>
       <button id="mobileRef" data-icon="book" aria-label="Open reference" title="Reference"></button>
     </div>
+    <section id="ruleIntro" hidden>
+      <div class="ruleTools">
+        <label class="compact"><select id="ruleGroup" aria-label="Warning group"></select></label>
+        <span id="offSummary" aria-live="polite"></span>
+      </div>
+      <p>Errors, table checks and export omissions always show. These choices only affect what you see.</p>
+    </section>
     <figure id="figure"></figure>
     <div id="table" role="table" aria-labelledby="topic"></div>
     <div id="nothing" hidden></div>
@@ -55,7 +63,7 @@
   <span class="study">Design preview</span><span class="sep"></span>
   <label class="compact"><select id="sample" aria-label="Example project state">
     <option value="project">Tower A</option><option value="review">Needs review</option>
-    <option value="start">New project</option><option value="readonly">Read-only</option><option value="unread">Read failed</option>
+    <option value="muted">Warnings off</option><option value="start">New project</option><option value="readonly">Read-only</option><option value="unread">Read failed</option>
   </select></label>
   <span id="count"></span><div class="grow"></div>
   <button id="status"></button><span class="sep"></span><button id="reset">Reset preview</button>

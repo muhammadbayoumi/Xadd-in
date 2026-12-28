@@ -225,3 +225,39 @@ footer .compact select { height:28px; padding-block:2px; field-sizing:content }
   .selected,.navrow[aria-current],.dot { outline:2px solid Highlight }
   .drawing path,.drawing circle { stroke:CanvasText }
 }
+
+/* Warnings use the same topic frame. The rows describe messages, not dimensions. */
+.ruleTools,.lockedRule { display:flex; align-items:center; gap:6px }
+.ruleTools { justify-content:space-between; gap:10px; flex-wrap:wrap }
+.ruleTools .compact { background:var(--muted); max-width:100% }
+.ruleTools select { min-width:165px; font-weight:600 }
+#offSummary,.lockedRule,.ruleId,.field small,#ruleIntro p { color:var(--sub); font-size:13px; line-height:18px }
+.ruleId { font-weight:400; white-space:nowrap; margin-left:3px; font-size:12px }
+.field small { display:block; font-weight:400; margin-top:3px }
+#ruleIntro p { margin:8px 0 14px }
+.groupRow { padding:9px 12px; color:var(--sub); font-size:13px; font-weight:600; border-top:1px solid var(--line); background:var(--muted) }
+.lockedRule .ico { width:15px; height:15px }
+.offLine { margin:12px 0; line-height:20px }
+#table.rules { --cols:minmax(0,1.9fr) minmax(115px,1fr) minmax(113px,.85fr) }
+.ruleTools select,.groupRow,.rules .field label { font-size:14px }
+.rules .value select { padding-left:4px }
+.rules .fallback { flex-wrap:wrap }
+@container editor (max-width:610px) {
+  .ruleTools select,.groupRow,.rules .field label { font-size:13px }
+  .groupRow { padding:5px 9px }
+  #ruleIntro p { margin:5px 0 8px }
+}
+@container editor (max-width:460px) {
+  #table.rules { --cols:minmax(0,1.25fr) minmax(0,1fr) }
+  .fallback.recommendation>span::before { content:"Recommended · " }
+}
+@media(max-width:810px) {
+  .has-hidden .study,.has-hidden footer>.sep {display:none}
+  .has-hidden #status { font-size:12px; line-height:14px; flex-shrink:1; text-align:left }
+  .has-hidden footer select { max-width:130px }
+}
+@media(max-width:510px) {
+  .has-hidden #status .ico { display:none }
+  .has-hidden footer .compact { max-width:105px }
+  .has-hidden footer #reset { max-width:60px; line-height:13px }
+}

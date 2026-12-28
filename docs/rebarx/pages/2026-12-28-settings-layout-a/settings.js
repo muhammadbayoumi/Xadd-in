@@ -42,7 +42,7 @@ let dark=params.get('light')==='dark';
 const setting = name => values.get(name);
 const locked = () => ['readonly','unread'].includes($('sample').value);
 const visible = f => !f.debug || $('mode').value==='Debug';
-const fixed = f => f.type==='Fixed' || f.choices?.length===1;
+const fixed = f => f.always || f.type==='Fixed' || f.choices?.length===1;
 const enabled = f => !fixed(f) && !locked();
 const activeRows = () => fields.filter(visible);
 const heading = t => t?.title || 'Settings';
@@ -57,7 +57,7 @@ const lapText = f => lapSources[gradeLookup[setting('Steel grade')+'|'+setting('
 function warning(f) {
   if($('sample').value==='unread') return '';
   if(f.name==='Stock length' && !setting(f.name)) return example.stock;
-  if(f.name==='Spiral at a cage joint' && (setting(f.name)!==f.example || !['project','readonly'].includes($('sample').value))) return example.detail;
+  if(f.name==='Spiral at a cage joint' && (setting(f.name)!==f.example || !['project','readonly','muted'].includes($('sample').value))) return example.detail;
   if(f.lap!==undefined && !lapText(f) && !setting(f.name)) return 'Review required. This grade pair has no lap example in the study.';
   return '';
 }
@@ -81,11 +81,13 @@ function differs(f) {
 function matches(f) {
   if(changedOnly && !differs(f)) return false;
   const q=$('search').value.toLowerCase().trim();
-  return !q || [f.name, f.topic.title, ...(f.choices||[])].some(s=>s.toLowerCase().includes(q));
+  return !q || [f.name, f.topic.title, f.title||'', f.when||'', f.group||'', ...(f.choices||[])].some(s=>s.toLowerCase().includes(q));
 }
 function loadSample() {
   values.clear();
+  $('ruleGroup').value='';
   for(const f of fields) values.set(f.name, $('sample').value==='start'?f.start:f.example??f.start);
+  if($('sample').value==='muted') for(const item of warningExample) values.set(item.id,'Off');
   if($('sample').value==='review') {
     values.set('Stock length','');
     values.set('Spiral at a cage joint','');
@@ -140,16 +142,23 @@ function drawIndex() {
 }
 function control(f) {
   const value=setting(f.name), id='setting-'+fields.indexOf(f), e=escapeText;
-  const attr=' id="'+id+'" aria-label="'+e(f.name)+'" aria-describedby="'+id+'-blank"';
+  const label=f.rule?f.title+' '+f.rule:f.name;
+  const attr=' id="'+id+'" aria-label="'+e(label)+'" aria-describedby="'+id+'-blank"'+
+    (f.rule?' data-rule-id="'+f.rule+'"':'');
+  if(f.always) return '<span tabindex="0" class="readonly lockedRule"'+attr+'>'+icon('lock')+'Always on</span>';
   if(fixed(f) || locked()) return '<span tabindex="0" dir="auto" class="readonly"'+attr+'>'+e(withUnit(value,f)||'Blank')+'</span>';
   if(f.choices) {
-    const opts=['',...f.choices].map(c=>'<option'+(value===c?' selected':'')+' value="'+e(c)+'">'+e(c)+'</option>');
+    const opts=(f.rule?f.choices:['',...f.choices]).map(c=>'<option'+(value===c?' selected':'')+' value="'+e(c)+'">'+e(c)+'</option>');
     return '<select'+attr+' title="'+e(value)+'">'+opts.join('')+'</select>';
   }
   if(f.type==='Boolean') return '<label><input type="checkbox"'+attr+(value==='On'?' checked':'')+(value?'':' aria-checked="mixed"')+'><span>'+e(value||'Blank')+'</span></label>';
   if(f.name==='Project notes') return '<textarea dir="auto" rows="3"'+attr+'>'+e(value)+'</textarea>';
   return '<input type="text" dir="auto" autocomplete="off"'+(f.type==='Number'?' inputmode="decimal"':'')+attr+' value="'+e(value)+'" title="'+e(value)+'">'+
     (unit(f)?'<span class="unit">'+e(unit(f))+'</span>':'');
+}
+function warningLabel(f) {
+  const text=escapeText(f.title)+' <span class="ruleId">'+f.rule+(f.info?' · Info':'')+'</span>';
+  return text+'<small>'+escapeText(f.when)+'</small>';
 }
 function renderTable() {
   const empty=$('sample').value==='unread';
@@ -161,14 +170,24 @@ function renderTable() {
       '<h2>No matching settings</h2><p>'+(changedOnly?'Showing changed values. ':'')+($('search').value?'No results for “'+escapeText($('search').value)+'”.':'')+'</p><button class="action" data-all>Show all settings</button>';
     return;
   }
-  $('table').innerHTML='<div class="heads" role="row"><div role="columnheader">Setting</div><div role="columnheader">Project value</div><div role="columnheader">If blank</div></div>'+
+  const rules=displayed.every(f=>f.rule);
+  const mixed=!rules && displayed.some(f=>f.rule);
+  const heads=rules?['Warning','Show','Recommended']:['Setting','Project value',mixed?'If blank / Recommended':'If blank'];
+  $('table').classList.toggle('rules',rules);
+  let group;
+  $('table').innerHTML='<div class="heads" role="row">'+heads.map(h=>'<div role="columnheader">'+h+'</div>').join('')+'</div>'+
   displayed.map(f=>{
     const index=fields.indexOf(f);
-    return '<div role="row" class="row" data-field="'+index+'"><div class="field" role="cell">'+
+    let prefix='';
+    if(f.rule && f.group!==group && (!$('ruleGroup').value || $('search').value || changedOnly)) {
+      group=f.group;
+      prefix='<div role="row" class="groupRow"><div role="rowheader" aria-colspan="3">'+escapeText(group)+'</div></div>';
+    }
+    return prefix+'<div role="row" class="row" data-field="'+index+'"><div class="field" role="cell">'+
       '<span class="dot" title="Project override" aria-label="Project override"></span>'+
-      '<label for="setting-'+index+'">'+escapeText(f.name)+'</label></div><div class="value" role="cell">'+control(f)+'</div>'+
-      '<div class="fallback" role="cell"><span id="setting-'+index+'-blank"></span>'+
-      (enabled(f)?'<button class="clear" aria-label="Clear '+escapeText(f.name)+'" data-clear="'+index+'">Clear</button>':'')+
+      '<label for="setting-'+index+'">'+(f.rule?warningLabel(f):escapeText(f.name))+'</label></div><div class="value" role="cell">'+control(f)+'</div>'+
+      '<div class="fallback'+(f.rule?' recommendation':'')+'" role="cell"><span id="setting-'+index+'-blank"></span>'+
+      (enabled(f)?'<button class="clear" aria-label="'+(f.rule?'Reset ':'Clear ')+escapeText(f.name)+'" data-clear="'+index+'">'+(f.rule?'Reset':'Clear')+'</button>':'')+
       '</div><button class="warning" data-warning="'+index+'" hidden></button></div>';
   }).join('');
   for(const box of $('table').querySelectorAll('[aria-checked="mixed"]')) box.indeterminate=true;
@@ -181,7 +200,7 @@ function syncRows() {
     row.querySelector('.dot').hidden=!differs(f);
     row.querySelector('.fallback span').textContent=fallback(f);
     const clear=row.querySelector('.clear');
-    if(clear) clear.hidden=!v;
+    if(clear) clear.hidden=f.rule?!differs(f):!v;
     const note=row.querySelector('.warning');
     note.hidden=!why;
     note.innerHTML=why?icon('warning')+'<span>'+escapeText(why)+'</span>':'';
@@ -201,6 +220,16 @@ function syncRows() {
 function reference(f) {
   const e=escapeText, name=f.name;
   const part=(title,words,extra='')=>'<section class="part"><h3>'+e(title)+'</h3><p dir="auto">'+e(words)+'</p>'+extra+'</section>';
+  if(f.rule) {
+    let html='<h2>'+e(f.title)+'</h2><p>'+f.group+' · '+f.rule+(f.info?' · Information':'')+'</p>';
+    html+=part('When it shows',f.when);
+    if(f.always) html+=part('Always on','This rule can flag an omitted input or a value replaced by a default. It cannot be turned off.');
+    else html+=part('Project choice',setting(name))+part('Recommended',f.start);
+    if(f.rule==='Z-09') html+=part('Every difference','Includes small differences in the last gap that the recommended setting leaves out. This option is a preview.');
+    if(f.info) html+=part('Information','This message appears in Issues and never adds to the warning count.');
+    else if(!f.always) html+=part('Scope','This choice applies to warnings for this project. Errors always show. RebarX still runs the check.');
+    return html+part('Source','RebarX · '+f.rule+' · '+f.group);
+  }
   let source=f.source || 'Project settings';
   if(f.preview) source='Drawing sheet · Parties';
   if(f.lap!==undefined) source=lapText(f) || 'Review required. Choose a captured grade pair in Materials & sizes.';
@@ -247,14 +276,18 @@ function reference(f) {
   if($('mode').value==='Debug') html+=part('Study data',f.preview?'LegalOwnerSpec · #2592':f.type==='Fixed'?'RebarXSettings · Fixed value':'Settings · '+name);
   return html;
 }
-function drawDetails(problems) {
-  if(!problems.length && panel==='issues') panel='reference';
-  $('issues').hidden=!problems.length;
+function drawDetails(problems,visibleExamples,offLine) {
+  const show=problems.length || visibleExamples.length || offLine;
+  if(!show && panel==='issues') panel='reference';
+  $('issues').hidden=!show;
   $('issues').textContent='Issues';
   $('issues').setAttribute('aria-pressed',String(panel==='issues'));
   $('reference').setAttribute('aria-pressed',String(panel!=='issues'));
   if(panel==='issues') {
-    $('details').innerHTML='<h2>Settings issues</h2>'+problems.map(f=>'<button class="issue" data-go="'+fields.indexOf(f)+'">'+icon('warning')+
+    const hidden=offLine?'<button class="action offLine" data-topic="warnings">'+offLine+icon('right')+'</button>':'';
+    const examples=visibleExamples.map(item=>'<button class="issue" data-rule="'+item.id+'">'+icon('warning')+
+      '<span><b>'+escapeText(byName.get(item.id).title)+'</b><small>'+escapeText(item.text)+'</small>Example · '+item.id+'</span>'+icon('right')+'</button>').join('');
+    $('details').innerHTML='<h2>'+(hidden||examples?'Project issues':'Settings issues')+'</h2>'+hidden+examples+problems.map(f=>'<button class="issue" data-go="'+fields.indexOf(f)+'">'+icon('warning')+
       '<span><b>'+escapeText(f.name)+'</b><small>'+escapeText(warning(f))+'</small>'+escapeText(f.topic.title)+'</span>'+icon('right')+'</button>').join('');
   } else if(!selected || $('sample').value==='unread') {
     $('details').innerHTML=$('sample').value==='unread'?'<p>Settings could not be read.</p>':'<p>Select a setting to see its reference.</p>';
@@ -266,20 +299,33 @@ function drawDetails(problems) {
 function refresh() {
   const unread=$('sample').value==='unread';
   const problems=unread?[]:activeRows().filter(warning);
+  const cases=$('sample').value==='muted'?warningExample:[];
+  const shown=cases.filter(item=>setting(item.id)!=='Off');
+  const hidden=cases.length-shown.length;
+  const offLine=hidden?hidden+(hidden===1?' warning is':' warnings are')+' turned off in Settings.':'';
+  const off=warningRules.filter(f=>setting(f.rule)==='Off').length;
+  const total=problems.length+shown.length;
   const filtered=$('search').value.trim() || changedOnly;
   $('topic').textContent=filtered?($('search').value.trim()?'Search results':'Project changes'):heading(topic);
   $('changed').innerHTML=icon('filter')+(changedOnly?'Show all':'Changed');
   $('changed').setAttribute('aria-pressed',String(changedOnly));
   $('changed').hidden=unread;
-  $('count').textContent=unread?'':countText(displayed.length,'setting');
-  $('status').innerHTML=unread?'Read failed':locked()?icon('lock')+'Read-only':problems.length?
-    icon('warning')+countText(problems.length,'issue'):icon('info')+'Preview only';
-  $('status').disabled=!problems.length;
+  $('count').textContent=unread?'':countText(displayed.length,displayed.length && displayed.every(f=>f.rule)?'rule':'setting');
+  const counts=[total?countText(total,'issue'):'',offLine].filter(Boolean).join(' · ');
+  $('status').innerHTML=unread?'Read failed':locked()?icon('lock')+'Read-only':counts?
+    icon('warning')+counts:icon('info')+'Preview only';
+  $('status').disabled=!counts;
+  document.body.classList.toggle('has-hidden',Boolean(hidden));
+  $('ruleIntro').hidden=unread || !selected?.rule;
+  $('ruleGroup').hidden=Boolean(filtered);
+  $('ruleGroup').parentElement.hidden=Boolean(filtered);
+  $('offSummary').textContent='All groups · '+off+' off · '+warningRules.filter(f=>f.always).length+' always on';
+  $('figure').hidden=!selected || unread || Boolean(selected.rule);
   $('undo').disabled=!historyBack.length;
   $('redo').disabled=!historyNext.length;
-  if(selected && !unread) $('figure').innerHTML=illustration(selected.topic.id,selected,display,display(selected.name)||'Review required');
+  if(!$('figure').hidden) $('figure').innerHTML=illustration(selected.topic.id,selected,display,display(selected.name)||'Review required');
   syncRows();
-  drawDetails(problems);
+  drawDetails(problems,shown,offLine);
 }
 function choose(field,focus=false) {
   const old=selected;
@@ -302,7 +348,7 @@ function render(field,focus=false) {
   const filtered=$('search').value.trim() || changedOnly;
   const rows=activeRows();
   if(!rows.some(f=>f.topic===topic)) topic=topics[0];
-  displayed=rows.filter(f=>filtered?matches(f):f.topic===topic);
+  displayed=rows.filter(f=>filtered?matches(f):f.topic===topic && (!f.rule || !$('ruleGroup').value || f.group===$('ruleGroup').value));
   selected=displayed.includes(field)?field:displayed[0];
   drawIndex();
   renderTable();
@@ -311,6 +357,7 @@ function render(field,focus=false) {
 }
 function go(t,f,focus=false) {
   topic=t;
+  $('ruleGroup').value=f?.group||'';
   $('search').value='';
   changedOnly=false;
   panel='reference';
@@ -351,10 +398,10 @@ function step(back) {
   say((back?'Undid ':'Redid ')+entry.f.name);
 }
 function clearField(f) {
-  edit(f,'');
+  edit(f,f.rule?f.start:'');
   if(changedOnly || $('search').value) go(f.topic,f,true);
   else render(f,true);
-  say(f.name+' cleared. '+fallback(f));
+  say(f.name+(f.rule?' reset. ':' cleared. ')+fallback(f));
 }
 function showIssues() {
   panel='issues';
@@ -403,6 +450,7 @@ document.addEventListener('click',event=>{
     if(d.clear!==undefined) return clearField(fields[d.clear]);
     if(d.warning!==undefined) return showIssues();
     if(d.go!==undefined) {const f=fields[d.go];return go(f.topic,f,true);}
+    if(d.rule) return go(warningTopic,byName.get(d.rule),true);
     if(d.types!==undefined) {
       panel='types';
       refresh();
@@ -483,6 +531,12 @@ document.addEventListener('keydown',e=>{
   }
 });
 overlay.addEventListener('change',()=>setPane(!overlay.matches));
+$('ruleGroup').innerHTML='<option value="">All groups</option>'+[...new Set(warningRules.map(r=>r.group))].map(g=>'<option>'+escapeText(g)+'</option>').join('');
+$('ruleGroup').onchange=()=>{
+  panel='reference';
+  document.querySelector('main').scrollTop=0;
+  render(null);
+};
 $('mode').value=params.get('mode')==='debug'?'Debug':'Release';
 $('pack').value=params.get('pack')==='mint'?'Mint':'Clay';
 if([...$('sample').options].some(o=>o.value===params.get('sample'))) $('sample').value=params.get('sample');
@@ -491,5 +545,6 @@ $('indexToggle').setAttribute('aria-pressed','true');
 setPane(!overlay.matches);
 applyLook();
 loadSample();
+if(topic===warningTopic) $('ruleGroup').value=byName.get(params.get('field'))?.group||params.get('group')||'';
 render(byName.get(params.get('field')));
 if(params.get('panel')==='issues'&&!$('issues').hidden) showIssues();

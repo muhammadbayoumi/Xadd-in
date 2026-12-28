@@ -72,6 +72,21 @@ class LayoutTest(unittest.TestCase):
         row = next(r for r in ROWS if r['name'] == 'Spiral at a cage joint')
         self.assertFalse({x['label'] for x in details if x['scope'] == 'conditional'} & set(row['choices']))
 
+    def test_every_warning_rule_once_including_the_protected_list(self):
+        source = (PROJECT.parent / 'mbi.rebarx.core/Issues.cs').read_text(encoding='utf-8')
+        rules = source.split('public static class PileRules', 1)[1].split('\n    }', 1)[0]
+        ids = re.findall(r'public const string \w+ = "([^"]+)"', rules)
+        text = (HERE / 'warnings.js').read_text(encoding='utf-8')
+        rows = json.JSONDecoder().raw_decode(text.split('const warningRules = ', 1)[1])[0]
+        self.assertEqual(60, len(ids))
+        self.assertEqual(Counter(ids), Counter(r['rule'] for r in rows))
+        self.assertEqual(7, len({r['group'] for r in rows}))
+        self.assertTrue(all(r['title'] and r['when'] for r in rows))
+        always = 'V-01 V-02 V-03 V-04 Z-02 Z-05 Z-08 F-01 K-01 K-07 K-08 P-01 P-02 C-01 C-02 C-03 C-06'
+        self.assertEqual(set(always.split()), {r['rule'] for r in rows if r.get('always')})
+        self.assertEqual({'K-04', 'K-05', 'K-06', 'K-11', 'P-08'},
+                         {r['rule'] for r in rows if r.get('info')})
+
     def test_all_colour_roles_match_the_pinned_packs(self):
         packs = (ROOT / 'platform/mbi.platform/DesignSystem/Generated/OxygenTokens.g.cs').read_text(encoding='utf-8')
         styles = (HERE / 'oxygen.css').read_text(encoding='utf-8')

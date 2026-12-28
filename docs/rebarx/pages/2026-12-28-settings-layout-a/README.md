@@ -10,6 +10,8 @@ An offline, working design for [#1948](https://github.com/muhammadbayoumi/Xadd-i
 4. Choose **Needs review** in the example selector at the bottom. Open **Issues** and select an item to return to its input. In **Cage joints**, see the two groups of details in Reference. Only the three workbook choices are offered. Clearing a selection without a detail to refer to shows **Review required**.
 5. Switch between Release and Debug and the four looks at the top. At 600 × 400 the topic list is above the editor. The book opens Reference. Switch to **Read-only** or **Read failed** to inspect those states. Changing the example starts a fresh preview.
 
+6. Open **Warnings**. Select a group or search for a rule such as `Z-09`. Choose **Warnings off** in the footer to inspect two suppressed example warnings. Re-enable **Tight bar spacing** and follow the remaining count in Issues. Turning off an information message changes the number of choices off on this page and leaves the warning count unchanged.
+
 ## Pictures
 
 | Appearance | Wide · 1100 × 640 | Narrow · 600 × 400 |
@@ -21,12 +23,14 @@ An offline, working design for [#1948](https://github.com/muhammadbayoumi/Xadd-i
 
 [Cover and spacing at full width](shots/cover.png) · [Legal owner](shots/legal-owner.png) · [Legal owner at 600 px](shots/legal-narrow.png) · [Cage joints](shots/joints.png) · [Issues and a missing detail](shots/issues.png) · [Debug and the project grades](shots/grades.png)
 
+[Warnings at full width](shots/warnings.png) · [Warnings at 600 px](shots/warnings-narrow.png) · [Warnings off in Issues](shots/warnings-issues.png)
+
 ## Checks
 
 Run these in this directory. Only the optional browser check needs Playwright and Microsoft Edge.
 
-- `python -B -X utf8 test_settings.py` compares the page with the table, its tests, the party roles, D1.7 and the pinned colour packs.
-- `python -B -X utf8 check_preview.py` uses an offline browser, tests interactions and recreates the pictures in `shots/`. It visits 42 Release rows and 55 Debug rows for each of the eight views above. It checks that the selected row and drawing exist and that the layout fits horizontally.
+- `python -B -X utf8 test_settings.py` compares the page with the table, its tests, the party roles, D1.7, the warning rules and the pinned colour packs.
+- `python -B -X utf8 check_preview.py` uses an offline browser, tests interactions and recreates the pictures in `shots/`. It visits 42 Release rows and 55 Debug rows plus 60 warning rows in each build for each of the eight views above. It checks that the selected row and its drawing or warning controls exist and that the layout fits horizontally.
 
 ## Reference map
 
@@ -40,6 +44,7 @@ The owner picked the 24 December design for this page in [the design review](htt
 | 4 · Editable values, choices, units, blanks, fixed values | [RebarXTables](../../../../modules/rebarx/mbi.rebarx.project/RebarXTables.cs), [RebarXSettings](../../../../modules/rebarx/mbi.rebarx.pages/RebarXSettings.cs), [RebarXDerived](../../../../modules/rebarx/mbi.rebarx.pages/RebarXDerived.cs) | T · Native HTML fields. Single supported codes and fixed rows are plain text. Empty inputs do not contain a default. |
 | 5 · Legal owner and the D1.7 details | [Owner decision](https://github.com/muhammadbayoumi/Xadd-in/issues/1557#issuecomment-7971087046), [catalog](../../../../modules/rebarx/mbi.rebarx.project/Settings/Approved.xml) | M · Product definitions. The preview includes Legal owner ahead of #2592. Detail support and a saved project choice have separate meanings. |
 | 6 · Search, changes, issues, links and narrow navigation | [Claude's review](https://github.com/muhammadbayoumi/Xadd-in/issues/1948#issuecomment-8126208902) | Proposal · Proposed interactions for review. The short list above the table takes the place of the index in small windows. |
+| 7 · Warnings | [Owner brief](https://github.com/muhammadbayoumi/Xadd-in/issues/1948#issuecomment-8143177360), [the seven groups](https://github.com/muhammadbayoumi/Xadd-in/issues/2633), [protected rules](https://github.com/muhammadbayoumi/Xadd-in/issues/2644), [PileRules](../../../../modules/rebarx/mbi.rebarx.core/Issues.cs) | M · All 60 rules. Proposed wording, group picker, recommended column and example counts for review. |
 
 ## What the data represents
 
@@ -48,5 +53,7 @@ The baseline is `723e5d27`. The 38 Release columns and 13 Debug additions are pl
 `data.js` captures the table definitions, the starting row, blank choices, section sources and the results of `RebarXSettings.LapSource` on .NET 8. The sample grade pairs cover blank steel, B500B and 420 with blank concrete, C30/37, C35/45 and C40/50. An unfamiliar pair has no captured answer. No design calculation runs in JavaScript.
 
 Tower A is an illustrative record. CJ-01 is its example reference for the combined spiral detail. The preview leaves a new joint selection empty. The underlying starting row currently writes Lap. The study keeps that legacy behavior separate from the choice of connection when no detail has been supplied. It uses the [gallery](../../../../tools/gallery/TableEditorSamples.cs) lap and P3 cover examples with sample edits to show overrides. Stock length uses [the product's empty-cell message](../../../../tests/RebarX.UI.Tests/CellFaultsTests.cs). The row states, issues and affected types are examples for the design. The future host must provide actual override flags, validation, grade results and affected pile types. The Pile types link opens the example subset inside this preview.
+
+**Warnings** previews the future Warning choices column. All 17 protected rules remain visible and 43 choices are editable. Z-09 shows the three planned choices, including the proposed extra detail for small differences. The five information rules do not add to the warning count. Warning rows show the message and when it appears in place of a dimension sketch. The Warnings off example supplies P-06 on two types and S-01 on one. The footer and Issues count each suppressed warning rule in those sample findings once. The group header counts all choices switched off. Real filtering and storage belong to #2644 and the later window integration. This page changes neither the project nor any result.
 
 No product build, integration, release or engineering decision is part of this page.
