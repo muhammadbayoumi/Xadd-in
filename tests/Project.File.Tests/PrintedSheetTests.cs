@@ -145,6 +145,31 @@ namespace Project.File.Tests
             Assert.Contains(styles.Descendants(M + "left"), e => Attr(e, "style") == "thin" && Attr(e.Element(M + "color"), "rgb") == "FF8C8C8C");
         }
 
+        /// <summary>A value repeated under a merged cell would be hidden on the sheet, and counted by a sum over it.</summary>
+        [Fact]
+        public void A_merged_cell_holds_its_value_once()
+        {
+            var sheet = Part(Write(Form()), Sheet);
+            Assert.Equal("00", Cell(sheet, "A1").Value);
+            foreach (string at in new[] { "B1", "C1", "A2", "B2", "C3" }) Assert.Empty(Cell(sheet, at).Elements());
+        }
+
+        /// <summary>One id would give one of two cells the look of the other.</summary>
+        [Fact]
+        public void Two_styles_are_one_only_where_each_part_agrees()
+        {
+            CellStyle Style(Func<CellStyle, CellStyle> change) => change(new CellStyle { Format = "0.0", Font = ("Arial", 9) });
+            CellStyle first = Style(s => s);
+            Assert.True(first.Equals(Style(s => s)));
+            Assert.Equal(first.GetHashCode(), Style(s => s).GetHashCode());
+            foreach (CellStyle other in new[]
+            {
+                Style(s => { s.Format = "0"; return s; }), Style(s => { s.Wraps = true; return s; }), Style(s => { s.Font = ("Arial", 10); return s; }), Style(s => { s.Font = ("Calibri", 9); return s; }),
+                Style(s => { s.Alignment = PrintedAlignment.Right; return s; }), Style(s => { s.Border.Left = PrintedBorder.Thin; return s; }), Style(s => { s.Border.Right = PrintedBorder.Thin; return s; }),
+                Style(s => { s.Border.Top = PrintedBorder.Thin; return s; }), Style(s => { s.Border.Bottom = PrintedBorder.Thin; return s; }),
+            }) Assert.False(first.Equals(other));
+        }
+
         /// <summary>Local names use the actual sheet names, including a collision with a numbered result.</summary>
         [Fact]
         public void MarksAndAreas()
