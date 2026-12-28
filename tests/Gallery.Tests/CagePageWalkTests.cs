@@ -31,6 +31,36 @@ namespace Gallery.Tests
         }
 
         [RealBrowserFact]
+        public void Bar_list_keeps_spacing_and_the_line_keeps_units() => PilesPage.Run(PilesPage.Tower, page =>
+        {
+            OpenCage(page);
+            page.Paint();
+            // With Drawing open, measure the text itself, even if the value's box spans two lines.
+            var units = page.Read<string[]>(@"[...document.querySelectorAll('.page .choice-line [data-kind]')].map(value => {
+                const range = document.createRange();
+                range.selectNodeContents(value.firstChild);
+                return range.getClientRects().length === 1 ? value.firstChild.textContent : '';
+            })");
+            foreach (string value in new[] { "75 mm", "18000 mm", "1724.7 kg" }) Assert.Contains(value, units);
+
+            page.Click("document.querySelector('.top [aria-label=\"Side pane\"]')");
+            page.Paint();
+            string first = Table(0);
+            string Widths() => page.Read("[" + first + ".querySelector('.table-card').clientWidth, " +
+                "...[..." + first + ".querySelectorAll('th')].map(h => h.offsetWidth)]");
+            string[] Spacing() => page.Read<string[]>("[..." + first +
+                ".querySelectorAll('tr[data-row] td[data-at]:nth-last-child(2):not([data-cut])')].map(c => c.textContent)");
+            var before = Widths();
+            Assert.Equal(new[] { "132", "284" }, Spacing());
+            page.Click(first + ".querySelector('tr[data-row] td[data-choice]')");
+            page.Press("F4");
+            Until(() => page.Is("!!document.querySelector('.list:popover-open')"));
+            page.Paint();
+            Assert.Equal(before, Widths());
+            Assert.Equal(new[] { "132", "284" }, Spacing());
+        });
+
+        [RealBrowserFact]
         public void Two_notices_leave_room_for_a_row() => PilesPage.Run("01-simple-pile.xlsx", page =>
         {
             OpenCage(page);
