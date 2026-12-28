@@ -65,7 +65,8 @@ namespace mbi.rebarx.ui.drawing
 
         // Where its line stands under the toe instead, how far that, or a toe's range on two lines (#1523), moves the elevation's name down, and the room the figure
         // takes over its line, clear of the cap's top, mm of paper: the session's own.
-        private const double DiameterUnderMm = 7, NameDownMm = 5.5, FigureRoomMm = 5.6;
+        internal const double FigureRoomMm = 5.6;
+        private const double DiameterUnderMm = 7, NameDownMm = 5.5;
 
         // How far off the pile's face the figure starts beside a narrow pile, past the tick and the extension line, mm of paper: the
         // session's own.
@@ -77,7 +78,7 @@ namespace mbi.rebarx.ui.drawing
         private const double OverDiameterMm = -0.5, OverLeaderMm = 0.2;
 
         // How wide a character of the diameter's figure is at most, in text heights: this session's measure of Ø1200 in print.
-        private const double FigureWidth = 0.85;
+        internal const double FigureWidth = 0.85;
 
         // Where a depth found by sums is taken to keep a distance it is at, in floating point, mm of the model.
         private const double Slack = 1e-6;
@@ -258,8 +259,9 @@ namespace mbi.rebarx.ui.drawing
                            || type.Cap != null && type.Cap.Thickness - type.Cap.Embedment < (DiameterOverMm + FigureRoomMm) * down
                            || box > DiameterOverMm - 1 && box < DiameterOverMm + FigureRoomMm;
             double at = crossed ? toe : 0;
-            Point2? beside = fits ? (Point2?)null : Place(half + (BesideMm + wide / 2) * paperRatio, at + DiameterUnderMm * down);
-            return new Dimension(pile, Place(-half, at), Place(half, at), Metres((crossed ? -DiameterUnderMm : DiameterOverMm) * down), figure,
+            double under = fits ? DiameterUnderMm : DiameterUnderMm + 0.4;      // beside the pile, clear of the toe detail's leader over the figure (#2859)
+            Point2? beside = fits ? (Point2?)null : Place(half + (BesideMm + wide / 2) * paperRatio, at + under * down);
+            return new Dimension(pile, Place(-half, at), Place(half, at), Metres((crossed ? -under : DiameterOverMm) * down), figure,
                                  RebarXSheet2.TextMm, SizeUnit.Paper, beside, PileRoles.Annotation, DimensionTextSide.Above, false);
         }
 

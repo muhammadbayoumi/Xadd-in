@@ -382,9 +382,14 @@ namespace mbi.rebarx.ui.drawing
             double texts = elevation.Layers.SelectMany(l => l.Primitives).Select(p => p is Label l ? Under(l.Anchor, l.Text, l.Size, l.Anchor.X > 0 ? 1 : 0.5)
                                                                                        : p is Dimension d && d.TextAt.HasValue ? Under(d.TextAt.Value, d.Text, d.Size, 0.5) : 0).Max();
             double x = Math.Min(Math.Max(side + 6, texts), reach / ratio - 2.5 - DetailParts.Width(Name)), y = low - 2.5;
+            // Where the pile's diameter stands under the toe, level with the box's foot, the foot is open round its figure (#2859).
+            Dimension figure = elevation.Layers.SelectMany(l => l.Primitives).OfType<Dimension>().FirstOrDefault(d => d.From.Y == d.To.Y && d.From.Y < 0 && !d.TextAt.HasValue
+                && low > (d.From.Y + d.Offset) / up && low < (d.From.Y + d.Offset) / up + ElevationScene.FigureRoomMm);
+            double open = figure == null ? 0 : figure.Text.Length * ElevationScene.FigureWidth * RebarXSheet2.TextMm / 2 + 0.5;
             return new Layer("detail-box.toe", PileRoles.Annotation, new Primitive[]
             {
-                new Polyline(pile, new[] { P(-left, high), P(side, high), P(side, low), P(-left, low) }, true, DetailParts.DetailBox),
+                figure == null ? new Polyline(pile, new[] { P(-left, high), P(side, high), P(side, low), P(-left, low) }, true, DetailParts.DetailBox)
+                               : new Polyline(pile, new[] { P(open, low), P(side, low), P(side, high), P(-left, high), P(-left, low), P(-open, low) }, false, DetailParts.DetailBox),
                 // On a pile so wide that its name starts under the box, straight down from the box's foot, not back through the name.
                 new Polyline(pile, x < side ? new[] { P(x, low), P(x, y), P(x + 1.5, y) } : new[] { P(side, low), P(Math.Max(side, x - 3), low), P(x, y), P(x + 1.5, y) }, false, DetailParts.Leader),
                 new Label(pile, P(x + 2.5, y), Name, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation),
