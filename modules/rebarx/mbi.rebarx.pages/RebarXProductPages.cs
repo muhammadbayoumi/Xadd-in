@@ -121,7 +121,7 @@ namespace mbi.rebarx.pages
         {
             if (PileMarks.Comparer.Equals(type, _cage.CageType) || !_cage.CanChoose(type)) return;
             _cage.ChooseCageType(type);
-            _followNextSelection = fromCage;
+            _followNextSelection |= fromCage;
             ChoiceChanged();
         }
 

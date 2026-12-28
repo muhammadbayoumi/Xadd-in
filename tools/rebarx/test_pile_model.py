@@ -2,7 +2,7 @@
 
 import unittest
 
-from pile_model import MainLaps, lap_spacing, place_layouts, preferences, schedule
+from pile_model import MainLaps, lap_spacing, place_layouts, preferences, schedule, threes_pairs_singles
 
 
 class ShortZoneTests(unittest.TestCase):
@@ -18,6 +18,17 @@ class ShortZoneTests(unittest.TestCase):
                                         for a, b, n in [(0, 6000, 39), (6000, 7200, 26), (7200, end, 13), (end, 12000, 39)]]
                 laps = schedule(pile)["types"][0]["laps"]
                 self.assertEqual([13] if height < 2240 else [], [lap["lines"] for lap in laps])
+
+
+class ThreesPairsSinglesTests(unittest.TestCase):
+    def test_bars_that_stop_and_return_beside_bars_that_go_on_keep_their_laps(self):
+        # #2475: line_laps counted the joins of the second and third bars wrongly, and stopped.
+        for sizes in ((32.0, 32.0, 16.0, 32.0, 12.0, 32.0), (32.0,) * 6):
+            with self.subTest(sizes=sizes):
+                laps = schedule(threes_pairs_singles(*sizes))["types"][0]["laps"]
+                self.assertEqual([(3586, 5890, 32, 24), (7282, 9586, 32, 24), (10978, 13282, 32, 24),
+                                  (13200, 15304, None, 8), (14674, 16978, 32, 24)],
+                                 [(lap["from"], lap["to"], lap["bar"], lap["lines"]) for lap in laps])
 
 
 class ShortToeTests(unittest.TestCase):

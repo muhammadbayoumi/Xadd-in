@@ -103,6 +103,7 @@ namespace RebarX.Pages.Tests
             foreach (var part in parts)
             {
                 Assert.Equal(RebarXWords.Of(part.Schema.TableId).Empty, part.Words.Empty);
+                Assert.False(part.WriteCopy);
                 Assert.Empty(part.Filled);
                 Assert.Null(part.NewRow);
                 Assert.Null(part.AfterDelete);

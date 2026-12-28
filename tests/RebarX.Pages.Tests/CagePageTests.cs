@@ -296,6 +296,17 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
+        public void A_pane_choice_after_Cages_leaves_the_next_row_pressed_its_say()
+        {
+            Open("12-three-types");
+            SelectType("P1");
+            Cage.Choice.Choose("P3");
+            Drawing.Choice.Choose("P2");
+            SelectType("P1", column: "Diameter");
+            Assert.Equal("P1", Cage.Choice.Chosen);
+        }
+
+        [Fact]
         public void Another_cell_on_the_same_row_chooses_it_after_Cage()
         {
             Open("12-three-types");
