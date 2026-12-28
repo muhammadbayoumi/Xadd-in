@@ -256,7 +256,7 @@ namespace mbi.samples
                             new RowChoice("Duct", RowsOf(Ducts).Where(d => d.Key.Length > 0).Select(d => new ChoiceRowItem(d.Key, d["Size"].IsBlank ? "Duct " + d.Key + " has no size." : null)),
                                           _duct, Choose, About(_duct)),
                             new TablePart(Fittings).WithWords(new TablePartWords("Add fitting", "New fitting", "No fittings on this duct."))
-                                .Showing(row => IsOf(row["Duct"], duct)).WithNewRow(read => NextFitting(read, duct), "Duct", "No.").WithAfterDelete(Renumbered));
+                                .Showing(row => IsOf(row["Duct"], duct), duct).WithNewRow(read => NextFitting(read, duct), "Duct", "No.").WithAfterDelete(Renumbered));
                     case SettingsPage:
                         return new RecordBody(
                             new TablePart(Settings).WithFallbacks(new[] { new BlankFallback("Air density", row => CellValue.FromNumber(1.2), "The usual density.") }),

@@ -37,3 +37,17 @@
 .projects td .button {
   margin-left: auto;
 }
+
+.projects tbody tr {
+  position: relative;
+}
+
+/* The list's one stop is its current row, ringed as a table's cell is. */
+.projects .table-grid:focus tr[data-current]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+  pointer-events: none;
+}

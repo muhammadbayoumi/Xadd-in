@@ -60,6 +60,7 @@ namespace mbi.window.webview
             Window = WebWindow.Create(api, dpiApi, log, title, near, saved, true);
             try
             {
+                Window.TakeTaskbarIdentity(frameApi, "mbi.window");
                 _page = page(Window);
                 // Post catches nothing, and what a product throws in it would reach Excel.
                 void Later(Action action) => Window.Post(() => ModuleGuard.Run(log, "Bringing the window up to date", action));

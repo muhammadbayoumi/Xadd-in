@@ -52,6 +52,10 @@ namespace mbi.window.webview
         private bool _willDraw;
         private bool _active;
 
+        private IWindowFrameApi _taskbar;
+        private string _taskbarId;
+        private bool _taskbarWarned;
+
         private WebWindow(IShellWindowApi api, IDpiApi dpiApi, IModuleLog log, string title)
         {
             _api = api;
@@ -289,10 +293,36 @@ namespace mbi.window.webview
             base.Dispose(disposing);
         }
 
+        internal void TakeTaskbarIdentity(IWindowFrameApi api, string id)
+        {
+            _taskbar = api;
+            _taskbarId = id;
+            SetTaskbarIdentity(id);
+        }
+
+        private void SetTaskbarIdentity(string id)
+        {
+            if (_taskbar == null) return;
+            ModuleGuard.Run(_log, "Setting the window's taskbar button", () =>
+            {
+                if (_taskbar.SetTaskbarIdentity(Handle, id) || _taskbarWarned) return;
+                _taskbarWarned = true;
+                _log.Warning("Windows did not give the window a taskbar button of its own.");
+            });
+        }
+
+        /// <inheritdoc/>
+        protected override void OnHandleDestroyed(EventArgs e)
+        {
+            SetTaskbarIdentity(null);
+            base.OnHandleDestroyed(e);
+        }
+
         /// <inheritdoc/>
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
+            SetTaskbarIdentity(_taskbarId);
             TakeDpi(_api.DpiOf(Handle));
             // A handle made again gets WinForms' own icons after this.
             if (_mark != null) Post(_mark.Draw);

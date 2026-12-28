@@ -236,27 +236,32 @@
   inset: 0;
   overflow: clip;
   line-height: 33px;                         /* the row less its line */
+  clip-path: inset(0 clamp(0px, (var(--mark) - 0.2px - 100%) * 999, 100%) 0 0);   /* whole, or not at all */
 }
 
 .table-grid td[data-cut="left"]::after {
-  left: calc(var(--cut-left) + var(--cell));
-  right: var(--end, var(--cell));
+  /* In a narrow strip the mark takes the free room beside it first. */
+  left: calc(var(--cut-left) + clamp(0px, 100% - var(--cut-left) - var(--end, var(--cell)) - var(--mark), var(--cell)));
+  right: min(var(--end, var(--cell)), max(0px, 100% - var(--cut-left) - var(--mark)));
   text-align: left;
 }
 
 /* The arrow is in the cursor's cell alone. */
-.table-grid td[data-choice][data-cut="left"]:not([data-cursor], [data-room])::after { right: var(--cell); }
+.table-grid td[data-choice][data-cut="left"]:not([data-cursor], [data-room])::after { --end: var(--cell); }
 
 .table-grid td[data-cut="right"]::after {
-  right: calc(var(--cut-right) + var(--cell));
+  right: calc(var(--cut-right) + clamp(0px, 100% - var(--cut-right) - var(--mark), var(--cell)));
   text-align: right;
 }
 
 /* Beside a sign that stands before the number there is less. */
-.table-grid td[data-side="right"][data-signed][data-cut="right"]:not([data-choice])::after {
+.table-grid td[data-side="right"][data-signed][data-cut="right"]:not([data-choice], [data-signless])::after {
   left: 24px;
   right: calc(var(--cut-right) + 1px);
 }
+
+/* A sign that is not whole in sight, or leaves the mark no room, gives way to it. */
+.table-grid td[data-signless] svg[data-sign] { visibility: hidden; }
 
 /* The box of an open cell stands 3 inside it, and ends before a sign where it has no list. */
 .table-card > .table-editor[data-room] { --before: 20px; }
@@ -474,8 +479,9 @@
   display: none;
 }
 
+/* Over the new row's first cell, and under the head. */
 .table-editor[data-first] {
-  z-index: 1;
+  z-index: 2;
 }
 
 .table-card:has(.table-editor:not([hidden])) td[data-cursor] > span {

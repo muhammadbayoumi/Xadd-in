@@ -4,6 +4,7 @@ import { post } from '../host';
 import { Icon } from '../Icon';
 import { place } from '../place';
 import { WithMenu } from './MenuRows';
+import { OpenMenu } from './OpenMenu';
 import type { FrameToPage } from './messages';
 import { kindOf, PressButton, sameButton } from './PressButton';
 import { ProjectsList } from './ProjectsList';
@@ -137,6 +138,7 @@ export function showLine(line: string | null) {
 const LOADING_AFTER = 300;
 
 interface Filled {
+  openLines?: Frame['openLines'];
   page: string | null;
   start: Start;
   projects: Projects;
@@ -166,7 +168,7 @@ function cover({ page, body }: Filled) {
   left = null;
 }
 
-function StartPage({ start: { title, text, notice, actions, choice } }: { start: NonNullable<Start> }) {
+function StartPage({ start: { title, text, notice, actions, choice }, openLines }: { start: NonNullable<Start>; openLines?: Frame['openLines'] }) {
   // Off when all of them are.
   const off = choice?.items.every(({ on }) => !on) ? choice.items[0] : undefined;
   return <div className="empty">
@@ -177,7 +179,8 @@ function StartPage({ start: { title, text, notice, actions, choice } }: { start:
       {choice && <WithMenu key={`choice ${choice.id}`} name={choice.label} groups={[{ buttons: choice.items }]} className="button" kind={kindOf[choice.emphasis]} off={off} placing={() => ({})}>
         {choice.glyph !== null && <Icon name={choice.glyph} />}<span dir="auto">{choice.label}</span><Icon name="chevron-down" />
       </WithMenu>}
-      {actions.map((button) => <PressButton key={button.press} button={button} />)}
+      {actions.map((button) => button.menu === undefined ? <PressButton key={button.press} button={button} />
+        : <OpenMenu key={button.press} button={button} lines={openLines} />)}
     </div>}
   </div>;
 }
@@ -187,14 +190,14 @@ function Fill(shown: Filled) {
     cover(shown);
     filled = shown;
   });
-  if (shown.start !== null) return <StartPage key={shown.page} start={shown.start} />;
+  if (shown.start !== null) return <StartPage key={shown.page} start={shown.start} openLines={shown.openLines} />;
   if (shown.projects) return <div className="tables projects"><ProjectsList projects={shown.projects} title={shown.title} /></div>;
   return shown.lines && <div className="loading" role="status" aria-live="off" aria-label="Loading">{Array.from({ length: 6 }, (_, at) => <i key={at} />)}</div>;
 }
 
 const [InPlaceOfBody, showFill] = place<Filled>(filled, Fill);
 
-function fill(page: string | null, content: Frame['page']) {
+function fill(page: string | null, { page: content, openLines }: Frame) {
   const start = content?.start ?? null, projects = content?.projects ?? null;
   const loading = !start && !projects && content?.state === 'loading';
   const same = page === filled.page;
@@ -207,8 +210,8 @@ function fill(page: string | null, content: Frame['page']) {
   // Should this drawing fail, the page is no longer taken to be loading, and its next frame begins anew.
   filled = { ...filled, loading: false };
   const fromList = held?.closest('.projects');
-  showFill({ page, start, projects, title: content?.title, loading, lines: false, body });
-  if (fromList && start && page === null) document.querySelector<HTMLElement>('.page-fill .empty [data-kind=main]')?.focus();
+  showFill({ page, start, projects, openLines, title: content?.title, loading, lines: false, body });
+  if (fromList && start && same) document.querySelector<HTMLElement>('.page-fill .empty [data-kind=main]')?.focus();
   if (held && inStart && document.activeElement === document.body) {
     // What is held or pressed again belongs to the button that has gone.
     ignoreHeldKey(document);
@@ -227,7 +230,7 @@ function fill(page: string | null, content: Frame['page']) {
 export function tellRoom(frame: Frame) {
   told = frame;
   const page = pageOf(frame), before = stacked, opened = page !== before.page, banners = frame.page?.banners ?? [];
-  fill(page, frame.page);
+  fill(page, frame);
   stack({ page, banners, ...(opened && { line: null }) });
   // Of what was drawn: a frame that failed says nothing.
   news = opened ? [] : stacked.banners.filter((each) => each.kind !== 'stop'

@@ -133,7 +133,7 @@ namespace mbi.rebarx.pages
         // Whether a Type cell holds the chosen pile type, each as the reading matches marks. False with no type chosen.
         internal bool IsChosenType(CellValue mark) => Matches(mark, _cageType);
 
-        private static bool Matches(CellValue mark, string chosen) =>
+        internal static bool Matches(CellValue mark, string chosen) =>
             chosen != null && PileMarks.Comparer.Equals(PileInput.MarkOf(mark), chosen);
 
         // A zone's Bar offers the project's bar sizes from Settings, a blank Bar sizes giving the default list.
@@ -160,6 +160,8 @@ namespace mbi.rebarx.pages
                 var table = found.Snapshot;
                 string type = RebarXTables.HeaderOf(schema.TableId, PileTables.Type);
                 if (table.Rows.Any(row => Matches(row[type], to))) return Array.Empty<RowBeside>();
+                var keys = new HashSet<string>(TableReading.KeyComparer);
+                string number = RebarXTables.HeaderOf(schema.TableId, RebarXTables.Zone);
                 foreach (var row in table.Rows.Where(r => Matches(r[type], from)))
                 {
                     var values = new Dictionary<string, CellValue>(StringComparer.OrdinalIgnoreCase);
@@ -171,6 +173,8 @@ namespace mbi.rebarx.pages
                             values[header] = value;
                     }
                     values[type] = CellValue.FromText(to);
+                    string key = TableReading.KeyOf(schema, values);
+                    if (key.Length > 0 && !keys.Add(key)) values.Remove(number);
                     rows.Add(new RowBeside(schema.TableId, table.BodyRowCount, values));
                 }
             }

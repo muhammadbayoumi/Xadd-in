@@ -292,6 +292,8 @@ export class Table {
   }
 
   private notes(head: BodyToPage['table']['head']) {
+    // The results come anew with every change, also while the user reads the lines.
+    const before = this.lists.map(list => ({ top: list.scrollTop, focused: list === document.activeElement }));
     for (const list of this.lists) {
       this.sizes.unobserve(list);
       list.remove();
@@ -314,6 +316,10 @@ export class Table {
     }
     if (head.lines?.length) add(this.card, head.lines).id = this.cursorId + '-lines';
     this.listStops();
+    before.slice(0, this.lists.length).forEach(({ top, focused }, at) => {
+      this.lists[at].scrollTop = top;
+      if (focused) this.lists[at].focus({ preventScroll: true });
+    });
   }
 
   private captionLine(head: BodyToPage['table']['head']) {
@@ -836,6 +842,8 @@ export class Table {
     const { scrollLeft, clientWidth } = this.card, { starts, grid } = this, left = scrollLeft + starts[this.fixed], right = scrollLeft + clientWidth - this.actionWidth;
     grid!.toggleAttribute('data-under', starts.at(-1)! - right >= 1);
     const now = this.columns.map((_, at) => at).filter((at) => at >= this.fixed && starts[at] < right && starts[at + 1] > left && (starts[at] < left || starts[at + 1] > right));
+    const mark = Math.ceil(this.widthOf('\u2026', this.fonts.typed));
+    this.card.style.setProperty('--mark', `${mark}px`);
     for (const at of now) {
       if (starts[at] < left) this.card.style.setProperty('--cut-left', `${left - starts[at]}px`);
       if (starts[at + 1] > right) this.card.style.setProperty('--cut-right', `${starts[at + 1] - right}px`);
@@ -843,13 +851,23 @@ export class Table {
     for (const at of new Set([...this.covered, ...now])) {
       for (const [id, { cells }] of this.drawn) {
         const row = this.rows.get(id)!;
-        set(cells[at], 'data-cut', now.includes(at) ? this.cutAt(row.cells[at], at, left, right, false, row.total) : undefined);
+        const cell = row.cells[at], cut = now.includes(at) ? this.cutAt(cell, at, left, right, false, row.total) : undefined;
+        set(cells[at], 'data-cut', cut);
+        cells[at].toggleAttribute('data-signless', now.includes(at) && !!faultOf(cell) && !this.signShows(cell, at, left, right, cut && mark));
       }
     }
     this.covered = now;
     // An open box as its cell. The next key brings it into view.
     const { spot, label, text } = this.editor, at = this.picked.at;
     set(label, 'data-cut', spot && now.includes(at) ? this.cutAt({ text, side: this.rows.get(spot.row)?.cells[at].side, kind: 'typed' }, at, left, right, true) : undefined);
+  }
+
+  // Whether a cell's sign is whole in sight, with room for the mark beside it where the number has one. Its places are table.css's.
+  private signShows(cell: Cell, at: number, left: number, right: number, mark = 0) {
+    const column = this.columns[at], from = this.starts[at], to = this.starts[at + 1] - (document.documentElement.dataset.theme === 'contrast' ? 1 : 0);
+    if (signBefore(column, cell.side ?? column.side)) return from + 7 >= left && from + 24 + mark + 1 <= right;
+    const sign = to - (choices(column) ? 31 : 8) - 16;
+    return sign - 4 - mark >= left && sign + 16 <= right;
   }
 
   private cutAt(cell: Cell, at: number, left: number, right: number, open = false, total?: boolean) {
@@ -1278,7 +1296,11 @@ export class Table {
     this.grid.focus({ preventScroll: true });
     const index = row === this.newRow ? this.order.length : Number(row!.getAttribute('aria-rowindex')) - 2, whole = cell.dataset.at === undefined;
     if (whole) this.picked.whole(index, event.shiftKey);
-    else this.picked.go(index, Number(cell.dataset.at), event.shiftKey);
+    else {
+      const at = Number(cell.dataset.at);
+      const start = row === this.newRow && this.typed.length && !this.typed.includes(at) ? this.typed[0] : at;
+      this.picked.go(index, start, event.shiftKey);
+    }
     this.reveal();
     this.stopDrag();
     // The new-row line begins no range.

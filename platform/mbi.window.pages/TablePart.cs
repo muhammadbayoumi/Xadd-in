@@ -27,6 +27,8 @@ namespace mbi.window.pages
             Lists = from.Lists;
             Shows = from.Shows;
             DraftChoice = from.DraftChoice;
+            ChoiceTable = from.ChoiceTable;
+            ForChoice = from.ForChoice;
             NewRow = from.NewRow;
             Filled = from.Filled;
             AfterDelete = from.AfterDelete;
@@ -34,6 +36,7 @@ namespace mbi.window.pages
             RefusalWords = from.RefusalWords;
             FaultsInFindings = from.FaultsInFindings;
             AddCopiesLast = from.AddCopiesLast;
+            WriteCopy = from.WriteCopy;
         }
 
         /// <summary>The table's columns.</summary>
@@ -61,6 +64,23 @@ namespace mbi.window.pages
         public Func<IReadOnlyDictionary<string, CellValue>, bool> Shows { get; private set; }
 
         internal string DraftChoice { get; private set; }
+        // Follow a key once per comparison. The final read distinguishes a deletion from a rename.
+        internal static string FollowChoice(string name, ModelChange change, TableSnapshot choices)
+        {
+            foreach (var group in change.Rekeyed.Where(c => c.TableId == choices.TableId).GroupBy(c => c.Comparison))
+                name = group.FirstOrDefault(c => TableReading.KeyComparer.Equals(c.OldKey, name))?.NewKey ?? name;
+            return change.IsLast && !choices.Rows.Any(r => TableReading.KeyComparer.Equals(r.Key, name)) ? null : name;
+        }
+
+        internal string ChoiceTable { get; private set; }
+        internal Func<string, TablePart> ForChoice { get; private set; }
+
+        /// <summary>Follows a draft choice through changes to its key, including the fill used when the draft is sent.</summary>
+        public TablePart FollowingChoices(string table, Func<string, TablePart> forChoice) => With(p =>
+        {
+            p.ChoiceTable = table;
+            p.ForChoice = forChoice;
+        });
 
         /// <summary>The values and the place a row the user adds is given, or null: it goes to the end with what was typed.
         /// Capture the choice when making the part. A row begun under it can be sent after another choice.</summary>
@@ -83,6 +103,9 @@ namespace mbi.window.pages
 
         /// <summary>Whether the Add button starts a row with the last one's values (<see cref="AddedRow"/>). The empty last line never does.</summary>
         public bool AddCopiesLast { get; private set; }
+
+        /// <summary>Whether Add sends a copied row immediately. An empty row still waits for input.</summary>
+        public bool WriteCopy { get; private set; }
 
         /// <summary>
         /// The values a row added by the Add button starts with, by header: all that the last one holds but its key, which the
@@ -138,7 +161,8 @@ namespace mbi.window.pages
                 throw new ArgumentException("A column has one list.", nameof(lists));
         });
 
-        /// <summary>Shows saved rows the filter accepts and unwritten rows begun under the same choice.</summary>
+        /// <summary>Shows saved rows the filter accepts and unwritten rows begun under the same choice.
+        /// Omitting draftChoice shares unwritten rows across filters that omit it.</summary>
         public TablePart Showing(Func<IReadOnlyDictionary<string, CellValue>, bool> shows, string draftChoice = null) => With(p =>
         {
             p.Shows = shows;
@@ -172,7 +196,11 @@ namespace mbi.window.pages
         public TablePart WithFaultsInFindings() => With(p => p.FaultsInFindings = true);
 
         /// <summary>The same part, whose Add button starts a row with the last one's values but its key.</summary>
-        public TablePart WithAddCopyingLast() => With(p => p.AddCopiesLast = true);
+        public TablePart WithAddCopyingLast(bool writeCopy = false) => With(p =>
+        {
+            p.AddCopiesLast = true;
+            p.WriteCopy = writeCopy;
+        });
 
         // Refused as the part is made, not once a window draws it; the header as the table names it.
         internal string Need(string header, string name)

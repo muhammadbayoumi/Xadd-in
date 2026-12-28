@@ -6,7 +6,7 @@ import { tableOf } from './tables.js';
 async function show(data = results, width = 1100, height = 640, theme = 'clay.light') {
   const page = await openPage(width, height);
   page.say({ t: 'theme', v: 1, id: theme, dark: false, contrast: theme === 'contrast',
-    values: { '--color-muted': 'gray', '--color-muted-foreground': 'navy', '--color-border': 'black', '--color-foreground': 'purple' } });
+    values: { '--color-muted': 'gray', '--color-muted-foreground': 'navy', '--color-border': 'black', '--color-foreground': 'purple', '--color-tertiary': 'teal' } });
   for (const message of [data].flat()) page.say(message);
   const all = selector => [...page.document.querySelectorAll(selector)];
   const get = selector => page.document.querySelector(selector);
@@ -126,4 +126,25 @@ test('Result titles lines and cells are plain text', async () => {
   const text = '<img src=x onerror=alert(1)>';
   const { get } = await show({ ...results, head: { ...results.head, above: [{ title: text, lines: [text] }] }, rows: [{ id: 1, texts: ['A', text] }] });
   equal([get('img'), get('.table-caption').textContent, get('li').textContent, get('td[data-at="1"]').textContent], [null, text, text, text]);
+});
+
+test('A refresh keeps the place and focus of the lines', async () => {
+  const data = many(5);
+  data.head.above = [{ title: 'Summary', lines: Array.from({ length: 40 }, (_, i) => String(i)) }];
+  const { get, page } = await show(data);
+  get('ul').focus();
+  get('ul').scrollTop = 120;
+  page.say({ ...data, head: { ...data.head, above: [{ title: 'Summary', lines: data.head.above[0].lines.map(text => text + '!') }] } });
+  await new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+  equal([get('ul').scrollTop, page.document.activeElement === get('ul'), get('li').textContent], [120, true, '0!']);
+});
+
+test('A chosen total looks chosen', async () => {
+  const { grid, get, style } = await show();
+  grid.focus();
+  const look = () => ['1', '2'].map(row => { const { backgroundColor, backgroundImage } = style(get(`[data-row="${row}"] [data-at="1"]`)); return backgroundColor + backgroundImage; });
+  const before = look();
+  await press('Ctrl+a');
+  const after = look();
+  equal(before.map((each, i) => each !== after[i]), [true, true]);
 });

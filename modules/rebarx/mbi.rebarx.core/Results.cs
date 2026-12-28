@@ -667,7 +667,7 @@ namespace mbi.rebarx.core
     {
         internal CageZone(PileZoneRow zone, double? clearSpacing, double? turns, double? spiralLength, IEnumerable<BarPlacement> placements,
                           SpiralExtraTurns topTurns = null, SpiralExtraTurns toeTurns = null, double? spiralLap = null,
-                          IEnumerable<SpiralStretch> spiralStretches = null)
+                          IEnumerable<SpiralStretch> spiralStretches = null, double? barCircle = null, double? steelArea = null)
         {
             SpiralStretches = spiralStretches == null ? (IReadOnlyList<SpiralStretch>)Array.Empty<SpiralStretch>() : Array.AsReadOnly(spiralStretches.ToArray());
             TopTurns = topTurns;
@@ -679,6 +679,8 @@ namespace mbi.rebarx.core
             From = zone.From;
             To = zone.To;
             ClearSpacing = clearSpacing;
+            BarCircle = barCircle;
+            SteelArea = steelArea;
             Turns = turns;
             SpiralLength = spiralLength;
             Placements = placements == null ? null : new ReadOnlyCollection<BarPlacement>(placements.ToList());
@@ -708,6 +710,18 @@ namespace mbi.rebarx.core
         /// are stopped.
         /// </summary>
         public double? ClearSpacing { get; }
+
+        /// <summary>
+        /// Diameter of the circle through the longitudinal bar centres, mm. Null for spiral and ring zones,
+        /// stopped longitudinal bars, an unknown spiral inside diameter or a cage without room.
+        /// </summary>
+        public double? BarCircle { get; }
+
+        /// <summary>
+        /// Cross-sectional area of the longitudinal bars as laid, mm², counting each bar in a bundle.
+        /// Null for spiral and ring zones or when the longitudinal bars are stopped.
+        /// </summary>
+        public double? SteelArea { get; }
 
         /// <summary>
         /// A spiral zone's turns: its length over its pitch, the pitch its bars are bent to (<see cref="ScheduleBar.B"/>, on 5 mm
@@ -821,6 +835,20 @@ namespace mbi.rebarx.core
         /// The project's bar-shapes reference, which its drawings write the steel's letter from (<see cref="BarShapes.SteelLetter"/>).
         /// </summary>
         public BarShapeReference ShapeReference { get; }
+
+        /// <summary>Where the drawing writes a zone's length (#2520).</summary>
+        public ZoneLengths ZoneLengths { get; internal set; }
+
+        /// <summary>How the drawings write the type's levels where <see cref="CutOffs"/> differ (#1739).</summary>
+        public VaryingLevels VaryingLevels { get; internal set; }
+
+        /// <summary>The same type, its levels written another way: for a sheet that has no room for the way chosen (#1739).</summary>
+        public PileTypeSchedule WithLevels(VaryingLevels way)
+        {
+            var other = (PileTypeSchedule)MemberwiseClone();
+            other.VaryingLevels = way;
+            return other;
+        }
 
         /// <summary>
         /// The type's number of piles: its rows in the piles table, or, with none, the number typed; 0 when V-01 refused
@@ -950,6 +978,15 @@ namespace mbi.rebarx.core
         /// above the cut-off, or when the piles table has no row of the type. The piles need not share one cut-off.
         /// </summary>
         public PileRange Toe { get; internal set; }
+
+        /// <summary>The cut-offs of the type's piles, m, the lowest and the highest (#1739). Null where one is blank or refused, or the type has no pile.</summary>
+        public PileRange CutOffs { get; internal set; }
+
+        /// <summary>
+        /// Each pile's toe below its own cut-off, m, the least and the most (#1739): the cage's foot where it runs past the toe is
+        /// not taken for it, as <see cref="BelowCage"/> does. Null where <see cref="Toe"/> is.
+        /// </summary>
+        public PileRange ToeDepths { get; internal set; }
 
         /// <summary>
         /// The shaft below the cage, mm, the least and the most of the type's piles: each pile's cut-off less its toe, less the

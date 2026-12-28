@@ -313,8 +313,8 @@
 <text x="337.82" y="401.33" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="337.82" dy="0.35em">B</tspan></text>
 <text x="32.36" y="801.33" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="32.36" dy="0.35em">C</tspan></text>
 <text x="337.82" y="801.33" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="337.82" dy="0.35em">C</tspan></text>
-<text x="370.55" y="321.33" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="370.55" dy="0.35em">20H25</tspan></text>
-<text x="370.55" y="801.33" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="370.55" dy="0.35em">10H25</tspan></text>
+<text x="370.55" y="321.33" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="370.55" dy="0.35em">20 H25</tspan></text>
+<text x="370.55" y="801.33" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="370.55" dy="0.35em">10 H25</tspan></text>
 <text x="370.55" y="140.55" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="370.55" dy="0.35em">H12@100</tspan></text>
 <text x="370.55" y="618.55" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="370.55" dy="0.35em">H12@150</tspan></text>
 <text x="185.09" y="1027.27" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="185.09" dy="0.35em">P1 · rings H16 @ 2.00 m</tspan></text>

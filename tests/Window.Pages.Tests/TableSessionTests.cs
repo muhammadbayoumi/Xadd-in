@@ -507,7 +507,72 @@ namespace Window.Pages.Tests
             Assert.Equal(N(12), d.Held(Length, 1));
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_refused_immediate_copy_leaves_its_reason_and_no_row(bool busyFirst)
+        {
+            var desk = TakingRows();
+            desk.Session.Take(desk.Part.WithAddCopyingLast(writeCopy: true)
+                .WithNewRow(read => new NewRowFill(new Dictionary<string, CellValue> { [Pile] = T("P3") },
+                    read.Table.BodyRowCount), Pile));
+            desk.Store.FailInserts = busyFirst ? WriteOutcome.Busy : WriteOutcome.Conflict;
+            desk.Session.Add(1, -1);
+            if (busyFirst)
+            {
+                Assert.Equal(CellState.Waiting, desk.Told.Last().Became);
+                desk.Store.FailInserts = WriteOutcome.Conflict;
+                desk.Edits.RetryPending();
+            }
+            Assert.Equal(CellState.Refused, desk.Told.Last().Became);
+            Assert.False(string.IsNullOrEmpty(desk.Told.Last().Reason));
+            Assert.Equal(new[] { 1, 2 }, desk.Session.Rows);
+        }
+
         private static Desk TakingRows() => new Desk(part => part.WithWords(new TablePartWords("Add", "New", "Empty")).WithAddCopyingLast());
+
+        [Fact]
+        public void Rows_beside_go_where_they_say_and_leave_in_one_undo()
+        {
+            var desk = new Desk(part => part.WithWords(new TablePartWords("Add", "New", "Empty")).WithAddCopyingLast()
+                .WithRowsBeside(copy => new[]
+                {
+                    new RowBeside(Caps, 0, new Dictionary<string, CellValue> { ["Cap"] = T("C0") }),
+                    new RowBeside(Caps, 1, new Dictionary<string, CellValue> { ["Cap"] = T("C2") }),
+                }));
+            desk.Type(1, desk.Session.Add(), Pile, "P3");
+            Assert.Equal(new[] { T("C0"), T("C1"), T("C2") }, desk.Edits.Current.Tables[Caps].Rows.Select(r => r["Cap"]));
+            desk.Edits.Undo();
+            Assert.Equal(T("C1"), Assert.Single(desk.Edits.Current.Tables[Caps].Rows)["Cap"]);
+            Assert.Equal(2, desk.Edits.Current.Tables[Piles].Rows.Count);
+        }
+
+        [Fact]
+        public void A_refused_name_brings_no_rows_beside_and_tells_nothing_written()
+        {
+            int calls = 0, written = 0;
+            var desk = new Desk(part => part.WithWords(new TablePartWords("Add", "New", "Empty")).WithAddCopyingLast()
+                .WithRowsBeside(copy =>
+                {
+                    calls++;
+                    copy.Written += () => written++;
+                    return new[] { new RowBeside(Caps, 1, new Dictionary<string, CellValue> { ["Cap"] = T("C2") }) };
+                }));
+            int id = desk.Session.Add();
+            desk.Type(1, id, Pile, "P1");
+            Assert.Equal((1, 0), (calls, written));
+            Assert.Single(desk.Edits.Current.Tables[Caps].Rows);
+            desk.Type(2, id, Pile, "P3");
+            Assert.Equal((2, 1), (calls, written));
+            Assert.Equal(2, desk.Edits.Current.Tables[Caps].Rows.Count);
+        }
+
+        [Fact]
+        public void The_rule_for_rows_beside_stays_on_the_next_copy_of_the_part()
+        {
+            Func<RowCopied, IReadOnlyList<RowBeside>> rule = copy => null;
+            Assert.Same(rule, new TablePart(Schema).WithRowsBeside(rule).WithFaultsInFindings().RowsBeside);
+        }
 
         [Fact]
         public void A_blank_beside_a_refused_text_is_answered_and_the_table_is_still_read()

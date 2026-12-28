@@ -162,6 +162,7 @@ namespace RebarX.Core.Tests
                 { "bundle-grid-first-bar-one-lap-long", 255 },     // nor one just a lap long on the grid
                 { "bundle-comes-back-lower", 235 },
                 { "bundle-of-three-to-two", 258 },
+                { "cages-threes-pairs-singles", 373 },     // #2475: the second bars return inside their own run-on
                 { "counts-and-levels", 350 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
                 { "lengths-in-a-type", 124 },      // #592: P-07 beside P-05's toe above the cut-off
                 { "rising-count", 232 },
@@ -591,7 +592,9 @@ namespace RebarX.Core.Tests
                                             spiralIntoCap: (bool?)s["spiralIntoCap"] == true,
                                             spiralIntoCapLength: Number(s, "spiralIntoCapLength"),
                                             maxAggregateSize: Number(s, "maxAggregateSize"),
-                                            transverseBelowHead: (bool?)s["transverseBelowHead"] ?? true);
+                                            transverseBelowHead: (bool?)s["transverseBelowHead"] ?? true,
+                                            zoneLengths: OptionOr(s, "zoneLengths", ZoneLengths.BesideTheLine),
+                                            varyingLevels: OptionOr(s, "varyingLevels", VaryingLevels.HighestToLowest));
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],
                                                                                 (double?)t["piles"],

@@ -41,19 +41,21 @@ namespace mbi.rebarx.pages
         private readonly ProductPage[] _inputs;
         private SelectionChannel _followed;
         private readonly PileDrawingBodies _bodies = new PileDrawingBodies();
+        private readonly PileTypesBody.CopyBanner _copyBanner = new PileTypesBody.CopyBanner();
         private RebarXRead _drawn;
         private RebarXSheets _sheets;
         private readonly CageZones _cage;
         private string _view, _rowType;
         private string _lead;
         private bool _leadClosed;
+        private bool _followNextSelection;
 
         internal RebarXProductPages(IProject project, RebarXProject work, IModuleLog log)
         {
             _project = project;
             _work = work;
             _log = log;
-            var cage = new CagePage(work, log, Choose);
+            var cage = new CagePage(work, log, type => Choose(type, fromCage: true));
             _cage = cage.Zones;
             _inputs = new ProductPage[] { new PileTypesPage(work), cage, new PilesPage(work), new PileCapsPage() }
                 .Where(page => page.Offered).ToArray();
@@ -104,7 +106,7 @@ namespace mbi.rebarx.pages
             if (input is PileTypesPage)
             {
                 var part = ((TablesBody)input.Body()).Tables[0];
-                return new TablesBody(part.WithRowsBeside(PileTypesBody.Announcing(part,
+                return new TablesBody(part.WithRowsBeside(_copyBanner.Announcing(part,
                     () => Content.Page(pageOrTabId), () => StatusChanged?.Invoke())));
             }
             if (input != null) return input.Body();
@@ -115,7 +117,7 @@ namespace mbi.rebarx.pages
             if (read == null) return RebarXTabs.Drawing(null, null, null, null, null, whyNone: RebarXWords.Unread(_work.ReadOf));
             if (pageOrTabId == RebarXTabs.PlanId) return RebarXTabs.Plan(_bodies, read.Input, read.Snapshot.Fingerprint);
             Prepare(read);
-            return RebarXTabs.Drawing(_sheets, _cage.CageType, _view, Choose,
+            return RebarXTabs.Drawing(_sheets, _cage.CageType, _view, type => Choose(type),
                 view => { _view = view; BodyChanged?.Invoke(RebarXTabs.DrawingId); },
                 whyNone: _sheets == null ? RebarXWords.Unread(_work.ReadOf) : null);
         }
@@ -152,10 +154,11 @@ namespace mbi.rebarx.pages
                 new[] { new PageAction(RebarXWords.CageNextActionId, RebarXWords.CageNextAction, null, new ButtonAction(() => OpenCage(_lead))) }));
         }
 
-        private void Choose(string type)
+        private void Choose(string type, bool fromCage = false)
         {
             if (PileMarks.Comparer.Equals(type, _cage.CageType) || !_cage.CanChoose(type)) return;
             _cage.ChooseCageType(type);
+            _followNextSelection |= fromCage;
             ChoiceChanged();
         }
 
@@ -171,12 +174,12 @@ namespace mbi.rebarx.pages
             string choice = _cage.CageType;
             _followed = (SelectionChannel)sender;
             if (_followed == Content.Page(RebarXPages.PileTypesPage).Selection) StatusChanged?.Invoke();
-            Follow();
+            Follow(selected: true);
             if (!before.Equals(_bodies.Selected)) BodyChanged?.Invoke(RebarXTabs.PlanId);
             if (_cage.CageType != choice) ChoiceChanged();
         }
 
-        private void Follow()
+        private void Follow(bool selected = false)
         {
             // The plan marks the pile that Piles' cursor is on, whichever page moved last: Piles opened again at the same cell tells nothing.
             string pile = RowOf(Content.Page(RebarXPages.PilesPage).Selection.Current)?.Key;
@@ -188,7 +191,10 @@ namespace mbi.rebarx.pages
             // After an edit the row at the kept place can be another one. The window tells the right place, or the new name, right after (#2627).
             if (_followed.Source == SelectionSource.Opened || !string.Equals(row.Key ?? "", cell.Key ?? "", StringComparison.Ordinal)) return;
             var type = PileInput.MarkOf(row[RebarXTables.HeaderOf(cell.TableId, PileTables.Type)]);
-            if (PileMarks.Comparer.Equals(type, _rowType) || !_cage.CanChoose(type)) return;
+            if (!_cage.CanChoose(type)) return;
+            // Model changes repeat the old selection. Only a fresh press can override a choice made on Cage.
+            if (PileMarks.Comparer.Equals(type, _rowType) && !(selected && _followNextSelection)) return;
+            _followNextSelection = false;
             _cage.ChooseCageType(type);
             _rowType = _cage.CageType;
         }
@@ -223,14 +229,14 @@ namespace mbi.rebarx.pages
                 var definition = RebarXPages.Of(page.Id);
                 if (!definition.CountsRows) continue;
                 int? count = _work.ReadOf(definition.Tables[0].Schema).Snapshot?.Rows.Count;
-                if (page.Id == RebarXPages.PileTypesPage && page.Count != count) page.Close(RebarXWords.CopiedZonesId);
+                if (page.Id == RebarXPages.PileTypesPage) _copyBanner.Check(page, _work.ReadOf, page.Count != count);
                 page.Count = count;
             }
         }
 
         private void Changed(object sender, ModelChange change)
         {
-            _cage.KeepCageType(change.Rekeyed);
+            if (_cage.KeepCageType(change.Rekeyed)) _followNextSelection = true;
             Count();
             Follow();
             StatusChanged?.Invoke();

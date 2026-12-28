@@ -52,6 +52,12 @@ test('Leading keys stay together up to half the card', async () => {
   await until(stays);
 });
 
+test('A number under the second key has the mark', async () => {
+  const { cell, place, scroll } = await openTables(tableOf(4, 14, { head: { keys: [0, 1] } }), { width: 600 });
+  scroll(0, place(cell(1, 2)).width - 12);
+  equal([place(cell(1, 2)).left < place(cell(1, 1)).right, cell(1, 2).dataset.cut, cell(1, 1).dataset.cut], [true, 'left', undefined]);
+});
+
 test('Fittings keeps the number and new fitting words', async () => {
   const { head } = steps.fittings.find(each => each.t === 'table');
   const message = tableOf(3, 10, { head, name: () => 'D-01', text: (row, at) => at === 1 ? String(row) : at === 2 ? 'Bend' : String(at * row) });
@@ -532,7 +538,9 @@ async function openPiles(count, width, height, theme) {
   const wrong = () => {
     const left = place(cell(1, 0)).right, right = bin().left, found = [];
     for (const each of rows().flatMap((row) => [...row.querySelectorAll('td[data-at]')].slice(1))) {
-      const range = page.document.createRange(), text = each.textContent;
+      const range = page.document.createRange(), text = each.textContent, sign = each.querySelector('svg[data-sign]'), icon = sign && style(sign).visibility !== 'hidden' ? sign : null;
+      // A sign is there whole or not at all, also beside a cell with no number.
+      if (icon && place(icon).right > left + 0.8 && place(icon).left < right - 0.8 && (place(icon).left < left - 0.8 || place(icon).right > right + 0.8)) found.push(`the sign of ${text} is cut`);
       if (!text) { if (each.dataset.cut) found.push('a mark on nothing'); continue; }
       range.selectNodeContents(each.firstElementChild);
       const box = range.getBoundingClientRect(), short = Math.max(left - box.left, box.right - right), seen = place(each).right > left + 1 && place(each).left < right - 1;
@@ -541,12 +549,11 @@ async function openPiles(count, width, height, theme) {
       if (short < -0.8 && each.dataset.cut) found.push(`${text} is whole and has a mark`);
       if (!marked) continue;
       // The mark lies in what is in sight of its cell, clear of a sign, and shows wherever there is room for it.
-      const cellAt = place(each), from = cellAt.left + parseFloat(mark.left), to = from + parseFloat(mark.width), icon = each.querySelector('svg[data-sign]');
-      // A sign before the number leaves the mark what is after it: 10 of its own, and 1 at each side.
-      const before = icon && place(icon).left < cellAt.left + 20 && place(icon).right > left ? place(icon).right : 0;
-      const room = before ? right - before : Math.min(right, cellAt.right - parseFloat(style(each).paddingRight)) - Math.max(left, cellAt.left);
-      if (to > from && (from < left - 0.8 || to > right + 0.8 || (icon && place(icon).left < right && place(icon).right > left && to > place(icon).left && from < place(icon).right))) found.push(`the mark of ${text} lies at ${from} to ${to}`);
-      if (mark.overflow !== 'clip' || mark.opacity !== '1' || (room > (before ? 12 : 26) && to - from < 10)) found.push(`the mark of ${text} is not seen in ${room}`);
+      const cellAt = place(each), from = cellAt.left + parseFloat(mark.left), to = from + parseFloat(mark.width), shows = !mark.clipPath.startsWith('inset(0') || parseFloat(mark.width) >= 8.8;
+      const room = Math.min(right, cellAt.right) - Math.max(left, cellAt.left);
+      if (shows && (from < left - 0.8 || to > right + 0.8 || (icon && place(icon).left < right && place(icon).right > left && to > place(icon).left && from < place(icon).right))) found.push(`the mark of ${text} lies at ${from} to ${to}`);
+      if (mark.overflow !== 'clip' || mark.opacity !== '1' || (room >= 10) !== shows && Math.abs(room - 9.5) > 0.8) found.push(`the mark of ${text} is not seen in ${room}`);
+      if (shows && to - from < 8.7) found.push(`the mark of ${text} is cut in ${room}`);
     }
     return found;
   };
@@ -766,7 +773,7 @@ test('Cut-off is whole at 1100 beside the plan', async () => {
 
 test('The mark keeps off a sign in a narrow strip', async () => {
   const { page, cell, bin, place, wrong } = await openPiles(4, 600, 400, 'clay.light'), start = 600 - (bin().left - place(cell(2, 4)).left);
-  for (let seen = 46; seen >= 16; seen -= 3) {
+  for (let seen = 46; seen >= 4; seen -= 3) {
     page.frameElement.style.width = `${start + seen}px`;
     await painted(page);
     await painted(page);
@@ -877,4 +884,11 @@ test('No line runs through the words of the new row', async () => {
   const short = await openTables({ ...tableOf(4, 14), head: { ...tableOf(4, 14).head, newRow: 'x' } }, { width: 600 });
   short.scroll(0, 60);
   equal(short.style(short.newRow().querySelector('.table-first'), '::after').backgroundColor, roles.border);
+});
+
+test('New row words select the first typed column', async () => {
+  const { head } = steps.fittings.find(each => each.t === 'table');
+  const { grid, newRow } = await openTables(tableOf(3, 10, { head }));
+  await click(newRow().querySelector('b'));
+  equal(grid.querySelector('[data-cursor]')?.dataset.at, '2');
 });

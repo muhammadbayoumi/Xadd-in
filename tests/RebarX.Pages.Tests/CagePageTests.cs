@@ -71,6 +71,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal(item.Text, drawing.Choice.Chosen);
             Assert.Empty(drawing.Shown.Parts);
             Assert.Equal(item.Error.Replace("Not drawn", "Not drawn: " + item.Text), drawing.Shown.WhyNone);
+            Assert.Equal(drawing.Shown.WhyNone, Assert.Single(drawing.Notes).Text);
         }
 
         [Fact]
@@ -124,14 +125,253 @@ namespace RebarX.Pages.Tests
             Assert.Equal(3, Cage.Tables.Count);
         }
 
+        private TableSession Zones(int index)
+        {
+            var session = new TableSession(_project.Edits, Cage.Tables[index], new EditNumbers(),
+                NumberFormatInfo.CurrentInfo, _project.Findings);
+            _pages.BodyChanged += id => { if (id == "cage") session.Take(Cage.Tables[index]); };
+            return session;
+        }
+
         [Fact]
-        public void An_added_zone_waits_under_its_type_and_takes_its_next_number()
+        public void Add_writes_one_copy_and_undo_removes_it()
         {
             Open("12-three-types");
-            using var session = new TableSession(_project.Edits, Cage.Tables[1], new EditNumbers(), NumberFormatInfo.CurrentInfo);
-            _pages.BodyChanged += id => { if (id == "cage") session.Take(Cage.Tables[1]); };
+            using var session = Zones(0);
+            int added = session.Add();
+            var rows = _project.Edits.Current.Tables["LongitudinalZones"].Rows;
+            Assert.Equal(new[] { "P1", "P1", "P2", "P3" }, rows.Select(r => r["Type"].Text));
+            Assert.Equal((2d, 9000d), (rows[1]["No."].Number, rows[1]["Length"].Number));
+            foreach (string column in new[] { "Count", "Bar" }) Assert.Equal(rows[0][column], rows[1][column]);
+            Assert.Equal("2", Cell(session, "No.", added).Text);
+            Assert.Equal("9000–18000", Cell(session, "From–to", added).Text);
+            Cage.Choice.Choose("P2");
+            Assert.Equal("P2", Cell(session, "Type", Assert.Single(session.Rows)).Text);
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.Equal(3, _project.Edits.Current.Tables["LongitudinalZones"].Rows.Count);
+        }
+
+        [Fact]
+        public void A_copy_past_the_cage_is_written_and_warned()
+        {
+            Open("12-three-types");
+            using var session = Zones(0);
+            session.Add(1, -1);
+            _project.Check();
+            Assert.Equal(4, _project.Edits.Current.Tables["LongitudinalZones"].Rows.Count);
+            Assert.Contains(_project.Findings.Current.Findings, f => f.RuleId == "Z-01");
+        }
+
+        [Fact]
+        public void Add_with_no_zone_waits_for_a_value_under_its_original_type()
+        {
+            Open("12-three-types");
+            var row = _project.Edits.Current.Tables["SpiralZones"].Rows.First();
+            Write(new EditBatch("Delete").DeleteRow("SpiralZones", Ref(row)));
+            using var session = Zones(1);
+            int added = session.Add();
+            Assert.Equal(2, _project.Edits.Current.Tables["SpiralZones"].Rows.Count);
+            Cage.Choice.Choose("P3");
+            Assert.DoesNotContain(added, session.Rows);
+            session.Type(1, added, "Length", "1200");
+            Assert.Equal("P1", _project.Edits.Current.Tables["SpiralZones"].Rows.Single(r => r["Length"].Number == 1200)["Type"].Text);
+        }
+
+        [Fact]
+        public void A_zone_sent_after_another_choice_goes_to_the_type_it_began_under()
+        {
+            Open("12-three-types");
+            using var session = Zones(1);
+            session.Type(1, -1, "Length", "abc");
+            Cage.Choice.Choose("P3");
+            session.Type(2, -1, "Length", "1200");
+            var row = Assert.Single(_project.Edits.Current.Tables["SpiralZones"].Rows, r => r["Length"].Number == 1200);
+            Assert.Equal(("P1", 2d), (row["Type"].Text, row["No."].Number));
+        }
+
+        [Fact]
+        public void The_last_line_s_text_waits_under_its_type()
+        {
+            Open("12-three-types");
+            using var session = Zones(1);
+            session.Draft(-1, "Length", "11.");
+            Cage.Choice.Choose("P3");
+            Assert.Null(session.Open);
+            session.Type(1, -1, "Length", "1150");
+            var row = Assert.Single(_project.Edits.Current.Tables["SpiralZones"].Rows, r => r["Length"].Number == 1150);
+            Assert.Equal("P1", row["Type"].Text);
+        }
+
+        [Fact]
+        public void Deleting_a_type_discards_its_unwritten_row_and_last_line()
+        {
+            Open("12-three-types");
+            using var session = Zones(2);
+            session.Type(1, -1, "Length", "abc");
+            session.Draft(-2, "Length", "11.");
+            var row = _project.Edits.Current.Tables["PileTypes"].Rows.First();
+            Write(new EditBatch("Delete").DeleteRow("PileTypes", Ref(row)));
+            Assert.False(session.HoldsTyped);
+            using var types = Session();
+            types.Type(1, -3, "Type", "P1");
+            Cage.Choice.Choose("P1");
+            Assert.DoesNotContain(-1, session.Rows);
+            Assert.Null(session.Open);
+        }
+
+        [Fact]
+        public void A_hidden_draft_is_sent_under_the_new_name()
+        {
+            Open("12-three-types");
+            using var session = Zones(2);
+            session.Draft(-1, "Length", "11.");
+            Cage.Choice.Choose("P3");
+            Rename("P1", "P7");
+            Assert.Null(session.Open);
+            session.Type(1, -1, "Length", "1150");
+            var added = Assert.Single(_project.Edits.Current.Tables["RingZones"].Rows, r => r["Length"].Number == 1150);
+            Assert.Equal("P7", added["Type"].Text);
+        }
+
+        [Fact]
+        public void A_new_type_can_be_selected_again_after_undo_and_redo()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            session.Type(1, -1, "Type", "P4");
+            SelectType("P4");
+            Assert.Equal("P4", Cage.Choice.Chosen);
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            _pages.Content.Page("pile-types").Selection.Select(null, SelectionSource.Page);
+            Assert.Equal("P1", Cage.Choice.Chosen);
+            Assert.Equal(EditStatus.Written, _project.Edits.Redo().Status);
+            SelectType("P4");
+            Assert.Equal("P4", Cage.Choice.Chosen);
+        }
+
+        private void Rename(string from, string to)
+        {
+            var row = _project.Edits.Current.Tables["PileTypes"].Rows.Single(r => r.Key == from);
+            Write(new EditBatch("Rename").Set("PileTypes", Ref(row), "Type", CellValue.FromText(to)));
+        }
+
+        [Fact]
+        public void A_refused_row_follows_its_type_to_its_new_name()
+        {
+            Open("12-three-types");
+            using var session = Zones(2);
+            session.Type(1, -1, "Length", "abc");
+            Rename("P1", "P7");
+            Assert.Contains(-1, session.Rows);
+            session.Type(2, -1, "Length", "1200");
+            Assert.Equal("P7", _project.Edits.Current.Tables["RingZones"].Rows.Single(r => r["Length"].Number == 1200)["Type"].Text);
+        }
+
+        [Fact]
+        public void The_last_line_follows_rename_and_undo()
+        {
+            Open("12-three-types");
+            using var session = Zones(2);
+            session.Draft(-1, "Length", "11.");
+            Rename("P1", "P7");
+            Assert.NotNull(session.Open);
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.NotNull(session.Open);
+            session.Type(1, -1, "Length", "1150");
+            Assert.Equal("P1", _project.Edits.Current.Tables["RingZones"].Rows.Single(r => r["Length"].Number == 1150)["Type"].Text);
+        }
+
+        [Fact]
+        public void The_row_of_a_type_put_back_chooses_it_again()
+        {
+            Open("12-three-types");
+            SelectType("P3");
+            var row = _project.Edits.Current.Tables["PileTypes"].Rows.Single(r => r.Key == "P3");
+            Write(new EditBatch("Delete").DeleteRow("PileTypes", Ref(row)));
+            _pages.Content.Page("pile-types").Selection.Select(null, SelectionSource.Page);
+            Assert.Equal("P1", Cage.Choice.Chosen);
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            SelectType("P3");
+            Assert.Equal("P3", Cage.Choice.Chosen);
+        }
+
+        [Fact]
+        public void A_pane_choice_after_Cages_leaves_the_next_row_pressed_its_say()
+        {
+            Open("12-three-types");
+            SelectType("P1");
+            Cage.Choice.Choose("P3");
+            Drawing.Choice.Choose("P2");
+            SelectType("P1", column: "Diameter");
+            Assert.Equal("P1", Cage.Choice.Chosen);
+        }
+
+        [Fact]
+        public void Another_cell_on_the_same_row_chooses_it_after_Cage()
+        {
+            Open("12-three-types");
+            SelectType("P1");
+            Cage.Choice.Choose("P3");
+            SelectType("P1", column: "Diameter");
+            Assert.Equal("P1", Cage.Choice.Chosen);
+        }
+
+        [Fact]
+        public void An_edit_on_Cage_does_not_follow_the_old_types_cursor()
+        {
+            Open("12-three-types");
+            SelectType("P1");
+            Cage.Choice.Choose("P3");
+            using var session = Zones(1);
+            session.Type(1, Assert.Single(session.Rows), "Length", "7000");
+            Assert.Equal("P3", Cage.Choice.Chosen);
+        }
+
+        [Fact]
+        public void A_renamed_type_stays_the_one_chosen_and_after_its_undo()
+        {
+            Open("12-three-types");
+            Cage.Choice.Choose("P3");
+            Rename("P3", "P7");
+            Assert.Equal(("P7", "P7"), (Cage.Choice.Chosen, Drawing.Choice.Chosen));
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.Equal(("P3", "P3"), (Cage.Choice.Chosen, Drawing.Choice.Chosen));
+        }
+
+        [Fact]
+        public void A_type_s_row_tells_cage_and_drawing()
+        {
+            Open("12-three-types");
+            SelectType("P1");
+            _events.Clear();
+            SelectType("P3");
+            // The frame is told too, since the menu's Open this type's cage goes by the row (#2501).
+            Assert.Equal(new[] { "cage", "rebarx.drawing" }, _events.Where(e => !e.StartsWith("count")));
+        }
+
+        [Fact]
+        public void Cage_writes_numbers_as_the_window_does()
+        {
+            var before = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+                Open();
+                Change("SpiralZones", "Length", CellValue.FromNumber(1000.5));
+                using var session = Zones(1);
+                Assert.EndsWith("1000,5", Cell(session, "From–to").Text);
+            }
+            finally { CultureInfo.CurrentCulture = before; }
+        }
+
+        [Fact]
+        public void A_copied_zone_keeps_its_number_and_can_be_edited_after_switching_back()
+        {
+            Open("12-three-types");
+            using var session = Zones(1);
             var length = Cell(session, "Length").Text;
             int added = session.Add();
+            Assert.Equal(4, _project.Edits.Current.Tables["SpiralZones"].Rows.Count);
             Cage.Choice.Choose("P3");
             Assert.DoesNotContain(added, session.Rows);
             Assert.Equal("P3", Cell(session, "Type").Text);

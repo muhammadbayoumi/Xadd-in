@@ -134,6 +134,8 @@ namespace mbi.platform.window
                 ColumnSpec spec = _schema.FindColumn(value.Key) ?? throw new ArgumentException("The table has no column '" + value.Key + "'.", nameof(values));
                 writes.Add(new KeyValuePair<int, CellValue>(Columns[spec.Header].Index, value.Value));
             }
+            // What the page filled belongs to the choice of now, also where the row is refused and stands on.
+            if (row.DraftChoice == null) row.DraftChoice = DraftChoice;
             DataGridViewRow gridRow = GridRowOf(row);
             foreach (KeyValuePair<int, CellValue> write in writes)
             {
@@ -955,6 +957,23 @@ namespace mbi.platform.window
 
         // ---------------------------------------------------------------------------------------------------------------
         // The refusal's glyph: Windows' error glyph, the owner's «دائرة Windows» (#147 -7748702806)
+
+        internal void SendCopy(TableEditorRow row)
+        {
+            row.ImmediateCopy = true;
+            EditsCommitted?.Invoke(this, new EditsCommittedEventArgs("Add", new CellEditedEventArgs[0], new[] { row }));
+        }
+
+        /// <summary>Takes a refused copy away and says why. False where another choice hides it: the row stays then as any refused one, as its reason would stand on another choice's cell.</summary>
+        internal bool RefuseCopy(TableEditorRow row, string words)
+        {
+            row.ImmediateCopy = false;
+            if (_hidden.Contains(row)) return false;
+            EndRowDeleted(row);
+            if (CurrentCell != null) ShowRefusal(CurrentCell, words);
+            else Announce(Prefixed(Severity.Error, words));
+            return true;
+        }
 
         /// <summary>
         /// Shows a stage-1 refusal on the cell's glyph, "Error:" first, and on its row header's: while Windows' editor covers
