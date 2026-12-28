@@ -12,6 +12,28 @@ namespace Platform.Tests.Editing
     {
         private static TableProblem Only(TableSnapshot table, TableProblemKind kind) => Assert.Single(table.Problems, p => p.Kind == kind);
 
+        /// <summary>Only an optional column can be absent quietly.</summary>
+        [Fact]
+        public void A_required_column_cannot_be_quiet_when_missing()
+            => Assert.Throws<ArgumentException>(() => new ColumnSpec("Name", ColumnType.Text, true, quietWhenMissing: true));
+
+        /// <summary>A quiet column leaves the other missing column's warning alone.</summary>
+        [Fact]
+        public void Only_the_quiet_optional_column_is_missing_without_a_warning()
+        {
+            var schema = new TableSchema("points", "StationX_Points", new[] { "Name" }, new[]
+            {
+                new ColumnSpec("Name", ColumnType.Text, true),
+                new ColumnSpec("Description", ColumnType.Text, false),
+                new ColumnSpec("Options", ColumnType.Text, false, quietWhenMissing: true),
+            }, new TableSheetLayout("Points"));
+            var table = TableReading.Read(schema, Table(new object[] { "Name" }, Row("A")), TextHasher.Instance);
+            var warning = Assert.Single(table.Problems);
+            Assert.Equal(TableProblemKind.MissingOptionalHeader, warning.Kind);
+            Assert.Equal("Description", warning.Header);
+            Assert.True(table.Rows.Single()["Options"].IsBlank);
+        }
+
         [Fact]
         public void Headers_match_trimmed_and_ignoring_case_and_a_users_columns_are_kept()
         {
