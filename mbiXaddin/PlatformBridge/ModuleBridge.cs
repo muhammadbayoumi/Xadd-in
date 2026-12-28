@@ -217,6 +217,17 @@ namespace mbiXaddin.PlatformBridge
             if (excelWindow == IntPtr.Zero) return WebWindowRun.Unreadable;
             ILoggerService logger = Resolve<ILoggerService>();
             Shell();
+            try
+            {
+                // The window asks by itself which workbook is in front (#2681). One that Excel does not tell is no missing workbook, so that is said here. It also lets
+                // go of the workbooks that closed while no window was open.
+                _anchors.ForActiveWorkbook();
+            }
+            catch (Exception failure) when (failure is COMException || failure is InvalidComObjectException)
+            {
+                logger?.LogWarning($"The press's workbook could not be read ({failure.GetType().Name}).", SourceName);
+                return WebWindowRun.Unreadable;
+            }
             ModuleDescriptor rebarX = ModuleCatalog.RebarX;
             ModuleEntry entry = GetOrCreateEntry(rebarX, logger);
             // The reporter speaks only on the first permanent failure. Cover the pending retry and later presses here.

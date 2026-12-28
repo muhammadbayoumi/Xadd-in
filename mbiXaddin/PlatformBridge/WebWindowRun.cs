@@ -57,7 +57,13 @@ namespace mbiXaddin.PlatformBridge
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static string Open(ShellHostServices services, IntPtr excel, IPagedProduct owner, IWorkbookTableStore store, IResultSheets results, Func<ThemeSignalSource> theme)
         {
-            if (_opening || _ended) return null;
+            if (_ended) return null;
+            if (_opening)
+            {
+                // Pressed again, in another workbook perhaps, while the first press opens the window.
+                _shown?.Pressed();
+                return null;
+            }
             _opening = true;
             try
             {
@@ -141,8 +147,8 @@ namespace mbiXaddin.PlatformBridge
             }
             catch
             {
-                _shown?.Window.Dispose();
-                Ended();
+                try { _shown?.Window.Dispose(); }
+                finally { Ended(); }
                 throw;
             }
         }
@@ -180,6 +186,8 @@ namespace mbiXaddin.PlatformBridge
             }
             finally
             {
+                // The window's end did this already, but where it failed: Excel's workbooks are not heard any more either way.
+                Ended();
                 if (_projects != null)
                 {
                     _log.Info(string.Format(CultureInfo.InvariantCulture, "Excel ends: {0} of {1} project(s) have unsaved work, which comes back the next time.",

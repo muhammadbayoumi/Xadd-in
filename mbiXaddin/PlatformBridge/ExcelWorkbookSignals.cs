@@ -62,7 +62,11 @@ namespace mbiXaddin.PlatformBridge
             // The one hand that takes the event's workbook, whoever listens.
             Excel.Workbook held;
             WorkbookRef workbook = _anchors.Hold(book, out held);
-            if (!_isDisposed) tell(held, workbook);
+            if (_isDisposed) return;
+            tell(held, workbook);
+
+            // With no window open nobody looks whether a workbook has closed, and each one that Excel opens is held.
+            if (Activated == null) _anchors.Prune();
         });
 
         private void Each(Delegate all, Action<Delegate> tell)

@@ -138,7 +138,8 @@ namespace Sync.Tests
             string press = SourceTextGuard.Body(Bridge(), WebWindowSignature);
             Assert.Contains("returnModuleRuntimeMap.WebStartProblem(entry.Runtime,told,rebarX.DisplayName);", press);
             // The window asks which workbook is in front (#2681), and gets what reads and writes one.
-            Assert.DoesNotContain("ForActiveWorkbook", press);
+            Assert.Contains("try{_anchors.ForActiveWorkbook();}catch(", press);
+            Assert.Contains("SourceName);returnWebWindowRun.Unreadable;", press);
             Assert.Contains("entry.Adapter.TryGetService(outIWorkbookTableStorestore);entry.Adapter.TryGetService(outIResultSheetsresults);returnWebWindowRun.Open(", press);
             // Excel can refuse the first question already, its active window: that is the same reason, not a raw COM message.
             Assert.Contains("if(excelWindow==IntPtr.Zero)returnWebWindowRun.Unreadable;", press);
@@ -239,7 +240,7 @@ namespace Sync.Tests
         }
 
         // #2391, #2681: at Excel's end the window goes, then what was not saved is written down for the next start, and then the projects go and their copies' folder.
-        private static readonly string[] WebWindowEnd = { "_shown?.Window.Close();", "KeepUnsaved();", "_projects.Dispose();", "_copies.Dispose();" };
+        private static readonly string[] WebWindowEnd = { "_shown?.Window.Close();", "Ended();", "KeepUnsaved();", "_projects.Dispose();", "_copies.Dispose();" };
 
         private static void AssertWebWindowEnd(string run)
         {
@@ -285,6 +286,7 @@ namespace Sync.Tests
             Assert.True(run.IndexOf("_shown.Pressed();_shown.Open();", StringComparison.Ordinal) > follows, "The first press is told before the window opens.");
             Assert.Contains("else{_shown.Pressed();", run, StringComparison.Ordinal);
             Assert.Contains("_books?.Dispose();_books=null;", SourceTextGuard.Body(run, "privatestaticvoidEnded()"), StringComparison.Ordinal);
+            Assert.Contains("_projects.KeepUnsavedAsync().Wait(", SourceTextGuard.Body(run, "privatestaticvoidKeepUnsaved()"), StringComparison.Ordinal);
         }
 
         [Fact]
@@ -299,6 +301,7 @@ namespace Sync.Tests
                 Mutated(run, "_shown.Pressed();_shown.Open();", "_shown.Open();"),
                 Mutated(run, "else{_shown.Pressed();", "else{"),
                 Mutated(run, "_books?.Dispose();", ""),
+                Mutated(run, "_projects.KeepUnsavedAsync().Wait(", "Task.CompletedTask.Wait("),
                 Mutated(run, "_ended=true;", "_ended=true;book.Save();"),
                 Mutated(run, "_ended=true;", "_ended=true;_projects.SaveAsync(project);"),
             };
