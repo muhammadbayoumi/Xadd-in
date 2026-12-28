@@ -49,9 +49,9 @@ test('The two elements called station fold separately', async () => {
   equal(projects.map(row => row.querySelector('svg path').getAttribute('d').split(' ')[0]), ['m16.02', 'm12', 'm16.02']);
   await click(projects[1]);
   const rows = () => all('[data-project="project-2"] .nav-row .fade').map(row => row.textContent);
-  equal(rows(), ['West station', 'Pumping station', 'Pumps', 'Lists', 'Pumps by flow']);
+  equal(rows(), ['West station', 'Pumping station', 'Pumps', 'Lists', 'Pumps by flow', 'Sheet']);
   await click(all('[data-project="project-2"] .nav-row')[1]);
-  equal(rows(), ['West station', 'Pumping station', 'Lists', 'Pumps by flow']);
+  equal(rows(), ['West station', 'Pumping station', 'Lists', 'Pumps by flow', 'Sheet']);
 });
 
 test('The choice stands above Fittings alone', async () => {
