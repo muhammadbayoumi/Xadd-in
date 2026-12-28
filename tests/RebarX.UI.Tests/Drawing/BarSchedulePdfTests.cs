@@ -225,7 +225,11 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
-        /// <summary>Case 01: each heading is centred in its column, its lines 3.6 apart about y 47.5.</summary>
+        /// <summary>
+        /// Case 01: each heading is centred in its column, its lines 3.6 apart and their capitals centred on y 47.5, the middle of the
+        /// band from y 40 to 55. So every heading, the one of four lines too, is as far from the thick line over it as from the one
+        /// under it, and touches neither.
+        /// </summary>
         [Fact]
         public void Case01_TheHeadingsStandCentredInTheirColumns()
         {
@@ -237,10 +241,15 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Equal(lines, drawn.Select(t => t.Value));
                 for (int i = 0; i < lines.Length; i++)
                 {
-                    Assert.Equal(47.5 + (i - (lines.Length - 1) / 2.0) * 3.6, drawn[i].Baseline, 3);
+                    Assert.Equal(47.5 + Cap / 2 + (i - (lines.Length - 1) / 2.0) * 3.6, drawn[i].Baseline, 3);
                     Assert.Equal(Edge(c) + BarScheduleForm.Columns[c].WidthMm / 2.0, (drawn[i].Left + drawn[i].Right) / 2, 2);
                 }
+                double over = drawn[0].Baseline - Cap - 40, under = 55 - drawn[drawn.Count - 1].Baseline;
+                Assert.Equal(over, under, 2);
+                // A thick line is 0.5 mm, so 0.25 of it is on the headings' side.
+                Assert.All(drawn, line => Assert.True(line.Top > 40.25 + 0.5 && line.Bottom < 55 - 0.25 - 0.5, line + " is too near a thick line"));
             }
+            Assert.Contains(BarScheduleForm.Columns, c => c.Header.Split(LineFeed).Length == 4);
         }
 
         /// <summary>

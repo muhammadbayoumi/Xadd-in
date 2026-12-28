@@ -183,14 +183,15 @@ namespace mbi.rebarx.ui.drawing
                     Show(page, Left, FieldY - (fit.Lines.Length - 1 - i) * 1.22 * fit.Em, fit.Lines[i], fit.Em);
             }
 
-            // The headings, each centred in its column with its lines 3.6 apart about y 47.5; then the page's rows.
+            // The headings, each centred in its column, its lines 3.6 apart and their capitals centred on y 47.5, the middle of the
+            // band, so that four lines clear both thick lines alike; then the page's rows.
             private void Table(List<Action<PdfContent>> page, BarScheduleForm form)
             {
                 for (int c = 0; c < BarScheduleForm.Columns.Count; c++)
                 {
                     string[] lines = BarScheduleForm.Columns[c].Header.Split(LineFeed);
                     for (int i = 0; i < lines.Length; i++)
-                        Put(page, Start(c) + Width(c) / 2, Head + (i - (lines.Length - 1) / 2.0) * HeadPitch, Width(c), lines[i],
+                        Put(page, Start(c) + Width(c) / 2, Head + Cap / 2 + (i - (lines.Length - 1) / 2.0) * HeadPitch, Width(c), lines[i],
                             Centred);
                 }
                 for (int r = 0; r < form.Rows.Count; r++)
