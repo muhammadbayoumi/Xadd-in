@@ -133,7 +133,10 @@ namespace mbi.platform.projects
                 .Select(s => tables.TryGetValue(s.TableId, out TableContent table) ? table : held[s.TableId]).ToList(), questions);
             SaveJoin join = SaveJoin.Of(Product.Format, Hasher, new SaveSide(held.Values.ToList(), known.Questions), new SaveSide(mine.Values.ToList(), here.Questions), there, tableId => names[tableId]);
             Joined joined = join.Joined;
-            var byThere = Product.Format.Tables.ToDictionary(s => s.TableId, s => (IReadOnlyDictionary<string, string>)NamesOn(joined.By(s.TableId, r => r.There), joined.By(s.TableId, r => r.Now)), StringComparer.Ordinal);
+
+            // What was in a table that is gone there now keeps its names: the table can come back.
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> through = Through(known, joined);
+            var byThere = Product.Format.Tables.ToDictionary(s => s.TableId, s => there.Tables.Any(t => t.TableId == s.TableId) ? NamesOn(joined.By(s.TableId, r => r.There), joined.By(s.TableId, r => r.Now)) : through[s.TableId], StringComparer.Ordinal);
             var book = new SaveSide(Product.Format.Tables.Select(s => tables.TryGetValue(s.TableId, out TableContent table) ? table : held[s.TableId]).ToList(), questions);
             _bookLacks = lacks;
             _bookFormulas = formulas;

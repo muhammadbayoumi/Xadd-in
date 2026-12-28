@@ -125,6 +125,9 @@ namespace mbi.platform.projects
             _kept = copy == null ? new Kept(Copy(), _questions, new WindowNames(Edits.Current)) { Version = version }
                 : new Kept(saved.ToDictionary(t => t.TableId, StringComparer.Ordinal), version?.Content.OpenQuestions, new WindowNames(Edits.Current, NamesOf(copy, saved))) { Version = version };
             CountDifferences();
+
+            // Only unsaved work has a copy. Where it is what the file held, the file was another by then (BookSaved).
+            if (copy != null && !Differs) _kept.IsOther = true;
             CameBackFrom = copy?.KeptAt;
             if (host.Copies != null) _recovery = new RecoveryKeeper(id ?? Key, copy != null, Unsaved, host.Copies, host.Wait, host.Scheduler, _log);
 

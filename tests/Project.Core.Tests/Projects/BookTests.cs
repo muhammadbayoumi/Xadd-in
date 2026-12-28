@@ -705,7 +705,7 @@ namespace Platform.Tests.ProjectList
             _excel.BusyTable = null;
             _project.Set("types", "P1", "Diameter", 600);
             Cell("types", "P1", "Pitch", 155);
-            if (hasNewColumn) _excel.AddsColumn("types", 1, "Mine");
+            if (hasNewColumn) _excel.AddsColumn("types", 0, "Mine");
             Meets();
             Writes();
             string[] diameters = _excel.Rows("types").Select(r => r["Diameter"] + " " + r["Pitch"]).ToArray();
@@ -776,11 +776,11 @@ namespace Platform.Tests.ProjectList
                 Meets();
                 _excel.RefuseAt = call;
                 _excel.Done = done;
+                BusyAfter(isBusyAfter, "piles");
                 BookAnswer answer = _project.WriteTo(_excel);
                 Assert.Equal((WriteOutcome.Busy, Schema("piles").DefaultName), (answer.Outcome, answer.Table));
                 if (isBusyAfter)
                 {
-                    _excel.BusyTable = "piles";
                     Assert.Equal(WriteOutcome.Busy, _project.Meet(_excel, null).Outcome);
                     _excel.BusyTable = null;
                 }
@@ -1037,6 +1037,35 @@ namespace Platform.Tests.ProjectList
             _project.BookClosed();
             _rig.CopyTimePasses();
             Assert.Equal(160, _rig.Copies.Kept.Values.Single().Content.Tables[0].Rows[0][2].Number);
+        }
+
+        // The table was given another name there for a while. K1, which is K9 here, is that pile still once it is back.
+        [Fact]
+        public void A_table_that_comes_back_there_has_the_same_rows()
+        {
+            Meets();
+            _project.Rename("K1", "K9", "piles");
+            _excel.Removes("piles");
+            Assert.Equal(JoinNoteKind.TableGone, _project.Meet(_excel, null).News.Notes.Single().Kind);
+            _project.Set("piles", "K2", "Level", -20);
+            Workbook(piles: "K1 P1 -7; K2 P1 -2; K3 P2 -3");
+            Assert.Empty(_project.Meet(_excel, null).News.Notes);
+            Writes();
+            Assert.Equal(("K9 P1 -7; K2 P1 -20; K3 P2 -3", "K9 P1 -7; K2 P1 -20; K3 P2 -3"), (Here("piles"), Excel("piles")));
+        }
+
+        // The file has 160, with dates of another year, so it was not taken. The window has 150 as before, and the program ends: the project is unsaved still
+        // when it comes back.
+        [Fact]
+        public void A_file_that_was_not_taken_leaves_the_project_unsaved_after_the_program_ends()
+        {
+            Meets();
+            var file = ProjectFileRead.Of(Tables("P1 600 160; P2 700 200", Zones, Piles), new string[0], new UnreadCell[0], null, null, true);
+            _project.BookSaved(new MadeUpFiles.Version(file, ++_versions), true);
+            _project.BookClosed();
+            _rig.CopyTimePasses();
+            OpenProject back = new Rig(_rig, _product).Projects.BringBackAsync().Result.Single();
+            Assert.Equal((ProjectState.UnsavedChanges, true), (back.State, back.HasUnsavedWork));
         }
 
         // A formula with no saved value, or dates that count from another year: the file is not taken, and a save does not go over it.
