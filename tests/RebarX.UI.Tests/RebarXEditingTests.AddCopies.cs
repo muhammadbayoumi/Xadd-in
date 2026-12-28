@@ -33,6 +33,23 @@ namespace RebarX.UI.Tests
         });
 
         [Fact]
+        public void Add_zone_copies_the_last_visible_zone_and_leaves_the_end_line_blank()
+        {
+            With(TwoTypes(), rig =>
+            {
+                var view = rig.Open(RebarXContent.CagePage)[0];
+                var grid = Grid(view);
+                PressAdd(view, "Add zone");
+                Assert.Equal("8000", grid.EditorRows[2][LengthHeader].ToString());
+                foreach (var column in grid.Schema.Columns.Skip(2))
+                {
+                    Assert.Equal(grid.EditorRows[1][column.Header], grid.EditorRows[2][column.Header]);
+                    Assert.True(grid.EditorRows[3][column.Header].IsBlank);
+                }
+            });
+        }
+
+        [Fact]
         public void Add_copies_the_last_pile_but_not_its_name()
         {
             var store = new Store();

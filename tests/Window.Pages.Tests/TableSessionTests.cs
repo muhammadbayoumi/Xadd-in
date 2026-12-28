@@ -939,6 +939,30 @@ namespace Window.Pages.Tests
             Assert.Equal("Delete rows", desk.Edits.UndoDescription);
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_draft_belongs_to_the_choice_it_began_under(bool add)
+        {
+            var desk = TakingRows();
+            TablePart For(string type) => desk.Part.Showing(row => row[Pile] == T(type), type);
+            desk.Session.Take(For("P1"));
+            int row = add ? desk.Session.Add() : -1;
+            desk.Session.Draft(row, Length, "11.");
+            Assert.NotNull(desk.Session.Open);
+            desk.Session.Take(For("P2"));
+            Assert.Null(desk.Session.Open);
+            Assert.Equal(new[] { 2 }, desk.Session.Rows);
+            desk.Session.Take(For("P1"));
+            Assert.Equal("11.", desk.Session.Open.Text);
+            if (add)
+            {
+                Assert.Contains(row, desk.Session.Rows);
+                Assert.Contains("11", desk.Cell(row, Length));
+            }
+            Assert.Equal(0, desk.Writes);
+        }
+
         [Fact]
         public void The_lowest_id_is_shared_and_a_filter_only_hides_saved_rows()
         {

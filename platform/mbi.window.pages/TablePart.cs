@@ -26,6 +26,7 @@ namespace mbi.window.pages
             Fallbacks = from.Fallbacks;
             Lists = from.Lists;
             Shows = from.Shows;
+            DraftChoice = from.DraftChoice;
             NewRow = from.NewRow;
             Filled = from.Filled;
             AfterDelete = from.AfterDelete;
@@ -57,6 +58,8 @@ namespace mbi.window.pages
 
         /// <summary>Whether a row is shown, from its values by header; null shows every row.</summary>
         public Func<IReadOnlyDictionary<string, CellValue>, bool> Shows { get; private set; }
+
+        internal string DraftChoice { get; private set; }
 
         /// <summary>The values and the place a row the user adds is given, or null: it goes to the end with what was typed.
         /// Capture the choice when making the part. A row begun under it can be sent after another choice.</summary>
@@ -134,8 +137,12 @@ namespace mbi.window.pages
                 throw new ArgumentException("A column has one list.", nameof(lists));
         });
 
-        /// <summary>The same part, showing only the rows this accepts.</summary>
-        public TablePart Showing(Func<IReadOnlyDictionary<string, CellValue>, bool> shows) => With(p => p.Shows = shows);
+        /// <summary>Shows saved rows the filter accepts and unwritten rows begun under the same choice.</summary>
+        public TablePart Showing(Func<IReadOnlyDictionary<string, CellValue>, bool> shows, string draftChoice = null) => With(p =>
+        {
+            p.Shows = shows;
+            p.DraftChoice = draftChoice;
+        });
 
         /// <summary>
         /// The same part, giving an added row its values and its place. Every column it fills itself is named in

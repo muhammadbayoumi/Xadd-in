@@ -234,7 +234,7 @@ namespace mbi.window.pages
         public IReadOnlyList<TableProblem> Problems => _toldAbove;
 
         /// <summary>The cell the user is typing in, as <see cref="Draft"/> told it last; null for none, or where the table shows no such cell to type in.</summary>
-        public OpenCell Open => _open != null && !_edits.ReadOnly && (_told.ContainsKey(_open.Row) || (_drafts.ContainsKey(_open.Row) && AddReason == null)) && Headers.Contains(_open.Header) && !_cells.WorkedOut(_open.Header) ? _open : null;
+        public OpenCell Open => _open != null && !_edits.ReadOnly && (_told.ContainsKey(_open.Row) || (_drafts.TryGetValue(_open.Row, out var draft) && SameChoice(draft) && AddReason == null)) && Headers.Contains(_open.Header) && !_cells.WorkedOut(_open.Header) ? _open : null;
 
         /// <summary>
         /// Whether something the user typed is here alone: a cell that waits, one that was refused, or the one they are typing in, in a
@@ -870,6 +870,9 @@ namespace mbi.window.pages
         private TablePart PartOf(int id) => _replaced.Count == 0 || _replaced.Last().Own ? Part
             : _replaced.Where(r => id < 0 && id > r.Above).Select(r => r.Part).FirstOrDefault() ?? Part;
 
+        private bool SameChoice(TablePart began) =>
+            string.Equals(began.DraftChoice, Part.DraftChoice, StringComparison.OrdinalIgnoreCase);
+
         private Line Begin(int id)
         {
             var values = Part.Schema.Columns.ToDictionary(c => c.Header, c => CellValue.Empty, TableHeaders.Comparer);
@@ -1387,7 +1390,9 @@ namespace mbi.window.pages
         /// <summary>What is not as it was told last. It counts as told from now on.</summary>
         private News Changes()
         {
-            List<Line> shown = Part.Shows == null ? _lines : _lines.Where(line => line.Row.IsNew || Part.Shows(ProjectsOwn(line))).ToList();
+            List<Line> shown = _lines.Where(line => line.Row.IsNew
+                ? SameChoice(line.Began)
+                : Part.Shows == null || Part.Shows(ProjectsOwn(line))).ToList();
             List<TableEditorRow> rows = shown.Select(line => line.Row).ToList();
             // A table whose rows' faults come with the project's findings says each of them once (#1887).
             TableMarks read = TableMarks.Problems(rows, Headers, Part.FaultsInFindings && _findings != null ? _problems.Where(p => p.Key == null) : _problems, _words);
