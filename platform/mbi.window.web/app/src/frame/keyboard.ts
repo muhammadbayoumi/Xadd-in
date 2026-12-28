@@ -13,6 +13,12 @@ function halfTyped(region: Element) {
   return grid && stop(grid) ? grid : undefined;
 }
 
+// The table whose cursor the window had kept, until the user presses anything.
+function kept(region: Element) {
+  const grid = gridOf(region.querySelector('.table[data-kept]'));
+  return grid && grid !== document.activeElement && stop(grid) ? grid : undefined;
+}
+
 function first(region: Element) {
   const scope = region.matches('.page') ? region.querySelector('.page-room')! : region;
   const found = [...scope.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex]')].find(stop);
@@ -52,7 +58,10 @@ function cycle(event: KeyboardEvent) {
 
 // waiting: for the page's first stop. given: by the rule, and the user has done nothing there yet.
 let held: { element: HTMLElement; region: Element; waiting?: boolean; given?: boolean } | undefined;
-const moved = () => { if (held) held.given = false; };
+const moved = () => {
+  if (held) held.given = false;
+  for (const table of document.querySelectorAll('.table[data-kept]')) table.removeAttribute('data-kept');
+};
 
 function restore(changes: MutationRecord[]) {
   if (!held) return;
@@ -64,7 +73,8 @@ function restore(changes: MutationRecord[]) {
   if (visible(element)) {
     if (document.activeElement !== element) return;
     if (held.waiting) enter(region, false);
-    else if (held.given) halfTyped(region)?.focus();
+    // A cell that is open has the keys already. The table's own focus would close it.
+    else if (held.given && !element.matches('.table-editor *')) (halfTyped(region) ?? kept(region))?.focus({ preventScroll: true });
     return;
   }
   held = undefined;

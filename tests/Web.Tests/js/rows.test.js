@@ -270,10 +270,10 @@ test('Keys typed before undo or a paste answers stay', async () => {
   await click(get('[data-row="1"] [data-at="2"]'));
   await press('Ctrl+z');
   await press('4');
-  // The answer sends the cursor to what changed. It waits for the open cell.
-  go(2);
+  // The answer would send the cursor to what changed. It waits for the open cell, and a value typed there keeps the cursor (#2602).
+  page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 2, column: 'Mark', edit: sent('undo')[0].edit });
   await keys('2', 'Enter');
-  equal([sent('undo').length, sent().map(({ row, column, text }) => [row, column, text]), !!get('[data-row="2"] [data-cursor][data-at="0"]')], [1, [[1, 'Length', '42']], true]);
+  equal([sent('undo').length, sent().map(({ row, column, text }) => [row, column, text]), !!get('[data-row="2"] [data-cursor][data-at="2"]')], [1, [[1, 'Length', '42']], true]);
   // A paste on the new-row line leaves the cursor on a line of its own.
   await click(get('.table-new [data-at="0"]'));
   await press('Ctrl+v');
@@ -281,6 +281,230 @@ test('Keys typed before undo or a paste answers stay', async () => {
   const pasted = Number(sent('paste')[0].rows);
   page.say(answer(sent('paste')[0].edit, { order: [1, 2, pasted], cells: [0, 1, 2, 3].map((at) => ({ row: pasted, at, text: 'p' })) }));
   equal([pasted < 0, sent().at(-1).text, sent().at(-1).row < pasted], [true, 'b', true]);
+});
+
+// Ctrl+Z or Ctrl+Y with an answer that is late, and what the user does before it comes (#2602).
+async function late(key, before, after) {
+  const { get, sent, page } = await start(), name = key === 'Ctrl+z' ? 'undo' : 'redo';
+  await click(get('[data-row="1"] [data-at="0"]'));
+  await press(key);
+  await keys(...before);
+  page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 2, column: 'Length', edit: sent(name)[0].edit });
+  await keys(...after);
+  const cursor = get('[data-cursor]');
+  return [sent().map(({ row, column, text }) => [row, column, text]), [cursor.parentElement.dataset.row, cursor.dataset.at]];
+}
+
+test('A late undo leaves who typed a value since', async () => {
+  for (const key of ['Ctrl+z', 'Ctrl+y']) {
+    const typed = [[1, 'Mark', '5'], [1, 'Size', 'B']];
+    // The answer comes while the first cell is open, right after it was left, and in the second one.
+    equal([key, 1, ...(await late(key, ['5'], ['Tab', 'B', 'Tab']))], [key, 1, typed, ['1', '2']]);
+    equal([key, 2, ...(await late(key, ['5', 'Tab'], ['B', 'Tab']))], [key, 2, typed, ['1', '2']]);
+    equal([key, 3, ...(await late(key, ['5', 'Tab', 'B'], ['Tab']))], [key, 3, typed, ['1', '2']]);
+  }
+});
+
+test('A late undo still leads who typed no value', async () => {
+  for (const key of ['Ctrl+z', 'Ctrl+y']) {
+    equal([key, ...(await late(key, [], []))], [key, [], ['2', '2']]);
+    equal([key, ...(await late(key, ['F2'], ['Escape']))], [key, [], ['2', '2']]);
+    equal([key, ...(await late(key, ['5'], ['Escape']))], [key, [], ['2', '2']]);
+  }
+});
+
+// Two tables, the upper one with a text open on its new-row line: the press takes it, and the lower table goes down by its row (#2595).
+async function above(lower = sizes) {
+  const page = await openPage(800, 560), doc = page.document;
+  page.say(ducts);
+  page.say(lower);
+  await new Promise(resolve => page.requestAnimationFrame(resolve));
+  const [upper, under] = doc.querySelectorAll('.table'), sent = (name) => page.sent.filter(({ t }) => t === name);
+  await click(upper.querySelector('.table-new [data-at="0"]'));
+  await keys('P', '9');
+  return { page, doc, upper, under, sent };
+}
+
+test('A press on the lower Add outlives a new row above', async () => {
+  const { doc, upper, under, sent } = await above(), add = under.querySelector('[data-kind=add]'), before = add.getBoundingClientRect().top;
+  await click(add);
+  equal([sent('typed').map(({ table, text }) => [table, text]), sent('add').map(({ table }) => table), Math.round(add.getBoundingClientRect().top - before)], [[['ducts', 'P9']], ['sizes'], 34]);
+  await keys('Z', 'Tab', '9', 'Enter');
+  const { row } = sent('add')[0];
+  equal(sent('typed').slice(1).map((each) => [each.table, each.row === row, each.column, each.text]), [['sizes', true, 'Size', 'Z'], ['sizes', true, 'Width', '9']]);
+  equal([upper.contains(doc.activeElement), sent('add').length], [false, 1]);
+});
+
+test('A press on a lower bin outlives a new row above', async () => {
+  const { under, sent } = await above({ ...sizes, head: { ...sizes.head, deletes: true, keys: [0] }, rows: [{ id: 1, texts: ['A', '600'] }, { id: 2, texts: ['B', '400'] }] });
+  await click(under.querySelector('[data-row="2"] .table-action button'));
+  equal(sent('delete').map(({ table, rows }) => [table, rows]), [['sizes', '2']]);
+});
+
+test('A press on a lower cell outlives a new row above', async () => {
+  const { under, sent } = await above({ ...sizes, rows: [{ id: 1, texts: ['A', '600'] }, { id: 2, texts: ['B', '400'] }] });
+  await click(under.querySelector('[data-row="2"] [data-at="1"]'));
+  equal([sent('typed').length, under.querySelectorAll('[aria-selected="true"]').length, !!under.querySelector('[data-row="2"] [data-cursor][data-at="1"]')], [1, 1, true]);
+});
+
+test('A press that leaves the lower Add adds nothing', async () => {
+  const { under, sent } = await above(), { left, top } = under.querySelector('[data-kind=add]').getBoundingClientRect();
+  await mouse('mousePressed', left + 10, top + 10, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseMoved', left - 200, top + 10, { button: 'left', buttons: 1 });
+  await mouse('mouseReleased', left - 200, top + 10, { button: 'left', clickCount: 1 });
+  equal([sent('typed').length, sent('add').length], [1, 0]);
+});
+
+test('A press on a lower arrow outlives a new row above', async () => {
+  const [size, width] = sizes.head.columns, head = { ...sizes.head, columns: [{ ...size, list: ['A', 'B'] }, width] };
+  const { doc, under, sent } = await above({ ...sizes, head, rows: [{ id: 1, texts: ['A', '600'] }] });
+  await click(under.querySelector('.dropdown-chevron'));
+  equal([sent('typed').length, !!doc.querySelector('.list:popover-open')], [1, true]);
+  await keys('ArrowDown', 'Enter');
+  equal(sent('typed').map(({ table, column, text }) => [table, column, text]), [['ducts', 'Mark', 'P9'], ['sizes', 'Size', 'B']]);
+});
+
+test('A lower Add takes the left button and while shown', async () => {
+  for (const button of ['right', 'left']) {
+    const { page, under, sent } = await above(), { left, top } = under.querySelector('[data-kind=add]').getBoundingClientRect(), { add, ...head } = sizes.head;
+    await mouse('mousePressed', left + 10, top + 10, { button, clickCount: 1 });
+    if (button === 'left') page.say({ ...sizes, head });
+    await mouse('mouseReleased', left + 10, top + 10, { button, clickCount: 1 });
+    equal([button, sent('typed').length, sent('add').length], [button, 1, 0]);
+  }
+});
+
+test('A late undo leaves who typed in the other table', async () => {
+  for (const before of [['7'], ['7', 'Enter']]) {
+    const page = await openPage(800, 560), doc = page.document, typed = () => page.sent.filter(({ t }) => t === 'typed');
+    page.say(ducts);
+    page.say({ ...sizes, rows: [{ id: 1, texts: ['A', '600'] }, { id: 2, texts: ['B', '400'] }] });
+    await new Promise(resolve => page.requestAnimationFrame(resolve));
+    const [upper, under] = doc.querySelectorAll('.table');
+    await click(upper.querySelector('[data-row="1"] [data-at="0"]'));
+    await press('Ctrl+z');
+    await click(under.querySelector('[data-row="1"] [data-at="1"]'));
+    await keys(...before);
+    page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 2, column: 'Length', edit: page.sent.find(({ t }) => t === 'undo').edit });
+    await keys(...(before.length === 1 ? ['Enter'] : []), '8', 'Enter');
+    equal([before.length, typed().map(({ table, row, column, text }) => [table, row, column, text])], [before.length, [['sizes', 1, 'Width', '7'], ['sizes', 2, 'Width', '8']]]);
+  }
+});
+
+test('An undo with no cell leaves an open cell its key', async () => {
+  const { get, sent, page } = await start();
+  await click(get('[data-row="1"] [data-at="0"]'));
+  await keys('Ctrl+z', 'F2');
+  page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 0, column: '', edit: sent('undo')[0].edit });
+  await keys('Tab', 'B', 'Enter');
+  equal(sent().map(({ row, column, text }) => [row, column, text]), [[1, 'Size', 'B']]);
+});
+
+test('A shaky press on a lower cell stays on it', async () => {
+  const { under, sent } = await above({ ...sizes, rows: [{ id: 1, texts: ['A', '600'] }, { id: 2, texts: ['B', '400'] }] });
+  const { left, top } = under.querySelector('[data-row="2"] [data-at="1"]').getBoundingClientRect();
+  await mouse('mousePressed', left + 20, top + 10, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseMoved', left + 28, top + 16, { button: 'left', buttons: 1 });
+  await mouse('mouseReleased', left + 28, top + 16, { button: 'left', clickCount: 1 });
+  await keys('7', 'Enter');
+  equal([under.querySelectorAll('[aria-selected="true"]').length, sent('typed').slice(1).map(({ row, column, text }) => [row, column, text])], [1, [[2, 'Width', '7']]]);
+});
+
+test('A drag from a half-hidden row takes more rows', async () => {
+  const page = await openPage(800, 560), doc = page.document;
+  page.say(tableOf(200));
+  await new Promise(resolve => page.requestAnimationFrame(resolve));
+  const card = doc.querySelector('.table-card'), end = card.getBoundingClientRect().top + card.clientTop + card.clientHeight;
+  const tops = () => [...doc.querySelectorAll('[data-row] [data-at="1"]')].map(cell => cell.getBoundingClientRect());
+  const drawn = () => new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+  card.scrollTop = 680;
+  await drawn();
+  const cut = tops().find(({ top, bottom }) => top < end && bottom >= end);
+  card.scrollTop += cut.top + 14 - end;
+  await drawn();
+  const { left, top, bottom } = tops().find(each => each.top < end && each.bottom >= end);
+  equal([Math.round(end - top), bottom > end + 12], [14, true]);
+  await mouse('mousePressed', left + 20, end - 4, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseMoved', left + 20, end + 8, { button: 'left', buttons: 1 });
+  await until(() => doc.querySelectorAll('[aria-selected="true"]').length > 2);
+  await mouse('mouseReleased', left + 20, end + 8, { button: 'left', clickCount: 1 });
+});
+
+test('A double press on the lower Add adds one row', async () => {
+  const { under, sent } = await above(), { left, top } = under.querySelector('[data-kind=add]').getBoundingClientRect();
+  for (const clickCount of [1, 2]) {
+    await mouse('mousePressed', left + 10, top + 10, { button: 'left', buttons: 1, clickCount });
+    await mouse('mouseReleased', left + 10, top + 10, { button: 'left', clickCount });
+  }
+  await keys('Z', 'Enter');
+  equal([sent('add').length, sent('typed').map(({ table, text }) => [table, text])], [1, [['ducts', 'P9'], ['sizes', 'Z']]]);
+});
+
+test('A lower Add covered since the press adds nothing', async () => {
+  const { doc, under, sent } = await above(), { left, top } = under.querySelector('[data-kind=add]').getBoundingClientRect();
+  await mouse('mousePressed', left + 10, top + 10, { button: 'left', buttons: 1, clickCount: 1 });
+  const cover = doc.body.appendChild(doc.createElement('div'));
+  cover.style.cssText = 'position: fixed; inset: 0; z-index: 9999;';
+  await mouse('mouseReleased', left + 10, top + 10, { button: 'left', clickCount: 1 });
+  equal([sent('typed').length, sent('add').length], [1, 0]);
+});
+
+test('A press that the wheel moves deletes nothing', async () => {
+  const page = await openPage(800, 560), doc = page.document;
+  page.say(tableOf(200, 4, { head: { deletes: true, keys: [0] } }));
+  await new Promise(resolve => page.requestAnimationFrame(resolve));
+  const bin = doc.querySelector('[data-row="10"] .table-action button'), { left, top } = bin.getBoundingClientRect(), x = left + 8, y = top + 8;
+  await mouse('mouseMoved', x, y);
+  await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseWheel', x, y, { button: 'left', buttons: 1, deltaX: 0, deltaY: 102 });
+  await until(() => bin.getBoundingClientRect().top <= top - 68);
+  equal(bin.isConnected, true);
+  await mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 });
+  equal(page.sent.filter(({ t }) => t === 'delete'), []);
+});
+
+test('A double press on a lower cell stays on it', async () => {
+  const { under, sent } = await above({ ...sizes, rows: [{ id: 1, texts: ['A', '600'] }, { id: 2, texts: ['B', '400'] }] });
+  const { left, top } = under.querySelector('[data-row="2"] [data-at="1"]').getBoundingClientRect();
+  for (const clickCount of [1, 2]) {
+    await mouse('mousePressed', left + 20, top + 10, { button: 'left', buttons: 1, clickCount });
+    await mouse('mouseReleased', left + 20, top + 10, { button: 'left', clickCount });
+  }
+  await keys('7', 'Enter');
+  equal(sent('typed').slice(1).map(({ row, column, text }) => [row, column, text]), [[2, 'Width', '7']]);
+});
+
+test('A drag from under the head takes more rows', async () => {
+  const page = await openPage(800, 560), doc = page.document;
+  page.say(tableOf(200));
+  const drawn = () => new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+  await drawn();
+  const card = doc.querySelector('.table-card'), under = () => doc.querySelector('.table-grid th').getBoundingClientRect().bottom;
+  card.scrollTop = 34 * 20 + 20;
+  await drawn();
+  const cell = [...doc.querySelectorAll('[data-row] [data-at="1"]')].map(each => each.getBoundingClientRect()).find(({ top, bottom }) => top < under() && bottom > under());
+  equal(Math.round(cell.bottom - under()), 14);
+  const x = cell.left + 20, y = under() + 4;
+  await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseMoved', x, y - 12, { button: 'left', buttons: 1 });
+  await until(() => doc.querySelectorAll('[aria-selected="true"]').length > 2);
+  await mouse('mouseReleased', x, y - 12, { button: 'left', clickCount: 1 });
+});
+
+test('A drag from under the first column takes more', async () => {
+  const page = await openPage(800, 560), doc = page.document;
+  page.say(tableOf(20, 20));
+  const drawn = () => new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+  await drawn();
+  const card = doc.querySelector('.table-card'), place = at => doc.querySelector(`[data-row="3"] [data-at="${at}"]`).getBoundingClientRect();
+  card.scrollLeft = place(1).left - place(0).right + 30;
+  await drawn();
+  equal(Math.round(place(0).right - place(1).left), 30);
+  const x = place(0).right + 6, y = place(1).top + 10;
+  await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseMoved', x - 14, y, { button: 'left', buttons: 1 });
+  await until(() => doc.querySelectorAll('[data-picked]').length === 2);
+  await mouse('mouseReleased', x - 14, y, { button: 'left', clickCount: 1 });
 });
 
 test('Two presses on Add make two rows with their keys', async () => {
