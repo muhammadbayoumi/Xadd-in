@@ -5,6 +5,8 @@
   color: var(--color-foreground);
   font-size: 13px;
 }
+.facts:focus-visible { outline: 2px solid var(--color-ring); outline-offset: -2px; }
+.facts .empty { font-size: 14px; }
 .facts h2 { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
 .facts h3 { margin: 14px 0 4px; font-size: 12px; font-weight: 600; color: var(--color-muted-foreground); }
 .facts dl, .facts dd { margin: 0; }

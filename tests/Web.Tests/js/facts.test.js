@@ -1,6 +1,7 @@
-import { equal, test } from './run.js';
+import { equal, mouse, press, test } from './run.js';
 import { openPage } from './page.js';
 import { frame } from './frame.data.js';
+import { values, words } from './facts.data.js';
 
 const details = { ...frame, open: { ...frame.open, tab: 'details' },
   tabs: [...frame.tabs, { id: 'details', title: 'Details' }, { id: 'help', title: 'Help' }] };
@@ -57,6 +58,47 @@ test('Updates keep scroll and focus until a new title', async () => {
   equal([panel(page).scrollTop, panel(page).querySelector('dd').textContent], [100, 'Changed']);
   send('Second');
   equal([panel(page).scrollTop, page.document.activeElement === tab], [0, true]);
+});
+
+test('Help keeps its place until its list is another', async () => {
+  const page = await open(), help = { ...details, open: { ...details.open, tab: 'help' } };
+  const about = name => ({ ...facts, tab: 'help', title: 'About Type', words: true,
+    sections: [{ ...section, facts: rows(80).map(fact => ({ ...fact, name: name + fact.name })) }] });
+  page.say(help);
+  page.say(about('Bar '));
+  panel(page).scrollTop = 200;
+  page.say(frame);
+  equal(panel(page), null);
+  page.say(help);
+  page.say(about('Bar '));
+  equal([panel(page).scrollTop, panel(page).ariaLabel], [200, 'Help']);
+  page.say(about('Spiral '));
+  equal(panel(page).scrollTop, 0);
+});
+
+test('The scrollbar takes no focus and Tab shows a ring', async () => {
+  const page = await open(), tab = page.document.querySelector('.pane [aria-selected=true]');
+  page.say({ ...facts, sections: [{ ...section, facts: rows(80) }] });
+  tab.focus();
+  const box = panel(page), { right, top } = box.getBoundingClientRect(), x = right - 4;
+  await mouse('mousePressed', x, top + 24, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseMoved', x, top + 84, { button: 'left', buttons: 1 });
+  await mouse('mouseReleased', x, top + 84, { button: 'left', clickCount: 1 });
+  equal([box.clientWidth < box.offsetWidth, box.scrollTop > 0, page.document.activeElement === tab], [true, true, true]);
+  page.document.documentElement.style.setProperty('--color-ring', 'rgb(1, 2, 3)');
+  await press('Tab');
+  const { outlineWidth, outlineStyle, outlineColor } = page.getComputedStyle(box);
+  equal([page.document.activeElement === box, outlineWidth, outlineStyle, outlineColor], [true, '2px', 'solid', 'rgb(1, 2, 3)']);
+});
+
+test('The messages that the window sends are drawn', async () => {
+  const page = await open(), { project } = frame.open;
+  page.say({ ...values, project, tab: 'details' });
+  const box = panel(page);
+  equal([box.querySelector('h2').textContent, box.querySelector('h3').textContent, box.querySelector('[data-card] [aria-current] dd').textContent,
+    box.querySelector('section > p').textContent], ['Details', 'Pile', '<b>P1</b>', 'Selected row.']);
+  page.say({ ...words, project, tab: 'details' });
+  equal([box.dataset.words, box.querySelector('dt').textContent, box.querySelector('dd').textContent, box.querySelector('h3')], ['true', 'Type', 'Choose a type.', null]);
 });
 
 test('Only the open project shows its empty message', async () => {

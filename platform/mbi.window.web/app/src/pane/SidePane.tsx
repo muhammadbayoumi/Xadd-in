@@ -99,7 +99,7 @@ function Panel({ pane, parts, visible, frame, region, findings, facts }: Shown) 
       data-alone={(!pane && !frame) || undefined} hidden={!shown}>
       <Drawings visible={shown} pane={pane} parts={parts} open={frame?.open} />
     </div>
-    {display && <Facts data={facts} />}
+    {facts && <Facts data={facts} name={tab?.title} hidden={!display} />}
     {findings && list && <Findings key={JSON.stringify([findings.project, findings.tab])}
       data={findings} title={list.title} hidden={!active} />}
   </>;
