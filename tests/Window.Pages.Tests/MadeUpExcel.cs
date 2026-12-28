@@ -86,6 +86,9 @@ namespace Window.Pages.Tests
             /// <summary>The questions it had go though the new ones are refused.</summary>
             internal bool LosesQuestions;
 
+            /// <summary>It says nothing of a save; and it does not take place either.</summary>
+            internal bool IsSilent, SavesNothing;
+
             /// <summary>What happens there as it was saved, before anybody hears of it.</summary>
             internal Action Saving = () => { };
 
@@ -132,6 +135,7 @@ namespace Window.Pages.Tests
                 if (_isClosed) return Closed;
                 if (SaveAnswer.Outcome != WriteOutcome.Written) return SaveAnswer;
                 Saves++;
+                if (SavesNothing) return IsSilent ? WriteResult.WrittenUnseen : WriteResult.Fail(WriteOutcome.Failed, "Cancelled.");
                 SavedResults = Results;
 
                 // It saves what it holds, whether anybody can read it just now or not. A table that is gone is missing in the file.
@@ -143,6 +147,7 @@ namespace Window.Pages.Tests
                 if (Path != null) _program._files.Files[Path] = ProjectFileRead.Of(_program._format.Tables.Select(t => tables.FirstOrDefault(h => h.TableId == t.TableId) ?? _program._format.Starting(t)).ToList(), missing.Select(t => t.TableId).ToList(),
                     new UnreadCell[0], null, Questions, _date1904);
                 Saving();
+                if (IsSilent) return WriteResult.WrittenUnseen;
                 _program.Saved?.Invoke(this);
                 return WriteResult.Written;
             }

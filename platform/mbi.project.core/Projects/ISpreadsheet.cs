@@ -79,8 +79,8 @@ namespace mbi.platform.projects
         string WriteResults(ProjectFileResults results);
 
         /// <summary>
-        /// Saves it to its file, with everything that was changed in it. <see cref="ISpreadsheet.Saved"/> is raised before this ends, unless the program tells
-        /// nothing. The file says what was saved.
+        /// Saves it to its file, with everything that was changed in it. <see cref="ISpreadsheet.Saved"/> is raised before this ends. Where the
+        /// program tells nothing, the answer is <see cref="WriteResult.WrittenUnseen"/>, and the file says what was saved.
         /// </summary>
         WriteResult Save();
 

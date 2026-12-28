@@ -205,7 +205,8 @@ namespace mbi.platform.projects
             if (isMarked == null) return WriteResult.Fail(WriteOutcome.Failed, "It cannot be seen whether the workbook's file is read-only.");
             entry.IsSaved = null;
             WriteResult result = _source.Save(book);
-            return result.Outcome == WriteOutcome.Written && entry.IsSaved == false ? WriteResult.Fail(WriteOutcome.Failed, "The save was cancelled, or failed, there.") : result;
+            if (result.Outcome != WriteOutcome.Written || entry.IsSaved == true) return result;
+            return entry.IsSaved == null ? WriteResult.WrittenUnseen : WriteResult.Fail(WriteOutcome.Failed, "The save was cancelled, or failed, there.");
         }
     }
 

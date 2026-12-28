@@ -344,7 +344,10 @@ namespace Platform.Tests.ProjectList
         [Theory]
         [InlineData(true, false, WriteOutcome.ReadOnly)]
         [InlineData(false, true, WriteOutcome.ReadOnly)]
+        [InlineData(true, true, WriteOutcome.ReadOnly)]
+        [InlineData(true, null, WriteOutcome.ReadOnly)]
         [InlineData(null, true, WriteOutcome.ReadOnly)]
+        [InlineData(null, null, WriteOutcome.Busy)]
         [InlineData(null, false, WriteOutcome.Busy)]
         [InlineData(false, null, WriteOutcome.Failed)]
         public void A_file_that_cannot_be_saved_to_is_not_tried(bool? isReadOnly, bool? isMarked, WriteOutcome outcome)
@@ -369,21 +372,21 @@ namespace Platform.Tests.ProjectList
 
             // Another add-in keeps Excel's events back. Nobody knows, and the file says what was saved: that is no refusal, and nobody is told that it was saved.
             _excel.Says = null;
-            Assert.Equal(WriteOutcome.Written, _books.Save(tower).Outcome);
+            Assert.Same(WriteResult.WrittenUnseen, _books.Save(tower));
             Assert.Empty(_told);
         }
 
-        // While it is saved another workbook is, as by a macro. What Excel says of that one is nothing of this one.
+        // While it is saved another workbook is, or is not, as by a macro. What Excel says of that one is nothing of this one, of which it says nothing here.
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
         public void A_save_of_another_workbook_says_nothing_of_this_one(bool isOtherSaved)
         {
             Book tower = _excel.Has(TowerA), ramp = _excel.Has(Ramp);
-            _excel.Says = !isOtherSaved;
+            _excel.Says = null;
             _excel.Saving = () => _books.AfterSave(ramp, isOtherSaved);
-            Assert.Equal(isOtherSaved ? WriteOutcome.Failed : WriteOutcome.Written, _books.Save(tower).Outcome);
-            Assert.Equal(new[] { "saved " + (isOtherSaved ? Ramp : TowerA) }, _told);
+            Assert.Same(WriteResult.WrittenUnseen, _books.Save(tower));
+            Assert.Equal(isOtherSaved ? new[] { "saved " + Ramp } : new string[0], _told);
         }
 
         [Fact]

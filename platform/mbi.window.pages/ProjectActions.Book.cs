@@ -52,6 +52,7 @@ namespace mbi.window.pages
             IOpenBook book = _program == null || Project.Path == null ? null : _program.Find(Project.Path);
             if (book == _book) return book;
             LetGo();
+            if (book != null) NotElsewhere();
             return _book = book;
         }
 
@@ -226,6 +227,12 @@ namespace mbi.window.pages
 
         private void Take(Job job, FileVersion file, string noResults, bool isRead, bool isOurs)
         {
+            if (isOurs && Project.IsNotSaved(file))
+            {
+                _isRefusedThere = true;
+                NotSaved(job, Title + " was not saved. " + _program.Name + " did not say that it saved " + FileName + ", and the file holds something else than the workbook.", null, false, true, isThere: true);
+                return;
+            }
             BookTaken taken = null;
             _notices.Join(() => (taken = Project.BookSaved(file, isRead)).News);
             if (!taken.IsTaken)
@@ -259,8 +266,14 @@ namespace mbi.window.pages
         private void After(Job job, Task task, Action step) =>
             task.ContinueWith(_ => _window.Post(() => Step(job, step)), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
-        // The banner says that the workbook has another file.
+        // The banner says that the workbook has another file. That is over once the project has one again.
         private bool _isElsewhere;
+
+        private void NotElsewhere()
+        {
+            if (_isElsewhere) Say(SavedThereId, null);
+            _isElsewhere = false;
+        }
 
         /// <summary>The spreadsheet program saved a workbook: the user pressed Save there, or gave it another file.</summary>
         internal void SavedThere(IOpenBook book)
@@ -288,8 +301,7 @@ namespace mbi.window.pages
                     _notices.Begin();
 
                     // It was given another file, and has this one again.
-                    if (_isElsewhere) Say(SavedThereId, null);
-                    _isElsewhere = false;
+                    NotElsewhere();
 
                     // Another workbook of the file can be open by now, and the one that was saved is what the project knows of.
                     if (_book == null) Book();

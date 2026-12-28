@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using System.Collections.Generic;
 using mbi.platform.hosting;
 using Xunit;
 
@@ -78,6 +80,29 @@ namespace Platform.Tests.Hosting
             Assert.Same(b, foundB);
             Assert.True(table.TryFind(aRef.Key, out var foundA));
             Assert.Same(a, foundA);
+        }
+
+        // Excel can signal another workbook, or a closing, while it is asked about one. Each book is given back once, by the one who took it out.
+        [Fact]
+        public void RemoveWhere_stands_a_change_of_the_table_while_it_asks()
+        {
+            var table = new WorkbookKeyTable<object>();
+            object closed = new object(), late = new object();
+            table.RefFor(closed, "A", out _);
+            var inner = new List<object>();
+            bool isIn = false;
+            IReadOnlyList<object> outer = table.RemoveWhere(book =>
+            {
+                if (!isIn)
+                {
+                    isIn = true;
+                    table.RefFor(late, "B", out _);
+                    inner.AddRange(table.RemoveWhere(b => ReferenceEquals(b, closed)));
+                }
+                return ReferenceEquals(book, closed);
+            });
+            Assert.Equal(new[] { closed }, inner.Concat(outer));
+            Assert.Equal(1, table.Count);
         }
 
         [Fact]
