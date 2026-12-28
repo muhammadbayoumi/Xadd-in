@@ -12,7 +12,8 @@ namespace mbi.platform.projects
     /// new ones come at their place, and a cell is written only where it holds something else. So a row keeps its formats, its height and what the user
     /// wrote beside it.
     /// <para>
-    /// Three rules hold it. No row is guessed: one goes by its name, or by holding the very same, and else the old one goes and the new one comes whole. A row
+    /// Three rules hold it. No row is guessed: one goes by its name, by holding the very same, or by what only the workbook can have put in it, and else the old
+    /// one goes and the new one comes whole. A row
     /// that both have stays where it stands, whatever order the project has by now (<see cref="InOrderOf"/>): one that went and came again would lose its format,
     /// its comments and its formulas.
     /// And no call that was refused is trusted: a spreadsheet program takes a call apart, and can stop after some of its rows or cells. What is there then
@@ -174,15 +175,16 @@ namespace mbi.platform.projects
         internal static bool IsBlank(IEnumerable<CellValue> row) => row.All(c => c.IsBlank);
 
         // A row the window knows by its name goes by it, whatever another one is called by now. Any other, new, with no mark or with one that others have
-        // too, goes by holding the very same: first between the rows that are sure around it, then anywhere. Of all of them the longest run that is in one
+        // too, goes by holding the very same: first between the rows that are sure around it, then anywhere. One that was changed here holds something else, but
+        // still what the user's own columns had, where the window cannot type; it stands between the same rows. Of all of them the longest run that is in one
         // order in both says where a new one comes (InOrder).
         // isOrder: only the rows that tell an order. One that goes by what it holds, and stands elsewhere, does where both sides have as many alike: else one
         // that is new, or half written, would pass for another.
         private int[] Match(CellValue[][] here, bool isOrder = false)
         {
-            string[] now = Keys(here), texts = here.Select(row => Text(row, false)).ToArray();
+            string[] now = Keys(here), known = Keys(_from.Rows), texts = here.Select(row => Text(row, false)).ToArray();
             var then = _names.ToDictionary(n => n.Value, n => n.Key, TableReading.KeyComparer);
-            Dictionary<string, int> alone = WorkedOut.Once(Keys(_from.Rows));
+            Dictionary<string, int> alone = WorkedOut.Once(known);
             var pairs = new RowPairs(here.Length, _from.Rows.Count);
             for (int r = 0; r < here.Length; r++)
             {
@@ -205,6 +207,11 @@ namespace mbi.platform.projects
             List<int> left = Open();
             if (isOrder) left = left.Where(r => same.TryGetValue(texts[r], out List<int> rows) && left.Count(o => texts[o] == texts[r] && Alike(here[o], here[r])) == rows.Count(t => !pairs.IsTaken(t) && Alike(_from.Rows[t], here[r]))).ToList();
             foreach (int r in left) pairs.Put(r, Find(r, -1, _from.Rows.Count));
+            if (isOrder) return pairs.Others;
+            int[] own = Enumerable.Range(0, _from.Headers.Count).Where(c => _schema.FindColumn(TableHeaders.Normalize(_from.Headers[c])) == null).ToArray();
+            bool IsChanged(int t, int r) => TableReading.KeyComparer.Equals(known[t], now[r]) && own.All(c => ProjectJoin.Alike(_from.Rows[t][c], here[r][c]))
+                && Enumerable.Range(0, here[r].Length).Any(c => !here[r][c].IsBlank && ProjectJoin.Alike(_from.Rows[t][c], here[r][c]));
+            pairs.Between((r, after, before) => IsBlank(here[r]) ? -1 : Enumerable.Range(after + 1, Math.Max(0, before - after - 1)).Where(t => !pairs.IsTaken(t) && IsChanged(t, r)).DefaultIfEmpty(-1).First());
             return pairs.Others;
         }
 

@@ -166,8 +166,10 @@ namespace mbi.window.pages
                     return Upper(_there) + " has no " + All(notes.Select(n => Table(n.TableId)).Distinct().ToList()) + " any more, so " + (isOne ? "it is" : "they are") + " kept as here.";
                 case JoinNoteKind.FormulaStands:
                 {
-                    // There is no button to put the typed one back: the formula would replace it each time. Of one cell the last is told.
-                    List<JoinCell> cells = notes.SelectMany(n => n.Cells).GroupBy(c => (c.TableId, c.Key, c.Header)).Select(g => g.Last()).ToList();
+                    // There is no button to put the typed one back: the formula would replace it each time. Of one cell the last is told, and each of the rows
+                    // that have no name.
+                    bool HasNoName(JoinCell cell) => string.IsNullOrEmpty(cell.Key) && _product.Format.Tables.First(t => t.TableId == cell.TableId).KeyHeaders.Count > 0;
+                    List<JoinCell> cells = notes.SelectMany(n => n.Cells).Select((cell, i) => (Cell: cell, Own: HasNoName(cell) ? i : -1)).GroupBy(c => (c.Cell.TableId, c.Cell.Key, c.Cell.Header, c.Own)).Select(g => g.Last().Cell).ToList();
                     string Place(JoinCell cell) => Row(cell.TableId, cell.Key) + ", " + cell.Header;
                     string Told(JoinCell cell) => Both(cell.TableId, cell.Header, cell.There, cell.Here).There + " and not " + Both(cell.TableId, cell.Header, cell.There, cell.Here).Here;
                     return cells.Count == 1 ? Place(cells[0]) + ": a formula in " + _there + " gives " + Told(cells[0]) + ". It was left as it is, and stands here too."

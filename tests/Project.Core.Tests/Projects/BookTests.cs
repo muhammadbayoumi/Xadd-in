@@ -1055,6 +1055,34 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(("K1 P1 -1; K4 _ _; K5 _ _", "K1 P1 -1; K4 _ _; K5 _ _"), (Here("piles"), Excel("piles")));
         }
 
+        // A pile that no name tells is changed here, and a cell of the user's own beside it holds a formula, which no other has. The row stays, so the formula does.
+        [Theory]
+        [InlineData(null, null)]
+        [InlineData("K1", "K1")]
+        public void A_pile_that_no_name_tells_keeps_its_row_and_its_formula_when_it_is_changed(string first, string second)
+        {
+            WithNotes(Noted, Pile("K7", -3, "a"), Pile(first, -1, "-2"), Pile(second, -1, "b"), Pile("K8", -3, "c"));
+            _excel.Works("piles", 1, "Mine", Twice);
+            Meets();
+            IReadOnlyList<int> numbers = _excel.Numbers("piles");
+            InHere("piles", 1, "Level", -5);
+            InHere("piles", 2, "Level", -6);
+            Meets();
+            Writes();
+            string name = first ?? "_";
+            Assert.Equal((Excel("piles"), $"K7 P1 -3 a; {name} P1 -5 -10; {name} P1 -6 b; K8 P1 -3 c"), (Here("piles"), Here("piles")));
+            Assert.Equal(numbers, _excel.Numbers("piles"));
+            Assert.Single(_excel.Formulas("piles"));
+
+            // One goes and another is typed in its place: that one is new.
+            _project.Do(b => b.DeleteRow("piles", new RowRef(first ?? "", _project.Edits.Current.Tables["piles"].Rows[1].SheetRow)));
+            _project.Do(b => b.InsertRow("piles", 1, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("P1"), ["Level"] = CellValue.FromNumber(-9) }));
+            Meets();
+            Writes();
+            Assert.Equal((Excel("piles"), $"K7 P1 -3 a; _ P1 -9 _; {name} P1 -6 b; K8 P1 -3 c"), (Here("piles"), Here("piles")));
+            Assert.Empty(_excel.Formulas("piles"));
+        }
+
         // Two piles with no mark hold the same, with another between them, and one of the two levels is a formula. The one that goes is the one above that one,
         // whether that has a name or only a level of its own.
         [Theory]

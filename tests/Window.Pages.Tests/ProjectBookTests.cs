@@ -196,6 +196,19 @@ namespace Window.Pages.Tests
             Assert.StartsWith("Formulas in Excel give 2 values other than here: P1, Diameter 0.333333333333333 and not 0.3333333333334; P2, Diameter 650 and not 710.", Says);
         }
 
+        // Two rows with no name, and Excel's own formula gives nothing for either: both values that were typed are told.
+        [Fact]
+        public void Each_row_with_no_name_is_told_of()
+        {
+            _excel.Opens();
+            Book.Sheets.Formula = ("types", "Diameter", r => CellValue.Empty);
+            foreach (double typed in new[] { 510d, 520d }) _one.Project.Do(e => e.InsertRow("types", 2, new Dictionary<string, CellValue> { ["Diameter"] = CellValue.FromNumber(typed) }));
+            Press(_one.OpenThere);
+            Assert.StartsWith("Formulas in Excel give 2 values other than here: A row with no name, Diameter a blank and not ", Says);
+            Assert.Contains("a blank and not 510", Says);
+            Assert.Contains("a blank and not 520", Says);
+        }
+
         [Fact]
         public void A_newer_versions_file_opens_as_it_is()
         {
