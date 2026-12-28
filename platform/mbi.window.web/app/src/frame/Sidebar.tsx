@@ -147,7 +147,7 @@ function Tree(shown: Shown) {
   return <div className="sidebar" onFocus={focused} onBlur={left}>
     <nav className="navigation" aria-label="Pages" ref={nav} onKeyDown={move}>
       {frame.top.map((button) => <button key={button.press} className="nav-row" aria-disabled={!button.on || undefined}
-        aria-description={button.why ?? undefined} onClick={() => pressButton(button)}>
+        aria-current={button.current ? 'page' : undefined} aria-description={button.why ?? undefined} onClick={() => pressButton(button)}>
         {button.glyph !== null && <Icon name={button.glyph} />}
         <Words>{button.label}</Words>
       </button>)}

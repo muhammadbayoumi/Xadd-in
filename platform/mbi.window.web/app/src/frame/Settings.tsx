@@ -141,11 +141,12 @@ const [Part, show] = place<{ sections: SettingsSection[] | null }>({ sections: n
 export const Settings = Part;
 
 on('settings', ({ open, sections }) => {
-  const now = document.querySelector('dialog[open]'), isOpen = now?.matches('.settings') ?? false;
+  // The window's own question can lie over this card.
+  const isOpen = document.querySelector('.settings[open]') !== null;
   // The answer to a choice can come after the user has closed the card.
   if (!open) return isOpen ? show({ sections }) : undefined;
   // One card at a time.
-  if (now !== null && !isOpen) return;
+  if (!isOpen && document.querySelector('dialog[open]') !== null) return;
   // One that has just closed is still in the page until the browser says so.
   if (!isOpen) show({ sections: null });
   show({ sections });

@@ -160,11 +160,11 @@ namespace RebarX.UI.Tests
             Assert.Equal("First", PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.Parties, rows.ToArray()))).LegalOwnerName);
         }
 
-        /// <summary>Last in the workbook's table, so every column before it keeps its place. The page control belongs to #1948.</summary>
+        /// <summary>Before the warning choices (#2644) alone in the workbook's table, so every older column keeps its place. The page control belongs to #1948.</summary>
         [Fact]
-        public void It_is_the_last_column_and_has_no_row_on_the_page()
+        public void It_comes_after_every_older_column_and_has_no_row_on_the_page()
         {
-            Assert.Same(RebarXTables.LegalOwnerSpec, RebarXTables.Settings.Columns.Last());
+            Assert.Same(RebarXTables.LegalOwnerSpec, RebarXTables.Settings.Columns.Reverse().Skip(1).First());
             Assert.Equal(CellValue.FromText("Contractor"), RebarXTables.StartingSettingsRow()[Header]);
             Assert.DoesNotContain(RebarXSettings.Sections.SelectMany(s => s.Rows), r => r.Header == Header);
             Assert.Contains("prints Project, Legal owner, Drawn by, Checked by and Approved by.", RebarXTables.Settings.Layout.Description);
