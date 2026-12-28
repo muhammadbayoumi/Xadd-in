@@ -774,6 +774,37 @@ namespace Window.Web.Tests
             Assert.Equal(4, infos.Count);
         }
 
+        // A schedule that was not worked out yet, or not any more: one page is now a start, now results.
+        [Fact]
+        public void Results_that_give_way_on_their_own_page_go_once_and_come_back_whole()
+        {
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            IProductPages pages = new DuctX().CreatePages(project, project.Open);
+            ends.Add(pages);
+            bool ready = true;
+            WindowTalk talk = Talk();
+            talk.Add(new FrameProject(project, new WithBody(pages, id => id == "losses" && !ready ? new StartBody("No results yet.") : pages.Body(id)), Array.Empty<string>()));
+            Say(talk, "open", $",\"project\":\"{project.Key}\",\"page\":\"losses\",\"tab\":\"\"");
+            string first = Ready(talk, Run).Last();
+            void Change(double length)
+            {
+                var row = project.Edits.Current.Tables["ducts"].Rows[0];
+                project.Edits.Submit(new EditBatch("Length").Set("ducts", new RowRef(row.Key, row.SheetRow), "Length", CellValue.FromNumber(length)));
+            }
+            double was = project.Edits.Current.Tables["ducts"].Rows[0]["Length"].Number;
+            ready = false;
+            Change(6000);
+            Assert.Equal(new[] { "frame", "words" }, Kinds(Run()));
+            Say(talk, "select", $",\"page\":\"{WindowFrame.PlaceOf(project.Key, "losses")}\",\"table\":\"DuctX_Losses\",\"row\":1,\"column\":\"Mark\"");
+            Assert.Empty(infos);
+            Change(5000);
+            Assert.DoesNotContain("words", Kinds(Run()));
+            ready = true;
+            Change(was);
+            Assert.Equal(first, Run().Last());
+        }
+
         [Fact]
         public void Results_refresh_only_when_changed_and_undo_returns_to_the_duct()
         {

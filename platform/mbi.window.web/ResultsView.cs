@@ -38,15 +38,14 @@ namespace mbi.window.web
             string next = frame.ProjectKey == null || frame.PageId == null ? null : WindowFrame.PlaceOf(frame.ProjectKey, frame.PageId);
             bool results = frame.PageBody is ResultsBody;
             bool clear = last.Count > 0 && !results && !(frame.PageBody is TablesBody);
-            if (page != next)
+            if (page != next || (!results && last.Count > 0))
             {
-                // A selection made just before the turn can still be on its way.
+                // A selection made just before the turn, or before this page got another body, can still be on its way.
                 previous = page;
                 left = last.Keys.ToArray();
                 page = next;
                 last.Clear();
             }
-            if (!results) last.Clear();
             if (clear) send(WebMessages.WordsText(string.Empty));
         }
 
