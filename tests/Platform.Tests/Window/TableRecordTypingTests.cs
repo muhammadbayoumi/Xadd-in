@@ -501,7 +501,8 @@ namespace Platform.Tests.Window
             return view.Editor.FormatCell(column, 0, view.Editor.Rows[0].Cells[column].Value, new DataGridViewCellStyle()).Value as string;
         }
 
-        private static void WithProjection(Action<InMemoryTableStore, TableView, TableSchema, CellValue[]> act, bool show = false) => Sta.Run(() =>
+        // isOld: the table was made before the unit's column.
+        private static void WithProjection(Action<InMemoryTableStore, TableView, TableSchema, CellValue[]> act, bool show = false, bool isOld = false) => Sta.Run(() =>
         {
             var schema = new TableSchema("settings", "Settings", new string[0], new[]
             {
@@ -515,7 +516,17 @@ namespace Platform.Tests.Window
                 RecordRow.Column("Cover", null),
             }) };
             var values = new[] { CellValue.FromNumber(40), CellValue.FromNumber(50), CellValue.FromText("d") };
-            WithTable(schema, grouped, values, (store, edits, view) => act(store, view, schema, values), show: show);
+            WithTable(schema, grouped, values, (store, edits, view) =>
+            {
+                if (isOld)
+                {
+                    store.Remove(schema.TableId);
+                    store.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, new[] { "Projection", "Cover" }, new[] { values.Take(2).ToArray() });
+                    edits.Reload();
+                    view.Bind(edits.Current.Tables[schema.TableId]);
+                }
+                act(store, view, schema, values);
+            }, show: show);
         });
 
         private static void BindLegacyProjection(TableView view, TableSchema schema, CellValue[] values)
@@ -553,10 +564,35 @@ namespace Platform.Tests.Window
                 Assert.Equal("mm", unit.Value);
                 BindLegacyProjection(view, schema, values);
                 Assert.Equal("d", unit.Value);
-                Assert.True(unit.ReadOnly);
-                Assert.Contains("Add the 'Projection unit' column", unit.ToolTipText);
+                Assert.False(unit.ReadOnly);
+                Assert.Equal("Projection unit", unit.ToolTipText);
                 Assert.Equal(1, store.Calls);
             });
+        }
+
+        // The user was sent to Excel to add the column by hand (#2643).
+        [Fact]
+        public void Picking_a_unit_in_a_table_made_before_it_brings_its_column()
+        {
+            WithProjection((store, view, schema, values) =>
+            {
+                Application.DoEvents();
+                DataGridView grid = view.Record.Grids.Single();
+                var unit = Assert.IsAssignableFrom<DataGridViewComboBoxCell>(grid.Rows[0].Cells["Unit"]);
+                Assert.Equal("d", unit.Value);
+                Assert.Equal(TableGoTo.Shown, view.GoTo(mbi.platform.TableEntities.Column(schema.TableId, "Projection unit")));
+                Assert.Same(unit, grid.CurrentCell);
+                Assert.True(grid.BeginEdit(false));
+                Assert.IsAssignableFrom<ComboBox>(grid.EditingControl).SelectedIndex = 1;
+                grid.NotifyCurrentCellDirty(true);
+                grid.EndEdit();
+
+                TableSnapshot read = store.Read(schema).Snapshot;
+                Assert.Equal(new[] { "Projection", "Cover", "Projection unit" }, read.Headers);
+                Assert.Equal(new[] { CellValue.FromNumber(40), CellValue.FromNumber(50), CellValue.FromText("mm") }, read.Headers.Select(h => read.Rows[0][h]));
+                view.Bind(read);
+                Assert.Equal(("mm", false), (unit.Value, unit.ReadOnly));
+            }, isOld: true);
         }
 
         /// <summary>

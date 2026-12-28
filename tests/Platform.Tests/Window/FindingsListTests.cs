@@ -368,6 +368,52 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_run_that_changes_nothing_while_the_empty_words_cannot_be_read_is_said_as_a_fill_that_throws()
+        {
+            // The empty state stands, and its words are compared with what they would be now (#1823). Words that cannot be read
+            // throw there, before any fill: the list fills all the same, and the fill says it (#1438 round 3).
+            var findings = new Findings();
+            bool fail = false;
+            var options = new FindingsListOptions(null, "Failed, rows under it.", "Failed, no rows.", null, emptyText: () =>
+            {
+                if (fail) throw new InvalidOperationException("The words could not be read.");
+                return "Nothing here.";
+            });
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings, options))
+            {
+                findings.Raise(Set(false));
+                Assert.True(list.ShowsEmpty);
+
+                fail = true;
+                findings.Raise(Set(false));
+                Assert.Equal(FindingsList.NotUpdatedText, list.Note);
+            }
+        }
+
+        [Fact]
+        public void A_run_that_changes_nothing_asks_for_no_rows_place_again()
+        {
+            // Every change to a table runs the checks: rows that stay are not worked out again (#1438 round 2, cost).
+            var findings = new Findings();
+            int asked = 0;
+            Func<Finding, string> place = f =>
+            {
+                asked++;
+                return "Piles · A-01";
+            };
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings, null, place))
+            {
+                findings.Raise(Set(false, Found("Z-02 Warning (type P4)")));
+                Assert.Equal(1, asked);
+
+                findings.Raise(Set(false, Found("Z-02 Warning (type P4)")));
+                Assert.Equal(1, asked);
+            }
+        }
+
+        [Fact]
         public void The_skeleton_takes_no_focus()
         {
             using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
@@ -433,21 +479,21 @@ namespace Platform.Tests.Window
         public void A_run_that_changes_nothing_the_rows_show_is_the_same_and_any_change_is_not()
         {
             FindingSet before = Set(false, Found("Z-02 Warning (type P4)"));
-            Assert.True(FindingsList.Same(FindingsDiff.Compare(before, Set(false, Found("Z-02 Warning (type P4)")), null)));
+            Assert.True(FindingRows.Same(FindingsDiff.Compare(before, Set(false, Found("Z-02 Warning (type P4)")), null)));
 
             // A finding that comes, or goes.
-            Assert.False(FindingsList.Same(FindingsDiff.Compare(before, Set(false, Found("Z-02 Warning (type P4)"), Found("K-01 Error", Severity.Error, "A-02")), null)));
-            Assert.False(FindingsList.Same(FindingsDiff.Compare(before, Set(false), null)));
+            Assert.False(FindingRows.Same(FindingsDiff.Compare(before, Set(false, Found("Z-02 Warning (type P4)"), Found("K-01 Error", Severity.Error, "A-02")), null)));
+            Assert.False(FindingRows.Same(FindingsDiff.Compare(before, Set(false), null)));
             // A kept finding with other words, another kind, or another detail.
-            Assert.False(FindingsList.Same(FindingsDiff.Compare(before, Set(false, Found("Z-02 Warning (type P5)")), null)));
-            Assert.False(FindingsList.Same(FindingsDiff.Compare(before, Set(false, Found("Z-02 Warning (type P4)", Severity.Error)), null)));
-            Assert.False(FindingsList.Same(FindingsDiff.Compare(before, Set(false, Found("Z-02 Warning (type P4)", detail: "More")), null)));
+            Assert.False(FindingRows.Same(FindingsDiff.Compare(before, Set(false, Found("Z-02 Warning (type P5)")), null)));
+            Assert.False(FindingRows.Same(FindingsDiff.Compare(before, Set(false, Found("Z-02 Warning (type P4)", Severity.Error)), null)));
+            Assert.False(FindingRows.Same(FindingsDiff.Compare(before, Set(false, Found("Z-02 Warning (type P4)", detail: "More")), null)));
             // What it blocks, by which a module may word a row's last lines.
-            Assert.False(FindingsList.Same(FindingsDiff.Compare(Set(false, Blocking("V-01 Error")), Set(false, Blocking("V-01 Error", "bars/P1")), null)));
-            Assert.True(FindingsList.Same(FindingsDiff.Compare(Set(false, Blocking("V-01 Error", "bars/P1")), Set(false, Blocking("V-01 Error", "bars/P1")), null)));
+            Assert.False(FindingRows.Same(FindingsDiff.Compare(Set(false, Blocking("V-01 Error")), Set(false, Blocking("V-01 Error", "bars/P1")), null)));
+            Assert.True(FindingRows.Same(FindingsDiff.Compare(Set(false, Blocking("V-01 Error", "bars/P1")), Set(false, Blocking("V-01 Error", "bars/P1")), null)));
             // The checks failing, and the first run after none.
-            Assert.False(FindingsList.Same(FindingsDiff.Compare(before, Set(true, Found("Z-02 Warning (type P4)")), null)));
-            Assert.False(FindingsList.Same(FindingsDiff.Compare(FindingSet.Empty, Set(false), null)));
+            Assert.False(FindingRows.Same(FindingsDiff.Compare(before, Set(true, Found("Z-02 Warning (type P4)")), null)));
+            Assert.False(FindingRows.Same(FindingsDiff.Compare(FindingSet.Empty, Set(false), null)));
         }
 
         [Fact]
@@ -1303,7 +1349,7 @@ namespace Platform.Tests.Window
             using (FindingsList list = ListOn(form, findings, options))
             {
                 Skeleton bars = list.Controls.OfType<Skeleton>().Single();
-                Assert.Equal(FindingsList.CheckingName, bars.Title);
+                Assert.Equal(FindingsShown.CheckingName, bars.Title);
                 Assert.Equal(PageArea.Gap, bars.BarsTop);
 
                 list.WaitMs = 50;
@@ -1362,7 +1408,7 @@ namespace Platform.Tests.Window
                 Application.DoEvents();
                 Assert.True(list.ShowsSkeleton);
                 Assert.True(list.SkeletonPulses);
-                Assert.Equal(FindingsList.CheckingName, list.SkeletonName);
+                Assert.Equal(FindingsShown.CheckingName, list.SkeletonName);
             }
         }
 

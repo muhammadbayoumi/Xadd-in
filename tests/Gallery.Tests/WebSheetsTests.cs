@@ -38,7 +38,7 @@ namespace Gallery.Tests
             foreach (string mark in new[] { "P2", "P3", "P4" })
             {
                 string sheet = sheets.Sheet();
-                Assert.StartsWith("{\"t\":\"drawing\",\"v\":1,\"parts\":[{\"caption\":\"" + mark + ", Sheet 2\",\"svg\":\"<svg ", sheet, StringComparison.Ordinal);
+                Assert.StartsWith("{\"t\":\"drawing\",\"v\":1,\"room\":\"side\",\"parts\":[{\"caption\":\"" + mark + ", Sheet 2\",\"svg\":\"<svg ", sheet, StringComparison.Ordinal);
                 Assert.Contains(">ELEVATION " + mark + " ", sheet, StringComparison.Ordinal);
                 sheets.NextType();
             }
