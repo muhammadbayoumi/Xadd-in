@@ -2,13 +2,15 @@
 // each look and size in sheets/, and one close-up for each line of crops.json in crops/. It installs nothing. v26 takes its
 // typefaces from the network. The other two's own pictures are kept in <folder>/v26 and <folder>/frame, to measure a close-up on.
 // What a picture shows that the owner has not answered yet stands in its caption: waits below, and "waits" of a line of crops.json.
-// usage: node shot.mjs <the folder that The_page_stands_whole wrote>
+// usage: node shot.mjs <capture folder> [piles|pile-types]
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-const here = import.meta.dirname, folder = resolve(process.argv[2] ?? ''), temp = mkdtempSync(join(tmpdir(), 'piles-page-'));
+const pageName = process.argv[3] ?? 'piles', types = pageName === 'pile-types';
+if (!process.argv[2] || !['piles', 'pile-types'].includes(pageName)) throw new Error('Expected a capture folder and piles or pile-types');
+const here = import.meta.dirname, folder = resolve(process.argv[2]), temp = mkdtempSync(join(tmpdir(), 'piles-page-'));
 const concept = pathToFileURL(join(here, '..', '2026-12-16-piles-module-concept-v26', 'v26.html')).href;
 const drawn = pathToFileURL(join(here, '..', '..', '..', 'platform', 'pages', '2026-12-26-web-window-frame', 'index.html')).href;
 // In Mint, light, the words of a row with a warning are black already.
@@ -17,7 +19,14 @@ const looks = ['clay-light', 'clay-dark', 'mint-light', 'mint-dark'], high = { 1
 
 // Our states that the other two have, and how each comes to them. v26's piles are words, so in no cell of it can a person type,
 // choose from a list, mark a range or open a menu: refused, list, range and row-menu have nothing beside them.
-const v26States = {
+const v26States = types ? {
+  rest: '',
+  'new-row': "document.querySelector('#v16newtype').click()",
+  end: "const card = document.querySelector('#main .tbl'); card.scrollLeft = card.scrollWidth",
+  results: "const card = document.querySelector('#main .tbl'); card.scrollLeft = card.querySelector('th:nth-child(5)').offsetLeft - card.querySelector('th').offsetLeft",
+  last: "for (let i = 0; i < 2; i++) document.querySelector('[data-v16del]').click(); const card = document.querySelector('#main .tbl'); card.scrollLeft = card.scrollWidth",
+  cage: "document.querySelector('#side [data-pg=cage]').click()",
+} : {
   rest: '',
   'new-row': `document.querySelector('#v11add').click()`,
   // It has no Drawing tab on Piles: the drawing stands on its Cage page.
@@ -53,6 +62,10 @@ const send = (method, params = {}) => new Promise((done, failed) => { waiting[++
 const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
 ({ sessionId: session } = await send('Target.attachToTarget', { targetId, flatten: true }));
 await send('Page.enable');
+if (types) {
+  await send('Network.enable');
+  await send('Network.setBlockedURLs', { urls: ['http://*', 'https://*'] });
+}
 const run = async (expression) => {
   const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
   must(!exceptionDetails, `${exceptionDetails?.exception?.description}\nin ${expression}`);
@@ -87,14 +100,16 @@ for (const look of looks) for (const width of [1100, 600]) {
   const [pack, theme] = look.split('-'), scale = scaleOf(`rest-${look}-${width}`);
   // The concept: its window alone, and the review's numbers, which lie over Add pile, are hidden. It is never lower than 600.
   for (const [state, way] of Object.entries(v26States)) {
+    if (types && state !== 'rest' && (look !== 'clay-light' || width !== 1100)) continue;
     if (state === 'sidebar-over' && width > 600) continue;    // where it has room it makes the sidebar narrower instead
     const height = Math.max(600, high[width]);
     await open(concept, width + 28, height + 90, scale, theme === 'dark');
-    await run(`document.head.insertAdjacentHTML('beforeend', '<style>.rvpin { display: none !important }</style>'); document.querySelector('#dLook [data-v="${pack}"]').click(); document.querySelector('#recog')?.click(); document.querySelector('#side [data-pg="piles"]')?.click(); 1`);
+    await run(`document.head.insertAdjacentHTML('beforeend', '<style>.rvpin { display: none !important }</style>'); document.querySelector('#dLook [data-v="${pack}"]').click(); document.querySelector('#recog')?.click(); document.querySelector('#side [data-pg="${types ? 'types' : 'piles'}"]')?.click(); 1`);
     const page = await run(`document.querySelector('#main').innerText + ' | ' + document.querySelector('#side [aria-current="page"]')?.textContent + ' | ' + document.querySelector('#win').dataset.look`);
-    must(!page.includes('No RebarX element in this workbook') && ['A-01', 'A-02', 'A-03', 'B-01', 'B-02'].every((pile) => page.includes(pile)) && page.endsWith(`Piles | ${pack}`), `v26 does not show its Piles page in ${look} at ${width}: ${page}`);
+    const marks = types ? ['P1', 'P2', 'P3', 'New pile type'] : ['A-01', 'A-02', 'A-03', 'B-01', 'B-02'];
+    must(!page.includes('No RebarX element in this workbook') && marks.every(mark => page.includes(mark)) && page.endsWith(`${types ? 'Pile types3' : 'Piles'} | ${pack}`), `Wrong v26 page in ${look} at ${width}: ${page}`);
     await run(`{ ${way} }; 1`);
-    must(await run(`Promise.all(['600 15px Poppins', '14px Inter'].map((font) => document.fonts.load(font))).then((found) => found.every((faces) => faces.length > 0), () => false)`), 'The typefaces of v26 did not come. They are on the network.');
+    if (!types) must(await run(`Promise.all(['600 15px Poppins', '14px Inter'].map((font) => document.fonts.load(font))).then((found) => found.every((faces) => faces.length > 0), () => false)`), 'The typefaces of v26 did not come. They are on the network.');
     await still();
     const box = await boxOf(`document.querySelector('#win')`);
     must(Math.round(box[2]) === width && Math.round(box[3]) === height, `v26's window is ${box[2]} × ${box[3]} and not ${width} × ${height}.`);
@@ -105,6 +120,7 @@ for (const look of looks) for (const width of [1100, 600]) {
   await run(`document.head.insertAdjacentHTML('beforeend', '<style>.two { grid-template-columns: 1fr !important } .in { max-width: 1140px !important } * { animation: none !important; transition: none !important }</style>'); 1`);
   let wide = 1240;
   for (const [state, change] of Object.entries(frameStates)) {
+    if (types && state !== 'rest') continue;
     must(await run(`typeof picture === 'function'`), 'The approved frame no longer draws a picture by its function picture.');
     await run(`document.querySelector('#states').replaceChildren(); picture('#states', ${JSON.stringify({ w: width, h: high[width], pane: 'drawing', look: pack, theme, ...change })}, ''); 1`);
     // It measures its pictures again when its page has another width.
@@ -125,6 +141,34 @@ async function draw(file, style, body) {
   await open(pathToFileURL(join(temp, 'sheet.html')).href, 2400, 1200, 1);
   await still();
   writeFileSync(file, await shoot(await boxOf('document.body')));
+}
+if (types) {
+  const out = join(here, '..', '2026-12-28-web-pile-types', 'sheets');
+  mkdirSync(out, { recursive: true });
+  const states = {
+    rest: ['rest', 'Pile types with Drawing open'],
+    end: ['end', 'Scrolled to the last column'],
+    refused: ['rest', 'Refused Diameter · v26 has no in-place editor'],
+    'new-row': ['new-row', 'Add before entering the mark · v26 supplies P4'],
+    banner: ['new-row', 'P4 entered · bars and zones copied from P3'],
+    checks: ['results', 'P1 · Checks after rounding the pitch'],
+    last: ['last', 'One type left · compare the delete controls'],
+    empty: ['last', 'After pressing the bin · v26 keeps its last type'],
+    pitch: ['cage', 'P1 · typed pitch and warning in Cage'],
+  };
+  for (const look of looks) for (const width of [1100, 600]) {
+    for (const [state, [reference, title]] of Object.entries(states)) {
+      if (state !== 'rest' && (look !== 'clay-light' || width !== 1100)) continue;
+      const key = `${look}-${width}`, file = state === 'rest' ? key : state;
+      const panels = [[mine(`${state}-${key}`), `Build 18 · ${look.replace('mint', 'supabase')} · ${width} × ${high[width]}`],
+        [theirs.v26[`${reference}-${key}`], `Concept v26 · ${look} · ${width} × ${Math.max(600, high[width])}`]];
+      if (state === 'rest') panels.push([theirs.frame['rest-' + key], 'Approved frame · shell only']);
+      await draw(join(out, file + '.png'), 'body { padding: 16px } main { display:flex; gap:16px } img { display:block; margin-top:8px } h1 { font-size:18px; margin:0 0 12px }',
+        `<h1>${text(title)}</h1><main>${panels.map(([png, label]) => `<figure>${text(label)}${image(png, 'width=' + width)}</figure>`).join('')}</main>`);
+    }
+  }
+  console.log('8 Pile types sheets and 8 states drawn offline.');
+  await stop();
 }
 for (const each of ['sheets', 'crops']) { rmSync(join(here, each), { recursive: true, force: true }); mkdirSync(join(here, each)); }
 const said = (look) => look.replace('-', ', ').replace(/^./, (first) => first.toUpperCase());
