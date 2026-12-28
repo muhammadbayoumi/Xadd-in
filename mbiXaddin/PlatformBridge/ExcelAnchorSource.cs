@@ -66,6 +66,27 @@ namespace mbiXaddin.PlatformBridge
             }
         }
 
+        /// <summary>
+        /// Holds a workbook that Excel just handed over, in a list, in an event or by opening it, as <see cref="ForActiveWorkbook"/> holds the active one: this
+        /// fetch's count goes back where it is held already. UI thread only.
+        /// </summary>
+        /// <param name="fetched">The workbook; the caller uses it no more.</param>
+        /// <param name="held">The same one, which stays the table's: never released by the caller.</param>
+        internal WorkbookRef Hold(Excel.Workbook fetched, out Excel.Workbook held)
+        {
+            bool added = false;
+            try
+            {
+                WorkbookRef workbook = _keys.RefFor(fetched, fetched.Name, out added);
+                held = fetched;
+                return workbook;
+            }
+            finally
+            {
+                if (!added) ComInterop.Release(fetched);
+            }
+        }
+
         /// <inheritdoc />
         public AnchorResult Resolve(WorkbookRef workbook)
         {
@@ -105,8 +126,8 @@ namespace mbiXaddin.PlatformBridge
             foreach (Excel.Workbook book in _keys.Clear()) ComInterop.Release(book);
         }
 
-        // Drops and releases each held workbook that has closed: its RCW then fails on any member.
-        private void Prune()
+        /// <summary>Drops and releases each held workbook that has closed: its RCW then fails on any member. UI thread only.</summary>
+        internal void Prune()
         {
             foreach (Excel.Workbook book in _keys.RemoveWhere(IsClosed)) ComInterop.Release(book);
         }

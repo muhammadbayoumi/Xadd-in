@@ -74,10 +74,14 @@ namespace mbi.platform.projects
         WriteResult WriteQuestions(string questions);
 
         /// <summary>Puts the result sheets in it, in place of those that it has.</summary>
+        /// <param name="results">The sheets, their stamp, and what is agreed to for them (<see cref="ProjectFileResults.Agreed"/>).</param>
         /// <returns>Why they are not in it, in words for the user; null where they are.</returns>
         string WriteResults(ProjectFileResults results);
 
-        /// <summary>Saves it to its file, with everything that was changed in it. <see cref="ISpreadsheet.Saved"/> is raised before this ends.</summary>
+        /// <summary>
+        /// Saves it to its file, with everything that was changed in it. <see cref="ISpreadsheet.Saved"/> is raised before this ends. Where the
+        /// program tells nothing, the answer is <see cref="WriteResult.WrittenUnseen"/>, and the file says what was saved.
+        /// </summary>
         WriteResult Save();
 
         /// <summary>Brings its window to the front.</summary>
