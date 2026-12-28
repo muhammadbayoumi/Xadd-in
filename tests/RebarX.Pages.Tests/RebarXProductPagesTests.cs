@@ -55,6 +55,31 @@ namespace RebarX.Pages.Tests
             _pages.BodyChanged += _events.Add;
         }
 
+        [Fact]
+        public void Every_input_table_names_the_column_help_tab()
+        {
+            Open("12-three-types");
+            foreach (var page in _pages.Content.Groups.SelectMany(g => g.Elements).SelectMany(e => e.Pages))
+            {
+                _pages.Opened(page.Id);
+                if (_pages.Body(page.Id) is not TablesBody body) continue;
+                foreach (var part in body.Tables)
+                {
+                    Assert.Equal(RebarXTabs.HelpId, part.About);
+                    var table = part.Schema.TableId;
+                    using var session = new TableSession(_project.Edits, part, new EditNumbers(),
+                        System.Globalization.NumberFormatInfo.InvariantInfo);
+                    foreach (var header in session.Headers)
+                    {
+                        page.Selection.Select(new PageSelection(table, "new", null, header), SelectionSource.Page);
+                        var help = Assert.IsType<FactsBody>(_pages.Body(part.About));
+                        Assert.Equal("About · " + header, help.Title);
+                        Assert.False(string.IsNullOrWhiteSpace(Assert.Single(help.Sections[0].Facts).Value));
+                    }
+                }
+            }
+        }
+
         private readonly ExportProbe _export = new ExportProbe();
 
         private sealed class ExportProbe : mbi.rebarx.pages.ISheetExport

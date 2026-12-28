@@ -1,6 +1,6 @@
 // One table on the page, with no React: the header, the rows in view and the look of the new-row line. It keeps what the window
 // sent, and works out only where things stand. Text goes in as text.
-import type { BodyToPage, Column, RowStatus, More } from '../messages';
+import { openTab, type BodyToPage, type Column, type RowStatus, type More } from '../messages';
 import { shapes } from '../../lucide';
 import { Selection } from './selection';
 import { copy, copiedColumns } from './clipboard';
@@ -270,7 +270,9 @@ export class Table {
     this.listStops();
     if (!this.grid) return;
     this.fit();
-    this.draw();
+    // Opening the column tab can narrow the table after the press.
+    if (this.here && this.head.about && this.picked.cursor) this.reveal();
+    else this.draw();
     // A name can be cut now, or no longer.
     this.speak();
     this.send.drawn();
@@ -606,7 +608,24 @@ export class Table {
       make('span', '', cell).textContent = column.title;
       if (column.mark) cell.append(sign(column.mark));
       say(cell, column.note ?? column.tip);
+      if (head.about) cell.dataset.about = '';
       return cell;
+    });
+    row.addEventListener('mousedown', event => {
+      if (event.button !== 0) return;
+      // Default focus would report the old column, even on a heading with no action.
+      event.preventDefault();
+      const cell = event.target instanceof Element && event.target.closest('th');
+      if (!head.about || !cell) return;
+      const at = this.heads.indexOf(cell);
+      if (at < 0) return;
+      if (this.picked.cursor) {
+        this.picked.go(this.picked.index, at);
+        this.focusCell();
+        this.reveal();
+        this.flush();
+      }
+      openTab(head.about);
     });
     if (head.deletes) make('th', 'table-action', row).setAttribute('aria-hidden', 'true');
     this.body = make('tbody', '', grid);

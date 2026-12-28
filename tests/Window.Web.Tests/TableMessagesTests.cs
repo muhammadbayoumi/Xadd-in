@@ -25,6 +25,22 @@ namespace Window.Web.Tests
     {
         private static readonly NumberFormatInfo English = new NumberFormatInfo { NumberDecimalSeparator = ".", NumberGroupSeparator = "," };
 
+        [Fact]
+        public void Only_a_table_with_a_column_tab_names_it_in_the_head()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var original = page.Sessions[0].Part;
+            Assert.Null(original.About);
+            Assert.DoesNotContain("\"about\"", page.Tables[0].Whole());
+            foreach (var blank in new[] { null, "", "  " })
+                Assert.Throws<ArgumentException>(() => original.WithAbout(blank));
+            var part = original.WithAbout("guide").WithCaption("Table");
+            Assert.Null(original.About);
+            Assert.Equal("guide", part.About);
+            using var session = new TableSession(page.Project.Edits, part, page.Numbers, English, page.Project.Findings);
+            Assert.Contains("\"about\":\"guide\"", new TableMessages("page", new[] { part.Schema.TableId }, session).Whole());
+        }
+
         private sealed class Clock : IValidationScheduler, IDisposable
         {
             private Action _due;

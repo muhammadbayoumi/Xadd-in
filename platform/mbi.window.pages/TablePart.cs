@@ -20,6 +20,7 @@ namespace mbi.window.pages
         {
             Schema = from.Schema;
             Caption = from.Caption;
+            About = from.About;
             WhyNoRows = from.WhyNoRows;
             Words = from.Words;
             Derived = from.Derived;
@@ -44,6 +45,9 @@ namespace mbi.window.pages
 
         /// <summary>The words over the table where a page has several, or null.</summary>
         public string Caption { get; private set; }
+
+        /// <summary>The id of the tab that explains the columns, or null.</summary>
+        public string About { get; private set; }
 
         /// <summary>Why the project has no such table to show, in the user's words, or null where it has one.</summary>
         public string WhyNoRows { get; private set; }
@@ -123,6 +127,11 @@ namespace mbi.window.pages
 
         /// <summary>The same part with words over the table.</summary>
         public TablePart WithCaption(string caption) => With(p => p.Caption = caption);
+
+        /// <summary>The same part with a tab that explains its columns.</summary>
+        /// <exception cref="ArgumentException">The tab id is blank.</exception>
+        public TablePart WithAbout(string tabId) => With(p => p.About = string.IsNullOrWhiteSpace(tabId)
+            ? throw new ArgumentException("The tab id is missing.", nameof(tabId)) : tabId);
 
         /// <summary>The same part, saying why the project has no such table to show.</summary>
         public TablePart WithNoRows(string why) => With(p => p.WhyNoRows = why);

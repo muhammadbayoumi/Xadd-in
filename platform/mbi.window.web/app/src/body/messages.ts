@@ -1,3 +1,11 @@
+import { post } from '../host';
+import { shownProject } from '../frame/PageRoom';
+
+/** Open a side tab without changing the page. */
+export function openTab(tab: string) {
+  post('open', { project: shownProject(), page: '', tab });
+}
+
 // The fields of the page in the middle, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
 // the window refuses a list, an object, and a message over 100,000 characters. A name whose task has not come has no field yet.
 export interface BodyToWindow {
@@ -94,6 +102,8 @@ export interface TableHead {
   copied: string[];
   extra?: Record<number, string[]>;
   caption?: string;
+  /** The tab that explains the columns. */
+  about?: string;
   /** Why there is no such table: then it shows nothing else. */
   none?: string;
   /** The next four are there only in a table that takes rows. */
