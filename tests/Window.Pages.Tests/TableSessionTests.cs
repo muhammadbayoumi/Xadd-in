@@ -2034,6 +2034,68 @@ namespace Window.Pages.Tests
             Assert.Equal((N(11), N(70)), (desk.Held(Length), desk.Held(Cover, 1)));
         }
 
+        [Theory]
+        [InlineData("Note")]
+        [InlineData(Length)]
+        public void Empty_saved_row_with_a_value_the_window_does_not_show_stays(string hidden)
+        {
+            var store = new InMemoryTableStore(new NoHash());
+            store.Add(Piles, "Piles", 1, new[] { Pile, Length, Cover, hidden }, new[]
+            {
+                new[] { T("P1"), N(11), CellValue.Empty, CellValue.Empty },
+                new[] { CellValue.Empty, N(12), CellValue.Empty, N(99) }
+            });
+            var edits = new EditService(new[] { Schema }, store, new NoHash());
+            edits.Reload();
+            using var session = new TableSession(edits, new TablePart(Schema), new EditNumbers(), English);
+            session.SelectRow(2);
+            session.Clear(1, new[] { (2, Length) });
+            var rows = edits.Current.Tables[Piles].Rows;
+            Assert.Equal((CellValue.Empty, N(99)), (rows[1].At(1), rows[1].At(3)));
+            session.SelectRow(1);
+            Assert.Equal(new[] { 1, 2 }, session.Rows);
+            edits.Undo();
+            Assert.Equal((N(12), N(99)), (edits.Current.Tables[Piles].Rows[1].At(1), edits.Current.Tables[Piles].Rows[1].At(3)));
+        }
+
+        [Fact]
+        public void Empty_saved_row_waits_for_what_was_typed_beside_it()
+        {
+            var desk = new Desk(null, Line("P1", 11), Line(null, 12));
+            desk.Session.SelectRow(2);
+            desk.Store.Inner.FailNext(WriteOutcome.Busy, 2);
+            desk.Type(1, 2, Cover, "7");
+            Assert.Equal(CellState.Waiting, desk.Told.Last().Became);
+            desk.Clear(2, (2, Length));
+            for (int i = 0; i < 4; i++) desk.Edits.RetryPending();
+            Assert.Equal((CellValue.Empty, N(7)), (desk.Held(Length, 1), desk.Held(Cover, 1)));
+            Assert.Equal(new[] { 1, 2 }, desk.Session.Rows);
+        }
+
+        [Fact]
+        public void A_named_row_cleared_whole_is_refused_and_stays()
+        {
+            var desk = new Desk(null, Line("P1", 11), Line("P2", 12));
+            desk.Session.SelectRow(2);
+            desk.Clear(1, (2, Pile), (2, Length));
+            Assert.Equal(CellState.Refused, desk.Told.Single(t => t.Number == 1).Became);
+            Assert.Equal((T("P2"), N(12)), (desk.Held(Pile, 1), desk.Held(Length, 1)));
+        }
+
+        [Fact]
+        public void Empty_saved_row_does_not_take_a_row_that_comes_to_its_place()
+        {
+            var desk = new Desk(null, Line("P1", 11), Line(null, 12));
+            desk.Session.SelectRow(2);
+            desk.Clear(1, (2, Length));
+            desk.Store.Inner.InsertRows(Schema, 1, new[] { new Dictionary<string, CellValue> { [Length] = N(99) } });
+            desk.Edits.Reload();
+            Assert.Equal("2.Length=", desk.Cell(2, Length));
+            Assert.Equal(3, desk.Session.Rows.Count);
+            desk.Type(2, 2, Length, "14");
+            Assert.Equal(new[] { 11.0, 14, 99 }, desk.Edits.Current.Tables[Piles].Rows.Select(r => r[Length].Number).OrderBy(n => n));
+        }
+
         [Fact]
         public void Empty_saved_row_in_a_mixed_clear_is_one_undo_step()
         {
