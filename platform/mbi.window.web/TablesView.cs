@@ -67,6 +67,8 @@ namespace mbi.window.web
         private bool sweeping;
         // Whether the page has tables, which it keeps until it gets others or is told to take them away.
         private bool drawn;
+        // Whether a page that was loaded again has yet to hear the highest edit number, from which it counts on.
+        private bool uncounted;
         // The table that takes what the page sent, and what the others tell meanwhile: that goes after its answer.
         private Table taking;
         // Whether that is a paste, fill or clear for a table the page no longer shows.
@@ -110,7 +112,11 @@ namespace mbi.window.web
             // A row that is not shown can go and take the last typed text with it, and no session tells of it.
             LetGoOfKept();
             FollowReadOnly();
+            bool count = uncounted && numbers.Highest > 0;
+            uncounted = false;
+            // Its tables tell the number.
             if (frame.PageBody is TablesBody) return;
+            if (count) send(WebMessages.Message(WebMessages.Answer).Add("edit", numbers.Highest).Add("page", string.Empty).ToString());
             EndTyping();
             if (drawn) send(WebMessages.WordsText(string.Empty));
             drawn = false;
@@ -462,6 +468,7 @@ namespace mbi.window.web
         internal void Ready()
         {
             drawn = false;
+            uncounted = true;
             // The page before the restart is gone, and all it sent has come by now.
             LetGoOfLeft();
             foreach (Table table in open?.Tables.Values ?? Enumerable.Empty<Table>()) Anew(open, table);

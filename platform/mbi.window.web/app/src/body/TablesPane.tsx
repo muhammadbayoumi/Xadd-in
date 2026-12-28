@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { cellClosed, holdBack, on, post, protocol } from '../host';
 import { showLine, shownProject } from '../frame/PageRoom';
 import type { Answer } from './messages';
-import { fits, isBeforeAdd, nextEdit } from './table/edits';
+import { fits, isBeforeAdd, nextEdit, received } from './table/edits';
 import { Table } from './table/table';
 import { openMenu } from '../controls/menu.js';
 import { RowMenu } from './table/rows';
@@ -60,6 +60,8 @@ on('go', (place) => {
 });
 
 on('answer', (answer: Answer) => {
+  // A page that was loaded again and shows no table hears the highest number so.
+  received(answer.edit);
   // The window takes them in their order, so a later one's answer says that nothing more comes for this one.
   if (answer.edit >= step) step = 0;
   if ('id' in answer) return tableOf(answer.id)?.change(answer);

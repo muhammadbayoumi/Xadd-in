@@ -1394,6 +1394,21 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_page_loaded_again_hears_the_highest_number_also_where_it_shows_no_table()
+        {
+            var project = Ducts();
+            Run();
+            Type(7, At(project), 1, "Length", "5");
+            frame.Open(project.Key, "start");
+            Run();
+            view.Ready();
+            frame.Ready();
+            Assert.Contains(Answer("", 7), Run());
+            Assert.Equal(FrameAnswer.Done, Step("", 8));
+            CheckStep(At(project), 8, "ducts", "Length");
+        }
+
+        [Fact]
         public void A_project_closed_by_the_page_that_the_undo_opens_gets_no_answer()
         {
             var project = Ducts();
