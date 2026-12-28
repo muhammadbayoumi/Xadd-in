@@ -63,6 +63,23 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Equal(int.Parse(expected) / 1000.0, Items<Polyline>(head, layer).Max(p => p.Bounds.MaxY), 6);
         }
 
+        /// <summary>Beside the pile, a zone's rings are told by the gaps in the pile: the ring in the cap is no part of them (#2858).</summary>
+        [Theory]
+        [InlineData(RingDistribution.FromTopWithBottomRing, 9000, 2000, "RING H20 @2000 \u00B7 9000")]
+        [InlineData(RingDistribution.EvenWithBothEnds, 9000, 2000, "RING H20 @1785 \u00B7 9000")]
+        [InlineData(RingDistribution.FromTop, 1500, 2000, "RING H20 @2000 \u00B7 1500")]   // one ring in the pile: the spacing typed
+        public void Ring_zone(RingDistribution rings, double zone, double spacing, string words)
+        {
+            var preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: 40, embedment: 75, bottomCover: 100, ringDistribution: rings, spiralIntoCap: true);
+            var type = PileSchedule.Build(new PileProject(preferences, new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, zone, 20, spacing) },
+                new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2, -11.1, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1500) })).Types.Single();
+            Assert.Contains(type.Rings, r => r.Placement.InCap);
+            var scene = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type));
+            Assert.Equal(words, Assert.Single(scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>(), d => d.Text.StartsWith("RING ")).Text);
+        }
+
         /// <summary>Check each segment, including the horizontal end of a bent leader.</summary>
         [Theory]
         [InlineData(1), InlineData(16), InlineData(24)]
