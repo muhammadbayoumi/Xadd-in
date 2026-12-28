@@ -47,6 +47,16 @@ test('The second key keeps its open box while scrolling', async () => {
   }
 });
 
+test('The new row shows its open box beside two keys', async () => {
+  for (const numbered of [false, true]) for (const at of [0, 1]) {
+    const { get, page, box } = await start(tableOf(2, 10, { head: { keys: [0, 1], numbered } }), false);
+    await click(get(`.table-new [data-at="${at}"]`));
+    await press('7');
+    const rect = get('.table-editor').getBoundingClientRect(), seen = page.document.elementFromPoint(rect.left + 8, rect.top + 10);
+    equal([numbered, at, box().value, get('.table-editor').contains(seen)], [numbered, at, '7', true]);
+  }
+});
+
 test('A first letter and undo on an Arabic keyboard', async () => {
   const { box } = await start();
   await type('س12');
