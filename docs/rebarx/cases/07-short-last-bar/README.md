@@ -31,7 +31,7 @@ RebarX gives this schedule exactly. The 2,000 bar is 1,500 of lap to gain 500, a
 
 **Printed again on 2026-12-27, at main `3ca06d73`:** under the lap the toe detail has one line for each 02 (#2277), and the lower cage's one ring is named with its level (#2275).
 
-The problems that case 01's sheet has are here too: #1557 · #1560.
+The problem that case 01's sheet has is here too: #1560.
 
 ## Clauses that fail
 

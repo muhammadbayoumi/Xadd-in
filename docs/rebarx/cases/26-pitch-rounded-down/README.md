@@ -15,13 +15,13 @@
   - With laps of 48 × 12 = 576, that is **17 bars of 12,000 and one of 6,375**.
 - **Mass:** 1,849.6 + 724.5 + 22.6 + 227.9 = **2,824.6 kg** for the four piles.
 
-`tools/rebarx/pile_model.py`, the independent model, gives the same bars and the same two Warnings.
+`tools/rebarx/pile_model.py`, the independent model, gives the same bars and the same three Warnings.
 
 ## What the print shows
 
 [before/](before/) was printed with the product code of main `20d53425`, and [now/](now/) on 2026-12-27, after #2484 and #2485 (#2470).
 
-RebarX gives this schedule exactly, with its two Warnings. The spiral is @145 at every place on the sheet: beside the pile, in the section, on the elevation and in the details.
+RebarX gives this schedule exactly, with its two Warnings and a third, Z-09: the last two rings are 925 apart, not 2,000 (#2532). The spiral is @145 at every place on the sheet: beside the pile, in the section, on the elevation and in the details.
 
 **Fixed since `before/`:** the zone beside the pile and the section said @148 while the elevation said @145, and no finding said why.
 
