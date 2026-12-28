@@ -31,6 +31,44 @@ async function open(width = 1100, height = 640, tables = true, id = 'clay.light'
   return { page, doc, get, all, active, check, widths };
 }
 
+function withShortcut(on) {
+  return { ...full, page: { ...full.page, more: [{ ...full.page.more[0], key: 'Ctrl+Enter', on }] } };
+}
+
+async function confirmBeforePress(on) {
+  const { page, get } = await open();
+  page.say(withShortcut(on));
+  get(grid).focus();
+  await type('102');
+  page.sent.length = 0;
+  await press('Ctrl+Enter');
+  equal(page.sent.slice(-2).map(m => [m.t, m.text ?? m.button]), [['typed', '102'], ['press', 2]]);
+  equal(get('.table-editor input:focus'), null);
+}
+
+test('Ctrl+Enter types before a disabled action', () => confirmBeforePress(false));
+test('Ctrl+Enter types before an enabled action', () => confirmBeforePress(true));
+
+test('Held Ctrl+Enter presses once and keeps the row', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get(grid).focus();
+  await press('Ctrl+Enter', { times: 3 });
+  equal(page.sent.filter(m => m.t === 'press').map(m => m.button), [2]);
+  equal(get('[data-cursor]').parentElement.dataset.row, '1');
+});
+
+test('Other frame keys leave an open cell alone', async () => {
+  const { page, get } = await open();
+  page.say({ ...full, sidebar: { ...full.sidebar, key: 'Ctrl+B' }, back: { ...full.back, key: 'Alt+ArrowLeft', on: true } });
+  get(grid).focus();
+  await type('77');
+  await press('Ctrl+B');
+  await press('Alt+ArrowLeft');
+  equal(page.sent.filter(m => ['typed', 'press'].includes(m.t)).map(m => m.button), [5, 3]);
+  equal(get('.table-editor input:focus').value, '77');
+});
+
 test('The first frame waits for the table', async () => {
   const { page, check, get } = await open(1100, 640, false);
   check('.page-room');

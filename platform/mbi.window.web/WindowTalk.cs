@@ -161,6 +161,8 @@ namespace mbi.window.web
 
         private void SendWidths() => _send(_regions.Message());
 
+        private bool _typedRefused;
+
         /// <summary>Takes a message of the page.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="message"/> is null.</exception>
         /// <exception cref="PageMessageException">A field is missing or invalid. The next message is taken as before.</exception>
@@ -168,6 +170,10 @@ namespace mbi.window.web
         {
             if (message == null) throw new ArgumentNullException(nameof(message));
             if (_disposed) return;
+            // Ctrl+Enter sends typed and press together. Selection still names the old row after a refusal.
+            bool refused = _typedRefused;
+            _typedRefused = false;
+            if (refused && message.Name == WebMessages.Press && !message.Flag("confirmed")) return;
             if (message.Name == WebMessages.Ready) Ready();
             else if (message.Name == WebMessages.Drag) Size(() => _regions.Drag(message), message.Text("state") == "moving");
             else
@@ -179,6 +185,7 @@ namespace mbi.window.web
                 if (answer == FrameAnswer.NotMine) answer = _page.Receive(message);
                 if (answer == FrameAnswer.NotMine) answer = _results.Receive(message);
                 if (answer == FrameAnswer.NotMine) answer = _tables.Receive(message);
+                _typedRefused = message.Name == WebMessages.Typed && _tables.Refused;
                 answer.Log(message, _log.Info);
             }
         }

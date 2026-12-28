@@ -115,6 +115,22 @@ namespace Window.Web.Tests
         private const string Refused = @"""text"":""3,1"",""side"":""left"",""state"":""refused"",""reason"":""'Length' needs a number, not the text '3,1'."",""held"":""3100""}";
         private const string StillRefused = @"""more"":[{""at"":2,""side"":""left"",""state"":""refused"",""reason"":""'Length' needs a number, not the text '3,1'."",""held"":""3100""}]";
 
+        [Theory]
+        [InlineData("Length", "abc", true)]
+        [InlineData("Mark", "D-01", true)]
+        [InlineData("Length", "1200", false)]
+        public void The_answer_to_this_edit_decides_the_next_press(string column, string text, bool refused)
+        {
+            var page = At(Ducts());
+            Run();
+            Type(1, page, 2, column, text);
+            Assert.Equal(refused, view.Refused);
+            Assert.Equal(refused, Sent().Any(m => m.Contains("\"refused\"")));
+            Type(2, page, 2, "Length", "18000");
+            Assert.False(view.Refused);
+            Assert.DoesNotContain(Sent(), m => m.Contains("\"refused\""));
+        }
+
         [Fact]
         public void A_walk_through_the_pages_loses_nothing_that_was_typed()
         {

@@ -32,6 +32,12 @@ export const onStayed = (listener: (table: string) => void) => { hear = listener
 
 const editor = () => [...open.values()].find(table => table.editing);
 
+export function confirmCell() {
+  const table = editor();
+  table?.confirmCell();
+  return !!table;
+}
+
 // The last undo or redo with no answer yet: 0 for none. What it does to the page can take away a cell that the user opened since, and
 // then it waits for that cell.
 let step = 0;

@@ -960,6 +960,9 @@ export class Table {
 
   get editing() { return !!this.editor.spot; }
 
+  /** Confirm the value without moving off the row the page action will use. */
+  confirmCell() { this.finish(false, true); }
+
   /** Whether that message would take away the row of the cell that is open. */
   losesCell(message: BodyToPage['table' | 'rows' | 'answer']) {
     const { spot } = this.editor;

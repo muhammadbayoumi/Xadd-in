@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.window;
 using mbi.rebarx.core;
@@ -102,6 +103,15 @@ namespace mbi.rebarx.pages
             RowSnapshot row = types.Snapshot.Rows.FirstOrDefault(r => PileInput.MarkOf(r[type]).Length > 0
                                                                       && RebarXTables.PileTypes.Columns.Where(c => c.Required).All(c => !r[c.Header].IsBlank));
             return row == null ? null : PileInput.MarkOf(row[type]);
+        }
+
+        internal PagePlace FirstZone()
+        {
+            var schema = RebarXTables.LongitudinalZones;
+            string type = RebarXTables.HeaderOf(schema.TableId, PileTables.Type);
+            var row = _read(schema).Snapshot?.Rows.FirstOrDefault(r => IsChosenType(r[type]));
+            return row?.Key == null ? PagePlace.NewRow(RebarXPages.CagePage, schema.TableId)
+                : PagePlace.Of(RebarXPages.CagePage, TableEntities.Cell(schema.TableId, row.Key, schema.Columns[0].Header));
         }
 
         internal static bool IsZoneTable(TableSchema schema) => RebarXPages.Of(RebarXPages.CagePage).Tables.Any(t => t.Schema == schema);

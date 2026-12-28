@@ -196,6 +196,25 @@ namespace Window.Web.Tests
             Assert.Empty(infos);
         }
 
+        [Theory]
+        [InlineData("Length", "abc", false)]
+        [InlineData("Mark", "D-01", false)]
+        [InlineData("Length", "1200", true)]
+        public void A_page_shortcut_waits_for_the_cell(string column, string value, bool opens)
+        {
+            var talk = Ducts();
+            int button = Button(Ready(talk, Run)[2], "Calculate");
+            string page = WindowFrame.PlaceOf(project.Key, "ducts");
+            Say(talk, "typed", $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"{column}\",\"edit\":1,\"text\":\"{value}\",\"back\":false");
+            Press(talk, button);
+            var messages = Run();
+            Assert.Equal(opens, Kinds(messages).Contains("drawing"));
+            if (opens) return;
+            Assert.Contains(messages, m => m.Contains("\"refused\""));
+            Press(talk, button);
+            Assert.Contains("drawing", Kinds(Run()));
+        }
+
         [Fact]
         public void Calculate_opens_the_pane_at_its_width_before_it_is_drawn_in()
         {

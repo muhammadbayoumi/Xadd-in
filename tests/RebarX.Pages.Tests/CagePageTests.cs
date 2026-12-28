@@ -117,7 +117,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal(PageState.Empty, empty.State);
             Assert.Equal("No pile types yet.", empty.EmptyText);
             Assert.Equal("Cage holds the bars of a pile type, so a type comes first.", empty.EmptyDetail);
-            Assert.Null(empty.EmptyAction);
+            Assert.Equal("Add pile type", empty.EmptyAction.Label);
             Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
             Assert.Equal("P3", Cage.Choice.Chosen);
             Assert.Equal(PageState.Content, empty.State);
