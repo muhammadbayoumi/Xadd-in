@@ -294,8 +294,10 @@ namespace mbi.rebarx.ui.drawing
             }
 
             // Where the bars leave no places a whole line apart, the names stand so and their leaders bend to them, left of them all (#2575).
-            double[] spread = Apart(chosen.Select(p => p.Y).ToArray(), lines);
-            double knee = names.Count == 0 ? 0 : names.Min(n => n.Start) - 0.8;
+            // Past the last dot only, so that no leader crosses another, and never higher or lower than the bars let a name stand.
+            double most = names.SelectMany(n => n.More).Select(p => Math.Abs(p.Y)).DefaultIfEmpty(0).Max();
+            double[] spread = Apart(chosen.Select(p => p.Y).ToArray(), DetailParts.Line, most);
+            double knee = names.Count == 0 ? 0 : names.Min(n => n.Start) - 0.8, past = Math.Min(knee, chosen.Select(p => p.X).DefaultIfEmpty(0).Max());
 
             var stroke = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, 0.25, SizeUnit.Paper);
             for (int i = 0; i < names.Count; i++)
@@ -305,15 +307,17 @@ namespace mbi.rebarx.ui.drawing
                 yield return new Marker(name.Entity, dot, MarkerKind.Dot, 1.2, SizeUnit.Paper, PileRoles.Annotation);
                 double y = close ? spread[i] : p.Y;
                 Point2 end = paper.P(name.Start - 0.8, y);
-                yield return new Polyline(name.Entity, close ? new[] { dot, paper.P(knee, y), end } : new[] { dot, end }, false, stroke);
+                yield return new Polyline(name.Entity, close && Math.Abs(y - p.Y) > 1e-9 ? new[] { dot, paper.P(past, p.Y), paper.P(knee, y), end }.Distinct().ToArray() : new[] { dot, end }, false, stroke);
                 yield return new Label(name.Entity, paper.P(name.Start, y), name.Words, height, SizeUnit.Paper,
                                        LabelAlignment.MiddleLeft, 0, PileRoles.Annotation, true);
             }
         }
 
         // The heights nearest to those given that stand in the same order and at least a gap apart: those too close move as one, about their middle.
-        private static double[] Apart(double[] at, double gap)
+        // None passes the most, up or down; where they are too many for the gap, they stand evenly between the two.
+        private static double[] Apart(double[] at, double gap, double most)
         {
+            if (at.Length > 1) gap = Math.Min(gap, 2 * most / (at.Length - 1));
             int[] down = Enumerable.Range(0, at.Length).OrderByDescending(i => at[i]).ToArray();
             var groups = new List<(double Sum, int Count)>();      // each name's height with the gaps over it put back
             for (int n = 0; n < down.Length; n++)
@@ -328,7 +332,7 @@ namespace mbi.rebarx.ui.drawing
             }
             double[] middles = groups.SelectMany(g => Enumerable.Repeat(g.Sum / g.Count, g.Count)).ToArray();
             var apart = new double[at.Length];
-            for (int n = 0; n < down.Length; n++) apart[down[n]] = middles[n] - n * gap;
+            for (int n = 0; n < down.Length; n++) apart[down[n]] = Math.Max((at.Length - 1) * gap - most, Math.Min(most, middles[n])) - n * gap;
             return apart;
         }
 
