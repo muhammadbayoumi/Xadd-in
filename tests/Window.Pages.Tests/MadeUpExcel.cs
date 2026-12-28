@@ -40,12 +40,35 @@ namespace Window.Pages.Tests
             return _books.FirstOrDefault(b => FilePaths.AreSame(b.Path, path));
         }
 
+        /// <summary>Whether it tells of some of its workbooks only.</summary>
+        internal bool TellsNotAll;
+
+        public IReadOnlyList<IOpenBook> All(out bool isWhole)
+        {
+            OnThread();
+            isWhole = !TellsNotAll;
+            return _books.ToList();
+        }
+
+        /// <summary>The workbook in front there.</summary>
+        internal Book InFront;
+
+        public IOpenBook Front() => InFront;
+
         public BookOpening Open(string path) => Refusal != null ? BookOpening.Refused(Refusal) : BookOpening.Of(Find(path) ?? Opens(path));
 
         /// <summary>A file is opened there, by the user or for the window.</summary>
         internal Book Opens(string path = Rig.TowerA)
         {
             var book = new Book(this, path, _files.Files[path]);
+            _books.Add(book);
+            return book;
+        }
+
+        /// <summary>A workbook that was never saved.</summary>
+        internal Book Makes()
+        {
+            var book = new Book(this, null, _files.Files[Rig.TowerA]);
             _books.Add(book);
             return book;
         }
@@ -97,6 +120,14 @@ namespace Window.Pages.Tests
             private static readonly WriteResult Closed = WriteResult.Fail(WriteOutcome.Missing, "The workbook is closed.");
 
             public string Path { get; private set; }
+
+            /// <summary>The names of tables that no product here has, in place of its own.</summary>
+            internal string[] OtherTables;
+
+            /// <summary>Whether it answers no question for the names, as while a cell is typed in.</summary>
+            internal bool NamesNothing;
+
+            public IReadOnlyCollection<string> TableNames => NamesNothing ? null : OtherTables ?? _program._format.Tables.Where(t => Sheets.Read(t).Found).Select(t => t.DefaultName).ToArray();
 
             public ITableStore Cells
             {
