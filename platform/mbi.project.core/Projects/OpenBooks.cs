@@ -30,8 +30,11 @@ namespace mbi.platform.projects
         /// <summary>Opens a file; null with the reason, in words for the user, where it cannot.</summary>
         TBook Open(string path, out string reason);
 
-        /// <summary>Whether a workbook cannot be saved to its file: it is open there as read-only, or the file is marked so.</summary>
-        bool IsReadOnly(TBook book);
+        /// <summary>Whether a workbook is open there as read-only; null where the program does not say.</summary>
+        bool? IsReadOnly(TBook book);
+
+        /// <summary>Whether a file is marked read-only by now, whatever the program knew as it opened it; null where that cannot be seen.</summary>
+        bool? IsFileReadOnly(string path);
 
         /// <summary>Has the program save a workbook. What came of it is what <see cref="OpenBooks{TBook}.AfterSave"/> is told before this ends.</summary>
         WriteResult Save(TBook book);
@@ -176,9 +179,8 @@ namespace mbi.platform.projects
 
         private List<Entry> Gone()
         {
-            List<Entry> gone = _all.Where(e => _source.IsClosed(e.Book)).ToList();
-            _all.RemoveAll(gone.Contains);
-            return gone;
+            // The program can signal something while it is asked: what is looked at is a copy, and each is told of by the one who took it out.
+            return _all.ToList().Where(e => _source.IsClosed(e.Book)).ToList().Where(_all.Remove).ToList();
         }
 
         private void Tell(IEnumerable<Entry> gone)
@@ -187,8 +189,9 @@ namespace mbi.platform.projects
         }
 
         /// <summary>
-        /// Saves a workbook to its file. One that cannot be saved is not tried: the program would ask with its own Save As window, and wait (#2618). A save that was
-        /// cancelled raises no error in Excel, so what counts is what the program said of it.
+        /// Saves a workbook to its file. One that cannot be saved, or of which that is not known, is not tried: the program would ask with its own Save As window,
+        /// and wait (#2618). A save that was cancelled raises no error in Excel, so its signal counts. Where no signal came, as where another add-in keeps Excel's
+        /// events back, nobody knows how it ended: the file is read after this in any case, and what it holds is what was saved.
         /// </summary>
         public WriteResult Save(TBook book)
         {
@@ -196,11 +199,13 @@ namespace mbi.platform.projects
             if (_source.IsClosed(book)) return WriteResult.Fail(WriteOutcome.Missing, "The workbook is closed.");
             Entry entry = Known(book);
             if (entry.Path == null) return WriteResult.Fail(WriteOutcome.Failed, "The workbook has no file whose place is known here.");
-            if (_source.IsReadOnly(book)) return WriteResult.Fail(WriteOutcome.ReadOnly, "The workbook's file is read-only.");
+            bool? isReadOnly = _source.IsReadOnly(book), isMarked = _source.IsFileReadOnly(entry.Path);
+            if (isReadOnly == true || isMarked == true) return WriteResult.Fail(WriteOutcome.ReadOnly, "The workbook's file is read-only.");
+            if (isReadOnly == null) return WriteResult.Fail(WriteOutcome.Busy, "The program does not say whether the workbook is read-only.");
+            if (isMarked == null) return WriteResult.Fail(WriteOutcome.Failed, "It cannot be seen whether the workbook's file is read-only.");
             entry.IsSaved = null;
             WriteResult result = _source.Save(book);
-            if (result.Outcome != WriteOutcome.Written || entry.IsSaved == true) return result;
-            return WriteResult.Fail(WriteOutcome.Failed, entry.IsSaved == null ? "The program did not say that it saved the workbook." : "The save was cancelled, or failed, there.");
+            return result.Outcome == WriteOutcome.Written && entry.IsSaved == false ? WriteResult.Fail(WriteOutcome.Failed, "The save was cancelled, or failed, there.") : result;
         }
     }
 

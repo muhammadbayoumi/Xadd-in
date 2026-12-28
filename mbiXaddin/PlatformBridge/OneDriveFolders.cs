@@ -27,7 +27,8 @@ namespace mbiXaddin.PlatformBridge
             }
             catch (Exception e) when (e is SecurityException || e is UnauthorizedAccessException || e is System.IO.IOException)
             {
-                // Then no address on the web is known to be a file here.
+                // Some were not read: a library inside another can be one of them, and its files would be looked for in the wrong folder. So none is known.
+                folders.Clear();
             }
             return folders;
         }

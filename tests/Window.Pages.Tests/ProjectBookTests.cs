@@ -508,6 +508,33 @@ namespace Window.Pages.Tests
             Assert.Equal((asked, 1), (Book.Questions, _one.Project.Questions.Count));
         }
 
+        // Excel refused the new questions. Whether it has the old ones still or lost them, none counts as answered, and all go in the next time.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Questions_that_were_refused_there_are_put_in_again(bool isLost)
+        {
+            Press(_one.OpenThere);
+            _one.Project.Set("types", "P1", "Diameter", 700);
+            Book.Sheets.Deletes("types", 0);
+            Book.Sheets.Adds("types", 0, ("Type", CellValue.FromText("P9")), ("Diameter", CellValue.FromNumber(600)));
+            Press(_one.Save);
+            Assert.Contains("P1", Book.Questions);
+
+            // The second type goes there too, though it was changed here.
+            _one.Project.Set("types", "P2", "Diameter", 777);
+            Book.Sheets.Deletes("types", Book.Sheets.Rows("types").FindIndex(r => r.Key == "P2"));
+            Book.LosesQuestions = isLost;
+            Book.QuestionsAnswer = WriteResult.Fail(WriteOutcome.Busy, "Busy.");
+            int saves = Book.Saves;
+            Press(_one.Save);
+            Assert.Equal((saves, 2, isLost), (Book.Saves, _one.Project.Questions.Count, Book.Questions == null));
+            Book.QuestionsAnswer = WriteResult.Written;
+            Press("Save again");
+            Assert.Equal((saves + 1, 2), (Book.Saves, _one.Project.Questions.Count));
+            Assert.All(new[] { "P1", "P2" }, type => Assert.Contains(type, Book.Questions));
+        }
+
         // A question waits, and another table is gone there. The rows it is about are in the workbook, and so is it.
         [Fact]
         public void A_question_goes_with_its_rows_though_a_table_is_gone()
@@ -810,6 +837,25 @@ namespace Window.Pages.Tests
             _one.Project.Set("types", "P2", "Diameter", 700);
             Press(_one.Save);
             Assert.Equal((1, Here), (_rig.Files.Saves.Count, File()));
+        }
+
+        // The user gives it a place on the web that no folder here holds, and its own file again after that.
+        [Fact]
+        public void A_place_that_is_not_known_here_is_told_until_the_workbook_has_its_file_again()
+        {
+            Press(_one.OpenThere);
+            MadeUpExcel.Book book = Book;
+            book.SavesAs(null);
+            _window.Run();
+            Assert.Equal("Excel saved the workbook in a place that is not known here, so it is not Tower A's any more. What you change there does not come into Tower A.", Says);
+            book.Sheets.Type("types", "P1", "Diameter", 800);
+            ComesBack();
+            Assert.DoesNotContain("800", Here);
+
+            book.SavesAs(Rig.TowerA);
+            _window.Run();
+            Assert.DoesNotContain("any more", Says);
+            Assert.Contains("P1 800", Here);
         }
 
         [Fact]

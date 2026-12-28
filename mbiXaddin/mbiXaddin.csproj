@@ -470,6 +470,7 @@
     <Compile Include="PlatformBridge\ExcelTableStore.cs" />
     <Compile Include="PlatformBridge\RowsInOneCall.cs" />
     <Compile Include="PlatformBridge\ExcelTableRows.cs" />
+    <Compile Include="PlatformBridge\ExcelWorkbookSignals.cs" />
     <Compile Include="PlatformBridge\ExcelBooks.cs" />
     <Compile Include="PlatformBridge\ExcelOpenBook.cs" />
     <Compile Include="PlatformBridge\OneDriveFolders.cs" />

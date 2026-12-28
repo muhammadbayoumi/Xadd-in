@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using mbi.platform.editing;
 using mbi.platform.modules;
+using mbi.platform.projects;
 using Xunit;
 
 namespace Platform.Tests.ProjectList
@@ -30,6 +31,13 @@ namespace Platform.Tests.ProjectList
         {
             bool isWhole = block == ResultSheetsBlock.WorkbookClosed || block == ResultSheetsBlock.ProtectedView || block == ResultSheetsBlock.SharedWorkbook;
             Assert.Equal(words, ResultSheetsCopy.WhyNot(ResultSheetsWrite.Blocked(block, isWhole ? null : "RebarX BBS", block == ResultSheetsBlock.HeaderRowHidden ? new[] { "Bars" } : null)));
+        }
+
+        // The owner's answer of 2026-12-26: a save asks nothing about what the user added to the file.
+        [Fact]
+        public void Everything_that_can_be_agreed_to_is()
+        {
+            foreach (ResultSheetAgreements one in Enum.GetValues(typeof(ResultSheetAgreements)).Cast<ResultSheetAgreements>()) Assert.True(ProjectFileResults.Agreed.HasFlag(one), one.ToString());
         }
 
         // Every kind has its words, a new one too.

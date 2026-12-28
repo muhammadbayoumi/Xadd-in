@@ -18,8 +18,7 @@ namespace mbiXaddin.PlatformBridge
     /// <see cref="OpenBooks{TBook}"/>'s. What Excel does was measured on 2026-12-28 (#1956 -8140018449).
     /// <para>
     /// A workbook is held once, by the table that the press uses (<see cref="ExcelAnchorSource.Hold"/>), so the object is the same as long as it is open, and is
-    /// let go by that table alone. All of it is Excel's thread's. Nothing throws into Excel: what an event brings is caught here and logged by its type, since a
-    /// message can hold a path.
+    /// let go by that table alone. All of it is Excel's thread's. Excel's events come through <see cref="ExcelWorkbookSignals"/>, the one hand for every product.
     /// </para>
     /// </summary>
     internal sealed class ExcelBooks : IBookSource<Excel.Workbook>, IDisposable
@@ -28,6 +27,7 @@ namespace mbiXaddin.PlatformBridge
 
         private readonly Excel.Application _app;
         private readonly ExcelAnchorSource _anchors;
+        private readonly ExcelWorkbookSignals _signals;
         private readonly IWorkbookTableStore _store;
         private readonly IResultSheets _results;
         private readonly ProjectFormat _format;
@@ -37,14 +37,16 @@ namespace mbiXaddin.PlatformBridge
 
         /// <param name="app">Excel, the add-in's own, never released here.</param>
         /// <param name="anchors">Holds the workbooks.</param>
+        /// <param name="signals">What Excel tells of them; the application's one, which stays the caller's.</param>
         /// <param name="store">Reads and writes their tables.</param>
         /// <param name="results">Writes their result sheets.</param>
         /// <param name="format">The product's file, whose marks a workbook has.</param>
         /// <param name="logger">The host's log; null logs nothing.</param>
-        public ExcelBooks(Excel.Application app, ExcelAnchorSource anchors, IWorkbookTableStore store, IResultSheets results, ProjectFormat format, ILoggerService logger)
+        public ExcelBooks(Excel.Application app, ExcelAnchorSource anchors, ExcelWorkbookSignals signals, IWorkbookTableStore store, IResultSheets results, ProjectFormat format, ILoggerService logger)
         {
             _app = app ?? throw new ArgumentNullException(nameof(app));
             _anchors = anchors ?? throw new ArgumentNullException(nameof(anchors));
+            _signals = signals ?? throw new ArgumentNullException(nameof(signals));
             _store = store ?? throw new ArgumentNullException(nameof(store));
             _results = results ?? throw new ArgumentNullException(nameof(results));
             _format = format ?? throw new ArgumentNullException(nameof(format));
@@ -52,11 +54,9 @@ namespace mbiXaddin.PlatformBridge
             Books = new OpenBooks<Excel.Workbook>(this);
             Books.Closed += Forget;
             _closing.Tick += SeeClosing;
-            Excel.AppEvents_Event events = _app;
-            events.WorkbookOpen += OnOpen;
-            events.WorkbookActivate += OnActivate;
-            events.WorkbookAfterSave += OnAfterSave;
-            events.WorkbookBeforeClose += OnBeforeClose;
+            _signals.Activated += OnActivated;
+            _signals.AfterSave += OnAfterSave;
+            _signals.BeforeClose += OnBeforeClose;
         }
 
         /// <summary>The open workbooks, as a window works with them.</summary>
@@ -67,44 +67,55 @@ namespace mbiXaddin.PlatformBridge
 
         // ---- What Excel tells
 
-        private void OnOpen(Excel.Workbook book) => Heard(book, Books.Activated);
+        private void OnActivated(Excel.Workbook book, WorkbookRef workbook) => Books.Activated(Held(book, workbook));
 
-        private void OnActivate(Excel.Workbook book) => Heard(book, Books.Activated);
-
-        private void OnAfterSave(Excel.Workbook book, bool success) => Heard(book, held => Books.AfterSave(held, success));
+        private void OnAfterSave(Excel.Workbook book, WorkbookRef workbook, bool success) => Books.AfterSave(Held(book, workbook), success);
 
         // The user can cancel it at Excel's question. Nothing is cancelled here.
-        private void OnBeforeClose(Excel.Workbook book, ref bool cancel) => Heard(book, held =>
+        private void OnBeforeClose(Excel.Workbook book, WorkbookRef workbook)
         {
-            Books.BeforeClose(held);
+            Books.BeforeClose(Held(book, workbook));
             _closing.Start();
-        });
-
-        private void Heard(Excel.Workbook book, Action<Excel.Workbook> then) => Safely(() => then(Held(book)));
+        }
 
         // Excel has no event for a workbook that was closed. While its question is on the screen it takes no call, and nothing is known yet.
-        private void SeeClosing(object sender, EventArgs e) => Safely(() =>
+        private void SeeClosing(object sender, EventArgs e) => _signals.Safely(() =>
         {
             Books.LookAtClosing();
             if (Books.IsClosing && IsReady()) Books.ClosingEnded();
             if (!Books.IsClosing) _closing.Stop();
         });
 
-        private void Safely(Action act)
+        // It is let go of now, and not at the next press of a product.
+        private void Forget(IOpenBook closed)
         {
-            try { act(); }
-            catch (Exception e) { _logger?.LogWarning("An open workbook's signal was not taken in (" + e.GetType().Name + ").", LogSource); }
+            _held.Remove(((ExcelOpenBook)closed).Workbook);
+            _anchors.Prune();
         }
-
-        private void Forget(IOpenBook closed) => _held.Remove(((ExcelOpenBook)closed).Workbook);
 
         // The one object of a workbook that Excel just handed over.
         private Excel.Workbook Held(Excel.Workbook fetched)
         {
             Excel.Workbook held;
             WorkbookRef workbook = _anchors.Hold(fetched, out held);
+            return Held(held, workbook);
+        }
+
+        private Excel.Workbook Held(Excel.Workbook held, WorkbookRef workbook)
+        {
             _held[held] = workbook;
             return held;
+        }
+
+        // OneDrive's folders change seldom, and are asked for with each workbook of a look.
+        private IReadOnlyList<(string Address, string Folder)> _folders;
+        private int _foldersAt;
+
+        private IReadOnlyList<(string Address, string Folder)> Folders()
+        {
+            if (_folders != null && unchecked(Environment.TickCount - _foldersAt) < 10000) return _folders;
+            _foldersAt = Environment.TickCount;
+            return _folders = OneDriveFolders.Read();
         }
 
         // ---- What Excel is asked
@@ -140,7 +151,7 @@ namespace mbiXaddin.PlatformBridge
                 if (path.IndexOf("://", StringComparison.Ordinal) < 0) return true;
 
                 // A file in OneDrive's folder goes by its address on the web. It is one here only if it is there.
-                path = CloudAddresses.PathOf(path, OneDriveFolders.Read());
+                path = CloudAddresses.PathOf(path, Folders());
                 if (path != null && !File.Exists(path)) path = null;
                 return true;
             }
@@ -194,19 +205,17 @@ namespace mbiXaddin.PlatformBridge
         }
 
         /// <inheritdoc/>
-        public bool IsReadOnly(Excel.Workbook book)
+        public bool? IsReadOnly(Excel.Workbook book)
         {
-            try
-            {
-                if (book.ReadOnly) return true;
-                string path, name;
-                return TryPathOf(book, out path, out name) && path != null && File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0;
-            }
-            catch (Exception e) when (e is COMException || e is InvalidComObjectException || e is IOException || e is UnauthorizedAccessException)
-            {
-                // What Excel says of the save tells it then.
-                return false;
-            }
+            try { return book.ReadOnly; }
+            catch (Exception e) when (e is COMException || e is InvalidComObjectException) { return null; }
+        }
+
+        /// <inheritdoc/>
+        public bool? IsFileReadOnly(string path)
+        {
+            try { return (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0; }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is NotSupportedException) { return null; }
         }
 
         /// <inheritdoc/>
@@ -233,15 +242,10 @@ namespace mbiXaddin.PlatformBridge
         /// <summary>Hears Excel no more. The workbooks stay the table's.</summary>
         public void Dispose()
         {
+            _signals.Activated -= OnActivated;
+            _signals.AfterSave -= OnAfterSave;
+            _signals.BeforeClose -= OnBeforeClose;
             _closing.Dispose();
-            Safely(() =>
-            {
-                Excel.AppEvents_Event events = _app;
-                events.WorkbookOpen -= OnOpen;
-                events.WorkbookActivate -= OnActivate;
-                events.WorkbookAfterSave -= OnAfterSave;
-                events.WorkbookBeforeClose -= OnBeforeClose;
-            });
         }
     }
 }

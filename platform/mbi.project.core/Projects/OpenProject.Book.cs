@@ -360,7 +360,12 @@ namespace mbi.platform.projects
             if (given.Outcome == WriteOutcome.Written || given.IsRestThere)
             {
                 WriteResult asked = _book.Questions == QuestionsForBook ? WriteResult.Written : book.WriteQuestions(QuestionsForBook);
-                if (asked.Outcome != WriteOutcome.Written) return Heard(new BookAnswer(asked.Outcome, null, asked.Detail, news));
+                if (asked.Outcome != WriteOutcome.Written)
+                {
+                    // It can have none of them now. A question that is not there any more would count as answered at the next look, so none is known to have been.
+                    lock (_gate) _book = new Kept(_book.Tables, null, _book.Names);
+                    return Heard(new BookAnswer(asked.Outcome, null, asked.Detail, news));
+                }
                 WroteQuestions();
             }
             return new BookAnswer(given.Outcome, given.TableId, given.Detail, news) { IsRestThere = given.IsRestThere };

@@ -53,9 +53,24 @@ namespace mbiXaddin.PlatformBridge
         public WriteResult WriteQuestions(string questions) => OnProperties(all =>
         {
             // One is taken out and put in anew: so 8,000 characters went in and came back whole (measured 2026-12-28).
-            Find(all, property => Ask(property, "Delete", BindingFlags.InvokeMethod));
-            if (questions != null) ComInterop.Release(Ask(all, "Add", BindingFlags.InvokeMethod, _questions, false, TextProperty, questions));
+            string old = Find(all, property =>
+            {
+                var was = Ask(property, "Value", BindingFlags.GetProperty) as string;
+                Ask(property, "Delete", BindingFlags.InvokeMethod);
+                return was;
+            });
+            if (questions == null) return;
+            try { Put(all, questions); }
+            catch (Exception)
+            {
+                // The workbook keeps what it had, if Excel takes that.
+                try { if (old != null) Put(all, old); }
+                catch (Exception e) when (e is COMException || e is TargetInvocationException) { }
+                throw;
+            }
         });
+
+        private void Put(object all, string questions) => ComInterop.Release(Ask(all, "Add", BindingFlags.InvokeMethod, _questions, false, TextProperty, questions));
 
         // Excel's own types for these are Office's, which are bound late.
         private static object Ask(object of, string name, BindingFlags how, params object[] with) => of.GetType().InvokeMember(name, how, null, of, with);
@@ -94,10 +109,7 @@ namespace mbiXaddin.PlatformBridge
         public string WriteResults(ProjectFileResults results)
         {
             if (results == null) throw new ArgumentNullException(nameof(results));
-
-            // The file is the project's own, and what the user added to it is not looked for (the owner on #1956, 2026-12-26).
-            const ResultSheetAgreements all = ResultSheetAgreements.RewriteUnreadableStamp | ResultSheetAgreements.RecreateChangedTables | ResultSheetAgreements.RewriteWithoutTables;
-            return ResultSheetsCopy.WhyNot(_results.Write(_workbook, results.Sheets, results.InputFingerprint, all));
+            return ResultSheetsCopy.WhyNot(_results.Write(_workbook, results.Sheets, results.InputFingerprint, ProjectFileResults.Agreed));
         }
 
         /// <inheritdoc/>

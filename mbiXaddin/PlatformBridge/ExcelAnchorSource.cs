@@ -126,8 +126,8 @@ namespace mbiXaddin.PlatformBridge
             foreach (Excel.Workbook book in _keys.Clear()) ComInterop.Release(book);
         }
 
-        // Drops and releases each held workbook that has closed: its RCW then fails on any member.
-        private void Prune()
+        /// <summary>Drops and releases each held workbook that has closed: its RCW then fails on any member. UI thread only.</summary>
+        internal void Prune()
         {
             foreach (Excel.Workbook book in _keys.RemoveWhere(IsClosed)) ComInterop.Release(book);
         }

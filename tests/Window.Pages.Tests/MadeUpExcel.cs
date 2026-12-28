@@ -83,6 +83,9 @@ namespace Window.Pages.Tests
             /// <summary>What it answers a save, a read of its questions, and a write of them; Written to do it.</summary>
             internal WriteResult SaveAnswer = WriteResult.Written, ReadAnswer = WriteResult.Written, QuestionsAnswer = WriteResult.Written;
 
+            /// <summary>The questions it had go though the new ones are refused.</summary>
+            internal bool LosesQuestions;
+
             /// <summary>What happens there as it was saved, before anybody hears of it.</summary>
             internal Action Saving = () => { };
 
@@ -113,6 +116,7 @@ namespace Window.Pages.Tests
             {
                 WriteResult answer = _isClosed ? Closed : QuestionsAnswer;
                 if (answer.Outcome == WriteOutcome.Written) Questions = questions;
+                else if (LosesQuestions) Questions = null;
                 return answer;
             }
 
@@ -136,7 +140,7 @@ namespace Window.Pages.Tests
                 List<TableContent> tables = _program._format.Tables.Select(t => Sheets.Read(t)).Where(r => r.Found).Select(r => OpenProject.ContentOf(r.Snapshot)).ToList();
                 Sheets.BusyTable = busy;
                 List<TableSchema> missing = _program._format.Tables.Where(t => tables.All(h => h.TableId != t.TableId)).ToList();
-                _program._files.Files[Path] = ProjectFileRead.Of(_program._format.Tables.Select(t => tables.FirstOrDefault(h => h.TableId == t.TableId) ?? _program._format.Starting(t)).ToList(), missing.Select(t => t.TableId).ToList(),
+                if (Path != null) _program._files.Files[Path] = ProjectFileRead.Of(_program._format.Tables.Select(t => tables.FirstOrDefault(h => h.TableId == t.TableId) ?? _program._format.Starting(t)).ToList(), missing.Select(t => t.TableId).ToList(),
                     new UnreadCell[0], null, Questions, _date1904);
                 Saving();
                 _program.Saved?.Invoke(this);

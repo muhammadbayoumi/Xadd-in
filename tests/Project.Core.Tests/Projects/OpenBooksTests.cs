@@ -15,7 +15,13 @@ namespace Platform.Tests.ProjectList
         private sealed class Book
         {
             internal string Path, Name;
-            internal bool IsClosed, IsReadOnly;
+            internal bool IsClosed;
+
+            /// <summary>Whether it is open there as read-only, and whether its file is marked so by now; null where that is not known.</summary>
+            internal bool? IsReadOnly = false, IsMarked = false;
+
+            /// <summary>The program does not say its name just now, though it lists it.</summary>
+            internal bool IsMute;
         }
 
         private sealed class MadeUp : IBookSource<Book>
@@ -35,34 +41,48 @@ namespace Platform.Tests.ProjectList
             internal WriteResult Answer = WriteResult.Written;
             internal int Saves, Opens;
 
+            /// <summary>What happens there during a save, and while it is asked whether a workbook is closed.</summary>
+            internal Action Saving = () => { }, Asked = () => { };
+
             public string Name => "Excel";
 
             public IReadOnlyList<Book> All() => IsBusy ? null : Open.ToList();
 
             public bool TryPathOf(Book book, out string path, out string name)
             {
-                path = IsBusy ? null : book.Path;
-                name = IsBusy ? null : book.Name ?? FilePaths.FileOf(book.Path);
-                return !IsBusy;
+                bool says = !IsBusy && !book.IsMute;
+                path = says ? book.Path : null;
+                name = says ? book.Name ?? FilePaths.FileOf(book.Path) : null;
+                return says;
             }
 
-            public bool IsClosed(Book book) => !IsBusy && book.IsClosed;
+            public bool IsClosed(Book book)
+            {
+                Asked();
+                return !IsBusy && book.IsClosed;
+            }
 
             Book IBookSource<Book>.Open(string path, out string reason)
             {
                 Opens++;
-                reason = Refusal;
-                if (Refusal != null) return null;
-                Book book = Gives ?? new Book { Path = path };
+                reason = IsBusy ? "Excel is busy." : Refusal;
+                if (reason != null) return null;
+
+                // As Excel does: a file that is open is the workbook that it is.
+                Book book = Gives ?? Open.FirstOrDefault(b => b.Path == path) ?? new Book { Path = path };
                 if (!Open.Contains(book)) Open.Add(book);
                 return book;
             }
 
-            public bool IsReadOnly(Book book) => book.IsReadOnly;
+            public bool? IsReadOnly(Book book) => IsBusy ? null : book.IsReadOnly;
+
+            public bool? IsFileReadOnly(string path) => Open.Single(b => b.Path == path).IsMarked;
 
             public WriteResult Save(Book book)
             {
+                if (IsBusy) return WriteResult.Fail(WriteOutcome.Busy, "Excel is busy.");
                 Saves++;
+                Saving();
                 if (Says != null) Books.AfterSave(book, Says.Value);
                 return Answer;
             }
@@ -108,12 +128,13 @@ namespace Platform.Tests.ProjectList
         private readonly MadeUp _excel = new MadeUp();
         private readonly OpenBooks<Book> _books;
         private readonly List<string> _told = new List<string>();
+        private readonly List<IOpenBook> _toldOf = new List<IOpenBook>();
 
         public OpenBooksTests()
         {
             _excel.Books = _books = new OpenBooks<Book>(_excel);
-            _books.Saved += b => _told.Add("saved " + b.Path);
-            _books.Closed += b => _told.Add("closed " + b.Path);
+            _books.Saved += b => { _told.Add("saved " + b.Path); _toldOf.Add(b); };
+            _books.Closed += b => { _told.Add("closed " + b.Path); _toldOf.Add(b); };
         }
 
         [Fact]
@@ -141,6 +162,24 @@ namespace Platform.Tests.ProjectList
             Assert.Empty(_told);
         }
 
+        // It lists the workbook, and does not say its file just now. That is no workbook without a file.
+        [Fact]
+        public void A_workbook_that_does_not_say_its_file_keeps_the_one_it_had()
+        {
+            Book tower = _excel.Has(TowerA);
+            IOpenBook found = _books.Find(TowerA);
+            tower.IsMute = true;
+            Assert.Same(found, _books.Find(TowerA));
+            Assert.Contains("two files named", _books.Open(Other).Reason);
+            Assert.Equal(0, _excel.Opens);
+
+            // One that says that it has none any more has none.
+            tower.IsMute = false;
+            tower.Path = null;
+            tower.Name = "Tower A.xlsx";
+            Assert.Null(_books.Find(TowerA));
+        }
+
         // It was opened while nobody asked, and the program is busy by now: its signal told of it.
         [Fact]
         public void A_file_that_was_opened_there_is_known_by_its_signal()
@@ -166,7 +205,7 @@ namespace Platform.Tests.ProjectList
         public void Another_file_of_its_name_is_refused(bool isKnown)
         {
             const string two = "Excel can't open two files named Tower A.xlsx. Close the other one first.";
-            var other = new Book { Path = Other };
+            var other = new Book { Path = "D:\\Old\\TOWER A.xlsx" };
             if (isKnown) _excel.Open.Add(other);
             else _excel.Gives = other;
             BookOpening opening = _books.Open(TowerA);
@@ -239,6 +278,42 @@ namespace Platform.Tests.ProjectList
             Assert.Null(_books.Find(TowerA));
         }
 
+        // The user closes it and answers that it is to be saved. Both are told of the workbook that the window has, and in that order.
+        [Fact]
+        public void A_save_before_a_closing_is_told_first_and_both_of_the_same_workbook()
+        {
+            Book tower = _excel.Has(TowerA);
+            IOpenBook found = _books.Find(TowerA);
+            _books.BeforeClose(tower);
+            _books.AfterSave(tower, true);
+            _excel.Closes(tower);
+            _books.LookAtClosing();
+            Assert.Equal(new[] { "saved " + TowerA, "closed " + TowerA }, _told);
+            Assert.All(_toldOf, told => Assert.Same(found, told));
+        }
+
+        // Excel tells of a workbook that comes to the front while it is asked about another one.
+        [Fact]
+        public void A_signal_in_the_middle_of_a_look_harms_nothing()
+        {
+            Book tower = _excel.Has(TowerA), ramp = _excel.Has(Ramp);
+            _books.Find(TowerA);
+            _excel.Closes(tower);
+            var late = new Book { Path = Other };
+            bool isIn = false;
+            _excel.Asked = () =>
+            {
+                if (isIn) return;
+                isIn = true;
+                _excel.Open.Add(late);
+                _books.Activated(late);
+            };
+            Assert.Null(_books.Find(TowerA));
+            Assert.Equal(new[] { "closed " + TowerA }, _told);
+            Assert.NotNull(_books.Find(Other));
+            Assert.NotNull(_books.Find(Ramp));
+        }
+
         // Nobody heard of the closing: the next look finds it, and the file opened again is another workbook.
         [Fact]
         public void A_closing_that_nobody_told_of_is_found()
@@ -264,28 +339,51 @@ namespace Platform.Tests.ProjectList
             Assert.Equal((1, "saved " + TowerA), (_excel.Saves, _told.Single()));
         }
 
-        // Excel would ask with its Save As window, though the window asked for the save, and wait for an answer.
-        [Fact]
-        public void A_read_only_file_is_not_tried()
+        // Excel would ask with its Save As window, and wait for an answer. It is so too where the file was marked after Excel had opened it, and nothing is tried
+        // where one of the two is not known.
+        [Theory]
+        [InlineData(true, false, WriteOutcome.ReadOnly)]
+        [InlineData(false, true, WriteOutcome.ReadOnly)]
+        [InlineData(null, true, WriteOutcome.ReadOnly)]
+        [InlineData(null, false, WriteOutcome.Busy)]
+        [InlineData(false, null, WriteOutcome.Failed)]
+        public void A_file_that_cannot_be_saved_to_is_not_tried(bool? isReadOnly, bool? isMarked, WriteOutcome outcome)
         {
             Book tower = _excel.Has(TowerA);
-            tower.IsReadOnly = true;
-            Assert.Equal(WriteOutcome.ReadOnly, _books.Save(tower).Outcome);
+            tower.IsReadOnly = isReadOnly;
+            tower.IsMarked = isMarked;
+            Assert.Equal(outcome, _books.Save(tower).Outcome);
             Assert.Equal((0, 0), (_excel.Saves, _told.Count));
         }
 
-        // A cancelled save raises no error in Excel: only its signal says so. One that says nothing is no save either.
-        [Theory]
-        [InlineData(false)]
-        [InlineData(null)]
-        public void A_save_that_the_program_does_not_confirm_is_none(bool? says)
+        // A cancelled save raises no error in Excel: only its signal says so.
+        [Fact]
+        public void A_save_that_was_cancelled_there_is_none()
         {
             Book tower = _excel.Has(TowerA);
             Assert.Equal(WriteOutcome.Written, _books.Save(tower).Outcome);
             _told.Clear();
-            _excel.Says = says;
+            _excel.Says = false;
             Assert.Equal(WriteOutcome.Failed, _books.Save(tower).Outcome);
             Assert.Empty(_told);
+
+            // Another add-in keeps Excel's events back. Nobody knows, and the file says what was saved: that is no refusal, and nobody is told that it was saved.
+            _excel.Says = null;
+            Assert.Equal(WriteOutcome.Written, _books.Save(tower).Outcome);
+            Assert.Empty(_told);
+        }
+
+        // While it is saved another workbook is, as by a macro. What Excel says of that one is nothing of this one.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_save_of_another_workbook_says_nothing_of_this_one(bool isOtherSaved)
+        {
+            Book tower = _excel.Has(TowerA), ramp = _excel.Has(Ramp);
+            _excel.Says = !isOtherSaved;
+            _excel.Saving = () => _books.AfterSave(ramp, isOtherSaved);
+            Assert.Equal(isOtherSaved ? WriteOutcome.Failed : WriteOutcome.Written, _books.Save(tower).Outcome);
+            Assert.Equal(new[] { "saved " + (isOtherSaved ? Ramp : TowerA) }, _told);
         }
 
         [Fact]

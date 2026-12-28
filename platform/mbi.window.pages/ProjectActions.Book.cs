@@ -259,6 +259,9 @@ namespace mbi.window.pages
         private void After(Job job, Task task, Action step) =>
             task.ContinueWith(_ => _window.Post(() => Step(job, step)), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
+        // The banner says that the workbook has another file.
+        private bool _isElsewhere;
+
         /// <summary>The spreadsheet program saved a workbook: the user pressed Save there, or gave it another file.</summary>
         internal void SavedThere(IOpenBook book)
         {
@@ -274,12 +277,19 @@ namespace mbi.window.pages
                 else if (!isOurs)
                 {
                     if (_book == book) LetGo();
-                    Say(SavedThereId, _program.Name + " saved the workbook as " + FileOf(saved) + ", so it is not " + Title + "'s any more. Open that file here to go on with it.", null, BannerKind.Info);
+                    string not = ", so it is not " + Title + "'s any more. ";
+                    Say(SavedThereId, _program.Name + (saved != null ? " saved the workbook as " + FileOf(saved) + not + "Open that file here to go on with it."
+                        : " saved the workbook in a place that is not known here" + not + "What you change there does not come into " + Title + "."), null, BannerKind.Info);
+                    _isElsewhere = true;
                     End(job, true);
                 }
                 else
                 {
                     _notices.Begin();
+
+                    // It was given another file, and has this one again.
+                    if (_isElsewhere) Say(SavedThereId, null);
+                    _isElsewhere = false;
 
                     // Another workbook of the file can be open by now, and the one that was saved is what the project knows of.
                     if (_book == null) Book();
