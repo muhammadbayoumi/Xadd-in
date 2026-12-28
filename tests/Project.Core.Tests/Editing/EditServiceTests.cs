@@ -793,6 +793,24 @@ namespace Platform.Tests.Editing
             Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", one, "Length", N(99))).Status);
         }
 
+        // The window brought the column with a value of the third row, or with a new row. The user filled it for the first two, and swapped them: their names tell.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Rows_with_names_of_their_own_are_told_by_them_whatever_the_new_column_holds(bool isInNewRow)
+        {
+            var rows = new[] { new[] { N(1), T("x") }, new[] { N(2), T("y") }, new[] { N(3), T("z") } };
+            var rig = new Rig(new[] { "No", "Name" }, rows.Take(isInNewRow ? 2 : 3).ToArray());
+            RowRef one = rig.At(HeaderRow + 1);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            EditBatch batch = isInNewRow ? new EditBatch("In").InsertRow("items", 2, new Dictionary<string, CellValue> { ["No"] = N(3), ["Name"] = T("z"), ["Length"] = N(30) })
+                : new EditBatch("Set").Set("items", rig.At(HeaderRow + 3), "Length", N(30));
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(batch).Status);
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Length" }, new[] { new[] { N(1), T("y"), N(22) }, new[] { N(2), T("x"), N(21) }, new[] { N(3), T("z"), N(30) } });
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", one, "Length", N(99))).Status);
+        }
+
         // Nobody numbered anything again: a note beside each row is no sign of it, and the edit is written.
         [Fact]
         public void Notes_that_came_beside_the_rows_are_no_new_numbers()

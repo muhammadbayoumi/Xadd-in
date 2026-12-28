@@ -123,9 +123,9 @@ namespace Platform.Tests.Editing
         }
 
         // Rows that hold the same but for their number (#2688). The window writes into some, and puts a row in or takes one out with it. Excel refuses the read
-        // after it, and before the next one the user
-        // sorts the rows anyhow, puts one in or takes one out, and numbers them again. The test knows which row is which. An edit then goes to its own row, or
-        // to one that holds the very same, which nobody can tell from it, or is refused; and where the user did nothing, it is written.
+        // after it, and before the next one the user sorts the rows anyhow, puts one in or takes one out, changes a length, and numbers them again. The test knows
+        // which row is which. An edit then goes to its own row, or to one that holds the very same, which nobody can tell from it, or is refused; and where the user
+        // moved nothing, it is written.
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
@@ -137,7 +137,7 @@ namespace Platform.Tests.Editing
                 var random = new Random(seed);
                 int count = random.Next(2, 6), next = 100;
                 string[] headers = hasColumn ? new[] { "No", "Name", "Length" } : new[] { "No", "Name" };
-                var rig = new Rig(headers, Enumerable.Range(1, count).Select(i => new[] { N(i), T(random.Next(4) == 0 ? "y" : "x"), None }.Take(headers.Length).ToArray()).ToArray());
+                var rig = new Rig(headers, Enumerable.Range(1, count).Select(i => new[] { N(i), T(random.Next(4) == 0 ? "y" : random.Next(4) == 0 ? "n" + i : "x"), None }.Take(headers.Length).ToArray()).ToArray());
                 List<RowRef> window = rig.Table.Rows.Select(r => new RowRef(r.Key, r.SheetRow)).ToList();
 
                 // What each row holds, by the row it was in the window: the name and the length.
@@ -159,12 +159,21 @@ namespace Platform.Tests.Editing
                 sheet = rig.Store.Read(Items()).Snapshot.Rows.Select(r => (r["No"].Number == 50 ? 50 : (int)r["No"].Number - 1, r["Name"].Text, r["Length"])).ToList();
                 List<(int Id, string Name, CellValue Length)> left = sheet.ToList();
                 bool isTouched = random.Next(4) > 0;
+                int changed = -2;
                 if (isTouched)
                 {
                     if (random.Next(3) == 0) sheet.Insert(random.Next(sheet.Count + 1), (-1, "x", random.Next(2) == 0 ? None : sheet[random.Next(sheet.Count)].Length));
                     else if (random.Next(3) == 0) sheet.RemoveAt(random.Next(sheet.Count));
                     if (random.Next(4) > 0) sheet = sheet.OrderBy(_ => random.Next()).ToList();
                     if (sheet.Count == 0) continue;
+
+                    // One length is changed as well: to a new one, or to that of another row.
+                    int other = random.Next(sheet.Count);
+                    if (random.Next(3) == 0 && sheet[other].Id >= 0)
+                    {
+                        changed = sheet[other].Id;
+                        sheet[other] = (changed, sheet[other].Name, random.Next(2) == 0 ? N(500) : sheet[random.Next(sheet.Count)].Length);
+                    }
                     rig.Store.Remove("items");
                     rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Length" }, sheet.Select((r, i) => new[] { N(i + 1), T(r.Name), r.Length }).ToArray());
                 }
@@ -175,7 +184,8 @@ namespace Platform.Tests.Editing
                 string before = string.Join("; ", rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["No"] + " " + r["Name"] + " " + r["Length"]));
                 EditTicket ticket = rig.Service.Submit(new EditBatch("Second").Set("items", window[meant], "Length", N(999)));
                 string story = "Seed " + seed + ", row " + meant + ": " + string.Join("; ", sheet.Select(r => r.Id + " " + r.Name + " " + r.Length)) + " -> " + ticket.Status;
-                Assert.True(isTouched || ticket.Status == EditStatus.Written, story);
+                bool isStill = !isTouched || (sheet.Count == left.Count && sheet.Select(r => r.Id).SequenceEqual(Enumerable.Range(0, left.Count)));
+                Assert.True(ticket.Status == EditStatus.Written || !isStill, story);
                 if (ticket.Status != EditStatus.Written)
                 {
                     refused++;
@@ -184,7 +194,15 @@ namespace Platform.Tests.Editing
                 }
                 written++;
                 int at = rig.Store.Read(Items()).Snapshot.Rows.ToList().FindIndex(r => r["Length"] == N(999));
-                Assert.True(sheet[at].Name == own.Name && sheet[at].Length == own.Length, story + " on " + at);
+
+                // Of the rows that hold the same by now, nobody can tell which is which: it is enough that one of them may take the edit.
+                (int Id, string Name, CellValue Length) landed = sheet[at];
+                List<int> alike = sheet.Where(r => r.Name == landed.Name && r.Length == landed.Length).Select(r => r.Id).ToList();
+
+                // A row that is out, or whose length the user changed, may be nowhere as the window left it. What stands in its place, if typed or changed too, cannot
+                // be told from it (#2430). A row that is as the window left it is never written over.
+                bool cannotTell = (changed >= 0 || sheet.All(r => r.Id != meant)) && alike.Any(id => id < 0 || id == changed);
+                Assert.True(cannotTell || alike.Contains(meant) || (landed.Name == own.Name && landed.Length == own.Length), story + " on " + at);
             }
             Assert.True(written > 150 && refused > 150, written + " written, " + refused + " refused");
         }

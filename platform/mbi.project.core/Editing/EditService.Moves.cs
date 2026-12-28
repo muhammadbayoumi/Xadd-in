@@ -41,8 +41,40 @@ namespace mbi.platform.editing
             if (before == null || !RowIndex.Of(before).ByKey.TryGetValue(row.Key, out were)) return true;
             int place = were.Count > 1 ? -1 : written.From.IndexOf(were[0].SheetRow - before.HeaderRow - 1);
             return place >= 0 && !_schemaOf[before.TableId].KeyHeaders.Any(key => written.Cells.ContainsKey(Unread.Cell(now.HeaderRow + 1 + place, key)))
-                   && !NumberedAgain(LeftBy(before, now, written), now, row.Key, true);
+                   && !IsAnother(before, LeftBy(before, now, written), now, row.Key);
         }
+
+        /// <summary>
+        /// Whether a key names another row by now than the window left under it (#2688). That table is known to the last cell, so no rows are counted: as many can be
+        /// alike as before, with one out and one in.
+        /// <para>
+        /// A row that stands under its own key as it was left is that row, or a twin that nobody can tell from it, and it says nothing of the others. Of the rest, the
+        /// one under the key is another one as soon as what was left there stands in some row now, or what stands there now was left in some row, by any of the
+        /// columns that both have or by those that came since. Only where neither is so did the user change it where it stands, or type a new one in its very place,
+        /// which cannot be told apart (#2430).
+        /// </para>
+        /// </summary>
+        private bool IsAnother(TableSnapshot before, TableSnapshot left, TableSnapshot now, string key)
+        {
+            List<RowSnapshot> were, are;
+            if (!RowIndex.Of(left).ByKey.TryGetValue(key, out were) || !RowIndex.Of(now).ByKey.TryGetValue(key, out are) || !HasColumnsOf(before, now)) return false;
+            if (_rest.Left != left || _rest.Now != now)
+            {
+                bool Stands(string name) => RowIndex.Of(left).ByKey.TryGetValue(name, out List<RowSnapshot> l) && RowIndex.Of(now).ByKey.TryGetValue(name, out List<RowSnapshot> n)
+                                            && l.Count == 1 && n.Count == 1 && Enumerable.Range(0, left.Headers.Count).All(c => l[0].At(c) == n[0].At(c));
+                _rest = (left, now, left.Rows.Where(r => !Stands(r.Key)).ToArray(), now.Rows.Where(r => !Stands(r.Key)).ToArray(),
+                         Enumerable.Range(before.Headers.Count, now.Headers.Count - before.Headers.Count + 1).SelectMany(columns => Proofs(left, now, columns)).ToArray());
+            }
+            RowSnapshot held = were[0], here = are[0];
+            return _rest.LeftRows.Contains(held) && _rest.Columns.Any(columns =>
+            {
+                bool Same(RowSnapshot row, RowSnapshot other) => columns.All(c => row.At(c) == other.At(c));
+                return !Same(here, held) && (_rest.NowRows.Any(row => Same(row, held)) || _rest.LeftRows.Any(row => Same(row, here)));
+            });
+        }
+
+        // The rows of the two that do not stand as they were left, and the columns to tell them by, so that they are looked for once for all the edits that wait.
+        private (TableSnapshot Left, TableSnapshot Now, RowSnapshot[] LeftRows, RowSnapshot[] NowRows, int[][] Columns) _rest;
 
         // The table as the window left it, and the reads and the write it was made of, so that all the rows that wait compare with one.
         private (TableSnapshot Before, TableSnapshot Now, Unread Written, TableSnapshot Left) _left;
@@ -176,14 +208,7 @@ namespace mbi.platform.editing
         /// one is enough: a value that is kept with its reason is better than one in another row (#2528).
         /// </para>
         /// </summary>
-        /// <param name="before">The table before, or as the window left it.</param>
-        /// <param name="now">The table now.</param>
-        /// <param name="key">The key.</param>
-        /// <param name="isLeft">
-        /// Whether that is known to the last cell, since the window left it so (#2688). Then a row that holds something else by now is another one as soon as what it
-        /// held stands anywhere, or what it holds was another row's: as many can be alike as before, with one out and one in.
-        /// </param>
-        private bool NumberedAgain(TableSnapshot before, TableSnapshot now, string key, bool isLeft = false)
+        private bool NumberedAgain(TableSnapshot before, TableSnapshot now, string key)
         {
             List<RowSnapshot> were, are;
             if (!RowIndex.Of(before).ByKey.TryGetValue(key, out were) || !RowIndex.Of(now).ByKey.TryGetValue(key, out are)) return false;
@@ -194,8 +219,7 @@ namespace mbi.platform.editing
             {
                 bool Same(RowSnapshot row, RowSnapshot other) => columns.All(c => row.At(c) == other.At(c));
                 int Count(TableSnapshot table, RowSnapshot like) => table.Rows.Count(row => Same(row, like));
-                if (Same(here, held)) return false;
-                return isLeft ? Count(now, held) > 0 || Count(before, here) > 0 : Count(now, held) >= Count(before, held) || Count(before, here) >= Count(now, here);
+                return !Same(here, held) && (Count(now, held) >= Count(before, held) || Count(before, here) >= Count(now, here));
             });
         }
 
