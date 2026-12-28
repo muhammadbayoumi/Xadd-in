@@ -406,8 +406,11 @@ namespace mbi.window.webview
                     m.Result = IntPtr.Zero;
                     return;
 
-                case WM_SYSCOMMAND when IsSize((int)((long)m.WParam & 0xFFF0)) && BrowserSilent?.Invoke() == true:
-                    _size = (int)((long)m.WParam & 0xFFF0);
+                // The last one counts, also over one that waits still and is older.
+                case WM_SYSCOMMAND when IsSize((int)((long)m.WParam & 0xFFF0)):
+                    bool waits = BrowserSilent?.Invoke() == true;
+                    _size = waits ? (int)((long)m.WParam & 0xFFF0) : 0;
+                    if (!waits) break;
                     m.Result = IntPtr.Zero;
                     return;
 

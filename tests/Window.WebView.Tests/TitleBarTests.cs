@@ -372,6 +372,15 @@ namespace Window.WebView.Tests
             _window.BrowserAsked();
             Assert.Equal(FormWindowState.Normal, _window.WindowState);
 
+            // It answered between two turns, and the user went on: the older size is not taken after the newer one.
+            silent = true;
+            Send(0x0112, 0xF020);
+            silent = false;
+            Send(0x0112, 0xF030);
+            _window.BrowserAsked();
+            Assert.Equal(FormWindowState.Maximized, _window.WindowState);
+            Send(0x0112, 0xF120);
+
             // The X takes its place, also where the window stays after it.
             silent = true;
             _window.PutOffClosing = () => true;

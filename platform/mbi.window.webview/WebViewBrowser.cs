@@ -104,6 +104,8 @@ namespace mbi.window.webview
         public void AskAnew()
         {
             if (_process == null) return;
+            // It answered, and nobody has looked yet: the turns it had missed are not this question's.
+            if (Answered) _silent = 0;
             // Nobody waits for the older one any more; its error is read all the same, as in Ask.
             _question?.ContinueWith(old => _ = old.Exception, TaskContinuationOptions.ExecuteSynchronously);
             Question();

@@ -666,6 +666,19 @@ namespace Window.WebView.Tests
             Assert.Equal(FormWindowState.Minimized, _window.WindowState);
         }
 
+        // Nobody asks a browser that has gone, so nobody else would take it.
+        [Fact]
+        public void A_size_that_waits_is_taken_as_the_page_is_given_up()
+        {
+            _window.Open();
+            Page(300).Open();
+            _window.BrowserSilent = () => !_made[0].Did.Contains("dispose");
+            SendMessage(_window.Handle, 0x0112, new IntPtr(0xF020), IntPtr.Zero);
+            Pump(() => _window.Controls.OfType<Label>().Any());
+            Assert.Single(_window.Controls.OfType<Label>());
+            Assert.Equal(FormWindowState.Minimized, _window.WindowState);
+        }
+
         // #2630: the answer to a question from before the X said nothing about a browser that had hung since.
         [Fact]
         public void The_users_close_waits_for_the_answer_to_a_question_of_its_own()
