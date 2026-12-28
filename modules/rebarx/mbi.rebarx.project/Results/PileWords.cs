@@ -155,10 +155,11 @@ namespace mbi.rebarx.ui.results
                         gaps.Add(used + " mm apart " + SpiralRange(data, n)
                                  + (count == 1 ? ". You entered " : " instead of ") + data.Typed("spacing" + n) + " mm");
                     }
-                    title = data.Text("type") + (even ? "'s rings are " : "'s last two rings are ") + IssueWords.And(gaps) + ".";
+                    title = data.Text("type") + "'s rings are " + IssueWords.And(gaps) + ".";
                     detail = even ? "Settings spreads them evenly, with a ring at both ends of the zone. Choose From top to keep "
                                     + (count == 1 ? data.Typed("spacing1") + " mm." : "the spacings you entered.")
-                                  : "Settings puts a ring at the bottom of each zone. Choose From top to leave it out.";
+                                  : count == 1 ? "The zone has room for one gap only. In Cage, lengthen the zone until " + data.Typed("spacing1") + " mm fits, or enter a Spacing of " + data.Typed("used1") + " mm or less."
+                                  : "Each zone has room for one gap only. In Cage, lengthen each zone until its Spacing fits, or enter a Spacing no larger than its gap.";
                     return true;
                 }
                 case PileRules.BarsOutsideZone:

@@ -136,15 +136,17 @@ namespace RebarX.UI.Tests
             Assert.Equal("old dxf", File.ReadAllText(dxf));
         }
 
+        // A pitch that the schedule rounds to 145 (Z-07): the one warning of the example, which has none of its own.
+        private static TableSnapshot RoundedPitch() => Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 12, 148));
+
         [Fact]
         public void SecondExportKeepsEarlierWarnings()
         {
-            Assert.NotNull(_export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge.xlsx", () => true));
+            Assert.NotNull(_export.Run(false, Sheets(Example.Workbook(RoundedPitch())), "P1", "Bridge.xlsx", () => true));
             string page = Path.Combine(_folder, "Bridge - Warnings.pdf");
             byte[] earlier = File.ReadAllBytes(page);
-            var clean = Sheets(Example.Workbook(Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 16, 1195))));
             Assert.Equal("Saved Bridge - P1 - Sheet 2.pdf. No warnings now: Bridge - Warnings.pdf is from an earlier export.",
-                _export.Run(false, clean, "P1", "Bridge.xlsx", () => true));
+                _export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge.xlsx", () => true));
             Assert.Equal(earlier, File.ReadAllBytes(page));
         }
 
@@ -168,7 +170,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void SlashAndLongPath()
         {
-            var sheets = Sheets(Example.Workbook(Example.Settings(Example.SettingsRow().Concat(new object[] { "East/West" }).ToArray())));
+            var sheets = Sheets(Example.Workbook(RoundedPitch(), Example.Settings(Example.SettingsRow().Concat(new object[] { "East/West" }).ToArray())));
             string deep = Directory.CreateDirectory(Path.Combine(_folder, new string('a', 223 - _folder.Length))).FullName;
             _dialogs.Answer = name => Path.Combine(deep, "s.pdf");
             Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge.xlsx", () => true));
