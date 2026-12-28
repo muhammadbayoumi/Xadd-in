@@ -46,6 +46,15 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void Each_zones_bar_circle_is_for_its_own_bar_size()
+        {
+            PileSchedule schedule = new Input().WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20).Build();
+
+            Assert.Equal(805, Zone(schedule, PileTables.Longitudinal, 0).BarCircle.Value);
+            Assert.Equal(810, Zone(schedule, PileTables.Longitudinal, 1).BarCircle.Value);
+        }
+
+        [Fact]
         public void A_cage_without_room_has_no_bar_circle_or_steel_area()
         {
             var input = new Input();
