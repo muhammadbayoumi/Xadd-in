@@ -192,8 +192,11 @@ namespace mbi.window.web
         }
 
         private void Send(string name, int line, string header, bool stay) =>
-            send(WebMessages.Message(WebMessages.Go).Add("page", WindowFrame.PlaceOf(owner.Project.Key, page)).Add("table", name).Add("row", line)
-                .Add("column", header).Add("stay", stay).ToString());
+            send(GoMessage(WindowFrame.PlaceOf(owner.Project.Key, page), name, line, header, stay));
+
+        internal static string GoMessage(string place, string name, int line, string header, bool stay) =>
+            WebMessages.Message(WebMessages.Go).Add("page", place).Add("table", name).Add("row", line)
+                .Add("column", header).Add("stay", stay).ToString();
 
         private void Clear()
         {

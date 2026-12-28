@@ -246,7 +246,12 @@ namespace mbi.window.pages
         internal void EndTyping(Action<bool> ended) => _window.EndTyping(Project, reason =>
         {
             _banners.RemoveAll(b => b.Id == TypingId);
-            if (reason != null) _banners.Add(new PageBanner(TypingId, reason, BannerKind.Warning));
+            if (reason != null)
+            {
+                var go = new PageAction("project.go-to-typing", "Go to cell", null,
+                    new ButtonAction(() => _window.GoToTyping(Project), () => !_isGone));
+                _banners.Add(new PageBanner(TypingId, reason, BannerKind.Warning, new[] { go }));
+            }
             ended(reason == null);
         });
 
