@@ -26,13 +26,20 @@ namespace mbi.rebarx.ui
                 if ((cage && zone) || (piles && table == PileTables.Piles))
                 {
                     var rows = Rows(read, RebarXTables.Find(table));
-                    for (int i = 0; i < rows.Count; i++)
-                        if (rows[i].SheetRow == chosen.SheetRow)
-                            return cage ? Zone(read, table, i, rows[i], numbers) : Pile(read, rows[i], numbers);
+                    int i = IndexOf(rows, chosen);
+                    if (i >= 0) return cage ? Zone(read, table, i, rows[i], numbers) : Pile(read, rows[i], numbers);
                 }
             }
             return new FactsBody("Details", new FactSection[0], cage ? "Select a zone to see its numbers here."
                 : piles ? "Select a pile to see its numbers here." : "Select a zone in Cage or a pile in Piles to see its numbers here.");
+        }
+
+        // After rows were added or removed above it, another row stands at the kept place until the window tells the right one (#2627).
+        private static int IndexOf(IReadOnlyList<RowSnapshot> rows, PageSelection chosen)
+        {
+            var same = Enumerable.Range(0, rows.Count).Where(i => string.Equals(rows[i].Key ?? "", chosen.Key ?? "", StringComparison.Ordinal)).ToList();
+            int at = same.FindIndex(i => rows[i].SheetRow == chosen.SheetRow);
+            return at >= 0 ? same[at] : same.Count == 1 && chosen.Key != null ? same[0] : -1;
         }
 
         private static IReadOnlyList<RowSnapshot> Rows(RebarXRead read, TableSchema schema) =>
@@ -92,7 +99,7 @@ namespace mbi.rebarx.ui
                 Add(Turns, Format(zone?.Turns, numbers, "0.0", ""));
                 Add(SpiralLength, Format(zone?.SpiralLength, numbers));
                 if (zone?.SpiralLap != null) Add("Lap", Lap(BarLabels.SpiralLap(zone.SpiralLap.Value, zone.SpiralLapInBars.Value)));
-                Add(Bars, first == null ? null : string.Join(" + ", bars.Select(b => Whole(b.PerPile) + " × " + Whole(b.Bar.Length))) + " mm");
+                Add(Bars, bars == null ? null : bars.Count == 0 ? Whole(0) : string.Join(" + ", bars.Select(b => Whole(b.PerPile) + " × " + Whole(b.Bar.Length))) + " mm");
                 // A zone has a last bar in each cage, so only one with another after it in its cage is a full one.
                 var full = bars?.GroupBy(b => b.From).FirstOrDefault(cage => cage.Count() > 1)?.First().Bar;
                 if (full != null) Add("C of a full bar", Format(full.C, numbers, "0.000", " turns"));

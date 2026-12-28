@@ -47,7 +47,7 @@ namespace RebarX.Pages.Tests
         {
             var row = read.Reads[schema].Snapshot.Rows[index];
             var body = RebarXDetails.Of(read, schema == Piles ? "piles" : "cage",
-                new PageSelection(schema.TableId, null, row.SheetRow), numbers ?? Numbers);
+                new PageSelection(schema.TableId, row.Key, row.SheetRow), numbers ?? Numbers);
             Assert.Equal(FactsLook.Values, body.Look);
             Assert.Single(body.Sections);
             return body;
@@ -173,7 +173,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal("#N/A|-2.00 m|-20.00 m|#N/A", Values(Show(read, Piles, 1)));
             Assert.Equal("PC9", Values(Show(read, Piles, 2)));
             Assert.Equal("Pile", Show(read, Piles, 4).Title);
-            var bare = RebarXDetails.Of(read, "piles", new PageSelection(Piles.TableId, null, read.Reads[Piles].Snapshot.Rows[3].SheetRow), Numbers);
+            var bare = RebarXDetails.Of(read, "piles", new PageSelection(Piles.TableId, "C", read.Reads[Piles].Snapshot.Rows[3].SheetRow), Numbers);
             Assert.Equal(("Pile C", "This pile has no numbers yet."), (bare.Title, bare.None));
         }
 
@@ -206,6 +206,30 @@ namespace RebarX.Pages.Tests
                 Case(number, CheckCells);
         }
 
+        private static string Total(string bars) => !bars.Contains(" × ") ? bars : bars.Replace(" mm", "").Split(new[] { " + " }, StringSplitOptions.None)
+            .Sum(b => int.Parse(b.Split(' ')[0], Numbers)).ToString(Numbers);
+
+        [Fact]
+        public void A_spiral_zone_that_makes_no_turn_has_no_bars_as_in_its_table()
+        {
+            var read = Typed(null, null, (SpiralZones, new[] { new object[] { "P1", 1, 50, 12, 150 }, new object[] { "P1", 2, 8950, 12, 150 } }));
+            Assert.True(read.TryZone(SpiralZones.TableId, 0, out _, out var zone));
+            Assert.Empty(zone.Placements);
+            Assert.Equal("0", Of(Show(read, SpiralZones), "Bars"));
+        }
+
+        [Fact]
+        public void The_chosen_row_is_found_by_its_key_where_another_stands_at_its_place()
+        {
+            var read = Case(12).Current;
+            var rows = read.Reads[Piles].Snapshot.Rows;
+            string At(string key, int place) => RebarXDetails.Of(read, "piles", new PageSelection(Piles.TableId, key, rows[place].SheetRow), Numbers).Title;
+            Assert.Equal("Pile " + rows[0].Key, At(rows[0].Key, 0));
+            Assert.Equal("Pile " + rows[0].Key, At(rows[0].Key, 1)); // A row was added above it.
+            Assert.Equal("Details", At("gone", 1));
+            Assert.Equal("Details", At(null, 1));
+        }
+
         private static void CheckCells(RebarXReads core, EditService edits)
         {
             var results = new RebarXResults(core);
@@ -218,9 +242,15 @@ namespace RebarX.Pages.Tests
                 {
                     var details = Show(core.Current, schema, i).Sections.Single().Facts.ToDictionary(f => f.Name, f => f.Value);
                     var cells = session.CellsOf(session.Rows[i]).ToDictionary(c => c.Header, c => c.Text);
-                    foreach (var column in part.Derived.Where(c => c.Header != "Bars"))
+                    foreach (var column in part.Derived)
                     {
                         var value = cells[column.Header];
+                        // The table gives the number and the last length, Details each length: the number is one.
+                        if (column.Header == "Bars")
+                        {
+                            Assert.Equal(value.Split(' ')[0], Total(details["Bars"]));
+                            continue;
+                        }
                         Assert.Equal(value == "–" || column.Unit == null ? value : value + " " + column.Unit, details[column.Header]);
                     }
                 }
