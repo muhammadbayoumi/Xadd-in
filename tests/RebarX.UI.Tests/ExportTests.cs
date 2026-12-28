@@ -696,6 +696,7 @@ namespace RebarX.UI.Tests
         [InlineData(false, true, true, "234")]
         [InlineData(true, false, false, "234")]
         [InlineData(true, false, true, "234")]
+        [InlineData(false, false, false, "23")]
         public void CaseViewsAndFiles(bool paired, bool lists, bool cad, string numbers)
         {
             Reader reader = Reader.Example();
@@ -713,6 +714,8 @@ namespace RebarX.UI.Tests
             Assert.Equal(files.OrderBy(f => f), Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(f => f));
             string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
             Assert.Equal(lists, text.Contains(Squeezed("P1's lists are longer than the space beside its drawings.")));
+            // The page names every sheet the export wrote.
+            Assert.Contains(Squeezed("Sheets " + string.Join(", ", numbers.Take(numbers.Length - 1)) + " and " + numbers.Last()), text);
             if (lists)
             {
                 var read = RebarXRead.Of(RebarXTables.All.ToDictionary(s => s, reader.Read), TextHasher.Instance);
@@ -721,7 +724,6 @@ namespace RebarX.UI.Tests
                     SheetNotes.Lines(type, read.Schedule.Preferences, Array.Empty<string>(), RebarXScheduleSheet.NumberOf(type)), read.Input.Revisions,
                     read.Input.References, read.Schedule.KeyPlan(type));
                 Assert.Contains(Squeezed(fit.DocumentsLeft + " of 38 documents don't fit there. The whole list is on Sheet " + fit.Sheets + "."), text);
-                Assert.Contains(Squeezed(paired ? "Sheets 2, 3 and 5" : "Sheets 2 and 4"), text);
                 if (!cad) Assert.Contains("GA-38", PdfText(Path.Combine(_folder, "Bridge - P1 - Sheet " + numbers.Last() + ".pdf")));
             }
         }

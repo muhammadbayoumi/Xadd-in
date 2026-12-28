@@ -94,8 +94,8 @@ namespace mbi.rebarx.ui
         // reads (HoldForPress).
         private Control _pressed;
         private IReadOnlyDictionary<TableSchema, ReadResult> _heldReads;
-        // The tab's two views, a choice of two under the list of types (the session's own form: a ComboBox for two items
-        // hides one of them), and the sheet's canvas, made the first time the sheet is shown.
+        // The tab's first two views, which every type has, under the list of types (the session's own form: a ComboBox
+        // hides all but one), and the sheet's canvas, made the first time the sheet is shown.
         private RadioButton _drawingsChoice;
         private RadioButton _sheetChoice;
         private DrawingCanvas _sheetCanvas;
