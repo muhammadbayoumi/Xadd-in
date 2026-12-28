@@ -18,20 +18,22 @@ namespace mbi.rebarx.ui.drawing
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
         private static double NotesTop(PileTypeSchedule type) => Title + Heading + Row * type.Bars.Count + 2;
-        private static double NotesEnd(PileTypeSchedule type) => NotesTop(type) + Note * (type.Blocked.Count == 0 ? 2 : 3);
+        private static double NotesEnd(PileTypeSchedule type, string references) =>
+            NotesTop(type) + Note * (2 + (references == null ? 0 : 1) + (type.Blocked.Count == 0 ? 0 : 1));
 
-        internal static double Factor(PileTypeSchedule type, Bounds room)
+        internal static double Factor(PileTypeSchedule type, Bounds room, string references = null)
         {
-            double height = NotesEnd(type) + (type.Bars.Count == 0 ? 0 : 4 + Title + 3 * MassRow);
+            double height = NotesEnd(type, references) + (type.Bars.Count == 0 ? 0 : 4 + Title + 3 * MassRow);
             return Math.Min((room.Width - 28) / Width, (room.Height - 28) / height);
         }
 
         private static string Kg(double? value) => value?.ToString("0.0", Invariant) ?? "-";
         private static string Piles(int count) => count.ToString(Invariant) + (count == 1 ? " PILE" : " PILES");
 
-        internal static IReadOnlyList<Layer> Layers(PileTypeSchedule type, Bounds room)
+        internal static IReadOnlyList<Layer> Layers(PileTypeSchedule type, Bounds room, string references = null,
+                                                    Func<string, double> projectWidth = null)
         {
-            double f = Factor(type, room), left = room.Centre.X - Width * f / 2, top = room.MaxY - 14;
+            double f = Factor(type, room, references), left = room.Centre.X - Width * f / 2, top = room.MaxY - 14;
             double size = 3.5 * f * Label.CapHeightPerEm;
             Point2 At(double x, double down) => new Point2(left + x * f, top - down * f);
             var ink = new List<Primitive>();
@@ -61,12 +63,21 @@ namespace mbi.rebarx.ui.drawing
             double notes = NotesTop(type) + Note / 2;
             Write("LENGTHS AND DIMENSIONS IN mm; MASSES IN kg.", notes);
             Write("\u00D8 OUTSIDE DIAMETER, @ PITCH (SHAPE 77), T TURNS (SHAPE 77), LAP (SHAPE 75).", notes + Note);
-            if (BarScheduleForm.LeftOut(type) is string leftOut) Write(leftOut, notes + 2 * Note);
+            double next = notes + 2 * Note;
+            if (references != null)
+            {
+                string line = "FOR CUTTING AND BENDING: THE A4 SCHEDULE, " + references + ".";
+                double width = projectWidth?.Invoke(line) ?? 0;
+                double fit = width > 0 ? Math.Min(size, Width * f * Label.CapHeightPerEm / width) : size;
+                ink.Add(new Label(default, At(0, next), line, fit, SizeUnit.Paper, MiddleLeft, 0, SheetRoles.Text));
+                next += Note;
+            }
+            if (BarScheduleForm.LeftOut(type) is string leftOut) Write(leftOut, next);
 
             var layers = new List<Layer> { SheetTable.Build("schedule.bars", At(0, Title), rows, size) };
             if (type.Bars.Count != 0)
             {
-                double start = NotesEnd(type) + 4;
+                double start = NotesEnd(type, references) + 4;
                 Write("SUMMARY", start + Title / 2, true);
                 layers.Add(Summary(type, At(0, start + Title), f, size));
             }

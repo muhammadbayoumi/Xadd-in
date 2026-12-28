@@ -108,6 +108,8 @@ namespace RebarX.UI.Tests
             var preferences = new PilePreferences(12000, 40, 60, 40, 100);
             var type = Type(preferences, count - 1);
             Assert.Equal(count, type.Bars.Count);
+            Assert.Equal(count == 21 ? "P1-03 01" : "P1-03 01 TO P1-03 02",
+                BarScheduleForm.References(type, Title, Array.Empty<Revision>(), 3));
             var pages = BarScheduleForm.Of(type, preferences, Title, Array.Empty<Revision>(), 3);
             Assert.Equal(count - 20, pages.Count);
             Assert.Equal(21, pages[0].Rows.Count);
@@ -168,6 +170,7 @@ namespace RebarX.UI.Tests
             var none = PileSchedule.Build(new PileProject(preferences, new[] { new PileTypeRow(0, "P1", 1000, 75, 400, 1) },
                 Array.Empty<LongitudinalZoneRow>(), Array.Empty<SpiralZoneRow>(), Array.Empty<RingZoneRow>(), Array.Empty<PileRow>())).Types.Single();
             Assert.Empty(none.Bars);
+            Assert.Null(BarScheduleForm.References(none, Title, Array.Empty<Revision>(), 3));
             Assert.Empty(BarScheduleForm.Of(none, preferences, Title, Array.Empty<Revision>(), 3));
             Assert.Null(BarScheduleForm.LeftOut(Type(preferences, 2)));
         }

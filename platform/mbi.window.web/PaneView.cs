@@ -24,6 +24,8 @@ namespace mbi.window.web
         private string tab, shown, last;
         private DrawingBody body;
         private DrawingView written;
+        // The project and the tab it was written for: the page sends them back with a pick.
+        private (FrameProject Project, string Tab) writtenFor;
         private string[] marks = Array.Empty<string>();
         private int width, high;
         private Dictionary<string, EntityRef> entities;
@@ -100,7 +102,7 @@ namespace mbi.window.web
             if (!page && regions.Expanded && across >= 700 && view.Parts.Count > 1 && view.Parts.Any(p => p.Layout != null))
                 across /= 2;
             int left = view.Parts.Any(part => part.Height == 0) ? availableHeight() : 0;
-            if (written != null && width == across && high == left && written.Sheet == view.Sheet &&
+            if (written != null && writtenFor == (project, tab) && width == across && high == left && written.Sheet == view.Sheet &&
                 written.Parts.Count == view.Parts.Count &&
                 written.Parts.Zip(view.Parts, Same).All(same => same))
             {
@@ -125,6 +127,7 @@ namespace mbi.window.web
             send(WebMessages.DrawingText(Room, parts));
             entities = next;
             written = view;
+            writtenFor = (project, tab);
             width = across;
             high = left;
             Mark(true);
@@ -159,6 +162,9 @@ namespace mbi.window.web
             else if (message.Text("room") != Room) return FrameAnswer.NotMine;
             if (!frame.BringUpToDate() || body == null || frame.ProjectKey != project.Project.Key ||
                 (page ? frame.PageBody != body || regions.PageWidth == 0 : !frame.Shows(tab))) return FrameAnswer.Dropped;
+            // The press can be on the drawing or the choices of another place, which were still on the screen.
+            if (page && message.Text("page") != frame.PageId) return FrameAnswer.Dropped;
+            if (message.Text("tab") != tab || message.Text("project") != project.Project.Key) return FrameAnswer.Dropped;
             if (!choose)
             {
                 string key = message.Text("entity");
@@ -169,8 +175,6 @@ namespace mbi.window.web
                 return FrameAnswer.Done;
             }
 
-            if (page && message.Text("page") != frame.PageId) return FrameAnswer.Dropped;
-            if (message.Text("tab") != tab || message.Text("project") != project.Project.Key) return FrameAnswer.Dropped;
             string value = message.Text("value");
             switch (message.Text("what"))
             {
