@@ -1450,6 +1450,8 @@ namespace RebarX.UI.Tests.Drawing
             var layout = RebarXSheet2.Layout.Of(FiveChanges(1400, 4000));
             Assert.True(layout.Under);
             Assert.Equal(0, layout.HeadPlan.Cut);
+            Assert.Equal(20, layout.HeadPlan.Ratio);       // in the head's first height it is whole only at 1:100
+            Assert.Equal(20, layout.ToePlan.Ratio);
             Assert.True(layout.HeadDetail.Height > 4000 / layout.HeadPlan.Ratio);
             Assert.True(layout.HeadPlan.Foot + layout.HeadPlan.Above / layout.HeadPlan.Ratio <= layout.HeadDetail.Height + 1e-6);
         }

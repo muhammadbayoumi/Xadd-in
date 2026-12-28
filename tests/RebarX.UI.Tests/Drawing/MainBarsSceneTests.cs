@@ -489,12 +489,12 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void ColumnsTooWideForTheTwoDetails_StayOffTheFramesMark()
         {
-            (double End, int Count, double Bar)[] runs = { (3500, 14, 20), (9000, 22, 16), (14500, 16, 40), (18000, 18, 12), (20000, 22, 40), (24000, 16, 40), (28000, 20, 40), (32000, 20, 40) };
-            var type = RebarXSheet2Tests.Type(2200, 32000,
+            (double End, int Count, double Bar)[] runs = { (4500, 12, 12), (18500, 22, 12), (24000, 12, 12), (29500, 22, 32), (38500, 22, 40), (42000, 20, 12) };
+            var type = RebarXSheet2Tests.Type(2200, 42000,
                 runs.Select((r, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : runs[i - 1].End, r.End, r.Count, r.Bar)).ToArray(),
-                new[] { new SpiralZoneRow(0, "P1", 0, 32000, 12, 150) }, cap: 1000);
+                new[] { new SpiralZoneRow(0, "P1", 0, 42000, 12, 150) }, cap: 1000);
             // 4 mm less over the mark, and still too wide.
-            Near(91.1, MainBarsScene.ReachMm(type, false));
+            Near(96.4, MainBarsScene.ReachMm(type, false));
             Assert.True(RebarXSheet2.Layout.Of(type).Under);
         }
 
