@@ -529,7 +529,9 @@ namespace Window.Pages.Tests
             (int, int, int) writes = Book.Writes;
             Book.CannotTell = WriteResult.Fail(outcome, "Nobody knows.");
             Press(isSave ? _one.Save : _one.OpenThere);
-            Assert.StartsWith((isSave ? "Tower A was not saved. " : "") + (outcome == WriteOutcome.Busy ? "Excel is busy." : "Excel refused it."), Says);
+            Assert.StartsWith((isSave ? "Tower A was not saved. " : "") + (outcome == WriteOutcome.Busy ? "Excel is busy."
+                : "The file Tower A.xlsx can't be reached, so nothing was written into its workbook. Check its folder or the network, or use Save as."), Says);
+            Assert.DoesNotContain("again.", outcome == WriteOutcome.Busy ? "" : Says);
             Assert.Equal((there, writes, 0), (There, Book.Writes, Book.Saves));
             Assert.Contains("P2 700", Here);
         }
@@ -544,6 +546,8 @@ namespace Window.Pages.Tests
             Book.Sheets.Adds("types", 0, ("Type", CellValue.FromText("P9")), ("Diameter", CellValue.FromNumber(600)));
             Book.QuestionsAnswer = WriteResult.Fail(WriteOutcome.Locked, "The workbook is protected.");
             Press(_one.OpenThere);
+            Assert.Equal((1, Here), (Book.QuestionWrites, There));
+            Assert.Single(_one.Project.Questions);
             Book.QuestionsAnswer = WriteResult.Written;
             Book.SaveAnswer = WriteResult.Fail(WriteOutcome.ReadOnly, "The workbook's file is read-only.");
             (int, int, int) writes = Book.Writes;

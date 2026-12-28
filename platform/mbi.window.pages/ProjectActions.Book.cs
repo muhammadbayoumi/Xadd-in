@@ -113,8 +113,8 @@ namespace mbi.window.pages
             string not = Not(() => answer = Project.GiveTo(book));
             if (not == null || answer.IsRestThere) return null;
 
-            // How to open it again is said already.
-            if (answer.Outcome == WriteOutcome.ReadOnly) return not;
+            // What to do is said already.
+            if (answer.Outcome == WriteOutcome.ReadOnly || answer.IsFileUnseen) return not;
             return not + (answer.Outcome == WriteOutcome.Busy || answer.Outcome == WriteOutcome.Locked || answer.Outcome == WriteOutcome.NoColumn ? " Then press " : " Press ") + OpenThere.Label + " again.";
         }
 

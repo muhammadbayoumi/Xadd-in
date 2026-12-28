@@ -36,6 +36,9 @@ namespace mbi.platform.projects
 
         /// <summary>Whether everything else went into the workbook, though it lacks the table of <see cref="TableId"/>.</summary>
         internal bool IsRestThere { get; set; }
+
+        /// <summary>Whether it stopped before it wrote, since nobody can see whether the project's file is read-only: its place does not answer.</summary>
+        internal bool IsFileUnseen { get; set; }
     }
 
     /// <summary>What became of a file that the spreadsheet program saved.</summary>
@@ -374,7 +377,8 @@ namespace mbi.platform.projects
             // Before anything is written, and not only where a value differs (#2816): a row can be replaced by one with its values. One that cannot be saved, or of which
             // that is not known, is never written into. Where it has all that the project has, it can still be shown as it is.
             WriteResult can = book.CanSave();
-            if (can.Outcome != WriteOutcome.Written) return isSaving || IsAheadOfBook ? Heard(new BookAnswer(can.Outcome, null, can.Detail, met.News)) : met;
+            if (can.Outcome != WriteOutcome.Written) return isSaving || IsAheadOfBook
+                ? Heard(new BookAnswer(can.Outcome, null, can.Detail, met.News) { IsFileUnseen = can.Outcome == WriteOutcome.Failed }) : met;
             BookAnswer given = Heard(WriteTo(book.Cells));
             ProjectNews news = ProjectNews.Of(met.News, given.News);
 

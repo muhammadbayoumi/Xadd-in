@@ -203,6 +203,7 @@ namespace mbi.window.pages
         /// <param name="file">The name of the project's file.</param>
         internal string WhyNot(BookAnswer answer, string file)
         {
+            if (answer.IsFileUnseen) return "The file " + file + " can't be reached, so nothing was written into its workbook. Check its folder or the network, or use Save as.";
             string table = answer.TableId == null ? null : Table(answer.TableId);
             switch (answer.Outcome)
             {
