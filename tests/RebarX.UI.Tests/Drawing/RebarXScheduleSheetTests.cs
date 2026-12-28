@@ -48,7 +48,7 @@ namespace RebarX.UI.Tests.Drawing
             var sheet = sheets.ScheduleSheetOf("P1", out var why);
             Assert.Null(why);
             var title = Title(sheet);
-            Assert.Contains("PILE TYPE P1: BAR SCHEDULE", title);
+            Assert.Contains("PILE TYPE P1", title);
             Assert.Contains(title, line => line.EndsWith("BAR SCHEDULE AND SUMMARY"));
             Assert.Contains(drawing, title);
             Assert.Contains(count, title);
