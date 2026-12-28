@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -178,8 +179,10 @@ namespace Gallery.Tests
             // The faded end of a name is an animation too, by its scrolling and not by the clock: it is there always, and still.
             Until(() => !Checking && Is("document.fonts.status === 'loaded' && document.getAnimations().every(a => a.timeline !== document.timeline)"));
             byte[] before, now = null;
+            var clock = Stopwatch.StartNew();
             do
             {
+                Assert.True(clock.Elapsed.TotalSeconds < 60, Checking ? "The checks have not ended within 60 seconds." : "Two pictures in a row still differ after 60 seconds.");
                 Paint();
                 before = now;
                 using var file = new MemoryStream();
@@ -188,7 +191,7 @@ namespace Gallery.Tests
             }
             while (before == null || Checking || !now.SequenceEqual(before));
             using var picture = new Bitmap(new MemoryStream(now));
-            Assert.Equal(Pixels(Read<int>("innerWidth"), Read<int>("innerHeight")), picture.Size);
+            using (DpiContext.Enter(DpiAwareness.PerMonitorV2, NativeDpiApi.Instance)) Assert.Equal(Window.ClientSize, picture.Size);
             return now;
         }
 

@@ -192,6 +192,8 @@ namespace Gallery.Tests
                 Until(() => page.Is("!document.querySelector('[data-state=refused]')"));
                 page.Click("document.querySelector('.table-new [data-at=\"0\"]')");
                 page.Press("C", "-", "0", "1", "Tab", "P", "1", "Tab", "5", "1", "2");
+                // The checks of words do not read what stands in an open cell.
+                Until(() => page.Read<string>("[0, 1].map(at => document.querySelector('[data-cursor]')?.closest('tr').querySelector(`[data-at=\"${at}\"]`)?.textContent).concat(document.querySelector('.table-editor input').value).join()") == "C-01,P1,512");
                 See("new-row");
                 page.Press("Escape");
                 page.Click("document.querySelector('[data-kind=add]')");
@@ -215,7 +217,15 @@ namespace Gallery.Tests
                 OpenPlan(page);
                 page.Click("document.querySelector('.table-grid tr[data-row] [data-at]')");
                 page.Read("{ const card = document.querySelector('.table-card'); card.scrollTop = (card.scrollHeight - card.clientHeight) / 2; }");
-                Until(() => page.Is("!document.querySelector('[data-row=\"1\"]')"));
+                // The rows of the middle stand there, one under the other over all of the card's room.
+                Until(() => page.Is(@"(() => {
+                    const card = document.querySelector('.table-card'), names = [];
+                    for (let y = 34 * 1.5; y < card.clientHeight - 17; y += 34) {
+                        const box = card.getBoundingClientRect(), cell = document.elementFromPoint(box.left + 60, box.top + y)?.closest('tr[data-row]');
+                        names.push(Number(cell?.querySelector('[data-at=""0""]').textContent.slice(2)));
+                    }
+                    return names.length > 1 && names[0] > 200 && names.every((name, i) => name === names[0] + i);
+                })()"));
                 faults.AddRange(Faults(page, "many", "clay.light", width));
             }
             Assert.True(faults.Count == 0, string.Join(Environment.NewLine, faults));
