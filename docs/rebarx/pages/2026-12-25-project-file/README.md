@@ -62,7 +62,7 @@ When Excel refuses a table, the rest wait, `Workbook.Save` is not called, and th
 
 **A formula in the open workbook is never written over.** Its value is Excel's to work out, so another value of it is no change of the user's: a pile that was deleted here stays deleted when a formula beside it gives something else. Where the window holds another value once everything is written, the formula stands, and the banner says so: "P1, Diameter: a formula in Excel gives 640 and not 700. It was left as it is, and stands here too." What Excel fills by itself in a new row stays too. Where a formula gives a pile its mark, the pile is still one pile, and has the mark that Excel gives it.
 
-**The order of the rows is the open workbook's.** A row that both sides have never goes out and comes back only to stand elsewhere, since it would lose its format, its comments and its formulas. The window has no way to move a row, so its order is another one only after an Undo, or where a sorted workbook was closed unsaved. It then takes the workbook's order, and a new row stays under the one it was typed under.
+**The order of the rows is the open workbook's.** A row that both sides have never goes out and comes back only to stand elsewhere, since it would lose its format, its comments and its formulas. The window has no way to move a row, so its order is another one only after an Undo, or where a sorted workbook was closed unsaved. It then takes the workbook's order, and a new row stays under the one it was typed under. So there another order of a type's zones alone is no change of that type either.
 
 `Workbook.Save` also saves whatever else the user changed in that workbook. The window says so: "Excel saved Tower A.xlsx with everything changed in it."
 

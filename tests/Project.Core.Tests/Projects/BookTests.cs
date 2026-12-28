@@ -1024,28 +1024,62 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(Piles + "; K4 P1 _", Here("piles"));
         }
 
-        // Two piles with no mark hold the same, with K7 between them, and one of the two levels is a formula. The one that goes is the one above K7.
+        // Nor is a level, where that is a formula which gives nothing yet, and no mark was typed.
         [Fact]
-        public void Of_two_piles_that_are_alike_each_goes_by_the_named_ones_around_it()
+        public void A_level_that_a_formula_leaves_blank_is_told()
         {
-            Workbook(piles: "_ P1 -1; K7 P1 -3; _ P1 -1");
+            _excel.Formula = ("piles", "Level", r => r["Type"].IsBlank ? CellValue.Empty : CellValue.FromNumber(-50));
+            _excel.WorksOut = true;
+            Meets();
+            _project.Do(b => b.InsertRow("piles", 3, new Dictionary<string, CellValue> { ["Level"] = CellValue.FromNumber(-5) }));
+            ProjectNews news = _project.WriteTo(_excel).News;
+            Assert.Empty(news.Arrivals);
+            Assert.Equal((JoinNoteKind.FormulaStands, -5d, true), (news.Notes.Single().Kind, news.Notes.Single().Cells.Single().Here.Number, news.Notes.Single().Cells.Single().There.IsBlank));
+            Assert.Equal(Piles, Here("piles"));
+        }
+
+        // A row is blank there but for its formula, and K4 under it has nothing but its mark, which is one. Of a new pile the right name is told.
+        [Fact]
+        public void A_row_that_was_blank_before_takes_no_piles_place()
+        {
+            _excel.Formula = ("piles", "Mark", r => CellValue.FromText("K5"));
+            Workbook(piles: "K1 P1 -1; _ _ _; K4 _ _");
+            _excel.Works("piles", 1, "Mark", r => CellValue.Empty);
+            _excel.Works("piles", 2, "Mark", r => CellValue.FromText("K4"));
+            _excel.Formula = ("piles", "Mark", r => CellValue.FromText("K5"));
+            Meets();
+            _project.Do(b => b.InsertRow("piles", _project.Edits.Current.Tables["piles"].BodyRowCount, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K99") }));
+            ProjectNews news = _project.WriteTo(_excel).News;
+            Assert.Empty(news.Arrivals);
+            Assert.Equal(("K99", "K5"), (news.Notes.Single().Key, news.Notes.Single().Cells.Single().There.Text));
+            Assert.Equal(("K1 P1 -1; K4 _ _; K5 _ _", "K1 P1 -1; K4 _ _; K5 _ _"), (Here("piles"), Excel("piles")));
+        }
+
+        // Two piles with no mark hold the same, with another between them, and one of the two levels is a formula. The one that goes is the one above that one,
+        // whether that has a name or only a level of its own.
+        [Theory]
+        [InlineData("K7")]
+        [InlineData("_")]
+        public void Of_two_piles_that_are_alike_each_goes_by_the_ones_around_it(string mark)
+        {
+            Workbook(piles: "_ P1 -1; " + mark + " P1 -3; _ P1 -1");
             _excel.Works("piles", 2, "Level", r => CellValue.FromNumber(-1));
             Meets();
             IReadOnlyList<int> numbers = _excel.Numbers("piles");
             _project.Do(b => b.DeleteRow("piles", new RowRef("", _project.Edits.Current.Tables["piles"].Rows[0].SheetRow)));
-            Assert.Equal("K7 P1 -3; _ P1 -1", Here("piles"));
+            Assert.Equal(mark + " P1 -3; _ P1 -1", Here("piles"));
             Meets();
             Writes();
-            Assert.Equal(("K7 P1 -3; _ P1 -1", "K7 P1 -3; _ P1 -1"), (Here("piles"), Excel("piles")));
+            Assert.Equal((mark + " P1 -3; _ P1 -1", mark + " P1 -3; _ P1 -1"), (Here("piles"), Excel("piles")));
             Assert.Equal(numbers.Skip(1), _excel.Numbers("piles"));
             Assert.Single(_excel.Formulas("piles"));
 
-            // Another one like it is typed under K7's neighbour above: it comes there.
+            // Another one like it is typed above that one, under K6: it comes there.
             _project.Do(b => b.InsertRow("piles", 0, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K6"), ["Type"] = CellValue.FromText("P1") }));
             _project.Do(b => b.InsertRow("piles", 1, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("P1"), ["Level"] = CellValue.FromNumber(-1) }));
             Meets();
             Writes();
-            Assert.Equal(("K6 P1 _; _ P1 -1; K7 P1 -3; _ P1 -1", "K6 P1 _; _ P1 -1; K7 P1 -3; _ P1 -1"), (Here("piles"), Excel("piles")));
+            Assert.Equal(("K6 P1 _; _ P1 -1; " + mark + " P1 -3; _ P1 -1", "K6 P1 _; _ P1 -1; " + mark + " P1 -3; _ P1 -1"), (Here("piles"), Excel("piles")));
             Assert.Equal(numbers.Skip(1), _excel.Numbers("piles").Where(numbers.Contains));
         }
 
@@ -1079,6 +1113,22 @@ namespace Platform.Tests.ProjectList
             ProjectNews news = _project.Meet(_excel, null).News;
             Assert.Empty(news.Notes);
             Assert.Equal((Excel("zones"), "P1 2 25; P1 1 10; P2 1 30"), (Here("zones"), Here("zones")));
+        }
+
+        // A zone is added here. There the zones are sorted, which says nothing, and one gets another length: the window's zones stand, and what is not taken is told.
+        [Fact]
+        public void What_was_typed_there_beside_a_new_zone_here_is_told()
+        {
+            Meets();
+            _project.Do(b => b.InsertRow("zones", 2, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("P1"), ["No."] = CellValue.FromNumber(3), ["Length"] = CellValue.FromNumber(30) }));
+            _excel.Moves("zones", 0, 1);
+            _excel.Type("zones", 0, "Length", CellValue.FromNumber(25));
+            JoinNote note = _project.Meet(_excel, null).News.Notes.Single();
+            Assert.Equal((JoinNoteKind.PartsTaken, "P1"), (note.Kind, note.Key));
+            Assert.Contains(note.Cells, cell => cell.Header == "Length" && cell.There.Number == 25);
+            Writes();
+            Assert.Equal(Excel("zones"), Here("zones"));
+            Assert.Equal(4, _excel.Rows("zones").Count);
         }
 
         // A pile's mark is worked out of its type, which is renamed here: the pile has another name there by then, and the file still the old one.
@@ -1844,7 +1894,7 @@ namespace Platform.Tests.ProjectList
                         foreach (RowSnapshot pile in _excel.Rows("piles"))
                         {
                             bool isTyped = typedOver.Contains(pile["Mine"].ToString());
-                            Assert.True(_excel.Formulas("piles").Any(f => f.SheetRow == pile.SheetRow) != isTyped && (!isTyped || pile["Twice"].Text == "typed"), $"{Where()}: {pile.Key} has a formula, or what was typed over it, no longer.");
+                            Assert.True(_excel.Formulas("piles").Any(f => f.SheetRow == pile.SheetRow && f.Column == _excel.Read(Schema("piles")).Snapshot.Headers.ToList().IndexOf("Twice")) != isTyped && (!isTyped || pile["Twice"].Text == "typed"), $"{Where()}: {pile.Key} has a formula, or what was typed over it, no longer.");
                         }
 
                     // A name that is alone on both sides is one row, so one of two of a name takes the row of the other where that went since a refusal.

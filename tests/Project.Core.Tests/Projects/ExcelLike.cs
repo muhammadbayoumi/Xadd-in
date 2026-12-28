@@ -235,7 +235,8 @@ namespace Platform.Tests.ProjectList
             ReadResult read = _store.Read(_schemas[tableId]);
             if (!read.Found) return new FormulaCell[0];
             List<string> headers = read.Snapshot.Headers.ToList();
-            return _formulas.Where(f => f.Key.TableId == tableId && _rows[tableId].Contains(f.Key.Row)).SelectMany(f => f.Value.Keys.Select(h => new FormulaCell(tableId, _headerRow[tableId] + 1 + _rows[tableId].IndexOf(f.Key.Row), headers.FindIndex(t => TableHeaders.Comparer.Equals(t, h)))).ToList());
+            Dictionary<int, int> places = _rows[tableId].Select((number, row) => (number, row)).ToDictionary(r => r.number, r => r.row);
+            return _formulas.Where(f => f.Key.TableId == tableId && places.ContainsKey(f.Key.Row)).SelectMany(f => f.Value.Keys.Select(h => new FormulaCell(tableId, _headerRow[tableId] + 1 + places[f.Key.Row], headers.FindIndex(t => TableHeaders.Comparer.Equals(t, h))))).ToList();
         }
 
         /// <summary>Whether a formula stands in a cell.</summary>
