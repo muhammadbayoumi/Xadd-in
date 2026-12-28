@@ -794,7 +794,7 @@ namespace mbi.platform.editing
             // before it deletes, as one of a paste that added a row, keeps its way (#2467 rows 1 and 2).
             if (work.Kind == StepKind.Redo && canTakeBack && end != null && deletes.Count > 0 && step.Deleted.Count == 0 && step.Sets.Count > 0 && NumbersBack())
                 return AsBefore();
-            // Nor claim it where Excel took some rows of the call that it refused: it takes them one by one (#2467 row 3).
+            // Nor claim it where Excel took some of the call that it refused: it takes rows one by one, and numbers block by block (#2467 row 3).
             bool took = canTakeBack && end != null && !wrote && Took();
             if (took && end.Status == EditStatus.Refused) end = EditTicket.Refused(work.Batch, end.Refusal, end.Detail, true);
 
@@ -849,14 +849,15 @@ namespace mbi.platform.editing
                        && _store.DeleteRows(schema, back.Select(r => r.Row).ToList()).Outcome == WriteOutcome.Written;
             }
 
-            // The rows of a refused call that Excel took, kept as written. Rows came in where the call put its own, with every other row where that leaves it; or rows
-            // that the call deletes are gone.
+            // What Excel took of a refused call, kept as written: numbers that stand in the sheet now; rows where the call put its own, with every other row where that
+            // leaves it; or rows gone that the call deletes.
             bool Took()
             {
                 TableSnapshot now = _store.Read(schema).Snapshot;
                 if (now == null || now.HeaderRow != table.HeaderRow) return false;
                 int more = now.BodyRowCount - table.BodyRowCount;
                 if (more < 0) work.WrittenParts.AddRange(deletes.Where(d => Find(now, d.Row, true) == null).Select(d => d.Source));
+                else if (more == 0) work.WrittenParts.AddRange(sets.Where(s => s.Value != s.Expected && RowAt(now, s.Row.SheetRow)[s.Header] == s.Value).Select(s => s.Source));
                 else if (more > 0 && refused != null && more <= refused.Count())
                 {
                     int first = table.HeaderRow + 1 + refused.Key;
