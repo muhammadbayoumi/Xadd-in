@@ -20,10 +20,11 @@ namespace mbi.platform.projects
         /// </summary>
         IOpenBook Find(string path);
 
-        /// <summary>The open workbooks, in the order they were first seen; one that was never saved has no path. While the program is busy, those that were known.</summary>
-        IReadOnlyList<IOpenBook> All();
+        /// <summary>The open workbooks, in the order they were first seen; one that was never saved has no path.</summary>
+        /// <param name="isWhole">No while the program does not tell of all of them, or where one is: such a one is left out.</param>
+        IReadOnlyList<IOpenBook> All(out bool isWhole);
 
-        /// <summary>The workbook in front there, such as the one a button was pressed in; null where there is none, or while the program is busy.</summary>
+        /// <summary>The workbook in front there, such as the one a button was pressed in; null where there is none, or while the program does not tell which, or where it is.</summary>
         IOpenBook Front();
 
         /// <summary>Opens a file there, or gives its workbook that is open already.</summary>

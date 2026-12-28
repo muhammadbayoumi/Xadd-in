@@ -174,15 +174,41 @@ namespace Platform.Tests.ProjectList
             _excel.Has(TowerA);
             _excel.Has(null, "Book1");
             Book ramp = _excel.Has(Ramp);
-            IReadOnlyList<IOpenBook> all = _books.All();
+            IReadOnlyList<IOpenBook> all = _books.All(out bool isWhole);
+            Assert.True(isWhole);
             Assert.Equal(new[] { TowerA, null, Ramp }, all.Select(b => b.Path));
             Assert.Same(_books.Find(Ramp), all[2]);
-            _excel.IsBusy = true;
-            Assert.Equal(3, _books.All().Count);
-            _excel.IsBusy = false;
             _excel.Closes(ramp);
-            Assert.Equal(new[] { TowerA, null }, _books.All().Select(b => b.Path));
+            Assert.Equal(new[] { TowerA, null }, _books.All(out isWhole).Select(b => b.Path));
+            Assert.True(isWhole);
             Assert.Equal(new[] { "closed " + Ramp }, _told);
+        }
+
+        // A list with some left out says so, or the user would read that there are no others. One that is known, and does not say its place just now,
+        // can have been saved under another name: what it was called before is no answer.
+        [Fact]
+        public void A_list_that_is_not_whole_says_so()
+        {
+            _excel.IsBusy = true;
+            Assert.Empty(_books.All(out bool isWhole));
+            Assert.False(isWhole);
+            _excel.IsBusy = false;
+            Book tower = _excel.Has(TowerA), ramp = _excel.Has(Ramp);
+            Assert.Equal(2, _books.All(out isWhole).Count);
+            _excel.IsBusy = true;
+            Assert.Equal(2, _books.All(out isWhole).Count);
+            Assert.False(isWhole);
+            _excel.IsBusy = false;
+
+            tower.IsMute = true;
+            Assert.Equal(new[] { Ramp }, _books.All(out isWhole).Select(b => b.Path));
+            Assert.False(isWhole);
+            _excel.InFront = tower;
+            Assert.Null(_books.Front());
+            tower.IsMute = false;
+            Assert.Equal(TowerA, _books.Front().Path);
+            Assert.Equal(2, _books.All(out isWhole).Count);
+            Assert.True(isWhole);
         }
 
         [Fact]

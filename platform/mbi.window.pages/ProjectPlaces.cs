@@ -125,6 +125,7 @@ namespace mbi.window.pages
             Begun();
 
             // With a second product here, the window will ask which.
+            _asked++;
             Told(_projects.Make(_projects.Products.First(p => p.Format != null)), "");
         }, () => _projects.Products.Any(p => p.Format != null), null, emphasis, null, key));
 
@@ -147,26 +148,27 @@ namespace mbi.window.pages
         {
             if (_program == null) return null;
             var lines = new List<PageAction> { new PageAction("projects.open.file", "Project file…", null, new ButtonAction(AskAndOpen)) };
-            var open = _program.All().Select(b => new { b.Path, IsOurs = IsOurs(b) }).ToList();
+            var open = _program.All(out bool isWhole).Select(b => new { b.Path, IsOurs = IsOurs(b) }).ToList();
             List<string> ours = open.Where(b => b.Path != null && b.IsOurs == true).Select(b => b.Path).ToList();
             lines.AddRange(ours.Select(path => new PageAction("projects.open.there." + path.ToUpperInvariant(), FileOf(path), null, new ButtonAction(() => OpenThere(new[] { path })))));
             if (ours.Count > 1)
                 lines.Add(new PageAction("projects.open.all", (ours.Count == 2 ? "Both" : "All " + ours.Count) + " workbooks open in " + _program.Name, null, new ButtonAction(() => OpenThere(ours))));
 
+            bool hasHidden = open.Any(b => b.IsOurs == true && b.Path == null);
+            if (hasHidden) lines.Add(Inactive("projects.open.no-file", "A project in " + _program.Name + " has no file here", NoFileHere));
+
             // Nothing is said to be missing that was not looked for.
-            if (open.Any(b => b.IsOurs == null))
-                lines.Add(Inactive(_program.Name + " is busy", _program.Name + " is busy, so not every workbook is listed. Finish the cell that is being edited there, or close its dialog. Then open this menu again."));
-            else if (open.Any(b => b.IsOurs == true && b.Path == null))
-                lines.Add(Inactive("A project in " + _program.Name + " has no file here", NoFileHere));
-            else if (ours.Count == 0 && open.Count > 0)
-                lines.Add(Inactive("No " + Products() + " project is open in " + _program.Name, "No workbook that is open in " + _program.Name + " holds " + Products() + " tables."));
+            if (!isWhole || open.Any(b => b.IsOurs == null))
+                lines.Add(Inactive("projects.open.busy", _program.Name + " is busy", _program.Name + " is busy, so not every workbook is listed. Finish the cell that is being edited there, or close its dialog. Then open this menu again."));
+            else if (ours.Count == 0 && open.Count > 0 && !hasHidden)
+                lines.Add(Inactive("projects.open.none", "No " + Products() + " project is open in " + _program.Name, "No workbook that is open in " + _program.Name + " holds " + Products() + " tables."));
             return lines.AsReadOnly();
         }
 
         // One that was never saved, with a sheet of a project copied into it, or one opened from the web that no folder here keeps.
         private string NoFileHere => "A workbook open in " + _program.Name + " holds " + Products() + " tables, but its file is not on this computer. Save it in a folder here, then open it.";
 
-        private static PageAction Inactive(string label, string why) => new PageAction("projects.open.none", label, null, new ButtonAction(() => { }, () => false, () => why));
+        private static PageAction Inactive(string id, string label, string why) => new PageAction(id, label, null, new ButtonAction(() => { }, () => false, () => why));
 
         private string Products() => string.Join(" or ", _projects.Products.Where(p => p.Format != null).Select(p => p.Name));
 
@@ -211,9 +213,13 @@ namespace mbi.window.pages
             Tell();
         }
 
+        // How many files were asked for. What the user asked for last is what comes to the front: a slow one from before does not take its place.
+        private int _asked;
+
         // Opens a file as a project, and shows it, or says why not.
         private void OpenFile(string path)
         {
+            int turn = ++_asked;
             Task<ProjectOpened> opening = _projects.OpenAsync(path);
             var slow = new PageBanner("projects.opening." + path.ToUpperInvariant(), "'" + FileOf(path) + "' takes long to open. You can go on meanwhile.");
             if (!opening.IsCompleted)
@@ -222,7 +228,7 @@ namespace mbi.window.pages
                 {
                     if (opening.IsCompleted || _isDisposed || _banners.Any(b => b.Id == slow.Id)) return;
                     _banners.Add(slow);
-                    _window.ShowProjects();
+                    if (turn == _asked) _window.ShowProjects();
                     Tell();
                 }));
             }
@@ -230,14 +236,14 @@ namespace mbi.window.pages
             {
                 if (_isDisposed) return;
                 _banners.RemoveAll(b => b.Id == slow.Id);
-                Told(opening.Result, path);
+                Told(opening.Result, path, turn == _asked);
             }), TaskScheduler.Default);
         }
 
         private static string FileOf(string path) => path.Substring(path.LastIndexOf('\\') + 1);
 
-        // A project to show, or why there is none. path: its file's, or blank for a new one.
-        private void Told(ProjectOpened opened, string path)
+        // A project to show, or why there is none. path: its file's, or blank for a new one. isLast: whether nothing else was asked for since.
+        private void Told(ProjectOpened opened, string path, bool isLast = true)
         {
             Follow();
             if (opened.Project == null)
@@ -246,7 +252,7 @@ namespace mbi.window.pages
                 _banners.RemoveAll(b => b.Id == id);
                 _banners.Add(new PageBanner(id, WhyNot(opened, path), BannerKind.Warning));
             }
-            Front(opened.Project);
+            if (isLast || opened.Project == null) Front(opened.Project);
 
             // Its workbook can be open already, with more in it than the file.
             if (opened.Project != null) Of(opened.Project)?.ComeBack();

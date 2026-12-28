@@ -64,6 +64,9 @@ namespace mbi.platform.projects
             internal IOpenBook Open;
             internal string Path, Name;
 
+            // Whether the program told where it is the last time it was asked. Else its path is the one from before: it can have another file by now.
+            internal bool IsPlaced;
+
             // The program began to close it. Whether it did is seen after that: the user can cancel it.
             internal bool IsClosing;
 
@@ -99,11 +102,12 @@ namespace mbi.platform.projects
         }
 
         /// <inheritdoc/>
-        public IReadOnlyList<IOpenBook> All()
+        public IReadOnlyList<IOpenBook> All(out bool isWhole)
         {
-            Look();
+            bool isTold = Look();
             List<Entry> gone = Gone();
-            List<IOpenBook> all = _all.Select(e => e.Open).ToList();
+            isWhole = isTold && _all.All(e => e.IsPlaced);
+            List<IOpenBook> all = _all.Where(e => e.IsPlaced).Select(e => e.Open).ToList();
             Tell(gone);
             return all;
         }
@@ -112,7 +116,8 @@ namespace mbi.platform.projects
         public IOpenBook Front()
         {
             TBook book = _source.Active();
-            return book == null ? null : Known(book).Open;
+            Entry entry = book == null ? null : Known(book);
+            return entry != null && entry.IsPlaced ? entry.Open : null;
         }
 
         /// <inheritdoc/>
@@ -133,10 +138,12 @@ namespace mbi.platform.projects
             return BookOpening.Refused(entry.Path != null && HasItsName(entry) ? two : Name + " has " + file + " open from a place that is not known here. Open it from its folder.");
         }
 
-        // Asks the program which are open. One that is busy says nothing, and what was known stands.
-        private void Look()
+        // Asks the program which are open. One that is busy says nothing, and what was known stands: no then.
+        private bool Look()
         {
-            foreach (TBook book in _source.All() ?? new TBook[0]) Known(book);
+            IEnumerable<TBook> all = _source.All();
+            foreach (TBook book in all ?? new TBook[0]) Known(book);
+            return all != null;
         }
 
         private Entry Known(TBook book)
@@ -150,7 +157,8 @@ namespace mbi.platform.projects
                 _all.Add(entry);
             }
             string path, name;
-            if (!_source.TryPathOf(book, out path, out name)) return entry;
+            entry.IsPlaced = _source.TryPathOf(book, out path, out name);
+            if (!entry.IsPlaced) return entry;
             entry.Path = path;
             entry.Name = name;
             return entry;

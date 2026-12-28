@@ -40,9 +40,13 @@ namespace Window.Pages.Tests
             return _books.FirstOrDefault(b => FilePaths.AreSame(b.Path, path));
         }
 
-        public IReadOnlyList<IOpenBook> All()
+        /// <summary>Whether it tells of some of its workbooks only.</summary>
+        internal bool TellsNotAll;
+
+        public IReadOnlyList<IOpenBook> All(out bool isWhole)
         {
             OnThread();
+            isWhole = !TellsNotAll;
             return _books.ToList();
         }
 

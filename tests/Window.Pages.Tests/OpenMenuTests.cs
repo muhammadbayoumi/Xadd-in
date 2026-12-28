@@ -111,9 +111,24 @@ namespace Window.Pages.Tests
             Assert.Equal(new[] { "Project file…", "Excel is busy" }, Lines());
             _excel.Opens(Rig.Ramp);
             Assert.Equal(new[] { "Project file…", "Ramp.xlsx", "Excel is busy" }, Lines());
+
+            // A project with no file here is told of beside that: it needs another thing of the user.
+            _excel.Makes();
+            Assert.Equal(new[] { "Project file…", "Ramp.xlsx", "A project in Excel has no file here", "Excel is busy" }, Lines());
+            Assert.Equal(4, _places.OpenLines().Select(l => l.Id).Distinct().Count());
             _excel.InFront = (MadeUpExcel.Book)_excel.Find(Rig.TowerA);
             _places.Pressed();
             Assert.Equal((1, 0), (_window.ShownProjects, _places.All.Count));
+        }
+
+        // It tells of some of its workbooks, or of none.
+        [Fact]
+        public void A_list_that_is_not_whole_is_never_told_as_none()
+        {
+            _excel.TellsNotAll = true;
+            Assert.Equal(new[] { "Project file…", "Excel is busy" }, Lines());
+            _excel.Makes().OtherTables = new[] { "Table1" };
+            Assert.Equal(new[] { "Project file…", "Excel is busy" }, Lines());
         }
 
         // Its file holds none yet, though the menu lists it: "holds no tables" would be wrong to the user, who sees them there.
@@ -177,6 +192,36 @@ namespace Window.Pages.Tests
             _places.Pressed();
             Assert.True(SpinWait.SpinUntil(() => { _window.Run(); return _window.Shown.Path == Rig.Ramp; }, TimeSpan.FromSeconds(20)));
             Assert.Equal(2, _places.All.Count);
+        }
+
+        // "You can go on meanwhile": the user did, and has another project in front by the time the slow one is there.
+        [Theory]
+        [InlineData("press")]
+        [InlineData("new")]
+        [InlineData("menu")]
+        public void What_was_asked_for_last_stays_in_front(string how)
+        {
+            var late = new Queue<Action>();
+            _places.Later = (time, action) => late.Enqueue(action);
+            _excel.Opens(Rig.TowerA);
+            var held = _rig.Files.HeldOpening = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            Assert.True(Slot(_places.OpenLines()[1]).Press());
+            _rig.Files.HeldOpening = null;
+            _excel.InFront = _excel.Opens(Rig.Ramp);
+            if (how == "press") _places.Pressed();
+            else if (how == "new") Assert.True(Slot(_places.New).Press());
+            else Assert.True(Slot(_places.OpenLines()[2]).Press());
+            Until(1);
+            OpenProject shown = _window.Shown;
+            int shows = _window.Shows;
+
+            late.Dequeue()();
+            _window.Run();
+            Assert.Contains(_places.Banners, b => b.Text.Contains("takes long to open"));
+            held.SetResult(true);
+            Until(2);
+            Assert.Equal((shown, shows, 0), (_window.Shown, _window.Shows, _window.ShownProjects));
+            Assert.Empty(_places.Banners);
         }
 
         // In any other workbook, or with none, the window shows what it showed last. That workbook is not opened, and nothing is written into it.
