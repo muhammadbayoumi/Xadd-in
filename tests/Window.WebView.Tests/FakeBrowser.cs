@@ -51,6 +51,12 @@ namespace Window.WebView.Tests
 
         public bool Answered { get; set; } = true;
 
+        public int PageAsked { get; private set; }
+
+        public void AskPage() => PageAsked++;
+
+        public bool PageAnswered { get; set; } = true;
+
         public void TakeAsHung() => Did.Add("hung");
 
         public void Reload() => Take("reload");

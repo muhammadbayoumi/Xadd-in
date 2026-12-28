@@ -341,6 +341,47 @@ namespace Window.WebView.Tests
             Assert.DoesNotContain(FormWindowState.Normal, states);
         }
 
+        // Its script never ends, and its browser answers all the same. The page neither draws the question nor finishes what is typed.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_page_that_hangs_does_not_keep_the_window_open(bool asks)
+        {
+            Start();
+            Change();
+            browser.PageAnswered = false;
+            CloseByUser();
+            if (asks)
+            {
+                Pump();
+                Assert.True(Asking);
+            }
+            Assert.True(Window.Visible);
+            Assert.True(SpinWait.SpinUntil(() => { Application.DoEvents(); return Window.IsDisposed; }, 10000));
+            Assert.True(projects.All.Single().HasUnsavedWork);
+            Assert.Single(log.Warnings, "The page does not answer. The window closes without its question.");
+        }
+
+        [Fact]
+        public void A_user_who_thinks_is_never_closed_out()
+        {
+            Start();
+            Change();
+            browser.PageAnswered = false;
+            CloseByUser();
+            Pump();
+            Assert.True(Asking);
+            browser.PageAnswered = true;
+            SpinWait.SpinUntil(() => { Pump(); return Window.IsDisposed; }, 8000);
+            Assert.False(Window.IsDisposed);
+            Assert.True(Asking);
+            // It hangs with the question in sight: the next X tells.
+            browser.PageAnswered = false;
+            CloseByUser();
+            Assert.True(SpinWait.SpinUntil(() => { Application.DoEvents(); return Window.IsDisposed; }, 10000));
+            Assert.True(projects.All.Single().HasUnsavedWork);
+        }
+
         // A fault as the question is prepared, each time: the user can still close, and the work comes back.
         [Fact]
         public void A_question_that_cannot_be_asked_does_not_keep_the_window_open()

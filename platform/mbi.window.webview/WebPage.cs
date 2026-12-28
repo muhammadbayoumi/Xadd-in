@@ -35,6 +35,13 @@ namespace mbi.window.webview
         private const int LastTurns = 80;
         private readonly System.Windows.Forms.Timer _leaving = new System.Windows.Forms.Timer { Interval = 50 };
         private int _left;
+
+        // The page is asked at the user's close whether it lives: five seconds, in turns for the reason of Turns. It is our own number, the same
+        // that the browser has.
+        private const int SilentTurns = 50;
+        private readonly System.Windows.Forms.Timer _listening = new System.Windows.Forms.Timer { Interval = 100 };
+        private int _listened;
+        private Action _silent;
         private IPageBrowser _browser;
         private int _starts;
         private int _waited;
@@ -65,6 +72,7 @@ namespace mbi.window.webview
                 if (!_ready && ++_waited >= Turns) StopWaiting();
             });
             _leaving.Tick += (s, e) => ModuleGuard.Run(_log, "Closing the page", Leave);
+            _listening.Tick += (s, e) => ModuleGuard.Run(_log, "Waiting for the page's answer", Listen);
             _window.PutOffClosing = PutOffClosing;
             // As the window closes, before its controls are taken apart: a browser that does not answer has to be ended before its
             // control goes, or that holds the thread. Leaving is for a window that is disposed without being closed.
@@ -74,6 +82,7 @@ namespace mbi.window.webview
             {
                 _patience.Dispose();
                 _leaving.Dispose();
+                _listening.Dispose();
             };
         }
 
@@ -313,6 +322,28 @@ namespace mbi.window.webview
                 putOff = true;
             });
             return putOff;
+        }
+
+        /// <summary>
+        /// Asks the page whether it lives, and calls <paramref name="silent"/> once where it does not answer within five seconds. A page
+        /// that is not ready is not asked. Asked again meanwhile, the wait goes on as it began.
+        /// </summary>
+        internal void WhenSilent(Action silent)
+        {
+            if (!_ready || _listening.Enabled) return;
+            _browser.AskPage();
+            _silent = silent;
+            _listened = 0;
+            _listening.Start();
+        }
+
+        private void Listen()
+        {
+            // Another page, or none, is not the one that was asked.
+            bool lives = !_ready || _browser.PageAnswered;
+            if (!lives && ++_listened < SilentTurns) return;
+            _listening.Stop();
+            if (!lives) _silent();
         }
 
         private void Leave()

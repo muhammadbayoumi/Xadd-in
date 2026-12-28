@@ -168,8 +168,17 @@ namespace mbi.window.webview
                     // Not closed: something in the window says why, or still asks.
                     Window.Post(() => ModuleGuard.Run(_log, "Closing the window", close ? (Action)Window.CloseAsked : Window.ComeInSight));
                 });
+                // The page has to draw the question, and to finish what is typed. One that hangs does neither, while its browser answers.
+                if (asking) _page.WhenSilent(CloseUnasked);
             });
             return asking;
+        }
+
+        // As where there is no page: the projects stay in the list, and their work comes back.
+        private void CloseUnasked()
+        {
+            _log.Warning("The page does not answer. The window closes without its question.");
+            Window.CloseAsked();
         }
 
         /// <summary>Shows the window and opens its page, once.</summary>
