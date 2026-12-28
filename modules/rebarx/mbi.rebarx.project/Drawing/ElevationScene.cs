@@ -1334,7 +1334,7 @@ namespace mbi.rebarx.ui.drawing
                 return new List<Primitive>
                 {
                     ZoneChains.Mark(pile, right / 1000, -soffit / 1000, mm, down * PageWidth / type.Row.Diameter * mm),
-                    Text(pile, right - 1.8 * paperRatio.Value, soffit, "SOFFIT " + Level(type, soffit), LabelAlignment.BottomRight, true),
+                    Text(pile, right - 1.8 * paperRatio.Value, soffit, "SOFFIT " + string.Join("\n", LevelLines(type, soffit)), LabelAlignment.BottomRight, true),
                 };
             }
             return new List<Primitive>
@@ -1349,14 +1349,42 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// A level of the cap or the cage, written to three decimals (<see cref="ThreeDecimals"/>), from its depth below the
         /// cut-off, mm: the real level, m, where the type's piles share one cut-off (<see cref="PileTypeSchedule.CutOff"/>),
-        /// with a cap or without, and the depth in metres otherwise (the owner's «Real levels», #788
-        /// issuecomment-7864135860). The cap's levels and a lap callout's TOP are written so.
+        /// with a cap or without; where their cut-offs differ, the way Settings chooses (<see cref="LevelLines"/>); and the
+        /// depth in metres where a cut-off is missing (the owner's «Real levels», #788 issuecomment-7864135860). The cap's
+        /// levels and a lap callout's TOP are written so.
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <param name="depth">The depth below the cut-off, mm.</param>
-        internal static string Level(PileTypeSchedule type, double depth)
+        internal static string Level(PileTypeSchedule type, double depth) => string.Join(" ", LevelLines(type, depth));
+
+        /// <summary>How the type's levels are written, or null where its piles share one cut-off or a level is missing (#1739).</summary>
+        internal static VaryingLevels? Way(PileTypeSchedule type) =>
+            type.CutOff.HasValue || type.CutOffs == null ? (VaryingLevels?)null : type.VaryingLevels;
+
+        /// <summary>A level's lines (#1739): two where it is a range or a depth with its words, else one.</summary>
+        /// <param name="type">The pile type's schedule.</param>
+        /// <param name="depth">The depth below the cut-off, mm.</param>
+        internal static string[] LevelLines(PileTypeSchedule type, double depth)
         {
-            return ThreeDecimals(type.CutOff.HasValue ? type.CutOff.Value - depth / 1000 : depth / 1000);
+            VaryingLevels? way = Way(type);
+            if (way == VaryingLevels.HighestToLowest || (way == VaryingLevels.CutOffAndToe && depth == 0))
+                return new[] { ThreeDecimals(type.CutOffs.Most - depth / 1000), "TO " + ThreeDecimals(type.CutOffs.Least - depth / 1000) };
+            if (way == VaryingLevels.CutOffAndToe)
+                return new[] { ThreeDecimals(Math.Abs(depth) / 1000), (depth < 0 ? "ABOVE" : "BELOW") + " CUT-OFF" };
+            if (way == VaryingLevels.FromCutOff) return new[] { Signed(-depth / 1000) };
+            return new[] { ThreeDecimals(type.CutOff.HasValue ? type.CutOff.Value - depth / 1000 : depth / 1000) };
+        }
+
+        /// <summary>A level from the cut-off, m, with its sign: ±0.000 at it, + above and − below.</summary>
+        internal static string Signed(double metres) =>
+            (Math.Round(metres, 3) == 0 ? "\u00B1" : metres > 0 ? "+" : "") + ThreeDecimals(metres);
+
+        /// <summary>The type's highest and lowest toe, as its levels are written: null where it has none.</summary>
+        internal static (string High, string Low)? ToeLevels(PileTypeSchedule type)
+        {
+            if (type.Toe == null) return null;
+            if (Way(type) != VaryingLevels.FromCutOff) return (ThreeDecimals(type.Toe.Most), ThreeDecimals(type.Toe.Least));
+            return (Signed(-type.ToeDepths.Least), Signed(-type.ToeDepths.Most));
         }
 
         /// <summary>A level mark: a filled triangle 7 of the page's pixels wide, its point at (x, at) and its base <paramref name="depth"/> below it, mm.</summary>
