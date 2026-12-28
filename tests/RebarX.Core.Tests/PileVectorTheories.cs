@@ -462,6 +462,7 @@ namespace RebarX.Core.Tests
                 { "toe-empty-140", 45 },
                 { "toe-empty-60", 45 },
                 { "toe-empty-150", 66 },
+                { "toe-empty-overlap", 46 },
                 { "at-head-cap", 200 },
                 { "at-head-cap-ring", 199 },
                 { "size-lap-past-line-start", 226 },

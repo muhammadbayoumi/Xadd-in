@@ -2315,11 +2315,8 @@ def schedule(case, suggest=True, rise=None):
                 if role != "ring":
                     issues.append(issue("Z-02", "Warning" if any(zones.values()) else "Info", type=mark, role=role))
                     blocked |= {role, "ring"} if role == "longitudinal" else {role}
-            elif coverage(zones[role], cage, mark, role, issues, shortest, s,
-                          None if role == "longitudinal" else within(zones[role], last_level, cage)):
-                blocked |= arrangement if role == "longitudinal" else {role}
-        for role in ("spiral", "ring"):     # Z-02: the zone ends or the toe leave no room at the first level
-            if zones[role] and role not in blocked:
+                continue
+            if role != "longitudinal" and role not in blocked:      # Z-02: the zone ends or the toe leave no room at the first level
                 bottom = max(z["to"] for z in within(zones[role], last_level, cage))
                 first = first_transverse(s)
                 if bottom < first - TOL or role == "spiral" and bottom <= first + TOL:
@@ -2330,6 +2327,9 @@ def schedule(case, suggest=True, rise=None):
                         toe = dict(toe=last_level + LAST_TRANSVERSE, by="levels" if levels else "cover")
                     issues.append(issue("Z-02", "Warning", type=mark, role=role, cage=cage, first=first, **toe))
                     blocked.add(role)
+            if coverage(zones[role], cage, mark, role, issues, shortest, s,
+                        None if role == "longitudinal" else within(zones[role], last_level, cage)):
+                blocked |= arrangement if role == "longitudinal" else {role}
         if "longitudinal" not in blocked:       # else no bars are laid, so the findings are of those typed
             zones["longitudinal"] = continued_zones(filled, s)
             for z in zones["longitudinal"]:
@@ -4142,6 +4142,10 @@ def short_toe_cases():
         pile = warned_pile(cage=cage)
         pile["preferences"].update(bottomCover=0.0, transverseBelowHead=below)
         yield dict(id=f"toe-empty-{cage}", note="#2490: no spiral on the toe. Only the 150 mm cage holds a ring.", input=pile)
+    pile = warned_pile(cage=140)
+    pile["preferences"]["bottomCover"] = 0.0
+    pile["ring"] = [dict(pile["ring"][0], to=90), dict(pile["ring"][0], **{"from": 60})]
+    yield dict(id="toe-empty-overlap", note="#2490: ring zones that overlap, on a toe that leaves no room: Z-01 and Z-02 both speak.", input=pile)
 
 
 def added_spacing_cases():
