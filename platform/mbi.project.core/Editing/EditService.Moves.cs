@@ -67,10 +67,8 @@ namespace mbi.platform.editing
                 CellValue[] cells = now.Headers.Select((header, c) =>
                     columnOf[TableHeaders.Normalize(header)] == c && written.Cells.TryGetValue(Unread.Cell(sheetRow, header), out CellValue set) ? set : was.At(c)).ToArray();
 
-                // A row whose name the window wrote has that name; no other row's is made up again.
-                bool isNamed = schema.KeyHeaders.Any(key => written.Cells.ContainsKey(Unread.Cell(sheetRow, key)));
-                string name = isNamed ? TableReading.KeyOf(schema, schema.KeyHeaders.ToDictionary(k => k, k => columnOf.TryGetValue(k, out int at) ? cells[at] : CellValue.Empty)) : was.Key;
-                rows.Add(new RowSnapshot(name, sheetRow, cells, columnOf, schema));
+                // Under the name from before: a row whose name the write changed is not asked for by it (KeyTells).
+                rows.Add(new RowSnapshot(was.Key, sheetRow, cells, columnOf, schema));
             }
             var left = new TableSnapshot(before.TableId, before.ExcelName, before.Headers, rows, before.Problems, before.HasFormulas, before.Fingerprint, now.HeaderRow, written.From.Count, before.Formulas);
             _left = (before, now, written, left);

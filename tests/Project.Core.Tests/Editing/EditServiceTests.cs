@@ -691,6 +691,32 @@ namespace Platform.Tests.Editing
             Assert.Equal(new[] { was, N(10) }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
         }
 
+        // The write also deleted the row above them, so each stands one row higher than the window shows. And once it was read, all of it can happen again.
+        [Fact]
+        public void Twins_are_told_apart_after_a_write_that_deleted_a_row_and_after_the_next_one_too()
+        {
+            var rig = new Rig(Row(1, "a", 1), Row(2, "x", 5), Row(3, "x", 5));
+            void Sheet(params CellValue[][] rows)
+            {
+                rig.Store.Remove("items");
+                rig.Store.Add("items", "Demo_Items", HeaderRow, Headers, rows);
+            }
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("One").Set("items", rig.At(HeaderRow + 2), "Length", N(10)).DeleteRow("items", rig.At(HeaderRow + 1))).Status);
+            Sheet(Row(2, "x", 5), Row(3, "x", 10));
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", new RowRef(rig.At(HeaderRow + 3).Key, HeaderRow + 3), "Length", N(25))).Status);
+
+            // The window shows it by now: 2 has 5, and 3 has 10. The same again, with the other value.
+            Assert.Equal(new[] { N(5), N(10) }, rig.Table.Rows.Select(r => r["Length"]));
+            Sheet(Row(2, "x", 7), Row(3, "x", 7));
+            rig.Service.Reload();
+            RowRef three = rig.At(HeaderRow + 2);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("Two").Set("items", rig.At(HeaderRow + 1), "Length", N(20))).Status);
+            Sheet(Row(2, "x", 7), Row(3, "x", 20));
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", three, "Length", N(25))).Status);
+        }
+
         // The user changed the other twin in Excel, and swapped nothing: each number is its own row's still.
         [Fact]
         public void Twins_of_which_the_user_changed_one_stay_themselves()
