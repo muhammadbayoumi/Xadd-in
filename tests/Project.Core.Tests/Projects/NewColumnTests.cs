@@ -181,7 +181,8 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(Here, There());
         }
 
-        // Excel stopped in the deletion, before it came to the new column. What went there is known all the same, so the Undo here is no deletion there.
+        // Excel stopped in the deletion, before it came to the new column, and was busy still when the window looked. What went there is known at the next look
+        // all the same, so what the Undo brought back here meanwhile was not deleted there.
         [Fact]
         public void A_type_that_an_undo_brings_back_after_half_a_deletion_stays()
         {
@@ -192,7 +193,10 @@ namespace Platform.Tests.ProjectList
             _project.Set("types", "P1", "Pitch", 150);
             _project.Do(b => b.DeleteRow("types", _project.Row("types", "P2")).DeleteRow("types", _project.Row("types", "P3")));
             Meets();
+            _excel.Refusing = () => _excel.BusyTable = "types";
             Assert.Equal(WriteOutcome.Busy, _project.WriteTo(_excel).Outcome);
+            _excel.Refusing = () => { };
+            _excel.BusyTable = null;
             Assert.Equal("Type,Diameter: P1 600; P2 700", There());
 
             _project.Edits.Undo();
