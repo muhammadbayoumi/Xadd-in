@@ -8,6 +8,7 @@ using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
 using mbi.platform.modules;
+using mbi.rebarx.core;
 using mbi.rebarx.pages;
 using mbi.rebarx.ui.drawing;
 using mbi.rebarx.ui.results;
@@ -42,6 +43,9 @@ namespace mbi.rebarx.ui
         // What ends a sheet's file name, before the sheet's number: "Bridge - P1 - Sheet 2".
         private const string SheetFileSuffix = " - Sheet ";
         private const string FontName = "Segoe UI";
+
+        // Leave room below Windows' MAX_PATH for the temporary and backup names (Beside).
+        private const int MaxPdfPath = 260 - 20;
 
         private readonly IDialogs _dialogs;
         private readonly IModuleLog _log;
@@ -147,6 +151,18 @@ namespace mbi.rebarx.ui
                         stream.Write(bytes, 0, bytes.Length);
                     }));
                 }
+
+                PileTypeSchedule type = sheets.Schedule.Types.First(t => PileMarks.Comparer.Equals(t.Mark, mark));
+                if (type.Bars.Count > 0)
+                {
+                    string bars = SheetPath(path, "Bar schedule");
+                    if (bars.Length > MaxPdfPath) bars = SheetPath(path, "BBS");
+                    targets.Add(new KeyValuePair<string, Action<Stream>>(bars, stream =>
+                    {
+                        byte[] bytes = BarSchedulePdf.Write(type, sheets.Schedule.Preferences, sheets.Title, sheets.Revisions, font);
+                        stream.Write(bytes, 0, bytes.Length);
+                    }));
+                }
             }
             string page = WarningsPath(path, ProjectName(sheets, projectName), targets.Select(t => t.Key).ToList());
             if (!warnings.IsEmpty)
@@ -160,8 +176,9 @@ namespace mbi.rebarx.ui
 
             // Runs on the window's thread, by the owner's word on #1327 (architecture SHOULD-2, 2026-12-21: «Name the bound,
             // merge»). Its bound: four sheets at most, sheet 2, schedule and any sections and lists sheets; for each a PDF,
-            // or a DWG and a DXF, of a few MB, written to the folder the user has just picked in the save dialog; the warnings page, a few
-            // pages of text (#1839); and for the PDFs the font read above once (Segoe UI, about 1 MB). The slowest measured, the CAD of a
+            // or a DWG and a DXF, of a few MB, written to the folder the user has just picked in the save dialog; one A4 bar
+            // schedule PDF for a PDF export with bars; the warnings page, a few pages of text (#1839); and for the PDFs
+            // the font read above once (Segoe UI, about 1 MB). The slowest measured, the CAD of a
             // type with 18 zones and all four sheets, took 2.9 to 4.2 s the first time in a process and 0.6 to 1.0 s after it, of
             // which the schedule's sheet is 0.1 to 0.2 s (#2577's review). The platform has no background runner
             // yet (design-shell §12); this write moves onto it with Calculate's when it comes.
@@ -328,8 +345,8 @@ namespace mbi.rebarx.ui
         {
             string name = FileName((project == null ? "" : project + " - ") + WarningsPdf.Title), folder = Path.GetDirectoryName(path) ?? "";
             // The user cannot shorten this name in the dialog, so a path near Windows' limit (MAX_PATH, 260) goes without the
-            // project's; 20 are left for the temporary name's ending (Beside).
-            if (folder.Length + 1 + name.Length + ".pdf".Length > 260 - 20) name = WarningsPdf.Title;
+            // project's name.
+            if (folder.Length + 1 + name.Length + ".pdf".Length > MaxPdfPath) name = WarningsPdf.Title;
             string file = Path.Combine(folder, name + ".pdf");
             return taken.Contains(file, StringComparer.OrdinalIgnoreCase) ? Path.Combine(folder, name + " (2).pdf") : file;
         }

@@ -78,7 +78,7 @@ namespace RebarX.UI.Tests
             var sheets = Sheets(Example.Workbook(tables.Concat(ExportTests.CaseTables(false, false)).ToArray()));
             _dialogs.Answer = name => Path.Combine(_folder, "chosen - Sheet 2.pdf");
             Assert.Equal("Saved chosen - Sheet 2.pdf.", _export.Run(false, sheets, "P1", null, () => true));
-            Assert.Equal(new[] { "chosen - Sheet 2.pdf", "chosen - Sheet 3.pdf", "chosen - Sheet 4.pdf" },
+            Assert.Equal(new[] { "chosen - Bar schedule.pdf", "chosen - Sheet 2.pdf", "chosen - Sheet 3.pdf", "chosen - Sheet 4.pdf" },
                 Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(n => n));
         }
 
@@ -156,7 +156,7 @@ namespace RebarX.UI.Tests
             _dialogs.Answer = name => Path.Combine(deep, "s.pdf");
             Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge.xlsx", () => true));
             Assert.Equal("East_West - P1 - Sheet 2.pdf", Assert.Single(_dialogs.Asked));
-            Assert.Equal(new[] { "s - Sheet 3.pdf", "s.pdf", "Warnings.pdf" },
+            Assert.Equal(new[] { "s - BBS.pdf", "s - Sheet 3.pdf", "s.pdf", "Warnings.pdf" },
                 Directory.GetFiles(deep).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
         }
 
