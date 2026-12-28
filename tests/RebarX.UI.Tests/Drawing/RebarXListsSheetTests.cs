@@ -61,6 +61,23 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal("FIRST " + LongNote, string.Join(" ", project.Select(s => s.Trim())));
         }
 
+        /// <summary>RebarX's own notes lose their fixed breaks and wrap by width, with or without the project's.</summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void OwnNotesWrap(bool project)
+        {
+            var own = new[] { "FIRST", " GOES ON.", LongNote };
+            var notes = project ? own.Concat(new[] { " PROJECT NOTES:", " LAST" }).ToArray() : own;
+            var lines = RebarXListsSheet.Fit(Type, notes, own, Revisions, Docs(0), Plan, SheetFont.Width(Font)).Notes;
+            Assert.Equal("FIRST GOES ON.", lines[0]);
+            var wrapped = lines.Skip(1).TakeWhile(s => s != " PROJECT NOTES:").ToArray();
+            Assert.True(wrapped.Length > 1);
+            Assert.All(wrapped.Skip(1), s => Assert.StartsWith(" ", s));
+            Assert.Equal(LongNote, string.Join(" ", wrapped.Select(s => s.Trim())));
+            Assert.Equal(project ? new[] { " PROJECT NOTES:", " LAST" } : new string[0], lines.Skip(1 + wrapped.Length));
+        }
+
         /// <summary>The pointer counts whole notes and the full list preserves every word across columns.</summary>
         [Fact]
         public void WrappedLists()
