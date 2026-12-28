@@ -1,0 +1,135 @@
+using System;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using mbi.platform.editing;
+using mbi.platform.modules;
+using mbi.platform.projects;
+using mbiXaddin.Infrastructure.Interop;
+using Excel = Microsoft.Office.Interop.Excel;
+
+namespace mbiXaddin.PlatformBridge
+{
+    /// <summary>An open workbook of Excel, as a project's window works with it (#1956, section 4.3). Excel's thread only.</summary>
+    internal sealed class ExcelOpenBook : IOpenBook
+    {
+        private const int TextProperty = 4;
+        private readonly WorkbookRef _workbook;
+        private readonly Func<string> _path;
+        private readonly OpenBooks<Excel.Workbook> _books;
+        private readonly IWorkbookTableStore _store;
+        private readonly IResultSheets _results;
+        private readonly string _questions;
+
+        internal ExcelOpenBook(Excel.Workbook book, WorkbookRef workbook, Func<string> path, OpenBooks<Excel.Workbook> books, IWorkbookTableStore store, IResultSheets results, string questions)
+        {
+            Workbook = book;
+            _workbook = workbook;
+            _path = path;
+            _books = books;
+            _store = store;
+            _results = results;
+            _questions = questions;
+        }
+
+        /// <summary>Excel's own; the anchors' table holds it.</summary>
+        internal Excel.Workbook Workbook { get; }
+
+        /// <inheritdoc/>
+        public string Path => _path();
+
+        /// <inheritdoc/>
+        public ITableStore Cells => _store.StoreFor(_workbook);
+
+        /// <inheritdoc/>
+        public WriteResult ReadQuestions(out string questions)
+        {
+            string read = null;
+            WriteResult result = OnProperties(all => read = Find(all, property => Ask(property, "Value", BindingFlags.GetProperty) as string));
+            questions = read;
+            return result;
+        }
+
+        /// <inheritdoc/>
+        public WriteResult WriteQuestions(string questions) => OnProperties(all =>
+        {
+            // One is taken out and put in anew: so 8,000 characters went in and came back whole (measured 2026-12-28).
+            Find(all, property => Ask(property, "Delete", BindingFlags.InvokeMethod));
+            if (questions != null) ComInterop.Release(Ask(all, "Add", BindingFlags.InvokeMethod, _questions, false, TextProperty, questions));
+        });
+
+        // Excel's own types for these are Office's, which are bound late.
+        private static object Ask(object of, string name, BindingFlags how, params object[] with) => of.GetType().InvokeMember(name, how, null, of, with);
+
+        // The questions' property, if the workbook has one.
+        private T Find<T>(object all, Func<object, T> act) where T : class
+        {
+            object property;
+            try { property = Ask(all, "Item", BindingFlags.GetProperty, _questions); }
+            catch (Exception e) when (e is ArgumentException || (e as TargetInvocationException)?.InnerException is ArgumentException) { return null; }
+            try { return act(property); }
+            finally { ComInterop.Release(property); }
+        }
+
+        private WriteResult OnProperties(Action<object> act)
+        {
+            object all = null;
+            try
+            {
+                all = Workbook.CustomDocumentProperties;
+                act(all);
+                return WriteResult.Written;
+            }
+            catch (InvalidComObjectException)
+            {
+                return TableWriteMap.Closed;
+            }
+            catch (Exception e) when (((e as TargetInvocationException)?.InnerException ?? e) is COMException)
+            {
+                return TableWriteMap.Error(((COMException)((e as TargetInvocationException)?.InnerException ?? e)).ErrorCode, lockedCell: false);
+            }
+            finally { ComInterop.Release(all); }
+        }
+
+        /// <inheritdoc/>
+        public string WriteResults(ProjectFileResults results)
+        {
+            if (results == null) throw new ArgumentNullException(nameof(results));
+
+            // The file is the project's own, and what the user added to it is not looked for (the owner on #1956, 2026-12-26).
+            const ResultSheetAgreements all = ResultSheetAgreements.RewriteUnreadableStamp | ResultSheetAgreements.RecreateChangedTables | ResultSheetAgreements.RewriteWithoutTables;
+            return ResultSheetsCopy.WhyNot(_results.Write(_workbook, results.Sheets, results.InputFingerprint, all));
+        }
+
+        /// <inheritdoc/>
+        public WriteResult Save() => _books.Save(Workbook);
+
+        /// <inheritdoc/>
+        public void Show()
+        {
+            Excel.Windows windows = null;
+            Excel.Window window = null;
+            try
+            {
+                windows = Workbook.Windows;
+                if (windows.Count == 0) return;
+                window = windows[1];
+                if (!window.Visible) window.Visible = true;
+
+                // As it was before it was minimized, maximized too: Excel's own WindowState would not tell which.
+                var hwnd = new IntPtr(window.Hwnd);
+                if (window.WindowState == Excel.XlWindowState.xlMinimized) NativeShellWindowApi.Instance.Restore(hwnd);
+                window.Activate();
+                NativeShellWindowApi.Instance.Activate(hwnd);
+            }
+            catch (Exception e) when (e is COMException || e is InvalidComObjectException)
+            {
+                // Excel is busy, or the workbook was closed under it: what the window does next says so.
+            }
+            finally
+            {
+                ComInterop.Release(window);
+                ComInterop.Release(windows);
+            }
+        }
+    }
+}

@@ -159,6 +159,15 @@ namespace mbi.platform.projects
             Known(book).IsClosing = true;
         }
 
+        /// <summary>
+        /// The program takes calls again and shows no question: a workbook that began to close and is there still was not closed. Asked after
+        /// <see cref="LookAtClosing"/>.
+        /// </summary>
+        public void ClosingEnded()
+        {
+            foreach (Entry entry in _all) entry.IsClosing = false;
+        }
+
         /// <summary>Whether a close has begun of which it is not known how it ended.</summary>
         public bool IsClosing => _all.Any(e => e.IsClosing);
 

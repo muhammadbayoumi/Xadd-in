@@ -224,6 +224,12 @@ namespace Platform.Tests.ProjectList
 
             _books.Activated(tower);
             Assert.False(_books.IsClosing);
+
+            // It was the active one all the time, so nothing tells that it was brought to the front.
+            _books.BeforeClose(tower);
+            _books.ClosingEnded();
+            Assert.False(_books.IsClosing);
+            Assert.Empty(_told);
             _books.BeforeClose(tower);
             _excel.Closes(tower);
             _books.LookAtClosing();
