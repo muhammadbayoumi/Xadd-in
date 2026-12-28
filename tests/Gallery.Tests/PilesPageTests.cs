@@ -143,6 +143,11 @@ namespace Gallery.Tests
             if (widths != (width == 1100 ? "320,448,332" : "0,320,280")) faults.Add("rest: the widths are " + widths);
             string names = page.Read<string>("[...document.querySelectorAll('.drawing > svg > :not(.mark) text')].filter(t => t.getClientRects().length).map(t => t.textContent).filter(t => /^[AB]-/.test(t)).sort().join()");
             if (names != "A-01 · P1,A-02 · P1,A-03 · P2,B-01 · P2,B-02 · P3") faults.Add("rest: the plan's names are " + names);
+            // To the right end of the table, where On key plan and Cap are.
+            page.Read("{ const card = document.querySelector('.table-card'); card.scrollLeft = card.scrollWidth; }");
+            Until(() => page.Is("document.querySelector('.table-card').scrollLeft > 0"));
+            See("end");
+            page.Read("document.querySelector('.table-card').scrollLeft = 0");
             if (width == 600)
             {
                 ClosePane(page);
@@ -150,6 +155,9 @@ namespace Gallery.Tests
                 page.Click("document.querySelector('.top button')");
                 Until(() => page.Is("!!document.querySelector('.frame[data-over]')"));
                 See("sidebar-over");
+                page.Click("document.querySelector('.top button')");
+                Until(() => !page.Is("!!document.querySelector('.frame[data-over]')"));
+                OpenPlan(page);
             }
             else
             {
@@ -190,6 +198,10 @@ namespace Gallery.Tests
                 Until(() => page.Is("document.querySelectorAll('.table-grid tr[data-row]').length === 7"));
                 See("added");
             }
+            page.Click(Cell(1, 0));
+            page.Press("Ctrl+a", "Delete");
+            Until(() => page.Is("!document.querySelector('.table-grid tr[data-row]')"));
+            See("empty");
             Assert.True(faults.Count == 0, string.Join(Environment.NewLine, faults));
         }, look.Replace("mint", "supabase"));
 

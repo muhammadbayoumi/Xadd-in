@@ -203,7 +203,7 @@ namespace Gallery.Tests
                     char.IsDigit(key[0]) ? "Digit" + key : "Key" + key.ToUpperInvariant();
                 int windowsVirtualKeyCode = key == "-" ? 189 : key == "." ? 190 : key.Length == 1 ? char.ToUpperInvariant(key[0]) :
                     (int)Enum.Parse(typeof(System.Windows.Forms.Keys), key.Replace("Arrow", ""));
-                string text = key.Length == 1 ? key : key == "Enter" ? "\r" : null;
+                string text = modifiers == 2 ? null : key.Length == 1 ? key : key == "Enter" ? "\r" : null;
                 Task Dispatch(string type, string value) => Core(Window).CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",
                     JsonConvert.SerializeObject(new { type, key, code, windowsVirtualKeyCode, modifiers, text = value },
                         new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }));
