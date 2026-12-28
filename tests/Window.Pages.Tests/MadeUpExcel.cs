@@ -54,7 +54,7 @@ namespace Window.Pages.Tests
                 Path = path;
                 Questions = file.OpenQuestions;
                 _date1904 = file.Date1904;
-                Sheets = new ExcelLike(program._format, file.Tables);
+                Sheets = new ExcelLike(program._format, file.Tables.Where(t => !file.Missing.Contains(t.TableId)));
             }
 
             internal ExcelLike Sheets { get; }
@@ -108,6 +108,7 @@ namespace Window.Pages.Tests
 
             public string WriteResults(ProjectFileResults results)
             {
+                if (_isClosed) return Closed.Detail;
                 if (NoResults == null) Results = results;
                 return NoResults;
             }

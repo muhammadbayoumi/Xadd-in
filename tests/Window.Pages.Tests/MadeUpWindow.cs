@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using mbi.platform.projects;
 using mbi.window.core;
@@ -34,7 +35,15 @@ namespace Window.Pages.Tests
 
         /// <summary>A page that takes its time to finish the typing.</summary>
         internal bool IsSlow;
-        internal Action EndsTyping;
+        private readonly List<Action> _ending = new List<Action>();
+
+        /// <summary>Every page that takes its time has finished its typing by now, each its own.</summary>
+        internal void EndsTyping()
+        {
+            List<Action> ending = _ending.ToList();
+            _ending.Clear();
+            foreach (Action ends in ending) ends();
+        }
 
         internal int Posts => Volatile.Read(ref _posts);
 
@@ -49,7 +58,7 @@ namespace Window.Pages.Tests
                 if (CannotEnd == null && isMine) { Typing = null; Ending(); }
                 ended(isMine ? CannotEnd : null);
             }
-            if (IsSlow) EndsTyping = Ends;
+            if (IsSlow) _ending.Add(Ends);
             else Ends();
         }
 

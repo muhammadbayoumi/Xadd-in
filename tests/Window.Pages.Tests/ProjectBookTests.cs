@@ -457,7 +457,14 @@ namespace Window.Pages.Tests
             ComesBack();
             _one.Project.Set("types", "P1", "Diameter", 600);
             Assert.False(_one.Project.HasUnsavedWork);
+
+            // A refusal is told, though nothing is unsaved here.
+            Book.Sheets.RefuseAt = 1;
+            Book.Sheets.Refusal = WriteOutcome.Locked;
             Press(_one.Save);
+            Assert.Contains("Tower A was not saved. The sheet Types is protected in Excel. Unprotect it. [Save again] [Save as…]", Says);
+            Press("Save again");
+            Assert.DoesNotContain("not saved", Says);
             Assert.Equal((Here, Here, 1), (There, File(), Book.Saves));
             Assert.False(new ButtonSlot(ButtonScope.PerProduct, "a", null, _one.Save.Action).Press());
         }
@@ -474,9 +481,14 @@ namespace Window.Pages.Tests
             _rig.Copies.Slow = slow.Task;
             Press(_one.Save);
             Assert.False(new ButtonSlot(ButtonScope.PerProduct, "a", null, _one.SaveAs.Action).Press());
+
+            // Not by the way either, as another project changes and the window reads them all.
+            _places.Of(_rig.Projects.New(_rig.PileX)).Project.Add("P7");
+            _window.Run();
+            Assert.Equal(("Unsaved changes", ""), (_one.State.Text, Says));
             slow.SetResult(true);
             Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return _one.State.Text.StartsWith("Saved", StringComparison.Ordinal); }, TimeSpan.FromSeconds(20)));
-            Assert.Empty(_rig.Copies.Kept);
+            Assert.Equal("Excel saved Tower A.xlsx with everything changed in it.", Says);
         }
 
         // The file is read on another thread, and nothing is taken in before the window's own turn.
@@ -485,11 +497,14 @@ namespace Window.Pages.Tests
         {
             Press(_one.OpenThere);
             _one.Project.Set("types", "P2", "Diameter", 700);
-            int before = _rig.Backgrounds;
-            string says = _one.State.Text;
-            Assert.True(new ButtonSlot(ButtonScope.PerProduct, "a", null, _one.Save.Action).Press());
-            Assert.Equal((before + 1, 1, says, true), (_rig.Backgrounds, Book.Saves, _one.State.Text, _one.Project.HasUnsavedWork));
             _window.Run();
+            int posts = _window.Posts;
+            _rig.IsThreaded = true;
+            Assert.True(new ButtonSlot(ButtonScope.PerProduct, "a", null, _one.Save.Action).Press());
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => _window.Posts > posts, TimeSpan.FromSeconds(20)));
+            Assert.NotEqual(Environment.CurrentManagedThreadId, _rig.Files.OpenedOn);
+            Assert.Equal((1, "Unsaved changes", true), (Book.Saves, _one.State.Text, _one.Project.HasUnsavedWork));
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return _one.State.Text != "Unsaved changes"; }, TimeSpan.FromSeconds(20)));
             Assert.False(_one.Project.HasUnsavedWork);
         }
 
@@ -595,7 +610,7 @@ namespace Window.Pages.Tests
             else _places.ComeBack();
             _window.Run();
             Assert.Contains("P1 600", Here);
-            Assert.StartsWith("The new row has no name. What changed in Excel comes in after that. [Read again]", Says);
+            Assert.StartsWith("The new row has no name. Then press Read again, for what changed in Excel. [Read again]", Says);
             Assert.Equal(isSave, _one.Project.HasUnsavedWork);
 
             _window.CannotEnd = null;
@@ -772,6 +787,97 @@ namespace Window.Pages.Tests
             Assert.Contains("P1 900", File());
             Assert.StartsWith("Saved", _one.State.Text);
             Assert.Equal(isRenamed, Says.Contains("Excel saved the workbook as Ramp.xlsx"));
+        }
+
+        // 800 is saved there, and its file is not read yet. The window comes back, 900 is saved, and the workbook is closed: the save is heard before the
+        // window looks for a workbook that is not there any more.
+        [Theory]
+        [InlineData(900)]
+        [InlineData(600)]
+        public void Coming_back_between_two_saves_and_a_closing_takes_nothing_from_the_second(int second)
+        {
+            Press(_one.OpenThere);
+            MadeUpExcel.Book book = Book;
+            _rig.Files.HeldOpening = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            book.Sheets.Type("types", "P1", "Diameter", 800);
+            book.Save();
+            _places.ComeBack();
+            book.Sheets.Type("types", "P1", "Diameter", second);
+            book.Save();
+            book.Closes();
+            _rig.Files.HeldOpening.SetResult(true);
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return !_one.Project.HasBook; }, TimeSpan.FromSeconds(20)));
+            _window.Run();
+            Assert.Equal((true, true), (Here.Contains("P1 " + second), File().Contains("P1 " + second)));
+            Assert.StartsWith("Saved", _one.State.Text);
+        }
+
+        // The page takes its time to finish the typing. Meanwhile the workbook gets another name and 950: that is Ramp's, and nothing of Tower A's.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Another_name_while_the_typing_is_finished_brings_nothing_of_that_file(bool isSave)
+        {
+            Press(_one.OpenThere);
+            MadeUpExcel.Book book = Book;
+            _window.IsSlow = true;
+            book.Sheets.Type("types", "P1", "Diameter", 800);
+            if (isSave) book.Save();
+            else _places.ComeBack();
+            book.Sheets.Type("types", "P1", "Diameter", 950);
+            book.SavesAs(Rig.Ramp);
+            _window.IsSlow = false;
+            _window.EndsTyping();
+            _window.Run();
+            Assert.Contains(isSave ? "P1 800" : "P1 600", Here);
+            Assert.Equal((Here, false), (File(), _one.Project.HasBook));
+            Assert.StartsWith("Saved", _one.State.Text);
+            Assert.Contains("Excel saved the workbook as Ramp.xlsx", Says);
+        }
+
+        // 800 came from Excel, 700 is typed here, and Excel has 600 again, as the file. The window comes back, and the user closes it while it reads: they see
+        // first that their 700 is gone.
+        [Fact]
+        public void Closing_waits_for_a_look_and_stops_where_that_replaced_a_typed_value()
+        {
+            Press(_one.OpenThere);
+            Book.Sheets.Type("types", "P1", "Diameter", 800);
+            ComesBack();
+            _one.Project.Set("types", "P1", "Diameter", 700);
+            Book.Sheets.Type("types", "P1", "Diameter", 600);
+            _window.IsSlow = true;
+            _places.ComeBack();
+            Assert.True(new ButtonSlot(ButtonScope.PerProduct, "a", null, _one.Close.Action).Press());
+            _window.IsSlow = false;
+            _window.EndsTyping();
+            _window.Run();
+            Assert.Single(_rig.Projects.All);
+            Assert.Contains("P1, Diameter: 600 from Excel replaced 700 typed here. [Use 700]", Says);
+        }
+
+        // The user said yes to letting go of what there was. What they changed after that, while something of Excel's was read, they did not.
+        [Fact]
+        public void Discard_lets_go_of_no_more_than_was_said()
+        {
+            _one.Project.Set("types", "P1", "Diameter", 700);
+            _rig.CopyTimePasses();
+            var rig = new Rig(_rig);
+            var excel = new MadeUpExcel(rig.PileX.Format, rig.Files);
+            using (var places = new ProjectPlaces(rig.Projects, _window, excel))
+            {
+                places.Begin();
+                Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return places.All.Count == 1; }, TimeSpan.FromSeconds(20)));
+                ProjectActions back = places.All.Single();
+                PageAction discard = back.Banners.SelectMany(b => b.Actions).Single(a => a.Label == "Discard…");
+                excel.Opens();
+                rig.Files.HeldOpening = new System.Threading.Tasks.TaskCompletionSource<bool>();
+                excel.Only.Save();
+                Press(discard);
+                back.Project.Set("types", "P2", "Diameter", 750);
+                rig.Files.HeldOpening.SetResult(true);
+                Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return back.Banners.Any(b => b.Text.Contains("So nothing was discarded.")); }, TimeSpan.FromSeconds(20)));
+                Assert.Contains(back.Project.Edits.Current.Tables["types"].Rows, r => r["Diameter"] == CellValue.FromNumber(750));
+            }
         }
 
         // A save there is read, the user types on there, and the window comes back meanwhile: what came after the save comes in after it.

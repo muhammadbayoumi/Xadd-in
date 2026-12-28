@@ -85,9 +85,12 @@ namespace mbi.window.pages
         /// <summary>A save begins. A question that was closed comes back with it, since the save writes it again.</summary>
         internal void Begin()
         {
-            HasCome = false;
+            BeginLook();
             _isHidden = false;
         }
+
+        /// <summary>The open workbook is looked at. A question that was closed stays so.</summary>
+        internal void BeginLook() => HasCome = false;
 
         /// <summary>Joins the project with its open workbook, or with the file of it. What came is told by the next <see cref="Read"/>.</summary>
         /// <param name="join">Does it, and gives what came, or null.</param>
@@ -107,9 +110,10 @@ namespace mbi.window.pages
             finally
             {
                 _isReading = was;
+                Func<string, string, RowSnapshot> rowOf = Rows();
                 foreach (Replaced value in standing)
                 {
-                    RowSnapshot row = RowOf(value);
+                    RowSnapshot row = RowOf(value, rowOf);
                     if (row == null) continue;
                     value.There = row[value.Header];
                     value.IsSeenTo = value.There == value.Here;
@@ -293,11 +297,11 @@ namespace mbi.window.pages
         }
 
         // The row of a replaced value, whatever it is called now, or null.
-        private RowSnapshot RowOf(Replaced value)
+        private static RowSnapshot RowOf(Replaced value, Func<string, string, RowSnapshot> rowOf)
         {
             string now = null;
             if (value.Names == null ? !value.IsOnlyRow : !value.Names.All(value.TableId).TryGetValue(value.Then, out now)) return null;
-            return Rows()(value.TableId, now);
+            return rowOf(value.TableId, now);
         }
 
         // Not in a column of the user's own.

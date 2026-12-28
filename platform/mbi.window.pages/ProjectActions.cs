@@ -14,7 +14,7 @@ namespace mbi.window.pages
     /// line says of its file, and the banners that say why a save failed. <see cref="ProjectPlaces"/> makes one for each project.
     /// <para>
     /// Used on the window's thread. One job runs at a time: a save, or what the project has to do with its open workbook. Those asked meanwhile wait their
-    /// turn, in the order they came. What is typed during a save is saved by the next one.
+    /// turn, in the order they came, behind what the spreadsheet program told of its workbook. What is typed during a save is saved by the next one.
     /// </para>
     /// </summary>
     public sealed partial class ProjectActions
@@ -48,13 +48,18 @@ namespace mbi.window.pages
         // Whether the unsaved work the project came back with is told still.
         private bool _isBack;
 
-        // The job that runs, or null, and those that wait. Then who waits until there is none, each with whether every job went well since.
+        // The job that runs, or null, and those that wait: first the signals of the spreadsheet program, since what comes after them is compared with what
+        // they tell. Then who waits until there is none, each with whether every job went well since.
         private Job _job;
-        private readonly Queue<Job> _next = new Queue<Job>();
+        private readonly Queue<Job> _signals = new Queue<Job>();
+        private readonly LinkedList<Job> _next = new LinkedList<Job>();
         private readonly List<Waiter> _quiet = new List<Waiter>();
 
         // The write that runs, or ended and is not heard of here yet.
         private Task _write;
+
+        // Whether what was saved is not told yet, since the copy of unsaved work from before it is still there.
+        private bool _isSettling;
 
         // Whether the save that failed was one to the project's own file.
         private bool _failedAtHome;
@@ -135,7 +140,7 @@ namespace mbi.window.pages
         /// <summary>Reads what the status line says again.</summary>
         internal void Read()
         {
-            ProjectState state = Project.State;
+            ProjectState state = _isSettling && Project.State == ProjectState.Saved ? ProjectState.UnsavedChanges : Project.State;
             DateTimeOffset? at = Project.SavedAt;
             bool isReadOnly = Project.ReadOnlyReason != null;
             State.Text = isReadOnly ? "Read-only" : state == ProjectState.NotSavedYet ? "Not saved yet" : state == ProjectState.UnsavedChanges ? "Unsaved changes"
@@ -143,7 +148,7 @@ namespace mbi.window.pages
             State.Tone = isReadOnly || state == ProjectState.Saved ? StatusTone.Neutral : StatusTone.Warning;
 
             // The change that could not be saved was undone.
-            if (_failedAtHome && _job == null && !Project.HasUnsavedWork) _banners.RemoveAll(b => b.Id == NotSavedId);
+            if (_failedAtHome && _job == null && !HasToSave) _banners.RemoveAll(b => b.Id == NotSavedId);
             _isBack &= Project.HasUnsavedWork;
             _readOnly = !isReadOnly ? null : _readOnly ?? new PageBanner(ReadOnlyId, Project.ReadOnlyReason, BannerKind.StopsWork, stays: true);
             _cameBack = !_isBack ? null : _cameBack ?? new PageBanner(CameBackId, Title + " has unsaved changes from " + At(Project.CameBackFrom.Value) + ".", BannerKind.Warning, new[] { Save, _discard });
@@ -166,6 +171,9 @@ namespace mbi.window.pages
         private void Discard() => _window.Confirm(new ConfirmRequest("Discard the changes to " + Title + "?", Project.Path == null ? "It has no file, so it closes." : "It goes back to what its file has.", "Discard"), isSure =>
         {
             if (!isSure || WhyBusy() != null) return;
+
+            // What they said yes to: its turn can come later.
+            string was = Project.Mark;
             if (Project.Path == null)
             {
                 _projects.Close(Project);
@@ -173,7 +181,6 @@ namespace mbi.window.pages
             }
             Do(job =>
             {
-                string was = Project.Mark;
                 Task<ProjectOpened> read = _projects.ReadAgainAsync(Project);
                 read.ContinueWith(_ => _window.Post(() =>
                 {
@@ -206,11 +213,11 @@ namespace mbi.window.pages
         internal void Gone()
         {
             _isGone = true;
-            var jobs = new List<Job>(_next);
-            if (_job != null) jobs.Insert(0, _job);
+            List<Job> jobs = new[] { _job }.Where(j => j != null).Concat(_signals).Concat(_next).ToList();
             List<Waiter> quiet = _quiet.ToList();
             _job = null;
             _write = null;
+            _signals.Clear();
             _next.Clear();
             _quiet.Clear();
             foreach (Job job in jobs) job.Ended(false);
@@ -223,10 +230,12 @@ namespace mbi.window.pages
         /// </summary>
         internal bool IsWriting => _write != null;
 
+        private bool IsQuiet => _job == null && _signals.Count == 0 && _next.Count == 0;
+
         /// <summary>Tells once nothing runs and nothing waits, with whether all that ran since went well; at once where that is so now.</summary>
         internal void WhenQuiet(Action<bool> quiet)
         {
-            if (_job == null && _next.Count == 0) quiet(true);
+            if (IsQuiet) quiet(true);
             else _quiet.Add(new Waiter { Quiet = quiet });
         }
 
@@ -266,9 +275,8 @@ namespace mbi.window.pages
             EndTyping(isEnded => Step(job, () =>
             {
                 if (!isEnded) End(job, false);
-                else if (isNew || (path == null && Project.Path == null)) _window.AskWhere(Project, (chosen, mayGo) => Step(job, () => { if (chosen == null) End(job, false); else Write(job, chosen, mayGo); }));
-                else if (path == null && !HasToSave) End(job, true);
-                else Write(job, path, over);
+                else if (isNew || (path == null && Project.Path == null)) _window.AskWhere(Project, (chosen, mayGo) => Step(job, () => { if (chosen == null) End(job, false); else Then(job, () => Write(job, chosen, mayGo)); }));
+                else Then(job, () => { if (path == null && !HasToSave) End(job, true); else Write(job, path, over); });
             }));
         }, ended);
 
@@ -320,10 +328,32 @@ namespace mbi.window.pages
             End(job, false);
         }
 
-        // Runs a job, now or once those before it have ended.
+        // Runs a job, now or once those before it have ended. What the user asked for is a save or a hand-over; the rest goes by the way.
         private void Do(Action<Job> run, Action<bool> ended, bool isAsked = true)
         {
-            _next.Enqueue(new Job { Run = run, Ended = ended, IsAsked = isAsked });
+            _next.AddLast(new Job { Run = run, Ended = ended, IsAsked = isAsked });
+            GoOn();
+        }
+
+        // Something that the spreadsheet program told of the workbook.
+        private void Hear(Action<Job> run)
+        {
+            _signals.Enqueue(new Job { Run = run, Ended = _ => { } });
+            GoOn();
+        }
+
+        // Goes on with a job that had to wait for the user or a page. What the spreadsheet program told meanwhile has its turn first: the workbook can be
+        // closed by now, or another file's.
+        private void Then(Job job, Action step)
+        {
+            if (_signals.Count == 0)
+            {
+                step();
+                return;
+            }
+            job.Run = _ => step();
+            _job = null;
+            _next.AddFirst(job);
             GoOn();
         }
 
@@ -333,14 +363,16 @@ namespace mbi.window.pages
         private void GoOn()
         {
             if (_isTelling) return;
-            while (_job == null && _next.Count > 0)
+            while (_job == null && (_signals.Count > 0 || _next.Count > 0))
             {
-                Job job = _job = _next.Dequeue();
+                Job job = _signals.Count > 0 ? _signals.Dequeue() : _next.First.Value;
+                if (_next.First?.Value == job) _next.RemoveFirst();
+                _job = job;
                 Step(job, () => job.Run(job));
             }
 
             // One of those who wait can begin a job, and then the others wait on.
-            while (_job == null && _next.Count == 0 && _quiet.Count > 0)
+            while (IsQuiet && _quiet.Count > 0)
             {
                 Waiter one = _quiet[0];
                 _quiet.RemoveAt(0);
@@ -368,6 +400,7 @@ namespace mbi.window.pages
             if (_job != job) return;
             _job = null;
             _write = null;
+            _isSettling = false;
             if (!isDone) foreach (Waiter one in _quiet) one.IsGood = false;
             try
             {

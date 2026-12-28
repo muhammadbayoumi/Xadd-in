@@ -74,27 +74,28 @@ namespace mbi.window.pages
             _notices.Begin();
             EndTyping(isEnded => Step(job, () =>
             {
-                if (!isEnded)
-                {
-                    End(job, false);
-                    return;
-                }
-                BookOpening opened = _program.Open(Project.Path);
-                IOpenBook book = opened.Book == null ? null : Book();
-
-                // A file of a newer version opens as it is.
-                string not = book == null ? opened.Reason ?? _program.Name + " did not open " + FileName + "." : Project.ReadOnlyReason != null ? null : Given(book);
-                Say(NotThereId, not);
-                if (not == null)
-                {
-                    // The user goes on with it, and it stands in the workbook too: there is no way back to the file any more.
-                    _isBack = false;
-                    book.Show();
-                    _window.Minimize();
-                }
-                End(job, not == null);
+                if (!isEnded) End(job, false);
+                else Then(job, () => GiveAndShow(job));
             }));
         }, ended);
+
+        private void GiveAndShow(Job job)
+        {
+            BookOpening opened = _program.Open(Project.Path);
+            IOpenBook book = opened.Book == null ? null : Book();
+
+            // A file of a newer version opens as it is.
+            string not = book == null ? opened.Reason ?? _program.Name + " did not open " + FileName + "." : Project.ReadOnlyReason != null ? null : Given(book);
+            Say(NotThereId, not);
+            if (not == null)
+            {
+                // The user goes on with it, and it stands in the workbook too: there is no way back to the file any more.
+                _isBack = false;
+                book.Show();
+                _window.Minimize();
+            }
+            End(job, not == null);
+        }
 
         // Why the project did not go into the workbook, or null. A table that is gone there was told of as it was missed first, and the rest is in: the user
         // sees to it there.
@@ -115,27 +116,40 @@ namespace mbi.window.pages
             if (_program == null || _isGone) return;
             Do(job =>
             {
-                IOpenBook book = Book();
-                if (book == null || Project.ReadOnlyReason != null) End(job, true);
-                else Look(job, book, _ => End(job, true));
+                if (Book() == null || Project.ReadOnlyReason != null)
+                {
+                    End(job, true);
+                    return;
+                }
+                _notices.BeginLook();
+
+                // A closing that waits for this stops where a typed value was replaced, as after a save.
+                _window.EndTyping(Project, typing => Step(job, () => Then(job, () =>
+                {
+                    Look(typing);
+                    End(job, !_notices.HasCome);
+                })));
             }, _ => { }, false);
         }
 
-        // Finishes what is being typed, or it would be typed into other rows than it was, and takes in what the workbook holds. read: whether that was so.
-        private void Look(Job job, IOpenBook book, Action<bool> read) => _window.EndTyping(Project, typing => Step(job, () =>
+        // Takes in what the workbook of the project's file holds by now, once the typing is finished: it would be typed into other rows than it was. Whether
+        // that was so; not where the workbook was closed meanwhile, or is another file's.
+        private bool Look(string typing)
         {
+            IOpenBook book = _book == null ? Book() : _program.Find(Project.Path);
+            if (book == null || book != _book) return false;
             string not = typing == null ? Not(() => Project.LookAt(book)) : null;
             if (typing != null) SayTyping(typing, true);
             else Say(NotThereId, not == null ? null : not + " Until then this shows what it held before.", ReadAgain());
-            read(typing == null && not == null);
-        }));
+            return typing == null && not == null;
+        }
 
         private PageAction ReadAgain() => new PageAction("project.read-there", "Read again", null, new ButtonAction(ComeBack, () => WhyBusy() == null, WhyBusy));
 
         // Nothing comes in under a row that cannot be finished. isOpen: whether it can be read from the workbook after that.
         private void SayTyping(string typing, bool isOpen)
         {
-            if (isOpen) Say(NotThereId, typing + " What changed in " + _program.Name + " comes in after that.", ReadAgain());
+            if (isOpen) Say(NotThereId, typing + " Then press Read again, for what changed in " + _program.Name + ".", ReadAgain());
             else Say(SavedButId, typing + " What " + _program.Name + " saved comes in with the next save after that.");
         }
 
@@ -216,9 +230,13 @@ namespace mbi.window.pages
             Say(NotThereId, null);
             Say(SavedButId, noResults == null ? null : Title + " was saved without its results. " + noResults);
             _isBack = false;
-            if (isOurs && !_isTold) Say(SavedThereId, _program.Name + " saved " + FileName + " with everything changed in it.", null, BannerKind.Info);
-            _isTold |= isOurs;
-            After(job, taken.Copied, () => End(job, noResults == null && !_notices.HasCome));
+            _isSettling = true;
+            After(job, taken.Copied, () =>
+            {
+                if (isOurs && !_isTold) Say(SavedThereId, _program.Name + " saved " + FileName + " with everything changed in it.", null, BannerKind.Info);
+                _isTold |= isOurs;
+                End(job, noResults == null && !_notices.HasCome);
+            });
         }
 
         private void NotTaken(Job job, string why, Task copied)
@@ -240,7 +258,7 @@ namespace mbi.window.pages
             string path = Project.Path, saved = book.Path;
             bool isOurs = path != null && FilePaths.AreSame(saved, path);
             if (!isOurs && (_book == null || book != _book)) return;
-            Do(job =>
+            Hear(job =>
             {
                 if (!FilePaths.AreSame(path, Project.Path) || Project.ReadOnlyReason != null) End(job, true);
                 else if (!isOurs)
@@ -252,22 +270,24 @@ namespace mbi.window.pages
                 else
                 {
                     _notices.Begin();
-                    IOpenBook open = _program.Find(path);
-                    if (open == null) ReadBack(job, null, false, false);
-                    else Look(job, Book(), isRead => ReadBack(job, null, isRead, false));
+
+                    // Another workbook of the file can be open by now, and the one that was saved is what the project knows of.
+                    if (_book == null) Book();
+                    if (_program.Find(path) != book) ReadBack(job, null, false, false);
+                    else _window.EndTyping(Project, typing => Step(job, () => ReadBack(job, null, Look(typing), false)));
                 }
-            }, _ => { }, false);
+            });
         }
 
         /// <summary>The spreadsheet program closed a workbook, saved or not.</summary>
         internal void ClosedThere(IOpenBook book)
         {
             if (book == null || book != _book || _isGone) return;
-            Do(job =>
+            Hear(job =>
             {
                 if (_book == book) LetGo();
                 End(job, true);
-            }, _ => { }, false);
+            });
         }
     }
 }
