@@ -25,9 +25,56 @@ async function openTable({ count = 100, theme = 'clay.light', width = 800, messa
   };
   const selects = () => page.sent.filter(({ t }) => t === 'select').map(({ row, column }) => `${row}/${column}`);
   const frame = () => new Promise((resolve) => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
-  grid().focus();
+  if (!message.cursor) grid().focus();
   return { page, grid, card, all, place, style, at, picked, cell, whole, selects, frame };
 }
+
+test('Only a new table restores and reveals the cursor', async () => {
+  const message = { ...tableOf(100), cursor: { row: 96, column: 'C2' } };
+  const { page, grid, at, whole, frame } = await openTable({ message });
+  await frame();
+  equal([at(), whole(), page.document.activeElement === grid()], ['96/2', true, false]);
+  page.say({ ...message, cursor: { row: 1, column: 'C0' } });
+  equal(at(), '96/2');
+  page.say({ t: 'go', v: 1, page: 'made', table: 'made', row: 3, column: 'C1' });
+  equal(at(), '3/1');
+});
+
+test('A table shown again stays where it is scrolled', async () => {
+  const message = { ...tableOf(100), cursor: { row: 96, column: 'C2' } };
+  const { page, card, at, frame } = await openTable({ message });
+  await frame();
+  card().scrollTop = 0;
+  await frame();
+  page.say(message);
+  await frame();
+  equal([card().scrollTop, at()], [0, '']);
+});
+
+test('Each stay reports the same cell once', async () => {
+  const { page, grid, frame } = await openTable();
+  grid().blur();
+  await frame();
+  const go = { t: 'go', v: 1, page: 'made', table: 'made', row: 1, column: 'C0', stay: true };
+  page.say(go);
+  page.say(go);
+  await frame();
+  equal(page.sent.filter(m => m.t === 'select' && m.went).map(m => [m.row, m.here]), [[1, false], [1, false]]);
+});
+
+test('Only the last waiting stay reports a move', async () => {
+  const { page, at, frame } = await openTable();
+  await press('F2');
+  const go = row => page.say({ t: 'go', v: 1, page: 'made', table: 'made', row, column: 'C2', edit: row, stay: true });
+  const moves = () => page.sent.filter(m => m.t === 'select' && m.went).map(m => m.row);
+  go(2);
+  go(3);
+  await frame();
+  equal([at(), moves()], ['1/0', []]);
+  await press('Escape');
+  await frame();
+  equal([at(), moves()], ['3/2', [3]]);
+});
 
 test('An undo waits for an untouched F2 cell', async () => {
   const { page, at, cell } = await openTable();
@@ -394,12 +441,16 @@ import { box, near, say } from './drawing.js';
 import { frame as windowFrame } from './frame.data.js';
 import { pane } from './pane.data.js';
 
-async function plan() {
+async function plan(message = tableOf(100)) {
   const page = await openPage(1100, 640);
   page.say({ t: 'widths', v: 1, sidebar: { width: 0, over: false, edge: null },
     pane: { width: 332, expanded: false, left: false, edge: null } });
   page.say(windowFrame);
-  page.say(tableOf(100));
+  const scrolls = [];
+  page.document.addEventListener('scroll', ({ target }) => {
+    if (target.classList?.contains('table-card')) scrolls.push(target.scrollLeft);
+  }, true);
+  page.say(message);
   page.say(pane);
   say(page, 'Plan', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" data-most="200">
     <path data-entity="A" d="M9 49h2v2h-2Z"/><path data-entity="A" d="M10 50h1v1h-1Z"/>
@@ -408,8 +459,22 @@ async function plan() {
   const get = selector => page.document.querySelector(selector);
   const mark = (...entities) => page.say({ t: 'marked', v: 1, entities });
   const go = row => page.say({ t: 'go', v: 1, page: tableOf(1).page, table: 'made', row, column: 'C2', stay: true });
-  return { page, get, mark, go };
+  return { page, get, mark, go, scrolls };
 }
+
+test('A restored far column scrolls into view once', async () => {
+  const { page, get, scrolls } = await plan({ ...tableOf(100, 20), cursor: { row: 1, column: 'C17' } });
+  const card = get('.table-card'), cell = get('[data-cursor]'), left = card.scrollLeft;
+  const visible = () => {
+    const rect = cell.getBoundingClientRect();
+    return rect.left >= get('th').getBoundingClientRect().right &&
+      rect.right <= card.getBoundingClientRect().left + card.clientLeft + card.clientWidth &&
+      !cell.hasAttribute('data-cut');
+  };
+  equal([cell.dataset.at, left > 0, visible()], ['17', true, true]);
+  await new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve))));
+  equal([scrolls, card.scrollLeft, visible()], [[left], left, true]);
+});
 
 test('Linked piles pan silently at the same zoom', async () => {
   const { page, get, mark } = await plan();

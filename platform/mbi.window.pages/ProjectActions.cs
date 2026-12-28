@@ -330,6 +330,9 @@ namespace mbi.window.pages
         private void NotSaved(Job job, string reason, string path, bool over, bool canAgain, bool canAs = true, bool isThere = false)
         {
             _failedAtHome = path == null;
+
+            // That an earlier save went well does not stand beside this. That the workbook has another file by now does.
+            if (!_isElsewhere) Say(SavedThereId, null);
             var actions = new List<PageAction>();
             if (canAgain)
                 actions.Add(new PageAction("project.save-again", "Save again", null, new ButtonAction(Work(ended => Begin(false, path, over, ended)), () => WhyBusy() == null, WhyBusy)));

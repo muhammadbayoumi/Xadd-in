@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using mbi.platform.editing;
@@ -36,6 +37,54 @@ namespace mbiXaddin.PlatformBridge
 
         /// <inheritdoc/>
         public string Path => _path();
+
+        /// <inheritdoc/>
+        public IReadOnlyCollection<string> TableNames
+        {
+            get
+            {
+                var names = new List<string>();
+                Excel.Sheets sheets = null;
+                try
+                {
+                    sheets = Workbook.Worksheets;
+                    for (int i = 1; i <= sheets.Count; i++) AddTables(sheets, i, names);
+                    return names;
+                }
+                catch (Exception e) when (e is COMException || e is InvalidComObjectException)
+                {
+                    // Excel is busy, or the workbook was closed under it. Some of them would say too little.
+                    return null;
+                }
+                finally { ComInterop.Release(sheets); }
+            }
+        }
+
+        private static void AddTables(Excel.Sheets sheets, int index, List<string> names)
+        {
+            Excel.Worksheet sheet = null;
+            Excel.ListObjects tables = null;
+            try
+            {
+                sheet = (Excel.Worksheet)sheets[index];
+                tables = sheet.ListObjects;
+                for (int i = 1; i <= tables.Count; i++)
+                {
+                    Excel.ListObject table = null;
+                    try
+                    {
+                        table = tables[i];
+                        names.Add(table.Name);
+                    }
+                    finally { ComInterop.Release(table); }
+                }
+            }
+            finally
+            {
+                ComInterop.Release(tables);
+                ComInterop.Release(sheet);
+            }
+        }
 
         /// <inheritdoc/>
         public ITableStore Cells => _store.StoreFor(_workbook);

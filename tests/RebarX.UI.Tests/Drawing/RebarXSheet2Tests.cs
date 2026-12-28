@@ -265,7 +265,7 @@ namespace RebarX.UI.Tests.Drawing
             // The title block on the frame's bottom, the key plan filling to its top (blk:121-124).
             Near(10, boxes.Min(b => b.MinY));
             Near(584, boxes.Max(b => b.MaxY));
-            Near(10 + SheetBlockContent.TitleBlockHeightMm(), boxes.OrderBy(b => b.MinY).First().MaxY);
+            Near(10 + SheetBlockContent.IsoTitleBlockHeightMm(), boxes.OrderBy(b => b.MinY).First().MaxY);
             // Each block's label (blk:146-188), the title block without one.
             string[] labels = frames.Primitives.OfType<Label>().Select(l => l.Text).ToArray();
             Assert.Equal(new[]
@@ -276,7 +276,7 @@ namespace RebarX.UI.Tests.Drawing
 
             // The title block filled from the title block's values (#1184), the drawing number made for sheet 2.
             string[] texts = Sheet2().Viewports[0].Scene.Layers.Where(l => l.Id == "block.title").SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
-            Assert.Contains("PILE TYPE P1: REINFORCEMENT DETAILS", texts);          // blk:223
+            Assert.Contains("PILE TYPE P1", texts);          // blk:223
             Assert.Contains("[AB]", texts);
             Assert.Contains("PRJ-RX-P1-02", texts);
             Assert.Contains("2 OF 3", texts);                                         // blk:228
@@ -1772,7 +1772,7 @@ namespace RebarX.UI.Tests.Drawing
 
             // The title block: its subtitle (blk:224) and its scale (blk:228).
             string[] title = Texts(Content("title"));
-            Assert.Contains("24 PILES \u00B7 DIAMETER 1200 \u00B7 CAGE 18000 \u00B7 ELEVATION AND SECTIONS", title);
+            Assert.Contains("24 PILES \u00B7 DIAMETER 1200 \u00B7 ELEVATION AND SECTIONS", title);
             Assert.Contains("AS SHOWN", title);
         }
 
@@ -1780,16 +1780,18 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet2_TitleBlock_IsDatedByTheNewestRevision()
         {
             // #755, ruling A: the DATE cell gives the newest revision's date, the table's last row's, here the seventh of seven,
-            // past the five the revisions block shows. Without a revision the cell is blank: the title block has one label
+            // past the five the revisions block shows. Without a revision the cell is blank: the title block has two labels
             // fewer. A newest row with no date leaves it blank too: an older row's date is not the current revision's.
             Revision[] revisions = Enumerable.Range(0, 7).Select(i => new Revision(i, i.ToString(CultureInfo.InvariantCulture),
                 "2026-12-" + (14 + i).ToString(CultureInfo.InvariantCulture), "ISSUE " + i, "", "", "")).ToArray();
             string[] TitleTexts(IReadOnlyList<Revision> list) => BlockTexts(Paper(Array.Empty<Party>(), list, Array.Empty<Reference>()), "title");
 
             string[] dated = TitleTexts(revisions), blank = TitleTexts(Array.Empty<Revision>());
-            Assert.Equal(new[] { "2026-12-20" }, dated.Except(blank));
-            Assert.Equal(blank.Length + 1, dated.Length);
-            Assert.Equal(blank, TitleTexts(revisions.Concat(new[] { new Revision(7, "7", "", "ISSUE 7", "", "", "") }).ToArray()));
+            Assert.Equal(new[] { "6", "2026-12-20" }, dated.Except(blank));
+            Assert.Equal(blank.Length + 2, dated.Length);
+            var undated = blank.ToList();
+            undated.Insert(undated.IndexOf("DATE"), "7");
+            Assert.Equal(undated, TitleTexts(revisions.Concat(new[] { new Revision(7, "7", "", "ISSUE 7", "", "", "") }).ToArray()));
         }
 
         // ---- the parties, the revisions and the references, from their tables (#1360) ---------------------------------
@@ -2069,9 +2071,9 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
-        [InlineData(1, 34, 6)]
+        [InlineData(1, 34, 5)]
         [InlineData(2, 37, 6)]
-        [InlineData(3, 44, 8)]
+        [InlineData(3, 44, 7)]
         [InlineData(4, 51, 9)]
         public void Sheet2_KeyPlan_KeepsItsLeastRoom_HoweverLongTheLists(int rows, double least, int fewer)
         {

@@ -9,6 +9,7 @@ using mbi.platform.hosting;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.samples;
+using mbi.window.core;
 using mbi.window.pages;
 using mbi.window.web;
 using Platform.Tests.Editing;
@@ -332,6 +333,31 @@ namespace Window.Web.Tests
             ShownCell length = session.CellsOf(-4).Single(c => c.Header == "Length");
             Assert.Equal(("4100", CellState.Refused), (length.Text, length.State));
             Assert.Equal(CellValue.Empty, page.Project.Edits.Current.Tables["ducts"].Rows.Last()["Length"]);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("D-01")]
+        public void A_blank_or_repeated_key_needs_the_saved_sheet_row(string key)
+        {
+            var store = new InMemoryTableStore(new NoHash());
+            var mark = key == null ? CellValue.Empty : CellValue.FromText(key);
+            store.Add("ducts", "DuctX_Ducts", 1, new[] { "Mark", "Size", "Length" }, new[] {
+                new[] { mark, CellValue.Empty, CellValue.FromNumber(10) },
+                new[] { mark, CellValue.Empty, CellValue.FromNumber(20) } });
+            var edits = new EditService(new[] { DuctX.Ducts }, store, new NoHash());
+            edits.Reload();
+            using var session = new TableSession(edits, new TablePart(DuctX.Ducts), new EditNumbers(), English);
+            var table = new TableMessages("ducts", new[] { "ducts" }, session);
+            table.Cursor = () => new PageSelection("ducts", key, 3, "Length");
+            Assert.Contains("\"cursor\":{\"row\":2,\"column\":\"Length\"}", table.Whole());
+            table.Cursor = () => new PageSelection("ducts", key, 4, "Length");
+            Assert.DoesNotContain("\"cursor\"", table.Whole());
+            // The same key and column in another table of the page: this table is not the one the cursor stands in.
+            table.Cursor = () => new PageSelection("sizes", key, 3, "Size");
+            Assert.DoesNotContain("\"cursor\"", table.Whole());
+            table.Cursor = () => new PageSelection("ducts", key, 3, "Width");
+            Assert.DoesNotContain("\"cursor\"", table.Whole());
         }
 
         [Fact]
