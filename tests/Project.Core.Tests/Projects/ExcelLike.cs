@@ -283,6 +283,15 @@ namespace Platform.Tests.ProjectList
 
         internal void AddsColumn(string tableId, int at, string header) => Columns(tableId, all => all.Take(at).Concat(new[] { -1 }).Concat(all.Skip(at)), header);
 
+        /// <summary>A column with nothing in it comes behind the others, unless the table has it.</summary>
+        internal void HasColumn(string tableId, string header)
+        {
+            TableContent table = OpenProject.ContentOf(_store.Read(_schemas[tableId]).Snapshot);
+            if (table.Headers.Contains(header)) return;
+            _store.Remove(tableId);
+            _store.Add(tableId, table.ExcelName, table.HeaderRow, table.Headers.Concat(new[] { header }).ToList(), table.Rows.Select(r => r.Concat(new[] { CellValue.Empty }).ToList()));
+        }
+
         internal void RemovesColumn(string tableId, string header) => Columns(tableId, all => all.Where(c => !TableHeaders.Comparer.Equals(_store.Read(_schemas[tableId]).Snapshot.Headers[c], header)), null);
 
         internal void MovesColumn(string tableId, int from, int to) => Columns(tableId, all =>

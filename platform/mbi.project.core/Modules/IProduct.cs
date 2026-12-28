@@ -62,6 +62,9 @@ namespace mbi.platform.modules
         /// <summary>Why it cannot change now, or null while it can.</summary>
         string ReadOnlyReason { get; }
 
+        /// <summary>The last calculation and its input fingerprint, or null before the first calculation.</summary>
+        ProjectFileResults Results { get; }
+
         /// <summary>A result table as last written, such as the bar schedule.</summary>
         ReadResult ReadResults(TableSchema schema);
 

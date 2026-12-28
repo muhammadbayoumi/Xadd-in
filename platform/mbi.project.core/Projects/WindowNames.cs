@@ -180,8 +180,10 @@ namespace mbi.platform.projects
 
             internal string Then { get; }
 
+            // A column that came since, with the first value of another row (#2643), stands behind the others, and holds nothing in this one.
             internal bool Is(RowSnapshot row, IReadOnlyList<string> headers) =>
-                headers.SequenceEqual(_headers, StringComparer.Ordinal) && Enumerable.Range(0, _headers.Count).All(c => row.At(c).Equals(_row.At(c)));
+                headers.Take(_headers.Count).SequenceEqual(_headers, StringComparer.Ordinal) &&
+                Enumerable.Range(0, headers.Count).All(c => c < _headers.Count ? row.At(c).Equals(_row.At(c)) : row.At(c).IsBlank);
         }
     }
 }
