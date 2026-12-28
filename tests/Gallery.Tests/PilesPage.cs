@@ -48,7 +48,14 @@ namespace Gallery.Tests
                     var owner = WebProduct.RebarX(log);
                     using var projects = WebProduct.ProjectsFor(owner, log);
                     string path = Path.Combine(root, name);
-                    if (name == Entry)
+                    bool example = name.StartsWith("1", StringComparison.Ordinal);
+                    if (example)
+                    {
+                        using var from = typeof(PilesPage).Assembly.GetManifestResourceStream("Cases/" + name);
+                        using var to = File.Create(path);
+                        from.CopyTo(to);
+                    }
+                    else if (name == Entry)
                     {
                         string source = Path.Combine(root, "01-simple-pile.xlsx");
                         using (var from = typeof(PilesPage).Assembly.GetManifestResourceStream("Cases/01-simple-pile.xlsx"))
@@ -62,7 +69,8 @@ namespace Gallery.Tests
                     using var engine = new WebEngine(root, HoldWatch.Instance);
                     using var window = WebProduct.Open(look, engine, new ShellSettingsFile(root, log), log, owner, project).Window;
                     var page = new PilesPage(window, project);
-                    OpenPiles(window);
+                    if (example) WaitForTables(window);
+                    else OpenPiles(window);
                     Until(() => !page.Checking);
                     page.Size(1100, 640);
                     walk(page);
@@ -83,9 +91,12 @@ namespace Gallery.Tests
             }, TimeSpan.FromSeconds(400));
         }
 
+        private static void WaitForTables(WebWindow window) =>
+            Until(() => Core(window) != null && Script(window, "!!document.querySelector('.tables table')") == "true");
+
         internal static void OpenPiles(WebWindow window)
         {
-            Until(() => Core(window) != null && Script(window, "!!document.querySelector('.tables table')") == "true");
+            WaitForTables(window);
             Script(window, "[...document.querySelectorAll('.nav-row[data-level=\"3\"] .fade')].find(e => e.textContent === 'Piles').click()");
             Until(() => Script(window, "document.querySelector('.tables table')?.textContent.includes('Easting')") == "true");
         }
