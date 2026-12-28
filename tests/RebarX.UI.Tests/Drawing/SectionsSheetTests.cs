@@ -1473,15 +1473,15 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(laid.Units, u => Assert.NotNull(u.DetailsBox));
         }
 
-        // How many bar names stand on their section: the leader ends short of the circle's edge at the name's height.
+        // How many bar names stand on their section: the name starts short of the circle's edge at its height.
         private static int NamesOnSections(PlatformSheet sheet, double diameter)
             => Named(sheet, "section-").Sum(v =>
             {
                 double mm = 1000 / v.Transform.Ratio, r = diameter / 2 / v.Transform.Ratio;
-                return v.Scene.Layers.Single(l => l.Id == "callouts").Primitives.OfType<Polyline>().Count(l =>
+                return v.Scene.Layers.Single(l => l.Id == "callouts").Primitives.OfType<Label>().Count(l =>
                 {
-                    double y = Math.Max(0, Math.Abs(l.Points[1].Y * mm) - RebarXSheet2.TextMm / 2);
-                    return y < r && l.Points[1].X * mm < Math.Sqrt(r * r - y * y);
+                    double y = Math.Max(0, Math.Abs(l.Anchor.Y * mm) - RebarXSheet2.TextMm / 2);
+                    return y < r && l.Anchor.X * mm - 0.8 < Math.Sqrt(r * r - y * y);
                 });
             });
 
@@ -1497,9 +1497,15 @@ namespace RebarX.UI.Tests.Drawing
             SectionsLayout laid = RebarXSheet3.Layout(type);
             Assert.Equal(20, laid.Ratio);
             Assert.True(laid.NamesCover(type));          // at the units' own width
-            Assert.Equal(0, NamesOnSections(Sheet3(type), diameter));
+            PlatformSheet sheet = Sheet3(type);
+            Assert.Equal(0, NamesOnSections(sheet, diameter));
+            Assert.Equal(laid.Units.Where(u => u.Details.Count > 0).Select(u => u.DetailsBox.Value.MinX), Named(sheet, "details-").Select(v => v.Transform.Paper.MinX));
             Assert.Null(RebarXSheet2.DetailsWarning(type));
-            Assert.All(laid.Units, u => Assert.InRange(u.Section.Width - SectionUnits.Width(type, 20), 1, SectionUnits.MostWider + 1e-6));
+            Assert.All(laid.Units, u => Assert.InRange(u.Section.Width - SectionUnits.Width(type, 20), 1, 11.96 + 1e-6));
+            double right = laid.Units.Max(u => u.DetailsBox.Value.MaxX);
+            // In the room's middle, save that the Ø2200's words stand 3.3 mm off it, clear of the frame's centring mark.
+            double off = (laid.Units.Min(u => u.Section.MinX) - RebarXSheet3.Room.MinX - (RebarXSheet3.Room.MaxX - right)) / 2;
+            Assert.InRange(Math.Abs(off), 0, diameter == 2200 ? 3.5 : 1e-6);
         }
 
         // The same on sheet 2, whose empty details boxes move with the names.
@@ -1511,9 +1517,10 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(Named(sheet, "section-"), v => Assert.Equal(20, v.Transform.Ratio));
             Assert.Equal(0, NamesOnSections(sheet, 1400));
             Bounds section = Named(sheet, "section-").First().Transform.Paper;
-            Assert.Equal(SectionUnits.Width(type, 20) + SectionUnits.MostWider, section.Width, 6);
-            Assert.All(RebarXSheet2.Slots(type).Where(s => s.Id.StartsWith("details-", StringComparison.Ordinal)),
-                       s => Assert.Equal(section.MaxX + SectionUnits.DetailsGapMm, s.Paper.MinX, 6));
+            Assert.Equal(SectionUnits.Width(type, 20) + 11.96, section.Width, 6);
+            var empty = RebarXSheet2.Slots(type).Where(s => s.Id.StartsWith("details-", StringComparison.Ordinal)).ToList();
+            Assert.NotEmpty(empty);
+            Assert.All(empty, s => Assert.Equal(section.MaxX + SectionUnits.DetailsGapMm, s.Paper.MinX, 6));
         }
 
         internal static PileTypeSchedule OnSheet2() => RebarXSheet2Tests.Type(1400, 30000,
@@ -1529,6 +1536,17 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(20, laid.Ratio);
             Assert.False(laid.NamesCover(type));
             Assert.All(laid.Units, u => Assert.Equal(SectionUnits.Width(type, laid.Ratio), u.Section.Width, 9));
+        }
+
+        [Fact]
+        public void Sheet2_names_clear_of_their_section_do_not_move()
+        {
+            PileTypeSchedule type = Counts(2, 2200);
+            Assert.False(RebarXSheet3.Needed(type));
+            List<Viewport> sections = Named(Sheet2(type, 3), "section-").ToList();
+            Assert.NotEmpty(sections);
+            Assert.All(sections, v => Assert.Equal(20, v.Transform.Ratio));
+            Assert.All(sections, v => Assert.Equal(SectionUnits.Width(type, 20), v.Transform.Paper.Width, 9));
         }
 
         // Where the main bars' columns leave no width for both details, the toe's stands under the head's at the head's scale: the
