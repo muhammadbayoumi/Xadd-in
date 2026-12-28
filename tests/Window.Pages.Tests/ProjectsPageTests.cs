@@ -148,7 +148,9 @@ namespace Window.Pages.Tests
             Open(Rig.Ramp);
             Assert.Equal("Ramp", _places.All.Single().Title);
             _window.RunAfter(() => held.SetResult(true), 2);
-            Assert.Equal(("", 2, "Tower A"), (Says, _places.All.Count, _window.Shown.Name));
+
+            // The user went on in the other one, and stays there: this one is in the list.
+            Assert.Equal(("", 2, "Ramp"), (Says, _places.All.Count, _window.Shown.Name));
         }
 
         // Two files are on their way. The one that fails is told, however soon the other one is there.

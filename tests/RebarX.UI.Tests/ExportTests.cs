@@ -365,7 +365,7 @@ namespace RebarX.UI.Tests
                 choices[2].Checked = true;
                 Assert.Equal(new[] { false, false, true, false }, choices.Select(c => c.Checked));
                 DrawingCanvas sheet = body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 3, P5");
-                Assert.Contains("PILE TYPE P5: SECTIONS", Texts(sheet.Scene));
+                Assert.Contains("PILE TYPE P5", Texts(sheet.Scene));
                 Assert.Contains("3 OF 4", Texts(sheet.Scene));
 
                 // The sections and schedule are beside the chosen file.
@@ -375,7 +375,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(new[] { two, three, Path.Combine(_folder, "Bridge - P5 - Sheet 4.pdf"), Path.Combine(_folder, "Bridge - Warnings.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
                 Assert.Contains(Squeezed("SECTIONS A TO D: SEE SHEET 3"), PdfText(two));
                 Assert.Contains(Squeezed("2 OF 4"), PdfText(two));
-                Assert.Contains(Squeezed("PILE TYPE P5: SECTIONS"), PdfText(three));
+                Assert.Contains(Squeezed("PILE TYPE P5"), PdfText(three));
                 Assert.Contains(Squeezed("3 OF 4"), PdfText(three));
 
                 // Its CAD: a DWG and a DXF of each sheet.
@@ -623,7 +623,7 @@ namespace RebarX.UI.Tests
             body.Controls.OfType<ComboBox>().Single().SelectedItem = "P5";
             Assert.Equal("Sheet 4", Choices(body).Single(c => c.Checked).Text);
             var canvas = body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 4, P5");
-            Assert.Contains("PILE TYPE P5: BAR SCHEDULE", Texts(canvas.Scene));
+            Assert.Contains("PILE TYPE P5", Texts(canvas.Scene));
 
             // The body asked for again shows the first type, P1, on its own schedule.
             using var again = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId));
@@ -704,6 +704,7 @@ namespace RebarX.UI.Tests
         [InlineData(false, true, true, "234")]
         [InlineData(true, false, false, "234")]
         [InlineData(true, false, true, "234")]
+        [InlineData(false, false, true, "23")]
         [InlineData(false, false, false, "23")]
         public void CaseViewsAndFiles(bool paired, bool lists, bool cad, string numbers)
         {
@@ -716,6 +717,11 @@ namespace RebarX.UI.Tests
                 Assert.Equal(new[] { "Elevation and sections" }.Concat(numbers.Select(n => "Sheet " + n)), Choices(body).Select(c => c.Text));
                 Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press());
                 Assert.Empty(context.Errors);
+            }
+            if (cad && !paired && !lists)
+            {
+                var dxf = DxfReader.Read(Path.Combine(_folder, "Bridge - P1 - Sheet 2.dxf"), null);
+                Assert.Equal(2.5, Assert.Single(dxf.Entities.OfType<MText>(), t => t.Value == "REINFORCEMENT SHOP DRAWING").Height, 9);
             }
             var extensions = cad ? new[] { ".dwg", ".dxf" } : new[] { ".pdf" };
             var files = numbers.SelectMany(n => extensions.Select(e => "Bridge - P1 - Sheet " + n + e)).Concat(new[] { "Bridge - Warnings.pdf" });

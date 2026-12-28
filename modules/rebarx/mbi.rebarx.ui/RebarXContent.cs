@@ -1021,7 +1021,7 @@ namespace mbi.rebarx.ui
             _views.Add((view, schema));
             view.Disposed += (s, e) => _views.RemoveAll(kept => ReferenceEquals(kept.View, view));
             ReadResult read = ReadOf(schema);
-            // Piles comes whole from its page as data (#2067); the other tables until their pages do.
+            // Pile types and Piles take their table parts from the shared pages.
             TablePart part = PartOf(schema);
             TablePartWords words = part == null ? RebarXWords.Of(schema.TableId) : part.Words;
             // Only a table the service writes takes data: Bar schedule, Calculate's output, never does, even with a store, as a
@@ -1051,10 +1051,8 @@ namespace mbi.rebarx.ui
             }
             else if (schema == RebarXTables.PileTypes)
             {
-                SetTypeFallbacks(view);
-                // Each type's Mass per pile, Mass and Checks, right after Pile count (#1378 part 2, the study's row 11; #1377
-                // task 5's rows 16-17, #1377 -7961871097).
-                foreach (DerivedColumn result in _results.TypeColumns(schema)) view.AddDerived(result);
+                foreach (BlankFallback fallback in part.Fallbacks) view.SetFallback(fallback);
+                foreach (DerivedColumn result in part.Derived) view.AddDerived(result);
                 // Kept while shown, so live follow sets them again (OnModelChanged).
                 _typeViews.Add(view);
                 view.Disposed += (s, e) => _typeViews.Remove(view);
@@ -1094,7 +1092,11 @@ namespace mbi.rebarx.ui
         }
 
         // A table's part of its page as data, as it is read now; null for a table whose page is not data yet.
-        private TablePart PartOf(TableSchema schema) => schema == RebarXTables.Piles ? PilesBody.Of(ReadOf).Tables[0] : null;
+        private TablePart PartOf(TableSchema schema)
+        {
+            if (schema == RebarXTables.PileTypes) return PileTypesBody.Of(ReadOf, _results).Tables[0];
+            return schema == RebarXTables.Piles ? PilesBody.Of(ReadOf).Tables[0] : null;
+        }
 
         // The view takes data (rules 3, 4, 6 and 8): what is typed goes through the service, and the service's reads come back
         // into it. A keyed table has its Add and its «*» row; Settings has neither. A zone table's added row is the page's to
@@ -1328,7 +1330,7 @@ namespace mbi.rebarx.ui
         // Pile types' italic values from Settings and Piles as read now.
         private void SetTypeFallbacks(TableView view)
         {
-            foreach (BlankFallback fallback in RebarXDerived.TypeFallbacks(SnapshotOf(RebarXTables.Settings), SnapshotOf(RebarXTables.Piles)))
+            foreach (BlankFallback fallback in PartOf(RebarXTables.PileTypes).Fallbacks)
                 view.SetFallback(fallback);
         }
 

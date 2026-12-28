@@ -182,6 +182,27 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_table_with_only_an_unwritten_row_is_skipped_on_open()
+        {
+            StartGoing("ducts");
+            var batch = new EditBatch("Delete");
+            foreach (var item in project.Edits.Current.Tables["ducts"].Rows)
+                batch.DeleteRow("ducts", Row(item.Key));
+            Edit(batch);
+            Say(new JsonText().Add("t", "add"));
+            Say(new JsonText().Add("t", "typed").Add("row", 3).Add("column", "Length").Add("edit", 1).Add("text", "abc").Add("back", false));
+            frame.Open(project.Key, mbi.samples.DuctX.SettingsPage);
+            Flush();
+            tabled.Clear();
+            frame.Open(project.Key, "ducts");
+            Flush();
+            Assert.Contains(tabled, m => m.Contains("\"id\":\"ducts\"") && m.Contains("abc"));
+            Assert.Empty(project.Edits.Current.Tables["ducts"].Rows);
+            var channel = Content.Page("ducts").Selection;
+            Assert.Equal(("sizes", SelectionSource.Opened), (channel.Current?.TableId, channel.Source.Value));
+        }
+
+        [Fact]
         public void A_moved_opening_row_keeps_its_source_on_return()
         {
             StartGoing("ducts");
@@ -230,6 +251,58 @@ namespace Window.Web.Tests
             Assert.Null(channel.Current);
             SelectCell(1, "Length", false);
             Assert.Equal("D-01", channel.Current?.Key);
+        }
+
+        [Fact]
+        public void Returning_tells_the_product_of_no_other_cell()
+        {
+            StartGoing("ducts");
+            SelectCell(2);
+            var channel = Content.Page("ducts").Selection;
+            var heard = new System.Collections.Generic.List<string>();
+            channel.Changed += (_, change) => heard.Add(change.Selection?.Key + "/" + change.Selection?.Column);
+            frame.Open(project.Key, mbi.samples.DuctX.SettingsPage);
+            Flush();
+            frame.Open(project.Key, "ducts");
+            Flush();
+            Assert.Equal(("D-02", "Length"), (channel.Current?.Key, channel.Current?.Column));
+            Assert.Empty(heard);
+        }
+
+        [Fact]
+        public void A_row_deleted_in_the_second_table_leaves_the_cursor_in_that_table()
+        {
+            // The product's own pages, which show the page again after an edit of its sizes.
+            frame.Add(new FrameProject(project, ducts, Array.Empty<string>()));
+            frame.Open(project.Key, "ducts");
+            Flush();
+            SelectCell(1, "Size", true, "sizes");
+            var channel = Content.Page("ducts").Selection;
+            string key = channel.Current.Key;
+            var row = project.Edits.Current.Tables["sizes"].Rows.Single(r => r.Key == key);
+            Edit(new EditBatch("Delete").DeleteRow("sizes", new RowRef(row.Key, row.SheetRow)));
+            Assert.Null(channel.Current);
+            // The drawing has the keys: the table says where its cursor went.
+            SelectCell(2, "Size", false, "sizes");
+            Assert.Equal(("sizes", SelectionSource.Page), (channel.Current?.TableId, channel.Source.Value));
+        }
+
+        [Fact]
+        public void A_page_with_no_row_left_has_no_selection()
+        {
+            StartGoing("ducts");
+            SelectCell(2);
+            frame.Open(project.Key, mbi.samples.DuctX.SettingsPage);
+            Flush();
+            foreach (string table in new[] { "ducts", "sizes" })
+            {
+                var batch = new EditBatch("Delete");
+                foreach (var item in project.Edits.Current.Tables[table].Rows) batch.DeleteRow(table, new RowRef(item.Key, item.SheetRow));
+                Edit(batch);
+            }
+            frame.Open(project.Key, "ducts");
+            Flush();
+            Assert.Null(Content.Page("ducts").Selection.Current);
         }
 
         private FrameAnswer SelectCell(int row, string column = "Length", bool here = true, string table = "ducts", bool went = false)
