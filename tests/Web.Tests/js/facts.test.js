@@ -1,4 +1,4 @@
-import { equal, mouse, press, test } from './run.js';
+import { equal, mouse, press, test, until } from './run.js';
 import { openPage } from './page.js';
 import { frame } from './frame.data.js';
 import { values, words } from './facts.data.js';
@@ -80,11 +80,13 @@ test('The scrollbar takes no focus and Tab shows a ring', async () => {
   const page = await open(), tab = page.document.querySelector('.pane [aria-selected=true]');
   page.say({ ...facts, sections: [{ ...section, facts: rows(80) }] });
   tab.focus();
-  const box = panel(page), { right, top } = box.getBoundingClientRect(), x = right - 4;
-  await mouse('mousePressed', x, top + 24, { button: 'left', buttons: 1, clickCount: 1 });
-  await mouse('mouseMoved', x, top + 84, { button: 'left', buttons: 1 });
-  await mouse('mouseReleased', x, top + 84, { button: 'left', clickCount: 1 });
-  equal([box.clientWidth < box.offsetWidth, box.scrollTop > 0, page.document.activeElement === tab], [true, true, true]);
+  const box = panel(page), { right, bottom } = box.getBoundingClientRect(), x = right - 4;
+  // Pressed until it answers: on a busy computer the browser can still have the picture without the scrollbar.
+  await until(async () => {
+    for (const type of ['mousePressed', 'mouseReleased']) await mouse(type, x, bottom - 24, { button: 'left', clickCount: 1 });
+    return box.scrollTop > 0;
+  });
+  equal([box.clientWidth < box.offsetWidth, page.document.activeElement === tab], [true, true]);
   page.document.documentElement.style.setProperty('--color-ring', 'rgb(1, 2, 3)');
   await press('Tab');
   const { outlineWidth, outlineStyle, outlineColor } = page.getComputedStyle(box);

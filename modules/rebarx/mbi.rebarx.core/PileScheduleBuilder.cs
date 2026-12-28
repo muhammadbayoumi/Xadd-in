@@ -579,7 +579,8 @@ namespace mbi.rebarx.core
                                             MinVerticality, MaxVerticality),
                 testPileTitle: Chosen(PileTables.TestPileTitle, p.TestPileTitle),
                 settingOutPiles: Chosen(PileTables.SettingOutPiles, p.SettingOutPiles),
-                coordinateGrid: Chosen(PileTables.CoordinateGrid, p.CoordinateGrid));
+                coordinateGrid: Chosen(PileTables.CoordinateGrid, p.CoordinateGrid),
+                zoneLengths: Chosen(PileTables.ZoneLengths, p.ZoneLengths));
         }
 
         /// <summary>
@@ -691,8 +692,10 @@ namespace mbi.rebarx.core
         /// The type's toes, the shaft below its cage and its bottom cover, on its schedule (#1523): no toes and no shaft where it
         /// has no pile, or one without two accepted levels; no shaft where its cage's length is refused.
         /// </summary>
-        private static PileTypeSchedule WithToes(PileTypeSchedule schedule, TypeState type)
+        private PileTypeSchedule WithToes(PileTypeSchedule schedule, TypeState type)
         {
+            // Refused by V-01, it is drawn as the default.
+            schedule.ZoneLengths = Enum.IsDefined(typeof(ZoneLengths), _preferences.ZoneLengths) ? _preferences.ZoneLengths : ZoneLengths.BesideTheLine;
             schedule.BottomCover = type.BottomCoverOk ? type.BottomCover : (double?)null;
             if (type.Shafts.Count == 0 || type.Shafts.Any(s => !s.HasValue)) return schedule;
             schedule.Toe = Range(type.Shafts.Select(s => s.Value.Toe));

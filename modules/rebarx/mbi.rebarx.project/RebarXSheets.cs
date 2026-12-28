@@ -94,9 +94,12 @@ namespace mbi.rebarx.ui
             Version = read.Snapshot.Fingerprint;
             Name = input.SettingText(RebarXTables.ProjectName);
             // Parties supplies the legal owner. The client and drawing number prefix remain blank.
-            Title = new TitleBlock(input.LegalOwnerName, Name, "", input.SettingText(RebarXTables.DrawnBy), input.SettingText(RebarXTables.CheckedBy),
-                                   input.SettingText(RebarXTables.ApprovedBy), TitleBlock.DefaultStatus, "", null);
+            Title = TitleOf(input);
         }
+
+        internal static TitleBlock TitleOf(PileInput input) =>
+            new TitleBlock(input.LegalOwnerName, input.SettingText(RebarXTables.ProjectName), "", input.SettingText(RebarXTables.DrawnBy),
+                           input.SettingText(RebarXTables.CheckedBy), input.SettingText(RebarXTables.ApprovedBy), TitleBlock.DefaultStatus, "", null);
 
         // What the core made of the tables, which the warnings page is made of (#1839).
         internal RebarXRead Read { get; }
