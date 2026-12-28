@@ -408,6 +408,39 @@ test('Tabs with long titles keep Move and their keys', async () => {
   equal([await at('End'), await at('ArrowRight'), await at('Ctrl+ArrowRight'), await at('ArrowRight'), await at('Home')], [2, 0, 0, 1, 0]);
 });
 
+test('Details preserves the zoom in Drawing', async () => {
+  const page = await open();
+  draw(page, part('One'));
+  const view = () => drawings(page)[0].getAttribute('viewBox');
+  const fit = view();
+  await wheel(page, 3, 930, 400);
+  const zoom = view();
+  equal(zoom !== fit, true);
+  page.say({ ...frame, tabs: [...frame.tabs, { id: 'details', title: 'Details' }], open: { ...frame.open, tab: 'details' } });
+  page.say({ t: 'facts', v: 1, project: frame.open.project, tab: 'details', title: 'Dimensions',
+    words: false, none: 'Choose a row', sections: [] });
+  equal(drawings(page)[0].checkVisibility(), false);
+  page.say(frame);
+  equal([drawings(page)[0].checkVisibility(), view()], [true, zoom]);
+});
+
+test('Five tabs tighten and widen with the row', async () => {
+  const page = await open();
+  const padding = () => tabs(page).map(tab => page.getComputedStyle(tab).paddingLeft);
+  page.say({ ...frame, move });
+  equal(padding(), ['10px', '10px']);
+  page.say({ ...frame, move, tabs: ['Drawing', 'Plan', 'Details', 'Help', 'Issues'].map(title => ({ title, id: title.toLowerCase() })) });
+  equal(padding(), Array(5).fill('6px'));
+  equal(tabs(page).every(({ firstChild: name }) => name.scrollWidth <= name.clientWidth), true);
+  widths(page, 280);
+  await drawn(page);
+  const row = page.document.querySelector('.pane-tabs'), button = row.querySelector('button[aria-label=Move]');
+  equal([tabs(page).every(tab => tab.offsetWidth >= 40), button.offsetWidth, row.scrollWidth], [true, 28, row.clientWidth]);
+  widths(page, 460);
+  await drawn(page);
+  equal(padding(), Array(5).fill('10px'));
+});
+
 test('Move stays closed when its pane comes back', async () => {
   const page = await open();
   page.say({ ...frame, move });
