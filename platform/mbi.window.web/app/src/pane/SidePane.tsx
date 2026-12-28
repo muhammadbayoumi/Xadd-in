@@ -106,6 +106,7 @@ export function showingBody() {
   if (alone) showPane({ visible: false });
 }
 on('findings', findings => showPane({ findings: { ...findings } }));
+on('facts', () => {});
 
 on('pane', pane => {
   if (pane.room === 'page') {
