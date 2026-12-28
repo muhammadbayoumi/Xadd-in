@@ -94,12 +94,13 @@ namespace mbi.rebarx.pages
                 throw new ArgumentException("Unknown RebarX page or tab.", nameof(pageOrTabId));
 
             var read = _work.Read;
-            if (read == null) return RebarXTabs.Drawing(null, null, null, null, null);
+            if (read == null) return RebarXTabs.Drawing(null, null, null, null, null, whyNone: RebarXWords.Unread(_work.ReadOf));
             if (pageOrTabId == RebarXTabs.PlanId) return RebarXTabs.Plan(_bodies, read.Input, read.Snapshot.Fingerprint);
             Prepare(read);
             return RebarXTabs.Drawing(_sheets, _mark, _view,
                 mark => { _mark = mark; BodyChanged?.Invoke(RebarXTabs.DrawingId); },
-                view => { _view = view; BodyChanged?.Invoke(RebarXTabs.DrawingId); });
+                view => { _view = view; BodyChanged?.Invoke(RebarXTabs.DrawingId); },
+                whyNone: _sheets == null ? RebarXWords.Unread(_work.ReadOf) : null);
         }
 
         private void Selected(object sender, SelectionChangedEventArgs args)
@@ -141,8 +142,16 @@ namespace mbi.rebarx.pages
         private void Prepare(RebarXRead read)
         {
             if (_drawn == read) return;
-            _sheets = RebarXSheets.Of(read, _log);
             _drawn = read;
+            _sheets = null;
+            try
+            {
+                _sheets = RebarXSheets.Of(read, _log);
+            }
+            catch (Exception ex)
+            {
+                _log?.Warning("RebarX could not draw the pile types (" + ex.GetType().Name + ").");
+            }
         }
 
         private void Count()
