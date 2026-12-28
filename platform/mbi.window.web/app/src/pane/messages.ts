@@ -23,8 +23,9 @@ export interface PaneToPage {
     tab: string;
     title: string;
     none: string | null;
-    words: boolean;
     sections: {
+      words: boolean;
+      sketches: { caption: string; says: string; width: number; height: number; svg: string }[];
       title: string | null;
       card: boolean;
       note: string | null;

@@ -95,7 +95,7 @@ namespace Window.Web.Tests
             talk.Receive(PageMessage.Read(WebMessages.Message("open").Add("project", project.Key).Add("page", "").Add("tab", "drawing").ToString()));
             string Reload() => Assert.Single(Ready(talk, Run), m => m.StartsWith("{\"t\":\"facts\""));
             string first = Reload();
-            Assert.EndsWith("\"none\":\"No selection.\",\"words\":false,\"sections\":[]}", first);
+            Assert.EndsWith("\"none\":\"No selection.\",\"sections\":[]}", first);
             Assert.Equal(first, Reload());
         }
 

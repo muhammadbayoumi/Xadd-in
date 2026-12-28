@@ -5,10 +5,18 @@
   color: var(--color-foreground);
   font-size: 13px;
 }
+.facts[data-full] { scrollbar-width: none; }
+.frame:not([data-expanded], [data-left]) .facts[data-full] { margin-left: -1px; }
+.frame[data-left]:not([data-expanded]) .facts[data-full] { margin-right: -1px; }
 .facts:focus-visible { outline: 2px solid var(--color-ring); outline-offset: -2px; }
 .facts .empty { font-size: 14px; }
 .facts h2 { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
-.facts h3 { margin: 14px 0 4px; font-size: 12px; font-weight: 600; color: var(--color-muted-foreground); }
+.facts h3, .facts figcaption { margin: 14px 0 4px; font-size: 12px; font-weight: 600; color: var(--color-muted-foreground); }
+.facts .guides { display: flex; flex-wrap: wrap; column-gap: 14px; justify-content: center; }
+.facts figure { margin: 0; flex: none; pointer-events: none; user-select: none; }
+.facts svg { display: block; font-kerning: none; font-variant-ligatures: none; }
+/* Paper strokes would be fractions of a pixel here. */
+.facts path[stroke] { stroke-width: 2px; }
 .facts dl, .facts dd { margin: 0; }
 .facts dl { display: grid; gap: 6px 14px; }
 .facts dl[data-card] {
@@ -17,13 +25,13 @@
   border-radius: var(--card-corner);
   padding: 10px 12px;
 }
-.facts:not([data-words]) dl { grid-template-columns: fit-content(50%) 1fr; }
-.facts:not([data-words]) dl > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
-.facts:not([data-words]) dt { color: var(--color-tertiary-foreground); }
-.facts:not([data-words]) dd { text-align: end; font-variant-numeric: tabular-nums; }
-.facts[data-words] dl { gap: 8px; }
-.facts[data-words] dt { font-weight: 600; }
-.facts[data-words] dd { color: var(--color-muted-foreground); }
+.facts section:not([data-words]) dl { grid-template-columns: fit-content(50%) 1fr; }
+.facts section:not([data-words]) dl > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.facts section:not([data-words]) dt { color: var(--color-tertiary-foreground); }
+.facts section:not([data-words]) dd { text-align: end; font-variant-numeric: tabular-nums; }
+.facts [data-words] dl { gap: 8px; }
+.facts [data-words] dt { font-weight: 600; }
+.facts [data-words] dd { color: var(--color-muted-foreground); }
 .facts section > p { margin: 12px 0 0; font-size: 12px; color: var(--color-muted-foreground); }
 .facts [aria-current] { position: relative; }
 .facts [aria-current]::before {
