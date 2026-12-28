@@ -6,8 +6,10 @@ using System.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
+using mbi.platform.drawing.svg;
 using mbi.rebarx.core;
 using mbi.rebarx.ui.drawing;
+using Platform.Tests.Drawing;
 using Xunit;
 using PlatformSheet = mbi.platform.drawing.Sheet;
 
@@ -38,6 +40,25 @@ namespace RebarX.UI.Tests.Drawing
             double axis = sheet.Find("section-A").Transform.ToPaper(new Point2(0, 0)).Y;
             Near(axis, details.Transform.ToPaper(ring.Centre).Y);
             Near(axis, details.Transform.ToPaper(new Point2(0, (turns.Min(p => p.Bounds.MinY) + turns.Max(p => p.Bounds.MaxY)) / 2)).Y);
+        }
+
+        /// <summary>
+        /// Case 01's row as sheet 2 prints it, for the eye: the section, its spiral and its ring on one line (#2780). The two
+        /// viewports alone, as the sheet's own SVG writes them, in black, a line for each element.
+        /// </summary>
+        [Fact]
+        public void Case01_the_row_is_as_drawn()
+        {
+            PlatformSheet sheet = Sheet2(PileSchedule.Build(BarScheduleFormTests.Case("01-simple-pile")).Types.Single(), 3);
+            var row = new[] { sheet.Find("section-A"), sheet.Find("details-A") };
+            Bounds paper = sheet.Size.Paper, section = row[0].Paper, details = row[1].Paper;
+            string svg = SheetSvg.Write(new PlatformSheet(sheet.Size, row), SheetFont.Read(out _), "row");
+            string whole = string.Format(CultureInfo.InvariantCulture, "viewBox=\"0 0 {0} {1}\"", paper.Width, paper.Height);
+            Assert.Contains(whole, svg);
+            double top = Math.Max(section.MaxY, details.MaxY), bottom = Math.Min(section.MinY, details.MinY);
+            string near = string.Format(CultureInfo.InvariantCulture, "viewBox=\"{0:0.###} {1:0.###} {2:0.###} {3:0.###}\"",
+                                        section.MinX, paper.Height - top, details.MaxX - section.MinX, top - bottom);
+            PictureCheck.WriteOrCompare("rebarx-sheet-row", svg.Replace(whole, near).Replace("var(--drawing-ink)", "#000").Replace("><", ">\n<") + "\n");
         }
 
         /// <summary>One row would push the second column past the blocks. All four cuts keep their layout.</summary>
