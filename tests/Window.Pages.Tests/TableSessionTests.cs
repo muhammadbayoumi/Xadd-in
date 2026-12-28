@@ -855,6 +855,33 @@ namespace Window.Pages.Tests
             Assert.DoesNotContain(-2, session.Rows);
         }
 
+        [Theory]
+        [InlineData("typed")]
+        [InlineData("draft")]
+        [InlineData("add")]
+        public void A_new_row_goes_to_the_duct_it_was_begun_in_before_an_undo_was_seen(string how)
+        {
+            using var project = DuctX.Sample(new Never());
+            using var pages = ((IPagedProduct)new DuctX()).CreatePages(project, project.Open);
+            TablesBody Body() => (TablesBody)pages.Body(DuctX.FittingsPage);
+            CellValue[] Typed(TableSession session, int edit, int row)
+            {
+                session.Type(edit, row, "Kind", "Tee");
+                RowSnapshot made = project.Edits.Current.Tables["fittings"].Rows.Last();
+                return new[] { made["Duct"], made["Kind"] };
+            }
+            var first = Body();
+            using var session = new TableSession(project.Edits, first.Tables[0], new EditNumbers(), English);
+            first.Choice.Choose("D-02");
+            session.Take(Body().Tables[0], unseen: true);
+            // The page still shows D-01, and its new-row line has the id that it gave it there.
+            if (how == "draft") session.Draft(-1, "Kind", "T");
+            if (how == "add") session.Add(1, -1);
+            Assert.Equal(new[] { T("D-01"), T("Tee") }, Typed(session, 2, -1));
+            // Once it shows D-02, it goes on below the lowest id that it was told.
+            Assert.Equal(new[] { T("D-02"), T("Tee") }, Typed(session, 3, session.LowestRow - 1));
+        }
+
         [Fact]
         public void Movement_alone_tells_only_the_sheet_row()
         {

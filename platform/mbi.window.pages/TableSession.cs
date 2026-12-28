@@ -122,6 +122,8 @@ namespace mbi.window.pages
         private readonly List<Edit> _clears = new List<Edit>();
         private readonly HashSet<int> _gone = new HashSet<int>();
         private readonly Dictionary<int, TablePart> _drafts = new Dictionary<int, TablePart>();
+        // The parts that an undo replaced before the page saw it. A new row belongs to the first one whose number its id is above.
+        private readonly List<(int Above, TablePart Part)> _replaced = new List<(int, TablePart)>();
         private readonly Action<Action> _later;
         private int _posted;
         private readonly Func<string> _readOnlyReason;
@@ -266,9 +268,12 @@ namespace mbi.window.pages
         /// Takes what the product gives of the same table now, after <see cref="IProductPages.BodyChanged"/>. Rows keep their ids, and
         /// what was typed, waits or was refused stays. It is told at once, in one answer with no number (<see cref="TableAnswer.NewPart"/>).
         /// </summary>
+        /// <param name="part">The table as the product gives it.</param>
+        /// <param name="unseen">Whether the page can be beginning a row in the part before, as where an undo makes another choice: that row
+        /// stays that part's own.</param>
         /// <exception cref="ArgumentNullException"><paramref name="part"/> is null.</exception>
         /// <exception cref="ArgumentException">It is another table's.</exception>
-        public void Take(TablePart part)
+        public void Take(TablePart part, bool unseen = false)
         {
             if (part == null) throw new ArgumentNullException(nameof(part));
             if (part.Schema.TableId != Part.Schema.TableId) throw new ArgumentException("The part is of the table '" + part.Schema.TableId + "', and this is '" + Part.Schema.TableId + "'.", nameof(part));
@@ -277,6 +282,7 @@ namespace mbi.window.pages
             // Other columns need their values. A table that waits to be read back is shown as it was written, and is read then.
             bool read = !part.Schema.Columns.Select(c => c.Header).SequenceEqual(Part.Schema.Columns.Select(c => c.Header), TableHeaders.Comparer) && !_edits.IsUnread(part.Schema.TableId);
             bool other = part != Part;
+            if (unseen && other) _replaced.Add((_numbers.PassRows(), Part));
             Part = part;
             if (read && !AwaitingRows()) Read();
             TellChange(other);
@@ -301,7 +307,7 @@ namespace mbi.window.pages
             if (!_told.ContainsKey(row))
             {
                 if (row >= 0 || _gone.Contains(row) || _lines.Any(l => l.Id == row) || Part.Words == null) return;
-                if (!_drafts.ContainsKey(row)) _drafts.Add(row, Part);
+                if (!_drafts.ContainsKey(row)) _drafts.Add(row, PartOf(row));
             }
             _open = new OpenCell(row, column, text);
         }
@@ -857,10 +863,13 @@ namespace mbi.window.pages
         /// <summary>Checks whether the project became writable or read-only.</summary>
         public void FollowReadOnly() => TellChange();
 
+        // The part that the page showed when it gave out that id for a new row.
+        private TablePart PartOf(int id) => _replaced.Where(r => id < 0 && id > r.Above).Select(r => r.Part).FirstOrDefault() ?? Part;
+
         private Line Begin(int id)
         {
             var values = Part.Schema.Columns.ToDictionary(c => c.Header, c => CellValue.Empty, TableHeaders.Comparer);
-            var line = new Line(id, new TableEditorRow("", 0, values)) { Began = _drafts.TryGetValue(id, out TablePart part) ? part : Part };
+            var line = new Line(id, new TableEditorRow("", 0, values)) { Began = _drafts.TryGetValue(id, out TablePart part) ? part : PartOf(id) };
             _drafts.Remove(id);
             _lines.Add(line);
             return line;

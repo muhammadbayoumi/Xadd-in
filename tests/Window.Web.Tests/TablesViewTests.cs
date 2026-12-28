@@ -1300,6 +1300,23 @@ namespace Window.Web.Tests
             Assert.Equal("D-01", ((TablesBody)frame.PageBody).Choice.Chosen);
         }
 
+        [Fact]
+        public void A_fitting_typed_before_the_undo_is_seen_belongs_to_the_duct_it_was_typed_for()
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            Type(1, page, 1, "Kind", "Tee", "fittings");
+            Choose(project, "D-02");
+            Run();
+            Step(page);
+            Assert.Contains(Sent(), text => text.StartsWith("{\"t\":\"table\"") && text.Contains("\"lowest\":-1000,"));
+            Type(3, page, -1, "Kind", "Damper", "fittings");
+            Assert.Equal(CellValue.FromText("D-02"), project.Edits.Current.Tables["fittings"].Rows.Last()["Duct"]);
+            Type(4, page, -1001, "Kind", "Damper", "fittings");
+            Assert.Equal(CellValue.FromText("D-01"), project.Edits.Current.Tables["fittings"].Rows.Last()["Duct"]);
+        }
+
         // The page sends the second key before it hears that the first one opened another page.
         [Theory]
         [InlineData("undo", 3100)]

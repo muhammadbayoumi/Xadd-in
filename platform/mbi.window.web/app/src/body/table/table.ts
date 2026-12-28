@@ -316,7 +316,12 @@ export class Table {
   show({ id, head, rows, last, lowest, draft }: BodyToPage['table']) {
     this.id = id;
     this.pressedBin = undefined;
-    received(last, lowest);
+    // After an undo the new-row line can be of another choice, and a new row says by its id which one it was begun in.
+    if (received(last, lowest) && this.lineId && this.editor.spot?.row !== this.lineId) {
+      const here = this.picked.cursor?.row === this.lineId;
+      this.lineId = nextLine();
+      if (here) this.picked.renewLine(this.lineId);
+    }
     // A row that it does not hold was refused, and it says why nothing can be added.
     const held = new Set(rows.map((row) => row.id));
     for (const done of this.pending.held(last)) this.explain(done, held.has(done.row) ? undefined : head.addOff);

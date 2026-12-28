@@ -7,10 +7,13 @@ let lastAdd = 0;
 
 export const nextLine = () => --lowest;
 
-/** The window has received an edit of this number: a page that starts anew goes on after it. */
+/** The window has received an edit of this number: a page that starts anew goes on after it. Gives whether the window has gone below
+ * every row id that was given out here: those of new rows go on from there. */
 export const received = (number: number, row = 0) => {
+  const passed = row < lowest;
   last = Math.max(last, number);
   lowest = Math.min(lowest, row);
+  return passed;
 };
 
 /** The next edit's number: one row of them for all the tables of the page. */

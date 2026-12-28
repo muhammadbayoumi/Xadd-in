@@ -437,6 +437,21 @@ test('The page of an undo waits for the open cell', async () => {
   equal(typed(p).at(-1), ['made', 'made', 40, 'C2', '7']);
 });
 
+test('It waits for the next cell of a quick hand too', async () => {
+  const p = await start(), later = [];
+  await keys('Ctrl+z', '5');
+  p.say(tableOf(50));
+  // The next key comes before the next picture.
+  p.requestAnimationFrame = done => later.push(done);
+  const picture = () => { for (const done of later.splice(0)) done(); };
+  await keys('Tab', 'B');
+  picture();
+  equal([p.document.querySelectorAll('table').length, box(p)], [2, 'B']);
+  await press('Tab');
+  picture();
+  equal([p.document.querySelectorAll('table').length, typed(p).map(each => each[4])], [1, ['5', 'B']]);
+});
+
 test('Its page waits for a card over the cell too', async () => {
   const p = await start();
   await keys('Ctrl+z', '5');
@@ -463,6 +478,27 @@ test('Its choice and a row that goes wait for the cell', async () => {
     equal(typed(p), [['made', 'made', 3, 'C1', '500']]);
     await until(() => rows().length === left.length);
     equal(rows(), left);
+  }
+});
+
+test('A new row says which choice it was begun in', async () => {
+  const p = await start(tableOf(3)), onLine = () => get(p, '.table-new [data-cursor]')?.dataset.at;
+  // The cursor stands on the new-row line as the undo makes another choice, and then a cell of it is open.
+  for (const [lowest, ...text] of [[-1000], [-2000, '5', 'Enter']]) {
+    p.say(tableOf(3));
+    await click(get(p, '[data-row="1"] [data-at="1"]'));
+    await click(get(p, '.table-new [data-at="1"]'));
+    p.sent.length = 0;
+    await keys('Ctrl+z', ...text.slice(0, 1));
+    p.say(structuredClone(full));
+    p.say({ ...tableOf(2), lowest });
+    p.say(step(edits(p)[0].edit, { page: 'made' }));
+    await keys(...text.slice(1));
+    await until(() => get(p, '[data-row="3"]') === null);
+    equal([lowest, onLine()], [lowest, '1']);
+    await keys('6', 'Enter');
+    const rows = p.sent.filter(m => m.t === 'typed').map(m => [m.text, m.row > lowest]);
+    equal(rows, [...(text.length ? [['5', true]] : []), ['6', false]]);
   }
 });
 

@@ -178,7 +178,7 @@ namespace mbi.window.web
             }
             foreach (TablePart part in body.Tables)
             {
-                if (place.Tables.TryGetValue(part.Schema.TableId, out Table table)) table.Session.Take(part);
+                if (place.Tables.TryGetValue(part.Schema.TableId, out Table table)) table.Session.Take(part, answeringStep.HasValue);
                 else table = Create(project, place, part);
                 if (table.Due) Send(table, table.Messages.Whole());
             }
