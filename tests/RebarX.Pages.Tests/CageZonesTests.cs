@@ -124,6 +124,23 @@ namespace RebarX.Pages.Tests
             Assert.Equal("P7", cage.CageType);
         });
 
+        [Fact]
+        public void A_refused_read_does_not_forget_the_name_the_chosen_type_was_given() => Open((edits, opened) =>
+        {
+            bool refused = false;
+            var cage = new CageZones(schema => refused ? ReadResult.Fail(WriteOutcome.Busy, null) : ReadResult.Of(edits.Current.Tables[schema.TableId]));
+            cage.ChooseCageType("P2");
+            edits.ModelChanged += (sender, change) => cage.KeepCageType(change.Rekeyed);
+            var row = edits.Current.Tables[Types.TableId].Rows.Single(r => r.Key == "P2");
+            edits.Submit(new EditBatch("Rename").Set(Types.TableId, new RowRef(row.Key, row.SheetRow), "Type", CellValue.FromText("P7")));
+            refused = true;
+            cage.KeepCageType();
+            Assert.Null(cage.CageType);
+            refused = false;
+            cage.KeepCageType();
+            Assert.Equal("P7", cage.CageType);
+        });
+
         private static TablePart Part(CageZones cage)
         {
             string chosen = cage.CageType;
