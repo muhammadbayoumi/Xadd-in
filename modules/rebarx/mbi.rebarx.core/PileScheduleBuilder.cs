@@ -3730,7 +3730,8 @@ namespace mbi.rebarx.core
             ReportGaps(PileRules.RingGapsDiffer, changed);
             if (_preferences.EveryRingGap)
             {
-                // A shared boundary ring starts the next zone's gap, whichever zone placed it.
+                // A shared boundary ring starts the next zone's gap, whichever zone placed it. A gap that runs on past the
+                // zone's end crosses a zone left out (F-01), which is told on its own.
                 var levels = made.SelectMany(z => rings[z]).OrderBy(at => at).ToArray();
                 var last = new List<(RingZoneRow Zone, double Gap)>();
                 int i = 0;
@@ -3740,7 +3741,7 @@ namespace mbi.rebarx.core
                     while (i + 1 < levels.Length && levels[i] < zone.To - Tol)
                     {
                         double gap = levels[i + 1] - levels[i];
-                        if (levels[i] >= zone.From - Tol && Math.Abs(gap - zone.Spacing) > Tol)
+                        if (levels[i] >= zone.From - Tol && levels[i + 1] <= zone.To + Tol && Math.Abs(gap - zone.Spacing) > Tol)
                             difference = gap;
                         i++;
                     }

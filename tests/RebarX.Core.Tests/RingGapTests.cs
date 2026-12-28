@@ -128,6 +128,36 @@ namespace RebarX.Core.Tests
             Assert.Equal(1, Assert.Single(Expect.Single(schedule, "Z-12").Cells).Row);
         }
 
+        /// <summary>The one ring's gap runs to the next zone's first ring.</summary>
+        [Fact]
+        public void Every_difference_includes_a_zone_with_one_ring()
+        {
+            var schedule = Every(Top, (0, 1500, 2000), (1500, 18000, 2000));
+            Expect.Only(schedule, "Z-12");
+            var issue = Expect.Single(schedule, "Z-12");
+            Assert.Equal(0, Assert.Single(issue.Cells).Row);
+            Assert.Equal("1425", issue.Data["used1"]);
+        }
+
+        /// <summary>The middle zone's 40 mm rings have no room, so nothing stands between 8,075 and the last zone: no zone made that gap.</summary>
+        [Theory]
+        [InlineData(Top, null)]
+        [InlineData(Bottom, "925")]
+        public void A_gap_across_a_zone_left_out_is_no_zones_last_gap(RingDistribution option, string used)
+        {
+            Input input = Of(option, (0, 9000, 2000), (9000, 12000, 1000), (12000, 18000, 2000));
+            input.Preferences = new PilePreferences(18000, 40, 60, 40, 100, ringDistribution: option,
+                maxLiftedCageLength: Input.AnyCage, everyRingGap: true);
+            input.Types[0] = new PileTypeRow(0, "P1", 240, 75, 18000, 2);
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 18000, 4, 20);
+            for (int i = 0; i < 3; i++)
+                input.Rings[i] = new RingZoneRow(i, "P1", input.Rings[i].From, input.Rings[i].To, i == 1 ? 40 : 10, input.Rings[i].Spacing);
+            PileSchedule schedule = input.Build();
+            Expect.Single(schedule, PileRules.NoRoom);
+            Assert.Equal(used == null ? new string[0] : new[] { used },
+                schedule.Issues.Where(i => i.RuleId == "Z-12").Select(i => i.Data["used1"]));
+        }
+
         // ---- Told ----
 
         [Fact]

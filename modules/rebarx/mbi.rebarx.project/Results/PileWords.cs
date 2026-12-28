@@ -142,7 +142,6 @@ namespace mbi.rebarx.ui.results
                     Bundles(data, out title, out detail);
                     return true;
                 case PileRules.RingGapsDiffer:
-                case PileRules.LastRingGapDiffers:
                 {
                     bool even = data.Text("option") == nameof(RingDistribution.EvenWithBothEnds);
                     int count = data.Count("zones");
@@ -156,17 +155,26 @@ namespace mbi.rebarx.ui.results
                         gaps.Add(used + " mm apart " + SpiralRange(data, n)
                                  + (count == 1 ? ". You entered " : " instead of ") + data.Typed("spacing" + n) + " mm");
                     }
-                    if (issue.RuleId == PileRules.LastRingGapDiffers)
-                    {
-                        title = data.Text("type") + "'s last two rings are " + IssueWords.And(gaps) + ".";
-                        detail = "The zone is not a whole number of spacings long, so its last gap is shorter. No ring is missing.";
-                        return true;
-                    }
                     title = data.Text("type") + "'s rings are " + IssueWords.And(gaps) + ".";
                     detail = even ? "Settings spreads them evenly, with a ring at both ends of the zone. Choose From top to keep "
                                     + (count == 1 ? data.Typed("spacing1") + " mm." : "the spacings you entered.")
                                   : count == 1 ? "The zone has room for one gap only. In Cage, lengthen the zone until " + data.Typed("spacing1") + " mm fits, or enter a Spacing of " + data.Typed("used1") + " mm or less."
                                   : "Each zone has room for one gap only. In Cage, lengthen each zone until its Spacing fits, or enter a Spacing no larger than its gap.";
+                    return true;
+                }
+                case PileRules.LastRingGapDiffers:
+                {
+                    int count = data.Count("zones");
+                    var gaps = new List<string>();
+                    for (int i = 1; i <= count; i++)
+                    {
+                        string n = i.ToString(CultureInfo.InvariantCulture);
+                        string typed = data.Typed("spacing" + n) + " mm", zone = " in the zone " + SpiralRange(data, n);
+                        gaps.Add(data.Typed("used" + n) + " mm" + (count == 1 ? zone + ". You entered " + typed : " instead of " + typed + zone));
+                    }
+                    title = data.Text("type") + "'s last ring gap is " + IssueWords.And(gaps) + ".";
+                    detail = "What is left at the end of " + (count == 1 ? "the" : "each")
+                             + " zone is less than one spacing, so its last gap is shorter. No ring is missing.";
                     return true;
                 }
                 case PileRules.BarsOutsideZone:
