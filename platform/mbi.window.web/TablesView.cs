@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.modules;
@@ -161,12 +162,27 @@ namespace mbi.window.web
         {
             if (!reload) return;
             reload = false;
-            foreach (int number in finishing.Keys.ToArray())
-                if (finishing.TryGetValue(number, out var pending))
+            FinishPending(finishing.Keys, true);
+        }
+
+        // A callback can remove another turn, close the window or throw. Give every remaining turn its answer.
+        private void FinishPending(IEnumerable<int> turns, bool restarting)
+        {
+            ExceptionDispatchInfo first = null;
+            foreach (int number in turns.ToArray())
+            {
+                if (!finishing.TryGetValue(number, out var pending)) continue;
+                try
                 {
-                    if (open?.Project == pending.Project && drawn) Ask(number);
+                    if (restarting && open?.Project == pending.Project && drawn) Ask(number);
                     else Finished(number);
                 }
+                catch (Exception problem)
+                {
+                    if (first == null) first = ExceptionDispatchInfo.Capture(problem);
+                }
+            }
+            if (first != null) later(first.Throw);
         }
 
         /// <summary>The session of a table that the open page shows, or null.</summary>
@@ -580,8 +596,7 @@ namespace mbi.window.web
             foreach (Place place in places.Where(place => place.Project == project).ToList()) Close(place);
             if (open?.Project == project) open = null;
             left.RemoveAll(place => place.Project == project);
-            foreach (int number in finishing.Where(pair => pair.Value.Project == project).Select(pair => pair.Key).ToArray())
-                Finished(number);
+            FinishPending(finishing.Where(pair => pair.Value.Project == project).Select(pair => pair.Key), false);
             TellTyping();
         }
 
