@@ -128,7 +128,7 @@ namespace mbi.platform.projects
             var same = new Dictionary<string, LinkedList<int>>(StringComparer.Ordinal);
             for (int r = 0; r < there.Length; r++)
             {
-                if (used.Contains(r) || (_names.ContainsKey(there[r]) && alone.ContainsKey(there[r])) || IsBlank(_from.Rows[r])) continue;
+                if (used.Contains(r)) continue;
                 string text = Text(_from.Rows[r]);
                 LinkedList<int> rows;
                 if (!same.TryGetValue(text, out rows)) same.Add(text, rows = new LinkedList<int>());

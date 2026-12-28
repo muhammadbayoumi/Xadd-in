@@ -568,6 +568,51 @@ namespace Platform.Tests.ProjectList
             Assert.Equal((Piles + "; K4 P1 -4", Piles + "; K4 P1 -4"), (Here("piles"), Excel("piles")));
         }
 
+        // The formula gave -50 where the pile came blank, Excel could not be read, and -8 is typed here. Excel's is used, and the window says so.
+        [Fact]
+        public void What_a_formula_gave_goes_over_nothing_that_was_typed_here_without_a_word()
+        {
+            _excel.Formula = ("piles", "Level", r => CellValue.FromNumber(-50));
+            Meets();
+            _project.Do(b => b.InsertRow("piles", 3, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K4") }));
+            Meets();
+            BusyAfter(true, "piles");
+            Writes();
+            _excel.BusyTable = null;
+            _project.Set("piles", "K4", "Level", -8);
+            JoinNote note = _project.Meet(_excel, null).News.Notes.Single();
+            Assert.Equal((JoinNoteKind.CellsTaken, -8d, -50d), (note.Kind, note.Cells.Single().Here.Number, note.Cells.Single().There.Number));
+        }
+
+        // The new pile has no mark, the formula beside it gave something, Excel could not be read, and something else is changed here.
+        [Fact]
+        public void A_filled_pile_with_no_mark_stays_one_after_a_refused_look()
+        {
+            WithNotes(Noted, Pile("K1", -1, "10"));
+            _excel.Formula = ("piles", "Mine", r => CellValue.FromText("filled"));
+            Meets();
+            _project.Do(b => b.InsertRow("piles", 1, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("P1"), ["Level"] = CellValue.FromNumber(-2) }));
+            Meets();
+            BusyAfter(true, "piles");
+            Writes();
+            _excel.BusyTable = null;
+            _project.Set("piles", "K1", "Level", -7);
+            Meets();
+            Writes();
+            Assert.Equal(("K1 P1 -7 10; _ P1 -2 filled", "K1 P1 -7 10; _ P1 -2 filled"), (Here("piles"), Excel("piles")));
+        }
+
+        [Fact]
+        public void A_blank_row_of_the_window_is_no_row_for_the_workbook()
+        {
+            Meets();
+            _project.Do(b => b.InsertRow("piles", 1, new Dictionary<string, CellValue>()));
+            Meets();
+            _excel.Calls.Clear();
+            Writes();
+            Assert.Equal((0, 3), (_excel.Calls.Count, _excel.Numbers("piles").Count));
+        }
+
         // No formula is in the table, so what stands in a cell that came blank was typed.
         [Theory]
         [InlineData(false)]
