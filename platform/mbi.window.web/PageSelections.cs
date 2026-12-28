@@ -85,6 +85,10 @@ namespace mbi.window.web
             Publish();
         }
 
+        // A new row has a session id even before it has a place in the project.
+        internal bool RowBlocked => followed != null && followed.CellsOf(row).Any(cell =>
+            cell.State == CellState.Refused || cell.State == CellState.Waiting);
+
         internal void Select(PageMessage message)
         {
             if (owner == null || message.Text("page") != WindowFrame.PlaceOf(owner.Project.Key, page)) return;
@@ -188,8 +192,8 @@ namespace mbi.window.web
         }
 
         private void Send(string name, int line, string header, bool stay) =>
-            send(WebMessages.Message(WebMessages.Go).Add("page", WindowFrame.PlaceOf(owner.Project.Key, page)).Add("table", name).Add("row", line)
-                .Add("column", header).Add("stay", stay).ToString());
+            send(frame.AnswerWithGo(WebMessages.Message(WebMessages.Go).Add("page", WindowFrame.PlaceOf(owner.Project.Key, page)).Add("table", name).Add("row", line)
+                .Add("column", header).Add("stay", stay)));
 
         private void Clear()
         {

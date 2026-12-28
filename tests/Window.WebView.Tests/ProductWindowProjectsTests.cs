@@ -341,6 +341,152 @@ namespace Window.WebView.Tests
             Assert.DoesNotContain(FormWindowState.Normal, states);
         }
 
+        private bool ClosesIn(int ms) => SpinWait.SpinUntil(() => { Application.DoEvents(); return Window.IsDisposed; }, ms);
+
+        // Its script never ends, and its browser answers all the same. It neither draws the question nor finishes what is typed; or it does
+        // that, and hangs then.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_page_that_hangs_does_not_keep_the_window_open(bool finishes)
+        {
+            Start();
+            Change();
+            browser.PageHangs = true;
+            CloseByUser();
+            if (finishes) Pump();
+            Assert.Equal(finishes, Asking);
+            Assert.False(ClosesIn(3000));
+            Assert.True(Window.Visible);
+            Assert.True(ClosesIn(8000));
+            Assert.True(projects.All.Single().HasUnsavedWork);
+            Assert.Single(log.Warnings, "The page does not answer. The window closes without its question.");
+        }
+
+        [Fact]
+        public void A_user_who_thinks_is_never_closed_out()
+        {
+            Start();
+            Change();
+            browser.PageHangs = true;
+            CloseByUser();
+            Pump();
+            Assert.True(Asking);
+            // It was only slow.
+            browser.PageHangs = false;
+            browser.AnswerPage();
+            Assert.False(ClosesIn(8000));
+            Assert.True(Asking);
+            // It hangs with the question in sight: the next X tells.
+            browser.PageHangs = true;
+            CloseByUser();
+            Assert.True(ClosesIn(10000));
+            Assert.True(projects.All.Single().HasUnsavedWork);
+        }
+
+        // Cancelled, and it hangs just then.
+        [Fact]
+        public void Cancel_keeps_the_window_open_whatever_the_page_does_then()
+        {
+            Start();
+            Change();
+            CloseByUser();
+            Pump();
+            Assert.True(Asking);
+            browser.PageHangs = true;
+            CloseByUser();
+            Press("cancel");
+            Assert.False(ClosesIn(8000));
+            Assert.False(Asking);
+            Assert.Empty(log.Warnings);
+        }
+
+        // The question is of one project that the user closes, and the X came over it.
+        [Theory]
+        [InlineData("cancel")]
+        [InlineData("second")]
+        [InlineData(null)]
+        public void An_answer_about_one_project_ends_the_wait_of_an_X_too(string answer)
+        {
+            Start();
+            Change();
+            Press("project.close");
+            Pump();
+            Assert.True(Asking);
+            browser.PageHangs = true;
+            CloseByUser();
+            if (answer != null)
+            {
+                Press(answer);
+                Assert.False(Asking);
+            }
+            Assert.Equal(answer == null, ClosesIn(8000));
+        }
+
+        // Loaded again within the wait: the new page is asked, and not the one that has gone.
+        [Fact]
+        public void A_page_that_comes_back_is_asked_itself()
+        {
+            Start();
+            Change();
+            browser.PageHangs = true;
+            CloseByUser();
+            Pump();
+            browser.PageHangs = false;
+            Ready();
+            Assert.False(ClosesIn(8000));
+            Assert.True(Asking);
+        }
+
+        // A page that is slow, and says something in between: its five seconds begin again.
+        [Fact]
+        public void A_page_that_speaks_within_the_wait_has_its_time_again()
+        {
+            Start();
+            Change();
+            browser.PageHangs = true;
+            CloseByUser();
+            Assert.False(ClosesIn(3500));
+            Pump();
+            Assert.True(Asking);
+            Assert.False(ClosesIn(3000));
+            Assert.True(ClosesIn(6000));
+        }
+
+        // Its process ended within the wait. The one that loads now was not asked, however long it takes, and shows the question.
+        [Fact]
+        public void A_page_that_loads_again_is_not_a_silent_one()
+        {
+            Start();
+            Change();
+            browser.PageHangs = true;
+            CloseByUser();
+            Pump();
+            browser.End(PageRepair.LoadAgain);
+            browser.PageHangs = false;
+            Assert.False(ClosesIn(7000));
+            Ready();
+            Assert.True(Asking);
+            Assert.False(ClosesIn(1000));
+        }
+
+        // The first is answered and not looked at yet, and the page hangs just then. A third X does not begin the wait again.
+        [Fact]
+        public void Each_X_asks_a_page_that_owes_no_answer()
+        {
+            Start();
+            Change();
+            CloseByUser();
+            browser.PageHangs = true;
+            CloseByUser();
+            Assert.Equal(2, browser.PageAsked);
+            Assert.False(ClosesIn(3000));
+            CloseByUser();
+            Assert.Equal(2, browser.PageAsked);
+            Assert.True(ClosesIn(5000));
+            Assert.True(projects.All.Single().HasUnsavedWork);
+        }
+
         // A fault as the question is prepared, each time: the user can still close, and the work comes back.
         [Fact]
         public void A_question_that_cannot_be_asked_does_not_keep_the_window_open()

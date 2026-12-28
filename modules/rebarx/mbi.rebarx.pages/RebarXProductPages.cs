@@ -51,6 +51,8 @@ namespace mbi.rebarx.pages
         internal RebarXSheets Sheets { get; private set; }
         private readonly CageZones _cage;
         private string _view, _rowType;
+        private string _lead;
+        private bool _leadClosed;
         private bool _followNextSelection;
         private const int SavedShownMs = 4000;
         private IDisposable _savedTimer;
@@ -70,6 +72,9 @@ namespace mbi.rebarx.pages
                 .Where(page => page.Offered).ToArray();
             _pages = _inputs.Select(page => RebarXPages.Of(page.Id))
                 .Select(page => new WindowPage(page.Id, page.Title, opensWithTab: RebarXTabs.OpensWith(page.Id), section: page.Section,
+                    actions: page.Id == RebarXPages.PileTypesPage ? new[] { CageAction() } : null,
+                    emptyAction: page.Id == cage.Id ? new PageAction(RebarXWords.CageEmptyActionId, RebarXWords.Of(PileTables.Types).Add,
+                        null, new ButtonAction(() => Going?.Invoke(PagePlace.NewRow(RebarXPages.PileTypesPage, PileTables.Types)))) : null,
                     emptyText: page.Id == cage.Id ? RebarXWords.Of(PileTables.Types).Empty : null,
                     emptyDetail: page.Id == cage.Id ? RebarXWords.CageEmptyDetail : null))
                 .Concat(new[] { new WindowPage(RebarXPages.DrawingPage, RebarXTabs.DrawingTitle, section: RebarXPages.OutputSection, export: Export()) })
@@ -201,6 +206,38 @@ namespace mbi.rebarx.pages
             return PagePlace.Of(RebarXTabs.IssuesId);
         }
 
+        private PageAction CageAction() =>
+            new PageAction(RebarXWords.OpenCageId, RebarXWords.OpenCage, null,
+                new ButtonAction(() => OpenCage(TypeAtCursor()), () => TypeAtCursor() != null, () => RebarXWords.NoTypeName,
+                    shortcut: new ButtonShortcut(ConsoleKey.Enter, ConsoleModifiers.Control)));
+
+        private string TypeAtCursor()
+        {
+            var row = RowOf(Content.Page(RebarXPages.PileTypesPage).Selection.Current);
+            if (row == null || RebarXTables.PileTypes.Columns.All(c => row[c.Header].IsBlank)) return _cage.TypeForItsCage();
+            string mark = PileInput.MarkOf(row[RebarXTables.HeaderOf(PileTables.Types, PileTables.Type)]);
+            return mark.Length == 0 ? null : mark;
+        }
+
+        private void OpenCage(string type)
+        {
+            if (!_cage.CanChoose(type)) return;
+            Choose(type, fromCage: true);
+            Going?.Invoke(_cage.FirstZone());
+        }
+
+        private void LeadToCage(WindowPage page)
+        {
+            bool held = page.Banners.Any(b => b.Id == RebarXWords.CageNextId);
+            if (_lead != null && !held) _leadClosed = true;
+            string ready = _leadClosed || _project.Edits.ReadOnly || _project.ReadOnlyReason != null ? null : _cage.TypeForItsCage();
+            if (ready == _lead) return;
+            _lead = ready;
+            if (ready == null) page.Close(RebarXWords.CageNextId);
+            else page.Show(new PageBanner(RebarXWords.CageNextId, RebarXWords.CageNext(ready), BannerKind.Info,
+                new[] { new PageAction(RebarXWords.CageNextActionId, RebarXWords.CageNextAction, null, new ButtonAction(() => OpenCage(_lead))) }));
+        }
+
         private void Choose(string type, bool fromCage = false)
         {
             if (PileMarks.Comparer.Equals(type, _cage.CageType) || !_cage.CanChoose(type)) return;
@@ -233,6 +270,7 @@ namespace mbi.rebarx.pages
             var before = _bodies.Selected;
             string choice = _cage.CageType;
             _followed = (SelectionChannel)sender;
+            if (_followed == Content.Page(RebarXPages.PileTypesPage).Selection) StatusChanged?.Invoke();
             Follow(selected: true);
             if (!before.Equals(_bodies.Selected)) BodyChanged?.Invoke(RebarXTabs.PlanId);
             if (_cage.CageType != choice) ChoiceChanged();
@@ -286,6 +324,7 @@ namespace mbi.rebarx.pages
             {
                 if (page.Id == _schedule.Id) { _schedule.Update(page); continue; }
                 if (page.Id == RebarXPages.CagePage) page.State = _cage.CageHasNoType() ? PageState.Empty : PageState.Content;
+                if (page.Id == RebarXPages.PileTypesPage) LeadToCage(page);
                 var definition = RebarXPages.Of(page.Id);
                 if (definition?.CountsRows != true) continue;
                 int? count = _work.ReadOf(definition.Tables[0].Schema).Snapshot?.Rows.Count;

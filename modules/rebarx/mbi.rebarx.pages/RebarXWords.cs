@@ -96,6 +96,10 @@ namespace mbi.rebarx.ui
 
         internal const string CageEmptyActionId = "rebarx.cage.add-type";
 
+        internal const string OpenCageId = "rebarx.open-cage";
+        internal const string OpenCage = "Open this type's cage";
+        internal const string NoTypeName = "This row has no name yet.";
+
         internal const string CopiedZonesId = "rebarx.copied-zones";
 
         internal static string CopiedZones(string name, string source) =>

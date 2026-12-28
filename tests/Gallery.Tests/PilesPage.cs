@@ -31,7 +31,7 @@ namespace Gallery.Tests
         internal TableSnapshot Piles => Project.Edits.Current.Tables["Piles"];
         internal bool Checking => ((Validator)Project.Findings).Pending;
 
-        private PilesPage(WebWindow window, OpenProject project)
+        internal PilesPage(WebWindow window, OpenProject project)
         {
             Window = window;
             Project = project;
