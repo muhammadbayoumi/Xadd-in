@@ -210,10 +210,10 @@ namespace mbi.rebarx.ui
                 : count + " (last " + string.Join(", ", bars.GroupBy(b => b.From).Select(cage => Whole(cage.Last().Bar.Length))) + ")");
         }
 
-        private static CellValue RingCount(IReadOnlyList<BarPlacement> bars) => bars == null ? Dash : CellValue.FromNumber(bars.Sum(b => b.PerPile));
+        internal static CellValue RingCount(IReadOnlyList<BarPlacement> bars) => bars == null ? Dash : CellValue.FromNumber(bars.Sum(b => b.PerPile));
 
         // A ring zone's cut length, mm: the one length of its rings, or each of them in mark order where they differ.
-        private static CellValue CutLengths(IReadOnlyList<BarPlacement> bars)
+        internal static CellValue CutLengths(IReadOnlyList<BarPlacement> bars)
         {
             if (bars == null || bars.Count == 0) return Dash;
             List<int> lengths = bars.Select(b => b.Bar.Length).Distinct().ToList();
