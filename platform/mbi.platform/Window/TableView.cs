@@ -606,11 +606,14 @@ namespace mbi.platform.window
         /// </summary>
         public bool LeavesRowsToFindings { get; set; }
 
+        /// <summary>Keep unwritten Add rows with their choice when its key changes or disappears.</summary>
+        public void FollowDraftChoices(ModelChange change, TableSnapshot choices) => _editor.FollowDraftChoices(change, choices);
+
         /// <summary>
         /// Shows only the rows of a read that <paramref name="show"/> accepts, such as the zones of one pile type (#1299 part
         /// a). A row shown is the sheet table's own: it keeps its key and its sheet row, so an edit on it reaches that row and
-        /// never the one at its place in the whole table. A row the window added (<see cref="AddRow"/>, the «*» row) stays
-        /// whatever the filter says. A row the filter hides is kept off the grid as the same row, with what waits on it: an
+        /// never the one at its place in the whole table. An unwritten Add row stays with its draftChoice, if supplied.
+        /// The «*» row stays available under every choice. A row the filter hides is kept off the grid as the same row, with what waits on it: an
         /// edit of its that waits is written or refused as before, and shown again the row shows its wait or Excel's refusal.
         /// A problem of the read, or a refusal of Excel's, on such a row is listed above the table
         /// (<see cref="TableEditor.TableProblems"/>) with its key until the filter shows the row: then it is on its cell. A
@@ -621,8 +624,9 @@ namespace mbi.platform.window
         /// (<see cref="BeginLoading"/>), only the filter is kept, and the read that comes applies it. As <see cref="Bind"/>,
         /// never called from a handler of the grid's <see cref="TableEditor.CellEdited"/> (#979). UI thread only.
         /// </summary>
-        public void ShowOnly(Func<IReadOnlyDictionary<string, CellValue>, bool> show)
+        public void ShowOnly(Func<IReadOnlyDictionary<string, CellValue>, bool> show, string draftChoice = null)
         {
+            _editor.DraftChoice = draftChoice;
             _editor.RowFilter = show;
             // A table being read shows no row to filter: binding the last read again would end its loading.
             if (_snapshot != null && !_editor.IsLoading) Bind(_snapshot);
@@ -770,7 +774,7 @@ namespace mbi.platform.window
         /// <summary>
         /// Adds one row the window made at the end (the editor's <see cref="TableEditor.InsertRow"/>, #1277), before the «*»
         /// row where there is one (<see cref="ShowNewRowLine"/>): blank, or with the values <see cref="AddedRow"/> gives, the
-        /// window's until a value is typed in it, and with the values it holds then
+        /// window's until a value is typed in it unless WriteCopy sends the copy immediately
         /// (<see cref="TableEdits"/>), with the cursor in its first cell that takes input, and the grid the control the keys
         /// go to. The empty state goes, as the table now holds a row.
         /// </summary>
@@ -779,6 +783,7 @@ namespace mbi.platform.window
         {
             IReadOnlyDictionary<string, CellValue> values = AddedRow?.Invoke(_editor.LastValues());
             TableEditorRow row = _editor.InsertRow(values ?? new Dictionary<string, CellValue>(TableHeaders.Comparer), _editor.AddedRowPosition());
+            row.DraftChoice = _editor.DraftChoice;
             DataGridViewRow gridRow = _editor.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => r.Tag == row);
             DataGridViewColumn first = _editor.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible && !c.ReadOnly)
                                               .OrderBy(c => c.DisplayIndex).FirstOrDefault();
@@ -787,6 +792,7 @@ namespace mbi.platform.window
             // value, Tab moved into the grid's first cell, and Enter pressed Add again. Select makes the grid the window's
             // active control, focused only while the window holds the focus, so it takes none from Excel.
             _editor.Select();
+            if (WriteCopy && values?.Count > 0) _editor.SendCopy(row);
             // A blank row shows its columns' fallbacks, which the page's legend may not have named yet.
             LegendChanged();
             ShowEmpty();
@@ -799,6 +805,9 @@ namespace mbi.platform.window
         /// null where none does (<see cref="mbi.window.pages.TablePart.AddedRow"/>). Null, the default, starts it blank.
         /// </summary>
         public Func<IReadOnlyDictionary<string, CellValue>, IReadOnlyDictionary<string, CellValue>> AddedRow { get; set; }
+
+        /// <summary>Send a copy as one insert on Add. An empty row waits for a value.</summary>
+        public bool WriteCopy { get; set; }
 
         // The cursor went from the table to another control of the window.
         private bool _cursorLeft;
