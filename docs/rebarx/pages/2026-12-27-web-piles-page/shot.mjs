@@ -1,6 +1,7 @@
 // Draws concept v26 and the approved frame at the scale of our pictures, in a hidden Edge, and puts them beside ours: one sheet for
 // each look and size in sheets/, and one close-up for each line of crops.json in crops/. It installs nothing. v26 takes its
 // typefaces from the network. The other two's own pictures are kept in <folder>/v26 and <folder>/frame, to measure a close-up on.
+// What a picture shows that the owner has not answered yet stands in its caption: waits below, and "waits" of a line of crops.json.
 // usage: node shot.mjs <the folder that The_page_stands_whole wrote>
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,6 +11,8 @@ import { pathToFileURL } from 'node:url';
 const here = import.meta.dirname, folder = resolve(process.argv[2] ?? ''), temp = mkdtempSync(join(tmpdir(), 'piles-page-'));
 const concept = pathToFileURL(join(here, '..', '2026-12-16-piles-module-concept-v26', 'v26.html')).href;
 const drawn = pathToFileURL(join(here, '..', '..', '..', 'platform', 'pages', '2026-12-26-web-window-frame', 'index.html')).href;
+// In Mint, light, the words of a row with a warning are black already.
+const waits = (look) => look === 'mint-light' ? '1d, 2 and 4' : '1c, 1d, 2 and 4';
 const looks = ['clay-light', 'clay-dark', 'mint-light', 'mint-dark'], high = { 1100: 640, 600: 400 };
 
 // Our states that the other two have, and how each comes to them. v26's piles are words, so in no cell of it can a person type,
@@ -24,6 +27,7 @@ const v26States = {
   'sidebar-over': `document.querySelector('#win').dataset.pane === 'open' && document.querySelector('#tPane').click(); document.querySelector('#tSide').click()`,
   // Where it says what is wrong with the piles.
   issues: `document.querySelector('#ptabs [data-tab="issues"]').click()`,
+  empty: `for (let one; (one = document.querySelector('#main [data-v11del]'));) one.click()`,
 };
 const frameStates = { rest: {}, banner: { banner: 'warn' }, expanded: { expanded: true }, 'pane-closed': { pane: null }, 'sidebar-over': { pane: null, sideOver: true } };
 
@@ -127,7 +131,7 @@ const said = (look) => look.replace('-', ', ').replace(/^./, (first) => first.to
 for (const look of looks) for (const width of [1100, 600]) {
   const name = `rest-${look}-${width}`, shown = Math.round(width * 2 / 3), size = `${width} × ${high[width]}`;
   await draw(join(here, 'sheets', `${look}-${width}.png`), `body { display: flex; gap: 16px; padding: 16px; align-items: start } figure { width: ${shown}px } img { width: 100%; display: block; margin-bottom: 8px }`,
-    [[mine(name), `The built page. ${said(look)}, ${size}, the cursor on A-01 and the pane on Plan.`],
+    [[mine(name), `The built page. ${said(look)}, ${size}, the cursor on A-01 and the pane on Plan. Waits for the owner: ${waits(look)}.`],
       [theirs.v26[name], `Concept v26, its Piles page. ${said(look)}, ${width} × ${Math.max(600, high[width])}${high[width] < 600 ? ': it is never lower than 600' : ''}.`],
       [theirs.frame[name], `The approved frame of 2026-12-26. ${said(look)}, ${size}. It draws the page Pile types, so only what stands round the page is compared.`],
     ].map(([png, words]) => `<figure>${image(png, '')}<figcaption>${text(words)}</figcaption></figure>`).join(''));
@@ -136,11 +140,11 @@ for (const look of looks) for (const width of [1100, 600]) {
 // height in the window's own pixels.
 const part = (png, [x, y, width, height], scale) => `<div style="width:${width * scale}px;height:${height * scale}px;overflow:hidden">${image(png, `style="display:block;margin:${-y * scale}px 0 0 ${-x * scale}px"`)}</div>`;
 const crops = JSON.parse(readFileSync(join(here, 'crops.json'), 'utf8'));
-for (const { id, ours: own, theirs: other, words } of crops) {
+for (const { id, ours: own, theirs: other, words, waits: asked } of crops) {
   const scale = scaleOf(own.picture), whose = other?.frame ? 'frame' : 'v26', name = other?.[whose];
   must(!other || theirs[whose][name], `${id}: there is no ${whose} picture ${name}. There are ${Object.keys(theirs[whose]).join(', ')}.`);
   await draw(join(here, 'crops', id + '.png'), 'body { display: grid; gap: 4px; padding: 12px; justify-items: start } p + div { margin-bottom: 8px } .words { width: 0; min-width: 100% }',
-    `<p>The built page</p>${part(mine(own.picture), own.box, scale)}${other ? `<p>${whose === 'v26' ? 'Concept v26' : 'The approved frame'}</p>${part(theirs[whose][name], other.box, scale)}` : ''}<p class="words">${text(words)}</p>`);
+    `<p>The built page</p>${part(mine(own.picture), own.box, scale)}${other ? `<p>${whose === 'v26' ? 'Concept v26' : 'The approved frame'}</p>${part(theirs[whose][name], other.box, scale)}` : ''}<p class="words">${text(words)}${asked ? ` Waits for the owner: ${asked}.` : ''}</p>`);
 }
 console.log(`${looks.length * 2} sheets and ${crops.length} close-ups are drawn. v26 showed its Piles page and the frame its window each time.`);
 await stop();
