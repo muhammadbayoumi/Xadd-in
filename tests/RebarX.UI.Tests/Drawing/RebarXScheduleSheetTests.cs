@@ -52,9 +52,38 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains(title, line => line.EndsWith("BAR SCHEDULE AND SUMMARY"));
             Assert.Contains(drawing, title);
             Assert.Contains(count, title);
+            string cutting = "FOR CUTTING AND BENDING: THE A4 SCHEDULE, " + drawing + " 01";
+            Assert.Equal(cutting + " A.", CuttingLine(sheet).Text);
+            var original = RebarXScheduleSheet.Of(type, sheets.Title, sheets.Notes, sheets.Parties,
+                Array.Empty<Revision>(), sheets.References, null, number, sheets.Version);
+            Assert.Equal(cutting + ".", CuttingLine(original).Text);
             if (number == 4) Assert.Contains("3 OF 4", Title(sheets.SectionsSheetOf("P1", out _)));
             Assert.Throws<ArgumentOutOfRangeException>(() => RebarXScheduleSheet.Of(type, sheets.Title, sheets.Notes,
                 sheets.Parties, sheets.Revisions, sheets.References, null, number - 1, sheets.Version));
+        }
+
+        private static Label CuttingLine(PlatformSheet sheet) =>
+            Assert.Single(sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "schedule.ink")
+                .Primitives.OfType<Label>(), l => l.Text.StartsWith("FOR CUTTING", StringComparison.Ordinal));
+
+        /// <summary>The latest revision and the entire drawing number fit on the schedule.</summary>
+        [Theory]
+        [InlineData(0)]
+        [InlineData(84)]
+        public void RevisedSchedule(int prefixLength)
+        {
+            var sheets = Case("01-simple-pile");
+            var title = new TitleBlock("", "", "", "", "", "", "", new string('W', prefixLength), null);
+            var revisions = new[] { new Revision(0, "A", "2026-02-01", "", "", "", "") };
+            var width = SheetFont.Width(new TrueTypeFont(SheetFontFile.Read()));
+            var sheet = RebarXScheduleSheet.Of(sheets.Schedule.Types.Single(), title, sheets.Notes,
+                sheets.Parties, revisions, sheets.References, null, 3, sheets.Version, width);
+            var line = CuttingLine(sheet);
+            Assert.Equal("FOR CUTTING AND BENDING: THE A4 SCHEDULE, " + title.DrawingNumber("P1", 3) + " 01 A.", line.Text);
+            var table = sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "schedule.bars");
+            double available = table.Primitives[0].Bounds.Width;
+            double normal = table.Primitives.OfType<Label>().First().Size;
+            Assert.Equal(Math.Min(normal, available * Label.CapHeightPerEm / width(line.Text)), line.Size, 8);
         }
 
         // Sheet 2 alone points to the sections. The schedule adds its own layers after the common paper.
@@ -149,6 +178,8 @@ namespace RebarX.UI.Tests.Drawing
                 Viewport paper = sheets.SheetOf(type.Mark, out _).Viewports[0];
                 Viewport drawing = Assert.Single(sheets.ScheduleSheetOf(type.Mark, out _).Viewports);
                 int count = SamePaper(paper, drawing, schedule: true);
+                var table = drawing.Scene.Layers.Single(l => l.Id == "schedule.bars");
+                Assert.Equal(7.468, table.Primitives.OfType<Label>().First().Size, 3);
                 var schedule = drawing.Scene.Layers.Skip(count).SelectMany(l => l.Primitives).ToList();
                 Assert.NotEmpty(schedule);
                 Assert.All(schedule, p => Assert.True(clear.Contains(p.Bounds), p.Bounds.ToString()));
