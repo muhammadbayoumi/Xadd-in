@@ -478,7 +478,24 @@ namespace RebarX.UI.Tests.Drawing
                 runs.Select((r, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : runs[i - 1].End, r.End, r.Count, r.Bar)).ToArray(),
                 new[] { new SpiralZoneRow(0, "P1", 0, 24000, 12, 150) }, cap: 1000);
             Near(84.9, MainBarsScene.ReachMm(type, false));
-            Assert.NotNull(RebarXSheet2.Layout.Of(type));
+            // The two details stay side by side, the gap between them giving what the columns take (#2483).
+            var layout = RebarXSheet2.Layout.Of(type);
+            Assert.False(layout.Under);
+            Assert.Equal(RebarXSheet2.BlocksColumn.MinX, layout.ToeDetail.MaxX, 9);
+            Assert.InRange(layout.ToeDetail.MinX - layout.HeadDetail.MaxX, 0.5, 1);
+        }
+
+        /// <summary>Where not even that keeps the head's and the toe's details side by side, the words stay off the mark (#2483).</summary>
+        [Fact]
+        public void ColumnsTooWideForTheTwoDetails_StayOffTheFramesMark()
+        {
+            (double End, int Count, double Bar)[] runs = { (3500, 14, 20), (9000, 22, 16), (14500, 16, 40), (18000, 18, 12), (20000, 22, 40), (24000, 16, 40), (28000, 20, 40), (32000, 20, 40) };
+            var type = RebarXSheet2Tests.Type(2200, 32000,
+                runs.Select((r, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : runs[i - 1].End, r.End, r.Count, r.Bar)).ToArray(),
+                new[] { new SpiralZoneRow(0, "P1", 0, 32000, 12, 150) }, cap: 1000);
+            // 4 mm less over the mark, and still too wide.
+            Near(91.1, MainBarsScene.ReachMm(type, false));
+            Assert.True(RebarXSheet2.Layout.Of(type).Under);
         }
 
         // The scene as RebarXSheet2 draws it: under the elevation's exaggeration on the sheet.

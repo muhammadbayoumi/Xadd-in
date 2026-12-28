@@ -1443,6 +1443,17 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Null(RebarXSheet2.DetailsLeftOut(type));
         }
 
+        // The head's detail over the toe's still takes the free height: a 4 m cap is drawn whole, and in its own box (#2483).
+        [Fact]
+        public void The_head_over_the_toe_takes_the_height_a_deep_cap_needs()
+        {
+            var layout = RebarXSheet2.Layout.Of(FiveChanges(1400, 4000));
+            Assert.True(layout.Under);
+            Assert.Equal(0, layout.HeadPlan.Cut);
+            Assert.True(layout.HeadDetail.Height > 4000 / layout.HeadPlan.Ratio);
+            Assert.True(layout.HeadPlan.Foot + layout.HeadPlan.Above / layout.HeadPlan.Ratio <= layout.HeadDetail.Height + 1e-6);
+        }
+
         // Where both have the width they stay side by side, on one foot.
         [Fact]
         public void The_toe_stays_beside_the_head_where_the_two_have_the_width()

@@ -992,7 +992,6 @@ namespace mbi.rebarx.ui.drawing
                     Layout named = Fit(type, true);
                     return named.Sections.Ratio > bare.Sections.Ratio || named.HeadPlan.Ratio > bare.HeadPlan.Ratio
                         || named.ToePlan.Ratio > bare.ToePlan.Ratio
-                        || named.Under && !bare.Under
                         || named.DetailsLeftOut != null && bare.DetailsLeftOut == null
                         || named.OneColumn && !bare.OneColumn && bare.DetailsLeftOut == null ? bare : named;       // each detail beside its own section first
                 }
