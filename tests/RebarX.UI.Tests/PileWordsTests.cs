@@ -250,7 +250,6 @@ namespace RebarX.UI.Tests
 
         /// <summary>Show the entered and made dimensions and the option that restores the entry.</summary>
         [Theory]
-        [InlineData("Z-09", false, "P1's last two rings are 1,925 mm apart from 0 to 20,000 mm. You entered 2,000 mm.", "Choose From top")]
         [InlineData("Z-09", true, "P1's rings are 1,811 mm apart from 0 to 20,000 mm. You entered 1,970 mm.", "Choose From top")]
         [InlineData("Z-10", false, "P1's 8 added bars start at 12,500 mm. You entered 14,000 mm.", "At zone top")]
         [InlineData("K-17", false, "The ring lap is 530 mm for 16 mm bars. You entered 33 bar diameters, 528 mm.", "such as 35")]
@@ -261,6 +260,33 @@ namespace RebarX.UI.Tests
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
             Assert.Equal(expected, title);
             Assert.Contains(remedy, detail);
+        }
+
+        [Fact]
+        public void Two_ring_zones_shorter_than_their_spacing_share_one_warning()
+        {
+            var project = new PileProject(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: 75), new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 4075, 16, 2000), new RingZoneRow(1, "P1", 4075, 5000, 16, 2000), new RingZoneRow(2, "P1", 5000, 6200, 16, 2000), new RingZoneRow(3, "P1", 6200, 9000, 16, 2000) },
+                new PileRow[0]);
+            Issue issue = PileSchedule.Build(project).Issues.Single(i => i.RuleId == PileRules.RingGapsDiffer);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal("P1's rings are 925 mm apart from 4,075 to 5,000 mm instead of 2,000 mm and 1,200 mm apart from 5,000 to 6,200 mm instead of 2,000 mm.", title);
+            Assert.Equal("Each zone has room for one gap only. In Cage, lengthen each zone until its Spacing fits, or enter a Spacing no larger than its gap.", detail);
+        }
+
+        /// <summary>A ring zone shorter than its Spacing has one gap, between its two rings (#2470).</summary>
+        [Fact]
+        public void A_ring_zone_shorter_than_its_spacing_says_its_gap_and_the_remedy()
+        {
+            var project = new PileProject(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: 75), new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 4075, 16, 2000), new RingZoneRow(1, "P1", 4075, 5000, 16, 2000), new RingZoneRow(2, "P1", 5000, 9000, 16, 2000) },
+                new PileRow[0]);
+            Issue issue = PileSchedule.Build(project).Issues.Single(i => i.RuleId == PileRules.RingGapsDiffer);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal("P1's rings are 925 mm apart from 4,075 to 5,000 mm. You entered 2,000 mm.", title);
+            Assert.Equal("The zone has room for one gap only. In Cage, lengthen the zone until 2,000 mm fits, or enter a Spacing of 925 mm or less.", detail);
         }
 
         /// <summary>A size change's lap that is longer than its bars' zone there says where they reach, why, and what length holds it (#2470).</summary>
@@ -322,7 +348,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Two_zones_share_one_warning_for_each_cause()
         {
-            var project = new PileProject(new PilePreferences(12000, 60, 48, 40, 100, bottomCover: 75,
+            var project = new PileProject(new PilePreferences(12000, 60, 48, 40, 100, bottomCover: 75, ringDistribution: RingDistribution.EvenWithBothEnds,
                     barsPastZoneChange: BarsPastZoneChange.TypedLength, barsPastZoneChangeLength: 500),
                 new[] { new PileTypeRow(0, "P1", 1500, 100, 18000, 1) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 20, 25), new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 25),
@@ -343,8 +369,8 @@ namespace RebarX.UI.Tests
             Assert.Contains("6 bars stop at 12,500 mm instead of 12,000 mm", bars);
             Assert.Contains("Choose None", bars);
             string rings = Words(PileRules.RingGapsDiffer);
-            Assert.Contains("925 mm apart from 0 to 9,000 mm instead of 2,000 mm", rings);
-            Assert.Contains("1,500 mm apart from 9,000 to 18,000 mm instead of 2,500 mm", rings);
+            Assert.Contains("1,785 mm apart from 0 to 9,000 mm instead of 2,000 mm", rings);
+            Assert.Contains("2,250 mm apart from 9,000 to 18,000 mm instead of 2,500 mm", rings);
         }
 
         private static string SpiralWords(string rule, params double[] zones)
@@ -702,7 +728,7 @@ namespace RebarX.UI.Tests
             [PileRules.EmptyRingZone] = () => RingZones(6075, 7000),
             [PileRules.SpiralPitchRounded] = () => With(Put(PileTables.Spiral, 0, PileTables.Pitch, 148)),
             [PileRules.TransverseAtHead] = () => RingZones(3000, 6000, below: false),
-            [PileRules.RingGapsDiffer] = () => ChangedSteel(),
+            [PileRules.RingGapsDiffer] = () => ChangedSteel(RingDistribution.EvenWithBothEnds),
             [PileRules.RingLapRounded] = () => ChangedSteel(),
             [PileRules.BarsOutsideZone] = () => ChangedSteel(),
             [PileRules.EmptySpiralZone] = () => SpiralChange(60),
