@@ -81,6 +81,11 @@ namespace Platform.Tests.Editing
             yield return Case("cells", () => Form(second: At(2, 1)));
             yield return Case("columnsMm", () => Form(columns: new[] { 200.0, 20.0 }));
             yield return Case("pageRows", () => Form(rows: new[] { 6.0, 297.0 }));
+
+            // Past what a whole number of pixels holds, on one and on many.
+            yield return Case("columnsMm", () => Form(columns: new[] { 1e300, 20.0 }));
+            yield return Case("pageRows", () => Form(rows: new[] { 6.0, double.MaxValue }));
+            yield return Case("columnsMm", () => Form(columns: Enumerable.Repeat(1e300, RawTable.SheetColumns).ToArray()));
             yield return Case("pageRows", () => Form(pages: new[] { 1 }));
             yield return Case("pageRows", () => Form(pages: new[] { 2, 0 }));
             yield return Case("leftMm", () => Form(leftMm: -1));
@@ -205,9 +210,12 @@ namespace Platform.Tests.Editing
         [Fact]
         public void The_hashed_text_names_its_format_and_writes_each_number_and_text_as_the_design_says()
         {
-            Assert.Equal("mbi.printed-sheet/1\nfont\t5:Arial\ncolumns\t30\t20\nrows\t6\t6\npages\t2\nmargins\t10.5\t12.25\n"
-                         + "cell\t1\t2\t1\t1\tn1.5\t-\tCentre\t10\tTrue\tNone\tNone\tNone\tNone\n"
-                         + "cell\t1\t2\t2\t2\tt2:00\t-\tLeft\t10\tFalse\tNone\tNone\tNone\tNone\n", Form().Fingerprint(TextHasher.Instance));
+// As in the tables' fingerprints, a number goes by its bits: 32-bit and 64-bit Excel can spell one in two ways (#314).
+            string B(double number) => BitConverter.DoubleToInt64Bits(number).ToString("x16");
+            Assert.Equal("403e000000000000", B(30));
+            Assert.Equal("mbi.printed-sheet/1\nfont\t5:Arial\ncolumns\t" + B(30) + "\t" + B(20) + "\nrows\t" + B(6) + "\t" + B(6) + "\npages\t2\nmargins\t" + B(10.5) + "\t" + B(12.25)
+                         + "\ncell\t1\t2\t1\t1\tn" + B(1.5) + "\t-\tCentre\t" + B(10) + "\tTrue\tNone\tNone\tNone\tNone\n"
+                         + "cell\t1\t2\t2\t2\tt2:00\t-\tLeft\t" + B(10) + "\tFalse\tNone\tNone\tNone\tNone\n", Form().Fingerprint(TextHasher.Instance));
         }
 
         [Fact]

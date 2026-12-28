@@ -165,14 +165,14 @@ namespace mbi.platform.editing
                 open.Add(range);
             }
 
-            double wide = leftMm + Millimetres(columnsMm.Sum(Pixels));
+            double wide = leftMm + Millimetres(columnsMm.Sum(mm => (long)Pixels(mm)));
             if (wide > PaperWidth)
                 throw new ArgumentException("The columns are " + wide.ToString("0.00", CultureInfo.InvariantCulture)
                                             + " mm wide with the left margin, over A4's 210 mm.", nameof(columnsMm));
             int first = 0;
             for (int page = 0; page < pageRows.Count; page++)
             {
-                double tall = topMm + Millimetres(rowsMm.Skip(first).Take(pageRows[page]).Sum(Pixels));
+                double tall = topMm + Millimetres(rowsMm.Skip(first).Take(pageRows[page]).Sum(mm => (long)Pixels(mm)));
                 if (tall > PaperHeight)
                     throw new ArgumentException("Page " + (page + 1) + " is " + tall.ToString("0.00", CultureInfo.InvariantCulture)
                                                 + " mm tall with the top margin, over A4's 297 mm.", nameof(pageRows));
@@ -215,9 +215,13 @@ namespace mbi.platform.editing
 
         /// <summary>
         /// What a length in mm is in Excel's whole pixels, 96 to an inch, rounded half away from zero and at least 1. Both
-        /// writers go through it, so that the two sheets are one.
+        /// writers go through it, so that the two sheets are one. No sheet holds a length past a million, so a longer
+        /// one is that: a whole number has an end, and past it a huge length would come out as the smallest.
         /// </summary>
-        internal static int Pixels(double mm) => Math.Max(1, (int)Math.Round(mm * 96 / 25.4, MidpointRounding.AwayFromZero));
+        internal static int Pixels(double mm) => (int)Math.Min(MostPixels, Math.Max(1, Math.Round(mm * 96 / 25.4, MidpointRounding.AwayFromZero)));
+
+        // Far over A4, and all of a sheet's columns or rows of it still add up in a long.
+        private const int MostPixels = 1000000;
 
         /// <summary>A width in mm as Excel counts a column's: in characters of Calibri 11, never under 0.</summary>
         internal static double ColumnWidth(double mm) => Math.Max(0, (Pixels(mm) - 5) / 7.0);
@@ -227,20 +231,21 @@ namespace mbi.platform.editing
 
         /// <summary>
         /// The SHA-256 of one text that holds everything but the name, after a first line "mbi.printed-sheet/1": the font,
-        /// each width, height and page's rows, the margins, then each cell. Every number is written with R in the invariant
-        /// culture and every text after its length, so no two sheets give one text.
+        /// each width, height and page's rows, the margins, then each cell. Every length and value is written by its
+        /// bits, since a 32-bit and a 64-bit Excel can spell one number in two ways (#314), and every text after its length, so
+        /// no two sheets give one text.
         /// </summary>
         /// <param name="hasher">The host's hasher.</param>
         /// <returns>The SHA-256, as 64 lowercase hexadecimal digits.</returns>
         public string Fingerprint(IContentHasher hasher)
         {
             if (hasher == null) throw new ArgumentNullException(nameof(hasher));
-            string head = "mbi.printed-sheet/1\n" + Row("font", new[] { Text(Font) }) + Row("columns", ColumnsMm.Select(R))
-                          + Row("rows", RowsMm.Select(R)) + Row("pages", PageRows.Select(Whole))
-                          + Row("margins", new[] { R(LeftMm), R(TopMm) });
+            string head = "mbi.printed-sheet/1\n" + Row("font", new[] { Text(Font) }) + Row("columns", ColumnsMm.Select(Bits))
+                          + Row("rows", RowsMm.Select(Bits)) + Row("pages", PageRows.Select(Whole))
+                          + Row("margins", new[] { Bits(LeftMm), Bits(TopMm) });
             return hasher.Sha256Hex(head + string.Concat(Cells.Select(c => string.Format(CultureInfo.InvariantCulture, CellLine,
                 c.Range.FirstRow, c.Range.LastRow, c.Range.FirstColumn, c.Range.LastColumn, Token(c.Value),
-                c.NumberFormat == null ? "-" : Text(c.NumberFormat), c.Alignment, R(c.Points), c.Wraps, c.Left, c.Top, c.Right, c.Bottom))));
+                c.NumberFormat == null ? "-" : Text(c.NumberFormat), c.Alignment, Bits(c.Points), c.Wraps, c.Left, c.Top, c.Right, c.Bottom))));
         }
 
         /// <summary>
@@ -263,20 +268,20 @@ namespace mbi.platform.editing
         private static bool Takes(double value, double least) => value >= least && !double.IsInfinity(value);
 
         // What whole pixels measure in mm, at 96 to an inch.
-        private static double Millimetres(int pixels) => pixels * 25.4 / 96;
+        private static double Millimetres(long pixels) => pixels * 25.4 / 96;
 
         private static string Row(string key, IEnumerable<string> fields) => key + "\t" + string.Join("\t", fields) + "\n";
 
-        // A number as the text writes it, in the invariant culture: a double with R, and a whole number as it is.
-        private static string R(double number) => number.ToString("R", CultureInfo.InvariantCulture);
+        // A number as the text writes it: a double by its bits, as in Fingerprints, and a whole number as it is.
+        private static string Bits(double number) => BitConverter.DoubleToInt64Bits(number).ToString("x16", CultureInfo.InvariantCulture);
 
         private static string Whole(int number) => number.ToString(CultureInfo.InvariantCulture);
 
         // A text after its length, so that one holding a tab or a line feed cannot read as two fields.
         private static string Text(string text) => Whole(text.Length) + ":" + text;
 
-        // A cell's value: a number in R, a text after its length, or nothing.
+        // A cell's value: a number by its bits, a text after its length, or nothing.
         private static string Token(CellValue value) =>
-            value.Kind == CellKind.Number ? "n" + R(value.Number) : value.Kind == CellKind.Text ? "t" + Text(value.Text) : "e";
+            value.Kind == CellKind.Number ? "n" + Bits(value.Number) : value.Kind == CellKind.Text ? "t" + Text(value.Text) : "e";
     }
 }
