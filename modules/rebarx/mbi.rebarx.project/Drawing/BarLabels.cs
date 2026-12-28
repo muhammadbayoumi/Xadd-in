@@ -111,7 +111,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// A longitudinal zone's bars: their count, the steel letter and the size, «26H32», or, where the zone bundles them,
+        /// A longitudinal zone's bars: their count, the steel letter and the size, «26 H32», or, where the zone bundles them,
         /// its bundles by the bars of each, «13×2H32», as the owner's decision writes it (#1494 -7955087371, #1501).
         /// </summary>
         /// <param name="zone">The zone, which the core accepted.</param>
@@ -119,7 +119,7 @@ namespace mbi.rebarx.ui.drawing
         internal static string Zone(LongitudinalZoneRow zone, BarShapeReference reference)
         {
             bool bundled = zone.BarsPerBundle > 1;      // NaN, a blank, is single bars
-            return (bundled ? Plain(zone.Count / zone.BarsPerBundle) + "\u00D7" + Plain(zone.BarsPerBundle) : Plain(zone.Count))
+            return (bundled ? Plain(zone.Count / zone.BarsPerBundle) + "\u00D7" + Plain(zone.BarsPerBundle) : Plain(zone.Count) + " ")
                    + BarShapes.SteelLetter(reference) + Plain(zone.Bar);
         }
 

@@ -644,7 +644,15 @@ namespace mbi.rebarx.ui.drawing
                     texts.Add(Text(pile, -halfWidth - 15 * across, at, cut.Letter, LabelAlignment.MiddleRight, false)
                         .WithAnnotation(AnnotationKind.Mark, Place(-halfWidth - 12 * across, cut.At), leftLeader));
                 else if (Math.Abs(at - cut.At) <= Slack && !levels.Any(l => l < cut.At && l > cut.At - LetterMm * paperRatio.Value / exaggeration))
-                    texts.Add(Text(pile, -halfWidth - 4.25 * paperRatio.Value, at, cut.Letter, LabelAlignment.BottomCentre, true));
+                {
+                    // Keep the mark at the cut. Reflect the capital below it if the soffit comes within 1 mm.
+                    double downPerMm = paperRatio.Value / exaggeration;
+                    double descent = CalloutMm * Label.DescentPerEm / Label.CapHeightPerEm;
+                    double above = type.Cap == null ? double.PositiveInfinity : (at - Soffit(type.Cap)) / downPerMm;
+                    double letterAt = above > descent - 1 && above < descent + CalloutMm + 1
+                        ? at + (2 * descent + CalloutMm) * downPerMm : at;
+                    texts.Add(Text(pile, -halfWidth - 4.25 * paperRatio.Value, letterAt, cut.Letter, LabelAlignment.BottomCentre, true));
+                }
                 var right = Text(pile, halfWidth + 15 * across, at, cut.Letter, LabelAlignment.MiddleLeft, paperRatio.HasValue);
                 texts.Add(paperRatio.HasValue ? right : right.WithAnnotation(AnnotationKind.Mark, Place(halfWidth + 12 * across, cut.At), rightLeader));
             }
