@@ -43,6 +43,7 @@ namespace mbi.rebarx.pages
         private readonly ISheetExport _export;
         private readonly WindowPage[] _pages;
         private readonly ProductPage[] _inputs;
+        private readonly SchedulePage _schedule;
         private SelectionChannel _followed;
         private readonly PileDrawingBodies _bodies = new PileDrawingBodies();
         private readonly PileTypesBody.CopyBanner _copyBanner = new PileTypesBody.CopyBanner();
@@ -64,7 +65,8 @@ namespace mbi.rebarx.pages
             _export = export;
             var cage = new CagePage(work, log, type => Choose(type, fromCage: true));
             _cage = cage.Zones;
-            _inputs = new ProductPage[] { new PileTypesPage(work), cage, new PilesPage(work), new PileCapsPage() }
+            _schedule = new SchedulePage(work, log, place => Going?.Invoke(place), () => StatusChanged?.Invoke());
+            _inputs = new ProductPage[] { new PileTypesPage(work), cage, new PilesPage(work), new PileCapsPage(), _schedule }
                 .Where(page => page.Offered).ToArray();
             _pages = _inputs.Select(page => RebarXPages.Of(page.Id))
                 .Select(page => new WindowPage(page.Id, page.Title, opensWithTab: RebarXTabs.OpensWith(page.Id), section: page.Section,
@@ -75,7 +77,8 @@ namespace mbi.rebarx.pages
             Count();
             var element = new PageElement(RebarXPages.ElementId, "Piles", _pages);
             var group = new PageGroup(RebarXPages.GroupId, RebarXProduct.ProductName, PageGroupKind.Module, new[] { element }, RebarXPages.Glyph);
-            Content = new WindowContent(new[] { group }, RebarXTabs.All.Select(tab => new SideTab(tab.Id, tab.Title)));
+            Content = new WindowContent(new[] { group }, RebarXTabs.All.Select(tab => new SideTab(tab.Id, tab.Title)), Items(null));
+            work.Calculated += Calculated;
             project.Edits.ModelChanged += Changed;
             foreach (var page in _pages) page.Selection.Changed += Selected;
         }
@@ -96,7 +99,7 @@ namespace mbi.rebarx.pages
         public event Action ContentChanged;
 
         /// <inheritdoc/>
-        public event Action<PagePlace> Going { add { } remove { } }
+        public event Action<PagePlace> Going;
 
         /// <inheritdoc/>
         public event Action StatusChanged;
@@ -175,11 +178,16 @@ namespace mbi.rebarx.pages
             Saved(saved);
         }
 
+        private IEnumerable<StatusItem> Items(string saved)
+        {
+            yield return _schedule.Item;
+            if (saved != null) yield return new StatusItem("rebarx.saved", saved);
+        }
+
         private void Saved(string text)
         {
             if (_disposed) return;
-            Content = new WindowContent(Content.Groups, Content.Tabs,
-                text == null ? null : new[] { new StatusItem("rebarx.saved", text) });
+            Content = new WindowContent(Content.Groups, Content.Tabs, Items(text));
             ContentChanged?.Invoke();
         }
 
@@ -276,6 +284,7 @@ namespace mbi.rebarx.pages
         {
             foreach (var page in _pages)
             {
+                if (page.Id == _schedule.Id) { _schedule.Update(page); continue; }
                 if (page.Id == RebarXPages.CagePage) page.State = _cage.CageHasNoType() ? PageState.Empty : PageState.Content;
                 var definition = RebarXPages.Of(page.Id);
                 if (definition?.CountsRows != true) continue;
@@ -285,12 +294,20 @@ namespace mbi.rebarx.pages
             }
         }
 
+        private void Calculated()
+        {
+            _schedule.Update(Content.Page(_schedule.Id), calculated: true);
+            StatusChanged?.Invoke();
+            if (!_disposed && _schedule.Follows(null)) BodyChanged?.Invoke(_schedule.Id);
+        }
+
         private void Changed(object sender, ModelChange change)
         {
             if (_cage.KeepCageType(change.Rekeyed)) _followNextSelection = true;
             Count();
             Follow();
             StatusChanged?.Invoke();
+            if (_disposed) return;
             BodyChanged?.Invoke(RebarXTabs.PlanId);
             BodyChanged?.Invoke(RebarXTabs.DrawingId);
             BodyChanged?.Invoke(RebarXPages.DrawingPage);
@@ -309,6 +326,8 @@ namespace mbi.rebarx.pages
         public void Dispose()
         {
             _disposed = true;
+            _work.Calculated -= Calculated;
+            _schedule.Dispose();
             _savedTimer?.Dispose();
             foreach (var page in _pages) page.Selection.Changed -= Selected;
             _project.Edits.ModelChanged -= Changed;
