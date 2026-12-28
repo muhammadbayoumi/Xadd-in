@@ -117,12 +117,14 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
-        public void Results_say_what_to_do_while_there_are_none_and_take_their_own_rows_only()
+        public void Results_refuse_incomplete_or_repeated_blocks()
         {
-            Assert.Null(new ResultsBody(DuctX.Losses, null, "Nothing yet.").Table);
-            Assert.Throws<ArgumentException>(() => new ResultsBody(DuctX.Losses, null, ""));
-            using (SampleProject project = DuctX.Sample(new Clock()))
-                Assert.Throws<ArgumentException>(() => new ResultsBody(DuctX.Losses, project.Edits.Current.Tables["ducts"], "Nothing yet."));
+            var table = new ResultTable("RebarX_BBS", new[] { new ResultColumn("Mark", ResultColumnKind.Text) }, Array.Empty<CellValue[]>());
+            var schedule = new ResultBlock("Schedule", table: table);
+            Assert.Throws<ArgumentException>(() => new ResultsBody(Array.Empty<ResultBlock>()));
+            Assert.Throws<ArgumentException>(() => new ResultsBody(new[] { null, schedule }));
+            Assert.Throws<ArgumentException>(() => new ResultsBody(new[] { schedule, new ResultBlock("End", new[] { "Done" }) }));
+            Assert.Throws<ArgumentException>(() => new ResultsBody(new[] { schedule, new ResultBlock("Again", table: table) }));
         }
 
         [Fact]

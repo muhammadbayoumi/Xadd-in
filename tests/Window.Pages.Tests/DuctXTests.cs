@@ -70,7 +70,21 @@ namespace Window.Pages.Tests
         [Fact]
         public void A_typed_length_reaches_the_drawing_and_the_results_and_never_the_whole_window()
         {
-            Assert.Equal(14, ((ResultsBody)_pages.Body(DuctX.LossesPage)).Table.Rows.Single()["Loss"].Number);
+            void CheckLoss(double loss)
+            {
+                var blocks = Assert.IsType<ResultsBody>(_pages.Body(DuctX.LossesPage)).Blocks;
+                Assert.Equal(new[] { "Summary", "Pressure loss" }, blocks.Select(b => b.Title));
+                Assert.Equal("Ducts with a loss: 1 of 2.", Assert.Single(blocks[0].Lines));
+                Assert.Null(blocks[0].Table);
+                Assert.Equal("Losses in Pa.", Assert.Single(blocks[1].Lines));
+                var table = blocks[1].Table;
+                Assert.Equal(new[] { "Mark", "Loss" }, table.Columns.Select(c => c.Header));
+                Assert.Equal("0.0", table.Columns[1].NumberFormat);
+                Assert.Equal(new[] { CellValue.FromText("D-01"), CellValue.FromNumber(loss) }, Assert.Single(table.Rows));
+                Assert.Equal(new[] { CellValue.FromText("Total"), CellValue.FromNumber(loss) }, table.TotalRow);
+            }
+
+            CheckLoss(14);
 
             double Longest() => ((DrawingBody)_pages.Body(DuctX.DrawingTab)).Shown.Parts.Single().Scene.Layers.Single().Primitives.Max(p => p.Bounds.MaxX);
             Assert.Equal(4.2, Longest());
@@ -78,8 +92,17 @@ namespace Window.Pages.Tests
             Set(DuctX.Ducts, "D-01", "Length", CellValue.FromNumber(6000));
 
             Assert.Equal(new[] { "the status", DuctX.FittingsPage, DuctX.DrawingTab, DuctX.LossesPage }, _changed);
-            Assert.Equal(20, ((ResultsBody)_pages.Body(DuctX.LossesPage)).Table.Rows.Single()["Loss"].Number);
+            CheckLoss(20);
             Assert.Equal(6, Longest());
+        }
+
+        [Fact]
+        public void The_summary_counts_the_ducts_with_losses()
+        {
+            Set(DuctX.Ducts, "D-02", "Size", CellValue.FromText("B"));
+            var blocks = Assert.IsType<ResultsBody>(_pages.Body(DuctX.LossesPage)).Blocks;
+            Assert.Equal("Ducts with a loss: 2 of 2.", Assert.Single(blocks[0].Lines));
+            Assert.Equal(26.4, blocks[1].Table.TotalRow[1].Number);
         }
 
         [Fact]
@@ -295,6 +318,7 @@ namespace Window.Pages.Tests
 
             Assert.Contains("the whole window", _changed);
             Assert.Null(_pages.Content.Page(DuctX.LossesPage));
+            Assert.Equal("Give a duct a size and a length to see its pressure loss.", Assert.IsType<StartBody>(_pages.Body(DuctX.LossesPage)).Title);
             // Its body is not told of any more: a window that asked for it would be refused.
             Assert.DoesNotContain(DuctX.LossesPage, _changed);
             Assert.Same(ducts, _pages.Content.Page(DuctX.DuctsPage));
