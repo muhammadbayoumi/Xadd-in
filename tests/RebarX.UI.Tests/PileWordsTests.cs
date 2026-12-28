@@ -272,7 +272,7 @@ namespace RebarX.UI.Tests
             Issue issue = PileSchedule.Build(project).Issues.Single(i => i.RuleId == PileRules.RingGapsDiffer);
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
             Assert.Equal("P1's rings are 925 mm apart from 4,075 to 5,000 mm instead of 2,000 mm and 1,200 mm apart from 5,000 to 6,200 mm instead of 2,000 mm.", title);
-            Assert.Equal("Each zone has room for one gap only, shorter than its Spacing. In Cage, lengthen the zones or enter a smaller Spacing for each.", detail);
+            Assert.Equal("Each zone has room for one gap only. In Cage, lengthen each zone until its Spacing fits, or enter a Spacing no larger than its gap.", detail);
         }
 
         /// <summary>A ring zone shorter than its Spacing has one gap, between its two rings (#2470).</summary>
@@ -286,7 +286,7 @@ namespace RebarX.UI.Tests
             Issue issue = PileSchedule.Build(project).Issues.Single(i => i.RuleId == PileRules.RingGapsDiffer);
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
             Assert.Equal("P1's rings are 925 mm apart from 4,075 to 5,000 mm. You entered 2,000 mm.", title);
-            Assert.Equal("The zone has room for one gap only, shorter than its Spacing. In Cage, lengthen the zone or enter a smaller Spacing.", detail);
+            Assert.Equal("The zone has room for one gap only. In Cage, lengthen the zone until 2,000 mm fits, or enter a Spacing of 925 mm or less.", detail);
         }
 
         /// <summary>A size change's lap that is longer than its bars' zone there says where they reach, why, and what length holds it (#2470).</summary>
