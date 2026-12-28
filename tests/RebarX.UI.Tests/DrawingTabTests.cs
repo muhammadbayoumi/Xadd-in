@@ -127,14 +127,16 @@ namespace RebarX.UI.Tests
             }
         }
 
-        [Fact]
-        public void A_refused_table_draws_nothing_and_says_so()
+        [Theory]
+        [InlineData(WriteOutcome.Busy, "Spiral zones could not be read while Excel was busy. Choose Recognize again.")]
+        [InlineData(WriteOutcome.Failed, "Spiral zones could not be read. Choose Recognize again.")]
+        public void A_refused_table_draws_nothing_and_says_so(WriteOutcome outcome, string expected)
         {
             var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
-            reader.Refuse(RebarXTables.SpiralZones, WriteOutcome.Busy);
+            reader.Refuse(RebarXTables.SpiralZones, outcome);
             using (var content = Content(new Context(), reader))
             using (Panel body = Body(content))
-                AssertNothingDrawn(body);
+                AssertNothingDrawn(body, expected);
         }
 
         [Fact]
@@ -148,7 +150,7 @@ namespace RebarX.UI.Tests
                 reader.Refuse(block, WriteOutcome.Busy);
                 using (var content = Content(new Context(), reader))
                 using (Panel body = Body(content))
-                    AssertNothingDrawn(body);
+                    AssertNothingDrawn(body, RebarXTables.Words(block.TableId) + " could not be read while Excel was busy. Choose Recognize again.");
             }
         }
 
@@ -164,7 +166,7 @@ namespace RebarX.UI.Tests
             using (var tab = new RebarXDrawingTab(context, r => throw new InvalidOperationException(ThrowingHasher.Message)))
             using (Panel body = Assert.IsAssignableFrom<Panel>(tab.CreateBody(reads)))
             {
-                AssertNothingDrawn(body);
+                AssertNothingDrawn(body, "RebarX could not draw the pile types. The log has the cause.");
                 Assert.Equal(new[] { "RebarX could not draw the pile types (InvalidOperationException)." }, context.Warnings);
             }
         }
@@ -263,7 +265,7 @@ namespace RebarX.UI.Tests
                                                    hasher: new ThrowingHasher()))
             using (Panel body = Body(content))
             {
-                AssertNothingDrawn(body);
+                AssertNothingDrawn(body, "RebarX could not draw the pile types. The log has the cause.");
                 // The hasher's failure is the core read's, which the results catch and log themselves (RebarXReads.ReadOf):
                 // the tab shares that read, and draws nothing.
                 Assert.Equal(new[] { "RebarX could not work out the results (InvalidOperationException)." }, context.Warnings);
@@ -700,7 +702,9 @@ namespace RebarX.UI.Tests
             reader.Refuse(RebarXTables.PileCaps, refusal);
             using (var content = Content(new Context(), reader))
             using (Panel body = Body(content))
-                AssertNothingDrawn(body);
+                AssertNothingDrawn(body, refusal == WriteOutcome.Busy
+                    ? "Pile caps could not be read while Excel was busy. Choose Recognize again."
+                    : "Pile caps could not be read. Choose Recognize again.");
         }
 
         [Fact]
@@ -722,7 +726,7 @@ namespace RebarX.UI.Tests
             using (var content = new RebarXContent(context, Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)))))
             using (Panel body = Body(content))
             {
-                AssertNothingDrawn(body);
+                AssertNothingDrawn(body, "RebarX could not draw the pile types. The log has the cause.");
                 Assert.Empty(context.Warnings);
                 Assert.Empty(context.Captions);
             }
@@ -892,11 +896,10 @@ namespace RebarX.UI.Tests
 
         private static DrawingCanvas[] Canvases(Panel body) => Shown(body).OfType<DrawingCanvas>().ToArray();
 
-        private static void AssertNothingDrawn(Panel body)
+        private static void AssertNothingDrawn(Panel body, string expected = null)
         {
             Control only = Assert.Single(body.Controls.Cast<Control>());
-            Assert.Equal("Nothing to draw yet.", Assert.IsType<Label>(only).Text);
-            Assert.Equal(DrawingCanvas.EmptyText, only.Text);
+            Assert.Equal(expected ?? DrawingCanvas.EmptyText, Assert.IsType<Label>(only).Text);
         }
 
         // The canvases show the type: its elevation, then a section at each cut, each named and with the core's scene.
