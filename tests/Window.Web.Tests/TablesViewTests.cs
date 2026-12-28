@@ -1372,6 +1372,8 @@ namespace Window.Web.Tests
             // Opened, and the frame has yet to say so.
             var two = Ducts("ducts");
             Step(At(one, "fittings"));
+            Assert.Contains(Sent(), text => text.StartsWith("{\"t\":\"answer\",\"v\":1,\"edit\":2,\"page\":\"" + At(one, "fittings") + "\""));
+            Assert.Equal(CellValue.FromNumber(4200), Length(one, "D-01"));
             Run();
             Assert.Equal(two.Key, frame.ProjectKey);
             Assert.Equal("ducts", frame.PageId);
