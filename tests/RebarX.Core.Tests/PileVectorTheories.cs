@@ -280,6 +280,8 @@ namespace RebarX.Core.Tests
                 { "warned-replaced-singles", 203 },
                 { "warned-replaced-threes", 231 },
                 { "warned-replaced-other-bar", 218 },
+                { "warned-replaced-sizes", 410 },
+                { "warned-replaced-sizes-threes", 243 },
                 { "warned-replaced-zone-below", 149 },
                 { "warned-replaced-zone-above", 173 },
                 { "warned-replaced-zone-end", 172 },

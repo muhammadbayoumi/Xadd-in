@@ -615,7 +615,11 @@ def lap_findings(s, zones, role, mark, issues, level):
     if cut and used[at] < typed[at]:
         finding["data"]["used"] = used[at]
         if main:
-            replacement = finding["data"], zones[at]
+            replaced = {}
+            for z, length, taken in zip(zones, typed, used):
+                if taken < length:
+                    replaced[z["bar"]] = max(length, replaced.get(z["bar"], 0))
+            replacement = finding["data"], zones[at]["bar"], replaced
     if cut and main and level:
         finding["data"]["level"] = "true"
     issues.append(finding)
@@ -2568,14 +2572,23 @@ def schedule(case, suggest=True, rise=None):
         bars = list(by_cut.values())
         actual_laps = [] if groups is None else line_laps(zones["longitudinal"], chains, s, stock, ends)
         if replacement and actual_laps:
-            data, zone = replacement
-            bar = zone["bar"]
+            data, bar, replaced = replacement
             longer = main.beside_three(bar)
             if longer > data["used"] + TOL and any(
-                    lap["bar"] == bar and lap["from"] <= zone["to"] + TOL and lap["to"] >= zone["from"] - TOL
+                    lap["bar"] == bar
                     and abs(lap["to"] - lap["from"] - longer) <= TOL
                     and main.ending(bar, lap["to"]) == longer for lap in actual_laps):
                 data["beside"] = longer
+            others = []
+            for size in sorted(replaced.keys() - {bar}, reverse=True):
+                lengths = [lap["to"] - lap["from"] for lap in actual_laps if lap["bar"] == size]
+                if lengths:
+                    values = [size, replaced[size], min(lengths)]
+                    if max(lengths) > min(lengths) + TOL:
+                        values.append(max(lengths))
+                    others.append(",".join(format(v, ".17G") for v in values))
+            if others:
+                data["others"] = ";".join(others)
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},
                               spiralInsideDiameter=Di, cutOff=shared, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars, placements=placements, spirals=spiral_out,
@@ -3831,9 +3844,13 @@ def warned_cases():
     for name, note, stock, typed, options, zones in (
             ("other-bar", "K-01 gives the 2,880 of the H40 it names, not the typed 3,750 the H25 threes keep.", 5000, 150,
              dict(added="OneLapAbove"), ((3000, 12, 40, 1), (5000, 72, 25, 3))),
-            ("zone-below", "The H40 threes below the zone K-01 names lap by 2,880. K-01 does not say so (#2609).", 6000, 150,
+            ("sizes", "H40 and H32 both need shorter laps.", 5000, 150,
+             dict(), ((9000, 12, 40, 1), (18000, 12, 32, 1))),
+            ("sizes-threes", "H32 takes both 1,920 and 2,304 below H40.", 5000, 150,
+             dict(), ((9000, 12, 40, 1), (18000, 12, 32, 1), (27000, 36, 32, 3))),
+            ("zone-below", "K-01 also gives the 2,880 of the H40 threes below the named zone.", 6000, 150,
              dict(added="OneLapAbove"), ((4500, 12, 40, 1), (9000, 12, 40, 3))),
-            ("zone-above", "The H32 lap by 2,304 above the zone K-01 names. K-01 does not say so (#2609).", 6000, 200,
+            ("zone-above", "K-01 also gives the 2,304 of H32 above the named zone.", 6000, 200,
              dict(full="FromBottom"), ((1500, 12, 25, 3), (5000, 12, 32, 1))),
             ("zone-end", "The H32 lap past the end of their zone, among the H25 threes, by 2,304.", 6000, 200,
              dict(), ((1500, 12, 32, 1), (4500, 24, 25, 3))),
@@ -3846,7 +3863,8 @@ def warned_cases():
         for end, count, bar, bundle in zones:
             pile["longitudinal"].append({"type": "P1", "from": top, "to": end, "count": count, "bar": bar, "bundle": bundle})
             top = end
-        yield dict(id="warned-replaced-" + name, note="#2573: " + note, input=pile)
+        issue_number = 2609 if name in ("sizes", "sizes-threes", "zone-below", "zone-above") else 2573
+        yield dict(id="warned-replaced-" + name, note=f"#{issue_number}: " + note, input=pile)
     mixed = warned_pile(cage=18000, diameter=2000, count=36, bar=40, bundle=3, end=6000,
                         laps=(150, 48, 48), stock=6000, stopping="OneLap")
     mixed["longitudinal"].append({"type": "P1", "from": 6000, "to": 18000, "count": 12, "bar": 32})
