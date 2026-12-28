@@ -6,6 +6,7 @@ using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.validation;
 using mbi.platform.window;
+using mbi.rebarx.pages;
 using mbi.window.core;
 
 namespace mbi.rebarx.ui
@@ -23,8 +24,8 @@ namespace mbi.rebarx.ui
     /// </summary>
     internal sealed class RebarXIssuesTab : IDisposable
     {
-        internal const string TabId = "rebarx.issues";
-        internal const string TabTitle = "Issues";
+        internal const string TabId = RebarXTabs.IssuesId;
+        internal const string TabTitle = RebarXTabs.IssuesTitle;
 
         private readonly IShellContext _context;
         private readonly IFindingsView _findings;
