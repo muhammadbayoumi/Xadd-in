@@ -222,6 +222,7 @@ namespace Project.File.Tests
             Assert.Equal(TwoPiles, Book.Text(read));
             Assert.Equal(readOnly, read.ReadOnlyReason != null);
             if (readOnly) Assert.Contains("DuctX", read.ReadOnlyReason);
+            if (mark == "<vt:i4>2</vt:i4>") Assert.Equal("A newer version of DuctX saved this file, so it is read-only here. Update DuctX to change it.", read.ReadOnlyReason);
         }
 
         [Fact]
