@@ -438,6 +438,38 @@ namespace Window.WebView.Tests
             Assert.True(Asking);
         }
 
+        // A page that is slow, and says something in between: its five seconds begin again.
+        [Fact]
+        public void A_page_that_speaks_within_the_wait_has_its_time_again()
+        {
+            Start();
+            Change();
+            browser.PageHangs = true;
+            CloseByUser();
+            Assert.False(ClosesIn(3500));
+            Pump();
+            Assert.True(Asking);
+            Assert.False(ClosesIn(3000));
+            Assert.True(ClosesIn(6000));
+        }
+
+        // Its process ended within the wait. The one that loads now was not asked, however long it takes, and shows the question.
+        [Fact]
+        public void A_page_that_loads_again_is_not_a_silent_one()
+        {
+            Start();
+            Change();
+            browser.PageHangs = true;
+            CloseByUser();
+            Pump();
+            browser.End(PageRepair.LoadAgain);
+            browser.PageHangs = false;
+            Assert.False(ClosesIn(7000));
+            Ready();
+            Assert.True(Asking);
+            Assert.False(ClosesIn(1000));
+        }
+
         // The first is answered and not looked at yet, and the page hangs just then. A third X does not begin the wait again.
         [Fact]
         public void Each_X_asks_a_page_that_owes_no_answer()

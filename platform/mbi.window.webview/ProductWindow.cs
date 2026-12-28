@@ -21,8 +21,6 @@ namespace mbi.window.webview
         private readonly WebPage _page;
         private readonly WindowTalk _talk;
         private readonly IModuleLog _log;
-        // An X is being taken. A closing that ends within it, as at a cell that is refused, says nothing of a page that hangs.
-        private bool _beginning;
 
         /// <summary>Makes the window in its place, still hidden.</summary>
         /// <param name="api">The host's window calls.</param>
@@ -144,10 +142,7 @@ namespace mbi.window.webview
             };
             Window.AsksBeforeClosing = AskBeforeClosing;
             // Cancelled, or a save failed: the window stays, also where the page hangs just after, and whichever closing had asked.
-            _talk.ClosingEnded += () =>
-            {
-                if (!_beginning) _page.WaitNoMore();
-            };
+            _talk.ClosingEnded += _page.WaitNoMore;
             // Windows' contrast theme, and its light or dark. The event is the whole program's and can come on another thread.
             UserPreferenceChangedEventHandler changed = (s, e) => later(_talk.LookAgain);
             SystemEvents.UserPreferenceChanged += changed;
@@ -168,7 +163,6 @@ namespace mbi.window.webview
         {
             // Also where the question fails: the user could never close the window otherwise.
             bool asking = false;
-            _beginning = true;
             ModuleGuard.Run(_log, "Asking before closing the window", () =>
             {
                 asking = Window.BrowserSilent?.Invoke() != true && _talk.CloseAll(close =>
@@ -179,7 +173,6 @@ namespace mbi.window.webview
                 // The page has to draw the question, and to finish what is typed. One that hangs does neither, while its browser answers.
                 if (asking) _page.WhenSilent(CloseUnasked);
             });
-            _beginning = false;
             return asking;
         }
 
