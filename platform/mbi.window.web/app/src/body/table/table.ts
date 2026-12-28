@@ -129,6 +129,8 @@ export class Table {
   private readonly card: HTMLElement;
   private readonly sizes: ResizeObserver;
   private sizing = 0;
+  private viewHeight = 0;
+  private viewWidth = 0;
   private readonly pen = document.createElement('canvas').getContext('2d')!;
   private readonly widths = new Map<string, number>();
   private columns: Column[] = [];
@@ -268,11 +270,16 @@ export class Table {
 
   private sized() {
     this.listStops();
-    if (!this.grid) return;
+    // While a pane over the whole window hides the card, it has no size. What was in sight before counts when it is back.
+    if (!this.grid || !this.card.clientHeight) return;
+    // The box already has its new size. Use the previous size and column widths with the user's latest scroll.
+    const rowSeen = this.away(this.viewHeight) === 0;
+    const columnSeen = Math.abs(this.sideways(this.viewWidth)) < 1;
     this.fit();
-    this.draw();
     // A name can be cut now, or no longer.
     this.speak();
+    this.keepInView(rowSeen, columnSeen);
+    this.draw();
     this.send.drawn();
   }
 
@@ -943,8 +950,9 @@ export class Table {
   }
 
   /** How far the view has to go down, or up below 0, to show the current row whole. */
-  private away() {
-    const top = this.picked.index * rowHeight - this.card.scrollTop, room = this.card.clientHeight - 2 * rowHeight;
+  private away(height = this.card.clientHeight) {
+    // When even one row cannot fit, leave its top below the heading.
+    const top = this.picked.index * rowHeight - this.card.scrollTop, room = Math.max(0, height - 2 * rowHeight);
     const down = top < 0 ? top : Math.max(0, top - room);
     // On a screen of 125 % the browser rounds where it is scrolled to a part of a pixel.
     return this.picked.index < 0 || Math.abs(down) < 1 ? 0 : down;
@@ -1246,18 +1254,29 @@ export class Table {
     this.reveal();
   }
 
+  private sideways(width = this.card.clientWidth) {
+    const at = this.picked.at;
+    if (at < this.fixed) return 0;
+    const left = this.starts[at] - this.card.scrollLeft - this.starts[this.fixed];
+    const right = this.starts[at + 1] - this.card.scrollLeft - width + this.actionWidth;
+    return Math.min(left, Math.max(0, right));
+  }
+
+  private keepInView(vertical: boolean, horizontal: boolean) {
+    // The first size can change before the browser tells of it. A hidden card has none.
+    this.viewHeight = this.card.clientHeight || this.viewHeight;
+    this.viewWidth = this.card.clientWidth || this.viewWidth;
+    if (this.picked.index < 0) return;
+    const down = vertical && this.away(), across = horizontal && this.sideways();
+    if (down) this.card.scrollTop += down;
+    if (across) this.card.scrollLeft += across;
+  }
+
   /** Brings the current cell into view, whole and by the least move, and draws: the browser would tell of the scroll later. */
   private reveal() {
     // First the words, since the card has the room that they leave.
     this.speak();
-    const { index, at } = this.picked, { card } = this;
-    if (index >= 0) {
-      const down = this.away();
-      if (down !== 0) card.scrollTop += down;
-      const stays = this.starts[this.fixed], from = this.starts[at], to = this.starts[at + 1], along = card.scrollLeft;
-      if (at >= this.fixed && from - along < stays) card.scrollLeft = from - stays;
-      else if (at >= this.fixed && to - along > card.clientWidth - this.actionWidth) card.scrollLeft = Math.min(from - stays, to - card.clientWidth + this.actionWidth);
-    }
+    this.keepInView(true, true);
     this.draw();
     const cell = this.grid!.querySelector('[data-cursor]'), body = this.root.parentElement!;
     // Of several tables of a page each is as high as its rows, and the page scrolls.
