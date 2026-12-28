@@ -162,6 +162,9 @@ namespace mbiXaddin.PlatformBridge
         }
 
         /// <inheritdoc/>
+        public WriteResult CanSave() => _books.CanSave(Workbook);
+
+        /// <inheritdoc/>
         public WriteResult Save() => _books.Save(Workbook);
 
         /// <inheritdoc/>

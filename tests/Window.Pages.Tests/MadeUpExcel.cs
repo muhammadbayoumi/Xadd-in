@@ -161,6 +161,14 @@ namespace Window.Pages.Tests
                 return NoResults;
             }
 
+            /// <summary>Its file becomes read-only only as the save is on its way: nobody could see that before.</summary>
+            internal bool TurnsReadOnly;
+
+            /// <summary>What it answers where it cannot tell whether it can be saved; null where it can.</summary>
+            internal WriteResult CannotTell;
+
+            public WriteResult CanSave() => _isClosed ? Closed : CannotTell ?? (SaveAnswer.Outcome == WriteOutcome.ReadOnly && !TurnsReadOnly ? SaveAnswer : WriteResult.Written);
+
             public WriteResult Save()
             {
                 if (_isClosed) return Closed;
