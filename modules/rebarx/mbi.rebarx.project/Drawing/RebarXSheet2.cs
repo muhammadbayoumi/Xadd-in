@@ -513,8 +513,7 @@ namespace mbi.rebarx.ui.drawing
             Check(layout.Boxes(), Inside);
 
             // The title block names what the sheet shows: its sections, unless they are on the type's sections sheet (#1521).
-            var title = new SheetTitle("PILE TYPE " + type.Mark + ": REINFORCEMENT DETAILS",
-                                       layout.Sections.Units.Count > 0 ? "ELEVATION AND SECTIONS" : "ELEVATION", 2);
+            var title = new SheetTitle(layout.Sections.Units.Count > 0 ? "ELEVATION AND SECTIONS" : "ELEVATION", 2);
             var viewports = new List<Viewport>();
 
             // The cap reaches no further from the pile's axis than the elevation's box lets it on its nearer side (#1329's
@@ -753,18 +752,14 @@ namespace mbi.rebarx.ui.drawing
 
         // ---- the paper space: the frame, its grid reference and the blocks -------------------------------------------------
 
-        /// <summary>What a sheet's title block names: its title, what the sheet shows, and its number among the type's sheets.</summary>
+        /// <summary>What a sheet's title block names: what the sheet shows and its number among the type's sheets.</summary>
         internal readonly struct SheetTitle
         {
-            internal SheetTitle(string title, string shows, int number)
+            internal SheetTitle(string shows, int number)
             {
-                Title = title;
                 Shows = shows;
                 Number = number;
             }
-
-            /// <summary>The title, as "PILE TYPE P1: REINFORCEMENT DETAILS".</summary>
-            internal string Title { get; }
 
             /// <summary>What the sheet shows, the last part of the line under the title (blk:224).</summary>
             internal string Shows { get; }
@@ -797,7 +792,7 @@ namespace mbi.rebarx.ui.drawing
             foreach ((SheetBlock block, Bounds box) in boxes)
             {
                 IReadOnlyList<Primitive> content = block.Id == "legend" ? SheetBlockContent.Legend(box, legend)
-                    : Content(block.Id, box, type, heading, titleBlock, notes, parties, revisions, references, keyPlan, sheets, projectWidth);
+                    : Content(block.Id, box, type, heading, titleBlock, notes, parties, revisions, references, keyPlan, sheets, size, projectWidth);
                 if (content.Count > 0) layers.Add(new Layer("block." + block.Id, SheetRoles.Text, content, 0));
             }
             return new Scene(new Point2(0, 0), layers, 1, version);
@@ -841,7 +836,7 @@ namespace mbi.rebarx.ui.drawing
         {
             switch (id)
             {
-                case "title": return SheetBlockContent.TitleBlockHeightMm();
+                case "title": return SheetBlockContent.IsoTitleBlockHeightMm();
                 case "project": return SheetBlockContent.ProjectHeightMm();
                 case "revisions": return SheetBlockContent.RevisionsHeightMm(RevisionRows, Shown(revisions).Count);
                 case "references": return SheetBlockContent.ReferencesHeightMm(references);
@@ -856,19 +851,20 @@ namespace mbi.rebarx.ui.drawing
         private static IReadOnlyList<Primitive> Content(string id, Bounds box, PileTypeSchedule type, SheetTitle heading, TitleBlock titleBlock,
                                                         IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                                         IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
-                                                        IReadOnlyList<KeyPlanPile> keyPlan, int sheets, Func<string, double> projectWidth)
+                                                        IReadOnlyList<KeyPlanPile> keyPlan, int sheets, SheetSize size, Func<string, double> projectWidth)
         {
             switch (id)
             {
                 case "title":
                     // blk:223-224: the title and the line under it, without a pile count where the one typed can't be used (#1839).
-                    string subtitle = (type.PilesKnown() ? PileCount(type.Piles) + " · " : "") + "DIAMETER " + Whole(type.Row.Diameter)
-                                      + " · CAGE " + Whole(type.Row.CageLength) + " · " + heading.Shows;
-                    return SheetBlockContent.TitleBlock(box, heading.Title, subtitle,
-                                                        titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy, IssueDate(revisions),
-                                                        titleBlock.DrawingNumber(type.Mark, heading.Number), "AS SHOWN",       // blk:228, SCALE
-                                                        heading.Number.ToString(CultureInfo.InvariantCulture) + " OF "
-                                                        + sheets.ToString(CultureInfo.InvariantCulture));                      // blk:228, SHEET
+                    string subtitle = (type.PilesKnown() ? PileCount(type.Piles) + " \u00B7 " : "") + "DIAMETER " + Whole(type.Row.Diameter)
+                                      + " \u00B7 " + heading.Shows;
+                    Revision latest = revisions.LastOrDefault();
+                    return SheetBlockContent.IsoTitleBlock(box, titleBlock.LegalOwner, "REINFORCEMENT SHOP DRAWING",
+                        "PILE TYPE " + type.Mark, subtitle, titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy,
+                        "AS SHOWN", size.Name, "mm / m", heading.Number.ToString(CultureInfo.InvariantCulture) + " OF "
+                        + sheets.ToString(CultureInfo.InvariantCulture), titleBlock.DrawingNumber(type.Mark, heading.Number),
+                        latest?.Rev, latest?.Date, projectWidth);
                 case "project":
                     return SheetBlockContent.Project(box, titleBlock.Project, null, null, projectWidth);
                 case "revisions":
@@ -895,11 +891,6 @@ namespace mbi.rebarx.ui.drawing
         // list gives them.
         private static IReadOnlyList<Revision> Shown(IReadOnlyList<Revision> revisions)
             => revisions.Skip(Math.Max(0, revisions.Count - RevisionRows)).ToArray();
-
-        // The title block's DATE: the newest revision's date, the list's last, as the sheet prints it; blank with no revision.
-        // ISO 7200's identification zone dates the current revision (the owner's zones, #1106 -7902135497; ruling A on #755).
-        private static string IssueDate(IReadOnlyList<Revision> revisions)
-            => revisions.Count > 0 ? revisions[revisions.Count - 1].Date : null;
 
         // Allow 30 mm of margins and 7 mm per interval for up to four rows. A mark starts 2.6 mm above
         // its dot and its 1.8 mm capitals plus descent clear the next dot's 1.6 mm radius. In 34 mm the N

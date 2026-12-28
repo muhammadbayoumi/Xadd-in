@@ -37,7 +37,7 @@ namespace mbi.rebarx.ui.drawing
             if (PileScenes.Stops(type)) throw new ArgumentException("The pile type is not drawn: its drawing stops.", nameof(type));
 
             var size = RebarXSheet2.Size;
-            var heading = new RebarXSheet2.SheetTitle("PILE TYPE " + type.Mark + ": BAR SCHEDULE", "BAR SCHEDULE AND SUMMARY", number);
+            var heading = new RebarXSheet2.SheetTitle("BAR SCHEDULE AND SUMMARY", number);
             var paper = RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan,
                                            sheets, version, size, projectWidth, Array.Empty<Scene>());
             var layers = paper.Layers.Concat(ScheduleScene.Layers(type, RebarXSheet3.Room)).ToList();
