@@ -38,6 +38,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, when fewer main bars continue down a pile, the sections spread the continuing bars around the cage and keep them in their original positions. The spacing check uses the same positions, including at laps.
 - In RebarX's tables, a number with a comma in the wrong place is now refused. Before, 512343,80 was stored as 51234380 without a warning when Windows' decimal sign is a point.
 - In RebarX's lists, such as a bar's size, you can open and close the list while typing and go on: 1, then 2, is 12 again, not 2. After the arrow keys, Enter takes the item the list shows.
+- In RebarX, K-02 now warns of a ring longer than the stock bar only for zones with rings in the schedule.
 - RebarX staggers the laps of bundled bars only where they need it, so some long cages take less steel.
 - In RebarX, renaming the pile type you are on no longer moves Cage to another type, where the next zone you added would have gone.
 - In RebarX's tables, an edit or a delete that waits while Excel is busy now stays with its own row when you insert, delete or sort rows in the sheet. Before, on a row with no name, or with a name used twice, it could go to another row.
@@ -71,6 +72,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, Settings has a new choice, Full stock bars: From top or From bottom. It says at which end of the pile the full stock bars start; the other end takes the shorter bar. The cages' joints, the laps and each cage's spiral move with it. From top is the default, so nothing changes until you choose. In a workbook you already have, RebarX warns that the column is missing and uses From top.
 - In RebarX, the last ring and the last spiral turn now stand at least 75 mm above the pile's toe, as the first stand 75 mm below its head. Only a cage that ends closer than that to the toe changes: its spiral is a little shorter and its last ring a little higher, the main bars still go to its end, and the Issues tab says so. With a Bottom cover of 75 mm or more, nothing changes.
 - In RebarX, where bundled main bars run on through a short stretch of single bars, a cage joint near it now stands where the bundles need it. Before, it could leave an extra short bar that was nearly all lap. The bars were safe, and few piles change.
+- In RebarX, Z-02 now tells you when the clearance above the toe leaves no room for a spiral or a ring, even with the first level at the head.
 - RebarX no longer runs without end on some piles with very short stock bars, bundles of three and blank laps. It says that the lap is too long for the stock bar, and leaves the main bars out.
 - RebarX adjusts bundled bar cuts when the number of bars changes. If the final lap starts are still too close, a warning shows the measured and required spacing. The bars remain in the schedule and drawing.
 

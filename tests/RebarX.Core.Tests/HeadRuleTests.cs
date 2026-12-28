@@ -220,10 +220,30 @@ namespace RebarX.Core.Tests
             input.Longitudinal.Clear();
             input.WithLongitudinal(0, 140, 20, 25);
             input.Preferences = new PilePreferences(12000, 40, 60, 40, 100, roundAsCode: true, bottomCover: 0);
-            // Not Build(): its own check takes a zone that starts above the last turn's level for one with a turn.
-            PileSchedule schedule = PileSchedule.Build(new PileProject(input.Preferences, input.Types, input.Longitudinal, input.Spiral, input.Rings, input.Piles));
-            Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.TransverseAboveToe);
+            PileSchedule schedule = input.Build();
+            Assert.Equal(new[] { "ring", "spiral" }, schedule.Issues.Where(i => i.RuleId == PileRules.NoZones)
+                .Select(i => i.Data["role"]).OrderBy(role => role));
+            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.TransverseAboveToe || i.RuleId == PileRules.EmptyRingZone);
             Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.SpiralPitchRounded || i.RuleId == PileRules.EmptySpiralZone);
+        }
+
+        /// <summary>At the last permitted level a single ring fits, but a spiral needs depth (#2490).</summary>
+        [Theory]
+        [InlineData(60, false, 2)]
+        [InlineData(75, false, 1)]
+        [InlineData(150, true, 1)]
+        [InlineData(151, true, 0)]
+        public void The_toe_can_leave_no_room_even_for_the_first_level(int cage, bool below, int missing)
+        {
+            Input input = AboveToe(0, new double[0], new[] { 0.0, cage, 150 }, new[] { 0.0, cage, 2000 });
+            input.Types[0] = new PileTypeRow(0, "P1", 1200, 75, cage, 2);
+            input.Longitudinal.Clear();
+            input.WithLongitudinal(0, cage, 20, 25);
+            input.Preferences = new PilePreferences(12000, 40, 60, 40, 100, bottomCover: 0, transverseBelowHead: below);
+            PileSchedule schedule = input.Build();
+            Assert.Equal(missing, schedule.Issues.Count(i => i.RuleId == PileRules.NoZones));
+            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.EmptyRingZone);
+            if (missing == 2) Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.TransverseAboveToe);
         }
 
         // ---- The bottom: the last ring and turn 75 above the toe ---------------------------------------------------
