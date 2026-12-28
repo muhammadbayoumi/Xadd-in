@@ -164,6 +164,18 @@ test('Close strokes share room as the view zooms', async () => {
   widths(0.5 * scale + 2, 0.5 * scale + 6);
 });
 
+test('A short last turn gives way to the turn over it', async () => {
+  const page = await shown(sheet.replace('</svg>', `
+    <path data-entity="repeat" stroke="currentColor" stroke-width="0.5" d="M20 50L100 51"/>
+    <path data-entity="repeat" stroke="currentColor" stroke-width="0.5" d="M20 51.2L60 51.8"/>
+    <path data-entity="repeat" stroke="currentColor" stroke-width="0.5" d="M120 51.5L160 52"/>
+  </svg>`));
+  await drag([point(30, 50.1)]);
+  const widths = all(page, '.mark.halo path').map(path => parseFloat(page.getComputedStyle(path).strokeWidth) * 2);
+  // The third stands beside the two, and not under them.
+  [0, 0, 7].forEach((width, i) => near(widths[i], width));
+});
+
 test('A picked fill and a picked text take the colour', async () => {
   const page = await clicks([355, 35]);
   equal(paths(page, 'ink', selection, 2 / 2, selection), ['M350 30H360V40H350Z']);
