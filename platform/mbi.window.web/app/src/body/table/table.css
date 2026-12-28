@@ -449,8 +449,9 @@
   display: none;
 }
 
+/* Over the new row's first cell, and under the head. */
 .table-editor[data-first] {
-  z-index: 1;
+  z-index: 2;
 }
 
 .table-card:has(.table-editor:not([hidden])) td[data-cursor] > span {
