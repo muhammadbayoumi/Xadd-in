@@ -1227,14 +1227,14 @@ namespace RebarX.UI.Tests
             IReadOnlyList<Primitive> named = Layer(paper, "annotation").Primitives, shown = Layer(screen, "annotation").Primitives;
 
             Assert.Equal(24, shown.Count);
-            Assert.Equal(63, named.Count);
-            // Levels, chains, extensions, cut letters, callouts, title, soffit and diameter.
-            Assert.Equal("PPLPPLPPLDLDLDLDLDLPPPPLLLLLLMPLLMPLMPLLMPLLMPLLLMPLMPLMPLPLPLD",
+            Assert.Equal(58, named.Count);
+            // Levels, chains with their words in the dimensions (#2520), extensions, cut letters, callouts, title, soffit and diameter.
+            Assert.Equal("PPLPPLPPLDDDDDPPPPLLLLLLMPLLMPLMPLLMPLLMPLLLMPLMPLMPLPLPLD",
                 string.Concat(named.Select(p => p is Polyline ? "P" : p is Marker ? "M" : p is Dimension ? "D" : "L")));
             Assert.Equal(shown.Take(14).OfType<Label>().Where(l => l.Anchor.X > 0).Select(l => (l.Text, l.Anchor)),
-                         named.Skip(23).Take(6).Cast<Label>().Where(l => l.Anchor.X > 0).Select(l => (l.Text, l.Anchor)));
+                         named.Skip(18).Take(6).Cast<Label>().Where(l => l.Anchor.X > 0).Select(l => (l.Text, l.Anchor)));
             Assert.Equal(new[] { 1.425, 0, -18.0 }, new[] { 1, 4, 7 }.Select(i => Math.Round(((Polyline)named[i]).Points[0].Y, 6)));
-            Assert.Equal("SOFFIT \u22122.575", ((Label)named[61]).Text);
+            Assert.Equal("SOFFIT \u22122.575", ((Label)named[56]).Text);
             Assert.All(named.OfType<Label>(), l => Assert.Equal(SizeUnit.Paper, l.Unit));
             Assert.Equal(new[] { "20H25", "10H25", "H12@100", "H12@150" }, shown.Skip(14).Take(4).Cast<Label>().Select(l => l.Text));
             Assert.Equal(8, named.OfType<Marker>().Count());
@@ -1247,7 +1247,7 @@ namespace RebarX.UI.Tests
             foreach (Polygon mark in shown.Skip(20).OfType<Polygon>())
                 Assert.Contains(named.OfType<Polyline>(), l => l.Closed && l.Points.Count == 3 && Math.Abs(l.Points[0].Y - mark.Outer[0].Y) < 1e-9);
             Assert.Equal(-18.0, Assert.Single(named.OfType<Dimension>(), d => d.From.Y == d.To.Y).From.Y, 9);
-            Label name = Assert.IsType<Label>(named[59]);
+            Label name = Assert.IsType<Label>(named[54]);
             Assert.Equal("ELEVATION P1 \u00B7 NTS", name.Text);
             Assert.Equal(0, name.Anchor.X, 9);
             Assert.Equal(-(18000 + 18.5 * ratio / exaggeration) / 1000, name.Anchor.Y, 9);
@@ -1847,6 +1847,8 @@ namespace RebarX.UI.Tests
             Assert.All(gaps, gap => Assert.Equal(1785, gap, 6));
             var ring = Assert.Single(Callouts(paper), c => c.Lines[0].Text.Contains("6 H20 @"));
             Assert.EndsWith("6 H20 @1785", Assert.Single(ring.Lines).Text);
+            // The zone's own words beside its line give the same gap (#2520).
+            Assert.Contains(paper.Layers.SelectMany(l => l.Primitives).OfType<Dimension>(), d => d.Text == "RING H20 @1785 \u00B7 9000");
         }
 
         [Fact]

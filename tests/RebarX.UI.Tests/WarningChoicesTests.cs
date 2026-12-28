@@ -25,7 +25,7 @@ namespace RebarX.UI.Tests
         {
             object[] cells = Example.Rows()[PileTables.Settings][0];
             Array.Resize(ref cells, RebarXTables.Settings.Columns.Count);
-            cells[cells.Length - 2] = owner;
+            cells[RebarXTables.Settings.Columns.ToList().IndexOf(RebarXTables.LegalOwnerSpec)] = owner;
             cells[cells.Length - 1] = value;
             return Sheet.Read(RebarXTables.Settings, cells);
         }

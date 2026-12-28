@@ -91,6 +91,21 @@ namespace mbi.window.web
         // The length prefix separates the ids even when either contains a separator.
         internal static string PlaceOf(string project, string page) => FormattableString.Invariant($"{project.Length}:{project}{page}");
 
+        internal const string ProjectsPage = "projects";
+        private ProjectPlaces projectPlaces;
+        private bool restorePane;
+        private bool OnProjects => projectPlaces != null && current == null;
+
+        internal void Follow(ProjectPlaces places)
+        {
+            if (disposed) return;
+            if (projectPlaces != null) throw new InvalidOperationException();
+            projectPlaces = places ?? throw new ArgumentNullException(nameof(places));
+            text.Follow(places, () => Open("", ProjectsPage));
+            places.Changed += Changed;
+            Changed();
+        }
+
         internal void Add(FrameProject project)
         {
             if (disposed) return;
@@ -100,7 +115,7 @@ namespace mbi.window.web
 
             projects.Add(project);
             Listen(project);
-            if (current == null) Select(project, FirstPage(project));
+            if (current == null && !OnProjects) Select(project, FirstPage(project));
             Changed();
         }
 
@@ -140,12 +155,14 @@ namespace mbi.window.web
         internal bool Open(string project, string page)
         {
             var target = Find(project);
-            if (target?.Pages.Content.Page(page) == null) return false;
+            bool list = !disposed && projectPlaces != null && project == "" && page == ProjectsPage;
+            if (!list && target?.Pages.Content.Page(page) == null) return false;
             // What the user opens now is newer than a place that still waits for its turn.
             destination = null;
-            Select(target, page);
+            Select(target, list ? null : page);
             regions.Change(share =>
             {
+                if (list && share.SidePaneOpen) restorePane = true;
                 if (share.SidebarOverPage) share.ToggleSidebar();
                 if (share.Expanded) share.ToggleExpand();
                 // Under the minimum width the pane has the page's room whatever the user chose, and the toggle leaves it so
@@ -175,6 +192,7 @@ namespace mbi.window.web
         internal bool ShowPane(bool open)
         {
             if (disposed) return false;
+            restorePane = false;
             regions.Change(share =>
             {
                 if (open) share.OpenSidePane();
@@ -334,6 +352,7 @@ namespace mbi.window.web
         private void Visit()
         {
             destinations.Clear();
+            if (projectPlaces != null) destinations.Add(PlaceOf("", ProjectsPage), ("", ProjectsPage));
             foreach (var project in projects)
             {
                 string key = project.Project.Key;
@@ -341,6 +360,7 @@ namespace mbi.window.web
                     destinations.Add(PlaceOf(key, item.Id), (key, item.Id));
             }
             history.Keep(destinations.ContainsKey);
+            if (OnProjects) history.Visit(PlaceOf("", ProjectsPage));
             if (page != null) history.Visit(PlaceOf(current.Project.Key, page));
         }
 
@@ -377,14 +397,26 @@ namespace mbi.window.web
                 stalePage = true;
             }
 
-            if (!Active(chosen)) chosen = null;
+            // Projects has no tabs. The one the user chose waits with the pane.
+            if (!OnProjects && !Active(chosen)) chosen = null;
+            bool active = content?.Tabs.Any(t => t.IsActive) == true;
+            if (OnProjects && regions.SidePaneOpen) restorePane = true;
+            if (restorePane && shown != null && active)
+            {
+                restorePane = false;
+                regions.Change(share =>
+                {
+                    share.OpenSidePane();
+                    if (share.Expanded) share.CloseSidePane();
+                });
+            }
             string next = null;
             if (regions.SidePaneOpen && shown != null)
                 next = chosen ?? (Active(shown.OpensWithTab) ? shown.OpensWithTab :
                     content.Tabs.FirstOrDefault(t => t.IsActive)?.Id);
             if (next != tab) staleTab = true;
             tab = next;
-            if (regions.SidePaneOpen && content?.Tabs.Any(t => t.IsActive) != true)
+            if (regions.SidePaneOpen && !active)
                 regions.Change(share => share.CloseSidePane());
             return shown;
         }
@@ -463,6 +495,7 @@ namespace mbi.window.web
             if (disposed) return;
             disposed = true;
             regions.Changed -= RegionsChanged;
+            if (projectPlaces != null) projectPlaces.Changed -= Changed;
             foreach (var stop in detach.Values) stop();
             detach.Clear();
             projects.Clear();
