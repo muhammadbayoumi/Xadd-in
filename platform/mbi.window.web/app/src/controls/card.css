@@ -41,18 +41,18 @@
 
 .card > h2 {
   flex: none;
-  max-height: 40vh;                          /* a long path scrolls, and leaves room for the message and the buttons */
+  max-height: calc(40vh + 2px);              /* a long path scrolls, and leaves room for the message and the buttons */
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--color-border-control-hover) transparent;
-  padding: var(--card-title-room, 24px 24px 0);
+  padding: var(--card-title-room, 24px 24px 2px); /* the letters need more than the line at some of Windows' scales: two of the eight above the message */
   border-bottom: var(--card-line, 0) solid var(--color-border);
   font: 600 16px/20px "Segoe UI Semibold", "Segoe UI", sans-serif;
 }
 
 .card-message {
   min-height: 0;
-  padding: var(--card-message-room, 8px 24px 24px);
+  padding: var(--card-message-room, 6px 24px 24px);
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--color-border-control-hover) transparent;
