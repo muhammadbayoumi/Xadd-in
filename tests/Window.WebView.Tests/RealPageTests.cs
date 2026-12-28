@@ -165,7 +165,7 @@ namespace Window.WebView.Tests
                     Assert.Contains("WebView2 reports RenderProcessExited, Crashed.", _log.Warnings);
                     Process.GetProcessById((int)shown.Core.BrowserProcessId).Kill();
                     Until(() => shown.Ready == 3);
-                    Assert.Contains(_log.Warnings, line => line.StartsWith("WebView2 reports BrowserProcessExited, "));
+                    Assert.Contains("A process of the page's browser ended: NewBrowser.", _log.Warnings);
                     using (var second = new Shown(this)) Assert.Equal(shown.Core.BrowserProcessId, second.Core.BrowserProcessId);
                     Assert.Empty(_log.Errors);
                     Task<CoreWebView2Environment> next = _engine.EnvironmentAsync();
@@ -605,6 +605,31 @@ namespace Window.WebView.Tests
                         held().AskAnew();
                         Assert.False(held().Hangs);
                     }
+                }
+            });
+        }
+
+        // The window sees it before Windows has let the folder go, and before WebView2 tells it (#2773).
+        [RealBrowserFact]
+        public void The_folder_of_a_browser_that_has_just_gone_is_not_used_again()
+        {
+            Run(() =>
+            {
+                using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held, 30000))
+                {
+                    Until(() => ready[0] == 1);
+                    Assert.False(held().HasGone);
+                    using (Process browser = BrowserOf(window))
+                    {
+                        browser.Kill();
+                        browser.WaitForExit();
+                    }
+
+                    // No message is read since, so nobody has told it.
+                    Assert.True(held().HasGone);
+                    held().Dispose();
+                    Assert.DoesNotContain(_log.Warnings, line => line.StartsWith("WebView2 reports"));
+                    using (var next = new Shown(this)) Assert.Equal(Path.Combine(_root, "2"), next.Core.Environment.UserDataFolder.TrimEnd('\\'));
                 }
             });
         }
