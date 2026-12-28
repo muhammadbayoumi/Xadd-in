@@ -244,7 +244,9 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// K-01, Warning: a lap takes half a stock bar or more; it is used as typed, or, where it leaves under 300 mm of the stock
-        /// bar (#1903), a blank's is (data: type, role, lap, stock, used; #1839). The bars are left out only where that cannot be cut. Or, in
+        /// bar (#1903), a blank's is (data: type, role, lap, stock, used; #1839). For a replaced main lap, beside is the longer
+        /// length in mm where that bar actually laps beside threes at more than used. The bars are left out only where
+        /// the replacement cannot be cut. Or, in
         /// a zone that bundles its bars, the last bar of a bundle starts its first stock bar too short to keep each of its
         /// next laps a stagger or more below the lap of the bundle's first bar above it (data: bundle; stagger, the laps'
         /// stagger, mm; #1501), so the bars are cut without staggering. K-14 reports any actual shortfall.

@@ -96,6 +96,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX tables, scrolling over a closed list now scrolls the table and keeps the cell's value, even after you close the list with Escape.
 - In RebarX Settings, enter a number for **Bar projection** and choose **d** (bar diameters) or **mm** (fixed length) beside it. The projection starts at the pile cut-off and excludes the pile embedment. A warning explains when text in the worksheet gives zero projection. Earlier workbooks keep **d**. Add the **Bar projection unit** column to the **RebarX_Settings** table to enable the choice.
 - In RebarX Settings, Tab and Shift+Tab move between editable values and units. Open a list such as Bar shape reference with F4, Alt+Down or its arrow.
+- In RebarX, when a typed lap is too long for the stock bar, the lap used in its place is now 20 % longer beside bundles of three even when the bundles keep their typed lap. The warning gives both lengths.
 - RebarX keeps the main bar, spiral and ring lengths you enter when they differ from the cage length. A warning shows the difference and flags steel past the pile toe. Changes in bundle size or layout also give a warning and keep the bars in the schedule and drawing.
 
 - RebarX's Settings now have a Steel grade and a Concrete grade. A lap you leave blank follows both, and the Source beside it says which lap that is. A new project starts with B500B, so its blank laps are longer than before: an H25 laps 2,025 mm, not 1,500.

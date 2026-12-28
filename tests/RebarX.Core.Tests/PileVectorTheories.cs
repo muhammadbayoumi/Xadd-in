@@ -277,6 +277,8 @@ namespace RebarX.Core.Tests
                 { "warned-cage-in-metres", 45 },
                 { "warned-cage-75", 65 },
                 { "warned-lap-three", 241 },
+                { "warned-replaced-singles", 203 },
+                { "warned-replaced-threes", 231 },
                 { "warned-typed-beside-threes", 203 },
                 { "warned-typed-beside-threes-cut", 238 },
                 { "warned-typed-beside-threes-size-change", 242 },
