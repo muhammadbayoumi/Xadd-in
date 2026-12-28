@@ -124,6 +124,26 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(diameter.From.Y <= -9 && diameter.Offset < 0);
         }
 
+        /// <summary>The toe detail's dashed box is open round the diameter's figure under the toe, and whole where the figure stands elsewhere (#2859).</summary>
+        [Theory]
+        [InlineData(true), InlineData(false)]
+        public void Toe_box(bool on)
+        {
+            var view = Sheet(1, on: on).Find(RebarXSheet2.ElevationId);
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            var figure = Items<Dimension>(view).Single(d => d.Text == "\u00D81200").Parts(view.Transform.View).OfType<Label>().Single();
+            Bounds text = RebarXSheet2Tests.OnPaper(view, figure, font);
+            var box = Items<Polyline>(view, "detail-box.toe").First();
+            Assert.Equal(!on, box.Closed);
+            var foot = box.Points.Select(view.Transform.ToPaper).ToArray();
+            if (!on) { Assert.Equal(4, foot.Length); return; }
+            Assert.Equal(6, foot.Length);
+            Assert.Equal(foot[0].Y, foot[5].Y, 6);
+            Assert.InRange(foot[0].Y, text.MinY, text.MaxY);                    // the foot is level with the figure
+            Assert.InRange(foot[0].X - text.MaxX, 0.5, 2);
+            Assert.InRange(text.MinX - foot[5].X, 0.5, 2);
+        }
+
         /// <summary>Distinguish the two sets of turns in the shared detail.</summary>
         [Fact]
         public void Spiral_detail()
