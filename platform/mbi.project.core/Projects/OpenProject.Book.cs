@@ -74,8 +74,8 @@ namespace mbi.platform.projects
         // The questions that the workbook had, and those that it refused. Null where it refused none since the last look.
         private (string Old, string Tried)? _asked;
 
-        // The last save there ended with no word of the program's on whether it took place.
-        private bool _isSaveUnseen;
+        /// <summary>Whether the last save that <see cref="SaveIn"/> asked for ended with no word of the program's on whether it took place.</summary>
+        internal bool IsSaveUnseen { get; private set; }
 
         /// <summary>Whether it knows a workbook of it that is open.</summary>
         internal bool HasBook => _book != null;
@@ -396,7 +396,7 @@ namespace mbi.platform.projects
             ProjectFileResults results = ResultsAs(Name, out noResults);
             if (results != null) noResults = book.WriteResults(results);
             WriteResult saved = book.Save();
-            _isSaveUnseen = saved.Outcome == WriteOutcome.Written && saved.Detail != null;
+            IsSaveUnseen = saved.Outcome == WriteOutcome.Written && saved.Detail != null;
             return Heard(new BookAnswer(saved.Outcome, null, saved.Detail, given.News));
         }
 
@@ -405,7 +405,8 @@ namespace mbi.platform.projects
         /// workbook. Asked before <see cref="BookSaved"/>.
         /// </summary>
         /// <param name="file">What the file holds, read after the save.</param>
-        internal bool IsNotSaved(FileVersion file) => _isSaveUnseen && _book != null && Product.Format.Tables.Any(t => !_bookLacks.Contains(t.TableId) && !HoldsTheSame(_book.Tables[t.TableId], file.Content.Tables.First(f => f.TableId == t.TableId)));
+        internal bool IsNotSaved(FileVersion file) => IsSaveUnseen && _book != null && (file.Content.OpenQuestions != _book.Questions
+            || Product.Format.Tables.Any(t => !_bookLacks.Contains(t.TableId) && !HoldsTheSame(_book.Tables[t.TableId], file.Content.Tables.First(f => f.TableId == t.TableId))));
 
         /// <summary>What changed in an open workbook comes in (<see cref="Meet"/>).</summary>
         internal BookAnswer LookAt(IOpenBook book)
@@ -507,7 +508,7 @@ namespace mbi.platform.projects
             _bookLacks.Clear();
             _bookFormulas.Clear();
             _asked = null;
-            _isSaveUnseen = false;
+            IsSaveUnseen = false;
             _unsure.Clear();
         }
     }

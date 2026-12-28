@@ -206,7 +206,7 @@ namespace mbi.window.pages
             file.ContinueWith(_ => _window.Post(() => Step(job, () =>
             {
                 string not = file.IsFaulted ? file.Exception.GetBaseException().Message : file.Result.Problem == FileProblem.None ? null : file.Result.Reason;
-                if (not != null) NotTaken(job, not, Project.FileIsOther());
+                if (not != null) NotTaken(job, not, Project.FileIsOther(), isOurs);
                 else if (isRead) Take(job, file.Result.Version, noResults, true, isOurs);
                 else
                 {
@@ -237,7 +237,7 @@ namespace mbi.window.pages
             _notices.Join(() => (taken = Project.BookSaved(file, isRead)).News);
             if (!taken.IsTaken)
             {
-                NotTaken(job, file.Content.Unread.Count > 0 ? "A cell in it has no value that can be read, such as a formula that was never worked out." : "Its dates count from another year now.", taken.Copied);
+                NotTaken(job, file.Content.Unread.Count > 0 ? "A cell in it has no value that can be read, such as a formula that was never worked out." : "Its dates count from another year now.", taken.Copied, isOurs);
                 return;
             }
 
@@ -256,9 +256,10 @@ namespace mbi.window.pages
             });
         }
 
-        private void NotTaken(Job job, string why, Task copied)
+        // Without a word of the program's, a file that cannot be read says nothing of the save either.
+        private void NotTaken(Job job, string why, Task copied, bool isOurs)
         {
-            Say(SavedButId, _program.Name + " saved " + FileName + ", but it could not be read after that, so " + Title + " counts as unsaved. " + why);
+            Say(SavedButId, _program.Name + (isOurs && Project.IsSaveUnseen ? " did not say that it saved " + FileName + ", and the file" : " saved " + FileName + ", but it") + " could not be read after that, so " + Title + " counts as unsaved. " + why);
             After(job, copied, () => End(job, false));
         }
 

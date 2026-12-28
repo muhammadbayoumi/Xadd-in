@@ -405,14 +405,17 @@ namespace Window.Pages.Tests
             Assert.Equal((1, Here), (Book.Saves, File()));
         }
 
-        [Fact]
-        public void A_file_that_cannot_be_read_after_Excel_saved_it_counts_as_unsaved()
+        [Theory]
+        [InlineData(false, "Excel saved Tower A.xlsx, but it could not be read after that, so Tower A counts as unsaved. It cannot be read.")]
+        [InlineData(true, "Excel did not say that it saved Tower A.xlsx, and the file could not be read after that, so Tower A counts as unsaved. It cannot be read.")]
+        public void A_file_that_cannot_be_read_after_Excel_saved_it_counts_as_unsaved(bool isSilent, string says)
         {
             Press(_one.OpenThere);
+            Book.IsSilent = isSilent;
             _one.Project.Set("types", "P2", "Diameter", 700);
             _rig.Files.OpeningProblem = FileProblem.Held;
             Press(_one.Save);
-            Assert.Contains("Excel saved Tower A.xlsx, but it could not be read after that, so Tower A counts as unsaved. It cannot be read.", Says);
+            Assert.Contains(says, Says);
             Assert.Equal("Unsaved changes", _one.State.Text);
             _rig.Files.OpeningProblem = FileProblem.None;
             Press(_one.Save);
@@ -559,6 +562,22 @@ namespace Window.Pages.Tests
             Assert.Equal(Here, File());
             Assert.StartsWith("Saved", _one.State.Text);
             Assert.DoesNotContain("was not saved", Says);
+        }
+
+        // Only a question was answered, so no cell tells whether the save took place.
+        [Fact]
+        public void An_answer_that_Excel_did_not_save_is_not_told_as_saved()
+        {
+            Press(_one.OpenThere);
+            _one.Project.Set("types", "P1", "Diameter", 700);
+            Book.Sheets.Deletes("types", 0);
+            Book.Sheets.Adds("types", 0, ("Type", CellValue.FromText("P9")), ("Diameter", CellValue.FromNumber(600)));
+            Press(_one.Save);
+            _one.Project.Keep(_one.Project.Questions.Single());
+            Book.IsSilent = Book.SavesNothing = true;
+            Press(_one.Save);
+            Assert.Contains("Tower A was not saved. Excel did not say that it saved Tower A.xlsx", Says);
+            Assert.StartsWith("Unsaved changes", _one.State.Text);
         }
 
         // Excel refused the new questions. Whether it has the old ones still or lost them, none counts as answered, and all go in the next time.
