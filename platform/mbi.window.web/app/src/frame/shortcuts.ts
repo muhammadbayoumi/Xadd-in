@@ -7,9 +7,10 @@ function buttonsOf(frame: FrameToPage['frame']): (FrameButton | null)[] {
   return [
     ...(page ? [page.main, ...page.more, page.export, ...(page.export?.others ?? []), ...page.banners.flatMap(({ actions }) => actions)] : []),
     ...(start ? [...start.actions, ...(start.choice?.items ?? [])] : []),
+    ...(page?.projects ? [page.projects.open, page.projects.add] : []),
     ...frame.status.map(({ action }) => action),
     ...(frame.projects.find(({ id }) => id === open?.project)?.menu ?? []).flatMap(({ buttons }) => buttons),
-    ...frame.top, ...(frame.account?.menu ?? []).flatMap(({ buttons }) => buttons),
+    ...frame.top, ...(frame.keys ?? []), ...(frame.account?.menu ?? []).flatMap(({ buttons }) => buttons),
     frame.back, frame.forward, frame.sidebar, frame.sidePane, ...(frame.move ?? []),
   ];
 }

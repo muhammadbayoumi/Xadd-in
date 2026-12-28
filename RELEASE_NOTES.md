@@ -223,6 +223,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, sheet 2 now prints the main bars' heading, MAIN BARS, and the note under it in full for a pile type whose main bars are one run. Before, both were cut off after a few letters. Where the bars reach near the top of the sheet, as they do through a thin cap, the heading stands under them. The elevation and the sections stand up to 11 mm further right on such a sheet. Its sections keep their scale up to a 1,800 mm pile; a few sizes just above that are now drawn at 1:20, not 1:10. On a pile of about 3,600 mm, which has no room for it, the heading is left out.
 - On RebarX sheet 2, the pile toe detail keeps bar depths, ring spacing and the unreinforced length inside the drawing so the last digits print in full.
 - In RebarX's window, the section headings on the Cage page (Longitudinal, Spiral, Rings) now show their names instead of red boxes with an X.
+- In RebarX, Calculate also writes each pile type's bar schedule as an A4 sheet in the workbook, ready to print.
 - In RebarX's window, after you press Add (Add pile type, Add zone), what you type goes straight into the new row. Before, the first value was lost, and Enter added a second empty row.
 - On RebarX sheet 2, crowded ring callouts now leave room for the unreinforced shaft note and keep the bottom cover clear of the elevation name.
 - In RebarX's window, the Cage page shows one pile type's zones at a time, and a zone added there takes that type and the next number.
