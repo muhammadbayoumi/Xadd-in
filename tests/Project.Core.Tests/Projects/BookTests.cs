@@ -1083,6 +1083,22 @@ namespace Platform.Tests.ProjectList
             Assert.Empty(_excel.Formulas("piles"));
         }
 
+        // Two piles with no mark have the same beside them, typed in one and a formula in the other. One goes here and the other is changed: its type tells it.
+        [Fact]
+        public void Of_two_changed_piles_with_no_mark_the_most_alike_keeps_its_row()
+        {
+            WithNotes(Noted, new[] { CellValue.Empty, CellValue.FromText("P2"), CellValue.FromNumber(-1), CellValue.FromText("-4") }, Pile(null, -2, "-4"));
+            _excel.Works("piles", 1, "Mine", Twice);
+            Meets();
+            IReadOnlyList<int> numbers = _excel.Numbers("piles");
+            _project.Do(b => b.DeleteRow("piles", new RowRef("", _project.Edits.Current.Tables["piles"].Rows[0].SheetRow)));
+            InHere("piles", 0, "Level", -5);
+            Meets();
+            Writes();
+            Assert.Equal(("_ P1 -5 -10", "_ P1 -5 -10"), (Here("piles"), Excel("piles")));
+            Assert.Equal(numbers.Skip(1), _excel.Numbers("piles"));
+        }
+
         // Two piles with no mark hold the same, with another between them, and one of the two levels is a formula. The one that goes is the one above that one,
         // whether that has a name or only a level of its own.
         [Theory]

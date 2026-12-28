@@ -209,9 +209,12 @@ namespace mbi.platform.projects
             foreach (int r in left) pairs.Put(r, Find(r, -1, _from.Rows.Count));
             if (isOrder) return pairs.Others;
             int[] own = Enumerable.Range(0, _from.Headers.Count).Where(c => _schema.FindColumn(TableHeaders.Normalize(_from.Headers[c])) == null).ToArray();
-            bool IsChanged(int t, int r) => TableReading.KeyComparer.Equals(known[t], now[r]) && own.All(c => ProjectJoin.Alike(_from.Rows[t][c], here[r][c]))
-                && Enumerable.Range(0, here[r].Length).Any(c => !here[r][c].IsBlank && ProjectJoin.Alike(_from.Rows[t][c], here[r][c]));
-            pairs.Between((r, after, before) => IsBlank(here[r]) ? -1 : Enumerable.Range(after + 1, Math.Max(0, before - after - 1)).Where(t => !pairs.IsTaken(t) && IsChanged(t, r)).DefaultIfEmpty(-1).First());
+            int Alikes(int t, int r) => Enumerable.Range(0, here[r].Length).Count(c => !here[r][c].IsBlank && ProjectJoin.Alike(_from.Rows[t][c], here[r][c]));
+
+            // Of more than one the most alike. Where two are so as much, and one of them went here, nothing tells which is left (#2611).
+            pairs.Between((r, after, before) => IsBlank(here[r]) ? -1 : Enumerable.Range(after + 1, Math.Max(0, before - after - 1))
+                .Where(t => !pairs.IsTaken(t) && TableReading.KeyComparer.Equals(known[t], now[r]) && own.All(c => ProjectJoin.Alike(_from.Rows[t][c], here[r][c])) && Alikes(t, r) > 0)
+                .OrderByDescending(t => Alikes(t, r)).DefaultIfEmpty(-1).First());
             return pairs.Others;
         }
 
