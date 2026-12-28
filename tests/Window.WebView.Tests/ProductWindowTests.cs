@@ -655,7 +655,7 @@ namespace Window.WebView.Tests
             string[] Read(bool ready = false) => Got(ready, window.Window);
 
             // A hand on the edge that changes nothing draws nothing.
-            const string mark = """{"t":"marked","v":1,"entities":["row:ducts/D-01"]}""";
+            const string mark = """{"t":"marked","v":1,"room":"side","entities":["row:ducts/D-01"]}""";
             var opening = Read(true);
             Assert.Equal(new[] { "theme", "widths", "caption", "frame", "table", "table", "pane", "drawing", "marked" }, Kinds(opening));
             Assert.Equal(mark, opening.Last());

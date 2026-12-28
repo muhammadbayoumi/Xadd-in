@@ -1,6 +1,5 @@
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
-import { ChoiceRow } from '../ChoiceRow';
 import { putMenuOn } from '../controls/menu.js';
 import { pressButton } from '../frame/press';
 import type { FrameButton, Widths } from '../frame/messages';
@@ -70,12 +69,7 @@ function Tabs({ frame, region }: { frame: ToPage['frame']; region?: Widths['pane
 }
 
 function Panel({ pane, parts, visible, frame, region }: Shown) {
-  const project = frame?.open?.project;
-  const choose = useCallback((value: string) => {
-    if (project && pane) post('choose', { project, tab: pane.tab, what: 'choice', value });
-  }, [project, pane]);
   if (!pane && !parts.length && !frame?.open?.tab) return null;
-  const key = JSON.stringify([pane?.tab, pane?.view, pane?.choice?.chosen, pane && parts.map(part => part.caption)]);
   const tab = frame?.tabs.find(t => t.id === frame.open?.tab);
   // Another tab has a body of its own. This one only hides, so the user's place in the drawing is there on the way back.
   const shown = visible && (!frame || !pane || pane.tab === tab?.id);
@@ -83,13 +77,22 @@ function Panel({ pane, parts, visible, frame, region }: Shown) {
     {frame && tab && <Tabs frame={frame} region={region} />}
     <div className="pane-content" role={tab ? 'tabpanel' : undefined} aria-label={tab?.title}
       data-alone={(!pane && !frame) || undefined} hidden={!shown}>
-      {pane?.choice && <ChoiceRow choice={pane.choice} choose={choose} />}
-      <Drawings visible={shown} identity={key} pane={pane} parts={parts} project={project} />
+      <Drawings visible={shown} pane={pane} parts={parts} open={frame?.open} />
     </div>
   </>;
 }
 
-export const [SidePane, showPane] = place<Shown>({ pane: null, parts: [], visible: false }, Panel);
+export const [SidePane, showSide] = place<Shown>({ pane: null, parts: [], visible: false }, Panel);
+
+let current: ToPage['frame']['open'] = null;
+export function showPane(change: Partial<Shown>) {
+  const open = change.frame?.open;
+  if (open !== undefined && (open?.project !== current?.project || open?.page !== current?.page)) {
+    current = open;
+    showBody({ open });
+  }
+  showSide(change);
+}
 
 // The gallery sends just a sheet or the words that take its place.
 let alone = true;
@@ -97,10 +100,16 @@ export function showingBody() {
   if (alone) showPane({ visible: false });
 }
 on('pane', pane => {
+  if (pane.room === 'page') {
+    showingBody();
+    // The host sends an empty view before the next page's tables.
+    return pane.view ? showBody({ words: '', tables: null, pane }) : showBody({ pane: null, parts: [] });
+  }
   alone = false;
   showPane({ pane, visible: true });
 });
-on('drawing', ({ parts }) => {
+on('drawing', ({ room, parts }) => {
+  if (room === 'page') return showBody({ parts });
   if (alone) showBody({ words: '', tables: null });
   showPane({ parts, visible: true });
 });
