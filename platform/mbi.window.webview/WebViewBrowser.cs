@@ -161,12 +161,12 @@ namespace mbi.window.webview
                 {
                     ended.Set();
                     watch.Join();
+                    // Also where the control's end has failed: the folder of a browser that was ended is not used again.
+                    if (late) _engine.Abandon(_environment);
                 }
             }
 
-            if (!late) return;
-            _engine.Abandon(_environment);
-            _log.Warning("The page's browser held the closing and was ended.");
+            if (late) _log.Warning("The page's browser held the closing and was ended.");
         }
 
         private static void Kill(Process process)

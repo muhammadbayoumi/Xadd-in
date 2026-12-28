@@ -347,7 +347,12 @@ namespace Window.WebView.Tests
 
         // A hang that no question has shown yet, and a closing that cannot be put off, as at Excel's end.
         [RealBrowserFact]
-        public void A_close_ends_also_where_nothing_has_told_that_the_browser_hangs()
+        public void A_close_ends_also_where_nothing_has_told_that_the_browser_hangs() => EndsUntold(window => window.Close());
+
+        [RealBrowserFact]
+        public void A_window_disposed_without_a_close_ends_too() => EndsUntold(window => window.Dispose());
+
+        private void EndsUntold(Action<WebWindow> end)
         {
             Run(() =>
             {
@@ -360,9 +365,10 @@ namespace Window.WebView.Tests
                         Until(() => held().Answered);
                         Assert.Equal(0, NtSuspendProcess(browser.Handle));
                         var clock = Stopwatch.StartNew();
-                        window.Close();
+                        end(window);
                         Assert.False(rescued(), "The closing waited for the browser.");
-                        Assert.InRange(clock.ElapsedMilliseconds, 0, 8000);
+                        // Not sooner: a browser that is only slow is left alone.
+                        Assert.InRange(clock.ElapsedMilliseconds, 4500, 8000);
                         Assert.True(window.IsDisposed);
                         Assert.Single(_log.Warnings, "The page's browser held the closing and was ended.");
                     }
