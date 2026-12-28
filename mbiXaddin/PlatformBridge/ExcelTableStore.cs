@@ -10,6 +10,7 @@ using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbiXaddin.Core.Logging;
+using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.Interop;
 using Excel = Microsoft.Office.Interop.Excel;
 
@@ -151,7 +152,14 @@ namespace mbiXaddin.PlatformBridge
             if (worksheet.ProtectContents) return TableWriteMap.Locked(worksheet.Name);
             if (RowsInOneCall.IsFor(plan.Inserts))
             {
-                using (var table = new ExcelTableRows(worksheet, listObject)) return RowsInOneCall.Put(table, plan.Inserts) ?? WriteResult.WrittenRows(plan.Inserted);
+                // No macro of the workbook's sorts the table between two of these calls. The project looks at it again by itself then (OpenProject.WriteTo).
+                Excel.Application app = null;
+                try
+                {
+                    app = worksheet.Application;
+                    using (WorksheetRenderer.BeginFastWrite(app)) return RowsInOneCall.Put(new ExcelTableRows(worksheet, listObject), plan.Inserts) ?? WriteResult.WrittenRows(plan.Inserted);
+                }
+                finally { ComInterop.Release(app); }
             }
             Excel.ListRows rows = null;
             try

@@ -28,9 +28,13 @@ namespace Modules.Tests
             internal readonly List<string> Calls = new List<string>();
             private readonly int _columns;
 
-            /// <summary>The column that Excel fills in a row it adds, or -1; and whether it does so in the rows that are pushed in as well.</summary>
+            /// <summary>The column that Excel fills in a row it adds, or -1; and in which of the rows that are pushed in it does so as well, by their turn.</summary>
             internal int Calculated = -1;
-            internal bool FillsPushed;
+            internal Func<int, bool> FillsPushed = _ => false;
+
+            /// <summary>Whether Excel leaves the row that it adds blank, and fills only those that are pushed in.</summary>
+            internal bool LeavesFirst;
+            private int _pushed;
 
             /// <summary>The call that is refused, counted from 1, and whether every one after it is too.</summary>
             internal int RefuseAt;
@@ -65,7 +69,7 @@ namespace Modules.Tests
             public void Add(int? position)
             {
                 Call("add " + (position?.ToString() ?? "end"));
-                Rows.Insert(position == null ? Rows.Count : position.Value - 1, New("table", true));
+                Rows.Insert(position == null ? Rows.Count : position.Value - 1, New("table", !LeavesFirst));
             }
 
             public void PushDown(int position, int count)
@@ -73,13 +77,15 @@ namespace Modules.Tests
                 Call("push " + position + " " + count);
                 Assert.True(position >= 1 && count >= 1 && position + count - 1 <= Rows.Count, "A step takes rows that are not in the table.");
                 string format = Rows[position - 1].Format;
-                Rows.InsertRange(position - 1, Enumerable.Range(0, IsShort ? count - 1 : count).Select(_ => New(format, FillsPushed)).ToList());
+                Rows.InsertRange(position - 1, Enumerable.Range(0, IsShort ? count - 1 : count).Select(_ => New(format, FillsPushed(_pushed++))).ToList());
             }
 
-            public bool[] Filled(int row)
+            public bool[,] Filled(int position, int count)
             {
-                Call("filled " + row);
-                return Rows[row - 1].IsFormula.ToArray();
+                Call("filled " + position + " " + count);
+                var filled = new bool[count, _columns];
+                for (int r = 0; r < count; r++) for (int c = 0; c < _columns; c++) filled[r, c] = Rows[position - 1 + r].IsFormula[c];
+                return filled;
             }
 
             public void FillAs(int position, int count, int column, int of)
@@ -89,6 +95,7 @@ namespace Modules.Tests
                 Assert.True(from.IsFormula[column], "It takes the formula of a cell that has none.");
                 foreach (Row row in Rows.Skip(position - 1).Take(count))
                 {
+                    Assert.False(row.IsFormula[column], "A formula is written over.");
                     row.Values[column] = from.Values[column];
                     row.IsFormula[column] = true;
                 }
@@ -137,6 +144,7 @@ namespace Modules.Tests
             Assert.Equal(Enumerable.Range(0, 300).Select(i => ("N" + i, (object)null, (object)(double)i, "table")),
                          table.Rows.Skip(position - 1).Take(300).Select(r => ((string)r.Values[0], r.Values[1], r.Values[2], r.Format)));
             Assert.InRange(table.Calls.Count, 1, 14);
+            Assert.Equal(atEnd ? "add end" : "add " + position, table.Calls[0]);
             Assert.Equal(2, table.Calls.Count(c => c == "write"));
 
             // The others are as they were, in their order.
@@ -144,15 +152,25 @@ namespace Modules.Tests
             Assert.Equal(before, table.Says());
         }
 
-        // Excel fills the first row's calculated cell. Whether it fills those that are pushed in is not known, so both ways end alike.
+        // Excel fills the first row's calculated cell. Whether it fills those that are pushed in is not known: none, all or some, it ends alike.
         [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public void Each_row_has_the_formula_that_Excel_gave_the_first(bool fillsPushed)
+        [InlineData("none")]
+        [InlineData("all")]
+        [InlineData("some")]
+        public void Each_row_has_the_formula_that_Excel_gave_the_first(string pushed)
         {
-            var table = new MadeUpTable(4) { Calculated = 2, FillsPushed = fillsPushed };
-            Assert.Null(RowsInOneCall.Put(table, Plan(2, false, 3)));
-            Assert.Equal("old1.0 old1.1 old1.2; N0 _ =worked out; N1 _ =worked out; N2 _ =worked out; old2.0 old2.1 old2.2; old3.0 old3.1 old3.2; old4.0 old4.1 old4.2", table.Says());
+            var table = new MadeUpTable(4) { Calculated = 2, FillsPushed = turn => pushed == "all" || (pushed == "some" && turn % 2 == 1) };
+            Assert.Null(RowsInOneCall.Put(table, Plan(2, false, 6)));
+            Assert.Equal("old1.0 old1.1 old1.2; " + string.Join("; ", Enumerable.Range(0, 6).Select(i => "N" + i + " _ =worked out")) + "; old2.0 old2.1 old2.2; old3.0 old3.1 old3.2; old4.0 old4.1 old4.2", table.Says());
+        }
+
+        // Only a row that was pushed in has a formula: it keeps that, and the others their values.
+        [Fact]
+        public void A_formula_that_the_first_row_has_not_is_not_written_over()
+        {
+            var table = new MadeUpTable(4) { Calculated = 2, LeavesFirst = true, FillsPushed = turn => turn == 1 };
+            Assert.Null(RowsInOneCall.Put(table, Plan(1, false, 3)));
+            Assert.StartsWith("N0 _ 0; N1 _ =worked out; N2 _ 2; old1.0", table.Says());
         }
 
         // Whatever call is refused, the table is as it was, and the refusal comes through.
@@ -176,7 +194,7 @@ namespace Modules.Tests
         {
             var table = new MadeUpTable(4) { RefuseAt = 4, RefusesOn = true };
             Assert.Equal("Excel says no.", Assert.Throws<COMException>(() => RowsInOneCall.Put(table, Plan(2, false, 3))).Message);
-            Assert.Equal(new[] { "add 2", "filled 2", "push 2 2", "write", "delete 2 3" }, table.Calls);
+            Assert.Equal(new[] { "add 2", "push 2 2", "filled 2 3", "write", "delete 2 3" }, table.Calls);
             Assert.Equal(7, table.Count);
         }
 

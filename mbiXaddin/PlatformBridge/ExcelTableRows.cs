@@ -4,25 +4,17 @@ using Excel = Microsoft.Office.Interop.Excel;
 
 namespace mbiXaddin.PlatformBridge
 {
-    /// <summary>
-    /// A table's rows in Excel, as <see cref="RowsInOneCall"/> asks for them. Excel does not draw while it is held. Its events and its questions stay as the user
-    /// has them.
-    /// </summary>
-    internal sealed class ExcelTableRows : ITableRows, IDisposable
+    /// <summary>A table's rows in Excel, as <see cref="RowsInOneCall"/> asks for them.</summary>
+    internal sealed class ExcelTableRows : ITableRows
     {
         private readonly Excel.Worksheet _worksheet;
         private readonly Excel.ListObject _table;
-        private readonly Excel.Application _app;
-        private readonly bool _wasDrawing;
 
-        /// <summary>Holds a table of a sheet; both stay the caller's.</summary>
+        /// <summary>Takes a table of a sheet; both stay the caller's.</summary>
         public ExcelTableRows(Excel.Worksheet worksheet, Excel.ListObject table)
         {
             _worksheet = worksheet;
             _table = table;
-            _app = worksheet.Application;
-            _wasDrawing = _app.ScreenUpdating;
-            _app.ScreenUpdating = false;
         }
 
         /// <inheritdoc/>
@@ -61,17 +53,33 @@ namespace mbiXaddin.PlatformBridge
         public void PushDown(int position, int count) => With(position, count, null, rows => rows.Insert(Excel.XlInsertShiftDirection.xlShiftDown, Excel.XlInsertFormatOrigin.xlFormatFromRightOrBelow));
 
         /// <inheritdoc/>
-        public bool[] Filled(int row)
+        public bool[,] Filled(int position, int count)
         {
-            bool[] filled = null;
-            With(row, 1, null, cells =>
+            bool[,] filled = null;
+            With(position, count, null, cells =>
             {
-                object any = cells.HasFormula, columns = cells.Value2;
-                filled = new bool[columns is Array all ? all.GetLength(1) : 1];
-                if (any is bool one && !one) return;
-                for (int c = 0; c < filled.Length; c++) filled[c] = ExcelTables.HoldsFormula(cells, 0, c);
+                filled = new bool[count, Columns(cells)];
+                if (cells.HasFormula is bool none && !none) return;
+                for (int c = 0; c < filled.GetLength(1); c++)
+                {
+                    int column = c;
+                    object holds = null;
+                    With(position, count, column, cell => holds = cell.HasFormula);
+                    for (int r = 0; r < count; r++) filled[r, c] = holds is bool all ? all : ExcelTables.HoldsFormula(cells, r, c);
+                }
             });
             return filled;
+        }
+
+        private static int Columns(Excel.Range cells)
+        {
+            Excel.Range columns = null;
+            try
+            {
+                columns = cells.Columns;
+                return columns.Count;
+            }
+            finally { ComInterop.Release(columns); }
         }
 
         /// <inheritdoc/>
@@ -79,10 +87,7 @@ namespace mbiXaddin.PlatformBridge
         {
             object formula = null;
             With(of, 1, column, cell => formula = cell.FormulaR1C1);
-            With(position, count, column, cells =>
-            {
-                if (!(cells.HasFormula is bool all && all)) cells.FormulaR1C1 = formula;
-            });
+            With(position, count, column, cells => cells.FormulaR1C1 = formula);
         }
 
         /// <inheritdoc/>
@@ -103,13 +108,13 @@ namespace mbiXaddin.PlatformBridge
         // Some rows of the body, or one column of them.
         private void With(int position, int count, int? column, Action<Excel.Range> act)
         {
-            Excel.Range body = null, columns = null, first = null, last = null, range = null;
+            Excel.Range body = null, cells = null, first = null, last = null, range = null;
             try
             {
                 body = _table.DataBodyRange;
-                columns = body.Columns;
-                first = (Excel.Range)body.Cells[position, column + 1 ?? 1];
-                last = (Excel.Range)body.Cells[position + count - 1, column + 1 ?? columns.Count];
+                cells = body.Cells;
+                first = (Excel.Range)cells[position, column + 1 ?? 1];
+                last = (Excel.Range)cells[position + count - 1, column + 1 ?? Columns(body)];
                 range = _worksheet.Range[first, last];
                 act(range);
             }
@@ -118,16 +123,9 @@ namespace mbiXaddin.PlatformBridge
                 ComInterop.Release(range);
                 ComInterop.Release(last);
                 ComInterop.Release(first);
-                ComInterop.Release(columns);
+                ComInterop.Release(cells);
                 ComInterop.Release(body);
             }
-        }
-
-        /// <summary>Lets Excel draw again, if it did.</summary>
-        public void Dispose()
-        {
-            try { _app.ScreenUpdating = _wasDrawing; }
-            finally { ComInterop.Release(_app); }
         }
     }
 }

@@ -17,10 +17,10 @@ namespace mbiXaddin.PlatformBridge
         /// <summary>Adds as many blank rows at a position as it pushes down: the rows from there on, which are in the table all. Each takes the format of the row below.</summary>
         void PushDown(int position, int count);
 
-        /// <summary>By column, from 0, whether a row's cell holds a formula.</summary>
-        bool[] Filled(int row);
+        /// <summary>By row from <paramref name="position"/> and column, both from 0, whether a cell holds a formula.</summary>
+        bool[,] Filled(int position, int count);
 
-        /// <summary>Gives a column's cells in some rows the formula that one of them has, if they have none.</summary>
+        /// <summary>Gives a column's cells in some rows the formula that another row has there.</summary>
         void FillAs(int position, int count, int column, int of);
 
         /// <summary>Writes a block of cells, its top row counted in the body.</summary>
@@ -36,8 +36,9 @@ namespace mbiXaddin.PlatformBridge
     /// <para>
     /// The first row comes as Excel adds one for the user, so its formats and its formulas are right. The others push it down, in steps that double, since a
     /// step can push down no more rows than the table has from there on. After each step the table must have as many rows as it is to have: nothing is written
-    /// before that is so. Where a call is refused, the rows that came go again.
+    /// before that is so. Where a call is refused, the rows that came go again; if Excel takes no call for that either, blank rows can stay.
     /// </para>
+    /// <para>Nothing else may change the table meanwhile, a macro of the workbook's neither: the caller keeps Excel's events back.</para>
     /// </summary>
     internal static class RowsInOneCall
     {
@@ -59,7 +60,6 @@ namespace mbiXaddin.PlatformBridge
                 table.Add(inserts[0].AtEnd ? (int?)null : at);
                 come = 1;
                 if (table.Count != before + come) return Other(before + come, table.Count);
-                bool[] filled = table.Filled(at);
                 while (come < inserts.Count)
                 {
                     int count = Math.Min(inserts.Count - come, table.Count - at + 1);
@@ -68,9 +68,20 @@ namespace mbiXaddin.PlatformBridge
                     if (table.Count != before + come) return Other(before + come, table.Count);
                 }
 
-                // The first row is the last of them by now.
-                for (int c = 0; c < filled.Length; c++) if (filled[c]) table.FillAs(at, inserts.Count, c, at + inserts.Count - 1);
-                IEnumerable<TableCellWrite> cells = inserts.SelectMany((insert, i) => TableWriteMap.Beside(insert.Cells, c => filled[c]).Select(cell => new TableCellWrite(at + i, cell.Column, cell.Value2)));
+                // The first row is the last of them by now. A cell with no formula where that one has one gets it.
+                bool[,] filled = table.Filled(at, inserts.Count);
+                int last = inserts.Count - 1;
+                for (int c = 0; c < filled.GetLength(1); c++)
+                {
+                    if (!filled[last, c]) continue;
+                    for (int r = 0; r < last; r++)
+                    {
+                        int from = r;
+                        while (r < last && !filled[r, c]) filled[r++, c] = true;
+                        if (r > from) table.FillAs(at + from, r - from, c, at + last);
+                    }
+                }
+                IEnumerable<TableCellWrite> cells = inserts.SelectMany((insert, i) => TableWriteMap.Beside(insert.Cells, c => filled[i, c]).Select(cell => new TableCellWrite(at + i, cell.Column, cell.Value2)));
                 foreach (TableCellBlock block in TableWriteMap.Blocks(cells.ToList())) table.Write(block);
                 return null;
             }

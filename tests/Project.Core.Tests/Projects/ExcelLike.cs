@@ -166,16 +166,15 @@ namespace Platform.Tests.ProjectList
             int left = Done;
             if (rows.Count > 1 && rows.All(r => (r as RowCells)?.LeavesFilled == true))
             {
-                // They come all at once, and take their cells then.
+                // They come in a few steps, blank, and take their cells then, one column of all of them after the other.
                 if (left == 0 || TakesBack) return No();
+                int came = left == 1 ? 1 + (rows.Count - 1) / 2 : rows.Count;
                 left--;
-                var come = new List<IReadOnlyDictionary<string, CellValue>>();
-                foreach (IReadOnlyDictionary<string, CellValue> row in rows)
-                {
-                    come.Add(new RowCells(row.Take(left).ToDictionary(c => c.Key, c => c.Value), new NamelessCell[0], true));
-                    left = Math.Max(0, left - row.Count);
-                }
-                Insert(schema, position, come);
+                var come = Enumerable.Range(0, came).Select(_ => new Dictionary<string, CellValue>()).ToList();
+                foreach (string header in rows.SelectMany(r => r.Keys).Distinct().ToList())
+                    for (int r = 0; r < came; r++)
+                        if (rows[r].ContainsKey(header) && left-- > 0) come[r].Add(header, rows[r][header]);
+                Insert(schema, position, come.Select(cells => new RowCells(cells, new NamelessCell[0], true)).ToList());
                 return No();
             }
             foreach (IReadOnlyDictionary<string, CellValue> row in rows)
