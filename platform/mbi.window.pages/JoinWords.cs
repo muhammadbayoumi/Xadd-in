@@ -162,6 +162,15 @@ namespace mbi.window.pages
                         : "Rows with no name, or with one name, were changed in both places in " + All(notes.Select(n => Table(n.TableId)).Distinct().ToList()) + ". Both sides' rows are there now. Check them.";
                 case JoinNoteKind.TableGone:
                     return Upper(_there) + " has no " + All(notes.Select(n => Table(n.TableId)).Distinct().ToList()) + " any more, so " + (isOne ? "it is" : "they are") + " kept as here.";
+                case JoinNoteKind.FormulaStands:
+                {
+                    // There is no button to put the typed one back: the formula would replace it each time.
+                    List<JoinCell> cells = notes.SelectMany(n => n.Cells).ToList();
+                    string Place(JoinCell cell) => Row(cell.TableId, cell.Key) + ", " + cell.Header;
+                    string Both(JoinCell cell) => Value(cell.TableId, cell.Header, cell.There) + " and not " + Value(cell.TableId, cell.Header, cell.Here);
+                    return cells.Count == 1 ? Place(cells[0]) + ": a formula in " + _there + " gives " + Both(cells[0]) + ". It was left as it is, and stands here too."
+                        : "Formulas in " + _there + " give " + Counts.Of(cells.Count, "value") + " other than here: " + Some(cells.Select(c => Place(c) + " " + Both(c)).ToList(), "; ") + ". They were left as they are, and stand here too.";
+                }
                 case JoinNoteKind.ColumnGone:
                     return Upper(_there) + " has no longer every column that you typed in. Not kept: " + Typed(notes.SelectMany(n => n.Cells), c => c.Here) + ".";
                 default:

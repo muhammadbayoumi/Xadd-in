@@ -22,7 +22,6 @@ namespace mbi.platform.projects
         private readonly TableSchema _schema;
         private readonly TableContent _from, _to;
         private readonly IReadOnlyDictionary<string, string> _names;
-        private readonly bool _withOwn;
 
         // The workbook's rows and the new ones, in the order they stand in once all is done; a row that is to go stands where it was.
         private readonly List<Row> _rows = new List<Row>();
@@ -60,14 +59,13 @@ namespace mbi.platform.projects
         /// <param name="from">What the workbook has.</param>
         /// <param name="to">What it is to have.</param>
         /// <param name="names">The workbook's rows that are in both, by their name there: their name now.</param>
-        /// <param name="withOwn">Whether the user's own columns are written too: not where a formula can stand in one.</param>
-        internal BookWriting(TableSchema schema, TableContent from, TableContent to, IReadOnlyDictionary<string, string> names, bool withOwn)
+        /// <param name="formulas">Which of the workbook's cells hold a formula: nothing is written over one.</param>
+        internal BookWriting(TableSchema schema, TableContent from, TableContent to, IReadOnlyDictionary<string, string> names, FormulaCells formulas)
         {
             _schema = schema;
             _from = from;
             _to = to;
             _names = names;
-            _withOwn = withOwn;
             int[] columns = Enumerable.Range(0, to.Headers.Count).Select(c => ColumnIn(from, to, c)).ToArray();
             CellValue[][] here = to.Rows.Select(row =>
             {
@@ -87,12 +85,15 @@ namespace mbi.platform.projects
                 if (IsBlank(here[r])) continue;
                 if (match[r] < 0)
                 {
-                    _rows.Add(new Row { Meant = here[r], To = r });
+                    // A column that the program fills by itself is left to it.
+                    _rows.Add(new Row { Meant = here[r].Select((cell, c) => formulas.Fills(c) ? CellValue.Empty : cell).ToArray(), To = r });
                     continue;
                 }
                 Until(match[r]);
+                int at = next;
                 CellValue[] was = from.Rows[next++].ToArray();
-                _rows.Add(new Row { Was = was, To = r, Meant = Enumerable.Range(0, was.Length).Select(c => IsWritten(c) && !ProjectJoin.Alike(was[c], here[r][c]) ? here[r][c] : was[c]).ToArray() });
+                HasLeft |= formulas.Tells && Enumerable.Range(0, was.Length).Any(c => formulas.Holds(at, c) && !ProjectJoin.Alike(was[c], here[r][c]));
+                _rows.Add(new Row { Was = was, To = r, Meant = Enumerable.Range(0, was.Length).Select(c => IsWritten(c) && !formulas.Holds(at, c) && !ProjectJoin.Alike(was[c], here[r][c]) ? here[r][c] : was[c]).ToArray() });
             }
             Until(from.Rows.Count);
 
@@ -100,11 +101,14 @@ namespace mbi.platform.projects
             foreach (Row row in _rows.Where(r => r.IsBlank)) row.Meant = row.Was;
         }
 
-        // A product's column, or one of the user's own where those are written: the first under its header, which is the one a store finds.
+        /// <summary>Whether a formula there gives something else than the project holds, and is left as it is.</summary>
+        internal bool HasLeft { get; }
+
+        // The first column under its header, which is the one a store finds.
         private bool IsWritten(int column)
         {
             string header = TableHeaders.Normalize(_from.Headers[column]);
-            return header.Length > 0 && QuestionTables.ColumnOf(_from, header) == column && (_withOwn || _schema.FindColumn(header) != null);
+            return header.Length > 0 && QuestionTables.ColumnOf(_from, header) == column;
         }
 
         internal static bool IsBlank(IEnumerable<CellValue> row) => row.All(c => c.IsBlank);
@@ -166,7 +170,7 @@ namespace mbi.platform.projects
         }
 
         // The column of another table under the same header: of two of one header, the one of the same turn.
-        private static int ColumnIn(TableContent other, TableContent table, int column)
+        internal static int ColumnIn(TableContent other, TableContent table, int column)
         {
             string header = TableHeaders.Normalize(table.Headers[column]);
             int turn = Enumerable.Range(0, column).Count(c => TableHeaders.Comparer.Equals(TableHeaders.Normalize(table.Headers[c]), header));
@@ -291,21 +295,10 @@ namespace mbi.platform.projects
             return new RowCells(cells, nameless);
         }
 
-        /// <summary>A cell that the program can have worked out by itself: what was written, what is there, and where it is in the project.</summary>
-        internal sealed class WorkedOut
+        /// <summary>One row, by its places: in what is known of the workbook, in the project as it was written, and in the workbook as it was read; -1 where it is not.</summary>
+        internal struct Tie
         {
-            /// <summary>The row in the project's table as it was written, or -1 for one that the project has no more.</summary>
-            internal int Row { get; set; }
-
-            /// <summary>The row's name in the project as it was written; null where it had none, or shared it.</summary>
-            internal string Name { get; set; }
-
-            /// <summary>The column in the project's table.</summary>
-            internal int Column { get; set; }
-
-            internal CellValue Written { get; set; }
-
-            internal CellValue There { get; set; }
+            internal int Known, To, There;
         }
 
         /// <summary>
@@ -313,44 +306,33 @@ namespace mbi.platform.projects
         /// join takes it for theirs.
         /// </summary>
         /// <param name="now">The table as it was read since.</param>
-        /// <param name="hasFormulas">Whether a formula is somewhere in it. Then the program can have worked out one of the user's own columns, or a cell that was left blank in a new row.</param>
-        /// <param name="isKnown">Whether such a cell is known from now on, or false for one that counts as a change there.</param>
+        /// <param name="formulas">Which of its cells hold a formula: what that gives tells no row from another.</param>
         /// <param name="names">The rows that were one row of the project's as it was written, by their name there: their name then.</param>
-        internal TableContent After(TableContent now, bool hasFormulas, Func<WorkedOut, bool> isKnown, out IReadOnlyDictionary<string, string> names)
+        /// <param name="ties">The rows that are in the workbook.</param>
+        internal TableContent After(TableContent now, FormulaCells formulas, out IReadOnlyDictionary<string, string> names, out IReadOnlyList<Tie> ties)
         {
             // Its columns as they were: the user can have put others in, or moved them. Where one is gone, nothing is told by a row.
             int[] places = Enumerable.Range(0, _from.Headers.Count).Select(c => ColumnIn(now, _from, c)).ToArray();
             bool isOne = places.All(c => c >= 0);
             if (isOne) now = Content(now.Rows.Select(row => places.Select(c => row[c]).ToArray()));
-            Dictionary<Row, IReadOnlyList<CellValue>> found = isOne ? Find(now, hasFormulas) : new Dictionary<Row, IReadOnlyList<CellValue>>();
-            string[] here = Here();
-            int[] columns = Enumerable.Range(0, _from.Headers.Count).Select(c => Enumerable.Range(0, _to.Headers.Count).Where(t => ColumnIn(_from, _to, t) == c).DefaultIfEmpty(-1).First()).ToArray();
+            Dictionary<Row, int> found = isOne ? Find(now, (r, c) => formulas.Holds(r, places[c])) : new Dictionary<Row, int>();
             var known = new List<(CellValue[] Cells, int To)>();
+            var all = new List<Tie>();
             foreach (Row row in _rows)
             {
-                IReadOnlyList<CellValue> there;
-                found.TryGetValue(row, out there);
+                int there;
+                if (!found.TryGetValue(row, out there)) there = -1;
 
                 // One that is not found was deleted there, went as it was meant to, or never came.
-                CellValue[] cells = row.Stage != Stage.Unsure ? row.Known : there != null ? Reached(row, there) : row.Meant == null && isOne ? null : row.Was;
+                CellValue[] cells = row.Stage != Stage.Unsure ? row.Known : there >= 0 ? Reached(row, now.Rows[there]) : row.Meant == null && isOne ? null : row.Was;
                 if (cells == null) continue;
-                if (there != null && hasFormulas)
-                {
-                    cells = cells.ToArray();
-                    for (int c = 0; c < cells.Length; c++)
-                    {
-                        if (columns[c] < 0 || ProjectJoin.Alike(there[c], cells[c]) || !IsWorkedOut(row, c)) continue;
-                        string name = row.To < 0 ? null : here[row.To];
-                        if (isKnown(new WorkedOut { Row = row.To, Name = name, Column = columns[c], Written = cells[c], There = there[c] })) cells[c] = there[c];
-                    }
-                }
+                if (there >= 0) all.Add(new Tie { Known = known.Count, To = row.To, There = there });
                 known.Add((cells, row.To));
             }
             names = Names(known);
+            ties = all;
             return Content(known.Select(k => k.Cells));
         }
-
-        private bool IsWorkedOut(Row row, int column) => _schema.FindColumn(TableHeaders.Normalize(_from.Headers[column])) == null || (row.Was == null && row.Meant[column].IsBlank);
 
         // How far a call that was refused came in a row that is there.
         private static CellValue[] Reached(Row row, IReadOnlyList<CellValue> there) => Enumerable.Range(0, there.Count).Select(c =>
@@ -361,7 +343,7 @@ namespace mbi.platform.projects
         }).ToArray();
 
         // The rows of this writing that are in the table: by a name that is one row's in both, wherever it stands, and else in the order they had.
-        private Dictionary<Row, IReadOnlyList<CellValue>> Find(TableContent now, bool hasFormulas)
+        private Dictionary<Row, int> Find(TableContent now, Func<int, int, bool> isFormula)
         {
             var rows = new Dictionary<string, List<Row>>(TableReading.KeyComparer);
             void Add(string key, Row row)
@@ -380,7 +362,7 @@ namespace mbi.platform.projects
             string[] keys = Keys(now.Rows);
             Dictionary<string, int> count = keys.GroupBy(k => k, TableReading.KeyComparer).ToDictionary(g => g.Key, g => g.Count(), TableReading.KeyComparer);
             var next = new Dictionary<string, int>(TableReading.KeyComparer);
-            var found = new Dictionary<Row, IReadOnlyList<CellValue>>();
+            var found = new Dictionary<Row, int>();
             for (int r = 0; r < keys.Length; r++)
             {
                 List<Row> all;
@@ -388,9 +370,9 @@ namespace mbi.platform.projects
                 bool isAlone = keys[r].Length > 0 && all.Count == 1 && count[keys[r]] == 1;
                 int at;
                 next.TryGetValue(keys[r], out at);
-                while (at < all.Count && (found.ContainsKey(all[at]) || !(isAlone || IsOurs(all[at], now.Rows[r], hasFormulas)))) at++;
+                while (at < all.Count && (found.ContainsKey(all[at]) || !(isAlone || IsOurs(all[at], now.Rows[r], c => isFormula(r, c))))) at++;
                 if (at == all.Count) continue;
-                found.Add(all[at], now.Rows[r]);
+                found.Add(all[at], r);
                 next[keys[r]] = at + 1;
             }
             return found;
@@ -400,7 +382,7 @@ namespace mbi.platform.projects
         private static IEnumerable<CellValue[]> Forms(Row row) => new[] { row.Stage == Stage.Done ? null : row.Was, row.Stage == Stage.Before ? null : row.Meant }.Where(form => form != null);
 
         // Whether a row that was read is this one, with none, some or all of what was to be written.
-        private bool IsOurs(Row row, IReadOnlyList<CellValue> read, bool hasFormulas) => Enumerable.Range(0, read.Count).All(c =>
-            Forms(row).Any(form => ProjectJoin.Alike(read[c], form[c])) || (hasFormulas && IsWorkedOut(row, c)) || (row.Was == null && row.Stage == Stage.Unsure && read[c].IsBlank));
+        private static bool IsOurs(Row row, IReadOnlyList<CellValue> read, Func<int, bool> isFormula) => Enumerable.Range(0, read.Count).All(c =>
+            Forms(row).Any(form => ProjectJoin.Alike(read[c], form[c])) || isFormula(c) || (row.Was == null && row.Stage == Stage.Unsure && read[c].IsBlank));
     }
 }

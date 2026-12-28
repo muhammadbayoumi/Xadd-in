@@ -178,7 +178,9 @@ namespace mbi.platform.editing
                     if (problem != null) found.Add(problem);
                 }
 
-                rows.Add(new RowSnapshot(key, sheetRow, cells, sharedColumnOf, schema));
+                int bodyRow = r;
+                bool[] formulas = raw.HasFormulas && raw.TellsFormulas ? Enumerable.Range(0, columnCount).Select(c => raw.HoldsFormula(bodyRow, c)).ToArray() : null;
+                rows.Add(new RowSnapshot(key, sheetRow, cells, sharedColumnOf, schema, formulas));
                 rowProblems.Add(found);
             }
 
@@ -197,7 +199,7 @@ namespace mbi.platform.editing
             ReadOnlyCollection<string> headerList = Array.AsReadOnly(headers);
             ReadOnlyCollection<RowSnapshot> rowList = rows.AsReadOnly();
             return new TableSnapshot(schema.TableId, raw.ExcelName, headerList, rowList, problems.AsReadOnly(), raw.HasFormulas,
-                                     Fingerprints.OfTable(schema, headerList, rowList, hasher), raw.HeaderRow, raw.RowCount);
+                                     Fingerprints.OfTable(schema, headerList, rowList, hasher), raw.HeaderRow, raw.RowCount, raw.TellsFormulas);
         }
 
         /// <summary>A key as a person reads it: the parts of a key of several columns separated by " / ".</summary>

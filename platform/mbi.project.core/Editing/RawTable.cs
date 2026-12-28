@@ -23,8 +23,9 @@ namespace mbi.platform.editing
         /// <param name="rowCount">The number of body rows; 0 when the table has no body.</param>
         /// <param name="bodyValue2">The body's <c>Value2</c>; <c>null</c> when the table has no body.</param>
         /// <param name="hasFormula">The body's <c>HasFormula</c>; ignored when the table has no body.</param>
+        /// <param name="bodyFormula">The body's <c>Formula</c>, or <c>null</c> where that was not asked: then nobody knows which cells hold one.</param>
         public RawTable(string excelName, int headerRow, int columnCount, object headerValue2, int rowCount, object bodyValue2,
-                        object hasFormula)
+                        object hasFormula, object bodyFormula = null)
         {
             if (string.IsNullOrWhiteSpace(excelName)) throw new ArgumentException("A table name is required.", nameof(excelName));
             if (columnCount < 1 || columnCount > SheetColumns) throw new ArgumentOutOfRangeException(nameof(columnCount));
@@ -40,6 +41,7 @@ namespace mbi.platform.editing
             HeaderCells = ExcelValues.ToGrid(headerValue2, 1, columnCount, nameof(headerValue2));
             BodyCells = ExcelValues.ToGrid(bodyValue2, rowCount, columnCount, nameof(bodyValue2));
             HasFormulas = rowCount > 0 && ExcelValues.ReadHasFormula(hasFormula, nameof(hasFormula));
+            if (HasFormulas && bodyFormula != null) FormulaCells = ExcelValues.ToGrid(bodyFormula, rowCount, columnCount, nameof(bodyFormula));
         }
 
         /// <summary>The Excel table's name.</summary>
@@ -59,5 +61,17 @@ namespace mbi.platform.editing
         internal object[,] BodyCells { get; }
 
         internal bool HasFormulas { get; }
+
+        /// <summary>Whether it is known which cells hold a formula: there is none, or they were asked for.</summary>
+        internal bool TellsFormulas => !HasFormulas || FormulaCells != null;
+
+        private object[,] FormulaCells { get; }
+
+        /// <summary>Whether a cell of the body holds a formula. A text that begins with "=" is none: its formula is that text itself.</summary>
+        internal bool HoldsFormula(int row, int column)
+        {
+            string formula = FormulaCells?[row, column] as string;
+            return formula != null && formula.Length > 1 && formula[0] == '=' && !formula.Equals(BodyCells[row, column]);
+        }
     }
 }
