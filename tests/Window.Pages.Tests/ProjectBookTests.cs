@@ -226,6 +226,9 @@ namespace Window.Pages.Tests
                 places.Pressed();
                 excel.InFront = tower;
                 places.Pressed();
+
+                // Its press counts, though it is closed by the time that comes to its turn.
+                ramp.Closes();
                 if (isNewer) Press(places.New);
                 disk.SetResult(null);
                 bool isThere = System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return places.All.Any(a => a.Project.Path == Rig.Ramp) && _window.Shown?.Path == Rig.TowerA; },
