@@ -203,7 +203,7 @@ namespace mbi.rebarx.ui.drawing
         // where the next unit would pass the room's height; every column as wide as a unit and its details' box, or, narrow,
         // as wide as a unit alone where none of its cuts has a detail; the group centred in the room both ways, the columns' tops level. The reason it does not fit, or null.
         private static SectionsLayout Place(PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, IReadOnlyList<IReadOnlyList<DetailItem>> details,
-                                            double ratio, out string refusal, bool narrow = false)
+                                            double ratio, out string refusal, bool narrow = false, double wider = 0)
         {
             Bounds room = Room;
             List<double> heights = details.Select(items => SectionUnits.HeightWith(type, items, ratio)).ToList();
@@ -232,7 +232,7 @@ namespace mbi.rebarx.ui.drawing
                 }
             }
 
-            double unitWidth = SectionUnits.Width(type, ratio), unitHeight = SectionUnits.Height(type, ratio);
+            double unitWidth = SectionUnits.Width(type, ratio) + wider, unitHeight = SectionUnits.Height(type, ratio);
             double detailsWidth = SectionUnits.DetailsWidth(type, ratio);
             double columnWidth = unitWidth + SectionUnits.DetailsGapMm + detailsWidth;
             double stack = columns.Max(column => column.Sum(i => heights[i]) + (column.Count - 1) * SectionUnits.GapMm);
@@ -273,7 +273,13 @@ namespace mbi.rebarx.ui.drawing
 
             // The group stands off the room's middle by the least that takes its words off the frame's centring marks, in the room there is.
             double move = CentringMarks.Move(sections.Viewports(type, "place"), left - room.MinX, room.MaxX - left - width);
-            return move == 0 ? sections : Laid(left + move);
+            if (move != 0) sections = Laid(left + move);
+
+            // Where a name stands on its section, the names move out by what the room has left, at the same scale and in the same
+            // columns (#2604).
+            double free = Math.Min(SectionUnits.MostWider, (room.Width - width) / columns.Count - 1e-6);
+            if (wider > 0 || free <= 0 || !sections.NamesCover(type)) return sections;
+            return Place(type, cuts, details, ratio, out _, narrow, free) ?? sections;
         }
 
         // What the sheet shows, after the type's numbers in the line under the title: its sections, and the kinds of detail it
