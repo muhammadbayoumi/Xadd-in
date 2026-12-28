@@ -1061,7 +1061,10 @@ namespace mbi.rebarx.core
             List<BarPlacement> MadeBy(PileZoneRow zone, BarRole role) =>
                 type.IsBlocked(role) ? null : made.TryGetValue(zone, out List<BarPlacement> listed) ? listed : new List<BarPlacement>();
             IEnumerable<CageZone> zoneResults =
-                longZones.Select(z => new CageZone(z, longitudinalOk && clear.ContainsKey(z) ? clear[z].Gap : (double?)null, null, null, null))
+                longZones.Cast<LongitudinalZoneRow>().Select(z => new CageZone(z,
+                    longitudinalOk && clear.ContainsKey(z) ? clear[z].Gap : (double?)null, null, null, null,
+                    barCircle: longitudinalOk && cageFits ? inner - z.Bar : (double?)null,
+                    steelArea: longitudinalOk ? z.Count * Math.PI * z.Bar * z.Bar / 4 : (double?)null))
                          .Concat(spiralZones.Select(z => helices.TryGetValue(z, out SpiralHelix helix)
                                                              ? new CageZone(z, null, helix.Turns, helix.Length, MadeBy(z, BarRole.Spiral),
                                                                             helix.Top, helix.Toe, helix.Lap, helix.Stretches)

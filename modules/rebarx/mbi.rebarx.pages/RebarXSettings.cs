@@ -22,6 +22,12 @@ namespace mbi.rebarx.ui
     /// </summary>
     internal static class RebarXSettings
     {
+        internal static IReadOnlyList<string> NotShown { get; } = Array.AsReadOnly(new[]
+        {
+            RebarXTables.LegalOwnerSpec.Header, // The title block's owner belongs to the new Settings page (#1948).
+            RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.WarningChoices), // The Warnings topic edits individual rules (#2633).
+        });
+
         // The three sections' headings and the lines under them, in sentence case (#1022 -7883720469): the owner's line, then
         // the part of ACI 315R-18 the section comes from. The third cites no standard: it is the sheet's own.
         internal const string DesignTitle = "Design and code";

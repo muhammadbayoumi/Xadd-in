@@ -31,6 +31,32 @@ async function start(message = ducts, focus = true, look = 'clay.light') {
   return { page, doc, get, grid, cell, box, button, here, sent };
 }
 
+test('The second key keeps its open box while scrolling', async () => {
+  const { grid, get, cell, page, box } = await start(tableOf(4, 16, { head: { keys: [0, 1] } }), false);
+  grid().focus();
+  await press('ArrowRight');
+  const card = get('.table-card'), target = cell(1, 1).getBoundingClientRect();
+  card.scrollLeft = 10000;
+  await press('F2');
+  for (const left of [10000, 120]) {
+    card.scrollLeft = left;
+    card.dispatchEvent(new page.Event('scroll'));
+    const rect = get('.table-editor').getBoundingClientRect();
+    equal([!!box(), rect.left, rect.right, card.scrollLeft > 0], [true, target.left + 3, target.right - 3, true]);
+    equal(get('.table-editor').contains(page.document.elementFromPoint(rect.right - 8, rect.top + 10)), true);
+  }
+});
+
+test('The new row shows its open box beside two keys', async () => {
+  for (const numbered of [false, true]) for (const at of [0, 1]) {
+    const { get, page, box } = await start(tableOf(2, 10, { head: { keys: [0, 1], numbered } }), false);
+    await click(get(`.table-new [data-at="${at}"]`));
+    await press('7');
+    const rect = get('.table-editor').getBoundingClientRect(), seen = page.document.elementFromPoint(rect.left + 8, rect.top + 10);
+    equal([numbered, at, box().value, get('.table-editor').contains(seen)], [numbered, at, '7', true]);
+  }
+});
+
 test('A first letter and undo on an Arabic keyboard', async () => {
   const { box } = await start();
   await type('س12');

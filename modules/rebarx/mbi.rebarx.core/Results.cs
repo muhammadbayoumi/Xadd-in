@@ -667,7 +667,7 @@ namespace mbi.rebarx.core
     {
         internal CageZone(PileZoneRow zone, double? clearSpacing, double? turns, double? spiralLength, IEnumerable<BarPlacement> placements,
                           SpiralExtraTurns topTurns = null, SpiralExtraTurns toeTurns = null, double? spiralLap = null,
-                          IEnumerable<SpiralStretch> spiralStretches = null)
+                          IEnumerable<SpiralStretch> spiralStretches = null, double? barCircle = null, double? steelArea = null)
         {
             SpiralStretches = spiralStretches == null ? (IReadOnlyList<SpiralStretch>)Array.Empty<SpiralStretch>() : Array.AsReadOnly(spiralStretches.ToArray());
             TopTurns = topTurns;
@@ -679,6 +679,8 @@ namespace mbi.rebarx.core
             From = zone.From;
             To = zone.To;
             ClearSpacing = clearSpacing;
+            BarCircle = barCircle;
+            SteelArea = steelArea;
             Turns = turns;
             SpiralLength = spiralLength;
             Placements = placements == null ? null : new ReadOnlyCollection<BarPlacement>(placements.ToList());
@@ -708,6 +710,18 @@ namespace mbi.rebarx.core
         /// are stopped.
         /// </summary>
         public double? ClearSpacing { get; }
+
+        /// <summary>
+        /// Diameter of the circle through the longitudinal bar centres, mm. Null for spiral and ring zones,
+        /// stopped longitudinal bars, an unknown spiral inside diameter or a cage without room.
+        /// </summary>
+        public double? BarCircle { get; }
+
+        /// <summary>
+        /// Cross-sectional area of the longitudinal bars as laid, mm², counting each bar in a bundle.
+        /// Null for spiral and ring zones or when the longitudinal bars are stopped.
+        /// </summary>
+        public double? SteelArea { get; }
 
         /// <summary>
         /// A spiral zone's turns: its length over its pitch, the pitch its bars are bent to (<see cref="ScheduleBar.B"/>, on 5 mm

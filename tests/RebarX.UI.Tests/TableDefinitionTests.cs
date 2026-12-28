@@ -114,6 +114,7 @@ namespace RebarX.UI.Tests
                     "Legal owner | Choice | optional |  | Contractor; Contractor's designer; Owner's consultant; Owner's designer; PMO; Owner",
                     "Zone lengths | Choice | optional |  | Beside the line; In a break of the line",
                     "Levels where cut-offs differ | Choice | optional |  | From highest to lowest; Levels at cut-off and toe only; Above or below the cut-off",
+                    "Warning choices | Text | optional | ",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -293,7 +294,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(table.KeyHeaders.Count, table.KeyHeaders.Distinct().Count());
                 used.UnionWith(core.Except(new[]
                 {
-                    RebarXTables.Zone, RebarXTables.Length, RebarXTables.LegalOwner, RebarXTables.DrawnBy, RebarXTables.CheckedBy,
+                    RebarXTables.Zone, RebarXTables.Length, RebarXTables.LegalOwner, RebarXTables.WarningChoices, RebarXTables.DrawnBy, RebarXTables.CheckedBy,
                     RebarXTables.ApprovedBy, RebarXTables.Notes, RebarXTables.BarSizes,
                 }));
             }
@@ -380,6 +381,7 @@ namespace RebarX.UI.Tests
                 CellValue.FromText("Contractor"),   // the title block's legal owner (#1557)
                 CellValue.FromText("Beside the line"),   // the elevation's zone lengths (#2520)
                 CellValue.FromText("From highest to lowest"),   // the levels where cut-offs differ (#1739)
+                CellValue.Empty,   // Warning choices
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);
