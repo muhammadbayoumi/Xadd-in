@@ -17,7 +17,7 @@ namespace mbi.stationx.ui
     /// StationX's window for the press's workbook, or brings it to the front (design 3.2.2). The owner chose the window over
     /// M1's placeholder dialog on 2026-12-16 («Open its window (Recommended)», #643), so that dialog is never built. The
     /// workbook shell stays empty while the shared host is being migrated. The web window uses
-    /// <see cref="Product"/> and <see cref="CreatePages"/> for the independent StationX project.
+    /// <see cref="Product"/> and <see cref="CreatePages(IProject,IProductProject)"/> for the independent StationX project.
     /// </summary>
     public sealed class StationXModule : IModule, IPagedProduct
     {
@@ -43,6 +43,10 @@ namespace mbi.stationx.ui
 
         /// <summary>Creates the pages of this project only. The window disposes them on close.</summary>
         public IProductPages CreatePages(IProject project, IProductProject open) => _web.Value.CreatePages(project, open);
+
+        /// <summary>Enables the print page for a host that supplies its drawing font and export dialogs.</summary>
+        public IProductPages CreatePages(IProject project, IProductProject open, byte[] font, IStationExport export)
+            => new StationPages(project, (StationProject)open, font, export);
 
         /// <summary>Before writing from the preview, refuse a project whose layout we cannot edit.</summary>
         public bool CanSave(IProductProject open) => open is StationProject station && station.Read.CanEdit;

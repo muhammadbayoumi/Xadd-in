@@ -141,7 +141,7 @@ namespace mbi.stationx.ui
                              align, 0, Ink, false, upright ? gap : 0, upright ? 0 : gap).WithShort(compact);
         }
 
-        private static string Transition(ElementKind before, ElementKind after)
+        internal static string Transition(ElementKind before, ElementKind after)
         {
             if (before == after) return "Sta";
             if (before == ElementKind.Straight) return after == ElementKind.Arc ? "PC" : "TS";

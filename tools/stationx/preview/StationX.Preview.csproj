@@ -9,12 +9,15 @@
     <PlatformTarget Condition="'$(Platform)' != 'x86'">x64</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
     <IsPackable>false</IsPackable>
+    <!-- The project host lands separately from the product. Use it as soon as its two adapters are present. -->
+    <DefineConstants Condition="Exists('..\..\..\platform\mbi.window.web\WindowProjects.cs') And Exists('..\..\..\platform\mbi.window.webview\WindowFiles.cs')">$(DefineConstants);SHARED_PROJECTS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
     <ProjectReference Include="..\..\..\modules\stationx\mbi.stationx.ui\mbi.stationx.ui.csproj" />
     <ProjectReference Include="..\..\..\platform\mbi.project.file\mbi.project.file.csproj" />
+    <ProjectReference Include="..\..\..\platform\mbi.cad\mbi.cad.csproj" />
     <ProjectReference Include="..\..\..\platform\mbi.window.webview\mbi.window.webview.csproj" />
   </ItemGroup>
   <ItemGroup>

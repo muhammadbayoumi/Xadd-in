@@ -34,6 +34,7 @@ namespace mbi.stationx.ui
         private readonly WindowPage _report = new WindowPage(Report, "Report");
         private readonly StatusItem _status = new StatusItem("stationx.issues", "Issues", opensTab: Issues);
         private readonly StationIssues _issues;
+        private readonly StationDrawing _drawing;
         private string _page = Alignment;
         private string _view = AlignmentTable.Inputs;
         private readonly WindowPage _settings = new WindowPage(Project, "Project");
@@ -41,7 +42,7 @@ namespace mbi.stationx.ui
         private readonly TablePart _names = SettingsPart(true);
         private readonly AlignmentTable _elements;
 
-        internal StationPages(IProject project, StationProject work)
+        internal StationPages(IProject project, StationProject work, byte[] font = null, IStationExport export = null)
         {
             _project = project;
             _work = work;
@@ -49,8 +50,10 @@ namespace mbi.stationx.ui
                 new ButtonAction(AddNumbered, () => _work.Read.CanEdit && _project.ReadOnlyReason == null,
                     emphasis: ButtonEmphasis.Primary));
             _alignment = new WindowPage(Alignment, "Alignment", new[] { add }, opensWithTab: Plan);
-            var element = new PageElement("geometry", "Geometry", new[] { _alignment, _settings, _report });
-            var group = new PageGroup("stationx", "StationX", PageGroupKind.Module, new[] { element }, StationProduct.Icon);
+            if (font != null) _drawing = new StationDrawing(project, work, font, export, Saved);
+            var element = new PageElement("geometry", "Geometry", new[] { _alignment, _settings });
+            var output = new PageElement("output", "Output", _drawing == null ? new[] { _report } : new[] { _drawing.Page, _report });
+            var group = new PageGroup("stationx", "StationX", PageGroupKind.Module, new[] { element, output }, StationProduct.Icon);
             Content = new WindowContent(new[] { group }, new[]
             {
                 new SideTab(Plan, "Plan"), new SideTab(Details, "Details"),
@@ -123,8 +126,16 @@ namespace mbi.stationx.ui
             StatusChanged?.Invoke();
         }
 
-        public WindowContent Content { get; }
-        public event Action ContentChanged { add { } remove { } }
+        private void Saved(string message)
+        {
+            var items = new List<StatusItem> { _status };
+            if (message != null) items.Add(new StatusItem("stationx.exported", message, StatusTone.Success));
+            Content = new WindowContent(Content.Groups, Content.Tabs, items);
+            ContentChanged?.Invoke();
+        }
+
+        public WindowContent Content { get; private set; }
+        public event Action ContentChanged;
         public event Action<PagePlace> Going;
         public event Action StatusChanged;
         public event Action<string> BodyChanged;
@@ -134,14 +145,16 @@ namespace mbi.stationx.ui
             ProjectRead read = _work.Read;
             if (pageOrTabId == Plan) return Drawing(read);
             if (pageOrTabId == Issues) return _issues.Body;
-            if (pageOrTabId == Details) return StationDetails.Body(read, _project.Edits.Current, CurrentSelection);
+            if (pageOrTabId == Details) return _page == StationDrawing.Id
+                ? StationDetails.ForSheet(read) : StationDetails.Body(read, _project.Edits.Current, CurrentSelection);
             if (pageOrTabId == Help)
             {
                 var focus = CurrentSelection;
                 return StationHelp.Body(focus?.TableId, focus?.Column, focus?.TableId == T1 ? focus.Key : null,
                     _page == Alignment ? _view : _page);
             }
-            if (pageOrTabId != Project && pageOrTabId != Alignment && pageOrTabId != Report)
+            if (pageOrTabId != Project && pageOrTabId != Alignment && pageOrTabId != Report &&
+                (pageOrTabId != StationDrawing.Id || _drawing == null))
                 throw new ArgumentException("Unknown StationX page or tab.", nameof(pageOrTabId));
             // The window reads the active page before its pane. Switching to Report has no
             // table cursor, so it cannot rely on a selection notification to clear old details.
@@ -151,6 +164,7 @@ namespace mbi.stationx.ui
                 UpdateFacts();
             }
             if (pageOrTabId == Report) return StationReport.Body(_project, read);
+            if (pageOrTabId == StationDrawing.Id) return _drawing.Body(read);
             if (!read.CanEdit)
                 return new StartBody("Check the table layout", "This project cannot be edited in this version of StationX.");
             if (pageOrTabId == Project) return new TablesBody(_names);
@@ -212,7 +226,9 @@ namespace mbi.stationx.ui
 
         private void Checked(object sender, FindingsChanged change)
         {
-            RefreshStatus(_work.Read);
+            var read = _work.Read;
+            RefreshStatus(read);
+            if (!_alignment.Banners.Any(b => b.Id == "correction")) CalculationNotice(read);
             StatusChanged?.Invoke();
         }
 
@@ -307,8 +323,19 @@ namespace mbi.stationx.ui
         private void CalculationNotice(ProjectRead read)
         {
             _alignment.Close("calculation");
+            if (!read.CanEdit) return;
+            var checks = _project.Findings.Current;
+            if (!checks.ChecksFailed && checks.InputFingerprint == _project.Edits.Current.Fingerprint)
+            {
+                var error = checks.Findings.FirstOrDefault(f => f.Severity == Severity.Error);
+                var guidance = error ?? checks.Findings.FirstOrDefault(f => f.Severity == Severity.Info);
+                if (guidance != null)
+                    _alignment.Show(new PageBanner("calculation", guidance.Title,
+                        error == null ? BannerKind.Info : BannerKind.Warning, stays: error != null));
+                return;
+            }
             var issue = read.Issues.FirstOrDefault(i => i.Severity == IssueSeverity.Error);
-            if (!read.CanEdit || issue == null) return;
+            if (issue == null) return;
             var source = issue.Cells.FirstOrDefault();
             issue.Data.TryGetValue("setting", out string setting);
             var message = StationFindings.Title(issue, source, setting);
@@ -323,6 +350,7 @@ namespace mbi.stationx.ui
             BodyChanged?.Invoke(Plan);
             BodyChanged?.Invoke(Project);
             BodyChanged?.Invoke(Report);
+            if (_drawing != null) BodyChanged?.Invoke(StationDrawing.Id);
             UpdateFacts();
         }
 
@@ -334,6 +362,7 @@ namespace mbi.stationx.ui
 
         public void Dispose()
         {
+            _drawing?.Dispose();
             _project.Edits.ModelChanged -= Changed;
             _project.Findings.Changed -= Checked;
             _alignment.Selection.Changed -= Selected;

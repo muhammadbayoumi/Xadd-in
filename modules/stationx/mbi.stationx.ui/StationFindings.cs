@@ -16,10 +16,14 @@ namespace mbi.stationx.ui
         private const string T1 = StationXLayout.ProjectTable;
         private const string T2 = StationXLayout.AlignmentTable;
 
-        internal static FindingSet Of(WorkbookSnapshot snapshot, ProjectRead read, TypedRow typing)
+        internal static FindingSet Of(WorkbookSnapshot snapshot, ProjectRead read, TypedRow typing, bool isNew = false)
         {
             var first = TableFindings.Of(snapshot, null).ToLookup(f => f.Subjects[0]);
             var findings = new List<Finding>();
+            // An opened file can have exactly the same cells as a new project. Only the
+            // latter starts with prompts. The calculation and report still use read.Issues.
+            bool starting = isNew && read.CanEdit && snapshot.Tables.TryGetValue(T2, out var elements)
+                && elements.Rows.Count == 0;
             foreach (Issue issue in read.Issues)
             {
                 SourceRef source = issue.Cells.FirstOrDefault();
@@ -36,21 +40,48 @@ namespace mbi.stationx.ui
                 // Keep the StationX rule visible in the detail when the table already caught this cell.
                 Finding prior = subjects.SelectMany(s => first[s]).FirstOrDefault(f => SameCause(issue, f));
                 if (prior != null) subjects = prior.Subjects.ToArray();
-                bool typingBlank = typing != null && issue.Cells.Count == 1 && row != null
-                    && typing.TableId == source.Table && typing.SheetRow == row.SheetRow
-                    && (issue.RuleId == "C-02" || issue.RuleId == "H-02" || issue.RuleId == "H-05")
-                    && source.Column != null && row[source.Column].IsBlank;
-
-                string title = Title(issue, source, setting);
-                var fixes = typingBlank ? null : Commands(snapshot, read.CanEdit, issue, subjects);
-                var blocks = typingBlank ? null : issue.Blocks.Select(b => b.Kind.ToString()).Distinct().ToArray();
-                findings.Add(new Finding(prior?.RuleId ?? issue.RuleId, typingBlank ? Severity.Info : (Severity)issue.Severity,
+                string prompt = Prompt(issue, source, row, typing, starting);
+                string title = prompt ?? Title(issue, source, setting);
+                var fixes = prompt != null ? null : Commands(snapshot, read.CanEdit, issue, subjects);
+                var blocks = prompt != null ? null : issue.Blocks.Select(b => b.Kind.ToString()).Distinct().ToArray();
+                findings.Add(new Finding(prior?.RuleId ?? issue.RuleId, prompt != null ? Severity.Info : (Severity)issue.Severity,
                     title, prior == null ? null : issue.RuleId, section, subjects, fixes, blocks));
             }
 
             // Repeated keys can make two different cells share an address. Never guess which edit to run.
             return new FindingSet(findings.GroupBy(f => f.Key, StringComparer.Ordinal).Select(Merge).ToList(),
                 0, snapshot.Fingerprint);
+        }
+
+        private static string Prompt(Issue issue, SourceRef cell, RowSnapshot row, TypedRow typing, bool starting)
+        {
+            if (starting && issue.RuleId == "H-06") return Title(issue, cell, null);
+            if (issue.Cells.Count != 1 || row == null || cell.Column == null || !row[cell.Column].IsBlank)
+                return null;
+
+            bool editing = typing != null && typing.TableId == cell.Table && typing.SheetRow == row.SheetRow;
+            if (cell.Table == T1 && cell.Column == "Value" && issue.RuleId == "C-02" && (starting || editing))
+                return "Enter " + row.Key + ".";
+            if (!editing || cell.Table != T2) return null;
+
+            switch (issue.RuleId)
+            {
+                case "H-05": return "Enter a unique element number.";
+                case "C-02":
+                    if (cell.Column == "Type") return "Choose Straight, Arc or Clothoid.";
+                    if (cell.Column == "Length") return "Enter the element length in metres.";
+                    break;
+                case "H-02":
+                    issue.Data.TryGetValue("reason", out string reason);
+                    switch (reason)
+                    {
+                        case "missing-turn": return "Choose Left or Right for the turn.";
+                        case "arc-without-radius": return "Enter the start radius of the arc.";
+                        case "clothoid-without-radius": return "Enter a start or end radius for the clothoid.";
+                    }
+                    break;
+            }
+            return null;
         }
 
         private static bool SameCause(Issue issue, Finding table)

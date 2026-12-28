@@ -2,9 +2,13 @@
 
 Run the StationX project and Alignment pages in the shared WebView2 window without starting Excel or installing an add-in. This Windows host uses .NET Framework 4.8 and the WebView2 Runtime. For the packaged preview, extract the entire zip and drop the example workbook onto `StationX.Preview.exe`.
 
-## Build A5 from source
+## Project window
 
-The shared window batches its generated page files separately. A5 needs the current React sources for the facts and findings panes. In a disposable checkout, build those assets before compiling the preview with the .NET SDK. Keep the generated files in that checkout only. The packaged preview already includes them.
+The packaged preview uses the project host from [#2774](https://github.com/muhammadbayoumi/Xadd-in/pull/2774) at `b45464d5e` in an isolated build. That revision includes the pending editor, project list and file dialog work. Use **New** or **Projects** to open or switch between workbooks. Ctrl+N, Ctrl+O and Ctrl+S work through the shared frame. Save as and Close project are in the menu beside the title.
+
+## Build from source
+
+In a disposable checkout of the project host revision above, overlay this branch's `modules/stationx` and `tools/stationx` folders. Build the web assets there before compiling the preview with the .NET SDK. Keep the generated files in that checkout only. The packaged preview already includes them. The preview project selects the shared host when both WindowProjects and WindowFiles are present. Against the earlier window it still builds in single-project mode, where Save as creates a new workbook and recovery is unavailable.
 
 ```powershell
 Push-Location platform/mbi.window.web/app
@@ -16,7 +20,7 @@ $preview = '.\tools\stationx\preview\bin\Release\net48\StationX.Preview.exe'
 & $preview
 ```
 
-With no argument the preview creates an in-memory project. To open an existing StationX workbook, pass its path as the only argument.
+With no argument the project window shows Projects or recovered work. To open a specific StationX workbook, pass its path as the only argument.
 
 ```powershell
 & $preview 'C:\Projects\StationX.xlsx'
@@ -24,7 +28,7 @@ With no argument the preview creates an in-memory project. To open an existing S
 
 ## Try the plan
 
-The bundled `StationX-Curve-A5.xlsx` example has four elements. The alignment runs from 1+000.000 to 1+360.000. Select row 3 to highlight the right-hand arc, then select **Results** to see both ends, or **Curves** for its centre and signed deflection. **Inputs** returns to the editable table. All views keep the source rows in file order. StationX computes the alignment in ascending No. order.
+The bundled `StationX-Curve.xlsx` example has four elements. The alignment runs from 1+000.000 to 1+360.000. Select row 3 to highlight the right-hand arc, then select **Results** to see both ends, or **Curves** for its centre and signed deflection. **Inputs** returns to the editable table. All views keep the source rows in file order. StationX computes the alignment in ascending No. order.
 
 ## Explore the side pane
 
@@ -48,8 +52,14 @@ Set the start station to 1000, E to 500000, N to 2500000 and azimuth to 0. In Al
 
 The final station is 1210.000 at E 500018.024, N 2500208.117. Select an element to highlight it in the Plan side pane, or pick its line to return to the row.
 
-## Save a copy
+## Save a project
 
-Press Enter and move off the row to finish editing, then choose **Save as…** and give the project a new `.xlsx` name. Existing files are never replaced. Each save writes the StationX project tables and regenerates **StationX Report** in a fresh workbook. Unrelated sheets and formatting in a source workbook stay with the original file. Closing always asks for confirmation because unfinished cell edits may still be present. There is no automatic recovery.
+Use a dedicated StationX workbook. **Save** rebuilds the current file from the project tables and a fresh **StationX Report**. Extra sheets and formatting will be lost. **Save as…** changes the active project to the copy. A new project asks for a file name on its first save. Each project has independent changes, history, file version and save state. The shared window asks the editor to finish a pending cell before saving or closing. The preview has no live Excel connection.
 
-The preview refuses workbooks with missing StationX tables, unreadable cells or formulas in the project tables. Saving is disabled for an invalid or unsupported table layout. Window settings last for the session. Logs and WebView2 data are kept in `%LOCALAPPDATA%\StationX.Preview`.
+The preview refuses workbooks with missing StationX tables, unreadable cells or formulas in the project tables. An unsupported table layout blocks saving. Window settings last for the session. Logs, WebView2 data and recovery copies are kept in `%LOCALAPPDATA%\StationX.Preview\ProjectWindow`. Use Save to keep your work. Recovery can bring back unsaved edits already received by the project after an interrupted session.
+
+## Export a drawing
+
+In **Output → Drawing**, use **Export PDF** or its menu **Export CAD (DWG + DXF)**. All three formats use the exact A3 sheet in the preview. CAD units are paper millimetres and the sheet is marked NTS. For survey coordinates in metres use Results or the workbook report. The printed sequence shows the first six elements on long alignments. The report lists them all.
+
+The host stages every member of the export together, asks before replacing existing targets and includes a separate warnings PDF when there are domain warnings. The export status expires after four seconds. Export leaves the workbook's saved state unchanged.

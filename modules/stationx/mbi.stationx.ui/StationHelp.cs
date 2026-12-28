@@ -84,6 +84,12 @@ namespace mbi.stationx.ui
                 return Fields(names ? "Project" : "Alignment start", names ? Project : Start, setting,
                     "Edit the Value cell. StationX supplies the setting name and unit.");
             }
+            if (tableId == null && view == StationDrawing.Id)
+                return Fields("Drawing", new[] {
+                    new Fact("Alignment plan", "The A3 preview and both export commands use the same sheet. Change geometry in Alignment."),
+                    new Fact("Export PDF", "Save the plotted plan. Use Save for the editable workbook."),
+                    new Fact("Export CAD", "The menu writes DWG and DXF together in paper millimetres. Coordinates on the sheet are in metres. Use Results for project coordinates.")
+                }, null, null);
             if (tableId == null && view == "report")
                 return Fields("Report", Report, null, null);
             if (tableId == null && view == StationPages.Project)

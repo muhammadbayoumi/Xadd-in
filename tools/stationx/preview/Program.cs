@@ -20,9 +20,9 @@ using mbiXaddin.PlatformBridge;
 
 namespace StationX.Preview
 {
-    internal static class Program
+    internal static partial class Program
     {
-        private const string Title = "StationX · A5 preview";
+        private const string Title = "StationX · Web preview";
 
         [STAThread]
         private static int Main(string[] args)
@@ -34,23 +34,29 @@ namespace StationX.Preview
                     throw new ArgumentException("Start with no argument for a new project, or give one StationX .xlsx file.");
                 string problem = WebRuntime.Problem();
                 if (problem != null) throw new InvalidOperationException(problem);
-                string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StationX.Preview", "Alignment-A5");
+                string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StationX.Preview", "ProjectWindow");
                 var log = new FileLog(Path.Combine(root, "preview.log"));
                 var scheduler = new ValidationScheduler(error => log.Error("Checking the project failed.", error));
                 var owner = new StationXModule();
-                using (var projects = new Projects(new[] { owner.Product }, new NewFiles(), new Hasher(), scheduler,
-                                                  log, () => DateTimeOffset.Now, ShellContextValidation.Debounce))
                 using (var engine = new WebEngine(Path.Combine(root, "WebView2"), HoldWatch.Instance))
                 {
-                    OpenProject open;
-                    if (args.Length == 0) open = projects.New(owner.Product);
-                    else
+#if SHARED_PROJECTS
+                    RunProjects(engine, owner, scheduler, log, root, args);
+#else
+                    using (var projects = new Projects(new[] { owner.Product }, new NewFiles(), new Hasher(), scheduler,
+                                                      log, () => DateTimeOffset.Now, ShellContextValidation.Debounce))
                     {
-                        ProjectOpened read = projects.OpenAsync(Path.GetFullPath(args[0])).GetAwaiter().GetResult();
-                        open = read.Project ?? throw new InvalidOperationException(read.Reason);
-                        CheckRead(open.FileAsOpened);
+                        OpenProject open;
+                        if (args.Length == 0) open = projects.New(owner.Product);
+                        else
+                        {
+                            ProjectOpened read = projects.OpenAsync(Path.GetFullPath(args[0])).GetAwaiter().GetResult();
+                            open = read.Project ?? throw new InvalidOperationException(read.Reason);
+                            CheckRead(open.FileAsOpened);
+                        }
+                        Show(engine, projects, open, owner, log);
                     }
-                    Show(engine, projects, open, owner, log);
+#endif
                 }
                 return 0;
             }
@@ -71,6 +77,7 @@ namespace StationX.Preview
                 throw new InvalidOperationException("The preview needs values in StationX tables. Replace formulas with values in a copy of the workbook.");
         }
 
+#if !SHARED_PROJECTS
         private static void Show(WebEngine engine, Projects projects, OpenProject open, StationXModule owner, IModuleLog log)
         {
             var look = new ThemeSignalSource((key, name) => null, () => SystemInformation.HighContrast, log.Error);
@@ -103,11 +110,11 @@ namespace StationX.Preview
             window = shown.Window;
             using (window)
             using (var project = new WindowProject(open, (Validator)open.Findings, window, log))
-            using (IProductPages pages = owner.CreatePages(project, open.Work))
+            using (IProductPages pages = owner.CreatePages(project, open.Work, font, new StationExport(() => window, font, log)))
             {
                 string mark = owner.Product.Glyph;
                 window.ShowMark(mark);
-                var banner = new PageBanner("preview", "A5 preview · Press Enter and leave the row to finish editing. Save as writes a new workbook.");
+                var banner = new PageBanner("preview", "Single-project preview · Press Enter and leave the row to finish editing. Save as writes a new workbook.");
                 foreach (var group in pages.Content.Groups)
                     foreach (var element in group.Elements)
                         foreach (var page in element.Pages) page.Show(banner);
@@ -164,8 +171,6 @@ namespace StationX.Preview
             }
         }
 
-        private static bool Workbook(string path) => string.Equals(Path.GetExtension(path), ".xlsx", StringComparison.OrdinalIgnoreCase);
-
         // Even if a previously opened path reappears between the dialog and the write, require a new file at the disk.
         private sealed class NewFiles : IProjectFiles
         {
@@ -175,6 +180,9 @@ namespace StationX.Preview
             public Task<ProjectFileSaved> SaveAsync(ProjectFormat format, string path, ProjectFileContent content, FileVersion version, bool over)
                 => _files.SaveAsync(format, path, content, null, false);
         }
+
+#endif
+        private static bool Workbook(string path) => string.Equals(Path.GetExtension(path), ".xlsx", StringComparison.OrdinalIgnoreCase);
 
         private sealed class Hasher : IContentHasher
         {

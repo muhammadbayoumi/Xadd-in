@@ -36,6 +36,33 @@ namespace mbi.stationx.ui
             return SelectAgain();
         }
 
+        internal static FactsBody ForSheet(ProjectRead read)
+        {
+            var axis = read.Alignment;
+            if (axis == null) return new FactsBody("Alignment plan", new[] { Status(read, null) });
+            var sections = new List<FactSection>
+            {
+                new FactSection("Sheet 01", new[] {
+                    new Fact("Drawing", "Horizontal alignment"),
+                    new Fact("Paper", "A3 · Landscape"),
+                    new Fact("Scale", "NTS"),
+                    new Fact("Orientation", "North up")
+                }, card: true),
+                new FactSection("Alignment", new[] {
+                    new Fact("Start station", StationDisplay.FormatStation(axis.StartStation)),
+                    new Fact("End station", StationDisplay.FormatStation(axis.EndStation)),
+                    new Fact("Length", Metres(axis.EndStation - axis.StartStation)),
+                    new Fact("Elements", read.ElementRows.Count.ToString(CultureInfo.InvariantCulture)),
+                    new Fact("Warnings", read.Issues.Count(i => i.Severity == IssueSeverity.Warning).ToString(CultureInfo.InvariantCulture))
+                }),
+                new FactSection("Export", new[] {
+                    new Fact("PDF", "A3 sheet"),
+                    new Fact("CAD", "DWG + DXF")
+                }, note: "CAD uses paper millimetres. For survey coordinates in metres, open Alignment and choose Results.")
+            };
+            return new FactsBody(string.IsNullOrWhiteSpace(read.AlignmentName) ? "Alignment plan" : read.AlignmentName, sections);
+        }
+
         private static int SelectedRow(TableSnapshot table, PageSelection selection)
         {
             int found = -1;

@@ -117,7 +117,8 @@ namespace mbi.stationx.ui
             cancellation.ThrowIfCancellationRequested();
             ProjectRead read = ReadOf(snapshot);
             cancellation.ThrowIfCancellationRequested();
-            return Task.FromResult(StationFindings.Of(snapshot, read, Typing));
+            bool first = _project is mbi.platform.projects.OpenProject open && open.Path == null && open.CameBackFrom == null;
+            return Task.FromResult(StationFindings.Of(snapshot, read, Typing, first));
         }
 
         public string Calculate() => StationReport.Calculate(_project, Read, DateTimeOffset.Now);
