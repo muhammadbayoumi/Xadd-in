@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { holdBack, on, post, protocol } from '../host';
+import { cellClosed, holdBack, on, post, protocol } from '../host';
 import { showLine } from '../frame/PageRoom';
 import type { Answer } from './messages';
 import { fits, isBeforeAdd, nextEdit } from './table/edits';
@@ -34,7 +34,13 @@ const editor = () => [...open.values()].find(table => table.editing);
 // The last undo or redo with no answer yet: 0 for none. What it does to the page can take away a cell that the user opened since, and
 // then it waits for that cell.
 let step = 0;
-holdBack(message => step > 0 && editor()?.losesCell(message) === true, () => editor() !== undefined);
+holdBack(message => {
+  const typing = step > 0 && editor();
+  if (!typing) return false;
+  // Another page or another choice begins with one of these two.
+  if (message.t === 'frame' || message.t === 'words') return true;
+  return (message.t === 'table' || message.t === 'rows' || message.t === 'answer') && typing.losesCell(message);
+}, () => editor() !== undefined);
 
 on('go', (place) => {
   const target = tableOf(place.table);
@@ -95,6 +101,7 @@ function Place({ page, id }: { page: string; id: string }) {
       select: (cell) => post('select', { ...address, ...cell }),
       typed: (cell, text, edit, back) => post('typed', { ...address, ...cell, text, edit, back }),
       draft: (cell, text, open) => post('draft', { ...address, ...cell, text, open }),
+      closed: cellClosed,
     }, putListOnBox, rowMenu);
     open.set(id, table);
     return () => {

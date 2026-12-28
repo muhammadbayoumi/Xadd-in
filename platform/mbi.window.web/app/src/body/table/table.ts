@@ -1,6 +1,5 @@
 // One table on the page, with no React: the header, the rows in view and the look of the new-row line. It keeps what the window
 // sent, and works out only where things stand. Text goes in as text.
-import type { Message } from '../../host';
 import type { BodyToPage, Column, RowStatus, More } from '../messages';
 import { shapes } from '../../lucide';
 import { Selection } from './selection';
@@ -25,6 +24,8 @@ interface Send {
   add(row: number, edit: number): void;
   draft(cell: Spot, text: string, open: boolean): void;
   typed(cell: Spot, text: string, edit: number, back: boolean): void;
+  /** A cell that was open is not any more. What it took is sent after this. */
+  closed(): void;
 }
 
 const rowHeight = 34; // v26. Always the same, so a row stands at its number times this, and nothing is measured.
@@ -197,7 +198,7 @@ export class Table {
     this.editor = new Editor(this.card, (cell, text, open) => {
       this.flush();
       send.draft(cell, text, open);
-    }, () => this.finish(), arrow, put, () => this.finish(false, true));
+    }, () => this.finish(), arrow, put, () => this.finish(false, true), send.closed);
     const options = { signal: this.events.signal, capture: true };
     document.addEventListener('keydown', () => this.dismiss(), options);
     document.addEventListener('mousedown', (event) => {
@@ -858,14 +859,12 @@ export class Table {
 
   get editing() { return !!this.editor.spot; }
 
-  /** Whether that message would take away the cell that is open: with its page, its choice or its row. */
-  losesCell(message: Message) {
+  /** Whether that message would take away the cell that is open, with its table or its row alone. */
+  losesCell(message: BodyToPage['table' | 'rows' | 'answer']) {
     const { spot } = this.editor;
     if (!spot) return false;
-    if (message.t === 'frame' || message.t === 'words') return true;
-    if (message.t === 'table' && (message.page !== this.page || !message.tables.includes(this.id))) return true;
-    if (!('id' in message) || message.id !== this.id) return false;
-    const rows = message.t === 'table' ? message.rows.map(row => row.id) : 'order' in message ? message.order : undefined;
+    if ('tables' in message && (message.page !== this.page || !message.tables.includes(this.id))) return true;
+    const rows = message.id !== this.id ? undefined : 'tables' in message ? message.rows.map(row => row.id) : message.order;
     return !!rows && spot.row !== this.lineId && !this.local.has(spot.row) && !rows.includes(spot.row);
   }
 

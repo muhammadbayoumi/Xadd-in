@@ -50,7 +50,7 @@ let listening = false;
 
 // What waits for the user to leave a cell, in its order: the page hears it then, as if the window had been later.
 const held: Message[] = [];
-// The look, the title bar, the regions' places and a card that was asked for take nothing from an open cell.
+// The look, the window's own buttons, the regions' places and a card that was asked for take nothing from an open cell.
 const passing = ['theme', 'caption', 'widths', 'settings'];
 let mustWait: (message: Message) => boolean = () => false;
 let typing = () => false;
