@@ -150,7 +150,7 @@ namespace mbi.project.file
             if (!int.TryParse(mark, NumberStyles.None, CultureInfo.InvariantCulture, out version) || version < 1)
                 return "This file's format mark is '" + mark + "', which this version of " + format.Product + " does not know. The file opens to read only.";
             return version <= format.Version ? null
-                : "A newer version of " + format.Product + " saved this file. It opens to read only, so that nothing in it is lost.";
+                : "A newer version of " + format.Product + " saved this file, so it is read-only here. Update " + format.Product + " to change it.";
         }
 
         private static bool IsNamed(TableSchema schema, string name) => string.Equals(schema.DefaultName, name, StringComparison.OrdinalIgnoreCase);

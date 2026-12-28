@@ -32,6 +32,9 @@ namespace Window.Web.Tests
         private string frame = "", widths = "", choice, fail, throwOnEnd;
         private bool receiving, over, dialogThrows;
         private int finishes, edit, minimized;
+        private int sightings;
+        private PageMessage go;
+        private string draft;
         private Program program;
         private Action typed;
         private readonly List<(string, string)> asked = new();
@@ -83,7 +86,7 @@ namespace Window.Web.Tests
             Assert.False(receiving);
             minimized++;
         }
-        void IWindowHost.ComeInSight() => Assert.False(receiving);
+        void IWindowHost.ComeInSight() { Assert.False(receiving); sightings++; }
 
         private FrameProject Make(OpenProject project)
         {
@@ -99,6 +102,8 @@ namespace Window.Web.Tests
 
         private void Sent(string message)
         {
+            if (message.StartsWith("{\"t\":\"go\"")) go = PageMessage.Read(message);
+            if (message.StartsWith("{\"t\":\"table\"") && message.Contains("\"draft\":")) draft = message;
             if (message.StartsWith("{\"t\":\"frame\"")) frame = message;
             if (message.StartsWith("{\"t\":\"widths\"")) widths = message;
             if (!message.StartsWith("{\"t\":\"finish\"")) return;
@@ -455,6 +460,140 @@ namespace Window.Web.Tests
             Press("project.save-as");
             Assert.Equal(("Tower A", FileName), asked.Last());
             Assert.Equal(FileName, project.Path);
+        }
+
+        private void OpenPage(OpenProject project, string page)
+        {
+            Say(WebMessages.Message("open").Add("project", project.Key).Add("page", page).Add("tab", ""));
+            Run();
+            Assert.Contains("\"page\":\"" + page + "\"", frame);
+        }
+
+        private void AtCell(OpenProject project, string page, int row, string column)
+        {
+            Assert.NotNull(go);
+            Assert.Equal(WindowFrame.PlaceOf(project.Key, page), go.Text("page"));
+            Assert.Equal(page, go.Text("table"));
+            Assert.Equal((row, column), (go.Number("row"), go.Text("column")));
+            Assert.False(go.Flag("stay"));
+            Assert.Contains("\"open\":{\"project\":\"" + project.Key + "\",\"page\":\"" + page + "\"", frame);
+        }
+
+        [Theory]
+        [InlineData("here")]
+        [InlineData("settings")]
+        [InlineData("corrected")]
+        [InlineData("behind")]
+        [InlineData("closed")]
+        public void Go_to_typing_follows_the_refused_mark_while_it_remains(string where)
+        {
+            var project = Start();
+            Insert(project, "D-02");
+            Run();
+            Draft(project, "D-01", 2, "Mark");
+            typed();
+            typed = null;
+            Run();
+            if (where == "settings") OpenPage(project, "settings");
+            Press("project.save");
+            Wait("project.typing");
+            if (where == "corrected")
+            {
+                Draft(project, "D-03", 2, "Mark");
+                typed();
+                typed = null;
+                OpenPage(project, "settings");
+            }
+            var second = where == "behind" ? projects.New(projects.Products.Single()) : null;
+            Run();
+            var button = Regex.Match(frame, "\"id\":\"project.go-to-typing\",\"press\":(\\d+)");
+            Assert.True(button.Success);
+            int before = sightings;
+            if (where == "closed") projects.Close(project);
+            Say(WebMessages.Message("press").Add("button", int.Parse(button.Groups[1].Value)).Add("confirmed", false));
+            if (second != null) Assert.True(talk.Show(second.Key));
+            Run();
+            if (where == "closed" || where == "corrected")
+            {
+                Assert.Null(go);
+                Assert.Equal(before, sightings);
+                Assert.Empty(errors);
+                if (where == "corrected") Assert.Contains("\"page\":\"settings\"", frame);
+                return;
+            }
+            AtCell(project, "ducts", 2, "Mark");
+            if (second != null) Assert.True(sightings > before);
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(-1)]
+        public void Go_to_typing_restores_the_duct_of_a_hidden_fitting(int row)
+        {
+            var project = Start();
+            Insert(project, "D-02");
+            project.Edits.Submit(new EditBatch("Fitting").InsertRow("fittings", 0, new Dictionary<string, CellValue>
+            {
+                ["Duct"] = CellValue.FromText("D-01"), ["No."] = CellValue.FromNumber(1), ["Kind"] = CellValue.FromText("Bend")
+            }));
+            OpenPage(project, "fittings");
+            Say(WebMessages.Message(row > 0 ? "draft" : "typed").Add("page", WindowFrame.PlaceOf(project.Key, "fittings"))
+                .Add("table", "fittings").Add("row", row).Add("column", "Kind").Add("text", row > 0 ? "Tee" : "Elbow")
+                .Add("open", true).Add("edit", ++edit).Add("back", false));
+            Run();
+            Say(WebMessages.Message("choose").Add("project", project.Key).Add("page", "fittings").Add("tab", "")
+                .Add("what", "choice").Add("value", "D-02"));
+            Run();
+            Assert.Contains("\"chosen\":\"D-02\"", frame);
+            if (row > 0) OpenPage(project, "ducts");
+            Press("project.save");
+            Wait("project.typing");
+            draft = null;
+            Press("project.go-to-typing");
+            AtCell(project, "fittings", row, "Kind");
+            Assert.Contains("\"chosen\":\"D-01\"", frame);
+            if (row > 0) Assert.Contains("Tee", draft);
+        }
+
+        [Fact]
+        public void Go_to_typing_reopens_the_new_row_line()
+        {
+            var project = Start();
+            Draft(project, "5000", -1);
+            typed = null;
+            OpenPage(project, "settings");
+            Press("project.save");
+            Wait("project.typing");
+            draft = null;
+            Press("project.go-to-typing");
+            AtCell(project, "ducts", -1, "Length");
+            Assert.Contains("5000", draft);
+        }
+
+        [Fact]
+        public void Go_to_typing_opens_the_cell_that_the_banner_names()
+        {
+            var project = Start();
+            Draft(project, "5000", -1);
+            typed = null;
+            OpenPage(project, "fittings");
+            Say(WebMessages.Message("draft").Add("page", WindowFrame.PlaceOf(project.Key, "fittings"))
+                .Add("table", "fittings").Add("row", -1).Add("column", "Kind").Add("text", "Elb").Add("open", true));
+            Run();
+            OpenPage(project, "settings");
+            Press("project.save");
+            Wait("'5000' in Length is not finished");
+            Assert.DoesNotContain("'Elb' in Kind", frame);
+            Press("project.go-to-typing");
+            AtCell(project, "ducts", -1, "Length");
+
+            Say(WebMessages.Message("draft").Add("page", WindowFrame.PlaceOf(project.Key, "ducts"))
+                .Add("table", "ducts").Add("row", -1).Add("column", "Length").Add("text", "").Add("open", false));
+            Run();
+            Press("project.save");
+            Wait("'Elb' in Kind is not finished");
+            Press("project.go-to-typing");
+            AtCell(project, "fittings", -1, "Kind");
         }
 
         [Fact]

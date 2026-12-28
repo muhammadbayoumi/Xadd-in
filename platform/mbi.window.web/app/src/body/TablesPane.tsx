@@ -176,5 +176,7 @@ function Place({ page, id }: { page: string; id: string }) {
 }
 
 export function TablesPane({ page, tables }: { page: string; tables: string[] }) {
-  return <div className="tables">{tables.map((id) => <Place key={`${page}/${id}`} page={page} id={id} />)}</div>;
+  return <div className="tables" onScroll={({ currentTarget }) => currentTarget.toggleAttribute('data-scrolled', currentTarget.scrollTop > 0)}>
+    {tables.map((id) => <Place key={`${page}/${id}`} page={page} id={id} />)}
+  </div>;
 }
