@@ -281,7 +281,14 @@ namespace Platform.Tests.ProjectList
             public void Dispose() => Ends();
         }
 
-        public Task<T> Background<T>(Func<Task<T>> work) => work();
+        /// <summary>How much was handed to a background thread.</summary>
+        internal int Backgrounds;
+
+        public Task<T> Background<T>(Func<Task<T>> work)
+        {
+            Interlocked.Increment(ref Backgrounds);
+            return work();
+        }
 
         void IModuleLog.Info(string message) => Logged.Add(message);
         void IModuleLog.Warning(string message) => Logged.Add(message);

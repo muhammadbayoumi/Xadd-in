@@ -616,6 +616,12 @@ namespace mbi.platform.projects
             PutIn(new Incoming(join.Side, names, told) { BookNames = _book == null ? null : Through(_book, join.Joined), WroteNames = _wrote == null ? null : Through(_wrote, join.Joined) });
         }
 
+        private void TellChange()
+        {
+            _recovery?.Changed();
+            _changed();
+        }
+
         // Tables joined with another program's come into the window's.
         private void PutIn(Incoming incoming)
         {
@@ -633,9 +639,8 @@ namespace mbi.platform.projects
                 // Where every table reads as it did, nobody was told. And where somebody who was told throws, the tables hold it all the same.
                 if (_incoming != null) Settle();
 
-                // What came is the project's work too, also where nothing is typed after it.
-                _recovery?.Changed();
-                _changed();
+                // What came is the project's work too, also where nothing is typed after it. A file that was saved is told of once its copy is gone (BookSaved).
+                if (incoming.File == null) TellChange();
             }
         }
 

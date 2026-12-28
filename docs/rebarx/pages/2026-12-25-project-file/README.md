@@ -404,7 +404,7 @@ public interface IOpenBook
 {
     string Path { get; }                                                    // null while it was never saved
     ITableStore Cells { get; }                                              // each write is held to what was read
-    string Questions { get; }
+    WriteResult ReadQuestions(out string questions);                        // a refusal is not "none"
     WriteResult WriteQuestions(string questions);
     string WriteResults(ProjectFileResults results);                        // null, or why they are not in it
     WriteResult Save();
@@ -413,6 +413,7 @@ public interface IOpenBook
 ```
 
 - **One write path:** the workbook's cells are an `ITableStore`, as today's window has them, so a cell, a row and a key are proved against what was read before anything is written.
+- **Its signals are kept in their order.** Two saves and a closing can come while the first save's file is still being read. Each has its turn, by what it said as it came.
 - **The window minimizes itself** (`IProjectWindow.Minimize`). Excel's own windows are the host's to minimize and to put back (4.5).
 - **The open workbooks of the Open menu** come with task 14.
 - **A host outside the spreadsheet program**, such as a CAD add-in, saves the file and has Windows open it. That is written with the first such host.

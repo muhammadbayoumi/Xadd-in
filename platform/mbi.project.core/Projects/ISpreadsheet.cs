@@ -13,16 +13,22 @@ namespace mbi.platform.projects
         /// <summary>Its name, for a sentence: "Excel".</summary>
         string Name { get; }
 
-        /// <summary>The open workbook of a file, or null. One workbook is one object as long as it is open.</summary>
+        /// <summary>
+        /// The open workbook of a file, or null where it is not open. One workbook is one object as long as it is open. It is known while the program is
+        /// busy too: a file that is open there is saved there, and a null lets the window write the file itself.
+        /// </summary>
         IOpenBook Find(string path);
 
         /// <summary>Opens a file there, or gives its workbook that is open already.</summary>
         BookOpening Open(string path);
 
-        /// <summary>A workbook was saved, whoever asked for it. Where that gave it another file, it has that path by now. Not raised for a save that failed.</summary>
+        /// <summary>
+        /// A workbook was saved, whoever asked for it, and its file is whole. Where that gave it another file, it has that path by now. Not raised for a save
+        /// that failed.
+        /// </summary>
         event Action<IOpenBook> Saved;
 
-        /// <summary>A workbook was closed.</summary>
+        /// <summary>A workbook was closed. The signal of a save before that came first.</summary>
         event Action<IOpenBook> Closed;
     }
 
@@ -60,8 +66,9 @@ namespace mbi.platform.projects
         /// <summary>Its tables.</summary>
         ITableStore Cells { get; }
 
-        /// <summary>The project's open questions as it holds them (<see cref="ProjectFileContent.OpenQuestions"/>), or null.</summary>
-        string Questions { get; }
+        /// <summary>Reads the project's open questions that it holds (<see cref="ProjectFileContent.OpenQuestions"/>).</summary>
+        /// <param name="questions">The questions, or null where it holds none. It says nothing where they could not be read.</param>
+        WriteResult ReadQuestions(out string questions);
 
         /// <summary>Puts other questions in it, or none where they are null.</summary>
         WriteResult WriteQuestions(string questions);

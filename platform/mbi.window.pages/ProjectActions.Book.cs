@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,7 +9,8 @@ using mbi.window.core;
 namespace mbi.window.pages
 {
     // The project and its workbook in the spreadsheet program (#1956, sections 4.1 and 4.3). Data moves at three moments only: Open in Excel, the window
-    // coming back in front, and Save. While the workbook is open it is saved through that program: it holds the file, and what else the user has in it stays.
+    // coming back in front, and a save, here or there. While the workbook is open it is saved through that program: it holds the file, and what else the
+    // user has in it stays.
     public sealed partial class ProjectActions
     {
         /// <summary>The id of the banner that says why the spreadsheet program did not take the project, or could not be read.</summary>
@@ -40,40 +40,43 @@ namespace mbi.window.pages
         private PageAction MakeOpenThere() => _program == null ? null
             : new PageAction("project.open-there", "Open in " + _program.Name, null, new ButtonAction(Work(GoThere), () => WhyBusy() == null, WhyBusy));
 
-        // Its open workbook, or null. One that was closed, or has another file by now, is let go: a project keeps what it holds.
+        // Its open workbook, or null. One that was closed, or has another file by now, is let go.
         private IOpenBook Book()
         {
             IOpenBook book = _program == null || Project.Path == null ? null : _program.Find(Project.Path);
             if (book == _book) return book;
-            if (_book != null) Project.BookClosed();
-            _isTold = false;
+            LetGo();
             return _book = book;
         }
 
-        private string FileName => Project.Path.Substring(Project.Path.LastIndexOf('\\') + 1);
+        // The workbook is none of the project's any more, saved or not. The project keeps what it holds.
+        private void LetGo()
+        {
+            if (_book != null) Project.BookClosed();
+            _book = null;
+            _isTold = false;
+            Say(NotThereId, null);
+        }
 
+        private string FileName => FileOf(Project.Path);
+
+        private static string FileOf(string path) => path.Substring(path.LastIndexOf('\\') + 1);
+
+        // Its first save, where it has no file yet: the file holds its rows then.
         private void GoThere(Action<bool> ended)
         {
-            // Its first save: the file holds its rows then.
             if (Project.Path == null) Begin(false, null, false, _ => { if (_isGone || Project.Path == null) ended(false); else HandOver(ended); });
             else HandOver(ended);
         }
 
-        private void HandOver(Action<bool> ended)
+        private void HandOver(Action<bool> ended) => Do(job =>
         {
-            // Another one can have begun as the first save ended.
-            if (WhyBusy() != null)
-            {
-                ended(false);
-                return;
-            }
-            _waiting = new List<Action<bool>> { ended };
             _notices.Begin();
-            Step(() => EndTyping(isEnded => Step(() =>
+            EndTyping(isEnded => Step(job, () =>
             {
                 if (!isEnded)
                 {
-                    End(false);
+                    End(job, false);
                     return;
                 }
                 BookOpening opened = _program.Open(Project.Path);
@@ -89,60 +92,58 @@ namespace mbi.window.pages
                     book.Show();
                     _window.Minimize();
                 }
-                End(not == null);
-            })));
-        }
+                End(job, not == null);
+            }));
+        }, ended);
 
         // Why the project did not go into the workbook, or null. A table that is gone there was told of as it was missed first, and the rest is in: the user
         // sees to it there.
         private string Given(IOpenBook book)
         {
-            BookAnswer answer = Project.GiveTo(book);
-            string not = Not(answer);
-            if (not == null || (answer.Outcome == WriteOutcome.Missing && answer.TableId != null)) return null;
+            BookAnswer answer = null;
+            string not = Not(() => answer = Project.GiveTo(book));
+            if (not == null || answer.IsRestThere) return null;
             return not + (answer.Outcome == WriteOutcome.Busy || answer.Outcome == WriteOutcome.Locked ? " Then press " : " Press ") + OpenThere.Label + " again.";
         }
 
-        // Does something once no save runs, nor one that began as that ended.
-        private void WhenFree(Action job) => WhenQuiet(_ =>
-        {
-            if (_isGone) return;
-            if (_waiting != null) WhenFree(job);
-            else job();
-        });
-
         /// <summary>
-        /// The window came back in front: what its open workbook holds by now comes into the project, saved there or not. While a save runs, after that.
+        /// The window came back in front: what its open workbook holds by now comes into the project, saved there or not. While something else runs, after
+        /// that.
         /// </summary>
         internal void ComeBack()
         {
             if (_program == null || _isGone) return;
-            WhenFree(() =>
+            Do(job =>
             {
-                Look();
-                Read();
-                _changed();
-            });
+                IOpenBook book = Book();
+                if (book == null || Project.ReadOnlyReason != null) End(job, true);
+                else Look(job, book, _ => End(job, true));
+            }, _ => { }, false);
         }
 
-        // Whether the workbook could be read; or there is none.
-        private bool Look()
+        // Finishes what is being typed, or it would be typed into other rows than it was, and takes in what the workbook holds. read: whether that was so.
+        private void Look(Job job, IOpenBook book, Action<bool> read) => _window.EndTyping(Project, typing => Step(job, () =>
         {
-            IOpenBook book = Book();
-            if (book == null || Project.ReadOnlyReason != null)
-            {
-                Say(NotThereId, null);
-                return book != null;
-            }
-            string not = Not(Project.LookAt(book));
-            Say(NotThereId, not == null ? null : not + " Until then this shows what it held before.", new PageAction("project.read-there", "Read again", null, new ButtonAction(ComeBack, () => WhyBusy() == null, WhyBusy)));
-            return not == null;
+            string not = typing == null ? Not(() => Project.LookAt(book)) : null;
+            if (typing != null) SayTyping(typing, true);
+            else Say(NotThereId, not == null ? null : not + " Until then this shows what it held before.", ReadAgain());
+            read(typing == null && not == null);
+        }));
+
+        private PageAction ReadAgain() => new PageAction("project.read-there", "Read again", null, new ButtonAction(ComeBack, () => WhyBusy() == null, WhyBusy));
+
+        // Nothing comes in under a row that cannot be finished. isOpen: whether it can be read from the workbook after that.
+        private void SayTyping(string typing, bool isOpen)
+        {
+            if (isOpen) Say(NotThereId, typing + " What changed in " + _program.Name + " comes in after that.", ReadAgain());
+            else Say(SavedButId, typing + " What " + _program.Name + " saved comes in with the next save after that.");
         }
 
         // Tells what came, and gives why it stopped, or null.
-        private string Not(BookAnswer answer)
+        private string Not(Func<BookAnswer> does)
         {
-            _notices.Came(answer.News);
+            BookAnswer answer = null;
+            _notices.Join(() => (answer = does()).News);
             return answer.Outcome == WriteOutcome.Written ? null : _notices.WhyNot(answer, FileName);
         }
 
@@ -154,14 +155,14 @@ namespace mbi.window.pages
             if (text != null) _banners.Add(new PageBanner(id, text, kind, action == null ? null : new[] { action }));
         }
 
-        // Saves through the open workbook, in the middle of a save (Begin).
-        private void SaveThere(IOpenBook book)
+        // Saves through the open workbook, in the middle of a save.
+        private void SaveThere(Job job, IOpenBook book)
         {
-            string noResults, not;
+            string noResults = null, not;
             _isSavingThere = true;
             try
             {
-                not = Not(Project.SaveIn(book, out noResults));
+                not = Not(() => Project.SaveIn(book, out noResults));
             }
             finally
             {
@@ -169,64 +170,104 @@ namespace mbi.window.pages
             }
             _banners.RemoveAll(b => b.Id == NotSavedId || b.Id == SavedButId);
             Say(NotThereId, null);
-            if (not == null) ReadBack(noResults, true, true);
-            else NotSaved(Title + " was not saved. " + not, null, false, true);
+            if (not == null) ReadBack(job, noResults, true, true);
+            else NotSaved(job, Title + " was not saved. " + not, null, false, true);
         }
 
-        // The program saved the file: what it holds now is what the project is compared with. In the middle of a save, or as one.
-        // isRead: whether the workbook was read since. isOurs: whether the window had it saved.
-        private void ReadBack(string noResults, bool isRead, bool isOurs)
+        // The program saved the file: what it holds now is what the project is compared with. isRead: whether the workbook was read since that save, or else
+        // the file says what it held. isOurs: whether the window had it saved.
+        private void ReadBack(Job job, string noResults, bool isRead, bool isOurs)
         {
             Task<ProjectFileOpened> file = _projects.LookAsync(Project);
             _write = file;
-            file.ContinueWith(_ => _window.Post(() => Step(() =>
+            file.ContinueWith(_ => _window.Post(() => Step(job, () =>
             {
                 string not = file.IsFaulted ? file.Exception.GetBaseException().Message : file.Result.Problem == FileProblem.None ? null : file.Result.Reason;
-                if (not != null) Say(SavedButId, _program.Name + " saved " + FileName + ", but it could not be read after that, so " + Title + " counts as unsaved. " + not);
+                if (not != null) NotTaken(job, not, Project.FileIsOther());
+                else if (isRead) Take(job, file.Result.Version, noResults, true, isOurs);
                 else
                 {
-                    _notices.Came(Project.BookSaved(file.Result.Version, isRead));
-                    if (noResults != null) Say(SavedButId, Title + " was saved without its results. " + noResults);
-                    _isBack = false;
-                    if (isOurs && !_isTold) Say(SavedThereId, _program.Name + " saved " + FileName + " with everything changed in it.", null, BannerKind.Info);
-                    _isTold |= isOurs;
+                    // It comes into the tables, as from the workbook.
+                    _window.EndTyping(Project, typing => Step(job, () =>
+                    {
+                        if (typing == null)
+                        {
+                            Take(job, file.Result.Version, noResults, false, isOurs);
+                            return;
+                        }
+                        SayTyping(typing, _program.Find(Project.Path) != null);
+                        After(job, Project.FileIsOther(), () => End(job, false));
+                    }));
                 }
-                End(not == null && noResults == null && !_notices.HasCome);
             })), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
+
+        private void Take(Job job, FileVersion file, string noResults, bool isRead, bool isOurs)
+        {
+            BookTaken taken = null;
+            _notices.Join(() => (taken = Project.BookSaved(file, isRead)).News);
+            if (!taken.IsTaken)
+            {
+                NotTaken(job, file.Content.Unread.Count > 0 ? "A cell in it has no value that can be read, such as a formula that was never worked out." : "Its dates count from another year now.", taken.Copied);
+                return;
+            }
+
+            // What a refusal had left open is settled by the file.
+            Say(NotThereId, null);
+            Say(SavedButId, noResults == null ? null : Title + " was saved without its results. " + noResults);
+            _isBack = false;
+            if (isOurs && !_isTold) Say(SavedThereId, _program.Name + " saved " + FileName + " with everything changed in it.", null, BannerKind.Info);
+            _isTold |= isOurs;
+            After(job, taken.Copied, () => End(job, noResults == null && !_notices.HasCome));
+        }
+
+        private void NotTaken(Job job, string why, Task copied)
+        {
+            Say(SavedButId, _program.Name + " saved " + FileName + ", but it could not be read after that, so " + Title + " counts as unsaved. " + why);
+            After(job, copied, () => End(job, false));
+        }
+
+        // "Saved" is told once the copy of unsaved work goes by it.
+        private void After(Job job, Task task, Action step) =>
+            task.ContinueWith(_ => _window.Post(() => Step(job, step)), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
         /// <summary>The spreadsheet program saved a workbook: the user pressed Save there, or gave it another file.</summary>
         internal void SavedThere(IOpenBook book)
         {
             if (_isSavingThere || _isGone) return;
-            WhenFree(() =>
+
+            // As it is now: by the time its turn comes, the workbook can be closed, or have another file.
+            string path = Project.Path, saved = book.Path;
+            bool isOurs = path != null && FilePaths.AreSame(saved, path);
+            if (!isOurs && (_book == null || book != _book)) return;
+            Do(job =>
             {
-                bool wasOurs = book == _book, isOurs = Book() == book;
-                if (isOurs && Project.ReadOnlyReason == null)
+                if (!FilePaths.AreSame(path, Project.Path) || Project.ReadOnlyReason != null) End(job, true);
+                else if (!isOurs)
                 {
-                    // As a save of ours: none begins until its file was read.
-                    _waiting = new List<Action<bool>>();
-                    _notices.Begin();
-                    Step(() => ReadBack(null, Look(), false));
+                    if (_book == book) LetGo();
+                    Say(SavedThereId, _program.Name + " saved the workbook as " + FileOf(saved) + ", so it is not " + Title + "'s any more. Open that file here to go on with it.", null, BannerKind.Info);
+                    End(job, true);
                 }
-                else if (wasOurs && !isOurs && book.Path != null)
-                    Say(SavedThereId, _program.Name + " saved the workbook as " + book.Path.Substring(book.Path.LastIndexOf('\\') + 1) + ", so it is not " + Title + "'s any more. Open that file here to go on with it.", null, BannerKind.Info);
-                Read();
-                _changed();
-            });
+                else
+                {
+                    _notices.Begin();
+                    IOpenBook open = _program.Find(path);
+                    if (open == null) ReadBack(job, null, false, false);
+                    else Look(job, Book(), isRead => ReadBack(job, null, isRead, false));
+                }
+            }, _ => { }, false);
         }
 
         /// <summary>The spreadsheet program closed a workbook, saved or not.</summary>
         internal void ClosedThere(IOpenBook book)
         {
-            if (book == _book && book != null) WhenFree(() =>
+            if (book == null || book != _book || _isGone) return;
+            Do(job =>
             {
-                if (book != _book) return;
-                _book = null;
-                Project.BookClosed();
-                Say(NotThereId, null);
-                _changed();
-            });
+                if (_book == book) LetGo();
+                End(job, true);
+            }, _ => { }, false);
         }
     }
 }

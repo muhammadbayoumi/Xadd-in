@@ -311,7 +311,12 @@ namespace mbi.window.pages
                     isAnswered = true;
                     mine.IsAsking = false;
                     if (answer == ClosingAnswer.Cancel) End(false);
-                    else if (answer == ClosingAnswer.DontSave) CloseThem();
+                    else if (answer == ClosingAnswer.DontSave)
+                    {
+                        // What came meanwhile, as from an open workbook, can have made another one unsaved: nobody let go of that.
+                        if (which.Any(a => (a.Project.HasUnsavedWork || a.IsWriting) && !unsaved.Contains(a))) WaitForSaves();
+                        else CloseThem();
+                    }
                     else if (failed.Count > 0) Stop(failed[0]);
                     else Each(unsaved, Save, WaitForSaves);   // Something may be typed meanwhile.
                 }));

@@ -42,9 +42,15 @@ namespace Window.Pages.Tests
 
         public void EndTyping(OpenProject project, Action<string> ended)
         {
-            if (CannotEnd == null) { Typing = null; Ending(); }
-            if (IsSlow) EndsTyping = () => ended(CannotEnd);
-            else ended(CannotEnd);
+            // Only what is typed in this project's pages.
+            void Ends()
+            {
+                bool isMine = project == Typing || Typing == null;
+                if (CannotEnd == null && isMine) { Typing = null; Ending(); }
+                ended(isMine ? CannotEnd : null);
+            }
+            if (IsSlow) EndsTyping = Ends;
+            else Ends();
         }
 
         public void AskWhere(OpenProject project, Action<string, bool> chosen)

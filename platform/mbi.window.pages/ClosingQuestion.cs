@@ -34,7 +34,8 @@ namespace mbi.window.pages
             Message = (isOne ? "" : Of(changed, " has changes that are not saved. ", " have changes that are not saved. "))
                     + Of(changed.Where(p => p.Path == null), " has no file yet, so you name it next. ", " have no file yet, so you name them next. ")
                     + Of(projects.Except(changed), " is still being saved. ", " are still being saved. ")
-                    + (changed.Count == 0 ? "If you don't save, the file may be missing, or not have everything." : "If you don't save them, they are lost.");
+                    + (changed.Count == 0 ? "If you don't save, the file may be missing, or not have everything." : "If you don't save them, they are lost.")
+                    + (projects.Any(p => p.HasBook) ? " What went into an open workbook already stays in it." : "");
             Save = isOne ? "Save" : projects.Count == 2 ? "Save both" : "Save all";
         }
 

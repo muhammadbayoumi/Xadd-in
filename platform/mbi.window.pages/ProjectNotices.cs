@@ -89,8 +89,33 @@ namespace mbi.window.pages
             _isHidden = false;
         }
 
-        /// <summary>Something came from the open workbook, or null. It is told by the next <see cref="Read"/>.</summary>
-        internal void Came(ProjectNews news) => Take(news, _program);
+        /// <summary>Joins the project with its open workbook, or with the file of it. What came is told by the next <see cref="Read"/>.</summary>
+        /// <param name="join">Does it, and gives what came, or null.</param>
+        internal void Join(Func<ProjectNews> join) => Take(Joined(join), _program);
+
+        // A join can change a cell again whose typed value an earlier one replaced. That is nothing the user has seen to: it says what stands there now.
+        private ProjectNews Joined(Func<ProjectNews> join)
+        {
+            bool was = _isReading;
+            List<Replaced> standing = Standing(_replaced).Select(s => s.Value).ToList();
+            _replaced.RemoveAll(r => r.IsSeenTo);
+            _isReading = true;
+            try
+            {
+                return join();
+            }
+            finally
+            {
+                _isReading = was;
+                foreach (Replaced value in standing)
+                {
+                    RowSnapshot row = RowOf(value);
+                    if (row == null) continue;
+                    value.There = row[value.Header];
+                    value.IsSeenTo = value.There == value.Here;
+                }
+            }
+        }
 
         /// <summary>Why the spreadsheet program did not do what it was asked.</summary>
         internal string WhyNot(BookAnswer answer, string file) => _program.Words.WhyNot(answer, file);
@@ -114,9 +139,7 @@ namespace mbi.window.pages
         internal void Read()
         {
             if (_isReading) return;
-            _isReading = true;
-            ProjectNews news = _project.TakeIn();
-            _isReading = false;
+            ProjectNews news = Joined(_project.TakeIn);
             Take(news, _file);
             _question = _project.Questions.FirstOrDefault();
 
@@ -267,6 +290,14 @@ namespace mbi.window.pages
                 standing.Add((value, row));
             }
             return standing;
+        }
+
+        // The row of a replaced value, whatever it is called now, or null.
+        private RowSnapshot RowOf(Replaced value)
+        {
+            string now = null;
+            if (value.Names == null ? !value.IsOnlyRow : !value.Names.All(value.TableId).TryGetValue(value.Then, out now)) return null;
+            return Rows()(value.TableId, now);
         }
 
         // Not in a column of the user's own.

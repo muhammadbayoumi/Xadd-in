@@ -59,42 +59,74 @@ namespace Window.Pages.Tests
 
             internal ExcelLike Sheets { get; }
 
-            /// <summary>How often it was brought to the front, saved, and given result sheets.</summary>
-            internal int Shown, Saves, Results;
+            /// <summary>The questions it holds.</summary>
+            internal string Questions;
+
+            /// <summary>How often it was brought to the front and saved, and how often its cells were asked for.</summary>
+            internal int Shown, Saves, Asked;
+
+            /// <summary>The result sheets it was given, and those that its file has.</summary>
+            internal ProjectFileResults Results, SavedResults;
 
             /// <summary>Why it takes no result sheets, or null.</summary>
             internal string NoResults;
 
-            /// <summary>What it answers a save; Written to do it.</summary>
-            internal WriteResult SaveAnswer = WriteResult.Written;
+            /// <summary>What it answers a save, a read of its questions, and a write of them; Written to do it.</summary>
+            internal WriteResult SaveAnswer = WriteResult.Written, ReadAnswer = WriteResult.Written, QuestionsAnswer = WriteResult.Written;
 
             /// <summary>What happens there as it was saved, before anybody hears of it.</summary>
             internal Action Saving = () => { };
 
+            // A closed one answers nothing any more.
+            private bool _isClosed;
+            private static readonly WriteResult Closed = WriteResult.Fail(WriteOutcome.Missing, "The workbook is closed.");
+
             public string Path { get; private set; }
 
-            public ITableStore Cells => Sheets;
+            public ITableStore Cells
+            {
+                get
+                {
+                    Asked++;
+                    return _isClosed ? new ExcelLike(_program._format, new TableContent[0]) : (ITableStore)Sheets;
+                }
+            }
 
-            public string Questions { get; private set; }
+            public WriteResult ReadQuestions(out string questions)
+            {
+                WriteResult answer = _isClosed ? Closed : ReadAnswer;
+                questions = answer.Outcome == WriteOutcome.Written ? Questions : null;
+                return answer;
+            }
 
             public WriteResult WriteQuestions(string questions)
             {
-                Questions = questions;
-                return WriteResult.Written;
+                WriteResult answer = _isClosed ? Closed : QuestionsAnswer;
+                if (answer.Outcome == WriteOutcome.Written) Questions = questions;
+                return answer;
             }
 
             public string WriteResults(ProjectFileResults results)
             {
-                Results++;
+                if (NoResults == null) Results = results;
                 return NoResults;
             }
 
             public WriteResult Save()
             {
+                if (_isClosed) return Closed;
                 if (SaveAnswer.Outcome != WriteOutcome.Written) return SaveAnswer;
                 Saves++;
+                SavedResults = Results;
+
+                // It saves what it holds, whether anybody can read it just now or not. A table that is gone is missing in the file.
+                string busy = Sheets.BusyTable;
+                Sheets.BusyTable = null;
                 List<TableContent> tables = _program._format.Tables.Select(t => Sheets.Read(t)).Where(r => r.Found).Select(r => OpenProject.ContentOf(r.Snapshot)).ToList();
-                _program._files.Files[Path] = ProjectFileRead.Of(tables, new string[0], new UnreadCell[0], null, Questions, _date1904);
+                Sheets.BusyTable = busy;
+                List<TableSchema> missing = _program._format.Tables.Where(t => tables.All(h => h.TableId != t.TableId)).ToList();
+                _program._files.Files[Path] = ProjectFileRead.Of(_program._format.Tables.Select(t => tables.FirstOrDefault(h => h.TableId == t.TableId) ?? _program._format.Starting(t)).ToList(), missing.Select(t => t.TableId).ToList(),
+                    new UnreadCell[0], null, Questions, _date1904);
                 Saving();
                 _program.Saved?.Invoke(this);
                 return WriteResult.Written;
@@ -110,11 +142,16 @@ namespace Window.Pages.Tests
             /// <summary>The user closes it, saved or not.</summary>
             internal void Closes()
             {
+                _isClosed = true;
                 _program._books.Remove(this);
                 _program.Closed?.Invoke(this);
             }
 
-            public void Show() => Shown++;
+            public void Show()
+            {
+                if (_isClosed) throw new InvalidOperationException("The workbook is closed.");
+                Shown++;
+            }
         }
     }
 }
