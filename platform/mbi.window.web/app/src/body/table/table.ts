@@ -1023,6 +1023,8 @@ export class Table {
 
   get focused() { return this.here; }
   get connected() { return this.root.isConnected; }
+  /** Whether it was filled, and has no cell in that column to give. */
+  lacks(column: string) { return this.columns.length > 0 && !(this.grid && this.columns.some(({ name }) => name === column)); }
 
   notice(text: string, error = false) {
     this.error = error;

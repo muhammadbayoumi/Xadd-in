@@ -376,6 +376,34 @@ test('An older reply cannot release the next keys', async () => {
 });
 
 
+
+// Whether every key of the page is held, wherever the keyboard is.
+const deaf = (page) => {
+  const key = new page.KeyboardEvent('keydown', { key: 'F4', code: 'F4', keyCode: 115, bubbles: true, cancelable: true });
+  page.document.body.dispatchEvent(key);
+  return key.defaultPrevented;
+};
+
+test('A go that no cell can take ends the wait', async () => {
+  const made = { ...full, open: { ...full.open, page: 'made' } };
+  const answers = [['cancel', 'Cancel'], ['second', "Don't save"], ['action', 'Save']].map(([answer, label], at) => ({ answer, press: 901 + at, label }));
+  for (const [name, table, more, then] of [
+    ['a reason in place of rows', tableOf(0, 4, { head: { none: 'Not there.' } }), { row: 0 }],
+    ['a column that is not there', tableOf(3), { column: 'Hidden' }],
+    ['words in place of the page', null, {}, { t: 'words', v: 1, text: 'It cannot be shown.' }],
+    ['a question over the page', null, {}, { ...made, ask: { title: 'Save?', text: 'Else it is lost.', answers } }],
+  ]) {
+    const { page } = await pageKey(), { turn } = page.sent.find(({ t }) => t === 'press');
+    await type('9');
+    page.say({ ...made, rowTurn: turn });
+    if (table) page.say(table);
+    page.say({ t: 'go', v: 1, turn, page: 'made', table: 'made', row: 2, column: 'C1', ...more });
+    if (then) page.say(then);
+    await new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+    equal([name, deaf(page)], [name, false]);
+  }
+});
+
 test('The first frame waits for the table', async () => {
   const { page, check, get } = await open(1100, 640, false);
   check('.page-room');

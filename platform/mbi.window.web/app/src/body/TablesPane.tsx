@@ -4,7 +4,7 @@ import { changesBody, showLine, shownProject } from '../frame/PageRoom';
 import type { Answer } from './messages';
 import { fits, isBeforeAdd, nextEdit, received } from './table/edits';
 import { Table } from './table/table';
-import { drawn, leaving, rowGo } from './rowPress';
+import { drawn, dropKeys, leaving, rowGo } from './rowPress';
 import { openMenu } from '../controls/menu.js';
 import { RowMenu } from './table/rows';
 import { ignoreSecondClick } from '../controls/held.js';
@@ -69,7 +69,7 @@ on('go', (place) => {
   if (!target || target.page !== place.page) return rowGo(place);
   // The window answers in order, so while Add waits for its answer this one is older than the press: the cursor is where the user put it.
   // An undo has a second answer where Excel is long in reading, and that one can come after Add's.
-  if ([...open.values()].some(table => table.adding) || isBeforeAdd(place.edit)) return;
+  if ([...open.values()].some(table => table.adding) || isBeforeAdd(place.edit)) return place.turn === undefined ? undefined : dropKeys();
   for (const table of open.values()) table.cancelGo();
   const typing = editor();
   // With no cell to go to it only gives the keyboard, and an open cell has it already.

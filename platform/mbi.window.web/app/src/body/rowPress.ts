@@ -36,9 +36,14 @@ export function leaving(table: Table) {
   if (waiting?.target === table || (waiting?.source === table && !waiting.moving)) waiting = undefined;
 }
 
-window.addEventListener('mousedown', () => { waiting = undefined; }, true);
+/** Forgets the press and its keys, where no table can take them any more. */
+export function dropKeys() { waiting = undefined; }
+
+window.addEventListener('mousedown', dropKeys, true);
 window.addEventListener('keydown', event => {
   if (!waiting || event.isComposing || event.altKey || event.metaKey) return;
+  // A question that opened meanwhile has the keyboard, and no cell can get it.
+  if (document.querySelector('dialog[open]')) return dropKeys();
   const { key, code, ctrlKey, shiftKey, keyCode, repeat } = event;
   // Let the browser deliver paste with the clipboard as it is now. Other frame shortcuts still work.
   if (ctrlKey && ![65, 89, 90].includes(keyCode) && !key.startsWith('Arrow') && key !== 'Enter') return;
@@ -91,8 +96,10 @@ export function drawn(table: Table, id: string) {
   if (!waiting) return;
   const { destination, target, cell } = waiting;
   if (destination ? destination.page !== table.page || destination.table !== id : target !== table) return;
-  waiting.target = table;
   const spot = destination ?? cell;
+  // It says why it has no rows, or has no such column: the cell will not come, and every key would be held for good.
+  if (table.lacks(spot.column)) return dropKeys();
+  waiting.target = table;
   if (!table.atCell(spot.row, spot.column)) table.go(spot.row, spot.column);
   deliver(table, spot);
 }
