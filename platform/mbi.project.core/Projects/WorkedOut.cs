@@ -70,7 +70,7 @@ namespace mbi.platform.projects
                     if (tie.To < 0) continue;
                     CellValue mine = hereRows[tie.To][inHere];
                     if (ProjectJoin.Alike(mine, value)) continue;
-                    if (ProjectJoin.Alike(mine, was) || (isOwn && mine.IsBlank))
+                    if (ProjectJoin.Alike(mine, was))
                     {
                         if (!isOwn) worked.Came++;
                     }

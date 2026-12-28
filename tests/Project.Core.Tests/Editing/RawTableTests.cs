@@ -67,7 +67,7 @@ namespace Platform.Tests.Editing
         [Fact]
         public void A_cell_holds_a_formula_where_its_formula_is_not_its_own_text()
         {
-            object[,] values = Block(Row("P1", 2.0), Row("=1+1", 3.0), Row("=RC[1]", "=R1C1")), formulas = Block(Row("P1", "=1+1"), Row("=1+1", "3"), Row("=RC[1]", "=R1C1"));
+            object[,] values = Block(Row("P1", 2.0), Row("=1+1", 3.0), Row("=B1", "=A1")), formulas = Block(Row("P1", "=1+1"), Row("=1+1", "3"), Row("=B1", "=A1"));
             var asked = new List<(int, int)>();
             var raw = new RawTable("Piles", 3, 2, Header, 3, values, DBNull.Value, formulas, (row, column) =>
             {
@@ -75,7 +75,7 @@ namespace Platform.Tests.Editing
                 return row == 2 && column == 1;
             });
             Assert.True(raw.TellsFormulas);
-            Assert.Equal(new[] { null, "=1+1", null, null, null, "=R1C1" }, Enumerable.Range(0, 6).Select(i => raw.FormulaAt(i / 2, i % 2)));
+            Assert.Equal(new[] { false, true, false, false, false, true }, Enumerable.Range(0, 6).Select(i => raw.HoldsFormula(i / 2, i % 2)));
             Assert.Equal(new[] { (1, 0), (2, 0), (2, 1) }, asked);
         }
 
@@ -86,10 +86,10 @@ namespace Platform.Tests.Editing
 
             // One with none needs not be asked.
             var none = new RawTable("Piles", 3, 2, Header, 1, Block(Row("P1", 1.0)), false);
-            Assert.Equal((true, false), (none.TellsFormulas, none.FormulaAt(0, 1) != null));
+            Assert.Equal((true, false), (none.TellsFormulas, none.HoldsFormula(0, 1)));
 
             // One cell alone: Excel gives its formula bare.
-            Assert.Equal("=A1", new RawTable("Marks", 3, 1, "Mark", 1, "P1", true, "=A1").FormulaAt(0, 0));
+            Assert.True(new RawTable("Marks", 3, 1, "Mark", 1, "P1", true, "=A1").HoldsFormula(0, 0));
             Assert.Equal("bodyFormula", Assert.Throws<ArgumentException>(() => new RawTable("Piles", 3, 2, Header, 1, Block(Row("P1", 1.0)), true, "=A1")).ParamName);
         }
 

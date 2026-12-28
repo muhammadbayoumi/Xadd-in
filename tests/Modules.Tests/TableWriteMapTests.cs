@@ -374,7 +374,7 @@ namespace Modules.Tests
             var values = new Dictionary<string, CellValue> { ["Notes"] = CellValue.Empty, [Thickness] = CellValue.FromNumber(1200.0), [Cap] = CellValue.FromText("C1") };
             TableRowInsert Of(IReadOnlyDictionary<string, CellValue> row) => Assert.Single(TableWriteMap.Insert(TwoCaps(), Caps, 2, new[] { row }).Inserts);
 
-            TableRowInsert added = Of(new RowCells(values, new NamelessCell[0], null, true));
+            TableRowInsert added = Of(new RowCells(values, new NamelessCell[0], true));
 
             Assert.True(added.KeepsFormulas);
             Assert.Equal(new[] { 2, 3 }, added.Cells.Select(c => c.Column).OrderBy(c => c));
@@ -383,21 +383,6 @@ namespace Modules.Tests
             // A deleted row that comes back in the add-in's own table is written whole, as it always was.
             Assert.False(Of(new RowCells(values, new NamelessCell[0])).KeepsFormulas);
             Assert.False(Of(values).KeepsFormulas);
-        }
-
-        // A row that moves stands as it stood: its formulas, its values, and a blank over what Excel fills.
-        [Fact]
-        public void Insert_of_a_row_that_moves_gives_its_formulas_and_its_blank_cells()
-        {
-            var row = new RowCells(new Dictionary<string, CellValue> { ["Notes"] = CellValue.Empty, [Cap] = CellValue.FromText("C1") }, new NamelessCell[0],
-                                   new Dictionary<string, string> { [Thickness] = "=RC[1]*2", ["Gone"] = "=1" });
-
-            TableRowInsert moved = Assert.Single(TableWriteMap.Insert(TwoCaps(), Caps, 2, new[] { row }).Inserts);
-
-            Assert.False(moved.KeepsFormulas);
-            Assert.Equal(new (int, object)[] { (1, null), (3, "'C1") }, moved.Cells.OrderBy(c => c.Column).Select(c => (c.Column, c.Value2)));
-            TableCellWrite formula = Assert.Single(moved.Formulas);
-            Assert.Equal((1, 2, (object)"=RC[1]*2"), (formula.BodyRow, formula.Column, formula.Value2));
         }
 
         // What the project holds goes into the open workbook as it is: a text in a number column, and one in a column of the user's own.

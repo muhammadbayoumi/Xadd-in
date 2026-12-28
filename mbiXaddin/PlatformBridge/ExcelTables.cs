@@ -193,9 +193,8 @@ namespace mbiXaddin.PlatformBridge
                     hasFormula = body.HasFormula;
 
                     // Which cells hold one is asked only where some do.
-                    if (!(hasFormula is bool all) || all) bodyFormula = body.FormulaR1C1;
+                    if (!(hasFormula is bool all) || all) bodyFormula = body.Formula;
                 }
-            }
 
                 return new ExcelTableRead(
                     ExcelTableReadStatus.Read,

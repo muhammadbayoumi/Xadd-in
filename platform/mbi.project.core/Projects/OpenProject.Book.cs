@@ -65,9 +65,6 @@ namespace mbi.platform.projects
         // Which cells of its tables hold a formula.
         private Dictionary<string, FormulaCells> _bookFormulas = new Dictionary<string, FormulaCells>(StringComparer.Ordinal);
 
-        // The formulas of rows that a refused writing took out there and did not put back, by table.
-        private readonly Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> _onTheWay = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>>(StringComparer.Ordinal);
-
         // What was written since the last read. Each writing is looked at right after it, so something is here only where that look was refused.
         private readonly Dictionary<string, BookWriting> _unsure = new Dictionary<string, BookWriting>(StringComparer.Ordinal);
 
@@ -158,10 +155,11 @@ namespace mbi.platform.projects
                         ties = ties.Where(t => t.Name != null && since.ContainsKey(t.Name)).Select(t => new BookWriting.Tie { Known = t.Known, There = t.There, To = places.TryGetValue(since[t.Name], out int at) ? at : -1 }).ToList();
                     }
                 }
-                WorkedOut one = WorkedOut.Of(Product.Format.Tables.First(t => t.TableId == tableId), t => KeysOf(tableId, t), formulas[tableId], held[tableId], mine[tableId], tables[tableId], names[tableId], ties, isWritten);
+                TableSchema schema = Product.Format.Tables.First(t => t.TableId == tableId);
+                WorkedOut one = WorkedOut.Of(schema, t => KeysOf(tableId, t), formulas[tableId], held[tableId], mine[tableId], tables[tableId], names[tableId], ties, isWritten);
                 worked.Add(tableId, one);
                 held[tableId] = one.Known;
-                mine[tableId] = one.Here;
+                mine[tableId] = BookWriting.InOrderOf(schema, tables[tableId], one.Here, one.Names);
                 names[tableId] = one.Names;
             }
 
@@ -310,12 +308,9 @@ namespace mbi.platform.projects
             bool hasLeft = false;
             foreach (TableSchema schema in Product.Format.Tables.Where(s => !_bookLacks.Contains(s.TableId)))
             {
-                _onTheWay.TryGetValue(schema.TableId, out IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> onTheWay);
-                var writing = new BookWriting(schema, _book.Tables[schema.TableId], _wrote.Tables[schema.TableId], _book.Names.All(schema.TableId), _bookFormulas[schema.TableId], onTheWay);
+                var writing = new BookWriting(schema, _book.Tables[schema.TableId], _wrote.Tables[schema.TableId], _book.Names.All(schema.TableId), _bookFormulas[schema.TableId]);
                 _unsure.Add(schema.TableId, writing);
-                WriteResult result;
-                try { result = writing.Run(cells); }
-                finally { _onTheWay[schema.TableId] = writing.OnTheWay; }
+                WriteResult result = writing.Run(cells);
                 if (!writing.HasCalled) _unsure.Remove(schema.TableId);
                 hasLeft |= writing.HasLeft;
                 if (result.Outcome == WriteOutcome.Written) continue;
@@ -450,8 +445,7 @@ namespace mbi.platform.projects
                 if (!isRead || !hasBook)
                 {
                     taken.News = TakeIn(content.Tables.Where(t => !content.Missing.Contains(t.TableId)).ToDictionary(t => t.TableId, StringComparer.Ordinal), new HashSet<string>(content.Missing, StringComparer.Ordinal),
-                        Product.Format.Tables.ToDictionary(t => t.TableId, t => hasBook && _bookFormulas.TryGetValue(t.TableId, out FormulaCells formulas)
-                            ? formulas.InFile(_book.Tables[t.TableId], content.Tables.First(f => f.TableId == t.TableId), table => KeysOf(t.TableId, table), t) : FormulaCells.None, StringComparer.Ordinal), content.OpenQuestions, false, file);
+                        Product.Format.Tables.ToDictionary(t => t.TableId, t => new FormulaCells(content.Tables.First(f => f.TableId == t.TableId), content.Formulas, t), StringComparer.Ordinal), content.OpenQuestions, false, file);
                 }
                 else
                 {
@@ -491,7 +485,6 @@ namespace mbi.platform.projects
             }
             _bookLacks.Clear();
             _bookFormulas.Clear();
-            _onTheWay.Clear();
             _unsure.Clear();
         }
     }

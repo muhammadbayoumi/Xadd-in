@@ -59,14 +59,35 @@ namespace mbi.platform.projects
         public UnreadReason Reason { get; }
     }
 
+    /// <summary>A cell that holds a formula in a file.</summary>
+    public struct FormulaCell
+    {
+        internal FormulaCell(string tableId, int sheetRow, int column)
+        {
+            TableId = tableId;
+            SheetRow = sheetRow;
+            Column = column;
+        }
+
+        /// <summary>The id of its table.</summary>
+        public string TableId { get; }
+
+        /// <summary>Its row in the sheet.</summary>
+        public int SheetRow { get; }
+
+        /// <summary>Its column in the table, counted from 0.</summary>
+        public int Column { get; }
+    }
+
     /// <summary>A project file as it was read, or why it was not (#1956, section 4.2 of its design).</summary>
     public sealed class ProjectFileRead
     {
         private static readonly IReadOnlyList<TableContent> NoContent = new TableContent[0];
 
         private ProjectFileRead(FileOutcome outcome, string reason, IReadOnlyList<TableContent> tables, IReadOnlyList<string> missing, IReadOnlyList<UnreadCell> unread,
-                                string readOnlyReason, string openQuestions, bool date1904)
+                                string readOnlyReason, string openQuestions, bool date1904, IReadOnlyList<FormulaCell> formulas = null)
         {
+            Formulas = formulas ?? new FormulaCell[0];
             Outcome = outcome;
             Reason = reason;
             Tables = tables;
@@ -81,8 +102,8 @@ namespace mbi.platform.projects
             => new ProjectFileRead(outcome, reason, NoContent, new string[0], new UnreadCell[0], null, null, false);
 
         internal static ProjectFileRead Of(IReadOnlyList<TableContent> tables, IReadOnlyList<string> missing, IReadOnlyList<UnreadCell> unread,
-                                           string readOnlyReason, string openQuestions, bool date1904)
-            => new ProjectFileRead(FileOutcome.Read, null, tables, missing, unread, readOnlyReason, openQuestions, date1904);
+                                           string readOnlyReason, string openQuestions, bool date1904, IReadOnlyList<FormulaCell> formulas = null)
+            => new ProjectFileRead(FileOutcome.Read, null, tables, missing, unread, readOnlyReason, openQuestions, date1904, formulas);
 
         /// <summary>How it ended.</summary>
         public FileOutcome Outcome { get; }
@@ -98,6 +119,9 @@ namespace mbi.platform.projects
 
         /// <summary>The cells whose value could not be read.</summary>
         public IReadOnlyList<UnreadCell> Unread { get; }
+
+        /// <summary>The cells that hold a formula in the file. Their values are those that were saved with it. What this program wrote or kept itself has none.</summary>
+        public IReadOnlyList<FormulaCell> Formulas { get; }
 
         /// <summary>
         /// Why the file must never be saved over, in words for the user, or null when it may be. A newer version of the product wrote

@@ -102,6 +102,7 @@ namespace mbi.project.file
             var tables = new List<TableContent>();
             var missing = new List<string>();
             var unread = new List<UnreadCell>();
+            var formulas = new List<FormulaCell>();
             foreach (TableSchema schema in format.Tables)
             {
                 WorkbookTable table;
@@ -114,10 +115,11 @@ namespace mbi.project.file
                 tables.Add(Content(schema, table));
                 unread.AddRange(table.Unread.OrderBy(u => u.SheetRow).ThenBy(u => u.Column)
                                             .Select(u => new UnreadCell(schema.TableId, table.Headers[u.Column], u.SheetRow, u.Reason)));
+                formulas.AddRange(table.Formulas.Select(f => new FormulaCell(schema.TableId, f.SheetRow, f.Column)));
             }
             string questions;
             workbook.Properties.TryGetValue(ProjectFileMarks.Questions(format), out questions);
-            return ProjectFileRead.Of(tables, missing, unread, ReadOnlyReason(workbook, format), questions, workbook.Date1904);
+            return ProjectFileRead.Of(tables, missing, unread, ReadOnlyReason(workbook, format), questions, workbook.Date1904, formulas);
         }
 
         // The rows from the first to the last that holds something. Blank ones between them keep their place, and those after them are no
