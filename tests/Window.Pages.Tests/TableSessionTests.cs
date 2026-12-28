@@ -507,6 +507,28 @@ namespace Window.Pages.Tests
             Assert.Equal(N(12), d.Held(Length, 1));
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_refused_immediate_copy_leaves_its_reason_and_no_row(bool busyFirst)
+        {
+            var desk = TakingRows();
+            desk.Session.Take(desk.Part.WithAddCopyingLast(writeCopy: true)
+                .WithNewRow(read => new NewRowFill(new Dictionary<string, CellValue> { [Pile] = T("P3") },
+                    read.Table.BodyRowCount), Pile));
+            desk.Store.FailInserts = busyFirst ? WriteOutcome.Busy : WriteOutcome.Conflict;
+            desk.Session.Add(1, -1);
+            if (busyFirst)
+            {
+                Assert.Equal(CellState.Waiting, desk.Told.Last().Became);
+                desk.Store.FailInserts = WriteOutcome.Conflict;
+                desk.Edits.RetryPending();
+            }
+            Assert.Equal(CellState.Refused, desk.Told.Last().Became);
+            Assert.False(string.IsNullOrEmpty(desk.Told.Last().Reason));
+            Assert.Equal(new[] { 1, 2 }, desk.Session.Rows);
+        }
+
         private static Desk TakingRows() => new Desk(part => part.WithWords(new TablePartWords("Add", "New", "Empty")).WithAddCopyingLast());
 
         [Fact]
@@ -941,6 +963,30 @@ namespace Window.Pages.Tests
             desk.Session.Delete(3, new[] { 1, 1, 2, 100 });
             Assert.Empty(desk.Session.Rows);
             Assert.Equal("Delete rows", desk.Edits.UndoDescription);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_draft_belongs_to_the_choice_it_began_under(bool add)
+        {
+            var desk = TakingRows();
+            TablePart For(string type) => desk.Part.Showing(row => row[Pile] == T(type), type);
+            desk.Session.Take(For("P1"));
+            int row = add ? desk.Session.Add() : -1;
+            desk.Session.Draft(row, Length, "11.");
+            Assert.NotNull(desk.Session.Open);
+            desk.Session.Take(For("P2"));
+            Assert.Null(desk.Session.Open);
+            Assert.Equal(new[] { 2 }, desk.Session.Rows);
+            desk.Session.Take(For("P1"));
+            Assert.Equal("11.", desk.Session.Open.Text);
+            if (add)
+            {
+                Assert.Contains(row, desk.Session.Rows);
+                Assert.Contains("11", desk.Cell(row, Length));
+            }
+            Assert.Equal(0, desk.Writes);
         }
 
         [Fact]
