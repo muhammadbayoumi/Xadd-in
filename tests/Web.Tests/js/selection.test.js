@@ -29,6 +29,22 @@ async function openTable({ count = 100, theme = 'clay.light', width = 800, messa
   return { page, grid, card, all, place, style, at, picked, cell, whole, selects, frame };
 }
 
+test('Left and a drag stop beside and on the second key', async () => {
+  const { card, cell, at, place, frame } = await openTable({ width: 600, message: tableOf(4, 10, { head: { keys: [0, 1] } }) });
+  const edge = place(cell(1, 1)).right;
+  await press('End');
+  for (let i = 9; i > 2; i--) await press('ArrowLeft');
+  equal([at(), place(cell(1, 2)).left], ['1/2', edge]);
+  await press('End');
+  await frame();
+  const from = place(cell(1, 9)), x = edge - 10, y = from.top + 12;
+  await mouse('mousePressed', from.left + 10, y, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseMoved', x, y, { button: 'left', buttons: 1 });
+  await until(() => at() !== '1/9');
+  await mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 });
+  equal([at(), card().scrollLeft > 0], ['1/1', true]);
+});
+
 test('Only a new table restores and reveals the cursor', async () => {
   const message = { ...tableOf(100), cursor: { row: 96, column: 'C2' } };
   const { page, grid, at, whole, frame } = await openTable({ message });

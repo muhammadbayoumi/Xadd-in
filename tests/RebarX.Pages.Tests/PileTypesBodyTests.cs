@@ -43,16 +43,18 @@ namespace RebarX.Pages.Tests
             Assert.Contains("pile-types", _events);
         }
 
-        [Fact]
-        public void An_unread_table_explains_why_there_are_no_types()
+        [Theory]
+        [InlineData(WriteOutcome.Missing, "The table RebarX_PileTypes is not in this workbook.")]
+        [InlineData(WriteOutcome.Failed, "Pile types could not be read. Choose Recognize again.")]
+        public void An_unread_table_explains_why_there_are_no_types(WriteOutcome outcome, string expected)
         {
             Open();
             var work = (RebarXProject)_project.Work;
-            var missing = ReadResult.Fail(WriteOutcome.Missing, null);
-            var body = PileTypesBody.Of(schema => schema == RebarXTables.PileTypes ? missing : work.ReadOf(schema),
+            var unread = ReadResult.Fail(outcome, null);
+            var body = PileTypesBody.Of(schema => schema == RebarXTables.PileTypes ? unread : work.ReadOf(schema),
                 new RebarXResults(work.Core));
             var part = Assert.Single(body.Tables);
-            Assert.Equal(RebarXWords.Unread(RebarXTables.PileTypes, missing), part.WhyNoRows);
+            Assert.Equal(expected, part.WhyNoRows);
             Assert.True(part.FaultsInFindings);
             Assert.Equal("Add pile type", part.Words.Add);
         }
