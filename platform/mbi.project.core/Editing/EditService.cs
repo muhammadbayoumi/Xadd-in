@@ -1202,8 +1202,8 @@ namespace mbi.platform.editing
                 return false;
             // The store proves the edited cell itself.
             string edited = (planned as PlannedSet)?.Header;
-            for (int c = 0; c < before.Headers.Count; c++)
-                if (old.At(c) != row.At(c) && (edited == null || !TableHeaders.Comparer.Equals(TableHeaders.Normalize(before.Headers[c]), edited)) &&
+            for (int c = 0; c < now.Headers.Count; c++)
+                if (old.At(c) != row.At(c) && (edited == null || !TableHeaders.Comparer.Equals(TableHeaders.Normalize(now.Headers[c]), edited)) &&
                     !IsWorkedOut(before, now, c, old, row))
                     return false;
             return true;

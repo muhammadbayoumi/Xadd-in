@@ -393,11 +393,11 @@ namespace mbiXaddin.PlatformBridge
         /// apart, and another table is refused with the code of a busy Excel (<see cref="ExcelRefusals"/>), so that the edit would wait for good.
         /// </summary>
         internal static WriteResult NoRoom(string header, string sheetName) => WriteResult.Fail(WriteOutcome.NoColumn,
-            "The column '" + header + "' has no room on the sheet '" + sheetName + "': something stands to the right of the table. Move it, then try again.");
+            "The column '" + header + "' has no room on the sheet '" + sheetName + "': something stands to the right of the table, or the sheet ends there. Make room, then try again.");
 
         /// <summary>Excel refused to add a column, and gives no reason.</summary>
         internal static WriteResult NotAdded(string header, string sheetName) => WriteResult.Fail(WriteOutcome.NoColumn,
-            "Excel did not add the column '" + header + "' on the sheet '" + sheetName + "'. If a cell is being edited there, finish it, then try again.");
+            "Excel did not add the column '" + header + "' on the sheet '" + sheetName + "'. If a cell is being edited there, finish it. If cells to the right of the table are merged, unmerge them. Then try again.");
 
         // A table not read: its read's outcome and detail.
         private static WriteResult NotRead(ReadResult read) => WriteResult.Fail(read.Outcome, read.Detail);

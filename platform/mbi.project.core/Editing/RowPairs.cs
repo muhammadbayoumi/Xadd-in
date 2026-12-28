@@ -43,7 +43,7 @@ namespace mbi.platform.editing
         /// <summary>The rows of a read as <see cref="ByContents"/> takes them: every column, the user's own too.</summary>
         internal static IReadOnlyList<(int SheetRow, IReadOnlyList<CellValue> Cells)> Of(TableSnapshot table) => Of(table, table.Headers.Count);
 
-        /// <summary>The rows by their first columns alone.</summary>
+        /// <summary>The rows as a table with as many columns has them: those behind the table's own are blank.</summary>
         internal static IReadOnlyList<(int SheetRow, IReadOnlyList<CellValue> Cells)> Of(TableSnapshot table, int columns) =>
             table.Rows.Select(row => (row.SheetRow, (IReadOnlyList<CellValue>)Enumerable.Range(0, columns).Select(row.At).ToArray())).ToList();
 

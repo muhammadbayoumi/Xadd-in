@@ -113,7 +113,7 @@ namespace Modules.Tests
             var table = new Table { HasRoom = false };
             WriteResult result = Put(table);
             Assert.Equal((WriteOutcome.NoColumn, 0), (result.Outcome, table.Steps.Count));
-            Assert.Equal("The column '" + Two[0].Header + "' has no room on the sheet 'RebarX Settings': something stands to the right of the table. Move it, then try again.", result.Detail);
+            Assert.Equal("The column '" + Two[0].Header + "' has no room on the sheet 'RebarX Settings': something stands to the right of the table, or the sheet ends there. Make room, then try again.", result.Detail);
         }
 
         // "Busy" would wait, with every edit after it, for something that may never end.

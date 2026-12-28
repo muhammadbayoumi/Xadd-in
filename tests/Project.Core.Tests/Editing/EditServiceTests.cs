@@ -606,6 +606,53 @@ namespace Platform.Tests.Editing
             Assert.Equal("a: z: b:25", string.Join(" ", rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Name"] + ":" + r["Length"])));
         }
 
+        // Two rows that hold the same but for what stands under a column that came behind: that alone tells them apart, so it counts.
+        [Theory]
+        [InlineData("Length")]
+        [InlineData("Mine")]
+        public void An_edit_that_waits_goes_to_no_other_row_that_only_a_later_column_tells_apart(string header)
+        {
+            CellValue Of(double first, string second) => header == "Mine" ? T(second) : N(first);
+            var rig = new Rig(new[] { "No", "Name" }, new[] { None, T("x") }, new[] { None, T("x") });
+            rig.Store.FailNext(WriteOutcome.Busy);
+            RowRef first = rig.At(HeaderRow + 1);
+            Assert.Equal(EditStatus.Waiting, rig.Service.Submit(new EditBatch("N").Set("items", first, "Name", T("y"))).Status);
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", header }, new[] { new[] { None, T("x"), Of(2, "second") }, new[] { None, T("x"), Of(1, "first") } });
+
+            rig.Service.RetryPending();
+            Assert.Equal(EditStatus.Refused, rig.Ended.Single().Status);
+            Assert.Equal("x x", string.Join(" ", rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Name"])));
+        }
+
+        // Rows of one name, and the value that the window wrote is all that tells which is which once they are numbered again.
+        [Fact]
+        public void Rows_of_one_name_that_were_numbered_again_are_told_by_the_new_columns_value()
+        {
+            var rig = new Rig(new[] { "No", "Name" }, new[] { N(1), T("x") }, new[] { N(2), T("x") }, new[] { N(3), T("x") });
+            RowRef one = rig.At(HeaderRow + 1), two = rig.At(HeaderRow + 2);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", one, "Length", N(10))).Status);
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Length" }, new[] { new[] { N(1), T("x"), None }, new[] { N(2), T("x"), N(10) }, new[] { N(3), T("x"), None }, new[] { N(4), T("x"), None } });
+
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", two, "Length", N(25))).Status);
+            Assert.Equal(new[] { None, N(10), None, None }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
+        }
+
+        // Nobody numbered anything again: a note beside each row is no sign of it, and the edit is written.
+        [Fact]
+        public void Notes_that_came_beside_the_rows_are_no_new_numbers()
+        {
+            var rig = new Rig(new[] { "No", "Name" }, new[] { N(1), T("x") }, new[] { N(2), T("x") });
+            RowRef one = rig.At(HeaderRow + 1), two = rig.At(HeaderRow + 2);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", one, "Length", N(10))).Status);
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Length", "Mine" }, new[] { new[] { N(1), T("x"), N(10), T("a") }, new[] { N(2), T("x"), None, T("b") } });
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", two, "Length", N(25))).Status);
+        }
+
         [Fact]
         public void A_column_that_could_not_be_added_refuses_the_edit_with_its_reason_and_holds_nothing_back()
         {
