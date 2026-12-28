@@ -94,7 +94,7 @@ namespace Window.Web.Tests
             string message = Assert.Single(Read());
             Change(Guide());
             Assert.Empty(Read());
-            Assert.Contains("viewBox=\\\"0 0 240 128", message);
+            Assert.Contains("viewBox=\\\"0 0 63.5 33.867", message);
             Assert.Equal(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "../../../../Web.Tests/js/facts.data.js"))[2],
                 "export const guide = " + message.Replace(project.Key, "ductx") + ";");
         }

@@ -67,10 +67,14 @@ namespace mbi.window.pages
         public FactsLook Look { get; }
     }
 
-    /// <summary>A fixed-size guide to the inputs. One scene unit is one logical pixel.</summary>
+    /// <summary>
+    /// A fixed-size guide to the inputs. One scene unit is one logical pixel, x from 0 to the width and y from 0 at the foot to the
+    /// height. So a line stands where it is given, whatever else the sketch leaves out. Its role gives a line its weight, as on a sheet,
+    /// and a label takes its size in <see cref="SizeUnit.Device"/>.
+    /// </summary>
     public sealed class GuideSketch
     {
-        /// <summary>Centres the scene in the given space without fitting or zooming it.</summary>
+        /// <summary>Gives the scene in its frame. Nothing is fitted, centred or zoomed.</summary>
         public GuideSketch(string caption, string says, Scene scene, int width, int height)
         {
             Caption = FactsBody.Need(caption, nameof(caption));
@@ -79,8 +83,8 @@ namespace mbi.window.pages
             if (width < 1 || width > 280) throw new ArgumentOutOfRangeException(nameof(width));
             if (height < 1) throw new ArgumentOutOfRangeException(nameof(height));
             var bounds = scene.Extents;
-            if (!bounds.IsEmpty && (bounds.Width > width || bounds.Height * scene.VerticalExaggeration > height))
-                throw new ArgumentException("The scene exceeds the guide's size.", nameof(scene));
+            if (scene.VerticalExaggeration != 1 || (!bounds.IsEmpty && (bounds.MinX < 0 || bounds.MinY < 0 || bounds.MaxX > width || bounds.MaxY > height)))
+                throw new ArgumentException("The scene leaves the guide's frame.", nameof(scene));
             Width = width;
             Height = height;
         }

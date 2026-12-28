@@ -35,6 +35,8 @@ export function Facts({ data, name, hidden }: { data: ToPage['facts']; name?: st
       // At the minimum pane width the largest guide needs even the space of the scrollbar and border.
       el.removeAttribute('data-full');
       if (widest > el.clientWidth) el.setAttribute('data-full', '');
+      const { paddingLeft, paddingRight } = getComputedStyle(el);
+      el.toggleAttribute('data-tight', widest > el.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight));
       el.tabIndex = el.scrollHeight > el.clientHeight ? 0 : -1;
     };
     measure();

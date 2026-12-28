@@ -26,9 +26,15 @@ namespace Window.Pages.Tests
             Assert.Throws<ArgumentNullException>(() => new GuideSketch("Size", "Read", null, 240, 128));
             Assert.Throws<ArgumentOutOfRangeException>(() => new GuideSketch("Size", "Read", scene, 281, 128));
             Assert.Throws<ArgumentOutOfRangeException>(() => new GuideSketch("Size", "Read", scene, 280, 0));
-            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", scene, 173, 128));
-            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", scene, 280, 83));
+            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", scene, 206, 128));
+            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", scene, 280, 105));
             Assert.Equal(280, new GuideSketch("Size", "Read", scene, 280, 128).Width);
+            Scene Point(double x, double y, double up = 1) => new Scene(default, new[] { new Layer("at", "at",
+                new Primitive[] { new Label(default, new Point2(x, y), "A", 9, SizeUnit.Device, LabelAlignment.Centre, 0, "drawing.structure") }, 0) }, up, "at");
+            Assert.Equal(128, new GuideSketch("Size", "Read", Point(0, 0), 240, 128).Height);
+            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", Point(-1, 0), 240, 128));
+            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", Point(0, -1), 240, 128));
+            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", Point(0, 0, 2), 240, 128));
         }
 
         [Fact]

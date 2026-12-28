@@ -30,9 +30,9 @@ namespace mbi.samples
             var edge = new StrokeStyle(role, LineKind.Solid, 1.5, SizeUnit.World);
             var shapes = new Primitive[]
             {
-                new Polyline(default, new[] { new Point2(0, 0), new Point2(144, 0), new Point2(144, 70), new Point2(0, 70) }, true, edge),
-                new Label(default, new Point2(72, 84), "Width", 13 * Label.CapHeightPerEm, SizeUnit.Paper, LabelAlignment.Centre, 0, role),
-                new Label(default, new Point2(174, 35), "Height", 13 * Label.CapHeightPerEm, SizeUnit.Paper, LabelAlignment.Centre, 0, role)
+                new Polyline(default, new[] { new Point2(33, 22), new Point2(177, 22), new Point2(177, 92), new Point2(33, 92) }, true, edge),
+                new Label(default, new Point2(105, 106), "Width", 13 * Label.CapHeightPerEm, SizeUnit.Device, LabelAlignment.Centre, 0, role),
+                new Label(default, new Point2(207, 57), "Height", 13 * Label.CapHeightPerEm, SizeUnit.Device, LabelAlignment.Centre, 0, role)
             };
             var scene = new Scene(default, new[] { new Layer("size", role, shapes, 0) }, 1, "size");
             return new GuideSketch("Duct section", "Width across the top, Height along the right side.", scene, 240, 128);

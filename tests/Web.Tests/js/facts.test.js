@@ -135,7 +135,7 @@ test('Guide contrast in each look', async () => {
     const ratio = colour => (Math.max(ground, luminance(colour)) + .05) / (Math.min(ground, luminance(colour)) + .05);
     const line = style('path');
     equal([id, ratio(style('figcaption').color) >= 4.5, ratio(style('text').fill) >= 4.5,
-      ratio(line.stroke) >= 3, parseFloat(line.strokeWidth) >= 1], [id, true, true, true, true]);
+      ratio(line.stroke) >= 3, Math.round(parseFloat(line.strokeWidth) * 96 / 25.4 * 10)], [id, true, true, true, 9]);
   }
 });
 
@@ -149,6 +149,13 @@ test('A guide alone and two looks in order', async () => {
   equal(help.querySelector('dd').offsetTop > help.querySelector('dt').offsetTop, true);
 });
 
+test('A guide starts where the words start', async () => {
+  const page = await open(332);
+  page.say({ ...guide, project: frame.open.project, tab: 'details' });
+  const box = panel(page), left = e => box.querySelector(e).getBoundingClientRect().left;
+  equal([left('figcaption'), left('svg')], [left('h2'), left('h2')]);
+});
+
 test('Fixed guides wrap without sideways scroll', async () => {
   for (const width of [560, 300, 280]) {
     const page = await open(width);
@@ -160,7 +167,7 @@ test('Fixed guides wrap without sideways scroll', async () => {
 
 test('The widest guide fits the narrowest pane', async () => {
   const page = await open(280);
-  const wide = { ...sketch, width: 280, svg: sketch.svg.replace('240 128', '280 128') };
+  const wide = { ...sketch, width: 280, svg: sketch.svg.replace('0 0 63.5 ', '0 0 74.083 ') };
   page.say({ ...facts, sections: [{ ...section, sketches: [wide], facts: rows(80) }] });
   const box = panel(page), bounds = box.getBoundingClientRect(), svg = box.querySelector('svg').getBoundingClientRect();
   equal([svg.width, svg.left >= bounds.left + box.clientLeft, svg.right <= bounds.left + box.clientLeft + box.clientWidth,
