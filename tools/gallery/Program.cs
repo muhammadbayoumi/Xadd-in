@@ -44,12 +44,8 @@ namespace mbi.gallery
                     var owner = WebProduct.RebarX(log);
                     var copies = new RecoveryFolder(Path.Combine(GalleryFolder, "projects"), log);
                     projects = WebProduct.ProjectsFor(owner, log, copies);
-                    if (args.File != null)
-                    {
-                        var opened = projects.OpenAsync(Path.GetFullPath(args.File)).GetAwaiter().GetResult();
-                        if (opened.Project == null) throw new InvalidOperationException(opened.Reason);
-                    }
-                    return WebProduct.OpenProjects(args.Look, engine, store, log, owner, projects).Window;
+                    var first = args.File == null ? null : WebProduct.OpenFile(projects, args.File);
+                    return WebProduct.OpenProjects(args.Look, engine, store, log, owner, projects, first).Window;
                 });
             }
             // The recovery folder is left to Windows (#1956, design 4.4).
@@ -66,15 +62,13 @@ namespace mbi.gallery
                     if (args.File == null) return WebProduct.Open(args.Look, engine, store, log).Window;
                     var owner = WebProduct.RebarX(log);
                     projects = WebProduct.ProjectsFor(owner, log);
-                    var opened = projects.OpenAsync(Path.GetFullPath(args.File)).GetAwaiter().GetResult();
-                    if (opened.Project == null) throw new InvalidOperationException(opened.Reason);
-                    return WebProduct.Open(args.Look, engine, store, log, owner, opened.Project).Window;
+                    return WebProduct.Open(args.Look, engine, store, log, owner, WebProduct.OpenFile(projects, args.File)).Window;
                 });
             }
             finally { projects?.Dispose(); }
         }
 
-        /// <summary>--web and --web-pages: shows the window and waits until it is closed, then 0; or 1 when it could not be opened, with the reason in a dialog.</summary>
+        /// <summary>--web, --web-pages and --web-projects: shows the window and waits until it is closed, then 0; or 1 when it could not be opened, with the reason in a dialog.</summary>
         private static int ShowWeb(Func<WebEngine, IShellSettingsStore, IModuleLog, WebWindow> open)
         {
             string root = GalleryFolder;

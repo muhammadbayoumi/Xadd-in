@@ -62,17 +62,30 @@ namespace mbi.gallery
             new Projects(new[] { owner.Product }, new ProjectFiles(), TableEditorSamples.Hasher.Instance,
                 Scheduler(log), log, () => DateTimeOffset.Now, ShellContextValidation.Debounce, copies);
 
+        /// <summary>Opens the workbook that the command names, with its unsaved work of last time, before there is a window.</summary>
+        /// <exception cref="InvalidOperationException">It cannot be opened: words for the person.</exception>
+        internal static OpenProject OpenFile(Projects projects, string file)
+        {
+            // The unsaved work of last time comes first: with its file open already it would stay away. All of it runs on the thread pool, so this thread may wait.
+            projects.BringBackAsync().GetAwaiter().GetResult();
+            var opened = projects.OpenAsync(Path.GetFullPath(file)).GetAwaiter().GetResult();
+            return opened.Project ?? throw new InvalidOperationException(opened.Reason);
+        }
+
+        /// <summary>The window has closed: the copies of what is unsaved are brought up to date, for five seconds at most. The last whole one counts, also where that was not enough.</summary>
         internal static void End(Projects projects)
         {
             try { projects.KeepUnsavedAsync().Wait(TimeSpan.FromSeconds(5)); }
             finally { projects.Dispose(); }
         }
 
+        /// <summary>Opens the window on the real projects of a list. The caller ends the list, once the window has closed.</summary>
+        /// <param name="first">The project of <see cref="OpenFile"/>, which shows first; null for none.</param>
+        /// <param name="host">Asks for the names of files; null for Windows' own dialogs.</param>
         internal static ProductWindow OpenProjects(string look, WebEngine engine, IShellSettingsStore store, IModuleLog log,
-                                                   IPagedProduct owner, Projects projects, IWindowHost host = null)
+                                                   IPagedProduct owner, Projects projects, OpenProject first = null, IWindowHost host = null)
         {
             var shown = MakeWindow(look, engine, store, log, owner);
-            var workbook = projects.All.FirstOrDefault();
             shown.Follow(new WindowProjects(projects, open =>
             {
                 var project = new WindowProject(open, (Validator)open.Findings, shown.Window, log);
@@ -83,7 +96,7 @@ namespace mbi.gallery
                     finally { project.Dispose(); }
                 });
             }), host);
-            if (workbook != null) shown.Show(workbook.Key);
+            if (first != null) shown.Show(first.Key);
             shown.Open();
             return shown;
         }

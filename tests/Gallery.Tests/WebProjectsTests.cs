@@ -1,10 +1,15 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
 using mbi.gallery;
+using mbi.platform.editing;
 using mbi.platform.modules;
 using mbi.platform.projects;
 using mbi.project.file;
@@ -63,8 +68,8 @@ namespace Gallery.Tests
                     var projects = WebProduct.ProjectsFor(owner, log, copies);
                     try
                     {
-                        if (path != null) Assert.NotNull(projects.OpenAsync(path).Result.Project);
-                        using var window = WebProduct.OpenProjects("clay.dark", engine, new ShellSettingsFile(root, log), log, owner, projects, host).Window;
+                        var first = path == null ? null : WebProduct.OpenFile(projects, path);
+                        using var window = WebProduct.OpenProjects("clay.dark", engine, new ShellSettingsFile(root, log), log, owner, projects, first, host).Window;
                         Until(() => Core(window) != null);
                         walk(window, projects);
                         if (!window.IsDisposed) window.Close();
@@ -158,6 +163,73 @@ namespace Gallery.Tests
                 });
             }
         }, TimeSpan.FromSeconds(400));
+
+        // As the program does it: on the window's thread, before its first message, where the forms have made that thread's context already.
+        [Fact]
+        public void A_workbook_on_the_command_line_comes_with_its_unsaved_work_and_one_that_cannot_be_opened_says_why() => Sta.Run(() =>
+        {
+            string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName, file = Path.Combine(root, PilesPage.Tower);
+            var log = new Log(output);
+            var owner = WebProduct.RebarX(log);
+            using var form = new Form();
+            Assert.IsType<WindowsFormsSynchronizationContext>(SynchronizationContext.Current);
+            try
+            {
+                using (var copies = new RecoveryFolder(Path.Combine(root, "projects"), log))
+                {
+                    var projects = WebProduct.ProjectsFor(owner, log, copies);
+                    OpenProject made = projects.New(owner.Product);
+                    Assert.Equal(FileProblem.None, projects.SaveAsAsync(made, file, false).Result.Problem);
+                    TypeP7(made);
+                    WebProduct.End(projects);
+                }
+
+                using (var copies = new RecoveryFolder(Path.Combine(root, "projects"), log))
+                {
+                    var projects = WebProduct.ProjectsFor(owner, log, copies);
+                    OpenProject first = WebProduct.OpenFile(projects, file);
+                    var types = first.Edits.Current.Tables[RebarXTables.PileTypes.TableId];
+                    Assert.Equal("P7", Assert.Single(types.Rows)[types.Headers[0]].Text);
+                    Assert.True(first.HasUnsavedWork);
+
+                    var refused = Assert.Throws<InvalidOperationException>(() => WebProduct.OpenFile(projects, Path.Combine(root, "None.xlsx")));
+                    Assert.Contains("'None.xlsx'", refused.Message);
+                    Assert.Same(first, Assert.Single(projects.All));
+                    WebProduct.End(projects);
+                }
+                Assert.Empty(log.Problems);
+            }
+            finally { Directory.Delete(root, true); }
+        });
+
+        // A disk that never answers: the program ends all the same, and nothing is thrown over the user's closed window.
+        [Fact]
+        public void The_end_waits_five_seconds_for_a_copy_and_no_longer()
+        {
+            var log = new Log(output);
+            var owner = WebProduct.RebarX(log);
+            var projects = WebProduct.ProjectsFor(owner, log, new SilentCopies());
+            TypeP7(projects.New(owner.Product));
+            var clock = Stopwatch.StartNew();
+            WebProduct.End(projects);
+            Assert.InRange(clock.Elapsed.TotalSeconds, 4.9, 15);
+            Assert.Throws<ObjectDisposedException>(() => projects.New(owner.Product));
+        }
+
+        private static void TypeP7(OpenProject project)
+        {
+            string table = RebarXTables.PileTypes.TableId;
+            var cells = new Dictionary<string, CellValue> { [project.Edits.Current.Tables[table].Headers[0]] = CellValue.FromText("P7") };
+            Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Type").InsertRow(table, 0, cells)).Status);
+        }
+
+        private sealed class SilentCopies : IRecoveryCopies
+        {
+            private readonly TaskCompletionSource<string> _never = new TaskCompletionSource<string>();
+            public Task<string> KeepAsync(string id, RecoveryCopy copy) => _never.Task;
+            public Task<string> ForgetAsync(string id) => _never.Task;
+            public Task<IReadOnlyList<KeyValuePair<string, RecoveryCopy>>> TakeOverAsync() => throw new NotSupportedException();
+        }
 
         private static void Check(OpenProject project, int diameter)
         {

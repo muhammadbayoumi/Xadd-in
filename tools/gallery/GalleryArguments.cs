@@ -25,7 +25,7 @@ namespace mbi.gallery
     /// </summary>
     public sealed class GalleryArguments
     {
-        public const string Help = "mbi.gallery            opens the picker\nmbi.gallery --capture <folder>   saves every scenario's picture into the folder\nmbi.gallery --budget <minutes> <folder>   measures the canvas at 4K, then soaks three canvas windows for the minutes; writes budget.json\nmbi.gallery --web [look] [type]   shows a pile type's sheet in the web window; looks: clay.dark, clay.light, supabase.dark, supabase.light\nmbi.gallery --web-pages [look] [file.xlsx]   opens DuctX and PumpX, or a copy of a RebarX workbook\nmbi.gallery --web-projects [look] [file.xlsx]   Start or open a project\nmbi.gallery --web-start <runs> <folder> [file.xlsx]   opens the web window that many times and writes webstart.json; run it on a hidden desktop";
+        public const string Help = "mbi.gallery            opens the picker\nmbi.gallery --capture <folder>   saves every scenario's picture into the folder\nmbi.gallery --budget <minutes> <folder>   measures the canvas at 4K, then soaks three canvas windows for the minutes; writes budget.json\nmbi.gallery --web [look] [type]   shows a pile type's sheet in the web window; looks: clay.dark, clay.light, supabase.dark, supabase.light\nmbi.gallery --web-pages [look] [file.xlsx]   opens DuctX and PumpX, or a copy of a RebarX workbook\nmbi.gallery --web-projects [look] [file.xlsx]   opens RebarX on real projects, with no Excel: what is saved there is written to its file\nmbi.gallery --web-start <runs> <folder> [file.xlsx]   opens the web window that many times and writes webstart.json; run it on a hidden desktop";
 
         private GalleryArguments(GalleryCommand command, string folder, int minutes = 0)
         {
