@@ -211,7 +211,11 @@ jobs:
           if ($gone.Count -gt 0) { Write-Host "::error::Part 1 names $($gone -join ', '), and tests/ has no such project."; exit 1 }
           $projects = @($all | Where-Object { ($_.BaseName -in $long) -eq ($env:PART -eq '1') })
           if ($projects.Count -eq 0) { Write-Host "::error::Part $env:PART has no test project."; exit 1 }
+          # A project's name is its result's name, so two of one name would hide one another.
+          $twice = @($all | Group-Object BaseName | Where-Object Count -gt 1 | ForEach-Object Name)
+          if ($twice.Count -gt 0) { Write-Host "::error::Two test projects have one name: $($twice -join ', ')."; exit 1 }
 
+          $unread = @()
           $runs = foreach ($p in $projects) {
               $name   = [System.IO.Path]::GetFileNameWithoutExtension($p.Name)
               $single = $null
@@ -225,7 +229,9 @@ jobs:
                   $multi  = @("$($props.TargetFrameworks)" -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
                   $x86    = $props.CiX86Leg
               } catch {
-                  Write-Host "::warning::$name - MSBuild could not tell its target frameworks ($_); it runs once."
+                  # It still runs once, for what that tells. The part fails: its other frameworks and its 32-bit run did not run.
+                  Write-Host "::error::$name - MSBuild could not tell its target frameworks ($_)."
+                  $unread += "$name (its target frameworks could not be read, so not all of it ran)"
               }
               # As MSBuild decides: a TargetFramework makes one build, whatever TargetFrameworks says.
               if ($single -or $multi.Count -eq 0) { [pscustomobject]@{ Project = $p; Name = $name; Framework = $null; Platform = $null; Bits = '64' } }
@@ -234,7 +240,7 @@ jobs:
           }
 
           Write-Host "Part $env:PART has $($projects.Count) of $($all.Count) test project(s), $(@($runs).Count) run(s)."
-          $failed = @()
+          $failed = @($unread)
           $grandTotal = 0
 
           foreach ($run in $runs) {
@@ -291,7 +297,7 @@ jobs:
           Write-Host "All $($projects.Count) test project(s) of part $env:PART passed in $(@($runs).Count) run(s) — $grandTotal tests executed."
 
       # Kept whatever the outcome: when a project reports zero tests the TRX is the only evidence of why. "Test
-      # suite" reads them too.
+      # suite" reads them too. A part that is run again puts its new results in place of the first ones.
       - name: Upload test results
         if: always() && steps.scope.outputs.code == 'true'
         uses: actions/upload-artifact@v4
@@ -299,6 +305,7 @@ jobs:
           name: test-results-${{ matrix.part }}
           path: testresults/*.trx
           if-no-files-found: warn
+          overwrite: true
 
   # THE CHECK THAT COUNTS. Its name is what a merge reads, so it keeps it.
   #   always(): without it a part that failed would leave this job skipped, and a skipped check reads as passed.
@@ -348,19 +355,20 @@ jobs:
           $results  = @(Get-ChildItem -Path testresults -Filter *.trx -ErrorAction SilentlyContinue)
           if ($projects.Count -eq 0) { Write-Host '::error::No test projects found under tests/.'; exit 1 }
 
-          $bad = @(); $tests = 0
+          $bad = @(); $tests = 0; $skipped = 0
           foreach ($name in $projects.BaseName) {
               # "Core.Tests.trx", or one for each framework: "Window.Core.Tests.net48.trx", "Window.Core.Tests.net48-x86.trx".
-              $own = @($results | Where-Object { $_.BaseName -eq $name -or $_.BaseName -match "^$([regex]::Escape($name))\.net\d" })
+              $own = @($results | Where-Object { $_.BaseName -eq $name -or $_.BaseName -match "^$([regex]::Escape($name))\.net\d[\d.]*(-[a-z0-9]+)*$" })
               if ($own.Count -eq 0) { $bad += "$name (no result)"; continue }
               foreach ($file in $own) {
                   $counters = ([xml](Get-Content $file.FullName -Raw)).TestRun.ResultSummary.Counters
                   if ([int]$counters.total -eq 0 -or [int]$counters.failed -gt 0) { $bad += "$($file.BaseName) ($($counters.passed) of $($counters.total) passed)" }
                   $tests += [int]$counters.total
+                  $skipped += [int]$counters.total - [int]$counters.passed - [int]$counters.failed
               }
           }
           if ($bad.Count -gt 0) { Write-Host "::error::Not every test project ran and passed: $($bad -join ', ')"; exit 1 }
-          Write-Host "All $($projects.Count) test projects ran and passed in $($results.Count) run(s): $tests tests."
+          Write-Host "All $($projects.Count) test projects ran and passed in $($results.Count) run(s): $tests tests, of which $skipped are skipped here by their own rule, such as those with a real browser."
 
   # Oxygen, the design system the window draws with (oxygen.json at the root pins it). Its bootstrap,
   # tools/oxygen/oxygen_pin.py, is standard-library Python and the only thing these jobs run.
