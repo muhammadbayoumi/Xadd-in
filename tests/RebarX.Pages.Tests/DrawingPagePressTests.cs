@@ -64,15 +64,38 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
-        public void The_zone_chosen_on_Cage_is_marked_on_the_sheet_and_a_bar_pressed_there_leads_back()
+        public void The_sheet_keeps_the_marks_and_the_way_back_of_the_zone_it_was_opened_from()
         {
             Open("05-two-spiral-pitches");
             var cell = ZoneCell("SpiralZones", 1);
+            _pages.Opened("cage");
             _pages.Content.Page("cage").Selection.Select(cell, SelectionSource.Page);
+            _events.Clear();
+            _pages.Opened("drawing");
+            Assert.Empty(_events);
             Assert.NotEmpty(Sheets.Marked);
             Assert.Equal(Drawing.Marked, Sheets.Marked);
             var place = Sheets.Picked(Sheets.Marked.First());
             Assert.Equal(("cage", TableEntities.Row(cell.TableId, cell.Key)), (place.PageOrTabId, place.Entity));
+        }
+
+        [Fact]
+        public void Going_from_Cage_to_the_sheet_keeps_its_zone_in_the_window_and_Pile_types_lets_it_go()
+        {
+            using var talk = CageDrawing();
+            Show(talk, "cage");
+            Cell(talk, "SpiralZones", 2);
+            string marks = Drawing.Marked.First().ToString();
+            Show(talk, "drawing");
+            Assert.Contains(marks, Assert.Single(_sent, m => m.StartsWith("{\"t\":\"marked\"") && m.Contains("\"room\":\"page\"")));
+            Assert.DoesNotContain(_sent, m => m.StartsWith("{\"t\":\"marked\"") && m.Contains("\"room\":\"side\""));
+            Send(talk, "picked", $",\"room\":\"page\",\"project\":\"{_project.Key}\",\"page\":\"drawing\",\"tab\":\"\",\"entity\":\"{marks}\"");
+            Assert.Contains(_sent, m => m.Contains("\"table\":\"SpiralZones\""));
+
+            Show(talk, "pile-types");
+            Show(talk, "drawing");
+            Assert.DoesNotContain(_sent, m => m.StartsWith("{\"t\":\"marked\"") && m.Contains(marks));
+            Assert.Null(Sheets.Picked);
         }
     }
 }

@@ -31,6 +31,7 @@ namespace mbi.window.web
         private readonly List<FrameProject> projects = new List<FrameProject>();
         private readonly Dictionary<FrameProject, Action> detach = new Dictionary<FrameProject, Action>();
         private FrameProject current;
+        private (FrameProject Project, string Page) opened;
         private PagePlace destination;
         private string page, tab, chosen, last;
         private PageData pageBody;
@@ -435,6 +436,12 @@ namespace mbi.window.web
             if (disposed) return;
 
             var shown = Resolve();
+            if (opened != (current, page))
+            {
+                opened = (current, page);
+                if (shown != null) current.Pages.Opened(page);
+                if (disposed || opened != (current, page)) return;
+            }
             Visit();
             bool content = shown?.State == PageState.Content;
             bool readPage = content && (stalePage || pageBody == null);
@@ -508,6 +515,7 @@ namespace mbi.window.web
             projects.Clear();
             questions.Clear();
             current = null;
+            opened = default;
             pageBody = null;
             BodyShown = null;
             Pressing = null;

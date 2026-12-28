@@ -176,6 +176,7 @@ namespace mbi.rebarx.ui
 
         internal RowSnapshot FirstZoneOf(string bar, out string typeMark, out string table)
         {
+            // A bar's mark begins with its type's mark, so it names just one type.
             var type = Schedule.Types.FirstOrDefault(t => t.Bars.Any(b => b.Mark == bar));
             typeMark = type?.Mark;
             var zone = type?.Zones.OrderBy(z => z.From).FirstOrDefault(z => z.Row >= 0 && ZoneMarks(type, z).Contains(bar));
