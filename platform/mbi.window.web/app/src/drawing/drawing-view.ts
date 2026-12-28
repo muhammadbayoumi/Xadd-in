@@ -88,28 +88,28 @@ function entityAt(svg: SVGSVGElement, point: DOMPoint): string {
   return entity;
 }
 
-// Repeated strokes across the same span can meet at their ends. Measure between their centres,
-// including dashed returns. Read the geometry together once, before either copy enters the drawing.
+// The room of a stroke that lies across the page, to the nearest one that lies over or under it. The turns of a spiral meet at
+// their ends, so it is measured between their centres, the dashed returns among them. A spiral's last turn can be a short one.
+// Read the geometry together once, before either copy enters the drawing.
 function spacing(selected: Shape[]): Map<Shape, number> {
-  const rows = new Map<string, { shape: Shape, centre: number }[]>();
+  const lines: { shape: Shape, centre: number, left: number, right: number }[] = [];
   const gaps = new Map<Shape, number>();
   for (const shape of selected) {
     if (!(shape instanceof SVGPathElement) || !shape.hasAttribute('stroke') || shape.closest('[data-anchor]')) continue;
     const { x, y, width, height } = shape.getBBox();
     if (width <= height) continue;
-    const span = `${x} ${width}`;
-    if (!rows.has(span)) rows.set(span, []);
-    rows.get(span)!.push({ shape, centre: y + height / 2 });
+    lines.push({ shape, centre: y + height / 2, left: x, right: x + width });
   }
-  for (const row of rows.values()) {
-    row.sort((a, b) => a.centre - b.centre);
-    for (let i = 1; i < row.length; i++) {
-      const a = row[i - 1], b = row[i];
-      const gap = b.centre - a.centre;
-      gaps.set(a.shape, Math.min(gaps.get(a.shape) ?? Infinity, gap));
-      gaps.set(b.shape, gap);
-    }
-  }
+  lines.sort((a, b) => a.centre - b.centre);
+  lines.forEach((line, i) => {
+    let over = i - 1;
+    while (over >= 0 && (lines[over]!.left >= line.right || line.left >= lines[over]!.right)) over--;
+    const above = lines[over];
+    if (!above) return;
+    const gap = line.centre - above.centre;
+    gaps.set(above.shape, Math.min(gaps.get(above.shape) ?? Infinity, gap));
+    gaps.set(line.shape, gap);
+  });
   return gaps;
 }
 
