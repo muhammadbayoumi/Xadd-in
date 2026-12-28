@@ -88,6 +88,7 @@ namespace mbi.project.file
                         Text(name.Value);
                     });
                 });
+                Write(copy.IsFileOther);
             }
 
             private void File(DiskVersion version)
@@ -159,7 +160,7 @@ namespace mbi.project.file
                 {
                     Table = Text(), Names = (IReadOnlyDictionary<string, string>)List(() => new { Then = Text(), Now = Text() }).ToDictionary(n => n.Then, n => n.Now, TableReading.KeyComparer),
                 }).ToDictionary(t => t.Table, t => t.Names, StringComparer.Ordinal);
-                return new RecoveryCopy(product, name, path, keptAt, new ProjectFileContent(tables, null, questions, date1904), version, names);
+                return new RecoveryCopy(product, name, path, keptAt, new ProjectFileContent(tables, null, questions, date1904), version, names, ReadBoolean());
             }
 
             private DiskVersion File()

@@ -125,9 +125,7 @@ namespace mbi.platform.projects
             _kept = copy == null ? new Kept(Copy(), _questions, new WindowNames(Edits.Current)) { Version = version }
                 : new Kept(saved.ToDictionary(t => t.TableId, StringComparer.Ordinal), version?.Content.OpenQuestions, new WindowNames(Edits.Current, NamesOf(copy, saved))) { Version = version };
             CountDifferences();
-
-            // Only unsaved work has a copy. Where it is what the file held, the file was another by then (BookSaved).
-            if (copy != null && !Differs) _kept.IsOther = true;
+            _kept.IsOther = copy != null && copy.IsFileOther;
             CameBackFrom = copy?.KeptAt;
             if (host.Copies != null) _recovery = new RecoveryKeeper(id ?? Key, copy != null, Unsaved, host.Copies, host.Wait, host.Scheduler, _log);
 
@@ -189,7 +187,7 @@ namespace mbi.platform.projects
                 ProjectFileRead file = kept.Version.Content;
                 if (here.Questions == file.OpenQuestions && here.Tables.All(t => t.HoldsWhat(file.Tables.First(f => f.TableId == t.TableId)))) return null;
             }
-            return new RecoveryCopy(Product.Format.Product, name, path, now, new ProjectFileContent(here.Tables, null, here.Questions, _date1904), kept.Version, names);
+            return new RecoveryCopy(Product.Format.Product, name, path, now, new ProjectFileContent(here.Tables, null, here.Questions, _date1904), kept.Version, names, kept.IsOther);
         }
 
         /// <summary>What a save would write by now, as one text: another one once a cell or a question changed.</summary>

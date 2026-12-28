@@ -1054,17 +1054,21 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(("K9 P1 -7; K2 P1 -20; K3 P2 -3", "K9 P1 -7; K2 P1 -20; K3 P2 -3"), (Here("piles"), Excel("piles")));
         }
 
-        // The file has 160, with dates of another year, so it was not taken. The window has 150 as before, and the program ends: the project is unsaved still
-        // when it comes back.
-        [Fact]
-        public void A_file_that_was_not_taken_leaves_the_project_unsaved_after_the_program_ends()
+        // The file has 160, with dates of another year, so it was not taken. The window has 150 as before, or another value, and the program ends: the project
+        // is unsaved still when it comes back, also once it has 150 again.
+        [Theory]
+        [InlineData(150)]
+        [InlineData(170)]
+        public void A_file_that_was_not_taken_leaves_the_project_unsaved_after_the_program_ends(int pitch)
         {
             Meets();
             var file = ProjectFileRead.Of(Tables("P1 600 160; P2 700 200", Zones, Piles), new string[0], new UnreadCell[0], null, null, true);
             _project.BookSaved(new MadeUpFiles.Version(file, ++_versions), true);
             _project.BookClosed();
+            if (pitch != 150) _project.Set("types", "P1", "Pitch", pitch);
             _rig.CopyTimePasses();
             OpenProject back = new Rig(_rig, _product).Projects.BringBackAsync().Result.Single();
+            if (pitch != 150) back.Set("types", "P1", "Pitch", 150);
             Assert.Equal((ProjectState.UnsavedChanges, true), (back.State, back.HasUnsavedWork));
         }
 
