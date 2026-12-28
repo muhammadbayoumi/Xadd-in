@@ -244,6 +244,31 @@ namespace mbi.window.pages
         public bool HoldsTyped => _open != null && _drafts.ContainsKey(_open.Row) || _lines.Any(line => line.Id == _open?.Row || line.Row.IsNew ||
             line.Delete != null || line.Typed.Values.Any(cell => cell.Open.Count > 0 || cell.Reason != null));
 
+        private static bool Unwritten(Line line) => line.Row.IsNew && line.Sent && HoldsValue(line);
+
+        /// <summary>Whether the session still holds user input outside the table.</summary>
+        public bool IsTyping => _open != null || _lines.Any(line => Unwritten(line) ||
+            line.Typed.Values.Any(cell => cell.Refused != null || cell.Open.Count > 0));
+
+        /// <summary>The first unfinished text or refused value in row order, including hidden rows.</summary>
+        public string WhyNotFinished
+        {
+            get
+            {
+                foreach (Line line in _lines)
+                {
+                    if (_open?.Row == line.Id) return UnfinishedDraft();
+                    foreach (Typing cell in line.Typed.Values)
+                        if (cell.Refused != null) return cell.Reason;
+                    if (line.Reason != null && Unwritten(line)) return line.Reason;
+                }
+                // A draft on the new-row line has no Line yet.
+                return _open == null ? null : UnfinishedDraft();
+            }
+        }
+
+        private string UnfinishedDraft() => $"'{_open.Text}' in {_open.Header} is not finished. Go to its cell and press Enter, or Esc.";
+
         /// <summary>The highest edit number the window's tables received, answered or not.</summary>
         public int HighestEdit => _numbers.Highest;
 

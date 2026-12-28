@@ -49,6 +49,9 @@ namespace mbi.window.web
         /// <summary>A value was typed. On the new-row line it adds the row.</summary>
         public const string Typed = "typed";
 
+        /// <summary>The page has sent any text of the open cell for this turn.</summary>
+        public const string Finished = "finished";
+
         /// <summary>A row is to be added, as the Add button does.</summary>
         public const string Add = "add";
 
@@ -115,18 +118,21 @@ namespace mbi.window.web
         /// <summary>The state of the three buttons in the title bar.</summary>
         public const string Caption = "caption";
 
+        /// <summary>Ask the page to finish the open cell and reply with the turn.</summary>
+        public const string Finish = "finish";
+
         /// <summary>Message names the page sends to the window.</summary>
         public static readonly IReadOnlyList<string> ToWindow = Array.AsReadOnly(new[]
         {
             Ready, Failed, Picked, Press, Open, Drag, Setting, Select,
-            Draft, Typed, Add, Delete, Paste, Fill, Clear, Undo, Redo, Choose
+            Draft, Typed, Add, Delete, Paste, Fill, Clear, Undo, Redo, Choose, Finished
         });
 
         /// <summary>Message names the window sends to the page.</summary>
         public static readonly IReadOnlyList<string> ToPage = Array.AsReadOnly(new[]
         {
             Theme, Drawing, Words, Frame, Widths, Settings, Table, Rows,
-            Answer, Go, Pane, Marked, Caption
+            Answer, Go, Pane, Marked, Caption, Finish
         });
 
         /// <summary>Writes the state of the title bar buttons for the page to draw.</summary>

@@ -115,6 +115,101 @@ namespace Window.Web.Tests
         private const string Refused = @"""text"":""3,1"",""side"":""left"",""state"":""refused"",""reason"":""'Length' needs a number, not the text '3,1'."",""held"":""3100""}";
         private const string StillRefused = @"""more"":[{""at"":2,""side"":""left"",""state"":""refused"",""reason"":""'Length' needs a number, not the text '3,1'."",""held"":""3100""}]";
 
+        private int Finish(string project, Action<string> ended)
+        {
+            view.Finish(project, ended);
+            var request = PageMessage.Read(Assert.Single(Sent()));
+            Assert.Equal("finish", request.Name);
+            return request.Number("turn");
+        }
+
+        private FrameAnswer Finished(int turn) => Say(new JsonText().Add("t", "finished").Add("v", 1).Add("turn", turn));
+
+        [Fact]
+        public void Finish_waits_for_its_own_reply_after_the_edit()
+        {
+            var project = Ducts();
+            Run();
+            var changes = new List<bool>();
+            view.TypingChanged += () => changes.Add(view.IsTyping(project.Key));
+            Draft(At(project), 1, "Length", "5");
+            Draft(At(project), 1, "Length", "50");
+            var results = new List<string>();
+            int first = Finish(project.Key, results.Add);
+            int second = Finish(project.Key, reason =>
+            {
+                Assert.Equal(CellValue.FromNumber(5000), Length(project, "D-01"));
+                results.Add(reason);
+            });
+            Assert.NotEqual(first, second);
+            Assert.Equal(FrameAnswer.Dropped, Finished(second + 100));
+            Type(1, At(project), 1, "Length", "5000");
+            Assert.Contains("\"answer\"", Assert.Single(Sent()));
+            Assert.Empty(results);
+            Assert.Equal(FrameAnswer.Done, Finished(second));
+            Assert.Equal(FrameAnswer.Dropped, Finished(second));
+            Assert.Null(Assert.Single(results));
+            Finished(first);
+            Assert.Equal(new string[] { null, null }, results);
+            Assert.Equal(new[] { true, false }, changes);
+        }
+
+        [Fact]
+        public void Finish_finds_a_draft_or_a_refusal_on_another_page()
+        {
+            var project = Ducts();
+            Run();
+            Draft(At(project), 1, "Length", "5000");
+            frame.Open(project.Key, "fittings");
+            Run();
+            Select(At(project, "fittings"), "fittings");
+            var results = new List<string>();
+            Finished(Finish(project.Key, results.Add));
+            Assert.Equal("Ducts: '5000' in Length is not finished. Go to its cell and press Enter, or Esc.", Assert.Single(results));
+            frame.Open(project.Key, "ducts");
+            Assert.Contains(Run(), text => text.Contains("\"draft\""));
+            Type(1, At(project), 1, "Length", "x");
+            frame.Open(project.Key, "fittings");
+            Run();
+            Finished(Finish(project.Key, results.Add));
+            Assert.Equal("Ducts: 'Length' needs a number, not the text 'x'.", results.Last());
+            Assert.True(view.IsTyping(project.Key));
+        }
+
+        [Fact]
+        public void Reload_repeats_the_turn_after_the_tables_and_removal_ends_it_once()
+        {
+            var project = Ducts();
+            Run();
+            var results = new List<string>();
+            view.Finish("elsewhere", results.Add);
+            Assert.Null(Assert.Single(results));
+            int turn = Finish(project.Key, results.Add);
+            view.Ready();
+            frame.Ready();
+            string[] again = Run();
+            Assert.Contains("\"table\"", again[again.Length - 2]);
+            Assert.Equal(turn, PageMessage.Read(again.Last()).Number("turn"));
+            view.Remove(project.Key);
+            Assert.Equal(FrameAnswer.Dropped, Finished(turn));
+            Assert.Equal(new string[] { null, null }, results);
+        }
+
+        [Fact]
+        public void Escape_ends_typing_and_disposal_forgets_the_callback()
+        {
+            var project = Ducts();
+            Run();
+            int changes = 0;
+            view.TypingChanged += () => changes++;
+            Draft(At(project), 1, "Length", "5");
+            Say(Named("draft", At(project), "ducts", 1, "Length").Add("text", "").Add("open", false));
+            Assert.Equal(2, changes);
+            int turn = Finish(project.Key, _ => Assert.Fail("Disposed"));
+            view.Dispose();
+            Assert.Equal(FrameAnswer.Dropped, Finished(turn));
+        }
+
         [Fact]
         public void A_walk_through_the_pages_loses_nothing_that_was_typed()
         {

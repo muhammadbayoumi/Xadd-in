@@ -656,6 +656,8 @@ namespace Window.Pages.Tests
             Assert.Equal(3, desk.Session.Add());
             Assert.Equal(4, desk.Session.Add());
             Assert.True(desk.Session.HoldsTyped);
+            Assert.False(desk.Session.IsTyping);
+            Assert.Null(desk.Session.WhyNotFinished);
             Assert.Null(desk.Told.Last().Number);
             Assert.Equal(RowState.New, desk.Told.Last().States[4].State);
             Assert.Equal("4.Length=12.0<12>", desk.Cell(4, Length));
@@ -785,6 +787,8 @@ namespace Window.Pages.Tests
             Assert.Equal(RowState.Deleting, desk.Session.States[1].State);
             desk.Session.Delete(2, new[] { 1 });
             Assert.Equal("This row is already being deleted.", desk.Told.Last().Reason);
+            Assert.False(desk.Session.IsTyping);
+            Assert.Null(desk.Session.WhyNotFinished);
             desk.Clear(3, (2, Length), (1, Length));
             Assert.Equal("This row is being deleted, so it takes no changes.", desk.Told.Last().Reason);
             desk.Edits.RetryPending();
@@ -2192,6 +2196,54 @@ namespace Window.Pages.Tests
         }
 
         // ---- The open cell ----
+
+        [Fact]
+        public void An_empty_added_row_counts_only_after_a_refused_insert()
+        {
+            var desk = new Desk(part => part.WithWords(new TablePartWords("Add", "New", "Empty")));
+            int id = desk.Session.Add();
+            Assert.False(desk.Session.IsTyping);
+            desk.Store.Inner.FailNext(WriteOutcome.Conflict);
+            desk.Type(1, id, Pile, "P3");
+            Assert.Equal(CellState.Refused, desk.Told.Last().Became);
+            Assert.True(desk.Session.IsTyping);
+            Assert.NotNull(desk.Session.WhyNotFinished);
+            Assert.Equal(desk.Told.Last().Reason, desk.Session.WhyNotFinished);
+        }
+
+        [Fact]
+        public void Missing_text_is_reported_in_row_order_even_when_hidden()
+        {
+            bool all = true;
+            var desk = new Desk(part => part.Showing(row => all || row[Pile].Text != "P1"));
+            var session = desk.Session;
+            session.Type(1, 2, Length, "x");
+            session.Draft(1, Length, "5000");
+            all = false;
+            session.Take(desk.Part);
+            Assert.True(session.IsTyping);
+            Assert.Equal("'5000' in Length is not finished. Go to its cell and press Enter, or Esc.", session.WhyNotFinished);
+            session.CloseDraft();
+            Assert.Equal("'Length' needs a number, not the text 'x'.", session.WhyNotFinished);
+            session.TakeBack(2, 2, Length);
+            Assert.False(session.IsTyping);
+            Assert.Null(session.WhyNotFinished);
+        }
+
+        [Fact]
+        public void A_refused_clear_is_not_typing_but_a_waiting_value_is()
+        {
+            var desk = new Desk();
+            desk.Clear(1, (1, Pile));
+            Assert.False(desk.Session.IsTyping);
+            Assert.Null(desk.Session.WhyNotFinished);
+            desk.Store.WritesBeforeFail = 0;
+            desk.Session.Type(2, 2, Length, "20");
+            Assert.True(desk.Session.IsTyping);
+            Assert.Null(desk.Session.WhyNotFinished);
+            desk.Edits.RetryPending();
+            Assert.False(desk.Session.IsTyping);
+        }
 
         [Fact]
         public void It_holds_something_typed_while_a_cell_waits_was_refused_or_is_open()
