@@ -74,10 +74,18 @@ namespace mbi.rebarx.pages
             // Null is the datum. OrderByDescending is stable, including when a level is zero.
             var levels = new List<string> { null, PileTables.CutOff, PileTables.Toe };
             if (!RebarXTables.IsLeftOut(PileTables.Piles, PileTables.Platform)) levels.Insert(0, PileTables.Platform);
-            if (Number(PileTables.Toe) < Number(PileTables.CutOff) && levels.All(id => id == null || Number(id).HasValue))
-                levels = levels.OrderByDescending(id => id == null ? 0 : Number(id)).ToList();
+            // A pile has seldom a platform: where it is blank, its line stays at the top.
+            if (Number(PileTables.Toe) < Number(PileTables.CutOff))
+                levels = levels.OrderByDescending(id => id == null ? 0 : Number(id) ?? double.MaxValue).ToList();
 
-            double Y(string id) => 138 - levels.IndexOf(id) * 120 / (levels.Count - 1);
+            // The toe takes the room that is left, so that the shaft reads as a pile.
+            const double top = 138, foot = 18, step = 30;
+            double Y(string id)
+            {
+                int at = levels.IndexOf(id), toe = levels.IndexOf(PileTables.Toe);
+                return at < toe ? top - at * step : foot + (levels.Count - 1 - at) * step;
+            }
+
             var section = new List<Primitive>();
             foreach (var id in levels)
             {

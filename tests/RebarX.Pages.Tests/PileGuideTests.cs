@@ -25,6 +25,17 @@ namespace RebarX.Pages.Tests
         internal static IEnumerable<Label> Labels(FactsBody body) => body.Sections.First().Sketches
             .SelectMany(s => s.Scene.Layers).SelectMany(l => l.Primitives).OfType<Label>();
 
+        [Theory]
+        [InlineData(1.2, -8, "Platform|Cut-off 1.20 m|±0.00 datum|Toe -8.00 m")]
+        [InlineData(612, 600, "Platform|Cut-off 612.00 m|Toe 600.00 m|±0.00 datum")]
+        public void A_blank_platform_does_not_stop_the_others_from_their_order(double cut, double toe, string expected)
+        {
+            var body = Pile(cut, toe, null);
+            Assert.Equal(expected.Split('|').Where(s => ShowsUnreadInputs || s != "Platform"), Labels(body)
+                .Where(l => new[] { "Platform", "±", "Toe", "Cut-off" }.Any(n => l.Text.StartsWith(n))).OrderByDescending(l => l.Anchor.Y).Select(l => l.Text));
+            Fits(body);
+        }
+
         private static FactsBody Pile(object cut, object toe, object platform, object east = null, string mark = "A")
         {
             var cells = Sheet.Row(mark, "P1", east, 2000, cut, toe, platform, null, mark).ToList();
@@ -61,7 +72,7 @@ namespace RebarX.Pages.Tests
             var cap = blocks.Single(p => p.Stroke.Kind == LineKind.Dashed).Bounds;
             Assert.Equal(shaft.MaxY, cap.MinY);
             Assert.True(cap.MinX < shaft.MinX && cap.MaxX > shaft.MaxX);
-            Assert.True(shaft.Height > shaft.Width);
+            Assert.True(shaft.Height > 2.5 * shaft.Width);
         }
 
         [Theory]
@@ -94,7 +105,9 @@ namespace RebarX.Pages.Tests
             var levels = Labels(body).Where(l => new[] { "Platform", "±", "Toe", "Cut-off" }.Any(n => l.Text.StartsWith(n)))
                 .OrderByDescending(l => l.Anchor.Y).ToArray();
             Assert.Equal(expected.Split('|').Where(s => ShowsUnreadInputs || !s.StartsWith("Platform")), levels.Select(l => l.Text));
-            Assert.Single(levels.Zip(levels.Skip(1), (a, b) => a.Anchor.Y - b.Anchor.Y).Distinct());
+            var gaps = levels.Skip(1).Select((l, i) => (l.Text, Gap: levels[i].Anchor.Y - l.Anchor.Y)).ToArray();
+            Assert.All(gaps.Where(g => !g.Text.StartsWith("Toe")), g => Assert.Equal(30, g.Gap));
+            Assert.True(gaps.Single(g => g.Text.StartsWith("Toe")).Gap >= 60);
             if (!ShowsUnreadInputs) Assert.DoesNotContain(body.Sections.SelectMany(s => s.Facts), f => f.Name.StartsWith("Platform"));
             Fits(body);
         }
