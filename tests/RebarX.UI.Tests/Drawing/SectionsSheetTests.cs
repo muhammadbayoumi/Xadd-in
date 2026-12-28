@@ -6,8 +6,10 @@ using System.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
+using mbi.platform.drawing.svg;
 using mbi.rebarx.core;
 using mbi.rebarx.ui.drawing;
+using Platform.Tests.Drawing;
 using Xunit;
 using PlatformSheet = mbi.platform.drawing.Sheet;
 
@@ -22,6 +24,65 @@ namespace RebarX.UI.Tests.Drawing
     public class SectionsSheetTests
     {
         private const double Tolerance = 1e-6;
+
+        /// <summary>The ring and helix share the section axis on paper, even with different labels below them.</summary>
+        [Fact]
+        public void Case01_details_share_the_section_axis()
+        {
+            var type = PileSchedule.Build(BarScheduleFormTests.Case("01-simple-pile")).Types.Single();
+            var sheet = Sheet2(type, 3);
+            var details = sheet.Find("details-A");
+            Near(10, details.Transform.Ratio);
+            var bars = details.Scene.Layers.Single(l => l.Id == "details").Primitives;
+            var ring = bars.OfType<Arc>().First();
+            var turns = bars.OfType<Polyline>().Take(6).ToArray();
+            Assert.True(ring.Bounds.MinX > turns.Max(p => p.Bounds.MaxX));
+            double axis = sheet.Find("section-A").Transform.ToPaper(new Point2(0, 0)).Y;
+            Near(axis, details.Transform.ToPaper(ring.Centre).Y);
+            Near(axis, details.Transform.ToPaper(new Point2(0, (turns.Min(p => p.Bounds.MinY) + turns.Max(p => p.Bounds.MaxY)) / 2)).Y);
+        }
+
+        /// <summary>
+        /// Case 01's row as sheet 2 prints it, for the eye: the section, its spiral and its ring on one line (#2780). The two
+        /// viewports alone, as the sheet's own SVG writes them, in black, a line for each element.
+        /// </summary>
+        [Fact]
+        public void Case01_the_row_is_as_drawn()
+        {
+            PlatformSheet sheet = Sheet2(PileSchedule.Build(BarScheduleFormTests.Case("01-simple-pile")).Types.Single(), 3);
+            var row = new[] { sheet.Find("section-A"), sheet.Find("details-A") };
+            Bounds paper = sheet.Size.Paper, section = row[0].Paper, details = row[1].Paper;
+            string svg = SheetSvg.Write(new PlatformSheet(sheet.Size, row), SheetFont.Read(out _), "row");
+            string whole = string.Format(CultureInfo.InvariantCulture, "viewBox=\"0 0 {0} {1}\"", paper.Width, paper.Height);
+            Assert.Contains(whole, svg);
+            double top = Math.Max(section.MaxY, details.MaxY), bottom = Math.Min(section.MinY, details.MinY);
+            string near = string.Format(CultureInfo.InvariantCulture, "viewBox=\"{0:0.###} {1:0.###} {2:0.###} {3:0.###}\"",
+                                        section.MinX, paper.Height - top, details.MaxX - section.MinX, top - bottom);
+            PictureCheck.WriteOrCompare("rebarx-sheet-row", svg.Replace(whole, near).Replace("var(--drawing-ink)", "#000").Replace("><", ">\n<") + "\n");
+        }
+
+        /// <summary>One row would push the second column past the blocks. All four cuts keep their layout.</summary>
+        [Fact]
+        public void Case11_keeps_both_columns_at_one_to_ten()
+        {
+            var type = PileSchedule.Build(BarScheduleFormTests.Case("11-four-sections")).Types.Single();
+            var layout = RebarXSheet3.Layout(type);
+            Near(10, layout.Ratio);
+            Assert.False(layout.Row);
+            Assert.Equal(4, layout.Units.Count);
+            Assert.All(layout.Units, u => Assert.Single(u.Details));
+            Assert.Null(RebarXSheet2.DetailsWarning(type));
+        }
+
+        /// <summary>A more compact grouping must not promote the scale the ladder selected.</summary>
+        [Fact]
+        public void A_shorter_row_keeps_the_sections_sheet_scale()
+        {
+            var layout = RebarXSheet3.Layout(Counts(14, 1600));
+            Near(25, layout.Ratio);
+            Assert.True(layout.Row);
+            Assert.Equal(new[] { DetailKind.Spiral, DetailKind.Ring }, layout.Units[0].Details.Select(i => i.Kind));
+        }
 
         private static readonly TitleBlock Title = new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]",
                                                                   TitleBlock.DefaultStatus, "PRJ-RX", null);
@@ -39,9 +100,8 @@ namespace RebarX.UI.Tests.Drawing
         private static PileTypeSchedule Three(double diameter)
             => RebarXSheet2Tests.Type(diameter, 18000, TwoRuns(), new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 18000, 150) });
 
-        // P1's zones with the spiral closed up again over the last 3 m: four cuts, A to D. Each shows a detail: the three
-        // spiral zones beside A, B and D, and the ring beside C, the first cut with none (Assign). Its ring zones are P1's,
-        // unless a test gives its own.
+        // Four cuts with spirals beside A, B and D. In a row the shared ring stands with A,
+        // otherwise beside C, the first cut without its own spiral.
         private static PileTypeSchedule Four(double diameter, RingZoneRow[] rings = null)
             => RebarXSheet2Tests.Type(diameter, 18000, TwoRuns(),
                                       new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 150), Spiral(2, 15000, 18000, 100) }, null, rings);
@@ -170,19 +230,20 @@ namespace RebarX.UI.Tests.Drawing
 
             Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
             Assert.Equal(new[] { "section-A", "section-B", "section-C" }, sections.Select(v => v.Id));
-            Assert.Equal(new[] { "details-A", "details-B", "details-C" }, details.Select(v => v.Id));
+            Assert.Equal(new[] { "details-A", "details-B" }, details.Select(v => v.Id));
+            Assert.Equal(3, details.SelectMany(DetailTitles).Count());
             Assert.All(sections.Concat(details), v => Near(20, v.Transform.Ratio));
             Assert.All(details.SelectMany(DetailTitles), t => Assert.EndsWith("   1:20", t));
 
             // The stack centred in the frame's 574 mm: the head and toe row, 8 mm more where the column has them (#1411), then the
-            // units 2 mm apart: (574 - 436 - 8) / 2 = 65 mm under its top, each with its details' box 6 mm right of it, 1350 / 20 + 20 = 87.5 mm wide.
+            // units 2 mm apart: (574 - 436 - 8) / 2 = 65 mm under its top, each detail column 87.5 mm wide, with a 6 mm gap.
             Bounds head = sheet.Find(RebarXSheet2.HeadDetailSlot).Paper;
             Near(584 - 65, head.MaxY);
             double x = head.MinX, top = 584 - 65 - 114.25 - 8 - 2;
             for (int i = 0; i < 3; i++)
             {
                 Box(x, top - 105.25, x + 122.04, top, sections[i].Paper);
-                Box(x + 128.04, top - 105.25, x + 128.04 + 87.5, top, details[i].Paper);
+                if (i < 2) Box(x + 128.04, top - 105.25, x + 128.04 + (i == 0 ? 181 : 87.5), top, details[i].Paper);
                 top -= 105.25 + 2;
             }
 
@@ -202,7 +263,8 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Equal(2, PileSections.CutsOf(type).Count);
                 PlatformSheet sheet = Sheet2(type, 3);
                 Viewport[] drawn = Named(sheet, "section-").Concat(Named(sheet, "details-")).ToArray();
-                Assert.Equal(4, drawn.Length);
+                Assert.Equal(2, Named(sheet, "section-").Length);
+                Assert.Equal(2, Named(sheet, "details-").SelectMany(DetailTitles).Count());
                 Assert.All(drawn, v => Near(20, v.Transform.Ratio));
                 Assert.All(drawn, v => Assert.True(v.Paper.MaxX <= RebarXSheet2.BlocksColumn.MinX, v.Id + " " + v.Paper));
             }
@@ -254,6 +316,22 @@ namespace RebarX.UI.Tests.Drawing
             => RebarXSheet2Tests.Type(diameter, cage, new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 28, 32) },
                                       pitches.Select((pitch, i) => Spiral(i, cage / 3 * i, cage / 3 * (i + 1), pitch)).ToArray(), cap,
                                       rings ?? new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) });
+
+        /// <summary>The spiral alone stands beside the section and needs no second column.</summary>
+        [Fact]
+        public void A_spiral_alone_shares_its_sections_axis()
+        {
+            var type = RebarXSheet2Tests.Type(1000, 9000, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
+                new[] { Spiral(0, 0, 9000, 150) }, rings: Array.Empty<RingZoneRow>());
+            var sheet = Sheet2(type, 3);
+            var details = Assert.Single(Named(sheet, "details-"));
+            var turns = details.Scene.Layers.Single(l => l.Id == "details").Primitives.OfType<Polyline>().Take(6);
+            var section = sheet.Find("section-A");
+            Near(section.Paper.MaxX + 6, details.Paper.MinX);
+            Near(SectionUnits.DetailsWidth(type, 10), details.Paper.Width);
+            double middle = (turns.Min(p => p.Bounds.MinY) + turns.Max(p => p.Bounds.MaxY)) / 2;
+            Near(section.Transform.ToPaper(new Point2(0, 0)).Y, details.Transform.ToPaper(new Point2(0, middle)).Y);
+        }
 
         // At 1:25 the one column comes first: a unit grown by a spiral and the ring under it fits too, and prints the ring's words at
         // the height of the frame's bottom centring mark (#1670).
@@ -787,12 +865,9 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void Sheet3_AUnitItsDetailsGrow_StandsInTheColumnsAtItsGrownHeight_ItsDetailsBoxAsTall()
+        public void Sheet3_TheRingBesideTheSpiral_KeepsFourSectionsInOneColumn()
         {
-            // Four spiral zones, one a cut: every cut holds a detail, so the ring stands beside the last cut, D, with its spiral
-            // (Assign), and D's unit grows to hold both. At 1110 mm a unit is 30.25 + 111 = 141.25 mm: four would stand in one
-            // column, 4 x 141.25 + 3 x 2 = 571 mm of the room's 574, but D grown does not, and starts a second column. Its
-            // section's box stays the unit's at the column's top; its details box is its grown height.
+            // A stack under D would force a second column. Beside A the ring adds only width.
             PileTypeSchedule type = RebarXSheet2Tests.Type(1110, 18000, TwoRuns(),
                 new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 10000, 150), Spiral(2, 10000, 15000, 200), Spiral(3, 15000, 18000, 100) });
             IReadOnlyList<IReadOnlyList<DetailItem>> assigned = RebarXSheet2.Assign(PileSections.CutsOf(type));
@@ -803,12 +878,14 @@ namespace RebarX.UI.Tests.Drawing
             PlatformSheet sheet = Sheet3(type);
             Near(10, RebarXSheet3.SectionRatioOf(type));
             Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
-            // 21 + 111 + 41.25 is capped at 167.04. Two columns, 167.04 + 6 + 960 / 10 + 20 = 289.04 mm wide, take 584.08 mm of the room's 671; the first column,
-            // 3 x 141.25 + 2 x 2 = 427.75 mm, is the taller.
-            double left = 10 + (671 - 584.08) / 2, top = 584 - (574 - 427.75) / 2, second = left + 289.04 + 6;
-            Box(left, top - 2 * 143.25 - 141.25, left + 167.04, top - 2 * 143.25, sections[2].Paper);
-            Box(second, top - 141.25, second + 167.04, top, sections[3].Paper);
-            Box(second + 173.04, top - grown, second + 289.04, top, details[3].Paper);
+            double left = 10 + (671 - 411.04) / 2, top = 584 - (574 - 571) / 2.0;
+            for (int i = 0; i < 4; i++)
+            {
+                double y = top - 143.25 * i;
+                Box(left, y - 141.25, left + 167.04, y, sections[i].Paper);
+                Box(left + 173.04, y - 141.25, left + (i == 0 ? 411.04 : 289.04), y, details[i].Paper);
+            }
+            Assert.Equal(5, details.SelectMany(DetailTitles).Count());
         }
 
         [Fact]
@@ -824,9 +901,9 @@ namespace RebarX.UI.Tests.Drawing
             PlatformSheet sheet = Sheet3(type);
             Near(10, RebarXSheet3.SectionRatioOf(type));
             Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
-            // The unit is 21 + 80 + 41.25 = 142.25. One column, 142.25 + 6 + 650 / 10 + 20 = 233.25 mm wide, centred in the room.
-            double left = 10 + (671 - 233.25) / 2, top = 584 - (574 - 472.15) / 2, b = top - 110.25 - 2;
-            Box(left, b - 110.25, left + 142.25, b, sections[1].Paper);
+            // The unit is 21 + 80 + 41.25 = 142.25. The ring adds 91 mm. B drops 62.5 - 53 mm to centre its axis on its helix.
+            double left = 10 + (671 - 324.25) / 2, top = 584 - (574 - 472.15) / 2, b = top - 110.25 - 2;
+            Box(left, b - 9.5 - 110.25, left + 142.25, b - 9.5, sections[1].Paper);
             Box(left + 148.25, b - 135.4, left + 233.25, b, details[1].Paper);
             Box(left, b - 135.4 - 2 - 110.25, left + 142.25, b - 135.4 - 2, sections[2].Paper);
         }
@@ -1294,8 +1371,8 @@ namespace RebarX.UI.Tests.Drawing
 
             PlatformSheet sheet = Sheet3(type);
             Near(10, RebarXSheet3.SectionRatioOf(type));
-            // The unit is 21 + 80 + 41.25 = 142.25. Two columns, each 142.25 + 6 + 85 = 233.25 mm wide, take 472.50 mm of the room's 671; the first is the taller.
-            double left = 10 + (671 - 472.50) / 2, top = 584 - (574 - 472.15 - turns) / 2, second = left + 233.25 + 6;
+            // The unit is 21 + 80 + 41.25 = 142.25. The first column takes 91 mm more for the ring.
+            double left = 10 + (671 - 563.50) / 2, top = 584 - (574 - 472.15 - turns) / 2, second = left + 324.25 + 6;
             Box(second, top - 110.25, second + 142.25, top, Named(sheet, "section-")[4].Paper);
         }
 
@@ -1320,16 +1397,16 @@ namespace RebarX.UI.Tests.Drawing
         {
             // Four cuts of a 1500 mm pile. At 1:10 its units, 180.25 mm tall, stand three to a column, and two columns, each
             // 197.04 + 6 + 155 = 358.04 mm wide, need 722.08 mm of the room's 671. At 1:20 the four stand in one column,
-            // 4 x 105.25 + 3 x 2 = 427 mm tall and 122.04 + 6 + 87.5 = 215.54 mm wide, centred in the room.
+            // 4 x 105.25 + 3 x 2 = 427 mm tall and 122.04 + 6 + 87.5 + 6 + 87.5 = 309.04 mm wide, centred in the room.
             PileTypeSchedule type = Four(1500);
             PlatformSheet sheet = Sheet3(type);
             Near(20, RebarXSheet3.SectionRatioOf(type));
             Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
             Assert.Equal(4, sections.Length);
-            Assert.Equal(4, details.Length);
+            Assert.Equal(4, details.SelectMany(DetailTitles).Count());
             Assert.All(sections.Concat(details), v => Near(20, v.Transform.Ratio));
             Assert.All(details.SelectMany(DetailTitles), t => Assert.EndsWith("   1:20", t));
-            double left = 10 + (671 - 215.54) / 2, top = 584 - (574 - 427) / 2.0;
+            double left = 10 + (671 - 309.04) / 2, top = 584 - (574 - 427) / 2.0;
             for (int i = 0; i < 4; i++)
                 Box(left, top - i * 107.25 - 105.25, left + 122.04, top - i * 107.25, sections[i].Paper);
         }
@@ -1532,13 +1609,17 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(DetailKind.Spiral, Assert.Single(RebarXSheet3.Layout(type).Units.SelectMany(u => u.Details)).Kind);
         }
 
-        // A sheet with the width keeps every column's details box, as it printed before.
-        [Fact]
-        public void A_column_without_details_keeps_its_width_where_the_sheet_has_it()
+        // Keep the empty column's boxes unless their space is needed for the ring.
+        [Theory]
+        [InlineData(1800, true)]
+        [InlineData(2200, false)]
+        public void A_column_without_details_keeps_its_width_where_the_sheet_has_it(double diameter, bool reserved)
         {
-            SectionsLayout laid = RebarXSheet3.Layout(Counts(5, 2200));
+            SectionsLayout laid = RebarXSheet3.Layout(Counts(5, diameter));
             Assert.Equal(20, laid.Ratio);
-            Assert.All(laid.Units, u => Assert.NotNull(u.DetailsBox));
+            Assert.True(laid.Row);
+            Assert.All(laid.Units.Take(4), u => Assert.NotNull(u.DetailsBox));
+            Assert.Equal(reserved, laid.Units.Last().DetailsBox.HasValue);
         }
 
         // How many bar names stand on their section: the name starts short of the circle's edge at its height.
@@ -1570,7 +1651,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(laid.Units.Where(u => u.Details.Count > 0).Select(u => u.DetailsBox.Value.MinX), Named(sheet, "details-").Select(v => v.Transform.Paper.MinX));
             Assert.Null(RebarXSheet2.DetailsWarning(type));
             Assert.All(laid.Units, u => Assert.InRange(u.Section.Width - SectionUnits.Width(type, 20), 1, 11.96 + 1e-6));
-            double right = laid.Units.Max(u => u.DetailsBox.Value.MaxX);
+            double right = laid.Units.Max(u => u.DetailsBox?.MaxX ?? u.Section.MaxX);
             // In the room's middle, save that the Ø2200's words stand 3.3 mm off it, clear of the frame's centring mark.
             double off = (laid.Units.Min(u => u.Section.MinX) - RebarXSheet3.Room.MinX - (RebarXSheet3.Room.MaxX - right)) / 2;
             Assert.InRange(Math.Abs(off), 0, diameter == 2200 ? 3.5 : 1e-6);

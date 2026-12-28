@@ -164,6 +164,6 @@ namespace mbi.window.pages
         }
 
         /// <summary>Describes all the choices in the product's words.</summary>
-        public string Line(CellValue cell) => _line(cell);
+        public string Line(CellValue cell) => _line(cell) ?? string.Empty;
     }
 }

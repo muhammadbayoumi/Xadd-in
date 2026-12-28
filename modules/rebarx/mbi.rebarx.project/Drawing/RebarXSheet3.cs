@@ -155,6 +155,19 @@ namespace mbi.rebarx.ui.drawing
         // A type whose sections alone fit no scale is refused, the last step saying why.
         internal static SectionsLayout Layout(PileTypeSchedule type)
         {
+            SectionsLayout step = Chosen(type);
+            var cuts = step.Units.Select(u => u.Cut).ToArray();
+            foreach (var items in RebarXSheet2.Rows(step, cuts))
+            {
+                var sections = Place(type, cuts, items, step.Ratio, out _, row: true)
+                            ?? Place(type, cuts, items, step.Ratio, out _, narrow: true, row: true);
+                if (sections != null) return sections;
+            }
+            return step;
+        }
+
+        private static SectionsLayout Chosen(PileTypeSchedule type)
+        {
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
             IReadOnlyList<IReadOnlyList<DetailItem>> details = RebarXSheet2.Assign(cuts);
             List<PileZoneRow> droppable = new[] { DetailKind.Ring, DetailKind.Spiral }
@@ -216,10 +229,11 @@ namespace mbi.rebarx.ui.drawing
         // where the next unit would pass the room's height; every column as wide as a unit and its details' box, or, narrow,
         // as wide as a unit alone where none of its cuts has a detail; the group centred in the room both ways, the columns' tops level. The reason it does not fit, or null.
         private static SectionsLayout Place(PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, IReadOnlyList<IReadOnlyList<DetailItem>> details,
-                                            double ratio, out string refusal, bool narrow = false, double wider = 0)
+                                            double ratio, out string refusal, bool narrow = false, double wider = 0, bool row = false)
         {
             Bounds room = Room;
-            List<double> heights = details.Select(items => SectionUnits.HeightWith(type, items, ratio)).ToList();
+            var sizes = details.Select(items => SectionUnits.Measure(type, items, ratio, row)).ToList();
+            var heights = sizes.Select(size => size.Height).ToList();
             for (int i = 0; i < cuts.Count; i++)
                 if (heights[i] > room.Height + 1e-6)
                 {
@@ -246,17 +260,17 @@ namespace mbi.rebarx.ui.drawing
             }
 
             double unitWidth = SectionUnits.Width(type, ratio) + wider, unitHeight = SectionUnits.Height(type, ratio);
-            double detailsWidth = SectionUnits.DetailsWidth(type, ratio);
-            double columnWidth = unitWidth + SectionUnits.DetailsGapMm + detailsWidth;
+            double one = SectionUnits.DetailsWidth(type, ratio);
+            double[] widthsOfDetails = details.Select(items => SectionUnits.DetailsWidth(one, items)).ToArray();
             double stack = columns.Max(column => column.Sum(i => heights[i]) + (column.Count - 1) * SectionUnits.GapMm);
             bool Bare(List<int> column) => narrow && column.All(i => details[i].Count == 0);
-            double[] widths = columns.Select(column => Bare(column) ? unitWidth : columnWidth).ToArray();
+            double[] widths = columns.Select(column => Bare(column) ? unitWidth : unitWidth + SectionUnits.DetailsGapMm + column.Max(i => widthsOfDetails[i])).ToArray();
             double width = widths.Sum() + (columns.Count - 1) * SectionUnits.DetailsGapMm;
             double left = room.MinX + (room.Width - width) / 2, top = room.MaxY - (room.Height - stack) / 2;
 
             SectionsLayout Laid(double x0)
             {
-                var laid = new SectionsLayout(ratio, Number);
+                var laid = new SectionsLayout(ratio, Number, row);
                 double x = x0;
                 for (int m = 0; m < columns.Count; m++)
                 {
@@ -264,8 +278,9 @@ namespace mbi.rebarx.ui.drawing
                     double detailsX = x + unitWidth + SectionUnits.DetailsGapMm;
                     foreach (int i in columns[m])
                     {
-                        laid.Add(cuts[i], new Bounds(x, y - unitHeight, x + unitWidth, y),
-                                 details[i], Bare(columns[m]) ? (Bounds?)null : new Bounds(detailsX, y - heights[i], detailsX + detailsWidth, y));
+                        double sectionTop = y - sizes[i].Drop;
+                        laid.Add(cuts[i], new Bounds(x, sectionTop - unitHeight, x + unitWidth, sectionTop),
+                                 details[i], Bare(columns[m]) ? (Bounds?)null : new Bounds(detailsX, y - heights[i], detailsX + widthsOfDetails[i], y));
                         y -= heights[i] + SectionUnits.GapMm;
                     }
                     x += widths[m] + SectionUnits.DetailsGapMm;
@@ -292,7 +307,7 @@ namespace mbi.rebarx.ui.drawing
             // columns (#2604).
             double free = Math.Min(SectionUnits.MostWider, (room.Width - width) / columns.Count - 1e-6);
             if (wider > 0 || free <= 0 || !sections.NamesCover(type)) return sections;
-            return Place(type, cuts, details, ratio, out _, narrow, free) ?? sections;
+            return Place(type, cuts, details, ratio, out _, narrow, free, row) ?? sections;
         }
 
         // What the sheet shows, after the type's numbers in the line under the title: its sections, and the kinds of detail it

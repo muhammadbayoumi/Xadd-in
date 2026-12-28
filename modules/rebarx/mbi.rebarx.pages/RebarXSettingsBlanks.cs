@@ -66,9 +66,18 @@ namespace mbi.rebarx.pages
         {
             string header = Header(PileTables.StockLength);
             CellValue stock = row(header);
-            return stock.Kind == CellKind.Number
-                ? new RecordBlank(stock, header + " \u00b7 " + Format(stock.Number) + " mm")
-                : Words(header);
+            if (stock.Kind != CellKind.Number) return Words(header);
+            double used = UsedStock(stock.Number, row(Header(PileTables.RoundAsCode)));
+            return new RecordBlank(CellValue.FromNumber(used), header + " \u00b7 " + Format(used) + " mm");
+        }
+
+        // V-01 replaces a stock length it cannot use, so the core says which one the limit follows, not the cell.
+        private static double UsedStock(double typed, CellValue roundAsCode)
+        {
+            bool code = roundAsCode.Kind == CellKind.Boolean ? roundAsCode.Boolean : PilePreferences.DefaultRoundAsCode;
+            var preferences = new PilePreferences(typed, double.NaN, double.NaN, double.NaN,
+                                                  PilePreferences.DefaultMinClearSpacing, roundAsCode: code);
+            return PileSchedule.Build(new PileProject(preferences, null, null, null, null, null)).Preferences.CageLimit;
         }
 
         private static RecordBlank Lap(Func<string, CellValue> row, BarRole role)

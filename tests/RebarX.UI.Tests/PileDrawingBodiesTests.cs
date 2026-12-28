@@ -7,6 +7,8 @@ using System.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.platform.modules;
 using mbi.rebarx.core;
 using mbi.rebarx.pages;
 using mbi.rebarx.ui;
@@ -18,6 +20,33 @@ namespace RebarX.UI.Tests
 {
     public class PileDrawingBodiesTests
     {
+        [Fact]
+        public async System.Threading.Tasks.Task The_second_spiral_is_marked_in_the_elevation()
+        {
+            var sheets = Sheets((await Drawing.SheetTextFitTests.Book(5)).Tables.Values.ToArray());
+            var row = sheets.Read.Snapshot.Tables[PileTables.Spiral].Rows[1];
+            var cell = new PageSelection(PileTables.Spiral, row.Key, row.SheetRow, "Pitch");
+            var body = RebarXTabs.Drawing(sheets, "P1", _ => { }, cage: cell);
+            var part = body.Shown.Parts.First();
+            var shapes = part.Scene.Layers.SelectMany(l => l.Primitives).Where(p => body.Marked.Contains(p.Entity));
+            Assert.NotEmpty(shapes);
+            Assert.Equal(TableEntities.Row(PileTables.Spiral, row.Key), body.Picked(shapes.First().Entity).Entity);
+            Assert.Contains(body.Shown.Parts.Skip(1).SelectMany(p => p.Scene.Layers).SelectMany(l => l.Primitives),
+                p => body.Marked.Contains(p.Entity));
+        }
+
+        [Fact]
+        public void A_zone_above_the_first_turn_marks_nothing()
+        {
+            var sheets = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 12000, 4)),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 60, 10, 50), Sheet.Row("P1", 2, 11940, 10, 150)));
+            var rows = sheets.Read.Snapshot.Tables[PileTables.Spiral].Rows;
+            DrawingBody At(int index) => RebarXTabs.Drawing(sheets, "P1", _ => { },
+                cage: new PageSelection(PileTables.Spiral, rows[index].Key, rows[index].SheetRow));
+            Assert.Empty(At(0).Marked);
+            Assert.NotEmpty(At(1).Marked);
+        }
+
         [Fact]
         public void The_plan_and_drawing_follow_rows_until_a_manual_choice_of_the_same_type()
         {
@@ -73,25 +102,113 @@ namespace RebarX.UI.Tests
                 s => ReadResult.Of(book.Tables[s.TableId])), TextHasher.Instance));
         }
 
-        /// <summary>The selected schedule follows the type even when sections take its old number.</summary>
         [Fact]
-        public async System.Threading.Tasks.Task ScheduleFollowsTheType()
+        public async System.Threading.Tasks.Task The_page_uses_the_export_sheets_and_their_refusal_reasons()
         {
-            var simple = Sheets((await Drawing.SheetTextFitTests.Book(1)).Tables.Values.ToArray());
-            var trial = Sheets((await Drawing.SheetTextFitTests.Book(11)).Tables.Values.ToArray());
-            var body = RebarXTabs.Drawing(simple, "P1", null, _ => { }, _ => { });
-            Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3" }, body.Views.Select(v => v.Title));
-            body = RebarXTabs.Drawing(simple, "P1", body.Views.Last().Id, _ => { }, _ => { });
-            Assert.Same(simple.ScheduleSheetOf("P1", out _), body.Shown.Sheet);
-            body = RebarXTabs.Drawing(trial, "P1", body.Shown.Id, _ => { }, _ => { });
+            SheetFont.From(SheetFontFile.Read);
+            for (int number = 1; number <= 25; number++)
+            {
+                var book = await Drawing.SheetTextFitTests.Book(number);
+                var sheets = Sheets(book.Tables.Values.ToArray());
+                foreach (var type in sheets.Drawings.Types)
+                {
+                    string mark = type.Mark;
+                    var body = _bodies.Sheets(sheets, mark, null, _ => { }, _ => { });
+                    Assert.Equal(RebarXSheets.SheetView, body.Shown.Title);
+                    Assert.Same(sheets.SheetOf(mark, out string why), body.Shown.Sheet);
+                    Assert.Equal(why, body.Shown.WhyNone);
+                    if (sheets.ScheduleSheetView(mark) != null)
+                    {
+                        var schedule = body.Views.Single(v => v.Id == "Schedule");
+                        Assert.Equal(sheets.ScheduleSheetView(mark), schedule.Title);
+                        Assert.Same(sheets.ScheduleSheetOf(mark, out why), schedule.Sheet);
+                        Assert.Equal(why, schedule.WhyNone);
+                    }
+                    if (sheets.NeedsSectionsSheet(mark))
+                    {
+                        var sections = body.Views.Single(v => v.Title == RebarXSheets.SectionsSheetView);
+                        Assert.Same(sheets.SectionsSheetOf(mark, out why), sections.Sheet);
+                        Assert.Equal(why, sections.WhyNone);
+                    }
+                    if (sheets.NeedsListsSheet(mark))
+                    {
+                        var lists = body.Views.Single(v => v.Title == sheets.ListsSheetView(mark));
+                        Assert.Same(sheets.ListsSheetOf(mark, out why), lists.Sheet);
+                        Assert.Equal(why, lists.WhyNone);
+                    }
+                    using var files = new SheetFiles();
+                    var export = new RebarXExport(files, null);
+                    if (export.Can(sheets, mark))
+                    {
+                        Assert.NotNull(export.Run(false, sheets, mark, "Example.xlsx", () => true));
+                        Assert.Equal(files.Titles(), body.Views.Select(v => v.Title));
+                    }
+                    else Assert.Contains(body.Views, v => v.WhyNone == export.WhyNot(sheets, mark));
+                }
+            }
+        }
+
+        // Only the numbered drawing PDFs are views. The separate A4 schedule and warnings are reports.
+        private sealed class SheetFiles : IDialogs, IDisposable
+        {
+            private readonly string _folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+
+            public string SaveFile(string title, string fileName, string filter) => Path.Combine(_folder, "Example - Sheet 2.pdf");
+            public string[] Titles() => Directory.GetFiles(_folder, "Example - Sheet *.pdf")
+                .Select(path => Path.GetFileNameWithoutExtension(path).Substring("Example - ".Length))
+                .OrderBy(title => int.Parse(title.Substring("Sheet ".Length))).ToArray();
+            public void Dispose() => Directory.Delete(_folder, true);
+            public void Error(string title, string message) => throw new InvalidOperationException(message);
+            public void Inform(string title, string message) => throw new InvalidOperationException(message);
+            public void Warn(string title, string message) => throw new InvalidOperationException(message);
+            public void Success(string title, string message) => throw new InvalidOperationException(message);
+            public bool Confirm(string title, string message, string confirmLabel) => throw new InvalidOperationException(message);
+            public bool Confirm(string title, string message, string confirmLabel, ButtonEmphasis emphasis) => throw new InvalidOperationException(message);
+        }
+
+        [Fact]
+        public void Schedule_follows_the_type_until_it_has_no_cage()
+        {
+            var simple = Sheets();
+            var trial = Sheets(ExportTests.CaseTables(true, false));
+            var body = _bodies.Sheets(simple, "P1", "Schedule", _ => { }, _ => { });
+            Assert.Equal("Sheet 3", body.Shown.Title);
+            body = _bodies.Sheets(trial, "P1", body.Shown.Id, _ => { }, _ => { });
             Assert.Equal("Sheet 4", body.Shown.Title);
             Assert.Same(trial.ScheduleSheetOf("P1", out _), body.Shown.Sheet);
+            var empty = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P2", 1200, 75, 18000, 4)));
+            body = _bodies.Sheets(empty, "P2", body.Shown.Id, _ => { }, _ => { });
+            Assert.Equal("Sheet 2", Assert.Single(body.Views).Title);
+            Assert.NotNull(body.Shown.WhyNone);
+        }
 
-            // P2 has no cage yet, so no schedule: Sheet 2 says why.
-            var noCage = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P2", 1200, 75, 18000, 4)));
-            body = RebarXTabs.Drawing(noCage, "P2", body.Shown.Id, _ => { }, _ => { });
-            Assert.Equal(new[] { "Elevation and sections", "Sheet 2" }, body.Views.Select(v => v.Title));
-            Assert.Equal("Sheet 2", body.Shown.Title);
+        [Fact]
+        public void Rounded_pitch_links_to_checks()
+        {
+            var sheets = Sheets(Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 12, 148)));
+            var body = _bodies.Sheets(sheets, "P1", "Sheet 2", _ => { }, _ => { });
+            var note = Assert.Single(body.Notes);
+            Assert.Equal("P1 has 1 warning. The export adds a page that lists them.", note.Text);
+            Assert.Equal(TableEntities.Cell(PileTables.Types, "P1", "Checks"), note.GoTo().Entity);
+        }
+
+        [Fact]
+        public void The_sheets_own_warnings_are_counted_and_told_with_no_press()
+        {
+            // The tables of RebarXSheetsTests' smaller head detail.
+            var sheets = Sheets(
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 2000, 75, 9000, 1)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 2500, 24, 32), Sheet.Row("P1", 2, 500, 24, 25),
+                    Sheet.Row("P1", 3, 500, 20, 25), Sheet.Row("P1", 4, 2500, 16, 25), Sheet.Row("P1", 5, 3000, 12, 25)),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 9000, 12, 150)),
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 9000, 20, 2000)),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("Q1", "P1", 1000, 2000, -2.5, -11.6)));
+            var notes = _bodies.Sheets(sheets, "P1", null, _ => { }, _ => { }).Notes;
+            Assert.Equal("P1 has 2 warnings. The export adds a page that lists them.", notes.First().Text);
+            Assert.NotNull(notes.First().GoTo);
+            Assert.Equal(2, notes.Count);
+            Assert.StartsWith(Assert.Single(sheets.ScaleWarnings).Value, notes.Last().Text);
+            Assert.Null(notes.Last().GoTo);
         }
 
         /// <summary>The web window follows the lists view between types and falls back to Sheet 2.</summary>
@@ -100,33 +217,36 @@ namespace RebarX.UI.Tests
         {
             var simple = Sheets(ExportTests.CaseTables(false, true));
             var trial = Sheets(ExportTests.CaseTables(true, true));
-            var body = RebarXTabs.Drawing(simple, "P1", "Sheet 4", _ => { }, _ => { });
-            Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3", "Sheet 4" }, body.Views.Select(v => v.Title));
-            string simpleViewId = body.Shown.Id;
+            var body = _bodies.Sheets(simple, "P1", null, _ => { }, _ => { });
+            Assert.Equal(new[] { "Sheet 2", "Sheet 3", "Sheet 4" }, body.Views.Select(v => v.Title));
+            Assert.Contains(body.Notes, n => n.Text.Contains(simple.ListWarnings["P1"].Detail) && n.GoTo == null);
+            Assert.Equal("P1 has 1 warning. The export adds a page that lists them.", body.Notes.First().Text);
+            Assert.Null(body.Notes.First().GoTo); // The sheet's own warning is in no cell of Pile types' Checks.
+            Assert.Equal(3, simple.Made);
+            string simpleViewId = body.Views.Last().Id;
+            body = _bodies.Sheets(simple, "P1", simpleViewId, _ => { }, _ => { });
             Assert.Same(simple.ListsSheetOf("P1", out _), body.Shown.Sheet);
-            body = RebarXTabs.Drawing(trial, "P1", body.Shown.Id, _ => { }, _ => { });
-            Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3", "Sheet 4", "Sheet 5" }, body.Views.Select(v => v.Title));
+            body = _bodies.Sheets(trial, "P1", body.Shown.Id, _ => { }, _ => { });
+            Assert.Equal(new[] { "Sheet 2", "Sheet 3", "Sheet 4", "Sheet 5" }, body.Views.Select(v => v.Title));
             Assert.Equal("Sheet 5", body.Shown.Title);
             Assert.Equal(simpleViewId, body.Shown.Id);
             Assert.Same(trial.ListsSheetOf("P1", out _), body.Shown.Sheet);
-            body = RebarXTabs.Drawing(Sheets(ExportTests.CaseTables(true, false)), "P1", body.Shown.Id, _ => { }, _ => { });
-            Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3", "Sheet 4" }, body.Views.Select(v => v.Title));
+            body = _bodies.Sheets(Sheets(ExportTests.CaseTables(true, false)), "P1", body.Shown.Id, _ => { }, _ => { });
+            Assert.Equal(new[] { "Sheet 2", "Sheet 3", "Sheet 4" }, body.Views.Select(v => v.Title));
             Assert.Equal("Sheet 2", body.Shown.Title);
         }
 
         [Fact]
-        public void Only_the_chosen_view_is_made()
+        public void The_pane_makes_no_sheets()
         {
             var sheets = Sheets();
-            string view = null;
-            DrawingBody Body() => RebarXTabs.Drawing(sheets, "gone", view, _ => { }, id => view = id);
+            DrawingBody Body() => RebarXTabs.Drawing(sheets, "gone", _ => { });
             var body = Body();
             Assert.Equal("Pile type", body.Choice.Label);
             Assert.Equal("P1", Assert.Single(body.Choice.Items).Text);
             Assert.Equal("P1", body.Choice.Chosen);
-            Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3" }, body.Views.Select(v => v.Title));
+            Assert.Equal("Elevation and sections", Assert.Single(body.Views).Title);
             Assert.Null(body.Picked);
-            Assert.False(body.Views[1].IsMade);
             var parts = body.Shown.Parts;
             Assert.Equal(1 + PileSections.CutsOf(sheets.Schedule.Types.Single()).Count, parts.Count);
             Assert.Equal("Elevation, P1", parts[0].Caption);
@@ -139,11 +259,8 @@ namespace RebarX.UI.Tests
                 Assert.Equal(RebarXDrawingTab.SectionCaption(sections[i], "P1"), parts[i + 1].Caption);
                 Assert.Same(sections[i].Scene, parts[i + 1].Scene);
             }
-            body.Show(body.Views[1].Id);
-            body = Body();
-            Assert.False(body.Views[0].IsMade);
-            Assert.NotNull(body.Shown.Sheet);
-            Assert.Same(sheets.SheetOf("P1", out _), body.Shown.Sheet);
+            Assert.Null(body.Show);
+            Assert.Equal(0, sheets.Made);
         }
 
         [Fact]
@@ -151,17 +268,19 @@ namespace RebarX.UI.Tests
         {
             var sheets = Sheets(Sheet.Read(RebarXTables.SpiralZones,
                 Sheet.Row("P1", 1, 3000, 12, 100), Sheet.Row("P1", 2, 12000, 12, 150), Sheet.Row("P1", 3, 3000, 12, 100)));
-            var body = RebarXTabs.Drawing(sheets, "P1", null, _ => { }, _ => { });
-            Assert.Equal(4, body.Views.Count);
-            Assert.False(body.Views[2].IsMade);
-            body = RebarXTabs.Drawing(sheets, "P1", body.Views[2].Id, _ => { }, _ => { });
-            Assert.Single(body.Views, v => v.IsMade);
+            var body = _bodies.Sheets(sheets, "P1", null, _ => { }, _ => { });
+            Assert.Equal(3, sheets.Made);
+            Assert.Same(sheets.SheetOf("P1", out _), body.Shown.Sheet);
+            Assert.Equal(3, body.Views.Count);
+            Assert.True(body.Views[1].IsMade);
+            body = _bodies.Sheets(sheets, "P1", body.Views[1].Id, _ => { }, _ => { });
+            Assert.All(body.Views, v => Assert.True(v.IsMade));
             Assert.Equal(RebarXSheets.SectionsSheetView, body.Shown.Title);
             Assert.NotNull(body.Shown.Sheet);
             Assert.Same(sheets.SectionsSheetOf("P1", out _), body.Shown.Sheet);
 
             // A type without that sheet keeps showing a sheet.
-            body = RebarXTabs.Drawing(Sheets(), "P1", body.Shown.Id, _ => { }, _ => { });
+            body = _bodies.Sheets(Sheets(), "P1", body.Shown.Id, _ => { }, _ => { });
             Assert.Equal(RebarXSheets.SheetView, body.Shown.Title);
         }
 
@@ -170,12 +289,13 @@ namespace RebarX.UI.Tests
         {
             var sheets = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P2", 1200, 75, 18000, 4), Example.Rows()[PileTables.Types][0]));
             string mark = null;
-            var body = RebarXTabs.Drawing(sheets, mark, null, m => mark = m, _ => { });
+            var body = RebarXTabs.Drawing(sheets, mark, m => mark = m);
             Assert.Equal("P1", body.Choice.Chosen);
+            Assert.Empty(body.Notes);
             body.Choice.Choose("P2");
-            body = RebarXTabs.Drawing(sheets, mark, body.Views[1].Id, _ => { }, _ => { });
+            Assert.Equal("Cage not entered yet", Assert.Single(RebarXTabs.Drawing(sheets, mark, _ => { }).Notes).Text);
+            body = _bodies.Sheets(sheets, mark, null, _ => { }, _ => { });
             Assert.Equal("P2", body.Choice.Chosen);
-            Assert.Equal(RebarXResults.NoCageYet, Assert.Single(body.Notes).Text);
             Assert.Null(sheets.SheetOf("P2", out string why));
             Assert.Equal(why, body.Shown.WhyNone);
         }
@@ -198,7 +318,7 @@ namespace RebarX.UI.Tests
         public void The_drawing_shows_the_reason_it_was_not_made()
         {
             const string reason = "Spiral zones could not be read. Choose Recognize again.";
-            var body = RebarXTabs.Drawing(null, null, null, null, null, whyNone: reason);
+            var body = RebarXTabs.Drawing(null, null, null, whyNone: reason);
             Assert.Equal(reason, body.Shown.WhyNone);
         }
 
@@ -206,7 +326,10 @@ namespace RebarX.UI.Tests
         public void Nothing_drawn_keeps_the_reasons()
         {
             var sheets = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, null, 4)));
-            var body = RebarXTabs.Drawing(sheets, null, null, _ => { }, _ => { });
+            var body = RebarXTabs.Drawing(sheets, null, _ => { });
+            var cage = RebarXTabs.Drawing(sheets, "P1", _ => { }, cage: new PageSelection(PileTables.Spiral, null, 1));
+            Assert.Empty(cage.Marked);
+            Assert.Null(cage.Picked);
             Assert.Equal("P1", body.Choice.Chosen);
             Assert.Equal(Assert.Single(body.Notes).Text, Assert.Single(body.Views).WhyNone);
             Assert.Equal("Not drawn: P1 (needs a valid Diameter, Cover and Cage length)", Assert.Single(body.Notes).Text);
@@ -217,7 +340,7 @@ namespace RebarX.UI.Tests
         {
             var sheets = Sheets(Sheet.Read(RebarXTables.PileTypes, Example.Rows()[PileTables.Types][0],
                 Sheet.Row("P3", 1200, 75, null, 4)));
-            var body = RebarXTabs.Drawing(sheets, "P3", null, _ => { }, _ => { });
+            var body = RebarXTabs.Drawing(sheets, "P3", _ => { });
             Assert.Equal(new[] { "P1", "P3" }, body.Choice.Items.Select(i => i.Text));
             Assert.Equal("P3", body.Choice.Chosen);
             Assert.NotNull(body.Choice.Items.Last().Error);
@@ -283,7 +406,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_chosen_tab_overrides_the_page_default()
         {
-            Assert.Equal(new[] { "Drawing", "Plan" }, RebarXTabs.All.Select(t => t.Title));
+            Assert.Equal(new[] { "Drawing", "Plan", "Issues" }, RebarXTabs.All.Select(t => t.Title));
             Assert.Equal("rebarx.plan", RebarXTabs.OpensWith("piles"));
             Assert.Equal("rebarx.drawing", RebarXTabs.OpensWith("pile-types"));
             Assert.Equal("rebarx.drawing", RebarXTabs.OpensWith("cage"));

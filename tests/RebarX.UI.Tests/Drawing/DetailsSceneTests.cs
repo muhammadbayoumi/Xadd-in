@@ -763,9 +763,11 @@ namespace RebarX.UI.Tests.Drawing
             Label[] titles = LayerOf(both.Scene, "details.texts").Primitives.Cast<Label>().Where(l => l.Text.EndsWith("   1:10", StringComparison.Ordinal)).ToArray();
             Assert.Equal(new[] { "SPIRAL", "RING" }, titles.Select(t => t.Text.Split(' ')[0]));
 
-            // Level with the spiral's title, a details' box and 6 mm right of it; the sections' other boxes are one wide.
+            // The ring's centre is level with the helix. The titles keep their distance from each drawing.
             double one = SectionUnits.DetailsWidth(type, 10);
-            Near(titles[0].Anchor.Y, titles[1].Anchor.Y);
+            var bars = LayerOf(both.Scene, "details").Primitives;
+            var turns = bars.OfType<Polyline>().Take(6);
+            Near((turns.Min(p => p.Bounds.MinY) + turns.Max(p => p.Bounds.MaxY)) / 2, bars.OfType<Arc>().First().Centre.Y);
             Near((one + 6) * Mm, titles[1].Anchor.X - titles[0].Anchor.X);
             Near(2 * one + 6, both.Paper.Width);
             Assert.All(details.Where(v => v != both), v => Near(one, v.Paper.Width));
@@ -774,6 +776,25 @@ namespace RebarX.UI.Tests.Drawing
             // Everything of the ring is in its own column.
             Assert.All(LayerOf(both.Scene, "details").Primitives.OfType<Arc>(), arc => Assert.True(arc.Bounds.MinX >= (one + 6) * Mm - Tolerance));
             Assert.Equal(3, LayerOf(both.Scene, "details.texts").Primitives.Cast<Label>().Count(l => l.Text.Contains(" H20 ")));
+        }
+
+        /// <summary>Two helixes share a column with the ring to their right, centred on the whole stack.</summary>
+        [Fact]
+        public void Two_spirals_stand_in_one_column_next_to_the_ring()
+        {
+            var type = ShortColumn(false);
+            var items = new[] { Spiral(type, 0), Spiral(type, 1), Ring(type, 1500).ToTheRight() };
+            Scene scene = DetailsScene.Draw(type, items, 10, "v1", row: true);
+            var bars = LayerOf(scene, "details").Primitives;
+            var ring = bars.OfType<Arc>().First();
+            var turns = bars.OfType<Polyline>().ToArray();
+            Assert.Equal(14, turns.Length);
+            Assert.All(turns, line => Assert.True(line.Bounds.MaxX < ring.Bounds.MinX));
+            var first = turns.Take(6);
+            var second = turns.Skip(7).Take(6);
+            Assert.True(first.Min(line => line.Bounds.MinY) > second.Max(line => line.Bounds.MaxY));
+            Near(0, ring.Centre.Y);
+            Near(0, (first.Max(line => line.Bounds.MaxY) + second.Min(line => line.Bounds.MinY)) / 2);
         }
 
         [Fact]

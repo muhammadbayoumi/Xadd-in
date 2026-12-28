@@ -401,7 +401,8 @@ export class Table {
     } else if (editing && (head.none !== undefined || rows.some(row => row.id === editing.row && row.state === 'deleting') || (editing.row !== this.lineId && !order.includes(editing.row)) ||
       !head.columns.some(({ name }) => name === editing.column))) this.finish(false, true);
     if (initial && !adds && draft && draft.row < 0 && !order.includes(draft.row)) this.suspended = draft;
-    const restore = adds && this.suspended ? this.suspended : initial ? draft : undefined;
+    const returning = draft && !editing && held.has(draft.row) && !this.order.includes(draft.row);
+    const restore = adds && this.suspended ? this.suspended : initial || returning ? draft : undefined;
     const creation = restore && restore.row < 0 && !order.includes(restore.row);
     this.lineId = adds ? (creation ? restore.row : this.lineId || nextLine()) : 0;
     this.readOnly = head.readOnly;
@@ -978,6 +979,9 @@ export class Table {
 
   get editing() { return !!this.editor.spot; }
 
+  /** Confirm the value without moving off the row the page action will use. */
+  confirmCell() { this.finish(false, true); }
+
   /** Whether that message would take away the row of the cell that is open. */
   losesCell(message: BodyToPage['table' | 'rows' | 'answer']) {
     const { spot } = this.editor;
@@ -1306,8 +1310,8 @@ export class Table {
       return;
     }
     const ending = new AbortController(), view = this.card.ownerDocument.defaultView!;
-    const from = begun!;
-    let { clientX: x, clientY: y } = event, drags = false;
+    const from = begun!, { scrollTop, scrollLeft } = this.card;
+    let { clientX: x, clientY: y } = event, drags = false, turned = false;
     const follow = (move: MouseEvent) => {
       ({ clientX: x, clientY: y } = move);
       if (Math.max(Math.abs(x - event.clientX), Math.abs(y - event.clientY)) > still) {
@@ -1317,8 +1321,11 @@ export class Table {
       }
     };
     const step = () => {
-      // A press can move the rows under a pointer that stands still, by a row that it made in the table above.
-      if (!drags) return;
+      // The wheel turned in this press starts a drag under a still pointer too. No other scroll does: the view can still glide from
+      // a turn before the press, and a row that the press made in the table above moves the card.
+      if (!drags && (!turned || (this.card.scrollTop === scrollTop && this.card.scrollLeft === scrollLeft))) return;
+      drags = true;
+      opens = false;
       const { left, top } = this.card.getBoundingClientRect();
       const inside = x - left - this.card.clientLeft, along = inside < this.starts[this.fixed] ? inside : inside + this.card.scrollLeft;
       const to = Math.floor((y - top - this.card.clientTop - rowHeight + this.card.scrollTop) / rowHeight);
@@ -1336,6 +1343,7 @@ export class Table {
       ending.abort();
     };
     view.addEventListener('mousemove', follow, { signal: ending.signal });
+    view.addEventListener('wheel', () => { turned = true; }, { signal: ending.signal, passive: true });
     view.addEventListener('mouseup', (up) => {
       follow(up);
       step();

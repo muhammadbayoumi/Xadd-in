@@ -181,5 +181,21 @@ namespace RebarX.Pages.Tests
             Assert.Equal(double.IsNaN(limit) ? CellValue.Empty : CellValue.FromNumber(limit), blank.Value);
             Assert.Equal(double.IsNaN(limit) ? "Stock length" : "Stock length \u00b7 " + limit + " mm", blank.Words);
         }
+
+        [Theory]
+        [InlineData(0, true, 12000)]
+        [InlineData(500, true, 12000)]
+        [InlineData(40000, true, 12000)]
+        [InlineData(11990, true, 11975)]
+        [InlineData(11990, false, 11990)]
+        public void Lift_limit_says_the_stock_the_schedule_uses(double stock, bool roundAsCode, double used)
+        {
+            var schedule = PileSchedule.Build(Read((StockLength, stock), (RoundAsCode, roundAsCode)).Project);
+            Assert.Equal(used, schedule.Preferences.CageLimit);
+            var blank = Of(Header(MaxLiftedCageLength))(h => h == Header(StockLength) ? CellValue.FromNumber(stock)
+                : h == Header(RoundAsCode) ? CellValue.FromBoolean(roundAsCode) : CellValue.Empty);
+            Assert.Equal(CellValue.FromNumber(used), blank.Value);
+            Assert.Equal("Stock length \u00b7 " + used + " mm", blank.Words);
+        }
     }
 }
