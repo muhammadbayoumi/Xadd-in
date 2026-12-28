@@ -142,6 +142,26 @@ namespace RebarX.UI.Tests.Drawing
             Assert.InRange(foot[0].Y, text.MinY, text.MaxY);                    // the foot is level with the figure
             Assert.InRange(foot[0].X - text.MaxX, 0.5, 2);
             Assert.InRange(text.MinX - foot[5].X, 0.5, 2);
+            foreach (var (a, b) in foot.Zip(foot.Skip(1), (a, b) => (a, b)))    // and no piece of the box meets it
+                Assert.False(Bounds.Of(new[] { a, b }).Intersects(text));
+        }
+
+        /// <summary>On a pile too narrow for its figure, the \u00D8, which reaches 4.89 mm over its anchor in Segoe UI, keeps under the leader of the toe detail (#2859).</summary>
+        [Theory]
+        [InlineData(600), InlineData(700)]
+        public void Narrow_figure_and_leader(double diameter)
+        {
+            var type = PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: 40, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", diameter, 100, 60000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 60000, 8, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 60000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 60000, 12, 2000) },
+                new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2, -62.1, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1500) })).Types.Single();
+            var view = PileBottomTests.Sheet(type).Find(RebarXSheet2.ElevationId);
+            var figure = Items<Dimension>(view).Single(d => d.Text == "\u00D8" + diameter);
+            var box = Items<Polyline>(view, "detail-box.toe").ToArray();
+            Assert.True(box[0].Closed);
+            double leader = view.Transform.ToPaper(box[1].Points[0]).Y - box[1].Stroke.Width / 2;
+            Assert.InRange(leader - view.Transform.ToPaper(figure.TextAt.Value).Y - 4.89, 0.1, 0.5);
+            Assert.Equal(figure.From.Y + figure.Offset, figure.TextAt.Value.Y, 6);      // the figure still stands on its line
         }
 
         /// <summary>Distinguish the two sets of turns in the shared detail.</summary>
