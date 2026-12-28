@@ -22,6 +22,57 @@ namespace Gallery.Tests
         private const string Pane = "document.querySelector('.top [aria-label=\"Side pane\"]')";
         private const string Add = ".querySelector('[data-kind=add]')";
 
+        [RealBrowserTheory]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
+        [InlineData("supabase.light")]
+        [InlineData("supabase.dark")]
+        public void Dense_marks(string theme) => Run(Tower, p =>
+        {
+            Open(p);
+            p.Click(Pane);
+            Until(() => p.Is("!!document.querySelector('.drawing .mark.ink path')"));
+            p.Size(1100, 640);
+            void Focus(string target, string zone)
+            {
+                p.Read(target + ".scrollIntoView({block:'center',inline:'nearest'})");
+                p.Paint();
+                p.Click(target);
+                p.Paint();
+                Assert.True(p.Is(target + ".hasAttribute('data-cursor')"));
+                string folder = Environment.GetEnvironmentVariable("MBI_WRITE_PICTURES");
+                if (folder != null && (theme == "clay.light" || theme == "supabase.dark"))
+                    File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(folder).FullName,
+                        theme.Replace("supabase", "mint") + "-" + zone + ".png"), p.Picture());
+            }
+            Focus(Table(0) + ".querySelectorAll('tr[data-row]')[1].querySelector('[data-at=\"2\"]')", "long");
+            Focus(Cell(1, 2), "spiral");
+            string colour = p.Read("getComputedStyle(document.querySelector('.mark.ink path')).stroke");
+            foreach (string role in new[] { "spiral", "ring", "bar-1" })
+                Assert.NotEqual(colour, p.Read($"getComputedStyle(document.querySelector('path[data-entity][stroke*=\"--drawing-{role}\"]')).stroke"));
+            // Skip the tighter end turns. Each turn is a solid path and a dashed return.
+            const string Measure = @"(() => {
+                const paths = document.querySelectorAll('.mark.ink path');
+                const width = e => parseFloat(getComputedStyle(e).strokeWidth)*e.getScreenCTM().a;
+                const top = i => paths[i].getBoundingClientRect().top;
+                return [top(6)-top(4),paths[4].getScreenCTM().a*Number(paths[4].getAttribute('stroke-width')),
+                    width(paths[4]),width(document.querySelectorAll('.mark.halo path')[4]),
+                    width(paths[5]),width(document.querySelectorAll('.mark.halo path')[5])];
+            })()";
+            var fit = p.Read<double[]>(Measure);
+            p.Read("document.querySelector('.mark.ink').closest('svg').parentElement.dispatchEvent(new KeyboardEvent('keydown',{key:'+',bubbles:true}))");
+            var zoom = p.Read<double[]>(Measure);
+            Assert.True(zoom[0] > fit[0]);
+            foreach (var widths in new[] { fit, zoom })
+            {
+                output.WriteLine(string.Join(" ", widths));
+                Assert.Equal(widths[1], widths[2], 2);
+                Assert.Equal(0, widths[3]);
+                Assert.Equal(0, widths[5]);
+                Assert.True(widths[2] + widths[4] < widths[0]);
+            }
+        }, theme);
+
         private static void Open(PilesPage p)
         {
             p.Click(Nav("Cage"));
