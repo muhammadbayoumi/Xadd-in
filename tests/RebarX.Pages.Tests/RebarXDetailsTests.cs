@@ -112,6 +112,80 @@ namespace RebarX.Pages.Tests
             Assert.Equal("P9|10.000 m|20.000 m|-2.00 m|-11.00 m", Values(Show(read, Piles, 1)));
         }
 
+        // The simple pile with some tables typed anew, and one of its settings.
+        private static RebarXRead Typed(string setting, object choice, params (TableSchema Table, object[][] Rows)[] tables)
+        {
+            var reads = Case(1).Current.Reads.ToDictionary(p => p.Key, p => p.Value);
+            var row = reads[Settings].Snapshot.Rows[0];
+            object Cell(string header) => header == setting ? choice : row[header].Kind switch
+            {
+                CellKind.Number => row[header].Number,
+                CellKind.Boolean => row[header].Boolean,
+                CellKind.Empty => null,
+                _ => row[header].Text
+            };
+            reads[Settings] = ReadResult.Of(Sheet.Read(Settings, Settings.Columns.Select(c => Cell(c.Header)).ToArray()));
+            foreach (var (table, rows) in tables) reads[table] = ReadResult.Of(Sheet.Read(table, rows));
+            return RebarXRead.Of(reads, TextHasher.Instance);
+        }
+
+        private static string Of(FactsBody body, string name) => body.Sections.Single().Facts.SingleOrDefault(f => f.Name == name)?.Value;
+
+        [Fact]
+        public void A_full_bar_is_one_with_another_after_it_in_its_cage()
+        {
+            var read = Typed(null, null, (PileTypes, new[] { Sheet.Row("P1", 600, 75, 20000, 1) }),
+                (LongitudinalZones, new[] { Sheet.Row("P1", 1, 20000, 8, 20) }),
+                (SpiralZones, new[] { Sheet.Row("P1", 1, 10300, 10, 200), Sheet.Row("P1", 2, 2000, 10, 200), Sheet.Row("P1", 3, 7700, 10, 200) }),
+                (RingZones, new[] { Sheet.Row("P1", 1, 20000, 16, 2000) }));
+            var crossing = Show(read, SpiralZones, 1);
+            Assert.Equal("1 × 7250 + 1 × 7700 mm", Of(crossing, "Bars"));
+            Assert.Null(Of(crossing, "C of a full bar"));
+            Assert.Equal("8.592 turns", Of(Show(read, SpiralZones), "C of a full bar"));
+        }
+
+        [Fact]
+        public void A_lap_above_the_pile_head_is_the_top_zones()
+        {
+            var tables = new[] { (PileTypes, new[] { Sheet.Row("P1", 1200, 75, 11500, 1) }), (LongitudinalZones, new[] { Sheet.Row("P1", 1, 11500, 12, 25) }),
+                (SpiralZones, new[] { Sheet.Row("P1", 1, 11500, 12, 150) }), (RingZones, new[] { Sheet.Row("P1", 1, 11500, 20, 2000) }) };
+            var read = Typed("Full stock bars", "From bottom", tables);
+            Assert.Contains(read.Schedule.Types[0].Lines.SelectMany(line => line.Laps), l => l.From < 0);
+            Assert.Equal("1500 mm (60d)", Of(Show(read, LongitudinalZones), "Lap"));
+        }
+
+        [Fact]
+        public void Marks_are_written_and_matched_as_the_core_does()
+        {
+            var read = Typed(null, null, (PileTypes, new[] { Sheet.Row(null, 999, 75, 5000, 1), Sheet.Row(1.1, 1200, 75, 9000, 1), Sheet.Row(1.1, 900, 75, 8000, 1) }),
+                (SpiralZones, new[] { Sheet.Row(1.1, null, 9000, 12, 150), Sheet.Row(null, 2, 9000, 12, 150) }),
+                (PileCaps, new[] { Sheet.Row(null, 777), Sheet.Row(3.3, 1500), Sheet.Row(3.3, 900), Sheet.Row("PC9", "thick") }),
+                (Piles, new[]
+                {
+                    Sheet.Row(2.2, 1.1, null, null, null, null, null, null, 3.3), Sheet.Row("A", Sheet.Error(2042), null, null, -2, -20, null, null, Sheet.Error(2042)),
+                    Sheet.Row("B", null, null, null, null, null, null, null, "PC9"), Sheet.Row("C"), Sheet.Row(null, "P9")
+                }));
+            Assert.Equal("Spiral zone · 1.1", Show(read, SpiralZones).Title);
+            Assert.Equal("Spiral zone 2", Show(read, SpiralZones, 1).Title);
+            var pile = Show(read, Piles);
+            Assert.Equal("Pile 2.2", pile.Title);
+            Assert.StartsWith("1.1|1200 mm|9000 mm|3.3, 1500 mm thick|", Values(pile));
+            Assert.Equal("#N/A|-2.00 m|-20.00 m|#N/A", Values(Show(read, Piles, 1)));
+            Assert.Equal("PC9", Values(Show(read, Piles, 2)));
+            Assert.Equal("Pile", Show(read, Piles, 4).Title);
+            var bare = RebarXDetails.Of(read, "piles", new PageSelection(Piles.TableId, null, read.Reads[Piles].Snapshot.Rows[3].SheetRow), Numbers);
+            Assert.Equal(("Pile C", "This pile has no numbers yet."), (bare.Title, bare.None));
+        }
+
+        [Fact]
+        public void Levels_stand_only_with_a_cage_and_have_no_minus_zero()
+        {
+            RebarXRead With(double cage, double cut, double toe) =>
+                Typed(null, null, (PileTypes, new[] { Sheet.Row("P1", 1200, 75, cage, 1) }), (Piles, new[] { Sheet.Row("A", "p1", null, null, cut, toe) }));
+            Assert.Null(Of(Show(With(0, -2, -11), Piles), "Cage bottom"));
+            Assert.Equal("0 mm", Of(Show(With(9000, -2.12, -11.12), Piles), "Below the cage"));
+        }
+
         [Fact]
         public void Empty_selection_uses_the_open_pages_words()
         {

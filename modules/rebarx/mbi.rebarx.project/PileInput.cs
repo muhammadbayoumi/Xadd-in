@@ -509,7 +509,7 @@ namespace mbi.rebarx.ui
         // A name as Excel shows it. A number, from a table made before the names were Text or pasted into one, reads in Excel's
         // 15 digits where they are that number exactly, so the type 1.1 is the "1.1" the window writes (#1768). The platform's
         // key of it stays in 17 digits (the owner's answer on #314), and nothing here compares the two.
-        private static string Mark(CellValue cell)
+        internal static string Mark(CellValue cell)
         {
             if (cell.Kind == CellKind.Error) return string.Empty;
             if (cell.Kind != CellKind.Number) return cell.ToString();
