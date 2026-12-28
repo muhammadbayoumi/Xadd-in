@@ -33,13 +33,18 @@ export function Drawings({ pane, parts, open, visible, normal }: {
   const identity = JSON.stringify([place, pane?.view, pane?.choice?.chosen, pane && parts.map(part => part.caption)]);
   const [fitted, setFitted] = useState(true);
   const stack = useRef<HTMLDivElement>(null);
+  const first = useRef<HTMLDivElement>(null);
+  const sections = useRef<HTMLDivElement>(null);
   const several = parts.length > 1;
-  const stacked = normal && several && visible;
+  const stacked = !page && several && visible;
   const [scrolled, setScrolled] = useState(false);
+  function readScroll() {
+    setScrolled(!!(stack.current?.scrollTop || first.current?.scrollTop || sections.current?.scrollTop));
+  }
   useLayoutEffect(() => {
     // Other drawings start at the top. The same ones keep their place while another tab or a closed pane hides them.
-    setScrolled(!!stack.current?.scrollTop);
-  }, [stacked, identity]);
+    readScroll();
+  }, [stacked, normal, identity]);
   const group = useMemo(() => {
     const views = new Set<DrawingView>(), moved = new Set<DrawingView>();
     let target = '', waiting = false;
@@ -77,10 +82,12 @@ export function Drawings({ pane, parts, open, visible, normal }: {
   const drawings = parts.map((part, i) => <DrawingPane key={i} {...part} group={group} visible={visible} />);
   const content = pane?.none != null ? <div className="pane-none">{pane.none}</div> :
       <div className="drawings" ref={stack} key={identity} data-several={several || undefined} onDoubleClick={group.enter}
-        onScroll={event => setScrolled(event.currentTarget.scrollTop > 0)}
+        onScrollCapture={readScroll}
         onKeyDown={event => { if (event.key === 'Enter') group.enter(); }}>
-        {drawings[0]}
-        {several && <div className="drawing-column">{drawings.slice(1)}</div>}
+        {several ? <>
+          <div className="drawing-first" ref={first}>{drawings[0]}</div>
+          <div className="drawing-column" ref={sections}>{drawings.slice(1)}</div>
+        </> : drawings[0]}
       </div>;
   return <>
     {page && content}
@@ -91,7 +98,10 @@ export function Drawings({ pane, parts, open, visible, normal }: {
       <button className="button" data-kind="plain" aria-disabled={(fitted && !(stacked && scrolled)) || undefined}
         onClick={() => {
           group.views.forEach(view => view.reset());
-          if (stacked && stack.current) stack.current.scrollTop = 0;
+          if (stacked) {
+            for (const ref of [stack, first, sections]) if (ref.current) ref.current.scrollTop = 0;
+            setScrolled(false);
+          }
         }}>Fit</button>
     </div>}
     {pane && pane.notes.length > 0 && <div className="pane-notes" tabIndex={0}>

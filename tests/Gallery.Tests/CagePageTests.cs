@@ -80,15 +80,31 @@ namespace Gallery.Tests
         [InlineData("03-fewer-bars-below.xlsx", "supabase.dark")]
         [InlineData("16-bundled-bars.xlsx", "clay.light")]
         [InlineData("16-bundled-bars.xlsx", "supabase.dark")]
-        public void Drawing_room(string name, string theme) => Run(name, p =>
+        [InlineData(Tower, "clay.light", 400)]
+        [InlineData(Tower, "supabase.dark", 400)]
+        [InlineData(Tower, "clay.light", 640)]
+        [InlineData(Tower, "supabase.dark", 640)]
+        [InlineData("16-bundled-bars.xlsx", "clay.light", 400)]
+        [InlineData("16-bundled-bars.xlsx", "supabase.dark", 400)]
+        [InlineData("16-bundled-bars.xlsx", "clay.light", 640)]
+        [InlineData("16-bundled-bars.xlsx", "supabase.dark", 640)]
+        public void Drawing_room(string name, string theme, int expanded = 0) => Run(name, p =>
         {
             Open(p);
             p.Click(Pane);
             Until(() => p.Is("!!document.querySelector('.pane .drawing svg text')"));
-            foreach (int height in new[] { 400, 640 })
+            if (expanded != 0)
+            {
+                p.Click("document.querySelector('.pane [aria-label=Move]')");
+                Until(() => p.Is("!!document.querySelector('.menu:popover-open')"));
+                p.Click("document.querySelector('.pane [role=menuitemcheckbox]')");
+                Until(() => p.Is("!!document.querySelector('.frame[data-expanded]')"));
+            }
+            foreach (int height in expanded == 0 ? new[] { 400, 640 } : new[] { expanded })
             {
                 p.Size(height == 400 ? 600 : 1100, height);
-                SaveDrawing(p, theme, name == Tower ? "18" : name.Substring(0, 2), height);
+                string id = name == Tower ? "18" : name.Substring(0, 2);
+                SaveDrawing(p, theme, expanded == 0 ? id : "expanded-" + id, height);
                 var report = p.Read(@"(() => {
                     const room = document.querySelector('.pane .drawings'), box = room.querySelector('.drawing');
                     const r = box.getBoundingClientRect();
@@ -117,8 +133,42 @@ namespace Gallery.Tests
                 if (height == 400 && name != Tower)
                     Assert.InRange((int)values[1], (int)values[0] + 1, name.StartsWith("03") ? 446 : 415);
                 else Assert.Equal((int)values[0], (int)values[1]);
+                if (expanded != 0) CheckScroll(p, height == 640, name == Tower);
             }
         }, theme);
+
+        private void CheckScroll(PilesPage p, bool wide, bool tower)
+        {
+            const string Room = "document.querySelector('.pane .drawings')";
+            const string Fit = "document.querySelector('.pane .pane-tools > button')";
+            const string Whole = @"((room) => {
+                const r = room.getBoundingClientRect(), b = room.querySelector('.drawing').getBoundingClientRect();
+                return b.top >= r.top && b.bottom <= r.bottom;
+            })(" + Room + ")";
+            if (tower)
+            {
+                Assert.True(p.Is(Whole));
+                Assert.True(p.Is(Room + ".querySelector('.drawing-column').lastElementChild.textContent.includes('Section D, P1')"));
+            }
+            if (!wide && !tower)
+            {
+                p.Read(Room + ".scrollTop = " + Room + ".querySelector('.drawing').clientHeight - " + Room + ".clientHeight");
+                Assert.True(p.Is(Room + ".querySelector('.drawing').getBoundingClientRect().bottom <= " +
+                    Room + ".getBoundingClientRect().bottom + 1"));
+            }
+            string scroller = wide ? Room + ".querySelector('.drawing-column')" : Room;
+            p.Read($"({scroller}).scrollTop = {scroller}.scrollHeight");
+            p.Paint();
+            Assert.True(p.Is(scroller + ".scrollTop > 0"));
+            double bottom = p.Read<double>(Room + ".querySelector('.drawing-column').lastElementChild.getBoundingClientRect().bottom - " +
+                Room + ".getBoundingClientRect().bottom");
+            output.WriteLine("Last section bottom relative to room: " + bottom);
+            Assert.InRange(bottom, -1, 1);
+            if (wide && tower) Assert.True(p.Is(Whole));
+            Until(() => p.Is(Fit + ".ariaDisabled !== 'true'"));
+            p.Click(Fit);
+            Until(() => p.Is(scroller + ".scrollTop === 0 && " + Fit + ".ariaDisabled === 'true'"));
+        }
 
         [RealBrowserTheory]
         [InlineData("clay.light")]

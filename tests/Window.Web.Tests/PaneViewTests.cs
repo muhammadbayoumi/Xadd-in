@@ -177,6 +177,30 @@ namespace Window.Web.Tests
             Assert.Contains(">A<", sent.Last());
         }
 
+        [Theory]
+        [InlineData(600)]
+        [InlineData(780)]
+        public void Expanded_elevation_fits_once_per_size(int width)
+        {
+            int calls = 0;
+            var scene = new Scene(default, Array.Empty<Layer>(), 1, "v");
+            AnnotationLayout arrange = (all, size, dpi, most, measure, zoom) =>
+            {
+                calls++;
+                return (all, LabelledFit.Of(all, size, dpi, most, measure));
+            };
+            var parts = new[] { new DrawingPart("First", scene, 480, layout: arrange), new DrawingPart("Next", scene, 240) };
+            Open(new DrawingBody(new[] { DrawingView.Of("v", "View", parts) }, "v"));
+            regions.Change(s => s.ToggleExpand());
+            regions.Resize(320 + width);
+            calls = 0;
+            room = 222;
+            pane.Changed();
+            pane.Changed();
+            Assert.Equal(1, calls);
+            Assert.Contains("\"height\":222,", sent.Last());
+        }
+
         /// <summary>Beside the page, the first of several drawings takes the height there is, less the choice row and the notes.</summary>
         [Theory]
         [InlineData(false, false, 300)]
