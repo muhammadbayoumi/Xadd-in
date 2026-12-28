@@ -31,6 +31,9 @@ namespace mbi.window.pages
         // The project is written into its workbook just now, and saves it: the program's own signal of that is no news.
         private bool _isSavingThere;
 
+        // Whether it did not take the last save, though the cells can hold everything by now: the file has not.
+        private bool _isRefusedThere;
+
         /// <summary>
         /// Opens the project's file in the spreadsheet program, with what is unsaved here in its cells, and minimizes the window: "Open in Excel". A project
         /// with no file asks for its name and place first, and is saved. Null where the host has no such program.
@@ -55,6 +58,7 @@ namespace mbi.window.pages
             if (_book != null) Project.BookClosed();
             _book = null;
             _isTold = false;
+            _isRefusedThere = false;
             Say(NotThereId, null);
         }
 
@@ -72,11 +76,7 @@ namespace mbi.window.pages
         private void HandOver(Action<bool> ended) => Do(job =>
         {
             _notices.Begin();
-            EndTyping(isEnded => Step(job, () =>
-            {
-                if (!isEnded) End(job, false);
-                else Then(job, () => GiveAndShow(job));
-            }));
+            Typed(job, () => GiveAndShow(job));
         }, ended);
 
         private void GiveAndShow(Job job)
@@ -114,22 +114,25 @@ namespace mbi.window.pages
         internal void ComeBack()
         {
             if (_program == null || _isGone) return;
-            Do(job =>
-            {
-                if (Book() == null || Project.ReadOnlyReason != null)
-                {
-                    End(job, true);
-                    return;
-                }
-                _notices.BeginLook();
+            Do(LookThere, _ => { }, false);
+        }
 
-                // A closing that waits for this stops where a typed value was replaced, as after a save.
-                _window.EndTyping(Project, typing => Step(job, () => Then(job, () =>
-                {
-                    Look(typing);
-                    End(job, !_notices.HasCome);
-                })));
-            }, _ => { }, false);
+        private void LookThere(Job job)
+        {
+            if (Book() == null || Project.ReadOnlyReason != null)
+            {
+                End(job, true);
+                return;
+            }
+            _notices.BeginLook();
+            _window.EndTyping(Project, typing => Step(job, () =>
+            {
+                if (GivesWay(job, LookThere)) return;
+                Look(typing);
+
+                // A closing that waits for this stops where a typed value was replaced, as after a save. Where nothing could be read, nothing was.
+                End(job, !_notices.HasCome);
+            }));
         }
 
         // Takes in what the workbook of the project's file holds by now, once the typing is finished: it would be typed into other rows than it was. Whether
@@ -184,6 +187,7 @@ namespace mbi.window.pages
             }
             _banners.RemoveAll(b => b.Id == NotSavedId || b.Id == SavedButId);
             Say(NotThereId, null);
+            _isRefusedThere = not != null;
             if (not == null) ReadBack(job, noResults, true, true);
             else NotSaved(job, Title + " was not saved. " + not, null, false, true);
         }
@@ -228,11 +232,13 @@ namespace mbi.window.pages
 
             // What a refusal had left open is settled by the file.
             Say(NotThereId, null);
-            Say(SavedButId, noResults == null ? null : Title + " was saved without its results. " + noResults);
+            Say(SavedButId, null);
             _isBack = false;
+            _isRefusedThere = false;
             _isSettling = true;
             After(job, taken.Copied, () =>
             {
+                if (noResults != null) Say(SavedButId, Title + " was saved without its results. " + noResults);
                 if (isOurs && !_isTold) Say(SavedThereId, _program.Name + " saved " + FileName + " with everything changed in it.", null, BannerKind.Info);
                 _isTold |= isOurs;
                 End(job, noResults == null && !_notices.HasCome);

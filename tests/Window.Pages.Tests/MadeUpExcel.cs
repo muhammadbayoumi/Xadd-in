@@ -29,7 +29,16 @@ namespace Window.Pages.Tests
 
         internal int Listeners => (Saved?.GetInvocationList().Length ?? 0) + (Closed?.GetInvocationList().Length ?? 0);
 
-        public IOpenBook Find(string path) => _books.FirstOrDefault(b => FilePaths.AreSame(b.Path, path));
+        // All of it is the window's own thread's.
+        private readonly int _thread = Environment.CurrentManagedThreadId;
+
+        private void OnThread() => Xunit.Assert.Equal(_thread, Environment.CurrentManagedThreadId);
+
+        public IOpenBook Find(string path)
+        {
+            OnThread();
+            return _books.FirstOrDefault(b => FilePaths.AreSame(b.Path, path));
+        }
 
         public BookOpening Open(string path) => Refusal != null ? BookOpening.Refused(Refusal) : BookOpening.Of(Find(path) ?? Opens(path));
 
@@ -87,6 +96,7 @@ namespace Window.Pages.Tests
             {
                 get
                 {
+                    _program.OnThread();
                     Asked++;
                     return _isClosed ? new ExcelLike(_program._format, new TableContent[0]) : (ITableStore)Sheets;
                 }

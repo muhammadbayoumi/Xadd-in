@@ -324,7 +324,13 @@ namespace Window.Pages.Tests
             Press(_one.OpenThere);
             Book.NoResults = "The sheet Count is protected.";
             _one.Project.Set("types", "P2", "Diameter", 700);
+            _rig.CopyTimePasses();
+            var slow = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            _rig.Copies.Slow = slow.Task;
             Press(_one.Save);
+            Assert.Equal("", Says);
+            slow.SetResult(true);
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return Says != ""; }, TimeSpan.FromSeconds(20)));
             Assert.Contains("Tower A was saved without its results. The sheet Count is protected.", Says);
             Assert.Equal((1, Here), (Book.Saves, File()));
         }
@@ -463,6 +469,13 @@ namespace Window.Pages.Tests
             Book.Sheets.Refusal = WriteOutcome.Locked;
             Press(_one.Save);
             Assert.Contains("Tower A was not saved. The sheet Types is protected in Excel. Unprotect it. [Save again] [Save as…]", Says);
+
+            // The cells are in by now, and the disk is full: the file is as it was, and that is told too.
+            Book.SaveAnswer = WriteResult.Fail(WriteOutcome.Failed, "The disk is full.");
+            Press("Save again");
+            Assert.Equal(Here, There);
+            Assert.Contains("Tower A was not saved. Excel refused it.", Says);
+            Book.SaveAnswer = WriteResult.Written;
             Press("Save again");
             Assert.DoesNotContain("not saved", Says);
             Assert.Equal((Here, Here, 1), (There, File(), Book.Saves));
@@ -489,6 +502,7 @@ namespace Window.Pages.Tests
             slow.SetResult(true);
             Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return _one.State.Text.StartsWith("Saved", StringComparison.Ordinal); }, TimeSpan.FromSeconds(20)));
             Assert.Equal("Excel saved Tower A.xlsx with everything changed in it.", Says);
+            Assert.DoesNotContain(_rig.Copies.Kept.Values, k => k.Path == Rig.TowerA);
         }
 
         // The file is read on another thread, and nothing is taken in before the window's own turn.
@@ -853,6 +867,57 @@ namespace Window.Pages.Tests
             _window.Run();
             Assert.Single(_rig.Projects.All);
             Assert.Contains("P1, Diameter: 600 from Excel replaced 700 typed here. [Use 700]", Says);
+        }
+
+        // The user closes with a save, and the page takes its time to finish the typing. Meanwhile 800 is saved in Excel, over their 700: the closing stops,
+        // though nothing is left to save.
+        [Fact]
+        public void A_closing_save_stops_where_a_save_there_replaced_a_typed_value()
+        {
+            Press(_one.OpenThere);
+            _one.Project.Set("types", "P1", "Diameter", 700);
+            _window.IsSlow = true;
+            Assert.True(new ButtonSlot(ButtonScope.PerProduct, "a", null, _one.Close.Action).Press());
+            _window.IsSlow = false;
+            _window.EndsTyping();
+            _window.Run();
+            _window.IsSlow = true;
+            _window.Waits(ClosingAnswer.Save);
+            Book.Sheets.Type("types", "P1", "Diameter", 800);
+            Book.Save();
+            _window.IsSlow = false;
+            _window.EndsTyping();
+            _window.Run();
+            Assert.Single(_rig.Projects.All);
+            Assert.Contains("P1, Diameter: 800 from Excel replaced 700 typed here. [Use 700]", Says);
+            Assert.Contains("P1 800", File());
+        }
+
+        // Open in Excel, or coming back, waits for the page. A save there comes first, and while its file is read the user begins a row that cannot be
+        // finished: the answer from before that does not count any more.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void What_waited_asks_for_the_typing_again(bool isOpenThere)
+        {
+            Press(_one.OpenThere);
+            _window.IsSlow = true;
+            if (isOpenThere) Assert.True(new ButtonSlot(ButtonScope.PerProduct, "a", null, _one.OpenThere.Action).Press());
+            else _places.ComeBack();
+            Book.Sheets.Type("types", "P1", "Diameter", 800);
+            _rig.Files.HeldOpening = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            Book.Save();
+            _window.IsSlow = false;
+            _window.EndsTyping();
+            _window.Run();
+            Assert.Contains("P1 800", Here);
+            _window.Typing = _one.Project;
+            _window.CannotEnd = "The new row has no name.";
+            Book.Sheets.Type("types", "P1", "Diameter", 900);
+            _rig.Files.HeldOpening.SetResult(true);
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return Says.Contains("The new row has no name."); }, TimeSpan.FromSeconds(20)));
+            Assert.Contains("P1 800", Here);
+            Assert.Equal(1, _window.Minimized);
         }
 
         // The user said yes to letting go of what there was. What they changed after that, while something of Excel's was read, they did not.

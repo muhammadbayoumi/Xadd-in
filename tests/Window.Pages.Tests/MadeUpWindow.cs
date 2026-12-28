@@ -47,10 +47,20 @@ namespace Window.Pages.Tests
 
         internal int Posts => Volatile.Read(ref _posts);
 
-        public bool IsTyping(OpenProject project) => project == Typing;
+        // Every member but Post is the window's own thread's.
+        private readonly int _thread = Environment.CurrentManagedThreadId;
+
+        private void OnThread() => Assert.Equal(_thread, Environment.CurrentManagedThreadId);
+
+        public bool IsTyping(OpenProject project)
+        {
+            OnThread();
+            return project == Typing;
+        }
 
         public void EndTyping(OpenProject project, Action<string> ended)
         {
+            OnThread();
             // Only what is typed in this project's pages.
             void Ends()
             {
@@ -86,13 +96,18 @@ namespace Window.Pages.Tests
 
         public void Show(OpenProject project)
         {
+            OnThread();
             Shown = project;
             Shows++;
         }
 
         public void ShowProjects() => ShownProjects++;
 
-        public void Minimize() => Minimized++;
+        public void Minimize()
+        {
+            OnThread();
+            Minimized++;
+        }
 
         public void Post(Action action)
         {

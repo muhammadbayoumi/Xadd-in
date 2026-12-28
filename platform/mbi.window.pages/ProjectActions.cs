@@ -73,6 +73,9 @@ namespace mbi.window.pages
 
             // Whether the user asked for it: a save or a hand-over, and no signal of the spreadsheet program.
             internal bool IsAsked;
+
+            // Not once something before it did not go well, or replaced what the user had typed: whoever waits for this one is to stop too.
+            internal bool IsGood = true;
         }
 
         private sealed class Waiter
@@ -265,19 +268,26 @@ namespace mbi.window.pages
         // the file has is unsaved there.
         private string WhyNotSave() => WhyBusy() ?? Project.ReadOnlyReason ?? (Project.Path == null || HasToSave || _window.IsTyping(Project) ? null : Title + " has no changes to save.");
 
-        private bool HasToSave => Project.HasUnsavedWork || Project.IsAheadOfBook;
+        private bool HasToSave => Project.HasUnsavedWork || Project.IsAheadOfBook || _isRefusedThere;
 
         // isNew: under another name, whatever file it has. path: where a save that failed was going, or null for the project's own file. over: whether
         // the user said that the file there may go. One that came since is another one, which nobody was asked about.
         private void Begin(bool isNew, string path, bool over, Action<bool> ended) => Do(job =>
         {
             _notices.Begin();
-            EndTyping(isEnded => Step(job, () =>
+            Typed(job, () =>
             {
-                if (!isEnded) End(job, false);
-                else if (isNew || (path == null && Project.Path == null)) _window.AskWhere(Project, (chosen, mayGo) => Step(job, () => { if (chosen == null) End(job, false); else Then(job, () => Write(job, chosen, mayGo)); }));
-                else Then(job, () => { if (path == null && !HasToSave) End(job, true); else Write(job, path, over); });
-            }));
+                if (isNew || (path == null && Project.Path == null))
+                {
+                    _window.AskWhere(Project, (chosen, mayGo) => Step(job, () =>
+                    {
+                        if (chosen == null) End(job, false);
+                        else Typed(job, () => Write(job, chosen, mayGo));
+                    }));
+                }
+                else if (path == null && !HasToSave) End(job, true);
+                else Write(job, path, over);
+            });
         }, ended);
 
         private void Write(Job job, string path, bool over)
@@ -342,19 +352,23 @@ namespace mbi.window.pages
             GoOn();
         }
 
-        // Goes on with a job that had to wait for the user or a page. What the spreadsheet program told meanwhile has its turn first: the workbook can be
-        // closed by now, or another file's.
-        private void Then(Job job, Action step)
+        // Finishes what is being typed, and then takes the next step of a job.
+        private void Typed(Job job, Action step) => EndTyping(isEnded => Step(job, () =>
         {
-            if (_signals.Count == 0)
-            {
-                step();
-                return;
-            }
-            job.Run = _ => step();
+            if (!isEnded) End(job, false);
+            else if (!GivesWay(job, again => Typed(again, step))) step();
+        }));
+
+        // Whether the spreadsheet program told something while a job waited for a page or the user. That has its turn first: the workbook can be closed by
+        // now, or another file's. The job begins anew after it, since something can be typed again by then.
+        private bool GivesWay(Job job, Action<Job> again)
+        {
+            if (_signals.Count == 0) return false;
+            job.Run = again;
             _job = null;
             _next.AddFirst(job);
             GoOn();
+            return true;
         }
 
         // Not while a job tells that it has ended: the next one begins after that.
@@ -401,7 +415,12 @@ namespace mbi.window.pages
             _job = null;
             _write = null;
             _isSettling = false;
-            if (!isDone) foreach (Waiter one in _quiet) one.IsGood = false;
+            isDone &= job.IsGood;
+            if (!isDone)
+            {
+                foreach (Waiter one in _quiet) one.IsGood = false;
+                foreach (Job next in _next) next.IsGood = false;
+            }
             try
             {
                 Read();
