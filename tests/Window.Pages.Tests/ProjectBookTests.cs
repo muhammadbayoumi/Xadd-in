@@ -172,6 +172,24 @@ namespace Window.Pages.Tests
             }
         }
 
+        // P1's diameter is a formula there. What is typed here does not go over it, and the window says what stands.
+        [Fact]
+        public void A_formula_there_stands_and_the_window_says_so()
+        {
+            _excel.Opens();
+            Book.Sheets.Works("types", "P1", "Diameter", r => CellValue.FromNumber(640));
+            _one.Project.Set("types", "P1", "Diameter", 700);
+            Press(_one.OpenThere);
+            Assert.Equal("P1, Diameter: a formula in Excel gives 640 and not 700. It was left as it is, and stands here too.", Says);
+            Assert.Equal((1, There, 0), (_window.Minimized, Here, Book.Sheets.WrittenOver));
+
+            // Two are told in one sentence.
+            Book.Sheets.Works("types", "P2", "Diameter", r => CellValue.FromNumber(650));
+            _one.Project.Set("types", "P2", "Diameter", 710);
+            Press(_one.OpenThere);
+            Assert.Equal("Formulas in Excel give 2 values other than here: P1, Diameter 640 and not 700; P2, Diameter 650 and not 710. They were left as they are, and stand here too.", Says);
+        }
+
         [Fact]
         public void A_newer_versions_file_opens_as_it_is()
         {

@@ -59,5 +59,38 @@ namespace Platform.Tests.Editing
         {
             Assert.Equal(0, new RawTable("Piles", 1, 2, Header, 0, null, "anything").RowCount);
         }
+
+        // Excel gives a cell's formula as its text, a value as its own text, and a text that begins with "=" (typed with an apostrophe) as that text.
+        [Fact]
+        public void A_cell_holds_a_formula_where_its_formula_is_not_its_own_text()
+        {
+            object[,] values = Block(Row("P1", 2.0), Row("=1+1", 3.0)), formulas = Block(Row("P1", "=1+1"), Row("=1+1", "3"));
+            var raw = new RawTable("Piles", 3, 2, Header, 2, values, DBNull.Value, formulas);
+            Assert.True(raw.TellsFormulas);
+            Assert.Equal(new[] { false, true, false, false }, new[] { raw.HoldsFormula(0, 0), raw.HoldsFormula(0, 1), raw.HoldsFormula(1, 0), raw.HoldsFormula(1, 1) });
+        }
+
+        [Fact]
+        public void A_table_that_is_not_asked_for_its_formulas_does_not_tell_them()
+        {
+            Assert.False(new RawTable("Piles", 3, 2, Header, 1, Block(Row("P1", 1.0)), true).TellsFormulas);
+
+            // One with none needs not be asked.
+            var none = new RawTable("Piles", 3, 2, Header, 1, Block(Row("P1", 1.0)), false);
+            Assert.Equal((true, false), (none.TellsFormulas, none.HoldsFormula(0, 1)));
+
+            // One cell alone: Excel gives its formula bare.
+            Assert.True(new RawTable("Marks", 3, 1, "Mark", 1, "P1", true, "=A1").HoldsFormula(0, 0));
+            Assert.Equal("bodyFormula", Assert.Throws<ArgumentException>(() => new RawTable("Piles", 3, 2, Header, 1, Block(Row("P1", 1.0)), true, "=A1")).ParamName);
+        }
+
+        [Fact]
+        public void A_row_that_was_read_tells_its_formulas()
+        {
+            var schema = new TableSchema("marks", "Marks", new[] { "Mark" }, new[] { new ColumnSpec("Mark", ColumnType.Text, required: true) }, new TableSheetLayout("Marks"));
+            TableSnapshot table = TableReading.Read(schema, new RawTable("Marks", 3, 2, Block(new object[] { "Mark", "Mine" }), 2, Block(Row("P1", 2.0), Row("P2", 3.0)), DBNull.Value, Block(Row("P1", "=1+1"), Row("P2", "3"))), TextHasher.Instance);
+            Assert.Equal((true, true, false, false), (table.TellsFormulas, table.Rows[0].HoldsFormula(1), table.Rows[0].HoldsFormula(0), table.Rows[1].HoldsFormula(1)));
+            Assert.True(table.With(new TableProblem[0]).TellsFormulas);
+        }
     }
 }
