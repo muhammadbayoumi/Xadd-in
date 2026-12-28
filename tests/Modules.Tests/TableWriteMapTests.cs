@@ -162,6 +162,25 @@ namespace Modules.Tests
             Assert.Empty(TableWriteMap.Write(TwoCaps(), Caps, new[] { Set("C2", 6, Thickness, 900.0, 1000.0) }).NewColumns);
         }
 
+        // Each value has the place of its own column, whichever comes first.
+        [Fact]
+        public void Two_missing_columns_stand_side_by_side_in_the_order_of_their_values()
+        {
+            TableSchema settings = RebarXTables.Settings;
+            string[] headers = settings.Columns.Select(c => c.Header).ToArray();
+            var raw = new RawTable(settings.DefaultName, 4, 2, Block(new object[] { headers[0], "Notes" }), 1, Block(new object[] { null, "x" }), false);
+            ReadResult read = TableReadMap.From(new ExcelTableRead(ExcelTableReadStatus.Read, raw, "Settings"), settings, new TextHasher());
+            CellWrite Sets(string header, double value) => new CellWrite(new RowRef("", 5), header, CellValue.Empty, CellValue.FromNumber(value));
+
+            TableWritePlan plan = TableWriteMap.Write(read, settings, new[] { Sets(headers[2], 2.0), Sets(headers[1], 1.0), Sets(headers[0], 7.0) });
+            Assert.Null(plan.Refusal);
+            Assert.Equal(new[] { headers[2], headers[1] }, plan.NewColumns.Select(c => c.Header));
+            Assert.Equal(new[] { (3, 2.0), (4, 1.0), (1, 7.0) }, plan.Cells.Select(c => (c.Column, (double)c.Value2)));
+
+            TableWritePlan row = TableWriteMap.Insert(read, settings, 1, new[] { new Dictionary<string, CellValue> { [headers[1]] = CellValue.FromNumber(1.0), [headers[2]] = CellValue.FromNumber(2.0) } });
+            Assert.Equal(new[] { (3, 1.0), (4, 2.0) }, row.Inserts.Single().Cells.Select(c => (c.Column, (double)c.Value2)));
+        }
+
         [Fact]
         public void Write_brings_no_column_for_a_blank_value_nor_with_a_refusal()
         {

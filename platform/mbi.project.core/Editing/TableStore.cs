@@ -85,6 +85,12 @@ namespace mbi.platform.editing
 
         /// <summary>A workbook's file cannot be saved to: it is read-only.</summary>
         ReadOnly,
+
+        /// <summary>
+        /// A column that the table lacks, and the value needs, could not be added to it (#2643): something stands in its way. The detail says what helps,
+        /// in words for the user. It never waits: nothing would end that by itself.
+        /// </summary>
+        NoColumn,
     }
 
     /// <summary>The end of a write, insert or delete.</summary>

@@ -105,10 +105,11 @@ namespace mbi.platform.editing
             RowSnapshot held;
             // A fully blank row is in no read: a row that stands there now is another one.
             if (!At(before, row, out held)) return At(now, row, out held) ? null : row;
-            // Another set of columns cannot be compared cell by cell.
-            if (!before.Headers.SequenceEqual(now.Headers, TableHeaders.Comparer)) return null;
+            // Another set of columns cannot be compared cell by cell. One that came behind them, as where Excel took a new column and refused its value (#2643),
+            // tells nothing of a row.
+            if (!HasColumnsOf(before, now)) return null;
 
-            if (_paired.Before != before || _paired.Now != now) _paired = (before, now, RowPairs.ByContents(RowPairs.Of(before), RowPairs.Of(now)));
+            if (_paired.Before != before || _paired.Now != now) _paired = (before, now, RowPairs.ByContents(RowPairs.Of(before), RowPairs.Of(now, before.Headers.Count)));
             int at = _paired.At[Enumerable.Range(0, before.Rows.Count).First(i => before.Rows[i] == held)];
             return at >= 0 ? Ref(now.Rows[at]) : null;
         }

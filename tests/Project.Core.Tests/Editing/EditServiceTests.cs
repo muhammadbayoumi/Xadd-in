@@ -588,6 +588,35 @@ namespace Platform.Tests.Editing
             Assert.Equal(isUsersToo ? "a: b:25" : "a: b2:25", string.Join(" ", rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Name"] + ":" + r["Length"])));
         }
 
+        // Excel took the new column, and refused its value: the edit waits, and goes into its row once Excel is free. Nobody touched that row.
+        [Theory]
+        [InlineData(null)]
+        [InlineData(2)]
+        public void An_edit_that_waits_with_its_column_there_already_is_written(int? number)
+        {
+            CellValue no = number == null ? None : N(number.Value);
+            var rig = new Rig(new[] { "No", "Name" }, new[] { None, T("a") }, new[] { no, T("b") });
+            rig.Store.FailNext(WriteOutcome.Busy);
+            Assert.Equal(EditStatus.Waiting, rig.Service.Submit(new EditBatch("L").Set("items", Named(rig, "b"), "Length", N(25))).Status);
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Length" }, new[] { new[] { None, T("a"), None }, new[] { None, T("z"), None }, new[] { no, T("b"), None } });
+
+            rig.Service.RetryPending();
+            Assert.Equal(EditStatus.Written, rig.Ended.Single().Status);
+            Assert.Equal("a: z: b:25", string.Join(" ", rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Name"] + ":" + r["Length"])));
+        }
+
+        [Fact]
+        public void A_column_that_could_not_be_added_refuses_the_edit_with_its_reason_and_holds_nothing_back()
+        {
+            var rig = new Rig(new[] { "No", "Name" }, new[] { N(1), T("a") });
+            rig.Store.FailNext(WriteOutcome.NoColumn);
+            EditTicket ticket = rig.Service.Submit(new EditBatch("L").Set("items", Named(rig, "a"), "Length", N(25)));
+            Assert.Equal((EditStatus.Refused, EditRefusal.Missing), (ticket.Status, ticket.Refusal));
+            Assert.NotNull(ticket.Detail);
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("N").Set("items", Named(rig, "a"), "Name", T("a2"))).Status);
+        }
+
         // As above, and before the next read the user put a row above it in Excel and numbered them all again: 2 is another row's number by now, whether or not
         // the write brought a column.
         [Theory]

@@ -89,6 +89,20 @@ namespace Platform.Tests.ProjectList
             Assert.Equal("Type,Diameter,Pitch: P1 600 _; P2 700 _; P3 800 250", Here);
         }
 
+        // A renamed type that was deleted, and comes back by an Undo while the column stays, is the file's one still. Else the join would keep both.
+        [Fact]
+        public void A_renamed_type_that_an_undo_brings_back_beside_it_is_known()
+        {
+            _project.Rename("P2", "P5");
+            _project.Delete("P5");
+            _project.Set("types", "P1", "Pitch", 150);
+            _project.Edits.Undo();
+            _project.Edits.Undo();
+            Assert.Equal("Type,Diameter,Pitch: P1 600 _; P5 700 _", Here);
+            Saves(Types("P1 600; P2 710"));
+            Assert.Equal("Type,Diameter: P1 600; P5 710", Saved());
+        }
+
         // ---- Two versions
 
         [Fact]

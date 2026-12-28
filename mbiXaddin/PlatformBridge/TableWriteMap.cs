@@ -388,6 +388,17 @@ namespace mbiXaddin.PlatformBridge
         internal static WriteResult Locked(string sheetName) =>
             WriteResult.Fail(WriteOutcome.Locked, "The sheet '" + sheetName + "' is protected.");
 
+        /// <summary>
+        /// A column that the table lacks has no room. Excel moves what stands to the right of a table, in the table's rows only: a list beside it would be torn
+        /// apart, and another table is refused with the code of a busy Excel (<see cref="ExcelRefusals"/>), so that the edit would wait for good.
+        /// </summary>
+        internal static WriteResult NoRoom(string header, string sheetName) => WriteResult.Fail(WriteOutcome.NoColumn,
+            "The column '" + header + "' has no room on the sheet '" + sheetName + "': something stands to the right of the table. Move it, then try again.");
+
+        /// <summary>Excel refused to add a column, and gives no reason.</summary>
+        internal static WriteResult NotAdded(string header, string sheetName) => WriteResult.Fail(WriteOutcome.NoColumn,
+            "Excel did not add the column '" + header + "' on the sheet '" + sheetName + "'. If a cell is being edited there, finish it, then try again.");
+
         // A table not read: its read's outcome and detail.
         private static WriteResult NotRead(ReadResult read) => WriteResult.Fail(read.Outcome, read.Detail);
 

@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using mbi.platform.editing;
 using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.Interop;
@@ -66,55 +65,24 @@ namespace mbiXaddin.PlatformBridge
         }
 
         /// <summary>
-        /// Adds a column of the product's to a table that was made before it, as the table's last one, on Excel's thread, with the format, the list and the width
-        /// that it has in a new table (#2643). A column that cannot be named goes again. The caller holds Excel's fast-write scope around it.
+        /// Gives a column that was added to a table the format, the list and the width that it has in a new one (#2643), on Excel's thread. What Excel gave it of
+        /// the column beside it goes first: that one's list of choices, or its number format.
         /// </summary>
-        public static void AddColumn(Excel.Worksheet sheet, Excel.ListObject table, TableSchema schema, ColumnSpec spec)
+        public static void Look(Excel.Worksheet sheet, int headerRow, int column, int lastRow, ColumnDraft draft)
         {
-            ColumnDraft draft = TableSheetDraft.For(schema).Columns.First(c => c.Header == spec.Header);
-            Excel.ListColumns columns = null;
-            Excel.ListColumn column = null;
-            Excel.Range all = null, rows = null;
-            try
+            WorksheetRenderer.WithRange(sheet, headerRow + 1, column, lastRow, column, body =>
             {
-                columns = table.ListColumns;
-                column = columns.Add(Type.Missing);
+                Excel.Validation validation = null;
                 try
                 {
-                    column.Name = spec.Header;
+                    validation = body.Validation;
+                    validation.Delete();
                 }
-                catch (Exception)
-                {
-                    column.Delete();
-                    throw;
-                }
-
-                // What Excel gave it of the column beside it goes: a list of that one's choices, or its number format. A table with no row has one all the same,
-                // the row a new one is typed in, as where the table is made.
-                all = column.Range;
-                rows = all.Rows;
-                int header = all.Row, at = all.Column, last = header + Math.Max(1, rows.Count - 1);
-                WorksheetRenderer.WithRange(sheet, header + 1, at, last, at, body =>
-                {
-                    Excel.Validation validation = null;
-                    try
-                    {
-                        validation = body.Validation;
-                        validation.Delete();
-                    }
-                    finally { ComInterop.Release(validation); }
-                    if (draft.NumberFormat == null) body.NumberFormat = "General";
-                    FormatColumn(body, draft);
-                });
-                SetWidth(sheet, header, at, draft);
-            }
-            finally
-            {
-                ComInterop.Release(rows);
-                ComInterop.Release(all);
-                ComInterop.Release(column);
-                ComInterop.Release(columns);
-            }
+                finally { ComInterop.Release(validation); }
+                if (draft.NumberFormat == null) body.NumberFormat = "General";
+                FormatColumn(body, draft);
+            });
+            SetWidth(sheet, headerRow, column, draft);
         }
 
         // A null or empty line writes nothing.
