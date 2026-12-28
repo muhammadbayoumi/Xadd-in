@@ -270,7 +270,10 @@ namespace mbi.rebarx.ui
                 // No type disappears without its reason (#310 -7736065657), drawn or not (#1357 fault a): the list stays above
                 // the empty state, which is in front so that it docks last and fills what the list leaves.
                 foreach (Label line in notDrawn) Stack(line);
-                string empty = drawings == null && reads != null ? RebarXWords.Unread(schema => reads[schema]) : DrawingCanvas.EmptyText;
+                // A table that the reads do not hold was not asked for, so it refused nothing.
+                string empty = drawings == null && reads != null
+                    ? RebarXWords.Unread(schema => reads.TryGetValue(schema, out ReadResult read) ? read : ReadResult.Fail(WriteOutcome.Missing, null))
+                    : DrawingCanvas.EmptyText;
                 Stack(new Label { Text = empty, Dock = DockStyle.Fill, TextAlign = System.Drawing.ContentAlignment.MiddleCenter });
                 return;
             }

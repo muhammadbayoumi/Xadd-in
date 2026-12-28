@@ -157,6 +157,15 @@ namespace RebarX.UI.Tests
         // The tab's own catch holds a failure past the core read the results give it, such as a core that throws, or its
         // drawing (#1607's gate, tests SHOULD-4).
         [Fact]
+        public void Reads_that_lack_a_table_still_say_which_one_was_refused()
+        {
+            var reads = new Dictionary<TableSchema, ReadResult> { [RebarXTables.SpiralZones] = ReadResult.Fail(WriteOutcome.Busy, null) };
+            using (var tab = new RebarXDrawingTab(new Context(), r => null))
+            using (Panel body = Assert.IsAssignableFrom<Panel>(tab.CreateBody(reads)))
+                AssertNothingDrawn(body, "Spiral zones could not be read while Excel was busy. Choose Recognize again.");
+        }
+
+        [Fact]
         public void A_failure_the_tab_meets_is_logged_by_type_and_draws_nothing()
         {
             var context = new Context();
