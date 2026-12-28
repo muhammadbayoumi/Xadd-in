@@ -59,7 +59,7 @@ namespace Gallery.Tests
 
                     var bytes = File.ReadAllBytes(path);
                     var project = ProjectCopy.Open(projects, path, _ => false).Project;
-                    using var engine = new WebEngine(root);
+                    using var engine = new WebEngine(root, HoldWatch.Instance);
                     using var window = WebProduct.Open(look, engine, new ShellSettingsFile(root, log), log, owner, project).Window;
                     var page = new PilesPage(window, project);
                     OpenPiles(window);

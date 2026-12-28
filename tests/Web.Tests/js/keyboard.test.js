@@ -530,3 +530,46 @@ test('Tab, the page menu and Settings at 320 by 256', async () => {
   }
 });
 
+// As the page is loaded again: its frame, then its tables one by one, and the window kept a cell of the second.
+const lines = { rows: Array.from({ length: 60 }, (_, i) => ({ id: i + 1, texts: [`S${i + 1}`, '200'] })), cursor: { row: 30, column: 'Width' } };
+
+test('A page loaded again gives the kept cell the keys', async () => {
+  const { page, all, active, get } = await open(1100, 640, false);
+  page.say(ducts); await Promise.resolve();
+  page.say({ ...sizes, ...lines }); await Promise.resolve();
+  equal(active() === all(grid)[1], true);
+  await press('ArrowDown');
+  equal(all('[data-cursor]').map(cell => `${cell.parentElement.dataset.row} ${cell.dataset.at}`), ['1 0', '31 1']);
+});
+
+test('A key pressed before the kept table keeps the keys', async () => {
+  const { page, all, active } = await open(1100, 640, false);
+  page.say(ducts); await Promise.resolve();
+  await press('ArrowDown');
+  page.say({ ...sizes, ...lines }); await Promise.resolve();
+  equal(active() === all(grid)[0], true);
+  equal(all('[data-cursor]')[0].parentElement.dataset.row, '2');
+});
+
+test('A page loaded again keeps a half-typed cell open', async () => {
+  const { page, get, active } = await open(1100, 640, false);
+  page.say({ ...ducts, draft: { row: 2, at: 2, text: '42' } }); await Promise.resolve();
+  page.say({ ...sizes, ...lines }); await Promise.resolve();
+  get('.page').toggleAttribute('data-expanded'); await Promise.resolve();
+  equal([active().matches('.table-editor *'), active().value], [true, '42']);
+  equal(page.sent.filter(({ t }) => t === 'typed').length, 0);
+});
+
+test('A kept table does not call the keys back', async () => {
+  const { page, all, active, get } = await open(1100, 640, false);
+  page.say(ducts); await Promise.resolve();
+  page.say({ ...sizes, ...lines }); await Promise.resolve();
+  // A key of the user, then the button that has the keys goes: the page gives them to its first table, and they stay there.
+  await press('ArrowDown');
+  all('[data-kind=add]')[0].focus();
+  const { add, ...head } = ducts.head;
+  page.say({ ...ducts, head }); await Promise.resolve();
+  equal(all(grid).indexOf(active()), 0);
+  get('.page').toggleAttribute('data-expanded'); await Promise.resolve();
+  equal(all(grid).indexOf(active()), 0);
+});

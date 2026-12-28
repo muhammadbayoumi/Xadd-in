@@ -27,6 +27,7 @@
   <ItemGroup>
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeDpiApi.cs" Link="Host\NativeDpiApi.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeShellWindowApi.cs" Link="Host\NativeShellWindowApi.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\HoldWatch.cs" Link="Host\HoldWatch.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeWindowFrameApi.cs" Link="Host\NativeWindowFrameApi.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeKeyRoute.cs" Link="Host\NativeKeyRoute.cs" />
     <!-- The made-up product, for a whole window. -->
