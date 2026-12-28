@@ -41,8 +41,11 @@ namespace mbi.platform.editing
         }
 
         /// <summary>The rows of a read as <see cref="ByContents"/> takes them: every column, the user's own too.</summary>
-        internal static IReadOnlyList<(int SheetRow, IReadOnlyList<CellValue> Cells)> Of(TableSnapshot table) =>
-            table.Rows.Select(row => (row.SheetRow, (IReadOnlyList<CellValue>)Enumerable.Range(0, table.Headers.Count).Select(row.At).ToArray())).ToList();
+        internal static IReadOnlyList<(int SheetRow, IReadOnlyList<CellValue> Cells)> Of(TableSnapshot table) => Of(table, table.Headers.Count);
+
+        /// <summary>The rows as a table with as many columns has them: those behind the table's own are blank.</summary>
+        internal static IReadOnlyList<(int SheetRow, IReadOnlyList<CellValue> Cells)> Of(TableSnapshot table, int columns) =>
+            table.Rows.Select(row => (row.SheetRow, (IReadOnlyList<CellValue>)Enumerable.Range(0, columns).Select(row.At).ToArray())).ToList();
 
         // The rows' indexes by what they hold, each group from the top of the sheet.
         private static Dictionary<IReadOnlyList<CellValue>, List<int>> Groups(IReadOnlyList<(int SheetRow, IReadOnlyList<CellValue> Cells)> rows)

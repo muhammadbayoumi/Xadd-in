@@ -26,6 +26,7 @@ namespace Window.Web.Tests
         private readonly WindowRegions regions = new(1600, true, KeptParts.Install, _ => { });
         private readonly WindowFrame frame;
         private readonly PaneView pane;
+        private readonly PageSelections selections;
         private readonly TablesView tables;
         private readonly List<string> tabled = new();
         private readonly Queue<Action> later = new();
@@ -40,13 +41,15 @@ namespace Window.Web.Tests
             ducts = new DuctX().CreatePages(project, project.Open);
             frame = new WindowFrame(framed.Add, later.Enqueue, regions);
             tables = new TablesView(frame, tabled.Add, later.Enqueue, NumberFormatInfo.InvariantInfo);
-            pane = new PaneView(frame, regions, Font, sent.Add, () => 600, tables.SessionOf);
+            selections = new PageSelections(frame, tables.SessionOf, sent.Add);
+            pane = new PaneView(frame, regions, Font, sent.Add, selections, false, () => 600);
+            regions.Changed += pane.Changed;
         }
 
         public IDisposable After(TimeSpan delay, Action action) => new Idle();
         private sealed class Idle : IDisposable { public void Dispose() { } }
         public Task<T> Background<T>(Func<Task<T>> work) => work();
-        public void Dispose() { pane.Dispose(); tables.Dispose(); frame.Dispose(); ducts.Dispose(); project.Dispose(); }
+        public void Dispose() { pane.Dispose(); selections.Dispose(); tables.Dispose(); frame.Dispose(); ducts.Dispose(); project.Dispose(); }
         private WindowContent replacement;
         public WindowContent Content => replacement ?? ducts.Content;
         public event Action ContentChanged;
@@ -142,7 +145,7 @@ namespace Window.Web.Tests
             if (enlarged)
             {
                 regions.Change(share => share.ToggleExpand());
-                pane.Resize(320 + width, false);   // The sidebar keeps its 320.
+                regions.Resize(320 + width);   // The sidebar keeps its 320.
             }
             else Drag("done", width);
             Assert.Equal(width, regions.SidePaneWidth);
@@ -184,7 +187,7 @@ namespace Window.Web.Tests
             if (body == null) Assert.Equal(FirstMark, sent[2]);
         }
 
-        private const string FirstMark = """{"t":"marked","v":1,"entities":["row:ducts/D-01"]}""";
+        private const string FirstMark = """{"t":"marked","v":1,"room":"side","entities":["row:ducts/D-01"]}""";
 
         private string Redrawn()
         {
@@ -200,8 +203,14 @@ namespace Window.Web.Tests
             pane.Receive(PageMessage.Read(new JsonText().Add("t", "choose").Add("v", 1).Add("project", key ?? project.Key)
                 .Add("tab", tab).Add("what", what).Add("value", value).ToString()));
 
-        private void Drag(string state, int width) => pane.Drag(PageMessage.Read(new JsonText().Add("t", "drag").Add("v", 1)
-            .Add("edge", "pane").Add("state", state).Add("width", width).ToString()));
+        private void Drag(string state, int width)
+        {
+            regions.Changed -= pane.Changed;
+            regions.Drag(PageMessage.Read(new JsonText().Add("t", "drag").Add("v", 1)
+                .Add("edge", "pane").Add("state", state).Add("width", width).ToString()));
+            regions.Changed += pane.Changed;
+            if (state != "moving") pane.Changed();
+        }
 
         [Fact]
         public void An_edit_replaces_only_the_drawing_and_ready_repeats_both()
@@ -266,7 +275,7 @@ namespace Window.Web.Tests
             Assert.Contains(" 150.283\\\"", sent[1]);   // All the 600 px there are.
             Assert.Contains("\"height\":480,\"hidden\":\"{shown}/{all}\"", sent[1]);
             Assert.Contains("\"height\":240,\"hidden\":\"\"", sent[1]);
-            FrameAnswer Pick(string key) => pane.Receive(PageMessage.Read(new JsonText().Add("t", "picked").Add("v", 1).Add("entity", key).ToString()));
+            FrameAnswer Pick(string key) => pane.Receive(PageMessage.Read(new JsonText().Add("t", "picked").Add("v", 1).Add("room", "side").Add("entity", key).ToString()));
             Assert.Equal(FrameAnswer.Done, Pick("row:t/a:b/c"));
             Flush();
             Assert.Contains("\"page\":\"settings\"", framed.Last());
@@ -328,7 +337,7 @@ namespace Window.Web.Tests
             var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("one", scene, PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 100, 1, default)) });
             var picks = new List<EntityRef>();
             Open(new DrawingBody(new[] { DrawingView.Of("v", "Sheet", sheet) }, "v", picked: e => { picks.Add(e); return null; }));
-            Assert.Equal(FrameAnswer.Done, pane.Receive(PageMessage.Read(new JsonText().Add("t", "picked").Add("v", 1).Add("entity", "row:D-01").ToString())));
+            Assert.Equal(FrameAnswer.Done, pane.Receive(PageMessage.Read(new JsonText().Add("t", "picked").Add("v", 1).Add("room", "side").Add("entity", "row:D-01").ToString())));
             Assert.Equal(entity, Assert.Single(picks));
         }
 
@@ -353,7 +362,7 @@ namespace Window.Web.Tests
                 new[] { new BodyNote(name, () => { heard.Add("note"); return PagePlace.Of("settings"); }) });
             Open(BodyFor("old"));
             Assert.Contains("\"none\":\"No data\"", sent[0]);
-            Assert.Equal("""{"t":"drawing","v":1,"parts":[]}""", sent[1]);
+            Assert.Equal("""{"t":"drawing","v":1,"room":"side","parts":[]}""", sent[1]);
             drawing = BodyFor("new");
             BodyChanged("drawing");
             Assert.Equal(FrameAnswer.Done, Choose("choice", "A"));
