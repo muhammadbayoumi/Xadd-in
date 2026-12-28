@@ -276,7 +276,17 @@ namespace RebarX.UI.Tests
             var issue = Assert.Single(PileSchedule.Build(LastGap()).Issues, i => i.RuleId == "Z-12");
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
             Assert.Equal("P1's last ring gap is 1,925 mm in the zone from 0 to 18,000 mm. You entered 2,000 mm.", title);
-            Assert.Equal("What is left at the end of the zone is less than one spacing, so its last gap is shorter. No ring is missing.", detail);
+            Assert.Equal("The room left at the end of the zone is less than one spacing, so its last gap is shorter. No ring is missing.", detail);
+        }
+
+        [Fact]
+        public void A_last_gap_left_off_is_hidden_and_not_counted()
+        {
+            var issues = PileSchedule.Build(LastGap()).Issues.Where(i => i.RuleId == "Z-12").ToList();
+            Assert.Single(issues);
+            var choices = WarningChoices.Of(CellValue.Empty);
+            Assert.Empty(choices.Shown(issues));
+            Assert.Equal(0, choices.TurnedOff(issues));
         }
 
         [Fact]
@@ -287,7 +297,7 @@ namespace RebarX.UI.Tests
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
             Assert.Equal("P1's last ring gap is 925 mm instead of 2,000 mm in the zone from 0 to 9,000 mm and "
                          + "1,500 mm instead of 2,500 mm in the zone from 9,000 to 18,000 mm.", title);
-            Assert.Equal("What is left at the end of each zone is less than one spacing, so its last gap is shorter. No ring is missing.", detail);
+            Assert.Equal("The room left at the end of each zone is less than one spacing, so its last gap is shorter. No ring is missing.", detail);
         }
 
         [Fact]

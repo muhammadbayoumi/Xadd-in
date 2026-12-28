@@ -173,7 +173,7 @@ namespace mbi.rebarx.ui.results
                         gaps.Add(data.Typed("used" + n) + " mm" + (count == 1 ? zone + ". You entered " + typed : " instead of " + typed + zone));
                     }
                     title = data.Text("type") + "'s last ring gap is " + IssueWords.And(gaps) + ".";
-                    detail = "What is left at the end of " + (count == 1 ? "the" : "each")
+                    detail = "The room left at the end of " + (count == 1 ? "the" : "each")
                              + " zone is less than one spacing, so its last gap is shorter. No ring is missing.";
                     return true;
                 }

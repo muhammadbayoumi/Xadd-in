@@ -137,6 +137,12 @@ namespace RebarX.Core.Tests
             var issue = Expect.Single(schedule, "Z-12");
             Assert.Equal(0, Assert.Single(issue.Cells).Row);
             Assert.Equal("1425", issue.Data["used1"]);
+
+            schedule = Every(Top, (0, 9000, 2000), (9000, 10500, 2000), (10500, 18000, 2500));
+            Expect.Only(schedule, "Z-12");
+            issue = Expect.Single(schedule, "Z-12");
+            Assert.Equal(new[] { 0, 1 }, issue.Cells.Select(c => c.Row));
+            Assert.Equal(("925", "1500"), (issue.Data["used1"], issue.Data["used2"]));
         }
 
         /// <summary>The middle zone's 40 mm rings have no room, so nothing stands between 8,075 and the last zone: no zone made that gap.</summary>
