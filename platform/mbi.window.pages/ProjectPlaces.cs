@@ -31,9 +31,10 @@ namespace mbi.window.pages
         // Whether the work of a program that ended is waited for, and nothing else was opened yet.
         private bool _isBeginning;
 
-        // Whether the unsaved work of last time is on its way back, and a press that came meanwhile.
+        // Whether the unsaved work of last time is on its way back, the presses that came meanwhile, and what had been asked for by the last of them.
         private bool _isBringingBack;
         private Action _pressed;
+        private int _pressedAt;
         private bool _isDisposed;
 
         // The closing that runs, or null. What an earlier one was waiting for finds another here, and does nothing.
@@ -108,7 +109,8 @@ namespace mbi.window.pages
         /// </summary>
         public void Begin()
         {
-            _isBeginning = _isBringingBack = true;
+            _isBeginning = _all.Count == 0;
+            _isBringingBack = true;
             Task<IReadOnlyList<OpenProject>> back = _projects.BringBackAsync();
             back.ContinueWith(_ => _window.Post(() =>
             {
@@ -116,7 +118,9 @@ namespace mbi.window.pages
                 _isBeginning = _isBringingBack = false;
                 Action pressed = _pressed;
                 _pressed = null;
-                pressed?.Invoke();
+
+                // What was begun here since then is the user's last word.
+                if (_pressedAt == _asked) pressed?.Invoke();
             }), TaskScheduler.Default);
         }
 
@@ -206,8 +210,13 @@ namespace mbi.window.pages
             IOpenBook front = _program?.Front();
 
             // The work of last time can be of this very file: opened now, the file as it is would take its place, and the work would stay away.
-            if (_isBringingBack) _pressed = () => Show(front);
-            else Show(front);
+            if (!_isBringingBack)
+            {
+                Show(front);
+                return;
+            }
+            _pressed += () => Show(front);
+            _pressedAt = _asked;
         }
 
         private void Show(IOpenBook front)
