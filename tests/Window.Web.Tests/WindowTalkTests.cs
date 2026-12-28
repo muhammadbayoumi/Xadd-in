@@ -189,12 +189,12 @@ namespace Window.Web.Tests
             string frame = Ready(talk, Run)[2];
             Press(talk, Button(frame, "Calculate"));
             string[] all = Run();
-            Assert.Equal(new[] { "widths", "frame", "pane", "drawing" }, Kinds(all));
+            Assert.Equal(new[] { "widths", "frame", "pane", "drawing", "marked" }, Kinds(all));
             Assert.Contains(@"""pane"":{""width"":332,", all[0]);
             Assert.Contains(@"""tab"":""drawing""", all[1]);
 
             // The pane's own after the frame, also for a page that was loaded again.
-            Assert.Equal(new[] { "theme", "widths", "frame", "table", "table", "pane", "drawing" }, Kinds(Ready(talk, Run)));
+            Assert.Equal(new[] { "theme", "widths", "frame", "table", "table", "pane", "drawing", "marked" }, Kinds(Ready(talk, Run)));
         }
 
         [Fact]
@@ -223,7 +223,7 @@ namespace Window.Web.Tests
             Say(talk, "drag", @",""edge"":""pane"",""state"":""moving"",""width"":400");
             Assert.Equal(new[] { "widths" }, Kinds(Run()));
             Say(talk, "drag", @",""edge"":""pane"",""state"":""done"",""width"":400");
-            Assert.Equal(new[] { "drawing" }, Kinds(Run()));
+            Assert.Equal(new[] { "drawing", "marked" }, Kinds(Run()));
         }
 
         [Fact]
@@ -234,7 +234,7 @@ namespace Window.Web.Tests
             Say(talk, "drag", @",""edge"":""pane"",""state"":""done"",""width"":400");
             Run();
             talk.Resize(1000, 700);
-            Assert.Equal(new[] { "widths", "drawing" }, Kinds(Run()));
+            Assert.Equal(new[] { "widths", "drawing", "marked" }, Kinds(Run()));
         }
 
         [Fact]
@@ -246,12 +246,12 @@ namespace Window.Web.Tests
             foreach (int width in new[] { 1050, 1000 }) talk.Resize(width, 700, true);
             Assert.Equal(new[] { "widths", "widths" }, Kinds(Run()));
             talk.Resize(1000, 700);
-            Assert.Equal(new[] { "drawing" }, Kinds(Run()));
+            Assert.Equal(new[] { "drawing", "marked" }, Kinds(Run()));
             // The height alone counts too, and the same size does not.
             talk.Resize(1000, 600, true);
             Assert.Empty(Run());
             talk.Resize(1000, 600);
-            Assert.Equal(new[] { "drawing" }, Kinds(Run()));
+            Assert.Equal(new[] { "drawing", "marked" }, Kinds(Run()));
             talk.Resize(1000, 600);
             Assert.Empty(Run());
         }
@@ -383,7 +383,7 @@ namespace Window.Web.Tests
         {
             WindowTalk talk = Ducts(WindowSettings.Install.WithSidebarAtStart(false).WithSidePaneAtStart(true));
             string[] all = Ready(talk, Run);
-            Assert.Equal(new[] { "theme", "widths", "frame", "table", "table", "pane", "drawing" }, Kinds(all));
+            Assert.Equal(new[] { "theme", "widths", "frame", "table", "table", "pane", "drawing", "marked" }, Kinds(all));
             Assert.Contains(@"""sidebar"":{""width"":0,", all[1]);
             Assert.Contains(@"""pane"":{""width"":332,", all[1]);
             Assert.Contains(@"""tab"":""drawing""", all[2]);
@@ -393,7 +393,7 @@ namespace Window.Web.Tests
             Assert.Equal(new[] { "theme", "widths", "frame" }, Kinds(Ready(early, Run)));
             early.Add(new FrameProject(project, new DuctX().CreatePages(project, project.Open), Array.Empty<string>()));
             string[] opened = Run();
-            Assert.Equal(new[] { "widths", "frame", "table", "table", "pane", "drawing" }, Kinds(opened));
+            Assert.Equal(new[] { "widths", "frame", "table", "table", "pane", "drawing", "marked" }, Kinds(opened));
 
             // The user closes the pane: another project does not open it again.
             Press(early, Button(opened[1], "Side pane"));
@@ -509,7 +509,7 @@ namespace Window.Web.Tests
             Ready(talk, Run);
             Say(talk, "choose", @",""project"":""" + project.Key + @""",""page"":"""",""tab"":""drawing"",""what"":""view"",""value"":""sheet""");
             string[] all = Run();
-            Assert.Equal(new[] { "pane", "drawing" }, Kinds(all));
+            Assert.Equal(new[] { "pane", "drawing", "marked" }, Kinds(all));
             Assert.Contains(@"""view"":""sheet""", all[0]);
             Assert.Empty(infos);
         }
@@ -521,7 +521,7 @@ namespace Window.Web.Tests
             Ready(talk, Run);
             Say(talk, "ready", @",""protocol"":1");
             talk.Resize(1000, 700);
-            Assert.Equal(new[] { "theme", "widths", "widths", "frame", "table", "table", "pane", "drawing" }, Kinds(Run()));
+            Assert.Equal(new[] { "theme", "widths", "widths", "frame", "table", "table", "pane", "drawing", "marked" }, Kinds(Run()));
         }
 
         [Fact]

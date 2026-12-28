@@ -653,7 +653,16 @@ namespace Window.WebView.Tests
             string[] Read(bool ready = false) => Got(ready, window.Window);
 
             // A hand on the edge that changes nothing draws nothing.
-            Assert.Contains("drawing", Kinds(Read(true)));
+            const string mark = """{"t":"marked","v":1,"entities":["row:ducts/D-01"]}""";
+            var opening = Read(true);
+            Assert.Equal(new[] { "theme", "widths", "caption", "frame", "table", "table", "pane", "drawing", "marked" }, Kinds(opening));
+            Assert.Equal(mark, opening.Last());
+            void Redrawn()
+            {
+                var messages = Read();
+                Assert.Equal(new[] { "drawing", "marked" }, Kinds(messages));
+                Assert.Equal(mark, messages.Last());
+            }
             SendMessage(window.Window.Handle, 0x0231, IntPtr.Zero, null);
             SendMessage(window.Window.Handle, 0x0232, IntPtr.Zero, null);
             Assert.Empty(Read());
@@ -665,10 +674,10 @@ namespace Window.WebView.Tests
             window.Window.Height -= 40;
             Assert.Empty(Read());
             SendMessage(window.Window.Handle, 0x0232, IntPtr.Zero, null);
-            Assert.Equal(new[] { "drawing" }, Kinds(Read()));
+            Redrawn();
             // With no hand on the edge, as when it is maximized, at once.
             window.Window.Height += 80;
-            Assert.Equal(new[] { "drawing" }, Kinds(Read()));
+            Redrawn();
         }
 
         [Fact]
