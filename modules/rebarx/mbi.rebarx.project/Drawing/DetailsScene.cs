@@ -86,8 +86,8 @@ namespace mbi.rebarx.ui.drawing
     /// The spiral and ring details beside a pile type's sections (#1373, part b of #1314, #1106 T5b part 2), at their
     /// sections' scale (#1521, the owner's answer: «التفاصيل يجب ان تكون بنفس scale»), as the owner's reference page draws
     /// them at 1:10: docs/rebarx/pages/2026-12-21-sheet-2-content/build.py, cited as "s2" (rev 7), spiral_detail() at
-    /// s2:707-738 and ring_detail() at s2:741-776. The details stand one under the other, from y = 0 down, 6 mm of paper
-    /// apart (s2:855-858), and the ring's in a column of its own on the right where they would be too tall (#2081).
+    /// s2:707-738 and ring_detail() at s2:741-776. Where the sheet has room, spirals and rings stand in separate columns
+    /// centred on the section axis. Within a column the details stand 6 mm of paper apart (s2:855-858).
     /// <para>
     /// The world is metres at the scale given, 1:ratio, y up, no exaggeration: a millimetre of paper is ratio / 1000 m. The
     /// bars are drawn at that scale: a helix A / ratio wide and B / ratio a turn, a ring A / ratio across, the helix's line the
@@ -133,12 +133,13 @@ namespace mbi.rebarx.ui.drawing
         private static readonly Point2 Origin = new Point2(0, 0);
 
         /// <summary>
-        /// Draws a section's details, each column one under the other from y = 0 down (<see cref="Columns"/>), at the scale of the section they stand beside.
+        /// Draws a section's details, one under the other in each column (<see cref="Columns"/>), at the scale of the section they stand beside.
         /// </summary>
         /// <param name="type">The pile type's schedule: its spiral and ring bars.</param>
         /// <param name="items">The details, in their order down: one or more.</param>
         /// <param name="ratio">The scale, as 1:this: the section's (<see cref="RebarXSheet2.SectionRatio"/>, or 1:20 where the sections step down to it).</param>
         /// <param name="version">The fingerprint of the inputs, kept as the scene's version.</param>
+        /// <param name="row">Centre each column on the section axis at y = 0. Otherwise start at y = 0.</param>
         /// <returns>
         /// The scene: "details" with the helixes, the rings and the laps, "details.dims" with the dimensions and the faint
         /// lines, and "details.texts" with the titles and the labels.
@@ -150,7 +151,7 @@ namespace mbi.rebarx.ui.drawing
         /// A spiral zone has no spiral bar of its stretch, or the type no ring bar of a ring zone's size: the message names
         /// the zone.
         /// </exception>
-        internal static Scene Draw(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio, string version)
+        internal static Scene Draw(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio, string version, bool row = false)
         {
             Require(type, items, ratio);
             var paper = new Paper(ratio);
@@ -160,7 +161,7 @@ namespace mbi.rebarx.ui.drawing
             var texts = new List<Primitive>();
             foreach (DetailItem[] column in Columns(items))
             {
-                double top = 0;
+                double top = row ? Extents(type, column, ratio).Above : 0;
                 foreach (DetailItem item in column)
                 {
                     double height = item.Kind == DetailKind.Spiral
@@ -193,8 +194,7 @@ namespace mbi.rebarx.ui.drawing
         internal static double Height(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio)
         {
             Require(type, items, ratio);
-            return Columns(items).Max(column => GapMm * (column.Length - 1) + column.Sum(item => item.Kind == DetailKind.Spiral
-                ? SpiralHeight(type, item, ratio) : RingHeight(type, Rings(type, item), ratio)));
+            return Columns(items).Max(column => GapMm * (column.Length - 1) + column.Sum(item => Size(type, item, ratio).Height));
         }
 
         /// <summary>
@@ -206,6 +206,20 @@ namespace mbi.rebarx.ui.drawing
             DetailItem[] first = items.Where(i => !i.Beside).ToArray(), right = items.Where(i => i.Beside).ToArray();
             return first.Length == 0 ? new[] { right } : right.Length == 0 ? new[] { first } : new[] { first, right };
         }
+
+        // Distances from the section axis to the column edges. Centre the steel, allowing the
+        // titles above and the mark lines below to take different amounts of space.
+        internal static (double Above, double Below) Extents(PileTypeSchedule type, DetailItem[] column, double ratio)
+        {
+            var sizes = column.Select(item => Size(type, item, ratio)).ToArray();
+            double height = sizes.Sum(size => size.Height) + GapMm * (sizes.Length - 1);
+            double above = (height + sizes.First().Top - sizes.Last().Bottom) / 2;
+            return (above, height - above);
+        }
+
+        // Top and bottom are the margins outside the steel, in millimetres on paper.
+        private static (double Height, double Top, double Bottom) Size(PileTypeSchedule type, DetailItem item, double ratio)
+            => item.Kind == DetailKind.Spiral ? SpiralSize(type, item, ratio) : RingSize(type, Rings(type, item), ratio);
 
         private static void Require(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio)
         {
@@ -243,13 +257,15 @@ namespace mbi.rebarx.ui.drawing
         }
 
         // s2:738: from the detail's top to 2 mm over the line after its last label, its turns at the scale.
-        private static double SpiralHeight(PileTypeSchedule type, DetailItem item, double ratio)
+        private static (double Height, double Top, double Bottom) SpiralSize(PileTypeSchedule type, DetailItem item, double ratio)
         {
             CageZone zone = ZoneOf(type, (SpiralZoneRow)item.Zone);
             List<BarPlacement> bars = Spirals(type, (SpiralZoneRow)item.Zone);
             double p = bars[0].Bar.B.Value / ratio;
             int rows = SpiralLines(type, bars).Count() + Turns(type, bars, ratio).Length;
-            return BodyTopMm + Splice(zone, bars[0], ratio) + item.HalfTurns * p / 2 + ADownMm + LabelsUnderAMm + LabelStepMm * rows - SpiralFootMm;
+            double top = BodyTopMm + Splice(zone, bars[0], ratio);
+            double bottom = ADownMm + LabelsUnderAMm + LabelStepMm * rows - SpiralFootMm;
+            return (top + item.HalfTurns * p / 2 + bottom, top, bottom);
         }
 
         // Measure and draw the same wrapped notes in the spiral's own column.
@@ -356,7 +372,7 @@ namespace mbi.rebarx.ui.drawing
                 texts.Add(new Label(pile, paper.P(0, y), extra, TextMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
                 y -= LabelStepMm;
             }
-            return SpiralHeight(type, item, paper.Ratio);
+            return SpiralSize(type, item, paper.Ratio).Height;
         }
 
         // ---- the ring (s2:741-776) -----------------------------------------------------------------------------------------
@@ -422,10 +438,12 @@ namespace mbi.rebarx.ui.drawing
         }
 
         // s2:776: from the detail's top to 1.5 mm under the last mark's line, the widest ring at the scale.
-        private static double RingHeight(PileTypeSchedule type, List<ScheduleBar> rings, double ratio)
+        private static (double Height, double Top, double Bottom) RingSize(PileTypeSchedule type, List<ScheduleBar> rings, double ratio)
         {
             ScheduleBar ring = Widest(rings);
-            return RingTop(type, ring, ratio) + ring.A.Value / ratio + RingLabelUnder(type, ring, ratio) + RingLineMm * (rings.Count - (LapNote(ring) == null ? 1 : 0)) + RingFootMm;
+            double top = RingTop(type, ring, ratio);
+            double bottom = RingLabelUnder(type, ring, ratio) + RingLineMm * (rings.Count - (LapNote(ring) == null ? 1 : 0)) + RingFootMm;
+            return (top + ring.A.Value / ratio + bottom, top, bottom);
         }
 
         // How far the lap's dimension reaches over the ring, and as far under it, mm of paper: its arc and the ends of its
@@ -514,7 +532,7 @@ namespace mbi.rebarx.ui.drawing
             }
             if (LapNote(ring) != null)
                 texts.Add(new Label(entity, paper.P(0, y), LapNote(ring), TextMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
-            return RingHeight(type, rings, paper.Ratio);
+            return RingSize(type, rings, paper.Ratio).Height;
         }
 
         // ---- helpers ---------------------------------------------------------------------------------------------------------
