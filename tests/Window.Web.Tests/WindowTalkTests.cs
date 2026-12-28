@@ -8,6 +8,7 @@ using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.modules;
 using mbi.platform.validation;
+using mbi.platform.window;
 using mbi.samples;
 using mbi.window.core;
 using mbi.window.pages;
@@ -82,6 +83,60 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void Issues_follow_the_open_tab_and_ready_repeats_the_whole_list()
+        {
+            var talk = Ducts();
+            void Open(string page, string tab) => talk.Receive(PageMessage.Read(WebMessages.Message("open")
+                .Add("project", project.Key).Add("page", page).Add("tab", tab).ToString()));
+            string[] Issues() => Run().Where(m => m.StartsWith("{\"t\":\"findings\"")).ToArray();
+            Ready(talk, Run);
+            Open(DuctX.SettingsPage, "");
+            Open("", "issues");
+            var waiting = Assert.Single(Issues());
+            Assert.Contains("\"rows\":[]", waiting);
+            Assert.Contains("""{"name":"Checking for issues","slow":"The checks are taking longer than 10 seconds. The list fills when they finish.","after":10000}""", waiting);
+            project.Check();
+            var list = Assert.Single(Issues());
+            PaneViewTests.AssertFixture(list, project.Key);
+            project.Check();
+            Assert.Empty(Issues());
+            Assert.Contains(list, Ready(talk, Run));
+            talk.Receive(PageMessage.Read(WebMessages.Message("choose").Add("project", project.Key)
+                .Add("tab", "issues").Add("what", "finding").Add("value", "1").ToString()));
+            Assert.Contains(Run(), m => m.StartsWith("{\"t\":\"go\"") && m.Contains("\"table\":\"ducts\",\"row\":2") && m.Contains("\"stay\":false"));
+            Open("", "drawing");
+            Run();
+            var row = project.Edits.Current.Tables["ducts"].Rows.Last();
+            project.Edits.Submit(new EditBatch("Size").Set("ducts", new RowRef(row.Key, row.SheetRow), "Size", CellValue.FromText("A")));
+            project.Check();
+            Assert.Empty(Issues());
+            Open("", "issues");
+            Assert.Contains("\"empty\":\"No issues.\",\"note\":null", Assert.Single(Issues()));
+        }
+
+        [Fact]
+        public void A_broken_finding_destination_reports_the_note_before_throwing_on_its_own_turn()
+        {
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            var pages = new DuctX().CreatePages(project, project.Open);
+            var list = (FindingsBody)pages.Body("issues");
+            var broken = new FindingsBody(list.Place, _ => throw new InvalidOperationException("Destination"),
+                (_, outcome) => outcome.ToString(), list.Options);
+            var product = new WithBody(pages, id => id == "issues" ? broken : pages.Body(id));
+            ends.Add(product);
+            var talk = Talk();
+            talk.Add(new FrameProject(project, product, Array.Empty<string>()));
+            project.Check();
+            talk.Receive(PageMessage.Read(WebMessages.Message("open").Add("project", project.Key).Add("page", "").Add("tab", "issues").ToString()));
+            Ready(talk, Run);
+            talk.Receive(PageMessage.Read(WebMessages.Message("choose").Add("project", project.Key)
+                .Add("tab", "issues").Add("what", "finding").Add("value", "1").ToString()));
+            Assert.Contains("\"note\":\"NotThisTable\"", Assert.Single(sent));
+            Assert.Equal("Destination", Assert.Throws<InvalidOperationException>(() => Run()).Message);
+        }
+
+        [Fact]
         public void Empty_fittings_can_undo_the_deletion_of_all_ducts()
         {
             WindowTalk talk = Ducts();
@@ -136,7 +191,7 @@ namespace Window.Web.Tests
                 .Select(m => m.Replace(WindowFrame.PlaceOf(project.Key, "losses"), "9:project-1losses")).ToArray();
         }
 
-        private sealed class WithBody : IProductPages
+        internal sealed class WithBody : IProductPages
         {
             private readonly IProductPages pages;
             private readonly Func<string, PageData> body;

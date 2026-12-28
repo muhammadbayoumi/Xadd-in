@@ -591,7 +591,8 @@ namespace RebarX.Core.Tests
                                             spiralIntoCap: (bool?)s["spiralIntoCap"] == true,
                                             spiralIntoCapLength: Number(s, "spiralIntoCapLength"),
                                             maxAggregateSize: Number(s, "maxAggregateSize"),
-                                            transverseBelowHead: (bool?)s["transverseBelowHead"] ?? true);
+                                            transverseBelowHead: (bool?)s["transverseBelowHead"] ?? true,
+                                            zoneLengths: OptionOr(s, "zoneLengths", ZoneLengths.BesideTheLine));
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],
                                                                                 (double?)t["piles"],

@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import { Icon } from '../Icon';
 import { place } from '../place';
 import { WithMenu } from './MenuRows';
+import { OpenMenu } from './OpenMenu';
 import type { FrameButton, FrameToPage, Widths } from './messages';
 import { pressButton } from './press';
 
@@ -126,7 +127,9 @@ function Row({ frame, widths, drags }: Shown) {
           <WithMenu key={String(groups.length === 0)} name="More for this page" label="More for this page" groups={groups} className="button" kind="icon" placing={() => ({})}><Icon name="ellipsis" /></WithMenu>
         </span>
         <span className="top-drag" />
-        {page?.projects && <RowButton key={page.projects.open.press} button={page.projects.open} kind="plain" />}
+        {page?.projects && (page.projects.open.menu === undefined
+          ? <RowButton key={page.projects.open.press} button={page.projects.open} kind="plain" />
+          : <OpenMenu key={page.projects.open.press} button={page.projects.open} lines={frame.openLines} kind="plain" />)}
         {own.map((button) => <span key={button.press} data-gives={button.press} hidden={!inRow(button)}><RowButton button={button} kind="plain" /></span>)}
         {/* By its number: another project's is another button, and a press that began on this one never ends on that. */}
         {page?.main && <span key={page.main.press} className="top-main" data-gives={page.main.press} hidden={away(page.main)}><RowButton button={page.main} kind="main" /></span>}

@@ -1,6 +1,11 @@
-"""Check the study's contract against the column test, the actual table and the approved catalog."""
+"""Check the study's contract against the column test, the actual table and the approved catalog.
+
+They are read as they were at the study's baseline: the code goes on, and the study does not follow it.
+The name keeps it out of CI's own run, whose checkout does not hold that commit.
+"""
 import json
 import re
+import subprocess
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -8,14 +13,21 @@ from xml.etree import ElementTree
 
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[3]
-PROJECT = ROOT / 'modules/rebarx/mbi.rebarx.project'
+BASELINE = '723e5d27'
+REBARX = 'modules/rebarx/'
+
+
+def at_baseline(path):
+    shown = subprocess.run(['git', 'show', BASELINE + ':' + path], cwd=HERE, capture_output=True, check=True)
+    return shown.stdout.decode('utf-8-sig').replace('\r\n', '\n')
+
+
 DATA = (HERE / 'data.js').read_text(encoding='utf-8')
 ROWS = [json.loads(line.strip().rstrip(',')) for line in DATA.splitlines()
         if line.lstrip().startswith('{"name":')]
-TABLES = (PROJECT / 'RebarXTables.cs').read_text(encoding='utf-8')
+TABLES = at_baseline(REBARX + 'mbi.rebarx.project/RebarXTables.cs')
 SCHEMA = TABLES.split('Settings = Add(', 1)[1].split('PileTypes = Add(', 1)[0]
-TEST = (ROOT / 'tests/RebarX.UI.Tests/TableDefinitionTests.cs').read_text(encoding='utf-8')
+TEST = at_baseline('tests/RebarX.UI.Tests/TableDefinitionTests.cs')
 SPEC = TEST.split('[PileTables.Settings] = new[]', 1)[1].split('},', 1)[0]
 
 
@@ -64,7 +76,7 @@ class LayoutTest(unittest.TestCase):
                          {r['name'] for r in ROWS if r['type'] == 'Fixed'})
 
     def test_joint_catalog_is_not_the_project_dropdown(self):
-        field = ElementTree.parse(PROJECT / 'Settings/Approved.xml').find('field[@id="joint"]')
+        field = ElementTree.fromstring(at_baseline(REBARX + 'mbi.rebarx.project/Settings/Approved.xml')).find('field[@id="joint"]')
         details = json.JSONDecoder().raw_decode(DATA.split('const details = ', 1)[1])[0]
         self.assertEqual(field.attrib['decision'], 'D1.7')
         self.assertEqual([dict(id=x.get('id'), label=x.get('label'), scope=x.get('applicability'))
@@ -73,7 +85,7 @@ class LayoutTest(unittest.TestCase):
         self.assertFalse({x['label'] for x in details if x['scope'] == 'conditional'} & set(row['choices']))
 
     def test_every_warning_rule_once_including_the_protected_list(self):
-        source = (PROJECT.parent / 'mbi.rebarx.core/Issues.cs').read_text(encoding='utf-8')
+        source = at_baseline(REBARX + 'mbi.rebarx.core/Issues.cs')
         rules = source.split('public static class PileRules', 1)[1].split('\n    }', 1)[0]
         ids = re.findall(r'public const string \w+ = "([^"]+)"', rules)
         text = (HERE / 'warnings.js').read_text(encoding='utf-8')
@@ -88,7 +100,7 @@ class LayoutTest(unittest.TestCase):
                          {r['rule'] for r in rows if r.get('info')})
 
     def test_all_colour_roles_match_the_pinned_packs(self):
-        packs = (ROOT / 'platform/mbi.platform/DesignSystem/Generated/OxygenTokens.g.cs').read_text(encoding='utf-8')
+        packs = at_baseline('platform/mbi.platform/DesignSystem/Generated/OxygenTokens.g.cs')
         styles = (HERE / 'oxygen.css').read_text(encoding='utf-8')
         themes = re.findall(r'data-theme="([^"]+)"\] \{([^}]+)', styles)
         self.assertEqual(4, len(themes))

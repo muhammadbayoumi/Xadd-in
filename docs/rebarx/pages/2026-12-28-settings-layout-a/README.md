@@ -29,7 +29,7 @@ An offline, working design for [#1948](https://github.com/muhammadbayoumi/Xadd-i
 
 Run these in this directory. Only the optional browser check needs Playwright and Microsoft Edge.
 
-- `python -B -X utf8 test_settings.py` compares the page with the table, its tests, the party roles, D1.7, the warning rules and the pinned colour packs.
+- `python -B -X utf8 check_settings.py` compares the page with the table, its tests, the party roles, D1.7, the warning rules and the pinned colour packs, as they were at the baseline `723e5d27`. It needs a clone that holds that commit. CI does not run it: the code goes on, and this page stays what was approved.
 - `python -B -X utf8 check_preview.py` uses an offline browser, tests interactions and recreates the pictures in `shots/`. It visits 42 Release rows and 55 Debug rows plus 60 warning rows in each build for each of the eight views above. It checks that the selected row and its drawing or warning controls exist and that the layout fits horizontally.
 
 ## Reference map
