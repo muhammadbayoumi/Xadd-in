@@ -415,6 +415,15 @@ namespace Window.WebView.Tests
             _window.ComeInSight();
             Assert.False(_window.WaitsForBrowser);
 
+            // A Minimize that waits still is older.
+            silent = true;
+            Send(0x0112, 0xF020);
+            _window.ComeInSight();
+            silent = false;
+            _window.BrowserAsked();
+            Assert.Equal(FormWindowState.Normal, _window.WindowState);
+            Assert.False(_window.WaitsForBrowser);
+
             silent = true;
             _window.ComeInSight();
             _window.PutOffClosing = () => true;

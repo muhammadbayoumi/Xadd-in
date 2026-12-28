@@ -98,6 +98,8 @@ namespace mbi.window.webview
             if (IsDisposed || !Visible || Opacity == 0) return;
             // As the taskbar does it: straight from us it would not wait for a silent browser, and Excel would.
             if (WindowState == FormWindowState.Minimized) Take(SC_RESTORE);
+            // A Minimize that waits still is older.
+            else if (_size == SC_MINIMIZE) _size = 0;
             // In front, it gives the keyboard to the browser, and that waits for it too.
             _comes = BrowserSilent?.Invoke() == true;
             if (!_comes) Activate();

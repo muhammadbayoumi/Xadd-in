@@ -530,6 +530,8 @@ namespace Window.WebView.Tests
                         Assert.InRange(Held(() => false, 3200), 0, 500);
                         var clock = Stopwatch.StartNew();
                         window.ComeInSight();
+                        // As Excel does next: Windows gives the keyboard to the window behind it.
+                        ShowWindow(program.Handle, 6);
                         Assert.InRange(clock.ElapsedMilliseconds, 0, 500);
                         Assert.InRange(Held(() => ready[0] == 2, 30000), 0, 1500);
                         Assert.Equal(2, ready[0]);
