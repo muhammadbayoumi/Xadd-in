@@ -39,11 +39,12 @@
 .table-caption:has(.button) {
   display: flex;
   align-items: center;
-  margin-bottom: 0;
+  margin-bottom: 9px;                        /* the drawn frame */
 }
 
 .table-caption .button {
   margin-left: auto;
+  font-weight: 400;
 }
 
 .table-card {
@@ -143,6 +144,19 @@
 .table-grid tr:has(+ .table-empty[hidden]) > td,
 .table-grid tr:has(+ .table-gap[hidden]:last-child) > td {
   border-bottom: 0;
+}
+
+.table-empty > td { padding: 0; }
+
+/* Its words stay in view and wrap there, however wide the columns are. */
+.table-empty > td > div {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  width: var(--view);
+  padding: 6px var(--cell);
+  line-height: 20px;
+  white-space: normal;
 }
 
 .table-gap > td {
@@ -311,8 +325,14 @@
   color: var(--color-destructive-600);
 }
 
-.table-grid tr[data-fault] > td:first-child {
-  --edge: inset 2px 0 var(--row-fault), inset 4px 0 var(--color-card);
+.table-grid tr[data-fault] > td[data-at="0"] {
+  --edge: inset calc(2px + var(--ringed, 0px)) 0 var(--row-fault), inset calc(4px + var(--ringed, 0px)) 0 var(--color-card);
+}
+
+/* A ring takes the first 2 of a cell, and the edge goes on inside it. */
+.table-card:focus-within .table-grid td[data-cursor],
+.table-grid td[data-sides*="l"] {
+  --ringed: 2px;
 }
 
 /* A cell's one shadow: the edge here, and the range's ring over it below. */
@@ -321,8 +341,8 @@
 }
 
 /* What waits in the first cell leaves both as they are. */
-:root:not([data-theme="contrast"]) .table-grid tr[data-fault] > td:first-child[data-state="waiting"]::before {
-  left: 4px;
+:root:not([data-theme="contrast"]) .table-grid tr[data-fault] > td[data-at="0"][data-state="waiting"]::before {
+  left: calc(4px + var(--ringed, 0px));
 }
 
 /* The cursor and the selection. The shade is the current row's, and on a page with several tables only of the one with the keys.
@@ -470,7 +490,7 @@
   opacity: 1;
 }
 
-:root[data-theme="contrast"] .table-grid tr[data-fault] > td:first-child {
+:root[data-theme="contrast"] .table-grid tr[data-fault] > td[data-at="0"] {
   box-shadow: none;
 }
 
@@ -515,6 +535,7 @@
 .table-grid th.table-action { z-index: 3; }
 .table-grid .table-new > td.table-action { background-color: var(--color-card); }
 .table-action .button { vertical-align: middle; }
+.table-action .button:where(:not(:hover)) { color: var(--color-muted-foreground); }
 .table-grid tr:not(:hover, [data-current]) .table-action button:not(:focus) { opacity: 0; }
 
 .table-grid tr[data-state="deleting"] > td[data-at] {
