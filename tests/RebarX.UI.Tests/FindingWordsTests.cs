@@ -203,7 +203,8 @@ namespace RebarX.UI.Tests
         [InlineData(150, "40 -32", " Beside bundles of three it is 20 % longer, 2,880 mm. H32's lap of 4,800 mm is too long too; 2,304 mm is used.")]
         [InlineData(150, "40 25", "")]
         [InlineData(150, "-40 40", " Away from bundles of three it is 2,400 mm.")]
-        [InlineData(150, "-40 25", "")]
+        [InlineData(150, "-40", "")]
+        [InlineData(150, "-40 25", " Away from bundles of three it is 2,400 mm.")]
         [InlineData(150, "-40 40 32", " Away from bundles of three it is 2,400 mm. H32's lap of 4,800 mm is too long too; 1,920 mm is used.")]
         public void Other_replaced_laps_follow_the_named_lap(int typed, string sizes, string expected)
         {
