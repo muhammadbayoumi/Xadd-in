@@ -206,12 +206,14 @@ namespace mbi.window.pages
             _owner.StepAnswered(ticket, step, null);
         }
 
-        // A second Add can take its values from a draft, even one since deleted.
+        // A second Add can take its values from a draft, even one since deleted. A row that had its name was the source itself: once it is
+        // deleted there is none, and the rows of an older one would not go with its values.
         private RowSnapshot NamedSource(TableEditorRow from, string name)
         {
             if (!_edits.Current.Tables.TryGetValue(_tableId, out TableSnapshot table)) return null;
             for (; from != null; from = from.CopiedFrom)
             {
+                if (!_owner.Has(from) && from.Key.Length != 0) return null;
                 if (from.IsNew || !_owner.Has(from)) continue;
                 var held = TableRows.Find(table, RefOf(from));
                 if (held != null && !held[name].IsBlank) return held;

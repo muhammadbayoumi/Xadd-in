@@ -439,6 +439,22 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
+        public void A_named_source_deleted_before_the_name_leaves_the_type_alone()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            int first = session.Add();
+            session.Type(1, first, "Type", "P4");
+            session.Type(2, first, "Diameter", "800");
+            int second = session.Add();
+            session.Delete(3, new[] { first });
+            session.Type(4, second, "Type", "P8");
+            Assert.Equal("P8", _project.Edits.Current.Tables["PileTypes"].Rows.Last().Key);
+            Assert.All(ZoneIds, table => Assert.Empty(ZonesFor(table, "P8")));
+            Assert.Empty(_pages.Content.Page("pile-types").Banners);
+        }
+
+        [Fact]
         public void Add_copies_only_stored_values_except_the_key()
         {
             Open("12-three-types");
