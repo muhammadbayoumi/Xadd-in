@@ -6,6 +6,21 @@ namespace Gallery.Tests
 {
     public class GalleryArgumentsTests
     {
+        [Theory]
+        [InlineData(null, null)]
+        [InlineData("clay.dark", null)]
+        [InlineData("clay.dark", "a.xlsx")]
+        public void Web_projects_takes_a_look_and_a_workbook(string look, string file)
+        {
+            var parsed = GalleryArguments.Parse(new[] { "--web-projects", look, file }.Where(a => a != null).ToArray());
+            Assert.Equal((GalleryCommand.WebProjects, look, file), (parsed.Command, parsed.Look, parsed.File));
+            Assert.Contains("--web-projects [look] [file.xlsx]", GalleryArguments.Help);
+        }
+
+        [Fact]
+        public void Web_projects_refuses_a_fourth_word() =>
+            Assert.Equal(GalleryCommand.Usage, GalleryArguments.Parse(new[] { "--web-projects", "clay.dark", "a.xlsx", "extra" }).Command);
+
         [Fact]
         public void No_argument_opens_the_picker()
         {

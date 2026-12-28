@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbi.platform.projects;
+using mbi.project.file;
 using mbi.testing;
 using mbi.window.webview;
 using mbiXaddin.PlatformBridge;
@@ -27,7 +28,32 @@ namespace mbi.gallery
             }
             if (parsed.Command == GalleryCommand.Web) return ShowWeb((engine, store, log) => WebRun.Open(RebarXScenarios.SampleSheets(parsed.Look, parsed.Type, log), engine, store, log));
             if (parsed.Command == GalleryCommand.WebPages) return ShowPages(parsed);
+            if (parsed.Command == GalleryCommand.WebProjects) return ShowProjects(parsed);
             return RunCommand(parsed, ScenarioCatalog.All, Console.Error);
+        }
+
+        private static string GalleryFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "mbi.gallery");
+
+        private static int ShowProjects(GalleryArguments args)
+        {
+            Projects projects = null;
+            try
+            {
+                return ShowWeb((engine, store, log) =>
+                {
+                    var owner = WebProduct.RebarX(log);
+                    var copies = new RecoveryFolder(Path.Combine(GalleryFolder, "projects"), log);
+                    projects = WebProduct.ProjectsFor(owner, log, copies);
+                    if (args.File != null)
+                    {
+                        var opened = projects.OpenAsync(Path.GetFullPath(args.File)).GetAwaiter().GetResult();
+                        if (opened.Project == null) throw new InvalidOperationException(opened.Reason);
+                    }
+                    return WebProduct.OpenProjects(args.Look, engine, store, log, owner, projects).Window;
+                });
+            }
+            // The recovery folder is left to Windows (#1956, design 4.4).
+            finally { if (projects != null) WebProduct.End(projects); }
         }
 
         private static int ShowPages(GalleryArguments args)
@@ -51,7 +77,7 @@ namespace mbi.gallery
         /// <summary>--web and --web-pages: shows the window and waits until it is closed, then 0; or 1 when it could not be opened, with the reason in a dialog.</summary>
         private static int ShowWeb(Func<WebEngine, IShellSettingsStore, IModuleLog, WebWindow> open)
         {
-            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "mbi.gallery");
+            string root = GalleryFolder;
             try
             {
                 string problem = WebRuntime.Problem();

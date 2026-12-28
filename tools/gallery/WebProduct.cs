@@ -58,12 +58,53 @@ namespace mbi.gallery
             bool IDialogs.Confirm(string title, string message, string label, ButtonEmphasis emphasis) => throw new NotSupportedException();
         }
 
-        internal static Projects ProjectsFor(IPagedProduct owner, IModuleLog log) =>
+        internal static Projects ProjectsFor(IPagedProduct owner, IModuleLog log, IRecoveryCopies copies = null) =>
             new Projects(new[] { owner.Product }, new ProjectFiles(), TableEditorSamples.Hasher.Instance,
-                Scheduler(log), log, () => DateTimeOffset.Now, ShellContextValidation.Debounce);
+                Scheduler(log), log, () => DateTimeOffset.Now, ShellContextValidation.Debounce, copies);
+
+        internal static void End(Projects projects)
+        {
+            try { projects.KeepUnsavedAsync().Wait(TimeSpan.FromSeconds(5)); }
+            finally { projects.Dispose(); }
+        }
+
+        internal static ProductWindow OpenProjects(string look, WebEngine engine, IShellSettingsStore store, IModuleLog log,
+                                                   IPagedProduct owner, Projects projects, IWindowHost host = null)
+        {
+            var shown = MakeWindow(look, engine, store, log, owner);
+            var workbook = projects.All.FirstOrDefault();
+            shown.Follow(new WindowProjects(projects, open =>
+            {
+                var project = new WindowProject(open, (Validator)open.Findings, shown.Window, log);
+                var pages = owner.CreatePages(project, open.Work);
+                return new FrameProject(project, pages, LucideIcons.ShapesOf(owner.Product.Glyph), ended: () =>
+                {
+                    try { pages.Dispose(); }
+                    finally { project.Dispose(); }
+                });
+            }), host);
+            if (workbook != null) shown.Show(workbook.Key);
+            shown.Open();
+            return shown;
+        }
 
         private static ValidationScheduler Scheduler(IModuleLog log) =>
             new ValidationScheduler(fault => log.Error("Checking the project failed.", fault));
+
+        private static ProductWindow MakeWindow(string look, WebEngine engine, IShellSettingsStore store, IModuleLog log, IPagedProduct product)
+        {
+            Pack pack = PackRegistry.All.FirstOrDefault(p => p.Id == look);
+            if (look != null && pack == null) throw new ArgumentException("There is no look " + look + ".");
+            var signals = new ThemeSignalSource(ReadUserValue, () => SystemInformation.HighContrast, (message, problem) => log.Warning(message));
+            byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
+            IShellWindowApi api = NativeShellWindowApi.Instance;
+            var places = new FramePlaces(account: () => Sample);
+            var shown = new ProductWindow(api, NativeDpiApi.Instance, NativeWindowFrameApi.Instance, engine, store, log, product.Product.Name, api.Foreground(), WebRun.PlaceId,
+                                          settings => pack != null ? WindowTheme.From(pack) : signals.ThemeFor(settings), product.Product.Name, typeof(WebProduct).Assembly.GetName().Version.ToString(),
+                                          NumberFormatInfo.CurrentInfo, font, places);
+            shown.Window.ShowMark(product.Product.Glyph);
+            return shown;
+        }
 
         /// <summary>Opens a copy, or both samples with DuctX first.</summary>
         /// <param name="look">A pack's id, which the window keeps whatever is chosen in Settings; null for the user's choice and Office's colours.</param>
@@ -76,19 +117,9 @@ namespace mbi.gallery
         internal static ProductWindow Open(string look, WebEngine engine, IShellSettingsStore store, IModuleLog log,
                                            IPagedProduct owner = null, OpenProject copy = null)
         {
-            Pack pack = PackRegistry.All.FirstOrDefault(p => p.Id == look);
-            if (look != null && pack == null) throw new ArgumentException("There is no look " + look + ".");
-            var signals = new ThemeSignalSource(ReadUserValue, () => SystemInformation.HighContrast, (message, problem) => log.Warning(message));
-
             var product = owner ?? new DuctX();
-            byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
-            IShellWindowApi api = NativeShellWindowApi.Instance;
-            var places = new FramePlaces(account: () => Sample);
-            var shown = new ProductWindow(api, NativeDpiApi.Instance, NativeWindowFrameApi.Instance, engine, store, log, product.Product.Name, api.Foreground(), WebRun.PlaceId,
-                                          settings => pack != null ? WindowTheme.From(pack) : signals.ThemeFor(settings), product.Product.Name, typeof(WebProduct).Assembly.GetName().Version.ToString(),
-                                          NumberFormatInfo.CurrentInfo, font, places);
+            var shown = MakeWindow(look, engine, store, log, product);
             WebWindow window = shown.Window;
-            window.ShowMark(product.Product.Glyph);
             void Add(IPagedProduct sampleOwner, SampleProject sample)
             {
                 var project = new WindowProject(sample, (Validator)sample.Findings, window, log);
