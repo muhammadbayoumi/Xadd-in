@@ -401,6 +401,28 @@ namespace Window.WebView.Tests
             Assert.Empty(log.Warnings);
         }
 
+        // The question is of one project that the user closes, and the X came over it.
+        [Theory]
+        [InlineData("cancel")]
+        [InlineData("second")]
+        [InlineData(null)]
+        public void An_answer_about_one_project_ends_the_wait_of_an_X_too(string answer)
+        {
+            Start();
+            Change();
+            Press("project.close");
+            Pump();
+            Assert.True(Asking);
+            browser.PageHangs = true;
+            CloseByUser();
+            if (answer != null)
+            {
+                Press(answer);
+                Assert.False(Asking);
+            }
+            Assert.Equal(answer == null, ClosesIn(8000));
+        }
+
         // Loaded again within the wait: the new page is asked, and not the one that has gone.
         [Fact]
         public void A_page_that_comes_back_is_asked_itself()
