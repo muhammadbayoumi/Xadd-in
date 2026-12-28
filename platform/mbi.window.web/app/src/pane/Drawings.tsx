@@ -37,8 +37,7 @@ export function Drawings({ pane, parts, open, visible, normal }: {
   const stacked = normal && several && visible;
   const [scrolled, setScrolled] = useState(false);
   useLayoutEffect(() => {
-    // Reopening at Fit starts at the first drawing. A zoomed view keeps its place.
-    if (stacked && fitted && stack.current) stack.current.scrollTop = 0;
+    // Other drawings start at the top. The same ones keep their place while another tab or a closed pane hides them.
     setScrolled(!!stack.current?.scrollTop);
   }, [stacked, identity]);
   const group = useMemo(() => {

@@ -513,8 +513,19 @@ test('Scrolling alone makes Fit available', async () => {
   fit.click();
   equal(room.scrollTop, 0);
   await until(() => fit.ariaDisabled === 'true');
-  room.scrollTop = room.scrollHeight;
+  room.scrollTop = 100;
   widths(page, 0);
   widths(page, 332);
-  equal(room.scrollTop, 0);
+  equal([room.scrollTop, fit.ariaDisabled !== 'true'], [100, true]);
+});
+
+test('Another tab keeps the place in a stack', async () => {
+  const page = await open();
+  draw(page, part('First', 400), part('Next', 240));
+  const room = page.document.querySelector('.pane .drawings');
+  const fit = page.document.querySelector('.pane-tools > button');
+  room.scrollTop = 100;
+  page.say({ ...frame, open: { ...frame.open, tab: 'issues' } });
+  page.say(frame);
+  equal([room.scrollTop, fit.ariaDisabled !== 'true'], [100, true]);
 });
