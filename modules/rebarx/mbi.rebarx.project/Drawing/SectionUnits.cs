@@ -47,7 +47,7 @@ namespace mbi.rebarx.ui.drawing
         // up to a spiral name's width without making their unit wider than P1's.
         private const double CallOutRoom = 26.04;
 
-        // The same room at 1:25, where the sheets have width to spare: with 26.04 the names of a lap of two bar sizes covered the
+        // The same room at 1:25 and smaller, where the sheets have width to spare: with 26.04 the names of a lap of two bar sizes covered the
         // edge of a 3000 mm circle (#1670). The session's own number.
         private const double CoarsestCallOutRoom = 38;
 
@@ -62,6 +62,12 @@ namespace mbi.rebarx.ui.drawing
         /// coordinator's ruling on its Q2), else 1:25 (the owner's choice A on #1670). Sheet 2's middle column and the sections sheet both step down them.
         /// </summary>
         internal static readonly IReadOnlyList<double> Ratios = new[] { RebarXSheet2.SectionRatio, RebarXSheet2.CoarserSectionRatio, RebarXSheet2.CoarsestSectionRatio };
+
+        /// <summary>
+        /// The scales the sections sheet goes on to where its sections fit none of <see cref="Ratios"/>: the owner's choice A on #2575
+        /// («لوحة قطاعات واحدة»). Sheet 2's column does not take them.
+        /// </summary>
+        internal static readonly IReadOnlyList<double> SmallerRatios = new double[] { 30, 40 };
 
         /// <summary>A scale as the sheets write it, "1:20", in a detail's title or a refusal's words.</summary>
         internal static string Scale(double ratio) => "1:" + ratio.ToString("g", CultureInfo.InvariantCulture);
@@ -83,7 +89,7 @@ namespace mbi.rebarx.ui.drawing
         internal static double Width(PileTypeSchedule type, double ratio)
         {
             double body = 2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead;
-            if (ratio == RebarXSheet2.CoarsestSectionRatio) return body + CoarsestCallOutRoom;
+            if (ratio >= RebarXSheet2.CoarsestSectionRatio) return body + CoarsestCallOutRoom;
             return body + (ratio == RebarXSheet2.SectionRatio ? Math.Max(CallOutRoom, Math.Min(41.25, 167.04 - body)) : CallOutRoom);
         }
 

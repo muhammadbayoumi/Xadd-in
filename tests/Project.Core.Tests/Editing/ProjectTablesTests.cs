@@ -46,6 +46,63 @@ namespace Platform.Tests.Editing
             Assert.Equal(new[] { N(11), N(9), N(14) }, piles.Rows.Select(r => r[2]));
         }
 
+        // ---- A column of the product's that the table lacks (#2643)
+
+        private static ProjectTables Old() => Tables(new TableContent("piles", "RebarX_Piles", 4, new[] { "Mark", "Mine" }, new[] { new[] { T("P1"), T("a") }, new[] { T("P2"), T("b") } }));
+
+        private static string Text(ProjectTables store) => string.Join(",", store.ContentOf("piles").Headers) + ": " +
+            string.Join("; ", store.ContentOf("piles").Rows.Select(r => string.Join(" ", r.Select(v => v.IsBlank ? "_" : v.ToString()))));
+
+        [Fact]
+        public void Columns_that_a_write_brings_come_behind_the_others_each_once()
+        {
+            ProjectTables store = Old();
+            Assert.Equal(WriteOutcome.Written, store.Write(Piles.Schema(), new[]
+            {
+                new CellWrite(new RowRef("P1", 5), " count ", CellValue.Empty, N(3)), new CellWrite(new RowRef("P2", 6), "Length", CellValue.Empty, N(9)),
+                new CellWrite(new RowRef("P2", 6), "Count", CellValue.Empty, N(4)), new CellWrite(new RowRef("P2", 6), "Mine", T("b"), T("c")),
+            }).Outcome);
+            Assert.Equal("Mark,Mine,Count,Length: P1 a 3 _; P2 c 4 9", Text(store));
+        }
+
+        [Fact]
+        public void A_write_that_is_refused_or_blank_brings_no_column()
+        {
+            ProjectTables store = Old();
+            CellWrite Sets(string header, CellValue expected, CellValue value, string key = "P1", int row = 5) => new CellWrite(new RowRef(key, row), header, expected, value);
+            WriteOutcome Outcome(params CellWrite[] writes) => store.Write(Piles.Schema(), writes).Outcome;
+
+            Assert.Equal(WriteOutcome.Written, Outcome(Sets("Length", CellValue.Empty, CellValue.Empty)));
+            Assert.Equal(WriteOutcome.Conflict, Outcome(Sets("Length", N(10), N(11))));
+            Assert.Equal(WriteOutcome.Moved, Outcome(Sets("Length", CellValue.Empty, N(9)), Sets("Length", CellValue.Empty, N(9), "P9", 6)));
+            Assert.Equal(WriteOutcome.Missing, Outcome(Sets("Length", CellValue.Empty, N(9)), Sets("Grout", CellValue.Empty, T("C40"))));
+            Assert.Equal("Mark,Mine: P1 a; P2 b", Text(store));
+        }
+
+        // Without its key column no row is known from another, so that one is not made up.
+        [Fact]
+        public void A_key_column_is_not_brought()
+        {
+            ProjectTables store = Tables(new TableContent("piles", "RebarX_Piles", 4, new[] { "Length" }, new[] { new[] { N(10) } }));
+            Assert.Equal(WriteOutcome.Missing, store.Write(Piles.Schema(), new[] { new CellWrite(new RowRef("", 5), "Mark", CellValue.Empty, T("P1")) }).Outcome);
+            Assert.Equal(WriteOutcome.Written, store.InsertRows(Piles.Schema(), 1, new[] { new Dictionary<string, CellValue> { ["Mark"] = T("P2"), ["Length"] = N(9) } }).Outcome);
+            Assert.Equal("Length: 10; 9", Text(store));
+        }
+
+        [Fact]
+        public void Rows_bring_the_columns_of_their_values_and_no_other()
+        {
+            ProjectTables store = Old();
+            Assert.Equal(WriteOutcome.Written, store.InsertRows(Piles.Schema(), 1, new[]
+            {
+                new Dictionary<string, CellValue> { ["Mark"] = T("P3"), ["Length"] = N(9), ["Support"] = CellValue.Empty, ["Grout"] = T("C40") },
+                new Dictionary<string, CellValue> { ["Mark"] = T("P4"), ["Length"] = N(8) },
+            }).Outcome);
+            Assert.Equal("Mark,Mine,Length: P1 a _; P3 _ 9; P4 _ 8; P2 b _", Text(store));
+            Assert.Equal(WriteOutcome.Missing, store.InsertRows(Piles.Schema(), 9, new[] { new Dictionary<string, CellValue> { ["Mark"] = T("P5"), ["Count"] = N(1) } }).Outcome);
+            Assert.Equal(3, store.ContentOf("piles").Headers.Count);
+        }
+
         [Fact]
         public void A_table_put_in_takes_the_place_of_the_one_with_its_id_whole()
         {

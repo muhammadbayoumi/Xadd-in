@@ -243,8 +243,8 @@ namespace mbi.rebarx.ui
 
         private static readonly Dictionary<string, Table> ByName = new Dictionary<string, Table>(StringComparer.Ordinal);
 
-        // The legal owner's column (LegalOwner), its choices the words the parties' Role cell offers. Last in Settings, so every
-        // column before it keeps its place. A word that is none of them is a Warning, and the sheets print no legal owner.
+        // The legal owner's column (LegalOwner), its choices the words the parties' Role cell offers. After every older
+        // column of Settings, so each keeps its place. A word that is none of them is a Warning, and the sheets print no legal owner.
         private static readonly Column LegalOwnerColumn = Option<PartyRole>(LegalOwner, PartyRoleName, warnOnInvalidChoice: true);
 
         static RebarXTables()
@@ -348,6 +348,7 @@ namespace mbi.rebarx.ui
                 Number(PileTables.SpiralIntoCapLength, required: false),
                 Flag(PileTables.TransverseBelowHead, PilePreferences.DefaultTransverseBelowHead),
                 LegalOwnerColumn,
+                Option<ZoneLengths>(PileTables.ZoneLengths, ZoneLengthsName, header: "Zone lengths", warnOnInvalidChoice: true),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
@@ -734,6 +735,10 @@ namespace mbi.rebarx.ui
         /// <summary>A bundle's stagger as Settings offers it, "1.3 laps" or "One lap" (#1501): a name has no way to write 1.3.</summary>
         private static string StaggerName(BundleLapStagger stagger) =>
             stagger == BundleLapStagger.OnePointThreeLaps ? "1.3 laps" : Words(stagger.ToString());
+
+        /// <summary>Where a zone's words stand, as Settings offers it (#2520): "In the line" alone would hide that the line breaks.</summary>
+        private static string ZoneLengthsName(ZoneLengths lengths) =>
+            lengths == ZoneLengths.InTheLine ? "In a break of the line" : "Beside the line";
 
         /// <summary>
         /// The Test pile title's choices in the titles' own words (the owner's answer to #1132's Q1, -7983077358), with the
