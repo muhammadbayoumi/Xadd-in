@@ -71,15 +71,36 @@ namespace Window.Pages.Tests
         [Fact]
         public void A_line_says_so_where_no_open_workbook_is_a_project()
         {
-            // One that was never saved is no project, even with a copied sheet of one in it.
-            _excel.Makes();
+            _excel.Makes().OtherTables = new[] { "Table1" };
             Assert.Equal(new[] { "Project file…", "No PileX project is open in Excel" }, Lines());
             _excel.Opens(Rig.TowerA).OtherTables = new string[0];
             Assert.Equal(new[] { "Project file…", "No PileX project is open in Excel" }, Lines());
             ButtonSlot none = Slot(_places.OpenLines().Last());
             Assert.False(none.Press());
-            Assert.Equal("No saved workbook that is open in Excel holds PileX tables.", none.ReasonText);
+            Assert.Equal("No workbook that is open in Excel holds PileX tables.", none.ReasonText);
             Assert.Empty(_places.All);
+        }
+
+        // Such as a new workbook with a sheet of a project copied into it.
+        [Fact]
+        public void A_workbook_that_has_no_file_here_says_so_in_the_menu_and_at_a_press()
+        {
+            const string why = "A workbook open in Excel holds PileX tables, but its file is not on this computer. Save it in a folder here, then open it.";
+            _excel.InFront = _excel.Makes();
+            Assert.Equal(new[] { "Project file…", "A project in Excel has no file here" }, Lines());
+            Assert.Equal(why, Slot(_places.OpenLines().Last()).ReasonText);
+            _excel.Opens(Rig.Ramp);
+            Assert.Equal(new[] { "Project file…", "Ramp.xlsx", "A project in Excel has no file here" }, Lines());
+
+            int told = 0;
+            _places.Changed += () => told++;
+            _places.Pressed();
+            _places.Pressed();
+            Assert.Equal((why, 2, 2, 0), (_places.Banners.Single().Text, _window.ShownProjects, told, _places.All.Count));
+
+            // It goes once the user opens another.
+            Press("Ramp.xlsx", 1);
+            Assert.Empty(_places.Banners);
         }
 
         // While a cell is typed in there, Excel may not say what a workbook holds. That is not "none".

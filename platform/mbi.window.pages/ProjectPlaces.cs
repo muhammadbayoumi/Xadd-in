@@ -147,19 +147,24 @@ namespace mbi.window.pages
         {
             if (_program == null) return null;
             var lines = new List<PageAction> { new PageAction("projects.open.file", "Project file…", null, new ButtonAction(AskAndOpen)) };
-            List<IOpenBook> open = _program.All().ToList();
-            List<string> ours = open.Where(b => b.Path != null && IsOurs(b) == true).Select(b => b.Path).ToList();
+            var open = _program.All().Select(b => new { b.Path, IsOurs = IsOurs(b) }).ToList();
+            List<string> ours = open.Where(b => b.Path != null && b.IsOurs == true).Select(b => b.Path).ToList();
             lines.AddRange(ours.Select(path => new PageAction("projects.open.there." + path.ToUpperInvariant(), FileOf(path), null, new ButtonAction(() => OpenThere(new[] { path })))));
             if (ours.Count > 1)
                 lines.Add(new PageAction("projects.open.all", (ours.Count == 2 ? "Both" : "All " + ours.Count) + " workbooks open in " + _program.Name, null, new ButtonAction(() => OpenThere(ours))));
 
             // Nothing is said to be missing that was not looked for.
-            if (open.Any(b => IsOurs(b) == null))
+            if (open.Any(b => b.IsOurs == null))
                 lines.Add(Inactive(_program.Name + " is busy", _program.Name + " is busy, so not every workbook is listed. Finish the cell that is being edited there, or close its dialog. Then open this menu again."));
+            else if (open.Any(b => b.IsOurs == true && b.Path == null))
+                lines.Add(Inactive("A project in " + _program.Name + " has no file here", NoFileHere));
             else if (ours.Count == 0 && open.Count > 0)
-                lines.Add(Inactive("No " + Products() + " project is open in " + _program.Name, "No saved workbook that is open in " + _program.Name + " holds " + Products() + " tables."));
+                lines.Add(Inactive("No " + Products() + " project is open in " + _program.Name, "No workbook that is open in " + _program.Name + " holds " + Products() + " tables."));
             return lines.AsReadOnly();
         }
+
+        // One that was never saved, with a sheet of a project copied into it, or one opened from the web that no folder here keeps.
+        private string NoFileHere => "A workbook open in " + _program.Name + " holds " + Products() + " tables, but its file is not on this computer. Save it in a folder here, then open it.";
 
         private static PageAction Inactive(string label, string why) => new PageAction("projects.open.none", label, null, new ButtonAction(() => { }, () => false, () => why));
 
@@ -183,15 +188,27 @@ namespace mbi.window.pages
 
         /// <summary>
         /// A product's button was pressed in the spreadsheet program (#1956, section 4.5). Where the workbook in front there holds tables of a product here, its
-        /// project shows, and is opened if it is not in the list. Else the window stays at what it showed last, or at how to begin. The host brings the window to
-        /// the front.
+        /// project shows, and is opened if it is not in the list; one that has no file here says so. Else the window stays at what it showed last, or at how to
+        /// begin. The host brings the window to the front.
         /// </summary>
         public void Pressed()
         {
             if (_isDisposed) return;
             IOpenBook front = _program?.Front();
-            if (front?.Path != null && IsOurs(front) == true) OpenThere(new[] { front.Path });
-            else if (_all.Count == 0) _window.ShowProjects();
+            if (front == null || IsOurs(front) != true)
+            {
+                if (_all.Count == 0) _window.ShowProjects();
+                return;
+            }
+            if (front.Path != null)
+            {
+                OpenThere(new[] { front.Path });
+                return;
+            }
+            Begun();
+            _banners.Add(new PageBanner(NotOpenedId, NoFileHere, BannerKind.Warning));
+            _window.ShowProjects();
+            Tell();
         }
 
         // Opens a file as a project, and shows it, or says why not.
