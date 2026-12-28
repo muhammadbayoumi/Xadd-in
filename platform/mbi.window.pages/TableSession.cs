@@ -657,6 +657,8 @@ namespace mbi.window.pages
             foreach (var values in plan.Inserted.Where(v => v.Values.Any(value => !value.IsBlank)))
             {
                 Line line = Begin(begin && now.Created.Count == 0 ? ids[0] : ++_lastId);
+                // Only the first one has the page's id, which says what part the paste was made in.
+                if (begin && now.Created.Count > 0) line.Began = now.Created[0].Began;
                 if (run.First == null) run.First = line;
                 foreach (var field in values) line.Row.Set(field.Key, field.Value);
                 now.Created.Add(line);

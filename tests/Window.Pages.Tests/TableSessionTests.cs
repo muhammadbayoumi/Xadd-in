@@ -859,6 +859,7 @@ namespace Window.Pages.Tests
         [InlineData("typed")]
         [InlineData("draft")]
         [InlineData("add")]
+        [InlineData("paste")]
         public void A_new_row_goes_to_the_duct_it_was_begun_in_before_an_undo_was_seen(string how)
         {
             using var project = DuctX.Sample(new Never());
@@ -875,6 +876,12 @@ namespace Window.Pages.Tests
             first.Choice.Choose("D-02");
             session.Take(Body().Tables[0], unseen: true);
             // The page still shows D-01, and its new-row line has the id that it gave it there.
+            if (how == "paste")
+            {
+                session.Paste(1, new[] { -1 }, new[] { "Kind" }, new CopiedText("Tee\nDamper", null, false, false));
+                Assert.Equal(new[] { (T("D-01"), N(3)), (T("D-01"), N(4)) }, project.Edits.Current.Tables["fittings"].Rows.Skip(2).Select(r => (r["Duct"], r["No."])));
+                return;
+            }
             if (how == "draft") session.Draft(-1, "Kind", "T");
             if (how == "add") session.Add(1, -1);
             Assert.Equal(new[] { T("D-01"), T("Tee") }, Typed(session, 2, -1));
