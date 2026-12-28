@@ -672,6 +672,7 @@
       <HintPath>..\packages\Microsoft.Web.WebView2.1.0.3537.50\lib\net462\Microsoft.Web.WebView2.WinForms.dll</HintPath>
       <Private>True</Private>
     </Reference>
+    <Compile Include="PlatformBridge\HoldWatch.cs" />
     <Compile Include="PlatformBridge\WebWindowRun.cs" />
     <!-- The gallery's own copy of a workbook, which its tests hold. -->
     <Compile Include="..\tools\gallery\ProjectCopy.cs">
