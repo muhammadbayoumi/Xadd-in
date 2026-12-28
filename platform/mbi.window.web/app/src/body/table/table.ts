@@ -1302,9 +1302,9 @@ export class Table {
   }
 
   private keepInView(vertical: boolean, horizontal: boolean) {
-    // The first size can change before the browser tells of it. A hidden card has none.
-    this.viewHeight = this.card.clientHeight || this.viewHeight;
-    this.viewWidth = this.card.clientWidth || this.viewWidth;
+    // The first size can change before the browser tells of it.
+    this.viewHeight = this.card.clientHeight;
+    this.viewWidth = this.card.clientWidth;
     if (this.picked.index < 0) return;
     const down = vertical && this.away(), across = horizontal && this.sideways();
     if (down) this.card.scrollTop += down;
@@ -1324,7 +1324,7 @@ export class Table {
 
   private keepOnPage(keep: boolean) {
     const body = this.root.parentElement!, cell = this.grid!.querySelector('[data-cursor]');
-    if (keep && cell && body.clientHeight) {
+    if (keep && cell) {
       const { top, bottom } = cell.getBoundingClientRect(), view = body.getBoundingClientRect();
       if (top < view.top) body.scrollTop -= view.top - top;
       else if (bottom > view.bottom) body.scrollTop += bottom - view.bottom;

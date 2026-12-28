@@ -529,6 +529,57 @@ test('A row keeps its place among several tables', async () => {
   }
 });
 
+test('A row keeps its place while the edge is dragged', async () => {
+  const tables = ['a', 'b'];
+  const { page, grids, place } = await openTables([3, 12].map((count, at) => ({ ...tableOf(count), id: tables[at], tables })), { width: 1100, height: 610 });
+  await painted(page);
+  page.say({ t: 'go', v: 1, page: 'made', table: 'b', row: 12, column: 'C1' });
+  const pane = grids()[0].closest('.tables');
+  for (let height = 609; height > 580; height--) {
+    page.frameElement.style.height = `${height}px`;
+    await painted(page);
+    equal([height, place(grids()[1].querySelector('[data-cursor]')).bottom <= place(pane).bottom], [height, true]);
+  }
+});
+
+// Every card hears the page scroll. The one with the cursor says what the user sees of its row.
+test('A new size heeds what the user scrolled last', async () => {
+  const tables = ['a', 'b', 'c'];
+  const { page, grids, place } = await openTables([12, 60, 12].map((count, at) => ({ ...tableOf(count), id: tables[at], tables })), { width: 1100, height: 300 });
+  await painted(page);
+  const pane = grids()[0].closest('.tables'), card = grids()[1].parentElement;
+  const go = (table, row) => page.say({ t: 'go', v: 1, page: 'made', table, row, column: 'C1' });
+  const scroll = async (box, by) => {
+    box.scrollTop += by;
+    await painted(page);
+  };
+  const to = async (height) => {
+    page.frameElement.style.height = `${height}px`;
+    await painted(page);
+    await painted(page);
+  };
+  const inSight = (at) => {
+    const cell = place(grids()[at].querySelector('[data-cursor]')), view = place(pane);
+    return cell.top >= view.top && cell.bottom <= view.bottom;
+  };
+  go('b', 30);
+  await scroll(pane, 5);
+  await to(340);
+  equal(inSight(1), true);
+  // The card alone is scrolled away and back, and the page between.
+  await scroll(card, -500);
+  await scroll(pane, 3);
+  await scroll(card, 500);
+  await to(380);
+  equal(inSight(1), true);
+  // Scrolled away downwards.
+  go('a', 1);
+  equal(inSight(0), true);
+  await scroll(pane, 300);
+  await to(420);
+  equal(inSight(0), false);
+});
+
 test('A press on an open drawing shows its row after it', async () => {
   const [widths, frame, first] = steps.ducts, tables = first.tables;
   const { page, grids, place } = await openTables([widths, frame, ...tables.map(id => ({ ...tableOf(60, 14), id, page: first.page, tables }))], { width: 1100, height: 640 });
@@ -549,6 +600,14 @@ test('A press on an open drawing shows its row after it', async () => {
     equal([top >= place(card.querySelector('th')).bottom, bottom <= view.top + card.clientTop + card.clientHeight, top >= room.top, bottom <= room.bottom,
       left >= place(cell.parentElement.children[0]).right, right <= view.left + card.clientLeft + card.clientWidth], Array(6).fill(true));
   }
+  // It was owed once. A row that the user leaves later stays away.
+  const card = grids()[0].parentElement;
+  card.scrollTop = 900;
+  await painted(page);
+  page.frameElement.style.height = '600px';
+  await painted(page);
+  await painted(page);
+  equal(card.scrollTop, 900);
 });
 
 test('Banners and a side pane keep the edit in sight', async () => {
