@@ -1039,6 +1039,66 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(160, _rig.Copies.Kept.Values.Single().Content.Tables[0].Rows[0][2].Number);
         }
 
+        // K1 went here and changed there, so it is kept, and is K9 here then. The workbook is closed unsaved. What another program changes in the file's K1 is
+        // K9's: the file's record knows the pile that came back.
+        [Fact]
+        public void A_pile_that_came_back_from_the_workbook_is_the_files_still()
+        {
+            Meets();
+            GoneHere("piles", 0);
+            Cell("piles", "K1", "Level", -7);
+            Assert.Equal(JoinNoteKind.KeptGoneHere, _project.Meet(_excel, null).News.Notes.Single().Kind);
+            _project.Rename("K1", "K9", "piles");
+            _project.BookClosed();
+            AnotherSaves("K1 P2 -1; K2 P1 -2; K3 P2 -3");
+            Assert.Equal("K9 P2 -7; K2 P1 -2; K3 P2 -3", Here("piles"));
+        }
+
+        // K1 is K9 here, and was deleted. A look brings something else, an Undo brings K9 back, and the workbook is closed unsaved.
+        [Fact]
+        public void A_pile_that_an_undo_brings_back_after_a_look_is_the_files_still()
+        {
+            Meets();
+            _project.Rename("K1", "K9", "piles");
+            GoneHere("piles", 0);
+            Cell("types", "P2", "Pitch", 210);
+            Meets();
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            _project.BookClosed();
+            AnotherSaves("K1 P1 -7; K2 P1 -2; K3 P2 -3");
+            Assert.Equal("K9 P1 -7; K2 P1 -2; K3 P2 -3", Here("piles"));
+        }
+
+        // Another program changes the piles in the file, and the project is saved onto that.
+        private void AnotherSaves(string piles)
+        {
+            _rig.Files.Files[Rig.TowerA] = ProjectFileRead.Of(Tables(Types, Zones, piles), new string[0], new UnreadCell[0], null, null, false);
+            Assert.Equal(FileProblem.None, _rig.Projects.SaveAsync(_project).Result.Problem);
+            _project.TakeIn();
+        }
+
+        // The file was not taken, and the workbook brings something after that. The project is unsaved still, also with the value it had.
+        [Fact]
+        public void A_file_that_was_not_taken_is_another_one_after_a_look_too()
+        {
+            Meets();
+            var file = ProjectFileRead.Of(Tables("P1 600 160; P2 700 200", Zones, Piles), new string[0], new UnreadCell[0], null, null, true);
+            _project.BookSaved(new MadeUpFiles.Version(file, ++_versions), true);
+            Cell("types", "P1", "Pitch", 160);
+            Meets();
+            _project.Set("types", "P1", "Pitch", 150);
+            Assert.Equal((Types, ProjectState.UnsavedChanges), (Here("types"), _project.State));
+        }
+
+        // No workbook of it is known: what the file holds comes in, and none is known after it.
+        [Fact]
+        public void A_saved_file_with_no_workbook_open_leaves_none()
+        {
+            var file = ProjectFileRead.Of(Tables("P1 600 160; P2 700 200", Zones, Piles), new string[0], new UnreadCell[0], null, null, false);
+            Assert.Equal(1, _project.BookSaved(new MadeUpFiles.Version(file, ++_versions), false).Arrivals.Single().Changed);
+            Assert.Equal((false, "P1 600 160; P2 700 200", ProjectState.Saved), (_project.HasBook, Here("types"), _project.State));
+        }
+
         // The table was given another name there for a while. K1, which is K9 here, is that pile still once it is back.
         [Fact]
         public void A_table_that_comes_back_there_has_the_same_rows()
