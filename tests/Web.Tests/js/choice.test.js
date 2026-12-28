@@ -27,6 +27,21 @@ async function start(message = ducts, row = 1) {
   return { page, doc, get, cell, box, option, current, checked, open, sent, here };
 }
 
+test('Opening a list keeps widths and numbers', async () => {
+  const { doc, get, box } = await start(tableOf(2, 4, { head: { deletes: true, columns: [{}, { list: ['25'] }] }, text: () => '25' }));
+  const card = get('.table-card');
+  const sizes = () => [card.clientWidth, ...[...doc.querySelectorAll('th')].map(th => th.offsetWidth)];
+  const before = sizes();
+  let focused;
+  box.addEventListener('focus', () => { focused = sizes(); }, { once: true });
+  await press('F4');
+  equal([box.value, box.getAttribute('aria-expanded')], ['25', 'true']);
+  equal(focused, before);
+  equal(sizes(), before);
+  equal([...doc.querySelectorAll('td[data-cut]')].map(td => td.textContent), []);
+  equal(box.scrollWidth <= box.clientWidth, true);
+});
+
 test('Only the current Size has an arrow', async () => {
   const { page, doc, get, cell } = await start();
   const arrow = () => get('.dropdown-chevron');

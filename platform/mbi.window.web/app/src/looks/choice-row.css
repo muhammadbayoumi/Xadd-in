@@ -23,6 +23,8 @@
 }
 
 .choice-line { margin-top: 4px; }
+/* Keep a value with its unit. Only a value wider than the line itself needs to wrap. */
+.choice-line [data-kind] { display: inline-block; max-width: 100%; }
 .choice-line [data-kind="typed"] { color: var(--color-foreground); }
 .choice-line [data-kind="derived"],
 .choice-line [data-kind="inherited"] { font-style: italic; }

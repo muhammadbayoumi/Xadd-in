@@ -133,7 +133,11 @@ namespace Window.Pages.Tests
             _window.Typing = one.Project;
             _window.CannotEnd = "The new pile type has no name.";
             Press(one.Save);
-            Assert.Equal(("The new pile type has no name.", 0), (Says(one), _rig.Files.Saves.Count));
+            Assert.Equal(("The new pile type has no name. [Go to cell]", 0), (Says(one), _rig.Files.Saves.Count));
+            var go = Assert.Single(one.Banners.Single().Actions);
+            Assert.Equal("project.go-to-typing", go.Id);
+            Press(go);
+            Assert.Same(one.Project, _window.Visited);
 
             _window.CannotEnd = null;
             Press(one.Save);
@@ -445,7 +449,7 @@ namespace Window.Pages.Tests
             _window.CannotEnd = "The new pile type has no name.";
             Close(one);
             Assert.False(_closed);
-            Assert.Equal("The new pile type has no name.", Says(one));
+            Assert.Equal("The new pile type has no name. [Go to cell]", Says(one));
             Assert.Empty(_window.Asked);
         }
 
