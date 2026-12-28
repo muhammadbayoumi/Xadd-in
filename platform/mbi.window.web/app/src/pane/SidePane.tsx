@@ -99,6 +99,8 @@ let alone = true;
 export function showingBody() {
   if (alone) showPane({ visible: false });
 }
+on('findings', () => {});
+
 on('pane', pane => {
   if (pane.room === 'page') {
     showingBody();

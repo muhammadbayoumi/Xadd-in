@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using mbi.platform;
+using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.window.core;
 using mbi.window.pages;
@@ -136,33 +137,49 @@ namespace mbi.window.web
 
         private void Going(FrameProject project, PagePlace place) => Go(project, place);
 
-        internal void Go(FrameProject project, PagePlace place, bool stay = false)
+        internal event Action<FrameProject, Finding> AtFinding;
+
+        internal TableGoTo Go(FrameProject project, PagePlace place, bool stay = false)
         {
-            if (place == null || frame.ProjectKey != project.Project.Key) return;
+            if (place == null || frame.ProjectKey != project.Project.Key) return TableGoTo.NotThisTable;
             if (!frame.Open(project.Project.Key, place.PageOrTabId))
             {
-                frame.ShowTab(place.PageOrTabId);
-                return;
+                if (!frame.ShowTab(place.PageOrTabId)) return TableGoTo.NotThisTable;
+                if (place.Finding != null) AtFinding?.Invoke(project, place.Finding);
+                return TableGoTo.Shown;
             }
-            if (!frame.BringUpToDate() || project != owner || page != place.PageOrTabId) return;
+            if (!frame.BringUpToDate() || frame.ProjectKey != project.Project.Key || frame.PageId != place.PageOrTabId)
+                return TableGoTo.NotThisTable;
+            if (place.NewRowOf == null && place.Entity.IsEmpty) return TableGoTo.Shown;
+            if (project != owner || page != place.PageOrTabId) return TableGoTo.NotThisTable;
             if (place.NewRowOf != null)
             {
                 var add = sessionOf(place.NewRowOf);
-                if (add == null || add.AddReason != null) return;
+                if (add == null || add.AddReason != null) return TableGoTo.Shown;
                 var cells = new TableCells(add.Part, NumberFormatInfo.InvariantInfo);
                 var first = add.Headers.FirstOrDefault(h => !cells.WorkedOut(h));
                 if (first != null) Send(place.NewRowOf, 0, first, false);
-                return;
+                return TableGoTo.Shown;
             }
-            if (place.Entity.IsEmpty) return;
             if (!TableEntities.TryRead(place.Entity, out string name, out string key, out string header) ||
-                !(sessionOf(name) is TableSession session) || !owner.Project.Edits.Current.Tables.TryGetValue(name, out var snapshot)) return;
-            var target = snapshot.Rows.FirstOrDefault(r => r.Key != null && TableEntities.Row(name, r.Key).Equals(TableEntities.Row(name, key)));
-            if (target == null) return;
-            int line = session.Rows.FirstOrDefault(i => session.SheetRowOf(i) == target.SheetRow);
-            if (line == 0) return;
+                !(sessionOf(name) is TableSession session) || !owner.Project.Edits.Current.Tables.TryGetValue(name, out var snapshot)) return TableGoTo.NotThisTable;
+            int line;
+            if (key == null)
+            {
+                line = session.Rows.FirstOrDefault();
+                if (line == 0) return TableGoTo.Shown;
+            }
+            else
+            {
+                var requested = TableEntities.Row(name, key);
+                var target = snapshot.Rows.FirstOrDefault(r => r.Key != null && TableEntities.Row(name, r.Key).Equals(requested));
+                if (target == null) return TableGoTo.Gone;
+                line = session.Rows.FirstOrDefault(i => session.SheetRowOf(i) == target.SheetRow);
+                if (line == 0) return TableGoTo.Hidden;
+            }
             string to = header ?? (table == name ? column : null);
             Send(name, line, session.Headers.Contains(to) ? to : session.Headers.First(), stay);
+            return TableGoTo.Shown;
         }
 
         private void Send(string name, int line, string header, bool stay) =>
