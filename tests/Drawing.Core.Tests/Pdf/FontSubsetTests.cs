@@ -2,7 +2,9 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
+using mbi.platform.drawing.svg;
 using Xunit;
 
 namespace Platform.Tests.Drawing.Pdf
@@ -236,6 +238,7 @@ namespace Platform.Tests.Drawing.Pdf
             }
             Assert.True(fsType > 0, "Segoe UI has an OS/2 table.");
 
+            var empty = new Scene(new Point2(0, 0), new Layer[0], 1, "v");
             foreach (int flags in new[] { 0x0002, 0x0200, 0x0100 })
             {
                 bytes[fsType] = (byte)(flags >> 8);
@@ -245,6 +248,8 @@ namespace Platform.Tests.Drawing.Pdf
                 Assert.Equal(flags == 0x0100
                     ? "The font's licence does not allow a subset."
                     : "The font's licence does not allow embedding its outlines.", message);
+                // A scene's SVG holds no subset, and refuses the same fonts.
+                Assert.Equal(message, Assert.Throws<InvalidOperationException>(() => SceneSvg.Write(empty, SceneSvg.PaperOf(empty, 1), font)).Message);
             }
             foreach (int flags in new[] { 0x0004, 0x0000 })
             {
