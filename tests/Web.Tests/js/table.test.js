@@ -738,12 +738,29 @@ test('The mark keeps off a sign in a narrow strip', async () => {
 });
 
 test('A number wider than the view has the mark too', async () => {
-  const long = '-1234567890.125'.repeat(4), { page, cell, scroll, card, place } = await openTables(tableOf(3, 4, { text: (row) => (row === 1 ? long : `${'words that go on '.repeat(6)}12`) }), { width: 420 });
+  const long = '-1234567890.125'.repeat(4), { page, cell, scroll, card, place, grid } = await openTables(tableOf(3, 4, { text: (row) => (row === 1 ? long : `${'words that go on '.repeat(6)}12`) }), { width: 420 });
   for (const left of [0, 120, 260]) {
     scroll(0, left);
     equal([left, cell(1, 1).dataset.cut !== undefined, cell(2, 1).dataset.cut], [left, true, undefined]);
   }
-  equal([place(cell(1, 1)).width > card.clientWidth, page.document.querySelectorAll('td[data-cut]').length > 0], [true, true]);
+  equal(place(cell(1, 1)).width > card.clientWidth, true);
+  // No scroll shows it whole, so it stands under the table while the cursor is on it, and its box shows what is typed.
+  scroll(0, 0);
+  const words = () => page.document.querySelector('.table-words').textContent;
+  grid.focus();
+  await press('ArrowRight');
+  equal([words(), cell(1, 1).dataset.cut !== undefined], [long, true]);
+  await press('F2');
+  equal([page.document.querySelector('.table-editor').dataset.cut, page.document.activeElement.value], [undefined, long]);
+  await press('Escape');
+  await press('ArrowDown');
+  equal(words(), '');
+  // Another table's value has an arrow behind it, and a very small one an exponent.
+  for (const [text, kind] of [[long, 'inherited'], ['-1.5E-300'.padEnd(80, '0'), 'typed']]) {
+    page.say(changed({ cells: [{ row: 1, at: 1, text, kind }] }));
+    scroll(0, 120);
+    equal([kind, cell(1, 1).dataset.cut !== undefined], [kind, true]);
+  }
 });
 
 test('The first title pays for no arrow of its list', async () => {

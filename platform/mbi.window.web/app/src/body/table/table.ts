@@ -70,6 +70,7 @@ function sign(fault: Fault | 'chevron-down' | 'trash-2' | 'plus'): Element {
   return document.importNode(icon, true);
 }
 
+const isNumber = (text: string) => /^[\p{Nd}\s.,+\-\u2212\u066b\u066cEe]+$/u.test(text) && /\p{Nd}/u.test(text);
 const worse = (one?: Fault, other?: Fault): Fault | undefined => (one === 'error' || other === 'error' ? 'error' : one ?? other);
 const faultOf = (cell: Cell): Fault | undefined => (cell.state === 'refused' ? 'error' : cell.mark);
 const lines = (...texts: (string | undefined)[]) => texts.filter(Boolean).join('\n') || undefined;
@@ -754,13 +755,13 @@ export class Table {
     this.covered = now;
     // An open box as its cell. The next key brings it into view.
     const { spot, label, text } = this.editor, at = this.picked.at;
-    set(label, 'data-cut', spot && now.includes(at) ? this.cutAt({ text, side: this.rows.get(spot.row)?.cells[at].side, kind: 'typed' }, at, left, right) : undefined);
+    set(label, 'data-cut', spot && now.includes(at) ? this.cutAt({ text, side: this.rows.get(spot.row)?.cells[at].side, kind: 'typed' }, at, left, right, true) : undefined);
   }
 
-  private cutAt(cell: Cell, at: number, left: number, right: number) {
+  private cutAt(cell: Cell, at: number, left: number, right: number, open = false) {
     const text = this.shown(cell, at), wide = this.widthOf(text, this.kindOf(cell, at) === 'typed' ? this.fonts.typed : this.fonts.italic);
-    // Words that no scroll shows whole are read by scrolling. A part of a number is another number, however wide it is.
-    if (!/\p{Nd}/u.test(text) || (wide > right - left && !/^[\p{Nd}\s.,+\-\u2212\u066b\u066c]+$/u.test(text))) return undefined;
+    // Words that no scroll shows whole are read by scrolling, and an open box by its caret. A part of a number is another number.
+    if (!/\p{Nd}/u.test(text) || (wide > right - left && (open || !isNumber(cell.text)))) return undefined;
     // A contrast theme draws a line at each cell's right.
     const lined = document.documentElement.dataset.theme === 'contrast' ? 1 : 0, from = this.starts[at] + this.sides / 2, side = cell.side ?? this.columns[at].side;
     const to = this.starts[at + 1] - lined - this.sides / 2 - (this.signed[at] && !signBefore(this.columns[at], side) ? signRoom : 0) - arrowRoom(this.columns[at]), begins = Math.max(from, side === 'right' ? to - wide : side === 'middle' ? (from + to - wide) / 2 : from);
@@ -1232,12 +1233,18 @@ export class Table {
     return { element, cells, bin };
   }
 
-  // The words under the table: why a value was refused, else its marks', else a name that was cut.
+  // A number that no scroll shows whole.
+  private tooWide(cell: Cell, at: number) {
+    const font = this.kindOf(cell, at) === 'typed' ? this.fonts.typed : this.fonts.italic;
+    return at > 0 && isNumber(cell.text) && this.widthOf(this.shown(cell, at), font) > this.card.clientWidth - this.actionWidth - this.starts[1];
+  }
+
+  // The words under the table: why a value was refused, else its marks', else a name that was cut or a number too wide for the view.
   private spoken(row: Row, at: number): string | undefined {
     const cell = row.cells[at];
     if (!cell) return undefined;
     if (cell.state === 'refused') return cell.reason;
-    return lines(at === 0 ? row.note : undefined, cell.note) ?? (at === 0 && this.name(cell) !== this.shown(cell, 0) ? this.shown(cell, 0) : undefined);
+    return lines(at === 0 ? row.note : undefined, cell.note) ?? ((at === 0 && this.name(cell) !== this.shown(cell, 0)) || this.tooWide(cell, at) ? this.shown(cell, at) : undefined);
   }
 
   private write({ element, cells, bin }: Line, row: Row) {
