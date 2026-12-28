@@ -165,7 +165,7 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>What the user is told where sheet 2 has no room for its levels the way Settings asks (#1739).</summary>
-        internal const string LevelsWarning = "Sheet 2 shows each level from the highest pile to the lowest, not the way chosen in Settings. "
+        internal const string LevelsWarning = "Sheet 2 shows each level from highest to lowest, not the way Settings asks under Levels where cut-offs differ. "
                                               + "The sheet has no room for that way with this pile diameter and cage length.";
 
         // A type's sheet 2, or null with the reason where it does not compose.

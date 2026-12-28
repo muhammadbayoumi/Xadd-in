@@ -608,7 +608,7 @@ namespace RebarX.UI.Tests
                 // The drawing sheet's values: its key plan, then its title block and notes (#755, #681).
                 Assert.Equal(new[]
                 {
-                    H(PileTables.KeyPlanPiles), H(PileTables.ShowLapSections), H(PileTables.ZoneLengths), H(PileTables.TestPileTitle), H(PileTables.SettingOutPiles), H(PileTables.CoordinateGrid),
+                    H(PileTables.KeyPlanPiles), H(PileTables.ShowLapSections), H(PileTables.ZoneLengths), H(PileTables.VaryingLevels), H(PileTables.TestPileTitle), H(PileTables.SettingOutPiles), H(PileTables.CoordinateGrid),
                     H(RebarXTables.ProjectName), H(RebarXTables.DrawnBy), H(RebarXTables.CheckedBy),
                     H(RebarXTables.ApprovedBy), H(RebarXTables.Notes),
                 }, Column(sections[2]));
@@ -788,6 +788,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.SettingOutPiles), "Key plan piles" },
                     { H(PileTables.CoordinateGrid), "WGS 84 / UTM zone 38N" },
                     { H(PileTables.ZoneLengths), "Beside the line" },
+                    { H(PileTables.VaryingLevels), "From highest to lowest" },
                 };
                 // The box beside the code (#1556) is an option too: blank, it is ticked, as the reading takes it.
                 Assert.Equal("d", Row(sections, H(PileTables.Projection)).Cells["Unit"].Value);
