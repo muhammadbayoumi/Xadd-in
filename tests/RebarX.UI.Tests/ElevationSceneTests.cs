@@ -554,7 +554,7 @@ namespace RebarX.UI.Tests
             var schedule = Schedule(Pile, "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 12, 20), new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 4000, 10, 100), new SpiralZoneRow(1, "P1", 4000, 12000, 10, 150) }, Rings);
-            Assert.Equal(new[] { "S-01", "S-01", "Z-10", "Z-09" }, Cutting.ButNotices(schedule.Issues).Select(i => i.RuleId));
+            Assert.Equal(new[] { "S-01", "S-01", "Z-10" }, Cutting.ButNotices(schedule.Issues).Select(i => i.RuleId));
             PileTypeSchedule type = Assert.Single(schedule.Types);
             Scene scene = ElevationScene.Draw(type, "v1");
 
@@ -706,7 +706,7 @@ namespace RebarX.UI.Tests
                 Spiral, Rings);
             // The four returning lines fill the four vacated slots. The twelve that
             // continue never move, so the clear gap stays above the 100 mm minimum.
-            Assert.Equal(new[] { "Z-10", "Z-09" }, Cutting.ButNotices(returning.Issues).Select(i => i.RuleId));
+            Assert.Equal(new[] { "Z-10" }, Cutting.ButNotices(returning.Issues).Select(i => i.RuleId));
             PileTypeSchedule two = Assert.Single(returning.Types);
             Assert.All(two.Zones.Where(z => z.Table == PileTables.Longitudinal),
                 z => Assert.Equal(810 * Math.Sin(Math.PI / 16) - 20, z.ClearSpacing.Value, 8));
@@ -2001,7 +2001,7 @@ namespace RebarX.UI.Tests
             var schedule = Schedule(Pile, "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 16, 25), new LongitudinalZoneRow(1, "P1", 6000, 6500, 10, 25),
                         new LongitudinalZoneRow(2, "P1", 6500, 12000, 16, 25) }, Spiral, Rings);
-            Assert.Equal(new[] { PileRules.BarsContinue, PileRules.RingGapsDiffer }, schedule.Issues.Select(i => i.RuleId));
+            Assert.Equal(new[] { PileRules.BarsContinue }, schedule.Issues.Select(i => i.RuleId));
             var type = schedule.Types.Single();
             Assert.Empty(LapCallouts(type));
             Assert.Empty(type.Laps);

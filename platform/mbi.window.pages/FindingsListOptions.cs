@@ -52,7 +52,7 @@ namespace mbi.platform.window
 
         /// <summary>
         /// The lines a row ends with, under where its finding is and in the title's colour, such as what happens if it stands
-        /// (#1438 D8); null, or a null answer: none. It reads only what <c>FindingsList.Same</c> compares: a set that
+        /// (#1438 D8); null, or a null answer: none. It reads only what <c>FindingRows.Same</c> compares: a set that
         /// changes nothing there is not drawn again.
         /// </summary>
         public Func<Finding, IReadOnlyList<string>> LastLines { get; }
@@ -103,7 +103,7 @@ namespace mbi.platform.window
         /// <param name="checkingAgain">Why that button can't be pressed: the checks it started have not answered yet.</param>
         /// <param name="noAnswer">
         /// The note when the checks have not answered within ten seconds of the list's first showing with the tables read
-        /// (<c>FindingsList</c>'s wait, #1438 round 3). It names no failure and offers nothing to run again: the run goes
+        /// (<c>FindingsShown.AnswerWaitMs</c>, #1438 round 3). It names no failure and offers nothing to run again: the run goes
         /// on. Its × closes it, and the skeleton stays under it, as the list still waits (round 4).
         /// </param>
         /// <param name="unread">

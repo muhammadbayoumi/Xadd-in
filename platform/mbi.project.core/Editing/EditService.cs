@@ -932,6 +932,7 @@ namespace mbi.platform.editing
                 case WriteOutcome.Moved:
                     return EditTicket.Refused(work.Batch, EditRefusal.Conflict, result.Detail, work.PartlyWritten);
                 case WriteOutcome.Missing:
+                case WriteOutcome.NoColumn:
                     return EditTicket.Refused(work.Batch, EditRefusal.Missing, result.Detail, work.PartlyWritten);
                 default:
                     return EditTicket.Refused(work.Batch, EditRefusal.Failed, result.Detail, work.PartlyWritten);
@@ -1197,12 +1198,12 @@ namespace mbi.platform.editing
 
         private static bool SameOtherCells(TableSnapshot before, TableSnapshot now, PlannedRow planned, RowSnapshot row)
         {
-            if (!At(before, planned.Row, out RowSnapshot old) || !before.Headers.SequenceEqual(now.Headers, TableHeaders.Comparer))
+            if (!At(before, planned.Row, out RowSnapshot old) || !HasColumnsOf(before, now))
                 return false;
             // The store proves the edited cell itself.
             string edited = (planned as PlannedSet)?.Header;
-            for (int c = 0; c < before.Headers.Count; c++)
-                if (old.At(c) != row.At(c) && (edited == null || !TableHeaders.Comparer.Equals(TableHeaders.Normalize(before.Headers[c]), edited)) &&
+            for (int c = 0; c < now.Headers.Count; c++)
+                if (old.At(c) != row.At(c) && (edited == null || !TableHeaders.Comparer.Equals(TableHeaders.Normalize(now.Headers[c]), edited)) &&
                     !IsWorkedOut(before, now, c, old, row))
                     return false;
             return true;
