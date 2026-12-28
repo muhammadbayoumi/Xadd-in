@@ -544,8 +544,10 @@ namespace mbi.rebarx.ui
             if (_failed.Contains(_elevation)) _elevation = Remade(_elevation, PileDrawingBodies.ElevationHeightDip);
             for (int i = 0; i < _sections.Count; i++)
                 if (_failed.Contains(_sections[i])) _sections[i] = Remade(_sections[i], PileDrawingBodies.SectionHeightDip);
-            _elevation.AccessibleName = ElevationCaption(type.Mark);
-            _elevation.Scene = type.Elevation;
+            var elevation = PileDrawingBodies.Elevation(type);
+            _elevation.AccessibleName = elevation.Caption;
+            _elevation.ArrangeAnnotations = elevation.Layout;
+            _elevation.Scene = elevation.Scene;
             if (_sections.Count != type.Sections.Count)
             {
                 foreach (DrawingCanvas old in _sections) old.Dispose();

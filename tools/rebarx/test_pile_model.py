@@ -6,6 +6,16 @@ from pile_model import MainLaps, lap_spacing, place_layouts, preferences, schedu
 
 
 class StockLapTests(unittest.TestCase):
+    def test_only_blank_laps_grow_beside_threes(self):
+        zones = [{"from": 0, "to": 6000, "count": 36, "bar": 40, "bundle": 3},
+                 {"from": 6000, "to": 18000, "count": 12, "bar": 32}]
+        for typed, bar, expected in [(150, 32, 4800), (150, 40, 2880), (None, 32, 2304)]:
+            laps = MainLaps(preferences(typed, stock=6000, stopping="OneLap"), zones)
+            with self.subTest(typed=typed, bar=bar):
+                run = laps.on(bar, 6000, 18000)
+                self.assertEqual([expected] * 3, [laps.ending(bar, 8000), laps.starting(bar, 6000),
+                                                  run.longest if callable(run) else run])
+
     def test_h25_lap_must_leave_300_mm(self):
         from pile_model import cuts
         stock = preferences(stock=12000)

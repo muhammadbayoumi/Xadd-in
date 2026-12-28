@@ -1481,6 +1481,8 @@ namespace mbi.rebarx.core
             return Threes.Any(t => from < t.Value - Tol && t.Key < to - Tol);
         }
 
+        private bool VariableLap(Piece run) => BesideThree(run.From, run.To) && BundleFactor(3, run.Bar) != 1;
+
         // ---- From which end the full stock bars start (#1222) ---------------------------------------------------
 
         /// <summary>
@@ -1517,14 +1519,14 @@ namespace mbi.rebarx.core
         /// </summary>
         private double LapEnding(double bar, double end)
         {
-            double lap = LapLength(BarRole.Longitudinal, bar), longer = lap * PilePreferences.BundleOfThreeLap;
+            double lap = LapLength(BarRole.Longitudinal, bar), longer = lap * BundleFactor(3, bar);
             return BesideThree(end - longer, end) ? longer : lap;
         }
 
         /// <summary>The longest lap in a longitudinal run, mm: a bundle of three's where it passes one (#1580).</summary>
         private double LongestLap(Piece run)
         {
-            return LapLength(BarRole.Longitudinal, run.Bar) * (BesideThree(run.From, run.To) ? PilePreferences.BundleOfThreeLap : 1);
+            return LapLength(BarRole.Longitudinal, run.Bar) * (BesideThree(run.From, run.To) ? BundleFactor(3, run.Bar) : 1);
         }
 
         // A run's last piece can enter threes after its last lap. Where the longer
@@ -1837,7 +1839,7 @@ namespace mbi.rebarx.core
         private IEnumerable<Piece> CutRun(Piece run, double first)
         {
             double stock = _preferences.StockLength;
-            if (BesideThree(run.From, run.To))
+            if (VariableLap(run))
             {
                 // Each lap is as long as it is where it stands (#1580), so the bars are laid one by one.
                 double at = run.From, end = double.IsNaN(first) ? at + stock : at + first;
@@ -2346,7 +2348,7 @@ namespace mbi.rebarx.core
             var cages = new List<Piece>();
             foreach (Piece run in first)
             {
-                bool variable = BesideThree(run.From, run.To);
+                bool variable = VariableLap(run);
                 double NextTop(double end) => end - (variable ? LapEnding(run.Bar, end) : LapLength(BarRole.Longitudinal, run.Bar));
                 var laps = new List<double>();      // the feet of this run's stock bars in the cage at hand
                 double at = run.From;
@@ -2470,7 +2472,7 @@ namespace mbi.rebarx.core
         {
             double bar = Math.Max(above.Bar, below.Bar);
             if (!UpperRunsOn(above.Bar, below.Bar)) return LapEnding(bar, below.From);
-            double lap = LapLength(BarRole.Longitudinal, bar), longer = lap * PilePreferences.BundleOfThreeLap;
+            double lap = LapLength(BarRole.Longitudinal, bar), longer = lap * BundleFactor(3, bar);
             return BesideThree(above.To, above.To + longer) ? longer : lap;
         }
 
@@ -2632,7 +2634,7 @@ namespace mbi.rebarx.core
             var before = new int[runs.Count];
             int joints = laid.Count;
             if (Fit(0, true) == runs.Count) return firsts;
-            if (runs.Any(p => BesideThree(RunAsCut(p).From, RunAsCut(p).To)))
+            if (runs.Any(p => VariableLap(RunAsCut(p))))
             {
                 Trim(joints);
                 int failed = Fit(0, false);
@@ -2707,7 +2709,7 @@ namespace mbi.rebarx.core
         private IEnumerable<double> LongestFirst(Piece run, List<LaidLap> others)
         {
             double stock = _preferences.StockLength;
-            if (BesideThree(run.From, run.To)) return LongestFirstBesideThree(run, others);
+            if (VariableLap(run)) return LongestFirstBesideThree(run, others);
             double lap = LapLength(BarRole.Longitudinal, run.Bar);
             double pitch = stock - lap;
             int laps = (int)Math.Ceiling((run.To - run.From) / pitch) + 1;
@@ -2723,7 +2725,7 @@ namespace mbi.rebarx.core
         private IEnumerable<double> LongestFirstBesideThree(Piece run, List<LaidLap> others)
         {
             double stock = _preferences.StockLength, single = LapLength(BarRole.Longitudinal, run.Bar);
-            double[] lengths = { single, single * PilePreferences.BundleOfThreeLap };
+            double[] lengths = { single, single * BundleFactor(3, run.Bar) };
             var firsts = new HashSet<double>();
             var tried = new Stack<LaidLap>(others.SelectMany(y => lengths.Select(own => new LaidLap(y.Top - Apart(own, y.Length), own))));
             foreach (KeyValuePair<double, double> three in Threes)
@@ -2829,7 +2831,7 @@ namespace mbi.rebarx.core
             double stock = _preferences.StockLength;
             if (rank == 0 || _level.Contains(run.Bar) || end - start <= stock + Tol || !RunCuts(run)) return double.NaN;
             double lap = LongestLap(run);
-            if (BesideThree(start, end))
+            if (VariableLap(run))
             {
                 // The same ends, each as far above an end of the bundle's first bar, whose laps differ (#1580).
                 double above = stock - FirstStockBar(rank, lap), at = anchor + stock;
@@ -2961,7 +2963,7 @@ namespace mbi.rebarx.core
         {
             double lap = LapLength(BarRole.Longitudinal, bar);
             return Math.Abs(length - lap) <= Tol
-                   || _threes.Count > 0 && Math.Abs(length - lap * PilePreferences.BundleOfThreeLap) <= Tol;
+                   || _threes.Count > 0 && Math.Abs(length - lap * BundleFactor(3, bar)) <= Tol;
         }
 
         /// <summary>

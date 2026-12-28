@@ -191,7 +191,7 @@ namespace RebarX.UI.Tests
                 Assert.True(Slot(Export(content)).Press());
 
                 string text = PdfText(Path.Combine(_folder, "Tower A - P1 - Sheet 2.pdf"));
-                Assert.Contains(Squeezed("1. ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE. 2. THIS SCHEDULE COMPLIES WITH BS 8666:2005."
+                Assert.Contains(Squeezed("1. ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE. 2. SHAPE CODES AND STEEL NOTATION TO BS 8666:2005."
                                          + " 3. H: STEEL GRADE B500A, B500B OR B500C TO BS 4449."), text);
                 Assert.Contains(Squeezed("8. WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER."
                                          + " 9. RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S."
