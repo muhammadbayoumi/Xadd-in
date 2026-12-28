@@ -270,10 +270,11 @@ export class Table {
 
   private sized() {
     this.listStops();
-    if (!this.grid) return;
+    // While a pane over the whole window hides the card, it has no size. What was in sight before counts when it is back.
+    if (!this.grid || !this.card.clientHeight) return;
     // The box already has its new size. Use the previous size and column widths with the user's latest scroll.
-    const rowSeen = !!this.editor.spot || this.away(this.viewHeight) === 0;
-    const columnSeen = !!this.editor.spot || Math.abs(this.sideways(this.viewWidth)) < 1;
+    const rowSeen = this.away(this.viewHeight) === 0;
+    const columnSeen = Math.abs(this.sideways(this.viewWidth)) < 1;
     this.fit();
     // A name can be cut now, or no longer.
     this.speak();
