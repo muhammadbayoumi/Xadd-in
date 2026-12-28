@@ -1408,6 +1408,27 @@ namespace Window.Web.Tests
             CheckStep(At(project), 8, "ducts", "Length");
         }
 
+        // Excel was busy: the choice, or the other page, was taken and has yet to be shown as the undo comes.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void An_undo_right_after_a_choice_shows_its_row(bool move)
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            Type(1, page, 1, "Kind", "Tee", "fittings");
+            if (move) frame.Open(project.Key, "ducts");
+            else Choose(project, "D-02");
+            Assert.Equal(FrameAnswer.Done, Step(page));
+            string[] messages = Run();
+            Assert.Equal("fittings", frame.PageId);
+            Assert.Equal("D-01", ((TablesBody)frame.PageBody).Choice.Chosen);
+            // Nothing of the choice comes after the place.
+            Assert.DoesNotContain(messages.SkipWhile(m => !m.StartsWith("{\"t\":\"go\"")), m => m.StartsWith("{\"t\":\"table\""));
+            Assert.Contains(messages, m => m.StartsWith("{\"t\":\"go\"") && m.EndsWith("\"row\":1,\"column\":\"Kind\",\"edit\":2}"));
+        }
+
         [Fact]
         public void A_project_closed_by_the_page_that_the_undo_opens_gets_no_answer()
         {

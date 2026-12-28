@@ -356,8 +356,11 @@ namespace mbi.window.web
                 if (open != null && (name.Length == 0 ? message.Text("project") == open.Project : left.Any(before => before.ByStep && before.Name == name))) name = open.Name;
                 if (open?.Name != name || !histories.TryGetValue(open.Project, out UndoSteps steps)) return FrameAnswer.Dropped;
                 int edit = message.Number("edit");
+                string project = open.Project;
+                // A choice or a page that was taken just before and is yet to be shown would come over the place of this step.
+                if (frame.ProjectKey == project) frame.BringUpToDate();
                 // Told of a sign, a listener can close the project or the window: the lists change then, and the step does nothing.
-                foreach (Table each in places.Where(p => p.Project == open.Project).SelectMany(p => p.Tables.Values).ToList())
+                foreach (Table each in places.Where(p => p.Project == project).SelectMany(p => p.Tables.Values).ToList())
                     each.Session.ForgetRefusedBlock();
                 answeringStep = edit;
                 try
