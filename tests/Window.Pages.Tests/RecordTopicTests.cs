@@ -97,7 +97,7 @@ namespace Window.Pages.Tests
             var rows = new[] { new RecordSetting(Density) };
             Assert.Throws<ArgumentException>("icon", () => new RecordTopic("ducts", "Project", "Ducts", null, rows));
             Assert.Throws<ArgumentException>("icon", () => new RecordTopic("ducts", "Project", "Ducts", Array.Empty<string>(), rows));
-            Assert.Throws<ArgumentException>("settings", () => new RecordTopic("ducts", "Project", "Ducts", Icon, null));
+            Assert.Throws<ArgumentException>("settings", () => new RecordTopic("ducts", "Project", "Ducts", Icon, (IEnumerable<RecordSetting>)null));
             Assert.Throws<ArgumentException>("settings", () => new RecordTopic("ducts", "Project", "Ducts", Icon, Array.Empty<RecordSetting>()));
             Assert.Throws<ArgumentException>("settings", () => new RecordTopic("ducts", "Project", "Ducts", Icon, new[] { rows[0], null }));
         }
