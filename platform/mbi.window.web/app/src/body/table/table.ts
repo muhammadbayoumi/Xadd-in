@@ -1302,19 +1302,20 @@ export class Table {
       return;
     }
     const ending = new AbortController(), view = this.card.ownerDocument.defaultView!;
-    const from = begun!;
+    const from = begun!, { scrollTop, scrollLeft } = this.card;
     let { clientX: x, clientY: y } = event, drags = false;
     const follow = (move: MouseEvent) => {
       ({ clientX: x, clientY: y } = move);
       if (Math.max(Math.abs(x - event.clientX), Math.abs(y - event.clientY)) > still) {
         opens = false;
-        // Inside that part the hand still means the cell it pressed, wherever the rows have gone.
         if (x < from.left || x >= from.right || y < from.top || y >= from.bottom) drags = true;
       }
     };
     const step = () => {
-      // A press can move the rows under a pointer that stands still, by a row that it made in the table above.
-      if (!drags) return;
+      // Scrolling this card starts a drag even under a still pointer. Adding a row above only moves the card.
+      if (!drags && this.card.scrollTop === scrollTop && this.card.scrollLeft === scrollLeft) return;
+      drags = true;
+      opens = false;
       const { left, top } = this.card.getBoundingClientRect();
       const inside = x - left - this.card.clientLeft, along = inside < this.starts[this.fixed] ? inside : inside + this.card.scrollLeft;
       const to = Math.floor((y - top - this.card.clientTop - rowHeight + this.card.scrollTop) / rowHeight);
