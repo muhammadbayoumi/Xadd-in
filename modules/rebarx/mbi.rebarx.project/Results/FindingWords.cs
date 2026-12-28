@@ -469,6 +469,11 @@ namespace mbi.rebarx.ui.results
                     "Only an empty cell takes the development length. Enter a number in Bar projection and choose d or mm in Bar projection unit in Settings.");
         }
 
+        /// <summary>A Legal owner that is none of the parties' roles: the sheets' cell is left empty, never the contractor's (#1557).</summary>
+        internal static (string Title, string Detail) LegalOwner(TableProblem problem)
+            => (Cause(problem) + "; the sheets print no legal owner.",
+                "Choose one of the parties in Settings, or leave it empty for the contractor.");
+
         /// <summary>
         /// A Settings cell that may be blank and holds no number (#1661), which RebarX reads as blank: what is wrong with it, what
         /// is used, and why. False for a column that a blank does not leave to RebarX.

@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using mbi.platform;
 using mbi.platform.editing;
+using mbi.platform.validation;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.results;
@@ -74,7 +77,13 @@ namespace RebarX.UI.Tests
             Assert.False(schedule.IsPartial);
             Assert.Equal(BbsSchedule.Of(Read(SettingsWith(null))).Table.Rows.SelectMany(r => r),
                          schedule.Table.Rows.SelectMany(r => r));
-            Assert.Single(BbsSummary.Lines(schedule), line => line.Contains("RebarX_Settings row 5, Legal owner"));
+            // The same words on the BBS sheet and in the window, once each: the cause, and that the sheets print no legal owner.
+            string line = Assert.Single(BbsSummary.Lines(schedule), l => l.Contains("RebarX_Settings row 5, Legal owner"));
+            Assert.EndsWith("; the sheets print no legal owner. Choose one of the parties in Settings, or leave it empty for the contractor", line);
+            Finding shown = Assert.Single(RebarXFindings.Of(Book(SettingsWith(value)), CancellationToken.None).Findings, f => f.Title.StartsWith(Header, StringComparison.Ordinal));
+            Assert.Equal(Severity.Warning, shown.Severity);
+            Assert.EndsWith("; the sheets print no legal owner.", shown.Title);
+            Assert.Equal("Choose one of the parties in Settings, or leave it empty for the contractor.", shown.Detail);
         }
 
         /// <summary>Only the absent header warns. The following fields and contractor still print.</summary>
@@ -135,8 +144,10 @@ namespace RebarX.UI.Tests
                 s => ReadResult.Of(book.Tables[s.TableId])), TextHasher.Instance));
         }
 
-        private static PileInput Read(TableSnapshot settings) => PileInput.Read(Example.Workbook(settings,
-            Sheet.Read(RebarXTables.Parties, Sheet.Row("Contractor", "Builder"))));
+        private static PileInput Read(TableSnapshot settings) => PileInput.Read(Book(settings));
+
+        private static WorkbookSnapshot Book(TableSnapshot settings) => Example.Workbook(settings,
+            Sheet.Read(RebarXTables.Parties, Sheet.Row("Contractor", "Builder")));
 
         /// <summary>The first matching party supplies the legal owner.</summary>
         [Theory]
@@ -149,18 +160,24 @@ namespace RebarX.UI.Tests
             Assert.Equal("First", PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.Parties, rows.ToArray()))).LegalOwnerName);
         }
 
-        /// <summary>The workbook choice follows Project. The page control belongs to #1948.</summary>
+        /// <summary>Last in the workbook's table, so every column before it keeps its place. The page control belongs to #1948.</summary>
         [Fact]
-        public void It_follows_project_in_the_table_only()
+        public void It_is_the_last_column_and_has_no_row_on_the_page()
         {
-            var columns = RebarXTables.Settings.Columns.ToList();
-            Assert.Same(RebarXTables.LegalOwnerSpec, columns[columns.FindIndex(c => c.Header == "Project") + 1]);
+            Assert.Same(RebarXTables.LegalOwnerSpec, RebarXTables.Settings.Columns.Last());
             Assert.Equal(CellValue.FromText("Contractor"), RebarXTables.StartingSettingsRow()[Header]);
             Assert.DoesNotContain(RebarXSettings.Sections.SelectMany(s => s.Rows), r => r.Header == Header);
             Assert.Contains("prints Project, Legal owner, Drawn by, Checked by and Approved by.", RebarXTables.Settings.Layout.Description);
         }
 
-        private static TableSnapshot SettingsWith(object cell) =>
-            Example.Settings(Example.SettingsRow().Concat(new object[] { "Bridge", cell }).ToArray());
+        private static TableSnapshot SettingsWith(object cell)
+        {
+            var headers = RebarXTables.Settings.Columns.Select(c => c.Header).ToArray();
+            var cells = new object[headers.Length];
+            Example.SettingsRow().CopyTo(cells, 0);
+            cells[Array.IndexOf(headers, "Bottom cover")] = 0;
+            cells[Array.IndexOf(headers, Header)] = cell;
+            return Example.Settings(cells);
+        }
     }
 }

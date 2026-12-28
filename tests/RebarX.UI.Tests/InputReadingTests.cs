@@ -1118,7 +1118,7 @@ namespace RebarX.UI.Tests
 
             Assert.Empty(input.ProjectNotes);
             Assert.Equal(12000, input.Project.Preferences.StockLength);
-            Assert.Equal(new object[] { RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ProjectName), "Legal owner",
+            Assert.Equal(new object[] { RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ProjectName),
                                         RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.DrawnBy),
                                         RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.CheckedBy),
                                         RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ApprovedBy),
@@ -1150,7 +1150,7 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpiralAtCageJoint),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.FullStockBars),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.DetailingReference),
-                                        "Spiral into the pile cap", "Spiral height in the pile cap", "Spiral and rings 75 mm from head" },
+                                        "Spiral into the pile cap", "Spiral height in the pile cap", "Spiral and rings 75 mm from head", "Legal owner" },
                          headers.Skip(embedment + 1));
             Assert.Equal(36, settings.Problems.Count);
             Assert.True(input.Project.Preferences.TransverseBelowHead);

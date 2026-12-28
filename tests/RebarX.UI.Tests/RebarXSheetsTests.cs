@@ -123,7 +123,7 @@ namespace RebarX.UI.Tests
         {
             // The Settings row as the example types it, then the project's name, who drew, checked and approved, and its one note.
             object[] settings = Example.SettingsRow()
-                .Concat(new object[] { "Tower A", null, "Drafting team", "Checking team", "Approval team", "Laps are staggered." }).ToArray();
+                .Concat(new object[] { "Tower A", "Dana Drafter", "Chris Checker", "Alex Approver", "Laps are staggered." }).ToArray();
             RebarXRead read = Read(null, Example.Settings(settings));
 
             RebarXSheets sheets = RebarXSheets.Of(read);
@@ -134,7 +134,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "P1" }, sheets.Drawings.Types.Select(t => t.Mark));
             Assert.Equal("Tower A", sheets.Name);
             Assert.Equal("Tower A", sheets.Title.Project);
-            Assert.Equal(new[] { "Drafting team", "Checking team", "Approval team" },
+            Assert.Equal(new[] { "Dana Drafter", "Chris Checker", "Alex Approver" },
                          new[] { sheets.Title.DrawnBy, sheets.Title.CheckedBy, sheets.Title.ApprovedBy });
             Assert.Equal(new[] { "Laps are staggered." }, sheets.Notes);
             Assert.Empty(sheets.ScaleWarnings);
@@ -297,7 +297,7 @@ namespace RebarX.UI.Tests
 
         private static readonly string LongNote = string.Join(" ", Enumerable.Repeat("Check the pile number against the layout.", 5));
         private static TableSnapshot LongSettings() => Example.Settings(Example.SettingsRow().Concat(new object[]
-            { "Bridge", null, null, null, null, LongNote }).ToArray());
+            { "Bridge", null, null, null, LongNote }).ToArray());
 
         /// <summary>The complete project note prints within the frame.</summary>
         [Fact]
@@ -361,7 +361,7 @@ namespace RebarX.UI.Tests
             var notes = Enumerable.Range(1, count).Select(i => "Note " + i).ToArray();
             var sheets = Of(References(0), Example.Settings(Example.SettingsRow().Concat(new object[]
             {
-                "Bridge", null, null, null, null, string.Join("\n", notes)
+                "Bridge", null, null, null, string.Join("\n", notes)
             }).ToArray()));
             string[] Lines(PlatformSheet page) => page.Viewports[0].Scene.Layers.Single(l => l.Id == "block.notes")
                 .Primitives.OfType<mbi.platform.drawing.Label>().Select(l => l.Text).ToArray();
@@ -410,7 +410,7 @@ namespace RebarX.UI.Tests
             const int typed = 600;
             RebarXSheets sheets = Of(References(documents), Example.Settings(Example.SettingsRow().Concat(new object[]
             {
-                "Bridge", null, null, null, null, string.Join("\n", Enumerable.Range(1, typed).Select(i => "Note " + i)),
+                "Bridge", null, null, null, string.Join("\n", Enumerable.Range(1, typed).Select(i => "Note " + i)),
             }).ToArray()));
             Assert.NotNull(sheets.ListsSheetOf("P1", out string why));
             Assert.Null(why);

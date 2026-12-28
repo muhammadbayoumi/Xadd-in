@@ -243,7 +243,8 @@ namespace mbi.rebarx.ui
 
         private static readonly Dictionary<string, Table> ByName = new Dictionary<string, Table>(StringComparer.Ordinal);
 
-        // The Settings choice uses the same words as Role in Parties. An invalid role leaves the name empty.
+        // The legal owner's column (LegalOwner), its choices the words the parties' Role cell offers. Last in Settings, so every
+        // column before it keeps its place. A word that is none of them is a Warning, and the sheets print no legal owner.
         private static readonly Column LegalOwnerColumn = Option<PartyRole>(LegalOwner, PartyRoleName, warnOnInvalidChoice: true);
 
         static RebarXTables()
@@ -293,10 +294,9 @@ namespace mbi.rebarx.ui
                     CellValue.FromNumber(PilePreferences.DefaultProjection)),
                 // A new project starts with 100 mm, the owner's answer after the CRSI pile caps guide (#1635 -7967481323).
                 Number(PileTables.Embedment, CellValue.FromNumber(PilePreferences.DefaultEmbedment), required: false),
-                // The drawing sheet's values (#755, #681), typed once for the project, only the legal owner filled in; the rest of the sheet's
+                // The drawing sheet's values (#755, #681), typed once for the project, all blank to start; the rest of the sheet's
                 // values are #1106's (its blocks, -7891703007).
                 Text(ProjectName, longText: true),
-                LegalOwnerColumn,
                 Text(DrawnBy),
                 Text(CheckedBy),
                 Text(ApprovedBy),
@@ -347,6 +347,7 @@ namespace mbi.rebarx.ui
                 Flag(PileTables.SpiralIntoCap, false),
                 Number(PileTables.SpiralIntoCapLength, required: false),
                 Flag(PileTables.TransverseBelowHead, PilePreferences.DefaultTransverseBelowHead),
+                LegalOwnerColumn,
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
