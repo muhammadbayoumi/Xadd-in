@@ -32,8 +32,8 @@ namespace mbi.rebarx.pages
             string north = guide.Fit(guide.Value(PileTables.Y), 108);
             if (north.Length > 0) plan.Add(Text(17, 84, north));
             plan.Add(Text(80, 10, guide.Name(PileTables.X, 138)));
-            plan.Add(Text(108, 151, guide.Name(PileTables.Pile, 135)));
-            plan.Add(Text(108, 130, guide.Name(PileTables.Type, 135)));
+            plan.Add(Text(164, 106, guide.Name(PileTables.Pile, 83)));
+            plan.Add(Text(164, 86, guide.Name(PileTables.Type, 83)));
 
             // Null is the datum. OrderByDescending is stable, including when a level is zero.
             var levels = new List<string> { null, PileTables.CutOff, PileTables.Toe };

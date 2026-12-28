@@ -81,10 +81,10 @@ namespace RebarX.Pages.Tests
         {
             Open();
             foreach (string column in new[] { "Pile", "Type", "Cap" })
-                Change("Piles", column, CellValue.FromText("WWWWWWWW"));
+                Change("Piles", column, CellValue.FromText("BH-P-123"));
             var labels = Texts(Guides(RebarXTables.Piles));
             foreach (string column in new[] { "Pile", "Type", "Cap" })
-                Assert.Contains(column + " WWWWWWWW", labels);
+                Assert.Contains(column + " BH-P-123", labels);
         }
 
         public static System.Collections.Generic.IEnumerable<object[]> Workbooks() =>
