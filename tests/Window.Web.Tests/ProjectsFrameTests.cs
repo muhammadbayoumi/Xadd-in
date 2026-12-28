@@ -1,0 +1,290 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using mbi.platform.editing;
+using mbi.platform.modules;
+using mbi.platform.projects;
+using mbi.platform.validation;
+using mbi.project.file;
+using mbi.samples;
+using mbi.window.core;
+using mbi.window.pages;
+using mbi.window.web;
+using Xunit;
+
+namespace Window.Web.Tests
+{
+    public sealed class ProjectsFrameTests : IProjectWindow, IValidationScheduler, IDisposable
+    {
+        private readonly ConcurrentQueue<Action> later = new();
+        private readonly WindowRegions regions = new(1200, true, KeptParts.Install, _ => { });
+        private readonly string folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        private readonly List<IProductPages> pages = new();
+        private readonly SampleProject sample;
+        private readonly Projects projects;
+        private readonly WindowFrame frame;
+        private ProjectPlaces places;
+        private string message, problem;
+        private string FileName => Path.Combine(folder, "Tower A.xlsx");
+
+        public ProjectsFrameTests()
+        {
+            Directory.CreateDirectory(folder);
+            sample = DuctX.Sample(this);
+            projects = new Projects(new IProduct[] { new DuctX(), new PumpX() }, new ProjectFiles(), sample, this, sample,
+                () => new DateTimeOffset(2026, 1, 1, 9, 15, 0, TimeSpan.Zero), TimeSpan.Zero);
+            frame = new WindowFrame(m => message = m, later.Enqueue, regions);
+        }
+
+        public void Dispose()
+        {
+            frame.Dispose();
+            places?.Dispose();
+            foreach (var page in pages) page.Dispose();
+            projects.Dispose();
+            sample.Dispose();
+            Directory.Delete(folder, true);
+        }
+
+        public IDisposable After(TimeSpan delay, Action action) => new Idle();
+        private sealed class Idle : IDisposable { public void Dispose() { } }
+        public Task<T> Background<T>(Func<Task<T>> work) => work();
+        bool IProjectWindow.IsTyping(OpenProject project) => problem != null;
+        void IProjectWindow.EndTyping(OpenProject project, Action<string> ended) => ended(problem);
+        void IProjectWindow.AskWhere(OpenProject project, Action<string, bool> chosen) => chosen(FileName, false);
+        void IProjectWindow.AskWhatToOpen(Action<string> chosen) => chosen(FileName);
+        void IProjectWindow.Ask(ClosingQuestion question, Action<ClosingAnswer> answered) => throw new NotSupportedException();
+        void IProjectWindow.Confirm(ConfirmRequest question, Action<bool> answered) => answered(true);
+        void IProjectWindow.Minimize() => throw new NotSupportedException();
+        void IProjectWindow.Post(Action action) => later.Enqueue(action);
+        void IProjectWindow.ShowProjects() => Assert.True(frame.Open("", "projects"));
+        void IProjectWindow.Show(OpenProject project)
+        {
+            if (!frame.Show(project.Key))
+            {
+                var product = new DuctX().CreatePages(project, project.Work);
+                pages.Add(product);
+                frame.Add(new FrameProject(project, product, Array.Empty<string>()));
+            }
+        }
+
+        private void Start(ISpreadsheet program = null)
+        {
+            places = new ProjectPlaces(projects, this, program);
+            frame.Follow(places);
+            frame.Ready();
+            Run();
+        }
+
+        private void Run()
+        {
+            while (later.TryDequeue(out var action)) action();
+        }
+
+        private void Wait(string words) =>
+            Assert.True(SpinWait.SpinUntil(() => { Run(); return message.Contains(words); }, 10000), words);
+
+        private string Number(string prefix) => Regex.Match(message, Regex.Escape(prefix) + @"(\d+)").Groups[1].Value;
+        private string Button(string id) => Number($"\"id\":\"{id}\",\"press\":");
+        private void Press(string number)
+        {
+            Assert.NotEmpty(number);
+            Assert.Equal(FrameAnswer.Done, frame.Receive(PageMessage.Read(
+                "{\"t\":\"press\",\"v\":1,\"button\":" + number + ",\"confirmed\":false}")));
+            Run();
+        }
+
+        [Fact]
+        public void Start_then_two_projects_and_a_row_in_history()
+        {
+            Start();
+            Assert.Null(frame.ProjectKey);
+            Assert.Null(frame.PageId);
+            Assert.Contains("\"open\":{\"project\":\"\",\"page\":\"projects\",\"tab\":null}", message);
+            Assert.Contains("\"title\":\"Projects\"", message);
+            Assert.Contains("\"projects\":null", message);
+            Assert.Contains(places.Start.Notice, message);
+            Assert.Matches("Start or open a project.*Open….*New project", message);
+            Assert.Contains("\"tabs\":[],\"status\":[]", message);
+            Assert.Contains("\"sidePane\":null", message);
+            var add = Button(WindowButtons.NewId);
+            var list = Button(WindowButtons.ProjectsId);
+            Press(Button("projects.new"));
+            var show = Number("\"show\":");
+            Press(add);
+            Assert.Equal(add, Button(WindowButtons.NewId));
+            Assert.Equal(show, Number("\"show\":"));
+            Assert.Contains("\"headers\":[\"Project\",\"Product\",\"File\",\"State\"]", message);
+            foreach (int i in new[] { 1, 2 })
+                Assert.Contains($"[\"Project {i}\",\"DuctX\",\"\",\"Not saved yet\"]", message);
+            Assert.Single(Regex.Matches(message, "\"current\":true").Cast<Match>());
+            Press(show);
+            Assert.Equal(projects.All[0].Key, frame.ProjectKey);
+            Assert.Equal("ducts", frame.PageId);
+            Assert.DoesNotContain("\"current\":", message);
+            Press(Button(NavigationButtons.BackId));
+            Assert.Null(frame.ProjectKey);
+            Press(Button(NavigationButtons.ForwardId));
+            Assert.Equal("ducts", frame.PageId);
+            Assert.Equal(list, Button(WindowButtons.ProjectsId));
+            var first = projects.All[0];
+            frame.Remove(first.Key);
+            projects.Close(first);
+            Run();
+            var last = projects.All.Single();
+            Assert.Equal(last.Key, frame.ProjectKey);
+            frame.Remove(last.Key);
+            projects.Close(last);
+            Run();
+            Assert.Contains("\"page\":\"projects\"", message);
+            Assert.Contains("Start or open a project", message);
+        }
+
+        [Fact]
+        public void Products_can_each_have_their_own_projects_page()
+        {
+            Start();
+            foreach (var product in projects.Products)
+            {
+                var project = projects.New(product);
+                var productPages = new SameName();
+                pages.Add(productPages);
+                frame.Add(new FrameProject(project, productPages, Array.Empty<string>()));
+                Run();
+                Assert.Null(frame.ProjectKey);
+            }
+            foreach (var project in projects.All)
+            {
+                Assert.True(frame.Open(project.Key, "projects"));
+                Run();
+                Assert.Equal(project.Key, frame.ProjectKey);
+                Assert.Equal("projects", frame.PageId);
+                Assert.DoesNotContain("\"current\":true", message);
+            }
+            Press(Button(NavigationButtons.BackId));
+            Assert.Equal(projects.All[0].Key, frame.ProjectKey);
+            Press(Button(NavigationButtons.BackId));
+            Assert.Null(frame.ProjectKey);
+        }
+
+        private sealed class SameName : IProductPages
+        {
+            public WindowContent Content { get; } = new(new[] { new PageGroup("group", "Group", PageGroupKind.Module,
+                new[] { new PageElement("element", "Element", new[] { new WindowPage("projects", "Local") }) }) });
+            public event Action ContentChanged { add { } remove { } }
+            public event Action StatusChanged { add { } remove { } }
+            public event Action<PagePlace> Going { add { } remove { } }
+            public event Action<string> BodyChanged { add { } remove { } }
+            public PageData Body(string id) => new StartBody("Local");
+            public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
+            public void Typing(TypedRow row) { }
+            public void Dispose() { }
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Menu_and_shortcut(bool excel)
+        {
+            Start(excel ? new Spreadsheet() : null);
+            Press(Button(WindowButtons.NewId));
+            Press(Number("\"show\":"));
+            Assert.Equal(excel, message.Contains("Open in Excel"));
+            if (excel) Assert.Matches("Open in Excel[^}]*\"from\":1000.*\"label\":\"Save\"", message);
+            Assert.Matches("\"label\":\"Save\"[^}]*\"from\":760.*Save as…[^}]*\"from\":0\\}\\]\\},\\{\"buttons\":\\[.*Close project[^}]*\"from\":0", message);
+            Assert.Matches("\"keys\":\\[.*Open….*Ctrl\\+O", message);
+            var save = Button("project.save");
+            frame.Ready();
+            Run();
+            Assert.Equal(save, Button("project.save"));
+        }
+
+        [Fact]
+        public void Saved_then_edited()
+        {
+            Start();
+            Press(Button(WindowButtons.NewId));
+            Press(Number("\"show\":"));
+            Press(Button("project.save"));
+            Wait("Saved 09:15");
+            Assert.Contains("\"on\":false,\"why\":\"Tower A has no changes to save.\"", message);
+            projects.All.Single().Edits.Submit(new EditBatch("Insert").InsertRow("ducts", 0,
+                new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("D-01") }));
+            Wait("\"status\":[{\"id\":\"project.state\",\"text\":\"Unsaved changes\",\"tone\":\"warning\"");
+            Press(Button(WindowButtons.ProjectsId));
+            Assert.Contains("[\"Tower A\",\"DuctX\",\"" + FileName.Replace("\\", "\\\\") + "\",\"Unsaved changes\"]", message);
+        }
+
+        [Fact]
+        public void Failed_open_can_be_dismissed()
+        {
+            File.WriteAllText(FileName, "Invalid");
+            Start();
+            Press(Button("projects.open"));
+            Wait("Tower A.xlsx");
+            Assert.Contains(places.Banners.Single().Text, message);
+            Press(Number("\"close\":"));
+            Assert.Empty(places.Banners);
+            Assert.DoesNotContain("Tower A.xlsx", message);
+        }
+
+        [Fact]
+        public void Project_warning_follows_the_project_and_leaves_the_page_warning_alone()
+        {
+            Start();
+            Press(Button(WindowButtons.NewId));
+            Press(Number("\"show\":"));
+            problem = "Missing value";
+            Press(Button("project.save"));
+            Wait(problem);
+            var close = Number("\"close\":");
+            pages.Single().Content.Page("settings").Show(new PageBanner("local", "Local"));
+            frame.Open(frame.ProjectKey, "settings");
+            Run();
+            Assert.Matches("Missing value.*Local", message);
+            Assert.Equal(close, Number("\"close\":"));
+            Press(close);
+            Assert.Empty(places.All.Single().Banners);
+            Assert.Contains("Local", message);
+        }
+
+        [Theory]
+        [InlineData(true, 1200)]
+        [InlineData(false, 1200)]
+        [InlineData(true, 300)]
+        public void Returning_restores_only_a_pane_that_fits(bool open, int width)
+        {
+            Start();
+            Press(Button(WindowButtons.NewId));
+            Press(Number("\"show\":"));
+            frame.ShowPane(true);
+            Run();
+            int previous = regions.SidePaneWidth;
+            if (!open) frame.ShowPane(false);
+            Assert.Equal(FrameAnswer.Done, frame.Receive(PageMessage.Read(
+                "{\"t\":\"open\",\"v\":1,\"project\":\"\",\"page\":\"projects\",\"tab\":\"\"}")));
+            Run();
+            Assert.False(regions.SidePaneOpen);
+            regions.Resize(width);
+            Press(Number("\"show\":"));
+            Assert.Equal(open && width == 1200 ? previous : 0, regions.SidePaneWidth);
+            Assert.Equal(regions.SidePaneOpen, frame.TabId != null);
+        }
+
+        private sealed class Spreadsheet : ISpreadsheet
+        {
+            public string Name => "Excel";
+            public IOpenBook Find(string path) => null;
+            public IOpenBook Front() => null;
+            public IReadOnlyList<IOpenBook> All(out bool isWhole) { isWhole = true; return Array.Empty<IOpenBook>(); }
+            public BookOpening Open(string path) => throw new NotSupportedException();
+            public event Action<IOpenBook> Saved { add { } remove { } }
+            public event Action<IOpenBook> Closed { add { } remove { } }
+        }
+    }
+}
