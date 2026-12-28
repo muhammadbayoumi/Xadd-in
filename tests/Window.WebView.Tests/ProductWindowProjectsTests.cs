@@ -34,7 +34,7 @@ namespace Window.WebView.Tests
         private WebWindow Window => product.Window;
         private FakeBrowser browser;
         private string choice;
-        private int read, dialogs, fronts;
+        private int read, dialogs, fronts, listeners;
         private Action during;
         private readonly List<string> found = new();
         private string Frame => browser.Did.LastOrDefault(m => m.StartsWith("{\"t\":\"frame\"")) ?? "";
@@ -146,6 +146,18 @@ namespace Window.WebView.Tests
             Pump();
             Assert.True(Window.IsDisposed);
             Assert.DoesNotContain(browser.Did, m => m.Contains("\"ask\":"));
+        }
+
+        /// <summary>The host ends Excel's workbooks as the window is disposed (#2681): nothing of the window hears them any more by then.</summary>
+        [Fact]
+        public void The_list_has_let_go_of_the_program_when_the_host_hears_the_end()
+        {
+            Start();
+            Assert.NotEqual(0, listeners);
+            int atEnd = -1;
+            Window.Disposed += (s, e) => atEnd = listeners;
+            Window.Dispose();
+            Assert.Equal(0, atEnd);
         }
 
         /// <summary>The host says that the product's button was pressed in Excel, and the list looks at the workbook in front there.</summary>
@@ -410,8 +422,8 @@ namespace Window.WebView.Tests
         public IReadOnlyList<IOpenBook> All(out bool isWhole) { isWhole = true; return Array.Empty<IOpenBook>(); }
         public IOpenBook Front() { fronts++; return null; }
         public BookOpening Open(string path) => throw new NotSupportedException();
-        public event Action<IOpenBook> Saved { add { } remove { } }
-        public event Action<IOpenBook> Closed { add { } remove { } }
+        public event Action<IOpenBook> Saved { add { listeners++; } remove { listeners--; } }
+        public event Action<IOpenBook> Closed { add { listeners++; } remove { listeners--; } }
         public IDisposable After(TimeSpan delay, Action action) => new Idle();
         private sealed class Idle : IDisposable { public void Dispose() { } }
         public Task<T> Background<T>(Func<Task<T>> work) => work();

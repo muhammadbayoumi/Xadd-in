@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Xunit;
 using Xunit.Sdk;
 
@@ -73,6 +74,9 @@ namespace Sync.Tests
         // #2029: Excel's end closes the web window first, before the shell whose services that uses.
         private const string ShutdownClosesWebWindow = "WebWindowRun.Close();";
 
+        // #2681: and then the one set of Excel's signals, which each window's workbooks hear.
+        private const string ShutdownEndsSignals = "_shellServices?.EndSignals();";
+
         private const string AdapterArguments =
             "descriptor.Id,descriptor.DisplayName,logger,Bootstrapper.UiContext,Thread.CurrentThread.ManagedThreadId,"
             + "cts.Token,hostVersion,_services,Shell().ForModule(descriptor.Id,descriptor.DisplayName)";
@@ -129,12 +133,13 @@ namespace Sync.Tests
         private static string Session() => DenseSource("mbiXaddin", "UI", "Modules", "ModuleSession.cs");
 
         [Fact]
-        public void The_web_press_answers_a_pending_retry_and_reads_the_workbook_without_swallowing_a_refusal()
+        public void The_web_press_answers_a_pending_retry_and_an_Excel_that_does_not_answer()
         {
             string press = SourceTextGuard.Body(Bridge(), WebWindowSignature);
             Assert.Contains("returnModuleRuntimeMap.WebStartProblem(entry.Runtime,told,rebarX.DisplayName);", press);
-            Assert.Contains("_anchors.ForActiveWorkbook()", press);
-            Assert.Contains("SourceName);returnWebWindowRun.Unreadable;", press);
+            // The window asks which workbook is in front (#2681), and gets what reads and writes one.
+            Assert.DoesNotContain("ForActiveWorkbook", press);
+            Assert.Contains("entry.Adapter.TryGetService(outIWorkbookTableStorestore);entry.Adapter.TryGetService(outIResultSheetsresults);returnWebWindowRun.Open(", press);
             // Excel can refuse the first question already, its active window: that is the same reason, not a raw COM message.
             Assert.Contains("if(excelWindow==IntPtr.Zero)returnWebWindowRun.Unreadable;", press);
             string click = SourceTextGuard.Body(DenseSource("mbiXaddin", "mbiXRibbon.cs"),
@@ -228,44 +233,86 @@ namespace Sync.Tests
 
             string shutdown = SourceTextGuard.Body(bridge, ShutdownAllSignature);
             int closes = shutdown.IndexOf(ShutdownClosesWebWindow, StringComparison.Ordinal);
-            Assert.True(closes >= 0 && closes < shutdown.IndexOf("_shell.Shutdown();", StringComparison.Ordinal),
-                "Excel's end closes the web window before the shell.");
+            int signals = shutdown.IndexOf(ShutdownEndsSignals, StringComparison.Ordinal);
+            Assert.True(closes >= 0 && closes < signals && signals < shutdown.IndexOf("_shell.Shutdown();", StringComparison.Ordinal),
+                "Excel's end closes the web window, then Excel's signals, then the shell, which lets go of the held workbooks.");
         }
 
-        // #2391: at Excel's end the window goes before the projects it shows, and AssertBridge holds both before the shell.
+        // #2391, #2681: at Excel's end the window goes, then what was not saved is written down for the next start, and then the projects go and their copies' folder.
+        private static readonly string[] WebWindowEnd = { "_shown?.Window.Close();", "KeepUnsaved();", "_projects.Dispose();", "_copies.Dispose();" };
+
         private static void AssertWebWindowEnd(string run)
         {
             string close = SourceTextGuard.Body(run, "publicstaticvoidClose()");
-            int window = close.IndexOf("_shown?.Window.Close();", StringComparison.Ordinal);
-            int projects = close.IndexOf("_projects.Dispose();", StringComparison.Ordinal);
-            Assert.True(close.StartsWith("{_ended=true;", StringComparison.Ordinal) && window >= 0 && projects > window,
-                "Excel's end closes the web window, and then its projects.");
+            Assert.StartsWith("{_ended=true;", close, StringComparison.Ordinal);
+            int[] places = WebWindowEnd.Select(step => close.IndexOf(step, StringComparison.Ordinal)).ToArray();
+            Assert.True(places[0] >= 0 && places.Zip(places.Skip(1), (before, after) => before < after).All(inOrder => inOrder),
+                "Excel's end closes the web window, keeps the unsaved work, and then ends the projects and their copies.");
         }
 
         [Fact]
-        public void Excels_end_closes_the_web_window_before_its_projects()
+        public void Excels_end_closes_the_web_window_and_keeps_the_unsaved_work_before_the_projects_go()
         {
             string run = WebWindowSource();
             AssertWebWindowEnd(run);
             string close = SourceTextGuard.Body(run, "publicstaticvoidClose()");
-            string swapped = close.Replace("_shown?.Window.Close();", "@").Replace("_projects.Dispose();", "_shown?.Window.Close();").Replace("@", "_projects.Dispose();");
-            Assert.ThrowsAny<XunitException>(() => AssertWebWindowEnd(Mutated(run, close, swapped)));
-            Assert.ThrowsAny<XunitException>(() => AssertWebWindowEnd(Mutated(run, close, close.Replace("_projects.Dispose();", ""))));
+            for (int i = 0; i < WebWindowEnd.Length; i++)
+            {
+                int step = i;
+                Assert.ThrowsAny<XunitException>(() => AssertWebWindowEnd(Mutated(run, close, close.Replace(WebWindowEnd[step], ""))));
+                if (step == 0) continue;
+                string swapped = close.Replace(WebWindowEnd[step - 1], "@").Replace(WebWindowEnd[step], WebWindowEnd[step - 1]).Replace("@", WebWindowEnd[step]);
+                Assert.ThrowsAny<XunitException>(() => AssertWebWindowEnd(Mutated(run, close, swapped)));
+            }
         }
 
-        // #2391: the banner says "Your file does not change". The task that brings Save changes this on purpose.
+        // The window writes to no workbook by itself: a project does, through its open workbook or its file (#2681).
         private static void AssertSavesNothing(string source) =>
             Assert.All(new[] { "Save(", "SaveAs", "SaveAsync(", "SaveCopyAs" }, call => Assert.DoesNotContain(call, source, StringComparison.Ordinal));
 
+        private const string WebWindowBooks = "_books=services.BooksOf(owner.Product.Format,store,results);";
+        private const string WebWindowFollows = "_shown.Follow(newWindowProjects(_projects,project=>PagesOf(owner,project,web),_books.Books));";
+
+        // #2681: the window shows real projects. Its list has the copies of unsaved work, and Excel's workbooks as Excel says they are.
+        private static void AssertWebWindowFollows(string run)
+        {
+            AssertSavesNothing(run);
+            Assert.Equal(1, Count(run, "newProjects("));
+            Assert.Contains("ShellContextValidation.Debounce,_copies);", run, StringComparison.Ordinal);
+            int books = run.IndexOf(WebWindowBooks, StringComparison.Ordinal), follows = run.IndexOf(WebWindowFollows, StringComparison.Ordinal);
+            Assert.True(books >= 0 && follows > books, "The window follows its projects with Excel's workbooks.");
+            // At the first press before the window opens, and at each one after it.
+            Assert.True(run.IndexOf("_shown.Pressed();_shown.Open();", StringComparison.Ordinal) > follows, "The first press is told before the window opens.");
+            Assert.Contains("else{_shown.Pressed();", run, StringComparison.Ordinal);
+            Assert.Contains("_books?.Dispose();_books=null;", SourceTextGuard.Body(run, "privatestaticvoidEnded()"), StringComparison.Ordinal);
+        }
+
         [Fact]
-        public void The_web_window_from_Excel_saves_nothing_and_tells_two_files_of_one_name_apart()
+        public void The_web_window_from_Excel_follows_the_projects_with_their_copies_and_Excels_workbooks()
         {
             string run = WebWindowSource();
-            AssertSavesNothing(run);
-            AssertSavesNothing(DenseSource("tools", "gallery", "ProjectCopy.cs"));
-            Assert.Contains("()=>projects.TitleOf(project)", run, StringComparison.Ordinal);
-            foreach (string planted in new[] { "book.Save();", "book.SaveAs(path);", "_projects.SaveAsync(project);" })
-                Assert.ThrowsAny<XunitException>(() => AssertSavesNothing(Mutated(run, "_ended=true;", "_ended=true;" + planted)));
+            AssertWebWindowFollows(run);
+            string[] mutants =
+            {
+                Mutated(run, "Debounce,_copies);", "Debounce);"),
+                Mutated(run, ",_books.Books));", "));"),
+                Mutated(run, "_shown.Pressed();_shown.Open();", "_shown.Open();"),
+                Mutated(run, "else{_shown.Pressed();", "else{"),
+                Mutated(run, "_books?.Dispose();", ""),
+                Mutated(run, "_ended=true;", "_ended=true;book.Save();"),
+                Mutated(run, "_ended=true;", "_ended=true;_projects.SaveAsync(project);"),
+            };
+            foreach (string mutant in mutants) Assert.ThrowsAny<XunitException>(() => AssertWebWindowFollows(mutant));
+        }
+
+        // Excel hands over a workbook once for all who hear one event, so a second set of signals would let go of the first one's (#2623).
+        [Fact]
+        public void One_set_of_Excels_signals_is_made_for_every_window()
+        {
+            string services = DenseSource("mbiXaddin", "PlatformBridge", "ShellHostServices.cs");
+            Assert.Contains("if(_signals==null)_signals=newExcelWorkbookSignals(_application(),ExcelAnchors,_logger);", services, StringComparison.Ordinal);
+            Assert.Contains("internalvoidEndSignals(){_signals?.Dispose();_signals=null;}", services, StringComparison.Ordinal);
+            Assert.Equal(1, new[] { services, Bridge(), WebWindowSource(), DenseSource("mbiXaddin", "PlatformBridge", "ExcelBooks.cs") }.Sum(source => Count(source, "newExcelWorkbookSignals(")));
         }
 
         /// <summary>
@@ -438,6 +485,8 @@ namespace Sync.Tests
                 Mutated(bridge, "runtime.Failure,runtime.RetryPending,current", "runtime.Failure,false,current"),
                 Mutated(bridge, BridgeShutdown, "publicstaticvoidShutdownAll("),
                 Mutated(bridge, ShutdownClosesWebWindow, ""),
+                Mutated(bridge, ShutdownEndsSignals, ""),
+                Mutated(Mutated(bridge, ShutdownEndsSignals, ""), "_shell.Shutdown();", "_shell.Shutdown();" + ShutdownEndsSignals),
             };
 
             foreach (string mutant in mutants)
