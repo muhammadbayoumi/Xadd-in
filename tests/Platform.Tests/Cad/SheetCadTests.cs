@@ -274,11 +274,25 @@ namespace Platform.Tests.Cad
                 new Dimension(default(EntityRef), new Point2(-1, -2), new Point2(1, -2), -0.5, "2000", 3.5, SizeUnit.Paper, null, Dimensions,
                               DimensionTextSide.Above),
                 new Dimension(default(EntityRef), new Point2(-1, 2), new Point2(1, 2), -0.5, "4000", 3.5, SizeUnit.Paper, null, Dimensions,
-                              DimensionTextSide.Below));
+                              DimensionTextSide.Below),
+                new Dimension(default(EntityRef), new Point2(-1, 0), new Point2(1, 0), 0, "6000", 3.5, SizeUnit.Paper, null, Dimensions,
+                              halo: false, lineBreak: 12));
             CadDocument read = RoundTrip(format, sheet);
 
             List<DimensionAligned> dimensions = read.Entities.OfType<DimensionAligned>().ToList();
-            Assert.Equal(2, dimensions.Count);
+            Assert.Equal(3, dimensions.Count);
+
+            // The text in a break of its line (#2520): a style of its own, the line in two pieces up to the 12 mm break round
+            // its middle at (140, 160), and the text's place the letters' middle, 131 of the capitals' 1434 units off the
+            // box's, as the font's descent, 514, and what it has over the capitals, 776, differ by twice that.
+            DimensionAligned inside = dimensions.Single(d => d.Text == "6000");
+            Assert.Equal(("RX-DIM-3.5-INSIDE", DimensionTextVerticalAlignment.Centered), (inside.Style.Name, inside.Style.TextVerticalAlignment));
+            Assert.Equal(140, inside.TextMiddlePoint.X, 6);
+            Assert.Equal(160 - 3.5 * 131 / 1434, inside.TextMiddlePoint.Y, 6);
+            var pieces = inside.Block.Entities.OfType<LwPolyline>().Where(l => l.Vertices[0].Location.Y == l.Vertices[1].Location.Y)
+                .Select(l => l.Vertices.Select(v => Math.Round(v.Location.X, 6)).OrderBy(x => x).ToArray()).OrderBy(v => v[0]).ToArray();
+            Assert.Equal(2, pieces.Length);
+            Assert.Equal((134.0, 146.0), (pieces[0][1], pieces[1][0]));
             DimensionStyle above = dimensions.Single(d => d.Text == "2000").Style;
             DimensionStyle below = dimensions.Single(d => d.Text == "4000").Style;
             Assert.Equal(DimensionTextVerticalAlignment.Above, above.TextVerticalAlignment);
@@ -287,7 +301,7 @@ namespace Platform.Tests.Cad
             Assert.Equal("RX-DIM-3.5-BELOW", below.Name);
             Assert.Equal(3.5, above.TextHeight, 9);
             Assert.Equal(3.5, below.TextHeight, 9);
-            Assert.Equal(2, read.DimensionStyles.Count(s => s.Name.StartsWith("RX-DIM-", StringComparison.Ordinal)));
+            Assert.Equal(3, read.DimensionStyles.Count(s => s.Name.StartsWith("RX-DIM-", StringComparison.Ordinal)));
         }
 
         [Theory]

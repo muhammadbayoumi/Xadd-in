@@ -237,6 +237,9 @@ namespace mbi.rebarx.core
         /// <summary>Column: how a test pile type's sheet is titled (<see cref="mbi.rebarx.core.TestPileTitle"/>), in the preferences (#1132).</summary>
         public const string TestPileTitle = "TestPileTitle";
 
+        /// <summary>Column: where a zone's length stands on the drawing (<see cref="mbi.rebarx.core.ZoneLengths"/>), in the preferences (#2520).</summary>
+        public const string ZoneLengths = "ZoneLengths";
+
         /// <summary>Column: which piles the setting-out table lists (<see cref="mbi.rebarx.core.SettingOutPiles"/>), in the preferences (#1132).</summary>
         public const string SettingOutPiles = "SettingOutPiles";
 
@@ -601,6 +604,19 @@ namespace mbi.rebarx.core
         PileTypeTestPile = 1,
     }
 
+    /// <summary>
+    /// Where the pile's elevation writes a reinforcement zone's words, its steel and its length in one line (#2520, the
+    /// owner's answer of 2026-12-28: both offered, the first the default).
+    /// </summary>
+    public enum ZoneLengths
+    {
+        /// <summary>Beside the dimension line: the default.</summary>
+        BesideTheLine = 0,
+
+        /// <summary>In a break of the dimension line.</summary>
+        InTheLine = 1,
+    }
+
     /// <summary>Whether a pile is one of the chosen piles a key plan of <see cref="KeyPlanPiles.ChosenPiles"/> shows.</summary>
     public enum OnKeyPlan
     {
@@ -820,6 +836,7 @@ namespace mbi.rebarx.core
         /// <param name="transverseBelowHead">Start the spiral and rings below the pile head. Null denotes an invalid cell.</param>
         /// <param name="spiralIntoCap">Continue the head spiral and rings above cut-off as loose bars.</param>
         /// <param name="spiralIntoCapLength">Their height in mm, or NaN to stop 75 mm below the shortest projection.</param>
+        /// <param name="zoneLengths">Where a zone's length stands on the drawing (#2520); a value outside the enum is refused.</param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, BarPastSizeChange barPastSizeChange = BarPastSizeChange.Larger,
                                AddedBarsStart addedBarsStart = AddedBarsStart.AtZoneTop,
@@ -849,7 +866,8 @@ namespace mbi.rebarx.core
                                FullStockBars fullStockBars = FullStockBars.FromTop,
                                DetailingReference detailingReference = DetailingReference.Aci318Of2025,
                                bool spiralIntoCap = false, double spiralIntoCapLength = double.NaN,
-                               bool? transverseBelowHead = DefaultTransverseBelowHead)
+                               bool? transverseBelowHead = DefaultTransverseBelowHead,
+                               ZoneLengths zoneLengths = ZoneLengths.BesideTheLine)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -897,6 +915,7 @@ namespace mbi.rebarx.core
             SpiralAtCageJoint = spiralAtCageJoint;
             FullStockBars = fullStockBars;
             DetailingReference = detailingReference;
+            ZoneLengths = zoneLengths;
         }
 
         /// <summary>The same settings again, for <see cref="UsablePreferences"/> to change: a project keeps its own as typed.</summary>
@@ -1200,6 +1219,9 @@ namespace mbi.rebarx.core
 
         /// <summary>How a test pile type's sheet is titled; a value outside the enum is refused.</summary>
         public TestPileTitle TestPileTitle { get; }
+
+        /// <summary>Where a zone's length stands on the drawing; a value outside the enum is refused.</summary>
+        public ZoneLengths ZoneLengths { get; }
 
         /// <summary>Which piles the setting-out table lists; a value outside the enum is refused.</summary>
         public SettingOutPiles SettingOutPiles { get; }

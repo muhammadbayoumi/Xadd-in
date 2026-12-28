@@ -822,6 +822,9 @@ namespace mbi.rebarx.core
         /// </summary>
         public BarShapeReference ShapeReference { get; }
 
+        /// <summary>Where the drawing writes a zone's length (#2520).</summary>
+        public ZoneLengths ZoneLengths { get; internal set; }
+
         /// <summary>
         /// The type's number of piles: its rows in the piles table, or, with none, the number typed; 0 when V-01 refused
         /// that number, and every bar type is stopped.

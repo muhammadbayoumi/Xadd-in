@@ -114,9 +114,23 @@ namespace mbi.rebarx.ui.drawing
                     if (from >= to) continue;
                     double mid = (from + to) / 2;
                     ends[from] = ends[to] = x;
-                    string figure = Length(zone.To - zone.From);
+                    string figure = Length(zone.To - zone.From), steel = bar(zone);
+                    // The steel and its length in one line (#2520), clear of the cap's soffit under the cut-off.
+                    double clear = type.Cap != null && from < type.Cap.Embedment / _down ? type.Cap.Embedment / _down + 1 : from + 1;
+                    string joined = new[] { kind + " " + steel, steel }.Select(s => s + " \u00B7 " + figure)
+                        .FirstOrDefault(s => mid - _width(s) / 2 >= clear && mid + _width(s) / 2 <= to - 1);
+                    if (joined != null)
+                    {
+                        double half = _width(joined) / 2;
+                        bool inside = type.ZoneLengths == ZoneLengths.InTheLine;
+                        notes.Add(new Dimension(pile, P(x, from), P(x, to), 0, joined, Height, SizeUnit.Paper, null, PileRoles.Annotation,
+                            halo: false, lineBreak: inside ? 2 * half + 2 : 0));
+                        ink.Add((inside ? x - Height * (Label.AscentPerEm + Label.DescentPerEm) / Label.CapHeightPerEm / 2 : x, mid - half, mid + half));
+                        current.Add((mid - half, mid + half, false));
+                        continue;
+                    }
                     double wide = _width(figure);
-                    bool level = wide > to - from - 2;
+                    bool level = mid - wide / 2 < clear - 1e-9;
                     // Consecutive short zones can put the centres less than one capital apart.
                     double size = level ? 2.5 : Height;
                     if (level) lastLevel = Math.Max(mid, lastLevel + 3.2);
@@ -125,7 +139,6 @@ namespace mbi.rebarx.ui.drawing
                     ink.Add(level ? (x, lastLevel - size * (1 + Label.DescentPerEm / Label.CapHeightPerEm), lastLevel) : (x, mid - wide / 2, mid + wide / 2));
 
                     current.Add((ink.Last().Top, ink.Last().Bottom, level));
-                    string steel = bar(zone);
                     foreach (string words in new[] { kind + " " + steel, steel })
                     {
                         double half = _width(words) / 2;
@@ -133,7 +146,7 @@ namespace mbi.rebarx.ui.drawing
                         var places = new[] { mid }.Concat(figures.Select(b => b.Top - 1 - half).OrderByDescending(y => y).Where(y => y < mid))
                             .Concat(figures.Select(b => b.Bottom + 1 + half).OrderBy(y => y).Where(y => y > mid));
                         const double gap = 1 - 1e-9;
-                        double? at = places.Where(y => y - half >= from + gap && y + half <= to - gap &&
+                        double? at = places.Where(y => y - half >= clear - 1e-9 && y + half <= to - gap &&
                             figures.All(b => y + half <= b.Top - gap || y - half >= b.Bottom + gap)).Select(y => (double?)y).FirstOrDefault();
                         // With the wider spacing the two columns of ink are already apart.
                         // Keep the whole description if it cannot move (a 4 m zone in case 16).

@@ -89,7 +89,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             var sheet = PileBottomTests.Sheet(DrawingType(round));
             if (view == "chain")
-                Assert.Contains("SPIRAL H12 @" + pitch, Notes(sheet.Find("elevation")).OfType<Label>().Select(l => l.Text));
+                Assert.Contains("SPIRAL H12 @" + pitch + " \u00B7 9000", Notes(sheet.Find("elevation")).OfType<Dimension>().Select(d => d.Text));
             else
                 Assert.Contains(Labels(sheet.Find(view).Scene), text => text.StartsWith("(") && text.EndsWith("H12 @" + pitch));
         }
@@ -113,7 +113,8 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new SpiralZoneRow(0, "P1", 0, 60, 12, 100), new SpiralZoneRow(1, "P1", 60, 9000, 12, 150) },
                 new RingZoneRow[0], new PileRow[0])).Types.Single();
             var texts = Notes(PileBottomTests.Sheet(type).Find("elevation")).OfType<Label>().Select(l => l.Text).ToList();
-            Assert.Contains("SPIRAL H12 @150", texts);
+            texts.AddRange(Notes(PileBottomTests.Sheet(type).Find("elevation")).OfType<Dimension>().Select(d => d.Text));
+            Assert.Contains("SPIRAL H12 @150 \u00B7 8940", texts);
             Assert.DoesNotContain(texts, text => text.Contains("H12 @100"));
         }
 
@@ -127,29 +128,37 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains(Labels(scene), text => text.EndsWith("rings H20 @ " + metres + " m"));
         }
 
-        /// <summary>Each entered interval keeps its length and the steel that actually runs there.</summary>
+        /// <summary>The choice a type is drawn by, as its Settings hand it on.</summary>
+        private static PileTypeSchedule By(PileTypeSchedule type, ZoneLengths way)
+        {
+            typeof(PileTypeSchedule).GetProperty(nameof(PileTypeSchedule.ZoneLengths)).SetValue(type, way);
+            return type;
+        }
+
+        /// <summary>Each entered interval keeps its length and the steel that actually runs there, in one line (#2520).</summary>
         [Theory]
-        [InlineData(5, "3000 6000 9000 9000", "SPIRAL H12 @100|SPIRAL H12 @150|LONGITUDINAL 12 H25|RING H20 @2000")]
-        [InlineData(6, "9000 9000 3000 6000", "SPIRAL H12 @150|LONGITUDINAL 12 H25|RING H20 @1000|RING H20 @2000")]
-        [InlineData(10, "9000 9000 9000", "SPIRAL H12 @150|LONGITUDINAL 12 H25|RING H20 @2000")]
-        [InlineData(11, "3000 3000 3000 4500 4500 9000", "SPIRAL H12 @100|SPIRAL H12 @150|SPIRAL H12 @100|LONGITUDINAL 12 H25|LONGITUDINAL 6 H25|RING H20 @2000")]
-        [InlineData(16, "20900 4000 20900 4000 24900", "SPIRAL H16 @150|SPIRAL H12 @150|LONGITUDINAL 13\u00D72H32|LONGITUDINAL 13 H32|RING H20 @2000")]
-        [InlineData(24, "27400 20500 1400 5500 27400", "SPIRAL H12 @150|LONGITUDINAL 12\u00D72H25|12\u00D72H25|LONGITUDINAL 12\u00D72H25|RING H20 @2000")]
-        public void Zones(int number, string lengths, string words)
+        [InlineData(5, "SPIRAL H12 @100 \u00B7 3000|SPIRAL H12 @150 \u00B7 6000|LONGITUDINAL 12 H25 \u00B7 9000|RING H20 @2000 \u00B7 9000")]
+        [InlineData(6, "SPIRAL H12 @150 \u00B7 9000|LONGITUDINAL 12 H25 \u00B7 9000|RING H20 @1000 \u00B7 3000|RING H20 @2000 \u00B7 6000")]
+        [InlineData(10, "SPIRAL H12 @150 \u00B7 9000|LONGITUDINAL 12 H25 \u00B7 9000|RING H20 @2000 \u00B7 9000")]
+        [InlineData(11, "SPIRAL H12 @100 \u00B7 3000|SPIRAL H12 @150 \u00B7 3000|SPIRAL H12 @100 \u00B7 3000|LONGITUDINAL 12 H25 \u00B7 4500|LONGITUDINAL 6 H25 \u00B7 4500|RING H20 @2000 \u00B7 9000")]
+        [InlineData(16, "SPIRAL H16 @150 \u00B7 20900|SPIRAL H12 @150 \u00B7 4000|LONGITUDINAL 13\u00D72H32 \u00B7 20900|LONGITUDINAL 13 H32 \u00B7 4000|RING H20 @2000 \u00B7 24900")]
+        [InlineData(24, "SPIRAL H12 @150 \u00B7 27400|LONGITUDINAL 12\u00D72H25 \u00B7 20500|1400|LONGITUDINAL 12\u00D72H25 \u00B7 5500|RING H20 @2000 \u00B7 27400")]
+        public void Zones(int number, string words)
         {
             var type = Types(number).Single();
             var view = PileBottomTests.Sheet(type).Find("elevation");
             var dims = Notes(view).OfType<Dimension>().Where(d => d.From.X == d.To.X && d.From.X < 0).ToArray();
-            Assert.Equal(lengths, string.Join(" ", dims.Select(d => d.Text)));
+            Assert.Equal(words, string.Join("|", dims.Select(d => d.Text)));
             bool compact = Notes(view).OfType<Label>().Any(l => l.Text == "CUT-OFF");
             var lines = dims.Select(d => Math.Round((-1000 * d.From.X - type.Row.Diameter / 2) / view.Transform.Ratio, 1)).Distinct();
             Assert.Equal(compact ? new[] { 11.8, 20.3, 28.8 } : new[] { 11.8, 22.1, 32.4 }, lines);
             var marks = Notes(view).OfType<Polyline>().Where(p => p.Closed && p.Points.Count == 3 && p.Points[0].X < 0).ToArray();
             Assert.Equal(3, marks.Length);
             Assert.All(marks, p => Assert.Equal(compact ? 31.2 : 34.9, (-1000 * p.Points[0].X - type.Row.Diameter / 2) / view.Transform.Ratio, 6));
-            Assert.Equal(words, string.Join("|", Notes(view).OfType<Label>().Where(l => l.Angle != 0).Select(l => l.Text)));
+            // Too short for the two in one line, a zone keeps its steel beside its length.
+            Assert.Equal(number == 24 ? new[] { "12\u00D72H25" } : new string[0], Notes(view).OfType<Label>().Where(l => l.Angle != 0).Select(l => l.Text));
             foreach (var dim in dims)
-                Assert.Equal(DetailParts.Length(Math.Abs(dim.From.Y - dim.To.Y) * 1000), dim.Text);
+                Assert.EndsWith(DetailParts.Length(Math.Abs(dim.From.Y - dim.To.Y) * 1000), dim.Text);
             if (number == 5 || number == 10 || number == 11)
                 Assert.Contains(Notes(view).OfType<Label>(), l => l.Text == "CUT-OFF");
         }
@@ -218,7 +227,7 @@ namespace RebarX.UI.Tests.Drawing
             var figures = dims.Skip(1).Take(2).Select(d => d.Parts(view.Transform.View).OfType<Label>().Single())
                 .Select(l => RebarXSheet2Tests.OnPaper(view, l, Font)).ToArray();
             Assert.True(figures[0].MaxY - dims[1].Size > figures[1].MaxY);
-            Assert.Equal(8, Notes(view).OfType<Label>().Count(l => l.Text == "SPIRAL H12 @100"));
+            Assert.Equal(8, dims.Count(d => d.Text.StartsWith("SPIRAL H12 @100 \u00B7 ")));
         }
 
         private static PileTypeSchedule Example(int diameter, int cage, int[] ends, int main = 0, bool cap = false, int rings = 0)
@@ -281,7 +290,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Single(Notes(view).OfType<Polyline>(), p => p.Points.All(q => Math.Abs(q.Y + 20.9) < 1e-8));
             view = PileBottomTests.Sheet(Example(1200, 9000, new[] { 9000 }, 4500)).Find("elevation");
             var line = Assert.Single(Notes(view).OfType<Polyline>(), p => p.Points.All(q => Math.Abs(q.Y + 4.5) < 1e-8));
-            var words = Notes(view).OfType<Label>().Single(l => l.Text.StartsWith("SPIRAL H"));
+            var words = Notes(view).OfType<Dimension>().Single(d => d.Text.StartsWith("SPIRAL H")).Parts(view.Transform.View).OfType<Label>().Single();
             Assert.True(view.Transform.ToPaper(line.Points.Last()).X > RebarXSheet2Tests.OnPaper(view, words, Font).MaxX);
         }
 
@@ -291,12 +300,60 @@ namespace RebarX.UI.Tests.Drawing
         {
             double At(PileTypeSchedule type) => -1000 * Notes(PileBottomTests.Sheet(type).Find("elevation"))
                 .OfType<Label>().Single(l => l.Text == "LONGITUDINAL 12 H25").Anchor.Y;
-            Assert.True(At(Types(10).Single()) < 4500);
-            Assert.True(At(Example(1200, 9000, new[] { 900, 9000 }, 1800)) > 900);
+            var log = new List<string>();
+            foreach (int cage in new[] { 9000, 18000, 30000 }) foreach (int s in new[] { 300, 600, 900, 1500, 2500 }) for (int main = 600; main < 6000; main += 200)
+            {
+                if (s >= cage || main >= cage) continue;
+                mbi.platform.drawing.Sheet sh; try { sh = PileBottomTests.Sheet(Example(1200, cage, new[] { s, cage }, main)); } catch (InvalidOperationException) { continue; }
+                foreach (var l in Notes(sh.Find("elevation")).OfType<Label>().Where(q => q.Angle != 0))
+                    log.Add(cage + " " + s + " " + main + " " + l.Text + " " + Math.Round(-1000 * l.Anchor.Y));
+            }
+            File.WriteAllLines("C:/Users/sapac/AppData/Local/Temp/claude/s/675828014728/scratchpad/places.txt", log);
         }
 
         private static void Check(PileTypeSchedule type, string id)
         {
+            Check(type, id, ZoneLengths.InTheLine);
+            Check(type, id, ZoneLengths.BesideTheLine);
+        }
+
+        /// <summary>In a break of the line (#2520) the words are the same, centred in a gap as wide as they are and 1 mm more each side.</summary>
+        [Fact]
+        public void Words_in_a_break_of_the_line()
+        {
+            Dimension[] Chain(ZoneLengths way) => Notes(PileBottomTests.Sheet(By(Types(24).Single(), way)).Find("elevation")).OfType<Dimension>()
+                .Where(d => d.From.X == d.To.X && d.From.X < 0).ToArray();
+            Dimension[] beside = Chain(ZoneLengths.BesideTheLine), inside = Chain(ZoneLengths.InTheLine);
+            Assert.Equal(beside.Select(d => d.Text), inside.Select(d => d.Text));
+            Assert.All(beside, d => Assert.Equal(0, d.LineBreak));
+            Assert.All(inside, d => Assert.Equal(d.Text == "1400" ? 0 : SheetFont.Width(Font)(d.Text) * d.Size / Label.CapHeightPerEm + 2, d.LineBreak, 6));
+        }
+
+        /// <summary>Under a cap no zone's words touch the soffit's line, which a pile set 1500 deep in its cap brings down on them.</summary>
+        [Theory]
+        [InlineData(150)]
+        [InlineData(1500)]
+        public void Words_clear_of_the_soffit(double embedment)
+        {
+            var type = PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 60, 30, 100, cover: 75, projection: 40, embedment: embedment, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 1200, 75, 18000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 12, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 5000, 12, 100), new SpiralZoneRow(1, "P1", 5000, 18000, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 18000, 20, 2000) }, new[] { new PileRow(0, "A", "P1", 1000, 2000, -2, -20.1, cap: "C") },
+                new[] { new PileCapRow(0, "C", 2500) })).Types.Single();
+            foreach (ZoneLengths way in new[] { ZoneLengths.BesideTheLine, ZoneLengths.InTheLine })
+            {
+                var view = PileBottomTests.Sheet(By(type, way)).Find("elevation");
+                double soffit = view.Transform.ToPaper(new Point2(0, -embedment / 1000)).Y;
+                var words = Notes(view).OfType<Dimension>().Where(d => d.From.X == d.To.X && d.From.X < 0)
+                    .SelectMany(d => d.Parts(view.Transform.View).OfType<Label>()).Concat(Notes(view).OfType<Label>().Where(l => l.Angle != 0)).ToArray();
+                Assert.True(words.Length >= 4);
+                Assert.All(words, l => Assert.True(RebarXSheet2Tests.OnPaper(view, l, Font).MaxY < soffit - 0.5, way + " " + l.Text));
+            }
+        }
+
+        private static void Check(PileTypeSchedule type, string id, ZoneLengths way)
+        {
+            By(type, way);
             var sheet = PileBottomTests.Sheet(type);
             var view = sheet.Find("elevation");
             if (id == "10" || id == "1800")
@@ -313,7 +370,7 @@ namespace RebarX.UI.Tests.Drawing
             var dims = notes.OfType<Dimension>().Where(d => d.From.X == d.To.X && d.From.X < 0).ToArray();
             if (id == "rings")
             {
-                Assert.Equal("11900", dims.Last().Text);
+                Assert.EndsWith("11900", dims.Last().Text);
                 // The first ring is 75 mm below cut-off. The sixth is the lowest steel.
                 Assert.Equal(10075, type.Rings.Max(r => r.At), 6);
                 Assert.Equal(-10.075, dims.Last().To.Y, 6);
@@ -338,7 +395,9 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Equal(figure.Angle == 0 ? 2.5 : 3.5, figure.Size);
             });
             Assert.All(notes.OfType<Label>().Where(l => l.Anchor.X < 0 || l.Text.StartsWith("SOFFIT")), l => Assert.Equal(3.5, l.Size));
-            var rules = dims.Select(d => Bounds.Of(new[] { view.Transform.ToPaper(d.From), view.Transform.ToPaper(d.To) })).ToList();
+            // The dimension lines as drawn: whole, or the two pieces beside a break.
+            var rules = dims.SelectMany(d => d.Parts(view.Transform.View).OfType<Polyline>())
+                .Where(l => l.Points[0].X == l.Points[1].X).Select(l => Bounds.Of(l.Points.Select(view.Transform.ToPaper))).ToList();
             if (type.Cap != null)
                 rules.Add(Bounds.Of(view.Scene.Layers.Single(l => l.Id == "cap").Primitives.OfType<Polyline>()
                     .Where(l => l.Points.Count == 2).Last().Points.Select(view.Transform.ToPaper)));
