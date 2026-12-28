@@ -168,10 +168,17 @@ namespace mbi.window.web
             if (!choose)
             {
                 string key = message.Text("entity");
-                if (key.Length == 0) return FrameAnswer.Done;
-                if (body.Picked == null || entities == null || !entities.TryGetValue(key, out var entity)) return FrameAnswer.Dropped;
+                // The page cleared its marks on the press. A move will publish the destination's marks.
+                marks = Array.Empty<string>();
+                if (key.Length == 0 || body.Picked == null || entities == null || !entities.TryGetValue(key, out var entity))
+                {
+                    Mark(false);
+                    return key.Length == 0 ? FrameAnswer.Done : FrameAnswer.Dropped;
+                }
                 // The side pane's drawing keeps the keyboard. The page's own is gone when the tables open.
-                selections.Go(project, body.Picked(entity), stay: !page);
+                var place = body.Picked(entity);
+                if (place == null) Mark(false);
+                else selections.Go(project, place, stay: !page);
                 return FrameAnswer.Done;
             }
 

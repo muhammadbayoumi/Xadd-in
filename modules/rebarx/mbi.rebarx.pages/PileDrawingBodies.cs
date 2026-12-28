@@ -37,7 +37,7 @@ namespace mbi.rebarx.pages
             new BodyNote(NotDrawnText(type), HasIssues(type) && issues != null ? new Func<PagePlace>(() => issues(type.Mark)) : null);
 
         internal static DrawingBody Drawing(RebarXSheets sheets, string mark, string view, Action<string> choose,
-                                            Action<string> show, Func<string, PagePlace> issues, string whyNone, PageSelection cage)
+                                            Action<string> show, Func<string, PagePlace> issues, string whyNone, PageSelection cage, bool onCage)
         {
             PileDrawings drawings = sheets?.Drawings;
             var notes = drawings?.LeftOut.Select(t => NotDrawn(t, issues)).ToList();
@@ -79,7 +79,7 @@ namespace mbi.rebarx.pages
                 string title = id == listsId ? lists : id == ScheduleId ? schedule : id;
                 return id == view ? Make(sheets, type, id, title) : DrawingView.NotMade(id, title);
             }), view, show, choice, notes, ZoneBars(sheets.Read, type.Mark, cage),
-                cage == null ? null : new Func<EntityRef, PagePlace>(entity => ZonePlace(sheets, choose, entity)));
+                onCage ? new Func<EntityRef, PagePlace>(entity => ZonePlace(sheets, choose, entity)) : null);
         }
 
         private static IEnumerable<EntityRef> ZoneBars(RebarXRead read, string mark, PageSelection cell)
@@ -100,6 +100,7 @@ namespace mbi.rebarx.pages
             if (entity.Kind != PileEntities.Bar) return null;
             var row = sheets.Read.FirstZoneOf(entity.Key, out string mark, out string table);
             if (string.IsNullOrWhiteSpace(row?.Key) || !sheets.Drawings.Types.Any(t => PileMarks.Comparer.Equals(t.Mark, mark))) return null;
+            if (sheets.Read.RowsOf(sheets.Read.Snapshot.Tables[table], row.Key).Skip(1).Any()) return null;
             // The choice may have changed since the window drew this bar.
             choose(mark);
             return PagePlace.Of(RebarXPages.CagePage, TableEntities.Row(table, row.Key));
