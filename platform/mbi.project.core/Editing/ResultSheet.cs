@@ -290,14 +290,19 @@ namespace mbi.platform.editing
     /// <summary>The result sheets a module writes in one run, and the one stamp they all open with (design 3.6.9 and 4.6).</summary>
     public sealed class ResultSheetSet
     {
-        /// <summary>Creates a set. No two sheets share a name, and no name is claimed twice among the sheets' tables, their former names and the dropped tables, since a table's name is unique in the workbook.</summary>
+        /// <summary>Creates a set. No two sheets share a name, a printed one and a result one alike ignoring case, and no name is claimed twice among the sheets' tables, their former names and the dropped tables, since a table's name is unique in the workbook.</summary>
         /// <param name="stamp">The run's stamp, which every sheet opens with; each sheet adds its own output fingerprint when written.</param>
         /// <param name="sheets">The sheets, in the order they are written.</param>
-        public ResultSheetSet(ResultStamp stamp, IReadOnlyList<ResultSheet> sheets)
+        /// <param name="printed">
+        /// The printed sheets, in the order they are written. <c>null</c> says the caller says nothing about them, so a writer
+        /// leaves the ones it finds alone; empty says there are none now.
+        /// </param>
+        public ResultSheetSet(ResultStamp stamp, IReadOnlyList<ResultSheet> sheets, IReadOnlyList<PrintedSheet> printed = null)
         {
             if (stamp == null) throw new ArgumentNullException(nameof(stamp));
             if (sheets == null || sheets.Count == 0) throw new ArgumentException("A set needs at least one sheet.", nameof(sheets));
             if (sheets.Any(s => s == null)) throw new ArgumentException("A sheet is missing.", nameof(sheets));
+            if (printed != null && printed.Any(p => p == null)) throw new ArgumentException("A printed sheet is missing.", nameof(printed));
 
             var sheetNames = new HashSet<string>(ExcelNames.Comparer);
             var tableNames = new HashSet<string>(ExcelNames.Comparer);
@@ -317,8 +322,15 @@ namespace mbi.platform.editing
                 }
             }
 
+            // The printed sheets' names join the result sheets': no two sheets of the set are named alike.
+            foreach (PrintedSheet sheet in printed ?? Enumerable.Empty<PrintedSheet>())
+            {
+                if (!sheetNames.Add(sheet.Name)) throw new ArgumentException("Two sheets are named '" + sheet.Name + "'.", nameof(printed));
+            }
+
             Stamp = stamp;
             Sheets = sheets.ToList().AsReadOnly();
+            Printed = printed?.ToList().AsReadOnly();
         }
 
         /// <summary>The run's stamp, which every sheet opens with.</summary>
@@ -326,6 +338,12 @@ namespace mbi.platform.editing
 
         /// <summary>The sheets, in the order they are written.</summary>
         public IReadOnlyList<ResultSheet> Sheets { get; }
+
+        /// <summary>
+        /// The printed sheets, in the order they are written; <c>null</c> when the caller says nothing about them, so a writer
+        /// leaves the ones it finds alone, and empty when there are none now.
+        /// </summary>
+        public IReadOnlyList<PrintedSheet> Printed { get; }
     }
 
     // Excel's limit on the text a cell holds (facts-excel.md 3.9).

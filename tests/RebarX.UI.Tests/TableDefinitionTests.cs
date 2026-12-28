@@ -111,6 +111,7 @@ namespace RebarX.UI.Tests
                     "Spiral into the pile cap | Boolean | optional | ",
                     "Spiral height in the pile cap | Number | optional | mm",
                     "Spiral and rings 75 mm from head | Boolean | optional | ",
+                    "Legal owner | Choice | optional |  | Contractor; Contractor's designer; Owner's consultant; Owner's designer; PMO; Owner",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -229,7 +230,7 @@ namespace RebarX.UI.Tests
                     + " above it, into the pile cap. Blank uses ACI 318-25 tension development length. Enter 0 for none. Every pile's head enters its cap by the "
                     + RebarXTables.HeaderOf(PileTables.Settings, PileTables.Embedment)
                     + "; a blank one by none. The drawing sheets' title block prints "
-                    + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ProjectName) + ", "
+                    + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ProjectName) + ", Legal owner, "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.DrawnBy) + ", "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.CheckedBy) + " and "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ApprovedBy) + ". Each line of "
@@ -290,7 +291,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(table.KeyHeaders.Count, table.KeyHeaders.Distinct().Count());
                 used.UnionWith(core.Except(new[]
                 {
-                    RebarXTables.Zone, RebarXTables.Length, RebarXTables.DrawnBy, RebarXTables.CheckedBy,
+                    RebarXTables.Zone, RebarXTables.Length, RebarXTables.LegalOwner, RebarXTables.DrawnBy, RebarXTables.CheckedBy,
                     RebarXTables.ApprovedBy, RebarXTables.Notes, RebarXTables.BarSizes,
                 }));
             }
@@ -374,6 +375,7 @@ namespace RebarX.UI.Tests
                 CellValue.FromText("Lap"), CellValue.FromText("From top"),     // the spiral at a joint between cages
                 CellValue.FromText("ACI 318-25"),   // the code a cage is checked against (#1522)
                 CellValue.FromBoolean(false), CellValue.Empty, CellValue.FromBoolean(true),
+                CellValue.FromText("Contractor"),   // the title block's legal owner (#1557)
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

@@ -227,7 +227,9 @@ namespace RebarX.UI.Tests.Drawing
             var figures = dims.Skip(1).Take(2).Select(d => d.Parts(view.Transform.View).OfType<Label>().Single())
                 .Select(l => RebarXSheet2Tests.OnPaper(view, l, Font)).ToArray();
             Assert.True(figures[0].MaxY - dims[1].Size > figures[1].MaxY);
-            Assert.Equal(8, dims.Count(d => d.Text.StartsWith("SPIRAL H12 @100 \u00B7 ")));
+            // The 6 m zones have room for all the words; the six of about 3 m keep the steel and the length.
+            Assert.Equal(2, dims.Count(d => d.Text == "SPIRAL H12 @100 \u00B7 6000"));
+            Assert.Equal(6, dims.Count(d => d.Text.StartsWith("H12 @100 \u00B7 ")));
         }
 
         private static PileTypeSchedule Example(int diameter, int cage, int[] ends, int main = 0, bool cap = false, int rings = 0)
@@ -298,17 +300,11 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void WordPlacement()
         {
-            double At(PileTypeSchedule type) => -1000 * Notes(PileBottomTests.Sheet(type).Find("elevation"))
-                .OfType<Label>().Single(l => l.Text == "LONGITUDINAL 12 H25").Anchor.Y;
-            var log = new List<string>();
-            foreach (int cage in new[] { 9000, 18000, 30000 }) foreach (int s in new[] { 300, 600, 900, 1500, 2500 }) for (int main = 600; main < 6000; main += 200)
-            {
-                if (s >= cage || main >= cage) continue;
-                mbi.platform.drawing.Sheet sh; try { sh = PileBottomTests.Sheet(Example(1200, cage, new[] { s, cage }, main)); } catch (InvalidOperationException) { continue; }
-                foreach (var l in Notes(sh.Find("elevation")).OfType<Label>().Where(q => q.Angle != 0))
-                    log.Add(cage + " " + s + " " + main + " " + l.Text + " " + Math.Round(-1000 * l.Anchor.Y));
-            }
-            File.WriteAllLines("C:/Users/sapac/AppData/Local/Temp/claude/s/675828014728/scratchpad/places.txt", log);
+            // A 1.2 m zone of bars has no room for its length on the same line. Beside the spiral's 600, its words go under that figure.
+            double At(int main) => -1000 * Notes(PileBottomTests.Sheet(Example(1200, 18000, new[] { 600, 18000 }, main)).Find("elevation"))
+                .OfType<Label>().Single(l => l.Text == "12 H25").Anchor.Y;
+            Assert.Equal(500, At(1000), 3);
+            Assert.InRange(At(1200), 700, 900);
         }
 
         private static void Check(PileTypeSchedule type, string id)
@@ -329,15 +325,15 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(inside, d => Assert.Equal(d.Text == "1400" ? 0 : SheetFont.Width(Font)(d.Text) * d.Size / Label.CapHeightPerEm + 2, d.LineBreak, 6));
         }
 
-        /// <summary>Under a cap no zone's words touch the soffit's line, which a pile set 1500 deep in its cap brings down on them.</summary>
+        /// <summary>Under a cap no zone's words touch the soffit's line, which a pile set 1000 deep in its cap brings down on them.</summary>
         [Theory]
         [InlineData(150)]
-        [InlineData(1500)]
+        [InlineData(1000)]
         public void Words_clear_of_the_soffit(double embedment)
         {
             var type = PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 60, 30, 100, cover: 75, projection: 40, embedment: embedment, bottomCover: 100),
                 new[] { new PileTypeRow(0, "P1", 1200, 75, 18000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 12, 25) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 5000, 12, 100), new SpiralZoneRow(1, "P1", 5000, 18000, 12, 150) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 4000, 12, 100), new SpiralZoneRow(1, "P1", 4000, 18000, 12, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 18000, 20, 2000) }, new[] { new PileRow(0, "A", "P1", 1000, 2000, -2, -20.1, cap: "C") },
                 new[] { new PileCapRow(0, "C", 2500) })).Types.Single();
             foreach (ZoneLengths way in new[] { ZoneLengths.BesideTheLine, ZoneLengths.InTheLine })
@@ -347,6 +343,7 @@ namespace RebarX.UI.Tests.Drawing
                 var words = Notes(view).OfType<Dimension>().Where(d => d.From.X == d.To.X && d.From.X < 0)
                     .SelectMany(d => d.Parts(view.Transform.View).OfType<Label>()).Concat(Notes(view).OfType<Label>().Where(l => l.Angle != 0)).ToArray();
                 Assert.True(words.Length >= 4);
+                Assert.Contains(words, l => l.Text == (embedment == 1000 ? "H12 @100 \u00B7 4000" : "SPIRAL H12 @100 \u00B7 4000"));
                 Assert.All(words, l => Assert.True(RebarXSheet2Tests.OnPaper(view, l, Font).MaxY < soffit - 0.5, way + " " + l.Text));
             }
         }

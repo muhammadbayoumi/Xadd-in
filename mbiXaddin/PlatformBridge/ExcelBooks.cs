@@ -139,6 +139,20 @@ namespace mbiXaddin.PlatformBridge
         }
 
         /// <inheritdoc/>
+        public Excel.Workbook Active()
+        {
+            try
+            {
+                Excel.Workbook book = _app.ActiveWorkbook;
+                return book == null ? null : Held(book);
+            }
+            catch (COMException)
+            {
+                return null;
+            }
+        }
+
+        /// <inheritdoc/>
         public bool TryPathOf(Excel.Workbook book, out string path, out string name)
         {
             path = null;

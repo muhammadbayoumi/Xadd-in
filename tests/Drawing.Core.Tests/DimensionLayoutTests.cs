@@ -206,7 +206,7 @@ namespace Platform.Tests.Drawing
                 IsLine, IsLine, text => Text(text, P(1, 0), LabelAlignment.Centre, 0));
             // Up a page the text turns with the line, and a break as long as the line leaves the ticks and the text.
             Are(Broken(P(0, 2), 20), Pile, line => Line(line, P(0, 0), P(0, 0.8), 1), line => Line(line, P(0, 1.2), P(0, 2), 1),
-                IsLine, IsLine, text => Text(text, P(0, 1), LabelAlignment.Centre, 90));
+                IsLine, IsLine, text => Text(text, P(0, 1), LabelAlignment.Centre, Math.PI / 2));
             Are(Broken(P(2, 0), 100), Pile, IsLine, IsLine, text => Text(text, P(1, 0), LabelAlignment.Centre, 0));
         }
 
