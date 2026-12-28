@@ -16,6 +16,64 @@ namespace mbiXaddin.PlatformBridge
         /// <summary>The one instance.</summary>
         public static readonly NativeWindowFrameApi Instance = new NativeWindowFrameApi();
 
+        /// <inheritdoc/>
+        public bool SetTaskbarIdentity(IntPtr hwnd, string id)
+        {
+            if (hwnd == IntPtr.Zero) return false;
+            try
+            {
+                Guid iid = typeof(IPropertyStore).GUID;
+                if (SHGetPropertyStoreForWindow(hwnd, ref iid, out var store) < 0) return false;
+                try
+                {
+                    var format = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3");
+                    var appId = new PropertyKey { Format = format, Number = 5 };
+                    var preventPinning = new PropertyKey { Format = format, Number = 9 };
+                    if (id == null)
+                    {
+                        var empty = new PropVariant();
+                        bool cleared = store.SetValue(ref appId, ref empty) >= 0;
+                        return store.SetValue(ref preventPinning, ref empty) >= 0 && cleared;
+                    }
+
+                    // Windows must know the button cannot be pinned before it sees the id.
+                    var prevent = new PropVariant { Type = (ushort)VarEnum.VT_BOOL, Data = new IntPtr(-1) };
+                    if (store.SetValue(ref preventPinning, ref prevent) < 0) return false;
+                    var text = new PropVariant { Type = (ushort)VarEnum.VT_LPWSTR, Data = Marshal.StringToCoTaskMemUni(id) };
+                    try { return store.SetValue(ref appId, ref text) >= 0; }
+                    finally { Marshal.ThrowExceptionForHR(PropVariantClear(ref text)); }
+                }
+                finally { Marshal.ReleaseComObject(store); }
+            }
+            catch (Exception) { return false; }
+        }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        private struct PropertyKey { public Guid Format; public uint Number; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PropVariant
+        {
+            public ushort Type, Reserved1, Reserved2, Reserved3;
+            public IntPtr Data, Extra;
+        }
+
+        [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IPropertyStore
+        {
+            void GetCount(out uint count);
+            void GetAt(uint index, out PropertyKey key);
+            [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant value);
+            [PreserveSig] int SetValue(ref PropertyKey key, ref PropVariant value);
+            void Commit();
+        }
+
+        [DllImport("shell32.dll")]
+        private static extern int SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid iid, out IPropertyStore store);
+
+        [DllImport("ole32.dll")]
+        private static extern int PropVariantClear(ref PropVariant value);
+
         private const int DWMWA_BORDER_COLOR = 34;
         private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
         private const int DWMWCP_ROUND = 2;
