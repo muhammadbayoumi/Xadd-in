@@ -22,15 +22,13 @@
 
 [before/](before/) was printed on 2026-12-23 with the product code of main `57431699`, and [now/](now/) after #1561's first piece, which moved the first ring and the first turn to 75 mm below the head, and the laps where the spirals meet (#1214).
 
-RebarX gives this schedule exactly, with one Warning: the last two rings are 925 apart, not 2,000 (Z-09, #2532). Mark 03 covers 16 full spiral bars, eight at the top and eight at the bottom. The five at the middle pitch have mark 05. The sections move to sheet 3, and sheet 2 says «SECTIONS A TO D: SEE SHEET 3». The bars in the four sections are 12, 12, 6 and 6, as they should be.
+RebarX gives this schedule exactly, with no finding. Mark 03 covers 16 full spiral bars, eight at the top and eight at the bottom. The five at the middle pitch have mark 05. The sections move to sheet 3, and sheet 2 says «SECTIONS A TO D: SEE SHEET 3». The bars in the four sections are 12, 12, 6 and 6, as they should be.
 
 Sheet 3 names its four sections A to D, each with its scale and its details beside it (#1412).
 
 | On the sheet | Issue |
 |---|---|
 | The schedule holds the laps of the spirals at 3 m and 6 m, but the sheets do not show them | #1214 |
-
-The problem that case 01's sheet has is here too: #1560.
 
 ## Clauses that fail
 

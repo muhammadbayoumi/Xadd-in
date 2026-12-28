@@ -14,7 +14,7 @@ By the owner's answer on #1579, the bars are drawn, with a Warning.
 - **Spirals:** case 16's, one for each cage: 15 of 12,000 and one of 4,725; 15 of 12,000 and one of 7,200; and 6 of 12,000 and one of 1,025 in H12. The 30 full H16 bars share mark TP1-04.
 - **Rings:** the H32 reach 22,300. Twelve rings stand inside them, 3,125 long as in case 16. Two stand inside the H25: 800 − 32 − 50 = 718, down to A = 715; π × 695 + 960 + 25 = 3,168.4, up to **3,175**.
 - **Clear spacing at both joints:** four bars stand side by side at each of 13 places, on a circle of 736. One bar's step along it is 2 × asin(16 / 368) = 4.984°, so a group spans 14.95° of the 27.69° between places. The 12.74° left are 81.7 between the nearest centres, and **49.7** between faces, against the 80 typed.
-- **Findings:** Z-03 for the change of size; Z-09 for the last two rings, 825 apart and not 2,000 (#2532); S-01 at each joint; K-15 for the pairs that lap level there; K-14 for the lap starts at the change, 0 apart; K-04 for the 2,800 bar and K-11 for the three cages, as Infos.
+- **Findings:** Z-03 for the change of size; S-01 at each joint; K-15 for the pairs that lap level there; K-14 for the lap starts at the change, 0 apart; K-04 for the 2,800 bar and K-11 for the three cages, as Infos.
 
 ## What the print shows
 

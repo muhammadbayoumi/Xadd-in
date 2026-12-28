@@ -12,7 +12,7 @@ By the owner's answer on #1839, the bars are drawn as the table says, with a War
 - **H20:** **3,000**, from 5,000 to 8,000. The last 1,000 of the cage has no main bar.
 - **Spiral:** case 04's. Its own zone is right.
 - **Rings:** case 04's. Two of them, at 8,075 and 9,000, stand where there is no main bar. **The session's reading:** they take the size of the nearest bar above, H20.
-- **Findings:** Z-01, once, and Z-09: the last two rings are 925 apart, not 2,000 (#2532).
+- **Finding:** Z-01, once.
 
 ## What the print shows
 

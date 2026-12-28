@@ -23,8 +23,6 @@ RebarX gives this schedule exactly. It warns that the main bars are 0.19 % of th
 
 No new problem on the sheet.
 
-The problem that case 01's sheet has is here too: #1560.
-
 ## Clauses that fail
 
 All are the input's own choice: 12 H25 and 100 mm of cover suit Ø1200, not Ø2000. RebarX warns of the first by ACI 318-25, the one reference it checks (#1522).
