@@ -137,8 +137,10 @@ namespace Platform.Tests.Editing
             {
                 var random = new Random(seed);
                 int count = random.Next(2, 6), next = 100;
-                string[] headers = hasColumn ? new[] { "No", "Name", "Length" } : new[] { "No", "Name" };
-                var rig = new Rig(headers, Enumerable.Range(1, count).Select(i => new[] { N(i), T(random.Next(4) == 0 ? "y" : random.Next(4) == 0 ? "n" + i : "x"), None }.Take(headers.Length).ToArray()).ToArray());
+                bool hasFormulas = hasColumn && random.Next(3) == 0;
+                string[] headers = hasFormulas ? new[] { "No", "Name", "Length", "Sequence" } : hasColumn ? new[] { "No", "Name", "Length" } : new[] { "No", "Name" };
+                var rig = new Rig(headers, Enumerable.Range(1, count).Select(i => new[] { N(i), T(random.Next(4) == 0 ? "y" : random.Next(4) == 0 ? "n" + i : "x"), None, N(HeaderRow + i) }.Take(headers.Length).ToArray()).ToArray());
+                rig.Script.Formulas = hasFormulas;
                 List<RowRef> window = rig.Table.Rows.Select(r => new RowRef(r.Key, r.SheetRow)).ToList();
                 var batch = new EditBatch("First");
                 foreach (int row in Enumerable.Range(0, count).OrderBy(_ => random.Next()).Take(random.Next(1, count))) batch.Set("items", window[row], "Length", N(++next));
@@ -148,6 +150,10 @@ namespace Platform.Tests.Editing
                 if (put >= 0) batch.InsertRow("items", put, new Dictionary<string, CellValue> { ["No"] = N(50), ["Name"] = T("x"), ["Length"] = random.Next(2) == 0 ? N(++next) : None });
                 rig.Script.ReadsRefusedAfterWrite = 1;
                 Assert.Equal(EditStatus.Written, rig.Service.Submit(batch).Status);
+
+                // As Excel fills the formula in the rows by itself.
+                void Run() { if (hasFormulas) foreach (RowSnapshot r in rig.Store.Read(Items()).Snapshot.Rows.ToList()) rig.Store.SetCell("items", r.SheetRow, "Sequence", N(r.SheetRow)); }
+                Run();
 
                 // What each row holds as the window left it, by the row that it was in the window; 50 is the one that it put in, and -1 one of the user's.
                 List<(int Id, string Name, CellValue Length)> left = rig.Store.Read(Items()).Snapshot.Rows
@@ -185,8 +191,8 @@ namespace Platform.Tests.Editing
                     bool hasNotes = !hasColumn && random.Next(3) == 0;
                     int No((int Id, string Name, CellValue Length) row, int i) => isMoved ? i + 1 : row.Id == 50 ? 50 : row.Id == numbered ? 60 + row.Id : row.Id + 1;
                     rig.Store.Remove("items");
-                    rig.Store.Add("items", "Demo_Items", HeaderRow, hasNotes ? new[] { "No", "Name", "Notes", "Length" } : new[] { "No", "Name", "Length" },
-                        sheet.Select((r, i) => hasNotes ? new[] { N(No(r, i)), T(r.Name), T("note " + i), r.Length } : new[] { N(No(r, i)), T(r.Name), r.Length }).ToArray());
+                    rig.Store.Add("items", "Demo_Items", HeaderRow, hasFormulas ? headers : hasNotes ? new[] { "No", "Name", "Notes", "Length" } : new[] { "No", "Name", "Length" },
+                        sheet.Select((r, i) => hasFormulas ? new[] { N(No(r, i)), T(r.Name), r.Length, N(HeaderRow + 1 + i) } : hasNotes ? new[] { N(No(r, i)), T(r.Name), T("note " + i), r.Length } : new[] { N(No(r, i)), T(r.Name), r.Length }).ToArray());
                 }
 
                 int meant = left[random.Next(left.Count)].Id;
@@ -198,8 +204,8 @@ namespace Platform.Tests.Editing
                 string story = "Seed " + seed + ", row " + meant + ", changed " + changed + ", filled " + string.Join(",", filled) + ", numbered " + numbered + ": " +
                                string.Join("; ", left.Select(r => r.Id + " " + r.Name + " " + r.Length)) + " | " + before + " | ids " + string.Join(",", sheet.Select(r => r.Id)) + " -> " + ticket.Status;
 
-                // A row that the window numbered is known by its place and all that it holds, not by its number, and by nothing where the window put a row in too.
-                if (!isMoved && (meant != numbered || !isTouched && put < 0) && filled.Union(new[] { changed }).Count(id => id != -2) < 2)
+                // A row that the window numbered is known by its place and all that it holds, not by its number, and by nothing where the window put a row in too, or where a formula gives another number since.
+                if (!isMoved && (meant != numbered || !isTouched && put < 0 && !hasFormulas) && filled.Union(new[] { changed }).Count(id => id != -2) < 2)
                 {
                     still++;
                     Assert.True(ticket.Status == EditStatus.Written, story);

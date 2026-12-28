@@ -839,6 +839,42 @@ namespace Platform.Tests.Editing
             Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", rows[asked], "Length", N(99))).Status);
         }
 
+        // In a table with formulas, the lengths happen to run with the rows once the window has written one. It typed there, so they are no running number of a formula's.
+        [Fact]
+        public void A_column_that_the_window_wrote_in_is_no_running_number()
+        {
+            var rig = new Rig(new[] { "No", "Name", "Length", "Sequence" }, new[] { N(2), T("x"), N(10), N(HeaderRow + 1) }, new[] { N(1), T("x"), N(12), N(HeaderRow + 2) });
+            RowRef two = rig.At(HeaderRow + 1), one = rig.At(HeaderRow + 2);
+            rig.Script.Formulas = true;
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("First").Set("items", one, "Length", N(11))).Status);
+            rig.Store.SetCell("items", two.SheetRow, "No", N(1));
+            rig.Store.SetCell("items", one.SheetRow, "No", N(2));
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", two, "Length", N(25))).Status);
+            Assert.Equal(new[] { N(10), N(11) }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
+        }
+
+        // The lengths are a running formula of the user's, such as =ROW(). The window clears one, or puts in a row with none, and that makes no typed column of it. Its
+        // numbers change as the rows move down for the new one, which is no sign that anybody numbered them again.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_blank_that_the_window_wrote_makes_no_typed_column_of_a_running_number(bool isInNewRow)
+        {
+            var rig = new Rig(new[] { "No", "Name", "Length" }, new[] { N(1), T("x"), N(HeaderRow + 1) }, new[] { N(2), T("x"), N(HeaderRow + 2) }, new[] { N(3), T("x"), N(HeaderRow + 3) });
+            RowRef one = rig.At(HeaderRow + 1), three = rig.At(HeaderRow + 3);
+            rig.Script.Formulas = true;
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            var values = new Dictionary<string, CellValue> { ["No"] = N(4), ["Name"] = T("x") };
+            if (isInNewRow) values["Length"] = None;
+            EditBatch batch = new EditBatch("First").InsertRow("items", 0, values);
+            if (!isInNewRow) batch.Set("items", three, "Length", None);
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(batch).Status);
+            foreach (RowSnapshot row in rig.Store.Read(Items()).Snapshot.Rows.Where(r => isInNewRow || r["No"] != N(3)).ToList()) rig.Store.SetCell("items", row.SheetRow, "Length", N(row.SheetRow));
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("Name").Set("items", one, "Name", T("mine"))).Status);
+            Assert.Equal(new[] { N(1) }, rig.Store.Read(Items()).Snapshot.Rows.Where(r => r["Name"] == T("mine")).Select(r => r["No"]));
+        }
+
         // Nobody numbered anything again: a note beside each row is no sign of it, and the edit is written.
         [Fact]
         public void Notes_that_came_beside_the_rows_are_no_new_numbers()
