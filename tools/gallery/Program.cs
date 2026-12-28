@@ -71,9 +71,10 @@ namespace mbi.gallery
         /// <summary>
         /// --budget &lt;minutes&gt; &lt;folder&gt;: SP-S7's measurement into budget.json, then 0, or 1 when a budget broke
         /// (the reasons are in the file) or the run could not finish (on <paramref name="error"/>).
+        /// --web-start &lt;runs&gt; &lt;folder&gt; [file.xlsx]: opening times into webstart.json, then 0, or 1 with the reason on error.
         /// --capture &lt;folder&gt;: every picture, then 0, or 1 when one is missing (the reason is in capture.json,
         /// or on <paramref name="error"/> when the run could not start, such as a folder it cannot write). Anything
-        /// else: the usage on <paramref name="error"/>, then 2. Either run on the interactive desktop: 3 (below). A script reads the code and the reason, so nothing
+        /// else: the usage on <paramref name="error"/>, then 2. Any script on the interactive desktop: 3 (below). A script reads the code and the reason, so nothing
         /// here opens a dialog that would hold it waiting.
         /// </summary>
         internal static int RunCommand(GalleryArguments parsed, IReadOnlyList<Scenario> scenarios, TextWriter error)
@@ -82,43 +83,36 @@ namespace mbi.gallery
         }
 
         /// <summary>
-        /// As above, with the desktop check given: a capture or a budget opens windows, so it asks
+        /// As above, with the desktop check given: a capture, budget or web-start run opens windows, so it asks
         /// <paramref name="refusal"/> first and, when that refuses (the owner's desktop, #1316), writes the reason on
         /// <paramref name="error"/> and exits 3 before anything opens. The picker is the owner's own, and is not asked.
         /// </summary>
         internal static int RunCommand(GalleryArguments parsed, IReadOnlyList<Scenario> scenarios, TextWriter error, Func<string, string> refusal)
         {
-            if (parsed.Command == GalleryCommand.Budget || parsed.Command == GalleryCommand.Capture)
+            string command;
+            switch (parsed.Command)
             {
-                string refused = refusal(parsed.Command == GalleryCommand.Budget ? "The gallery's budget" : "The gallery's capture");
-                if (refused != null)
-                {
-                    error.WriteLine(refused);
-                    return 3;
-                }
+                case GalleryCommand.Budget: command = "budget"; break;
+                case GalleryCommand.Capture: command = "capture"; break;
+                case GalleryCommand.WebStart: command = "web-start"; break;
+                default:
+                    error.WriteLine(GalleryArguments.Help);
+                    return 2;
             }
 
-            if (parsed.Command == GalleryCommand.Budget)
+            string refused = refusal("The gallery's " + command);
+            if (refused != null)
             {
-                try
-                {
-                    return CanvasBudgetRun.Run(parsed.Folder, TimeSpan.FromMinutes(parsed.Minutes));
-                }
-                catch (Exception ex)
-                {
-                    error.WriteLine(ex);
-                    return 1;
-                }
-            }
-
-            if (parsed.Command != GalleryCommand.Capture)
-            {
-                error.WriteLine(GalleryArguments.Help);
-                return 2;
+                error.WriteLine(refused);
+                return 3;
             }
 
             try
             {
+                if (parsed.Command == GalleryCommand.WebStart)
+                    return WebStartRun.Run(parsed.Folder, parsed.Runs, parsed.File);
+                if (parsed.Command == GalleryCommand.Budget)
+                    return CanvasBudgetRun.Run(parsed.Folder, TimeSpan.FromMinutes(parsed.Minutes));
                 return CaptureRun.Run(scenarios, parsed.Folder);
             }
             catch (Exception ex)
