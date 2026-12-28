@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -381,6 +382,49 @@ namespace Window.WebView.Tests
             });
         }
 
+        // Windows takes the keyboard from the browser's window as another window of the thread comes to the front, and waits for it. Excel's
+        // own window is on that thread; a plain one stands for it here.
+        [RealBrowserFact]
+        public void Going_back_to_the_program_ends_while_the_browser_hangs() => GoesBack(window => { });
+
+        [RealBrowserFact]
+        public void Going_back_to_the_program_ends_after_the_X_too() => GoesBack(window => SendMessage(window.Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero));
+
+        private void GoesBack(Action<WebWindow> before)
+        {
+            Run(() =>
+            {
+                using (var program = new Form { Text = "Program", StartPosition = FormStartPosition.Manual, Location = new Point(900, 40) })
+                using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held, 30000))
+                {
+                    Until(() => ready[0] == 1);
+                    // As in Excel: the program is minimized while the web window is open.
+                    program.Show();
+                    program.WindowState = FormWindowState.Minimized;
+                    WebView2 view = window.Controls.OfType<WebView2>().Single();
+                    Until(() =>
+                    {
+                        window.Activate();
+                        view.Focus();
+                        Held(() => false, 200);
+                        return Script(view.CoreWebView2, "document.hasFocus()") == "true";
+                    });
+                    using (Process browser = BrowserOf(window))
+                    using (Rescue(browser, out Func<bool> rescued))
+                    {
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        before(window);
+                        var clock = Stopwatch.StartNew();
+                        ShowWindow(program.Handle, 9);
+                        long gone = clock.ElapsedMilliseconds;
+                        long longest = Held(() => browser.HasExited, 12000);
+                        Assert.False(rescued(), "The thread waited for the browser: " + gone + " ms.");
+                        Assert.InRange(Math.Max(gone, longest), 0, 10000);
+                    }
+                }
+            });
+        }
+
         private static Process BrowserOf(WebWindow window)
         {
             Process browser = Process.GetProcessById((int)window.Controls.OfType<WebView2>().Single().CoreWebView2.BrowserProcessId);
@@ -457,6 +501,7 @@ namespace Window.WebView.Tests
         }
 
         [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int how);
         [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);
         [DllImport("ntdll.dll")] private static extern int NtResumeProcess(IntPtr process);
 
