@@ -226,6 +226,7 @@ namespace RebarX.UI.Tests
         [InlineData(2, 0, "2 errors")]
         [InlineData(0, 1, "1 warning")]
         [InlineData(0, 3, "3 warnings")]
+        [InlineData(0, 1003, "1,003 warnings")]
         [InlineData(1, 2, "1 error · 2 warnings")]
         [InlineData(12, 1, "12 errors · 1 warning")]
         public void Checks_counts_a_types_errors_and_warnings_in_words(int errors, int warnings, string words)
@@ -243,13 +244,13 @@ namespace RebarX.UI.Tests
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(p2);
             Assert.Contains(Schedule(reads).Issues, i => i.RuleId == PileRules.TypeWithoutPiles && i.Severity == IssueSeverity.Warning);
 
-            Assert.Equal(new[] { CellValue.FromText("2 warnings"), CellValue.FromText("3 warnings") },
+            Assert.Equal(new[] { CellValue.FromText("1 warning"), CellValue.FromText("2 warnings") },
                          Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
 
             p2[p2.Length - 1] = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 23), Sheet.Row("P2", 0, 75, 18000, 0));
             IReadOnlyDictionary<TableSchema, ReadResult> stopped = Reads(p2);
             Assert.Single(Schedule(stopped).Issues, i => i.RuleId == PileRules.ValueImpossible && i.Severity == IssueSeverity.Warning);
-            Assert.Equal(new[] { CellValue.FromText("2 warnings"), CellValue.FromText("2 warnings") },
+            Assert.Equal(new[] { CellValue.FromText("1 warning"), CellValue.FromText("2 warnings") },
                          Values(Results(stopped), PileTables.Types, RebarXResults.Checks, stopped));
         }
 
@@ -279,10 +280,10 @@ namespace RebarX.UI.Tests
             IReadOnlyDictionary<TableSchema, ReadResult> before = Reads(type, Sheet.Read(RebarXTables.Piles)),
                 other = Reads(type, Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P9")));
 
-            Assert.Equal((0, 2), Counted(before));
+            Assert.Equal((0, 1), Counted(before));
             ProjectWarnings page = Warnings(before);
             var findings = Assert.Single(page.Types).Findings;
-            Assert.Equal(3, findings.Count);
+            Assert.Equal(2, findings.Count);
             Assert.Single(findings, f => f.RuleId == PileRules.TransverseAboveToe && f.Severity == Severity.Warning);
             Finding told = Assert.Single(findings, f => f.Severity == Severity.Info);
             Assert.Equal((Severity.Info, "P1's number of piles isn't known, so it has no totals.", "Add its piles in Piles, or type its Pile count in Pile types."),
@@ -321,10 +322,9 @@ namespace RebarX.UI.Tests
         public void Spiral_changes_are_counted_and_exported()
         {
             var reads = Reads(Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 60, 12, 148), Sheet.Row("P1", 2, 17940, 12, 148)));
-            Assert.Equal((0, 3), Counted(reads));
+            Assert.Equal((0, 2), Counted(reads));
             var findings = Assert.Single(Warnings(reads).Types).Findings;
-            Assert.Equal(3, findings.Count);
-            Assert.Single(findings, f => f.RuleId == PileRules.RingGapsDiffer && f.Severity == Severity.Warning);
+            Assert.Equal(2, findings.Count);
             Assert.Single(findings, f => f.RuleId == PileRules.EmptySpiralZone && f.Severity == Severity.Warning);
             Assert.Single(findings, f => f.RuleId == PileRules.SpiralPitchRounded && f.Severity == Severity.Warning);
         }
@@ -353,8 +353,8 @@ namespace RebarX.UI.Tests
             IReadOnlyDictionary<TableSchema, ReadResult> reads =
                 Reads(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 24), Sheet.Row("P1", 1200, 75, 18000, 24)));
 
-            Assert.Equal((1, 1), Counted(reads));
-            Assert.Equal(CellValue.FromText("1 error \u00B7 1 warning"), Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads)[0]);
+            Assert.Equal((1, 0), Counted(reads));
+            Assert.Equal(CellValue.FromText("1 error"), Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads)[0]);
         }
 
         // Text in a pile's Easting is an Error of the table's own, which the module's findings do not hold.
@@ -378,8 +378,8 @@ namespace RebarX.UI.Tests
                 Sheet.Read(RebarXTables.Piles, Sheet.Row(null, "P1", 0, 0, -2.5, -23.0), Sheet.Row(null, "P2", 3, 0, -2.5, -23.0)),
             }).ToArray());
 
-            Assert.Equal((1, 2), Counted(reads));
-            Assert.Equal(new[] { CellValue.FromText("1 error \u00B7 1 warning"), CellValue.FromText("1 error \u00B7 1 warning") },
+            Assert.Equal((1, 0), Counted(reads));
+            Assert.Equal(new[] { CellValue.FromText("1 error"), CellValue.FromText("1 error") },
                          Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
             // The page has it once, as the project's.
             Assert.Single(Warnings(reads).Types, t => t.Mark == null);
@@ -413,7 +413,7 @@ namespace RebarX.UI.Tests
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 24), Sheet.Row(null, 900, 75, 12000, 1));
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(types);
 
-            Assert.Equal(new[] { CellValue.FromText("1 warning"), Dash }, Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
+            Assert.Equal(new[] { CellValue.Empty, Dash }, Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
             // The core schedules no type from the row (#1607's gate, tests SHOULD-2).
             Assert.Equal(Dash, Values(Results(reads), PileTables.Types, RebarXResults.MassPerPile, reads)[1]);
             Assert.Equal(Dash, Values(Results(reads), PileTables.Types, RebarXResults.Mass, reads)[1]);
@@ -567,7 +567,7 @@ namespace RebarX.UI.Tests
 
             Assert.All(columns, column => Assert.Equal(new[] { Dash }, column.Values(Rows(RebarXTables.PileTypes, shown))));
             Assert.All(columns, column => Assert.NotEqual(Dash, column.Values(Rows(RebarXTables.PileTypes, read)).Single()));
-            Assert.Equal(new[] { CellValue.FromText("2 warnings") },
+            Assert.Equal(new[] { CellValue.FromText("1 warning") },
                          columns.Single(c => c.Header == RebarXResults.Checks).Values(Rows(RebarXTables.PileTypes, read)));
 
             TableSchema spiral = RebarXTables.Find(PileTables.Spiral);

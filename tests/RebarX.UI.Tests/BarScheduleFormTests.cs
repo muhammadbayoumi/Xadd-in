@@ -17,9 +17,10 @@ namespace RebarX.UI.Tests
     /// <summary>The detailed schedule's contents, independent of how the pages are printed.</summary>
     public class BarScheduleFormTests
     {
-        private static readonly TitleBlock Title = new TitleBlock("", "Project", "", "AB", "CD", "", "FOR APPROVAL", "", null);
+        internal static readonly TitleBlock Title = new TitleBlock("", "Project", "", "AB", "CD", "", "FOR APPROVAL", "", null);
 
-        private static PileProject Case(string name)
+        // The case's project, and a type built in code: BarSchedulePdfTests reads both back from their pages.
+        internal static PileProject Case(string name)
         {
             var host = new NoHost();
             using var projects = new Projects(new[] { new RebarXProduct(() => DateTimeOffset.Now, SheetFontFile.Read) },
@@ -77,13 +78,25 @@ namespace RebarX.UI.Tests
             finally { CultureInfo.CurrentCulture = before; }
         }
 
-        private static PileTypeSchedule Type(PilePreferences preferences, int zones = 1, double? piles = 1)
+        internal static PileTypeSchedule Type(PilePreferences preferences, int zones = 1, double? piles = 1, string mark = "P1")
         {
             int length = zones * 400;
-            return PileSchedule.Build(new PileProject(preferences, new[] { new PileTypeRow(0, "P1", 1000, 75, length, piles) },
-                new[] { new LongitudinalZoneRow(0, "P1", 0, length, 12, 20) },
-                Enumerable.Range(0, zones).Select(i => new SpiralZoneRow(i, "P1", i * 400, (i + 1) * 400, 10, zones == 1 ? 0 : 250 + i * 5)),
+            return PileSchedule.Build(new PileProject(preferences, new[] { new PileTypeRow(0, mark, 1000, 75, length, piles) },
+                new[] { new LongitudinalZoneRow(0, mark, 0, length, 12, 20) },
+                Enumerable.Range(0, zones).Select(i => new SpiralZoneRow(i, mark, i * 400, (i + 1) * 400, 10, zones == 1 ? 0 : 250 + i * 5)),
                 Array.Empty<RingZoneRow>(), Array.Empty<PileRow>())).Types.Single();
+        }
+
+        /// <summary>The form names the title block's legal owner at its top; empty where the project names none.</summary>
+        [Theory]
+        [InlineData("Dana Engineering Consultants", "Dana Engineering Consultants")]
+        [InlineData("  ", "")]
+        [InlineData(null, "")]
+        public void Detailer_is_the_titles_legal_owner(string legalOwner, string detailer)
+        {
+            var preferences = new PilePreferences(12000, 40, 60, 40, 100);
+            var title = new TitleBlock(legalOwner, "Project", "", "AB", "CD", "", "FOR APPROVAL", "", null);
+            Assert.Equal(detailer, BarScheduleForm.Of(Type(preferences), preferences, title, Array.Empty<Revision>(), 3).Single().Detailer);
         }
 
         /// <summary>Each page starts with the member and has a separate reference and total.</summary>
@@ -95,6 +108,8 @@ namespace RebarX.UI.Tests
             var preferences = new PilePreferences(12000, 40, 60, 40, 100);
             var type = Type(preferences, count - 1);
             Assert.Equal(count, type.Bars.Count);
+            Assert.Equal(count == 21 ? "P1-03 01" : "P1-03 01 TO P1-03 02",
+                BarScheduleForm.References(type, Title, Array.Empty<Revision>(), 3));
             var pages = BarScheduleForm.Of(type, preferences, Title, Array.Empty<Revision>(), 3);
             Assert.Equal(count - 20, pages.Count);
             Assert.Equal(21, pages[0].Rows.Count);
@@ -155,6 +170,7 @@ namespace RebarX.UI.Tests
             var none = PileSchedule.Build(new PileProject(preferences, new[] { new PileTypeRow(0, "P1", 1000, 75, 400, 1) },
                 Array.Empty<LongitudinalZoneRow>(), Array.Empty<SpiralZoneRow>(), Array.Empty<RingZoneRow>(), Array.Empty<PileRow>())).Types.Single();
             Assert.Empty(none.Bars);
+            Assert.Null(BarScheduleForm.References(none, Title, Array.Empty<Revision>(), 3));
             Assert.Empty(BarScheduleForm.Of(none, preferences, Title, Array.Empty<Revision>(), 3));
             Assert.Null(BarScheduleForm.LeftOut(Type(preferences, 2)));
         }

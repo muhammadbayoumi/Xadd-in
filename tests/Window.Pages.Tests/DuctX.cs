@@ -430,7 +430,8 @@ namespace mbi.samples
 
         public void Check() => _checks.Start();
 
-        public ProjectFileResults Results => null;
+        /// <summary>None, unless a test gives some.</summary>
+        public ProjectFileResults Results { get; set; }
 
         public ReadResult ReadResults(TableSchema schema) => ReadResult.Fail(WriteOutcome.Missing, "A sample keeps no results.");
 

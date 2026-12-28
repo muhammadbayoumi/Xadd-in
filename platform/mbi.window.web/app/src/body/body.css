@@ -12,3 +12,39 @@
   text-align: center;
   overflow-wrap: anywhere;
 }
+
+/* The drawing comes first for F6. Tab follows the visible order, from the choices down. */
+.drawing-body {
+  display: flex;
+  flex-direction: column;
+  reading-flow: flex-visual;
+  flex: 1;
+  min-height: 0;
+}
+
+.drawing-body > .choice-row { flex: none; padding: var(--room-top) 14px 0; }
+.drawing-body .pane-tools { padding: 0 14px; }
+.drawing-body .pane-notes { padding: 0 14px; max-height: 2lh; }
+.drawing-body .pane-none, .drawing-body .drawings { order: 1; }
+.drawing-body .pane-none { overflow-wrap: anywhere; overflow: auto; }
+.drawing-body .drawings, .drawing-body .drawing { background: transparent; }
+.sheet-paper {
+  fill: var(--drawing-paper);
+  stroke: var(--color-border);
+  vector-effect: non-scaling-stroke;
+}
+
+/* Use the light system paper and ink even when the surrounding controls are dark. */
+.drawing-body .sheet {
+  color-scheme: light;
+  --drawing-paper: Canvas;
+  --drawing-ink: CanvasText;
+  --drawing-annotation: var(--drawing-ink);
+  --drawing-structure: var(--drawing-ink);
+  --drawing-section-cut: var(--drawing-ink);
+}
+
+@media (max-height: 400px) {
+  .drawing-body > .choice-row { padding-top: 0; }
+  .drawing-body .pane-tools { height: 28px; }
+}

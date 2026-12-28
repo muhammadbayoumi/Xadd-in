@@ -64,7 +64,7 @@ namespace mbi.platform.projects
         /// <param name="to">What it is to have.</param>
         /// <param name="names">The workbook's rows that are in both, by their name there: their name now.</param>
         /// <param name="formulas">Which of the workbook's cells hold a formula: nothing is written over one.</param>
-        internal BookWriting(TableSchema schema, TableContent from, TableContent to, IReadOnlyDictionary<string, string> names, FormulaCells formulas) : this(schema, from, names)
+        internal BookWriting(TableSchema schema, TableContent from, TableContent to, IReadOnlyDictionary<string, string> names, FormulaCells formulas) : this(schema, from = from.WithNewColumnsOf(schema, to), names)
         {
             _to = to;
             CellValue[][] here = Under(to);
@@ -387,6 +387,9 @@ namespace mbi.platform.projects
         /// <param name="ties">The rows that are in the workbook; none where a column is gone, so that no row can be told this way.</param>
         internal TableContent After(TableContent now, FormulaCells formulas, out IReadOnlyDictionary<string, string> names, out IReadOnlyList<Tie> ties)
         {
+            // A column that was to come with its first value is not there yet, or is.
+            now = now.WithNewColumnsOf(_schema, _to);
+
             // Its columns as they were: the user can have put others in, or moved them. Where one is gone, nothing is told by a row.
             int[] places = Enumerable.Range(0, _from.Headers.Count).Select(c => ColumnIn(now, _from, c)).ToArray();
             bool isOne = places.All(c => c >= 0);

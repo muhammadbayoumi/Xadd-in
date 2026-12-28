@@ -227,7 +227,7 @@ namespace RebarX.UI.Tests
 
             Assert.False(Enum.IsDefined(typeof(RingDistribution), input.Project.Preferences.RingDistribution));
             PileSchedule schedule = PileSchedule.Build(input.Project);
-            Issue issue = Cutting.ButNotices(schedule.Issues).Single(i => i.RuleId != PileRules.RingGapsDiffer);
+            Issue issue = Assert.Single(Cutting.ButNotices(schedule.Issues));
             Assert.Equal(PileRules.ValueImpossible + " Warning", issue.RuleId + " " + issue.Severity);
             Assert.Equal("Settings RebarX_Settings 5 '' Ring distribution", Describe(input.Find(issue.Cells.Single())));
             Assert.Empty(schedule.Types.Single().Blocked);
@@ -283,7 +283,7 @@ namespace RebarX.UI.Tests
 
             BbsSchedule bbs = BbsSchedule.Of(input);
             IReadOnlyList<string> lines = BbsSummary.Lines(bbs);
-            Assert.StartsWith("Errors 0 \u00B7 Warnings 2 ", lines[0]);
+            Assert.StartsWith("Errors 0 \u00B7 Warnings 1 ", lines[0]);
             Assert.False(bbs.IsPartial);
             Assert.Contains("Every pile type is complete.", lines);
             string warning = Assert.Single(lines, line => line.Contains("RebarX_Settings row 5, Spiral at a cage joint"));
@@ -1150,9 +1150,9 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpiralAtCageJoint),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.FullStockBars),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.DetailingReference),
-                                        "Spiral into the pile cap", "Spiral height in the pile cap", "Spiral and rings 75 mm from head" },
+                                        "Spiral into the pile cap", "Spiral height in the pile cap", "Spiral and rings 75 mm from head", "Legal owner" },
                          headers.Skip(embedment + 1));
-            Assert.Equal(35, settings.Problems.Count);
+            Assert.Equal(36, settings.Problems.Count);
             Assert.True(input.Project.Preferences.TransverseBelowHead);
             Assert.False(input.Project.Preferences.SpiralIntoCap);
             Assert.True(double.IsNaN(input.Project.Preferences.SpiralIntoCapLength));

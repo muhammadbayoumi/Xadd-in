@@ -1882,13 +1882,16 @@ def own_rings(zones, s):
     return found
 
 
-def last_gaps(zones, own):
-    """Each ring zone's last gap, None where it has none; its first ring can be the one it shares with the zone above."""
+def changed_gaps(zones, own):
+    """Each ring zone's widest gap where none of its gaps is its spacing or one is wider, else None (the owner, #2470).
+    Its first ring can be the one it shares with the zone above."""
     gaps = []
     for z, at in zip(zones, own):
-        if len(at) == 1 and at[0] > z["from"] + TOL and any(abs(x - z["from"]) < TOL for other in own for x in other):
+        if at and at[0] > z["from"] + TOL and any(abs(x - z["from"]) < TOL for other in own for x in other):
             at = [z["from"]] + at
-        gaps.append(at[-1] - at[-2] if len(at) > 1 else None)
+        steps = [b - a for a, b in zip(at, at[1:])]
+        changed = steps and (all(abs(g - z["spacing"]) > TOL for g in steps) or max(steps) > z["spacing"] + TOL)
+        gaps.append(max(steps) if changed else None)
     return gaps
 
 
@@ -2469,8 +2472,7 @@ def schedule(case, suggest=True, rise=None):
             rings = ring_bars(ring_zones, Di, stretches(groups) if sizes_vary else one, laps["ring"],
                               s, step, dim, ring_extra)
             bars += rings
-            gaps = [(z, gap) for z, gap in zip(ring_zones, last_gaps(ring_zones, made_rings))
-                    if gap is not None and abs(gap - z["spacing"]) > TOL]
+            gaps = [(z, gap) for z, gap in zip(ring_zones, changed_gaps(ring_zones, made_rings)) if gap is not None]
             if gaps:
                 data = dict(type=mark, option=s["ringDistribution"], zones=len(gaps))
                 for n, (z, gap) in enumerate(gaps, 1):

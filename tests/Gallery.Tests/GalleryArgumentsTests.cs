@@ -31,6 +31,7 @@ namespace Gallery.Tests
 
             Assert.Equal(GalleryCommand.Budget, parsed.Command);
             Assert.Equal(60, parsed.Minutes);
+            Assert.Equal(0, parsed.Runs);
             Assert.Equal(@"C:\budget\run 1", parsed.Folder);
         }
 
@@ -79,6 +80,28 @@ namespace Gallery.Tests
         }
 
         [Theory]
+        [InlineData("1", null)]
+        [InlineData("5", null)]
+        [InlineData("5", "piles.xlsx")]
+        [InlineData("20", null)]
+        public void Web_start_takes_one_to_twenty_runs_and_an_optional_workbook(string runs, string file)
+        {
+            var parsed = GalleryArguments.Parse(new[] { "--web-start", runs, "out", file }.Where(a => a != null).ToArray());
+            Assert.Equal(GalleryCommand.WebStart, parsed.Command);
+            Assert.Equal(int.Parse(runs), parsed.Runs);
+            Assert.Equal("out", parsed.Folder);
+            Assert.Equal(file, parsed.File);
+            Assert.Contains("mbi.gallery --web-start <runs> <folder> [file.xlsx]   opens the web window that many times and writes webstart.json; run it on a hidden desktop", GalleryArguments.Help);
+        }
+
+        [Theory]
+        [InlineData("--web-start", "0", "out")]
+        [InlineData("--web-start", "21", "out")]
+        [InlineData("--web-start", "-1", "out")]
+        [InlineData("--web-start", "1.5", "out")]
+        [InlineData("--web-start", "5")]
+        [InlineData("--web-start", "5", " ")]
+        [InlineData("--web-start", "5", "out", "a", "b")]
         [InlineData("--web-pages", "clay.dark", "piles.xlsx", "extra")]
         [InlineData("--capture")]
         [InlineData("--capture", "")]
@@ -100,6 +123,7 @@ namespace Gallery.Tests
             Assert.Equal(GalleryCommand.Usage, parsed.Command);
             Assert.Null(parsed.Folder);
             Assert.Equal(0, parsed.Minutes);
+            Assert.Equal(0, parsed.Runs);
             Assert.Null(parsed.Look);
             Assert.Null(parsed.Type);
         }

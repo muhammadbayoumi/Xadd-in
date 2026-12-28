@@ -62,7 +62,8 @@ namespace Gallery.Tests
                     using var engine = new WebEngine(root, HoldWatch.Instance);
                     using var window = WebProduct.Open(look, engine, new ShellSettingsFile(root, log), log, owner, project).Window;
                     var page = new PilesPage(window, project);
-                    Until(() => Core(window) != null && page.Is("!!document.querySelector('.tables table')") && !page.Checking);
+                    OpenPiles(window);
+                    Until(() => !page.Checking);
                     page.Size(1100, 640);
                     walk(page);
                     Until(() => !page.Checking);
@@ -80,6 +81,13 @@ namespace Gallery.Tests
                     });
                 }
             }, TimeSpan.FromSeconds(400));
+        }
+
+        internal static void OpenPiles(WebWindow window)
+        {
+            Until(() => Core(window) != null && Script(window, "!!document.querySelector('.tables table')") == "true");
+            Script(window, "[...document.querySelectorAll('.nav-row[data-level=\"3\"] .fade')].find(e => e.textContent === 'Piles').click()");
+            Until(() => Script(window, "document.querySelector('.tables table')?.textContent.includes('Easting')") == "true");
         }
 
         private static void Save(Projects projects, OpenProject project, string path, string name)

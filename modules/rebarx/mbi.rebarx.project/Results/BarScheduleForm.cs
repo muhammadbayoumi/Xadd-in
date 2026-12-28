@@ -22,6 +22,8 @@ namespace mbi.rebarx.ui.results
         });
 
         internal string Project { get; }
+        /// <summary>The firm the form names at its top: the title block's legal owner. Empty until the project names one (#2592).</summary>
+        internal string Detailer { get; }
         internal string Member { get; }
         internal string DrawnBy { get; }
         internal string CheckedBy { get; }
@@ -41,6 +43,23 @@ namespace mbi.rebarx.ui.results
         internal IReadOnlyList<string> Notes { get; }
         internal IReadOnlyList<string> StatusLegend { get; } = Array.AsReadOnly(new[] { "P PRELIMINARY", "T TENDER", "C CONSTRUCTION" });
 
+        private static int PageCount(PileTypeSchedule type) => (type.Bars.Count + RowsPerPage - 1) / RowsPerPage;
+
+        private static string PageReference(string drawing, int page, string revision) =>
+            drawing + " " + page.ToString("00", CultureInfo.InvariantCulture)
+            + (string.IsNullOrEmpty(revision) ? "" : " " + revision);
+
+        /// <summary>The first to last A4 page references for the A1 sheet, or null for no pages.</summary>
+        internal static string References(PileTypeSchedule type, TitleBlock title, IReadOnlyList<Revision> revisions, int sheet)
+        {
+            int count = PageCount(type);
+            if (count == 0) return null;
+            string drawing = title.DrawingNumber(type.Mark, sheet);
+            string revision = revisions.LastOrDefault()?.Rev;
+            string first = PageReference(drawing, 1, revision);
+            return count == 1 ? first : first + " TO " + PageReference(drawing, count, revision);
+        }
+
         /// <summary>
         /// The type's pages in order; none for a type with no bar, which <see cref="BbsSchedule.LeftOut"/> names with its reason.
         /// </summary>
@@ -55,7 +74,7 @@ namespace mbi.rebarx.ui.results
         internal static IReadOnlyList<BarScheduleForm> Of(PileTypeSchedule type, PilePreferences preferences, TitleBlock title,
                                                          IReadOnlyList<Revision> revisions, int sheet)
         {
-            int count = (type.Bars.Count + RowsPerPage - 1) / RowsPerPage;
+            int count = PageCount(type);
             string drawing = title.DrawingNumber(type.Mark, sheet);
             Revision latest = revisions.LastOrDefault();
             var pages = new List<BarScheduleForm>(count);
@@ -68,14 +87,14 @@ namespace mbi.rebarx.ui.results
                                 int page, int count)
         {
             Project = title.Project;
+            Detailer = title.LegalOwner;
             Member = "PILE TYPE " + type.Mark;
             DrawnBy = title.DrawnBy;
             CheckedBy = title.CheckedBy;
             RevisionMark = latest?.Rev ?? "";
             RevisionDate = latest?.Date ?? "";
             Page = FormattableString.Invariant($"{page} OF {count}");
-            Reference = drawing + " " + page.ToString("00", CultureInfo.InvariantCulture)
-                      + (RevisionMark.Length == 0 ? "" : " " + RevisionMark);
+            Reference = PageReference(drawing, page, RevisionMark);
 
             bool known = type.PilesKnown();
             decimal total = 0;

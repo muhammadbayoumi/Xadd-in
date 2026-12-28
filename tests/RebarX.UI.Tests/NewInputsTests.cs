@@ -82,9 +82,7 @@ namespace RebarX.UI.Tests
                     Assert.Contains(extra, b => b.Bar == 12 && b.Length == cut && b.PerPile == 1);
                     Assert.Contains(extra, b => b.Bar == 20 && b.PerPile == 1);
                 }
-                // The case's last ring gap, which its bottom ring shortens, is told with or without the cap's spiral (#2470).
-                Assert.Single(RebarXFindings.Of(book, default).Findings, f => f.RuleId == PileRules.RingGapsDiffer);
-                var findings = RebarXFindings.Of(book, default).Findings.Where(f => f.RuleId != PileRules.RingGapsDiffer).ToList();
+                var findings = RebarXFindings.Of(book, default).Findings;
                 if (rule == null) Assert.Empty(findings);
                 else
                 {
@@ -315,7 +313,8 @@ namespace RebarX.UI.Tests
             // The new project's row, the record's rows, and the sheets' descriptions: none names a column that is not there.
             string[] words = Covered.Select(c => c.Substring(c.IndexOf(' ') + 1)).ToArray();
             Assert.Empty(RebarXTables.StartingSettingsRow().Keys.Intersect(words));
-            Assert.Equal(RebarXTables.Settings.Columns.Select(c => c.Header).OrderBy(h => h, StringComparer.Ordinal),
+            // The Legal owner's control belongs to the new Settings page (#1948).
+            Assert.Equal(RebarXTables.Settings.Columns.Select(c => c.Header).Where(h => h != RebarXTables.LegalOwnerSpec.Header).OrderBy(h => h, StringComparer.Ordinal),
                          Rows().SelectMany(r => new[] { r.Header, r.UnitHeader }).Where(h => h != null).OrderBy(h => h, StringComparer.Ordinal));
             foreach (TableSchema table in RebarXTables.All)
                 Assert.DoesNotContain(words.Concat(new[] { "CSL", "1:N" }), w => table.Layout.Description.Contains(w));

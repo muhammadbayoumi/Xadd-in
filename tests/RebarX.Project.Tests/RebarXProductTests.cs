@@ -34,12 +34,13 @@ namespace RebarX.Project.Tests
         private readonly string _folder = Path.Combine(Path.GetTempPath(), "RebarXProductTests-" + Guid.NewGuid().ToString("N"));
         private readonly List<string> _logged = new List<string>();
         private readonly RebarXProduct _product = new RebarXProduct(() => Opened, SheetFontOfWindows.Read);
+        private readonly Sha256 _hasher = new Sha256();
         private readonly Projects _projects;
 
         public RebarXProductTests()
         {
             Directory.CreateDirectory(_folder);
-            _projects = new Projects(new IProduct[] { _product }, new ProjectFiles(), new Sha256(), new AtOnce(), new Log(_logged), () => Opened, TimeSpan.Zero);
+            _projects = new Projects(new IProduct[] { _product }, new ProjectFiles(), _hasher, new AtOnce(), new Log(_logged), () => Opened, TimeSpan.Zero);
         }
 
         public void Dispose()
@@ -140,6 +141,28 @@ namespace RebarX.Project.Tests
             project.Edits.Undo();
             Assert.True(work.IsUpToDate);
             Assert.Same(original, work.Results);
+        }
+
+        // A page asks at each drawing of it, so the tables are not hashed again until one of them changed.
+        [Fact]
+        public void The_fingerprint_is_worked_out_once_for_each_state_of_the_tables()
+        {
+            OpenProject project = Open(Simple);
+            RebarXProject work = Of(project);
+            int hashed = _hasher.Count;
+            Assert.True(work.IsUpToDate);
+            Assert.Equal(hashed, _hasher.Count);
+
+            Type(project, 1234);
+            Assert.False(work.IsUpToDate);
+            hashed = _hasher.Count;
+            Assert.False(work.IsUpToDate);
+            Assert.Equal(hashed, _hasher.Count);
+
+            // The one is of the sheet it made.
+            Assert.Null(work.Calculate());
+            Assert.True(work.IsUpToDate);
+            Assert.Equal(hashed + 1, _hasher.Count);
         }
 
         [Fact]
@@ -255,8 +278,7 @@ namespace RebarX.Project.Tests
             OpenProject project = Open(Simple);
             WorkbookSnapshot given = project.Edits.Current;
             AddPile(project);
-            // The pile's last ring gap, which the bottom ring shortens, is all there is to say of it (#2470).
-            Assert.Equal(new[] { PileRules.RingGapsDiffer }, (await project.Work.ValidateAsync(given, default)).Findings.Select(f => f.RuleId));
+            Assert.Empty((await project.Work.ValidateAsync(given, default)).Findings);
             Assert.Contains((await project.Work.ValidateAsync(project.Edits.Current, default)).Findings, f => f.RuleId != PileRules.RingGapsDiffer);
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => project.Work.ValidateAsync(given, new CancellationToken(true)));
         }
@@ -472,8 +494,11 @@ namespace RebarX.Project.Tests
 
         private sealed class Sha256 : IContentHasher
         {
+            internal int Count { get; private set; }
+
             public string Sha256Hex(string text)
             {
+                Count++;
                 using (SHA256 hash = SHA256.Create()) return string.Concat(hash.ComputeHash(Encoding.UTF8.GetBytes(text)).Select(b => b.ToString("x2")));
             }
         }

@@ -127,13 +127,7 @@ namespace mbi.rebarx.ui
         /// the two joined by " · " as the Issues tab joins them (#1438); empty where the core found neither. An Info is not
         /// counted: the grid marks errors and warnings only (TableEditor.Answers.cs, Severity.Info).
         /// </summary>
-        internal static string ChecksWords(int errors, int warnings)
-        {
-            var parts = new List<string>(2);
-            if (errors > 0) parts.Add(Plural(errors, "error"));
-            if (warnings > 0) parts.Add(Plural(warnings, "warning"));
-            return string.Join(" · ", parts);
-        }
+        internal static string ChecksWords(int errors, int warnings) => Counts.ErrorsAndWarnings(errors, warnings);
 
         // A result column in its table's place, with its unit (null where it has none), its value for each row the window
         // holds: the dash for a row the read does not hold with the values the window holds (RebarXRead.TryRead), and for every
@@ -232,8 +226,5 @@ namespace mbi.rebarx.ui
         // A whole number in a cell of words, as the grid writes one in a whole-number column beside it: in its format and in
         // the separators it takes by default, as a zone's span does (RebarXDerived.Span, #1395).
         private static string Whole(int value) => value.ToString(TableNumbers.Whole, CultureInfo.CurrentCulture);
-
-        private static string Plural(int count, string word) =>
-            count.ToString(CultureInfo.InvariantCulture) + " " + (count == 1 ? word : word + "s");
     }
 }

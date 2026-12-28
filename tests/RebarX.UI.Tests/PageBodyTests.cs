@@ -220,8 +220,8 @@ namespace RebarX.UI.Tests
                 DataGridViewRow p1 = grid.Rows[0];
                 Assert.Equal(CellValue.FromNumber(BbsMasses.KgPerPile(type).Value), p1.Cells[RebarXResults.MassPerPile].Value);
                 Assert.Equal(CellValue.FromNumber(BbsMasses.TypeKg(type).Value), p1.Cells[RebarXResults.Mass].Value);
-                // The last ring gap, which the bottom ring shortens (#2470).
-                Assert.Equal(CellValue.FromText("1 warning"), p1.Cells[RebarXResults.Checks].Value);
+                // Nothing to warn of: a shorter last ring gap only shows on the drawing (#2470).
+                Assert.Equal(CellValue.Empty, p1.Cells[RebarXResults.Checks].Value);
             });
         }
 
@@ -238,7 +238,7 @@ namespace RebarX.UI.Tests
                 Panel body = Body(content, RebarXContent.PileTypesPage);
                 form.Controls.Add(body);
                 IntPtr made = form.Handle;
-                Assert.Equal(CellValue.FromText("1 warning"), Grid(Child<TableView>(body)).Rows[0].Cells[RebarXResults.Checks].Value);
+                Assert.Equal(CellValue.Empty, Grid(Child<TableView>(body)).Rows[0].Cells[RebarXResults.Checks].Value);
                 int once = hasher.Calls;
                 Assert.True(once > 0, "The columns read the tables through a snapshot.");
 
@@ -795,7 +795,7 @@ namespace RebarX.UI.Tests
                 Assert.False((bool)Assert.IsAssignableFrom<DataGridViewCheckBoxCell>(cap.Cells["Value"]).Value);
                 Assert.True(string.IsNullOrEmpty(cap.Cells["Unit"].Value as string));
                 Assert.Equal("mm", Row(sections, H(PileTables.SpiralIntoCapLength)).Cells["Unit"].Value);
-                Assert.Equal(expected.Keys.Concat(new[] { H(PileTables.RoundAsCode), H(PileTables.ShowLapSections), H(PileTables.SpiralIntoCap), "Spiral and rings 75 mm from head", H(PileTables.ProjectionUnit) }).OrderBy(k => k, StringComparer.Ordinal),
+                Assert.Equal(expected.Keys.Concat(new[] { H(PileTables.RoundAsCode), H(PileTables.ShowLapSections), H(PileTables.SpiralIntoCap), "Spiral and rings 75 mm from head", RebarXTables.LegalOwnerSpec.Header, H(PileTables.ProjectionUnit) }).OrderBy(k => k, StringComparer.Ordinal),
                              RebarXTables.BlankChoices(PileTables.Settings).Select(c => c.Key).OrderBy(k => k, StringComparer.Ordinal));
                 DataGridViewCell box = sections.SelectMany(g => g.Rows.Cast<DataGridViewRow>())
                                                .Single(r => string.Equals(r.Cells["Column"].Value as string, H(PileTables.RoundAsCode), StringComparison.Ordinal))
@@ -863,13 +863,17 @@ namespace RebarX.UI.Tests
             Assert.DoesNotMatch(InternalCode, words);
         }
 
+        // The Legal owner control belongs to the new Settings page (#1948).
+        private static IEnumerable<string> VisibleSettingsHeaders() => RebarXTables.Settings.Columns
+            .Select(c => c.Header).Where(h => h != RebarXTables.LegalOwnerSpec.Header);
+
         [Fact]
         public void Every_Settings_column_shows_once_in_the_sections()
         {
             List<string> shown = RebarXSettings.Sections.SelectMany(s => s.Rows).Where(r => !r.IsFixed)
                 .SelectMany(r => new[] { r.Header, r.UnitHeader }).Where(h => h != null).ToList();
             Assert.Equal(shown.Count, shown.Distinct(StringComparer.OrdinalIgnoreCase).Count());
-            Assert.Equal(RebarXTables.Settings.Columns.Select(c => c.Header).OrderBy(h => h, StringComparer.Ordinal),
+            Assert.Equal(VisibleSettingsHeaders().OrderBy(h => h, StringComparer.Ordinal),
                          shown.OrderBy(h => h, StringComparer.Ordinal));
         }
 
@@ -1144,7 +1148,7 @@ namespace RebarX.UI.Tests
         private static void EveryColumnOnce(TableView settings)
         {
             DataGridView table = Grid(settings);
-            string[] columns = RebarXTables.Settings.Columns.Select(c => c.Header).ToArray();
+            string[] columns = VisibleSettingsHeaders().ToArray();
             List<DataGridView> sections = Sections(settings);
             List<string> rows = sections.SelectMany(Column).ToList();
             string unitHeader = RebarXTables.HeaderOf(PileTables.Settings, PileTables.ProjectionUnit);

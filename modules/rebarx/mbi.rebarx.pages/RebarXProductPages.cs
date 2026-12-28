@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using mbi.platform;
 using mbi.platform.editing;
@@ -36,7 +37,9 @@ namespace mbi.rebarx.pages
         private readonly IProject _project;
         private readonly RebarXProject _work;
         private readonly IModuleLog _log;
-        private readonly WindowPage _page;
+        private readonly WindowPage[] _pages;
+        private readonly ProductPage[] _inputs;
+        private SelectionChannel _followed;
         private readonly PileDrawingBodies _bodies = new PileDrawingBodies();
         private RebarXRead _drawn;
         private RebarXSheets _sheets;
@@ -47,14 +50,17 @@ namespace mbi.rebarx.pages
             _project = project;
             _work = work;
             _log = log;
-            var piles = RebarXPages.Of(RebarXPages.PilesPage);
-            _page = new WindowPage(piles.Id, piles.Title, opensWithTab: RebarXTabs.OpensWith(piles.Id), section: piles.Section);
+            _inputs = new ProductPage[] { new PileTypesPage(work), new CagePage(), new PilesPage(work), new PileCapsPage() }
+                .Where(page => page.Offered).ToArray();
+            _pages = _inputs.Select(page => RebarXPages.Of(page.Id))
+                .Select(page => new WindowPage(page.Id, page.Title, opensWithTab: RebarXTabs.OpensWith(page.Id), section: page.Section))
+                .ToArray();
             Count();
-            var element = new PageElement(RebarXPages.ElementId, "Piles", new[] { _page });
+            var element = new PageElement(RebarXPages.ElementId, "Piles", _pages);
             var group = new PageGroup(RebarXPages.GroupId, RebarXProduct.ProductName, PageGroupKind.Module, new[] { element }, RebarXPages.Glyph);
             Content = new WindowContent(new[] { group }, RebarXTabs.All.Select(tab => new SideTab(tab.Id, tab.Title)));
             project.Edits.ModelChanged += Changed;
-            _page.Selection.Changed += Selected;
+            foreach (var page in _pages) page.Selection.Changed += Selected;
         }
 
         /// <inheritdoc/>
@@ -82,7 +88,8 @@ namespace mbi.rebarx.pages
         /// <inheritdoc/>
         public PageData Body(string pageOrTabId)
         {
-            if (pageOrTabId == _page.Id) return PilesBody.Of(_work.ReadOf);
+            var input = _inputs.FirstOrDefault(page => page.Id == pageOrTabId);
+            if (input != null) return input.Body();
             if (pageOrTabId != RebarXTabs.PlanId && pageOrTabId != RebarXTabs.DrawingId)
                 throw new ArgumentException("Unknown RebarX page or tab.", nameof(pageOrTabId));
 
@@ -99,33 +106,23 @@ namespace mbi.rebarx.pages
         {
             var before = _bodies.Selected;
             string choice = _mark;
-            Follow(args.Selection);
+            _followed = (SelectionChannel)sender;
+            Follow();
             if (!before.Equals(_bodies.Selected)) BodyChanged?.Invoke(RebarXTabs.PlanId);
             if (_mark != choice) BodyChanged?.Invoke(RebarXTabs.DrawingId);
         }
 
-        private void Follow(PageSelection cell)
+        private void Follow()
         {
-            _bodies.Selected = default(EntityRef);
-            if (cell == null || !_project.Edits.Current.Tables.TryGetValue(cell.TableId, out var table)) return;
-            var row = table.Rows.FirstOrDefault(r => r.SheetRow == cell.SheetRow);
-            if (row == null) return;
+            // The plan marks the pile that Piles' cursor is on, whichever page moved last: Piles opened again at the same cell tells nothing.
+            string pile = RowOf(Content.Page(RebarXPages.PilesPage).Selection.Current)?.Key;
+            _bodies.Selected = string.IsNullOrWhiteSpace(pile) ? default(EntityRef) : TableEntities.Row(PileTables.Piles, pile);
 
-            switch (cell.TableId)
-            {
-                case PileTables.Piles:
-                    if (!string.IsNullOrWhiteSpace(row.Key)) _bodies.Selected = TableEntities.Row(cell.TableId, row.Key);
-                    break;
-                case PileTables.Types:
-                case PileTables.Longitudinal:
-                case PileTables.Spiral:
-                case PileTables.Rings:
-                    break;
-                default:
-                    return;
-            }
-
-            if (_page.Selection.Source == SelectionSource.Opened) return;
+            var cell = _followed?.Current;
+            var row = RowOf(cell);
+            if (row == null || !WithType.Contains(cell.TableId)) return;
+            // After an edit the row at the kept place can be another one. The window tells the right place, or the new name, right after (#2627).
+            if (_followed.Source == SelectionSource.Opened || !string.Equals(row.Key ?? "", cell.Key ?? "", StringComparison.Ordinal)) return;
             var type = row[RebarXTables.HeaderOf(cell.TableId, PileTables.Type)].ToString().Trim();
             if (type.Length == 0 || string.Equals(type, _rowType, StringComparison.OrdinalIgnoreCase)) return;
             var read = _work.Read;
@@ -135,23 +132,37 @@ namespace mbi.rebarx.pages
             if (drawn != null) _mark = _rowType = drawn.Mark;
         }
 
+        // The tables whose rows name a pile type.
+        private static readonly string[] WithType = { PileTables.Piles, PileTables.Types, PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings };
+
+        private RowSnapshot RowOf(PageSelection cell) =>
+            cell != null && _project.Edits.Current.Tables.TryGetValue(cell.TableId, out var table) ? table.Rows.FirstOrDefault(r => r.SheetRow == cell.SheetRow) : null;
+
         private void Prepare(RebarXRead read)
         {
             if (_drawn == read) return;
             _sheets = RebarXSheets.Of(read, _log);
             _drawn = read;
         }
-        private void Count() => _page.Count = _work.ReadOf(RebarXTables.Piles).Snapshot?.Rows.Count;
+
+        private void Count()
+        {
+            foreach (var page in _pages)
+            {
+                var definition = RebarXPages.Of(page.Id);
+                if (definition.CountsRows) page.Count = _work.ReadOf(definition.Tables[0].Schema).Snapshot?.Rows.Count;
+            }
+        }
 
         private void Changed(object sender, ModelChange change)
         {
             Count();
-            Follow(_page.Selection.Current);
+            Follow();
             StatusChanged?.Invoke();
             BodyChanged?.Invoke(RebarXTabs.PlanId);
             BodyChanged?.Invoke(RebarXTabs.DrawingId);
-            if (change.Tables.Contains(PileTables.Types) || change.Tables.Contains(PileTables.Caps))
-                BodyChanged?.Invoke(_page.Id);
+            foreach (var page in _inputs)
+                if (page.Follows(change)) BodyChanged?.Invoke(page.Id);
         }
 
         /// <inheritdoc/>
@@ -164,7 +175,7 @@ namespace mbi.rebarx.pages
         /// <inheritdoc/>
         public void Dispose()
         {
-            _page.Selection.Changed -= Selected;
+            foreach (var page in _pages) page.Selection.Changed -= Selected;
             _project.Edits.ModelChanged -= Changed;
         }
     }

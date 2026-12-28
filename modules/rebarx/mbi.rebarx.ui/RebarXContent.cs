@@ -134,8 +134,8 @@ namespace mbi.rebarx.ui
         private readonly Dictionary<string, Panel> _bodies = new Dictionary<string, Panel>(StringComparer.Ordinal);
         // The Drawing tab's body: made when the window asks for it, and filled again at each Recognize.
         private readonly RebarXDrawingTab _drawing;
-        // The core's results the input pages show beside their inputs (#1378 part 2), from the reads now.
-        private readonly RebarXResults _results;
+        // The tables' parts as data, the core's results among them (#1378 part 2), from the reads now: the web window takes the same.
+        private readonly RebarXParts _parts;
         private readonly RebarXReads _core;
         // What the window writes through (#1285): null where the host has no table store, or the press no workbook, and the
         // window then only reads.
@@ -177,7 +177,7 @@ namespace mbi.rebarx.ui
         // here, as Current does not hold it. Null where there is no service.
         private readonly KeptReads _kept;
         // Pile types' views now shown: their italic Cover and Pile count follow Settings and Piles (#1318's gate, quality S2).
-        private readonly List<TableView> _typeViews = new List<TableView>();
+        private readonly List<(TableView View, TableSchema Schema)> _typeViews = new List<(TableView View, TableSchema Schema)>();
         private readonly CageZones _cage;
         // The zone views now shown, each with its table and its empty state's Add: their rows are the chosen type's, and follow a
         // change of it, and so do the words they say while they show none.
@@ -227,7 +227,7 @@ namespace mbi.rebarx.ui
                 action: new ButtonAction(Calculate, () => _calculate.CanRun(_reads)));
             _create = new RebarXCreate(creation, workbook);
             _core = new RebarXReads(hasher, context?.Log, () => _reads) { Typed = () => _typed };
-            _results = new RebarXResults(_core);
+            _parts = new RebarXParts(ReadOf, new RebarXResults(_core), _cage);
             // The tab's export writes the sheet of the tables read now, and its "Saved" item joins the status line (#1315).
             // It draws from the results' own read of the tables: one schedule for each change (#1377 task 5, -7961871097).
             _drawing = new RebarXDrawingTab(context, _core.ReadOf, () => _reads, () =>
@@ -536,7 +536,7 @@ namespace mbi.rebarx.ui
         private void CountTyped()
         {
             if (_disposed) return;
-            foreach (TableView view in _typeViews.ToList()) Recompute(view);
+            foreach (var (view, _) in _typeViews.ToList()) Recompute(view);
         }
 
         // A press that needs the tables, Calculate or an export: the row being typed is judged in full, now.
@@ -1017,22 +1017,26 @@ namespace mbi.rebarx.ui
             if (_context == null) throw new InvalidOperationException("RebarX makes its tables only in a window.");
             TableView view = _context.CreateTable(schema);
             view.Dock = DockStyle.Fill;
-            if (caption != null) view.Caption = caption;
+            TablePart part = PartOf(view, schema);
+            if (part?.Caption != null || caption != null) view.Caption = part?.Caption ?? caption;
             _views.Add((view, schema));
             view.Disposed += (s, e) => _views.RemoveAll(kept => ReferenceEquals(kept.View, view));
             ReadResult read = ReadOf(schema);
-            // Piles comes whole from its page as data (#2067); the other tables until their pages do.
-            TablePart part = PartOf(schema);
-            TablePartWords words = part == null ? RebarXWords.Of(schema.TableId) : part.Words;
+            TablePartWords words = part?.Words;
             // Only a table the service writes takes data: Bar schedule, Calculate's output, never does, even with a store, as a
             // value typed there would be lost at the next Calculate (#1097).
             bool takesData = read.Found && _edits != null && RebarXTables.All.Contains(schema);
-            // The values the reading derives or takes from another table, in italics (#986, #1377 Q1 A): a zone's From–to; a
-            // type's blank Cover, Bottom cover and Pile count.
-            if (CageZones.IsZoneTable(schema))
+            // The values the reading derives or takes from another table, in italics (#986, #1377 Q1 A), the core's results (#1378 part 2), and the
+            // lists a cell picks from (#1301 part c): all before the first Bind.
+            if (part != null)
+            {
+                foreach (BlankFallback fallback in part.Fallbacks) view.SetFallback(fallback);
+                foreach (DerivedColumn derived in part.Derived) view.AddDerived(derived);
+                foreach (PickList list in part.Lists) SetList(view, list);
+            }
+            if (part?.Shows != null)
             {
                 _cageNumbers = view.NumberFormat;
-                foreach (DerivedColumn derived in RebarXDerived.ZoneSpans(schema, () => view.NumberFormat)) view.AddDerived(derived);
                 view.NumberFormatChanged += (s, e) =>
                 {
                     SetLists(view, schema);
@@ -1041,23 +1045,17 @@ namespace mbi.rebarx.ui
                     _cageNumbers = view.NumberFormat;
                     ShowTypeRow();
                 };
-                // Each zone's results from the core, after the table's last column (#1378 part 2).
-                foreach (DerivedColumn result in _results.ZoneColumns(schema)) view.AddDerived(result);
                 // The chosen type's zones alone (#1299 part b), before the first read is bound. Kept with its table while shown,
                 // so a change of type filters it again (ShowChosenType).
-                view.ShowOnly(_cage.ZonesOf(schema));
+                view.ShowOnly(part.Shows);
                 _zoneViews.Add((view, schema));
                 view.Disposed += (s, e) => _zoneViews.RemoveAll(kept => ReferenceEquals(kept.View, view));
             }
-            else if (schema == RebarXTables.PileTypes)
+            if (part?.Fallbacks.Count > 0)
             {
-                SetTypeFallbacks(view);
-                // Each type's Mass per pile, Mass and Checks, right after Pile count (#1378 part 2, the study's row 11; #1377
-                // task 5's rows 16-17, #1377 -7961871097).
-                foreach (DerivedColumn result in _results.TypeColumns(schema)) view.AddDerived(result);
                 // Kept while shown, so live follow sets them again (OnModelChanged).
-                _typeViews.Add(view);
-                view.Disposed += (s, e) => _typeViews.Remove(view);
+                _typeViews.Add((view, schema));
+                view.Disposed += (s, e) => _typeViews.RemoveAll(kept => ReferenceEquals(kept.View, view));
             }
             // Settings, one row, as its record in v26's three sections, a blank option in italics as the choice it takes (#1022).
             else if (schema == RebarXTables.Settings)
@@ -1065,10 +1063,8 @@ namespace mbi.rebarx.ui
                 foreach (BlankFallback fallback in RebarXDerived.SettingsFallbacks()) view.SetFallback(fallback);
                 view.ShowAsRecord(RebarXSettings.Sections);
             }
-            // Piles' Type and Cap and the zones' Bar pick from the workbook's lists (#1301 part c), set before the first Bind.
-            if (HasLists(schema))
+            if (part?.Lists.Count > 0)
             {
-                SetLists(view, schema);
                 _listViews.Add((view, schema));
                 view.Disposed += (s, e) => _listViews.RemoveAll(kept => ReferenceEquals(kept.View, view));
             }
@@ -1084,24 +1080,25 @@ namespace mbi.rebarx.ui
                 view.Bind(read.Snapshot);
                 // A found table with no row says so in the owner's words (rule 5). Its Add is the one over it (Attach), as #1887
                 // asked for one button to one purpose, and its «*» row takes a first value at once.
-                if (words != null) view.SetEmpty(_cage.EmptyWords(schema, words), null, null);
+                if (words != null) view.SetEmpty(words.Empty, null, null);
             }
             else view.SetEmpty(part == null ? Unread(schema, read) : part.WhyNoRows, null, null);
             if (part != null) view.AddedRow = part.AddedRow;
             FollowKeys(view);
-            if (takesData) Attach(view, schema, words, part == null ? KeyFaults.Refused : part.RefusalWords);
+            if (takesData) Attach(view, schema, part);
             return view;
         }
 
-        // A table's part of its page as data, as it is read now; null for a table whose page is not data yet.
-        private TablePart PartOf(TableSchema schema) => schema == RebarXTables.Piles ? PilesBody.Of(ReadOf).Tables[0] : null;
+        // A table's part of its page as data, as it is read now; null for Settings and for what Calculate prints.
+        private TablePart PartOf(TableView view, TableSchema schema) => _parts.Of(schema, () => view.NumberFormat);
 
         // The view takes data (rules 3, 4, 6 and 8): what is typed goes through the service, and the service's reads come back
         // into it. A keyed table has its Add and its «*» row; Settings has neither. A zone table's added row is the page's to
-        // place and to fill (ZoneFillOf, #1299 part b). The connection goes with the view, which a Recognize replaces, or with
-        // the content.
-        private void Attach(TableView view, TableSchema schema, TablePartWords words, Func<EditTicket, TableSnapshot, string> refusalWords)
+        // place and to fill (#1299 part b): Type and No. are then read-only and closed to a paste (TableView.SetFilled). The
+        // connection goes with the view, which a Recognize replaces, or with the content.
+        private void Attach(TableView view, TableSchema schema, TablePart part)
         {
+            var words = part?.Words;
             if (words != null)
             {
                 view.SetAdd(words.Add);
@@ -1109,7 +1106,18 @@ namespace mbi.rebarx.ui
                 view.NewRowText = words.NewRow;
                 view.ShowNewRowLine = true;
             }
-            IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, ZoneFillOf(view, schema), _cage.ZoneNumbersOf(schema), refusalWords);
+            // The view stays attached across type changes. Resolve the current part when an edit is sent.
+            Func<NewRowRead, NewRowFill> fill = null;
+            Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete = null;
+            if (part?.NewRow != null)
+            {
+                foreach (string header in part.Filled) view.SetFilled(header);
+                // With no type chosen by now there is none to give the row, and it is not sent without one.
+                fill = read => (PartOf(view, schema).NewRow ?? throw new InvalidOperationException("Cage has no pile type for the row."))(read);
+            }
+            if (part?.AfterDelete != null) afterDelete = deleted => PartOf(view, schema)?.AfterDelete?.Invoke(deleted);
+            IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, fill, afterDelete,
+                part == null ? KeyFaults.Refused : part.RefusalWords);
             _attached.Add(attached);
             view.Disposed += (s, e) =>
             {
@@ -1171,7 +1179,8 @@ namespace mbi.rebarx.ui
             // Pile types' italic Cover and Pile count come from Settings and Piles: set again when either changed.
             if (change.Tables.Any(id => id == RebarXTables.Settings.TableId || id == RebarXTables.Piles.TableId))
             {
-                foreach (TableView view in _typeViews.ToList()) SetTypeFallbacks(view);
+                foreach (var entry in _typeViews.ToList())
+                    foreach (var fallback in PartOf(entry.View, entry.Schema).Fallbacks) entry.View.SetFallback(fallback);
             }
             // The lists follow the tables they come from: Pile types, Pile caps and Settings (#1301 part c).
             if (change.Tables.Any(id => id == RebarXTables.PileTypes.TableId || id == RebarXTables.PileCaps.TableId
@@ -1202,7 +1211,7 @@ namespace mbi.rebarx.ui
         {
             var tables = new HashSet<string>(changed, StringComparer.Ordinal);
             _waiting.RemoveWhere(view => view.IsDisposed);
-            foreach (TableView view in _typeViews.ToList())
+            foreach (var (view, _) in _typeViews.ToList())
             {
                 if (!tables.Contains(RebarXTables.PileTypes.TableId)) Recompute(view);
             }
@@ -1325,13 +1334,6 @@ namespace mbi.rebarx.ui
             return place < 0 ? int.MaxValue : place;
         }
 
-        // Pile types' italic values from Settings and Piles as read now.
-        private void SetTypeFallbacks(TableView view)
-        {
-            foreach (BlankFallback fallback in RebarXDerived.TypeFallbacks(SnapshotOf(RebarXTables.Settings), SnapshotOf(RebarXTables.Piles)))
-                view.SetFallback(fallback);
-        }
-
         // Got it: the notice goes, and does not come back in this workbook.
         private void CloseUndoNotice()
         {
@@ -1374,16 +1376,10 @@ namespace mbi.rebarx.ui
             ShowTypeRow();
         }
 
-        // Whether a table has a list column (#1301 part c): Piles, for its Type and Cap, and each zone table, for its Bar. A zone
-        // table's Type is Cage's to fill where there is a type (#1299 part b), so it has no list.
-        private static bool HasLists(TableSchema schema) => schema == RebarXTables.Piles || CageZones.IsZoneTable(schema);
-
         // Piles offers the type and cap marks. Each zone table offers the project's bar sizes (#1301 part c).
         private void SetLists(TableView view, TableSchema schema)
         {
-            if (schema == RebarXTables.Piles)
-                foreach (PickList list in PartOf(schema).Lists) SetList(view, list);
-            else SetList(view, _cage.BarSizes(schema, view.NumberFormat));
+            foreach (PickList list in PartOf(view, schema).Lists) SetList(view, list);
         }
 
         internal static void SetBarSizes(TableView view, TableSchema schema, IReadOnlyList<double> sizes) =>
@@ -1397,22 +1393,10 @@ namespace mbi.rebarx.ui
         {
             foreach ((TableView view, TableSchema zones) in _zoneViews.ToList())
             {
-                view.ShowOnly(_cage.ZonesOf(zones));
-                TablePartWords words = RebarXWords.Of(zones.TableId);
-                if (words != null && ReadOf(zones).Found) view.SetEmpty(_cage.EmptyWords(zones, words), null, null);
+                var part = PartOf(view, zones);
+                view.ShowOnly(part.Shows);
+                if (ReadOf(zones).Found) view.SetEmpty(part.Words.Empty, null, null);
             }
-        }
-
-        // A zone table's fill for TableEdits.Attach, where a type is chosen (#1299 part b): with it, Type and No. are the page's
-        // own to fill as a row is sent, read-only and closed to a paste (TableView.SetFilled). Null for any other table, and for
-        // a zone table with no type to fill from, whose Type and No. stay the user's to type.
-        private Func<NewRowRead, NewRowFill> ZoneFillOf(TableView view, TableSchema schema)
-        {
-            if (!_cage.Fills(schema)) return null;
-            view.SetFilled(RebarXTables.HeaderOf(schema.TableId, PileTables.Type));
-            view.SetFilled(RebarXTables.HeaderOf(schema.TableId, RebarXTables.Zone));
-            // The view stays attached across a change of type. Read the choice as each row is sent.
-            return read => CageZones.ZoneFill(schema, CageType, read);
         }
 
         // Cage's body is made again from the next turn of the message loop, as a read is bound into a table (#979): the change
