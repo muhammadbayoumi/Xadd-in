@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.projects;
+using mbi.project.file;
 using mbi.rebarx.project;
 using mbi.window.core;
 using mbi.window.pages;
@@ -66,6 +67,77 @@ namespace RebarX.Pages.Tests
             if (calculate) Assert.True(Calculate.Place.Press());
             else Edit();
             Assert.Equal(new[] { "count 4" }, _events);
+        }
+
+        /// <summary>Runs what a save works out in the background once <see cref="Gate"/> opens.</summary>
+        private sealed class Held : mbi.platform.validation.IValidationScheduler
+        {
+            public TaskCompletionSource<bool> Gate;
+            public IDisposable After(TimeSpan delay, Action action) => null;
+            public async Task<T> Background<T>(Func<Task<T>> work)
+            {
+                if (Gate != null) await Gate.Task;
+                return await work();
+            }
+        }
+
+        /// <summary>
+        /// A save that joins what another program saved puts its results in with no word (#2801), over those of a Calculate pressed meanwhile. The page's words are of
+        /// the schedule that it shows, whichever that is.
+        /// </summary>
+        [Fact]
+        public async Task Schedule_shown_after_a_joined_save_says_whether_it_is_of_the_inputs()
+        {
+            string path = Path.Combine(_folder, "joined.xlsx");
+            using (var from = GetType().Assembly.GetManifestResourceStream("Cases/01-simple-pile.xlsx"))
+            using (var to = File.Create(path)) from.CopyTo(to);
+            var held = new Held();
+            using var projects = new Projects(new[] { _owner.Product }, new ProjectFiles(), new Sha256(), held, this, () => DateTimeOffset.Now, TimeSpan.Zero);
+            _project = (await projects.OpenAsync(path)).Project;
+            _pages = _owner.CreatePages(_project, _project.Work);
+            // With a time of its own in its results: two files that are the same are not joined.
+            var product = new RebarXProduct(() => DateTimeOffset.Now.AddHours(-1), RebarX.Tests.SheetFontOfWindows.Read);
+            using (var others = new Projects(new[] { product }, new ProjectFiles(), new Sha256(), this, this, () => DateTimeOffset.Now, TimeSpan.Zero))
+            {
+                var other = (await others.OpenAsync(path)).Project;
+                Assert.Equal(EditStatus.Written, Zone(other, "Count", 10));
+                Assert.Equal(FileProblem.None, (await others.SaveAsync(other)).Problem);
+            }
+
+            // The very edit of the other program, so that taking its change in alters no table here, and nothing tells the page.
+            Assert.Equal(EditStatus.Written, Zone(_project, "Count", 10));
+            held.Gate = new TaskCompletionSource<bool>();
+            var saving = projects.SaveAsync(_project);
+            Assert.Equal(EditStatus.Written, Zone(_project, "Bar", 32));
+            Assert.True(Button(Assert.Single(Schedule.Banners).Actions.Single()).Press());
+            Assert.Equal(CurrentText, Calculate.Text);
+            held.Gate.SetResult(true);
+            Assert.Equal(FileProblem.None, (await saving).Problem);
+            _project.TakeIn();
+
+            _ = Blocks;
+            bool isCurrent = ((RebarXProject)_project.Work).IsUpToDate;
+            Assert.Equal(isCurrent ? CurrentText : ChangedText, Calculate.Text);
+            Assert.Equal(isCurrent ? 0 : 1, Schedule.Banners.Count);
+        }
+
+        private static EditStatus Zone(OpenProject project, string column, double value) => project.Edits.Submit(new EditBatch("Type")
+            .Set("LongitudinalZones", Ref(project.Edits.Current.Tables["LongitudinalZones"].Rows.First()), column, CellValue.FromNumber(value))).Status;
+
+        /// <summary>A row of Pile types with no Type is no type yet, as on Cage: Calculate says so, and is on once it has one.</summary>
+        [Fact]
+        public void Calculate_waits_for_a_type_with_a_name()
+        {
+            Open(null);
+            Write(new EditBatch("Add").InsertRow("PileTypes", 0, new Dictionary<string, CellValue> { ["Diameter"] = CellValue.FromNumber(1000) }));
+            foreach (var button in new[] { Calculate.Place, Button(Assert.Single(Assert.IsType<StartBody>(_pages.Body("schedule")).Actions)) })
+            {
+                Assert.False(button.Press());
+                Assert.Equal("No pile types yet.", button.ReasonText);
+            }
+            var row = Assert.Single(_project.Edits.Current.Tables["PileTypes"].Rows);
+            Write(new EditBatch("Name").Set("PileTypes", Ref(row), "Type", CellValue.FromText("P1")));
+            Assert.Equal(ButtonState.Active, Calculate.Place.State);
         }
 
         private const string ChangedText = "Calculate · inputs changed";

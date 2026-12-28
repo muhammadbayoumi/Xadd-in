@@ -33,7 +33,7 @@ namespace mbi.rebarx.pages
             _status = status;
             _shown = work.Results;
             ButtonAction Press(bool fromStatus) => new ButtonAction(() => Calculate(fromStatus),
-                () => !_disposed && (HasSchedule || _work.ReadOf(RebarXTables.PileTypes).Snapshot?.Rows.Count > 0),
+                () => !_disposed && (HasSchedule || HasType),
                 () => RebarXWords.Of(PileTables.Types).Empty);
             _button = new PageAction(RebarXWords.CalculateAction, RebarXWords.Calculate, null, Press(false));
             Item = new StatusItem(RebarXWords.CalculateAction, RebarXWords.InputsChanged, action: Press(true));
@@ -45,9 +45,14 @@ namespace mbi.rebarx.pages
         private ResultSheet Sheet => _work.Results?.Sheets.Sheets.Single();
         private bool HasSchedule => Sheet?.Tables.Any(t => t.Name == BbsMasses.ByTypeName && t.Rows.Count > 0) == true;
 
+        // A row with no Type is none yet, as Cage has it: nothing would come of a press, and "No pile types yet." is the reason.
+        private bool HasType => PileInput.Marks(_work.ReadOf(RebarXTables.PileTypes).Snapshot, PileTables.Type).Count > 0;
+
         internal override PageData Body()
         {
             _shown = _work.Results;
+            // A save that joined another program's change put its results in with no word (#2801): the page's words are of what it shows.
+            Update(_page);
             if (!HasSchedule) return new StartBody(RebarXWords.NoSchedule, RebarXWords.ScheduleDetail, new[] { _button });
             return new ResultsBody(Sheet.Blocks.Where(b => b.Table == null || b.Table.Rows.Count > 0));
         }
