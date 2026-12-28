@@ -182,15 +182,28 @@ namespace mbi.rebarx.ui.drawing
                         if (refusal == null) return sections;
                     }
                 }
+
+                // Then no width kept for details beside a column of sections that has none (#2575), with every detail drawn. It
+                // comes after every scale, so that a sheet the steps above lay out stays as it is, and at the coarsest alone: at
+                // 1:20 a wide section's names have too little room and cover its bars.
+                if (left > 0) continue;
+                foreach (bool most in new[] { false, true })
+                    foreach (int halves in DetailItem.HalfTurnSteps)
+                    {
+                        IReadOnlyList<IReadOnlyList<DetailItem>> items = RebarXSheet2.With(kept, halves);
+                        if (most) items = RebarXSheet2.RingsWithMostRoom(type, items, RebarXSheet2.CoarsestSectionRatio);
+                        SectionsLayout sections = Place(type, cuts, items, RebarXSheet2.CoarsestSectionRatio, out string narrow, true);
+                        if (narrow == null) return sections;
+                    }
             }
             throw RebarXSheet2.NoFit(refusal);
         }
 
         // One step of the ladder (the page's PlaceSheet): the units down a column, 2 mm apart, a new column 6 mm to the right
-        // where the next unit would pass the room's height; every column as wide as a unit and its details' box; the group
-        // centred in the room both ways, the columns' tops level. The reason it does not fit, or null.
+        // where the next unit would pass the room's height; every column as wide as a unit and its details' box, or, narrow,
+        // as wide as a unit alone where none of its cuts has a detail; the group centred in the room both ways, the columns' tops level. The reason it does not fit, or null.
         private static SectionsLayout Place(PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, IReadOnlyList<IReadOnlyList<DetailItem>> details,
-                                            double ratio, out string refusal)
+                                            double ratio, out string refusal, bool narrow = false)
         {
             Bounds room = Room;
             List<double> heights = details.Select(items => SectionUnits.HeightWith(type, items, ratio)).ToList();
@@ -223,22 +236,26 @@ namespace mbi.rebarx.ui.drawing
             double detailsWidth = SectionUnits.DetailsWidth(type, ratio);
             double columnWidth = unitWidth + SectionUnits.DetailsGapMm + detailsWidth;
             double stack = columns.Max(column => column.Sum(i => heights[i]) + (column.Count - 1) * SectionUnits.GapMm);
-            double width = columns.Count * columnWidth + (columns.Count - 1) * SectionUnits.DetailsGapMm;
+            bool Bare(List<int> column) => narrow && column.All(i => details[i].Count == 0);
+            double[] widths = columns.Select(column => Bare(column) ? unitWidth : columnWidth).ToArray();
+            double width = widths.Sum() + (columns.Count - 1) * SectionUnits.DetailsGapMm;
             double left = room.MinX + (room.Width - width) / 2, top = room.MaxY - (room.Height - stack) / 2;
 
             SectionsLayout Laid(double x0)
             {
                 var laid = new SectionsLayout(ratio, Number);
+                double x = x0;
                 for (int m = 0; m < columns.Count; m++)
                 {
-                    double x = x0 + m * (columnWidth + SectionUnits.DetailsGapMm), y = top;
+                    double y = top;
                     double detailsX = x + unitWidth + SectionUnits.DetailsGapMm;
                     foreach (int i in columns[m])
                     {
                         laid.Add(cuts[i], new Bounds(x, y - unitHeight, x + unitWidth, y),
-                                 details[i], new Bounds(detailsX, y - heights[i], detailsX + detailsWidth, y));
+                                 details[i], Bare(columns[m]) ? (Bounds?)null : new Bounds(detailsX, y - heights[i], detailsX + detailsWidth, y));
                         y -= heights[i] + SectionUnits.GapMm;
                     }
+                    x += widths[m] + SectionUnits.DetailsGapMm;
                 }
                 return laid;
             }

@@ -223,6 +223,18 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
         }
 
+        /// <summary>The sections sheet whose columns without details stand closer (#2575), which none of the samples and cases has.</summary>
+        [Theory]
+        [InlineData(9, 2200.0)]
+        [InlineData(9, 2600.0)]
+        public void Columns_without_details(int counts, double diameter)
+        {
+            var failures = new List<string>();
+            Check("sheet 3", RebarXSheet3.Of(SectionsSheetTests.Counts(counts, diameter), new TitleBlock("", "Wide pile", "", "AB", "CD", "EF", TitleBlock.DefaultStatus, "", null),
+                new string[0], new Party[0], new Revision[0], new mbi.rebarx.core.Reference[0], null, 4, "v1"), failures);
+            Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+        }
+
         /// <summary>Two lines, a signed offset and a quarter turn around the anchor.</summary>
         [Fact]
         public void Turned()
