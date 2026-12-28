@@ -814,6 +814,8 @@ namespace Window.WebView.Tests
                 Assert.Same(project.Edits, shown.Edits);
                 Assert.Same(project.Hasher, shown.Hasher);
                 Assert.Equal(project.ReadOnlyReason, shown.ReadOnlyReason);
+                Assert.Null(project.Results);
+                Assert.Same(project.Results, shown.Results);
                 Assert.False(shown.ReadResults(DuctX.Losses).Found);
                 Assert.Throws<NotSupportedException>(() => shown.WriteResults(null, null));
             }

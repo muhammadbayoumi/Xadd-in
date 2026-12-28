@@ -262,7 +262,7 @@ namespace mbi.samples
                             new TablePart(Settings).WithFallbacks(new[] { new BlankFallback("Air density", row => CellValue.FromNumber(1.2), "The usual density.") }),
                             new[] { new RecordSection("Project", "What this project is.", new[] { RecordRow.Column("Project name", null), RecordRow.Column("Air density", "Typed or usual") }) });
                     case LossesPage:
-                        return new ResultsBody(Losses, LossTable(), "Give a duct a size and a length to see its pressure loss.");
+                        return LossBody();
                     case StartPage:
                         return new StartBody("What are we sizing?", "Type the ducts, or read them from the model.",
                             new[] { new PageAction("read", "Read from the model", "download", new ButtonAction(() => { }, () => false, () => "No model is open.")) },
@@ -322,14 +322,20 @@ namespace mbi.samples
                     ? CellValue.FromNumber(Math.Round(area * row["Length"].Number / 1000, 3)) : CellValue.Empty).ToList();
             }
 
-            private TableSnapshot LossTable()
+            private PageData LossBody()
             {
                 List<(string Mark, double Loss)> results = _open.Results().ToList();
-                if (results.Count == 0) return null;
-                var table = new ProjectTables(_project.Hasher);
-                table.Put(new TableContent(Losses.TableId, Losses.DefaultName, TableSheetLayout.HeaderRow, Losses.Columns.Select(c => c.Header).ToArray(),
-                                           results.Select(r => new[] { CellValue.FromText(r.Mark), CellValue.FromNumber(r.Loss) })));
-                return table.Read(Losses).Snapshot;
+                if (results.Count == 0) return new StartBody("Give a duct a size and a length to see its pressure loss.");
+
+                string summary = $"Ducts with a loss: {results.Count} of {RowsOf(Ducts).Count}.";
+                var columns = new[] { new ResultColumn("Mark", ResultColumnKind.Text), new ResultColumn("Loss", ResultColumnKind.Number, "0.0") };
+                var table = new ResultTable(Losses.DefaultName, columns, results.Select(r => Row(r.Mark, r.Loss)).ToArray(),
+                                            Row("Total", results.Sum(r => r.Loss)));
+                return new ResultsBody(new[]
+                {
+                    new ResultBlock("Summary", new[] { summary }),
+                    new ResultBlock("Pressure loss", new[] { "Losses in Pa." }, table),
+                });
             }
 
             // Every duct with a length, one over the other. Kept until a table it draws changes, so a mark alone is no new drawing.
@@ -423,6 +429,8 @@ namespace mbi.samples
         public string ReadOnlyReason => null;
 
         public void Check() => _checks.Start();
+
+        public ProjectFileResults Results => null;
 
         public ReadResult ReadResults(TableSchema schema) => ReadResult.Fail(WriteOutcome.Missing, "A sample keeps no results.");
 

@@ -341,6 +341,7 @@ namespace Platform.Tests.ProjectList
 
             ProjectFileSaved saved = Projects.SaveAsync(project).Result;
 
+            Assert.Equal("The results could not be worked out. The reason is in the Log Viewer.", OpenProject.NotWorkedOut);
             Assert.Equal((FileProblem.None, throws ? "The results could not be worked out. The reason is in the Log Viewer." : "A pile has no type."), (saved.Problem, saved.ResultsReason));
             Assert.NotNull(saved.Version);
             Assert.Null(_rig.Files.Saves.Single().Content.Results);
@@ -358,6 +359,7 @@ namespace Platform.Tests.ProjectList
         public void Results_are_read_back_as_a_table_and_known_by_their_values()
         {
             OpenProject project = Projects.New(_rig.PileX);
+            Assert.Null(project.Results);
             Assert.False(project.ReadResults(PileX.Count).Found);
             Assert.Throws<ArgumentNullException>(() => project.ReadResults(null));
 
