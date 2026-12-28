@@ -232,10 +232,10 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(6, dims.Count(d => d.Text.StartsWith("H12 @100 \u00B7 ")));
         }
 
-        private static PileTypeSchedule Example(int diameter, int cage, int[] ends, int main = 0, bool cap = false, int rings = 0)
+        private static PileTypeSchedule Example(int diameter, int cage, int[] ends, int main = 0, bool cap = false, int rings = 0, double embedment = 150)
         {
             var project = new PileProject(new PilePreferences(12000, 60, 60, 30, 100, cover: 75, projection: 40,
-                embedment: 150, bottomCover: 100, ringDistribution: RingDistribution.FromTop),
+                embedment: embedment, bottomCover: 100, ringDistribution: RingDistribution.FromTop),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 1) },
                 main == 0 ? new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, 25) }
                           : new[] { new LongitudinalZoneRow(0, "P1", 0, main, 12, 25), new LongitudinalZoneRow(1, "P1", main, cage, 6, 25) },
@@ -264,6 +264,7 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData("300")]
         [InlineData("short")]
         [InlineData("soffit")]
+        [InlineData("pushed")]
         [InlineData("rings")]
         [InlineData("unknown")]
         [InlineData("range")]
@@ -276,6 +277,8 @@ namespace RebarX.UI.Tests.Drawing
                 "300" => Example(1200, 30000, new[] { 300, 30000 }),
                 "short" => Example(1200, 30000, new[] { 100, 200, 300, 30000 }),
                 "soffit" => Example(1200, 40000, new[] { 40000 }, cap: true),
+                // The first zone's figure goes under the soffit, into the second zone.
+                "pushed" => Example(600, 30000, new[] { 100, 800, 30000 }, cap: true, embedment: 100),
                 "rings" => Example(1200, 9000, new[] { 9000 }, rings: 11900),
                 "unknown" => PileBottomTests.Type(new double?[] { null }),
                 "range" => PileBottomTests.Type(new double?[] { 4000, 5500 }),
@@ -334,17 +337,20 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(150)]
         [InlineData(1000)]
         [InlineData(1000, 2600, 1800)]
+        [InlineData(1000, 2600, 600, 30000)]
+        [InlineData(1500, 1400, 600, 9000)]
+        [InlineData(1000, 900, 600, 9000)]
         [InlineData(1000, 2000)]
         [InlineData(1000, 2200)]
         [InlineData(1000, 1200)]
         [InlineData(500, 900)]
         [InlineData(150, 300)]
-        public void Words_clear_of_the_soffit(double embedment, int first = 4000, int diameter = 1200)
+        public void Words_clear_of_the_soffit(double embedment, int first = 4000, int diameter = 1200, int cage = 18000)
         {
             var type = PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 60, 30, 100, cover: 75, projection: 40, embedment: embedment, bottomCover: 100),
-                new[] { new PileTypeRow(0, "P1", diameter, 75, 18000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 12, 25) },
-                new[] { new SpiralZoneRow(0, "P1", 0, first, 12, 100), new SpiralZoneRow(1, "P1", first, 18000, 12, 150) },
-                new[] { new RingZoneRow(0, "P1", 0, 18000, 20, 2000) }, new[] { new PileRow(0, "A", "P1", 1000, 2000, -2, -20.1, cap: "C") },
+                new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, first, 12, 100), new SpiralZoneRow(1, "P1", first, cage, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) }, new[] { new PileRow(0, "A", "P1", 1000, 2000, -2, -2.1 - cage / 1000.0, cap: "C") },
                 new[] { new PileCapRow(0, "C", diameter == 1800 ? 3500 : 2500) })).Types.Single();
             foreach (ZoneLengths way in new[] { ZoneLengths.BesideTheLine, ZoneLengths.InTheLine })
             {
@@ -354,7 +360,7 @@ namespace RebarX.UI.Tests.Drawing
                     .SelectMany(d => d.Parts(view.Transform.View).OfType<Label>()).Concat(Notes(view).OfType<Label>().Where(l => l.Angle != 0)).ToArray();
                 Assert.True(words.Length >= 4);
                 // The words move down the zone rather than go (#2520).
-                if (first == 2600) Assert.Contains(words, l => l.Text.EndsWith("H12 @100", StringComparison.Ordinal));
+                if (first == 2600 || first < 1500 && cage == 9000) Assert.Contains(words, l => l.Text.Contains("H12 @100"));
                 if (first == 4000) Assert.Contains(words, l => l.Text == (embedment == 1000 ? "H12 @100 \u00B7 4000" : "SPIRAL H12 @100 \u00B7 4000"));
                 Assert.All(words, l =>
                 {

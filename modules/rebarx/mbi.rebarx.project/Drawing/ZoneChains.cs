@@ -117,10 +117,15 @@ namespace mbi.rebarx.ui.drawing
                     double mid = (from + to) / 2;
                     ends[from] = ends[to] = x;
                     string figure = Length(zone.To - zone.From), steel = bar(zone);
-                    // The steel and its length in one line (#2520), centred, 1 mm in from the zone's ends and clear of the cap's soffit under the cut-off.
-                    double clear = from < soffitAt ? soffitAt + 1 : from + 1;
+                    // Whether words this half long stand 1 mm in from the zone's ends and 1 mm clear of the cap's soffit, over it or under it.
+                    const double gap = 1 - 1e-9;
+                    bool Free(double y, double halfLong) => y - halfLong >= from + gap && y + halfLong <= to - gap &&
+                        (y + halfLong <= soffitAt - gap || y - halfLong >= soffitAt + gap);
+                    // Those on the figures' side of the line stand under the last level figure too.
+                    bool Fits(string s) => Free(mid, _width(s) / 2) && mid - _width(s) / 2 >= lastLevel + gap;
+                    // The steel and its length in one line (#2520), centred.
                     string joined = new[] { kind + " " + steel, steel }.Select(s => s + " \u00B7 " + figure)
-                        .FirstOrDefault(s => mid - _width(s) / 2 >= clear);
+                        .FirstOrDefault(Fits);
                     if (joined != null)
                     {
                         double half = _width(joined) / 2;
@@ -132,7 +137,7 @@ namespace mbi.rebarx.ui.drawing
                         continue;
                     }
                     double wide = _width(figure);
-                    bool level = mid - wide / 2 < clear - 1e-9;
+                    bool level = !Fits(figure);
                     // Consecutive short zones can put the centres less than one capital apart.
                     double size = level ? 2.5 : Height;
                     if (level)
@@ -150,16 +155,15 @@ namespace mbi.rebarx.ui.drawing
                     {
                         double half = _width(words) / 2;
                         if (2 * half > to - from - 2) continue;
-                        double lowest = Math.Max(mid, clear + half);
-                        var places = new[] { mid, lowest }.Concat(figures.Select(b => b.Top - 1 - half).OrderByDescending(y => y).Where(y => y < mid))
+                        var own = new[] { mid, soffitAt + 1 + half, soffitAt - 1 - half };
+                        var places = own.Concat(figures.Select(b => b.Top - 1 - half).OrderByDescending(y => y).Where(y => y < mid))
                             .Concat(figures.Select(b => b.Bottom + 1 + half).OrderBy(y => y).Where(y => y > mid));
-                        const double gap = 1 - 1e-9;
-                        double? at = places.Where(y => y - half >= clear - 1e-9 && y + half <= to - gap &&
+                        double? at = places.Where(y => Free(y, half) &&
                             figures.All(b => y + half <= b.Top - gap || y - half >= b.Bottom + gap)).Select(y => (double?)y).FirstOrDefault();
                         // With the wider spacing the two columns of ink are already apart.
                         // Keep the whole description if it cannot move (a 4 m zone in case 16).
-                        if (!at.HasValue && !_compact && lowest + half <= to - gap && figures.All(b => !b.Level ||
-                            lowest + half <= b.Top - gap || lowest - half >= b.Bottom + gap)) at = lowest;
+                        if (!at.HasValue && !_compact) at = own.Where(y => Free(y, half) && figures.All(b => !b.Level ||
+                            y + half <= b.Top - gap || y - half >= b.Bottom + gap)).Select(y => (double?)y).FirstOrDefault();
                         if (!at.HasValue) continue;
                         notes.Add(new Label(pile, P(x - 2.6, at.Value), words, Height, SizeUnit.Paper, LabelAlignment.Centre,
                             Math.PI / 2, PileRoles.Annotation));
