@@ -1,0 +1,32 @@
+<div id="rxringroles" dir="rtl">
+<style>
+#rxringroles .sections{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,196px),1fr));gap:16px;text-align:center}
+#rxringroles svg{width:100%;max-width:255px;display:block;margin:auto}
+#rxringroles .key{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;margin:12px 0}
+#rxringroles .key i{display:inline-block;width:17px;height:4px;vertical-align:middle;margin-left:5px}
+#rxringroles .plate{min-width:0}
+#rxringroles .plate b{font-weight:500}
+</style>
+<div class="key"><span><i style="background:var(--foreground)"></i>الأسياخ الطولية</span><span><i style="background:var(--viz-series-1)"></i>حلقة داخلية</span><span><i style="background:var(--viz-series-2)"></i>كانة دائرية خارجية</span></div>
+<div class="sections"></div>
+<div style="text-align:center;margin-top:8px" class="text-small">قطاع أفقي ومنظر للقفص · رسم وظيفي دون تفاصيل الإغلاق أو مقياس رسم</div>
+<script>
+(()=>{
+ const root=document.getElementById('rxringroles'),steel='var(--foreground)',inner='var(--viz-series-1)',outer='var(--viz-series-2)';
+ const bars=Array.from({length:12},(_,i)=>(i+.5)*Math.PI/6);
+ const map=(a,f)=>a.map(f).join('');
+ const hoop=(r,y,c,front)=>'<path d="M'+(108-r)+' '+y+'a'+r+' '+r*.31+' 0 0 '+(front?0:1)+' '+(2*r)+' 0" stroke="'+c+'" stroke-width="3.6" fill="none"/>';
+ const view=(title,caption,inside,outside)=>{
+ const i=inside?[241,345]:[],o=outside?[218,248,278,308,338,368]:[];
+ const plan=(r,c)=>'<circle cx="108" cy="94" r="'+r+'" fill="none" stroke="'+c+'" stroke-width="4"/>';
+ const vertical=front=>map(bars.filter(t=>(Math.sin(t)>0)===front),t=>'<path d="M'+(108+62*Math.cos(t))+' '+(208+19*Math.sin(t))+'v170" stroke="'+steel+'" stroke-width="3.4"/>');
+ const ring=(a,r,c,f)=>map(a,y=>hoop(r,y,c,f));
+ return '<div class="plate"><b>'+title+'</b><div class="text-small" dir="ltr">'+caption+'</div><svg viewBox="0 0 216 406" role="img" aria-label="'+title+'"><circle cx="108" cy="94" r="87" fill="none" stroke="var(--border)" stroke-dasharray="4 3"/>'+
+ (inside?plan(54,inner):'')+(outside?plan(70,outer):'')+
+ map(bars,t=>'<circle cx="'+(108+62*Math.cos(t))+'" cy="'+(94+62*Math.sin(t))+'" r="6" fill="'+steel+'"/>')+
+ ring(o,66,outer,false)+vertical(false)+ring(i,58,inner,false)+ring(i,58,inner,true)+vertical(true)+ring(o,66,outer,true)+'</svg></div>';
+ };
+ root.querySelector('.sections').innerHTML=view('تثبيت القفص','Stiffener ring',true,false)+view('تسليح عرضي منفصل','Circular ties',false,true)+view('الاثنان في قفص واحد','Stiffener + ties',true,true);
+})();
+</script>
+</div>

@@ -1,0 +1,52 @@
+<div id="rxendbbs" dir="rtl">
+<div class="viz-controls"><button class="btn">الطرف العلوي</button><button class="btn">الطرف السفلي</button><label class="form-label">الإصدار<select class="form-select" dir="ltr"><option>BS 8666:2020</option><option>BS 8666:2005</option></select></label></div>
+<hr>
+<div style="display:grid;grid-template-columns:1fr 1fr;text-align:center">
+<div><h3 dir="ltr">77 + Note</h3><div class="text-small">قراءة حقول الجدول وحدها</div></div>
+<div><h3 dir="ltr">Shape 99</h3><div class="text-small">التفصيلة المطلوبة</div></div>
+</div>
+<svg style="width:100%;display:block" role="img" aria-label="مقارنة أربع لفات متساوية الخطوة بثلاث لفات عادية ولفة طرفية متلاصقة، على مقياس رأسي مشترك"></svg>
+<div style="display:grid;grid-template-columns:1fr 1fr;text-align:center;gap:8px" dir="rtl">
+<div dir="ltr"><div>Ø12 · A 850</div><div>B 150 · C 4</div><div id="rxnote" class="text-small"></div></div>
+<div dir="ltr"><div>Ø12 · OD 850</div><div>3 × 150 + 1 × 12</div><div class="text-small" id="rxref"></div></div>
+</div>
+<hr><div class="text-center text-small">الارتفاع بين محوري البداية والنهاية بالمليمتر · الرسم للتوضيح</div>
+</div>
+<script>
+(()=>{
+const root=document.getElementById('rxendbbs'),svg=root.querySelector('svg'),btn=root.querySelectorAll('button'),sel=root.querySelector('select')
+let toe=false
+function draw(){
+const w=root.clientWidth,r=Math.min(90,(w/2-63)/2),fg='var(--foreground)',bg='var(--background)',a='var(--viz-series-1)',b='var(--viz-series-2)'
+let body=''
+const y=h=>toe?27+h*.39:261-h*.39
+const line=(x,z,X,Z)=>'<path d="M'+x+' '+z+'L'+X+' '+Z+'" stroke="'+fg+'"/>'
+const label=(x,z,t)=>'<text x="'+x+'" y="'+z+'" fill="'+fg+'" font-size="13" text-anchor="middle" direction="ltr">'+t+'</text>'
+body+='<path d="M5 '+y(450)+'H'+(w-5)+' M5 '+y(0)+'H'+(w-5)+'" stroke="'+fg+'" stroke-dasharray="4 5" opacity=".45"/>'
+for(let i=0;i<2;i++){
+const x=w*(i?.25:.75)-12,p=i?12:150,H=450+p,q=x+r+10
+let back='',front=''
+for(let j=0;j<8;j++){
+let d=''
+for(let k=0;k<=60;k++){
+const t=(j+k/60)/2,h=t<=3?t*150:450+(t-3)*p
+d+=(k?'L':'M')+(x-r*Math.cos(2*Math.PI*t))+' '+y(h)
+}
+let seg='<g fill="none"><path d="'+d+'" stroke="'+(j>=6?b:a)+'" stroke-width="4.5"/><path d="'+d+'" stroke="'+bg+'" stroke-width="1.6"/></g>'
+if(j%2)back+=seg
+else front+=seg
+}
+body+='<g opacity=".5">'+back+'</g>'+front+line(q,y(0),q,y(H))+line(q-4,y(0),q+4,y(0))+line(q-4,y(H),q+4,y(H))+label(q+16,y(H/2)+4,H)+label(x,y(H)+(toe?19:-11),'1 × '+p)
+}
+svg.innerHTML=body;svg.setAttribute('height',288)
+btn.forEach((el,i)=>el.setAttribute('aria-pressed',String(toe===!!i)))
+root.querySelector('#rxnote').textContent='Note: 1 of 4 turns close-wound at '+(toe?'toe':'top')
+root.querySelector('#rxref').textContent='Sketch · '+(sel.selectedIndex?'A–E':'A–R')
+}
+function save(){draw();window.openai?.setWidgetState?.({modelContent:null,privateContent:{toe,edition:sel.selectedIndex}})?.catch(()=>{})}
+btn.forEach((el,i)=>el.onclick=()=>{toe=!!i;save()});sel.onchange=save
+function restore(s){toe=s?.privateContent?.toe===true;sel.selectedIndex=s?.privateContent?.edition===1?1:0;draw()}
+restore(window.openai?.widgetState);window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState)})
+new ResizeObserver(draw).observe(root)
+})()
+</script>

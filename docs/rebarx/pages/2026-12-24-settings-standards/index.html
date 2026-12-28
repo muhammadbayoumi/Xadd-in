@@ -1,0 +1,1293 @@
+<!doctype html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>RebarX · دراسة تنظيم الإعدادات</title>
+<style>
+:root {color-scheme:light dark;--page:light-dark(#f8f7f3,#1f1f1e);--type:light-dark(#292723,#f4f2ec);--caption:light-dark(#645e57,#c9c7bd);--stroke:light-dark(#dbd7ce,#504f4c);--clay:light-dark(#9d4324,#f3a98a);--mint:light-dark(#16664c,#8cd8bb)}
+body {margin:0;background:var(--page);color:var(--type);font:15px/1.6 "Segoe UI",Tahoma,Arial,sans-serif}
+main {max-width:1010px;margin:0 auto;padding:clamp(8px,2.4vw,32px)}
+.study-nav,.study-top {display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;justify-content:space-between}
+.study-top h1 {font-size:clamp(19px,3.3vw,24px);font-weight:600;margin:0}
+.study-top h1 bdi {color:var(--clay)}
+.study-top a {color:var(--mint);text-decoration-thickness:1px;text-underline-offset:4px}
+.study-nav {margin:12px 0;justify-content:flex-start;border-block-end:1px solid var(--stroke)}
+.study-nav button {background:transparent;color:var(--caption);font:inherit;min-height:44px;border:0;border-bottom:3px solid transparent;padding:4px 2px;cursor:pointer}
+.study-nav button[aria-pressed=true] {font-weight:600;border-bottom-color:currentColor;color:var(--clay)}
+.study-note {font-size:14px;color:var(--caption);margin:0 0 15px}
+.study-end {margin-top:16px;padding-block-start:10px;border-block-start:1px solid var(--stroke);color:var(--caption);font-size:13px}
+[hidden] {display:none!important}
+button,select {cursor:pointer}
+button:disabled,select:disabled {cursor:default}
+</style>
+</head>
+<body>
+<main>
+  <header class="study-top">
+    <h1>دراسة تنظيم إعدادات <bdi>RebarX</bdi></h1>
+    <a href="RebarX-Settings-ACI-318-25.xlsx" download>تنزيل سجل البنود والقرارات (Excel)</a>
+  </header>
+  <nav aria-label="نسخة التصور" class="study-nav">
+    <button type="button" aria-pressed="true" data-view="0">الأكواد والقيم الافتراضية</button>
+    <button type="button" aria-pressed="false" data-view="1">الفهرس الجانبي الأولي</button>
+    <button type="button" aria-pressed="false" data-view="2">الأقسام القابلة للطي</button>
+  </nav>
+  <p class="study-note" aria-live="polite">جرّب تغيير إصدار <bdi>BS 8666</bdi>، ثم راجع ما يتغيّر في شكل الحلقة وما يظل تابعًا لكود التصميم. يعرض عمود <bdi>If blank</bdi> سلوك الخانة الفارغة.</p>
+  <section id="revision" aria-label="التصور المحدّث">
+<div id="rxp-settings" dir="ltr">
+  <div class="rxp-app rxp-index" lang="en" aria-label="RebarX project settings" data-look="Clay"></div>
+</div>
+<style>
+#rxp-settings {container-type:inline-size}
+#rxp-settings .rxp-app {
+  --paper:light-dark(#fff,#30302e);
+  --rail:light-dark(#faf9f5,#262624);
+  --ink:light-dark(#141413,#faf9f5);
+  --mid:light-dark(#3d3d3a,#c2c0b6);
+  --sub:light-dark(#3d3d3a,#c2c0b6);
+  --line:light-dark(#1f1e1d26,#dedcd126);
+  --field:light-dark(#1f1e1d80,#dedcd166);
+  --grid:light-dark(#1f1e1d14,#faf9f51c);
+  --teal:light-dark(#ae5630,#d97757);
+  --accent:#d97757;
+  --onaccent:#141413;
+  --tint:color-mix(in srgb,var(--accent) 15%,var(--rail));
+  --pale:color-mix(in srgb,var(--accent) 7%,var(--paper));
+  --dia:var(--rail);
+  --blue:var(--teal);
+  --steel:var(--mid);
+  --faint:color-mix(in srgb,var(--mid) 48%,var(--paper));
+  --concrete:color-mix(in srgb,var(--mid) 7%,var(--rail));
+  --warn:light-dark(#5a4815,#d1a041);
+  --warn-bg:light-dark(#f6eedf,#483a0f);
+  --row-height:49px;
+  font:14px/1.4 "Segoe UI",system-ui,sans-serif;
+  color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:10px;
+  display:flex;flex-direction:column;min-height:626px;min-width:0;overflow:clip;text-align:left;
+}
+#rxp-settings .rxp-app[data-look=Mint] {
+  --paper:light-dark(#fff,#181a19);
+  --rail:light-dark(#fdfdfd,#131413);
+  --ink:light-dark(#030303,#edefee);
+  --mid:light-dark(#464646,#bcbdbc);
+  --sub:light-dark(#696969,#bcbdbc);
+  --line:light-dark(#03030315,#eeefee13);
+  --field:light-dark(#03030380,#eeefee66);
+  --grid:light-dark(#0303030e,#edefee11);
+  --teal:light-dark(#097c4f,#85e0ba);
+  --accent:#45cd8e;
+  --onaccent:light-dark(#030303,#131413);
+  --tint:light-dark(#d3f8e4,#00311d);
+  --warn:light-dark(#464646,#f2af48);
+  --warn-bg:light-dark(#fff4d5,#341c00);
+}
+#rxp-settings .rxp-app * {box-sizing:border-box;min-width:0}
+#rxp-settings .rxp-app button,#rxp-settings .rxp-app input,#rxp-settings .rxp-app select,#rxp-settings .rxp-app textarea {margin:0;font:inherit;color:inherit;letter-spacing:normal}
+#rxp-settings .rxp-app button {display:flex;gap:9px;align-items:center;background:none;padding:0;border:0;text-align:left;line-height:1.35}
+#rxp-settings .rxp-app button:enabled:hover {background:var(--grid)}
+#rxp-settings .rxp-icon {display:inline-block;flex:none;width:17px;height:17px;vertical-align:middle}
+#rxp-settings .rxp-head {display:flex;gap:9px;align-items:center;min-height:54px;padding:9px 18px;border-bottom:1px solid var(--line);color:var(--mid);font-size:14px}
+#rxp-settings .rxp-head b {font-size:15px;font-weight:650;letter-spacing:-.35px;color:var(--ink)}
+#rxp-settings .rxp-head strong {font-weight:600;color:var(--ink)}
+#rxp-settings .rxp-head>.rxp-icon {width:14px;height:14px;color:var(--sub)}
+#rxp-settings .rxp-logo {flex:none;width:29px;height:29px;display:block}
+#rxp-settings .rxp-looks {display:flex;align-items:center;background:var(--rail);border:1px solid var(--line);border-radius:7px;padding:2px;gap:2px;margin-left:auto}
+#rxp-settings .rxp-looks button {padding:5px 10px;font-size:12px;gap:6px;line-height:1.3;border:1px solid transparent;border-radius:5px}
+#rxp-settings .rxp-looks button[aria-pressed=true] {background:var(--paper);border-color:var(--field);font-weight:600;color:var(--ink)}
+#rxp-settings .rxp-looks button:before {content:"";display:block;width:9px;height:9px;flex:none;border-radius:50%;background:#d97757}
+#rxp-settings .rxp-looks button:last-child:before {background:#45cd8e}
+#rxp-settings .rxp-body {display:grid;grid-template-columns:190px minmax(0,1fr);flex:1}
+#rxp-settings .rxp-side {padding:15px 9px;background:var(--rail);border-right:1px solid var(--line)}
+#rxp-settings .rxp-set+.rxp-set {border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+#rxp-settings .rxp-label {padding:0 6px 7px 8px;font-size:12.5px;font-weight:650;color:var(--mid)}
+#rxp-settings .rxp-side .rxp-link {position:relative;width:100%;min-height:34px;padding:6px 8px;border-radius:5px;color:var(--mid);font-size:13px}
+#rxp-settings .rxp-side .rxp-link+.rxp-link {margin-top:2px}
+#rxp-settings .rxp-link .rxp-icon {color:var(--sub)}
+#rxp-settings .rxp-side .rxp-link[aria-pressed=true],#rxp-settings .rxp-side .rxp-link[aria-pressed=true]:hover {color:var(--ink);background:var(--tint);font-weight:600}
+#rxp-settings .rxp-link[aria-pressed=true]:before {content:"";width:3px;height:21px;border-radius:3px;position:absolute;left:0;background:var(--accent)}
+#rxp-settings .rxp-link[aria-pressed=true] .rxp-icon {color:var(--teal)}
+#rxp-settings .rxp-mobile {display:none}
+#rxp-settings .rxp-content {padding:17px 19px 18px;display:flex;flex-direction:column;gap:13px}
+#rxp-settings .rxp-title {display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+#rxp-settings .rxp-title h2 {font-size:20px;line-height:1.35;letter-spacing:-.45px;font-weight:620;color:var(--ink);margin:0}
+#rxp-settings .rxp-plate {
+  border-radius:6px;
+  background-color:var(--dia);
+  background-image:radial-gradient(circle,color-mix(in srgb,var(--faint) 40%,transparent) .7px,transparent .9px);
+  background-size:14px 14px;
+  border:1px solid var(--line);padding:8px 6px;display:flex;align-items:center;justify-content:center;gap:2px;
+  color:var(--steel);min-height:136px
+}
+#rxp-settings .rxp-plate svg {display:block;flex:1;height:126px;max-width:100%;font:12px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+#rxp-settings .rxp-plate text {fill:var(--steel);font-weight:500}
+#rxp-settings .rxp-plate text.rxp-dim {font-weight:650;fill:var(--teal)}
+#rxp-settings .rxp-plate text.rxp-caption {fill:var(--mid);font-weight:600}
+#rxp-settings .rxp-list {border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:13.5px}
+#rxp-settings .rxp-grid {display:grid;grid-template-columns:minmax(0,1.05fr) minmax(144px,1.24fr) minmax(0,1fr);gap:12px;align-items:center;padding:7px 9px 7px 10px}
+#rxp-settings .rxp-hd {background:var(--rail);color:var(--sub);font-size:12px;font-weight:600;min-height:30px}
+#rxp-settings .rxp-row {min-height:var(--row-height);border-top:1px solid var(--grid);position:relative}
+#rxp-settings .rxp-row[data-picked=true] {background:var(--pale)}
+#rxp-settings .rxp-row[data-picked=true]:before {position:absolute;inset:0 auto 0 0;width:3px;background:var(--accent);content:""}
+#rxp-settings .rxp-row .rxp-name {min-height:30px;align-self:stretch;overflow-wrap:anywhere;flex-wrap:wrap;gap:5px}
+#rxp-settings .rxp-row .rxp-name:hover {background:transparent;text-decoration:underline;text-underline-offset:3px}
+#rxp-settings .rxp-row[data-picked=true] .rxp-name {color:var(--ink);font-weight:600}
+#rxp-settings .rxp-app :is(input:not([type=checkbox]),select,textarea) {
+  color:var(--ink);width:100%;padding:5px 8px;border:1px solid var(--field);border-radius:4px;min-height:31px;
+  font-size:13px;line-height:1.35;background-color:var(--paper);font-variant-numeric:tabular-nums
+}
+#rxp-settings .rxp-app input::placeholder,#rxp-settings .rxp-app textarea::placeholder {opacity:1;color:var(--sub)}
+#rxp-settings .rxp-app select {appearance:auto;padding:3px 2px}
+#rxp-settings .rxp-app textarea {display:block;resize:vertical}
+#rxp-settings .rxp-app :is(input,textarea,select):focus {border-color:var(--teal)}
+#rxp-settings .rxp-app .rxp-row[data-picked=true] :is(input:not([type=checkbox]),textarea,select) {border-color:var(--accent)}
+#rxp-settings .rxp-app .rxp-row :disabled {background:var(--rail);color:var(--sub);opacity:.75}
+#rxp-settings .rxp-app .rxp-row.rxp-disabled .rxp-name {color:var(--sub)}
+#rxp-settings .rxp-unit {color:var(--sub);font-size:12.5px}
+#rxp-settings .rxp-check {display:flex;align-items:center;gap:7px;font-size:13px;min-height:30px}
+#rxp-settings .rxp-check input {appearance:auto;width:16px;height:16px;accent-color:var(--teal)}
+#rxp-settings .rxp-fixed {display:flex;align-items:center;gap:6px;font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;font-size:13px}
+#rxp-settings .rxp-fixed svg {height:14px;width:14px;color:var(--sub)}
+#rxp-settings .rxp-info {padding:12px 13px;display:flex;align-items:flex-start;gap:10px;background:var(--rail);border-radius:6px;min-height:76px;color:var(--mid);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+#rxp-settings .rxp-info>.rxp-icon {margin-top:2px;color:var(--teal)}
+#rxp-settings .rxp-source {color:var(--ink);font-weight:600;margin-bottom:4px;display:flex;gap:7px;flex-wrap:wrap;align-items:baseline}
+#rxp-settings .rxp-source span {color:var(--teal);font-size:12px;font-weight:600}
+#rxp-settings .rxp-fallback {font-size:12.5px;line-height:1.42;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:var(--mid)}
+#rxp-settings .rxp-fallback[data-used=true] {font-weight:600;color:var(--ink)}
+#rxp-settings .rxp-fallback strong {color:var(--teal);font-weight:650}
+#rxp-settings .rxp-fallback small {display:block;font-size:11.5px;color:var(--sub);font-weight:400}
+#rxp-settings .rxp-inputline {display:flex;align-items:center;gap:6px}
+#rxp-settings .rxp-inputline>.rxp-unit {flex:none}
+#rxp-settings .rxp-inputline>select[data-value=unit] {width:53px;flex:none}
+#rxp-settings .rxp-row .rxp-name {display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:1px;flex-wrap:nowrap}
+#rxp-settings .rxp-name small {color:var(--sub);font-size:11.5px;font-weight:400}
+#rxp-settings .rxp-control:has(textarea) {display:flex}
+#rxp-settings .rxp-fallback .rxp-icon {width:13px;height:13px;margin-right:3px}
+#rxp-settings .rxp-travel {font-size:12px;color:var(--mid);gap:3px}
+#rxp-settings .rxp-app .rxp-travel {font-size:12px;color:var(--teal);gap:4px;padding:4px;border-radius:4px;font-weight:600}
+#rxp-settings .rxp-travel svg {width:13px;height:13px}
+#rxp-settings .rxp-row.rxp-forced {background:var(--warn-bg)}
+#rxp-settings .rxp-issue {color:var(--warn);font-weight:600}
+#rxp-settings .rxp-app .rxp-links {display:flex;flex-direction:column;gap:0;border-top:1px solid var(--line)}
+#rxp-settings .rxp-app .rxp-result {display:grid;grid-template-columns:78px 1fr 17px;gap:13px;width:100%;padding:11px 6px 11px 2px;align-items:center;border-bottom:1px solid var(--line);color:var(--mid)}
+#rxp-settings .rxp-app .rxp-result>svg:first-child {width:100%;height:58px;background:var(--rail);border-radius:5px}
+#rxp-settings .rxp-result b,#rxp-settings .rxp-review b {display:block;font-size:13.5px;font-weight:600;color:var(--ink);margin-bottom:2px}
+#rxp-settings .rxp-result small,#rxp-settings .rxp-review small {display:block;color:var(--sub);font-size:12px;line-height:1.45;margin-top:2px}
+#rxp-settings .rxp-result .rxp-icon {color:var(--teal)}
+#rxp-settings .rxp-big {font-size:13px;font-variant-numeric:tabular-nums;line-height:1.5;overflow-wrap:anywhere}
+#rxp-settings .rxp-big strong {font-weight:650;color:var(--teal)}
+#rxp-settings .rxp-section {font-size:14px;font-weight:650;line-height:1.3;color:var(--ink);margin:3px 0 9px}
+#rxp-settings .rxp-app .rxp-review {display:grid;align-items:center;grid-template-columns:18px 1fr 16px;gap:10px;border-radius:6px;background:var(--warn-bg);padding:11px 12px;color:var(--warn);width:100%}
+#rxp-settings .rxp-app .rxp-review:hover {background:color-mix(in srgb,var(--warn) 8%,var(--warn-bg))}
+#rxp-settings .rxp-review small,#rxp-settings .rxp-review b {color:inherit}
+#rxp-settings .rxp-app .rxp-plain {grid-template-columns:1fr 17px;padding:12px 8px}
+#rxp-settings .rxp-sum {font-size:13px;color:var(--mid);line-height:1.5;overflow-wrap:anywhere}
+#rxp-settings .rxp-app .rxp-noteBar {display:flex;align-items:center;gap:7px;padding:8px 10px;background:var(--rail);border-radius:5px;font-size:12.5px;color:var(--mid);line-height:1.5}
+#rxp-settings .rxp-app .rxp-noteBar .rxp-icon {align-self:flex-start;margin-top:1px;color:var(--teal)}
+#rxp-settings .rxp-app .rxp-blankLegend {font-size:12px;line-height:1.45;color:var(--sub);margin-top:auto;display:flex;align-items:center;gap:7px}
+#rxp-settings .rxp-row[data-row=other] {border-left:3px solid var(--accent)}
+#rxp-settings .rxp-row[data-row=other] .rxp-control {grid-column:2/-1}
+#rxp-settings .rxp-row[data-row=other] .rxp-fallback {display:none}
+#rxp-settings .rxp-grid:has([data-value=stagger]) .rxp-name {font-size:13px}
+#rxp-settings .rxp-row[data-row=rings] .rxp-control {grid-column:2/-1}
+#rxp-settings .rxp-row[data-row=rings] .rxp-fallback {grid-column:2/-1}
+#rxp-settings .rxp-row[data-row=rings] .rxp-fallback:before {content:"If blank · ";color:var(--sub)}
+#rxp-settings .rxp-row[data-row=sizes] textarea {resize:vertical}
+#rxp-settings .rxp-body .rxp-appname {font-size:12px;color:var(--sub)}
+#rxp-settings .rxp-mini {display:flex;flex-direction:column;gap:5px;flex:1}
+#rxp-settings .rxp-mini:empty {display:none}
+#rxp-settings .rxp-app [hidden] {display:none!important}
+@container (max-width:665px) {
+  #rxp-settings .rxp-body {grid-template-columns:173px minmax(0,1fr)}
+  #rxp-settings .rxp-side {padding:16px 6px}
+  #rxp-settings .rxp-side .rxp-link {font-size:12.5px;gap:6px}
+  #rxp-settings .rxp-label {font-size:12px}
+  #rxp-settings .rxp-content {padding:13px;gap:12px}
+  #rxp-settings .rxp-head {padding:9px 13px;min-height:48px}
+  #rxp-settings .rxp-grid {grid-template-columns:minmax(0,1fr) minmax(125px,1.25fr) minmax(0,1fr);gap:8px;padding:6px}
+  #rxp-settings .rxp-list {font-size:13px}
+  #rxp-settings .rxp-side .rxp-link {font-size:12px;padding:5px 6px}
+  #rxp-settings .rxp-app .rxp-result {grid-template-columns:68px 1fr 14px;gap:10px}
+  #rxp-settings .rxp-app .rxp-plain {grid-template-columns:1fr 14px}
+}
+@container (max-width:585px) {
+  #rxp-settings .rxp-body {display:flex;flex-direction:column}
+  #rxp-settings .rxp-side {display:none}
+  #rxp-settings .rxp-mobile {display:block;background:var(--rail);padding:10px 14px;border-bottom:1px solid var(--line)}
+}
+@container (max-width:475px) {
+  #rxp-settings .rxp-hd {display:none}
+  #rxp-settings .rxp-app .rxp-head {gap:5px;padding:9px 10px;font-size:12px}
+  #rxp-settings .rxp-app .rxp-head b {font-size:13px}
+  #rxp-settings .rxp-head>.rxp-icon {width:12px}
+  #rxp-settings .rxp-head>.rxp-logo {width:24px;height:24px}
+  #rxp-settings .rxp-looks button {padding:6px;font-size:12px;gap:4px}
+  #rxp-settings .rxp-app .rxp-head .rxp-crumb {display:none}
+  #rxp-settings .rxp-app .rxp-list .rxp-row {grid-template-columns:minmax(0,1fr) minmax(0,1.32fr);padding:7px 8px;gap:4px 8px}
+  #rxp-settings .rxp-app .rxp-row .rxp-fallback {grid-column:1/-1;font-size:12px}
+  #rxp-settings .rxp-app .rxp-row .rxp-fallback small {display:inline}
+  #rxp-settings .rxp-app .rxp-row .rxp-fallback:not(.rxp-static):before {content:"If blank · ";color:var(--sub);font-weight:400}
+  #rxp-settings .rxp-row[data-row=rings] .rxp-control {grid-column:1/-1}
+  #rxp-settings .rxp-app .rxp-result {grid-template-columns:49px 1fr 12px;gap:6px;padding:10px 0}
+  #rxp-settings .rxp-app .rxp-plain {grid-template-columns:1fr 12px}
+  #rxp-settings .rxp-title h2 {font-size:18px}
+  #rxp-settings .rxp-content {padding:11px;gap:12px}
+  #rxp-settings .rxp-big {font-size:12.5px}
+  #rxp-settings .rxp-inputline {gap:4px}
+  #rxp-settings .rxp-plate {flex-wrap:wrap;gap:6px}
+  #rxp-settings .rxp-plate svg {flex-basis:100%}
+  #rxp-settings .rxp-plate svg+svg {border-top:1px solid var(--line);padding-top:5px}
+  #rxp-settings .rxp-info {padding:10px}
+  #rxp-settings .rxp-plate {min-height:0}
+}
+@media (pointer:coarse) {
+  #rxp-settings .rxp-app :is(input:not([type=checkbox]),textarea,select) {font-size:16px;min-height:44px}
+  #rxp-settings .rxp-app :is(.rxp-link,.rxp-check,.rxp-name,.rxp-looks button) {min-height:44px}
+}
+</style>
+<script>
+(()=>{
+  const root=document.getElementById('rxp-settings');
+  const app=root.querySelector('.rxp-app');
+  const glyphs={
+    warning:'M12 3 1.5 21h21L12 3zm0 6v5m0 3v.5',
+    list:'M9 5h12M9 12h12M9 19h12M2 5l1.5 1.5L6 3.5M2 12l1.5 1.5L6 10.5M2 19l1.5 1.5L6 17.5',
+    spiral:'M6 3v18M18 3v18M4 5l16-2L4 10l16-2L4 15l16-2L4 20l16-2',
+    right:'M9 5l7 7-7 7',down:'M5 9l7 7 7-7',
+    book:'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14',
+    ruler:'M3 16 16 3l5 5L8 21z M7 12l3 3m0-6 2 2m1-5 3 3',
+    cover:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0 M17.4 12a5.4 5.4 0 1 1-10.8 0 5.4 5.4 0 1 1 10.8 0 M12 2.5v4.1m0 10.8v4.1',
+    overlap:'M3 8h13m-8 8h13M8 4v16M16 4v16',
+    head:'M2 4h20v6H2zM7 10v11m10-11v11M10 7v14m4-14v14M7 15h10',
+    zones:'M6 2v20m12-20v20M3 6h18M3 17h18M3 11.5h4m3 0h4m3 0h4',
+    lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
+    stock:'M5 3v18m14-18v18M3 5h18M3 10h18M3 15h18M3 20h18',
+    sheet:'M2.5 4h19v16h-19zM2.5 15h19m-8 0v5M6 8h7',
+    notes:'M3 3h18v13l-5 5H3zM16 21v-5h5M7 8h10M7 12h6',
+    person:'M16.5 7A4.5 4.5 0 1 1 7.5 7a4.5 4.5 0 1 1 9 0M4 21v-2q0-4 8-4t8 4v2',
+    file:'M5 2h10l4 4v16H5zM14 2v5h5M8 11h8m-8 4h8m-8 4h8m-4-8v8',
+    info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.6'
+  };
+  const icon=k=>'<svg class="rxp-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+glyphs[k]+'"/></svg>';
+  const logo='<svg class="rxp-logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="var(--accent)"/><g fill="none" stroke="var(--onaccent)" stroke-width="1.55" stroke-linecap="round"><ellipse cx="16" cy="8" rx="8.5" ry="3"/><path d="M7.5 8v15a8.5 3 0 0 0 17 0V8M12.8 11v14.7M19.2 11v14.7M7.5 13a8.5 3 0 0 0 17 0M7.5 18a8.5 3 0 0 0 17 0"/></g></svg>';
+  const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+  const names=['Project setup','Design','Detailing & fabrication','Drawing sheet'];
+  const groups=[
+    ['code','Codes & standards','book',0],['materials','Materials & sizes','ruler',0],['review','Source review','list',0],
+    ['cover','Cover & spacing','cover',1],['laps','Laps & bundles','overlap',1],['head','Pile head','head',1],
+    ['zones','Zone changes','zones',2],['ties','Spirals & rings','spiral',2],['stock','Stock & cutting','stock',2],
+    ['title','Title block','sheet',3],['notes','Key plan & notes','notes',3]
+  ].map(([id,title,ico,section])=>({id,title,ico,section}));
+  const byId=Object.fromEntries(groups.map(g=>[g.id,g]));
+  const rows={};
+  function group(id,list){
+    byId[id].rows=list.map(([key,name,type,initial,unit,source,detail,placeholder='',wide=false])=>{
+      const entry={key,name,type,initial,unit,source,detail,placeholder,wide};
+      rows[key]=entry;return entry;
+    });
+  }
+  group('code',[
+    ['design','Design code',['ACI 318-25','Other · manual'],'ACI 318-25','','Project selection','Design & detailing'],
+    ['other','Code & edition','text','','','Project specification','Manual review only. No automatic design rules are defined for this reference.','Enter code and edition'],
+    ['standard','Rebar code',['BS 8666:2020','BS 8666:2005'],'BS 8666:2020','','Bar schedule','Shapes & bending'],
+    ['spec','Steel standard','fixed','BS 4449','','Sheet notes','Material specification']
+  ]);
+  group('review',[]);
+  group('materials',[
+    ['steel','Steel grade','text','B500B','','Project specification','New projects start with B500B. A blank grade uses 420 MPa for automatic laps only.','Auto'],
+    ['concrete','Concrete grade','text','','','Project specification','A blank grade uses 30 MPa for automatic laps. A pair such as C30/37 supplies the first strength.','Auto'],
+    ['sizes','Bar sizes','memo','8, 10, 12, 16, 20, 25, 32, 40','mm','Project list','Use comma-separated diameters. The standard list is the RebarX fallback when the field is blank.','Default list'],
+    ['density','Steel density, ρ','fixed','7850','kg/m³','Steel density','Nominal density used by RebarX for steel bars.'],
+    ['mass','Bar mass, μ','fixed','ρ × π × (d / 1000)² / 4','kg/m','Bar geometry','The mass per metre is based on the nominal area and the steel density. The bar diameter d is in millimetres.','',true],
+  ]);
+  group('cover',[
+    ['side','Cover','number','75','mm','Project or pile type','New projects start at 75 mm. A blank here requires a cover on each pile type. A pile type with no cover at either level is blocked.','By type'],
+    ['bottom','Bottom cover','number','75','mm','Engineer','Clear distance from the bottom of the cage to the pile toe. A pile type can override this value.','75'],
+    ['clear','Minimum clear spacing','number','100','mm','MNL-66','The starting value comes from the MNL-66 drilled pier detail. It applies to the clear gap between bars.'],
+    ['pair','Lap clear spacing',['Pair as one bar','Each bar alone'],'Pair as one bar','','Project choice','Choose whether the two bars at a lap count as a pair or as two separate bars when checking spacing.']
+  ]);
+  group('laps',[
+    ['long','Longitudinal lap','number','','d','ACI 318-25','A blank value uses the material grades and bar diameter for a Class B splice. See §25.4.2.3 and §25.5.2.1.','Auto'],
+    ['spiral','Spiral lap','number','','d','ACI 318-25','A blank value follows the spiral rule in RebarX. See §13.4.4.1.1(e) and §25.7.3.6.','Auto'],
+    ['ring','Ring lap','number','','d','Project rule','A blank ring lap uses the small-bar spiral value. This value comes from a project convention. A welded ring uses its weld.','Auto'],
+    ['stagger','Bundle lap stagger',['1.3 laps','One lap'],'1.3 laps','','Bundle rules',''],
+    ['minlap','Minimum lap','fixed','300','mm','ACI 318-19','The built-in minimum applies to automatic longitudinal and spiral laps. It excludes ring laps. A shorter manual lap requires review.']
+  ]);
+  group('head',[
+    ['projection','Bar projection','number','40','pick','Project choice','Projection is measured above pile cut-off, excluding embedment. Choose d for bar diameters or mm for a fixed length. Blank gives zero.','0'],
+    ['embed','Embedment','number','100','mm','Pile cap detail','The pile head enters the cap by this distance. RebarX starts at 100 mm. Clearing the field gives zero.','0']
+  ]);
+  group('zones',[
+    ['past','Bars past zone change',['None','One lap','Typed length'],'None','','Design drawing','Choose how far bars that stop at a zone change extend past its end. Typed length enables the next field.'],
+    ['extra','Length past zone change','number','','mm','Design drawing','RebarX uses this distance only when Bars past zone change is set to Typed length.','Enter length'],
+    ['sizeChange','Bar past size change',['Larger','Smaller'],'Larger','','ACI 318-19','Choose the bar that runs past a change in diameter. The lap uses the larger bar. See §25.5.2.2.'],
+    ['added','Added bars start',['At zone top','One lap above'],'At zone top','','Design drawing','Additional bars start at the top of their zone or one lap above it.'],
+  ]);
+  group('ties',[
+    ['turns','Spiral end turns',['One and a half','None'],'One and a half','','RebarX · ACI 318-19','Extra spiral turns at each end of the spiral.'],
+    ['rings','Ring distribution',['From top with bottom ring','Even with both ends','From top'],'From top with bottom ring','','Detailer','Distribute rings from the top at the specified spacing, or evenly between the two ends.','',true]
+  ]);
+  group('stock',[
+    ['stockLength','Stock length','number','12000','mm','Supplier','Available bar length before cutting.'],
+    ['round','Round per rebar code','check',true,'','Rebar code','']
+  ]);
+  group('title',[
+    ['project','Project','memo','','','Title block','The project name appears in the title block on every drawing sheet.','Project name',true],
+    ['drawn','Drawn by','text','','','Title block','Name or initials of the person who prepared the drawing.','Name or initials'],
+    ['checked','Checked by','text','','','Title block','Name or initials of the reviewer.','Name or initials'],
+    ['approved','Approved by','text','','','Title block','Name or initials of the person who approved the drawing.','Name or initials']
+  ]);
+  group('notes',[
+    ['keyplan','Key plan piles',['Type','Project','Chosen piles'],'Type','','Key plan','Show the current pile type, all project piles, or only the piles marked for the key plan in Piles.'],
+    ['notesText','Project notes','memo','','','Sheet notes','Every line appears as a separate note below the standard notes on each drawing sheet.','One note per line',true]
+  ]);
+  const defaults=Object.fromEntries(Object.values(rows).map(r=>[r.key,r.initial]));
+  defaults.unit='d';
+  const styleOpts={showPlate:true,spacing:'Normal'};
+  const state={values:{...defaults},active:'code',picked:'design',look:'Clay'};
+  const active=()=>byId[state.active];
+  const current=()=>rows[state.picked];
+  const chosen=(key,choice)=>state.values[key]===choice?' selected':'';
+  const short=(s,n=22)=>s.length>n?s.slice(0,n-1)+'…':s;
+  const numberText=(s,alt='—')=>s===''?alt:short(s,9);
+  const order=section=>groups.filter(g=>g.section===section);
+  const listRows=()=>active().rows.filter(r=>r.key!=='other'||manual());
+  const actual=k=>state.values[k]||defaults[k];
+  const manual=()=>actual('design')==='Other · manual';
+  const recent=()=>actual('standard')==='BS 8666:2020';
+  const designName=()=>manual()?state.values.other.trim()||'Other code':actual('design');
+  const isBlank=k=>state.values[k]===''||typeof state.values[k]==='string'&&!state.values[k].trim();
+  function grades(){
+    const steel=state.values.steel.replace(/\s/g,'').replace(/mpa$/i,'').toUpperCase();
+    const hi=/^(?:B500[ABC]?|500|GRADE500)$/.test(steel);
+    const fy=hi?500:420;
+    const steelOK=isBlank('steel')||hi||steel==='420'||steel==='GRADE420';
+    const match=state.values.concrete.trim().match(/^C?\s*(\d+(?:\.\d+)?)\s*(?:\/\s*(\d+(?:\.\d+)?))?\s*(?:MPa|N\/mm2|N\/mm²)?$/i);
+    const x=match?Number(match[1]):0;
+    const fc=match?.[2]?(x<Number(match[2])?x:0):(x===45?35:x*.8);
+    const ok=fc>0&&fc<=100;
+    return {fy,fc:ok?fc:30,steelOK,concreteOK:isBlank('concrete')||ok};
+  }
+  function laps(key){
+    if(manual())return null;
+    const {fy,fc}=grades();
+    const base=1.3*fy*(fy>420?1.15:1)/Math.min(Math.sqrt(fc),8.3);
+    let small=Math.ceil(base/2.1-1e-9);
+    let big=fy===420&&fc===30?60:Math.ceil(base/1.7-1e-9);
+    if(key!=='long'){small=Math.max(small,48);big=Math.max(big,48)}
+    return [small,key==='ring'?small:big];
+  }
+  const fcText=()=>String(Number(grades().fc.toFixed(2)));
+  const strength=()=>'f′c '+fcText()+' MPa · fy '+grades().fy+' MPa';
+  const ringFormula=()=>recent()?'π(A − d) + B + 25 mm':'π(A − d) + B';
+  const steelNote=()=>recent()?'H above Ø12 · B500B or B500C':'H at every size · B500A, B500B or B500C';
+  const roundNote=()=>state.values.round?'Cuts ↑ 25 mm · Dimensions 5 mm':'Cuts ↑ 1 mm · Exact dimensions';
+  const designInputs=['long','spiral','ring'];
+  const lapWords=k=>{
+    const pair=laps(k);
+    return !pair?'Manual review':pair[0]===pair[1]?pair[0]+'d':pair[0]+'d / '+pair[1]+'d';
+  };
+  const useStock=()=>{
+    const x=Number(state.values.stockLength);
+    const step=state.values.round?25:1;
+    return x>=1000&&x<=30000?Math.floor(x/step)*step:12000;
+  };
+  function fallback(k){
+    if(rows[k].type==='fixed')return icon('lock')+'Fixed';
+    if(designInputs.includes(k)){
+      const pair=laps(k);
+      if(!pair)return '<span class="rxp-issue">Manual review</span>';
+      if(pair[0]===pair[1])return '<strong>'+pair[0]+'d</strong><small> All sizes</small>';
+      return 'Ø &lt; 20 · <strong>'+pair[0]+'d</strong><br>Ø ≥ 20 · <strong>'+pair[1]+'d</strong>';
+    }
+    const blank={
+      design:'ACI 318-25',standard:'BS 8666:2020',other:'No rules',
+      steel:manual()?'No lap rule':'fy 420 MPa<small> Laps only</small>',
+      concrete:manual()?'No lap rule':'f′c 30 MPa<small> Laps only</small>',
+      sizes:'8, 10, 12, 16, 20, 25, 32, 40 mm',side:'By pile type<small> Required there</small>',bottom:'75 mm',
+      clear:'100 mm<small> With warning</small>',stagger:'1.3 laps<small> EN 1992-1-1</small>',
+      projection:'0 mm',embed:'0 mm',extra:actual('past')==='Typed length'?'0 mm · warning':'Not used',
+      stockLength:'12,000 mm<small> With warning</small>',round:'On',notesText:'No added notes',
+      drawn:'Stays blank',project:'Stays blank',checked:'Stays blank',approved:'Stays blank'
+    };
+    return blank[k]??esc(defaults[k]);
+  }
+  const formal=()=>actual('standard')+' · Bar schedule';
+  function source(){
+    const v=state.values,g=grades(),r=current();
+    let label=r.source,body=r.detail;
+    if(r.key==='extra'&&actual('past')!=='Typed length')body='Choose Typed length in Bars past zone change to enable this field.';
+    if(r.key==='stagger'){
+      const en=actual('stagger')==='1.3 laps';
+      label=en?'EN 1992-1-1 §8.9.3(3)':'ACI 318-25 §25.6.1.7';
+      body=en?'RebarX starts with 1.3 laps from a separate reference. Check this project choice against the selected design code.':'The one-lap option uses the ACI reference in the Settings record. A blank cell restores 1.3 laps from EN 1992-1-1.';
+    }
+    if(r.key==='projection')body='A new project starts at 40d above cut-off. Clearing the field gives zero projection. The selected unit is '+(v.unit==='d'?'bar diameters.':'millimetres.');
+    if(r.key==='embed')label='RebarX starting value · CRSI guide';
+    if(r.key==='round'){
+      label=formal();
+      body=v.round?'Cuts round up to a multiple of 25 mm. Dimensions round to 5 mm. Both available editions use these steps.':'Cuts round up to a whole millimetre. Shape 75 still uses the selected edition’s formula.';
+    }
+    if(r.key==='stockLength'){
+      body='Available length before cutting. A blank triggers a warning and RebarX uses 12,000 mm.';
+      if(v.stockLength!==''&&(Number(v.stockLength)<1000||Number(v.stockLength)>30000))body='Outside the stock range. RebarX uses 12,000 mm with a warning.';
+      else if(v.stockLength!==''&&useStock()!==Number(v.stockLength))body+=' At this rounding step the usable length is '+useStock()+' mm.';
+    }
+    if(r.key==='steel'&&!g.steelOK&&!manual())body='Unrecognized grade. RebarX uses 420 MPa for automatic laps. Check the steel specification.';
+    if(r.key==='concrete'&&!manual()){
+      if(!g.concreteOK)body='Unrecognized concrete grade. RebarX uses 30 MPa for automatic laps.';
+      else if(!isBlank('concrete'))body='RebarX reads f′c as '+fcText()+' MPa for automatic laps.'+(g.fc<17?' Review this low value.':'');
+    }
+    if(['concrete','steel'].includes(r.key)&&manual())body='The project grade remains available. No automatic laps are assigned to a manual design code.';
+    if(designInputs.includes(r.key)){
+      if(manual()){label='Manual design reference';body='No automatic laps are available. Previously entered values are retained for review.'}
+      else if(!isBlank(r.key)){label='Project entry';body='The entered factor stays at '+short(v[r.key],10)+'d. Clearing it restores '+lapWords(r.key)+' for these grades.'}
+      else if(r.key!=='ring')body+=' The automatic length is at least 300 mm.';
+    }
+    return icon('book')+'<div><div class="rxp-source"><span>Source</span>'+esc(label)+'</div>'+esc(body)+'</div>';
+  }
+  const text=(x,y,label,cls='rxp-dim',anchor='middle')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" class="'+cls+'">'+esc(label)+'</text>';
+  const line=(d,stroke='var(--steel)',w=1.5,extra='')=>'<path d="'+d+'" stroke="'+stroke+'" stroke-width="'+w+'" fill="none" stroke-linejoin="round" stroke-linecap="round" '+extra+'/>';
+  const disc=(x,y,r,fill='var(--steel)',edge='none',w=1)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+fill+'" stroke="'+edge+'" stroke-width="'+w+'"/>';
+  const box=(x,y,w,h,fill='none',edge='var(--steel)')=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+fill+'" stroke="'+edge+'" stroke-width="1.2"/>';
+  const rep=(n,make)=>Array.from({length:n},(_,i)=>make(i)).join('');
+  const svg=(w,h,body,desc)=>'<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+esc(desc)+'">'+body+'</svg>';
+  const dim='var(--teal)',steel='var(--steel)',pale='var(--faint)',fill='var(--concrete)',blue='var(--blue)';
+  const dashed=d=>line(d,pale,1,'stroke-dasharray="7 3 1 3"');
+  function vdim(x,y,y2,label){
+    return line('M'+(x-6)+' '+y+'h12m-6 0V'+y2+'m-6 0h12M'+(x-3)+' '+(y+3)+'l6-6M'+(x-3)+' '+(y2+3)+'l6-6',dim,1.3)+text(x+10,(y+y2)/2+4,label,'rxp-dim','start');
+  }
+  function hdim(x,x2,y,label){
+    return line('M'+x+' '+(y-5)+'v10m0-5H'+x2+'m0-5v10M'+(x-3)+' '+(y+3)+'l6-6M'+(x2-3)+' '+(y+3)+'l6-6',dim,1.25)+text((x+x2)/2,y-7,label);
+  }
+  function plate(){
+    const v={...state.values};
+    for(const r of Object.values(rows))if(Array.isArray(r.type))v[r.key]=actual(r.key);
+    const val=(k,f='—')=>numberText(v[k],f);
+    const mm=(k,f='—')=>val(k,f)+' mm';
+    const caption=(x,t)=>text(x,140,t,'rxp-caption');
+    const doubleBars=(x,y,w,h)=>line('M'+x+' '+y+'v'+h+'m'+w+' 0v-'+h,steel,3)+line('M'+(x+7)+' '+y+'v'+h+'m'+(w-14)+' 0v-'+h,blue,2);
+    const lapBar=(x,y,w,color)=>line('M'+x+' '+y+'h'+w,color,5)+rep(Math.floor((w-5)/7),i=>line('M'+(x+4+i*7)+' '+(y+3)+'l2 -6',color,1.4));
+    switch(state.active){
+      case 'cover':{
+        if(state.picked==='clear'||state.picked==='pair'){
+          const pair=state.picked==='pair'&&v.pair==='Pair as one bar';
+          const start=pair?140:109;
+          const labels=state.picked==='pair'?v.pair:'Minimum clear spacing';
+          const bars=pair?[93,124,300,331]:[93,300];
+          const s=box(36,54,338,56,fill,pale)+dashed('M23 82h364')+
+            bars.map(x=>disc(x,82,15,steel,blue,1)+disc(x,82,10,'none',pale,1)).join('')+
+            line('M'+start+' 36V83M284 36V83',dim,1)+hdim(start,284,33,mm('clear','100'))+
+            line('M'+start+' 82H284',dim,2)+caption(205,labels);
+          return svg(410,146,s,'Clear gap between bars in section');
+        }
+        const marks=rep(12,i=>{
+          const a=i*Math.PI/6;
+          return disc(78+33.7*Math.cos(a),64+33.7*Math.sin(a),3.65,steel);
+        });
+        const s=disc(78,64,53,fill,steel,1.35)+dashed('M16 64h124M78 3v122')+
+          disc(78,64,38.5,'none',blue,2)+marks+
+          line('M116.5 64V29M131 64V29M112 36h70M113.5 39l6-6M128 39l6-6',dim,1.2)+
+          line('M116.5 64H131',dim,3.4)+text(157,26,v.side?mm('side'):'By type')+caption(78,'Pile section');
+        const b=line('M27 15V115H123V15',steel,1.6)+box(28,17,94,97,fill,'none')+
+          doubleBars(44,14,62,81)+rep(5,i=>line('M40 '+(22+i*16)+'h70',blue,2))+
+          dashed('M75 6v118')+line('M20 18h41l5-4 6 8 5-4h53',pale,1.35)+
+          line('M106 95h36M123 115h19',dim,1.1)+vdim(140,95,115,mm('bottom','75'))+
+          caption(75,'Pile toe');
+        return svg(206,146,s,'Side cover in section')+svg(206,146,b,'Bottom cover at the pile toe');
+      }
+      case 'materials':{
+        const sizes=(v.sizes||defaults.sizes).split(',').map(t=>Number(t.trim())).filter(k=>Number.isInteger(k)&&k>=4&&k<=60).slice(0,8);
+        const count=sizes.length;
+        return svg(410,146,text(205,21,'BS 4449 · Project sizes','rxp-caption')+line('M9 91h392',pale,1)+
+          sizes.map((k,i)=>{const x=(i+.5)*400/count+5,r=Math.min(k*.49,21);return disc(x,90-r,r,fill,steel,1.4)+disc(x,90-r,r*.64,blue)+text(x,112,'Ø'+k)}).join('')+text(205,138,'Bar sizes (mm)','rxp-caption'),'Available bar diameters');
+      }
+      case 'laps':{
+        if(state.picked==='stagger'){
+          const dx=v.stagger==='One lap'?88:114;
+          return svg(410,146,hdim(181,181+dx,27,v.stagger)+line('M181 27V74M'+(181+dx)+' 27V119',pale,1)+
+            lapBar(23,51,158,steel)+lapBar(93,63,294,blue)+lapBar(23,94,158+dx,steel)+lapBar(93+dx,106,294-dx,blue)+
+            caption(205,'Staggered laps'),'Laps in a bundle at different positions');
+        }
+        const key=['spiral','ring'].includes(state.picked)?state.picked:'long';
+        const lap=val(key,lapWords(key))+(v[key]?'d':'');
+        return svg(410,146,hdim(135,275,37,lap)+line('M135 39V94M275 39V75',pale,1)+lapBar(24,69,251,steel)+lapBar(135,84,251,blue)+
+          rep(3,i=>line('M'+(151+i*52)+' 61l8 32m0-32-8 32',dim,1.2))+text(205,120,rows[key].name,'rxp-caption'),
+          'Lap length along two overlapping bars');
+      }
+      case 'head':{
+        return svg(410,146,box(58,9,270,97,fill,pale)+box(140,84,128,59,'var(--dia)','none')+
+          line('M140 143V84h128v59',steel,1.7)+doubleBars(159,25,90,116)+
+          rep(3,i=>line('M154 '+(96+i*18)+'h100',blue,1.6))+
+          line('M132 84h182M267 106h46M249 25h64',dim,1)+
+          vdim(306,25,84,v.projection?val('projection')+' '+v.unit:'0 mm')+vdim(306,84,106,mm('embed','0'))+
+          text(93,28,'Pile cap','rxp-caption')+text(89,79,'Cut-off','rxp-caption')+text(92,125,'Pile','rxp-caption'),'Bar projection above cut-off and embedment into the cap');
+      }
+      case 'zones':{
+        const end=v.past==='None'?70:v.past==='One lap'?113:101;
+        return svg(410,146,box(135,6,120,134,fill,pale)+doubleBars(150,7,90,132)+
+          line('M188 7V'+end+'M202 7V'+end,dim,3.3)+
+          rep(7,i=>line('M143 '+(17+i*17)+'l104 -7',blue,1.6))+
+          (v.turns==='None'?'':line('M143 8h104M143 127h104M143 133h104',blue,1.6))+
+          dashed('M20 70h366')+text(69,61,'Zone change','rxp-caption')+
+          (end>70?vdim(279,70,end,v.past==='One lap'?'One lap':mm('extra','0')):text(314,58,'Stop at zone')),'End of bars at the zone change');
+      }
+      case 'ties':{
+        const rings=v.rings==='Even with both ends'?[18,45,72,99,126]:v.rings==='From top'?[18,48,78,108]:[18,48,78,108,126];
+        return svg(410,146,doubleBars(77,11,62,119)+doubleBars(267,11,62,119)+
+          rep(7,i=>line('M72 '+(28+15*i)+'l72 -11',blue,1.8))+
+          (v.turns==='None'?'':line('M72 11h72M72 15h72M72 119h72M72 123h72',dim,1.5))+
+          rings.map(y=>line('M277 '+y+'h42',dim,2.6)).join('')+caption(108,'Spiral')+caption(298,'Rings'),'Spiral and ring distribution');
+      }
+      case 'stock':
+        return svg(410,146,hdim(24,386,39,useStock()+' mm')+rep(3,i=>lapBar(24,62+i*17,362,i===0?blue:steel))+text(205,126,'Usable stock length','rxp-caption'),'Usable stock length');
+      case 'title':{
+        let b=box(17,8,376,128,'var(--paper)')+line('M17 72h376m-251 0v64m126 0V72',steel,1)+text(30,28,'PROJECT','rxp-caption','start')+text(30,55,short(v.project||'Project name',43),'rxp-dim','start');
+        ['drawn','checked','approved'].forEach((key,i)=>b+=text(30+i*125,92,rows[key].name,'rxp-caption','start')+text(30+i*125,119,short(v[key]||'—',12),'rxp-dim','start'));
+        return svg(410,146,b,'Preview of the drawing title block');
+      }
+      case 'notes':{
+        let s=box(15,12,153,117,'var(--paper)',pale)+rep(4,i=>dashed('M37 '+(28+i*27)+'h110'))+rep(4,i=>dashed('M'+(43+i*32)+' 20v100'));
+        s+=rep(16,i=>disc(43+(i%4)*32,28+Math.floor(i/4)*27,6.1,v.keyplan==='Project'||(v.keyplan==='Type'?i%4<2:[0,7,11,13].includes(i))?dim:fill,pale));
+        s+=text(193,33,'PROJECT NOTES','rxp-caption','start');
+        const notes=v.notesText.split(String.fromCharCode(10)).slice(0,4);
+        s+=rep(4,i=>notes[i]?text(194,56+21*i,short(notes[i],25),'rxp-dim','start'):line('M195 '+(52+i*21)+'h'+(i===3?135:185),pale,1.2));
+        return svg(410,146,s,'Illustrative key plan and project notes');
+      }
+    }
+  }
+  function iconPlate(which){
+    const ticks=rep(8,i=>line('M'+(10+i*5)+' 25l2-5',steel,1)+line('M'+(29+i*5)+' 36l2-5',dim,1));
+    const sketch={
+      lap:line('M8 23h40',steel,3.6)+line('M30 34h40',dim,3.6)+ticks+line('M30 28V10m18 10V10M27 13h24m-23 2 4-4m14 4 4-4',dim,1.05),
+      ring:disc(37,29,18,'none',steel,2.4)+line('M44 9A20 20 0 0 1 58 29M36 6v11m12-7-5 10',dim,2.1)+line('M13 29h48M19 25v8m36-8v8',dim,1.2),
+      cut:line('M8 29h60',steel,3)+line('M8 12v10m0-5h60m0-5v10M25 25l-4 8m27-8-4 8',dim,1.6)+rep(8,i=>line('M'+(10+i*8)+' 40v'+(i%2?3:6),steel,1.4))
+    };
+    return '<svg viewBox="0 0 78 56" aria-hidden="true">'+sketch[which]+'</svg>';
+  }
+  const jump=(target,name,pick='')=>'<button type="button" class="rxp-travel" data-go="'+target+'" data-pick="'+pick+'">'+esc(name)+icon('right')+'</button>';
+  function result(target,pick,label,info,caption,art=''){
+    return '<button type="button" data-go="'+target+'" data-pick="'+pick+'" class="rxp-result'+(art?'':' rxp-plain')+'">'+
+      (art?iconPlate(art):'')+'<span><b>'+esc(label)+'</b><span class="rxp-big">'+info+'</span>'+(caption?'<small>'+esc(caption)+'</small>':'')+'</span>'+icon('right')+'</button>';
+  }
+  function preview(){
+    const v=state.values;
+    const en=actual('stagger')==='1.3 laps';
+    const pair=laps('long');
+    const automatic=pair?'Ø &lt; 20 · <strong>'+pair[0]+'d</strong> &nbsp; Ø ≥ 20 · <strong>'+pair[1]+'d</strong>':'<strong>Manual review required</strong>';
+    const warning=manual()?'Design checks need a manual review':gradeReview()?'Check steel grade against sheet notes':en?'Other references in use':'Earlier references in use';
+    const issue=manual()?'Automatic laps are off. Project entries are retained.':gradeReview()?'The current H note excludes B500A above Ø12. Review project sizes.':en?'Bundle stagger uses EN 1992-1-1. Minimum lap cites ACI 318-19.':'Minimum lap and bar size transitions still cite ACI 318-19.';
+    const cap=manual()?'No rules loaded for '+short(designName(),30):strength()+(v.long?' · Entered '+short(v.long,9)+'d retained':'');
+    return '<h3 class="rxp-section">Linked settings</h3><div class="rxp-links">'+
+      result('laps','long','Longitudinal lap if blank',automatic,cap,'lap')+
+      result('ties','rings','Rebar schedule · Shape 75','Ring length &nbsp; <strong>'+ringFormula()+'</strong>',steelNote(),'ring')+
+      result('stock','round','Cutting & rounding',roundNote(),v.round?'Follows '+actual('standard'):'Project override','cut')+
+      '</div><div style="height:12px"></div><button type="button" class="rxp-review" data-go="review">'+icon('warning')+'<span><b>'+warning+'</b><small>'+issue+'</small></span>'+icon('right')+'</button>';
+  }
+  function gradeReview(){
+    const v=state.values;
+    return recent()&&v.steel.toUpperCase().trim()==='B500A'&&(v.sizes||defaults.sizes).split(',').some(x=>Number(x)>12);
+  }
+  function review(){
+    const v=state.values;
+    const en=actual('stagger')==='1.3 laps';
+    const early=gradeReview();
+    let html='<div class="rxp-noteBar">'+icon('book')+'<span>'+esc(designName())+' &nbsp; · &nbsp; '+esc(actual('standard'))+'</span></div><div class="rxp-links">';
+    if(manual())html+=result('code','design','Design rules unavailable','Enter and review laps manually.','Automatic ACI laps are suspended.');
+    if(early)html+=result('materials','steel','Check the H designation','B500A and project sizes above Ø12.','The current sheet note lists B500B or B500C above Ø12.');
+    html+=result('laps','stagger','Bundle lap stagger',esc(actual('stagger'))+' · '+(en?'EN 1992-1-1 §8.9.3(3)':'ACI 318-25 §25.6.1.7'),en?'A project setting from a separate reference.':'Blank restores the EN-based project default.');
+    html+=result('laps','minlap','Minimum lap','300 mm · ACI 318-19','Fixed in RebarX. Applies to longitudinal and spiral bars.');
+    html+=result('zones','sizeChange','Bar past size change',esc(actual('sizeChange'))+' · ACI 318-19 §25.5.2.2','A detailing option with an earlier reference.');
+    html+=result('ties','turns','Spiral end turns',esc(actual('turns'))+' · RebarX setting','The initial value cites ACI 318-19.');
+    html+=result('laps','ring','Ring lap',isBlank('ring')?lapWords('ring')+' · Project rule':esc(short(v.ring,12))+'d · Manual entry','The automatic value follows the small-bar spiral convention.');
+    html+=result('cover','side','Cover & bottom cover','Project or pile type · ACI 318-19 cited for the initial 75 mm','Blank side cover requires a value by type. Blank bottom cover uses 75 mm.');
+    html+=result('cover','clear','Minimum clear spacing',esc(v.clear||'100')+' mm · Project setting','The 100 mm initial value comes from the MNL-66 drilled pier detail.');
+    html+=result('head','embed','Embedment',esc(v.embed||'0')+' mm · '+(v.embed?'Project entry':'Blank fallback'),'RebarX starts at 100 mm using the CRSI guide. Blank means 0 mm.');
+    return html+'</div>';
+  }
+  function inputFor(r){
+    const key=r.key,v=state.values[key];
+    const attr=' data-value="'+key+'" aria-label="'+esc(r.name)+'" aria-describedby="rxp-default-'+key+'"';
+    const ph=' placeholder="'+esc(r.placeholder||'Blank')+'"';
+    if(Array.isArray(r.type))return '<select'+attr+'>'+r.type.map(s=>'<option'+chosen(key,s)+'>'+esc(s)+'</option>').join('')+'<option value=""'+chosen(key,'')+'>Use default</option></select>';
+    if(r.type==='fixed')return '<div class="rxp-fixed">'+esc(r.initial)+(r.unit?' '+esc(r.unit):'')+'</div>';
+    if(r.type==='check')return '<label class="rxp-check"><input type="checkbox"'+attr+(v?' checked':'')+'><span>'+(v?'On':'Off')+'</span></label>';
+    if(r.type==='memo')return '<textarea'+attr+ph+' rows="'+(key==='notesText'?4:2)+'" maxlength="500" dir="auto">'+esc(v)+'</textarea>';
+    return '<input type="'+r.type+'" value="'+esc(v)+'"'+attr+ph+(r.type==='number'?' step="any" min="0"':' maxlength="120"')+(key==='extra'&&actual('past')!=='Typed length'?' disabled':'')+'>';
+  }
+  function forced(k){
+    return k==='side'&&isBlank(k)||k==='extra'&&actual('past')==='Typed length'&&isBlank(k)||['clear','stockLength'].includes(k)&&isBlank(k)||manual()&&designInputs.includes(k)&&isBlank(k);
+  }
+  function table(){
+    const code=state.active==='code';
+    return '<div class="rxp-list"><div class="rxp-grid rxp-hd"><span>'+(code?'Reference':'Setting')+'</span><span>Project value</span><span>If blank</span></div>'+
+      listRows().map(r=>{
+        const key=r.key;
+        const unit=r.unit==='pick'?'<select data-value="unit" aria-label="Bar projection unit"><option'+chosen('unit','d')+'>d</option><option'+chosen('unit','mm')+'>mm</option></select>':r.unit&&r.type!=='fixed'?'<span class="rxp-unit">'+esc(r.unit)+'</span>':'';
+        const label=esc(r.name)+(code&&key!=='other'?'<small>'+esc(r.detail)+'</small>':'');
+        const input='<div class="rxp-control"><div class="rxp-inputline">'+inputFor(r)+unit+'</div></div>';
+        return '<div class="rxp-grid rxp-row'+(forced(key)?' rxp-forced':'')+(key==='extra'&&actual('past')!=='Typed length'?' rxp-disabled':'')+'" data-row="'+key+'" data-picked="'+(state.picked===key)+'">'+
+          (code?'<div class="rxp-name">'+label+'</div>':'<button type="button" class="rxp-name" data-field="'+key+'" aria-pressed="'+(state.picked===key)+'" aria-label="Source for '+esc(r.name)+'">'+label+'</button>')+
+          input+'<div class="rxp-fallback'+(r.type==='fixed'?' rxp-static':'')+'" data-used="'+isBlank(key)+'" id="rxp-default-'+key+'">'+fallback(key)+'</div></div>';
+      }).join('')+'</div>';
+  }
+  function summary(){
+    const page=state.active,v=state.values;
+    if(page==='code')return preview();
+    if(page==='materials'){
+      const g=grades();
+      const caption=manual()?'Automatic laps are suspended.':strength()+' · '+(g.concreteOK&&g.steelOK?'Single bars':'Check unrecognized grades');
+      const alert=gradeReview()?'<button type="button" data-go="review" class="rxp-review">'+icon('warning')+'<span>Check B500A against the H note above Ø12.</span>'+icon('right')+'</button>':'';
+      return '<div class="rxp-links">'+result('laps','long','Longitudinal lap if blank',manual()?'Manual review':'Ø &lt; 20 · <strong>'+laps('long')[0]+'d</strong> &nbsp; Ø ≥ 20 · <strong>'+laps('long')[1]+'d</strong>',caption,'lap')+'</div>'+alert;
+    }
+    if(page==='laps')return '<div class="rxp-noteBar">'+icon('info')+'<span>'+esc(manual()?'Manual reference · Enter and review all laps.':strength()+' · Single bars. Automatic longitudinal laps for three-bar bundles increase by 20%.')+'</span></div>';
+    if(page==='stock')return '<div class="rxp-noteBar">'+icon('ruler')+'<span>'+esc(actual('standard'))+' &nbsp; · &nbsp; '+roundNote()+'</span></div>';
+    if(page==='ties')return '<div class="rxp-noteBar">'+icon('info')+'<span>Shape 75 &nbsp; · &nbsp; '+ringFormula()+' &nbsp; · &nbsp; '+esc(actual('standard'))+'</span></div>';
+    if(page==='head')return '<div class="rxp-noteBar">'+icon('info')+'<span>New project · 40d projection and 100 mm embedment. Blank cells give zero for each.</span></div>';
+    if(page==='cover'&&isBlank('side'))return '<div class="rxp-noteBar">'+icon('warning')+'<span>Cover is needed on every pile type while project cover is blank.</span></div>';
+    return '';
+  }
+  function content(){
+    const g=active(),reviewing=g.id==='review',code=g.id==='code';
+    const nav=names.map((section,i)=>'<div class="rxp-set"><div class="rxp-label">'+section+'</div>'+order(i).map(t=>'<button type="button" class="rxp-link" data-topic="'+t.id+'" aria-pressed="'+(g===t)+'">'+icon(t.ico)+t.title+'</button>').join('')+'</div>').join('');
+    const mobile='<div class="rxp-mobile"><select aria-label="Settings topic" data-mobile>'+names.map((n,i)=>'<optgroup label="'+n+'">'+order(i).map(t=>'<option value="'+t.id+'"'+(t===g?' selected':'')+'>'+t.title+'</option>').join('')+'</optgroup>').join('')+'</select></div>';
+    const shortcut=code?'':g.id==='laps'?jump('materials','Materials & sizes'):jump('code','Codes & standards');
+    let panel='<div class="rxp-title"><h2>'+g.title+'</h2>'+shortcut+'</div>';
+    if(reviewing)panel+=review();
+    else {
+      if(!code&&g.id!=='materials')panel+='<div class="rxp-plate"'+(styleOpts.showPlate?'':' hidden')+'>'+plate()+'</div>';
+      panel+=table()+'<div class="rxp-mini" aria-live="polite">'+summary()+'</div>';
+      if(!code)panel+='<div class="rxp-info" aria-live="polite">'+source()+'</div>';
+    }
+    return '<div class="rxp-body"><nav class="rxp-side" aria-label="Settings sections">'+nav+'</nav>'+mobile+'<div class="rxp-content">'+panel+'</div></div>';
+  }
+  function header(){
+    return '<div class="rxp-head">'+logo+'<b>RebarX</b><span class="rxp-crumb">'+icon('right')+' Piles</span>'+icon('right')+'<strong>Settings</strong><div class="rxp-looks" role="group" aria-label="Window colours">'+['Clay','Mint'].map(label=>'<button type="button" data-theme="'+label+'" aria-pressed="'+(state.look===label)+'">'+label+'</button>').join('')+'</div></div>';
+  }
+  function styles(){
+    app.style.setProperty('--row-height',styleOpts.spacing==='Compact'?'41px':'49px');
+    const p=app.querySelector('.rxp-plate');
+    if(p)p.hidden=!styleOpts.showPlate;
+    app.dataset.look=state.look;
+    app.querySelectorAll('[data-theme]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.theme===state.look)));
+  }
+  function render(){
+    app.innerHTML=header()+content();
+    styles();
+  }
+  function go(id,pick){
+    state.active=id;
+    state.picked=listRows().find(r=>r.key===pick)?.key||listRows()[0]?.key||'';
+    render();
+  }
+  function refresh(){
+    app.querySelectorAll('[data-row]').forEach(row=>{
+      const k=row.dataset.row;
+      const yes=state.picked===k;
+      row.dataset.picked=String(yes);
+      row.classList.toggle('rxp-forced',forced(k));
+      row.querySelector('[data-field]')?.setAttribute('aria-pressed',String(yes));
+      const blank=row.querySelector('.rxp-fallback');
+      blank.dataset.used=String(isBlank(k));
+      blank.innerHTML=fallback(k);
+    });
+    const detail=app.querySelector('.rxp-info');
+    if(detail)detail.innerHTML=source();
+    const art=app.querySelector('.rxp-plate');
+    if(art)art.innerHTML=plate();
+    const extra=app.querySelector('[data-value=extra]');
+    if(extra){
+      extra.disabled=actual('past')!=='Typed length';
+      extra.closest('[data-row]').classList.toggle('rxp-disabled',extra.disabled);
+    }
+    const view=app.querySelector('.rxp-mini');
+    if(view)view.innerHTML=summary();
+  }
+  function focusRow(el){
+    const row=el.closest('[data-row]');
+    if(!row||state.picked===row.dataset.row)return;
+    state.picked=row.dataset.row;refresh();
+  }
+  function update(el){
+    const k=el.dataset.value;
+    if(!k)return;
+    const value=el.type==='checkbox'?el.checked:el.value;
+    if(value===state.values[k])return;
+    state.picked=el.closest('[data-row]').dataset.row;
+    state.values[k]=value;
+    if(k==='design'){
+      render();
+      app.querySelector('[data-value=design]').focus({preventScroll:true});
+    }else{
+      if(el.type==='checkbox')el.nextElementSibling.textContent=value?'On':'Off';
+      refresh();
+    }
+
+  }
+  app.addEventListener('click',e=>{
+    const btn=e.target.closest('button');
+    if(!btn){focusRow(e.target);return}
+    const d=btn.dataset;
+    if(d.theme){
+      state.look=d.theme;styles();
+    }else if(d.topic){
+      go(d.topic);
+      app.querySelector('[data-topic="'+d.topic+'"]').focus({preventScroll:true});
+    }else if(d.go){
+      go(d.go,d.pick);
+      const where=app.querySelector('[data-picked=true] [data-field]')||app.querySelector('[data-mobile]')||app.querySelector('[data-topic="'+d.go+'"]');
+      where?.focus({preventScroll:true});
+      const title=app.querySelector('.rxp-title');
+      if(title.getBoundingClientRect().top<0)title.scrollIntoView({block:'start'});
+    }else if(d.field)focusRow(btn);
+  });
+  app.addEventListener('focusin',e=>focusRow(e.target));
+  app.addEventListener('input',e=>update(e.target));
+  app.addEventListener('change',e=>{
+    if(e.target.hasAttribute('data-mobile')){
+      go(e.target.value);
+      app.querySelector('[data-mobile]').focus({preventScroll:true});
+    }else update(e.target);
+  });
+  render();
+})();
+</script>
+  </section>
+  <section id="original" aria-label="بدائل التقسيم الأولية" hidden>
+<div id="rxp-original" dir="ltr">
+  <div class="original-layouts" aria-label="تصوّرات تنظيم إعدادات RebarX" data-previous-label="التصور السابق" data-next-label="التصور التالي">
+    <section data-variant="فهرس جانبي" aria-label="فهرس جانبي حسب الموضوع">
+      <div class="rxp-app rxp-index" lang="en" aria-label="Settings navigation"></div>
+    </section>
+    <section data-variant="سجل قابل للطي" aria-label="سجل بأقسام قابلة للطي" hidden>
+      <div class="rxp-app rxp-record" lang="en" aria-label="Settings record"></div>
+    </section>
+  </div>
+</div>
+<style>
+#rxp-original {container-type:inline-size}
+#rxp-original .rxp-app {
+  --paper:light-dark(#ffffff,#1d242b);
+  --rail:light-dark(#f6f8fa,#181e25);
+  --line:light-dark(#dce3e8,#36434e);
+  --grid:light-dark(#e7ecf0,#303b44);
+  --ink:light-dark(#1b2b3b,#e6edf4);
+  --mid:light-dark(#3c5165,#c6d1dc);
+  --sub:light-dark(#566b7e,#a4b5c3);
+  --field:light-dark(#bdcbd6,#53626c);
+  --tint:light-dark(#e1f2ee,#163e3c);
+  --teal:light-dark(#006f63,#76d6c2);
+  --accent:light-dark(#008272,#5bccb3);
+  --pale:light-dark(#f1faf7,#1b3535);
+  --dia:light-dark(#f7fafc,#18212b);
+  --blue:light-dark(#246699,#86bfed);
+  --steel:light-dark(#365571,#b2cce3);
+  --faint:light-dark(#97afbf,#697e95);
+  --concrete:light-dark(#e7eff4,#293949);
+  --row-height:45px;
+  font:14px/1.4 "Segoe UI",system-ui,sans-serif;
+  color:var(--ink);background:var(--paper);border:1px solid var(--field);border-radius:10px;
+  display:flex;flex-direction:column;min-height:615px;min-width:0;overflow:clip;text-align:left;
+}
+#rxp-original .rxp-app * {box-sizing:border-box;min-width:0}
+#rxp-original .rxp-app button,#rxp-original .rxp-app input,#rxp-original .rxp-app select,#rxp-original .rxp-app textarea {margin:0;font:inherit;color:inherit;letter-spacing:normal}
+#rxp-original .rxp-app button {display:flex;gap:9px;align-items:center;background:none;padding:0;border:0;text-align:left;line-height:1.35}
+#rxp-original .rxp-app button:enabled:hover {background:var(--grid)}
+#rxp-original .rxp-icon {display:inline-block;flex:none;width:17px;height:17px;vertical-align:middle}
+#rxp-original .rxp-head {display:flex;gap:9px;align-items:center;min-height:54px;padding:9px 18px;border-bottom:1px solid var(--line);color:var(--mid);font-size:14px}
+#rxp-original .rxp-head b {font-size:15px;font-weight:650;letter-spacing:-.35px;color:var(--ink)}
+#rxp-original .rxp-head strong {font-weight:600;color:var(--ink)}
+#rxp-original .rxp-head>.rxp-icon {width:14px;height:14px;color:var(--sub)}
+#rxp-original .rxp-logo {flex:none;width:29px;height:29px;display:block}
+#rxp-original .rxp-scope {display:flex;align-items:center;gap:6px;color:var(--sub);margin-left:auto;font-size:12px}
+#rxp-original .rxp-scope svg {width:15px;height:15px}
+#rxp-original .rxp-body {display:grid;grid-template-columns:198px minmax(0,1fr);flex:1}
+#rxp-original .rxp-side {padding:18px 10px;background:var(--rail);border-right:1px solid var(--line)}
+#rxp-original .rxp-set+.rxp-set {border-top:1px solid var(--line);margin-top:16px;padding-top:17px}
+#rxp-original .rxp-label {padding:0 6px 7px 8px;font-size:12.5px;font-weight:650;color:var(--mid)}
+#rxp-original .rxp-side .rxp-link {position:relative;width:100%;min-height:37px;padding:6px 8px;border-radius:5px;color:var(--mid);font-size:13.5px}
+#rxp-original .rxp-side .rxp-link+.rxp-link {margin-top:2px}
+#rxp-original .rxp-link .rxp-icon {color:var(--sub)}
+#rxp-original .rxp-side .rxp-link[aria-pressed=true],#rxp-original .rxp-side .rxp-link[aria-pressed=true]:hover {color:var(--teal);background:var(--tint);font-weight:600}
+#rxp-original .rxp-link[aria-pressed=true]:before {content:"";width:3px;height:21px;border-radius:3px;position:absolute;left:0;background:var(--accent)}
+#rxp-original .rxp-link[aria-pressed=true] .rxp-icon {color:var(--teal)}
+#rxp-original .rxp-mobile {display:none}
+#rxp-original .rxp-content {padding:17px 19px 18px;display:flex;flex-direction:column;gap:14px}
+#rxp-original .rxp-title {display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+#rxp-original .rxp-title h2 {font-size:20px;line-height:1.35;letter-spacing:-.45px;font-weight:620;color:var(--ink);margin:0}
+#rxp-original .rxp-owner {display:flex;align-items:center;gap:5px;font-size:12px;color:var(--sub)}
+#rxp-original .rxp-owner .rxp-icon {width:15px}
+#rxp-original .rxp-plate {
+  border-radius:6px;
+  background-color:var(--dia);
+  background-image:radial-gradient(circle,color-mix(in srgb,var(--faint) 40%,transparent) .7px,transparent .9px);
+  background-size:14px 14px;
+  border:1px solid var(--line);padding:8px 6px;display:flex;align-items:center;justify-content:center;gap:2px;
+  color:var(--steel);min-height:153px
+}
+#rxp-original .rxp-plate svg {display:block;flex:1;height:140px;max-width:100%;font:12px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+#rxp-original .rxp-plate text {fill:var(--steel);font-weight:500}
+#rxp-original .rxp-plate text.rxp-dim {font-weight:650;fill:var(--teal)}
+#rxp-original .rxp-plate text.rxp-caption {fill:var(--mid);font-weight:600}
+#rxp-original .rxp-list {border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:13.5px}
+#rxp-original .rxp-grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(125px,35%) 52px;gap:9px;align-items:center;padding:5px 9px 5px 11px}
+#rxp-original .rxp-hd {background:var(--rail);color:var(--sub);font-size:12px;font-weight:600;min-height:30px}
+#rxp-original .rxp-row {min-height:var(--row-height);border-top:1px solid var(--grid);position:relative}
+#rxp-original .rxp-row[data-picked=true] {background:var(--pale)}
+#rxp-original .rxp-row[data-picked=true]:before {position:absolute;inset:0 auto 0 0;width:3px;background:var(--accent);content:""}
+#rxp-original .rxp-row .rxp-name {min-height:30px;align-self:stretch;overflow-wrap:anywhere;flex-wrap:wrap;gap:5px}
+#rxp-original .rxp-row .rxp-name:hover {background:transparent;text-decoration:underline;text-underline-offset:3px}
+#rxp-original .rxp-row[data-picked=true] .rxp-name {color:var(--teal);font-weight:600}
+#rxp-original .rxp-app :is(input:not([type=checkbox]),select,textarea) {
+  color:var(--ink);width:100%;padding:5px 8px;border:1px solid var(--field);border-radius:4px;min-height:31px;
+  font-size:13px;line-height:1.35;background-color:var(--paper);font-variant-numeric:tabular-nums
+}
+#rxp-original .rxp-app input::placeholder,#rxp-original .rxp-app textarea::placeholder {opacity:1;color:var(--sub)}
+#rxp-original .rxp-app select {appearance:auto;padding:3px 2px}
+#rxp-original .rxp-app textarea {display:block;resize:vertical}
+#rxp-original .rxp-app :is(input,textarea,select):focus {border-color:var(--accent)}
+#rxp-original .rxp-app .rxp-row[data-picked=true] :is(input:not([type=checkbox]),textarea,select) {border-color:var(--accent)}
+#rxp-original .rxp-app .rxp-row :disabled {background:var(--rail);color:var(--sub);opacity:.75}
+#rxp-original .rxp-app .rxp-row .rxp-wider {grid-column:2 / 4}
+#rxp-original .rxp-index .rxp-list.rxp-widegroup .rxp-grid {grid-template-columns:minmax(130px,.77fr) minmax(0,1fr) 52px}
+#rxp-original .rxp-app .rxp-row.rxp-disabled .rxp-name {color:var(--sub)}
+#rxp-original .rxp-unit {color:var(--sub);font-size:12.5px}
+#rxp-original .rxp-check {display:flex;align-items:center;gap:7px;font-size:13px;min-height:30px}
+#rxp-original .rxp-check input {appearance:auto;width:16px;height:16px;accent-color:var(--teal)}
+#rxp-original .rxp-fixed {display:flex;align-items:center;gap:6px;font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;font-size:13px}
+#rxp-original .rxp-fixed svg {height:14px;width:14px;color:var(--sub)}
+#rxp-original .rxp-info {padding:12px 13px;display:flex;align-items:flex-start;gap:10px;background:var(--rail);border-radius:6px;min-height:86px;color:var(--mid);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+#rxp-original .rxp-info>.rxp-icon {margin-top:2px;color:var(--teal)}
+#rxp-original .rxp-source {color:var(--ink);font-weight:600;margin-bottom:4px;display:flex;gap:7px;flex-wrap:wrap;align-items:baseline}
+#rxp-original .rxp-source span {color:var(--teal);font-size:12px;font-weight:600}
+#rxp-original .rxp-footer {color:var(--sub);font-size:12px;line-height:1.5;display:flex;align-items:center;gap:6px;margin-top:auto}
+#rxp-original .rxp-footer svg {width:14px;height:14px}
+#rxp-original .rxp-tabs {display:grid;grid-template-columns:1fr 1.28fr .96fr;border-bottom:1px solid var(--line);background:var(--rail);padding:0 12px}
+#rxp-original .rxp-tabs button {position:relative;justify-content:center;text-align:center;min-height:46px;padding:6px 3px;color:var(--mid);font-size:13.5px;font-weight:500}
+#rxp-original .rxp-tabs button[aria-pressed=true] {color:var(--teal);font-weight:650}
+#rxp-original .rxp-tabs button[aria-pressed=true]:after {content:"";background:var(--accent);height:3px;position:absolute;bottom:0;left:4px;right:4px;border-radius:3px 3px 0 0}
+#rxp-original .rxp-count {font-weight:500;font-variant-numeric:tabular-nums;color:var(--sub);font-size:12px}
+#rxp-original .rxp-acc {padding:10px 16px}
+#rxp-original .rxp-fold {border-bottom:1px solid var(--line)}
+#rxp-original .rxp-fold:first-child {border-top:1px solid var(--line)}
+#rxp-original .rxp-fold>.rxp-toggle {padding:6px 10px;width:100%;min-height:36px;font-size:14px;font-weight:600;color:var(--mid)}
+#rxp-original .rxp-fold>.rxp-toggle[aria-expanded=true] {background:var(--tint);color:var(--teal)}
+#rxp-original .rxp-toggle>.rxp-icon:last-child {margin-left:auto}
+#rxp-original .rxp-record .rxp-grid {grid-template-columns:minmax(0,1fr) minmax(125px,30%) 52px minmax(100px,23%);padding:4px 10px}
+#rxp-original .rxp-record .rxp-row {min-height:calc(var(--row-height) - 4px)}
+#rxp-original .rxp-record .rxp-list {border-top:none}
+#rxp-original .rxp-record .rxp-info {min-height:74px;background:var(--paper);border-radius:0;padding:10px 12px}
+#rxp-original .rxp-record .rxp-note {color:var(--sub);font-size:12px;overflow-wrap:anywhere}
+#rxp-original .rxp-record .rxp-row[data-picked=true] .rxp-note {color:var(--teal)}
+#rxp-original .rxp-record .rxp-footer {padding:0 16px 12px}
+#rxp-original .rxp-app [hidden] {display:none!important}
+@container (max-width:665px) {
+  #rxp-original .rxp-body {grid-template-columns:173px minmax(0,1fr)}
+  #rxp-original .rxp-side {padding:16px 6px}
+  #rxp-original .rxp-side .rxp-link {font-size:12.5px;gap:6px}
+  #rxp-original .rxp-label {font-size:12px}
+  #rxp-original .rxp-content {padding:13px;gap:12px}
+  #rxp-original .rxp-acc {padding:10px}
+  #rxp-original .rxp-tabs {padding:0 3px}
+  #rxp-original .rxp-tabs button {font-size:13px;padding:8px 4px;gap:5px}
+  #rxp-original .rxp-tabs .rxp-count {display:none}
+  #rxp-original .rxp-head {padding:9px 13px;min-height:48px}
+  #rxp-original .rxp-record .rxp-grid {grid-template-columns:minmax(0,1fr) minmax(120px,36%) 52px}
+  #rxp-original .rxp-record .rxp-note {display:none}
+}
+@container (max-width:585px) {
+  #rxp-original .rxp-body {display:flex;flex-direction:column}
+  #rxp-original .rxp-side {display:none}
+  #rxp-original .rxp-mobile {display:block;background:var(--rail);padding:10px 14px;border-bottom:1px solid var(--line)}
+}
+@container (max-width:475px) {
+  #rxp-original .rxp-head .rxp-scope,#rxp-original .rxp-hd {display:none}
+  #rxp-original .rxp-title {gap:4px}
+  #rxp-original .rxp-title h2 {font-size:18px}
+  #rxp-original .rxp-owner {font-size:11.5px}
+  #rxp-original .rxp-app .rxp-list .rxp-row.rxp-grid {grid-template-columns:minmax(0,1fr) 55px;padding:6px 10px 9px;gap:4px 9px}
+  #rxp-original .rxp-row .rxp-name {grid-column:1/-1;min-height:24px;font-size:13px}
+  #rxp-original .rxp-app .rxp-list .rxp-row .rxp-control {grid-column:1/2}
+  #rxp-original .rxp-app .rxp-list .rxp-row .rxp-control.rxp-wider {grid-column:1/-1}
+  #rxp-original .rxp-tabs button {font-size:12px}
+  #rxp-original .rxp-plate {flex-wrap:wrap;gap:6px}
+  #rxp-original .rxp-plate svg {flex-basis:100%}
+  #rxp-original .rxp-plate svg+svg {border-top:1px solid var(--line);padding-top:5px}
+  #rxp-original .rxp-info {padding:10px}
+  #rxp-original .rxp-plate {min-height:0}
+}
+@media (pointer:coarse) {
+  #rxp-original .rxp-app :is(input:not([type=checkbox]),textarea,select) {font-size:16px;min-height:44px}
+  #rxp-original .rxp-app :is(.rxp-toggle,.rxp-link,.rxp-check,.rxp-name) {min-height:44px}
+}
+</style>
+<script>
+(()=>{
+  const root=document.getElementById('rxp-original');
+  const panels=Array.from(root.querySelectorAll('.rxp-app'));
+  const glyphs={
+    right:'M9 5l7 7-7 7',down:'M5 9l7 7 7-7',
+    book:'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14',
+    ruler:'M3 16 16 3l5 5L8 21z M7 12l3 3m0-6 2 2m1-5 3 3',
+    cover:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0 M17.4 12a5.4 5.4 0 1 1-10.8 0 5.4 5.4 0 1 1 10.8 0 M12 2.5v4.1m0 10.8v4.1',
+    overlap:'M3 8h13m-8 8h13M8 4v16M16 4v16',
+    head:'M2 4h20v6H2zM7 10v11m10-11v11M10 7v14m4-14v14M7 15h10',
+    zones:'M6 2v20m12-20v20M3 6h18M3 17h18M3 11.5h4m3 0h4m3 0h4',
+    lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
+    stock:'M5 3v18m14-18v18M3 5h18M3 10h18M3 15h18M3 20h18',
+    sheet:'M2.5 4h19v16h-19zM2.5 15h19m-8 0v5M6 8h7',
+    notes:'M3 3h18v13l-5 5H3zM16 21v-5h5M7 8h10M7 12h6',
+    person:'M16.5 7A4.5 4.5 0 1 1 7.5 7a4.5 4.5 0 1 1 9 0M4 21v-2q0-4 8-4t8 4v2',
+    file:'M5 2h10l4 4v16H5zM14 2v5h5M8 11h8m-8 4h8m-8 4h8m-4-8v8',
+    info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.6'
+  };
+  const icon=k=>'<svg class="rxp-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+glyphs[k]+'"/></svg>';
+  const logo='<svg class="rxp-logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="var(--teal)"/><g fill="none" stroke="var(--paper)" stroke-width="1.55" stroke-linecap="round"><ellipse cx="16" cy="8" rx="8.5" ry="3"/><path d="M7.5 8v15a8.5 3 0 0 0 17 0V8M12.8 11v14.7M19.2 11v14.7M7.5 13a8.5 3 0 0 0 17 0M7.5 18a8.5 3 0 0 0 17 0"/></g></svg>';
+  const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+  const names=['Design and code','Detailing and fabrication','Drawing sheet'];
+  const owners=['Engineer','Detailer & supplier','Drawing team'];
+  const groups=[
+    ['code','Code & materials','book',0],['cover','Cover & spacing','cover',0],
+    ['laps','Laps & bundles','overlap',0],['head','Pile head','head',0],
+    ['zones','Zones & spiral','zones',0],['refs','Reference values','lock',0],
+    ['stock','Stock & cage','stock',1],['title','Title block','sheet',2],['notes','Key plan & notes','notes',2]
+  ].map(([id,title,ico,section])=>({id,title,ico,section}));
+  const byId=Object.fromEntries(groups.map(g=>[g.id,g]));
+  const rows={};
+  function group(id,list){
+    byId[id].rows=list.map(([key,name,type,initial,unit,source,detail,placeholder='',wide=false])=>{
+      const entry={key,name,type,initial,unit,source,detail,placeholder,wide};
+      rows[key]=entry;return entry;
+    });
+  }
+  group('code',[
+    ['standard','Bar shape reference',['BS 8666:2020','BS 8666:2005'],'BS 8666:2020','','Project standard','The chosen edition sets the bar shape reference for the schedule and drawings.'],
+    ['round','Round as the code says','check',true,'','BS 8666','Checked rounds cut lengths up to 25 mm increments and dimensions to 5 mm. Cleared rounds lengths up to whole millimetres and keeps the calculated dimensions.'],
+    ['sizes','Bar sizes','text','8, 10, 12, 16, 20, 25, 32, 40','mm','Project list','Use a comma-separated list of available bar diameters. A blank list uses the starting sizes.','Default sizes',true],
+    ['concrete','Concrete grade','text','','','Engineer','The concrete grade and steel grade are used together when a lap is left blank.','e.g. C30/37'],
+    ['steel','Steel grade','text','B500B','','Engineer','RebarX uses this grade for the automatic lap values. A typed lap overrides its automatic value.']
+  ]);
+  group('cover',[
+    ['side','Cover','number','75','mm','Engineer','This is the side cover for the project. A value entered in Pile types takes priority.','Default'],
+    ['bottom','Bottom cover','number','75','mm','Engineer','Clear distance from the bottom of the cage to the pile toe. A pile type can override this value.','75'],
+    ['clear','Minimum clear spacing','number','100','mm','MNL-66','The starting value comes from the MNL-66 drilled pier detail. It applies to the clear gap between bars.'],
+    ['pair','Lap clear spacing',['Pair as one bar','Each bar alone'],'Pair as one bar','','Project choice','Choose whether the two bars at a lap count as a pair or as two separate bars when checking spacing.']
+  ]);
+  group('laps',[
+    ['long','Longitudinal lap','number','','d','ACI 318-25','A blank value uses the material grades and bar diameter for a Class B splice. See §25.4.2.3 and §25.5.2.1.','Auto'],
+    ['spiral','Spiral lap','number','','d','ACI 318-25','A blank value follows the spiral rule in RebarX. See §13.4.4.1.1(e) and §25.7.3.6.','Auto'],
+    ['ring','Ring lap','number','','d','Project rule','A blank ring lap uses the small-bar spiral value. This is a project convention, not a code requirement. A welded ring uses its weld.','Auto'],
+    ['stagger','Stagger of the laps in a bundle',['1.3 laps','One lap'],'1.3 laps','','Bundle rules','The 1.3 laps option refers to EN 1992-1-1 §8.9.3(3). One lap refers to ACI 318-25 §25.6.1.7.']
+  ]);
+  group('head',[
+    ['projection','Bar projection','number','40','pick','Project choice','Projection is measured above pile cut-off, excluding embedment. Choose d for bar diameters or mm for a fixed length. Blank gives zero.','0'],
+    ['embed','Embedment','number','100','mm','Pile cap detail','The pile head enters the cap by this distance. RebarX starts at 100 mm. Clearing the field gives zero.','0']
+  ]);
+  group('zones',[
+    ['past','Bars past zone change',['None','One lap','Typed length'],'None','','Design drawing','Choose how far bars that stop at a zone change extend past its end. Typed length enables the next field.'],
+    ['extra','Length past zone change','number','','mm','Design drawing','RebarX uses this distance only when Bars past zone change is set to Typed length.','Enter length'],
+    ['turns','Spiral end turns',['One and a half','None'],'One and a half','','Project choice','Extra spiral turns at each end of the spiral.']
+  ]);
+  group('refs',[
+    ['density','Steel density, ρ','fixed','7850','kg/m³','Steel density','Nominal density used by RebarX for steel bars.'],
+    ['mass','Bar mass, μ','fixed','ρ × π × (d / 1000)² / 4','kg/m','Bar geometry','The mass per metre is based on the nominal area and the steel density. The bar diameter d is in millimetres.','',true],
+    ['minlap','Minimum lap','fixed','300','mm','ACI 318-19','RebarX lists Table 25.5.2.1 and §25.7.3.6 as the source for this fixed value.']
+  ]);
+  group('stock',[
+    ['stockLength','Stock length','number','12000','mm','Supplier','Available bar length before cutting.'],
+    ['sizeChange','Bar past size change',['Larger','Smaller'],'Larger','','ACI 318-19','Choose the bar that runs past a change in diameter. The lap uses the larger bar. See §25.5.2.2.'],
+    ['added','Added bars start',['At zone top','One lap above'],'At zone top','','Design drawing','Additional bars start at the top of their zone or one lap above it.'],
+    ['rings','Ring distribution',['From top with bottom ring','Even with both ends','From top'],'From top with bottom ring','','Detailer','Distribute rings from the top at the specified spacing, or evenly between the two ends.','',true]
+  ]);
+  group('title',[
+    ['project','Project','memo','','','Title block','The project name appears in the title block on every drawing sheet.','Project name',true],
+    ['drawn','Drawn by','text','','','Title block','Name or initials of the person who prepared the drawing.','Name or initials'],
+    ['checked','Checked by','text','','','Title block','Name or initials of the reviewer.','Name or initials'],
+    ['approved','Approved by','text','','','Title block','Name or initials of the person who approved the drawing.','Name or initials']
+  ]);
+  group('notes',[
+    ['keyplan','Key plan piles',['Type','Project','Chosen piles'],'Type','','Key plan','Show the current pile type, all project piles, or only the piles marked for the key plan in Piles.'],
+    ['notesText','Project notes','memo','','','Sheet notes','Every line appears as a separate note below the standard notes on each drawing sheet.','One note per line',true]
+  ]);
+  const defaults=Object.fromEntries(Object.values(rows).map(r=>[r.key,r.initial]));
+  defaults.unit='d';
+  const styleOpts={showPlate:true,spacing:'Normal'};
+  const state={values:{...defaults},active:'cover',picked:'side',folded:false};
+  const active=()=>byId[state.active];
+  const current=()=>rows[state.picked];
+  const chosen=(key,choice)=>state.values[key]===choice?' selected':'';
+  const short=(s,n=22)=>s.length>n?s.slice(0,n-1)+'…':s;
+  const numberText=(s,alt='—')=>s===''?alt:short(s,9);
+  const order=section=>groups.filter(g=>g.section===section);
+  const sourceNote=['ACI 315R-18, Part A','ACI 315R-18, Part B','Title block, key plan and sheet notes'];
+  const text=(x,y,label,cls='rxp-dim',anchor='middle')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" class="'+cls+'">'+esc(label)+'</text>';
+  const line=(d,stroke='var(--steel)',w=1.5,extra='')=>'<path d="'+d+'" stroke="'+stroke+'" stroke-width="'+w+'" fill="none" stroke-linejoin="round" stroke-linecap="round" '+extra+'/>';
+  const disc=(x,y,r,fill='var(--steel)',edge='none',w=1)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+fill+'" stroke="'+edge+'" stroke-width="'+w+'"/>';
+  const box=(x,y,w,h,fill='none',edge='var(--steel)')=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+fill+'" stroke="'+edge+'" stroke-width="1.2"/>';
+  const rep=(n,make)=>Array.from({length:n},(_,i)=>make(i)).join('');
+  const svg=(w,h,body,desc)=>'<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+esc(desc)+'">'+body+'</svg>';
+  const dim='var(--teal)',steel='var(--steel)',pale='var(--faint)',fill='var(--concrete)',blue='var(--blue)';
+  const dashed=d=>line(d,pale,1,'stroke-dasharray="7 3 1 3"');
+  function vdim(x,y,y2,label){
+    return line('M'+(x-6)+' '+y+'h12m-6 0V'+y2+'m-6 0h12M'+(x-3)+' '+(y+3)+'l6-6M'+(x-3)+' '+(y2+3)+'l6-6',dim,1.3)+text(x+10,(y+y2)/2+4,label,'rxp-dim','start');
+  }
+  function hdim(x,x2,y,label){
+    return line('M'+x+' '+(y-5)+'v10m0-5H'+x2+'m0-5v10M'+(x-3)+' '+(y+3)+'l6-6M'+(x2-3)+' '+(y+3)+'l6-6',dim,1.25)+text((x+x2)/2,y-7,label);
+  }
+  function plate(){
+    const v=state.values;
+    const val=(k,f='—')=>numberText(v[k],f);
+    const mm=(k,f='—')=>val(k,f)+' mm';
+    const caption=(x,t)=>text(x,140,t,'rxp-caption');
+    const doubleBars=(x,y,w,h)=>line('M'+x+' '+y+'v'+h+'m'+w+' 0v-'+h,steel,3)+line('M'+(x+7)+' '+y+'v'+h+'m'+(w-14)+' 0v-'+h,blue,2);
+    const lapBar=(x,y,w,color)=>line('M'+x+' '+y+'h'+w,color,5)+rep(Math.floor((w-5)/7),i=>line('M'+(x+4+i*7)+' '+(y+3)+'l2 -6',color,1.4));
+    switch(state.active){
+      case 'cover':{
+        if(state.picked==='clear'||state.picked==='pair'){
+          const pair=state.picked==='pair'&&v.pair==='Pair as one bar';
+          const start=pair?140:109;
+          const labels=state.picked==='pair'?v.pair:'Minimum clear spacing';
+          const bars=pair?[93,124,300,331]:[93,300];
+          const s=box(36,54,338,56,fill,pale)+dashed('M23 82h364')+
+            bars.map(x=>disc(x,82,15,steel,blue,1)+disc(x,82,10,'none',pale,1)).join('')+
+            line('M'+start+' 36V83M284 36V83',dim,1)+hdim(start,284,33,mm('clear'))+
+            line('M'+start+' 82H284',dim,2)+caption(205,labels);
+          return svg(410,146,s,'Clear gap between bars in section');
+        }
+        const marks=rep(12,i=>{
+          const a=i*Math.PI/6;
+          return disc(78+33.7*Math.cos(a),64+33.7*Math.sin(a),3.65,steel);
+        });
+        const s=disc(78,64,53,fill,steel,1.35)+dashed('M16 64h124M78 3v122')+
+          disc(78,64,38.5,'none',blue,2)+marks+
+          line('M116.5 64V29M131 64V29M112 36h70M113.5 39l6-6M128 39l6-6',dim,1.2)+
+          line('M116.5 64H131',dim,3.4)+text(157,26,mm('side','75'))+caption(78,'Pile section');
+        const b=line('M27 15V115H123V15',steel,1.6)+box(28,17,94,97,fill,'none')+
+          doubleBars(44,14,62,81)+rep(5,i=>line('M40 '+(22+i*16)+'h70',blue,2))+
+          dashed('M75 6v118')+line('M20 18h41l5-4 6 8 5-4h53',pale,1.35)+
+          line('M106 95h36M123 115h19',dim,1.1)+vdim(140,95,115,mm('bottom','75'))+
+          caption(75,'Pile toe');
+        return svg(206,146,s,'Side cover in section')+svg(206,146,b,'Bottom cover at the pile toe');
+      }
+      case 'code':{
+        const sizes=(v.sizes||defaults.sizes).split(',').map(t=>Number(t.trim())).filter(k=>Number.isInteger(k)&&k>=4&&k<=60).slice(0,8);
+        const count=sizes.length;
+        return svg(410,146,text(205,21,v.standard,'rxp-caption')+line('M9 91h392',pale,1)+
+          sizes.map((k,i)=>{const x=(i+.5)*400/count+5,r=Math.min(k*.49,21);return disc(x,90-r,r,fill,steel,1.4)+disc(x,90-r,r*.64,blue)+text(x,112,'Ø'+k)}).join('')+text(205,138,'Bar sizes (mm)','rxp-caption'),'Available bar diameters');
+      }
+      case 'laps':{
+        if(state.picked==='stagger'){
+          const dx=v.stagger==='One lap'?88:114;
+          return svg(410,146,hdim(181,181+dx,27,v.stagger)+line('M181 27V74M'+(181+dx)+' 27V119',pale,1)+
+            lapBar(23,51,158,steel)+lapBar(93,63,294,blue)+lapBar(23,94,158+dx,steel)+lapBar(93+dx,106,294-dx,blue)+
+            caption(205,'Staggered laps'),'Laps in a bundle at different positions');
+        }
+        const key=['spiral','ring'].includes(state.picked)?state.picked:'long';
+        const lap=val(key,'Auto')+(v[key]?'d':'');
+        return svg(410,146,hdim(135,275,37,lap)+line('M135 39V94M275 39V75',pale,1)+lapBar(24,69,251,steel)+lapBar(135,84,251,blue)+
+          rep(3,i=>line('M'+(151+i*52)+' 61l8 32m0-32-8 32',dim,1.2))+text(205,120,rows[key].name,'rxp-caption'),
+          'Lap length along two overlapping bars');
+      }
+      case 'head':{
+        return svg(410,146,box(58,9,270,97,fill,pale)+box(140,84,128,59,'var(--dia)','none')+
+          line('M140 143V84h128v59',steel,1.7)+doubleBars(159,25,90,116)+
+          rep(3,i=>line('M154 '+(96+i*18)+'h100',blue,1.6))+
+          line('M132 84h182M267 106h46M249 25h64',dim,1)+
+          vdim(306,25,84,val('projection','0')+' '+v.unit)+vdim(306,84,106,mm('embed','0'))+
+          text(93,28,'Pile cap','rxp-caption')+text(89,79,'Cut-off','rxp-caption')+text(92,125,'Pile','rxp-caption'),'Bar projection above cut-off and embedment into the cap');
+      }
+      case 'zones':{
+        const end=v.past==='None'?70:v.past==='One lap'?113:101;
+        return svg(410,146,box(135,6,120,134,fill,pale)+doubleBars(150,7,90,132)+
+          line('M188 7V'+end+'M202 7V'+end,dim,3.3)+
+          rep(7,i=>line('M143 '+(17+i*17)+'l104 -7',blue,1.6))+
+          (v.turns==='None'?'':line('M143 8h104M143 127h104M143 133h104',blue,1.6))+
+          dashed('M20 70h366')+text(69,61,'Zone change','rxp-caption')+
+          (end>70?vdim(279,70,end,v.past==='One lap'?'One lap':mm('extra')):text(314,58,'Stop at zone')),'End of bars at the zone change');
+      }
+      case 'refs':
+        return svg(410,146,disc(96,78,39,fill,blue,2)+dashed('M40 78h111M96 27v103')+hdim(57,135,25,'d')+
+          text(269,57,'ρ = 7850 kg/m³','rxp-caption')+line('M191 72h157',pale,1)+text(269,97,'μ = ρ × π × (d / 1000)² / 4'),'Fixed bar properties');
+      case 'stock':
+        return svg(410,146,hdim(24,386,39,mm('stockLength'))+rep(3,i=>lapBar(24,62+i*17,362,i===0?blue:steel))+text(205,126,'Stock length','rxp-caption'),'Available stock length');
+      case 'title':{
+        let b=box(17,8,376,128,'var(--paper)')+line('M17 72h376m-251 0v64m126 0V72',steel,1)+text(30,28,'PROJECT','rxp-caption','start')+text(30,55,short(v.project||'Project name',43),'rxp-dim','start');
+        ['drawn','checked','approved'].forEach((key,i)=>b+=text(30+i*125,92,rows[key].name,'rxp-caption','start')+text(30+i*125,119,short(v[key]||'—',12),'rxp-dim','start'));
+        return svg(410,146,b,'Preview of the drawing title block');
+      }
+      case 'notes':{
+        let s=box(15,12,153,117,'var(--paper)',pale)+rep(4,i=>dashed('M37 '+(28+i*27)+'h110'))+rep(4,i=>dashed('M'+(43+i*32)+' 20v100'));
+        s+=rep(16,i=>disc(43+(i%4)*32,28+Math.floor(i/4)*27,6.1,v.keyplan==='Project'||(v.keyplan==='Type'?i%4<2:[0,7,11,13].includes(i))?dim:fill,pale));
+        s+=text(193,33,'PROJECT NOTES','rxp-caption','start');
+        const notes=v.notesText.split(String.fromCharCode(10)).slice(0,4);
+        s+=rep(4,i=>notes[i]?text(194,56+21*i,short(notes[i],25),'rxp-dim','start'):line('M195 '+(52+i*21)+'h'+(i===3?135:185),pale,1.2));
+        return svg(410,146,s,'Illustrative key plan and project notes');
+      }
+    }
+  }
+  function inputFor(r){
+    const v=state.values[r.key],key=r.key;
+    const attr=' data-value="'+key+'" aria-label="'+esc(r.name)+'"';
+    const ph=' placeholder="'+esc(r.placeholder)+'"';
+    if(Array.isArray(r.type))return '<select'+attr+'>'+r.type.map(s=>'<option'+chosen(key,s)+'>'+esc(s)+'</option>').join('')+'</select>';
+    if(r.type==='fixed')return '<div class="rxp-fixed">'+icon('lock')+esc(r.initial)+'</div>';
+    if(r.type==='check')return '<label class="rxp-check"><input type="checkbox"'+attr+(v?' checked':'')+'><span>'+(v?'On':'Off')+'</span></label>';
+    if(r.type==='memo')return '<textarea'+attr+ph+' rows="'+(key==='project'?2:4)+'" maxlength="500" dir="auto">'+esc(v)+'</textarea>';
+    return '<input type="'+r.type+'" value="'+esc(v)+'"'+attr+ph+(r.type==='number'?' step="any" min="0"':' maxlength="125"')+(key==='extra'&&state.values.past!=='Typed length'?' disabled':'')+'>';
+  }
+  function table(b){
+    const d=state.values.past!=='Typed length';
+    const units=active().rows.some(r=>r.unit);
+    return '<div class="rxp-list'+(active().rows.some(r=>r.wide)?' rxp-widegroup':'')+'"><div class="rxp-grid rxp-hd" aria-hidden="true"><span>Setting</span><span>Value</span><span>'+(units?'Unit':'')+'</span>'+(b?'<span class="rxp-note">Source</span>':'')+'</div>'+
+      active().rows.map(r=>{
+        const unit=r.unit==='pick'?'<select data-value="unit" aria-label="Bar projection unit"><option'+chosen('unit','d')+'>d</option><option'+chosen('unit','mm')+'>mm</option></select>':esc(r.unit);
+        return '<div class="rxp-grid rxp-row'+(r.key==='extra'&&d?' rxp-disabled':'')+'" data-row="'+r.key+'" data-picked="'+(state.picked===r.key)+'">'+
+          '<button type="button" class="rxp-name" data-pick="'+r.key+'" aria-pressed="'+(state.picked===r.key)+'" aria-label="Source for '+esc(r.name)+'">'+esc(r.name)+'</button>'+
+          '<div class="rxp-control'+(r.unit?'':' rxp-wider')+'">'+inputFor(r)+'</div>'+
+          (r.unit?'<span class="rxp-unit">'+unit+'</span>':'')+
+          (b?'<span class="rxp-note">'+esc(r.source)+'</span>':'')+'</div>';
+      }).join('')+'</div>';
+  }
+  function source(){
+    const r=current(),v=state.values;
+    let body=r.detail;
+    if(['long','spiral','ring'].includes(r.key)){
+      body=v[r.key]?('Manual entry of '+short(v[r.key],10)+'d overrides the automatic value. '+(r.key==='ring'?'A welded ring uses its weld.':'')):body;
+    }
+    if(r.key==='projection')body=v.unit==='d'?'Measured in bar diameters (d) above cut-off, excluding embedment. A blank value gives zero.':'Fixed length in millimetres above cut-off, excluding embedment. A blank value gives zero.';
+    if(r.key==='round')body=v.round?'Cut lengths round up to the next 25 mm and dimensions round to 5 mm.':'Cut lengths round up to the next millimetre. Calculated dimensions stay unchanged.';
+    if(r.key==='extra'&&v.past!=='Typed length')body='Choose Typed length in Bars past zone change to enable this field.';
+    const name=r.key==='round'?v.standard:r.source;
+    return icon('book')+'<div><div class="rxp-source"><span>Source</span>'+esc(name)+'</div><div>'+esc(body)+'</div></div>';
+  }
+  const info=()=>'<div class="rxp-info" aria-live="polite">'+source()+'</div>';
+  function foot(){
+    const g=active();
+    return '<div class="rxp-footer">'+icon(g.id==='refs'?'lock':'info')+esc(g.id==='refs'?'Read-only values used by RebarX':sourceNote[g.section])+'</div>';
+  }
+  function indexPane(){
+    const g=active();
+    const nav=names.map((section,i)=>'<div class="rxp-set"><div class="rxp-label">'+section+'</div>'+order(i).map(t=>'<button type="button" class="rxp-link" data-topic="'+t.id+'" aria-pressed="'+(g===t)+'">'+icon(t.ico)+t.title+'</button>').join('')+'</div>').join('');
+    const mobile='<div class="rxp-mobile"><select aria-label="Settings topic" data-mobile>'+names.map((n,i)=>'<optgroup label="'+n+'">'+order(i).map(t=>'<option value="'+t.id+'"'+(t===g?' selected':'')+'>'+n+' / '+t.title+'</option>').join('')+'</optgroup>').join('')+'</select></div>';
+    return '<div class="rxp-body"><nav aria-label="Settings sections" class="rxp-side">'+nav+'</nav>'+mobile+'<div class="rxp-content">'+
+      '<div class="rxp-title"><h2>'+g.title+'</h2><div class="rxp-owner">'+icon(g.id==='refs'?'lock':'person')+(g.id==='refs'?'Read only':owners[g.section])+'</div></div>'+
+      '<div class="rxp-plate"'+(styleOpts.showPlate?'':' hidden')+'>'+plate()+'</div>'+table(false)+info()+foot()+'</div></div>';
+  }
+  function recordPane(){
+    const g=active();
+    return '<nav aria-label="Sections" class="rxp-tabs">'+names.map((n,i)=>'<button type="button" data-section="'+i+'" aria-pressed="'+(g.section===i)+'">'+n+'<span class="rxp-count">'+order(i).reduce((s,t)=>s+t.rows.length,0)+'</span></button>').join('')+'</nav>'+
+      '<div class="rxp-acc">'+order(g.section).map(t=>{
+        const open=t===g&&!state.folded;
+        return '<div class="rxp-fold"><button type="button" class="rxp-toggle" data-fold="'+t.id+'" aria-expanded="'+open+'">'+icon(t.ico)+t.title+'<span class="rxp-count">'+t.rows.length+'</span>'+icon(open?'down':'right')+'</button>'+(open?table(true)+info():'')+'</div>';
+      }).join('')+'</div>'+foot();
+  }
+  const head='<div class="rxp-head">'+logo+'<b>RebarX</b>'+icon('right')+'<span>Piles</span>'+icon('right')+'<strong>Settings</strong><span class="rxp-scope">'+icon('file')+'Project level</span></div>';
+  function styles(){
+    panels.forEach(el=>el.style.setProperty('--row-height',styleOpts.spacing==='Compact'?'38px':'45px'));
+    const p=panels[0].querySelector('.rxp-plate');
+    if(p)p.hidden=!styleOpts.showPlate;
+  }
+  function render(){
+    panels[0].innerHTML=head+indexPane();
+    panels[1].innerHTML=head+recordPane();
+    styles();
+  }
+  function selectTopic(id,fold=false){
+    if(state.active!==id){
+      state.active=id;state.picked=active().rows[0].key;
+    }
+    state.folded=fold;
+    render();
+  }
+  function refresh(){
+    for(const p of panels){
+      p.querySelectorAll('[data-row]').forEach(row=>{
+        const yes=state.picked===row.dataset.row;
+        row.dataset.picked=String(yes);
+        row.querySelector('[data-pick]').setAttribute('aria-pressed',String(yes));
+      });
+      const detail=p.querySelector('.rxp-info');
+      if(detail)detail.innerHTML=source();
+      const art=p.querySelector('.rxp-plate');
+      if(art)art.innerHTML=plate();
+      const extra=p.querySelector('[data-value="extra"]');
+      if(extra){
+        extra.disabled=state.values.past!=='Typed length';
+        extra.closest('[data-row]').classList.toggle('rxp-disabled',extra.disabled);
+      }
+    }
+  }
+  function focusRow(el){
+    const row=el.closest('[data-row]');
+    if(!row||state.picked===row.dataset.row)return;
+    state.picked=row.dataset.row;refresh();
+  }
+  function update(el){
+    const k=el.dataset.value;
+    if(!k)return;
+    const value=el.type==='checkbox'?el.checked:el.value;
+    if(value===state.values[k])return;
+    state.picked=el.closest('[data-row]').dataset.row;
+    state.values[k]=value;
+    for(const other of root.querySelectorAll('[data-value="'+k+'"]')){
+      if(other.type==='checkbox'){
+        other.checked=value;
+        other.nextElementSibling.textContent=value?'On':'Off';
+      }else if(el!==other&&other.value!==value)other.value=value;
+    }
+    refresh();
+  }
+  panels.forEach((p,b)=>{
+    p.addEventListener('click',e=>{
+      const btn=e.target.closest('button');
+      if(!btn){focusRow(e.target);return}
+      const d=btn.dataset;
+      let key='';
+      if(d.topic){
+        selectTopic(d.topic);key='[data-topic="'+d.topic+'"]';
+      }else if(d.fold){
+        selectTopic(d.fold,state.active===d.fold&&!state.folded);key='[data-fold="'+d.fold+'"]';
+      }else if(d.section!=null){
+        const section=Number(d.section);
+        selectTopic(active().section===section?state.active:order(section)[0].id);
+        key='[data-section="'+section+'"]';
+      }else if(d.pick)focusRow(btn);
+      if(key)p.querySelector(key)?.focus({preventScroll:true});
+    });
+    p.addEventListener('focusin',e=>focusRow(e.target));
+    p.addEventListener('input',e=>update(e.target));
+    p.addEventListener('change',e=>{
+      if(e.target.hasAttribute('data-mobile')){
+        selectTopic(e.target.value);
+        p.querySelector('[data-mobile]').focus({preventScroll:true});
+      }else update(e.target);
+    });
+  });
+  render();
+})();
+</script>
+  </section>
+  <footer class="study-end">هذه محاكاة للواجهة سبقت مراجعة البنود. القيم المعروضة أمثلة للفحص، وأي تعارض يُراجع في سجل عزل الأكواد. التعديلات هنا مؤقتة. سجّل اختياراتك في ورقة «قراراتك» بملف Excel.</footer>
+</main>
+<script>
+(() => {
+  const current = document.getElementById('revision');
+  const original = document.getElementById('original');
+  const views = [...document.querySelectorAll('.study-nav button')];
+  const note = document.querySelector('.study-note');
+  const intro = note.innerHTML;
+  views.forEach(button => button.addEventListener('click', () => {
+    const n = Number(button.dataset.view);
+    views.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    current.hidden = n !== 0;
+    original.hidden = n === 0;
+    original.querySelectorAll('[data-variant]').forEach((el, i) => { el.hidden = i !== n - 1; });
+    if (n === 0) note.innerHTML = intro;
+    else note.textContent = 'نسخة مبكرة لمقارنة تنظيم الأقسام. راجع النسخة المحدّثة لفصل كود التصميم عن مرجع القص والثني، وسجل البنود لتحديد مرجع كل قيمة.';
+  }));
+})();
+</script>
+</body>
+</html>

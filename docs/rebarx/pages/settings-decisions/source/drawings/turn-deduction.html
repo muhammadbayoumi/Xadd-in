@@ -1,0 +1,59 @@
+<div id="rx-deduction" dir="rtl">
+<div class="viz-controls"><button class="btn">لفة لكل طرف</button><button class="btn">لفة ونصف لكل طرف</button>
+<label class="form-label">التفصيلة<select class="form-select"><option value="100">الرأس · 100 مم</option><option value="150">القدم · 150 مم</option></select></label></div>
+<hr>
+<div style="display:grid;grid-template-columns:1fr 1fr;text-align:center">
+<div><h3>مع الخصم</h3>داخل الحدود</div>
+<div><h3>بدون خصم</h3>مع ثبات الـPitch</div>
+</div>
+<svg style="width:100%;display:block" role="img" aria-label="مع الخصم تبدأ اللفة العادية بعد نهاية لفة التثبيت داخل الحد. بدون الخصم تمتد لفة التثبيت خارج حد محور السيخ."></svg>
+<div class="viz-row" style="justify-content:center"><span><b style="color:var(--viz-series-1)">━</b> اللف العادي</span><span><b style="color:var(--viz-series-2)">━</b> لفة التثبيت</span><span>┄ حد محور السيخ</span></div>
+<div class="text-center text-small text-muted">تكبير رأسي عند الطرف · المسافات محسوبة على المحور</div>
+<hr>
+<div class="text-center">حصر القفص بالكامل · رأس 3 م وقدم 9 م</div>
+<div class="tabular-nums" aria-live="polite" style="display:grid;grid-template-columns:1fr 1fr;text-align:center;padding-top:6px" id="deduct-values"></div>
+</div>
+<script>
+(()=>{
+const root=document.getElementById('rx-deduction'),svg=root.querySelector('svg'),sel=root.querySelector('select'),buttons=root.querySelectorAll('button')
+let n=1
+function draw(){
+const p=+sel.value,w=root.clientWidth,r=Math.min(96,w*.18),s=1.8,H=98+.63*p*s,ink='var(--foreground)',a='var(--viz-series-1)',b='var(--viz-series-2)',h=12*n
+const y=z=>p===100?62+z*s:H-62-z*s
+let body='',totals=''
+svg.setAttribute('height',H)
+buttons.forEach((v,i)=>v.setAttribute('aria-pressed',String(n===1+i*.5)))
+for(let i=0;i<2;i++){
+const x=w*(i?.25:.75),start=i?0:h
+let back='',front=''
+for(let j=-n;j<.5;j+=.5){
+let d=''
+for(let u=0;u<=80;u++){
+const t=j+u/160
+d+=(u?'L':'M')+(x+r*Math.cos(2*Math.PI*t))+' '+y(start+t*(j<0?12:p))
+}
+const path='<path d="'+d+'" stroke="'+(j<0?b:a)+'" stroke-width="13" stroke-linecap="round" fill="none"/>'
+if(Number.isInteger(j))front+=path
+else back+=path
+}
+body+='<g opacity=".38">'+back+'</g>'
+for(const f of [-.83,-.4,.1,.67])body+='<path d="M'+(x+r*f)+' '+y(-21)+'V'+y(.5*p+h+6)+'" stroke="'+ink+'" stroke-width="6" opacity=".32"/>'
+body+=front
+body+='<path stroke="'+ink+'" stroke-dasharray="5 4" d="M'+(x-w*.225)+' '+y(0)+'h'+w*.45+'"/>'
+const ex=x+(n===1?-r:r),ey=y(start-h)
+body+='<circle cx="'+ex+'" cy="'+ey+'" r="4" fill="'+ink+'"/><text x="'+x+'" y="'+(p===100?16:H-5)+'" fill="'+ink+'" text-anchor="middle" font-size="13">'+(i?'تجاوز '+h+' مم':'نهاية عند الحد')+'</text>'
+const turn=P=>Math.hypot(840*Math.PI,P)/1000
+const t=i?0:h,L=(3000-t)/100*turn(100)+(9000-t)/150*turn(150)+2*n*turn(12)
+totals+='<div>'+(90-t/60).toFixed(2)+' لفة أساسية<div dir="ltr">'+L.toFixed(3)+' m · '+(L*7850*Math.PI*.012**2/4).toFixed(3)+' kg</div></div>'
+}
+svg.innerHTML=body
+root.querySelector('#deduct-values').innerHTML=totals
+}
+function save(){draw();window.openai?.setWidgetState?.({modelContent:null,privateContent:{n,p:sel.value}})?.catch(()=>{})}
+function restore(state){n=state?.privateContent?.n===1.5?1.5:1;sel.value=state?.privateContent?.p==='150'?'150':'100';draw()}
+buttons.forEach((v,i)=>v.onclick=()=>{n=1+i*.5;save()});sel.onchange=save
+restore(window.openai?.widgetState)
+window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState)})
+new ResizeObserver(draw).observe(root)
+})()
+</script>

@@ -1,0 +1,58 @@
+<div id="pilehelix" dir="rtl">
+<div class="viz-controls">
+<button class="btn" aria-pressed="true">من الجانب</button>
+<button class="btn" aria-pressed="false">من أعلى</button>
+<label class="form-check"><input class="form-check-input" type="checkbox" checked><span class="form-check-label">إظهار الأسياخ الطولية</span></label>
+</div>
+<hr>
+<div style="display:grid;grid-template-columns:1fr 1fr;text-align:center">
+<section><h3>كانة ملفوفة مستمرة</h3><div dir="ltr" class="text-small">Continuously wound tie</div></section>
+<section><h3>حلزون إنشائي</h3><div dir="ltr" class="text-small">Structural spiral</div></section>
+</div>
+<svg width="100%" role="img" aria-label="جزء من منتصف قفصين لهما مسار لف متماثل، دون تفصيلة الأطراف" style="display:block"></svg>
+<div class="viz-row" style="justify-content:center">
+<span><b style="color:var(--viz-series-1)">━━</b> السيخ الملفوف</span>
+<span><b style="color:var(--viz-series-2)">┃</b> الحديد الطولي</span>
+</div>
+<div class="text-small text-center text-muted">منتصف القفص فقط · بدون تفاصيل الأطراف والوصلات</div>
+</div>
+<script>
+(()=>{
+const root=document.getElementById('pilehelix'), svg=root.querySelector('svg'),buttons=root.querySelectorAll('button'),bars=root.querySelector('input')
+let plan=false
+function draw(){
+ const w=root.clientWidth,r=Math.min(90,w*.19),h=plan?2*r+38:3*r+58
+ svg.setAttribute('height',h)
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(Boolean(i)===plan)))
+ const color='var(--viz-series-1)',steel='var(--viz-series-2)'
+ let body=''
+ for(let x of [w/4,3*w/4]){
+ let back='',front='',rods=''
+ for(let i=0;i<10;i++){
+ let a=i*Math.PI/5+.13,X=x+(r-6)*Math.cos(a),Y=(r-6)*Math.sin(a)
+ rods+=plan?'<circle cx="'+X+'" cy="'+(h/2+Y)+'" r="4" fill="'+steel+'"/>':'<path d="M'+X+' '+(12+Y*.19)+' v'+(h-24)+'" stroke="'+steel+'" stroke-width="6" opacity="'+(Y<0?.38:.85)+'"/>'
+ }
+ if(plan)front='<circle cx="'+x+'" cy="'+h/2+'" r="'+r+'" stroke="'+color+'" stroke-width="4" fill="none"/>'
+ else for(let j=0;j<10;j++){
+ let d=''
+ for(let k=0;k<=48;k++){
+ let t=j+k/48,a=t*Math.PI
+ d+=(k?' L':'M')+(x+r*Math.cos(a))+' '+(29+3*r*t/10+.19*r*Math.sin(a))
+ }
+ let path='<path d="'+d+'" stroke="'+color+'" stroke-width="4" fill="none" stroke-linecap="round"/>'
+ if(j%2)back+=path
+ else front+=path
+ }
+ body+='<g opacity=".36">'+back+'</g>'+(bars.checked?rods:'')+front
+ }
+ svg.innerHTML=body
+}
+function restore(s){plan=s?.privateContent?.plan===true;bars.checked=s?.privateContent?.bars!==false;draw()}
+function change(){draw();window.openai?.setWidgetState?.({modelContent:null,privateContent:{plan,bars:bars.checked}})?.catch(()=>{})}
+buttons.forEach((b,i)=>b.onclick=()=>{plan=!!i;change()})
+bars.onchange=change
+restore(window.openai?.widgetState)
+window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState)})
+new ResizeObserver(draw).observe(root)
+})()
+</script>

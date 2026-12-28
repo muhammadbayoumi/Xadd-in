@@ -1,0 +1,1641 @@
+<div id="rxp-settings" dir="ltr">
+  <div class="rxp-app rxp-index" lang="en" aria-label="RebarX project settings" data-look="Clay"></div>
+</div>
+<style>
+#rxp-settings {container-type:inline-size}
+#rxp-settings .rxp-app {
+  --paper:light-dark(#fff,#30302e);
+  --rail:light-dark(#faf9f5,#262624);
+  --ink:light-dark(#141413,#faf9f5);
+  --mid:light-dark(#3d3d3a,#c2c0b6);
+  --sub:light-dark(#3d3d3a,#c2c0b6);
+  --line:light-dark(#1f1e1d26,#dedcd126);
+  --field:light-dark(#1f1e1d80,#dedcd166);
+  --grid:light-dark(#1f1e1d14,#faf9f51c);
+  --teal:light-dark(#ae5630,#d97757);
+  --accent:#d97757;
+  --onaccent:#141413;
+  --tint:color-mix(in srgb,var(--accent) 15%,var(--rail));
+  --pale:color-mix(in srgb,var(--accent) 7%,var(--paper));
+  --dia:var(--rail);
+  --blue:var(--teal);
+  --steel:var(--mid);
+  --faint:color-mix(in srgb,var(--mid) 48%,var(--paper));
+  --concrete:color-mix(in srgb,var(--mid) 7%,var(--rail));
+  --warn:light-dark(#5a4815,#d1a041);
+  --warn-bg:light-dark(#f6eedf,#483a0f);
+  --row-height:49px;
+  font:14px/1.4 "Segoe UI",system-ui,sans-serif;
+  color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:10px;
+  display:flex;flex-direction:column;min-height:626px;min-width:0;overflow:clip;text-align:left;
+}
+#rxp-settings .rxp-app[data-look=Mint] {
+  --paper:light-dark(#fff,#181a19);
+  --rail:light-dark(#fdfdfd,#131413);
+  --ink:light-dark(#030303,#edefee);
+  --mid:light-dark(#464646,#bcbdbc);
+  --sub:light-dark(#696969,#bcbdbc);
+  --line:light-dark(#03030315,#eeefee13);
+  --field:light-dark(#03030380,#eeefee66);
+  --grid:light-dark(#0303030e,#edefee11);
+  --teal:light-dark(#097c4f,#85e0ba);
+  --accent:#45cd8e;
+  --onaccent:light-dark(#030303,#131413);
+  --tint:light-dark(#d3f8e4,#00311d);
+  --warn:light-dark(#464646,#f2af48);
+  --warn-bg:light-dark(#fff4d5,#341c00);
+}
+#rxp-settings .rxp-app * {box-sizing:border-box;min-width:0}
+#rxp-settings .rxp-app button,#rxp-settings .rxp-app input,#rxp-settings .rxp-app select,#rxp-settings .rxp-app textarea {margin:0;font:inherit;color:inherit;letter-spacing:normal}
+#rxp-settings .rxp-app button {display:flex;gap:9px;align-items:center;background:none;padding:0;border:0;text-align:left;line-height:1.35}
+#rxp-settings .rxp-app button:enabled:hover {background:var(--grid)}
+#rxp-settings .rxp-icon {display:inline-block;flex:none;width:17px;height:17px;vertical-align:middle}
+#rxp-settings .rxp-head {display:flex;gap:9px;align-items:center;min-height:54px;padding:9px 18px;border-bottom:1px solid var(--line);color:var(--mid);font-size:14px}
+#rxp-settings .rxp-head b {font-size:15px;font-weight:650;letter-spacing:-.35px;color:var(--ink)}
+#rxp-settings .rxp-head strong {font-weight:600;color:var(--ink)}
+#rxp-settings .rxp-head>.rxp-icon {width:14px;height:14px;color:var(--sub)}
+#rxp-settings .rxp-logo {flex:none;width:29px;height:29px;display:block}
+#rxp-settings .rxp-looks {display:flex;align-items:center;background:var(--rail);border:1px solid var(--line);border-radius:7px;padding:2px;gap:2px;margin-left:auto}
+#rxp-settings .rxp-looks button {padding:5px 10px;font-size:12px;gap:6px;line-height:1.3;border:1px solid transparent;border-radius:5px}
+#rxp-settings .rxp-looks button[aria-pressed=true] {background:var(--paper);border-color:var(--field);font-weight:600;color:var(--ink)}
+#rxp-settings .rxp-looks button:before {content:"";display:block;width:9px;height:9px;flex:none;border-radius:50%;background:#d97757}
+#rxp-settings .rxp-looks button:last-child:before {background:#45cd8e}
+#rxp-settings .rxp-body {display:grid;grid-template-columns:190px minmax(0,1fr);flex:1}
+#rxp-settings .rxp-side {padding:15px 9px;background:var(--rail);border-right:1px solid var(--line)}
+#rxp-settings .rxp-set+.rxp-set {border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+#rxp-settings .rxp-label {padding:0 6px 7px 8px;font-size:12.5px;font-weight:650;color:var(--mid)}
+#rxp-settings .rxp-side .rxp-link {position:relative;width:100%;min-height:34px;padding:6px 8px;border-radius:5px;color:var(--mid);font-size:13px}
+#rxp-settings .rxp-side .rxp-link+.rxp-link {margin-top:2px}
+#rxp-settings .rxp-link .rxp-icon {color:var(--sub)}
+#rxp-settings .rxp-side .rxp-link[aria-pressed=true],#rxp-settings .rxp-side .rxp-link[aria-pressed=true]:hover {color:var(--ink);background:var(--tint);font-weight:600}
+#rxp-settings .rxp-link[aria-pressed=true]:before {content:"";width:3px;height:21px;border-radius:3px;position:absolute;left:0;background:var(--accent)}
+#rxp-settings .rxp-link[aria-pressed=true] .rxp-icon {color:var(--teal)}
+#rxp-settings .rxp-mobile {display:none}
+#rxp-settings .rxp-content {padding:17px 19px 18px;display:flex;flex-direction:column;gap:13px}
+#rxp-settings .rxp-title {display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+#rxp-settings .rxp-title h2 {font-size:20px;line-height:1.35;letter-spacing:-.45px;font-weight:620;color:var(--ink);margin:0}
+#rxp-settings .rxp-plate {
+  border-radius:6px;
+  background-color:var(--dia);
+  background-image:radial-gradient(circle,color-mix(in srgb,var(--faint) 40%,transparent) .7px,transparent .9px);
+  background-size:14px 14px;
+  border:1px solid var(--line);padding:8px 6px;display:flex;align-items:center;justify-content:center;gap:2px;
+  color:var(--steel);min-height:136px
+}
+#rxp-settings .rxp-plate svg {display:block;flex:1;height:126px;max-width:100%;font:12px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+#rxp-settings .rxp-plate text {fill:var(--steel);font-weight:500}
+#rxp-settings .rxp-plate text.rxp-dim {font-weight:650;fill:var(--teal)}
+#rxp-settings .rxp-plate text.rxp-caption {fill:var(--mid);font-weight:600}
+#rxp-settings .rxp-list {border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:13.5px}
+#rxp-settings .rxp-grid {display:grid;grid-template-columns:minmax(0,1.05fr) minmax(144px,1.24fr) minmax(0,1fr);gap:12px;align-items:center;padding:7px 9px 7px 10px}
+#rxp-settings .rxp-hd {background:var(--rail);color:var(--sub);font-size:12px;font-weight:600;min-height:30px}
+#rxp-settings .rxp-row {min-height:var(--row-height);border-top:1px solid var(--grid);position:relative}
+#rxp-settings .rxp-row[data-picked=true] {background:var(--pale)}
+#rxp-settings .rxp-row[data-picked=true]:before {position:absolute;inset:0 auto 0 0;width:3px;background:var(--accent);content:""}
+#rxp-settings .rxp-row .rxp-name {min-height:30px;align-self:stretch;overflow-wrap:anywhere;flex-wrap:wrap;gap:5px}
+#rxp-settings .rxp-row .rxp-name:hover {background:transparent;text-decoration:underline;text-underline-offset:3px}
+#rxp-settings .rxp-row[data-picked=true] .rxp-name {color:var(--ink);font-weight:600}
+#rxp-settings .rxp-app :is(input:not([type=checkbox]),select,textarea) {
+  color:var(--ink);width:100%;padding:5px 8px;border:1px solid var(--field);border-radius:4px;min-height:31px;
+  font-size:13px;line-height:1.35;background-color:var(--paper);font-variant-numeric:tabular-nums
+}
+#rxp-settings .rxp-app input::placeholder,#rxp-settings .rxp-app textarea::placeholder {opacity:1;color:var(--sub)}
+#rxp-settings .rxp-app select {appearance:auto;padding:3px 2px}
+#rxp-settings .rxp-app textarea {display:block;resize:vertical}
+#rxp-settings .rxp-app :is(input,textarea,select):focus {border-color:var(--teal)}
+#rxp-settings .rxp-app .rxp-row[data-picked=true] :is(input:not([type=checkbox]),textarea,select) {border-color:var(--accent)}
+#rxp-settings .rxp-app .rxp-row :disabled {background:var(--rail);color:var(--sub);opacity:.75}
+#rxp-settings .rxp-app .rxp-row.rxp-disabled .rxp-name {color:var(--sub)}
+#rxp-settings .rxp-unit {color:var(--sub);font-size:12.5px}
+#rxp-settings .rxp-check {display:flex;align-items:center;gap:7px;font-size:13px;min-height:30px}
+#rxp-settings .rxp-check input {appearance:auto;width:16px;height:16px;accent-color:var(--teal)}
+#rxp-settings .rxp-fixed {display:flex;align-items:center;gap:6px;font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;font-size:13px}
+#rxp-settings .rxp-fixed svg {height:14px;width:14px;color:var(--sub)}
+#rxp-settings .rxp-info {padding:12px 13px;display:flex;align-items:flex-start;gap:10px;background:var(--rail);border-radius:6px;min-height:76px;color:var(--mid);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+#rxp-settings .rxp-info>.rxp-icon {margin-top:2px;color:var(--teal)}
+#rxp-settings .rxp-source {color:var(--ink);font-weight:600;margin-bottom:4px;display:flex;gap:7px;flex-wrap:wrap;align-items:baseline}
+#rxp-settings .rxp-source span {color:var(--teal);font-size:12px;font-weight:600}
+#rxp-settings .rxp-fallback {font-size:12.5px;line-height:1.42;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:var(--mid)}
+#rxp-settings .rxp-fallback[data-used=true] {font-weight:600;color:var(--ink)}
+#rxp-settings .rxp-fallback strong {color:var(--teal);font-weight:650}
+#rxp-settings .rxp-fallback small {display:block;font-size:11.5px;color:var(--sub);font-weight:400}
+#rxp-settings .rxp-inputline {display:flex;align-items:center;gap:6px}
+#rxp-settings .rxp-inputline>.rxp-unit {flex:none}
+#rxp-settings .rxp-inputline>select[data-value=unit] {width:53px;flex:none}
+#rxp-settings .rxp-row .rxp-name {display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:1px;flex-wrap:nowrap}
+#rxp-settings .rxp-name small {color:var(--sub);font-size:11.5px;font-weight:400}
+#rxp-settings .rxp-control:has(textarea) {display:flex}
+#rxp-settings .rxp-fallback .rxp-icon {width:13px;height:13px;margin-right:3px}
+#rxp-settings .rxp-travel {font-size:12px;color:var(--mid);gap:3px}
+#rxp-settings .rxp-app .rxp-travel {font-size:12px;color:var(--teal);gap:4px;padding:4px;border-radius:4px;font-weight:600}
+#rxp-settings .rxp-travel svg {width:13px;height:13px}
+#rxp-settings .rxp-row.rxp-forced {background:var(--warn-bg)}
+#rxp-settings .rxp-issue {color:var(--warn);font-weight:600}
+#rxp-settings .rxp-app .rxp-links {display:flex;flex-direction:column;gap:0;border-top:1px solid var(--line)}
+#rxp-settings .rxp-app .rxp-result {display:grid;grid-template-columns:78px 1fr 17px;gap:13px;width:100%;padding:11px 6px 11px 2px;align-items:center;border-bottom:1px solid var(--line);color:var(--mid)}
+#rxp-settings .rxp-app .rxp-result>svg:first-child {width:100%;height:58px;background:var(--rail);border-radius:5px}
+#rxp-settings .rxp-result b,#rxp-settings .rxp-review b {display:block;font-size:13.5px;font-weight:600;color:var(--ink);margin-bottom:2px}
+#rxp-settings .rxp-result small,#rxp-settings .rxp-review small {display:block;color:var(--sub);font-size:12px;line-height:1.45;margin-top:2px}
+#rxp-settings .rxp-result .rxp-icon {color:var(--teal)}
+#rxp-settings .rxp-big {font-size:13px;font-variant-numeric:tabular-nums;line-height:1.5;overflow-wrap:anywhere}
+#rxp-settings .rxp-big strong {font-weight:650;color:var(--teal)}
+#rxp-settings .rxp-section {font-size:14px;font-weight:650;line-height:1.3;color:var(--ink);margin:3px 0 9px}
+#rxp-settings .rxp-app .rxp-review {display:grid;align-items:center;grid-template-columns:18px 1fr 16px;gap:10px;border-radius:6px;background:var(--warn-bg);padding:11px 12px;color:var(--warn);width:100%}
+#rxp-settings .rxp-app .rxp-review:hover {background:color-mix(in srgb,var(--warn) 8%,var(--warn-bg))}
+#rxp-settings .rxp-review small,#rxp-settings .rxp-review b {color:inherit}
+#rxp-settings .rxp-app .rxp-plain {grid-template-columns:1fr 17px;padding:12px 8px}
+#rxp-settings .rxp-sum {font-size:13px;color:var(--mid);line-height:1.5;overflow-wrap:anywhere}
+#rxp-settings .rxp-app .rxp-noteBar {display:flex;align-items:center;gap:7px;padding:8px 10px;background:var(--rail);border-radius:5px;font-size:12.5px;color:var(--mid);line-height:1.5}
+#rxp-settings .rxp-app .rxp-noteBar .rxp-icon {align-self:flex-start;margin-top:1px;color:var(--teal)}
+#rxp-settings .rxp-app .rxp-blankLegend {font-size:12px;line-height:1.45;color:var(--sub);margin-top:auto;display:flex;align-items:center;gap:7px}
+#rxp-settings .rxp-row[data-row=other] {border-left:3px solid var(--accent)}
+#rxp-settings .rxp-row[data-row=other] .rxp-control {grid-column:2/-1}
+#rxp-settings .rxp-row[data-row=other] .rxp-fallback {display:none}
+#rxp-settings .rxp-grid:has([data-value=stagger]) .rxp-name {font-size:13px}
+#rxp-settings .rxp-row[data-row=sizes] textarea {resize:vertical}
+#rxp-settings .rxp-body .rxp-appname {font-size:12px;color:var(--sub)}
+#rxp-settings .rxp-mini {display:flex;flex-direction:column;gap:5px;flex:1}
+#rxp-settings .rxp-mini:empty {display:none}
+#rxp-settings .rxp-app [hidden] {display:none!important}
+@container (max-width:665px) {
+  #rxp-settings .rxp-body {grid-template-columns:173px minmax(0,1fr)}
+  #rxp-settings .rxp-side {padding:16px 6px}
+  #rxp-settings .rxp-side .rxp-link {font-size:12.5px;gap:6px}
+  #rxp-settings .rxp-label {font-size:12px}
+  #rxp-settings .rxp-content {padding:13px;gap:12px}
+  #rxp-settings .rxp-head {padding:9px 13px;min-height:48px}
+  #rxp-settings .rxp-grid {grid-template-columns:minmax(0,1fr) minmax(125px,1.25fr) minmax(0,1fr);gap:8px;padding:6px}
+  #rxp-settings .rxp-list {font-size:13px}
+  #rxp-settings .rxp-side .rxp-link {font-size:12px;padding:5px 6px}
+  #rxp-settings .rxp-app .rxp-result {grid-template-columns:68px 1fr 14px;gap:10px}
+  #rxp-settings .rxp-app .rxp-plain {grid-template-columns:1fr 14px}
+}
+@container (max-width:585px) {
+  #rxp-settings .rxp-body {display:flex;flex-direction:column}
+  #rxp-settings .rxp-side {display:none}
+  #rxp-settings .rxp-mobile {display:block;background:var(--rail);padding:10px 14px;border-bottom:1px solid var(--line)}
+}
+@container (max-width:475px) {
+  #rxp-settings .rxp-hd {display:none}
+  #rxp-settings .rxp-app .rxp-head {gap:5px;padding:9px 10px;font-size:12px}
+  #rxp-settings .rxp-app .rxp-head b {font-size:13px}
+  #rxp-settings .rxp-head>.rxp-icon {width:12px}
+  #rxp-settings .rxp-head>.rxp-logo {width:24px;height:24px}
+  #rxp-settings .rxp-looks button {padding:6px;font-size:12px;gap:4px}
+  #rxp-settings .rxp-app .rxp-head .rxp-crumb {display:none}
+  #rxp-settings .rxp-app .rxp-list .rxp-row {grid-template-columns:minmax(0,1fr) minmax(0,1.32fr);padding:7px 8px;gap:4px 8px}
+  #rxp-settings .rxp-app .rxp-row .rxp-fallback {grid-column:1/-1;font-size:12px}
+  #rxp-settings .rxp-app .rxp-row .rxp-fallback small {display:inline}
+  #rxp-settings .rxp-app .rxp-row .rxp-fallback:not(.rxp-static):before {content:"If blank · ";color:var(--sub);font-weight:400}
+  #rxp-settings .rxp-app .rxp-result {grid-template-columns:49px 1fr 12px;gap:6px;padding:10px 0}
+  #rxp-settings .rxp-app .rxp-plain {grid-template-columns:1fr 12px}
+  #rxp-settings .rxp-title h2 {font-size:18px}
+  #rxp-settings .rxp-content {padding:11px;gap:12px}
+  #rxp-settings .rxp-big {font-size:12.5px}
+  #rxp-settings .rxp-inputline {gap:4px}
+  #rxp-settings .rxp-plate {flex-wrap:wrap;gap:6px}
+  #rxp-settings .rxp-plate svg {flex-basis:100%}
+  #rxp-settings .rxp-plate svg+svg {border-top:1px solid var(--line);padding-top:5px}
+  #rxp-settings .rxp-info {padding:10px}
+  #rxp-settings .rxp-plate {min-height:0}
+}
+@media (pointer:coarse) {
+  #rxp-settings .rxp-app :is(input:not([type=checkbox]),textarea,select) {font-size:16px;min-height:44px}
+  #rxp-settings .rxp-app :is(.rxp-link,.rxp-check,.rxp-name,.rxp-looks button) {min-height:44px}
+}
+#rxp-settings .rx-answer{font-size:13px;padding:7px 0;color:var(--mid)}
+#rxp-settings .rx-answer button{background:var(--paper);color:var(--ink);font:inherit;border:1px solid var(--field);padding:7px 10px;border-radius:6px;margin:6px 6px 0 0}
+#rxp-settings .rx-answer button:hover{background:var(--tint);border-color:var(--accent)}
+#rxp-settings .rc-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+#rxp-settings .rc-options button{font:inherit;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:10px 5px}
+#rxp-settings .rc-options button[aria-pressed=true]{border-color:var(--teal);background:var(--pale);box-shadow:inset 0 0 0 1px var(--teal)}
+#rxp-settings .rc-options svg{display:block;width:100%;max-width:215px;margin:auto}
+#rxp-settings .rc-options small{display:block;color:var(--mid);font-size:12px}
+#rxp-settings .rc-demo{display:flex;gap:9px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--mid);background:var(--rail);padding:9px;border-radius:6px}
+#rxp-settings .rc-demo select{min-width:0;max-width:100%;padding:6px;border:1px solid var(--field);background:var(--paper);color:var(--ink);border-radius:5px;font:inherit}
+#rxp-settings .rc-geom{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:8px}
+#rxp-settings .rc-geom>div{min-width:0;padding:9px;background:var(--rail);border-radius:6px}
+#rxp-settings .rc-geom small{display:block;font-size:12px}
+#rxp-settings .rc-geom strong{display:block;color:var(--teal);font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+@container(max-width:630px){#rxp-settings .rc-options{grid-template-columns:1fr}#rxp-settings .rc-options button{display:flex;align-items:center;justify-content:space-around}#rxp-settings .rc-options svg{width:45%;margin:0}}
+#rxp-settings .ct-visual{container-type:inline-size;background:var(--rail);border:1px solid var(--line);border-radius:7px;min-width:0}
+#rxp-settings .ct-head,#rxp-settings .ct-views{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#rxp-settings .ct-head{font-size:13px;padding:11px 13px;color:var(--mid)}
+#rxp-settings .ct-head strong{font-weight:600;color:var(--ink)}
+#rxp-settings .ct-views{justify-content:flex-start;gap:3px}
+#rxp-settings .ct-views button{padding:6px 8px;border-radius:5px;font-size:12px;border:1px solid var(--line);color:var(--mid)}
+#rxp-settings .ct-views button[aria-pressed=true]{color:var(--ink);background:var(--tint);border-color:var(--teal);font-weight:600}
+#rxp-settings .ct-plots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border-block:1px solid var(--line);text-align:center}
+#rxp-settings .ct-plots>div{background:var(--paper);padding:12px 5px 10px;display:grid;justify-items:center;gap:4px;font-size:13px;line-height:1.45}
+#rxp-settings .ct-plots.ct-single{grid-template-columns:1fr}
+#rxp-settings .ct-plots svg{display:block;width:100%;height:auto;max-width:365px;font:14px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+#rxp-settings .ct-plots .ct-plan svg{max-width:205px}
+#rxp-settings .ct-plots text{fill:var(--mid);font-weight:500}
+#rxp-settings .ct-plots .ct-anchor{fill:var(--teal);font-weight:650}
+#rxp-settings .ct-plots .ct-mark{fill:var(--warn);font-weight:600}
+#rxp-settings .ct-foot{padding:9px 12px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 13px;color:var(--mid);font-size:12px}
+#rxp-settings .ct-dot{display:inline-block;background:var(--steel);border-radius:50%;width:10px;height:10px;margin-right:6px}
+#rxp-settings .ct-line{display:inline-block;background:var(--teal);border-radius:4px;width:18px;height:4px;margin:0 5px 2px 0}
+#rxp-settings .ct-marktxt{color:var(--warn);font-weight:600}
+#rxp-settings .ct-sub{font-size:12px;color:var(--mid);font-variant-numeric:tabular-nums}
+#rxp-settings .ct-scope select{flex:1 1 220px}
+#rxp-settings .rxp-head:has(.rxp-looks) {flex-wrap:wrap}
+#rxp-settings .ct-angles .ct-spec[data-current=true]{background:var(--pale);box-shadow:inset 0 0 0 1px var(--teal)}
+#rxp-settings .re-scope{--re-bad:light-dark(#99243c,#ff9eb5);--re-cap:color-mix(in srgb,var(--mid) 14%,var(--paper))}
+#rxp-settings .re-plot .re-line{font-size:12px;line-height:1.4;color:var(--mid)}
+#rxp-settings .re-scope .rb-plot svg{max-width:303px}
+#rxp-settings .re-scope .rd-meter{font-size:12.5px}
+#rxp-settings .re-scope .rb-qty[data-pending=true]{color:var(--re-bad)}
+#rxp-settings .re-scope .rb-qty[data-pending=true] b{color:inherit}
+#rxp-settings .re-scope .rb-qty span{font-size:12.5px}
+#rxp-settings .rb-scope{display:grid;gap:9px;font-size:13px;container-type:inline-size;--rb-low:light-dark(#086b76,#81dada);--rb-side:color-mix(in srgb,var(--mid) 46%,var(--paper));font-variant-numeric:tabular-nums}
+#rxp-settings .rxp-app[data-look=Mint] .rb-scope{--rb-low:light-dark(#5b4ca2,#bcb2ff)}
+#rxp-settings .rb-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border-block:1px solid var(--line)}
+#rxp-settings .rb-plot{background:var(--paper);display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:flex-start;padding:12px 6px 10px;text-align:center}
+#rxp-settings .rb-plot>strong{font-weight:600;font-size:14px}
+#rxp-settings .rb-plot svg{display:block;width:100%;max-width:314px;line-height:1;font:13.8px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+#rxp-settings .rb-qty{display:grid;gap:3px;line-height:1.4;color:var(--mid);font-size:12.5px}
+#rxp-settings .rb-qty b{font-size:14px;font-weight:600;color:var(--ink)}
+#rxp-settings .rb-qty[data-pending=true] b{color:var(--warn)}
+#rxp-settings .rb-scope .zs-actions{padding:9px 10px}
+#rxp-settings .rb-scope .zs-foot{justify-content:flex-start;gap:6px 15px}
+#rxp-settings .rb-choice{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#rxp-settings .rb-choice>span{font-weight:600;font-size:12px}
+#rxp-settings .rb-tabs{font-size:13px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 10px}
+#rxp-settings .rb-tabs small{font-size:12px;color:var(--mid)}
+#rxp-settings .rd-plot[data-used=true]{background:var(--pale);box-shadow:inset 0 -3px var(--teal)}
+#rxp-settings .rd-plot[data-used=true] .rd-title small{font-weight:600;color:var(--ink)}
+@container(max-width:540px){
+ #rxp-settings .rb-grid{grid-template-columns:1fr}
+ #rxp-settings .rb-plot svg{max-width:276px;font-size:14.5px}
+ #rxp-settings .rb-scope .zs-actions,#rxp-settings .rb-choice{justify-content:center;text-align:center}
+}
+@container(max-width:850px){
+ #rxp-settings .rxp-list:has([data-row=tieDistribution]) .rxp-hd{display:none}
+ #rxp-settings .rxp-app .rxp-list .rxp-row:is([data-row=rings],[data-row=tieDistribution]){grid-template-columns:minmax(0,1fr) minmax(220px,1.65fr);row-gap:3px}
+ #rxp-settings .rxp-app .rxp-row:is([data-row=rings],[data-row=tieDistribution]) .rxp-fallback{grid-column:1/-1;font-size:12px}
+ #rxp-settings .rxp-app .rxp-row:is([data-row=rings],[data-row=tieDistribution]) .rxp-fallback:before{content:"If blank · ";color:var(--sub);font-weight:400}
+ #rxp-settings .rxp-app .rxp-row:is([data-row=rings],[data-row=tieDistribution]) .rxp-fallback small{display:block}
+}
+@container(max-width:420px){
+ #rxp-settings .rxp-app .rxp-row:is([data-row=rings],[data-row=tieDistribution]) :is(.rxp-name,.rxp-control){grid-column:1/-1}
+}
+#rxp-settings .rd-panel{container-type:inline-size;display:grid;gap:10px;font-size:13px;--rwire:var(--teal);--rbar:color-mix(in srgb,var(--mid) 44%,var(--paper));--rhot:light-dark(#982b43,#ff99a8);font-variant-numeric:tabular-nums}
+#rxp-settings .rd-panel[data-role=stiffener]{--rwire:light-dark(#126772,#66d3d4)}
+#rxp-settings .rd-panel .zs-actions{justify-content:space-between;gap:8px}
+#rxp-settings .rd-meter{border-top:1px solid var(--line);background:var(--paper);color:var(--mid)}
+#rxp-settings .rd-meter strong{color:var(--ink)}
+#rxp-settings .rd-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border-block:1px solid var(--line)}
+#rxp-settings .rd-plot{display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;background:var(--paper);padding:12px 6px;gap:5px}
+#rxp-settings .rd-title,#rxp-settings .rd-count{display:grid;align-content:center;gap:3px;line-height:1.35}
+#rxp-settings .rd-title{min-height:56px}
+#rxp-settings .rd-count{min-height:64px}
+#rxp-settings .rd-plot small{font-size:12px;color:var(--mid)}
+#rxp-settings .rd-plot svg{width:100%;max-width:205px;display:block;font:13.5px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+#rxp-settings .rd-count b{color:var(--rwire);font-size:16px;font-weight:600}
+#rxp-settings .rd-count .rd-error{color:var(--rhot);font-weight:600}
+#rxp-settings .rd-key span{display:inline-flex;align-items:center;gap:6px}
+#rxp-settings .rd-key i{width:17px;border-top:4px solid var(--rwire)}
+#rxp-settings .rd-key i.rd-limit{border-top:1.5px dashed var(--mid)}
+#rxp-settings .rd-checks{display:flex;flex-wrap:wrap;gap:6px 16px;padding:9px 12px;border-left:3px solid var(--teal);background:var(--pale);font-size:12.5px;line-height:1.5}
+@container(max-width:568px){
+ #rxp-settings .rd-grid{grid-template-columns:1fr}
+ #rxp-settings .rd-plot{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);grid-template-rows:1fr 1fr;align-items:stretch;padding:9px 7px;gap:4px}
+ #rxp-settings .rd-plot svg{grid-row:1 / 3;grid-column:1;align-self:center;justify-self:center;max-width:164px;font-size:15.5px}
+ #rxp-settings .rd-title{align-content:end;min-height:0;padding-bottom:4px}
+ #rxp-settings .rd-count{align-content:start;min-height:0}
+ #rxp-settings .rd-panel .zs-actions{justify-content:center}
+}
+#rxp-settings .zs-panel{container-type:inline-size;--ztie:light-dark(#126d72,#65d6d7);--zcross:light-dark(#a02948,#ff92aa);--zbar:color-mix(in srgb,var(--mid) 55%,var(--paper));font-size:13px;display:grid;gap:10px}
+#rxp-settings .rxp-app[data-look=Mint] .zs-panel{--ztie:light-dark(#4856ae,#aebeff)}
+#rxp-settings .zs-actions,#rxp-settings .zs-legend{display:flex;align-items:center;gap:7px 14px;flex-wrap:wrap;justify-content:space-between}
+#rxp-settings .zs-actions{padding:9px 12px}
+#rxp-settings .zs-legend{justify-content:flex-start;gap:6px 17px;color:var(--mid);font-size:12.5px}
+#rxp-settings .zs-legend span{display:inline-flex;align-items:center;gap:6px}
+#rxp-settings .zs-legend i{display:inline-block;width:20px;height:4px;background:var(--teal);border-radius:4px}
+#rxp-settings .zs-legend i.zs-t{background:var(--ztie)}
+#rxp-settings .zs-legend b{color:var(--zcross);font-size:18px;line-height:1}
+#rxp-settings .zs-frame{border-radius:8px;border:1px solid var(--line);background:var(--rail);overflow:hidden}
+#rxp-settings .zs-cols{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border-block:1px solid var(--line)}
+#rxp-settings .zs-plate{background:var(--paper);padding:10px 6px;display:grid;justify-items:center;align-content:start;text-align:center}
+#rxp-settings .zs-plate strong{font-weight:600;font-size:14px}
+#rxp-settings .zs-panel small{font-size:12px;line-height:1.45;color:var(--mid)}
+#rxp-settings .zs-panel .zs-case{font-size:12px;font-weight:600;color:var(--teal)}
+#rxp-settings .zs-panel .zs-pending{color:var(--warn)}
+#rxp-settings .zs-plate svg{width:100%;height:auto;max-width:306px;display:block;font:13px "Segoe UI",sans-serif}
+#rxp-settings .zs-foot{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 12px;font-size:12px;color:var(--mid)}
+#rxp-settings .zs-detail{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(160px,1fr);gap:8px 16px;align-items:center;background:var(--paper);border-top:1px solid var(--line);padding:6px 12px 9px}
+#rxp-settings .zs-detail svg{width:100%;max-width:401px;display:block;margin:auto;font:13px "Segoe UI",sans-serif}
+#rxp-settings .zs-desc{display:grid;gap:6px;align-content:center}
+#rxp-settings .zs-desc strong{color:var(--zcross);font-size:15px;font-weight:600}
+#rxp-settings .zs-panel .rxp-info{margin:0}
+@container(max-width:544px){#rxp-settings .zs-cols,#rxp-settings .zs-detail{grid-template-columns:1fr}#rxp-settings .zs-plate svg{max-width:269px}#rxp-settings .zs-desc{text-align:center}#rxp-settings .zs-actions{justify-content:center;text-align:center}#rxp-settings .zs-legend{justify-content:center}}
+@media(pointer:coarse){#rxp-settings .zs-actions button{min-height:44px}}
+#rxp-settings .ct-current{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;padding:9px 11px;color:var(--ink);background:var(--pale);border-left:3px solid var(--teal);border-radius:4px;font-size:13px}
+#rxp-settings .ct-current strong{font-weight:600}
+#rxp-settings .ct-current .ct-origin{color:var(--mid);font-size:12px}
+#rxp-settings .ct-preview .ct-plots .ct-chosen{background:var(--pale);box-shadow:inset 0 0 0 1px var(--teal)}
+#rxp-settings .ct-current + .ct-visual{margin-top:3px}
+#rxp-settings .ct-preview .ct-views{gap:4px}
+#rxp-settings .ct-preview .ct-plots>div{gap:6px;padding:13px 7px 14px;align-content:start}
+#rxp-settings .ct-preview .ct-plots svg{max-width:340px}
+#rxp-settings .ct-preview .ct-plots strong{font-weight:600;font-size:14px}
+#rxp-settings .ct-preview .ct-plots .ct-total{font-size:16px;font-weight:600;color:var(--teal);font-variant-numeric:tabular-nums}
+#rxp-settings .ct-preview .ct-plots .ct-sub{padding:0 5px}
+#rxp-settings .ct-preview .ct-foot{font-variant-numeric:tabular-nums}
+#rxp-settings .ct-flag{padding:8px 10px;border-radius:5px;background:var(--warn-bg);color:var(--warn);font-size:12.5px}
+#rxp-settings .ct-plots.ct-angles{grid-template-columns:repeat(3,minmax(0,1fr));font-variant-numeric:tabular-nums}
+#rxp-settings .ct-angles .ct-spec{display:flex;flex-direction:column;gap:5px;align-items:stretch;padding:12px 9px 10px}
+#rxp-settings .ct-angle-sketch{display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--ink);font-size:17px;line-height:1.25}
+#rxp-settings .ct-angle-sketch svg{max-width:196px}
+#rxp-settings .ct-angle-totals{display:grid;gap:5px;align-content:start;text-align:left}
+#rxp-settings .ct-angle-totals span{display:flex;gap:5px;justify-content:space-between;align-items:baseline;flex-wrap:wrap;font-size:12px;color:var(--mid)}
+#rxp-settings .ct-angle-totals b{font-weight:600;color:var(--ink);white-space:nowrap}
+#rxp-settings .ct-angle-totals span:nth-child(3){border-top:1px solid var(--line);padding-top:6px}
+#rxp-settings .ct-angle-totals span:nth-child(3) b{color:var(--teal);font-size:13px}
+#rxp-settings .ct-angle-totals .ct-caution{font-weight:600;color:var(--warn)}
+#rxp-settings .ct-exhibit{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap;padding:6px 13px 11px;color:var(--mid);font-size:12px}
+#rxp-settings .ct-exhibit label{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#rxp-settings .ct-exhibit select{min-width:90px;width:auto;flex:1}
+#rxp-settings .ct-exhibit .ct-tag{background:var(--tint);color:var(--ink);padding:4px 6px;border-radius:4px;font-weight:500}
+#rxp-settings .ct-foot i.ct-tail{background:var(--mid)}
+#rxp-settings .ct-foot i.ct-dot{background:var(--ink)}
+@container(max-width:575px){
+ #rxp-settings .ct-plots.ct-angles{grid-template-columns:1fr}
+ #rxp-settings .ct-angles .ct-spec{display:grid;grid-template-columns:minmax(96px,.8fr) minmax(135px,1.2fr);align-items:center;gap:10px;padding:10px 7px}
+ #rxp-settings .ct-angle-sketch svg{max-width:158px}
+ #rxp-settings .ct-angle-totals span{gap:2px}
+}
+@container(max-width:290px){#rxp-settings .ct-angles .ct-spec{grid-template-columns:1fr 1.3fr}#rxp-settings .ct-angle-totals span{font-size:11.5px}}
+@container(max-width:535px){#rxp-settings .ct-plots{grid-template-columns:1fr}#rxp-settings .ct-head{justify-content:center;text-align:center}}
+@media(pointer:coarse){#rxp-settings .ct-views button,#rxp-settings .ct-scope select{min-height:44px}}
+</style>
+<script>
+(()=>{
+  const root=document.getElementById('rxp-settings');
+  const app=root.querySelector('.rxp-app');
+  const glyphs={
+    warning:'M12 3 1.5 21h21L12 3zm0 6v5m0 3v.5',
+    list:'M9 5h12M9 12h12M9 19h12M2 5l1.5 1.5L6 3.5M2 12l1.5 1.5L6 10.5M2 19l1.5 1.5L6 17.5',
+    spiral:'M6 3v18M18 3v18M4 5l16-2L4 10l16-2L4 15l16-2L4 20l16-2',
+    right:'M9 5l7 7-7 7',down:'M5 9l7 7 7-7',
+    book:'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14',
+    ruler:'M3 16 16 3l5 5L8 21z M7 12l3 3m0-6 2 2m1-5 3 3',
+    cover:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0 M17.4 12a5.4 5.4 0 1 1-10.8 0 5.4 5.4 0 1 1 10.8 0 M12 2.5v4.1m0 10.8v4.1',
+    overlap:'M3 8h13m-8 8h13M8 4v16M16 4v16',
+    head:'M2 4h20v6H2zM7 10v11m10-11v11M10 7v14m4-14v14M7 15h10',
+    zones:'M6 2v20m12-20v20M3 6h18M3 17h18M3 11.5h4m3 0h4m3 0h4',
+    lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
+    stock:'M5 3v18m14-18v18M3 5h18M3 10h18M3 15h18M3 20h18',
+    sheet:'M2.5 4h19v16h-19zM2.5 15h19m-8 0v5M6 8h7',
+    notes:'M3 3h18v13l-5 5H3zM16 21v-5h5M7 8h10M7 12h6',
+    person:'M16.5 7A4.5 4.5 0 1 1 7.5 7a4.5 4.5 0 1 1 9 0M4 21v-2q0-4 8-4t8 4v2',
+    file:'M5 2h10l4 4v16H5zM14 2v5h5M8 11h8m-8 4h8m-8 4h8m-4-8v8',
+    info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.6'
+  };
+  const icon=k=>'<svg class="rxp-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+glyphs[k]+'"/></svg>';
+  const logo='<svg class="rxp-logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="var(--accent)"/><g fill="none" stroke="var(--onaccent)" stroke-width="1.55" stroke-linecap="round"><ellipse cx="16" cy="8" rx="8.5" ry="3"/><path d="M7.5 8v15a8.5 3 0 0 0 17 0V8M12.8 11v14.7M19.2 11v14.7M7.5 13a8.5 3 0 0 0 17 0M7.5 18a8.5 3 0 0 0 17 0"/></g></svg>';
+  const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+  const names=['Project setup','Design','Detailing & fabrication','Drawing sheet'];
+  const groups=[
+    ['code','Codes & standards','book',0],['materials','Materials & sizes','ruler',0],['library','Bar sizes & mass','ruler',0],['notation','Drawing & BBS','list',0],['verification','Supply verification','list',0],['review','Source review','list',0],
+    ['cover','Cover & spacing','cover',1],['laps','Laps & bundles','overlap',1],['head','Pile head','head',1],
+    ['zones','Zone changes','zones',2],['systems','Zone systems','zones',2],['ties','Spirals & rings','spiral',2],['distribution','Ring distribution','zones',2],['closure','Ring closure','overlap',2],['circular','Circular tie','overlap',2],['joints','Cage joints','overlap',2],['stock','Stock & cutting','stock',2],
+    ['title','Title block','sheet',3],['notes','Key plan & notes','notes',3]
+  ].map(([id,title,ico,section])=>({id,title,ico,section}));
+  const byId=Object.fromEntries(groups.map(g=>[g.id,g]));
+  const rows={};
+  function group(id,list){
+    byId[id].rows=list.map(([key,name,type,initial,unit,source,detail,placeholder='',wide=false])=>{
+      const entry={key,name,type,initial,unit,source,detail,placeholder,wide};
+      rows[key]=entry;return entry;
+    });
+  }
+  group('code',[
+    ['design','Design code',['ACI 318-25','Other · manual'],'ACI 318-25','','Project selection','Design & detailing'],
+    ['other','Code & edition','text','','','Project specification','Manual review only. No automatic design rules are defined for this reference.','Enter code and edition'],
+    ['standard','Rebar code',['BS 8666:2020','BS 8666:2005'],'BS 8666:2020','','Bar schedule','Shapes & bending'],
+    ['spec','Design steel standard',['BS 4449:2005 + A1','ASTM A615M-24','Other · review'],'ASTM A615M-24','','D2.5.1 · Approved','Product specification · Metric example']
+  ]);
+  group('review',[]);
+  group('materials',[
+    ['steel','Design grade','text','Grade 60','','D2 · Example only','Check the ASTM designation as well as grade. The material certificate and permitted design values are separate checks.','Enter grade'],
+    ['details','Advanced properties','check',false,'','D2 · Simplification','Show project evidence, exceptions and manual factors.'],
+    ['drawingFy','Drawing fy','number','420','MPa','D2 · Drawing example','Specified design input only. Confirm the application before using it. Clearing this field leaves the grade alone.','Not stated'],
+    ['matRoute','Acceptance basis',['Not documented','Applicable ASTM specification','Approved alternative','Governing local provision'],'Not documented','','D2.1 · Design basis','Confirm the exact bar, grade, size, edition and application. A document reference alone does not prove compliance.'],
+    ['matDoc','Evidence reference','text','','','D2.1 · Design basis','Certificate or formal approval, revision and scope.','Document / revision'],
+    ['fyLong','Longitudinal fy','number','','MPa','D2.1 · Approved','Use the drawing value only for its stated application. Material compliance is checked separately.','Check scope'],
+    ['gradeG','Grade factor ψg','number','','','D2.2 · Approved policy','1.15 is a review suggestion for B500B at 500 MPa, not an ACI value for Grade 500. A documented project rule is required.','Review'],
+    ['gradeRef','Factor reference','text','','','D2.2 · Approved policy','Document the approved project method, revision and scope. An entry alone does not verify it.','Reference / clause'],
+    ['transScope','Drawing fy applies to',['Scope unclear','All reinforcement','Longitudinal only'],'Scope unclear','','D2.3 · Approved','Confirm scope from the approved design. This example assumes ordinary shear, deformed bars and no special seismic provisions.'],
+    ['shared','Same material for all reinforcement','check',false,'','D2.6.2 · Approved','Share specification and grade only. Separate entries are retained. Confirm yield scope independently.'],
+    ['transSpec','Transverse standard',['BS 4449','ASTM A615M-24','Other · review'],'BS 4449','','D2.3 · Approved','Example only. Check product edition.','Check scope'],
+    ['transGrade','Transverse grade','text','B500B','','D2.3 · Approved','Check the grade separately.','Check scope'],
+    ['fyTrans','Specified fyt','number','','MPa','D2.3 · Approved','Keep specified yield separate from limits on design calculations. A shear limit is not a material reclassification.','By scope'],
+    ['concrete','Concrete grade','text','','','Project specification','A blank grade uses 30 MPa for automatic laps. A pair such as C30/37 supplies the first strength.','Auto'],
+  ]);
+  byId.materials.rows.unshift(rows.spec);
+  group('library',[
+    ['sizes','Project sizes','memo','','','D2.5.1 · Approved','Keep manual selections for review when the standard changes.','Use specification list'],
+    ['inUse','Existing bar','fixed','BS Ø16','','Study example','Retained until a replacement is confirmed.'],
+    ['metres','Total length','number','60000','m','Study example','500 piles × 12 bars × 10 m.'],
+    ['density','Formula density','fixed','7850','kg/m³','RebarX · Results.cs','Used only for geometric mass.'],
+    ['mass','Mass calculation',['Auto','Standard nominal mass','Geometric calculation'],'Auto','','D2.5.2 · Approved C','Project-wide selection. BBS, Excel and takeoff share one mass source.'],
+    ['customDemo','Custom Ø18 example','check',false,'','D2.5.3 · Approved C','Separate example · 12 straight bars × 10 m. No replacement of the existing bar.'],
+    ['cDia','Custom diameter','number','18','mm','D2.5.3 · Approved','Metric sample. Check the product scope.'],
+    ['cArea','Documented area','number','','mm²','Product record','Check evidence before use.'],
+    ['cMass','Documented mass','number','','kg/m','Project record','Requires a verified basis.'],
+    ['cRef','Property reference','text','','','Project record','Entering a reference does not prove acceptance.','Document / revision']
+  ]);
+  byId.library.rows.unshift(rows.spec);
+  group('notation',[
+    ['callout','ASTM · Drawing / BBS',['Auto · C','A · X / X','B · ASTM / ASTM','C · ASTM / X'],'Auto · C','','D2.6.1 · Approved','Auto selects C. One material record across drawing and schedule.'],
+    ['notationRef','Project reference','text','','','D2.6.1 · Approved','Reference defining the material and scheduling convention.','Document / clause'],
+    ['trBar','Transverse bar',['BS Ø10','ASTM No.10'],'BS Ø10','','D2.5.1 · Approved','Choose explicitly. A material change never substitutes a bar size.'],
+    ['mix','BS transverse notation',['Auto · B10','B10','H10','Ø10'],'Auto · B10','','D2.6.2 · Approved B','B also covers B500C. This example requires B500B exclusively.']
+  ]);
+  byId.notation.rows.unshift(rows.standard,rows.spec,rows.steel,rows.shared,rows.transSpec,rows.transGrade);
+    ['lotRole','Supply for',['Longitudinal','Transverse'],'','','D2.4 · Approved','Match the lot to the relevant material first.'],
+  group('verification',[
+    ['supplySpec','Supply standard','text','BS 4449','','D2.4 · Example','Record the product standard from the mill report, including edition.','Standard'],
+    ['supply','Supplied grade','text','B500B','','Product documents','Keep the supply record separate. A different designation requires review, not automatic substitution.','Not yet supplied'],
+    ['cert','Mill report','text','','','ACI 318-25 §26.6.1.2(b)','Check grade, sizes, heat or lot and any dual certification against the design requirements.','Report / heat ID'],
+    ['lotScope','Sizes & lot','text','','','D2.4 · Supply','Record applicable sizes and batch.','Sizes / lot ID'],
+    ['routeSupply','Supply basis',['Not documented','Meets design specification','Dual certification','Approved alternative','Governing local provision'],'Not documented','','D2.4 · Approved','Verify the evidence for the specified use.'],
+    ['docSupply','Approval & scope','text','','','D2.4 · Approved','A supply approval does not revise design strength.','Reference / scope']
+  ]);
+  group('cover',[
+    ['side','Cover','number','75','mm','Project or pile type','New projects start at 75 mm. A blank here requires a cover on each pile type. A pile type with no cover at either level is blocked.','By type'],
+    ['bottom','Bottom cover','number','75','mm','Engineer','Clear distance from the bottom of the cage to the pile toe. A pile type can override this value.','75'],
+    ['clear','Minimum clear spacing','number','100','mm','MNL-66','The starting value comes from the MNL-66 drilled pier detail. It applies to the clear gap between bars.'],
+    ['pair','Lap clear spacing',['Pair as one bar','Each bar alone'],'Pair as one bar','','Project choice','Choose whether the two bars at a lap count as a pair or as two separate bars when checking spacing.']
+  ]);
+  group('laps',[
+    ['long','Longitudinal lap','number','','d','ACI 318-25','A blank value uses the material grades and bar diameter for a Class B splice. See §25.4.2.3 and §25.5.2.1.','Auto'],
+    ['spiral','Transverse lap','number','','d','Pending verification','Review the actual classification and splice method before using any length.','Auto'],
+    ['stagger','Bundle lap stagger',['1.3 laps','One lap'],'1.3 laps','','Bundle rules',''],
+    ['minlap','Minimum lap','fixed','300','mm','ACI 318-19','The built-in minimum applies to automatic longitudinal and spiral laps. It excludes ring laps. A shorter manual lap requires review.']
+  ]);
+  group('head',[
+    ['projection','Bar projection','number','40','pick','Project choice','Projection is measured above pile cut-off, excluding embedment. Choose d for bar diameters or mm for a fixed length. Blank gives zero.','0'],
+    ['embed','Embedment','number','100','mm','Pile cap detail','The pile head enters the cap by this distance. RebarX starts at 100 mm. Clearing the field gives zero.','0']
+  ]);
+  group('zones',[
+    ['past','Bars past zone change',['None','One lap','Typed length'],'None','','Design drawing','Choose how far bars that stop at a zone change extend past its end. Typed length enables the next field.'],
+    ['extra','Length past zone change','number','','mm','Design drawing','RebarX uses this distance only when Bars past zone change is set to Typed length.','Enter length'],
+    ['sizeChange','Bar past size change',['Larger','Smaller'],'Larger','','ACI 318-19','Choose the bar that runs past a change in diameter. The lap uses the larger bar. See §25.5.2.2.'],
+    ['added','Added bars start',['At zone top','One lap above'],'At zone top','','Design drawing','Additional bars start at the top of their zone or one lap above it.'],
+  ]);
+  const ringMethods=['From top with bottom ring','Even with both ends','From top'];
+  group('distribution',[
+    ['rings','Stiffener ring',ringMethods,'','','D3.6.1 · Program assumption','Keep the nominal step and add an end ring when end support is required. Verify the last interval and cage fit. Preserve the project detail.'],
+    ['tieDistribution','Circular tie',ringMethods,'','','D3.6.1 · Program assumption','Use equal intervals only for a maximum spacing with both ends required. Respect specified levels or exact spacing. Check the actual intervals, clearance and coverage.']
+  ]);
+  group('systems',[]);
+  group('ties',[
+    ['classification','Winding type',['Auto detect','Wound tie','Structural spiral'],'Auto detect','','Design verification','Show the classification and reason. Ask only if uncertainty affects the design or detailing. A manual selection still requires verification.'],
+    ['pitchMode','Pitch change',['Separate bars by zone','Continuous bar'],'Separate bars by zone','','Project default · D1','Separate pieces at pitch changes. For continuous winding, confirm fabrication and stock length. Do not count a zone splice twice at a cage joint.'],
+    ['turns','Extra end turns','fixed','By classification','','Design code · end anchorage','Actual terminations only. ACI 318-25 §13.4.4.1.1(e) where applicable and §25.7.3.4. Joint treatment is reviewed separately.'],
+    ['close','End winding','fixed','Close-wound','','Program assumption · D1','Reserve the axial depth inside the winding limits. Count the actual end turns once. Confirm against the project detail.'],
+    ['bbs','BBS shape','fixed','Auto · per piece','','BS 8666 · project mapping','Schedule the finished piece. Use 77 for a regular helix and 99 with a dimensioned sketch for a change of pitch, including close-wound ends.'],
+  ]);
+  group('circular',[
+    ['tieEnd','Tie anchorage',['Hooks + overlap','Welded lap','Class B tension lap'],'','','D3.4.4 · Program assumption','If no project detail or manual choice applies, propose Hooks + overlap. Check scope and fit. Do not switch methods automatically.'],
+    ['tieAngle','Hook angle · Hooks only',['90°','135°','180°'],'','','D3.4.3 · Program assumption','Use 135° if hooks apply and the project does not specify an angle. Verify the selected detail. Check a 180° return for constructibility and tail direction.'],
+    ['tieAuto','Overlap · Hooks only','derived','','','D3.4.2 · Auto','Use actual bar positions and the shortest feasible closure. Check both hooks, overlap, cover, congestion and staggering. Request review if unresolved.']
+  ]);
+  group('closure',[
+    ['closure','Stiffener ring closure',['Lap','Welded lap','Butt weld'],'','','D3.3.1 · Approved options','Select a detail to compare its geometry. Blank uses Lap unless governed by the project detail.'],
+    ['ring','Lap · overlap B','number','','mm','D3.3.2 · Program assumption','When no detail is available, allow 300 mm per plain lap for preliminary quantities only. Never use this assumption for fabrication.','Enter B'],
+    ['wOverlap','Welded lap · B','number','','mm','D3.3.3 · Approved','Eligible stiffener rings only. Allow 300 mm per missing overlap for preliminary takeoff. Do not use this for weld sizing or fabrication.','Enter B'],
+    ['wRef','Weld detail','text','','','Fabrication detail','Check weldability and applicable procedure before fabrication.','Reference'],
+    ['buttRef','Butt weld detail','text','','','Fabrication detail','Confirm weldability, end preparation and net stock length.','Reference'],
+    ['buttAdvanced','Advanced settings','check',false,'','D3.3.4 · Approved','Show the net adjustment for a butt-welded stiffener ring.'],
+    ['buttAdj','Fabrication adjustment','number','','mm','D3.3.4 · Approved','Signed net length per ring from the shop detail. Blank uses 0 mm for preliminary takeoff only.','Net ± mm']
+  ]);
+  group('joints',[
+    ['policy','Continuity','fixed','Auto','','D1.7 · Approved','Use applicable design evidence. When the joint is inside a continuous zone and evidence is missing, propose maintaining continuity and ask once for matching joints.'],
+    ['scope','Apply answer to','fixed','Matching joints','','D1.7 · Approved','Reuse only within the same design scope. Recheck after relevant changes. Ask again only if material uncertainty remains.'],
+    ['basis','Design evidence',['Not specified','Continuity required','Independent ends allowed','Conflicting details'],'Not specified','','D1.7 · Design evidence','Demo scenarios for P1 / J01. A cage break or a change of pitch cannot establish a splice requirement.'],
+    ['refjoint','Detail reference','text','','','Project documents','Record the approved drawing, specification or design clarification and its revision.','Drawing / clause'],
+    ['joint','Joint detail',['Auto','Lap','Closing turns','Lap + closing turns','Mechanical','Welded'],'Auto','','D1.7 · Project selection','Preview only. Check whether continuity is required, then verify splice eligibility or independent termination details.'],
+    ['jlap','Transverse lap','fixed','By splice check','','Splice verification','Check eligibility before calculating length. Measure overlap along the wound bar.'],
+    ['jend','Closing turns','fixed','By end detail','','End anchorage','Each real end needs its own anchorage check. The legacy 1.5 turns is not a universal requirement.']
+  ]);
+  group('stock',[
+    ['stockLength','Stock length','number','12000','mm','Supplier','Available bar length before cutting.'],
+    ['round','Round per rebar code','check',true,'','Rebar code','']
+  ]);
+  group('title',[
+    ['project','Project','memo','','','Title block','The project name appears in the title block on every drawing sheet.','Project name',true],
+    ['drawn','Drawn by','text','','','Title block','Name or initials of the person who prepared the drawing.','Name or initials'],
+    ['checked','Checked by','text','','','Title block','Name or initials of the reviewer.','Name or initials'],
+    ['approved','Approved by','text','','','Title block','Name or initials of the person who approved the drawing.','Name or initials']
+  ]);
+  group('notes',[
+    ['keyplan','Key plan piles',['Type','Project','Chosen piles'],'Type','','Key plan','Show the current pile type, all project piles, or only the piles marked for the key plan in Piles.'],
+    ['notesText','Project notes','memo','','','Sheet notes','Every line appears as a separate note below the standard notes on each drawing sheet.','One note per line',true]
+  ]);
+  const defaults=Object.fromEntries(Object.values(rows).map(r=>[r.key,r.initial]));
+  defaults.unit='d';
+  const styleOpts={showPlate:true,spacing:'Normal'};
+  defaults.ringUnit='mm';defaults.wOverlapUnit='mm';
+  const state={values:{...defaults},active:'distribution',rdRole:'tie',rdCase:'regular',rdView:'ends',reCase:'full',rbDetail:'unknown',picked:'tieDistribution',winding:'Spiral',shift:2,pathDemo:'same',tieCase:'scopeAB',tieView:'ends',tieLd:500,tieSize:13,look:'Clay',weldExample:'eligible'};
+  function lapReview(){
+    if(manual())return 'review';
+    if(state.weldExample==='large')return 'blocked';
+    return state.weldExample==='eligible'?'eligible':'review';
+  }
+  const active=()=>byId[state.active];
+  const current=()=>rows[state.picked];
+  const chosen=(key,choice)=>state.values[key]===choice?' selected':'';
+  const short=(s,n=22)=>s.length>n?s.slice(0,n-1)+'…':s;
+  const numberText=(s,alt='—')=>s===''?alt:short(s,9);
+  const order=section=>groups.filter(g=>g.section===section);
+  function optionsFor(k){
+    const v=state.values,sp=k==='steel'?v.spec:v.transSpec;
+    if(/^BS 4449/.test(sp))return ['B500A','B500B','B500C'];
+    if(sp==='ASTM A615M-24')return ['Grade 60','Grade 80'];
+    return [];
+  }
+  const validGrade=k=>optionsFor(k).includes(state.values[k]);
+  const listRows=()=>active().rows.filter(r=>{
+    const v=state.values;
+    if(r.key==='tieAngle'&&v.tieEnd&&v.tieEnd!==rows.tieEnd.type[0])return false;
+    if(r.key==='tieAuto'&&(manual()||!['scopeAB','noFit'].includes(state.tieCase)||(v.tieEnd&&v.tieEnd!==rows.tieEnd.type[0])))return false;
+    if(r.key==='ring'&&(v.closure||'Lap')!=='Lap')return false;
+    if(['wOverlap','wRef'].includes(r.key)&&v.closure!=='Welded lap')return false;
+    if(['buttAdj','buttAdvanced','buttRef'].includes(r.key)&&v.closure!=='Butt weld')return false;
+    if(r.key==='buttAdj'&&!v.buttAdvanced)return false;
+    if(v.shared&&['transSpec','transGrade','lotRole'].includes(r.key))return false;
+    if(!v.details&&['matRoute','matDoc','gradeG','gradeRef','fyLong'].includes(r.key))return false;
+    if(r.key==='density'&&v.mass!=='Geometric calculation')return false;
+    return (!state.values.shared||!['transSpec','transGrade'].includes(r.key))&&(r.key!=='mix'||(!state.values.shared&&actual('trBar')==='BS Ø10'))&&(r.key!=='other'||manual())&&(state.values.customDemo||!['cDia','cArea','cMass','cRef'].includes(r.key));
+  });
+  const actual=k=>state.values[k]||defaults[k];
+  const manual=()=>actual('design')==='Other · manual';
+  const recent=()=>actual('standard')==='BS 8666:2020';
+  const designName=()=>manual()?state.values.other.trim()||'Other code':actual('design');
+  const isBlank=k=>state.values[k]===''||typeof state.values[k]==='string'&&!state.values[k].trim();
+  function grades(){
+    const steel=state.values.steel.replace(/\s/g,'').replace(/mpa$/i,'').toUpperCase();
+    const hi=/^(?:B500[ABC]?|500|GRADE500)$/.test(steel);
+    const fy=hi?500:420;
+    const steelOK=isBlank('steel')||hi||steel==='420'||steel==='GRADE420';
+    const match=state.values.concrete.trim().match(/^C?\s*(\d+(?:\.\d+)?)\s*(?:\/\s*(\d+(?:\.\d+)?))?\s*(?:MPa|N\/mm2|N\/mm²)?$/i);
+    const x=match?Number(match[1]):0;
+    const fc=match?.[2]?(x<Number(match[2])?x:0):(x===45?35:x*.8);
+    const ok=fc>0&&fc<=100;
+    return {fy,fc:ok?fc:30,steelOK,concreteOK:isBlank('concrete')||ok};
+  }
+  function laps(key){
+    return null;
+  }
+  const fcText=()=>String(Number(grades().fc.toFixed(2)));
+  const strength=()=>'f′c '+fcText()+' MPa · fy '+grades().fy+' MPa';
+  const ringFormula=()=>recent()?'π(A − d) + B + 25 mm':'π(A − d) + B';
+  const steelNote=()=>recent()?'H above Ø12 · B500B or B500C':'H at every size · B500A, B500B or B500C';
+  const roundNote=()=>state.values.round?'Cuts ↑ 25 mm · Dimensions 5 mm':'Cuts ↑ 1 mm · Exact dimensions';
+  const designInputs=['long'];
+  const lapWords=k=>{
+    const pair=laps(k);
+    return !pair?'Manual review':pair[0]===pair[1]?pair[0]+'d':pair[0]+'d / '+pair[1]+'d';
+  };
+  const useStock=()=>{
+    const x=Number(state.values.stockLength);
+    const step=state.values.round?25:1;
+    return x>=1000&&x<=30000?Math.floor(x/step)*step:12000;
+  };
+  function fallback(k){
+    if(k==='rings')return '<strong>A · From top with bottom ring</strong><small>Nominal step + end support</small>';
+    if(k==='tieDistribution')return '<strong>B · Even with both ends</strong><small>Max. spacing + both ends required</small>';
+    if(k==='tieEnd')return manual()||state.tieCase==='unknown'?'Review scope':state.tieCase==='seismic'?'<strong>Hooks + overlap</strong> <small>Verify seismic detail</small>':'<strong>Hooks + overlap</strong> <small>Program assumption</small>';
+    if(k==='tieAngle')return manual()||state.tieCase==='unknown'?'Review scope':'<strong>135°</strong> <small>Program assumption</small>';
+    if(k==='tieAuto')return state.tieCase==='noFit'?'<strong>Auto</strong> <small>Fit unresolved</small>':'<strong>Auto</strong> <small>150 mm min · Verify fit</small>';
+    if(k==='closure')return 'Lap · Program assumption';
+    if(k==='ring')return '<strong>300 mm</strong><small>Preliminary takeoff only</small>';
+    if(k==='wOverlap')return lapReview()==='blocked'?'Blocked · Size limit':lapReview()==='review'?'Verify eligibility':'<strong>300 mm</strong><small>Preliminary takeoff only · Eligible joint</small>';
+    if(k==='buttAdj')return '<strong>0 mm</strong><small>Preliminary takeoff only</small>';
+    if(k==='buttAdvanced')return 'Collapsed';
+    if(k==='wRef'||k==='buttRef')return 'Review required';
+    if(k==='lotRole')return 'Select material';
+    if(k==='details')return 'Hidden';
+    if(k==='mass')return catalog().length?'Auto · Standard table':'Auto · Check source';
+    if(k==='customDemo')return 'Off';
+    if(k==='cDia')return 'Required';
+    if(k==='cRef'||k==='notationRef')return 'Review required';
+    if(k==='callout')return 'C · ASTM / X';
+    if(k==='mix')return 'B10 · B500B ONLY';
+    if(k==='shared')return 'Separate in example';
+    if(k==='trBar')return 'Check size';
+    if(k==='cArea'||k==='cMass'){
+      const area=Math.PI*Number(state.values.cDia)**2/4;
+      return Number(state.values.cDia)>0?(k==='cArea'?area.toFixed(2)+' mm² · Geometry':(area*.00785).toFixed(6)+' kg/m · Estimate'):'Enter diameter';
+    }
+    if(k==='gradeG')return !validGrade('steel')?'Review grade':!manual()&&/^Grade *60$/i.test(state.values.steel.trim())&&Number(state.values.drawingFy)===420?'1.00 · Design only':!manual()&&/^BS 4449/i.test(state.values.spec.trim())&&state.values.steel.trim().toUpperCase()==='B500B'&&Number(state.values.drawingFy)===500?'1.15 suggested only':'Check grade rule';
+    if(k==='transScope')return 'Verify scope';
+    if(k==='transSpec'||k==='transGrade')return 'Check specification';
+    if(k==='fyTrans')return actual('transScope')==='All reinforcement'&&Number(state.values.drawingFy)>0?esc(state.values.drawingFy)+' MPa · Drawing':'Confirm fyt';
+    if(k==='gradeRef')return 'No reference';
+    if(k==='drawingFy')return 'Not stated';
+    if(['routeSupply','docSupply','lotScope'].includes(k)||k==='supply'||k==='cert'||k==='supplySpec')return 'Not verified';
+    if(k==='scope')return 'Matching joints';
+    if(k==='policy')return 'Auto · Ask once';
+    if(k==='refjoint')return 'Source missing';
+    if(k==='basis')return 'Review if material';
+    if(k==='spiral')return 'Verify splice first';
+    if(k==='turns')return manual()?'Review required':'Tie 1 · Spiral 1½ <small>When applicable</small>';
+    if(k==='bbs')return '77 / 99 by geometry';
+    if(k==='close')return 'Close-wound';
+    if(k==='joint')return 'Auto · Check eligibility';
+    if(k==='jlap'||k==='jend')return 'Check joint detail';
+    if(rows[k].type==='fixed')return icon('lock')+'Fixed';
+    if(designInputs.includes(k)){
+      const pair=laps(k);
+      if(!pair)return '<span class="rxp-issue">Manual review</span>';
+      if(pair[0]===pair[1])return '<strong>'+pair[0]+'d</strong><small> All sizes</small>';
+      return 'Ø &lt; 20 · <strong>'+pair[0]+'d</strong><br>Ø ≥ 20 · <strong>'+pair[1]+'d</strong>';
+    }
+    const blank={
+      design:'ACI 318-25',standard:'BS 8666:2020',other:'No rules',
+      steel:'Grade required',spec:'Specify product',matRoute:'Review required',matDoc:'No evidence',fyLong:'Check application',fyTrans:'Check application',concrete:'Review strength',
+      concrete:manual()?'No lap rule':'f′c 30 MPa<small> Laps only</small>',
+      metres:'Enter length',sizes:catalog().map(b=>b[0]).join(', ')||'Check standard',side:'By pile type<small> Required there</small>',bottom:'75 mm',
+      clear:'100 mm<small> With warning</small>',stagger:'1.3 laps<small> EN 1992-1-1</small>',
+      projection:manual()?'Review':'Development length',embed:'0 mm',extra:actual('past')==='Typed length'?'0 mm · warning':'Not used',
+      stockLength:'12,000 mm<small> With warning</small>',round:'On',notesText:'No added notes',
+      drawn:'Stays blank',project:'Stays blank',checked:'Stays blank',approved:'Stays blank'
+    };
+    return blank[k]??esc(defaults[k]);
+  }
+  const formal=()=>actual('standard')+' · Bar schedule';
+  function source(){
+    const v=state.values,g=grades(),r=current();
+    let label=r.source,body=r.detail;
+    if(r.key==='tieAngle'){
+      if(manual()||state.tieCase==='unknown'){label='Review scope';body='The angle is retained. Verify the applicable reference and scope before detailing.'}
+      else {label='D3.4.3 · ACI 318-25 SI Table 25.3.2'+(state.tieCase==='seismic'?' · §25.3.4':'');body=r.detail}
+    }
+    if(r.key==='tieAuto')label='D3.4.2 · Auto · ACI 318-25 SI §25.7.2.4.1';
+    if(r.key==='tieEnd'){
+      if(manual()){label='Manual design reference';body='Recheck the retained choice under the project standard. ACI rules are inactive.'}
+      else if(state.tieCase==='seismic'){label='ACI 318-25 SI · Ch. 2, §§18.13.5.4, 25.3.4, 25.7.4.1';body='Circular hoop example with two seismic hooks. Minimum bend 90°. Check engagement and inward projection at both ends. Other hoops require at least 135°.'}
+      else if(state.tieCase==='unknown'){label='D3.4.4 · Scope pending';body='Confirm the foundation type and seismic category to determine which routes can apply.'}
+      else{
+        label='ACI 318-25 SI §13.4.4.1.1(e)';
+        body=v.tieEnd==='Welded lap'?'§25.5.7 · Verify the welded splice, bar size, material and weld procedure.':v.tieEnd==='Class B tension lap'?'§25.5.2.1 · Use §25.4.2.1(a) for the development term. Verify authorization for splicing under §26.6.2.2(c).':(v.tieEnd?'':'D3.4.4 · Hooks are a program assumption. ')+'§§25.7.2.4.1 and 25.3.2 · Overlap ≥ 150 mm. Engage a longitudinal bar at each end and stagger adjacent overlaps.';
+      }
+    }
+    if(r.key==='extra'&&actual('past')!=='Typed length')body='Choose Typed length in Bars past zone change to enable this field.';
+    if(r.key==='stagger'){
+      const en=actual('stagger')==='1.3 laps';
+      label=en?'EN 1992-1-1 §8.9.3(3)':'ACI 318-25 §25.6.1.7';
+      body=en?'RebarX starts with 1.3 laps from a separate reference. Check this project choice against the selected design code.':'The one-lap option uses the ACI reference in the Settings record. A blank cell restores 1.3 laps from EN 1992-1-1.';
+    }
+    if(r.key==='projection')body='A new project starts at 40d above cut-off. Clearing the field uses tension development length in the current build. Enter 0 for none. The selected unit is '+(v.unit==='d'?'bar diameters.':'millimetres.');
+    if(r.key==='embed')label='RebarX starting value · CRSI guide';
+    if(r.key==='round'){
+      label=formal();
+      body=v.round?'Cuts round up to a multiple of 25 mm. Dimensions round to 5 mm. Both available editions use these steps.':'Cuts round up to a whole millimetre. Shape 75 still uses the selected edition’s formula.';
+    }
+    if(r.key==='stockLength'){
+      body='Available length before cutting. A blank triggers a warning and RebarX uses 12,000 mm.';
+      if(v.stockLength!==''&&(Number(v.stockLength)<1000||Number(v.stockLength)>30000))body='Outside the stock range. RebarX uses 12,000 mm with a warning.';
+      else if(v.stockLength!==''&&useStock()!==Number(v.stockLength))body+=' At this rounding step the usable length is '+useStock()+' mm.';
+    }
+    if(r.key==='steel'&&!g.steelOK&&!manual())body='Grade requires review. No substitution.';
+    if(r.key==='concrete'&&!manual()){
+      if(!g.concreteOK)body='Unrecognized concrete grade. RebarX uses 30 MPa for automatic laps.';
+      else if(!isBlank('concrete'))body='RebarX reads f′c as '+fcText()+' MPa for automatic laps.'+(g.fc<17?' Review this low value.':'');
+    }
+    if(['concrete','steel'].includes(r.key)&&manual())body='The project grade remains available. No automatic laps are assigned to a manual design code.';
+    if(designInputs.includes(r.key)){
+      if(manual()){label='Manual design reference';body='No automatic laps are available. Previously entered values are retained for review.'}
+      else if(!isBlank(r.key)){label='Project entry';body='The entered factor stays at '+short(v[r.key],10)+'d. Clearing it restores '+lapWords(r.key)+' for these grades.'}
+      else if(r.key!=='ring')body+=' The automatic length is at least 300 mm.';
+    }
+    return icon('book')+'<div><div class="rxp-source"><span>Source</span>'+esc(label)+'</div>'+esc(body)+'</div>';
+  }
+  const text=(x,y,label,cls='rxp-dim',anchor='middle')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" class="'+cls+'">'+esc(label)+'</text>';
+  const line=(d,stroke='var(--steel)',w=1.5,extra='')=>'<path d="'+d+'" stroke="'+stroke+'" stroke-width="'+w+'" fill="none" stroke-linejoin="round" stroke-linecap="round" '+extra+'/>';
+  const disc=(x,y,r,fill='var(--steel)',edge='none',w=1)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+fill+'" stroke="'+edge+'" stroke-width="'+w+'"/>';
+  const box=(x,y,w,h,fill='none',edge='var(--steel)')=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+fill+'" stroke="'+edge+'" stroke-width="1.2"/>';
+  const rep=(n,make)=>Array.from({length:n},(_,i)=>make(i)).join('');
+  const svg=(w,h,body,desc)=>'<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+esc(desc)+'">'+body+'</svg>';
+  const dim='var(--teal)',steel='var(--steel)',pale='var(--faint)',fill='var(--concrete)',blue='var(--blue)';
+  const dashed=d=>line(d,pale,1,'stroke-dasharray="7 3 1 3"');
+  function vdim(x,y,y2,label){
+    return line('M'+(x-6)+' '+y+'h12m-6 0V'+y2+'m-6 0h12M'+(x-3)+' '+(y+3)+'l6-6M'+(x-3)+' '+(y2+3)+'l6-6',dim,1.3)+text(x+10,(y+y2)/2+4,label,'rxp-dim','start');
+  }
+  function hdim(x,x2,y,label){
+    return line('M'+x+' '+(y-5)+'v10m0-5H'+x2+'m0-5v10M'+(x-3)+' '+(y+3)+'l6-6M'+(x2-3)+' '+(y+3)+'l6-6',dim,1.25)+text((x+x2)/2,y-7,label);
+  }
+  function plate(){
+    const v={...state.values};
+    for(const r of Object.values(rows))if(Array.isArray(r.type))v[r.key]=actual(r.key);
+    const val=(k,f='—')=>numberText(v[k],f);
+    const mm=(k,f='—')=>val(k,f)+' mm';
+    const caption=(x,t)=>text(x,140,t,'rxp-caption');
+    const doubleBars=(x,y,w,h)=>line('M'+x+' '+y+'v'+h+'m'+w+' 0v-'+h,steel,3)+line('M'+(x+7)+' '+y+'v'+h+'m'+(w-14)+' 0v-'+h,blue,2);
+    const lapBar=(x,y,w,color)=>line('M'+x+' '+y+'h'+w,color,5)+rep(Math.floor((w-5)/7),i=>line('M'+(x+4+i*7)+' '+(y+3)+'l2 -6',color,1.4));
+    switch(state.active){
+      case 'cover':{
+        if(state.picked==='clear'||state.picked==='pair'){
+          const pair=state.picked==='pair'&&v.pair==='Pair as one bar';
+          const start=pair?140:109;
+          const labels=state.picked==='pair'?v.pair:'Minimum clear spacing';
+          const bars=pair?[93,124,300,331]:[93,300];
+          const s=box(36,54,338,56,fill,pale)+dashed('M23 82h364')+
+            bars.map(x=>disc(x,82,15,steel,blue,1)+disc(x,82,10,'none',pale,1)).join('')+
+            line('M'+start+' 36V83M284 36V83',dim,1)+hdim(start,284,33,mm('clear','100'))+
+            line('M'+start+' 82H284',dim,2)+caption(205,labels);
+          return svg(410,146,s,'Clear gap between bars in section');
+        }
+        const marks=rep(12,i=>{
+          const a=i*Math.PI/6;
+          return disc(78+33.7*Math.cos(a),64+33.7*Math.sin(a),3.65,steel);
+        });
+        const s=disc(78,64,53,fill,steel,1.35)+dashed('M16 64h124M78 3v122')+
+          disc(78,64,38.5,'none',blue,2)+marks+
+          line('M116.5 64V29M131 64V29M112 36h70M113.5 39l6-6M128 39l6-6',dim,1.2)+
+          line('M116.5 64H131',dim,3.4)+text(157,26,v.side?mm('side'):'By type')+caption(78,'Pile section');
+        const b=line('M27 15V115H123V15',steel,1.6)+box(28,17,94,97,fill,'none')+
+          doubleBars(44,14,62,81)+rep(5,i=>line('M40 '+(22+i*16)+'h70',blue,2))+
+          dashed('M75 6v118')+line('M20 18h41l5-4 6 8 5-4h53',pale,1.35)+
+          line('M106 95h36M123 115h19',dim,1.1)+vdim(140,95,115,mm('bottom','75'))+
+          caption(75,'Pile toe');
+        return svg(206,146,s,'Side cover in section')+svg(206,146,b,'Bottom cover at the pile toe');
+      }
+      case 'materials':{
+        const sizes=catalog().map(x=>x[1]);
+        const count=sizes.length;
+        return svg(410,146,text(205,21,'Metric · Sample sizes','rxp-caption')+line('M9 91h392',pale,1)+
+          sizes.map((k,i)=>{const x=(i+.5)*400/count+5,r=Math.min(k*.49,21);return disc(x,90-r,r,fill,steel,1.4)+disc(x,90-r,r*.64,blue)+text(x,112,'Ø'+k)}).join('')+text(205,138,'Bar sizes (mm)','rxp-caption'),'Available bar diameters');
+      }
+      case 'laps':{
+        if(state.picked==='stagger'){
+          const dx=v.stagger==='One lap'?88:114;
+          return svg(410,146,hdim(181,181+dx,27,v.stagger)+line('M181 27V74M'+(181+dx)+' 27V119',pale,1)+
+            lapBar(23,51,158,steel)+lapBar(93,63,294,blue)+lapBar(23,94,158+dx,steel)+lapBar(93+dx,106,294-dx,blue)+
+            caption(205,'Staggered laps'),'Laps in a bundle at different positions');
+        }
+        const key=state.picked==='spiral'?'spiral':'long';
+        const lap=val(key,key==='spiral'?'Verify splice':lapWords(key))+(v[key]?'d':'');
+        return svg(410,146,hdim(135,275,37,lap)+line('M135 39V94M275 39V75',pale,1)+lapBar(24,69,251,steel)+lapBar(135,84,251,blue)+
+          rep(3,i=>line('M'+(151+i*52)+' 61l8 32m0-32-8 32',dim,1.2))+text(205,120,rows[key].name,'rxp-caption'),
+          'Lap length along two overlapping bars');
+      }
+      case 'head':{
+        return svg(410,146,box(58,9,270,97,fill,pale)+box(140,84,128,59,'var(--dia)','none')+
+          line('M140 143V84h128v59',steel,1.7)+doubleBars(159,25,90,116)+
+          rep(3,i=>line('M154 '+(96+i*18)+'h100',blue,1.6))+
+          line('M132 84h182M267 106h46M249 25h64',dim,1)+
+          vdim(306,25,84,v.projection?val('projection')+' '+v.unit:'Ld')+vdim(306,84,106,mm('embed','0'))+
+          text(93,28,'Pile cap','rxp-caption')+text(89,79,'Cut-off','rxp-caption')+text(92,125,'Pile','rxp-caption'),'Bar projection above cut-off and embedment into the cap');
+      }
+      case 'zones':{
+        const end=v.past==='None'?70:v.past==='One lap'?113:101;
+        return svg(410,146,box(135,6,120,134,fill,pale)+doubleBars(150,7,90,132)+
+          line('M188 7V'+end+'M202 7V'+end,dim,3.3)+
+          rep(7,i=>line('M143 '+(17+i*17)+'l104 -7',blue,1.6))+
+          (v.turns==='None'?'':line('M143 8h104M143 127h104M143 133h104',blue,1.6))+
+          dashed('M20 70h366')+text(69,61,'Zone change','rxp-caption')+
+          (end>70?vdim(279,70,end,v.past==='One lap'?'One lap':mm('extra','0')):text(314,58,'Stop at zone')),'End of bars at the zone change');
+      }
+      case 'joints':{
+        const m=v.joint;
+        const jointArt=(x,lap,close,cap)=>doubleBars(x-23,8,46,106)+rep(3,i=>line('M'+(x-30)+' '+(20+i*16)+'l60 -8',dim,2.4))+rep(3,i=>line('M'+(x-30)+' '+(80+i*16)+'l60 -8',steel,2.4))+
+         (close?line('M'+(x-30)+' 55h60',dim,3)+line('M'+(x-30)+' 68h60',steel,3):'')+
+         (lap?line('M'+(x-30)+' 60l60 -4',dim,2.4)+line('M'+(x-30)+' 65l60 -4',steel,2.4):'')+
+         text(x,134,cap,m===cap?'rxp-dim':'rxp-caption');
+        return svg(410,146,jointArt(60,true,false,'Lap')+jointArt(193,false,true,'Closing turns')+jointArt(331,true,true,'Lap + closing turns'),'Joint detail options');
+      }
+      case 'ties':{
+        const rings=v.rings==='Even with both ends'?[18,45,72,99,126]:v.rings==='From top'?[18,48,78,108]:[18,48,78,108,126];
+        return svg(410,146,doubleBars(77,11,62,119)+doubleBars(267,11,62,119)+
+          rep(7,i=>line('M72 '+(28+15*i)+'l72 -11',blue,1.8))+
+          (v.turns==='None'?'':line('M72 11h72M72 15h72M72 119h72M72 123h72',dim,1.5))+
+          rings.map(y=>line('M277 '+y+'h42',dim,2.6)).join('')+caption(108,'Spiral')+caption(298,'Stiffener rings'),'Spiral and ring distribution');
+      }
+      case 'stock':
+        return svg(410,146,hdim(24,386,39,useStock()+' mm')+rep(3,i=>lapBar(24,62+i*17,362,i===0?blue:steel))+text(205,126,'Usable stock length','rxp-caption'),'Usable stock length');
+      case 'title':{
+        let b=box(17,8,376,128,'var(--paper)')+line('M17 72h376m-251 0v64m126 0V72',steel,1)+text(30,28,'PROJECT','rxp-caption','start')+text(30,55,short(v.project||'Project name',43),'rxp-dim','start');
+        ['drawn','checked','approved'].forEach((key,i)=>b+=text(30+i*125,92,rows[key].name,'rxp-caption','start')+text(30+i*125,119,short(v[key]||'—',12),'rxp-dim','start'));
+        return svg(410,146,b,'Preview of the drawing title block');
+      }
+      case 'notes':{
+        let s=box(15,12,153,117,'var(--paper)',pale)+rep(4,i=>dashed('M37 '+(28+i*27)+'h110'))+rep(4,i=>dashed('M'+(43+i*32)+' 20v100'));
+        s+=rep(16,i=>disc(43+(i%4)*32,28+Math.floor(i/4)*27,6.1,v.keyplan==='Project'||(v.keyplan==='Type'?i%4<2:[0,7,11,13].includes(i))?dim:fill,pale));
+        s+=text(193,33,'PROJECT NOTES','rxp-caption','start');
+        const notes=v.notesText.split(String.fromCharCode(10)).slice(0,4);
+        s+=rep(4,i=>notes[i]?text(194,56+21*i,short(notes[i],25),'rxp-dim','start'):line('M195 '+(52+i*21)+'h'+(i===3?135:185),pale,1.2));
+        return svg(410,146,s,'Illustrative key plan and project notes');
+      }
+    }
+  }
+  function iconPlate(which){
+    const ticks=rep(8,i=>line('M'+(10+i*5)+' 25l2-5',steel,1)+line('M'+(29+i*5)+' 36l2-5',dim,1));
+    const sketch={
+      lap:line('M8 23h40',steel,3.6)+line('M30 34h40',dim,3.6)+ticks+line('M30 28V10m18 10V10M27 13h24m-23 2 4-4m14 4 4-4',dim,1.05),
+      ring:disc(37,29,18,'none',steel,2.4)+line('M44 9A20 20 0 0 1 58 29M36 6v11m12-7-5 10',dim,2.1)+line('M13 29h48M19 25v8m36-8v8',dim,1.2),
+      cut:line('M8 29h60',steel,3)+line('M8 12v10m0-5h60m0-5v10M25 25l-4 8m27-8-4 8',dim,1.6)+rep(8,i=>line('M'+(10+i*8)+' 40v'+(i%2?3:6),steel,1.4))
+    };
+    return '<svg viewBox="0 0 78 56" aria-hidden="true">'+sketch[which]+'</svg>';
+  }
+  const jump=(target,name,pick='')=>'<button type="button" class="rxp-travel" data-go="'+target+'" data-pick="'+pick+'">'+esc(name)+icon('right')+'</button>';
+  function result(target,pick,label,info,caption,art=''){
+    return '<button type="button" data-go="'+target+'" data-pick="'+pick+'" class="rxp-result'+(art?'':' rxp-plain')+'">'+
+      (art?iconPlate(art):'')+'<span><b>'+esc(label)+'</b><span class="rxp-big">'+info+'</span>'+(caption?'<small>'+esc(caption)+'</small>':'')+'</span>'+icon('right')+'</button>';
+  }
+  function preview(){
+    const v=state.values;
+    const en=actual('stagger')==='1.3 laps';
+    const pair=laps('long');
+    const automatic=pair?'Ø &lt; 20 · <strong>'+pair[0]+'d</strong> &nbsp; Ø ≥ 20 · <strong>'+pair[1]+'d</strong>':'<strong>Manual review required</strong>';
+    const warning=manual()?'Design checks need a manual review':gradeReview()?'Check steel grade against sheet notes':en?'Other references in use':'Earlier references in use';
+    const issue=manual()?'Automatic laps are off. Project entries are retained.':gradeReview()?'The current H note excludes B500A above Ø12. Review project sizes.':en?'Bundle stagger uses EN 1992-1-1. Minimum lap cites ACI 318-19.':'Minimum lap and bar size transitions still cite ACI 318-19.';
+    const cap='D2 · Material acceptance and design values pending';
+    return '<h3 class="rxp-section">Linked settings</h3><div class="rxp-links">'+
+      result('laps','long','Longitudinal lap if blank',automatic,cap,'lap')+
+      result('closure','closure','Stiffener ring',esc(v.closure||'Lap · Assumed'),v.closure==='Butt weld'?'Check fabrication detail':'Shape 75 when applicable · '+ringFormula(),'ring')+
+      result('stock','round','Cutting & rounding',roundNote(),v.round?'Follows '+actual('standard'):'Project override','cut')+
+      '</div><div style="height:12px"></div><button type="button" class="rxp-review" data-go="review">'+icon('warning')+'<span><b>'+warning+'</b><small>'+issue+'</small></span>'+icon('right')+'</button>';
+  }
+  function gradeReview(){
+    const v=state.values;
+    return recent()&&v.steel.toUpperCase().trim()==='B500A'&&(v.sizes?v.sizes.split(','):catalog().map(b=>b[1])).some(x=>Number(x)>12);
+  }
+  function review(){
+    const v=state.values;
+    const en=actual('stagger')==='1.3 laps';
+    const early=gradeReview();
+    let html='<div class="rxp-noteBar">'+icon('book')+'<span>'+esc(designName())+' &nbsp; · &nbsp; '+esc(actual('standard'))+'</span></div><div class="rxp-links">';
+    if(manual())html+=result('code','design','Design rules unavailable','Enter and review laps manually.','Automatic ACI laps are suspended.');
+    if(early)html+=result('materials','steel','Check the H designation','B500A and project sizes above Ø12.','The current sheet note lists B500B or B500C above Ø12.');
+    html+=result('laps','stagger','Bundle lap stagger',esc(actual('stagger'))+' · '+(en?'EN 1992-1-1 §8.9.3(3)':'ACI 318-25 §25.6.1.7'),en?'A project setting from a separate reference.':'Blank restores the EN-based project default.');
+    html+=result('laps','minlap','Minimum lap','300 mm · ACI 318-19','Fixed in RebarX. Applies to longitudinal and spiral bars.');
+    html+=result('zones','sizeChange','Bar past size change',esc(actual('sizeChange'))+' · ACI 318-19 §25.5.2.2','A detailing option with an earlier reference.');
+    html+=result('ties','turns','Extra end turns','By classification','Actual ends only. Joint continuity is checked separately.');
+    html+=result('closure','closure','Stiffener ring',esc(v.closure||'Lap · Assumed'),'Overlap independent of spiral lap.');
+    html+=result('cover','side','Cover & bottom cover','Project or pile type · ACI 318-19 cited for the initial 75 mm','Blank side cover requires a value by type. Blank bottom cover uses 75 mm.');
+    html+=result('cover','clear','Minimum clear spacing',esc(v.clear||'100')+' mm · Project setting','The 100 mm initial value comes from the MNL-66 drilled pier detail.');
+    html+=result('head','embed','Embedment',esc(v.embed||'0')+' mm · '+(v.embed?'Project entry':'Blank fallback'),'RebarX starts at 100 mm using the CRSI guide. Blank means 0 mm.');
+    return html+'</div>';
+  }
+  function inputFor(r){
+    const key=r.key,v=state.values[key];
+    const attr=' data-value="'+key+'" aria-label="'+esc(r.name)+'" aria-describedby="rxp-default-'+key+'"';
+    const ph=' placeholder="'+esc(r.placeholder||'Blank')+'"';
+    if(key==='rings'||key==='tieDistribution')return '<select'+attr+'><option value=""'+chosen(key,'')+'>Use default</option>'+ringMethods.map((n,i)=>'<option value="'+esc(n)+'"'+chosen(key,n)+'>'+['A','B','C'][i]+' · '+esc(n)+'</option>').join('')+'</select>';
+    if(key==='tieAngle')return '<select'+attr+'><option value=""'+chosen(key,'')+'>Use default</option>'+r.type.map(x=>'<option'+chosen(key,x)+'>'+x+'</option>').join('')+'</select>';
+    if(key==='tieAuto')return '<div class="rxp-fixed">—</div>';
+    if(key==='tieEnd'){
+      const block=state.tieCase==='seismic'&&!manual();
+      return '<select'+attr+'><option value=""'+chosen(key,'')+'>Use default</option>'+r.type.map((name,i)=>'<option value="'+esc(name)+'"'+chosen(key,name)+(block&&i>0?' disabled':'')+'>'+esc(name)+(block&&i>0?' · Lap alone blocked':'')+'</option>').join('')+'</select>';
+    }
+    if(['steel','transGrade'].includes(key)&&optionsFor(key).length){
+      const opts=optionsFor(key);
+      return '<select'+attr+'><option value="">Select grade</option>'+(v&&!opts.includes(v)?'<option selected disabled>Review · '+esc(v)+'</option>':'')+opts.map(x=>'<option'+chosen(key,x)+'>'+x+'</option>').join('')+'</select>';
+    }
+    if(Array.isArray(r.type))return '<select'+attr+'>'+r.type.map(s=>'<option'+chosen(key,s)+'>'+esc(s)+'</option>').join('')+'<option value=""'+chosen(key,'')+'>'+(key==='closure'?'Use default':key==='spec'?'Not specified':'Use default')+'</option></select>';
+    if(r.type==='fixed')return '<div class="rxp-fixed">'+esc(r.initial)+(r.unit?' '+esc(r.unit):'')+'</div>';
+    if(r.type==='check')return '<label class="rxp-check"><input type="checkbox"'+attr+(v?' checked':'')+'><span>'+(v?'On':'Off')+'</span></label>';
+    if(r.type==='memo')return '<textarea'+attr+ph+' rows="'+(key==='notesText'?4:2)+'" maxlength="500" dir="auto">'+esc(v)+'</textarea>';
+    return '<input type="'+r.type+'" value="'+esc(v)+'"'+attr+ph+(r.type==='number'?(key==='buttAdj'?' step="any"':' step="any" min="0"'):' maxlength="120"')+(key==='extra'&&actual('past')!=='Typed length'?' disabled':'')+'>';
+  }
+  function forced(k){
+    return k==='side'&&isBlank(k)||k==='extra'&&actual('past')==='Typed length'&&isBlank(k)||['clear','stockLength'].includes(k)&&isBlank(k)||manual()&&designInputs.includes(k)&&isBlank(k);
+  }
+  function table(){
+    const code=state.active==='code';
+    return '<div class="rxp-list"><div class="rxp-grid rxp-hd"><span>'+(code?'Reference':'Setting')+'</span><span>Project value</span><span>If blank</span></div>'+
+      listRows().map(r=>{
+        const key=r.key;
+        const uk=key+'Unit';
+        const unit=['ring','wOverlap'].includes(key)?'<select data-value="'+uk+'" aria-label="Overlap unit" style="flex:0 0 64px"><option'+chosen(uk,'mm')+'>mm</option><option'+chosen(uk,'d')+'>d</option></select>':r.unit==='pick'?'<select data-value="unit" aria-label="Bar projection unit"><option'+chosen('unit','d')+'>d</option><option'+chosen('unit','mm')+'>mm</option></select>':r.unit&&r.type!=='fixed'?'<span class="rxp-unit">'+esc(r.unit)+'</span>':'';
+        const label=esc(r.name)+(code&&key!=='other'?'<small>'+esc(r.detail)+'</small>':'');
+        const input='<div class="rxp-control"><div class="rxp-inputline">'+inputFor(r)+unit+'</div></div>';
+        return '<div class="rxp-grid rxp-row'+(forced(key)?' rxp-forced':'')+(key==='extra'&&actual('past')!=='Typed length'?' rxp-disabled':'')+'" data-row="'+key+'" data-picked="'+(state.picked===key)+'">'+
+          (code?'<div class="rxp-name">'+label+'</div>':'<button type="button" class="rxp-name" data-field="'+key+'" aria-pressed="'+(state.picked===key)+'" aria-label="Source for '+esc(r.name)+'">'+label+'</button>')+
+          input+'<div class="rxp-fallback'+(r.type==='fixed'?' rxp-static':'')+'" data-used="'+isBlank(key)+'" id="rxp-default-'+key+'">'+fallback(key)+'</div></div>';
+      }).join('')+'</div>';
+  }
+  function catalog(){
+    const spec=state.values.spec;
+    if(spec==='BS 4449:2005 + A1')return [['Ø12',12,113,0.888],['Ø16',16,201,1.58],['Ø20',20,314,2.47]];
+    if(spec==='ASTM A615M-24')return [['No.13',12.7,129,0.994],['No.16',15.9,199,1.552],['No.19',19.1,284,2.235]];
+    return [];
+  }
+  const tieBars={13:[12.7,.994],16:[15.9,1.552],19:[19.1,2.235]};
+  function hookDimensions(size,deg,isSeismic){
+    const [db,mass]=tieBars[size],inside=(size>16?6:4)*db,rad=(inside+db)/2;
+    const tail=deg===180?Math.max(4*db,65):deg===90&&size>16?12*db:Math.max(6*db,75);
+    const extension=isSeismic?Math.max(tail,6*db,75):tail;
+    const arc=rad*deg*Math.PI/180,perTie=2*(arc+extension);
+    return {db,inside,rad,extension,arc,perTie,kg:100*perTie*mass/1000};
+  }
+  function angleSample(deg){
+    const current=deg===tieDegrees();
+    const seismic=state.tieCase==='seismic',m=hookDimensions(state.tieSize,deg,seismic);
+    const a=deg*Math.PI/180,R=27,u=R/m.rad,cx=108,cy=49,w=u*m.db,tail=m.extension*u;
+    const xy=(x,y)=>x.toFixed(3)+' '+y.toFixed(3);
+    const point=(r,t)=>[cx+r*Math.sin(t),cy-r*Math.cos(t)];
+    const [ex,ey]=point(R,a),tx=ex+tail*Math.cos(a),ty=ey+tail*Math.sin(a);
+    const sweep=r=>'M'+xy(...point(r,0))+' A'+r+' '+r+' 0 0 1 '+xy(...point(r,a));
+    const shaft='M12 32Q57 22 108 22',back='var(--mid)',ink='var(--ink)';
+    const stroke=(path,col,width)=>'<path d="'+path+'" fill="none" stroke="'+col+'" stroke-width="'+width+'" stroke-linecap="butt"/>';
+    const centre=disc(cx,cy,12,ink)+line('M102 49h12M108 43v12','var(--paper)',1.1);
+    const pre=stroke(shaft,pale,w),bend=stroke(sweep(R),dim,w),ext=stroke('M'+xy(ex,ey)+'L'+xy(tx,ty),back,w);
+    const [ax,ay]=point(40,a),tip='M'+xy(ax-5*Math.cos(a)+2.7*Math.sin(a),ay-5*Math.sin(a)-2.7*Math.cos(a))+' L'+xy(ax,ay)+' L'+xy(ax-5*Math.cos(a)-2.7*Math.sin(a),ay-5*Math.sin(a)+2.7*Math.cos(a));
+    const arrow=line(sweep(40)+tip,dim,1.25);
+    const core=line('M17 90V115M12 110L17 115L22 110',steel,1.2)+text(10,133,'Core','ct-bar','start');
+    const drawing=svg(176,151,pre+bend+ext+centre+arrow+core,deg+' degree bend around a longitudinal bar, with a '+m.extension.toFixed(1)+' mm tail');
+    const value=(name,num,unit='mm',digits=1)=>'<span>'+name+'<b>'+num.toFixed(digits)+' '+unit+'</b></span>';
+    const result=value('Bend arc',m.arc)+value('Tail',m.extension)+value('2 hooks',m.perTie)+value('100 pairs',m.kg,'kg',2);
+    const check=deg===180?(seismic?'Verify inward tail':'Check fabrication'):seismic?(deg===90?'Circular hoop only':'Check inward tail'):'Standard geometry';
+    return '<div class="ct-spec" data-current="'+current+'"><div class="ct-angle-sketch"><strong>'+(current?'✓ ':'')+deg+'°</strong>'+drawing+'</div><div class="ct-angle-totals">'+result+'<span class="'+(deg===180?'ct-caution':'ct-status')+'">'+check+'</span></div></div>';
+  }
+  function angleStudy(controls){
+    const sample=hookDimensions(state.tieSize,90,false),seismic=state.tieCase==='seismic';
+    const sizes='<label>ASTM bar<select data-tie-size>'+[13,16,19].map(n=>'<option value="'+n+'"'+(state.tieSize===n?' selected':'')+'>No. '+n+'</option>').join('')+'</select></label>';
+    const dims='<span>Bar Ø '+sample.db.toFixed(1)+' mm · Inside bend Ø '+sample.inside.toFixed(1)+' mm</span>';
+    const name=seismic?'Circular hoop · Seismic hooks':'Circular tie · Standard hooks';
+    const legend='<span><i class="ct-dot"></i>Longitudinal bar</span><span><i class="ct-line"></i>Bend</span><span><i class="ct-line ct-tail"></i>Straight tail</span><span>Hooks only · Before rounding</span>';
+    return '<div class="ct-visual"><div class="ct-head"><strong>'+name+'</strong>'+controls+'</div><div class="ct-exhibit">'+sizes+dims+'<span class="ct-tag">D3.4.3 · '+tieDegrees()+'° '+(state.values.tieAngle?'manual':'if blank')+'</span></div><div class="ct-plots ct-angles">'+[90,135,180].map(angleSample).join('')+'</div><div class="ct-foot">'+legend+'</div></div>';
+  }
+  function tieDegrees(){return parseInt(state.values.tieAngle||'135',10)}
+  function tieSketch(){
+    const method=state.values.tieEnd||'Hooks + overlap',hooked=method==='Hooks + overlap',weld=method==='Welded lap',view=state.tieView;
+    const pi=Math.PI,a=pi/12,x=(r,t)=>r*Math.sin(t),y=(r,t)=>-r*Math.cos(t);
+    const pair=(m,n)=>m.toFixed(3)+' '+n.toFixed(3),pt=(r,t)=>pair(x(r,t),y(r,t));
+    const arc=(r,u,v)=>'M'+pt(r,u)+'A'+r+' '+r+' 0 '+(v-u>pi?1:0)+' 1 '+pt(r,v);
+    const warn='var(--warn)',dash='stroke-dasharray="4 4"',dark='var(--ink)';
+    function hook(side,r,rw,tail,w){
+      const t=side*a,b=t+side*tieDegrees()*pi/180,rb=rw-r;
+      if(tieDegrees()===180)tail*=65/76.2;
+      const px=x(r,t)+x(rb,b),py=y(r,t)+y(rb,b);
+      return line('M'+pt(rw,t)+'A'+rb+' '+rb+' 0 0 '+(side>0?1:0)+' '+pair(px,py)+'L'+pair(px+side*tail*Math.cos(b),py+side*tail*Math.sin(b)),dim,w);
+    }
+    function compareClosures(controls){
+      const ld=state.tieLd,deg=tieDegrees(),m=hookDimensions(13,deg,false);
+      const lapB=Math.max(300,1.3*ld),extra=210+m.perTie,delta=lapB-extra;
+      const choices=[220,300,400,500].map(n=>'<option value="'+n+'"'+(ld===n?' selected':'')+'>'+n+' mm</option>').join('');
+      const barPair=[-a,a].map(t=>disc(x(240,t),y(240,t),8,dark,'var(--paper)',1)).join('');
+      const option=(isHook)=>{
+        const name=isHook?'Hooks + overlap':'Class B tension lap',half=isHook?a:.35+(lapB-300)*.00046;
+        const left=150-x(263,half),right=150+x(255,half);
+        const lead=line(arc(263,-.57,-half)+arc(255,half,.57),steel,5.4);
+        const contact=line(arc(263,-half,half)+arc(255,-half,half),dim,5.4);
+        const finish=isHook?hook(-1,240,255,44,5.4)+hook(1,240,263,44,5.4):'';
+        const dimline=line('M'+left+' 39V23M'+right+' 39V23M'+left+' 29H'+right+'M'+(left+5)+' 26l-5 3 5 3M'+(right-5)+' 26l5 3 -5 3',steel,1.1);
+        const title=isHook?'210 mm · Example':lapB.toFixed(0)+' mm · Class B';
+        const wire='<g transform="translate(150 308)">'+barPair+lead+contact+finish+'</g>';
+        const drawing=svg(300,145,wire+dimline+text(150,17,title,'ct-anchor'),name+' · Schematic plan, not to scale');
+        const sub=isHook?'210 mm + two '+deg+'° hooks':'Lap only · No hook allowance';
+        const amount=isHook?extra:lapB;
+        return '<div class="'+(isHook?'ct-chosen':'')+'"><strong>'+(isHook?'✓ ':'')+name+'</strong>'+drawing+'<span class="ct-sub">'+sub+'</span><span class="ct-total">+ '+amount.toFixed(1)+' mm / tie</span></div>';
+      };
+      const diff='Class B · '+(delta>=0?'+ ':'− ')+Math.abs(delta*.1*.994).toFixed(2)+' kg vs hooks / 100 ties';
+      const head='<div class="ct-head"><strong>Closure study</strong>'+controls+'</div>';
+      const params='<div class="ct-exhibit"><label>Example ℓd · §25.4.2.1(a)<select data-tie-ld>'+choices+'</select></label><span>ASTM No. 13 · 12.7 mm</span><span class="ct-tag">Example · Not a cut list</span></div>';
+      const note='<div class="ct-foot"><strong>'+diff+'</strong><span>Same base length · Before rounding · Schematic</span></div>';
+      return '<div class="ct-visual ct-preview">'+head+params+'<div class="ct-plots">'+option(true)+option(false)+'</div>'+note+'</div>';
+    }
+    function detail(n){
+      const r=270,p=150,q=345,lo=p+x(r,-a),hi=p+x(r,a),mark=2*Math.asin(150/800)-a;
+      const mx=p+x(r,mark),my=q+y(r,mark),right=n===12?'B':'C',gap=800*Math.sin(pi/n);
+      const to=800*Math.sin((n/12)*pi/n);
+      let art=line(arc(r,-.56,.56),pale,1,dash);
+      const bars=n===12?[-a,a]:[-2*a,-a,0,a,2*a];
+      art+=line(arc(r+13,view==='ends'?a:-.57,.57),steel,4.5);
+      if(view==='ends'){
+        art+=line(arc(r+13,-a,a),dim,4.8)+line(arc(r+21,-.57,-a),steel,4.5)+line(arc(r+21,-a,a),dim,4.8);
+        art+=hook(-1,r,r+13,38,4.8)+hook(1,r,r+21,38,4.8);
+      }
+      art+=line('M'+pt(r,-a)+'L'+pt(r,mark),warn,1.4,dash);
+      art+=bars.map(t=>disc(x(r,t),y(r,t),7.2,Math.abs(t)===a?dark:steel,'var(--paper)',1)).join('');
+      let outside=line('M'+lo+' 54V24M'+hi+' 53V24M'+lo+' 30H'+hi+'M'+(lo+6)+' 27l-6 3 6 3M'+(hi-6)+' 27l6 3 -6 3',steel,1.1);
+      outside+=text(150,18,to.toFixed(1)+' mm c/c','ct-anchor')+text(lo-32,108,'A','ct-anchor')+text(hi+32,108,right,'ct-anchor');
+      if(n===24)outside+=text(150,102,'B','ct-bar');
+      outside+=line('M'+mx+' '+(my+9)+'V140',warn,1.15,dash)+line('M'+(mx-4)+' '+(my-4)+'l8 8m0-8l-8 8',warn,2.4);
+      outside+=text(mx,157,'150 mm','ct-mark');
+      return '<div><strong>'+n+' longitudinal bars</strong>'+svg(300,165,'<g transform="translate(150 345)">'+art+'</g>'+outside,'Projected bar centres at A and '+right+'. The 150 mm chord mark falls between bars.')+'<span>'+(n===12?'A → B · First neighbour':'A → C · Second neighbour')+'</span><span class="ct-sub">A–B '+gap.toFixed(1)+' mm'+(n===24?' · A–C '+to.toFixed(1)+' mm':'')+'</span></div>';
+    }
+    function ring(angle){
+      const r=90;
+      const bars=rep(12,i=>disc(x(r,(i+.5)*pi/6),y(r,(i+.5)*pi/6),5.6,dark));
+      const wire=line(arc(100,a,2*pi-a-.3)+' Q'+pt(107,-a-.15)+' '+pt(107,-a),steel,4.1);
+      const endWire=line(arc(100,-a,a)+arc(107,-a,a),dim,4.1)+hook(1,90,107,22,4.1)+hook(-1,90,100,22,4.1);
+      const title=angle?'Next tie':'First tie';
+      return '<div class="ct-plan"><strong>'+title+'</strong>'+svg(240,240,'<g transform="translate(120 120) rotate('+angle+')">'+disc(0,0,116,fill,pale,.9)+bars+wire+endWire+'</g>',title)+'<span class="ct-sub">'+(angle?'Opposite side · Example only':'Overlap at top of plan')+'</span></div>';
+    }
+    function lap(){
+      const top=line('M12 88Q69 33 220 43M288 88Q231 48 80 55',dim,5);
+      const weldLine=weld?line('M111 48Q148 45 185 48',steel,4.5)+line('M148 50v35',steel,1)+text(148,102,'Weld','ct-bar'):'';
+      const span=line('M80 47V21M220 36V21M80 25H220M85 22l-5 3 5 3M215 22l5 3 -5 3',steel,1);
+      return '<div><strong>'+esc(method)+'</strong>'+svg(300,114,top+weldLine+span+text(150,16,'Overlap','ct-anchor'),method)+'<span class="ct-sub">'+(weld?'Weld length and overlap checked separately':'Class B tension splice length')+'</span></div>';
+    }
+    const views=state.tieCase==='seismic'?[]:[['compare','Compare'],['angles','Hook angles'],['mark','150 mm mark'],['ends','Hook positions'],['next','Adjacent ties']];
+    const controls=hooked&&views.length?'<div class="ct-views" role="group" aria-label="Hook detail">'+views.map(([k,t])=>'<button type="button" data-tie-view="'+k+'" aria-pressed="'+(view===k)+'">'+t+'</button>').join('')+'</div>':'';
+    if(hooked&&view==='compare'&&state.tieCase==='scopeAB')return compareClosures(controls);
+    if(hooked&&(view==='angles'||state.tieCase==='seismic'))return angleStudy(controls);
+    const plots=!hooked?lap():view==='next'?ring(0)+ring(180):detail(12)+detail(24);
+    const key=hooked?'<span><i class="ct-dot"></i>Longitudinal bar</span>'+(view!=='mark'?'<span><i class="ct-line"></i>Hooked ends</span>':'')+(view==='next'?'<span>Stagger · 180° example</span>':'<span class="ct-marktxt">× 150 mm chord from A</span>'):'<span>Schematic · Separate lap detail</span>';
+    return '<div class="ct-visual"><div class="ct-head"><strong>'+(hooked?'Hook study · Ø800 mm at bar centres':'Splice study')+'</strong>'+controls+'</div><div class="ct-plots'+(hooked?'':' ct-single')+'">'+plots+'</div><div class="ct-foot">'+key+'</div></div>';
+  }
+  function tieStudy(){
+    const mode=state.values.tieEnd;
+    const selected=mode||'Hooks + overlap',usesHooks=selected==='Hooks + overlap';
+    const fitFails=state.tieCase==='noFit'&&usesHooks&&!manual();
+    const blocked=state.tieCase==='seismic'&&!usesHooks&&!manual();
+    const unresolved=manual()||state.tieCase==='unknown';
+    const scope=manual()?'Manual design reference · Verify scope before applying defaults.':state.tieCase==='unknown'?'Missing SDC · Review scope before applying defaults.':blocked?'Blocked · Lap alone cannot replace a seismic hook. Original choice retained.':fitFails?'No feasible hook pair · Check the longitudinal bars and hook clearance. No change of method.':state.tieCase==='seismic'?'Seismic hooks required · Verify the detail at both ends.':'Detail verification pending · No automatic change of method.';
+    const shown=unresolved?(mode||'Scope pending'):selected;
+    const origin=mode?'Manual selection':unresolved?'No default applied':'Program assumption';
+    const more=!unresolved&&usesHooks?' · '+tieDegrees()+'°'+(state.values.tieAngle?' (manual)':'')+(state.tieCase==='seismic'?' · Seismic check':' · Auto overlap'):'';
+    const current='<div class="ct-current"><strong>'+esc(shown+more)+'</strong><span class="ct-origin">'+origin+'</span></div>';
+    const example=manual()?'':'<label class="rc-demo ct-scope">Scope example<select data-tie-case>'+[['scopeAB','Cast-in-place · SDC A/B · §13.4.4.1.1'],['noFit','SDC A/B · No feasible hook pair'],['seismic','Circular hoop · SDC C–F · §18.13.5.4'],['unknown','Missing SDC']].map(([key,label])=>'<option value="'+key+'"'+(state.tieCase===key?' selected':'')+'>'+label+'</option>').join('')+'</select></label>';
+    const notice=blocked||fitFails||unresolved?'<div class="ct-flag">'+scope+'</div>':'<div class="rxp-noteBar">'+icon('info')+'<span>'+scope+'</span></div>';
+    if(unresolved||fitFails||blocked)return current+example+notice;
+    const angles=state.tieView==='angles'||state.tieCase==='seismic';
+    const msg=state.tieView==='compare'&&!angles?'The comparison does not change the closure. Example quantities only, subject to fit and project detailing.':angles?(state.tieCase==='seismic'?'Trial lengths only · Check seismic extension and inward projection. A 180° return needs review.':'Table 25.3.2 · Minimum dimensions. R25.3.2 advises avoiding 180° in closed continuous ties.'):'D3.4.2 · Auto. Shortest feasible overlap with two engaged hooks and staggered ties. Centre distances only screen candidates.';
+    const hooked=!mode||mode===rows.tieEnd.type[0];
+    const caution=hooked&&tieDegrees()===180?'<div class="ct-flag">180° · Verify bending, installation clearance and inward projection where required. R25.3.2 advises avoiding this return in a continuous closed tie.</div>':'';
+    const note=caution+(hooked?'<div class="rxp-noteBar">'+icon('ruler')+'<span>'+msg+'</span></div>':'<div class="rxp-noteBar">'+icon('book')+'<span>§26.6.2.2(c) · Confirm splice permission in the construction documents or authorization by the licensed design professional.</span></div>');
+    return current+tieSketch()+note+example+notice;
+  }
+  function summary(){
+    const page=state.active,v=state.values;
+    if(page==='circular')return tieStudy();
+    if(page==='closure'){
+      const mode=v.closure||'Lap',butt=mode==='Butt weld',plain=mode==='Lap',key=plain?'ring':'wOverlap';
+      const note=(symbol,txt)=>'<div class="rxp-noteBar">'+icon(symbol)+'<span>'+txt+'</span></div>';
+      const fmt=mm=>mm.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1})+' mm';
+      const diameter=1000,perimeter=Math.PI*diameter;
+      if(butt){
+        const adj=Number(v.buttAdj),net=perimeter+adj;
+        if(!Number.isFinite(net)||net<=0)return note('warning','Invalid net length · Check Fabrication adjustment under Advanced settings.');
+        const signed=(adj>0?'+':'')+Number(adj.toFixed(3))+' mm';
+        return '<div class="rc-geom"><div><small>Centre-line Ø1000 · Perimeter</small><strong>'+fmt(perimeter)+'</strong></div><div><small>Net adjustment · '+(isBlank('buttAdj')?'Assumed':'Entered')+'</small><strong>'+signed+'</strong></div><div><small>Preliminary · Per ring</small><strong>'+fmt(net)+'</strong></div></div>'+
+          note('info','D3.3.4 · Example before rounding · No overlap · No Shape 75 addition')+
+          note('warning',v.buttRef.trim()?'Verify weld eligibility and shop detail before releasing cut length.':'Weld detail missing · Final cut length pending');
+      }
+      const review=lapReview(),large=state.weldExample==='large',sampleD=plain?20:large?22.2:15.9;
+      const blank=isBlank(key),b=blank?300:Number(v[key])*(v[key+'Unit']==='d'?sampleD:1);
+      let output=note('info','Example · '+(plain?'Ø20':large?'ASTM No.22 (22.2 mm)':'ASTM No.16 (15.9 mm)')+' · Centre-line Ø1000 mm · Before allowances and rounding');
+      if(!plain&&review==='blocked')return output+note('warning','Welded lap blocked · AWS D1.4:2018 §5.5.3 limits this joint to No.19 and smaller. No assumed quantity.');
+      if(!plain&&review==='review')return output+note('warning','Eligibility unresolved · Confirm applicable rules, material and joint detail. No overlap applied.');
+      if(!plain)output+=note('info','D3.3.3 · Sample with eligibility established · Size limit checked · Overlap and weld length are separate.');
+      if(!Number.isFinite(b)||b<=0)return output+note('warning','Invalid overlap · Enter a positive length');
+      const geom=fmt(perimeter+b);
+      if(blank)output+=note('info','Preliminary takeoff · B = 300 mm assumed · '+geom+' per ring')+note('warning','Fabrication · Overlap missing · No final cut length');
+      else output+=note('info','Entered overlap · B = '+Number(b.toFixed(3))+' mm · Geometric length '+geom+' · Verify against detail');
+      if(!plain)output+=note('warning',v.wRef.trim()?'Verify referenced weld detail before fabrication.':'Fabrication reference pending');
+      return output;
+    }
+    if(['materials','notation','code'].includes(page)&&(!validGrade('steel')||(!v.shared&&!validGrade('transGrade')))){
+      const label=!validGrade('steel')?'Longitudinal':'Transverse';
+      return '<div class="rxp-noteBar">'+icon('warning')+'<span>'+label+' · Review specification and grade. Automatic factors and labels paused.</span></div>'+jump('materials','Review materials');
+    }
+    if(page==='code')return preview();
+    if(page==='notation'){
+      const line=(key,val)=>'<div class="rxp-noteBar"><b>'+key+'</b><span>'+esc(val)+'</span></div>';
+      const std=actual('standard');
+      if(v.spec!=='ASTM A615M-24')return line('D2.6 · Example','Select ASTM A615M-24 for the No.16 example. Check the grade separately.');
+      const grade=v.steel.trim()==='Grade 60'?'Grade 420 [60]':v.steel.trim()||'Grade missing';
+      const choice=actual('callout')[0],mode=actual('callout').startsWith('Auto')?'C':choice;
+      const drawing=mode==='A'?'X15.9':'No.16',bbs=mode==='B'?'No.16':'X15.9',tr=actual('mix').replace('Auto · ','');
+      const ts=v.shared?v.spec:v.transSpec.trim(),tg=v.shared?grade:v.transGrade.trim();
+      const bs=ts==='BS 4449'&&tg==='B500B'&&v.trBar==='BS Ø10';
+      const astm=ts==='ASTM A615M-24'&&tg&&tg!=='Grade missing'&&v.trBar==='ASTM No.10';
+      const second=bs?line('Drawing · 02',tr+' @ 150 mm · B500B ONLY')+
+        line('BBS · 02',tr+' · BS 4449 · B500B ONLY')+
+        line('Steel note · 02','Transverse · Ø10 mm · BS 4449 · B500B ONLY · Separate takeoff and supply check'):
+        astm?line('Drawing · 02',(mode==='A'?'X9.5':'No.10')+' @ 150 mm')+
+        line('BBS · 02',(mode==='B'?'No.10':'X9.5')+' · ASTM A615M-24 · '+tg)+
+        line('Steel note · 02','Transverse · No.10 · db 9.5 mm · Check fyt separately'):
+        line('Review · 02',(v.trBar||'Size missing')+' retained · Check size against '+ts+' '+tg+' · No automatic substitution');
+      return line('D2.6.1 · Approved',std+' · Project format '+mode)+
+        line('Drawing · 01','12 × '+drawing+' · Longitudinal')+
+        line('BBS · 01',bbs+' · 12 bars · 10,000 mm each · Shape 00')+
+        line('Steel note · 01',(mode==='B'?'':'X15.9 = ')+'No.16 · ASTM A615M-24 · '+grade+' · db 15.9 mm')+
+        line('D2.6.2 · Approved',v.shared?'Shared specification and grade · Verify fyt scope':'Separate materials · Separate marks')+second+
+        line('Review',v.notationRef.trim()?'Check project reference and scope. No automatic compliance statement.':'Project definition required · Verify material editions');
+    }
+    if(page==='library'){
+      const list=catalog(),L=Number(v.metres),fmt=x=>x.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+      const note=(type,msg)=>'<div class="rxp-noteBar">'+icon(type)+'<span>'+msg+'</span></div>';
+      const formula=actual('mass')==='Geometric calculation';
+      const dia=Number(v.cDia),area=Math.PI*dia*dia/4,mu=area*.00785;
+      const demo=!v.customDemo?'':!(dia>0)?note('warning','Enter a positive diameter'):note('warning','D2.5.3 · Separate Ø'+dia+' example · 12 × 10 m · Check product scope and grade')+
+        note('info','Geometric area · '+fmt(area)+' mm² each · '+fmt(area*12)+' mm² total · Design unverified')+
+        (Number(v.cArea)>0||Number(v.cMass)>0?note('warning',v.cRef.trim()?'Check documented properties before acceptance':'Property reference missing'):'')+
+        note('info',formula?'Geometric estimate · '+mu.toFixed(6)+' kg/m · '+fmt(mu*120)+' kg':actual('mass')==='Auto'?(Number(v.cMass)>0&&v.cRef.trim()?'Pending verification · Documented total '+fmt(Number(v.cMass)*120)+' kg':'If unlisted · Confirm geometric estimate of '+fmt(mu*120)+' kg before use'):'Table required · Check entry before use · Length 120 m');
+      if(!list.length)return note('warning','Check specification · Existing BS Ø16 retained. No automatic substitution.')+demo;
+      const [name,d,a,m]=list[1],geo=7850*Math.PI*(d/1000)**2/4;
+      const changed=d!==16,unit=formula?geo:m,base=formula?7850*Math.PI*.016**2/4:1.58;
+      return note('info','D2.5.1 · Metric sample · '+list.map(b=>b[0]+' ('+b[1]+' mm)').join(' · '))+
+        (v.sizes.trim()?note('warning','Manual list retained · Verify against the selected edition.'):'')+
+        note(changed?'warning':'info',changed?'BS Ø16 retained · Candidate No.16 requires confirmation · 12 bars · 2,412 → 2,388 mm²'+(L>0?' · Mass change '+fmt((unit-base)*L)+' kg':''):'BS Ø16 retained · 12 bars · 2,412 mm²')+
+        note('info','D2.5.2 · '+(changed?'Candidate only · ':'')+name+' · '+a+' mm² · '+(formula?'Geometric calculation':changed?'ASTM A615M-24 · Table 1':'BS 4449 · Table 7'))+
+        note('info','BBS / Excel / Takeoff · '+unit.toFixed(formula?6:3)+' kg/m'+(L>0?' · '+fmt(unit*L)+' kg':' · Enter length'))+demo;
+    }
+    if(page==='verification'){
+      const tr=!v.shared&&v.lotRole==='Transverse';
+      if(!v.shared&&!v.lotRole)return '<div class="rxp-noteBar">Select which material this lot is for · No comparison yet</div>';
+      const grade=tr?v.transGrade:v.steel,spec=tr?v.transSpec:v.spec;
+      const plain=x=>x.trim().toUpperCase();
+      const changed=(!isBlank('supply')&&plain(v.supply)!==plain(grade))||(!isBlank('supplySpec')&&plain(v.supplySpec)!==plain(spec));
+      const missing=['supplySpec','supply','cert','lotScope','docSupply'].filter(isBlank).map(k=>rows[k].name);
+      const status=!validGrade(tr?'transGrade':'steel')?'Check design grade':changed?'Supply differs · Review required':'Check product, edition and evidence';
+      return '<div class="rxp-noteBar">'+icon('info')+'<span>D2.4 · Optional · '+status+'</span></div>'+
+        result('materials',tr?'transGrade':'steel',v.shared?'Shared material':esc(v.lotRole),esc(grade||'Grade missing'),'Supply records do not change design values.')+
+        result('materials',tr?'transSpec':'spec','Design standard',esc(spec||'Confirm specification'),'Check grade, edition and use.')+
+        '<div class="rxp-noteBar">'+icon('warning')+'<span>Supply unverified · '+(missing.length?'Missing '+missing.join(', '):'Verify evidence and scope')+'</span></div>';
+    }
+    if(page==='materials'){
+      const example=/^BS 4449/i.test(v.spec.trim())&&v.steel.trim().toUpperCase()==='B500B';
+      const note=(isBlank('drawingFy')?'Drawing fy missing. ':'Drawing fy = '+esc(v.drawingFy)+' MPa. ')+(actual('matRoute')==='Not documented'?'No acceptance basis.':isBlank('matDoc')?'Add the document reference.':'Evidence recorded. Check scope and design values.');
+      const factor=isBlank('gradeG')?(!manual()&&/^Grade *60$/i.test(v.steel.trim())&&Number(v.drawingFy)===420?'ψg = 1.00 for specified Grade 60 only.':'ψg unresolved · Hold dependent calculations.'):isBlank('gradeRef')?'ψg = '+esc(v.gradeG)+' · Reference required.':'ψg = '+esc(v.gradeG)+' · Check reference and scope before use.';
+      const all=actual('transScope')==='All reinforcement',t=Number(v.fyTrans||(all?v.drawingFy:''));
+      const conflict=all&&!isBlank('fyTrans')&&!isBlank('drawingFy')&&t!==Number(v.drawingFy);
+      const info=manual()?'Review under selected code.':conflict?'Conflicting drawing and transverse values. Check scope.':!(t>0)?'Confirm whether drawing fy covers transverse bars. No 420 MPa fallback.':'Specified fyt '+t+' MPa · Ordinary shear example ≤ '+Math.min(420,t)+' MPa · Spiral lap '+(t>420?'not permitted under §25.7.3.5(b)':'strength criterion met only. Check all other requirements.');
+      const reviewBS=!manual()&&(example||(!v.shared&&v.transGrade==='B500B'&&/^BS 4449/.test(v.transSpec)));
+      if(!v.details)return (reviewBS?'<div class="rxp-noteBar">'+icon('warning')+'<span>BS 4449 B500B · Recorded only · ACI material acceptance needs evidence.</span></div>':'')+'<div class="rxp-noteBar">'+icon('info')+'<span>'+info+'</span></div>'+jump('verification','Supply verification · Optional')+jump('notation','Drawing & BBS');
+      return jump('verification','Supply verification · Optional')+'<div class="rxp-noteBar">'+icon('info')+'<span>D2.3 · Approved · '+info+'</span></div><div class="rxp-noteBar">'+icon('warning')+'<span>D2.1 · '+note+' Material compliance not independently verified.</span></div><div class="rxp-noteBar">'+icon('info')+'<span>D2.2 · '+factor+'</span></div>'+result('code','spec','Material specification',esc(v.spec||'Not specified'),esc(designName())+' · '+(example?'500 MPa characteristic yield strength':'Check material grade'))+result('ties','classification','D1 approved · Both types','Wound tie + Structural spiral','Check transverse steel by application.');
+    }
+    if(page==='laps')return '<div class="rxp-noteBar">'+icon('info')+'<span>D2 · Review grade, use and splice eligibility first.</span></div>';
+    if(page==='stock')return '<div class="rxp-noteBar">'+icon('ruler')+'<span>'+esc(actual('standard'))+' &nbsp; · &nbsp; '+roundNote()+'</span></div>';
+    if(page==='ties')return jump('distribution','Ring distribution')+'<div class="rxp-noteBar">'+icon('info')+'<span>D1 · Continuous winding only · See Zone systems for Circular ties · '+esc(actual('standard'))+' · '+(actual('pitchMode')==='Continuous bar'?'Pitch change within a piece → 99':'Uniform middle piece → 77')+' · Close-wound end piece → 99</span></div><button type="button" class="rxp-review" data-go="joints">'+icon('right')+'<span>Cage joints · Auto · Matching joints</span></button>';
+    if(page==='joints'){
+      const b=actual('basis'),j=actual('joint');
+      const answer=state.reply||'',conflict=b==='Conflicting details'||(b==='Continuity required'||b==='Not specified'&&answer==='Maintain continuity')&&j==='Closing turns';
+      const unresolved=b==='Not specified'&&!answer;
+      const reason=conflict?'Conflict · Check design evidence and detail. Closing turns alone cannot splice bars.':unresolved?'Continuous zone · No governing detail. Suggested: maintain continuity.':b==='Not specified'?answer+' · Applied to J01 and J02. J03 has different conditions and is excluded.':b+' · '+(isBlank('refjoint')?'Add the document reference.':'Check detail eligibility.');
+      const options=unresolved&&!conflict?'<div class="rx-answer"><b>What does the approved design allow?</b><div><button data-reply="Maintain continuity">Maintain continuity</button><button data-reply="Independent ends permitted">Independent ends permitted</button><button data-reply="Review required">Information unavailable</button></div></div>':'';
+      const controls=answer&&b==='Not specified'?'<div class="rx-answer"><button data-reply="">Review answer</button>'+(answer==='Review required'||conflict?'':'<button data-reply="change">Change J02 conditions</button>')+'</div>':'';
+      const note=state.changed?'J02 · Rechecked after a change of design zone. Previous answer retained for J01 only. Confirm the scope for J02.':state.rechecked?'Inputs changed · Rechecked group scope.':'Continuity only · Splice eligibility checked separately.';
+      return '<div class="rxp-noteBar">'+icon(conflict||unresolved?'warning':'info')+'<span>Demo · P1 · '+(state.changed?'J01 · '+esc(answer):answer==='Review required'&&b==='Not specified'&&!conflict?'Review required · No decision applied.':esc(reason))+'</span></div>'+options+controls+'<div class="rx-answer">'+esc(note)+'</div>';
+    }
+    if(page==='head')return jump('distribution','First and last rings','ends')+'<div class="rxp-noteBar">'+icon('info')+'<span>D3.6.3 · First ring centreline 75 mm below cut-off in the standard case. This RebarX convention keeps the ring below the trimming zone. Last ring limit · Auto.</span></div>';
+    if(page==='cover'&&isBlank('side'))return '<div class="rxp-noteBar">'+icon('warning')+'<span>Cover is needed on every pile type while project cover is blank.</span></div>';
+    return '';
+  }
+  function rdLayout(length,step,mode){
+    const n=Math.floor(length/step),count=mode===1?Math.ceil(length/step):n;
+    const levels=Array.from({length:count+1},(_,i)=>mode===1&&count>0?length*i/count:i*step);
+    if(mode===0&&length>n*step)levels.push(length);
+    return {levels,free:length-levels.at(-1),last:levels.length>1?levels.at(-1)-levels.at(-2):null};
+  }
+  function rdTabs(){
+    return '<div class="rb-tabs"><div class="ct-views" role="group" aria-label="Distribution diagrams">'+[['ends','First & last'],['boundary','Shared boundary'],['methods','Three methods']].map(([id,name])=>'<button type="button" data-rd-view="'+id+'" aria-pressed="'+(state.rdView===id)+'">'+name+'</button>').join('')+'</div><small>D3.6 · Distribution approved</small></div>';
+  }
+  function boundaryStudy(){
+    const detail=state.rbDetail;
+    const upper='var(--teal)',lower='var(--rb-low)',ink='var(--ink)',muted='var(--mid)',bar='var(--rb-side)',ask='var(--warn)';
+    const label=(x,y,word,tone=ink,anchor='middle',bold=false)=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" fill="'+tone+'" font-weight="'+(bold?600:400)+'">'+esc(word)+'</text>';
+    const cases=[['unknown','Unclear'],['upper','Ø12'],['lower','Ø16'],['pair','Two levels']];
+    const choose='<div class="rb-choice"><span>Size change · Detail</span><div class="ct-views" role="group" aria-label="Example detail for the change in bar diameter">'+cases.map(([id,word])=>'<button type="button" data-rb-example="'+id+'" aria-pressed="'+(detail===id)+'">'+word+'</button>').join('')+'</div></div>';
+    function diagram(changed){
+      const missing=changed&&detail==='unknown',extra=changed&&detail==='pair',d2=changed?16:12;
+      const atBoundary=missing?null:changed&&detail==='lower'?16:12;
+      const Y=z=>24+z*.36,by=Y(300),dim=muted;
+      const levs=[[0,12],[100,12],[200,12],[300,atBoundary],...(extra?[[375,16]]:[]),[450,d2],[600,d2]];
+      let pic=box(67,by-11,229,22,missing?'var(--warn-bg)':'var(--pale)','none');
+      pic+=rep(6,i=>{const x=100+21*i;return line('M'+x+' 12V252',bar,4.6)+disc(x,12,2.3,muted)});
+      pic+=line('M65 '+by+'H222',muted,1.1,'stroke-dasharray="4 4"');
+      const zn=(a,b,num,d,step,tone)=>line('M60 '+Y(a)+'h-7V'+Y(b)+'h6',tone,1.5)+label(27,Y((a+b)/2)-17,'Z'+num,tone,'middle',true)+label(27,Y((a+b)/2)+2,'Ø'+d,ink,'middle',true)+label(27,Y((a+b)/2)+21,'@'+step,muted);
+      pic+=zn(0,300,1,12,100,upper)+zn(300,600,2,d2,150,lower);
+      levs.forEach(([z,d])=>{
+        const y=Y(z),center=z===300,clr=!d?ask:center?ink:z<300?upper:lower,weight=d===16?5.6:4.2;
+        if(!d){
+          pic+=line('M88 '+y+'H137M167 '+y+'H217',ask,2.8,'stroke-dasharray="6 5"')+disc(152.5,y,10,'var(--paper)',ask,1.5)+label(152.5,y+5,'?',ask,'middle',true);
+        }else{
+          pic+=line('M88 '+y+'H217',clr,weight)+disc(88,y,weight*.62,clr)+disc(217,y,weight*.62,clr);
+        }
+        pic+=line('M221 '+y+'H230',clr,1.1)+label(235,y+4.6,String(z),center?clr:dim,'start',center);
+        if(center||z===375)pic+=label(265,y+4.6,d?'Ø'+d:'?',clr,'start',true);
+        if(z===200||z===300||z===375){
+          const next=z===200?300:extra&&z===300?375:450,end=Y(next);
+          pic+=line('M82 '+y+'h-8V'+end+'h8',dim,1)+line('M71 '+(y+3)+'l6 -6M71 '+(end+3)+'l6 -6',dim,.8)+box(61,(y+end)/2-8,26,16,'var(--paper)','none')+label(74,(y+end)/2+4.4,String(next-z),dim);
+        }
+      });
+      const n=d=>levs.filter(([,size])=>size===d).length;
+      const size=changed?n(12)+' × Ø12   +   '+n(16)+' × Ø16':'6 × Ø12';
+      const amt=missing?'5 fixed · Boundary unresolved':levs.length+' ties · '+(extra?'1 additional tie':'1 shared tie');
+      const title=changed?'Spacing + bar size':'Spacing only';
+      const short=missing?'No bar size assumed':extra?'Ø12 at 300 · Ø16 at 375':'Ø'+atBoundary+' at 300';
+      return '<div class="rb-plot"><strong>'+title+'</strong>'+svg(305,262,pic,title+' · '+levs.map(([z,d])=>z+' mm '+(d?'Ø'+d:'undecided')).join(', '))+'<div class="rb-qty" data-pending="'+missing+'"><b>'+amt+'</b><span>'+size+(missing?' + ?':'')+'</span><span>'+short+'</span></div></div>';
+    }
+    const note={unknown:'Confirm the detail at 300 mm before finalising the affected BBS marks.',upper:'Ø12 at 300 mm only if the specified transition satisfies both zones.',lower:'Ø16 at 300 mm only if the specified transition satisfies both zones.',pair:'Explicit additional Ø16 at 375 mm. Check both 75 mm intervals and the closure clearances.'}[detail];
+    return '<section class="rb-scope" aria-live="polite"><div class="zs-frame"><div class="zs-actions"><strong>D3.6.2 · Auto approved</strong>'+choose+'</div><div class="rb-grid">'+diagram(false)+diagram(true)+'</div><div class="zs-foot"><span>Circular ties · Same cage</span><span>Levels in mm from first tie</span><span>Boundary at 300 mm</span></div></div><div class="'+(detail==='unknown'?'ct-flag':'rd-checks')+'">'+note+'</div><div class="rxp-noteBar">Merge exact duplicates only. Confirm only material ambiguities. No additional setting.</div></section>';
+  }
+  function ringEnds(){
+    const kind=state.reCase,shortCage=kind==='short',axis=kind==='axis',toe=10000,main=shortCage?8000:9925,cut=75,cover=75;
+    const ink='var(--ink)',mid='var(--mid)',edge='var(--rb-side)',paper='var(--paper)',problem='var(--re-bad)';
+    const fmt=n=>n.toLocaleString('en-US',{maximumFractionDigits:2});
+    const lab=(x,y,t,c=ink,a='middle',w=400)=>'<text x="'+x+'" y="'+y+'" text-anchor="'+a+'" fill="'+c+'" font-weight="'+w+'">'+esc(t)+'</text>';
+    const tick=(x,y,c)=>line('M'+(x-3)+' '+(y+3)+'l6 -6',c,1.2);
+    function dimY(x,a,b,t,col=mid){
+      const y=(a+b)/2,w=Math.max(25,t.length*7.8+5);
+      return line('M'+x+' '+a+'V'+b,col,1)+tick(x,a,col)+tick(x,b,col)+box(x-w/2,y-8,w,16,paper,'none')+lab(x,y+4.6,t,col,'middle',600);
+    }
+    const options=[['full','Full cage'],['short','Short cage'],['axis','Cover error']];
+    const controls='<div class="ct-views" role="group" aria-label="Example at the pile toe">'+options.map(([id,t])=>'<button type="button" data-re-case="'+id+'" aria-pressed="'+(kind===id)+'">'+t+'</button>').join('')+'</div>';
+    function endPanel(tie){
+      const name=tie?'Circular tie':'Stiffener ring',d=tie?12:16,step=tie?150:2000,rad=d/2;
+      const color=tie?'var(--teal)':'var(--rb-low)',lastInk=axis?problem:color;
+      const zoneEnd=main,projectToeMin=75;
+      const limit=axis?toe-75:Math.min(zoneEnd,main-rad,toe-projectToeMin,toe-cover-rad);
+      const mode=tie?1:0,layout=rdLayout(limit-cut,step,mode);
+      const z=layout.levels.at(-1)+cut,clear=toe-z-rad,off=toe-z;
+      const headY=45,topY=90,soffit=105,botY=313,steelY=shortCage?222:botY-75*.83,ringY=steelY-(main-z)*.83,skin=ringY+rad*.83;
+      const x0=tie?66:89,x1=tie?191:168,dash='stroke-dasharray="4 3"';
+      let pic=box(53,headY,151,botY-headY,'var(--rail)','none');
+      pic+=box(34,11,189,soffit-11,'var(--re-cap)','none')+box(53,headY,151,soffit-headY,'var(--rail)','none');
+      pic+=line('M34 11V105H53V313H204V105H223V11',mid,1.25)+line('M53 105V45H204V105',mid,1.15);
+      pic+=line('M34 105H53M204 105H223',ink,1.8);
+      pic+=rep(5,i=>{const x=80+i*24;return box(x-3,6,6,steelY-6,edge,'none')+line('M'+(x-3)+' '+steelY+'h6',ink,1.1)});
+      const cross=(y,scale,c)=>{
+        const size=scale*rad;
+        return box(x0,y-size,x1-x0,size*2,c,'none')+disc(x0,y,size,c)+disc(x1,y,size,c);
+      };
+      pic+=cross(topY,.6,color)+cross(ringY,.83,lastInk);
+      pic+=line('M19 45H55M19 90H'+x0,color,1)+dimY(23,headY,topY,'75',color);
+      pic+=line('M204 45H225',mid,1)+lab(230,49,'Cut-off',ink,'start',600)+lab(230,32,'Pile cap',mid,'start');
+      pic+=line('M'+(x1+4)+' 90H214L225 80',color,1.2)+lab(230,84,'First CL',color,'start',600);
+      pic+=line('M219 105H225',mid,1)+lab(230,109,'Soffit',ink,'start')+lab(230,126,'+100',mid,'start');
+      const gap=(y,txt)=>{
+        const path='M51 '+y+'H87l5 -4 7 8 5 -4H206';
+        return box(51,y-11,155,22,paper,'none')+line(path,edge,1.1)+lab(230,y+4,txt,mid,'start');
+      };
+      pic+=gap(155,'Break');
+      pic+=line('M'+x0+' '+ringY+'H21M21 313H53',lastInk,1)+dimY(25,ringY,botY,fmt(off),lastInk);
+      pic+=line('M'+(x1+3)+' '+ringY+'H209L224 '+(ringY-22),lastInk,1.1)+lab(229,ringY-18,'Last CL',lastInk,'start',600);
+      pic+=line('M'+(x1+1)+' '+skin+'H230M204 313H230',lastInk,1)+dimY(226,skin,botY,fmt(clear),lastInk)+lab(254,(skin+botY)/2+4,'clear',lastInk,'start');
+      pic+=lab(128,334,'Toe · 10,000',ink,'middle',600);
+      if(shortCage)pic+=gap(259,'');
+      const description=name+' Ø'+d+'. First centre 75 mm below cut-off. Last centre at '+fmt(z)+' mm. Distance to toe from centre '+fmt(off)+' mm, clear '+fmt(clear)+' mm.';
+      const qty=layout.levels.length+' '+(tie?'ties':'rings'),tag=axis?'Cover short by '+fmt(cover-clear)+' mm':tie?(layout.levels.length-1)+' equal spaces · '+fmt(layout.last)+' mm':'Final interval · '+fmt(layout.last)+' mm';
+      return '<div class="rb-plot re-plot"><strong style="color:'+color+'">'+name+' · Ø'+d+'</strong><div class="re-line">'+(tie?'B · Outside · Max. 150':'A · Inside · Step 2,000')+'</div>'+svg(300,344,pic,description)+'<div class="rb-qty" data-pending="'+axis+'"><b>Last CL · '+fmt(z)+' mm'+(axis?'':' · '+qty)+'</b><span>'+tag+'</span></div></div>';
+    }
+    const hint=axis?'Example error · 75 mm to the centreline leaves insufficient cover. Auto checks the outer surface.':shortCage?'Auto · Main bars govern. Allow for the radius of the ring bar and check the required tie coverage.':'Auto · Toe cover and main bar ends govern together. Apply the bar radius once.';
+    return '<section class="rb-scope re-scope" aria-live="polite"><div class="zs-frame"><div class="zs-actions"><strong>D3.6.3 · Approved</strong>'+controls+'</div><div class="zs-actions rd-meter"><span>Main bars end at <strong>'+fmt(main)+' mm</strong></span><span>Toe cover <strong>75 mm clear</strong></span><span>Example · A / B</span></div><div class="rb-grid">'+endPanel(false)+endPanel(true)+'</div><div class="zs-foot"><span>First CL · 75 mm below cut-off</span><span>Last CL limit · Auto</span><span>Depth in mm · Shaft only</span></div></div><div class="'+(axis?'ct-flag':'rd-checks')+'">'+hint+'</div><div class="rxp-noteBar">'+icon('book')+'<span>RebarX · Check zone limits, toe clearance and main bar ends before distribution. '+(manual()?'Review the selected design standard.':'Cover example · ACI 318-25 SI Table 20.5.1.3.4 · Uncased, cast against ground.')+'</span></div></section>';
+  }
+  function rdBody(){return state.rdView==='ends'?ringEnds():state.rdView==='boundary'?boundaryStudy():distributionStudy()}
+  function distributionStudy(){
+    const tie=state.rdRole==='tie',example=state.rdCase;
+    const keyName=tie?'tieDistribution':'rings',selected=state.values[keyName],method=selected?ringMethods.indexOf(selected):tie?1:0;
+    const length=(tie?{regular:980,tight:920,exact:900}:{regular:8500,tight:8050,exact:8000})[example];
+    const s=tie?150:2000,rem=length%s,term=tie?'ties':'rings',n=Math.floor(length/s);
+    const fmt=z=>z.toLocaleString('en-US',{maximumFractionDigits:2});
+    const ink='var(--ink)',wire='var(--rwire)',guide='var(--rbar)',accent='var(--rhot)';
+    const lab=(x,y,val,color=steel,anchor='middle',bold=false)=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" fill="'+color+'" font-weight="'+(bold?600:400)+'">'+esc(val)+'</text>';
+    const switches=(tag,opts,chosen,title)=>'<div class="ct-views" role="group" aria-label="'+title+'">'+opts.map(([id,t])=>'<button type="button" data-rd-'+tag+'="'+id+'" aria-pressed="'+(id===chosen)+'">'+t+'</button>').join('')+'</div>';
+    const roles=switches('role',[['tie','Circular tie'],['stiffener','Stiffener ring']],state.rdRole,'Role in example');
+    const cases=switches('case',[['regular','Remainder'],['tight','Short gap'],['exact','Exact fit']],example,'Distribution example');
+    function plot(mode){
+      const {levels,free,last}=rdLayout(length,s,mode),top=19,span=238,base=top+span,Y=v=>top+v*span/length;
+      const tiny=rem&&span*rem/length<21&&mode!==1;
+      const left=tie?46:58,right=tie?142:130;
+      let drawing=box(39,top,109,span,'var(--rail)','none');
+      if(mode!==1&&rem)drawing+=box(39,Y(n*s),109,base-Y(n*s),'var(--warn-bg)','none');
+      drawing+=rep(5,i=>{
+        const x=52+i*21;
+        return line('M'+x+' 8V268',guide,4.3)+disc(x,8,2.2,steel);
+      });
+      drawing+=line('M24 '+top+'H153M24 '+base+'H153',steel,1,'stroke-dasharray="4 3"');
+      levels.forEach((h,i)=>{
+        const y=Y(h),isLast=i===levels.length-1,hot=tie&&example==='tight'&&mode===0&&isLast;
+        const color=hot?accent:wire,out=tiny&&h===n*s?y-14:y;
+        drawing+=line('M'+left+' '+y+'H'+right,color,3.3)+disc(left,y,2.1,color)+disc(right,y,2.1,color);
+        drawing+=line('M'+(right+2)+' '+y+' L151 '+out+'H155',guide,1);
+        drawing+=lab(158,out+4.4,fmt(h),isLast?color:steel,'start',isLast);
+      });
+      if(free)drawing+=lab(158,base+4.4,fmt(length),steel,'start');
+      if(mode!==1&&rem){
+        const y=Y(n*s);
+        drawing+=line('M36 '+y+'h-5V'+base+'h5',ink,1.2);
+        if(tiny)drawing+=line('M31 '+(y+base)/2+'L18 '+(base-15),steel,.9);
+        drawing+=lab(15,tiny?base-20:(y+base)/2+4,fmt(rem),mode===0&&example==='tight'&&tie?accent:ink,'middle',true);
+      }
+      const name=rows.rings.type[mode],title=['A','B','C'][mode]+' · '+name;
+      const plate=svg(206,276,drawing,name+' · '+levels.length+' '+term+' at '+levels.map(fmt).join(' / ')+' mm'+(free?', end gap '+fmt(free)+' mm':''));
+      const pitch=mode===1?(levels.length-1)+' × '+fmt(last):n+' × '+fmt(s)+(rem&&mode===0?' + '+fmt(rem):'');
+      const sub=free?'End gap '+fmt(free)+' mm':mode===0&&rem?'Last spacing '+fmt(last)+' mm':'Both ends included';
+      const control=mode===0?'Fixed step + end':mode===1?'Uniform step':'Fixed step only';
+      return '<div class="rd-plot" data-used="'+(mode===method)+'" data-mode="'+mode+'"><div class="rd-title"><b>'+esc(title)+'</b><small>'+(mode===method?(selected?'Selected':'Default')+' · ':'')+control+'</small></div>'+plate+'<div class="rd-count"><b>'+levels.length+' '+term+'</b><span>'+pitch+' mm</span><small class="'+(mode===0&&tie&&example==='tight'?'rd-error':'')+'">'+sub+'</small></div></div>';
+    }
+    const header='<div class="ct-current"><strong>D3.6.1 · '+(tie?'Circular tie':'Stiffener ring')+'</strong><span class="ct-origin">'+(selected?'Project choice':'If blank')+' · '+esc(ringMethods[method])+'</span></div>';
+    const controls='<div class="zs-actions">'+roles+cases+'</div>';
+    const meter='<div class="zs-actions rd-meter"><span>Available length <strong>'+fmt(length)+' mm</strong></span><span>Spacing <strong>'+fmt(s)+' mm</strong></span><span>Remainder <strong>'+fmt(rem)+' mm</strong></span></div>';
+    const key='<div class="zs-foot rd-key"><span><i></i>'+(tie?'Circular tie · Outside':'Stiffener ring · Inside')+'</span><span><i class="rd-limit"></i>Distribution limits</span><span>Levels in mm from first ring</span></div>';
+    const msg=example==='exact'?'All three methods give the same levels in this example.':tie?(example==='tight'?'A leaves 20 mm centre to centre. B redistributes all intervals. C stops 20 mm before the limit.':'A and B include both limits. C leaves an end gap. Check the next zone before deciding the total.'):(example==='tight'?'A creates a close pair near the end. Check cage fabrication and clearance.':'A preserves the nominal step and adds an end ring. B uses equal intervals. C leaves the end open.');
+    const warn=tie&&example==='tight'&&!manual()?'<div class="ct-flag">Example under ACI 318-25 SI §25.7.2.1(a) · No. 13 tie, 12.7 mm · Aggregate 20 mm · A gives 7.3 mm clear, below the 26.7 mm minimum.</div>':'';
+    const rec=tie?'B · Even with both ends when spacing is a maximum and both ends are needed.':'A · From top with bottom ring when the nominal step and end support are wanted.';
+    return '<section class="rd-panel" data-role="'+state.rdRole+'" aria-live="polite">'+header+'<div class="zs-frame">'+controls+meter+'<div class="rd-grid">'+[0,1,2].map(plot).join('')+'</div>'+key+'</div>'+warn+'<div class="rxp-noteBar">'+icon('info')+'<span>'+msg+'</span></div><div class="rd-checks"><span><b>If blank · </b>'+rec+' Project dimensions govern. Check actual clearances and boundaries.</span></div></section>';
+  }
+  function zoneSystems(){
+    const wrap=state.winding,frac=state.shift/4,deg=state.shift*90;
+    const separate=state.pathDemo==='apart';
+    const ring='var(--ztie)',conflict='var(--zcross)',paper='var(--paper)',ink='var(--ink)',bar='var(--zbar)';
+    const ll=(x,y,t,c=steel,an='middle',fs=13)=>'<text x="'+x+'" y="'+y+'" text-anchor="'+an+'" style="font-size:'+fs+'px;fill:'+c+'">'+esc(t)+'</text>';
+    const cross=(x,y,sz)=>'<g transform="translate('+x+' '+y+')">'+disc(0,0,sz,paper,conflict,1.6)+line('M-3.1 -3.1L3.1 3.1M-3.1 3.1L3.1 -3.1',conflict,2)+'</g>';
+    const key='<div class="zs-legend"><span><i></i>'+wrap+'</span><span><i class="zs-t"></i>Circular tie</span>'+(separate?'':'<span><b>×</b>Clash</span>')+'</div>';
+    function buttons(attr,opts,sel,title){
+      return '<div class="ct-views" role="group" aria-label="'+title+'">'+opts.map(([id,name])=>'<button type="button" data-zs-'+attr+'="'+id+'" aria-pressed="'+(id===sel)+'">'+name+'</button>').join('')+'</div>';
+    }
+    function cage(dual){
+      const cx=97,r=65,dy=8,top=24,pitch=34,edge=top+3*pitch,bottom=top+6*pitch;
+      const pi=Math.PI,tau=2*pi;
+      const pos=(t,h,radius=r)=>[cx+radius*Math.cos(tau*t),h+dy*radius/r*Math.sin(tau*t)];
+      const str=xy=>xy.map(z=>z.toFixed(2)).join(' ');
+      function path(z,coil,front){
+        let d='';
+        for(let i=0;i<=40;i++){
+          const u=(front?0:.5)+i/80;
+          d+=(i?'L':'M')+str(pos(u,z+(coil?u*pitch:0),r+(dual&&separate&&!coil?10:0)));
+        }
+        return d;
+      }
+      const strokes=(front)=>{
+        let body='';
+        for(let i=dual?0:3;i<6;i++){
+          const d=path(top+i*pitch,true,front);
+          body+=line(d,front?dim:'color-mix(in srgb,var(--teal) 64%,var(--paper))',front?3.7:2.1,front?'':'stroke-dasharray="4 3"');
+        }
+        for(let i=0;i<3;i++){
+          const d=path(top+(i+(dual?frac:.5))*pitch,false,front);
+          if(front)body+=line(d,paper,5.8);
+          body+=line(d,front?ring:'color-mix(in srgb,var(--ztie) 67%,var(--paper))',front?3.9:2.1,front?'':'stroke-dasharray="4 3"');
+        }
+        return body;
+      };
+      const rods=(front)=>rep(5,i=>{
+        const t=(i+.5)/10+(front?0:.5),q=pos(t,top-7,59),h=bottom-top+15;
+        return line('M'+str(q)+'v'+h,front?bar:'var(--line)',front?4.7:3.5)+disc(q[0],q[1],front?2.1:1.6,front?steel:bar);
+      });
+      const bars=rods(false)+strokes(false)+rods(true)+strokes(true);
+      const warning=dual&&!separate?rep(3,i=>cross(...pos(frac,top+(i+frac)*pitch),7)):'';
+      const bracket=(a,b,col)=>line('M174 '+a+'h5V'+b+'h-5',col,1.5);
+      const zoneBound=line('M13 '+edge+'H281',pale,.85,'stroke-dasharray="4 4"');
+      const z1=ll(191,47,'Zone 1',steel,'start',12)+ll(191,67,dual?wrap:'Circular ties',dual?dim:ring,'start',14)+(dual?ll(191,87,'+ ties',ring,'start',14):'');
+      const z2=ll(191,164,'Zone 2',steel,'start',12)+ll(191,185,wrap,dim,'start',14);
+      const art=box(14,top-10,156,edge-top+10,dual?'color-mix(in srgb,var(--zcross) 5%,var(--paper))':'color-mix(in srgb,var(--ztie) 5%,var(--paper))','none')+zoneBound+bars+warning+bracket(top,edge-6,dual?conflict:ring)+bracket(edge+6,bottom,dim)+z1+z2;
+      const title=dual?(separate?'Same zone · Offset paths':'Same zone · Same radius'):'Different systems by zone';
+      const cue=dual?'D3.5.2 · Conditional support':'D3.5.1 · Scope approved';
+      const sub=dual?(separate?'Trial only · Check fit and anchorage':'Three ties cross the winding'):'Check the transition and end details';
+      return '<div class="zs-plate"><strong>'+title+'</strong><span class="zs-case'+(dual?' zs-pending':'')+'">'+cue+'</span>'+svg(292,250,art,dual?'Continuous '+wrap+' and three circular ties in the upper zone'+(separate?' with radial separation':' with three clashes'):'Circular ties above and '+wrap+' below a shared boundary')+'<small>'+sub+'</small></div>';
+    }
+    const left=33,right=324,up=25,down=122,w=right-left,h=down-up,hitX=left+w*frac,hitY=up+h*frac;
+    const guides=rep(5,i=>line('M'+(left+i*w/4)+' '+up+'V'+down,'var(--line)',1)+ll(left+i*w/4,143,i*90+'°',i===state.shift?conflict:steel,'middle',13));
+    const ribbon=box(left,up,w,h,'var(--rail)','var(--line)')+guides+line('M'+left+' '+up+' L'+right+' '+down,dim,4)+line('M'+left+' '+hitY+'H'+right,ring,4)+cross(hitX,hitY,8);
+    const measure=line('M22 25H16V122H22',steel,1.2)+ll(34,15,'One turn · Unwrapped',steel,'start',13)+ll(324,15,'1 pitch',steel,'end',13);
+    const unfolded=svg(354,155,ribbon+measure,'One turn unwrapped. The horizontal tie crosses the inclined winding at '+deg+' degrees.');
+    const wind=buttons('kind',[['Spiral','Spiral'],['Wound tie','Wound tie']],wrap,'Winding example');
+    const offset=buttons('shift',[[1,'¼ pitch'],[2,'½ pitch'],[3,'¾ pitch']],state.shift,'Tie elevation within one turn');
+    const head='<div class="zs-actions">'+key+wind+'</div>';
+    const comparison='<div class="zs-frame">'+head+'<div class="zs-cols">'+cage(false)+cage(true)+'</div><div class="zs-foot"><span>Example · Centre lines only · Anchorage omitted</span>'+jump('circular','Tie anchorage')+'</div></div>';
+    const paths=buttons('path',[['same','Same radius'],['apart','Offset paths']],state.pathDemo,'Geometry in the overlapping zone');
+    const section=svg(354,155,
+      ll(176,15,'Radial section · Trial geometry',steel)+
+      line('M18 79H328',pale,1,'stroke-dasharray="4 3"')+
+      disc(65,79,25,bar,steel,1)+disc(103,79,12,dim)+disc(171,79,12,ring)+
+      line('M116 66V48M158 66V48M116 54H158M121 51l-5 3 5 3M153 51l5 3 -5 3',steel,1.2)+ll(137,43,'Gap',ink)+
+      line('M184 74H304M184 69v10M304 69v10M189 71l-5 3 5 3M299 71l5 3 -5 3',steel,1)+ll(244,63,'Cover',ink)+
+      line('M305 28V119',steel,2.6)+
+      line('M65 106v12',bar,1)+ll(65,136,'Longitudinal',steel)+line('M103 65V54H71',dim,1)+ll(63,42,wrap,dim,'middle',12)+
+      line('M171 93v25',ring,1)+ll(177,136,'Tie',ring)+ll(301,136,'Face',steel),'Two separate bar paths in a local radial section. Clearance and anchorage require verification.');
+    const showGap='<div class="zs-detail">'+section+'<div class="zs-desc"><strong style="color:var(--warn)">Detail required</strong><span>Separate radial paths</span><small>Check bar layers, hook engagement, cover, casting clearance and the actual dimensions.</small></div></div>';
+    const showHit='<div class="zs-detail">'+unfolded+'<div class="zs-desc"><strong>Clash at '+deg+'°</strong><span>One crossing per full circular tie</span><small>Moving the tie shifts the crossing. Check layer placement, cover and hook clearance.</small></div></div>';
+    const crossing='<div class="zs-frame"><div class="zs-actions">'+paths+(separate?'<small>Example only · No design approval</small>':offset)+'</div>'+(separate?showGap:showHit)+'</div>';
+    const basis=manual()?'Manual design reference · Check the applicable standard.':wrap==='Spiral'?'ACI 318-25 SI §§22.5.8.4–5 · Check eligible shear contributions separately from confinement.':'ACI 318-25 SI R25.7.2.3 · Verify wound tie eligibility before assigning shear resistance.';
+    const checks='<div class="rd-checks"><span><strong>Shear</strong> · '+(manual()?'Review scope':'Combine eligible contributions only')+'</span><span><strong>Confinement</strong> · Independent check</span></div>';
+    const status=separate?'Offset example · Verify intent, fit, anchorage and clearances before takeoff.':'Error · Coincident paths in Zone 1. Review the clash. No automatic substitution.';
+    return '<section class="zs-panel" aria-live="polite">'+comparison+crossing+'<div class="'+(separate?'rxp-noteBar':'ct-flag')+'">'+status+'</div>'+checks+'<div class="rxp-noteBar">'+icon('book')+'<span>'+basis+'</span></div></section>';
+  }
+  function content(){
+    const g=active(),reviewing=g.id==='review',code=g.id==='code';
+    const nav=names.map((section,i)=>'<div class="rxp-set"><div class="rxp-label">'+section+'</div>'+order(i).map(t=>'<button type="button" class="rxp-link" data-topic="'+t.id+'" aria-pressed="'+(g===t)+'">'+icon(t.ico)+t.title+'</button>').join('')+'</div>').join('');
+  function closureChoices(){
+    return '<div class="rc-options">'+rows.closure.type.map((name,i)=>{
+      const butt=i===2,sel=(state.values.closure||'Lap')===name;
+      const stroke=(d,c,w)=>'<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+w+'"/>';
+      const arc=stroke('M41 50 A48 48 0 1 0 127 50',steel,4);
+      const top=butt?stroke('M41 50Q55 23 84 23M84 23Q113 23 127 50',dim,4)+stroke('M84 18v11',steel,5):stroke('M41 50Q59 14 108 26 M127 50Q115 25 61 34',dim,4)+(i?stroke('M75 28h20',steel,3):'');
+      const close=butt?stroke('M9 158H80M88 158H159',dim,12)+stroke('M84 150v16',steel,8):stroke('M9 151H121M47 165H159',dim,11)+(i?stroke('M56 158h56',steel,4):'')+stroke('M47 177v10m74-10v10M47 182H121',steel,1);
+      return '<button type="button" data-closeidx="'+i+'" aria-pressed="'+sel+'"><svg viewBox="0 0 168 204" aria-hidden="true">'+arc+top+line('M56 13H112V43H56ZM56 43L9 137M112 43L159 137',steel,.8,'stroke-dasharray="3 4"')+close+'<text x="84" y="200" fill="var(--ink)" text-anchor="middle" font-size="13">'+(butt?'No overlap':'B')+'</text></svg><span>'+(sel?'✓ ':'')+name+'<small>'+['Overlap only','Overlap + weld','End to end'][i]+'</small></span></button>';
+    }).join('')+'</div>';
+  }
+    const mobile='<div class="rxp-mobile"><select aria-label="Settings topic" data-mobile>'+names.map((n,i)=>'<optgroup label="'+n+'">'+order(i).map(t=>'<option value="'+t.id+'"'+(t===g?' selected':'')+'>'+t.title+'</option>').join('')+'</optgroup>').join('')+'</select></div>';
+    const shortcut=g.id==='distribution'?jump('systems','Zone systems'):code?'':g.id==='laps'?jump('materials','Materials & sizes'):jump('code','Codes & standards');
+    let panel='<div class="rxp-title"><h2>'+g.title+'</h2>'+shortcut+'</div>';
+    if(!['systems','distribution','circular','closure','ties','joints','notation','library','materials','verification'].includes(g.id))panel+='<div class="rxp-noteBar">Study preview · Unapproved example values and legacy references</div>';
+    if(reviewing)panel+=review();
+    else if(g.id==='distribution')panel+=table()+rdTabs()+'<div class="rb-body">'+rdBody()+'</div><div class="rxp-info" aria-live="polite">'+source()+'</div>';
+    else if(g.id==='systems')panel+=zoneSystems();
+    else {
+      if(!code&&g.id!=='circular'&&g.id!=='closure'&&g.id!=='materials'&&g.id!=='verification'&&g.id!=='library'&&g.id!=='notation')panel+='<div class="rxp-plate"'+(styleOpts.showPlate?'':' hidden')+'>'+plate()+'</div>';
+      if(g.id==='closure'){
+        panel+=closureChoices();
+        if(state.values.closure==='Welded lap')panel+='<label class="rc-demo">Preview case · Study only<select data-weld-example>'+[['eligible','No.16 · Eligibility confirmed in example'],['large','No.22 · Check size limit'],['review','No.16 · Missing material evidence']].map(([k,t])=>'<option value="'+k+'"'+(state.weldExample===k?' selected':'')+'>'+t+'</option>').join('')+'</select></label>';
+      }
+      panel+=table()+'<div class="rxp-mini" aria-live="polite">'+summary()+'</div>';
+      if(!code)panel+='<div class="rxp-info" aria-live="polite">'+source()+'</div>';
+    }
+    return '<div class="rxp-body"><nav class="rxp-side" aria-label="Settings sections">'+nav+'</nav>'+mobile+'<div class="rxp-content">'+panel+'</div></div>';
+  }
+  function header(){
+    return '<div class="rxp-head">'+logo+'<b>RebarX</b><span class="rxp-crumb">'+icon('right')+' Piles</span>'+icon('right')+'<strong>Settings</strong><small style="color:var(--teal)">D3.6.3 · Study</small><div class="rxp-looks" role="group" aria-label="Window colours">'+['Clay','Mint'].map(label=>'<button type="button" data-theme="'+label+'" aria-pressed="'+(state.look===label)+'">'+label+'</button>').join('')+'</div></div>';
+  }
+  function styles(){
+    app.style.setProperty('--row-height',styleOpts.spacing==='Compact'?'41px':'49px');
+    const p=app.querySelector('.rxp-plate');
+    if(p)p.hidden=!styleOpts.showPlate;
+    app.dataset.look=state.look;
+    app.querySelectorAll('[data-theme]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.theme===state.look)));
+  }
+  function render(){
+    app.innerHTML=header()+content();
+    styles();
+  }
+  function go(id,pick){
+    state.active=id;
+    if(id==='distribution'&&pick==='ends'){state.rdView='ends';pick='tieDistribution'}
+    if(id==='distribution'&&!pick)pick=state.rdRole==='tie'?'tieDistribution':'rings';
+    state.picked=listRows().find(r=>r.key===pick)?.key||listRows()[0]?.key||'';
+    render();
+  }
+  function refresh(){
+    app.querySelectorAll('[data-row]').forEach(row=>{
+      const k=row.dataset.row;
+      const yes=state.picked===k;
+      row.dataset.picked=String(yes);
+      row.classList.toggle('rxp-forced',forced(k));
+      row.querySelector('[data-field]')?.setAttribute('aria-pressed',String(yes));
+      const blank=row.querySelector('.rxp-fallback');
+      blank.dataset.used=String(isBlank(k));
+      blank.innerHTML=fallback(k);
+    });
+    const detail=app.querySelector('.rxp-info');
+    if(detail)detail.innerHTML=source();
+    const art=app.querySelector('.rxp-plate');
+    if(art)art.innerHTML=plate();
+    const extra=app.querySelector('[data-value=extra]');
+    if(extra){
+      extra.disabled=actual('past')!=='Typed length';
+      extra.closest('[data-row]').classList.toggle('rxp-disabled',extra.disabled);
+    }
+    const view=app.querySelector('.rxp-mini');
+    if(view)view.innerHTML=summary();
+  }
+  function focusRow(el){
+    const row=el.closest('[data-row]');
+    if(!row||state.picked===row.dataset.row)return;
+    if(state.active==='distribution'){
+      state.rdRole=row.dataset.row==='rings'?'stiffener':'tie';
+      if(state.rdView==='methods')app.querySelector('.rb-body').innerHTML=rdBody();
+    }
+    state.picked=row.dataset.row;refresh();
+  }
+  function update(el){
+    const k=el.dataset.value;
+    if(!k)return;
+    const value=el.type==='checkbox'?el.checked:el.value;
+    if(value===state.values[k])return;
+    state.picked=el.closest('[data-row]').dataset.row;
+    state.values[k]=value;
+    if(k==='rings'||k==='tieDistribution'){
+      state.rdView='methods';state.rdRole=k==='rings'?'stiffener':'tie';
+      render();app.querySelector('[data-value="'+k+'"]')?.focus({preventScroll:true});return;
+    }
+    if(['design','basis','refjoint','classification','steel','concrete','joint','pitchMode','spiral'].includes(k)){
+      state.rechecked=true;
+      if(['design','basis','refjoint','classification'].includes(k)){
+        state.changed=false;
+        if(state.reply){state.previousReply=state.reply;state.reply=''}
+      }
+    }
+    if(k==='tieEnd'){render();app.querySelector('[data-value=tieEnd]')?.focus({preventScroll:true});return}
+    if(['buttAdvanced','closure','customDemo','shared','trBar','spec','transSpec','details','mass'].includes(k)){render();return}
+    if(k==='design'){
+      render();
+      app.querySelector('[data-value=design]').focus({preventScroll:true});
+    }else{
+      if(el.type==='checkbox')el.nextElementSibling.textContent=value?'On':'Off';
+      refresh();
+    }
+
+  }
+  app.addEventListener('click',e=>{
+    const btn=e.target.closest('button');
+    if(!btn){focusRow(e.target);return}
+    const d=btn.dataset;
+    if(d.reCase){
+      state.reCase=d.reCase;app.querySelector('.rb-body').innerHTML=rdBody();
+      app.querySelector('[data-re-case="'+d.reCase+'"]')?.focus({preventScroll:true});return;
+    }
+    if(d.rdView||d.rbExample){
+      if(d.rdView)state.rdView=d.rdView;
+      if(d.rbExample)state.rbDetail=d.rbExample;
+      const sel=d.rdView?'[data-rd-view="'+d.rdView+'"]':'[data-rb-example="'+d.rbExample+'"]';
+      app.querySelector('.rb-body').innerHTML=rdBody();
+      app.querySelectorAll('[data-rd-view]').forEach(b=>b.setAttribute('aria-pressed',String(state.rdView===b.dataset.rdView)));
+      app.querySelector(sel)?.focus({preventScroll:true});return;
+    }
+    if(d.rdRole||d.rdCase){
+      if(d.rdRole){state.rdRole=d.rdRole;state.picked=state.rdRole==='tie'?'tieDistribution':'rings';refresh()}
+      if(d.rdCase)state.rdCase=d.rdCase;
+      app.querySelector('.rd-panel').outerHTML=distributionStudy();
+      app.querySelector('[data-rd-'+(d.rdRole?'role':'case')+'="'+(d.rdRole||d.rdCase)+'"]')?.focus({preventScroll:true});return;
+    }
+    if(d.zsKind||d.zsShift||d.zsPath){
+      if(d.zsKind)state.winding=d.zsKind;
+      if(d.zsShift)state.shift=Number(d.zsShift);
+      if(d.zsPath)state.pathDemo=d.zsPath;
+      const which=d.zsKind?'kind':d.zsPath?'path':'shift';
+      app.querySelector('.zs-panel').outerHTML=zoneSystems();
+      app.querySelector('[data-zs-'+which+'="'+(d.zsKind||d.zsShift||d.zsPath)+'"]')?.focus({preventScroll:true});
+      return;
+    }
+    if(d.tieView){
+      state.tieView=d.tieView;
+      app.querySelector('.rxp-mini').innerHTML=tieStudy();
+      app.querySelector('[data-tie-view="'+d.tieView+'"]')?.focus({preventScroll:true});
+      return;
+    }
+    if('closeidx' in d){state.values.closure=rows.closure.type[Number(d.closeidx)];go('closure','closure');app.querySelector('[data-closeidx="'+d.closeidx+'"]')?.focus();return}
+    if('reply' in d){
+      state.changed=d.reply==='change';
+      if(!state.changed)state.reply=d.reply;
+      state.rechecked=false;
+      app.querySelector('.rxp-mini').innerHTML=summary();
+      return;
+    }
+    if(d.theme){
+      state.look=d.theme;styles();
+    }else if(d.topic){
+      go(d.topic);
+      app.querySelector('[data-topic="'+d.topic+'"]').focus({preventScroll:true});
+    }else if(d.go){
+      go(d.go,d.pick);
+      const where=app.querySelector('[data-picked=true] [data-field]')||app.querySelector('[data-mobile]')||app.querySelector('[data-topic="'+d.go+'"]');
+      where?.focus({preventScroll:true});
+      const title=app.querySelector('.rxp-title');
+      if(title.getBoundingClientRect().top<0)title.scrollIntoView({block:'start'});
+    }else if(d.field)focusRow(btn);
+  });
+  app.addEventListener('focusin',e=>focusRow(e.target));
+  app.addEventListener('input',e=>update(e.target));
+  app.addEventListener('change',e=>{
+    if(e.target.hasAttribute('data-tie-ld')){
+      const ld=Number(e.target.value);if([220,300,400,500].includes(ld))state.tieLd=ld;
+      app.querySelector('.rxp-mini').innerHTML=tieStudy();
+      app.querySelector('[data-tie-ld]')?.focus({preventScroll:true});return;
+    }
+    if(e.target.hasAttribute('data-tie-size')){
+      if([13,16,19].includes(Number(e.target.value)))state.tieSize=Number(e.target.value);
+      app.querySelector('.rxp-mini').innerHTML=tieStudy();
+      app.querySelector('[data-tie-size]')?.focus({preventScroll:true});return;
+    }
+    if(e.target.hasAttribute('data-tie-case')){
+      state.tieCase=e.target.value;state.picked="tieEnd";render();app.querySelector('[data-tie-case]')?.focus({preventScroll:true});return;
+    }
+    if(e.target.hasAttribute('data-weld-example')){state.weldExample=e.target.value;refresh();return}
+    if(e.target.hasAttribute('data-mobile')){
+      go(e.target.value);
+      app.querySelector('[data-mobile]').focus({preventScroll:true});
+    }else update(e.target);
+  });
+  function restoreView(s){
+    const d=s?.privateContent;
+    if(d?.look==='Mint'||d?.look==='Clay')state.look=d.look;
+    if(d?.version===363&&groups.some(g=>g.id===d?.page)){
+      if(['ends','boundary','methods'].includes(d.rdView))state.rdView=d.rdView;
+      if(['full','short','axis'].includes(d.reCase))state.reCase=d.reCase;
+      if(['unknown','upper','lower','pair'].includes(d.rbDetail))state.rbDetail=d.rbDetail;
+      for(const k of ['rings','tieDistribution'])if(ringMethods.includes(d[k])||d[k]==='')state.values[k]=d[k];
+      if(['tie','stiffener'].includes(d.rdRole))state.rdRole=d.rdRole;
+      if(['regular','tight','exact'].includes(d.rdCase))state.rdCase=d.rdCase;
+      if(['Spiral','Wound tie'].includes(d.winding))state.winding=d.winding;
+      if([1,2,3].includes(d.shift))state.shift=d.shift;
+      state.pathDemo=d.pathDemo==='apart'?'apart':'same';
+      if(rows.closure.type.includes(d.closure)||d.closure==='')state.values.closure=d.closure;
+      if(['eligible','large','review'].includes(d.weldExample))state.weldExample=d.weldExample;
+      if(rows.tieEnd.type.includes(d.tieEnd)||d.tieEnd==='')state.values.tieEnd=d.tieEnd;
+      if(rows.tieAngle.type.includes(d.tieAngle)||d.tieAngle==='')state.values.tieAngle=d.tieAngle;
+      if([220,300,400,500].includes(d.tieLd))state.tieLd=d.tieLd;
+      if(['compare','angles','mark','ends','next'].includes(d.tieView))state.tieView=d.tieView;
+      if([13,16,19].includes(d.tieSize))state.tieSize=d.tieSize;
+      if(['scopeAB','noFit','seismic','unknown'].includes(d.tieCase))state.tieCase=d.tieCase;
+      go(d.page);
+    }else render();
+  }
+  function remember(){window.openai?.setWidgetState?.({modelContent:null,privateContent:{version:363,reCase:state.reCase,rdView:state.rdView,rbDetail:state.rbDetail,rings:state.values.rings,tieDistribution:state.values.tieDistribution,rdRole:state.rdRole,rdCase:state.rdCase,pathDemo:state.pathDemo,winding:state.winding,shift:state.shift,tieAngle:state.values.tieAngle,tieLd:state.tieLd,tieSize:state.tieSize,tieCase:state.tieCase,tieEnd:state.values.tieEnd,tieView:state.tieView,closure:state.values.closure,weldExample:state.weldExample,look:state.look,page:state.active}})?.catch(()=>{})}
+  app.addEventListener('click',remember);
+  app.addEventListener('change',remember);
+  window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restoreView(e.detail.globals.widgetState)})
+  restoreView(window.openai?.widgetState);
+})();
+</script>

@@ -1,0 +1,60 @@
+<div id="rx-joint-study" dir="rtl">
+<div class="viz-controls"><button class="btn">Lap</button><button class="btn">Closing turns</button><button class="btn">Lap + closing turns</button></div>
+<div class="viz-row" style="justify-content:center"><span><b style="color:var(--viz-series-1)">━━</b> سيخ القفص العلوي</span><span><b style="color:var(--viz-series-2)">━━</b> سيخ القفص السفلي</span></div>
+<svg style="display:block;width:100%" role="img" aria-label="مفصل بين قفصين، مع تكبير لمسار الحديد العرضي عند التقاء القفصين"></svg>
+<div style="text-align:center" aria-live="polite"></div>
+<div class="text-small text-center text-muted">رسم مبدئي · التباعد مكبّر · وصلة الحديد الطولي غير معروضة</div>
+</div>
+<script>
+(()=>{
+const root=document.getElementById('rx-joint-study'),svg=root.querySelector('svg'),buttons=root.querySelectorAll('button')
+let mode=0
+function draw(){
+const w=root.clientWidth,ink='var(--foreground)',a='var(--viz-series-1)',b='var(--viz-series-2)',c=w*.31,r=Math.min(107,w*.21),x=w*.796,s=w*.164
+const seg=(d,col,th=1,op=1)=>'<path fill="none" stroke="'+col+'" stroke-width="'+th+'" stroke-linecap="round" opacity="'+op+'" d="'+d+'"/>'
+const label=(u,y,t)=>'<text x="'+u+'" y="'+y+'" fill="'+ink+'" text-anchor="middle" font-size="12" direction="ltr">'+t+'</text>'
+const dot=(u,v,col)=>'<circle cx="'+u+'" cy="'+v+'" r="4" fill="'+col+'"/>'
+const line=(u,y,v,z,col=ink,t=1)=>seg('M'+u+' '+y+'L'+v+' '+z,col,t)
+const lap=mode!==1,close=mode!==0
+let rods='',rear='',front='',zoom=''
+for(const f of [-.86,-.48,0,.48,.86])rods+=seg('M'+(c+r*f)+' 20V264',ink,5,.24)
+function helix(t1,t2,yStart,p,col){
+for(let i=0;i<Math.ceil((t2-t1)*64);i++){
+const t=t1+i/64,t3=Math.min(t+1/64,t2),X=j=>c+r*Math.sin(2*Math.PI*j)
+const piece=seg('M'+X(t)+' '+(yStart+(t-t1)*p)+'L'+X(t3)+' '+(yStart+(t3-t1)*p),col,4)
+if(Math.cos(2*Math.PI*t)>0)front+=piece;else rear+=piece
+}
+}
+const m=lap?.20:0,hi=close?132:139,lo=close?152:145
+helix(-2.25,m,hi-2.25*49,49,a)
+helix(-m,2.25,lo-m*49,49,b)
+if(close){
+helix(m,m+1,hi+m*49,6,a)
+helix(-1-m,-m,lo-m*49-6,6,b)
+}
+let fig=label(c,13,'القفص العلوي')+label(c,284,'القفص السفلي')+'<g opacity=".32">'+rear+'</g>'+rods+front
+fig+='<rect x="'+(c-r-10)+'" y="111" width="'+(2*r+20)+'" height="62" rx="5" stroke="'+ink+'" stroke-dasharray="4 4" fill="none" opacity=".65"/>'
+fig+=seg('M'+(c+r+10)+' 111L'+(x-s)+' 73M'+(c+r+10)+' 173L'+(x-s)+' 211',ink,1,.35)
+zoom+=label(x,55,lap?'مسار السيخ مفرودًا':'نهايتان مستقلتان')
+if(lap){
+zoom+=line(x-s,130,x+s*.42,130,a,5)+line(x-s*.42,143,x+s,143,b,5)
+zoom+=line(x-s*.42,153,x-s*.42,174)+line(x+s*.42,153,x+s*.42,174)+line(x-s*.42,168,x+s*.42,168)+label(x,189,'Lap length')
+if(close)zoom+=label(x,102,'+ Closing turns')
+}else{
+for(let i=0;i<2;i++){
+let y=115+i*53
+zoom+='<ellipse cx="'+x+'" cy="'+y+'" rx="'+(s*.88)+'" ry="15" fill="none" stroke="'+(i?b:a)+'" stroke-width="4"/>'
+}
+zoom+=label(x,145,'No lap')
+}
+svg.setAttribute('height',298);svg.innerHTML=fig+zoom
+root.querySelector('[aria-live]').textContent=['تراكب على مسار اللف عند المفصل','كل طرف يُثبّت مستقلًا · لا توجد وصلة بين السيخين','تراكب ولفات إغلاق إضافية · تفصيلة خاصة'][mode]
+buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===mode)))
+}
+function restore(s){mode=[0,1,2].includes(s?.privateContent?.mode)?s.privateContent.mode:0;draw()}
+buttons.forEach((b,i)=>b.onclick=()=>{mode=i;draw();window.openai?.setWidgetState?.({modelContent:null,privateContent:{mode}})?.catch(()=>{})})
+restore(window.openai?.widgetState)
+window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState)})
+new ResizeObserver(draw).observe(root)
+})()
+</script>

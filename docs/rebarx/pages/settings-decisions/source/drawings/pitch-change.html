@@ -1,0 +1,44 @@
+<div id="pitchjoin" dir="rtl">
+<div class="viz-controls"><button class="btn">سيخ مستمر</button><button class="btn">وصلة عند الحد</button></div>
+<svg role="img" aria-label="لفتان بخطوة مئة مليمتر ثم لفتان بخطوة مئة وخمسين. يتغير الميل عند الخط المتقطع." style="display:block;width:100%"></svg>
+<div class="text-center" aria-live="polite" id="lapread"></div>
+<div class="text-center text-small text-muted">جزء من منتصف القفص · الارتفاع مكبّر للتوضيح</div>
+</div>
+<script>
+(()=>{
+const root=document.getElementById('pitchjoin'),svg=root.querySelector('svg'),buttons=root.querySelectorAll('button')
+let lap=false
+function draw(){
+const w=root.clientWidth,c=w*.5,r=Math.min(143,(w-158)/2),k=.59,y=144,a='var(--viz-series-1)',b='var(--viz-series-2)',ink='var(--foreground)'
+svg.setAttribute('height',350)
+const label=(x,z,t)=>'<text x="'+x+'" y="'+z+'" direction="ltr" text-anchor="middle" font-size="12" fill="'+ink+'">'+t+'</text>'
+const line=(x,z,X,Z)=>'<path d="M'+x+' '+z+'L'+X+' '+Z+'" stroke="'+ink+'" fill="none"/>'
+let back='',front='',rods='',dim=''
+function segment(start,end,color,offset,behind){
+let d=''
+for(let i=0;i<=64;i++){
+const t=start+(end-start)*i/64
+d+=(i?'L':'M')+(c+r*Math.sin(2*Math.PI*t))+' '+(y+t*(t<0?100:150)*k+offset)
+}
+let s='<path d="'+d+'" stroke="'+color+'" stroke-width="5" stroke-linecap="round" fill="none"/>'
+if(behind)back+=s
+else front+=s
+}
+for(let j=-8;j<8;j++)segment(j/4,(j+1)/4,lap&&j>=0?b:a,0,[1,2].includes((j+8)%4))
+if(lap)segment(-600/Math.hypot(Math.PI*840,100),0,b,6,false)
+for(let f of [-.91,-.58,-.22,.22,.58,.91])rods+='<path d="M'+(c+r*f)+' 11V337" stroke="'+ink+'" stroke-width="6" opacity=".29"/>'
+for(let i of [-1,1]){
+const x=c-r-17,z=y+(i===-1?-59:88.5)
+dim+=line(x,y,x,z)+line(x-4,z,x+4,z)+line(x-4,y,x+4,y)+label(x-26,(y+z)/2+4,i===-1?'100 mm':'150 mm')+label(c+r+37,(y+z)/2+4,i===-1?'Zone 1':'Zone 2')
+}
+svg.innerHTML='<g opacity=".36">'+back+'</g>'+rods+'<path stroke="'+ink+'" stroke-dasharray="5 4" d="M8 144H'+(w-8)+'"/>'+front+dim+'<circle cx="'+c+'" cy="144" r="8" stroke="'+ink+'" fill="none"/>'+label(c,16,'Ø12')
+root.querySelector('#lapread').textContent=lap?'قطعتان · تراكب 600 مم على مسار اللف · الإجمالي 11.168 م':'قطعة واحدة · تغيير الخطوة عند الدائرة · الإجمالي 10.568 م'
+buttons.forEach((v,i)=>v.setAttribute('aria-pressed',String(lap===!!i)))
+}
+function restore(s){lap=s?.privateContent?.lap===true;draw()}
+buttons.forEach((v,i)=>v.onclick=()=>{lap=!!i;draw();window.openai?.setWidgetState?.({modelContent:null,privateContent:{lap}})?.catch(()=>{})})
+restore(window.openai?.widgetState)
+window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState)})
+new ResizeObserver(draw).observe(root)
+})()
+</script>

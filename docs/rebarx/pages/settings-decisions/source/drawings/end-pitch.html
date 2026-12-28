@@ -1,0 +1,63 @@
+<div id="pitchcompare" dir="rtl">
+<div class="viz-controls">
+<button class="btn">لفة</button><button class="btn">لفة ونصف</button>
+<label class="form-label">الطرف المعروض
+<select class="form-select"><option value="100">الرأس · 100 مم</option><option value="150">القدم · 150 مم</option></select></label>
+</div>
+<hr>
+<div style="display:grid;grid-template-columns:1fr 1fr;text-align:center">
+<div><h3>لفات متلاصقة</h3><div dir="ltr">End pitch ≈ 12 mm</div></div>
+<div><h3>استمرار الـPitch</h3><div dir="ltr" id="pitchname"></div></div>
+</div>
+<svg role="img" aria-label="مسقط جانبي مكبر يقارن طول امتداد اللفات الطرفية من نفس نقطة بدء اللف" style="display:block;width:100%"></svg>
+<div class="viz-row" style="justify-content:center"><span><b style="color:var(--viz-series-1)">━━</b> اللف العادي</span><span><b style="color:var(--viz-series-2)">━━</b> اللف الإضافي</span><span>┄ بداية اللف الإضافي</span></div>
+<div class="text-small text-muted text-center">الارتفاع مكبّر بالنسبة للقطر · الأبعاد بين محاور الأسياخ</div>
+<hr>
+<div class="text-center">حصر اللفات الإضافية للطرفين معًا · Ø12 · قطر المحور 840 مم</div>
+<div id="endvalues" class="tabular-nums" style="display:grid;grid-template-columns:1fr 1fr;text-align:center;margin-top:8px" aria-live="polite"></div>
+</div>
+<script>
+(()=>{
+const root=document.getElementById('pitchcompare'),svg=root.querySelector('svg'),btn=root.querySelectorAll('button'),sel=root.querySelector('select')
+let n=1
+function draw(){
+const w=root.clientWidth,s=.69,r=Math.min(91,(w/2-55)/2),p=+sel.value,h=45+225*s+1.55*p*s,base=25+225*s
+const ink='var(--foreground)',blue='var(--viz-series-1)',green='var(--viz-series-2)'
+const y=t=>p===100?base-t*s:h-base+t*s
+svg.setAttribute('height',h)
+root.querySelector('#pitchname').textContent='End pitch = '+p+' mm'
+btn.forEach((b,i)=>b.setAttribute('aria-pressed',String(n===1+i*.5)))
+let a='',values=''
+for(let i=0;i<2;i++){
+ const x=w*(i?.25:.75)-14,ep=i?p:12,b=y(0),e=y(n*ep),q=x+r+13
+ let front='',rear='',bars=''
+ for(let j=-1.5;j<n;j+=.5){
+ let path=''
+ for(let k=0;k<=40;k++){
+ let t=j+k/80
+ path+=(k?'L':'M')+(x+r*Math.cos(2*Math.PI*t))+' '+y(t*(t<0?p:ep))
+ }
+ let line='<path d="'+path+'" stroke="'+(j<0?blue:green)+'" stroke-width="'+(s*12-.6)+'" fill="none" stroke-linecap="round"/>'
+ if(Number.isInteger(j))front+=line
+ else rear+=line
+ }
+ for(let f of [-.85,-.4,0,.4,.85])bars+='<path stroke="'+ink+'" opacity=".3" stroke-width="5" d="M'+(x+r*f)+' '+y(n*ep+18)+'V'+y(-p*1.25)+'"/>'
+ a+='<g opacity=".38">'+rear+'</g>'+bars+front
+ a+='<path fill="none" stroke="'+ink+'" stroke-dasharray="4 4" d="M'+(x-r-6)+' '+b+'H'+q+'"/>'
+ a+='<path stroke="'+ink+'" d="M'+q+' '+b+'V'+e+'m-4 0h8 M'+(q-4)+' '+b+'h8"/>'
+ a+='<text x="'+q+'" y="'+(e+(p===100?-10:20))+'" text-anchor="middle" font-size="12" fill="'+ink+'">'+(n*ep)+' مم</text>'
+ a+='<circle cx="'+(x+(n===1?r:-r))+'" cy="'+e+'" r="4" fill="'+ink+'"/>'
+ const L=n*[100,150].reduce((sum,v)=>sum+Math.hypot(Math.PI*840,i?v:12),0)/1000
+ values+='<div dir="ltr">'+(L*1000).toFixed(1)+' mm<br>'+ (L*Math.PI*.012**2*7850/4).toFixed(4)+' kg</div>'
+}
+svg.innerHTML=a
+root.querySelector('#endvalues').innerHTML=values
+}
+function save(){draw();window.openai?.setWidgetState?.({modelContent:null,privateContent:{n,p:sel.value}})?.catch(()=>{})}
+function restore(st){n=st?.privateContent?.n===1.5?1.5:1;sel.value=st?.privateContent?.p==='150'?'150':'100';draw()}
+btn.forEach((b,i)=>b.onclick=()=>{n=1+i*.5;save()});sel.onchange=save
+restore(window.openai?.widgetState)
+window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState)})
+new ResizeObserver(draw).observe(root)
+})()
+</script>

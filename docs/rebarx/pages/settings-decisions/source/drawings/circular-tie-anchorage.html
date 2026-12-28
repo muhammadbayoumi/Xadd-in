@@ -1,0 +1,64 @@
+<div id="rx-ct-anchor" dir="rtl">
+<style>
+#rx-ct-anchor{container-type:inline-size;--bar:var(--foreground);--wire:var(--viz-series-1);--tip:var(--viz-series-2);--guide:var(--muted-foreground);--grid:var(--border)}
+#rx-ct-anchor .ct-keys,#rx-ct-anchor .ct-tabs{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;align-items:center;margin:12px 0}
+#rx-ct-anchor .ct-keys span{display:inline-flex;align-items:center;gap:5px}
+#rx-ct-anchor i{display:inline-block;width:19px;height:4px;border-radius:3px;background:var(--wire)}
+#rx-ct-anchor i.ct-dot{width:10px;height:10px;border-radius:50%;background:var(--bar)}
+#rx-ct-anchor .ct-plans{display:grid;grid-template-columns:1fr 1fr 1.18fr;gap:14px;text-align:center;align-items:start}
+#rx-ct-anchor .ct-plans>div{min-width:0}
+#rx-ct-anchor svg{display:block;width:100%;max-width:270px;margin:5px auto}
+#rx-ct-anchor .ct-section{font-weight:500}
+#rx-ct-anchor .ct-muted{color:var(--muted-foreground);font-size:13px}
+#rx-ct-anchor .ct-detail{align-self:center}
+#rx-ct-anchor .ct-detail svg{max-width:330px}
+#rx-ct-anchor .ct-status{margin-top:10px;text-align:center;font-size:13px}
+@container(max-width:615px){#rx-ct-anchor .ct-plans{grid-template-columns:1fr 1fr;gap:10px}#rx-ct-anchor .ct-detail{grid-column:1/-1}#rx-ct-anchor .ct-tabs{gap:6px}}
+</style>
+<div class="ct-tabs" role="group" aria-label="تفاصيل إغلاق الكانة الدائرية">
+<button class="btn" type="button" aria-pressed="true">خطافان وتراكب</button>
+<button class="btn" type="button" aria-pressed="false">Welded lap</button>
+<button class="btn" type="button" aria-pressed="false">Class B lap</button>
+</div>
+<div class="ct-keys text-small"><span><i class="ct-dot"></i>سيخ طولي</span><span><i></i>جسم الكانة</span><span><i style="background:var(--tip)"></i>طرفا القفلة</span></div>
+<div class="ct-plans" aria-live="polite"></div>
+<div class="ct-status"></div>
+<script>
+(()=>{
+ const root=document.getElementById('rx-ct-anchor'),buttons=[...root.querySelectorAll('button')],plans=root.querySelector('.ct-plans');
+ const pi=Math.PI,pt=(r,t)=>[r*Math.sin(t),-r*Math.cos(t)],xy=p=>p.map(x=>x.toFixed(3)).join(' ');
+ const path=(d,c,w,more='')=>'<path d="'+d+'" fill="none" stroke="var(--'+c+')" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round" '+more+'/>';
+ const arc=(r,start,end)=>'M'+xy(pt(r,start))+' A'+r+' '+r+' 0 '+(end-start>pi?1:0)+' 1 '+xy(pt(r,end));
+ const dot=(p,r,c)=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="'+r+'" fill="var(--'+c+')"/>';
+ const label=(x,y,t)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="var(--bar)" font-size="8" direction="ltr">'+t+'</text>';
+ const svg=(box,caption,body)=>'<svg role="img" aria-label="'+caption+'" viewBox="'+box+'">'+body+'</svg>';
+ function view(n){
+   const hook=n===0,weld=n===1,a=pi/12;
+   const barlist=Array.from({length:12},(_,i)=>pt(90,(i+.5)*pi/6));
+   const bars=barlist.map(p=>dot(p,5.6,'bar')).join('');
+   function end(side,r){
+     const t=side*a,center=pt(90,t),rr=r-90,turn=t+side*3*pi/4;
+     const exit=[center[0]+rr*Math.sin(turn),center[1]-rr*Math.cos(turn)];
+     const tail=[exit[0]+side*19*Math.cos(turn),exit[1]+side*19*Math.sin(turn)];
+     return path('M'+xy(pt(r,t))+'A'+rr+' '+rr+' 0 0 '+(side>0?1:0)+' '+xy(exit)+'L'+xy(tail),'tip',4.2);
+   }
+   const mid=arc(100,a,2*pi-a),outer=arc(107,-a,a);
+   const bridge='M'+xy(pt(100,-a-.26))+' Q'+xy(pt(107,-a-.13))+' '+xy(pt(107,-a));
+   const body=path(arc(100,a,2*pi-a-.26),'wire',4.2)+path(bridge,'wire',4.2);
+   const ends=path(outer,'tip',4.2)+path(arc(100,-a,a),'tip',4.2)+(hook?end(1,107)+end(-1,100):'')+(weld?path(arc(103.5,-a*.68,a*.68),'bar',2.8):'');
+   const circle=(angle,title)=>svg('-126 -126 252 252',title,'<circle r="122" fill="none" stroke="var(--grid)" stroke-width="1.4"/><g transform="rotate('+angle+')">'+bars+body+ends+'</g>');
+   let dims=path('M-27 -110V-125M27 -110V-125M-27 -121H27M-24 -123L-27 -121L-24 -119M24 -123L27 -121L24 -119','guide',.8)+label(0,-126,hook?'≥ 150 mm':weld?'B':'ℓst');
+   if(weld)dims+=path('M0 -103v18','guide',.8)+label(0,-77,'Weld');
+   const detail=svg('-55 -138 110 93','تكبير طرفي القفلة',bars+body+ends+dims);
+   const detailNote=hook?'مثال بخطافين 135° داخل القفص':weld?'طول اللحام يُحدَّد منفصلًا عن التراكب':'ℓst = max(1.3 ℓd, 300 mm)';
+   plans.innerHTML='<div><div class="ct-section">الكانة الأولى</div>'+circle(0,'قفل الكانة الأولى أعلى القطاع')+'<div class="ct-muted">القفلة أعلى الرسم</div></div><div><div class="ct-section">الكانة التالية</div>'+circle(180,'قفل الكانة التالية أسفل القطاع')+'<div class="ct-muted">إزاحة 180° كمثال</div></div><div class="ct-detail"><div class="ct-section">تكبير القفلة</div>'+detail+'<div class="ct-muted" dir="auto">'+detailNote+'</div></div>';
+   root.querySelector('.ct-status').textContent=hook?'قطاعان أفقيان عند منسوبين متتاليين · فصلنا الطرفين بصريًا لتوضيح التراكب':'مخطط للمقارنة فقط · موضع الوصلة وطولها حسب التصميم';
+   buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===n)));
+ }
+ function restore(s){let n=s?.privateContent?.choice;view([0,1,2].includes(n)?n:0)}
+ buttons.forEach((b,i)=>b.addEventListener('click',()=>{view(i);window.openai?.setWidgetState?.({modelContent:null,privateContent:{choice:i}})?.catch(()=>{})}));
+ window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState)});
+ restore(window.openai?.widgetState);
+})();
+</script>
+</div>

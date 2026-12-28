@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "branch": "docs/rebarx-settings-decisions",
+  "folder": "docs/rebarx/pages/settings-decisions",
+  "scope": "documentation-only",
+  "originalStudyCommit": "5faff527d97848156bfee5b10c23e261cd9c3c00",
+  "mainReference": "b008a2122664d17d0ad768fe93af601a8cc68170",
+  "latestApproval": "D3.6.3",
+  "closed": [
+    "D1",
+    "D2"
+  ],
+  "inReview": "D3",
+  "approvedInD3": [
+    "D3.1",
+    "D3.2",
+    "D3.3.1",
+    "D3.3.2",
+    "D3.3.3",
+    "D3.3.4",
+    "D3.4.1",
+    "D3.4.2",
+    "D3.4.3",
+    "D3.4.4",
+    "D3.5.1",
+    "D3.5.2",
+    "D3.6.1",
+    "D3.6.2",
+    "D3.6.3"
+  ],
+  "proposedNext": "D3.7",
+  "pending": [
+    "D4",
+    "D5",
+    "D6",
+    "D7"
+  ],
+  "paths": {
+    "decisions": "RebarX-decisions.md",
+    "uiHandoff": "RebarX-UI-handoff.md",
+    "concept": "rebarx-settings.html",
+    "source": "source/rebarx-settings.html",
+    "drawings": [
+      "source/drawings/pile-helix.html",
+      "source/drawings/end-turns.html",
+      "source/drawings/end-pitch.html",
+      "source/drawings/turn-deduction.html",
+      "source/drawings/lap-comparison.html",
+      "source/drawings/pitch-change.html",
+      "source/drawings/bbs-variable-pitch.html",
+      "source/drawings/bbs-end-turn.html",
+      "source/drawings/cage-joints.html",
+      "source/drawings/ring-roles.html",
+      "source/drawings/ring-input.html",
+      "source/drawings/ring-closures.html",
+      "source/drawings/circular-tie-anchorage.html"
+    ],
+    "preview": "preview.png",
+    "bundle": "RebarX-Settings.zip",
+    "original": "../2026-12-24-settings-standards/README.md"
+  }
+}

@@ -1,0 +1,37 @@
+<div id="rx-ring-closure" dir="rtl">
+<style>
+#rx-ring-closure .plates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,198px),1fr));gap:16px;text-align:center}
+#rx-ring-closure svg{display:block;width:100%;max-width:250px;margin:auto}
+#rx-ring-closure .legend{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;margin:10px 0}
+#rx-ring-closure .legend i{display:inline-block;vertical-align:middle;width:15px;height:5px;margin-left:6px}
+#rx-ring-closure .plates b{font-weight:500}
+#rx-ring-closure .results{margin-top:6px;font-variant-numeric:tabular-nums}
+</style>
+<div class="legend"><span><i style="background:var(--viz-series-1)"></i>طرف السيخ</span><span><i style="background:var(--viz-series-2)"></i>الطرف الآخر</span><span><i style="background:var(--foreground)"></i>موضع اللحام</span></div>
+<div class="plates"></div>
+<div class="text-small" style="text-align:center;margin:10px 0">تكبير تخطيطي للأطراف · أبعاد المثال بالملليمتر · قبل سماحات التصنيع والتقريب</div>
+<div class="viz-controls">
+<label class="form-label">قطر محور الحلقة (mm)<input class="form-control" type="number" min="1" value="1000" step="any" dir="ltr"></label>
+<label class="form-label">التراكب المفترض (mm)<input class="form-control" type="number" min="1" value="300" step="any" dir="ltr"></label>
+</div>
+<script>
+(()=>{
+const root=document.getElementById('rx-ring-closure'),inputs=[...root.querySelectorAll('input')],a='var(--viz-series-1)',b='var(--viz-series-2)',f='var(--foreground)',thin='var(--muted-foreground)';
+const path=(d,c,w=1,dash='')=>'<path fill="none" stroke="'+c+'" stroke-width="'+w+'" stroke-dasharray="'+dash+'" d="'+d+'"/>';
+root.querySelector('.plates').innerHTML=['Lap','Welded lap','Butt weld'].map((name,i)=>{
+ const butt=i===2;
+ const ends=butt?path('M45 62Q68 22 108 22',a,6)+path('M108 22Q148 22 171 62',b,6)+path('M108 17v11',f,5):path('M45 62Q70 13 139 28',a,6)+path('M171 62Q152 22 77 37',b,6)+(i?path('M95 29L123 29',f,3):'');
+ const zoom=butt?path('M11 230H105',a,12)+path('M111 230H205',b,12)+path('M105 222h6v16h-6Z',f,3):path('M11 222H159',a,12)+path('M57 238H205',b,12)+(i?path('M67 230H148',f,5):'')+path('M57 251v12m102-12v12M57 257H159',thin);
+ return '<div><b dir="ltr">'+name+'</b><div class="text-small">'+['تراكب دون لحام','تراكب ملحوم','لحام طرفًا لطرف'][i]+'</div><svg viewBox="0 0 216 286" role="img" aria-label="'+name+'">'+path('M45 62 A71 71 0 1 0 171 62',thin,5)+ends+path('M73 12H143V46H73ZM73 46L14 209M143 46L202 209',thin,.9,'4 4')+zoom+'<text x="108" y="280" text-anchor="middle" font-size="14" fill="'+f+'">'+(butt?'بدون تراكب':'B')+'</text></svg><div dir="ltr" class="results" aria-live="polite"></div></div>';
+}).join('');
+function calc(){
+const [d,l]=inputs.map(x=>x.valueAsNumber);
+root.querySelectorAll('.results').forEach((el,i)=>el.textContent=d>0&&(i===2||l>0)?(Math.PI*d+(i===2?0:l)).toFixed(1)+' mm':'—');
+}
+function restore(s){const v=s?.privateContent?.vals;inputs.forEach((x,i)=>{const n=Number(v?.[i])>0?Number(v[i]):[1000,300][i];if(x.valueAsNumber!==n)x.value=n});calc()}
+inputs.forEach(x=>x.addEventListener('input',()=>{calc();window.openai?.setWidgetState?.({modelContent:null,privateContent:{vals:inputs.map(t=>t.value)}})?.catch(()=>{})}));
+window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState)});
+restore(window.openai?.widgetState)
+})();
+</script>
+</div>

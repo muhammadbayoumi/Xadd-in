@@ -1,0 +1,37 @@
+<div id="rx-role-table" dir="ltr">
+<style>
+#rx-role-table{container-type:inline-size;--ink:light-dark(#252522,#f4f4ef);--bg:light-dark(#fff,#30302e);--base:light-dark(#faf9f5,#262624);--line:light-dark(#deddd6,#53534d);--focus:light-dark(#a84d2c,#f09a78);--mint:light-dark(#197465,#79d4bf);font:14px/1.5 "Segoe UI",sans-serif;color:var(--ink)}
+#rx-role-table .surface{border:1px solid var(--line);border-radius:12px;background:var(--bg);overflow:hidden}
+#rx-role-table header,#rx-role-table footer{padding:13px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#rx-role-table header{background:var(--base);padding-right:78px}
+#rx-role-table strong{color:var(--focus)}
+#rx-role-table .r{display:grid;grid-template-columns:1fr .75fr 1.3fr 1fr 1.3fr minmax(174px,2fr);align-items:stretch}
+#rx-role-table .r>div{padding:11px 10px;border-top:1px solid var(--line);display:flex;align-items:center}
+#rx-role-table .r>div:last-child{background:color-mix(in srgb,var(--mint) 7%,var(--bg));color:var(--mint)}
+#rx-role-table .hd{font-size:12px;font-weight:600}
+#rx-role-table select{width:100%;min-width:0;padding:7px;border:1px solid var(--mint);border-radius:6px;font:inherit;background:var(--bg);color:var(--ink)}
+#rx-role-table footer{border-top:1px solid var(--line);justify-content:center;gap:20px}
+#rx-role-table svg{width:136px;max-width:100%}
+#rx-role-table .label{display:none}
+@container(max-width:620px){#rx-role-table .r{grid-template-columns:repeat(3,1fr)}#rx-role-table .hd{display:none}#rx-role-table .label{display:block;font-size:12px}#rx-role-table .r>div{display:block}#rx-role-table .r>div:last-child{grid-column:1/-1}#rx-role-table select{font-size:16px;min-height:44px}}
+</style>
+<div class="surface">
+<header><strong>RebarX</strong> Inputs / RingZones <small>D3.2 · Approved · mm</small></header>
+<div class="r hd"><div>Type</div><div>No.</div><div>Length (mm)</div><div>Bar (mm)</div><div>Spacing (mm)</div><div>Role</div></div>
+<div class="r"><div><span class="label">Type</span>P1</div><div><span class="label">No.</span>1</div><div><span class="label">Length (mm)</span>12,000</div><div><span class="label">Bar (mm)</span>16</div><div><span class="label">Spacing (mm)</span>2,000</div><div><span class="label">Role</span><select aria-label="Ring role"><option value="">Blank · Stiffener ring</option><option value="stiff">Stiffener ring</option><option value="tie">Circular tie</option></select></div></div>
+<div class="r"><div><span class="label">Type</span>P1</div><div><span class="label">No.</span><span data-seq>1</span></div><div><span class="label">Length (mm)</span>2,000</div><div><span class="label">Bar (mm)</span>12</div><div><span class="label">Spacing (mm)</span>100</div><div>Circular tie</div></div>
+<div class="r"><div><span class="label">Type</span>P1</div><div><span class="label">No.</span><span data-seq>2</span></div><div><span class="label">Length (mm)</span>10,000</div><div><span class="label">Bar (mm)</span>12</div><div><span class="label">Spacing (mm)</span>150</div><div>Circular tie</div></div>
+<footer><svg viewBox="0 0 144 144" role="img" aria-label="Ring position in cage"><circle cx="72" cy="72" r="69" fill="none" stroke="var(--line)"/><circle id="rx-rr-bar" cx="72" cy="72" r="42" fill="none" stroke="var(--mint)" stroke-width="4"/><g fill="var(--ink)"></g></svg><div dir="rtl" aria-live="polite"></div></footer>
+</div>
+<script>
+(()=>{
+const root=document.getElementById('rx-role-table'),pick=root.querySelector('select'),label=root.querySelector('footer div');
+root.querySelector('g').innerHTML=Array.from({length:12},(_,i)=>'<circle cx="'+(72+49*Math.cos(i*Math.PI/6))+'" cy="'+(72+49*Math.sin(i*Math.PI/6))+'" r="5"/>').join('');
+function show(){const tie=pick.value==='tie';root.querySelectorAll('[data-seq]').forEach((e,i)=>e.textContent=i+(tie?2:1));root.querySelector('#rx-rr-bar').setAttribute('r',tie?'56':'42');label.innerHTML=tie?'<strong>معاينة تغيير الدور · تسلسل واحد</strong><br>مجموع الأطوال 24 م يتجاوز القفص 12 م<br>راجع الأطوال والمسافات قبل الاعتماد':'<strong>الصف الأول · حلقة تثبيت داخلية</strong><br>طول القفص 12 م · تسلسلان مستقلان<br>القيم المعروضة مثال فقط'}
+function restore(s){pick.value=s?.privateContent?.role==='tie'?'tie':s?.privateContent?.role==='stiff'?'stiff':'';show()}
+pick.addEventListener('change',()=>{show();window.openai?.setWidgetState?.({modelContent:null,privateContent:{role:pick.value}})?.catch(()=>{})});
+window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState)});
+restore(window.openai?.widgetState)
+})();
+</script>
+</div>

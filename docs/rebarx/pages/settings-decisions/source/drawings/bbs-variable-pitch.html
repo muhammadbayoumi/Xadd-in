@@ -1,0 +1,54 @@
+<div id="rxbbs" dir="rtl">
+<div class="viz-controls"><button class="btn">سيخ مستمر</button><button class="btn">قطعتان</button><label class="form-label">الإصدار<select class="form-select" dir="ltr"><option>BS 8666:2020</option><option>BS 8666:2005</option></select></label></div>
+<div dir="ltr" style="margin-top:12px">
+<table class="table table-sm tabular-nums" style="width:100%;text-align:center"><thead><tr><th>Mark</th><th>Ø</th><th>Qty</th><th>L (mm)</th><th>Shape</th></tr></thead><tbody></tbody></table>
+<div class="text-center text-small" id="rxcols"></div>
+<svg style="display:block;width:100%" role="img" aria-label="رسم مبسط للجدولة مع مسقط دائري ومسقط جانبي يبين خطوتي اللف، أو قطعتين منفصلتين لكل منهما خطوة واحدة"></svg>
+</div>
+<div class="text-center" aria-live="polite" id="rxsum"></div>
+<div class="text-center text-muted text-small">نموذج شرح · الأبعاد بالمليمتر · المقياس الرأسي مكبّر</div>
+</div>
+<script>
+(()=>{
+const root=document.getElementById('rxbbs'),svg=root.querySelector('svg'),sel=root.querySelector('select'),buttons=root.querySelectorAll('button')
+let split=false
+function draw(){
+const w=root.clientWidth,ink='var(--foreground)',bg='var(--background)',a='var(--viz-series-1)',b='var(--viz-series-2)',r=Math.min(55,w*.115),cx=w*.155,X=w*.49,R=Math.min(96,w*.16)
+buttons.forEach((el,i)=>el.setAttribute('aria-pressed',String(split===!!i)))
+const rows=split?[['S1',5275,77],['S2',5875,77]]:[['S1',10550,99]]
+root.querySelector('tbody').innerHTML=rows.map(([m,l,s])=>'<tr><td>'+m+'</td><td>12</td><td>1</td><td>'+l+'</td><td>'+s+'</td></tr>').join('')
+root.querySelector('#rxcols').textContent=split?'Shape 77  ·  A / B / C':'Shape 99  ·  Sketch across '+(sel.selectedIndex?'A–E':'A–R')
+const label=(x,y,t)=>'<text x="'+x+'" y="'+y+'" fill="'+ink+'" font-size="12" text-anchor="middle">'+t+'</text>'
+const line=(x,y,u,v)=>'<path stroke="'+ink+'" fill="none" d="M'+x+' '+y+'L'+u+' '+v+'"/>'
+function circle(y){
+return '<circle cx="'+cx+'" cy="'+y+'" r="'+r+'" fill="none" stroke="'+ink+'" stroke-width="5"/><circle cx="'+cx+'" cy="'+y+'" r="'+r+'" fill="none" stroke="'+bg+'" stroke-width="2.5"/>'+line(cx-r-2,y,cx+r+2,y)+label(cx,y-6,'A = 850')
+}
+function coil(y,h,n,col,title,sub){
+let o='',q=X+R+10
+for(let j=0;j<2*n;j++){
+let d=''
+for(let k=0;k<=48;k++){
+const t=Math.min(n,(j+k/48)/2)
+d+=(k?'L':'M')+(X-R*Math.cos(2*Math.PI*t))+' '+(y+h*t/n)
+}
+o+='<g fill="none" opacity="'+(j%2?.44:1)+'"><path stroke="'+col+'" stroke-width="5" d="'+d+'"/><path stroke="'+bg+'" stroke-width="2" d="'+d+'"/></g>'
+}
+return o+line(q,y,q,y+h)+line(q-4,y,q+4,y)+line(q-4,y+h,q+4,y+h)+label(w*.855,y+h/2-4,title)+label(w*.855,y+h/2+13,sub)
+}
+let o=''
+if(split){
+o=circle(83)+label(X,18,'S1')+coil(37,80,2,a,'B = 100','C = 2')+circle(235)+label(X,170,'S2')+coil(186,116,2.228,b,'B = 150','C ≈ 2.228')
+}else{
+o=circle(128)+label(X,17,'S1')+coil(34,80,2,a,'2 × 100','200')+coil(114,120,2,b,'2 × 150','300')+'<path stroke="'+ink+'" stroke-dasharray="4 4" d="M'+(X-R-8)+' 114H'+(X+R+10)+'"/>'+label(X,261,'H = 500')
+}
+svg.setAttribute('height',split?318:275);svg.innerHTML=o
+root.querySelector('#rxsum').textContent=split?'قطعتان · تراكب افتراضي 600 مم · إجمالي القص 11,150 مم':'قطعة واحدة · بدون وصلة عند الانتقال · طول القص 10,550 مم'
+}
+function save(){draw();window.openai?.setWidgetState?.({modelContent:null,privateContent:{split,edition:sel.selectedIndex}})?.catch(()=>{})}
+function restore(s){split=s?.privateContent?.split===true;sel.selectedIndex=s?.privateContent?.edition===1?1:0;draw()}
+buttons.forEach((v,i)=>v.onclick=()=>{split=!!i;save()});sel.onchange=save
+restore(window.openai?.widgetState)
+window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState)})
+new ResizeObserver(draw).observe(root)
+})()
+</script>
