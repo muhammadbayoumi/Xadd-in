@@ -48,10 +48,10 @@ document.addEventListener('mousedown', ({ target }) => {
   begun = undefined;
   if (!cell || !card) return;
   const { left, top, right, bottom } = cell.getBoundingClientRect(), box = card.getBoundingClientRect(), page = card.closest('.table')!.parentElement!.getBoundingClientRect();
-  // The head, the first column and the bins stay in view, and hide what scrolls under them.
-  const first = cell.matches('.table-left, .table-first') ? null : cell.parentElement!.querySelector('.table-first'), bin = cell.parentElement!.querySelector('.table-action');
+  // The head, the keys and the bins stay in view, and hide what scrolls under them.
+  const edge = cell.matches('.table-left, .table-key') ? null : cell.parentElement!.querySelector('.table-edge'), bin = cell.parentElement!.querySelector('.table-action');
   begun = {
-    left: Math.max(left, first?.getBoundingClientRect().right ?? left),
+    left: Math.max(left, edge?.getBoundingClientRect().right ?? left),
     top: Math.max(top, box.top + card.clientTop + rowHeight, page.top),
     right: Math.min(right, bin?.getBoundingClientRect().left ?? right, box.left + card.clientLeft + card.clientWidth),
     bottom: Math.min(bottom, box.top + card.clientTop + card.clientHeight, page.bottom),
@@ -161,6 +161,7 @@ export class Table {
   private newRow: HTMLTableRowElement | null = null;
   // Where each column begins, and where the last one ends.
   private starts: number[] = [0];
+  private fixed = 1;
   // The columns that what stays at the sides covers in part.
   private covered: number[] = [];
   // What the window was told last, and whether it is told with the next picture.
@@ -682,22 +683,39 @@ export class Table {
     });
     const widths = [...(this.numbered ? [leftWidth] : []), ...(cut ? [most] : []), ...wide];
     this.grid!.style.setProperty('--view', `${this.card.clientWidth}px`);
-    const now = `${widths.join()}|${this.signed.join()}|${cut}|${tight}`;
+    // Only consecutive keys from the left stay. Even when the widths do not change, the card may cross the halfway point.
+    const starts = widths.slice(left ? 1 : 0).reduce((all, width) => [...all, all.at(-1)! + width], [left]);
+    let keys = 0;
+    while (keys < this.columns.length && this.head.keys?.includes(keys)) keys++;
+    const fixed = keys > 1 && starts[keys] <= this.card.clientWidth / 2 ? keys : 1;
+    const now = `${widths.join()}|${this.signed.join()}|${cut}|${tight}|${fixed}`;
     if (now === this.fitted && this.cols[0]?.style.width) return;
     this.fitted = now;
     this.sides = tight ? pad - spare : pad;
     this.card.toggleAttribute('data-tight', tight);
-    this.starts = widths.slice(left ? 1 : 0).reduce((all, width) => [...all, all.at(-1)! + width], [left]);
+    this.starts = starts;
     if (this.actionWidth) widths.push(this.actionWidth);
     widths.forEach((width, index) => (this.cols[index].style.width = `${width}px`));
     this.grid!.style.width = `${widths.reduce((total, width) => total + width, 0)}px`;
-    this.grid!.toggleAttribute('data-numbered', this.numbered);
+    this.fixed = fixed;
+    this.pinKeys(this.heads);
+    if (this.newRow) this.pinKeys([...this.newRow.querySelectorAll<HTMLElement>('td[data-at]')]);
+    for (const line of this.drawn.values()) this.pinKeys(line.cells);
     this.heads.forEach((cell, at) => cell.toggleAttribute('data-room', this.columns[at].side === 'right' && choices(this.columns[at]) ? this.signed[at] : !!this.columns[at].mark));
     const first = (widths[left ? 1 : 0] ?? 0) - this.sides, names = first - (this.signed[0] ? signRoom : 0) - arrowRoom(this.columns[0]);
     this.titleRoom = cut ? first - (this.heads[0]?.hasAttribute('data-room') ? signRoom : 0) - (this.heads[0]?.hasAttribute('data-choice') ? arrowRoom(this.columns[0]) : 0) : Infinity;
     this.nameRoom = cut ? names : Infinity;
     this.title();
     for (const [id, line] of this.drawn) this.write(line, this.rows.get(id)!);
+  }
+
+  private pinKeys(cells: HTMLElement[]) {
+    cells.forEach((cell, at) => {
+      if (at >= this.fixed && !cell.classList.contains('table-key')) return;
+      cell.classList.toggle('table-key', at < this.fixed);
+      cell.classList.toggle('table-edge', at === this.fixed - 1);
+      cell.style.left = at < this.fixed ? `${this.starts[at]}px` : '';
+    });
   }
 
   // The first column's title is cut as its names are: it never scrolls into view.
@@ -775,9 +793,9 @@ export class Table {
   // What stays at the sides, or the card's edge, covers a part of a column. A value with a digit would then read as another one, -12.75 as
   // -12.7, and a cell with nothing as one with no value: it shows a mark in its place until all of it is in sight (issue 2533).
   private cover() {
-    const { scrollLeft, clientWidth } = this.card, { starts, grid } = this, left = scrollLeft + starts[1], right = scrollLeft + clientWidth - this.actionWidth;
+    const { scrollLeft, clientWidth } = this.card, { starts, grid } = this, left = scrollLeft + starts[this.fixed], right = scrollLeft + clientWidth - this.actionWidth;
     grid!.toggleAttribute('data-under', starts.at(-1)! - right >= 1);
-    const now = this.columns.map((_, at) => at).filter((at) => at > 0 && starts[at] < right && starts[at + 1] > left && (starts[at] < left || starts[at + 1] > right));
+    const now = this.columns.map((_, at) => at).filter((at) => at >= this.fixed && starts[at] < right && starts[at + 1] > left && (starts[at] < left || starts[at + 1] > right));
     for (const at of now) {
       if (starts[at] < left) this.card.style.setProperty('--cut-left', `${left - starts[at]}px`);
       if (starts[at + 1] > right) this.card.style.setProperty('--cut-right', `${starts[at + 1] - right}px`);
@@ -830,7 +848,7 @@ export class Table {
       // Its words go while the ring is on a cell they run over.
       const words = this.newRow.querySelector('b')!, end = this.starts[0] + this.sides + this.widthOf(words.textContent!, this.fonts.typed);
       this.newRow.toggleAttribute('data-over', cursor?.row === this.lineId && this.starts[this.picked.at] < end);
-      this.newRow.toggleAttribute('data-long', end > this.starts[1]);
+      this.newRow.toggleAttribute('data-long', end > this.starts[this.fixed]);
     }
     const there = cursor !== null && (cursor.row === this.lineId ? this.newRow !== null : this.drawn.has(cursor.row)) && index >= 0;
     const cell = there ? this.grid?.querySelector('[data-cursor]') : null;
@@ -989,10 +1007,10 @@ export class Table {
     const width = this.starts[at + 1] - left - (trailing && !list ? signRoom : 0);
     label.dataset.side = side;
     label.toggleAttribute('data-lead', leading);
-    label.toggleAttribute('data-first', at === 0);
+    label.toggleAttribute('data-first', at < this.fixed);
     const before = label.style.cssText;
     label.style.top = `${(index + 1) * rowHeight + 3}px`;
-    label.style.left = `${left + (at === 0 ? this.card.scrollLeft : 0) + 3}px`;
+    label.style.left = `${left + (at < this.fixed ? this.card.scrollLeft : 0) + 3}px`;
     label.style.width = `${width - 6}px`;
     this.editor.choice.set(list, before !== label.style.cssText);
   }
@@ -1107,7 +1125,7 @@ export class Table {
       return this.openList();
     }
     if (this.editor.spot) {
-      // Edge brings an input into view, but not from under the header and the first column.
+      // Edge brings an input into view, but not from under the header and the keys.
       if (!this.editor.leaves(event)) return this.reveal();
       if (this.finish(event.key === 'Escape', true) || event.key === 'Escape') {
         event.preventDefault();
@@ -1137,9 +1155,9 @@ export class Table {
     if (index >= 0) {
       const down = this.away();
       if (down !== 0) card.scrollTop += down;
-      const stays = this.starts[1], from = this.starts[at], to = this.starts[at + 1], along = card.scrollLeft;
-      if (at > 0 && from - along < stays) card.scrollLeft = from - stays;
-      else if (at > 0 && to - along > card.clientWidth - this.actionWidth) card.scrollLeft = Math.min(from - stays, to - card.clientWidth + this.actionWidth);
+      const stays = this.starts[this.fixed], from = this.starts[at], to = this.starts[at + 1], along = card.scrollLeft;
+      if (at >= this.fixed && from - along < stays) card.scrollLeft = from - stays;
+      else if (at >= this.fixed && to - along > card.clientWidth - this.actionWidth) card.scrollLeft = Math.min(from - stays, to - card.clientWidth + this.actionWidth);
     }
     this.draw();
     const cell = this.grid!.querySelector('[data-cursor]'), body = this.root.parentElement!;
@@ -1237,7 +1255,7 @@ export class Table {
       // A press can move the rows under a pointer that stands still, by a row that it made in the table above.
       if (!drags) return;
       const { left, top } = this.card.getBoundingClientRect();
-      const inside = x - left - this.card.clientLeft, along = inside < this.starts[1] ? inside : inside + this.card.scrollLeft;
+      const inside = x - left - this.card.clientLeft, along = inside < this.starts[this.fixed] ? inside : inside + this.card.scrollLeft;
       const to = Math.floor((y - top - this.card.clientTop - rowHeight + this.card.scrollTop) / rowHeight);
       const at = Math.max(0, this.starts.filter((start) => start <= along).length - 1);
       const { index: was, at: had } = this.picked, goal = Math.max(0, Math.min(this.order.length - 1, to)), side = whole ? had : Math.min(this.columns.length - 1, at);
@@ -1275,6 +1293,7 @@ export class Table {
       make('span', '', cell).dir = 'auto';
       return cell;
     });
+    this.pinKeys(cells);
     if (!this.head.deletes) return { element, cells };
     const bin = make('button', 'button', make('td', 'table-action', element));
     bin.dataset.kind = 'icon';
@@ -1295,7 +1314,7 @@ export class Table {
   // A number that no scroll shows whole.
   private tooWide(cell: Cell, at: number) {
     const font = this.kindOf(cell, at) === 'typed' ? this.fonts.typed : this.fonts.italic;
-    return at > 0 && isNumber(cell.text) && this.widthOf(this.shown(cell, at), font) > this.card.clientWidth - this.actionWidth - this.starts[1];
+    return at >= this.fixed && isNumber(cell.text) && this.widthOf(this.shown(cell, at), font) > this.card.clientWidth - this.actionWidth - this.starts[this.fixed];
   }
 
   // The words under the table: why a value was refused, else its marks', else a name that was cut or a number too wide for the view.
