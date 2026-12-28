@@ -47,6 +47,11 @@ namespace mbi.window.webview
         /// <summary>Whether the last question to the page was answered; true where none was asked.</summary>
         bool PageAnswered { get; }
 
+        /// <summary>
+        /// Whether its process has ended. <see cref="Ended"/> tells that too, but on a busy computer WebView2 raises it as late as a minute after.
+        /// </summary>
+        bool HasGone { get; }
+
         /// <summary>Whether it has missed five turns, and still has not answered.</summary>
         bool Hangs { get; }
 
