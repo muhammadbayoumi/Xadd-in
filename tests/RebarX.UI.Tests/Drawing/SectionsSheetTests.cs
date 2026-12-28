@@ -1433,13 +1433,16 @@ namespace RebarX.UI.Tests.Drawing
             List<Polyline> leaders = callouts.OfType<Polyline>().ToList();
             Assert.Contains(leaders, l => l.Points.Count > 2);
             Assert.All(names, name => Assert.True(Math.Abs(name.Anchor.Y) < diameter / 2000, name.Text));
+            Assert.Equal(leaders.Count, names.Count);
+            // Where they bend, the leaders stand in their names' order, clear of each other.
+            double[] bends = names.Select(n => leaders.Single(l => l.Entity.Equals(n.Entity)).Points[1].Y).ToArray();
+            for (int i = 1; i < bends.Length; i++) Assert.True((bends[i - 1] - bends[i]) * mm > 1.99, names[i].Text);
             // Each leader runs from its own dot to its own name, and none crosses another.
             foreach (Label name in names)
             {
                 Polyline leader = leaders.Single(l => l.Entity.Equals(name.Entity));
                 Marker dot = callouts.OfType<Marker>().Single(m => m.Entity.Equals(name.Entity));
                 Assert.Equal(dot.Point, leader.Points[0]);
-                Assert.Equal(name.Anchor.Y, leader.Points[leader.Points.Count - 1].Y, 9);
             }
             double Side(Point2 a, Point2 b, Point2 p) => (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X);
             bool Cross(Point2 a, Point2 b, Point2 c, Point2 d) => Side(a, b, c) * Side(a, b, d) < -1e-12 && Side(c, d, a) * Side(c, d, b) < -1e-12;

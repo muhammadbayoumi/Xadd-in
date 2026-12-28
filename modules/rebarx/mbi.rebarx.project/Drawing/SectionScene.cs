@@ -296,7 +296,9 @@ namespace mbi.rebarx.ui.drawing
             // Where the bars leave no places a whole line apart, the names stand so and their leaders bend to them, left of them all (#2575).
             // Past the last dot only, so that no leader crosses another, and never higher or lower than the bars let a name stand.
             double most = names.SelectMany(n => n.More).Select(p => Math.Abs(p.Y)).DefaultIfEmpty(0).Max();
-            double[] spread = Apart(chosen.Select(p => p.Y).ToArray(), DetailParts.Line, most);
+            double[] heights = chosen.Select(p => p.Y).ToArray(), spread = Apart(heights, DetailParts.Line, most);
+            // Two bars at one height, one left and one right: their leaders part on the way, 2 mm at the bend, a 1.2 mm dot and clear of it.
+            double[] bend = Apart(heights, 2, most);
             double knee = names.Count == 0 ? 0 : names.Min(n => n.Start) - 0.8, past = Math.Min(knee, chosen.Select(p => p.X).DefaultIfEmpty(0).Max());
 
             var stroke = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, 0.25, SizeUnit.Paper);
@@ -307,7 +309,7 @@ namespace mbi.rebarx.ui.drawing
                 yield return new Marker(name.Entity, dot, MarkerKind.Dot, 1.2, SizeUnit.Paper, PileRoles.Annotation);
                 double y = close ? spread[i] : p.Y;
                 Point2 end = paper.P(name.Start - 0.8, y);
-                yield return new Polyline(name.Entity, close && Math.Abs(y - p.Y) > 1e-9 ? new[] { dot, paper.P(past, p.Y), paper.P(knee, y), end }.Distinct().ToArray() : new[] { dot, end }, false, stroke);
+                yield return new Polyline(name.Entity, close && Math.Abs(y - p.Y) > 1e-9 ? new[] { dot, paper.P(past, bend[i]), paper.P(knee, y), end }.Distinct().ToArray() : new[] { dot, end }, false, stroke);
                 yield return new Label(name.Entity, paper.P(name.Start, y), name.Words, height, SizeUnit.Paper,
                                        LabelAlignment.MiddleLeft, 0, PileRoles.Annotation, true);
             }
