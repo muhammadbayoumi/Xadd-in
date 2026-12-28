@@ -1,0 +1,2 @@
+export const values = {"t":"facts","v":1,"project":"ductx","tab":"drawing","title":"Details","none":null,"words":false,"sections":[{"title":"Pile","card":true,"note":"Selected row.","facts":[{"name":"Type","value":"<b>P1</b>","now":true},{"name":"Count","value":"2","now":false}]}]};
+export const words = {"t":"facts","v":1,"project":"ductx","tab":"drawing","title":"Help","none":null,"words":true,"sections":[{"title":null,"card":false,"note":null,"facts":[{"name":"Type","value":"Choose a type.","now":false}]}]};

@@ -70,6 +70,8 @@ namespace Window.Web.Tests
                 var product = new DuctX().CreatePages(project, project.Work);
                 pages.Add(product);
                 frame.Add(new FrameProject(project, product, Array.Empty<string>()));
+                // The fixture leaves new projects in the list. A file was opened to be shown.
+                if (project.Path != null) Assert.True(frame.Show(project.Key));
             }
         }
 
@@ -103,6 +105,8 @@ namespace Window.Web.Tests
         public void Start_then_two_projects_and_a_row_in_history()
         {
             Start();
+            Assert.DoesNotContain("\"menu\":", message);
+            Assert.DoesNotContain("\"openLines\":", message);
             Assert.Null(frame.ProjectKey);
             Assert.Null(frame.PageId);
             Assert.Contains("\"open\":{\"project\":\"\",\"page\":\"projects\",\"tab\":null}", message);
@@ -351,12 +355,105 @@ namespace Window.Web.Tests
             public void Dispose() { }
         }
 
+        private string Menu => Number("\"menu\":");
+        private string Answer => Number("\"openLines\":{\"number\":");
+        private string Tower => Regex.Match(message, "\"press\":(\\d+),\"label\":\"Tower A.xlsx\"").Groups[1].Value;
+
+        [Fact]
+        public void Only_asking_again_refreshes_the_workbooks()
+        {
+            var program = new Spreadsheet { Books = { new Book(FileName), new Book(Path.Combine(folder, "Tower B.xlsx")) } };
+            Start(program);
+            Assert.Empty(Answer);
+            Press(Menu);
+            Assert.Matches("\"openLines\":.*Project file….*Tower A.xlsx.*Tower B.xlsx.*Both workbooks open in Excel", message);
+            var first = Answer;
+            Assert.NotEmpty(first);
+            var tower = Tower;
+            program.Books.RemoveAt(1);
+            Press(Button(WindowButtons.NewId));
+            Assert.Equal(2, program.Looks);
+            Assert.Equal((first, tower), (Answer, Tower));
+            Assert.Contains("Tower B.xlsx", message);
+            Press(Menu);
+            Assert.NotEqual(first, Answer);
+            Assert.NotEqual(tower, Tower);
+            Assert.DoesNotContain("Tower B.xlsx", message);
+            Assert.DoesNotContain("Both workbooks", message);
+            program.Books[0] = new Book(FileName, "Other");
+            Press(Menu);
+            Assert.Matches("Project file….*projects.open.none.*\"on\":false,\"why\":\"No workbook that is open in Excel holds", message);
+        }
+
+        [Fact]
+        public void A_line_opens_a_saved_project_and_expires_on_refresh()
+        {
+            var program = new Spreadsheet();
+            Start(program);
+            Press(Button(WindowButtons.NewId));
+            Press(Number("\"show\":"));
+            Press(Button("project.save"));
+            Wait("Saved 09:15");
+            var saved = projects.All.Single();
+            frame.Remove(saved.Key);
+            projects.Close(saved);
+            Wait("Start or open a project");
+            program.Books.Add(new Book(FileName));
+            Press(Menu);
+            var old = Tower;
+            Press(old);
+            Wait("\"page\":\"ducts\"");
+            Assert.Empty(Menu);
+            Assert.Equal(FileName, projects.All.Single().Path);
+            Assert.Equal(projects.All.Single().Key, frame.ProjectKey);
+            Press(Button(WindowButtons.ProjectsId));
+            Press(Menu);
+            Assert.Equal(FrameAnswer.Dropped, frame.Receive(PageMessage.Read(
+                "{\"t\":\"press\",\"v\":1,\"button\":" + old + ",\"confirmed\":false}")));
+        }
+
+        [Fact]
+        public void A_failed_look_reaches_the_guard_and_allows_another_press()
+        {
+            var program = new Spreadsheet { Fails = true };
+            Assert.Throws<InvalidOperationException>(() => Start(program));
+            Run();
+            Assert.Throws<InvalidOperationException>(() => Press(Menu));
+            Run();
+            Assert.Empty(Answer);
+            program.Fails = false;
+            Press(Menu);
+            Assert.NotEmpty(Answer);
+            Assert.Equal(3, program.Looks);
+        }
+
+        private sealed class Book(string path, string table = "DuctX_Ducts") : IOpenBook
+        {
+            public string Path => path;
+            public IReadOnlyCollection<string> TableNames => new[] { table };
+            public ITableStore Cells => throw new NotSupportedException();
+            public WriteResult ReadQuestions(out string questions) => throw new NotSupportedException();
+            public WriteResult WriteQuestions(string questions) => throw new NotSupportedException();
+            public string WriteResults(ProjectFileResults results) => throw new NotSupportedException();
+            public WriteResult Save() => throw new NotSupportedException();
+            public void Show() => throw new NotSupportedException();
+        }
+
         private sealed class Spreadsheet : ISpreadsheet
         {
             public string Name => "Excel";
             public IOpenBook Find(string path) => null;
             public IOpenBook Front() => null;
-            public IReadOnlyList<IOpenBook> All(out bool isWhole) { isWhole = true; return Array.Empty<IOpenBook>(); }
+            public readonly List<IOpenBook> Books = new();
+            public int Looks;
+            public bool Fails;
+            public IReadOnlyList<IOpenBook> All(out bool isWhole)
+            {
+                Looks++;
+                if (Fails) throw new InvalidOperationException();
+                isWhole = true;
+                return Books;
+            }
             public BookOpening Open(string path) => throw new NotSupportedException();
             public event Action<IOpenBook> Saved { add { } remove { } }
             public event Action<IOpenBook> Closed { add { } remove { } }

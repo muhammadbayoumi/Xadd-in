@@ -18,6 +18,38 @@ export interface Choice {
 }
 
 export interface PaneToPage {
+  facts: {
+    project: string;
+    tab: string;
+    title: string;
+    none: string | null;
+    words: boolean;
+    sections: {
+      title: string | null;
+      card: boolean;
+      note: string | null;
+      facts: { name: string; value: string; now: boolean }[];
+    }[];
+  };
+  findings: {
+    project: string;
+    tab: string;
+    rows: {
+      id: number;
+      kind: 'error' | 'warning' | 'info';
+      name: string;
+      title: string;
+      lines: string[];
+      last: string[];
+      spoken: string;
+      go: boolean;
+    }[];
+    failed: { text: string; again: string | null; off: string | null } | null;
+    checking: { name: string; slow: string; after: number } | null;
+    empty: string | null;
+    note: string | null;
+    at: number | null;
+  };
   drawing: { room: Room; parts: { caption: string; svg: string; height: number; hidden: string }[] };
   pane: {
     room: Room;
