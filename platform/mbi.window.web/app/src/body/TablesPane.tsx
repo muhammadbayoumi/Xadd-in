@@ -95,21 +95,24 @@ document.addEventListener('keydown', event => {
 });
 
 // A press takes the text of an open cell, and the row that it makes moves what stands below. The browser then finds another element at
-// the release, and gives the button no click. Heard here before any table hears the press, so this is where the user saw the button.
-let pressed: { button: Element; seen: DOMRect } | undefined;
+// the release, gives a button no click, and a second press lands on another row. Heard here before any table hears the press, so this
+// is where the user saw what they pressed.
+let pressed: { part: Element; seen: DOMRect } | undefined;
 document.addEventListener('mousedown', ({ button: key, target }) => {
-  const button = key === 0 && target instanceof Element && target.closest('.tables button');
-  pressed = button ? { button, seen: button.getBoundingClientRect() } : undefined;
+  const part = key === 0 && target instanceof Element && target.closest('.tables :is(button, td)');
+  pressed = part ? { part, seen: part.getBoundingClientRect() } : undefined;
 }, true);
+// Whoever moves the page themself while they hold the button has left what they pressed.
+for (const act of ['wheel', 'keydown']) document.addEventListener(act, () => { pressed = undefined; }, { capture: true, passive: true });
 document.addEventListener('mouseup', ({ button: key, target, clientX, clientY, detail }) => {
   if (key !== 0 || !pressed) return;
-  const { button, seen } = pressed, now = button.getBoundingClientRect();
+  const { part, seen } = pressed, now = part.getBoundingClientRect();
   pressed = undefined;
   // A box can have come over the page since the press.
   if (!(target instanceof Element && target.closest('.tables'))) return;
-  if (!button.isConnected || button.contains(target) || (now.top === seen.top && now.left === seen.left)) return;
+  if (!part.isConnected || part.contains(target) || (now.top === seen.top && now.left === seen.left)) return;
   if (clientX < seen.left || clientX >= seen.right || clientY < seen.top || clientY >= seen.bottom) return;
-  button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+  if (part.matches('button')) part.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
   // The second press of a double one lands on what has come under the pointer.
   ignoreSecondClick(document);
 }, true);

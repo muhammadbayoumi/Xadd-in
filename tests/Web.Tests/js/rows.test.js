@@ -387,7 +387,7 @@ test('A late undo leaves who typed in the other table', async () => {
     await keys(...before);
     page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 2, column: 'Length', edit: page.sent.find(({ t }) => t === 'undo').edit });
     await keys(...(before.length === 1 ? ['Enter'] : []), '8', 'Enter');
-    equal([before.length, typed().map(({ table, row, text }) => [table, row, text])], [before.length, [['sizes', 1, '7'], ['sizes', 2, '8']]]);
+    equal([before.length, typed().map(({ table, row, column, text }) => [table, row, column, text])], [before.length, [['sizes', 1, 'Width', '7'], ['sizes', 2, 'Width', '8']]]);
   }
 });
 
@@ -447,6 +447,64 @@ test('A lower Add covered since the press adds nothing', async () => {
   cover.style.cssText = 'position: fixed; inset: 0; z-index: 9999;';
   await mouse('mouseReleased', left + 10, top + 10, { button: 'left', clickCount: 1 });
   equal([sent('typed').length, sent('add').length], [1, 0]);
+});
+
+test('A press that the wheel moves deletes nothing', async () => {
+  const page = await openPage(800, 560), doc = page.document;
+  page.say(tableOf(200, 4, { head: { deletes: true, keys: [0] } }));
+  await new Promise(resolve => page.requestAnimationFrame(resolve));
+  const bin = doc.querySelector('[data-row="10"] .table-action button'), { left, top } = bin.getBoundingClientRect(), x = left + 8, y = top + 8;
+  await mouse('mouseMoved', x, y);
+  await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseWheel', x, y, { button: 'left', buttons: 1, deltaX: 0, deltaY: 102 });
+  await until(() => bin.getBoundingClientRect().top <= top - 68);
+  equal(bin.isConnected, true);
+  await mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 });
+  equal(page.sent.filter(({ t }) => t === 'delete'), []);
+});
+
+test('A double press on a lower cell stays on it', async () => {
+  const { under, sent } = await above({ ...sizes, rows: [{ id: 1, texts: ['A', '600'] }, { id: 2, texts: ['B', '400'] }] });
+  const { left, top } = under.querySelector('[data-row="2"] [data-at="1"]').getBoundingClientRect();
+  for (const clickCount of [1, 2]) {
+    await mouse('mousePressed', left + 20, top + 10, { button: 'left', buttons: 1, clickCount });
+    await mouse('mouseReleased', left + 20, top + 10, { button: 'left', clickCount });
+  }
+  await keys('7', 'Enter');
+  equal(sent('typed').slice(1).map(({ row, column, text }) => [row, column, text]), [[2, 'Width', '7']]);
+});
+
+test('A drag from under the head takes more rows', async () => {
+  const page = await openPage(800, 560), doc = page.document;
+  page.say(tableOf(200));
+  const drawn = () => new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+  await drawn();
+  const card = doc.querySelector('.table-card'), under = () => doc.querySelector('.table-grid th').getBoundingClientRect().bottom;
+  card.scrollTop = 34 * 20 + 20;
+  await drawn();
+  const cell = [...doc.querySelectorAll('[data-row] [data-at="1"]')].map(each => each.getBoundingClientRect()).find(({ top, bottom }) => top < under() && bottom > under());
+  equal(Math.round(cell.bottom - under()), 14);
+  const x = cell.left + 20, y = under() + 4;
+  await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseMoved', x, y - 12, { button: 'left', buttons: 1 });
+  await until(() => doc.querySelectorAll('[aria-selected="true"]').length > 2);
+  await mouse('mouseReleased', x, y - 12, { button: 'left', clickCount: 1 });
+});
+
+test('A drag from under the first column takes more', async () => {
+  const page = await openPage(800, 560), doc = page.document;
+  page.say(tableOf(20, 20));
+  const drawn = () => new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+  await drawn();
+  const card = doc.querySelector('.table-card'), place = at => doc.querySelector(`[data-row="3"] [data-at="${at}"]`).getBoundingClientRect();
+  card.scrollLeft = place(1).left - place(0).right + 30;
+  await drawn();
+  equal(Math.round(place(0).right - place(1).left), 30);
+  const x = place(0).right + 6, y = place(1).top + 10;
+  await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseMoved', x - 14, y, { button: 'left', buttons: 1 });
+  await until(() => doc.querySelectorAll('[data-picked]').length === 2);
+  await mouse('mouseReleased', x - 14, y, { button: 'left', clickCount: 1 });
 });
 
 test('Two presses on Add make two rows with their keys', async () => {

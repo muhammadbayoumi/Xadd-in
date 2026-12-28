@@ -47,8 +47,15 @@ document.addEventListener('mousedown', ({ target }) => {
   const cell = target instanceof Element ? target.closest('.table-grid td') : null, card = cell?.closest('.table-card');
   begun = undefined;
   if (!cell || !card) return;
-  const { left, top, right, bottom } = cell.getBoundingClientRect(), box = card.getBoundingClientRect();
-  begun = { left, top, right: Math.min(right, box.right), bottom: Math.min(bottom, box.top + card.clientTop + card.clientHeight) };
+  const { left, top, right, bottom } = cell.getBoundingClientRect(), box = card.getBoundingClientRect(), page = card.closest('.table')!.parentElement!.getBoundingClientRect();
+  // The head, the first column and the bins stay in view, and hide what scrolls under them.
+  const first = cell.matches('.table-left, .table-first') ? null : cell.parentElement!.querySelector('.table-first'), bin = cell.parentElement!.querySelector('.table-action');
+  begun = {
+    left: Math.max(left, first?.getBoundingClientRect().right ?? left),
+    top: Math.max(top, box.top + card.clientTop + rowHeight, page.top),
+    right: Math.min(right, bin?.getBoundingClientRect().left ?? right, box.left + card.clientLeft + card.clientWidth),
+    bottom: Math.min(bottom, box.top + card.clientTop + card.clientHeight, page.bottom),
+  };
 }, true);
 let tables = 0; // Two tables can have one title, so each names its current cell by a number of its own.
 const tail = 6; // Characters that a name cut in the middle keeps of its end: the same.
