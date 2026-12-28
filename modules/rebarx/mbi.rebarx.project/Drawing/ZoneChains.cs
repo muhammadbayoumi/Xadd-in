@@ -109,7 +109,7 @@ namespace mbi.rebarx.ui.drawing
             void Chain<T>(IEnumerable<T> zones, string kind, Func<T, string> bar) where T : PileZoneRow
             {
                 var current = new List<(double Top, double Bottom, bool Level)>();
-                double lastLevel = double.NegativeInfinity;
+                double lastLevel = double.NegativeInfinity, upright = double.NegativeInfinity;   // the feet of the last level words and the last upright ones
                 foreach (T zone in zones)
                 {
                     double from = zone.From / _down, to = Math.Min(foot, zone.To / _down);
@@ -134,6 +134,7 @@ namespace mbi.rebarx.ui.drawing
                             halo: false, lineBreak: inside ? 2 * half + 2 : 0));
                         ink.Add((inside ? x - Height * (Label.AscentPerEm + Label.DescentPerEm) / Label.CapHeightPerEm / 2 : x, mid - half, mid + half));
                         current.Add((mid - half, mid + half, false));
+                        upright = mid + half;
                         continue;
                     }
                     double wide = _width(figure);
@@ -142,7 +143,7 @@ namespace mbi.rebarx.ui.drawing
                     double size = level ? 2.5 : Height;
                     if (level)
                     {
-                        lastLevel = Math.Max(mid, lastLevel + 3.2);
+                        lastLevel = Math.Max(Math.Max(mid, lastLevel + 3.2), upright + 1 + levelRise);
                         // Under the soffit's line where it would cross the figure.
                         if (lastLevel > soffitAt - 1 && lastLevel - levelRise < soffitAt + 1) lastLevel = soffitAt + 1 + levelRise;
                     }
@@ -151,6 +152,7 @@ namespace mbi.rebarx.ui.drawing
                     ink.Add(level ? (x, lastLevel - levelRise, lastLevel) : (x, mid - wide / 2, mid + wide / 2));
 
                     current.Add((ink.Last().Top, ink.Last().Bottom, level));
+                    if (!level) upright = mid + wide / 2;
                     foreach (string words in new[] { kind + " " + steel, steel })
                     {
                         double half = _width(words) / 2;

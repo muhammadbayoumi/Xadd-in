@@ -155,7 +155,8 @@ namespace RebarX.UI.Tests
         {
             var headers = RebarXTables.Settings.Columns.Select(c => (object)c.Header).ToArray();
             var row = SettingsWith(PileTables.TransverseBelowHead, true);
-            var old = Sheet.ReadUnder(RebarXTables.Settings, headers.Take(headers.Length - 1).ToArray(), row.Take(row.Length - 1).ToArray());
+            int box = RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(PileTables.TransverseBelowHead);
+            var old = Sheet.ReadUnder(RebarXTables.Settings, headers.Take(box).ToArray(), row.Take(box).ToArray());
             PileSchedule Build(TableSnapshot settings) => PileSchedule.Build(PileInput.Read(Example.Workbook(settings)).Project);
             var before = Build(old);
             var ticked = Build(Example.Settings(row));
@@ -1169,7 +1170,7 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.FullStockBars),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.DetailingReference),
                                         "Spiral into the pile cap", "Spiral height in the pile cap", "Spiral and rings 75 mm from head", "Legal owner",
-                                        "Zone lengths" },
+                                        "Zone lengths", "Warning choices" },
                          headers.Skip(embedment + 1));
             Assert.Equal(37, settings.Problems.Count);
             Assert.True(input.Project.Preferences.TransverseBelowHead);

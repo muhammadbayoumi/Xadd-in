@@ -864,9 +864,8 @@ namespace RebarX.UI.Tests
             Assert.DoesNotMatch(InternalCode, words);
         }
 
-        // The Legal owner control belongs to the new Settings page (#1948).
         private static IEnumerable<string> VisibleSettingsHeaders() => RebarXTables.Settings.Columns
-            .Select(c => c.Header).Where(h => h != RebarXTables.LegalOwnerSpec.Header);
+            .Select(c => c.Header).Except(RebarXSettings.NotShown);
 
         [Fact]
         public void Every_Settings_column_shows_once_in_the_sections()

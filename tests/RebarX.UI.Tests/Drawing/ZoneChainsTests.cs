@@ -265,6 +265,8 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData("short")]
         [InlineData("soffit")]
         [InlineData("pushed")]
+        [InlineData("short after a figure")]
+        [InlineData("short after joined")]
         [InlineData("rings")]
         [InlineData("unknown")]
         [InlineData("range")]
@@ -278,6 +280,9 @@ namespace RebarX.UI.Tests.Drawing
                 "short" => Example(1200, 30000, new[] { 100, 200, 300, 30000 }),
                 "soffit" => Example(1200, 40000, new[] { 40000 }, cap: true),
                 // The first zone's figure goes under the soffit, into the second zone.
+                // A flat length right under an upright one.
+                "short after a figure" => Example(1200, 18000, new[] { 400, 450, 18000 }),
+                "short after joined" => Example(1200, 18000, new[] { 1500, 1550, 18000 }),
                 "pushed" => Example(600, 30000, new[] { 100, 800, 30000 }, cap: true, embedment: 100),
                 "rings" => Example(1200, 9000, new[] { 9000 }, rings: 11900),
                 "unknown" => PileBottomTests.Type(new double?[] { null }),

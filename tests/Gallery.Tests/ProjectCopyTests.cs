@@ -90,7 +90,7 @@ namespace Gallery.Tests
 
                     var owner = WebProduct.RebarX(log);
                     using (var projects = WebProduct.ProjectsFor(owner, log))
-                    using (var engine = new WebEngine(root))
+                    using (var engine = new WebEngine(root, HoldWatch.Instance))
                     {
                         var project = projects.OpenAsync(path).Result.Project;
                         void TryWindow(string look, int before, int after)

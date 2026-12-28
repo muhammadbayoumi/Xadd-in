@@ -113,6 +113,7 @@ namespace RebarX.UI.Tests
                     "Spiral and rings 75 mm from head | Boolean | optional | ",
                     "Legal owner | Choice | optional |  | Contractor; Contractor's designer; Owner's consultant; Owner's designer; PMO; Owner",
                     "Zone lengths | Choice | optional |  | Beside the line; In a break of the line",
+                    "Warning choices | Text | optional | ",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -292,7 +293,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(table.KeyHeaders.Count, table.KeyHeaders.Distinct().Count());
                 used.UnionWith(core.Except(new[]
                 {
-                    RebarXTables.Zone, RebarXTables.Length, RebarXTables.LegalOwner, RebarXTables.DrawnBy, RebarXTables.CheckedBy,
+                    RebarXTables.Zone, RebarXTables.Length, RebarXTables.LegalOwner, RebarXTables.WarningChoices, RebarXTables.DrawnBy, RebarXTables.CheckedBy,
                     RebarXTables.ApprovedBy, RebarXTables.Notes, RebarXTables.BarSizes,
                 }));
             }
@@ -378,6 +379,7 @@ namespace RebarX.UI.Tests
                 CellValue.FromBoolean(false), CellValue.Empty, CellValue.FromBoolean(true),
                 CellValue.FromText("Contractor"),   // the title block's legal owner (#1557)
                 CellValue.FromText("Beside the line"),   // the elevation's zone lengths (#2520)
+                CellValue.Empty,   // Warning choices
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

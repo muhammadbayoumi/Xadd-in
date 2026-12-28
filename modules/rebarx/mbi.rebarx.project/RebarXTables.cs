@@ -83,6 +83,9 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal const string LegalOwner = "LegalOwner";
 
+        /// <summary>The rules the project turns off for reports.</summary>
+        internal const string WarningChoices = "WarningChoices";
+
         /// <summary>
         /// The Settings column the project's bar sizes are typed in, a list separated by commas (#1301, part a): each entry
         /// checked by <see cref="CheckBarSizes"/> against the core's range (<see cref="PileTables.MinBar"/> to
@@ -349,6 +352,7 @@ namespace mbi.rebarx.ui
                 Flag(PileTables.TransverseBelowHead, PilePreferences.DefaultTransverseBelowHead),
                 LegalOwnerColumn,
                 Option<ZoneLengths>(PileTables.ZoneLengths, ZoneLengthsName, header: "Zone lengths", warnOnInvalidChoice: true),
+                new Column(WarningChoices, new ColumnSpec(Words(WarningChoices), ColumnType.Text, required: false, quietWhenMissing: true)),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "

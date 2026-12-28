@@ -36,13 +36,13 @@ namespace mbi.rebarx.pages
             new BodyNote(NotDrawnText(type), HasIssues(type) && issues != null ? new Func<PagePlace>(() => issues(type.Mark)) : null);
 
         internal static DrawingBody Drawing(RebarXSheets sheets, string mark, string view, Action<string> choose,
-                                            Action<string> show, Func<string, PagePlace> issues)
+                                            Action<string> show, Func<string, PagePlace> issues, string whyNone)
         {
             PileDrawings drawings = sheets?.Drawings;
             var notes = drawings?.LeftOut.Select(t => NotDrawn(t, issues)).ToList();
             if (drawings == null || drawings.Types.Count == 0)
             {
-                var empty = DrawingView.None(DrawingsView, DrawingsView, "Nothing to draw yet.");
+                var empty = DrawingView.None(DrawingsView, DrawingsView, whyNone ?? "Nothing to draw yet.");
                 return new DrawingBody(new[] { empty }, empty.Id, notes: notes);
             }
 

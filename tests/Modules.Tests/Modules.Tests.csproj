@@ -56,6 +56,7 @@
     <Compile Include="..\..\mbiXaddin\Core\UI\ModuleFailureCopy.cs" Link="Host\ModuleFailureCopy.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ModuleRuntimeMap.cs" Link="Host\ModuleRuntimeMap.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ExcelResultWriteResult.cs" Link="Host\ExcelResultWriteResult.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\PrintedWrite.cs" Link="Host\PrintedWrite.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ResultSheetsMap.cs" Link="Host\ResultSheetsMap.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ExcelTableCreationResult.cs" Link="Host\ExcelTableCreationResult.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\TableCreationMap.cs" Link="Host\TableCreationMap.cs" />
