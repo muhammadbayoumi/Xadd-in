@@ -483,7 +483,7 @@ namespace RebarX.Core.Tests
             {
                 "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL WHERE THE BARS CHANGE SIZE,",
                 " AND STAGGERED BY AT LEAST 475 mm (H8), 575 mm (H10), 700 mm (H12), 925 mm (H16),",
-                " 1150 mm (H20), 1425 mm (H25), 3375 mm (H32), 2275 mm (H40) ELSEWHERE.",
+                " 1150 mm (H20), 1425 mm (H25), 3475 mm (H32), 2275 mm (H40) ELSEWHERE.",
             }, 160000, 200000, zones, 0);
         }
 

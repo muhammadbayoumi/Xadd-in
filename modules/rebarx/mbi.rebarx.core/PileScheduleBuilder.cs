@@ -2577,17 +2577,32 @@ namespace mbi.rebarx.core
             var grids = runs.Select(StaggeredFirst).ToList();
             if (grids.All(double.IsNaN)) return grids;
             // Find joints before filtering: runs adjacent in a stretch may not be neighbours on their line.
-            // A zero length here takes the neighbouring lap's length.
-            var fixedLaps = runs.Skip(1)
-                .Where((next, i) => runs[i].Line == next.Line
-                                    && RunAsCut(next).From + Tol < RunAsCut(runs[i]).To)
-                .Select(next => (next.Line, lap: new LaidLap(RunAsCut(next).From, 0))).ToList();
+            var fixedLaps = new List<(Line Line, LaidLap lap)>();
+            for (int i = 1; i < runs.Count; i++)
+            {
+                if (runs[i - 1].Line != runs[i].Line) continue;
+                Piece lower = RunAsCut(runs[i]);
+                double length = Math.Min(RunAsCut(runs[i - 1]).To, lower.To) - lower.From;
+                if (length > Tol) fixedLaps.Add((runs[i].Line, new LaidLap(lower.From, length)));
+            }
             var firsts = new List<double>(grids);
             foreach (var stretch in BundleStretches(runs, grids))
             {
                 var indices = Enumerable.Range(0, runs.Count).Where(i => double.IsNaN(grids[i]) || stretch.Contains(i)).ToList();
-                var cuts = CutStretch(indices.Select(i => runs[i]).ToList(), indices.Select(i => grids[i]).ToList(),
-                                      feet, fixedLaps.ToList());
+                var bars = indices.Select(i => runs[i]).ToList();
+                var grid = indices.Select(i => grids[i]).ToList();
+                var cuts = CutStretch(bars, grid, feet, fixedLaps.ToList());
+                if (fixedLaps.Count > 0)
+                {
+                    var score = Shortfalls(bars, cuts, feet, fixedLaps);
+                    if (score.Worst > Tol)
+                    {
+                        // Retry the old search, but judge both cuts against the actual overlaps. Keep the old cut on ties.
+                        var unmeasured = fixedLaps.Select(x => (x.Line, new LaidLap(x.lap.Top, 0))).ToList();
+                        var previous = CutStretch(bars, grid, feet, unmeasured);
+                        if (Shortfalls(bars, previous, feet, fixedLaps).CompareTo(score) <= 0) cuts = previous;
+                    }
+                }
                 for (int j = 0; j < indices.Count; j++)
                     if (stretch.Contains(indices[j])) firsts[indices[j]] = cuts[j];
             }
@@ -2610,6 +2625,35 @@ namespace mbi.rebarx.core
             return stretches;
         }
 
+        // A stock lap ending at a cage joint is deliberately level (#1222).
+        private IEnumerable<LaidLap> Inside(Piece run, double first, List<double> feet) =>
+            LapsOf(run, first).Where(lap => feet.All(foot => Math.Abs(lap.Top + lap.Length - foot) > Tol));
+
+        // Count each pair once when adding its stock lap. Two fixed joints cannot be moved by either cut.
+        private (double Worst, double Total, int Count) Shortfalls(List<PlacedRun> runs, List<double> cuts,
+            List<double> feet, List<(Line Line, LaidLap lap)> fixedLaps)
+        {
+            var laid = fixedLaps.ToList();
+            double worst = 0, total = 0;
+            for (int i = 0; i < runs.Count; i++)
+            {
+                Piece run = RunAsCut(runs[i]);
+                if (!RunCuts(run)) continue;
+                foreach (var lap in Inside(run, cuts[i], feet))
+                {
+                    foreach (var other in laid)
+                    {
+                        if (other.Line == runs[i].Line) continue;
+                        double shortfall = Shortfall(lap, other.lap);
+                        worst = Math.Max(worst, shortfall);
+                        total += Math.Max(0, shortfall);
+                    }
+                    laid.Add((runs[i].Line, lap));
+                }
+            }
+            return (Math.Round(worst, 3), Math.Round(total, 3), laid.Count - fixedLaps.Count);
+        }
+
         /// <summary>
         /// Prefer whole stock (#1624), then the rank's grid, then the longest first piece that clears.
         /// Where lap lengths vary (#1580), retry without the preference for whole stock.
@@ -2618,9 +2662,6 @@ namespace mbi.rebarx.core
         private List<double> CutStretch(List<PlacedRun> runs, List<double> grids, List<double> feet,
                                         List<(Line Line, LaidLap lap)> laid)
         {
-            // A stock lap ending at a cage joint is deliberately level (#1222).
-            IEnumerable<LaidLap> Inside(Piece run, double first) =>
-                LapsOf(run, first).Where(lap => feet.All(foot => Math.Abs(lap.Top + lap.Length - foot) > Tol));
             var firsts = new List<double>(grids);
             var before = new int[runs.Count];
             int joints = laid.Count;
@@ -2656,7 +2697,7 @@ namespace mbi.rebarx.core
                 PlacedRun p = runs[i];
                 firsts[i] = first;
                 Piece run = RunAsCut(p);
-                if (RunCuts(run)) laid.AddRange(Inside(run, first).Select(lap => (p.Line, lap)));
+                if (RunCuts(run)) laid.AddRange(Inside(run, first, feet).Select(lap => (p.Line, lap)));
             }
 
             int Fit(int start, bool plain)
@@ -2684,7 +2725,8 @@ namespace mbi.rebarx.core
                 }
                 Piece run = RunAsCut(p);
                 var others = laid.Where(x => x.Line != p.Line).Select(x => x.lap).ToList();
-                bool Clears(double first) => Inside(run, first).All(x => others.All(y => Clear(x, y)));
+                bool Clears(double first) => Inside(run, first, feet).All(x => others.All(y =>
+                    y.Length == 0 ? Math.Abs(x.Top - y.Top) >= Stagger(x.Length) - Tol : Shortfall(x, y) <= Tol));
                 if (plain && Clears(double.NaN)) yield return double.NaN;
                 if (Clears(grid)) yield return grid;
                 foreach (double first in LongestFirst(run, others))
@@ -2800,12 +2842,11 @@ namespace mbi.rebarx.core
                         IssueText.Computed("required", Apart(upper.Length, lower.Length)) });
         }
 
-        /// <summary>Whether two laps of a bundle are a stagger apart or more (<see cref="Apart"/>).</summary>
-        private bool Clear(LaidLap one, LaidLap other)
+        /// <summary>Required stagger minus the distance between lap starts, in mm. A negative value means clearance.</summary>
+        private double Shortfall(LaidLap one, LaidLap other)
         {
             LaidLap upper = one.Top < other.Top ? one : other, lower = one.Top < other.Top ? other : one;
-            double above = upper.Length > 0 ? upper.Length : lower.Length, below = lower.Length > 0 ? lower.Length : above;
-            return lower.Top - upper.Top >= Apart(above, below) - Tol;
+            return Apart(upper.Length, lower.Length) - (lower.Top - upper.Top);
         }
 
         /// <summary>
