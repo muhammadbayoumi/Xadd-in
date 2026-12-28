@@ -37,6 +37,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, more wide piles with many sections now get their sections sheet. Before, the sheet was refused as too wide, or printed without a spiral or ring detail, because it kept room for details beside sections that have none.
 - In RebarX, a wide pile with many sections can now have its sections drawn at 1:30 or 1:40. Before, the sheet was refused where they did not fit at 1:25. Where a section has many bar names close together, their lines now bend so that no name covers another.
 - In RebarX, an Arabic note with ≥ or ≤ now prints the sign facing the right way on the sheet. Before, an Arabic note that asked for a cover of at least 75 mm printed as if it said at most 75 mm.
+- In RebarX, Export PDF also saves the bar schedule of the pile type on A4, in the form of BS 8666, beside its sheets.
 - RebarX now warns whenever a spiral's pitch is rounded, a short spiral zone is left out, or the last ring and turn stop above the pile's toe.
 - RebarX's drawings write the same spiral pitch everywhere: the one that is made.
 - The window now opens at the size you left it on a second screen that uses another scaling. Before, it could open there at the wrong size, and change again each time you closed and opened it.
@@ -236,6 +237,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX's sheet 2, the ring detail now names every ring mark of one bar size, each with its own count, A and length.
 - On RebarX's sheet 2, the dot of each callout on the elevation now stands clear of the rings, the spiral and the laps, so it points at its own bar only.
 - In RebarX, if Excel refuses to put a deleted zone back, the other zones keep their numbers. A late read after Undo keeps your typing in the right pile, leaves removed zones off the page and shows the formula notice alongside the refusal.
+- In RebarX, the bar schedule's sheet names the A4 schedule to cut and bend from.
 - RebarX now uses the actual overlap where bundled bars change size to stagger their laps. This can clear a K-14 warning and change the number and weight of bars.
 - On RebarX's sheet 2, where two laps of the main bars are close together, each length now stands beside its own bracket.
 - RebarX now draws sheet 2 for small piles, 300 to 740 mm across, which it refused where a ring's lap was long for the ring.

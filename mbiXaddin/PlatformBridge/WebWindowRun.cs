@@ -150,7 +150,7 @@ namespace mbiXaddin.PlatformBridge
 
         private static void OpenWindow(ShellHostServices services, IntPtr excel, IPagedProduct owner, Func<ThemeSignalSource> theme, OpenProject project, IShellWindowApi api)
         {
-            _engine = new WebEngine(Path.Combine(Paths.ModulesDir, "web", "excel"));
+            _engine = new WebEngine(Path.Combine(Paths.ModulesDir, "web", "excel"), HoldWatch.Instance);
             try
             {
                 byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));

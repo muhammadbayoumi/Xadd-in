@@ -689,6 +689,7 @@
   <!-- What a Developer build's button runs to open the web window from Excel (#2029). The window's own files are above and ship
        with every build. -->
   <ItemGroup Condition=" '$(Configuration)' == 'Debug' ">
+    <Compile Include="PlatformBridge\HoldWatch.cs" />
     <Compile Include="PlatformBridge\WebWindowRun.cs" />
     <!-- The gallery's own copy of a workbook, which its tests hold. -->
     <Compile Include="..\tools\gallery\ProjectCopy.cs">
