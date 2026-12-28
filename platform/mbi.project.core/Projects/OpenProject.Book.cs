@@ -13,10 +13,10 @@ namespace mbi.platform.projects
             News = news;
         }
 
-        internal BookAnswer(WriteOutcome outcome, string table, string detail, ProjectNews news = null)
+        internal BookAnswer(WriteOutcome outcome, string tableId, string detail, ProjectNews news = null)
         {
             Outcome = outcome;
-            Table = table;
+            TableId = tableId;
             Detail = detail;
             News = news;
         }
@@ -24,8 +24,8 @@ namespace mbi.platform.projects
         /// <summary>Written where it went well; else what the program answered, such as Busy while a cell is being edited there.</summary>
         internal WriteOutcome Outcome { get; } = WriteOutcome.Written;
 
-        /// <summary>The name of the table it stopped at, or null.</summary>
-        internal string Table { get; }
+        /// <summary>The id of the table it stopped at, or null.</summary>
+        internal string TableId { get; }
 
         /// <summary>A sentence for the log, or null.</summary>
         internal string Detail { get; }
@@ -78,7 +78,7 @@ namespace mbi.platform.projects
                 ReadResult read = cells.Read(schema);
                 if (read.Found) tables.Add(schema.TableId, ContentOf(read.Snapshot));
                 else if (read.Outcome == WriteOutcome.Missing) lacks.Add(schema.TableId);
-                else return new BookAnswer(read.Outcome, schema.DefaultName, read.Detail);
+                else return new BookAnswer(read.Outcome, schema.TableId, read.Detail);
                 if (read.Found && read.Snapshot.HasFormulas) formulas.Add(schema.TableId);
             }
             return tables.Count == 0 ? new BookAnswer(WriteOutcome.Missing, null, "The workbook has none of the project's tables.") : new BookAnswer(TakeIn(tables, lacks, formulas, questions));
@@ -286,15 +286,15 @@ namespace mbi.platform.projects
                 WriteResult result = writing.Run(cells);
                 if (!writing.HasCalled) _unsure.Remove(schema.TableId);
                 if (result.Outcome == WriteOutcome.Written) continue;
-                stopped = new BookAnswer(result.Outcome, schema.DefaultName, result.Detail);
+                stopped = new BookAnswer(result.Outcome, schema.TableId, result.Detail);
                 break;
             }
             ProjectNews news = null;
             if (_unsure.Count > 0) news = Meet(cells, _book.Questions).News;
             else lock (_gate) _wrote = null;
-            if (stopped != null) return new BookAnswer(stopped.Outcome, stopped.Table, stopped.Detail, news);
+            if (stopped != null) return new BookAnswer(stopped.Outcome, stopped.TableId, stopped.Detail, news);
             TableSchema lost = Product.Format.Tables.FirstOrDefault(s => _bookLacks.Contains(s.TableId) && !_now[s.TableId].HoldsWhat(Product.Format.Starting(s)));
-            return lost == null ? new BookAnswer(news) : new BookAnswer(WriteOutcome.Missing, lost.DefaultName, "The workbook has no table '" + lost.DefaultName + "' any more.", news);
+            return lost == null ? new BookAnswer(news) : new BookAnswer(WriteOutcome.Missing, lost.TableId, "The workbook has no table '" + lost.DefaultName + "' any more.", news);
         }
 
         /// <summary>The questions as the workbook is to hold them, or null for none, once every table is written.</summary>
@@ -307,6 +307,56 @@ namespace mbi.platform.projects
         internal void WroteQuestions()
         {
             lock (_gate) if (_book != null) _book = new Kept(_book.Tables, _questions, _book.Names);
+        }
+
+        /// <summary>
+        /// Brings an open workbook and the project together: what changed there comes in, and what the project has and the workbook lacks goes into its
+        /// cells, with the questions that wait. The workbook is not saved, and the project counts as unsaved still. Called on the project's thread,
+        /// while no save runs.
+        /// </summary>
+        /// <returns>What came, and where it stopped: then nothing after that is written.</returns>
+        internal BookAnswer GiveTo(IOpenBook book)
+        {
+            if (book == null) throw new ArgumentNullException(nameof(book));
+            BookAnswer met = LookAt(book);
+            if (met.Outcome != WriteOutcome.Written) return met;
+            BookAnswer given = Heard(WriteTo(book.Cells));
+            ProjectNews news = ProjectNews.Of(met.News, given.News);
+            if (given.Outcome == WriteOutcome.Written && book.Questions != QuestionsForBook)
+            {
+                WriteResult asked = book.WriteQuestions(QuestionsForBook);
+                if (asked.Outcome != WriteOutcome.Written) return Heard(new BookAnswer(asked.Outcome, null, asked.Detail, news));
+            }
+            if (given.Outcome == WriteOutcome.Written) WroteQuestions();
+            return new BookAnswer(given.Outcome, given.TableId, given.Detail, news);
+        }
+
+        /// <summary>
+        /// Saves the project through its open workbook: <see cref="GiveTo"/>, the results worked out now, and then the program saves it, with whatever else
+        /// was changed in it. The file is to be read then, for <see cref="BookSaved"/>.
+        /// </summary>
+        /// <param name="book">The workbook of the project's own file.</param>
+        /// <param name="noResults">Why the results are not in it, or null.</param>
+        /// <returns>What came, and where it stopped: then it is not saved.</returns>
+        internal BookAnswer SaveIn(IOpenBook book, out string noResults)
+        {
+            noResults = null;
+            BookAnswer given = GiveTo(book);
+            if (given.Outcome != WriteOutcome.Written) return given;
+            ProjectFileResults results = ResultsAs(Name, out noResults);
+            if (results != null) noResults = book.WriteResults(results);
+            WriteResult saved = book.Save();
+            return Heard(new BookAnswer(saved.Outcome, null, saved.Detail, given.News));
+        }
+
+        /// <summary>What changed in an open workbook comes in (<see cref="Meet"/>).</summary>
+        internal BookAnswer LookAt(IOpenBook book) => Heard(Meet(book.Cells, book.Questions));
+
+        // What the program refused for no reason that a sentence tells is in the log.
+        private BookAnswer Heard(BookAnswer answer)
+        {
+            if (answer.Outcome == WriteOutcome.Failed) _log.Warning("The open workbook of '" + Name + "' refused a call. " + answer.Detail);
+            return answer;
         }
 
         /// <summary>

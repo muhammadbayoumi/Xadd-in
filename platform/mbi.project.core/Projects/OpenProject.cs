@@ -407,20 +407,32 @@ namespace mbi.platform.projects
         internal Saving Take(string path, bool over)
         {
             TakeWhatCame();
+            string noResults;
+            ProjectFileResults results = ResultsAs(FilePaths.NameOf(path), out noResults);
+            lock (_gate)
+            {
+                var kept = new Kept(Copy(), _questions, new WindowNames(Edits.Current));
+                var content = new ProjectFileContent(kept.Tables.Values.ToList(), results, kept.Questions, _date1904);
+                var saving = new Saving(path, over, content, kept, noResults, Named.ToDictionary(v => v, v => NamesOf(v)));
+                _saves.Add(saving);
+                return saving;
+            }
+        }
+
+        // The results of now for a file, which has its name in them. Null where there are none; noResults says why, where that is a fault.
+        private ProjectFileResults ResultsAs(string name, out string noResults)
+        {
             lock (_gate)
             {
                 _fresh = null;
-                _savingAs = FilePaths.NameOf(path);
+                _savingAs = name;
             }
-            string noResults = Calculate();
+            noResults = Calculate();
             lock (_gate)
             {
                 _savingAs = null;
-                var kept = new Kept(Copy(), _questions, new WindowNames(Edits.Current));
-                var content = new ProjectFileContent(kept.Tables.Values.ToList(), _fresh, kept.Questions, _date1904);
-                var saving = new Saving(path, over, content, kept, _fresh == null ? noResults : null, Named.ToDictionary(v => v, v => NamesOf(v)));
-                _saves.Add(saving);
-                return saving;
+                if (_fresh != null) noResults = null;
+                return _fresh;
             }
         }
 

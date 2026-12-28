@@ -42,6 +42,9 @@ namespace mbi.window.pages
         /// <summary>Brings a project to the front: it was opened just now, or something of it needs the user.</summary>
         void Show(OpenProject project);
 
+        /// <summary>Minimizes the window to its button in the taskbar: the user goes on in the spreadsheet program.</summary>
+        void Minimize();
+
         /// <summary>Shows the page of the projects (<see cref="ProjectPlaces.Start"/>, <see cref="ProjectPlaces.Rows"/>): it has something to say.</summary>
         void ShowProjects();
 

@@ -20,6 +20,10 @@ namespace mbi.platform.projects
 
         /// <summary>What came from the other program, table by table.</summary>
         public IReadOnlyList<JoinArrival> Arrivals { get; }
+
+        /// <summary>What came with one join, and what came with the next. Null where neither brought anything.</summary>
+        internal static ProjectNews Of(ProjectNews first, ProjectNews next) =>
+            first == null ? next : next == null ? first : new ProjectNews(first.Notes.Concat(next.Notes).ToList(), first.Arrivals.Concat(next.Arrivals).ToList());
     }
 
     /// <summary>A project as one side of a join has it: every table, and its questions as a file holds them.</summary>

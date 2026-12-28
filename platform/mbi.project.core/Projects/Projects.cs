@@ -441,6 +441,16 @@ namespace mbi.platform.projects
             return _scheduler.Background(() => Read(path, project.Product));
         }
 
+        /// <summary>Reads the file of a project that is open, as the spreadsheet program saved it just now (<see cref="OpenProject.BookSaved"/>). What goes wrong is an answer.</summary>
+        /// <exception cref="ArgumentException">The project is not one of this list's, or has no file.</exception>
+        internal Task<ProjectFileOpened> LookAsync(OpenProject project)
+        {
+            string path;
+            lock (_gate) path = project != null && _all.Contains(project) ? project.Path : null;
+            if (path == null) throw new ArgumentException("A project open here that has a file.", nameof(project));
+            return _scheduler.Background(() => _files.OpenAsync(project.Product.Format, path));
+        }
+
         /// <summary>Puts a project in the place of another one, which closes, and what is unsaved in it goes. Where that one is closed already, the new one closes.</summary>
         internal void Replace(OpenProject project, OpenProject with)
         {

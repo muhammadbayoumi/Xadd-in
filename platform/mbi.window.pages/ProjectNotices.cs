@@ -8,8 +8,8 @@ using mbi.window.core;
 namespace mbi.window.pages
 {
     /// <summary>
-    /// The banners of an open project about what another program did to its file (#1956, section 4.1): what came, which typed values it
-    /// replaced, with the button that puts them back, and the questions that only the user can answer, one at a time.
+    /// The banners of an open project about what another program did to its file, or the user to its open workbook (#1956, section 4.1): what came,
+    /// which typed values it replaced, with the button that puts them back, and the questions that only the user can answer, one at a time.
     /// </summary>
     internal sealed class ProjectNotices
     {
@@ -18,18 +18,37 @@ namespace mbi.window.pages
         private readonly OpenProject _project;
         private readonly Action<Action> _edit;
         private readonly Action _changed;
-        private readonly JoinWords _words;
-        private readonly List<JoinArrival> _arrivals = new List<JoinArrival>();
-        private readonly List<JoinNote> _notes = new List<JoinNote>();
+
+        // What came from the file, and from the spreadsheet program; there may be no such program.
+        private readonly Source _file, _program;
         private readonly List<Replaced> _replaced = new List<Replaced>();
         private ProjectQuestion _question;
         private bool _isHidden, _isReading;
         private IReadOnlyList<PageBanner> _banners = new PageBanner[0];
 
+        // Where something came from: its words, what its banners' ids end with, and what is told of it.
+        private sealed class Source
+        {
+            internal Source(JoinWords words, string end)
+            {
+                Words = words;
+                End = end;
+            }
+
+            internal JoinWords Words { get; }
+
+            internal string End { get; }
+
+            internal List<JoinArrival> Arrivals { get; } = new List<JoinArrival>();
+
+            internal List<JoinNote> Notes { get; } = new List<JoinNote>();
+        }
+
         // A typed value that another one replaced. Its row is followed by the window's own record of names, as the join follows it: another row can have
         // the name by now.
         private sealed class Replaced
         {
+            internal Source From;
             internal string TableId, Then, Header;
             internal CellValue Here, There;
 
@@ -44,14 +63,16 @@ namespace mbi.window.pages
 
         /// <summary>Follows a project.</summary>
         /// <param name="project">The project.</param>
+        /// <param name="program">The name of the host's spreadsheet program, or null.</param>
         /// <param name="edit">Runs an answer of the user's, which changes the tables, once what is being typed is finished.</param>
         /// <param name="changed">Tells that the banners may be other ones.</param>
-        internal ProjectNotices(OpenProject project, Action<Action> edit, Action changed)
+        internal ProjectNotices(OpenProject project, string program, Action<Action> edit, Action changed)
         {
             _project = project;
             _edit = edit;
             _changed = changed;
-            _words = new JoinWords(project.Product, "the file");
+            _file = new Source(new JoinWords(project.Product, "the file"), "");
+            _program = program == null ? null : new Source(new JoinWords(project.Product, program), ".there");
             project.Edits.ModelChanged += OnModelChanged;
         }
 
@@ -68,6 +89,27 @@ namespace mbi.window.pages
             _isHidden = false;
         }
 
+        /// <summary>Something came from the open workbook, or null. It is told by the next <see cref="Read"/>.</summary>
+        internal void Came(ProjectNews news) => Take(news, _program);
+
+        /// <summary>Why the spreadsheet program did not do what it was asked.</summary>
+        internal string WhyNot(BookAnswer answer, string file) => _program.Words.WhyNot(answer, file);
+
+        private void Take(ProjectNews news, Source from)
+        {
+            if (news == null) return;
+            foreach (JoinArrival arrival in news.Arrivals)
+            {
+                // What came before it and is not closed yet is counted with it. A value that replaced a typed one has a banner of its own.
+                int told = news.Notes.Where(n => n.Kind == JoinNoteKind.CellsTaken).SelectMany(n => n.Cells).Count(c => c.TableId == arrival.TableId);
+                JoinArrival old = from.Arrivals.FirstOrDefault(a => a.TableId == arrival.TableId) ?? new JoinArrival(arrival.TableId, 0, 0, 0);
+                from.Arrivals.Remove(old);
+                var all = new JoinArrival(arrival.TableId, old.Added + arrival.Added, old.Deleted + arrival.Deleted, old.Changed + Math.Max(0, arrival.Changed - told));
+                if (all.Added + all.Deleted + all.Changed > 0) from.Arrivals.Add(all);
+            }
+            Tell(news.Notes, from);
+        }
+
         /// <summary>Takes in what a save brought, and says again what there is to say.</summary>
         internal void Read()
         {
@@ -75,19 +117,7 @@ namespace mbi.window.pages
             _isReading = true;
             ProjectNews news = _project.TakeIn();
             _isReading = false;
-            if (news != null)
-            {
-                foreach (JoinArrival arrival in news.Arrivals)
-                {
-                    // What came before it and is not closed yet is counted with it. A value that replaced a typed one has a banner of its own.
-                    int told = news.Notes.Where(n => n.Kind == JoinNoteKind.CellsTaken).SelectMany(n => n.Cells).Count(c => c.TableId == arrival.TableId);
-                    JoinArrival old = _arrivals.FirstOrDefault(a => a.TableId == arrival.TableId) ?? new JoinArrival(arrival.TableId, 0, 0, 0);
-                    _arrivals.Remove(old);
-                    var all = new JoinArrival(arrival.TableId, old.Added + arrival.Added, old.Deleted + arrival.Deleted, old.Changed + Math.Max(0, arrival.Changed - told));
-                    if (all.Added + all.Deleted + all.Changed > 0) _arrivals.Add(all);
-                }
-                Tell(news.Notes);
-            }
+            Take(news, _file);
             _question = _project.Questions.FirstOrDefault();
 
             // The user has seen to one whose cell holds another value by now. A row that went can come back.
@@ -102,28 +132,35 @@ namespace mbi.window.pages
                 banners.Add(shown ?? banner);
             }
             if (_question != null && !_isHidden) Add(Ask(_question));
-            if (standing.Count > 0)
+            Source[] sources = new[] { _file, _program }.Where(f => f != null).ToArray();
+            foreach (Source from in sources)
             {
-                List<TakenValue> values = standing.Select(s => new TakenValue(s.Value.TableId, s.Row?.Key ?? s.Value.Then, s.Value.Header, s.Value.Here, s.Value.There)).ToList();
-                Add(new PageBanner(TakenId, _words.Taken(values), BannerKind.Warning, !standing.Any(CanWrite) ? null : new[] { Button("project.use-typed", _words.Use(values), () =>
+                List<(Replaced Value, RowSnapshot Row)> these = standing.Where(one => one.Value.From == from).ToList();
+                if (these.Count == 0) continue;
+                List<TakenValue> values = these.Select(one => new TakenValue(one.Value.TableId, one.Row?.Key ?? one.Value.Then, one.Value.Header, one.Value.Here, one.Value.There)).ToList();
+                Add(new PageBanner(TakenId + from.End, from.Words.Taken(values), BannerKind.Warning, !these.Any(CanWrite) ? null : new[] { Button("project.use-typed" + from.End, from.Words.Use(values), () =>
                 {
                     // Those of now: another save can bring more until the typing is finished.
-                    List<Replaced> shown = Standing(_replaced).Select(s => s.Value).ToList();
+                    List<Replaced> shown = Standing(_replaced.Where(r => r.From == from)).Select(one => one.Value).ToList();
                     _edit(() => UseTyped(shown));
                 }) }));
             }
-            foreach (IGrouping<JoinNoteKind, JoinNote> kind in _notes.GroupBy(n => n.Kind)) Add(new PageBanner(NoteId + kind.Key, _words.Note(kind.ToList()), BannerKind.Warning));
-            if (_arrivals.Count > 0) Add(new PageBanner(NewsId, _words.News(_arrivals)));
+            foreach (Source from in sources)
+                foreach (IGrouping<JoinNoteKind, JoinNote> kind in from.Notes.GroupBy(n => n.Kind)) Add(new PageBanner(NoteId + kind.Key + from.End, from.Words.Note(kind.ToList()), BannerKind.Warning));
+            foreach (Source from in sources.Where(f => f.Arrivals.Count > 0)) Add(new PageBanner(NewsId + from.End, from.Words.News(from.Arrivals)));
             _banners = banners;
         }
 
         /// <summary>The user closed a banner. A question is not answered by that.</summary>
         internal void Dismiss(string id)
         {
-            if (id == NewsId) _arrivals.Clear();
-            else if (id == TakenId) _replaced.Clear();
-            else if (id == QuestionId) _isHidden = true;
-            else _notes.RemoveAll(n => NoteId + n.Kind == id);
+            if (id == QuestionId) _isHidden = true;
+            foreach (Source from in new[] { _file, _program }.Where(f => f != null))
+            {
+                if (id == NewsId + from.End) from.Arrivals.Clear();
+                else if (id == TakenId + from.End) _replaced.RemoveAll(r => r.From == from);
+                else from.Notes.RemoveAll(n => NoteId + n.Kind + from.End == id);
+            }
             Read();
         }
 
@@ -136,7 +173,7 @@ namespace mbi.window.pages
             _changed();
         }
 
-        private void Tell(IEnumerable<JoinNote> notes)
+        private void Tell(IEnumerable<JoinNote> notes, Source from)
         {
             var names = new WindowNames(_project.Edits.Current);
             Func<string, string, RowSnapshot> rowOf = Rows();
@@ -147,14 +184,14 @@ namespace mbi.window.pages
                 HasCome = true;
                 if (note.Kind != JoinNoteKind.CellsTaken)
                 {
-                    _notes.Add(note);
+                    from.Notes.Add(note);
                     continue;
                 }
                 foreach (JoinCell cell in note.Cells)
                 {
                     RowSnapshot row = rowOf(cell.TableId, note.Key);
                     bool isOnly = row != null && KeysOf(cell.TableId) == 0;
-                    _replaced.Add(new Replaced { TableId = cell.TableId, Then = note.Key, Header = cell.Header, Here = cell.Here, There = row == null ? cell.There : row[cell.Header], Names = row == null || isOnly ? null : names, IsOnlyRow = isOnly });
+                    _replaced.Add(new Replaced { From = from, TableId = cell.TableId, Then = note.Key, Header = cell.Header, Here = cell.Here, There = row == null ? cell.There : row[cell.Header], Names = row == null || isOnly ? null : names, IsOnlyRow = isOnly });
                 }
             }
         }
@@ -172,15 +209,18 @@ namespace mbi.window.pages
             });
             var answers = new List<PageAction> { Answer("project.keep", JoinWords.Keep(question), asked => _project.Keep(asked)) };
             if (question.CanRename) answers.Add(Answer("project.renamed", JoinWords.Renamed(question), Rename));
-            return new PageBanner(QuestionId, _words.Question(question), BannerKind.Warning, answers);
+            return new PageBanner(QuestionId, Other.Words.Question(question), BannerKind.Warning, answers);
         }
 
         private void Rename(ProjectQuestion question)
         {
             IReadOnlyList<JoinNote> notes;
             _project.Rename(question, out notes);
-            Tell(notes);
+            Tell(notes, Other);
         }
+
+        // The other side of now: the open workbook, where there is one.
+        private Source Other => _program != null && _project.HasBook ? _program : _file;
 
         private int KeysOf(string tableId) => _project.Product.Format.Tables.First(t => t.TableId == tableId).KeyHeaders.Count;
 

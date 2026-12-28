@@ -14,7 +14,7 @@ namespace mbi.window.pages
     /// line says of its file, and the banners that say why a save failed. <see cref="ProjectPlaces"/> makes one for each project.
     /// <para>Used on the window's thread. One save or Save as runs at a time; what is typed meanwhile is saved by the next one.</para>
     /// </summary>
-    public sealed class ProjectActions
+    public sealed partial class ProjectActions
     {
         /// <summary>The id of the banner that says why the project was not saved.</summary>
         public const string NotSavedId = "project.not-saved";
@@ -55,8 +55,9 @@ namespace mbi.window.pages
         private bool _failedAtHome;
         private bool _isGone;
 
-        internal ProjectActions(Projects projects, OpenProject project, IProjectWindow window, Action<Action<bool>> close, Action changed)
+        internal ProjectActions(Projects projects, OpenProject project, IProjectWindow window, ISpreadsheet program, Action<Action<bool>> close, Action changed)
         {
+            _program = program;
             _projects = projects;
             _window = window;
             _changed = changed;
@@ -67,7 +68,8 @@ namespace mbi.window.pages
             Close = new PageAction("project.close", "Close project", null, new ButtonAction(() => close(_ => { }), () => !_isGone));
             State = new StatusItem("project.state", "Saved", action: save);
             _discard = new PageAction("project.discard", "Discard…", null, new ButtonAction(Discard, () => WhyBusy() == null, WhyBusy));
-            _notices = new ProjectNotices(project, Edit, () => _changed());
+            OpenThere = MakeOpenThere();
+            _notices = new ProjectNotices(project, program?.Name, Edit, () => _changed());
             _isBack = project.CameBackFrom != null;
             Read();
         }
@@ -242,6 +244,13 @@ namespace mbi.window.pages
 
         private void Write(string path, bool over)
         {
+            // The spreadsheet program holds the file, so it saves it, also where the user named that very file for a Save as.
+            IOpenBook book = path == null || FilePaths.AreSame(path, Project.Path) ? Book() : null;
+            if (book != null)
+            {
+                SaveThere(book);
+                return;
+            }
             Task<ProjectFileSaved> save = path == null ? _projects.SaveAsync(Project) : _projects.SaveAsAsync(Project, path, over);
             _write = save;
             save.ContinueWith(_ => _window.Post(() => Step(() => Told(save, path, over))), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
@@ -257,18 +266,26 @@ namespace mbi.window.pages
                     : saved.Left != null ? Title + " was saved. Another program held '" + saved.Left.Substring(saved.Left.LastIndexOf('\\') + 1) + "', a copy beside it, so that copy is still there. You can delete it." : null;
                 if (but != null) _banners.Add(new PageBanner(SavedButId, but, BannerKind.Warning));
 
+                // Its workbook is another file's now.
+                Book();
+
                 // A file without its results, or a typed value that is another one now, stops the closing once: else nobody would hear of it.
                 _isBack = false;
                 Read();
                 End(saved.ResultsReason == null && !_notices.HasCome);
                 return;
             }
+            NotSaved(saved.Reason, path, over, !NewName.Contains(saved.Problem), saved.Problem != FileProblem.Content);
+        }
+
+        private void NotSaved(string reason, string path, bool over, bool canAgain, bool canAs = true)
+        {
             _failedAtHome = path == null;
             var actions = new List<PageAction>();
-            if (!NewName.Contains(saved.Problem))
+            if (canAgain)
                 actions.Add(new PageAction("project.save-again", "Save again", null, new ButtonAction(Work(ended => Begin(false, path, over, ended)), () => WhyBusy() == null, WhyBusy)));
-            if (saved.Problem != FileProblem.Content) actions.Add(SaveAs);
-            _banners.Add(new PageBanner(NotSavedId, saved.Reason, BannerKind.Warning, actions));
+            if (canAs) actions.Add(SaveAs);
+            _banners.Add(new PageBanner(NotSavedId, reason, BannerKind.Warning, actions));
             End(false);
         }
 

@@ -50,7 +50,7 @@ namespace mbi.window.pages
 
         /// <summary>The words for one product's projects.</summary>
         /// <param name="product">The product.</param>
-        /// <param name="there">The other side, as a sentence names it: "the file".</param>
+        /// <param name="there">The other side, as a sentence names it: "the file", or "Excel".</param>
         internal JoinWords(IProduct product, string there)
         {
             _product = product;
@@ -181,6 +181,31 @@ namespace mbi.window.pages
 
         /// <summary>"Keep P1", "Keep both" or "Keep all".</summary>
         internal static string Keep(ProjectQuestion question) => "Keep " + (question.News.Count == 0 ? Row(question.Key) : question.News.Count == 1 ? "both" : "all");
+
+        /// <summary>
+        /// Why the spreadsheet program did not do what it was asked for a project, and what helps: "Excel is busy. Finish the cell that is being edited there,
+        /// or close its dialog."
+        /// </summary>
+        /// <param name="answer">Where it stopped.</param>
+        /// <param name="file">The name of the project's file.</param>
+        internal string WhyNot(BookAnswer answer, string file)
+        {
+            string table = answer.TableId == null ? null : Table(answer.TableId);
+            switch (answer.Outcome)
+            {
+                case WriteOutcome.Busy:
+                    return _there + " is busy. Finish the cell that is being edited there, or close its dialog.";
+                case WriteOutcome.Locked:
+                    return (table == null ? file + " is protected in " + _there + ". Unprotect it." : "The sheet " + _product.Format.Tables.First(t => t.TableId == answer.TableId).Layout.SheetName + " is protected in " + _there + ". Unprotect it.");
+                case WriteOutcome.Moved:
+                case WriteOutcome.Conflict:
+                    return _there + " changed " + (table ?? file) + " just now.";
+                case WriteOutcome.Missing:
+                    return table == null ? file + " has none of the tables of " + _product.Name + " in " + _there + " any more. The project keeps them." : file + " has no " + table + " in " + _there + " any more, so what the project has there cannot go into it.";
+                default:
+                    return _there + " refused it" + (table == null ? "" : " in " + table) + ". The reason is in the Log Viewer.";
+            }
+        }
 
         /// <summary>"P9 is P1 renamed".</summary>
         internal static string Renamed(ProjectQuestion question) => Row(question.News[0]) + " is " + Row(question.Key) + " renamed";

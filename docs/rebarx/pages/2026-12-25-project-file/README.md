@@ -388,31 +388,34 @@ public interface IProductView : IDisposable
 }
 ```
 
-What a host supplies. The first three may be null. The two kinds of hand-over are in `mbi.project.core`, and the host is in `mbi.window.pages`, which makes the Open menu and the Projects page from it:
+What a host supplies. The spreadsheet program may be null: then there is no Open in Excel button. It is in `mbi.project.core`, since the project itself reads and writes the open workbook (task 13); what the window does with it is in `mbi.window.pages` (`ProjectActions`, `ProjectPlaces`):
 
 ```csharp
-public interface IProjectHost
+public interface ISpreadsheet                                               // the program that the host runs in
 {
-    ISpreadsheetHandover Spreadsheet { get; }  // null: no Open in Excel button
-    IOpenWorkbooks OpenWorkbooks { get; }      // null outside Excel: Open… goes straight to the file dialog
-    IHostWindow Window { get; }                // null: nothing to minimize
-    IReadOnlyList<IPagedProduct> Products { get; }
+    string Name { get; }                                                    // "Excel", for the sentences
+    IOpenBook Find(string path);                                            // the open workbook of a file, or null
+    BookOpening Open(string path);                                          // opens it if it is not open yet; or why not, in words
+    event Action<IOpenBook> Saved;                                          // whoever asked for it: the file's version moves forward (4.1)
+    event Action<IOpenBook> Closed;
 }
 
-public interface ISpreadsheetHandover
+public interface IOpenBook
 {
-    // The book is a file's path, or an open workbook's own key: a workbook never saved has no path.
-    HandoverResult Open(BookRef book, ProjectChanges changes);              // changes: written to the open cells; empty: only open
-    HandoverResult Read(BookRef book);                                      // the tables and the questions, and where from: open cells, or the file
-    HandoverResult Save(BookRef book, ProjectChanges changes, ResultSheetSet results, string newPath);
-                                                                            // NotOpenHere: the window writes the file itself
-    event Action<BookRef> Saved;                                            // Excel saved it: the file's version moves forward (4.1)
+    string Path { get; }                                                    // null while it was never saved
+    ITableStore Cells { get; }                                              // each write is held to what was read
+    string Questions { get; }
+    WriteResult WriteQuestions(string questions);
+    string WriteResults(ProjectFileResults results);                        // null, or why they are not in it
+    WriteResult Save();
+    void Show();
 }
-
-public sealed class ProjectChanges { public IReadOnlyList<TableChange> Cells; public string OpenQuestions; }   // null: no question, the property is removed
-public interface IOpenWorkbooks { IReadOnlyList<OpenWorkbook> WithTablesOf(IReadOnlyList<IProduct> products); }   // key, name, path or null
-public interface IHostWindow    { void Minimize(); void Restore(); }
 ```
+
+- **One write path:** the workbook's cells are an `ITableStore`, as today's window has them, so a cell, a row and a key are proved against what was read before anything is written.
+- **The window minimizes itself** (`IProjectWindow.Minimize`). Excel's own windows are the host's to minimize and to put back (4.5).
+- **The open workbooks of the Open menu** come with task 14.
+- **A host outside the spreadsheet program**, such as a CAD add-in, saves the file and has Windows open it. That is written with the first such host.
 
 **Checked against `RebarXContent`'s constructor and `RebarXCalculate`, line by line:**
 
@@ -421,7 +424,7 @@ public interface IHostWindow    { void Minimize(); void Restore(); }
 | `ITableReader`, `IWorkbookTableStore.StoreFor(workbook)`, and the `EditService` that `RebarXContent` makes from them | `Edits`, made by the project |
 | `WatchChanges(workbook, tables, TablesChanged)` | `Edits.ModelChanged`, which the project raises after a hand-over and a join too |
 | `IContentHasher` | `Hasher` |
-| `IResultSheets.Write(workbook, set, fingerprint, agreements)` | `WriteResults`, into the project. `ISpreadsheetHandover.Save` takes them to an open workbook, with today's agreements and refusals. |
+| `IResultSheets.Write(workbook, set, fingerprint, agreements)` | `WriteResults`, into the project. `IOpenBook.WriteResults` takes them to an open workbook. |
 | `ReadBbs` through the reader | `ReadResults` |
 | `WorkbookRef.DisplayName` in Calculate and the PDF's name | `Name` |
 | `IWorkbookTableCreation`, `RebarXCreate`, "Recognize this workbook", the undo notice for a workbook | Not needed. New makes the tables, and Open reads them. |
@@ -436,7 +439,7 @@ public interface IHostWindow    { void Minimize(); void Restore(); }
 | Its own action | Export PDF, Calculate | Read from the model | None. The product gives a page action. Reading the model is DuctX's own code. |
 | Save | The ten tables and `RebarX.FileFormat` | The two tables and `DuctX.FileFormat`, through the same writer | None |
 | Open in Excel | Writes the open workbook or the file | `Spreadsheet` is null, so there is no button | None |
-| Open menu | A file, or the workbooks open in Excel | A file | None. `OpenWorkbooks` is null. |
+| Open menu | A file, or the workbooks open in Excel | A file | None. There is no spreadsheet program. |
 | Close with changes | The same question | The same question | None |
 | Unknown to the window | Piles, cages, bars | Ducts, flow, Revit | |
 
@@ -444,7 +447,7 @@ A product with no file (`Format` null) gets no New, Save or Open. It shows its p
 
 **RebarX in a CAD add-in** needs, beside its button:
 
-- an `IProjectHost` whose `Spreadsheet` opens the file with Windows' own program for `.xlsx`, and RebarX in its list of products;
+- RebarX in its list of products, and the file opened with Windows' own program for `.xlsx`;
 - what `IHostServices` gives the window today: log, hasher, settings, dialogs, account;
 - a key route for that program's message loop, as `NativeKeyRoute` is Excel's.
 

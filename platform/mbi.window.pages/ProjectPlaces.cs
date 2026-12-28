@@ -21,6 +21,7 @@ namespace mbi.window.pages
 
         private readonly Projects _projects;
         private readonly IProjectWindow _window;
+        private readonly ISpreadsheet _program;
         private readonly List<ProjectActions> _all = new List<ProjectActions>();
 
         // The files on their way in that take long, and why the last one was not opened.
@@ -42,15 +43,24 @@ namespace mbi.window.pages
         }
 
         /// <summary>Follows the projects of a list from now on.</summary>
-        /// <exception cref="ArgumentNullException">An argument is null.</exception>
-        public ProjectPlaces(Projects projects, IProjectWindow window)
+        /// <param name="projects">The list.</param>
+        /// <param name="window">The window.</param>
+        /// <param name="program">The spreadsheet program that the host runs in, or null.</param>
+        /// <exception cref="ArgumentNullException">An argument but the last is null.</exception>
+        public ProjectPlaces(Projects projects, IProjectWindow window, ISpreadsheet program = null)
         {
+            _program = program;
             _projects = projects ?? throw new ArgumentNullException(nameof(projects));
             _window = window ?? throw new ArgumentNullException(nameof(window));
             _start = Make(ButtonEmphasis.Primary, null);
             New = Make(ButtonEmphasis.Secondary, new ButtonShortcut(ConsoleKey.N, ConsoleModifiers.Control));
             Open = new PageAction("projects.open", "Open…", null, new ButtonAction(AskAndOpen, shortcut: new ButtonShortcut(ConsoleKey.O, ConsoleModifiers.Control)));
             _projects.Changed += OnChanged;
+            if (_program != null)
+            {
+                _program.Saved += OnSavedThere;
+                _program.Closed += OnClosedThere;
+            }
             Follow();
         }
 
@@ -158,6 +168,9 @@ namespace mbi.window.pages
                 _banners.Add(new PageBanner(id, WhyNot(opened, path), BannerKind.Warning));
             }
             Front(opened.Project);
+
+            // Its workbook can be open already, with more in it than the file.
+            if (opened.Project != null) Of(opened.Project)?.ComeBack();
             Tell();
         }
 
@@ -188,6 +201,26 @@ namespace mbi.window.pages
         {
             Follow();
             return _all.FirstOrDefault(a => a.Project == project);
+        }
+
+        /// <summary>
+        /// The window came back in front, whichever way: what the open workbooks of its projects hold by now comes in, saved there or not. While the
+        /// spreadsheet program is busy, a banner says so, with a button to read again.
+        /// </summary>
+        public void ComeBack()
+        {
+            Follow();
+            foreach (ProjectActions one in All) one.ComeBack();
+        }
+
+        private void OnSavedThere(IOpenBook book)
+        {
+            foreach (ProjectActions one in All) one.SavedThere(book);
+        }
+
+        private void OnClosedThere(IOpenBook book)
+        {
+            foreach (ProjectActions one in All) one.ClosedThere(book);
         }
 
         /// <summary>A project came or went, or something of one changed: its name, its state, its banners, or whether a button can act.</summary>
@@ -345,6 +378,11 @@ namespace mbi.window.pages
             _isDisposed = true;
             _closing = null;
             _projects.Changed -= OnChanged;
+            if (_program != null)
+            {
+                _program.Saved -= OnSavedThere;
+                _program.Closed -= OnClosedThere;
+            }
             foreach (ProjectActions one in _all) one.Gone();
             _all.Clear();
         }
@@ -369,7 +407,7 @@ namespace mbi.window.pages
                 gone.Gone();
             }
             foreach (OpenProject project in now.Where(p => _all.All(a => a.Project != p)))
-                _all.Add(new ProjectActions(_projects, project, _window, ended => Close(new[] { project }, ended), Tell));
+                _all.Add(new ProjectActions(_projects, project, _window, _program, ended => Close(new[] { project }, ended), Tell));
         }
 
         private void Tell()

@@ -196,7 +196,7 @@ namespace Platform.Tests.ProjectList
             Cell("types", "P2", "Diameter", 710);
             _excel.BusyTable = "piles";
             BookAnswer read = _project.Meet(_excel, null);
-            Assert.Equal((WriteOutcome.Busy, Schema("piles").DefaultName), (read.Outcome, read.Table));
+            Assert.Equal((WriteOutcome.Busy, "piles"), (read.Outcome, read.TableId));
             Assert.Equal(("P1 600 160; P2 700 200", false), (Here("types"), _project.HasBook));
         }
 
@@ -210,7 +210,7 @@ namespace Platform.Tests.ProjectList
             _excel.RefuseAt = 2;
             _excel.Refusal = WriteOutcome.Locked;
             BookAnswer answer = _project.WriteTo(_excel);
-            Assert.Equal((WriteOutcome.Locked, Schema("zones").DefaultName), (answer.Outcome, answer.Table));
+            Assert.Equal((WriteOutcome.Locked, "zones"), (answer.Outcome, answer.TableId));
             Assert.Equal(("P1 600 160; P2 700 200", Zones, Piles), (Excel("types"), Excel("zones"), Excel("piles")));
 
             // What was written is known to be there: the user puts the old value back, and that is their change.
@@ -278,7 +278,7 @@ namespace Platform.Tests.ProjectList
             // Told once. It cannot be written there, and a save of that workbook does not save it.
             Assert.Null(_project.Meet(_excel, null).News);
             BookAnswer written = _project.WriteTo(_excel);
-            Assert.Equal((WriteOutcome.Missing, Schema("piles").DefaultName), (written.Outcome, written.Table));
+            Assert.Equal((WriteOutcome.Missing, "piles"), (written.Outcome, written.TableId));
             Saves();
             Assert.Equal((ProjectState.UnsavedChanges, true), (_project.State, _project.HasUnsavedWork));
         }
@@ -778,7 +778,7 @@ namespace Platform.Tests.ProjectList
                 _excel.Done = done;
                 BusyAfter(isBusyAfter, "piles");
                 BookAnswer answer = _project.WriteTo(_excel);
-                Assert.Equal((WriteOutcome.Busy, Schema("piles").DefaultName), (answer.Outcome, answer.Table));
+                Assert.Equal((WriteOutcome.Busy, "piles"), (answer.Outcome, answer.TableId));
                 if (isBusyAfter)
                 {
                     Assert.Equal(WriteOutcome.Busy, _project.Meet(_excel, null).Outcome);

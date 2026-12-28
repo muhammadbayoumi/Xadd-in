@@ -25,7 +25,7 @@ namespace Window.Pages.Tests
         internal OpenProject Typing, Shown;
         internal string CannotEnd;
         internal bool MayGo, IsSure = true;
-        internal int ShownProjects, Shows;
+        internal int ShownProjects, Shows, Minimized;
         internal Exception Throws;
         internal Action Ending = () => { };
 
@@ -76,6 +76,8 @@ namespace Window.Pages.Tests
         }
 
         public void ShowProjects() => ShownProjects++;
+
+        public void Minimize() => Minimized++;
 
         public void Post(Action action)
         {
