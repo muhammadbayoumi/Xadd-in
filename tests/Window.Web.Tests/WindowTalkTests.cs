@@ -269,6 +269,107 @@ namespace Window.Web.Tests
             Assert.Empty(infos);
         }
 
+        // The page holds the table's keys until this answer, and by no clock: one that never comes would leave the table deaf.
+        [Theory]
+        [InlineData("refused", "abc", true, false)]
+        [InlineData("off", "1200", false, false)]
+        [InlineData("done, and nothing opened", "1200", true, false)]
+        [InlineData("failed", "1200", true, true)]
+        public void Every_press_by_a_rows_key_is_answered(string how, string value, bool on, bool fails)
+        {
+            var action = new FrameButton(new ButtonSlot(ButtonScope.Fixed, "row", null,
+                new ButtonAction(() => { if (fails) throw new InvalidOperationException("No."); }, () => on, () => "Not now.",
+                    shortcut: new ButtonShortcut(ConsoleKey.Enter, ConsoleModifiers.Control))), "Open row");
+            var talk = Ducts(places: new FramePlaces(() => new[] { action }));
+            int button = Button(Ready(talk, Run)[2], "Open row");
+            string page = WindowFrame.PlaceOf(project.Key, "ducts");
+            Say(talk, "select", $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"here\":true");
+            Say(talk, "typed", $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"edit\":1,\"text\":\"{value}\",\"back\":false");
+            Run();
+            try { Say(talk, "press", @",""button"":" + button + @",""confirmed"":false,""rowKey"":true"); }
+            catch (InvalidOperationException) when (fails) { }
+            string[] kinds = Kinds(Run());
+            Assert.True(kinds.Count(k => k == "pressed") == 1, how + ": " + string.Join(", ", kinds));
+        }
+
+        [Theory]
+        [InlineData("Length", "abc", false)]
+        [InlineData("Mark", "D-01", false)]
+        [InlineData("Length", "1200", true)]
+        public void A_page_shortcut_waits_for_the_cell(string column, string value, bool opens)
+        {
+            int runs = 0;
+            var action = new FrameButton(new ButtonSlot(ButtonScope.Fixed, "row", null,
+                new ButtonAction(() => runs++, shortcut: new ButtonShortcut(ConsoleKey.Enter, ConsoleModifiers.Control))), "Open row");
+            var talk = Ducts(places: new FramePlaces(() => new[] { action }));
+            int button = Button(Ready(talk, Run)[2], "Open row");
+            string page = WindowFrame.PlaceOf(project.Key, "ducts");
+            Say(talk, "select", $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"{column}\",\"here\":true");
+            Say(talk, "typed", $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"{column}\",\"edit\":1,\"text\":\"{value}\",\"back\":false");
+            Say(talk, "press", @",""button"":" + button + @",""confirmed"":false,""rowKey"":true");
+            var messages = Run();
+            Assert.Equal(opens, runs == 1);
+            if (opens) return;
+            Assert.Contains(messages, m => m.Contains("\"refused\""));
+            Press(talk, button);
+            Assert.Equal(1, runs);
+        }
+
+        // Only the press that Ctrl+Enter sends with the value waits for it. The next button that the user presses is another wish.
+        [Fact]
+        public void A_refused_cell_stops_no_other_button()
+        {
+            var talk = Ducts();
+            int button = Button(Ready(talk, Run)[2], "Collapse navigation");
+            string page = WindowFrame.PlaceOf(project.Key, "ducts");
+            Say(talk, "typed", $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"edit\":1,\"text\":\"abc\",\"back\":false");
+            Run();
+            Press(talk, button);
+            Assert.Contains("widths", Kinds(Run()));
+        }
+
+        [Fact]
+        public void A_refused_cell_loses_nothing_that_is_typed_after_it()
+        {
+            var talk = Ducts();
+            Ready(talk, Run);
+            string page = WindowFrame.PlaceOf(project.Key, "ducts");
+            void Type(int edit, string text) => Say(talk, "typed",
+                $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"edit\":{edit},\"text\":\"{text}\",\"back\":false");
+            Type(1, "abc");
+            Type(2, "1200");
+            Assert.Equal(CellValue.FromNumber(1200), project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == "D-02")["Length"]);
+        }
+
+        // The cursor now belongs to the other page.
+        [Fact]
+        public void A_press_after_another_page_runs()
+        {
+            var talk = Ducts();
+            Ready(talk, Run);
+            string page = WindowFrame.PlaceOf(project.Key, "ducts");
+            Say(talk, "typed", $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"edit\":1,\"text\":\"abc\",\"back\":false");
+            Say(talk, "open", $",\"project\":\"{project.Key}\",\"page\":\"fittings\",\"tab\":\"\"");
+            int button = Button(Run().Last(m => m.StartsWith("{\"t\":\"frame\"")), "Collapse navigation");
+            Press(talk, button);
+            Assert.Contains("widths", Kinds(Run()));
+        }
+
+        // The card asks after the press, and its yes comes with nothing between it and the refused cell.
+        [Fact]
+        public void The_yes_of_a_card_is_never_stopped_by_a_refused_cell()
+        {
+            int runs = 0;
+            var ask = new FrameButton(new ButtonSlot(ButtonScope.Fixed, "ask", null,
+                new ButtonAction(() => runs++, confirm: new ConfirmRequest("Run?", null, "Run"))), "Ask first");
+            var talk = Ducts(places: new FramePlaces(() => new[] { ask }));
+            int button = Button(Ready(talk, Run)[2], "Ask first");
+            string page = WindowFrame.PlaceOf(project.Key, "ducts");
+            Say(talk, "typed", $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"edit\":1,\"text\":\"abc\",\"back\":false");
+            Say(talk, "press", @",""button"":" + button + @",""confirmed"":true");
+            Assert.Equal(1, runs);
+        }
+
         [Fact]
         public void Calculate_opens_the_pane_at_its_width_before_it_is_drawn_in()
         {

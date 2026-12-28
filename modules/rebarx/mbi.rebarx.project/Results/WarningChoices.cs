@@ -67,6 +67,8 @@ namespace mbi.rebarx.ui.results
             return new WarningChoices(off, unknown);
         }
 
+        internal bool IsOn(string ruleId) => !_off.Contains(ruleId);
+
         internal WarningChoices With(string ruleId, bool on)
         {
             if (!Switchable.Contains(ruleId, _off.Comparer))

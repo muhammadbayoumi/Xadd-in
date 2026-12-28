@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using mbi.platform;
 using mbi.platform.designsystem;
 using mbi.platform.hosting;
 using mbi.platform.modules;
@@ -17,6 +18,7 @@ using mbi.window.core;
 using mbi.window.pages;
 using mbi.window.web;
 using mbi.window.webview;
+using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.PlatformBridge;
 using Microsoft.Win32;
 using Oxygen.Tokens;
@@ -26,7 +28,35 @@ namespace mbi.gallery
     /// <summary>The web window with the samples or a saved RebarX workbook.</summary>
     internal static class WebProduct
     {
-        internal static IPagedProduct RebarX(IModuleLog log) => new RebarXPaged(log, SheetFontFile.Read);
+        internal static IPagedProduct RebarX(IModuleLog log) => new RebarXPaged(log, SheetFontFile.Read, new RebarXExport(new ExportDialogs(), log));
+
+        private sealed class ExportDialogs : IDialogs
+        {
+            /// <inheritdoc/>
+            public string SaveFile(string title, string fileName, string filter)
+            {
+                using (var dialog = new SaveFileDialog
+                {
+                    Title = title, FileName = fileName, Filter = filter, RestoreDirectory = true,
+                    OverwritePrompt = true, AddExtension = true
+                })
+                    return dialog.ShowDialog(Form.ActiveForm) == DialogResult.OK ? dialog.FileName : null;
+            }
+
+            /// <inheritdoc/>
+            public void Error(string title, string message)
+            {
+                using (var dialog = new ModernDialog(message, title, MessageBoxIcon.Error, MessageBoxButtons.OK,
+                    MessageBoxDefaultButton.Button1, ModernDialog.IsArabic(message) || ModernDialog.IsArabic(title)))
+                    dialog.ShowDialog(Form.ActiveForm);
+            }
+
+            void IDialogs.Inform(string title, string message) => throw new NotSupportedException();
+            void IDialogs.Warn(string title, string message) => throw new NotSupportedException();
+            void IDialogs.Success(string title, string message) => throw new NotSupportedException();
+            bool IDialogs.Confirm(string title, string message, string label) => throw new NotSupportedException();
+            bool IDialogs.Confirm(string title, string message, string label, ButtonEmphasis emphasis) => throw new NotSupportedException();
+        }
 
         internal static Projects ProjectsFor(IPagedProduct owner, IModuleLog log) =>
             new Projects(new[] { owner.Product }, new ProjectFiles(), TableEditorSamples.Hasher.Instance,

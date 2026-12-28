@@ -13,6 +13,27 @@ namespace Gallery.Tests
     [Collection(RealBrowserTests.Name)]
     public class ProjectCopyTests
     {
+        [RealBrowserFact]
+        public void Drawing_offers_both_exports_at_600_by_400()
+        {
+            PilesPage.Run("12-three-types.xlsx", page =>
+            {
+                var window = page.Window;
+                Script(window, "[...document.querySelectorAll('.nav-row .fade')].find(e => e.textContent === 'Drawing').click()");
+                Until(() => Script(window, "document.querySelector('.top-title')?.textContent.includes('Drawing')") == "true");
+                const string options = "document.querySelector('[aria-label=\"Export options\"]')";
+                Assert.True(page.Is(options + ".getClientRects().length > 0"));
+                page.Size(600, 400);
+                // The frame folds the split only when the row runs out of room.
+                bool folded = page.Is(options + ".getClientRects().length === 0");
+                page.Click(folded ? "document.querySelector('.top-more button')" : options);
+                Until(() => page.Is("!!document.querySelector('.menu:popover-open')"));
+                string menu = Script(window, "document.querySelector('.menu:popover-open').innerText");
+                Assert.Contains("Export PDF", folded ? menu : Script(window, "document.querySelector('.top-row').innerText"));
+                Assert.Contains("Export CAD (DWG + DXF)", menu);
+            });
+        }
+
         private const string NoFile = "This workbook has no file yet. Save it in Excel, then press New window again.";
         private const string Online = "This workbook is open from OneDrive or SharePoint, and the web window reads only a file on this computer or on a network drive. Save a copy in a folder outside OneDrive, open that copy, then press New window again.";
 
