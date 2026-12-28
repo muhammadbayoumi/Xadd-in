@@ -4,6 +4,16 @@ This interactive study shows how the sidebar and top bar work together. It opens
 
 [Settings design and owner decisions](https://github.com/muhammadbayoumi/Xadd-in/issues/1948) · [Shared web window](https://github.com/muhammadbayoumi/Xadd-in/issues/1969)
 
+## What is approved
+
+The owner decided this on 2026-12-28, [in their own words on #1948](https://github.com/muhammadbayoumi/Xadd-in/issues/1948#issuecomment-8151342935).
+
+| Area | State | What it says |
+| --- | --- | --- |
+| Sidebar | Approved | Settings replaces the list of pages with its topics and a search. **Back to RebarX** brings the pages back. The chosen field, the edits and the undo history stay. **MBI Window** stays at the foot of both lists. |
+| Top bar | Approved | Navigation, the project and the page's title stay in place. The title and the commands follow the page. |
+| Workspace, its diagram and editor, side pane, status line | Still open | They are drawn here so that the two approved areas can be seen in use. |
+
 ## Try the two levels
 
 1. Edit **Maximum lifted cage length**. Click **Back to RebarX** above the search box. The RebarX pages replace the topics in the same sidebar. The field, diagram and reference stay in place.
@@ -26,6 +36,8 @@ At narrow widths the menu opens over the page. Use the navigation button in the 
 ![Cage joints with the topic index and the MBI web top bar](shots/1400-topics.png)
 
 ## Run locally
+
+The study was made on main at `29037741c`. The frame's sources change after it: if a later checkout no longer builds, use that one.
 
 Use Node 24 and a Git clone containing [the Layout A commit](https://github.com/muhammadbayoumi/Xadd-in/commit/658985fd556bebe7ae4692a30e53b136490b2ec8). From this directory run the following commands. Skip the first if the web app's locked dependencies are installed.
 
