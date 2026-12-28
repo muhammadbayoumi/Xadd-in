@@ -40,8 +40,8 @@ namespace Modules.Tests
             internal int RefuseAt;
             internal bool RefusesOn;
 
-            /// <summary>A step that adds one row too few.</summary>
-            internal bool IsShort;
+            /// <summary>A step that adds one row too few; and a first row that does not come.</summary>
+            internal bool IsShort, IsNone;
 
             internal MadeUpTable(int rows, int columns = 3)
             {
@@ -52,7 +52,7 @@ namespace Modules.Tests
             private void Call(string name)
             {
                 Calls.Add(name);
-                if (RefuseAt > 0 && (Calls.Count == RefuseAt || (RefusesOn && Calls.Count > RefuseAt))) throw new COMException("Excel says no.", unchecked((int)0x800AC472));
+                if (RefuseAt > 0 && (Calls.Count == RefuseAt || (RefusesOn && Calls.Count > RefuseAt))) throw new COMException("Excel says no to call " + Calls.Count + ".", unchecked((int)0x800AC472));
             }
 
             private Row New(string format, bool isFilled)
@@ -69,7 +69,7 @@ namespace Modules.Tests
             public void Add(int? position)
             {
                 Call("add " + (position?.ToString() ?? "end"));
-                Rows.Insert(position == null ? Rows.Count : position.Value - 1, New("table", !LeavesFirst));
+                if (!IsNone) Rows.Insert(position == null ? Rows.Count : position.Value - 1, New("table", !LeavesFirst));
             }
 
             public void PushDown(int position, int count)
@@ -193,7 +193,7 @@ namespace Modules.Tests
         public void A_refusal_that_cannot_be_taken_back_is_told_as_it_was()
         {
             var table = new MadeUpTable(4) { RefuseAt = 4, RefusesOn = true };
-            Assert.Equal("Excel says no.", Assert.Throws<COMException>(() => RowsInOneCall.Put(table, Plan(2, false, 3))).Message);
+            Assert.Equal("Excel says no to call 4.", Assert.Throws<COMException>(() => RowsInOneCall.Put(table, Plan(2, false, 3))).Message);
             Assert.Equal(new[] { "add 2", "push 2 2", "filled 2 3", "write", "delete 2 3" }, table.Calls);
             Assert.Equal(7, table.Count);
         }
@@ -207,6 +207,11 @@ namespace Modules.Tests
             Assert.Equal(WriteOutcome.Failed, result.Outcome);
             Assert.Contains("6 rows", result.Detail);
             Assert.DoesNotContain(table.Calls, c => c.StartsWith("write") || c.StartsWith("delete"));
+
+            // Not even the first one came: no row is pushed either.
+            table = new MadeUpTable(4) { IsNone = true };
+            Assert.Contains("4 rows", RowsInOneCall.Put(table, Plan(2, false, 3)).Detail);
+            Assert.Equal(new[] { "add 2" }, table.Calls);
         }
 
         // Rows of the add-in's own tables come one at a time still, and so does one alone.
