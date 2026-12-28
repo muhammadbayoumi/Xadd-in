@@ -25,7 +25,13 @@ namespace mbi.rebarx.ui.drawing
             var font = SheetFont.Read(out _);
             var measure = font == null ? null : SheetFont.Width(font);
             _width = s => measure == null ? Width(s) : measure(s) * Height / Label.CapHeightPerEm;
-            void Level(string name, double at) => _levels.Add((name, ElevationScene.Level(type, at), at / down));
+            void Level(string name, double at)
+            {
+                string[] lines = ElevationScene.LevelLines(type, at);
+                _levels.Add((name, lines[0], at / down));
+                // The second line, "TO −2.000" or "ABOVE CUT-OFF", as its first word and the rest.
+                if (lines.Length > 1) _levels.Add((lines[1].Split(' ')[0], lines[1].Substring(lines[1].IndexOf(' ') + 1), at / down));
+            }
             if (type.Cap != null) Level("CAP TOP", type.Cap.Embedment - type.Cap.Thickness);
             Level("CUT-OFF", 0);
             double cage = type.Row.CageLength;
@@ -33,14 +39,9 @@ namespace mbi.rebarx.ui.drawing
             if (PileBottom.Broken(type) || type.Toe == null || above) Level("CAGE BOTTOM", cage);
             if (type.Toe != null && !above)
             {
-                double high = type.Toe.Most, low = type.Toe.Least;
-                if (!type.CutOff.HasValue && type.BelowCage != null)
-                {
-                    high = (cage + type.BelowCage.Least) / 1000;
-                    low = (cage + type.BelowCage.Most) / 1000;
-                }
-                _levels.Add(("TOE", ElevationScene.ThreeDecimals(high), toe / down));
-                if (high != low) _levels.Add(("TO", ElevationScene.ThreeDecimals(low), toe / down));
+                var (high, low) = ElevationScene.ToeLevels(type).Value;
+                _levels.Add(("TOE", high, toe / down));
+                if (high != low) _levels.Add(("TO", low, toe / down));
             }
             // The cap's break line, its zigzag included, stands past the texts, which are written on the cap.
             _past = type.Cap == null ? 0 : ElevationScene.ZigzagMm(type, ratio);
@@ -59,7 +60,19 @@ namespace mbi.rebarx.ui.drawing
             {
                 var level = group.First();
                 if (!planning && _compact && level.Name == "CAGE BOTTOM" && _width(level.Name) > _room)
-                    yield return (group.Key, new[] { "CAGE", "BOTTOM", level.Value });
+                {
+                    var lines = new List<string> { "CAGE", "BOTTOM", level.Value };
+                    // Its second line, "TO −12.000", or "BELOW CUT-OFF" a word to a line (#1739).
+                    foreach (var next in group.Skip(1))
+                        lines.AddRange(next.Name == "TO" ? new[] { "TO " + next.Value } : new[] { next.Name, next.Value });
+                    yield return (group.Key, lines.ToArray());
+                }
+                else if (_compact && group.Count() > 1 && level.Name != "TOE")
+                {
+                    var next = group.ElementAt(1);
+                    yield return (group.Key, next.Name == "TO" ? new[] { level.Name, level.Value, "TO " + next.Value }
+                                                               : new[] { level.Name, level.Value + " " + next.Name, next.Value });
+                }
                 else yield return (group.Key, _compact && group.Count() == 1 ? new[] { level.Name, level.Value }
                     : group.Select(l => l.Name + " " + l.Value).ToArray());
             }

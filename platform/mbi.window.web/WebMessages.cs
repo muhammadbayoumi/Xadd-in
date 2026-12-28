@@ -118,6 +118,9 @@ namespace mbi.window.web
         /// <summary>The open tab's complete list of issues, its check state, note and optional row to focus.</summary>
         public const string Findings = "findings";
 
+        /// <summary>The open tab's read-only names and values.</summary>
+        public const string Facts = "facts";
+
         /// <summary>Message names the page sends to the window.</summary>
         public static readonly IReadOnlyList<string> ToWindow = Array.AsReadOnly(new[]
         {
@@ -129,7 +132,7 @@ namespace mbi.window.web
         public static readonly IReadOnlyList<string> ToPage = Array.AsReadOnly(new[]
         {
             Theme, Drawing, Words, Frame, Widths, Settings, Table, Rows,
-            Answer, Go, Pane, Marked, Caption, Findings
+            Answer, Go, Pane, Marked, Caption, Findings, Facts
         });
 
         /// <summary>Writes the state of the title bar buttons for the page to draw.</summary>

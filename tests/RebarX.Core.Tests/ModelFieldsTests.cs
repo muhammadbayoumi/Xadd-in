@@ -234,15 +234,16 @@ namespace RebarX.Core.Tests
         {
             Assert.Equal("CoordinateGrid=Wgs84UtmZone38N; CslAboveCutOff=1000; CslTubeDiameter=50; OverCasting=1000; "
                          + "PositionTolerance=75; SettingOutPiles=KeyPlanPiles; SpacerFewest=4; SpacerSpacing=2400; "
-                         + "TestPileTitle=TestPileType; VerticalityTolerance=75; ZoneLengths=BesideTheLine", AllHanded(new Input().Build()));
+                         + "TestPileTitle=TestPileType; VaryingLevels=HighestToLowest; VerticalityTolerance=75; ZoneLengths=BesideTheLine", AllHanded(new Input().Build()));
 
             var typed = new PilePreferences(12000, 40, 60, 40, 100, cslTubeDiameter: 60, cslAboveCutOff: 500, spacerFewest: 6,
                                             spacerSpacing: 3000, overCasting: 800, positionTolerance: 50, verticalityTolerance: 100,
                                             testPileTitle: TestPileTitle.PileTypeTestPile, settingOutPiles: SettingOutPiles.Type,
-                                            barShapeReference: Shapes, zoneLengths: ZoneLengths.InTheLine);
+                                            barShapeReference: Shapes, zoneLengths: ZoneLengths.InTheLine,
+                                            varyingLevels: VaryingLevels.FromCutOff);
             Assert.Equal("CoordinateGrid=Wgs84UtmZone38N; CslAboveCutOff=500; CslTubeDiameter=60; OverCasting=800; "
                          + "PositionTolerance=50; SettingOutPiles=Type; SpacerFewest=6; SpacerSpacing=3000; "
-                         + "TestPileTitle=PileTypeTestPile; VerticalityTolerance=100; ZoneLengths=InTheLine", AllHanded(Build(typed)));
+                         + "TestPileTitle=PileTypeTestPile; VaryingLevels=FromCutOff; VerticalityTolerance=100; ZoneLengths=InTheLine", AllHanded(Build(typed)));
         }
 
         /// <summary>A refused value is handed on as none, neither as typed nor as its default, and the others stay.</summary>
@@ -258,6 +259,7 @@ namespace RebarX.Core.Tests
         [InlineData(PileTables.SettingOutPiles, 3)]
         [InlineData(PileTables.CoordinateGrid, 1)]
         [InlineData(PileTables.ZoneLengths, 2)]
+        [InlineData(PileTables.VaryingLevels, 3)]
         public void The_schedule_hands_on_no_refused_value(string column, double refused)
         {
             PileSchedule schedule = Build(Refused(column, refused));
@@ -279,6 +281,26 @@ namespace RebarX.Core.Tests
             if (typed == 2) RefusedAlone(schedule, PileTables.Settings, 0, PileTables.ZoneLengths, 0, 1);
         }
 
+        /// <summary>The same for the way its levels are written where its piles' cut-offs differ (#1739).</summary>
+        [Theory]
+        [InlineData(0, VaryingLevels.HighestToLowest)]
+        [InlineData(1, VaryingLevels.CutOffAndToe)]
+        [InlineData(2, VaryingLevels.FromCutOff)]
+        [InlineData(3, VaryingLevels.HighestToLowest)]
+        public void A_type_carries_the_way_its_levels_are_written(int typed, VaryingLevels drawn)
+        {
+            PileSchedule schedule = Build(Refused(PileTables.VaryingLevels, typed));
+            Assert.NotEmpty(schedule.Types);
+            Assert.All(schedule.Types, type => Assert.Equal(drawn, type.VaryingLevels));
+            if (typed == 3) RefusedAlone(schedule, PileTables.Settings, 0, PileTables.VaryingLevels, 0, 2);
+
+            // Another way is another type: the schedule's own keeps the way typed.
+            PileTypeSchedule own = schedule.Types[0], other = own.WithLevels(VaryingLevels.CutOffAndToe);
+            Assert.Equal(VaryingLevels.CutOffAndToe, other.VaryingLevels);
+            Assert.Equal(drawn, own.VaryingLevels);
+            Assert.Same(own.Row, other.Row);
+        }
+
         private static PilePreferences Refused(string column, double value)
         {
             switch (column)
@@ -289,6 +311,8 @@ namespace RebarX.Core.Tests
                     return new PilePreferences(12000, 40, 60, 40, 100, settingOutPiles: (SettingOutPiles)(int)value, barShapeReference: Shapes);
                 case PileTables.CoordinateGrid:
                     return new PilePreferences(12000, 40, 60, 40, 100, coordinateGrid: (CoordinateGrid)(int)value, barShapeReference: Shapes);
+                case PileTables.VaryingLevels:
+                    return new PilePreferences(12000, 40, 60, 40, 100, varyingLevels: (VaryingLevels)(int)value, barShapeReference: Shapes);
                 case PileTables.ZoneLengths:
                     return new PilePreferences(12000, 40, 60, 40, 100, zoneLengths: (ZoneLengths)(int)value, barShapeReference: Shapes);
                 default:

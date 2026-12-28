@@ -3557,6 +3557,21 @@ def bundled(inp, zones):
                                    for a, b, n, d, k in zones] + inp["longitudinal"][2:])
 
 
+def threes_pairs_singles(*sizes):
+    """#2475: one pile's eight places in threes, singles, pairs, threes, threes and singles, a short zone among them, cut
+    from the bottom in five cages. `sizes` are the bars typed in the six zones."""
+    ends = (0.0, 13000.0, 13200.0, 14600.0, 16037.0, 16574.0, 20674.0)
+    return dict(preferences=preferences(None, None, 48.0, stock=6000.0, added="AtLowerCageStart", lap_spacing="EachBarAlone",
+                                        shapes="Bs8666Of2020", bottom_cover=75.0, stopping="OneLap", stopping_length=3000.0,
+                                        stagger="OneLap", joint="ClosingTurns", full="FromBottom"),
+                types=[dict(mark="P1", diameter=1200.0, cover=100.0, cageLength=20674.0, piles=4)],
+                longitudinal=[{"type": "P1", "from": a, "to": b, "count": 8 * k, "bar": d, "bundle": k}
+                              for a, b, k, d in zip(ends, ends[1:], (3, 1, 2, 3, 3, 1), sizes)],
+                spiral=[{"type": "P1", "from": 0.0, "to": 20674.0, "bar": 12.0, "pitch": 150.0}],
+                ring=[{"type": "P1", "from": a, "to": b, "bar": d, "spacing": 2000.0}
+                      for a, b, d in ((0.0, 7800.0, 20.0), (7800.0, 20674.0, 25.0))], piles=[])
+
+
 def bundle_cases():
     """#1501: bundled bars, their laps staggered, on #1494's pile (the owner's «A · حزم بوصلات متخالفة (موصى به)»,
     #1494 -7955087371)."""
@@ -3768,6 +3783,11 @@ def bundle_cases():
         input=dict(two, longitudinal=[z for z in two["longitudinal"] if z["type"] == "D1000"]
                    + [{"type": "E1000", "from": 0.0, "to": 20900.0, "count": 26, "bar": 32.0, "bundle": 2},
                       {"type": "E1000", "from": 20900.0, "to": 24900.0, "count": 13, "bar": 25.0}]))
+    yield dict(
+        id="cages-threes-pairs-singles",
+        note="#2475: the second bars stop at 13,000 and return at 13,200, inside their own run-on. The third bars go on through "
+             "both short zones.",
+        input=threes_pairs_singles(32.0, 32.0, 16.0, 32.0, 12.0, 32.0))
 
 
 def warned_pile(cage=9000.0, laps=(60.0, 48.0, 48.0), diameter=1200.0, cover=100.0, count=12, bar=25.0, spiral=12.0, end=None,

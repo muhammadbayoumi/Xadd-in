@@ -85,6 +85,7 @@ namespace Platform.Tests.Window
             // Windows' «Animation effects»: off in the tests, so nothing moves unless a test turns it on.
             public bool Animates;
             public bool AnimatesClientArea() => Animates;
+            public bool SetTaskbarIdentity(IntPtr hwnd, string id) => true;
         }
 
         private sealed class FakeCaption : ICaptionSurface
