@@ -42,6 +42,70 @@ class StockLapTests(unittest.TestCase):
                 self.assertEqual([expected] * 3, [laps.ending(bar, 8000), laps.starting(bar, 6000),
                                                   run.longest if callable(run) else run])
 
+    def test_replaced_laps_beside_threes_with_typed_laps(self):
+        from pile_model import warned_cases
+        for case in warned_cases():
+            if case["id"] not in ("warned-replaced-singles", "warned-replaced-threes"):
+                continue
+            with self.subTest(case=case["id"]):
+                result = schedule(case["input"])
+                laps = result["types"][0]["laps"]
+                lengths = [lap["to"] - lap["from"] for lap in laps]
+                self.assertEqual([2400, 2880, 2880] if case["id"] == "warned-replaced-singles" else [2880, 2880, 2400],
+                                 lengths[:3])
+                self.assertEqual([4800] * 5, lengths[3:])
+                warning, = [i for i in result["issues"] if i["rule"] == "K-01"]
+                self.assertEqual("Warning", warning["severity"])
+                data = warning["data"]
+                if case["id"] == "warned-replaced-singles":
+                    self.assertEqual(2400, data["used"])
+                    self.assertEqual(2880, data["beside"])
+                else:
+                    self.assertEqual(2880, data["used"])
+                    self.assertNotIn("beside", data)
+
+    def test_replacement_reports_another_zones_longer_lap(self):
+        from pile_model import warned_pile
+        pile = warned_pile(cage=18000, diameter=2000, bar=40, end=4000, laps=(150, 48, 48), stock=6000)
+        pile["longitudinal"] += [
+            {"type": "P1", "from": 4000, "to": 12000, "bar": 32, "count": 12},
+            {"type": "P1", "from": 12000, "to": 18000, "bar": 40, "count": 36, "bundle": 3}]
+        result = schedule(pile)
+        self.assertTrue(any(l["to"] - l["from"] == 2880 for l in result["types"][0]["laps"]))
+        warning, = [i for i in result["issues"] if i["rule"] == "K-01"]
+        self.assertEqual(2400, warning["data"]["used"])
+        self.assertEqual(2880, warning["data"]["beside"])
+        self.assertNotIn("others", warning["data"])
+
+    def test_other_replaced_sizes(self):
+        from pile_model import warned_cases
+        cases = {case["id"]: case["input"] for case in warned_cases()}
+        for suffix, expected in [("sizes", "32,4800,1920"), ("sizes-threes", "32,4800,1920,2304")]:
+            with self.subTest(suffix=suffix):
+                result = schedule(cases["warned-replaced-" + suffix])
+                warning, = [i for i in result["issues"] if i["rule"] == "K-01"]
+                self.assertEqual(expected, warning["data"]["others"])
+
+    def test_only_finished_replacements_are_listed_once_largest_first(self):
+        from pile_model import warned_pile
+        for typed, bars, expected in [
+                (150, [40, -32], "32,4800,2304"),
+                (200, [40, 25, 32, 25], "32,6400,1920;25,5000,1500"),
+                (150, [40, 25], None)]:
+            with self.subTest(bars=bars):
+                pile = warned_pile(cage=9000 * len(bars), diameter=2500, stock=5000, laps=(typed, 48, 48))
+                pile["longitudinal"] = [{"type": "P1", "from": i * 9000, "to": (i + 1) * 9000, "bar": abs(bar),
+                                         "count": 36 if bar < 0 else 12, "bundle": 3 if bar < 0 else 1}
+                                        for i, bar in enumerate(bars)]
+                warning, = [i for i in schedule(pile)["issues"] if i["rule"] == "K-01"]
+                self.assertEqual(expected, warning["data"].get("others"))
+
+    def test_no_replacements_when_no_main_bars_are_made(self):
+        from pile_model import warned_cases
+        pile = next(case["input"] for case in warned_cases() if case["id"] == "warned-lap-none-cuts")
+        warning, = [i for i in schedule(pile)["issues"] if i["rule"] == "K-01"]
+        self.assertTrue({"used", "beside", "others"}.isdisjoint(warning["data"]))
+
     def test_h25_lap_must_leave_300_mm(self):
         from pile_model import cuts
         stock = preferences(stock=12000)

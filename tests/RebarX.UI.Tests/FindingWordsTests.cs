@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.validation;
 using mbi.rebarx.core;
@@ -164,6 +165,62 @@ namespace RebarX.UI.Tests
             string[] words = Of(PileRules.LapTooLong, Put(PileTables.Settings, 0, PileTables.StockLength, 4000), Put(PileTables.Settings, 0, PileTables.LapLongitudinal, 200));
             Assert.Contains(words, w => System.Text.RegularExpressions.Regex.IsMatch(w,
                 "^Warning: P1's main bar lap is 5,000 mm, too long for a 4,000 mm stock bar; [0-9,]+ mm is used. \\| A lap must leave at least 300 mm of each stock bar, so the lap of a blank cell is used. Correct Longitudinal lap in Settings.$"));
+        }
+
+        /// <summary>K-01 keeps the ordinary replacement in the title and gives the longer lap before the stagger warning.</summary>
+        [Fact]
+        public void A_replaced_lap_beside_threes_names_both_lengths()
+        {
+            var zones = new KeyValuePair<string, object[][]>(PileTables.Longitudinal,
+                new[] { Sheet.Row("P1", 1, 6000, 12, 40), Sheet.Row("P1", 2, 12000, 36, 32, 3) });
+            string[] words = Of(PileRules.LapTooLong, zones, Put(PileTables.Settings, 0, PileTables.StockLength, 6000),
+                Put(PileTables.Settings, 0, PileTables.LapLongitudinal, 150));
+            Assert.Contains(Warning("P1's main bar lap is 6,000 mm, too long for a 6,000 mm stock bar; 2,400 mm is used.",
+                "A lap must leave at least 300 mm of each stock bar, so the lap of a blank cell is used."
+                + " Beside bundles of three it is 20 % longer, 2,880 mm."
+                + " Where the stock bar is too short for the selected stagger, the bars in each bundle lap at one level."
+                + " Correct Longitudinal lap in Settings."), words);
+        }
+
+        /// <summary>Only the second H40 zone laps beside threes. K-01 names the first.</summary>
+        [Fact]
+        public void A_later_zone_of_the_same_size_reports_the_longer_lap()
+        {
+            var zones = new KeyValuePair<string, object[][]>(PileTables.Longitudinal,
+                new[] { Sheet.Row("P1", 1, 4000, 12, 40), Sheet.Row("P1", 2, 8000, 12, 32), Sheet.Row("P1", 3, 6000, 36, 40, 3) });
+            string warning = Assert.Single(Of(PileRules.LapTooLong, zones, Put(PileTables.Settings, 0, PileTables.StockLength, 6000),
+                Put(PileTables.Settings, 0, PileTables.LapLongitudinal, 150)));
+            Assert.Contains("2,400 mm is used.", warning);
+            Assert.Contains("Beside bundles of three it is 20 % longer, 2,880 mm.", warning);
+            Assert.DoesNotContain("too long too", warning);
+        }
+
+        /// <summary>Each other replaced size speaks once, largest first, with only lengths actually cut.</summary>
+        [Theory]
+        [InlineData(150, "40 32", " H32's lap of 4,800 mm is too long too; 1,920 mm is used.")]
+        [InlineData(200, "40 25 32 25", " H32's lap of 6,400 mm is too long too; 1,920 mm is used. H25's lap of 5,000 mm is too long too; 1,500 mm is used.")]
+        [InlineData(150, "40 32 -32", " H32's lap of 4,800 mm is too long too; 1,920 mm is used, and 2,304 mm beside bundles of three.")]
+        [InlineData(150, "40 -32", " Beside bundles of three it is 20 % longer, 2,880 mm. H32's lap of 4,800 mm is too long too; 2,304 mm is used.")]
+        [InlineData(150, "40 25", "")]
+        [InlineData(150, "-40 40", " Away from bundles of three it is 2,400 mm.")]
+        [InlineData(150, "-40", "")]
+        [InlineData(150, "-40 25", " Away from bundles of three it is 2,400 mm.")]
+        [InlineData(150, "-40 40 32", " Away from bundles of three it is 2,400 mm. H32's lap of 4,800 mm is too long too; 1,920 mm is used.")]
+        public void Other_replaced_laps_follow_the_named_lap(int typed, string sizes, string expected)
+        {
+            var rows = sizes.Split(' ').Select(int.Parse).Select((bar, i) =>
+                Sheet.Row("P1", i + 1, 9000, bar < 0 ? 36 : 12, Math.Abs(bar), bar < 0 ? 3 : 1)).ToArray();
+            var zones = new KeyValuePair<string, object[][]>(PileTables.Longitudinal, rows);
+            var workbook = Workbook(zones, Put(PileTables.Settings, 0, PileTables.StockLength, 5000),
+                Put(PileTables.Settings, 0, PileTables.LapLongitudinal, typed));
+            var finding = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == PileRules.LapTooLong);
+            Assert.Equal(TableEntities.Cell(PileTables.Settings, "", "Longitudinal lap"), finding.Subjects[0]);
+            Assert.Equal(rows.Length + 2, finding.Subjects.Count);
+            Assert.Equal(TableEntities.Cell(PileTables.Settings, "", "Stock length"), finding.Subjects[1]);
+            string header = RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Bar);
+            for (int i = 1; i <= rows.Length; i++)
+                Assert.Contains(TableEntities.Cell(PileTables.Longitudinal, "P1\u001f" + i, header), finding.Subjects);
+            Assert.Contains("so the lap of a blank cell is used." + expected + (sizes.Contains("-") ? " Where" : " Correct"), finding.Detail);
         }
 
         /// <summary>K-01 explains why even the default lap leaves the main bars out.</summary>

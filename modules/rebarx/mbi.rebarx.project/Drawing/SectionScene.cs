@@ -109,8 +109,9 @@ namespace mbi.rebarx.ui.drawing
         /// «SECTION A–A» and its scale, as rev 7 writes them (s3:179-180, <see cref="SectionUnits"/>). The window's canvas has its
         /// own caption, and no scale on paper. Only the sheet lists the different marks of one complete bundle
         /// a row below the zone name. Where a place holds more bars than a bundle has, the row says AT LAP (#2278).
+        /// The names stand <paramref name="wider"/> mm of paper further right than the unit's own width puts them (#2604).
         /// </summary>
-        internal static Scene OnSheet(PileTypeSchedule type, SectionCut cut, double ratio, string version)
+        internal static Scene OnSheet(PileTypeSchedule type, SectionCut cut, double ratio, string version, double wider = 0)
         {
             Scene drawn = Draw(type, cut, version);
             var paper = new DetailParts.Paper(ratio);
@@ -124,7 +125,7 @@ namespace mbi.rebarx.ui.drawing
                 Line(name, line, RebarXSheet2.TitleMm), Line(SectionUnits.Scale(ratio), scaleLine, RebarXSheet2.TextMm),
             }, 3);
             var dimensions = new Layer("dimensions", PileRoles.Annotation, Dimensions(type.Mark, type.Row.Diameter, type.Cover, ratio).ToList<Primitive>(), 3);
-            var callouts = new Layer("callouts", PileRoles.Annotation, Callouts(type, cut, drawn, paper).ToList(), 3);
+            var callouts = new Layer("callouts", PileRoles.Annotation, Callouts(type, cut, drawn, paper, wider).ToList(), 3);
             var layers = drawn.Layers.Concat(new[] { dimensions, callouts, title }).ToList();
             string marks = BundleMarks(type, cut.At, cut.Longitudinal, out bool atLap);
             string row = atLap ? "AT LAP" : marks;
@@ -171,10 +172,25 @@ namespace mbi.rebarx.ui.drawing
             return marks == null ? null : string.Join(" + ", marks.Select(n => "(" + n + ")"));
         }
 
-        // Work in mm of paper. Keep the drawn circles as the authority on which spiral and ring meet the cut.
-        private static IEnumerable<Primitive> Callouts(PileTypeSchedule type, SectionCut cut, Scene drawn, DetailParts.Paper paper)
+        /// <summary>
+        /// Whether a bar's name beside the section stands on it at 1:<paramref name="ratio"/>, where its band hides the bars and
+        /// circles under it, its own dot too in the worst (#2604).
+        /// </summary>
+        internal static bool NamesCover(PileTypeSchedule type, SectionCut cut, double ratio)
         {
-            double right = SectionUnits.NamesRight(type, paper.Ratio);
+            double radius = type.Row.Diameter / (2 * ratio), mm = 1000 / ratio;
+            foreach (Polyline leader in Callouts(type, cut, Draw(type, cut, "names"), new DetailParts.Paper(ratio), 0).OfType<Polyline>())
+            {
+                double near = Math.Max(0, Math.Abs(leader.Points[1].Y * mm) - RebarXSheet2.TextMm / 2);       // the name's edge nearest the axis
+                if (near < radius && leader.Points[1].X * mm < Math.Sqrt(radius * radius - near * near)) return true;
+            }
+            return false;
+        }
+
+        // Work in mm of paper. Keep the drawn circles as the authority on which spiral and ring meet the cut.
+        private static IEnumerable<Primitive> Callouts(PileTypeSchedule type, SectionCut cut, Scene drawn, DetailParts.Paper paper, double wider)
+        {
+            double right = SectionUnits.NamesRight(type, paper.Ratio) + wider;
             var names = new List<(EntityRef Entity, string Words, double Start, Point2[] Places, Point2[] More)>();
             // Equal abscissas on opposite sides of the horizontal can differ by a rounding error.
             Point2[] Ordered(IEnumerable<Point2> places)
