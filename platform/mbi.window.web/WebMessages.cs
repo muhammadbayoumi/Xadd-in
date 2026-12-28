@@ -22,7 +22,7 @@ namespace mbi.window.web
         /// <summary>The page reports an error in <c>text</c> and its location in <c>at</c>, both strings.</summary>
         public const string Failed = "failed";
 
-        /// <summary>The string <c>entity</c> names what is picked in the drawing and is empty when nothing is picked.</summary>
+        /// <summary>In the specified <c>room</c>, <c>entity</c> names what is picked in the drawing and is empty when nothing is picked.</summary>
         public const string Picked = "picked";
 
         /// <summary>A button, a menu's row or a card's answer was pressed.</summary>
@@ -103,7 +103,7 @@ namespace mbi.window.web
         /// <summary>Put the cursor on a row, a cell or the new-row line, or give a table the keyboard alone.</summary>
         public const string Go = "go";
 
-        /// <summary>What the side pane holds beside its drawing: choices, notes, or why there is none.</summary>
+        /// <summary>What each room holds beside its drawing: choices, notes, or why there is none.</summary>
         public const string Pane = "pane";
 
         /// <summary>What is marked in the drawing, which is not sent again.</summary>
@@ -139,15 +139,15 @@ namespace mbi.window.web
             return Message(Theme).Add("id", id).Add("dark", dark).Add("contrast", contrast).Add("values", entries).ToString();
         }
 
-        /// <summary>Writes the complete drawing message.</summary>
+        /// <summary>Writes a standalone drawing for the side room.</summary>
         public static string DrawingText(string caption, string svg, string hidden = null)
-            => DrawingText(new[] { Part(caption, svg, 0, hidden) });
+            => DrawingText("side", new[] { Part(caption, svg, 0, hidden) });
 
         internal static JsonText Part(string caption, string svg, int height, string hidden)
             => new JsonText().Add("caption", caption).Add("svg", svg).Add("height", height).Add("hidden", hidden ?? "");
 
-        internal static string DrawingText(IEnumerable<JsonText> parts)
-            => Message(Drawing).Add("parts", parts).ToString();
+        internal static string DrawingText(string room, IEnumerable<JsonText> parts)
+            => Message(Drawing).Add("room", room).Add("parts", parts).ToString();
 
         /// <summary>Writes the complete words message.</summary>
         public static string WordsText(string text) => Message(Words).Add("text", text).ToString();

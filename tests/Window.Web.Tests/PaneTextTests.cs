@@ -35,7 +35,7 @@ namespace Window.Web.Tests
                 "A", _ => { }, new[] { new ChoiceRowRun("Count ", "2", FallbackKind.Derived, "Calculated") });
             var body = new DrawingBody(new[] { DrawingView.None("v", "View", "No rows") }, "v", choice: choice,
                 notes: new[] { new BodyNote("One"), new BodyNote("Two", () => null) });
-            Assert.Equal("""{"t":"pane","v":1,"tab":"drawing","choice":{"label":"Type","chosen":"A","items":[{"text":"A","error":null},{"text":"B","error":"Missing"}],"line":[{"words":"Count ","value":"2","kind":"derived","says":"Calculated"}]},"views":[],"view":"v","notes":[{"text":"One","go":false},{"text":"Two","go":true}],"none":"No rows"}""",
+            Assert.Equal("""{"t":"pane","v":1,"room":"side","tab":"drawing","choice":{"label":"Type","chosen":"A","items":[{"text":"A","error":null},{"text":"B","error":"Missing"}],"line":[{"words":"Count ","value":"2","kind":"derived","says":"Calculated"}]},"views":[],"view":"v","notes":[{"text":"One","go":false},{"text":"Two","go":true}],"none":"No rows"}""",
                 PaneText.Write("drawing", body));
         }
     }
