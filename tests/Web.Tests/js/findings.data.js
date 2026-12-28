@@ -1,0 +1,1 @@
+export const findings = {"t":"findings","v":1,"project":"ductx","tab":"issues","rows":[{"id":1,"kind":"warning","name":"Warning: Duct D-02 has no size.","title":"Duct D-02 has no size.","lines":["Ducts"],"last":[],"spoken":"Ducts","go":true}],"failed":null,"checking":null,"empty":null,"note":null,"at":null};
