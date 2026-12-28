@@ -18,6 +18,7 @@ asks for a release. A release fails when its top heading is not its version. The
 ## Unreleased
 
 - In RebarX, an empty Piles table now says that you may leave it empty: the schedule then uses the count typed for each pile type.
+- RebarX: the new Legal owner column of the Settings table chooses which party the title block names as the drawing's legal owner. Left blank, it is the contractor.
 - In RebarX, the pile head detail now shows the lap above the cut-off when the projection exceeds one stock bar and gives the full projection even when only part fits.
 - On RebarX's sheets, a note now says how the laps of bundled main bars stand: where they are level, and how far apart they are elsewhere.
 - In RebarX tables, a paste now warns you when Excel offers the full numbers but only the displayed values can be read. If the copied text cannot be read, you are asked to try again.
@@ -151,7 +152,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, pasting a number back into its own cell keeps digits beyond the first 15. Settings now refuses a paste that would add another row.
 - On RebarX's sheets, each section now names its bars: every main bar mark, the spiral and the ring.
 - On RebarX sheet 2, each cage's rings now have their own count and spacing, and the level of the first ring in each lower cage, such as (07) · 4 H20 @2000, TOP −14.075.
-- Add pile type starts with the last type's values, but not its name.
+- In RebarX, Add pile type starts with the last type's values, but not its name.
 - RebarX: the first ring and the first spiral turn now sit 75 mm below the pile head. Before, they sat at the head itself. You still type your zones from 0. The other rings follow at their spacing, and the ring at the bottom stays where it was, unless you set the rings from the top only. The spiral is a little shorter, so its bars and its mass can change slightly (#1561).
 - In RebarX spiral details, extra turns now appear beside the marks that need them. For example, marks 03 and 04 can have 1.5 turns at the top and 05 and 06 at the toe. The bar schedule is unchanged.
 - On RebarX sheet 2, a short last bar's label in MAIN BARS stays inside its column when the run ends above the cage foot.

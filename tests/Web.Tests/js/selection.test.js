@@ -40,6 +40,17 @@ test('Only a new table restores and reveals the cursor', async () => {
   equal(at(), '3/1');
 });
 
+test('A table shown again stays where it is scrolled', async () => {
+  const message = { ...tableOf(100), cursor: { row: 96, column: 'C2' } };
+  const { page, card, at, frame } = await openTable({ message });
+  await frame();
+  card().scrollTop = 0;
+  await frame();
+  page.say(message);
+  await frame();
+  equal([card().scrollTop, at()], [0, '']);
+});
+
 test('Each stay reports the same cell once', async () => {
   const { page, grid, frame } = await openTable();
   grid().blur();

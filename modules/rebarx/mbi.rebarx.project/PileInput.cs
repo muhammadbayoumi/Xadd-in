@@ -254,8 +254,8 @@ namespace mbi.rebarx.ui
                     ? null
                     : new Party(i, (PartyRole)role.Value, name, Text(cell(PileTables.ArabicName)), Text(cell(PileTables.Address)));
             }, (a, b) => a.Role.CompareTo(b.Role));
-            // Settings holds no such column until part c of #1557, which reads setting(RebarXTables.LegalOwner) here.
-            PartyRole? legalOwner = LegalOwnerOf(CellValue.Empty);
+            // A workbook without the optional column reads the same as a blank cell.
+            PartyRole? legalOwner = LegalOwnerOf(setting(RebarXTables.LegalOwner));
             IReadOnlyList<Revision> revisions = SheetRows(tables, PileTables.Revisions, (i, cell) =>
             {
                 string rev = Text(cell(PileTables.Rev)), description = Text(cell(PileTables.Description));

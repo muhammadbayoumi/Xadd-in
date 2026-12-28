@@ -125,6 +125,7 @@ namespace mbi.window.pages
             Begun();
 
             // With a second product here, the window will ask which.
+            _asked++;
             Told(_projects.Make(_projects.Products.First(p => p.Format != null)), "");
         }, () => _projects.Products.Any(p => p.Format != null), null, emphasis, null, key));
 
@@ -135,15 +136,101 @@ namespace mbi.window.pages
         {
             if (path == null || _isDisposed) return;
             Begun();
+            OpenFile(path);
+        });
+
+        /// <summary>
+        /// The lines of the menu of <see cref="Open"/> as they are now, asked for each time it opens: a file, then each workbook that is open in the spreadsheet
+        /// program and holds tables of a product here, then all of those where there is more than one. Null where the host has no such program: then
+        /// <see cref="Open"/> asks for a file by itself.
+        /// </summary>
+        public IReadOnlyList<PageAction> OpenLines()
+        {
+            if (_program == null) return null;
+            var lines = new List<PageAction> { new PageAction("projects.open.file", "Project file…", null, new ButtonAction(AskAndOpen)) };
+            var open = _program.All(out bool isWhole).Select(b => new { b.Path, IsOurs = IsOurs(b) }).ToList();
+            List<string> ours = open.Where(b => b.Path != null && b.IsOurs == true).Select(b => b.Path).ToList();
+            lines.AddRange(ours.Select(path => new PageAction("projects.open.there." + path.ToUpperInvariant(), FileOf(path), null, new ButtonAction(() => OpenThere(new[] { path })))));
+            if (ours.Count > 1)
+                lines.Add(new PageAction("projects.open.all", (ours.Count == 2 ? "Both" : "All " + ours.Count) + " workbooks open in " + _program.Name, null, new ButtonAction(() => OpenThere(ours))));
+
+            bool hasHidden = open.Any(b => b.IsOurs == true && b.Path == null);
+            if (hasHidden) lines.Add(Inactive("projects.open.no-file", "A project in " + _program.Name + " has no file here", NoFileHere));
+
+            // Nothing is said to be missing that was not looked for.
+            if (!isWhole || open.Any(b => b.IsOurs == null))
+                lines.Add(Inactive("projects.open.busy", _program.Name + " is busy", _program.Name + " is busy, so not every workbook is listed. Finish the cell that is being edited there, or close its dialog. Then open this menu again."));
+            else if (ours.Count == 0 && open.Count > 0 && !hasHidden)
+                lines.Add(Inactive("projects.open.none", "No " + Products() + " project is open in " + _program.Name, "No workbook that is open in " + _program.Name + " holds " + Products() + " tables."));
+            return lines.AsReadOnly();
+        }
+
+        // One that was never saved, with a sheet of a project copied into it, or one opened from the web that no folder here keeps.
+        private string NoFileHere => "A workbook open in " + _program.Name + " holds " + Products() + " tables, but its file is not on this computer. Save it in a folder here, then open it.";
+
+        private static PageAction Inactive(string id, string label, string why) => new PageAction(id, label, null, new ButtonAction(() => { }, () => false, () => why));
+
+        private string Products() => string.Join(" or ", _projects.Products.Where(p => p.Format != null).Select(p => p.Name));
+
+        // Whether a workbook holds a table of a product here; null while the program is busy. Only names are asked for, so many rows take no longer.
+        private bool? IsOurs(IOpenBook book)
+        {
+            IReadOnlyCollection<string> all = book.TableNames;
+            if (all == null) return null;
+            var names = new HashSet<string>(all, StringComparer.OrdinalIgnoreCase);
+            return _projects.Products.Any(p => p.Format != null && p.Format.Tables.Any(t => names.Contains(t.DefaultName)));
+        }
+
+        private void OpenThere(IEnumerable<string> paths)
+        {
+            if (_isDisposed) return;
+            Begun();
+            foreach (string path in paths) OpenFile(path);
+        }
+
+        /// <summary>
+        /// A product's button was pressed in the spreadsheet program (#1956, section 4.5). Where the workbook in front there holds tables of a product here, its
+        /// project shows, and is opened if it is not in the list; one that has no file here says so. Else the window stays at what it showed last, or at how to
+        /// begin. The host brings the window to the front.
+        /// </summary>
+        public void Pressed()
+        {
+            if (_isDisposed) return;
+            IOpenBook front = _program?.Front();
+            if (front == null || IsOurs(front) != true)
+            {
+                if (_all.Count == 0) _window.ShowProjects();
+                return;
+            }
+            if (front.Path != null)
+            {
+                OpenThere(new[] { front.Path });
+                return;
+            }
+            Begun();
+            _banners.Add(new PageBanner(NotOpenedId, NoFileHere, BannerKind.Warning));
+            _window.ShowProjects();
+            Tell();
+        }
+
+        // How many files were asked for. What the user asked for last is what comes to the front: a slow one from before does not take its place.
+        private int _asked;
+
+        // Opens a file as a project, and shows it, or says why not.
+        private void OpenFile(string path)
+        {
+            int turn = ++_asked;
             Task<ProjectOpened> opening = _projects.OpenAsync(path);
             var slow = new PageBanner("projects.opening." + path.ToUpperInvariant(), "'" + FileOf(path) + "' takes long to open. You can go on meanwhile.");
             if (!opening.IsCompleted)
             {
                 Later(Patience, () => _window.Post(() =>
                 {
-                    if (opening.IsCompleted || _isDisposed || _banners.Any(b => b.Id == slow.Id)) return;
-                    _banners.Add(slow);
-                    _window.ShowProjects();
+                    if (opening.IsCompleted || _isDisposed) return;
+
+                    // Asked for twice, it is told once, and shown for the last time it was asked.
+                    if (_banners.All(b => b.Id != slow.Id)) _banners.Add(slow);
+                    if (turn == _asked) _window.ShowProjects();
                     Tell();
                 }));
             }
@@ -151,14 +238,14 @@ namespace mbi.window.pages
             {
                 if (_isDisposed) return;
                 _banners.RemoveAll(b => b.Id == slow.Id);
-                Told(opening.Result, path);
+                Told(opening.Result, path, turn == _asked);
             }), TaskScheduler.Default);
-        });
+        }
 
         private static string FileOf(string path) => path.Substring(path.LastIndexOf('\\') + 1);
 
-        // A project to show, or why there is none. path: its file's, or blank for a new one.
-        private void Told(ProjectOpened opened, string path)
+        // A project to show, or why there is none. path: its file's, or blank for a new one. isLast: whether nothing else was asked for since.
+        private void Told(ProjectOpened opened, string path, bool isLast = true)
         {
             Follow();
             if (opened.Project == null)
@@ -167,7 +254,7 @@ namespace mbi.window.pages
                 _banners.RemoveAll(b => b.Id == id);
                 _banners.Add(new PageBanner(id, WhyNot(opened, path), BannerKind.Warning));
             }
-            Front(opened.Project);
+            if (isLast || opened.Project == null) Front(opened.Project);
 
             // Its workbook can be open already, with more in it than the file.
             if (opened.Project != null) Of(opened.Project)?.ComeBack();
@@ -185,8 +272,11 @@ namespace mbi.window.pages
         private string WhyNot(ProjectOpened opened, string path)
         {
             string file = FileOf(path);
+            IOpenBook there = opened.Problem == FileProblem.NoTables ? _program?.Find(path) : null;
+            if (there != null && IsOurs(there) == true)
+                return "The " + Products() + " tables of '" + file + "' are not saved in its file yet. Save it in " + _program.Name + ", then open it here.";
             if (opened.Problem == FileProblem.NoTables)
-                return "'" + file + "' holds no " + string.Join(" or ", _projects.Products.Where(p => p.Format != null).Select(p => p.Name)) + " tables, so there is no project to open in it.";
+                return "'" + file + "' holds no " + Products() + " tables, so there is no project to open in it.";
             return opened.Reason.Contains(file) ? opened.Reason : "'" + file + "' was not opened. " + opened.Reason;
         }
 
