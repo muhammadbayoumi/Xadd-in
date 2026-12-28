@@ -507,6 +507,28 @@ namespace Window.Pages.Tests
             Assert.Equal(N(12), d.Held(Length, 1));
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_refused_immediate_copy_leaves_its_reason_and_no_row(bool busyFirst)
+        {
+            var desk = TakingRows();
+            desk.Session.Take(desk.Part.WithAddCopyingLast(writeCopy: true)
+                .WithNewRow(read => new NewRowFill(new Dictionary<string, CellValue> { [Pile] = T("P3") },
+                    read.Table.BodyRowCount), Pile));
+            desk.Store.FailInserts = busyFirst ? WriteOutcome.Busy : WriteOutcome.Conflict;
+            desk.Session.Add(1, -1);
+            if (busyFirst)
+            {
+                Assert.Equal(CellState.Waiting, desk.Told.Last().Became);
+                desk.Store.FailInserts = WriteOutcome.Conflict;
+                desk.Edits.RetryPending();
+            }
+            Assert.Equal(CellState.Refused, desk.Told.Last().Became);
+            Assert.False(string.IsNullOrEmpty(desk.Told.Last().Reason));
+            Assert.Equal(new[] { 1, 2 }, desk.Session.Rows);
+        }
+
         private static Desk TakingRows() => new Desk(part => part.WithWords(new TablePartWords("Add", "New", "Empty")).WithAddCopyingLast());
 
         [Fact]
@@ -941,6 +963,30 @@ namespace Window.Pages.Tests
             desk.Session.Delete(3, new[] { 1, 1, 2, 100 });
             Assert.Empty(desk.Session.Rows);
             Assert.Equal("Delete rows", desk.Edits.UndoDescription);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_draft_belongs_to_the_choice_it_began_under(bool add)
+        {
+            var desk = TakingRows();
+            TablePart For(string type) => desk.Part.Showing(row => row[Pile] == T(type), type);
+            desk.Session.Take(For("P1"));
+            int row = add ? desk.Session.Add() : -1;
+            desk.Session.Draft(row, Length, "11.");
+            Assert.NotNull(desk.Session.Open);
+            desk.Session.Take(For("P2"));
+            Assert.Null(desk.Session.Open);
+            Assert.Equal(new[] { 2 }, desk.Session.Rows);
+            desk.Session.Take(For("P1"));
+            Assert.Equal("11.", desk.Session.Open.Text);
+            if (add)
+            {
+                Assert.Contains(row, desk.Session.Rows);
+                Assert.Contains("11", desk.Cell(row, Length));
+            }
+            Assert.Equal(0, desk.Writes);
         }
 
         [Fact]
@@ -2193,6 +2239,164 @@ namespace Window.Pages.Tests
             desk.Session.TakeBack(3, 1, Cover);
             Refuse(desk);
             Assert.Equal("1.Cover=75<>", desk.Cell(1, Cover));
+        }
+
+        [Fact]
+        public void Clearing_the_users_only_value_does_not_send_the_copies()
+        {
+            var desk = TakingRows();
+            desk.Session.Add(1, -1);
+            desk.Type(2, -1, Pile, "P1");
+            int writes = desk.Writes;
+            desk.Clear(3, (-1, Pile));
+            Assert.Equal(writes, desk.Writes);
+            Assert.False(desk.Session.IsTyping);
+            Assert.Null(desk.Session.WhyNotFinished);
+        }
+
+        [Fact]
+        public void A_clear_does_not_send_a_row_past_its_refused_name()
+        {
+            var desk = TakingRows();
+            desk.Session.Add(1, -1);
+            desk.Store.Inner.FailNext(WriteOutcome.Conflict);
+            desk.Type(2, -1, Length, "32");
+            desk.Store.Inner.FailNext(WriteOutcome.Conflict);
+            desk.Type(3, -1, Cover, "80");
+            desk.Type(4, -1, Pile, "P1");
+            int writes = desk.Writes;
+            desk.Clear(5, (-1, Cover));
+            Assert.Equal(writes, desk.Writes);
+            Assert.StartsWith("The key 'P1'", desk.Session.WhyNotFinished);
+        }
+
+        [Fact]
+        public void A_refused_clear_of_a_new_row_gives_its_cells_back_and_answers_once()
+        {
+            var desk = TakingRows();
+            desk.Session.Add(1, -1);
+            desk.Store.Inner.FailNext(WriteOutcome.Conflict);
+            desk.Type(2, -1, Pile, "P9");
+            desk.Store.Inner.FailNext(WriteOutcome.Conflict);
+            desk.Clear(3, (-1, Length));
+            Assert.Equal(CellState.Refused, Assert.Single(desk.Told, t => t.Number == 3).Became);
+            Assert.StartsWith("-1.Length=12", desk.Cell(-1, Length));
+            Assert.NotNull(desk.Session.WhyNotFinished);
+            desk.Clear(4, (-1, Length));
+            Assert.Equal(CellState.Written, Assert.Single(desk.Told, t => t.Number == 4).Became);
+            Assert.Equal(T("P9"), desk.Held(Pile, 2));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_refused_paste_gives_back_whether_the_value_was_the_users(bool typed)
+        {
+            var desk = TakingRows();
+            desk.Session.Add(1, -1);
+            if (typed)
+            {
+                desk.Store.Inner.FailNext(WriteOutcome.Conflict);
+                desk.Type(2, -1, Length, "32");
+            }
+            desk.Store.Inner.FailNext(WriteOutcome.Conflict);
+            Assert.Equal(CellState.Refused, Paste(desk, -1, Length, "33", 3).Became);
+            Assert.StartsWith(typed ? "-1.Length=32" : "-1.Length=12", desk.Cell(-1, Length));
+            Assert.Equal(typed, desk.Session.IsTyping);
+            Assert.Equal(typed, desk.Session.WhyNotFinished != null);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_value_given_while_the_row_was_on_its_way_counts_when_the_row_is_refused(bool paste)
+        {
+            var desk = TakingRows();
+            desk.Session.Add(1, -1);
+            desk.Store.InsertsBeforeFail = 0;
+            desk.Type(2, -1, Length, "32");
+            if (paste) Paste(desk, -1, Cover, "80", 3);
+            else desk.Type(3, -1, Cover, "80");
+            desk.Store.Inner.FailNext(WriteOutcome.Conflict);
+            desk.Edits.RetryPending();
+            while (desk.Later.Count > 0) desk.Later.Dequeue()();
+            Assert.StartsWith("-1.Cover=80", desk.Cell(-1, Cover));
+            desk.Clear(4, (-1, Length));
+            if (desk.Session.SheetRowOf(-1) != 0) { Assert.Equal(N(80), desk.Held(Cover, 2)); return; }
+            Assert.True(desk.Session.IsTyping);
+            Assert.NotNull(desk.Session.WhyNotFinished);
+        }
+
+        [Fact]
+        public void A_pasted_new_row_that_waited_and_was_refused_counts()
+        {
+            var desk = TakingRows();
+            desk.Store.InsertsBeforeFail = 0;
+            Paste(desk, -1, Pile, "P8\t30");
+            desk.Store.Inner.FailNext(WriteOutcome.Conflict);
+            desk.Edits.RetryPending();
+            Assert.StartsWith("-1.Pile=P8", desk.Cell(-1, Pile));
+            Assert.True(desk.Session.IsTyping);
+            Assert.NotNull(desk.Session.WhyNotFinished);
+        }
+
+        [Fact]
+        public void Esc_on_the_copied_fault_writes_the_row_the_user_named()
+        {
+            var desk = new Desk(part => part.WithWords(new TablePartWords("Add", "New", "Empty")).WithAddCopyingLast(),
+                new[] { T("P1"), N(11), CellValue.Empty }, new[] { T("P2"), T("abc"), CellValue.Empty });
+            desk.Session.Add(1, -1);
+            desk.Type(2, -1, Pile, "P9");
+            desk.Session.TakeBack(3, -1, Length);
+            Assert.Equal(T("P9"), desk.Held(Pile, 2));
+            Assert.Null(desk.Session.WhyNotFinished);
+        }
+
+        [Fact]
+        public void A_pasted_value_that_Add_had_copied_already_counts()
+        {
+            var desk = TakingRows();
+            desk.Session.Add(1, -1);
+            Paste(desk, -1, Length, "12", 2);
+            Assert.Equal(3, desk.Edits.Current.Tables[Piles].Rows.Count);
+            Assert.Null(desk.Session.WhyNotFinished);
+        }
+
+        [Fact]
+        public void A_deleted_new_row_is_not_inserted_by_a_clear_that_waited()
+        {
+            var d = TakingRows();
+            d.Store.Inner.FailNext(WriteOutcome.Conflict);
+            d.Type(1, -1, Pile, "P8");
+            d.Store.Inner.FailNext(WriteOutcome.Conflict);
+            d.Type(2, -1, Length, "8");
+            d.Store.InsertsBeforeFail = 0;
+            d.Type(3, -2, Pile, "P9");
+            d.Type(4, -2, Length, "9");
+            d.Clear(5, (-1, Length), (-2, Length));
+            d.Session.Delete(6, new[] { -1 });
+            d.Edits.RetryPending();
+            while (d.Later.Count > 0) d.Later.Dequeue()();
+            Assert.DoesNotContain(d.Edits.Current.Tables[Piles].Rows, r => r[Pile] == T("P8"));
+        }
+
+        [Fact]
+        public void A_later_number_on_a_clear_that_also_inserts_is_answered()
+        {
+            var desk = new Desk(part => part.WithWords(new TablePartWords("Add", "New", "Empty")).WithAddCopyingLast(),
+                new[] { T("P1"), N(11), CellValue.Empty }, new[] { T("P2"), T("abc"), CellValue.Empty });
+            desk.Session.Add(1, -1);
+            desk.Type(2, -1, Pile, "P9");
+            desk.Store.InsertsBeforeFail = 0;
+            desk.Clear(3, (-1, Length), (1, Length));
+            Assert.Equal(CellState.Waiting, desk.Told.Last().Became);
+            desk.Type(4, 1, Length, "");
+            desk.Edits.RetryPending();
+            while (desk.Later.Count > 0) desk.Later.Dequeue()();
+            Assert.Equal(T("P9"), desk.Held(Pile, 2));
+            Assert.True(desk.Held(Length).IsBlank);
+            Assert.Equal(CellState.Written, desk.Told.Last(t => t.Number == 3).Became);
+            Assert.Equal(CellState.Written, desk.Told.Last(t => t.Number == 4).Became);
         }
 
         // ---- The open cell ----

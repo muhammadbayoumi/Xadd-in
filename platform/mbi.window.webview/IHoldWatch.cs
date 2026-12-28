@@ -18,13 +18,14 @@ namespace mbi.window.webview
 
         /// <summary>
         /// Watches the thread for as long as the result lives. Where the thread has no turn for <paramref name="most"/>, the browser's own
-        /// window is asked, from another thread. Without an answer within <paramref name="answer"/>, <paramref name="hangs"/> runs once
-        /// there, and the watch is over. A thread that is only busy, as in a long calculation, is left alone while the browser answers.
+        /// window is asked, from another thread. Without an answer within <paramref name="answer"/>, <paramref name="hangs"/> runs there,
+        /// and again as long as that does not help. A thread that is only busy, as in a long calculation, is left alone while the browser answers.
         /// </summary>
+        /// <param name="browser">The id of the browser's process: only a window of its own is asked.</param>
         /// <param name="most">How long the thread may be without a turn.</param>
         /// <param name="answer">How long the browser's window has to answer.</param>
         /// <param name="hangs">Sets the thread free. It must not throw: nobody would catch it.</param>
-        IThreadTurns Follow(TimeSpan most, TimeSpan answer, Action hangs);
+        IThreadTurns Follow(int browser, TimeSpan most, TimeSpan answer, Action hangs);
     }
 
     /// <summary>

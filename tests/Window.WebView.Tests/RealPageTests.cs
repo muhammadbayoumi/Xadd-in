@@ -335,6 +335,8 @@ namespace Window.WebView.Tests
                         var clock = Stopwatch.StartNew();
                         SendMessage(window.Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
                         Assert.InRange(clock.ElapsedMilliseconds, 0, 1000);
+                        // A turn of the page, or the watch over the thread could end the browser before the wait after the X does.
+                        held().Ask();
                         Assert.InRange(Held(() => window.IsDisposed, 30000), 0, 1000);
                         Assert.True(window.IsDisposed);
                         Assert.False(rescued());
@@ -414,6 +416,52 @@ namespace Window.WebView.Tests
                     Assert.Equal(1, shown.Ready);
                     Assert.Empty(_log.Warnings);
                 }
+            });
+        }
+
+        // Nobody is held where the thread has its turns, whatever the browser does.
+        [RealBrowserFact]
+        public void A_browser_that_hangs_while_the_program_goes_on_is_not_ended()
+        {
+            Run(() =>
+            {
+                using (var shown = new Shown(this))
+                using (Process browser = BrowserOf(shown.Window))
+                {
+                    Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                    try
+                    {
+                        // Long enough without a turn that the browser is asked, and turns again before its time to answer is over.
+                        Thread.Sleep(3000);
+                        Held(() => false, 9000);
+                    }
+                    finally
+                    {
+                        NtResumeProcess(browser.Handle);
+                    }
+
+                    Held(() => false, 1000);
+                    Assert.False(browser.HasExited);
+                    Assert.Equal("1", Script(shown.Core, "1"));
+                    Assert.Empty(_log.Warnings);
+                }
+            });
+        }
+
+        // All windows of an engine share a browser, and any of them can hear of its end first.
+        [RealBrowserFact]
+        public void The_folder_of_a_browser_that_was_ended_is_not_used_again_whoever_tells_it()
+        {
+            Run(() =>
+            {
+                Task<CoreWebView2Environment> first = _engine.EnvironmentAsync();
+                Until(() => first.IsCompleted);
+                _engine.IsEnded(first);
+                _engine.Forget(first);
+                _engine.Forget(first);
+                Task<CoreWebView2Environment> next = _engine.EnvironmentAsync();
+                Until(() => next.IsCompleted);
+                Assert.Equal(Path.Combine(_root, "2"), next.Result.UserDataFolder.TrimEnd('\\'));
             });
         }
 

@@ -186,6 +186,7 @@ namespace Window.Web.Tests
             public event Action<string> BodyChanged { add { } remove { } }
             public PageData Body(string id) => new StartBody("Local");
             public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
+            public void Opened(string pageId) { }
             public void Typing(TypedRow row) { }
             public void Dispose() { }
         }
@@ -351,6 +352,7 @@ namespace Window.Web.Tests
             public event Action<string> BodyChanged { add { } remove { } }
             public PageData Body(string id) => new StartBody("Local");
             public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
+            public void Opened(string pageId) { }
             public void Typing(TypedRow row) { }
             public void Dispose() { }
         }

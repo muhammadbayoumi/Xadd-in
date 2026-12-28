@@ -290,6 +290,10 @@ namespace mbi.platform.window
         /// <summary>Whether the row was added in the window and is not in the table yet.</summary>
         public bool IsNew => SheetRow == 0;
 
+        // A row begun by Add in a filtered desktop table stays with its choice until the project accepts it.
+        internal string DraftChoice { get; set; }
+        internal bool ImmediateCopy { get; set; }
+
         /// <summary>What the row waits for Excel to do; the window marks it (<c>TableEditor.SetRowPending</c>).</summary>
         public RowPending Pending { get; internal set; }
 

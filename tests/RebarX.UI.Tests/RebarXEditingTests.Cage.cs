@@ -322,14 +322,13 @@ namespace RebarX.UI.Tests
                 rig.Content.ChooseCageType("P1");
                 TableEditor longitudinal = Grid(views[0]);
                 Press(Descendants(views[0]).OfType<Button>().Single(b => b.Name == "table.add"));
-                Type(longitudinal, longitudinal.RowCount - 2, LengthHeader, "2000");
-
-                // One InsertRow: Length as typed, with Type and No. the page filled, after P1's last row in the sheet (P1, P2, P1, P2).
+                // Add inserts the copy after P1's last row. Typing over its Length is a separate edit.
                 var call = Assert.Single(written.Inserts);
                 Assert.Equal(PileTables.Longitudinal, call.Table);
-                Assert.Equal(new[] { "P1|3|2000" }, call.Rows.Select(Zone));
+                Assert.Equal(new[] { "P1|3|8000" }, call.Rows.Select(Zone));
                 Assert.Equal(3, call.Position);
 
+                Type(longitudinal, longitudinal.RowCount - 2, LengthHeader, "2000");
                 Application.DoEvents();
                 Assert.Equal(new[] { "P1|1|10000", "P2|1|6000", "P1|2|8000", "P1|3|2000", "P2|2|6000" }, Stored(store, PileTables.Longitudinal));
                 // The view shows it after P1's zones, the «*» row still last.
@@ -895,24 +894,21 @@ namespace RebarX.UI.Tests
             {
                 TableView[] views = rig.Open(RebarXContent.CagePage);
                 EditService edits = Service(rig);
-                TableEditor longitudinal = Grid(views[0]);
                 Button add = Descendants(views[0]).OfType<Button>().Single(b => b.Name == "table.add");
 
                 store.Tables.FailNext(WriteOutcome.Busy);
                 rig.Content.ChooseCageType("P2");
                 Press(add);
-                Type(longitudinal, longitudinal.RowCount - 2, LengthHeader, "2000");
                 Assert.Single(edits.Pending);
 
                 rig.Content.ChooseCageType("P1");
                 Press(add);
-                Type(longitudinal, longitudinal.RowCount - 2, LengthHeader, "3000");
                 edits.RetryPending();
                 Application.DoEvents();
 
                 string[] sent = written.Inserts.Where(c => c.Table == PileTables.Longitudinal).SelectMany(c => c.Rows.Select(Zone)).ToArray();
-                Assert.Contains("P2|3|2000", sent);
-                Assert.Contains("P1|3|3000", sent);
+                Assert.Contains("P2|3|6000", sent);
+                Assert.Contains("P1|3|8000", sent);
                 Assert.DoesNotContain(sent, row => row.StartsWith("P1|4|", StringComparison.Ordinal));
                 Assert.Empty(edits.Pending);
             });
@@ -929,16 +925,14 @@ namespace RebarX.UI.Tests
             Recorded(store, (rig, written) =>
             {
                 TableView[] views = rig.Open(RebarXContent.CagePage);
-                TableEditor longitudinal = Grid(views[0]);
                 Assert.Equal(2, Shown(views[0]).Length);
                 Assert.Equal("P1|1", Shown(views[0])[0]);
                 Assert.EndsWith("|2", Shown(views[0])[1]);
 
                 Press(Descendants(views[0]).OfType<Button>().Single(b => b.Name == "table.add"));
-                Type(longitudinal, longitudinal.RowCount - 2, LengthHeader, "2000");
 
                 var call = Assert.Single(written.Inserts);
-                Assert.Equal(new[] { "P1|3|2000" }, call.Rows.Select(Zone));
+                Assert.Equal(new[] { "P1|3|8000" }, call.Rows.Select(Zone));
                 Assert.Equal(3, call.Position);
             });
         }

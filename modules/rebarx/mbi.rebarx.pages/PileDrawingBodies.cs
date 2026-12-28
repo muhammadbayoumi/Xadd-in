@@ -7,6 +7,7 @@ using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.drawing;
+using mbi.window.core;
 using mbi.window.pages;
 
 namespace mbi.rebarx.pages
@@ -36,19 +37,28 @@ namespace mbi.rebarx.pages
             new BodyNote(NotDrawnText(type), HasIssues(type) && issues != null ? new Func<PagePlace>(() => issues(type.Mark)) : null);
 
         internal static DrawingBody Drawing(RebarXSheets sheets, string mark, string view, Action<string> choose,
-                                            Action<string> show, Func<string, PagePlace> issues, string whyNone)
+                                            Action<string> show, Func<string, PagePlace> issues, string whyNone, PageSelection cage, bool onCage)
         {
             PileDrawings drawings = sheets?.Drawings;
             var notes = drawings?.LeftOut.Select(t => NotDrawn(t, issues)).ToList();
-            if (drawings == null || drawings.Types.Count == 0)
+            if (drawings == null || (drawings.Types.Count == 0 && drawings.LeftOut.Count == 0))
             {
                 var empty = DrawingView.None(DrawingsView, DrawingsView, whyNone ?? "Nothing to draw yet.");
                 return new DrawingBody(new[] { empty }, empty.Id, notes: notes);
             }
 
-            PileTypeDrawing type = drawings.Types.FirstOrDefault(t => t.Mark == mark)
-                                   ?? drawings.Types.First(t => t.Mark == sheets.FirstDrawn);
-            var choice = new RowChoice(PickerName, drawings.Types.Select(t => new ChoiceRowItem(t.Mark)), type.Mark, choose);
+            var marks = PileInput.Marks(sheets.Read.Reads[RebarXTables.PileTypes].Snapshot, PileTables.Type);
+            var omitted = drawings.LeftOut.ToDictionary(t => t.Mark, PileMarks.Comparer);
+            var chosen = marks.FirstOrDefault(m => PileMarks.Comparer.Equals(m, mark)) ?? sheets.FirstDrawn ?? marks.First();
+            var items = marks.Select(m => new ChoiceRowItem(m, omitted.TryGetValue(m, out var left) ? "Not drawn (" + left.Why + ")" : null));
+            var choice = new RowChoice(PickerName, items, chosen, choose);
+            if (omitted.TryGetValue(chosen, out var missing))
+            {
+                var empty = DrawingView.None(DrawingsView, DrawingsView, NotDrawnText(missing));
+                return new DrawingBody(new[] { empty }, empty.Id, choice: choice, notes: notes);
+            }
+
+            var type = drawings.Types.First(t => PileMarks.Comparer.Equals(t.Mark, chosen));
             if (sheets.WaitsForItsCage(type.Mark)) notes.Add(new BodyNote(RebarXResults.NoCageYet));
 
             const string listsId = "Lists";
@@ -68,7 +78,32 @@ namespace mbi.rebarx.pages
             {
                 string title = id == listsId ? lists : id == ScheduleId ? schedule : id;
                 return id == view ? Make(sheets, type, id, title) : DrawingView.NotMade(id, title);
-            }), view, show, choice, notes);
+            }), view, show, choice, notes, ZoneBars(sheets.Read, type.Mark, cage),
+                onCage ? new Func<EntityRef, PagePlace>(entity => ZonePlace(sheets, choose, entity)) : null);
+        }
+
+        private static IEnumerable<EntityRef> ZoneBars(RebarXRead read, string mark, PageSelection cell)
+        {
+            if (cell == null || !read.Snapshot.Tables.TryGetValue(cell.TableId, out var table)) return null;
+            for (int index = 0; index < table.Rows.Count; index++)
+            {
+                var row = table.Rows[index];
+                if (row.SheetRow != cell.SheetRow || row.Key != cell.Key) continue;
+                if (!read.TryZone(cell.TableId, index, out var type, out var zone) || !PileMarks.Comparer.Equals(type.Mark, mark)) break;
+                return RebarXRead.ZoneMarks(type, zone).Select(bar => new EntityRef(PileEntities.Bar, bar));
+            }
+            return null;
+        }
+
+        private static PagePlace ZonePlace(RebarXSheets sheets, Action<string> choose, EntityRef entity)
+        {
+            if (entity.Kind != PileEntities.Bar) return null;
+            var row = sheets.Read.FirstZoneOf(entity.Key, out string mark, out string table);
+            if (string.IsNullOrWhiteSpace(row?.Key) || !sheets.Drawings.Types.Any(t => PileMarks.Comparer.Equals(t.Mark, mark))) return null;
+            if (sheets.Read.RowsOf(sheets.Read.Snapshot.Tables[table], row.Key).Skip(1).Any()) return null;
+            // The choice may have changed since the window drew this bar.
+            choose(mark);
+            return PagePlace.Of(RebarXPages.CagePage, TableEntities.Row(table, row.Key));
         }
 
         private static DrawingView Make(RebarXSheets sheets, PileTypeDrawing type, string id, string title)

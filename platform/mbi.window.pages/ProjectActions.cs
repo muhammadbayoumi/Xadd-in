@@ -340,6 +340,7 @@ namespace mbi.window.pages
             var banner = new PageBanner(NotSavedId, reason, BannerKind.Warning, actions);
             _banners.Add(banner);
             _refusal = isThere ? banner : null;
+            ShowWhy(job);
             End(job, false);
         }
 
@@ -360,9 +361,19 @@ namespace mbi.window.pages
         // Finishes what is being typed, and then takes the next step of a job.
         private void Typed(Job job, Action step) => EndTyping(isEnded => Step(job, () =>
         {
-            if (!isEnded) End(job, false);
+            if (!isEnded)
+            {
+                ShowWhy(job);
+                End(job, false);
+            }
             else if (!GivesWay(job, again => Typed(again, step))) step();
         }));
+
+        // A project can be saved while another is in front, and the reason is on its own page.
+        private void ShowWhy(Job job)
+        {
+            if (job.IsAsked && _projects.All.Contains(Project)) _window.Show(Project);
+        }
 
         // Whether the spreadsheet program told something while a job waited for a page or the user. That has its turn first: the workbook can be closed by
         // now, or another file's. The job begins anew after it, since something can be typed again by then.

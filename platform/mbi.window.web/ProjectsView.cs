@@ -46,7 +46,8 @@ namespace mbi.window.web
             var all = Places.All;
             foreach (var gone in added.Keys.Where(p => !all.Any(a => a.Project == p)).ToList())
             {
-                bool shown = added[gone];
+                // What ends with a project can come back here, and take the next one out before this does.
+                if (!added.TryGetValue(gone, out bool shown)) continue;
                 added.Remove(gone);
                 if (shown) talk.Remove(gone.Key);
             }
@@ -54,11 +55,11 @@ namespace mbi.window.web
             {
                 var project = actions.Project;
                 if (added.TryGetValue(project, out bool shown) && (shown || show != project.Key)) continue;
+                added[project] = false;
                 FrameProject item;
-                try { item = source.Make(project); }
+                try { item = source.Make(project) ?? throw new InvalidOperationException("The factory gave no pages."); }
                 catch (Exception error)
                 {
-                    added[project] = false;
                     log.Error("Could not make pages for " + project.Name + ".", error);
                     continue;
                 }
@@ -80,11 +81,25 @@ namespace mbi.window.web
         public bool IsTyping(OpenProject project) => tables.IsTyping(project.Key);
         public void EndTyping(OpenProject project, Action<string> ended) => tables.Finish(project.Key, ended);
         public void AskWhere(OpenProject project, Action<string, bool> chosen) =>
-            later(() => host.AskWhere(project.Name, project.Path, chosen));
+            later(() =>
+            {
+                // The save waits for its answer, so a dialog that fails is one that was cancelled.
+                try { host.AskWhere(project.Name, project.Path, chosen); }
+                catch
+                {
+                    chosen(null, false);
+                    throw;
+                }
+            });
         public void AskWhatToOpen(Action<string> chosen) => later(() => host.AskWhatToOpen(chosen));
         public void Minimize() => later(host.Minimize);
         public void Post(Action action) => later(action);
-        public void Show(OpenProject project) => Show(project.Key);
+        // What it has to say is on its page, which an expanded pane can hide.
+        public void Show(OpenProject project)
+        {
+            if (frame.ProjectKey == project.Key) frame.Open(project.Key, frame.PageId);
+            else Show(project.Key);
+        }
         public void ShowProjects() => frame.Open("", WindowFrame.ProjectsPage);
 
         public void Ask(ClosingQuestion question, Action<ClosingAnswer> answered)

@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using RebarX.Tests;
+using mbi.platform;
+using mbi.rebarx.ui.drawing;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
@@ -52,6 +54,110 @@ namespace RebarX.Pages.Tests
 
         private DrawingBody Plan => Assert.IsType<DrawingBody>(_pages.Body("rebarx.plan"));
         private DrawingBody Drawing => Assert.IsType<DrawingBody>(_pages.Body("rebarx.drawing"));
+
+        private PageSelection ZoneCell(string table, int index)
+        {
+            var row = _project.Edits.Current.Tables[table].Rows[index];
+            return new PageSelection(table, row.Key, row.SheetRow, "Length");
+        }
+
+        [Fact]
+        public void Moving_on_Cage_and_leaving_it_updates_only_the_drawing()
+        {
+            Open("05-two-spiral-pitches");
+            _pages.Opened("cage");
+            var channel = _pages.Content.Page("cage").Selection;
+            channel.Select(ZoneCell("SpiralZones", 0), SelectionSource.Page);
+            var first = Drawing;
+            _events.Clear();
+            channel.Select(ZoneCell("SpiralZones", 1), SelectionSource.Page);
+            Assert.Equal("rebarx.drawing", Assert.Single(_events));
+            Assert.NotEmpty(Drawing.Marked);
+            Assert.NotEqual(first.Marked.ToArray(), Drawing.Marked.ToArray());
+            Assert.Same(first.Shown.Parts.First().Scene, Drawing.Shown.Parts.First().Scene);
+            _events.Clear();
+            _pages.Opened("pile-types");
+            SelectType("P1");
+            Assert.Equal("rebarx.drawing", Assert.Single(_events));
+            Assert.Empty(Drawing.Marked);
+            Assert.Null(Drawing.Picked);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Picking_a_bar_after_a_type_change_shows_its_type_before_returning_the_zone(bool previousBody)
+        {
+            Open("12-three-types");
+            _pages.Opened("cage");
+            var cell = ZoneCell("LongitudinalZones", 0);
+            _pages.Content.Page("cage").Selection.Select(cell, SelectionSource.Page);
+            var first = Drawing;
+            var bar = Assert.Single(first.Marked);
+            Cage.Choice.Choose("P2");
+            Assert.Empty(Drawing.Marked);
+            _events.Clear();
+            var place = (previousBody ? first : Drawing).Picked(bar);
+            Assert.Equal("P1", Cage.Choice.Chosen);
+            Assert.Equal("P1", Drawing.Choice.Chosen);
+            Assert.Equal(new[] { "cage", "rebarx.drawing" }, _events);
+            Assert.Equal(TableEntities.Row(cell.TableId, cell.Key), place.Entity);
+        }
+
+        [Fact]
+        public void A_spiral_press_returns_the_zone_row_and_leaves_the_column_to_the_window()
+        {
+            Open("05-two-spiral-pitches");
+            var first = ZoneCell("SpiralZones", 0);
+            var second = ZoneCell("SpiralZones", 1);
+            var sheets = mbi.rebarx.ui.RebarXSheets.Of(((RebarXProject)_project.Work).Read, this);
+            DrawingBody At(PageSelection cell) => RebarXTabs.Drawing(sheets, "P1", null, _ => { }, _ => { }, cage: cell);
+            var before = At(first);
+            var after = At(second);
+            Assert.True(sheets.Read.TryZone(second.TableId, 1, out _, out var zone));
+            Assert.NotEmpty(after.Marked);
+            Assert.Equal(zone.Marks, after.Marked.Select(e => e.Key));
+            Assert.NotEqual(before.Marked.ToArray(), after.Marked.ToArray());
+            for (int i = 0; i < before.Shown.Parts.Count; i++)
+                Assert.Same(before.Shown.Parts[i].Scene, after.Shown.Parts[i].Scene);
+            var bar = after.Marked.First();
+            Assert.Equal(PileEntities.Bar, bar.Kind);
+            var place = before.Picked(bar);
+            Assert.Equal("cage", place.PageOrTabId);
+            Assert.Equal(TableEntities.Row(second.TableId, second.Key), place.Entity);
+            Assert.Null(after.Picked(new EntityRef(PileEntities.Type, "P1")));
+            Assert.Null(after.Picked(default));
+            Assert.Null(after.Picked(new EntityRef(PileEntities.Bar, "unknown")));
+            Assert.Empty(At(new PageSelection(second.TableId, null, 999)).Marked);
+            SelectType("P1");
+            Assert.Empty(Drawing.Marked);
+            Assert.Null(Drawing.Picked);
+        }
+
+        [Fact]
+        public void All_seven_rings_share_one_mark_and_go_to_the_first_zone()
+        {
+            Open("06-two-ring-zones");
+            var sheets = mbi.rebarx.ui.RebarXSheets.Of(((RebarXProject)_project.Work).Read, this);
+            var body = RebarXTabs.Drawing(sheets, "P1", null, _ => { }, _ => { }, cage: ZoneCell("RingZones", 1));
+            var ring = Assert.Single(body.Marked);
+            Assert.Equal(new EntityRef(PileEntities.Bar, "P1-04"), ring);
+            Assert.Equal(TableEntities.Row("RingZones", ZoneCell("RingZones", 0).Key), body.Picked(ring).Entity);
+        }
+
+        [Fact]
+        public void A_longitudinal_bar_ending_at_the_boundary_is_only_in_the_upper_zone()
+        {
+            Open("03-fewer-bars-below");
+            var sheets = mbi.rebarx.ui.RebarXSheets.Of(((RebarXProject)_project.Work).Read, this);
+            DrawingBody At(int index) => RebarXTabs.Drawing(sheets, "P1", null, _ => { }, _ => { }, cage: ZoneCell("LongitudinalZones", index));
+            var top = At(0);
+            var bottom = At(1);
+            Assert.Equal(2, top.Marked.Count);
+            var through = Assert.Single(bottom.Marked);
+            Assert.Contains(through, top.Marked);
+            Assert.Equal(TableEntities.Row("LongitudinalZones", ZoneCell("LongitudinalZones", 0).Key), bottom.Picked(through).Entity);
+        }
         private TableSnapshot Piles => _project.Edits.Current.Tables["Piles"];
         private void Edit(string column = "Easting")
         {
@@ -68,7 +174,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal(("RebarX", "rebarx"), (group.Title, group.Glyph));
             var pages = Assert.Single(group.Elements).Pages;
             var work = (RebarXProject)_project.Work;
-            var offered = new ProductPage[] { new PileTypesPage(work), new CagePage(), new PilesPage(work), new PileCapsPage() };
+            var offered = new ProductPage[] { new PileTypesPage(work), new CagePage(work, this, _ => { }), new PilesPage(work), new PileCapsPage() };
             Assert.Equal(offered.Where(p => p.Offered).Select(p => p.Id), pages.Select(p => p.Id));
             var types = pages.First();
             Assert.Equal(("pile-types", "Input", (int?)1, "rebarx.drawing"), (types.Id, types.Section, types.Count, types.OpensWithTab));
@@ -102,7 +208,7 @@ namespace RebarX.Pages.Tests
             Open();
             var before = Plan.Shown.Parts.Single().Scene;
             Edit();
-            Assert.Equal(new[] { "count 4", "rebarx.plan", "rebarx.drawing", "pile-types" }, _events);
+            Assert.Equal(new[] { "count 4", "rebarx.plan", "rebarx.drawing", "pile-types", "cage" }, _events);
             var moved = Plan.Shown.Parts.Single().Scene;
             Assert.NotSame(before, moved);
             Edit("Cut-off");
@@ -135,7 +241,7 @@ namespace RebarX.Pages.Tests
             Open("12-three-types");
             Assert.Equal("P1", Drawing.Choice.Chosen);
             Drawing.Choice.Choose("P3");
-            Assert.Equal("rebarx.drawing", Assert.Single(_events));
+            Assert.Equal(new[] { "cage", "rebarx.drawing" }, _events);
             Edit();
             Assert.Equal("P3", Drawing.Choice.Chosen);
         }

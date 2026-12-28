@@ -2024,6 +2024,7 @@ namespace Window.Web.Tests
             public readonly List<TypedRow> Typed = new();
             public Func<string, RowSnapshot, PagePlace> FindPlace = (id, row) => null;
             public PagePlace PlaceOf(string tableId, RowSnapshot row) => FindPlace(tableId, row);
+            void IProductPages.Opened(string pageId) { }
             void IProductPages.Typing(TypedRow row) => Typed.Add(row);
             public void Dispose() { }
 
