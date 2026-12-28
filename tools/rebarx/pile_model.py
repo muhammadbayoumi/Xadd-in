@@ -2323,7 +2323,12 @@ def schedule(case, suggest=True, rise=None):
                 bottom = max(z["to"] for z in within(zones[role], last_level, cage))
                 first = first_transverse(s)
                 if bottom < first - TOL or role == "spiral" and bottom <= first + TOL:
-                    issues.append(issue("Z-02", "Warning", type=mark, role=role, cage=cage, first=first))
+                    typed = max(z["to"] for z in zones[role])
+                    toe = {}
+                    if typed > first + TOL or role == "ring" and typed >= first - TOL:      # the toe takes the room, not the zones' ends
+                        levels = any(p and p[0] > p[1] for p in shafts.get(key(mark), []))
+                        toe = dict(toe=last_level + LAST_TRANSVERSE, by="levels" if levels else "cover")
+                    issues.append(issue("Z-02", "Warning", type=mark, role=role, cage=cage, first=first, **toe))
                     blocked.add(role)
         if "longitudinal" not in blocked:       # else no bars are laid, so the findings are of those typed
             zones["longitudinal"] = continued_zones(filled, s)

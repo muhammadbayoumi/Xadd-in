@@ -227,6 +227,23 @@ namespace RebarX.Core.Tests
             Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.SpiralPitchRounded || i.RuleId == PileRules.EmptySpiralZone);
         }
 
+        /// <summary>Z-02 names what set the toe only where the toe, not the zones' ends, took the room (#2490).</summary>
+        [Theory]
+        [InlineData(140, false, "150", "cover", PileTables.BottomCover)]
+        [InlineData(140, true, "150", "levels", PileTables.Toe)]
+        [InlineData(60, false, null, null, null)]
+        public void No_turn_names_the_toe_where_the_toe_is_the_cause(int cage, bool levels, string toe, string by, string column)
+        {
+            Input input = AboveToe(10, levels ? new[] { 150.0, 400.0 } : new double[0], new[] { 0.0, cage, 150 }, new[] { 0.0, cage, 2000 });
+            input.Types[0] = new PileTypeRow(0, "P1", 1200, 75, cage, 2);
+            input.Longitudinal.Clear();
+            input.WithLongitudinal(0, cage, 20, 25);
+            Issue issue = Assert.Single(input.Build().Issues, i => i.RuleId == PileRules.NoZones && i.Data["role"] == "spiral");
+            Assert.Equal(new[] { toe, by }, new[] { "toe", "by" }.Select(key => issue.Data.TryGetValue(key, out string value) ? value : null));
+            Assert.Equal(new[] { PileTables.CageLength, column }.Where(c => c != null), issue.Cells.Select(c => c.Column));
+            if (levels) Assert.Equal(0, issue.Cells.Last().Row);        // the shorter pile's alone
+        }
+
         /// <summary>At the last permitted level a single ring fits, but a spiral needs depth (#2490).</summary>
         [Theory]
         [InlineData(60, false, 2)]

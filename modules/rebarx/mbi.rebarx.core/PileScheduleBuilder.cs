@@ -1276,18 +1276,28 @@ namespace mbi.rebarx.core
         /// Z-02 where a type has spiral or ring zones and their ends or the toe leave no room at the first level
         /// (<see cref="PilePreferences.FirstTransverseDepth"/>, #1561), as in a cage typed in metres: none is made, so the
         /// Warning says so and names the cage's length (data: cage, first; #1839). A turn needs some depth below that level; a
-        /// ring stands on it.
+        /// ring stands on it. Where the zones as typed have that room and the toe takes it, the Warning says so (data: toe, by;
+        /// #2490) and names what sets the toe too.
         /// </summary>
         private void TooShallow(TypeState type, BarRole role, List<PileZoneRow> zones)
         {
             double first = _preferences.FirstTransverseDepth;
             if (role == BarRole.Longitudinal || type.IsBlocked(role)) return;
-            double bottom = zones.Max(LastTransverse);
-            if (role == BarRole.Spiral ? bottom > first + Tol : bottom >= first - Tol) return;
-            Add(PileRules.NoZones, IssueSeverity.Warning, Cells(Cell(PileTables.Types, type.Row.Row, PileTables.CageLength)),
-                Keys(type.Mark, role),
-                new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
-                        IssueText.Pair("cage", type.Row.CageLength), IssueText.Pair("first", first) });
+            bool Room(double bottom) => role == BarRole.Spiral ? bottom > first + Tol : bottom >= first - Tol;
+            if (Room(zones.Max(LastTransverse))) return;
+            var cells = new List<SourceRef> { Cell(PileTables.Types, type.Row.Row, PileTables.CageLength) };
+            var data = new List<KeyValuePair<string, string>>
+            {
+                IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
+                IssueText.Pair("cage", type.Row.CageLength), IssueText.Pair("first", first)
+            };
+            if (Room(zones.Max(z => z.To)))
+            {
+                cells.AddRange(ToeCells(type));
+                data.Add(IssueText.Computed("toe", _last + PilePreferences.LastTransverseAboveToe));
+                data.Add(IssueText.Pair("by", ToeByLevels(type) ? "levels" : "cover"));
+            }
+            Add(PileRules.NoZones, IssueSeverity.Warning, cells, Keys(type.Mark, role), data);
             type.Blocked.Add(role);
         }
 
@@ -3519,6 +3529,17 @@ namespace mbi.rebarx.core
             if (gap < PilePreferences.LastTransverseAboveToe - Tol) _last = cage + gap - PilePreferences.LastTransverseAboveToe;
         }
 
+        /// <summary>Whether the piles' levels set the toe: they do where any are given, and the bottom cover only where none is.</summary>
+        private static bool ToeByLevels(TypeState type) => type.Shafts.Any(s => s.HasValue && s.Value.CutOff > s.Value.Toe);
+
+        /// <summary>The cells that set the toe <see cref="_last"/> stands above: the shortest piles', or the bottom cover.</summary>
+        private List<SourceRef> ToeCells(TypeState type)
+        {
+            double toe = _last + PilePreferences.LastTransverseAboveToe;
+            return ToeByLevels(type) ? type.Lengths.Where(p => Math.Abs(p.Value - toe) <= Tol).OrderBy(p => p.Row).Select(p => Cell(PileTables.Piles, p.Row, PileTables.Toe)).ToList()
+                                     : new List<SourceRef> { type.BottomCoverCell };
+        }
+
         /// <summary>Z-06 (#1561): the level moved the spiral's end or a ring. <paramref name="spiral"/> and the rings are those made.</summary>
         private void EndsAboveToe(TypeState type, IEnumerable<PileZoneRow> spiral, IEnumerable<PileZoneRow> ringed,
                                   Dictionary<PileZoneRow, List<double>> rings, Dictionary<PileZoneRow, List<double>> ringsAsTyped)
@@ -3529,13 +3550,9 @@ namespace mbi.rebarx.core
             if (!turn && !ring) return;
             double cage = type.Row.CageLength;
             double gap = _last + PilePreferences.LastTransverseAboveToe - cage;
-            // The piles' toes decide where they are given, and the bottom cover only where none is: the cells are those that cure it.
-            bool levels = type.Shafts.Any(s => s.HasValue && s.Value.CutOff > s.Value.Toe);
-            IEnumerable<SourceRef> source = levels ? type.Lengths.Where(p => Math.Abs(p.Value - cage - gap) <= Tol).OrderBy(p => p.Row).Select(p => Cell(PileTables.Piles, p.Row, PileTables.Toe))
-                                                   : new[] { type.BottomCoverCell };
-            Add(PileRules.TransverseAboveToe, IssueSeverity.Warning, source.Concat(new[] { Cell(PileTables.Types, type.Row.Row, PileTables.CageLength) }), null,
+            Add(PileRules.TransverseAboveToe, IssueSeverity.Warning, ToeCells(type).Concat(new[] { Cell(PileTables.Types, type.Row.Row, PileTables.CageLength) }), null,
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Computed("gap", Math.Max(0, gap)), IssueText.Computed("last", _last),
-                        IssueText.Pair("cage", cage), IssueText.Pair("by", levels ? "levels" : "cover"),
+                        IssueText.Pair("cage", cage), IssueText.Pair("by", ToeByLevels(type) ? "levels" : "cover"),
                         IssueText.Pair("part", turn && ring ? "both" : turn ? "spiral" : "rings") });
         }
 

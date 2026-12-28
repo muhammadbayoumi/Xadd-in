@@ -171681,7 +171681,9 @@
        "type": "P1",
        "role": "spiral",
        "cage": 140,
-       "first": 75.0
+       "first": 75.0,
+       "toe": 140.0,
+       "by": "cover"
       }
      },
      {
@@ -171691,7 +171693,9 @@
        "type": "P1",
        "role": "ring",
        "cage": 140,
-       "first": 75.0
+       "first": 75.0,
+       "toe": 140.0,
+       "by": "cover"
       }
      }
     ],
@@ -171838,7 +171842,9 @@
        "type": "P1",
        "role": "spiral",
        "cage": 60,
-       "first": 0.0
+       "first": 0.0,
+       "toe": 60.0,
+       "by": "cover"
       }
      },
      {
@@ -171848,7 +171854,9 @@
        "type": "P1",
        "role": "ring",
        "cage": 60,
-       "first": 0.0
+       "first": 0.0,
+       "toe": 60.0,
+       "by": "cover"
       }
      }
     ],
@@ -172020,7 +172028,9 @@
        "type": "P1",
        "role": "spiral",
        "cage": 150,
-       "first": 75.0
+       "first": 75.0,
+       "toe": 150.0,
+       "by": "cover"
       }
      },
      {
