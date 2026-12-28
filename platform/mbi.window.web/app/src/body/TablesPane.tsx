@@ -32,10 +32,12 @@ export const onStayed = (listener: (table: string) => void) => { hear = listener
 
 const editor = () => [...open.values()].find(table => table.editing);
 
-export function confirmCell() {
+export const focusedTable = () => [...open.values()].find(table => table.focused);
+
+export function confirmCell(event?: KeyboardEvent) {
   // Restored drafts can be open in more than one table while a button has focus.
   const editing = [...open.values()].filter(table => table.editing);
-  for (const table of editing) table.confirmCell();
+  for (const table of editing) table.confirmCell(event);
   return editing.length > 0;
 }
 

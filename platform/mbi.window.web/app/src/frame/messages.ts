@@ -4,7 +4,8 @@ import type { Choice } from '../pane/messages';
 // The fields of what stands round the page, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
 // the window refuses a list, an object, and a message over 100,000 characters.
 export interface FrameToWindow {
-  press: { button: number; confirmed: boolean };
+  // Only Ctrl+Enter in a table, or with a cell still open, sets rowKey. It needs the values of the cursor's row.
+  press: { button: number; confirmed: boolean; rowKey?: boolean };
   open: { project: string; page: string; tab: string };
   drag: { edge: 'sidebar' | 'pane'; state: 'moving' | 'done'; width: number } | { edge: 'sidebar' | 'pane'; state: 'restored' };
   setting: { id: string; value: string };

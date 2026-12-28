@@ -379,7 +379,6 @@ namespace mbi.window.web
             table.Session.Moved += (sender, args) => CheckLater(table);
             table.Session.Answered += (sender, answer) =>
             {
-                if (taking == table && answer.Number.HasValue && answer.Became == CellState.Refused) Refused = true;
                 CheckLater(table);
                 if (place == open && table.InBody)
                     foreach (string text in table.Messages.Texts(answer)) Send(table, text);
@@ -441,13 +440,10 @@ namespace mbi.window.web
             foreach (Place place in places.Where(place => place != open && !left.Contains(place)).ToList()) LetGo(place);
         }
 
-        internal bool Refused { get; private set; }
-
         /// <summary>Takes what the page sends of its tables.</summary>
         /// <exception cref="PageMessageException">A field is missing or invalid, or the table has no such column.</exception>
         internal FrameAnswer Receive(PageMessage message)
         {
-            Refused = false;
             if (message.Name == WebMessages.Finished) return Finished(message.Number("turn"));
             bool cursor = message.Name == WebMessages.Select;
             bool step = message.Name == WebMessages.Undo || message.Name == WebMessages.Redo;

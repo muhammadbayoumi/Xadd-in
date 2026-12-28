@@ -139,7 +139,7 @@ namespace mbi.rebarx.pages
         private void OpenCage(string type)
         {
             if (!_cage.CanChoose(type)) return;
-            Choose(type);
+            Choose(type, fromCage: true);
             Going?.Invoke(_cage.FirstZone());
         }
 

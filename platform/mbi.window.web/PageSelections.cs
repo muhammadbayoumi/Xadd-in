@@ -85,6 +85,10 @@ namespace mbi.window.web
             Publish();
         }
 
+        // A new row has a session id even before it has a place in the project.
+        internal bool RowBlocked => followed != null && followed.CellsOf(row).Any(cell =>
+            cell.State == CellState.Refused || cell.State == CellState.Waiting);
+
         internal void Select(PageMessage message)
         {
             if (owner == null || message.Text("page") != WindowFrame.PlaceOf(owner.Project.Key, page)) return;

@@ -73,6 +73,88 @@ test('Other frame keys leave an open cell alone', async () => {
   equal(get('.table-editor input:focus').value, '77');
 });
 
+test('Held Ctrl+Enter in an open cell acts once', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get(grid).focus();
+  await type('102');
+  page.sent.length = 0;
+  await press('Ctrl+Enter', { times: 3 });
+  equal(page.sent.filter(m => ['typed', 'press'].includes(m.t)).map(m => m.t), ['typed', 'press']);
+});
+
+test('Ctrl+Enter takes the choice marked in the list', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  await click(get('[data-row="1"] [data-at="1"]'));
+  await press('F4');
+  await press('ArrowDown');
+  equal(get('.list:popover-open [data-current]').textContent, 'B');
+  page.sent.length = 0;
+  await press('Ctrl+Enter');
+  equal(page.sent.filter(m => ['typed', 'press'].includes(m.t)).map(m => [m.t, m.text ?? m.button]), [['typed', 'B'], ['press', 2]]);
+});
+
+test('An open menu keeps Ctrl+Enter from the page', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get('.nav-foot').focus();
+  await press('ArrowDown');
+  await until(() => get('.menu:popover-open'));
+  await press('Ctrl+Enter');
+  equal(page.sent.filter(m => m.t === 'press'), []);
+});
+
+test('Ctrl+Enter of the number pad acts too', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get(grid).focus();
+  page.sent.length = 0;
+  get(grid).dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', code: 'NumpadEnter', keyCode: 13, ctrlKey: true, bubbles: true, cancelable: true }));
+  equal(page.sent.filter(m => m.t === 'press').map(m => m.button), [2]);
+});
+
+async function rowPress() {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get(grid).focus();
+  await type('102');
+  await press('Ctrl+Enter');
+  equal(page.sent.at(-1).rowKey, true);
+  await type('9');
+  equal(get('.table-editor input:focus'), null);
+  return { page, get };
+}
+
+test('Ctrl+Enter holds keys until the cursor moves', async () => {
+  const { page, get } = await rowPress();
+  page.say({ t: 'answer', v: 1, page: 'ducts', id: 'ducts', edit: 1, cells: [] });
+  await type('8');
+  equal(get('.table-editor input:focus'), null);
+  page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 2, column: 'Length' });
+  await type('7');
+  equal(get('.table-editor input:focus').value, '7');
+  equal(get('[data-cursor]').parentElement.dataset.row, '2');
+});
+
+test('A refused Ctrl+Enter leaves the cell usable', async () => {
+  const { page, get } = await rowPress();
+  page.say({ t: 'answer', v: 1, page: 'ducts', id: 'ducts', edit: 1, state: 'refused', cells: [
+    { row: 1, at: 0, state: 'refused', text: '102', held: 'D-01', reason: 'Already used.' },
+  ] });
+  await type('7');
+  equal(get('.table-editor input:focus').value, '7');
+  equal(get('[data-row="1"] [data-at="0"]').hasAttribute('data-cursor'), true);
+});
+
+test('The cell recovers if Ctrl+Enter gets no reply', async () => {
+  const { get } = await rowPress();
+  await new Promise(resolve => setTimeout(resolve, 1100));
+  await type('7');
+  equal(get('.table-editor input:focus').value, '7');
+  equal(get('[data-row="1"] [data-at="0"]').hasAttribute('data-cursor'), true);
+});
+
 test('The first frame waits for the table', async () => {
   const { page, check, get } = await open(1100, 640, false);
   check('.page-room');

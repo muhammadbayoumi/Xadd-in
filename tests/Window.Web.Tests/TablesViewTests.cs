@@ -119,15 +119,19 @@ namespace Window.Web.Tests
         [InlineData("Length", "abc", true)]
         [InlineData("Mark", "D-01", true)]
         [InlineData("Length", "1200", false)]
-        public void The_answer_to_this_edit_decides_the_next_press(string column, string text, bool refused)
+        public void The_cursor_row_holds_a_refusal_until_that_cell_is_corrected(string column, string text, bool refused)
         {
+            using var selection = new PageSelections(frame, view.SessionOf, sent.Add);
             var page = At(Ducts());
             Run();
+            selection.Select(PageMessage.Read(Named("select", page, "ducts", 2, column).Add("here", true).ToString()));
             Type(1, page, 2, column, text);
-            Assert.Equal(refused, view.Refused);
+            Assert.Equal(refused, selection.RowBlocked);
             Assert.Equal(refused, Sent().Any(m => m.Contains("\"refused\"")));
             Type(2, page, 2, "Length", "18000");
-            Assert.False(view.Refused);
+            Assert.Equal(column == "Mark", selection.RowBlocked);
+            if (column == "Mark") Type(3, page, 2, "Mark", "D-03");
+            Assert.False(selection.RowBlocked);
             Assert.DoesNotContain(Sent(), m => m.Contains("\"refused\""));
         }
 
@@ -2076,6 +2080,24 @@ namespace Window.Web.Tests
             frame.Add(new FrameProject(gate, gate, Array.Empty<string>()));
             Assert.Equal(new[] { "frame", "table ducts", "table sizes" }, Kinds(Run()));
             return gate;
+        }
+
+        [Fact]
+        public void A_waiting_value_holds_only_its_own_row_until_written()
+        {
+            using var selection = new PageSelections(frame, view.SessionOf, sent.Add);
+            Gate gate = Open(new Gate());
+            void SelectRow(int row) => selection.Select(PageMessage.Read(Named("select", At(gate), "ducts", row, "Mark").Add("here", true).ToString()));
+            SelectRow(1);
+            gate.Store.WritesBeforeFail = 0;
+            Type(1, At(gate), 1, "Length", "42");
+            Assert.True(selection.RowBlocked);
+            SelectRow(2);
+            Assert.False(selection.RowBlocked);
+            SelectRow(1);
+            Assert.True(selection.RowBlocked);
+            gate.Edits.RetryPending();
+            Assert.False(selection.RowBlocked);
         }
 
         [Theory]

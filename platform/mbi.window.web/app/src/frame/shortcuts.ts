@@ -1,6 +1,6 @@
 import type { FrameButton, FrameToPage } from './messages';
 import { pressButton } from './press';
-import { confirmCell } from '../body/TablesPane';
+import { confirmCell, focusedTable } from '../body/TablesPane';
 
 // Every button of the frame that a key can press, wherever it stands. Of the projects, the open one's alone.
 function buttonsOf(frame: FrameToPage['frame']): (FrameButton | null)[] {
@@ -27,6 +27,7 @@ function isKey(event: KeyboardEvent, shortcut: string) {
   if (held.length === 0 && (name.length === 1 || name === 'Backspace')) return false;
   if (event.ctrlKey !== held.includes('Ctrl') || event.shiftKey !== held.includes('Shift') || event.altKey !== held.includes('Alt')) return false;
   if (event.metaKey) return false;
+  if (name === 'Enter' && event.code === 'NumpadEnter') return true;
   const letter = /^[a-z]$/i.test(name);
   if (letter && /^[a-z]$/i.test(event.key)) return event.key.toLowerCase() === name.toLowerCase();
   return event.code === (letter ? `Key${name.toUpperCase()}` : /^[0-9]$/.test(name) ? `Digit${name}` : places[name] ?? name);
@@ -43,7 +44,11 @@ export function hearShortcuts(page: Document, last: () => FrameToPage['frame'] |
     if (enter) event.stopPropagation();
     if (event.repeat || event.isComposing || page.querySelector('.menu:popover-open, dialog[open]')) return;
     // The value can enable the action. The window checks the button again after answering the edit.
-    const edited = enter && confirmCell();
-    if (button.on || edited) pressButton(button);
+    const table = enter ? focusedTable() : undefined;
+    const edited = enter && confirmCell(event);
+    if (button.on || edited) {
+      if (button.confirm === null) table?.waitForRowPress();
+      pressButton(button, !!table || edited);
+    }
   }, { capture: true });
 }

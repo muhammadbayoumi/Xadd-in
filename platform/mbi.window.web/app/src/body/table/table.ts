@@ -168,6 +168,7 @@ export class Table {
   // What the window was told last, and whether it is told with the next picture.
   private told?: Spot & { here: boolean };
   private here = false;
+  private waitUntil = 0;
   private lineId = 0;
   private oldLine = 0;
   private readOnly?: string;
@@ -499,6 +500,7 @@ export class Table {
     }
     if (edit !== undefined) {
       const done = this.pending.answered(edit);
+      if (done && done.row === this.picked.cursor?.row && 'state' in message && message.state === 'refused') this.waitUntil = 0;
       if (done && this.local.has(done.row)) {
         this.explain(done, 'reason' in message ? message.reason : undefined);
         order ??= this.sessionOrder();
@@ -980,7 +982,13 @@ export class Table {
   get editing() { return !!this.editor.spot; }
 
   /** Confirm the value without moving off the row the page action will use. */
-  confirmCell() { this.finish(false, true); }
+  confirmCell(event?: KeyboardEvent) {
+    if (event) this.editor.leaves(event);
+    this.finish(false, true);
+  }
+
+  // A successful edit can arrive before the destination. Allow typing here again if the press gets no reply.
+  waitForRowPress() { this.waitUntil = performance.now() + 1000; }
 
   /** Whether that message would take away the row of the cell that is open. */
   losesCell(message: BodyToPage['table' | 'rows' | 'answer']) {
@@ -1011,6 +1019,7 @@ export class Table {
 
   /** Puts the cursor on a cell, and the keyboard with it unless that is to stay where it is. */
   go(row: number, column: string, stay = false) {
+    this.waitUntil = 0;
     if (!column) {
       if (this.grid) this.reveal();
       return this.focusCell();
@@ -1154,6 +1163,7 @@ export class Table {
   }
 
   private press(event: KeyboardEvent) {
+    if (performance.now() < this.waitUntil) return event.preventDefault();
     if (!this.grid || event.isComposing || event.metaKey) return;
     // A held key pastes once: on the new-row line each paste goes to a line of its own, and the rows would come many times.
     if (event.repeat && !this.editing && !event.altKey && (event.ctrlKey ? event.keyCode === 86 : event.shiftKey && event.key === 'Insert')) {
