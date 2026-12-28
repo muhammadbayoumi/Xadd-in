@@ -43,7 +43,7 @@ I found no separate Gate 1 threshold in the repository. The script’s **LIMIT =
 
 ## The two exports
 
-**51 files in six sets agreed.** The web side presses both [Drawing actions](../../../../modules/rebarx/mbi.rebarx.pages/RebarXProductPages.cs). The other side rebuilds the sheets from the same read and calls [RebarXExport.Run](../../../../modules/rebarx/mbi.rebarx.ui/RebarXExport.cs), the entry point of [today’s Drawing tab](../../../../modules/rebarx/mbi.rebarx.ui/RebarXDrawingTab.cs). The test substitutes a folder for the save dialog. Each type has a separate destination so one project’s warnings cannot hide another type’s result.
+**51 files in six sets agreed.** The web side presses both [Drawing actions](../../../../modules/rebarx/mbi.rebarx.pages/RebarXProductPages.cs). The other side rebuilds the sheets from the same read and calls [RebarXExport.Run](../../../../modules/rebarx/mbi.rebarx.ui/RebarXExport.cs), the entry point of [today’s Drawing tab](../../../../modules/rebarx/mbi.rebarx.ui/RebarXDrawingTab.cs). Both windows have one writer and one builder of sheets, `RebarXExport.Run` on `RebarXSheets.Of`. So this shows that the page's buttons ask for the right type, sheets and name, and that a second writing gives the same file. It is not a check of one writer by another. The test substitutes a folder for the save dialog. Each type has a separate destination so one project’s warnings cannot hide another type’s result.
 
 | Case | Types | PDF | DWG | DXF |
 |---|---|---:|---:|---:|
@@ -54,6 +54,8 @@ I found no separate Gate 1 threshold in the repository. The script’s **LIMIT =
 | Total | 6 | 25 | 13 | 13 |
 
 The PDF comparison is byte for byte, including the A4 bar schedules and warnings. The warnings written again with CAD are checked after each command and counted once. All 13 exported paper PDFs also equal the individual PDFs above. DXF retains every byte except the four creation and update date values ($TDCREATE, $TDUCREATE, $TDUPDATE, $TDUUPDATE). DWG is reopened with ACadSharp and the complete document written as text DXF for the same comparison. This checks the content that survives the reader and writer, including geometry and styles. No IDs needed removing.
+
+**A second way in, done in the review.** The [cases harness](../../cases/harness/Program.cs) reads the workbooks through Python and makes RebarX's input and the title block by code of its own, with no project and no page. Its Sheet PDFs, printed from this same code, equal the page's for all 27 cases: **58 of 58, byte for byte**. The sheet's own drawing and the PDF writer are RebarX's in both. The prints kept in the cases' `now/` folders are older and were not compared.
 
 The remaining Excel check is the workbook read and type selection in the live tab, the actual button and save dialog, and confirmation in that host. No Excel or CAD application ran.
 
@@ -88,10 +90,11 @@ Details (#2661), Help (#2814), Issues (#2815) and Settings (#1948) are **coming*
 
 ## To the owner
 
-Both known wording choices appear in [one picture](sheets/omitted-clay-light-1100.png). In case 01 with pitch 148, set P1’s diameter to 200 mm and open Drawing.
+The wording choices appear in [one picture](sheets/omitted-clay-light-1100.png). In case 01 with pitch 148, set P1’s diameter to 200 mm and open Drawing.
 
-* **Repeated reason.** “Not drawn: P1 (bars run into each other)” appears as a link and again in the centre. Keep the link to the input and use the centre for the next action, such as “Check bar spacing in Cage.”
+* **Repeated reason.** “Not drawn: P1 (bars run into each other)” appears as a link and again in the centre. Say it once, in the centre, in the form that the empty cage has: “P1 isn't drawn: its bars run into each other. Issues says what to change.” The link then stands on Issues. “Check bar spacing in Cage” would be wrong here: what was changed in this picture is the diameter, on Pile types.
 * **Promise of an export.** “The export adds a page that lists them.” follows the error count even with Export disabled. Keep the count and show the export sentence only when this type can be exported. The empty cage also has a project-wide version of that promise.
+* **One of them.** “P1 has 1 error. The export adds a page that lists them.” With one it should say “lists it”, as in [the warning](sheets/warning-clay-light-1100.png) too. That is a fault of words and needs no choice.
 
 [![Both wording choices on P1](sheets/omitted-clay-light-1100.png)](sheets/omitted-clay-light-1100.png)
 
