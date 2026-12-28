@@ -15,11 +15,18 @@ namespace mbi.platform.editing
 
         /// <summary>Joins a row's values with its nameless cells.</summary>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
-        public RowCells(IReadOnlyDictionary<string, CellValue> values, IReadOnlyList<NamelessCell> nameless)
+        /// <param name="values">The values by header.</param>
+        /// <param name="nameless">The cells no header leads to.</param>
+        /// <param name="leavesFilled">Whether a cell that the program fills with a formula as it adds the row keeps that.</param>
+        public RowCells(IReadOnlyDictionary<string, CellValue> values, IReadOnlyList<NamelessCell> nameless, bool leavesFilled = false)
         {
+            LeavesFilled = leavesFilled;
             _values = values ?? throw new ArgumentNullException(nameof(values));
             Nameless = nameless ?? throw new ArgumentNullException(nameof(nameless));
         }
+
+        /// <summary>Whether a cell that the program fills with a formula as it adds the row keeps that.</summary>
+        public bool LeavesFilled { get; }
 
         /// <summary>The cells no header leads to, left to right.</summary>
         public IReadOnlyList<NamelessCell> Nameless { get; }

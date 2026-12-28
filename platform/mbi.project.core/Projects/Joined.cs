@@ -65,6 +65,9 @@ namespace mbi.platform.projects
 
         /// <summary>A column is gone there, and a value typed here stood in it.</summary>
         ColumnGone,
+
+        /// <summary>A formula stands in the cell in the open workbook, so its value stands here too, and what was typed here is gone. The cells hold both.</summary>
+        FormulaStands,
     }
 
     /// <summary>One cell of what a join tells.</summary>

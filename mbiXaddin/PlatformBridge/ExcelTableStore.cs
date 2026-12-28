@@ -161,7 +161,12 @@ namespace mbiXaddin.PlatformBridge
                     {
                         row = insert.AtEnd ? rows.Add(Type.Missing) : rows.Add(insert.Position);
                         range = row.Range;
-                        foreach (TableCellBlock block in TableWriteMap.Blocks(insert.Cells)) SetBlock(worksheet, range, block);
+
+                        // A calculated column has filled its cell by now. What the project held there does not go over that.
+                        Excel.Range added = range;
+                        Func<int, bool> filled = _ => false;
+                        if (insert.KeepsFormulas && !(range.HasFormula is bool any && !any)) filled = column => ExcelTables.HoldsFormula(added, 0, column);
+                        foreach (TableCellBlock block in TableWriteMap.Blocks(TableWriteMap.Beside(insert.Cells, filled))) SetBlock(worksheet, range, block);
                     }
                     finally
                     {

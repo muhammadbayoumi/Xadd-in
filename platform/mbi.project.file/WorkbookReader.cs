@@ -26,6 +26,9 @@ namespace mbi.project.file
         internal readonly Dictionary<int, CellValue[]> Filled = new Dictionary<int, CellValue[]>();
 
         internal readonly List<(int SheetRow, int Column, UnreadReason Reason)> Unread = new List<(int, int, UnreadReason)>();
+
+        /// <summary>The cells with a formula, each column counted from 0.</summary>
+        internal readonly List<(int SheetRow, int Column)> Formulas = new List<(int, int)>();
     }
 
     /// <summary>What a workbook's file holds, as far as a project asks.</summary>
@@ -156,6 +159,7 @@ namespace mbi.project.file
                         if (cellRow < table.FirstRow || cellRow > table.LastRow || index < 0 || index >= table.Headers.Length) continue;
                         UnreadReason? unread;
                         CellValue value = ValueOf(cell, strings, date1904, out unread);
+                        if (WorkbookPackage.Child(cell, "f") != null) table.Formulas.Add((cellRow, index));
                         if (value.Kind == CellKind.Empty) continue;
                         CellValue[] values;
                         if (!table.Filled.TryGetValue(cellRow, out values)) table.Filled.Add(cellRow, values = new CellValue[table.Headers.Length]);
