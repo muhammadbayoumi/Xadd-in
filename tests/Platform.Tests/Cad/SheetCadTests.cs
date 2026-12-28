@@ -276,11 +276,13 @@ namespace Platform.Tests.Cad
                 new Dimension(default(EntityRef), new Point2(-1, 2), new Point2(1, 2), -0.5, "4000", 3.5, SizeUnit.Paper, null, Dimensions,
                               DimensionTextSide.Below),
                 new Dimension(default(EntityRef), new Point2(-1, 0), new Point2(1, 0), 0, "6000", 3.5, SizeUnit.Paper, null, Dimensions,
+                              halo: false, lineBreak: 12),
+                new Dimension(default(EntityRef), new Point2(0.5, -1), new Point2(0.5, 1), 0, "8000", 3.5, SizeUnit.Paper, null, Dimensions,
                               halo: false, lineBreak: 12));
             CadDocument read = RoundTrip(format, sheet);
 
             List<DimensionAligned> dimensions = read.Entities.OfType<DimensionAligned>().ToList();
-            Assert.Equal(3, dimensions.Count);
+            Assert.Equal(4, dimensions.Count);
 
             // The text in a break of its line (#2520): a style of its own, the line in two pieces up to the 12 mm break round
             // its middle at (140, 160), and the text's place the letters' middle, 131 of the capitals' 1434 units off the
@@ -293,6 +295,10 @@ namespace Platform.Tests.Cad
                 .Select(l => l.Vertices.Select(v => Math.Round(v.Location.X, 6)).OrderBy(x => x).ToArray()).OrderBy(v => v[0]).ToArray();
             Assert.Equal(2, pieces.Length);
             Assert.Equal((134.0, 146.0), (pieces[0][1], pieces[1][0]));
+            // Up the sheet the letters read from below, so the same shift is across the line, to its right.
+            DimensionAligned upright = dimensions.Single(d => d.Text == "8000");
+            Assert.Equal(140 + (140 - pieces[0][0]) / 2 + 3.5 * 131 / 1434, upright.TextMiddlePoint.X, 6);
+            Assert.Equal(160, upright.TextMiddlePoint.Y, 6);
             DimensionStyle above = dimensions.Single(d => d.Text == "2000").Style;
             DimensionStyle below = dimensions.Single(d => d.Text == "4000").Style;
             Assert.Equal(DimensionTextVerticalAlignment.Above, above.TextVerticalAlignment);

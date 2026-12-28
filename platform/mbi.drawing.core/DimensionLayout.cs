@@ -123,10 +123,12 @@ namespace mbi.platform.drawing
                 Point2 placed = textAt.Value;
                 if (placed != mid)
                 {
-                    // A leader that comes down on its text ends over the capitals, not through them (#2520).
+                    // A leader that comes down on its text ends over the capitals, not through them (#2520): text that
+                    // starts level with the line's middle, or above it, has no room for one.
                     double top = placed.Y + (view.PixelsOf(size * (1 + Label.DescentPerEm / Label.CapHeightPerEm), unit) + Px(view, Label.HaloDip)) / view.ScaleUp;
-                    Point2 end = mid.Y <= top ? placed : new Point2(mid.X + (placed.X - mid.X) * (mid.Y - top) / (mid.Y - placed.Y), top);
-                    if (mid.Y != top) parts.Add(Line(entity, role, mid, end, LeaderWidthDip));
+                    bool above = placed.Y >= mid.Y;
+                    Point2 end = above ? placed : new Point2(mid.X + (placed.X - mid.X) * (mid.Y - top) / (mid.Y - placed.Y), top);
+                    if (above || mid.Y > top) parts.Add(Line(entity, role, mid, end, LeaderWidthDip));
                 }
                 parts.Add(new Label(entity, placed, text, size, unit, LabelAlignment.BottomCentre, 0, role, halo));
             }
