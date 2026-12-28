@@ -20,6 +20,31 @@ async function open() {
   return { page, show, find, items };
 }
 
+test('A choice value wraps with its unit', async () => {
+  const { find } = await open();
+  const line = find('.choice-line'), value = line.querySelectorAll('[data-kind]')[1];
+  const range = line.ownerDocument.createRange();
+  range.selectNodeContents(value);
+  line.style.width = (value.getBoundingClientRect().right - line.getBoundingClientRect().left - 10) + 'px';
+  equal([value.textContent, range.getClientRects().length], ['4200 mm', 1]);
+});
+
+test('A choice line gains an edge only on scroll', async () => {
+  const { page, find } = await open();
+  for (const id of ['one', 'two']) page.say({ ...tableOf(100), page: 'fittings', tables: ['one', 'two'], id });
+  const tables = find('.tables');
+  for (const token of ['--color-card', '--color-border']) find('.page-body').style.setProperty(token, 'currentColor');
+  const shadow = () => page.getComputedStyle(find('.choice-row')).boxShadow;
+  const heading = page.getComputedStyle(find('th')).boxShadow;
+  equal(heading !== 'none', true);
+  equal(shadow(), 'none');
+  tables.scrollTop = 50;
+  await until(() => tables.scrollTop > 0);
+  await until(() => shadow() === heading);
+  tables.scrollTop = 0;
+  await until(() => shadow() === 'none');
+});
+
 test('Ducts show one fault and four parts', async () => {
   const { page, find, items } = await open();
   equal(items().map(item => item.textContent), ['D-01', 'D-02', 'D-03']);

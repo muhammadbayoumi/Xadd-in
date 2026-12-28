@@ -1115,10 +1115,12 @@ export class Table {
     }
     const row = this.rows.get(cursor.row), cell = row?.cells[at] ?? { text: '' }, column = this.columns[at];
     this.reveal();
-    this.editor.open(cursor, row ? `${column.title}, ${row.cells[0].text}` : column.title, column.side === 'right',
-      faultOf(cell) === 'error', cell.open ?? cell.text, select, restored);
-    this.cover();
+    this.editor.prepare(cursor, row ? `${column.title}, ${row.cells[0].text}` : column.title, column.side === 'right',
+      faultOf(cell) === 'error', cell.open ?? cell.text, restored);
+    // Without a position the box stands below the grid and a temporary scrollbar changes what cover sees.
     this.position();
+    this.editor.show(select);
+    this.cover();
   }
 
   private position() {
