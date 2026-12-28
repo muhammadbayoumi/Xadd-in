@@ -116,6 +116,186 @@ namespace Platform.Tests.ProjectList
             ProjectFileSaved saved = Save().Result;
             Assert.Equal((FileProblem.None, "Four piles are too many."), (saved.Problem, saved.ResultsReason));
             Assert.Null(_rig.Files.Saves.Last().Content.Results);
+
+            // The window keeps the one it has, which is not of the tables that come.
+            Assert.Equal(3, PilesInResults());
+            _project.TakeIn();
+            Assert.NotEqual(_project.Edits.Current.Fingerprint, _project.Results.InputFingerprint);
+        }
+
+        private double? PilesInResults() => _project.ReadResults(PileX.Count).Snapshot.Rows.Single()["Piles"].Number;
+
+        // #2801: the save works out the joined project's schedule, and one that the user made since is newer than that.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_schedule_made_while_the_save_joins_stays(bool isMade)
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel(piles: Piles + "; K4 P2 -4");
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> save = Save();
+            _project.Do(b => b.DeleteRow("piles", _project.Row("piles", "K1")));
+            if (isMade) Assert.Null(_project.Work.Calculate());
+            ProjectFileResults made = _project.Results;
+            Release(save);
+
+            // The file has the joined one either way.
+            Assert.Equal((FileProblem.None, 4d), (save.Result.Problem, _rig.Files.Saves.Last().Content.Results.Sheets.Sheets.Single().Tables.Single().Rows.Single()[1].Number));
+            Assert.Equal(isMade, ReferenceEquals(made, _project.Results));
+            Assert.Equal(isMade ? 2 : 4, PilesInResults());
+
+            // What came is not in it, and the project says so until it is made again.
+            _project.TakeIn();
+            Assert.NotEqual(_project.Edits.Current.Fingerprint, _project.Results.InputFingerprint);
+            Assert.Null(_project.Work.Calculate());
+            Assert.Equal((3d, _project.Edits.Current.Fingerprint), (PilesInResults(), _project.Results.InputFingerprint));
+        }
+
+        // The project had none before, so nothing says by itself that this one is newer than what the save took.
+        [Fact]
+        public void The_first_schedule_of_a_project_stays_where_it_is_made_while_a_save_joins()
+        {
+            string path = Rig.TowerA.Replace("Tower A", "Tower B");
+            void File(string piles) => _rig.Files.Files[path] = ProjectFileRead.Of(Tables(piles: piles), new string[0], new UnreadCell[0], null, null, false);
+            File(Piles);
+            _product.Calculating = _ => "Not yet.";
+            _project = _rig.Opened(path);
+            Assert.Null(_project.Results);
+            _project.Set("types", "P1", "Pitch", 160);
+            File(Piles + "; K4 P2 -4");
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> save = Save();
+            _product.Calculating = null;
+            _project.Do(b => b.DeleteRow("piles", _project.Row("piles", "K1")));
+            Assert.Null(_project.Work.Calculate());
+            ProjectFileResults made = _project.Results;
+            Release(save);
+            Assert.Equal((FileProblem.None, 4d), (save.Result.Problem, _rig.Files.Saves.Last().Content.Results.Sheets.Sheets.Single().Tables.Single().Rows.Single()[1].Number));
+            Assert.Same(made, _project.Results);
+        }
+
+        // The same tables worked out again are no newer than what the save took: the joined schedule comes in, and is right once the tables are.
+        [Fact]
+        public void A_schedule_made_again_of_the_same_tables_gives_way_to_the_joined_one()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel(piles: Piles + "; K4 P2 -4");
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> save = Save();
+            Assert.Null(_project.Work.Calculate());
+            Release(save);
+            Assert.Equal(4, PilesInResults());
+            _project.TakeIn();
+            Assert.Equal(_project.Edits.Current.Fingerprint, _project.Results.InputFingerprint);
+        }
+
+        // The first save's join puts a schedule in the window that is of no table there. The window's own, worked out again, is still no newer than what the second took.
+        [Fact]
+        public void A_schedule_made_again_between_two_saves_that_join_gives_way_to_the_second_ones()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel(piles: Piles + "; K4 P2 -4");
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> first = Save(), second = Save();
+            _rig.Files.HeldSaves.Dequeue().SetResult(null);
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => _rig.Files.HeldSaves.Count > 0, 10000));
+            _rig.Files.HeldSaves.Dequeue().SetResult(null);
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => first.IsCompleted && _rig.Files.HeldSaves.Count > 0, 10000));
+            Assert.Equal(4, PilesInResults());
+            Assert.Null(_project.Work.Calculate());
+            Assert.Equal(3, PilesInResults());
+            Release(first, second);
+            Assert.Equal(4, PilesInResults());
+            _project.TakeIn();
+            Assert.Equal(_project.Edits.Current.Fingerprint, _project.Results.InputFingerprint);
+        }
+
+        // A pile goes, a schedule is made without it, and the pile comes back. Where it was there as the save was taken, the joined schedule is the right one; where it
+        // was not, the window's is.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void The_window_shows_the_schedule_of_its_tables_whatever_was_undone_while_the_save_joins(bool isTakenWithIt)
+        {
+            _product.Calculating = project =>
+            {
+                int piles = project.Edits.Current.Tables["piles"].Rows.Count;
+                if (!isTakenWithIt && piles == 2) return "Two piles are too few.";
+                PileX.Give(project, piles);
+                return null;
+            };
+            _project.Set("types", "P1", "Pitch", 160);
+            Assert.Null(_project.Work.Calculate());
+            Excel(piles: Piles + "; K4 P2 -4");
+            _rig.Files.Holds = true;
+            void Goes() => _project.Do(b => b.DeleteRow("piles", _project.Row("piles", "K1")));
+            if (!isTakenWithIt) Goes();
+            Task<ProjectFileSaved> save = Save();
+            if (isTakenWithIt)
+            {
+                Goes();
+                Assert.Null(_project.Work.Calculate());
+                Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            }
+            else
+            {
+                Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+                Assert.Null(_project.Work.Calculate());
+            }
+            ProjectFileResults own = _project.Results;
+            Release(save);
+            Assert.Equal(!isTakenWithIt, ReferenceEquals(own, _project.Results));
+            if (!isTakenWithIt) Assert.Equal(_project.Edits.Current.Fingerprint, _project.Results.InputFingerprint);
+            _project.TakeIn();
+            Assert.Equal(isTakenWithIt, _project.Edits.Current.Fingerprint == _project.Results.InputFingerprint);
+        }
+
+        // The second save has no schedule of its own as it is taken, only of what it joins. That is newer than the one that the first save joined.
+        [Fact]
+        public void The_joined_schedule_of_a_later_save_comes_in_where_its_own_could_not_be_worked_out()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel(piles: Piles + "; K4 P2 -4");
+            _product.Calculating = project =>
+            {
+                int piles = project.Edits.Current.Tables["piles"].Rows.Count;
+                if (piles == 2) return "Two piles are too few.";
+                PileX.Give(project, piles);
+                return null;
+            };
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> first = Save();
+            _project.Do(b => b.DeleteRow("piles", _project.Row("piles", "K1")));
+            Task<ProjectFileSaved> second = Save();
+            Assert.Equal(3, PilesInResults());
+            Release(first, second);
+            Assert.Equal((FileProblem.None, 3d), (second.Result.Problem, PilesInResults()));
+            _project.TakeIn();
+            Assert.Equal(_project.Edits.Current.Fingerprint, _project.Results.InputFingerprint);
+        }
+
+        // The schedule that the second save took is newer than the first one's, and gives way to the one that this save joins.
+        [Fact]
+        public void The_schedule_of_a_later_save_stays_as_the_one_before_it_ends()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel(piles: Piles + "; K4 P2 -4");
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> first = Save();
+            _project.Do(b => b.DeleteRow("piles", _project.Row("piles", "K1")));
+            Task<ProjectFileSaved> second = Save();
+            ProjectFileResults taken = _project.Results;
+            Assert.Equal(2, PilesInResults());
+            _rig.Files.HeldSaves.Dequeue().SetResult(null);
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => _rig.Files.HeldSaves.Count > 0, 10000));
+            _rig.Files.HeldSaves.Dequeue().SetResult(null);
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => first.IsCompleted && _rig.Files.HeldSaves.Count > 0, 10000));
+            Assert.Same(taken, _project.Results);
+            Release(first, second);
+            Assert.Equal((FileProblem.None, 3d), (second.Result.Problem, PilesInResults()));
+            _project.TakeIn();
+            Assert.Equal(_project.Edits.Current.Fingerprint, _project.Results.InputFingerprint);
         }
 
         [Fact]

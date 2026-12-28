@@ -467,6 +467,27 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
+        public void Only_a_written_copy_announces_its_source()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            var page = _pages.Content.Page("pile-types");
+            int id = session.Add();
+            session.Type(1, id, "Diameter", "1300");
+            Assert.Empty(page.Banners);
+            session.Type(2, id, "Type", "P4");
+            var banner = Assert.Single(page.Banners);
+            Assert.Equal("P4 starts with P3's bars and zones. Change them in Cage.", banner.Text);
+            Assert.Equal(BannerKind.Info, banner.Kind);
+            Assert.Empty(banner.Actions);
+            Assert.True(page.Close(banner.Id));
+            session.Type(3, session.Add(), "Type", "P5");
+            Assert.StartsWith("P5 starts with P4", Assert.Single(page.Banners).Text);
+            session.Type(4, -1, "Type", "P6");
+            Assert.Empty(page.Banners);
+        }
+
+        [Fact]
         public void Pile_types_opens_first_with_drawing()
         {
             Open();
