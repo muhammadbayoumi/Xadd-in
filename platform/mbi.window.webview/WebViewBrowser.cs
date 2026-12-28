@@ -24,6 +24,10 @@ namespace mbi.window.webview
         // that a question has.
         private static readonly TimeSpan LongestEnd = TimeSpan.FromSeconds(5);
 
+        // How long the window's thread may have no turn before the browser is asked from another one. Its turns come each second (WebPage), and
+        // the browser has five more to answer: our own numbers, for a hold that ends within ten.
+        private static readonly TimeSpan LongestTurn = TimeSpan.FromSeconds(2);
+
         // "The requested resource is in use": the data folder is still held by a browser that has ended.
         private const int FolderInUse = unchecked((int)0x800700AA);
 
@@ -33,6 +37,10 @@ namespace mbi.window.webview
         private Task<string> _question;
         private int _silent;
         private bool _disposed;
+        private IThreadTurns _turns;
+        // The browser was ended by the watch, on its thread.
+        private volatile bool _held;
+        private bool _said;
 
         public WebViewBrowser(WebWindow window, WebEngine engine, IModuleLog log)
         {
@@ -80,6 +88,7 @@ namespace mbi.window.webview
         public void Ask()
         {
             if (_process == null) return;
+            _turns.Turn(_view.Handle);
             if (_question != null && _question.IsCompleted)
             {
                 // An answer that is an error is an answer too; reading it keeps it from being an unobserved one.
@@ -120,7 +129,14 @@ namespace mbi.window.webview
             if (_process == null && _view.CoreWebView2 != null) Hold(_view.CoreWebView2.BrowserProcessId);
             _disposed = true;
             _window.BrowserSilent = null;
-            if (_silent >= MostSilent && !Answered)
+            // Before the process is let go: the watch ends it by its handle.
+            _turns?.Dispose();
+            if (_held)
+            {
+                _engine.Abandon(_environment);
+                SayHeld();
+            }
+            else if (_silent >= MostSilent && !Answered)
             {
                 _log.Warning("The page's browser does not answer and is ended.");
                 Kill(_process);
@@ -180,6 +196,16 @@ namespace mbi.window.webview
             {
                 _process = Process.GetProcessById((int)id);
                 _ = _process.Handle;
+                Process process = _process;
+                // Anything that Windows tells the browser's window holds the thread while the browser hangs, below any code of ours: the
+                // keyboard that goes to another window, or a new size. The page's own turns stand still with it.
+                _turns = _engine.Watch.Follow(LongestTurn, LongestEnd, () =>
+                {
+                    _held = true;
+                    Kill(process);
+                });
+                // The first one now: the browser can hang before the page's next turn.
+                _turns.Turn(_view.Handle);
             }
             catch (Exception ended) when (ended is ArgumentException || ended is InvalidOperationException || ended is Win32Exception)
             {
@@ -187,6 +213,14 @@ namespace mbi.window.webview
                 _process?.Dispose();
                 _process = null;
             }
+        }
+
+        // Once: the browser's end is told by WebView2, or the window closes before that.
+        private void SayHeld()
+        {
+            if (!_held || _said) return;
+            _said = true;
+            _log.Warning("The page's browser held the window's thread and was ended.");
         }
 
         private void Prepare(CoreWebView2 core)
@@ -232,10 +266,12 @@ namespace mbi.window.webview
         private void Failed(CoreWebView2ProcessFailedKind kind, CoreWebView2ProcessFailedReason reason)
         {
             PageRepair repair = PageRepairs.After(kind);
-            if (repair == PageRepair.NewBrowser) _engine.Forget(_environment);
+            if (_held) _engine.Abandon(_environment);
+            else if (repair == PageRepair.NewBrowser) _engine.Forget(_environment);
             if (repair != PageRepair.None) Ended?.Invoke(repair);
             // Last: a log that throws must not keep the page from coming back.
             _log.Warning("WebView2 reports " + kind + ", " + reason + ".");
+            SayHeld();
         }
     }
 }
