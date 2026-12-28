@@ -110,6 +110,8 @@ Which columns name a row of another table is the product's list, never a guess f
 
 **A table that is gone from Excel** stays as the window has it, and the banner says so. **Excel's columns stand.** A value typed in the window under a column that is gone from Excel is named, and counts as a change of its row.
 
+A save knows only that the file is another one than it was, and not which program saved it. So there the banners say "the file" where these words say "Excel". A save that replaced a typed value stops a closing once, so that its banner is seen; a question does not, since the file keeps it.
+
 No value changes silently: the owner's rule (#1839). Both sides can change only if the user goes around the button, for example from the taskbar, so a conflict is rare. Two programs with the same project open, such as Excel and Civil 3D, meet the same rule at their next save.
 
 What a hand-over brings in is treated as `EditService` treats a change made by hand in Excel today: Undo in the window still undoes the window's own steps, and it refuses a step whose cells changed since.
@@ -223,7 +225,7 @@ The window puts back only what it minimized, in the state it was in: at **Open i
 - **No owner.** Windows hides an owned window when its owner is minimized, and destroys it with its owner ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features)).
 - **Its own taskbar button.** `ShowInTaskbar` with `WS_EX_APPWINDOW`, and an application id of the window's own, or Windows groups it under Excel's button ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/shell/appids)). Pinning is prevented, because a pinned button would start Excel and not RebarX. That property is set before the id, and all of them are cleared before the window closes.
 - **One window in each running host.** A second press brings it to the front.
-- **Names.** Two files with one name show their folder too: "Tower A (Zone 2)". A long name is cut at its end, with the whole in the tooltip, as a page title is today. Excel cannot open two workbooks with one name, so Open in Excel then says: "Excel can't open two files named Tower A.xlsx. Close the other one first."
+- **Names.** Two files with one name show their folder too: "Tower A (Zone 2)". Two in one folder show their endings: "Tower A.xlsm". A long name is cut at its end, with the whole in the tooltip, as a page title is today. Excel cannot open two workbooks with one name, so Open in Excel then says: "Excel can't open two files named Tower A.xlsx. Close the other one first."
 
 **Keys.** Ctrl+S saves, Ctrl+N makes a project, Ctrl+O opens one. On the Projects page Enter opens the row and Delete closes it, with its question. Tab goes through the top row in the order it is drawn: Open in Excel, Save, the page's action. Excel takes every key on its thread for itself, and the shipped `NativeKeyRoute` already gives the window its own keys while it is in front, so Excel's Ctrl+S does not change. None of the three is used in the window today.
 
@@ -308,6 +310,7 @@ public interface IProduct
     string Id { get; }                 // "rebarx"
     string Name { get; }
     string Glyph { get; }
+    string ResultsName { get; }        // "the bar schedule", for the sentences of 4.1; null where it makes nothing
     ProjectFormat Format { get; }      // the tables, their starting rows, the version; null where it keeps no file
     IReadOnlyList<KeyLink> Links { get; }                           // the columns that name a row of another table (4.1)
     string SectionOf(string tableId);                               // the page a table's own findings count in
@@ -385,31 +388,35 @@ public interface IProductView : IDisposable
 }
 ```
 
-What a host supplies. The first three may be null. The two kinds of hand-over are in `mbi.project.core`, and the host is in `mbi.window.pages`, which makes the Open menu and the Projects page from it:
+What a host supplies. The spreadsheet program may be null: then there is no Open in Excel button. It is in `mbi.project.core`, since the project itself reads and writes the open workbook (task 13); what the window does with it is in `mbi.window.pages` (`ProjectActions`, `ProjectPlaces`):
 
 ```csharp
-public interface IProjectHost
+public interface ISpreadsheet                                               // the program that the host runs in
 {
-    ISpreadsheetHandover Spreadsheet { get; }  // null: no Open in Excel button
-    IOpenWorkbooks OpenWorkbooks { get; }      // null outside Excel: Open… goes straight to the file dialog
-    IHostWindow Window { get; }                // null: nothing to minimize
-    IReadOnlyList<IPagedProduct> Products { get; }
+    string Name { get; }                                                    // "Excel", for the sentences
+    IOpenBook Find(string path);                                            // the open workbook of a file, or null
+    BookOpening Open(string path);                                          // opens it if it is not open yet; or why not, in words
+    event Action<IOpenBook> Saved;                                          // whoever asked for it: the file's version moves forward (4.1)
+    event Action<IOpenBook> Closed;
 }
 
-public interface ISpreadsheetHandover
+public interface IOpenBook
 {
-    // The book is a file's path, or an open workbook's own key: a workbook never saved has no path.
-    HandoverResult Open(BookRef book, ProjectChanges changes);              // changes: written to the open cells; empty: only open
-    HandoverResult Read(BookRef book);                                      // the tables and the questions, and where from: open cells, or the file
-    HandoverResult Save(BookRef book, ProjectChanges changes, ResultSheetSet results, string newPath);
-                                                                            // NotOpenHere: the window writes the file itself
-    event Action<BookRef> Saved;                                            // Excel saved it: the file's version moves forward (4.1)
+    string Path { get; }                                                    // null while it was never saved
+    ITableStore Cells { get; }                                              // each write is held to what was read
+    WriteResult ReadQuestions(out string questions);                        // a refusal is not "none"
+    WriteResult WriteQuestions(string questions);
+    string WriteResults(ProjectFileResults results);                        // null, or why they are not in it
+    WriteResult Save();
+    void Show();
 }
-
-public sealed class ProjectChanges { public IReadOnlyList<TableChange> Cells; public string OpenQuestions; }   // null: no question, the property is removed
-public interface IOpenWorkbooks { IReadOnlyList<OpenWorkbook> WithTablesOf(IReadOnlyList<IProduct> products); }   // key, name, path or null
-public interface IHostWindow    { void Minimize(); void Restore(); }
 ```
+
+- **One write path:** the workbook's cells are an `ITableStore`, as today's window has them, so a cell, a row and a key are proved against what was read before anything is written.
+- **Its signals are kept in their order.** Two saves and a closing can come while the first save's file is still being read. Each has its turn, by what it said as it came.
+- **The window minimizes itself** (`IProjectWindow.Minimize`). Excel's own windows are the host's to minimize and to put back (4.5).
+- **The open workbooks of the Open menu** come with task 14.
+- **A host outside the spreadsheet program**, such as a CAD add-in, saves the file and has Windows open it. That is written with the first such host.
 
 **Checked against `RebarXContent`'s constructor and `RebarXCalculate`, line by line:**
 
@@ -418,7 +425,7 @@ public interface IHostWindow    { void Minimize(); void Restore(); }
 | `ITableReader`, `IWorkbookTableStore.StoreFor(workbook)`, and the `EditService` that `RebarXContent` makes from them | `Edits`, made by the project |
 | `WatchChanges(workbook, tables, TablesChanged)` | `Edits.ModelChanged`, which the project raises after a hand-over and a join too |
 | `IContentHasher` | `Hasher` |
-| `IResultSheets.Write(workbook, set, fingerprint, agreements)` | `WriteResults`, into the project. `ISpreadsheetHandover.Save` takes them to an open workbook, with today's agreements and refusals. |
+| `IResultSheets.Write(workbook, set, fingerprint, agreements)` | `WriteResults`, into the project. `IOpenBook.WriteResults` takes them to an open workbook. |
 | `ReadBbs` through the reader | `ReadResults` |
 | `WorkbookRef.DisplayName` in Calculate and the PDF's name | `Name` |
 | `IWorkbookTableCreation`, `RebarXCreate`, "Recognize this workbook", the undo notice for a workbook | Not needed. New makes the tables, and Open reads them. |
@@ -433,7 +440,7 @@ public interface IHostWindow    { void Minimize(); void Restore(); }
 | Its own action | Export PDF, Calculate | Read from the model | None. The product gives a page action. Reading the model is DuctX's own code. |
 | Save | The ten tables and `RebarX.FileFormat` | The two tables and `DuctX.FileFormat`, through the same writer | None |
 | Open in Excel | Writes the open workbook or the file | `Spreadsheet` is null, so there is no button | None |
-| Open menu | A file, or the workbooks open in Excel | A file | None. `OpenWorkbooks` is null. |
+| Open menu | A file, or the workbooks open in Excel | A file | None. There is no spreadsheet program. |
 | Close with changes | The same question | The same question | None |
 | Unknown to the window | Piles, cages, bars | Ducts, flow, Revit | |
 
@@ -441,7 +448,7 @@ A product with no file (`Format` null) gets no New, Save or Open. It shows its p
 
 **RebarX in a CAD add-in** needs, beside its button:
 
-- an `IProjectHost` whose `Spreadsheet` opens the file with Windows' own program for `.xlsx`, and RebarX in its list of products;
+- RebarX in its list of products, and the file opened with Windows' own program for `.xlsx`;
 - what `IHostServices` gives the window today: log, hasher, settings, dialogs, account;
 - a key route for that program's message loop, as `NativeKeyRoute` is Excel's.
 
@@ -503,6 +510,7 @@ States without a picture, and what happens in each:
 
 - **A cell is being edited in Excel when the window comes back.** Excel refuses the read. The window shows its last data and the shipped "Excel is busy" banner with Read again. Nothing is lost.
 - **The workbook was closed in Excel meanwhile.** The file is read, and compared with what the file last held (4.1). If it was closed without saving, the window keeps what it has.
+- **A file that takes long to open,** from a network place that does not answer. After two seconds the Projects page says "'Tower A.xlsx' takes long to open. You can go on meanwhile.", and another file can be opened.
 - **A newer version's file, and Open in Excel.** It opens as it is. Nothing is saved over it.
 - **Protected View.** Such a workbook is not in the Open menu. Its file can be opened from the disk.
 - **Read-only file.** Save says so, and offers Save as….
@@ -574,7 +582,7 @@ Each task is one PR, except 11, which is three, and 12, which is one for each pa
 10. **The host's places**, as data in `mbi.window.pages` and drawn by the window: #1193's join with the project's key, the start page with its notice, New, Projects, Save, Open…, Save as…, the project's name, the status item, the closing question, the work that comes back, and the banners of the join with their buttons (4.1, pictures 10, 21 and 23), since a save can join from task 12 on.
 11. **RebarX in three layers, in three PRs.** The first PR can start after task 1, and the other two after task 6. None waits for tasks 9 and 10, so this task creates `mbi.window.pages`, which task 10 then fills. Today's window keeps working after each. Check for each: every test passes, and what moved builds on net8.0.
     - **The drawings' geometry** to `mbi.drawing.core`: 42 of the 51 files in `Drawing/`. RebarX's results need it: its findings and bar schedule ask `PileScenes` which types are drawn.
-    - **RebarX's project half** to `mbi.rebarx.project`: 49 of the 64 files in `mbi.rebarx.ui` (38 of 50 when this was written), under the same namespaces. RebarX's id, name and version move to its product. Two files are split: what `RebarXCalculate` works out moves and its writing to a workbook stays until task 12, and `RebarXRead` leaves `RebarXResults`, with the one read that the columns, the drawings and an open project share. `ProjectWarnings` moves too, since a read counts its findings by it, and `Counts`, the words of a count, goes from the window's pages to the project core. One file still opens a file, the sheets' font: [#2486](https://github.com/muhammadbayoumi/Xadd-in/issues/2486), before task 12. Check: **the 21 cases on both frameworks: open the `.xlsx`, edit one cell, validate, calculate, save, reopen and compare, with no workbook, window or dispatcher.**
+    - **RebarX's project half** to `mbi.rebarx.project`: 49 of the 64 files in `mbi.rebarx.ui` (38 of 50 when this was written), under the same namespaces. RebarX's id, name and version move to its product. Two files are split: what `RebarXCalculate` works out moves and its writing to a workbook stays until task 12, and `RebarXRead` leaves `RebarXResults`, with the one read that the columns, the drawings and an open project share. `ProjectWarnings` moves too, since a read counts its findings by it, and `Counts`, the words of a count, goes from the window's pages to the project core. It opens no file: the sheets' font, Windows' own, is read by the host and given as it makes RebarX ([#2486](https://github.com/muhammadbayoumi/Xadd-in/issues/2486)). Check: **the 21 cases on both frameworks: open the `.xlsx`, edit one cell, validate, calculate, save, reopen and compare, with no workbook, window or dispatcher.**
     - **RebarX's pages** to `mbi.rebarx.pages`, a move only: `Pages/*`, `RebarXDerived`, `RebarXSettings`, `RebarXResults`, `RebarXWords`, and `RebarXPages` and `RebarXColumnWords`, which leave the project half. Which table is in which section stays there (`RebarXSections`), since a finding counts by it. What `RebarXContent`, `RebarXDrawingTab` and `RebarXIssuesTab` still decide themselves is taken out page by page with the web window's own tasks ([#1969](https://github.com/muhammadbayoumi/Xadd-in/issues/1969), phase 3), each serving today's window in the same PR (agreed 2026-12-27).
 12. **RebarX takes a project, and its button opens the new window.** Its pages are drawn for the web window first, one PR for each page, and that window stays hidden meanwhile. The owner's word is that the native window stays in use until the first page passes. This design keeps it until the last one, so that no project is ever in two windows. Then the button switches once. RebarX's old path goes in the same change (`RebarXCreate`, which writes tables into the open workbook, the recognize page, its workbook services), with the guard test. Check: a press with an empty workbook open writes nothing to it. The user's line goes in `RELEASE_NOTES.md`. There is no bridge between the two windows. This is the largest task.
 

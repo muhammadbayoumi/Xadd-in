@@ -100,7 +100,8 @@ namespace mbi.platform.projects
 
         /// <summary>
         /// A project's name in a list of them: "Tower A", and "Tower A (Zone 2)" with its folder where another one has that name too. Folders
-        /// of one name show those above them, until the two differ.
+        /// of one name show those above them, until the two differ. Two files in one folder show their endings: "Tower A.xlsm", with the folder
+        /// where another one has that name and ending too.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="project"/> is null.</exception>
         public string TitleOf(OpenProject project)
@@ -109,6 +110,13 @@ namespace mbi.platform.projects
             string name = project.Name, path = project.Path;
             List<string> others = All.Where(p => p != project && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)).Select(p => p.Path).ToList();
             if (others.Count == 0 || path == null) return name;
+            string folder = path.Substring(0, path.Length - FilePaths.FileOf(path).Length);
+            if (others.Any(o => o != null && FilePaths.AreSame(o.Substring(0, o.Length - FilePaths.FileOf(o).Length), folder)))
+            {
+                name = FilePaths.FileOf(path);
+                others.RemoveAll(o => o == null || !FilePaths.AreSame(FilePaths.FileOf(o), name));
+                if (others.Count == 0) return name;
+            }
             for (int count = 1; ; count++)
             {
                 string folders = FilePaths.FoldersOf(path, count);
@@ -136,6 +144,20 @@ namespace mbi.platform.projects
             project.Check();
             Tell();
             return project;
+        }
+
+        /// <summary><see cref="New"/>, with what goes wrong in the product's own code as an answer with its reason, as an opening has it.</summary>
+        internal ProjectOpened Make(IProduct product)
+        {
+            try
+            {
+                return new ProjectOpened(New(product), false, FileProblem.None, null);
+            }
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            {
+                _log.Error("A new project could not be made.", exception);
+                return Refused(FileProblem.Other, "A new " + product.Name + " project could not be made. The reason is in the Log Viewer.");
+            }
         }
 
         /// <summary>
@@ -185,11 +207,12 @@ namespace mbi.platform.projects
             return opened.Task;
         }
 
-        private async Task<ProjectOpened> Read(string path)
+        // only: the one product it may be of, or null for any of this host's.
+        private async Task<ProjectOpened> Read(string path, IProduct only = null)
         {
             try
             {
-                List<IProduct> products = Products.Where(p => p.Format != null).ToList();
+                List<IProduct> products = Products.Where(p => p.Format != null && (only == null || p == only)).ToList();
                 ProjectFileOpened file = null;
                 IProduct product = null;
                 foreach (IProduct candidate in products)
@@ -403,6 +426,42 @@ namespace mbi.platform.projects
                 _lettingGo.Add(gone);
             }
             Tell();
+        }
+
+        /// <summary>
+        /// Reads the file of a project that is open, for a project as the file has it. It is not in the list: <see cref="Replace"/> puts it there, on
+        /// the window's thread. The one that is open stays as it is, also where the file cannot be read.
+        /// </summary>
+        /// <exception cref="ArgumentException">The project is not one of this list's, or has no file.</exception>
+        internal Task<ProjectOpened> ReadAgainAsync(OpenProject project)
+        {
+            string path;
+            lock (_gate) path = project != null && _all.Contains(project) ? project.Path : null;
+            if (path == null) throw new ArgumentException("A project open here that has a file.", nameof(project));
+            return _scheduler.Background(() => Read(path, project.Product));
+        }
+
+        /// <summary>Reads the file of a project that is open, as the spreadsheet program saved it just now (<see cref="OpenProject.BookSaved"/>). What goes wrong is an answer.</summary>
+        /// <exception cref="ArgumentException">The project is not one of this list's, or has no file.</exception>
+        internal Task<ProjectFileOpened> LookAsync(OpenProject project)
+        {
+            string path;
+            lock (_gate) path = project != null && _all.Contains(project) ? project.Path : null;
+            if (path == null) throw new ArgumentException("A project open here that has a file.", nameof(project));
+            return _scheduler.Background(() => _files.OpenAsync(project.Product.Format, path));
+        }
+
+        /// <summary>Puts a project in the place of another one, which closes, and what is unsaved in it goes. Where that one is closed already, the new one closes.</summary>
+        internal void Replace(OpenProject project, OpenProject with)
+        {
+            lock (_gate)
+            {
+                int at = _all.IndexOf(project);
+                if (at >= 0) _all.Insert(at, with);
+                else project = with;
+            }
+            if (project == with) with.Close();
+            else Close(project);
         }
 
         /// <summary>Closes every project. A file on its way in is not opened any more. The copies of unsaved work stay for the next time.</summary>

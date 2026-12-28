@@ -18,6 +18,12 @@ namespace mbi.Tests.Web
                 .Select(folder => Regex.Escape(Path.GetFileName(folder)))
                 .Concat(new[] { "rebarx", "stationx", "pile", "bar", "ductx", "duct", "pumpx", "pump", "fitting" }));
 
+        // A :has() on something that holds a drawing. For each node that comes or goes in the drawing the browser then styles again all
+        // that the rule can reach: with 500 piles a key came 0.2 s late (#2514). A :has() that looks at children alone and styles only
+        // the element itself costs nothing. Anywhere else a data- attribute says the same.
+        private const string WideHas = @"(?:(?<![\w.#-])(?:html|body|:root|\*)|\.(?:frame|pane|pane-content|drawings|drawing-column|drawing-part)(?![\w-]))" +
+            @"(?:\[[^\]]*\]|:(?!has\b)[\w-]+(?:\([^()]*\))?)*:(?:(?:is|where|not)\()*has\((?!\s*>[^{},]*\)\s*[,{])";
+
         public static IEnumerable<object[]> SourceFiles() =>
             Directory.EnumerateFiles(Source, "*", SearchOption.AllDirectories)
                 .Select(path => new[] { Path.GetRelativePath(Source, path).Replace('\\', '/') });
@@ -37,6 +43,10 @@ namespace mbi.Tests.Web
         [InlineData("a.css", "p { border: 1px solid white; }", "a colour name")]
         [InlineData("a.tsx", "<path fill=\"grey\"/>", "a colour name")]
         [InlineData("a.css", "@media (prefers-color-scheme: dark) { }", "the computer's own light or dark")]
+        [InlineData("a.css", ".frame:has(> .over-press) .top, .b { top: 0; }", "a :has() that restyles every drawing")]
+        [InlineData("a.css", "@container (min-width: 700px) { .frame[data-expanded] .drawings:has(.drawing-column) { top: 0; } }", "a :has() that restyles every drawing")]
+        [InlineData("a.css", ".pane:not([hidden]):has(svg) { top: 0; }", "a :has() that restyles every drawing")]
+        [InlineData("a.css", "body:has(dialog[open]) { top: 0; }", "a :has() that restyles every drawing")]
         [InlineData("a.ts", "// see https://example.invalid", "an address")]
         [InlineData("a.ts", "x = 'http://www.w3.org/2000/svg';", "an address")]
         [InlineData("a.ts", "// a pile's row", "a product's word")]
@@ -71,6 +81,7 @@ namespace mbi.Tests.Web
 
         [Theory]
         [InlineData("a.css", "#words, .tan { color: var(--red); fill: transparent; stroke: currentColor; white-space: pre; }")]
+        [InlineData("a.css", "/* .frame:has(b) c */ .pane[hidden]:has(> [data-alone]:not([hidden])) { top: 0; } .menu:has(svg) button, .panel:has(b) { top: 0; }")]
         [InlineData("a.tsx", "import { useState } from 'react'; import { a } from './drawing/a'; const id = '#words'; // the scrollbar")]
         [InlineData("host.ts", "window.chrome.webview.postMessage({});")]
         [InlineData("a.ts", "// The product's own words")]
@@ -123,6 +134,8 @@ namespace mbi.Tests.Web
                                                       IgnoreCase | RegexOptions.Singleline))
                 yield return "a colour name";
             if (script && Has(@"(['""`])(" + Colours + @")\1")) yield return "a colour name";
+            if (extension == ".css" && Regex.IsMatch(Regex.Replace(text, @"/\*.*?\*/", "", RegexOptions.Singleline), WideHas, RegexOptions.Singleline))
+                yield return "a :has() that restyles every drawing";
             if (Has("prefers-color-scheme")) yield return "the computer's own light or dark";
             if (Has("https?:")) yield return "an address";
             if (Has(@"\b(?:" + ProductWords + @")s?\b")) yield return "a product's word";

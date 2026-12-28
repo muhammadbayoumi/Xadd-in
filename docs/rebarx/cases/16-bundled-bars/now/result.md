@@ -1,14 +1,16 @@
-# 16-bundled-bars: printed by RebarX at `cc6346ac`
+# 16-bundled-bars: printed by RebarX at `01db725c`
 
 **Against expected.json: matches**
 
 ## Sheets
 
 - TP1 - Sheet 2: [PDF](<TP1 - Sheet 2.pdf>), [PNG](<TP1 - Sheet 2.png>)
+- TP1 - Sheet 3: [PDF](<TP1 - Sheet 3.pdf>), [PNG](<TP1 - Sheet 3.png>)
 
 ## RebarX's findings
 
 - Warning S-01: TP1's main bars are 49.7 mm apart at the lap from 8,900 to 10,300 mm, under the least, 80 mm. Two cages meet there, so both bars of each bundle lap at one place, which its own warning explains. The bars are made as typed, but concrete may not flow between them. Correct Bars per bundle, Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.
+- Warning Z-09: TP1's last two rings are 825 mm apart from 0 to 24,900 mm. You entered 2,000 mm. Settings puts a ring at the bottom of each zone. Choose From top to leave it out.
 - Info K-06: Bars TP1-01 lap each other from 8,900 to 10,300 mm, and bars TP1-01 and TP1-02 from 19,500 to 20,900 mm. The H32 bars run 26,600 mm with 12,000 mm stock bars.
 - Info K-06: Bars TP1-01 lap each other from 8,900 to 10,300 mm. The H32 bars run 22,600 mm with 12,000 mm stock bars.
 - Info K-11: TP1 is made in 3 cages, 12,000, 12,000 and 5,400 mm long. With no usable Maximum lifted cage length in Settings, a cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral. If the crane lifts a longer or a shorter one, type its length there.

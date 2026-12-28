@@ -39,6 +39,7 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        SheetFont.From(() => File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
         if (args.Length == 2 && args[0] == "schema") { Write(args[1], RebarXTables.All.Select(Schema).ToList()); return 0; }
         if (args.Length == 3 && args[0] == "run") { Run(args[1], args[2]); return 0; }
         if (args.Length == 3 && args[0] == "check-cad")
@@ -115,7 +116,7 @@ internal static class Program
             string name = type.Mark + " - Sheet " + number;
             try
             {
-                notes = notes ?? SheetNotes.Lines(type, schedule.Preferences, input.ProjectNotes);
+                notes = notes ?? SheetNotes.Lines(type, schedule.Preferences, input.ProjectNotes, RebarXScheduleSheet.NumberOf(type));
                 Sheet sheet = make();
                 File.WriteAllBytes(Path.Combine(outDir, name + ".pdf"), SheetPdf.Write(sheet, font));
                 File.WriteAllText(Path.Combine(outDir, name + ".svg"), SheetSvg.Write(sheet, font, "sheet"));
@@ -138,6 +139,10 @@ internal static class Program
         if (three)
             export(3, () => RebarXSheet3.Of(type, title, notes, input.Parties, input.Revisions, input.References, schedule.KeyPlan(type),
                                             RebarXSheet3.SheetsOf(type), "cases"));
+
+        if (type.Zones.Count != 0)
+            export(RebarXScheduleSheet.NumberOf(type), () => RebarXScheduleSheet.Of(type, title, notes, input.Parties,
+                input.Revisions, input.References, schedule.KeyPlan(type), RebarXScheduleSheet.NumberOf(type), "cases"));
 
         var levels = new List<object>();
         foreach (SchedulePile s in schedule.Piles.Where(s => s.TypeMark == type.Mark && s.Row.CutOff != null && s.Row.Toe != null))

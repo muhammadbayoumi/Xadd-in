@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
@@ -50,7 +51,7 @@ namespace Window.Web.Tests
         public WindowContent Content => replacement ?? ducts.Content;
         public event Action ContentChanged;
         public event Action StatusChanged { add { } remove { } }
-        public event Action<PagePlace> Going { add { } remove { } }
+        public event Action<PagePlace> Going;
         public event Action<string> BodyChanged;
         private Action reading;
         public PageData Body(string id)
@@ -63,6 +64,113 @@ namespace Window.Web.Tests
         void IProductPages.Typing(TypedRow row) { }
 
         private void Flush() { while (later.Count > 0) later.Dequeue()(); }
+
+        [Fact]
+        public void A_drawing_note_takes_the_keys_to_the_missing_length()
+        {
+            Open();
+            Edit(new EditBatch("Clear").Set("ducts", Row("D-02"), "Length", CellValue.Empty));
+            frame.Open(project.Key, "fittings");
+            Flush();
+            sent.Clear();
+            Assert.Equal(FrameAnswer.Done, Choose("note", "Not drawn: D-02 (no length)"));
+            Flush();
+            Assert.Equal("ducts", frame.PageId);
+            Assert.Contains("\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"stay\":false", sent.Last());
+        }
+
+        private static DrawingPart Elevation(string name)
+        {
+            var entity = new EntityRef("row", "1");
+            const string role = "drawing.structure";
+            Label Words(string text, double y) => new Label(entity, new Point2(0, y), text,
+                11 * Label.CapHeightPerEm, SizeUnit.Device, LabelAlignment.Centre, 0, role);
+            var shapes = new Primitive[]
+            {
+                new Polyline(entity, new[] { new Point2(-1, 0), new Point2(1, -40) }, false,
+                    new StrokeStyle(role, LineKind.Solid, 1, SizeUnit.Device)),
+                Words("A", -0.5).WithAnnotation(AnnotationKind.Mark, new Point2(-1, -0.5)),
+                Words("0.00", 0), Words("1.00", -1),
+                Words("Proportions", -44).WithAnnotation(AnnotationKind.Note), Words(name, -42).WithAnnotation(AnnotationKind.Title)
+            };
+            var scene = new Scene(default, new[] { new Layer("words", role, shapes, 1) }, 1, "v");
+            return new DrawingPart(name, scene, 300, layout: AnnotationFit.ForLayer("words"));
+        }
+
+        /// <summary>The browser fixture is the drawing message sent for the narrow pane.</summary>
+        [Fact]
+        public void Narrow_elevation_wraps_and_clears_the_level()
+        {
+            string name = new string('W', 50);
+            var part = Elevation(name);
+            Open(new DrawingBody(new[] { DrawingView.Of("v", "View", new[] { part }) }, "v"));
+            Drag("done", 345);
+            Assert.Equal(345, regions.SidePaneWidth);
+            string message = "export const elevation = " + sent.Last() + ";";
+            int start = message.IndexOf("<svg ", StringComparison.Ordinal);
+            int end = message.IndexOf("</svg>", StringComparison.Ordinal);
+            var svg = XElement.Parse(message.Substring(start, end + 6 - start).Replace("\\\"", "\""));
+            var lines = svg.Descendants(svg.Name.Namespace + "text").ToArray();
+            var title = lines.Where(t => t.Value.StartsWith("W", StringComparison.Ordinal)).ToArray();
+            Assert.Equal(name, string.Concat(title.Select(t => t.Value)));
+            Assert.All(title, t => Assert.InRange((double)t.Attribute("textLength") * 96 / 25.4, 1, 345));
+
+            // All words have the same size. Their baselines must be at least one line pitch apart.
+            double Baseline(string text) => (double)lines.Single(t => t.Value == text).Attribute("y") * 96 / 25.4;
+            double pitch = FontMeasure.Of(Font)(part.Scene.Layers.Single().Primitives.OfType<Label>().Single(l => l.Text == "A"), 11).Height;
+            foreach (string level in new[] { "0.00", "1.00" })
+                Assert.True(Math.Abs(Baseline("A") - Baseline(level)) >= pitch);
+            Assert.Equal(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "../../../../Web.Tests/js/elevation.data.js")).Trim(), message);
+        }
+
+        /// <summary>
+        /// An enlarged pane shares its width between several drawings from 700 px, as pane.css does. The name of 50 letters fits
+        /// on one line of the whole width of each pane here, and of half of 1280, but not of half of 700 or 800.
+        /// </summary>
+        [Theory]
+        [InlineData(699, true, 2, true)]
+        [InlineData(700, true, 2, false)]
+        [InlineData(800, true, 2, false)]
+        [InlineData(1280, true, 2, true)]
+        [InlineData(800, true, 1, true)]
+        [InlineData(800, false, 2, true)]
+        public void A_drawing_is_laid_out_for_the_width_it_gets(int width, bool enlarged, int drawings, bool oneLine)
+        {
+            var part = Elevation(new string('W', 50));
+            Open(new DrawingBody(new[] { DrawingView.Of("v", "View", Enumerable.Repeat(part, drawings)) }, "v"));
+            if (enlarged)
+            {
+                regions.Change(share => share.ToggleExpand());
+                pane.Resize(320 + width, false);   // The sidebar keeps its 320.
+            }
+            else Drag("done", width);
+            Assert.Equal(width, regions.SidePaneWidth);
+            Assert.Equal(oneLine, sent.Last().Contains(">" + part.Caption + "<"));
+        }
+
+        /// <summary>The page gets a drawing again when only its layout, its scene or its size is another.</summary>
+        [Fact]
+        public void A_drawing_laid_out_anew_replaces_the_old_one()
+        {
+            // Writes what it was made from, so the page's words tell which layout, scene and size it shows.
+            AnnotationLayout Says(string text) => (scene, size, dpi, most, measure, zoom) =>
+                (Elevation(text + scene.Version + size.Width).Scene, LabelledFit.Of(scene, size, dpi, most, measure));
+            Scene first = Elevation("Name").Scene, next = new Scene(first.LocalOrigin, first.Layers, 1, " next ");
+            AnnotationLayout one = Says("one"), two = Says("two");
+            DrawingBody Body(Scene scene, AnnotationLayout layout) =>
+                new(new[] { DrawingView.Of("v", "View", new[] { new DrawingPart("Name", scene, 300, layout: layout) }) }, "v");
+            void Show(DrawingBody body) { drawing = body; BodyChanged("drawing"); Flush(); }
+
+            Open(Body(first, one));
+            Assert.Contains(">onev332<", sent.Last());
+            Show(Body(first, two));
+            Assert.Contains(">twov332<", sent.Last());
+            Show(Body(next, two));
+            Assert.Contains(">two next 332<", sent.Last());
+            Drag("done", 500);
+            Assert.Contains(">two next 500<", sent.Last());
+        }
+
         private void Open(DrawingBody body = null)
         {
             drawing = body;

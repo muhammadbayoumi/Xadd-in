@@ -40,7 +40,7 @@ namespace RebarX.UI.Tests
             (RebarXContent.CagePage, PileTables.Longitudinal, "No longitudinal zones yet.", "Add zone"),
             (RebarXContent.CagePage, PileTables.Spiral, "No spiral zones yet.", "Add zone"),
             (RebarXContent.CagePage, PileTables.Rings, "No ring zones yet.", "Add zone"),
-            (RebarXContent.PilesPage, PileTables.Piles, "No piles yet.", "Add pile"),
+            (RebarXContent.PilesPage, PileTables.Piles, "No piles yet. Add one, or leave the table empty: the schedule then uses each type's typed count.", "Add pile"),
             (RebarXContent.PileCapsPage, PileTables.Caps, "No pile caps yet.", "Add pile cap"),
         };
 

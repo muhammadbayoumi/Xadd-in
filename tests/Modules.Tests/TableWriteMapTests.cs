@@ -349,6 +349,21 @@ namespace Modules.Tests
             Assert.Equal("'1-01", Assert.Single(Assert.Single(plan.Inserts).Cells).Value2);
         }
 
+        // What the project holds goes into the open workbook as it is: a text in a number column, and one in a column of the user's own.
+        [Fact]
+        public void Text_that_a_cell_held_is_written_as_text_in_any_column()
+        {
+            ReadResult read = ReadWith(new object[] { "Notes", Thickness, Cap }, new object[] { null, 900.0, "C2" });
+
+            TableWritePlan plan = TableWriteMap.Write(read, Caps, new[]
+            {
+                new CellWrite(new RowRef("C2", 5), "Notes", CellValue.Empty, CellValue.FromText("007"), true),
+                new CellWrite(new RowRef("C2", 5), Thickness, CellValue.FromNumber(900.0), CellValue.FromText("1-01"), true),
+            });
+
+            Assert.Equal(new object[] { "'007", "'1-01" }, plan.Cells.Select(c => c.Value2));
+        }
+
         // Every text column, not only those whose sheet keeps what is typed (ColumnSpec.KeepsTyped).
         [Fact]
         public void Text_in_a_text_column_that_holds_no_name_is_written_as_text_too()

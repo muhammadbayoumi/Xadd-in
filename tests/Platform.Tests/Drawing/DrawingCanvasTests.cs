@@ -960,6 +960,31 @@ namespace Platform.Tests.Drawing
 
         // ---------- helpers ----------
 
+        /// <summary>A canvas with a layout paints and picks what the layout gives, and asks it once for each size and each scale.</summary>
+        [Fact]
+        public void A_layout_is_painted_picked_and_asked_once_a_size()
+        {
+            var asked = new List<Size>();
+            using (var canvas = new TestCanvas { Size = new Size(300, 200) })
+            {
+                canvas.ArrangeAnnotations = (scene, size, dpi, most, measure, zoom) =>
+                {
+                    asked.Add(size);
+                    return (Scene("laid", Square(P2, -3)), zoom ?? LabelledFit.Of(scene, size, dpi, most, measure));
+                };
+                canvas.Scene = Piles();
+                for (int i = 0; i < 2; i++) canvas.PaintOnce().Dispose();
+                Assert.Equal("laid", canvas.Painted.Version);
+                canvas.Press(Point.Round(canvas.View.ToDevice(new Point2(-2.5, 0))));   // P1 in the scene as it came
+                canvas.Release(Point.Round(canvas.View.ToDevice(new Point2(-2.5, 0))));
+                Assert.Equal(P2, canvas.Selected);
+                Assert.Equal(new[] { new Size(300, 200) }, asked);
+                canvas.Width = 400;
+                canvas.PaintOnce().Dispose();
+                Assert.Equal(new Size(400, 200), asked[1]);
+            }
+        }
+
         private sealed class FocusProbe : DrawingCanvas
         {
             public bool Shows => ShowsFocusCue;
@@ -968,6 +993,7 @@ namespace Platform.Tests.Drawing
         internal sealed class TestCanvas : DrawingCanvas
         {
             public int ScenePaints;
+            public Scene Painted;
             public Exception FailWith;
             public new bool? Focus;
 
@@ -984,6 +1010,7 @@ namespace Platform.Tests.Drawing
             protected override void PaintScene(Graphics graphics, Scene drawn, ViewTransform through)
             {
                 ScenePaints++;
+                Painted = drawn;
                 if (FailWith != null) throw FailWith;
                 base.PaintScene(graphics, drawn, through);
             }

@@ -39,11 +39,12 @@
 .table-caption:has(.button) {
   display: flex;
   align-items: center;
-  margin-bottom: 0;
+  margin-bottom: 9px;                        /* the drawn frame */
 }
 
 .table-caption .button {
   margin-left: auto;
+  font-weight: 400;
 }
 
 .table-card {
@@ -97,14 +98,15 @@
 }
 
 .table-grid [data-room] {
-  padding-right: calc(20px + var(--cell));   /* 16 of the sign, 4 before it and the cell's own */
+  --end: calc(20px + var(--cell));           /* 16 of the sign, 4 before it and the cell's own */
+  padding-right: var(--end);
 }
 
 .table-grid td[data-leading] { padding-left: calc(20px + var(--cell)); }
 .table-grid td[data-leading] svg[data-sign] { left: 7px; right: auto; }
 
-.table-grid [data-choice] { padding-right: calc(28px + var(--cell)); }
-.table-grid [data-choice][data-room] { padding-right: calc(48px + var(--cell)); }
+.table-grid [data-choice] { --end: calc(28px + var(--cell)); padding-right: var(--end); }
+.table-grid [data-choice][data-room] { --end: calc(48px + var(--cell)); }
 .table-grid [data-choice] svg[data-sign] { right: 36px; }
 
 .table-card .dropdown-chevron {
@@ -130,7 +132,7 @@
   font-size: 12px;
   font-weight: 600;
   line-height: 16px;
-  box-shadow: 0 1px var(--color-border);
+  box-shadow: 0 1px var(--color-border), 0 1px var(--color-card);  /* on the card, or the lines of two that lie over each other add up */
 }
 
 .table-grid td {
@@ -142,6 +144,19 @@
 .table-grid tr:has(+ .table-empty[hidden]) > td,
 .table-grid tr:has(+ .table-gap[hidden]:last-child) > td {
   border-bottom: 0;
+}
+
+.table-empty > td { padding: 0; }
+
+/* Its words stay in view and wrap there, however wide the columns are. */
+.table-empty > td > div {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  width: var(--view);
+  padding: 6px var(--cell);
+  line-height: 20px;
+  white-space: normal;
 }
 
 .table-gap > td {
@@ -171,8 +186,71 @@
   width: 1px;
 }
 
-.table-grid[data-sideways] .table-first::after {
+.table-grid[data-sideways] .table-first::after,
+.table-grid[data-under] .table-action::after {
   background: var(--color-border);
+}
+
+/* The new row's words run on over it. */
+.table-grid .table-new[data-long] > .table-first::after {
+  background: none;
+}
+
+/* A value that what stays covers in part: a mark on the side that is in sight, and the value for a screen reader alone. */
+.table-grid td[data-cut] > span {
+  clip-path: inset(50%);
+}
+
+.table-grid td[data-cut]::after {
+  content: "\2026" / "";
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 33px;                         /* the row less its line */
+}
+
+.table-grid td[data-cut="left"]::after {
+  left: calc(var(--cut-left) + var(--cell));
+  right: var(--end, var(--cell));
+  text-align: left;
+}
+
+.table-grid td[data-cut="right"]::after {
+  right: calc(var(--cut-right) + var(--cell));
+  text-align: right;
+}
+
+/* The box of an open cell stands 3 inside it, and ends before a sign where it has no list. */
+.table-card > .table-editor[data-room] { --before: 20px; }
+.table-card > .table-editor:has(.dropdown-chevron) { --before: 0px; --end: calc(28px + var(--cell)); }
+.table-card > .table-editor[data-room]:has(.dropdown-chevron) { --end: calc(48px + var(--cell)); }
+
+.table-card > .table-editor[data-cut] > input,
+.table-card > .table-editor[data-cut] > input::selection {
+  color: transparent;
+}
+
+.table-card > .table-editor[data-cut]::after {
+  content: "\2026" / "";
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 28px;
+  pointer-events: none;
+}
+
+.table-card > .table-editor[data-cut="left"]::after {
+  left: calc(var(--cut-left) + var(--cell) - 3px);
+  right: calc(var(--end, var(--cell)) - 3px);
+}
+
+.table-card > .table-editor[data-cut="right"]::after {
+  right: calc(var(--cut-right) + var(--cell) - 3px - var(--before, 0px));
+  text-align: right;
+}
+
+.table-card:has(.table-editor:not([hidden])) td[data-cursor]::after {
+  content: none;
 }
 
 .table-grid .table-left {
@@ -247,8 +325,14 @@
   color: var(--color-destructive-600);
 }
 
-.table-grid tr[data-fault] > td:first-child {
-  --edge: inset 2px 0 var(--row-fault), inset 4px 0 var(--color-card);
+.table-grid tr[data-fault] > td[data-at="0"] {
+  --edge: inset calc(2px + var(--ringed, 0px)) 0 var(--row-fault), inset calc(4px + var(--ringed, 0px)) 0 var(--color-card);
+}
+
+/* A ring takes the first 2 of a cell, and the edge goes on inside it. */
+.table-card:focus-within .table-grid td[data-cursor],
+.table-grid td[data-sides*="l"] {
+  --ringed: 2px;
 }
 
 /* A cell's one shadow: the edge here, and the range's ring over it below. */
@@ -257,8 +341,8 @@
 }
 
 /* What waits in the first cell leaves both as they are. */
-:root:not([data-theme="contrast"]) .table-grid tr[data-fault] > td:first-child[data-state="waiting"]::before {
-  left: 4px;
+:root:not([data-theme="contrast"]) .table-grid tr[data-fault] > td[data-at="0"][data-state="waiting"]::before {
+  left: calc(4px + var(--ringed, 0px));
 }
 
 /* The cursor and the selection. The shade is the current row's, and on a page with several tables only of the one with the keys.
@@ -406,7 +490,7 @@
   opacity: 1;
 }
 
-:root[data-theme="contrast"] .table-grid tr[data-fault] > td:first-child {
+:root[data-theme="contrast"] .table-grid tr[data-fault] > td[data-at="0"] {
   box-shadow: none;
 }
 
@@ -441,9 +525,17 @@
   text-align: center;
 }
 
+.table-grid .table-action::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 1px;
+}
+
 .table-grid th.table-action { z-index: 3; }
 .table-grid .table-new > td.table-action { background-color: var(--color-card); }
 .table-action .button { vertical-align: middle; }
+.table-action .button:where(:not(:hover)) { color: var(--color-muted-foreground); }
 .table-grid tr:not(:hover, [data-current]) .table-action button:not(:focus) { opacity: 0; }
 
 .table-grid tr[data-state="deleting"] > td[data-at] {

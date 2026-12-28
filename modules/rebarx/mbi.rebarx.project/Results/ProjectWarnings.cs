@@ -148,13 +148,15 @@ namespace mbi.rebarx.ui.results
                     ofType[type.Mark].Add(new Finding("Sheet " + RebarXSheet3.SectionsSheetOf(type).ToString(CultureInfo.InvariantCulture) + " details", Severity.Warning, details,
                         "See the Bar schedule for each bar's A, B and Length. B is the spiral pitch or the ring lap.",
                         null, null, null, null));
-                string state = RebarXSheet3.Needed(type) ? "Sheets 2 and " + RebarXSheet3.Number.ToString(CultureInfo.InvariantCulture) : "Sheet 2";
+                // Its sheets run from 2 to the bar schedule's, and to the lists' where it has one.
+                int last = RebarXScheduleSheet.NumberOf(type);
                 if (listWarnings != null && listWarnings.TryGetValue(type.Mark, out var lists))
                 {
-                    state = (RebarXSheet3.Needed(type) ? "Sheets 2, " + RebarXSheet3.Number + " and " : "Sheets 2 and ") + Counts.Number(lists.Number);
+                    last = lists.Number;
                     ofType[type.Mark].Add(new Finding("Sheet lists", Severity.Warning,
                         type.Mark + "'s lists are longer than the space beside its drawings.", lists.Detail, null, null, null, null));
                 }
+                string state = "Sheets " + string.Join(", ", Enumerable.Range(2, last - 2).Select(Counts.Number)) + " and " + Counts.Number(last);
                 if (ofType[type.Mark].Count > 0)
                     types.Add(new TypeWarnings(type.Mark, true, state, Ordered(ofType[type.Mark])));
             }

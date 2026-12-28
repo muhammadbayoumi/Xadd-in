@@ -43,6 +43,7 @@ namespace Platform.Tests.ProjectList
         public string Id => Name.ToLowerInvariant();
         public string Name { get; }
         public string Glyph => "pile";
+        public string ResultsName => "the count";
         public ProjectFormat Format { get; }
         public string SectionOf(string tableId) => tableId + "-page";
 
@@ -116,6 +117,9 @@ namespace Platform.Tests.ProjectList
         internal readonly Dictionary<string, string> ProductOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         internal readonly List<(string Path, ProjectFileContent Content, FileVersion Version, bool Over)> Saves = new List<(string, ProjectFileContent, FileVersion, bool)>();
         internal readonly List<string> Openings = new List<string>();
+
+        /// <summary>The thread of the last opening.</summary>
+        internal int OpenedOn;
         internal readonly Queue<TaskCompletionSource<ProjectFileSaved>> HeldSaves = new Queue<TaskCompletionSource<ProjectFileSaved>>();
         internal TaskCompletionSource<bool> HeldOpening;
         internal bool Holds;
@@ -133,6 +137,7 @@ namespace Platform.Tests.ProjectList
         public async Task<ProjectFileOpened> OpenAsync(ProjectFormat format, string path)
         {
             Openings.Add(format.Product + " " + path);
+            OpenedOn = Thread.CurrentThread.ManagedThreadId;
             if (HeldOpening != null) await HeldOpening.Task.ConfigureAwait(false);
             if (Throws != null) throw Throws;
             if (OpeningProblem != FileProblem.None) return new ProjectFileOpened(OpeningProblem, "It cannot be read.", null);
@@ -182,6 +187,10 @@ namespace Platform.Tests.ProjectList
         internal Exception Throws;
         internal int Keeps, Forgets;
 
+        /// <summary>How many copies were begun, written by now or not.</summary>
+        internal int Begun => Volatile.Read(ref _begun);
+        private int _begun;
+
         /// <summary>What the next calls wait for, such as a disk that is slow.</summary>
         internal Task Slow = Task.CompletedTask;
         private readonly HashSet<string> _owned = new HashSet<string>(StringComparer.Ordinal);
@@ -190,6 +199,7 @@ namespace Platform.Tests.ProjectList
 
         public async Task<string> KeepAsync(string id, RecoveryCopy copy)
         {
+            Interlocked.Increment(ref _begun);
             await Slow.ConfigureAwait(false);
             if (Throws != null) throw Throws;
             if (Refusal != null) return Refusal;
@@ -280,7 +290,17 @@ namespace Platform.Tests.ProjectList
             public void Dispose() => Ends();
         }
 
-        public Task<T> Background<T>(Func<Task<T>> work) => work();
+        /// <summary>How much was handed to a background thread.</summary>
+        internal int Backgrounds;
+
+        public Task<T> Background<T>(Func<Task<T>> work)
+        {
+            Interlocked.Increment(ref Backgrounds);
+            return IsThreaded ? Task.Run(work) : work();
+        }
+
+        /// <summary>Whether that is another thread indeed.</summary>
+        internal bool IsThreaded;
 
         void IModuleLog.Info(string message) => Logged.Add(message);
         void IModuleLog.Warning(string message) => Logged.Add(message);

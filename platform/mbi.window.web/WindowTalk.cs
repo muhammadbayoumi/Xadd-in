@@ -26,6 +26,7 @@ namespace mbi.window.web
         private readonly PaneView _pane;
         private readonly TablesView _tables;
         private int _height;
+        private string _caption;
         private bool _openPane, _ready, _disposed;
 
         /// <summary>A window that has no project yet.</summary>
@@ -115,6 +116,22 @@ namespace mbi.window.web
             if (!_disposed) _settings.LookAgain();
         }
 
+        /// <summary>The title bar's buttons as the page draws them, when one of the four may be another. Not before the page has the title bar.</summary>
+        /// <param name="over">The button under the pointer, <c>minimize</c>, <c>maximize</c> or <c>close</c>, or an empty text.</param>
+        /// <param name="held">Whether that button is held down.</param>
+        /// <param name="active">Whether the window is in front.</param>
+        /// <param name="maximized">Whether it is maximized.</param>
+        public void Caption(string over, bool held, bool active, bool maximized)
+        {
+            string text = WebMessages.CaptionText(over, held, active, maximized);
+            if (_disposed || text == _caption) return;
+            _caption = text;
+            _send(text);
+        }
+
+        /// <summary>The page is gone: nothing is sent until the next one is ready, which asks for all.</summary>
+        public void Gone() => _ready = false;
+
         private void SendWidths() => _send(_regions.Message());
 
         /// <summary>Takes a message of the page.</summary>
@@ -142,6 +159,7 @@ namespace mbi.window.web
             _ready = true;
             _settings.Ready();
             SendWidths();
+            if (_caption != null) _send(_caption);
             _tables.Ready();
             _pane.Ready();
             _frame.Ready();

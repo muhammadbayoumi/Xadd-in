@@ -1,10 +1,11 @@
-# 18-all-in-metres: printed by RebarX at `cc6346ac`
+# 18-all-in-metres: printed by RebarX at `01db725c`
 
 **Against expected.json: matches**
 
 ## Sheets
 
 - P1 - Sheet 2: refused, InvalidOperationException: The cage, 9 mm, is drawn 3.01 mm tall, too short for its texts: the pile type does not fit sheet 2.
+- P1 - Sheet 3: [PDF](<P1 - Sheet 3.pdf>), [PNG](<P1 - Sheet 3.png>)
 
 ## RebarX's findings
 

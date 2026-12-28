@@ -7,7 +7,7 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The first ring and the first spiral turn sit 75 mm below the pile head (#1561 -7965409129, ACI MNL-66(20), FND-150
+    /// By default the first ring and the first spiral turn sit 75 mm below the pile head (#1561 -7965409129, ACI MNL-66(20), FND-150
     /// item 9), while the zones stay typed from 0 and Z-01 checks them from the head.
     /// </summary>
     public class HeadRuleTests
@@ -36,6 +36,83 @@ namespace RebarX.Core.Tests
         }
 
         private static double[] Levels(PileTypeSchedule type) => type.Rings.Select(r => r.At).ToArray();
+
+        [Theory]
+        [InlineData(true, true, "both")]
+        [InlineData(true, false, "spiral")]
+        [InlineData(false, true, "rings")]
+        [InlineData(false, false, null)]
+        public void Clearing_the_box_warns_once_for_the_roles_made(bool spiral, bool rings, string part)
+        {
+            var input = new Input { Preferences = new PilePreferences(12000, 40, 60, 40, 100, transverseBelowHead: false) };
+            if (!spiral) input.Spiral.Clear();
+            if (!rings) input.Rings.Clear();
+            var schedule = input.Build();
+            var type = Expect.Type(schedule, "P1");
+            if (spiral) Assert.Equal(0, type.Placements.First(p => p.Role == BarRole.Spiral).From);
+            if (rings) Assert.Equal(0, type.Rings.First().At);
+            var warning = schedule.Issues.SingleOrDefault(i => i.RuleId == "Z-11");
+            if (part == null) Assert.Null(warning);
+            else
+            {
+                Assert.Equal(IssueSeverity.Warning, warning.Severity);
+                Assert.Equal(part, warning.Data["part"]);
+                Assert.Equal("75", warning.Data["first"]);
+                Expect.Cell(warning.Cells.Single(), PileTables.Settings, 0, "TransverseBelowHead");
+            }
+        }
+
+        /// <summary>An H60 ring has no room in the top zone (F-01), so the first ring made is lower, and the Warning names the spiral alone.</summary>
+        [Theory]
+        [InlineData(3000, 5000)]
+        [InlineData(50, 2050)]
+        public void Rings_that_start_lower_are_not_named_in_the_head_warning(double end, double first)
+        {
+            PileTypeSchedule type = Loose(260, false, new RingZoneRow(0, "P1", 0, end, 60, 2000), new RingZoneRow(1, "P1", end, 9000, 10, 2000));
+            Assert.Equal(first, Levels(type).First(at => at > 0));       // the loose rings in the cap are above it
+            Issue warning = Assert.Single(_loose.Issues, i => i.RuleId == PileRules.TransverseAtHead);
+            Assert.Equal("spiral", warning.Data["part"]);
+        }
+
+        /// <summary>With the box cleared the cage's own first ring is at the cut-off, so the loose rings in the cap leave that place to it.</summary>
+        [Theory]
+        [InlineData(false, new[] { -500.0, 0, 500 })]
+        [InlineData(true, new[] { -500.0, 0, 75 })]
+        public void No_two_rings_share_the_cut_off(bool below, double[] first)
+            => Assert.Equal(first, Levels(Loose(1200, below, new RingZoneRow(0, "P1", 0, 9000, 20, 500))).Take(3));
+
+        /// <summary>The last turn of a 140 mm cage on its toe is at 65, so a zone from 66 has none because of the toe, not of the head.</summary>
+        [Fact]
+        public void A_zone_under_75_that_the_toe_leaves_empty_is_named_at_the_toe()
+        {
+            PileSchedule schedule = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 40, 60, 40, 100, bottomCover: 0, transverseBelowHead: false),
+                new[] { new PileTypeRow(0, "P1", 1200, 75, 140, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 140, 20, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 66, 12, 150), new SpiralZoneRow(1, "P1", 66, 74, 12, 150), new SpiralZoneRow(2, "P1", 74, 140, 12, 150) },
+                new RingZoneRow[0], new PileRow[0]));
+            Assert.Equal("toe", Assert.Single(schedule.Issues, i => i.RuleId == PileRules.EmptySpiralZone).Data["problem"]);
+        }
+
+        private PileSchedule _loose;
+
+        private PileTypeSchedule Loose(double diameter, bool below, params RingZoneRow[] rings)
+        {
+            _loose = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75, spiralIntoCap: true, spiralIntoCapLength: 500, transverseBelowHead: below),
+                new[] { new PileTypeRow(0, "P1", diameter, 75, 9000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 4, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 8, 150) }, rings, new PileRow[0]));
+            return _loose.Types.Single();
+        }
+
+        [Fact]
+        public void A_stopped_spiral_is_not_named_in_the_head_warning()
+        {
+            var input = new Input { Preferences = new PilePreferences(12000, 40, 60, 40, 100, transverseBelowHead: false) };
+            input.Spiral[0] = new SpiralZoneRow(0, "P1", 500, 12000, 10, 150);
+            var schedule = input.Build();
+            Assert.True(Expect.Type(schedule, "P1").IsBlocked(BarRole.Spiral));
+            Assert.Equal("rings", Assert.Single(schedule.Issues, i => i.RuleId == PileRules.TransverseAtHead).Data["part"]);
+        }
 
         [Fact]
         public void The_distance_is_75_mm() => Assert.Equal(75, PilePreferences.FirstTransverseBelowHead);
@@ -143,10 +220,47 @@ namespace RebarX.Core.Tests
             input.Longitudinal.Clear();
             input.WithLongitudinal(0, 140, 20, 25);
             input.Preferences = new PilePreferences(12000, 40, 60, 40, 100, roundAsCode: true, bottomCover: 0);
-            // Not Build(): its own check takes a zone that starts above the last turn's level for one with a turn.
-            PileSchedule schedule = PileSchedule.Build(new PileProject(input.Preferences, input.Types, input.Longitudinal, input.Spiral, input.Rings, input.Piles));
-            Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.TransverseAboveToe);
+            PileSchedule schedule = input.Build();
+            Assert.Equal(new[] { "ring", "spiral" }, schedule.Issues.Where(i => i.RuleId == PileRules.NoZones)
+                .Select(i => i.Data["role"]).OrderBy(role => role));
+            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.TransverseAboveToe || i.RuleId == PileRules.EmptyRingZone);
             Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.SpiralPitchRounded || i.RuleId == PileRules.EmptySpiralZone);
+        }
+
+        /// <summary>Z-02 names what set the toe only where the toe, not the zones' ends, took the room (#2490).</summary>
+        [Theory]
+        [InlineData(140, false, "150", "cover", PileTables.BottomCover)]
+        [InlineData(140, true, "150", "levels", PileTables.Toe)]
+        [InlineData(60, false, null, null, null)]
+        public void No_turn_names_the_toe_where_the_toe_is_the_cause(int cage, bool levels, string toe, string by, string column)
+        {
+            Input input = AboveToe(10, levels ? new[] { 150.0, 400.0 } : new double[0], new[] { 0.0, cage, 150 }, new[] { 0.0, cage, 2000 });
+            input.Types[0] = new PileTypeRow(0, "P1", 1200, 75, cage, 2);
+            input.Longitudinal.Clear();
+            input.WithLongitudinal(0, cage, 20, 25);
+            Issue issue = Assert.Single(input.Build().Issues, i => i.RuleId == PileRules.NoZones && i.Data["role"] == "spiral");
+            Assert.Equal(new[] { toe, by }, new[] { "toe", "by" }.Select(key => issue.Data.TryGetValue(key, out string value) ? value : null));
+            Assert.Equal(new[] { PileTables.CageLength, column }.Where(c => c != null), issue.Cells.Select(c => c.Column));
+            if (levels) Assert.Equal(0, issue.Cells.Last().Row);        // the shorter pile's alone
+        }
+
+        /// <summary>At the last permitted level a single ring fits, but a spiral needs depth (#2490).</summary>
+        [Theory]
+        [InlineData(60, false, 2)]
+        [InlineData(75, false, 1)]
+        [InlineData(150, true, 1)]
+        [InlineData(151, true, 0)]
+        public void The_toe_can_leave_no_room_even_for_the_first_level(int cage, bool below, int missing)
+        {
+            Input input = AboveToe(0, new double[0], new[] { 0.0, cage, 150 }, new[] { 0.0, cage, 2000 });
+            input.Types[0] = new PileTypeRow(0, "P1", 1200, 75, cage, 2);
+            input.Longitudinal.Clear();
+            input.WithLongitudinal(0, cage, 20, 25);
+            input.Preferences = new PilePreferences(12000, 40, 60, 40, 100, bottomCover: 0, transverseBelowHead: below);
+            PileSchedule schedule = input.Build();
+            Assert.Equal(missing, schedule.Issues.Count(i => i.RuleId == PileRules.NoZones));
+            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.EmptyRingZone);
+            if (missing == 2) Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.TransverseAboveToe);
         }
 
         // ---- The bottom: the last ring and turn 75 above the toe ---------------------------------------------------

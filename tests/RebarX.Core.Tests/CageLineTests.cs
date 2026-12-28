@@ -89,7 +89,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Expect.Only(schedule);
+            Expect.Only(schedule, PileRules.BarsOutsideZone);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(16, p1.Lines.Count);
             for (int i = 0; i < 4; i++)
@@ -304,7 +304,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Expect.Only(schedule, PileRules.RunOverStock);
+            Expect.Only(schedule, PileRules.RunOverStock, PileRules.BarsOutsideZone);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(4, p1.Lines.Count);
             ExpectLine(p1.Lines[0], ("P1-01", 0, 12000, 20), ("P1-03", 11200, 15800.0000015, 20));
@@ -326,7 +326,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Expect.Only(schedule);
+            Expect.Only(schedule, PileRules.BarsOutsideZone);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(8, p1.Lines.Count);
             for (int i = 0; i < 2; i++)
@@ -355,7 +355,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Expect.Only(schedule, PileRules.RunOverStock);
+            Expect.Only(schedule, PileRules.RunOverStock, PileRules.BarsOutsideZone);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(16, p1.Lines.Count);
             for (int i = 0; i < 8; i++)

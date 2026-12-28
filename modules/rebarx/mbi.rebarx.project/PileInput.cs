@@ -212,6 +212,7 @@ namespace mbi.rebarx.ui
                     maxAggregateSize: Number(setting(PileTables.MaxAggregateSize)),
                     showLapSections: Flag(PileTables.ShowLapSections, setting, blank: PilePreferences.DefaultShowLapSections)
                                      ?? PilePreferences.DefaultShowLapSections,
+                    transverseBelowHead: Flag(PileTables.TransverseBelowHead, setting, blank: PilePreferences.DefaultTransverseBelowHead),
                     spiralIntoCap: Flag(PileTables.SpiralIntoCap, setting, blank: false) ?? false,
                     spiralIntoCapLength: Number(setting(PileTables.SpiralIntoCapLength)),
                     // The cages a long pile is made in (#1222): a blank length is the stock length.

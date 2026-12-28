@@ -49,7 +49,7 @@ namespace RebarX.UI.Tests.Drawing
             var reader = new Reader();
             var path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../docs/rebarx/cases"));
             string folder = Directory.GetDirectories(path, number.ToString("00") + "-*").Single();
-            using (var projects = new Projects(new IProduct[] { new RebarXProduct(() => DateTimeOffset.UtcNow) },
+            using (var projects = new Projects(new IProduct[] { new RebarXProduct(() => DateTimeOffset.UtcNow, SheetFontFile.Read) },
                 new ProjectFiles(), new Hasher(), reader, reader, () => DateTimeOffset.UtcNow, TimeSpan.Zero))
             {
                 var opened = Task.Run(() => projects.OpenAsync(Directory.GetFiles(folder, "*.xlsx").Single())).Result;

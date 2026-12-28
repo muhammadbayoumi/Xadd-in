@@ -58,7 +58,7 @@ function Regions({ widths, body, pane }: Shown & { body: ReactNode; pane: ReactN
   const covered = side?.over && side.width > 0;
   const style = { '--side-width': `${side?.width ?? 0}px`, '--pane-width': `${right?.width ?? 0}px` } as CSSProperties;
   return <div className="frame" style={style} data-over={side?.over || undefined} data-left={right?.left || undefined}
-    data-expanded={right?.expanded || undefined}>
+    data-expanded={right?.expanded || undefined} data-covered={covered || undefined}>
     {top}
     <aside className="side" aria-label="Navigation" hidden={!side?.width}>
       {sidebar}

@@ -18,9 +18,10 @@ namespace mbi.platform.projects
         /// <param name="content">Its tables and the questions that wait. No results: they are worked out again.</param>
         /// <param name="version">What its file was when it was last read or written here, or null where it has none.</param>
         /// <param name="names">For each table, the rows of <paramref name="version"/> it knows still: the name there, and the name now.</param>
+        /// <param name="isFileOther">Whether its file is another one than <paramref name="version"/> by now, which could not be taken in.</param>
         /// <exception cref="ArgumentNullException">An argument but the path and the version is null.</exception>
         public RecoveryCopy(string product, string name, string path, DateTimeOffset keptAt, ProjectFileContent content, FileVersion version,
-                            IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names)
+                            IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names, bool isFileOther = false)
         {
             Product = product ?? throw new ArgumentNullException(nameof(product));
             Name = name ?? throw new ArgumentNullException(nameof(name));
@@ -29,6 +30,7 @@ namespace mbi.platform.projects
             Content = content ?? throw new ArgumentNullException(nameof(content));
             Version = version;
             Names = names ?? throw new ArgumentNullException(nameof(names));
+            IsFileOther = isFileOther;
         }
 
         /// <summary>Its product, by <see cref="ProjectFormat.Product"/>.</summary>
@@ -51,6 +53,9 @@ namespace mbi.platform.projects
 
         /// <summary>For each table, the rows of <see cref="Version"/> it knows still: the name there, and the name now.</summary>
         public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Names { get; }
+
+        /// <summary>Whether its file is another one than <see cref="Version"/> by now, which could not be taken in. Then the project is unsaved, whatever it holds.</summary>
+        public bool IsFileOther { get; }
     }
 
     /// <summary>

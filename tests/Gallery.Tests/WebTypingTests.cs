@@ -34,7 +34,7 @@ namespace Gallery.Tests
                     using var engine = new WebEngine(root);
                     var pack = PackRegistry.All.Single(p => p.Id == "clay.dark");
                     var api = NativeShellWindowApi.Instance;
-                    var product = new ProductWindow(api, NativeDpiApi.Instance, engine, new ShellSettingsFile(root, log), log,
+                    var product = new ProductWindow(api, NativeDpiApi.Instance, NativeWindowFrameApi.Instance, engine, new ShellSettingsFile(root, log), log,
                         "DuctX", api.Foreground(), WebRun.PlaceId, settings => WindowTheme.From(pack), "DuctX", "1",
                         NumberFormatInfo.InvariantInfo, File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
                     using var sample = DuctX.Sample(new ValidationScheduler(e => log.Error("Checking the project failed.", e)));
@@ -109,6 +109,15 @@ namespace Gallery.Tests
             Assert.Equal(5000, Length(0));
             Assert.Equal("5000", Read(first + ".textContent"));
             Assert.Equal("ab", Read(Cell(2, 0) + ".textContent"));
+
+            // The product's own way on: the keys go on in the new fitting's first typed cell, with no press on it (#2492).
+            int fittings = sample.Edits.Current.Tables["fittings"].Rows.Count;
+            Script(window, "[...document.querySelectorAll('button')].find(b => b.innerText.trim() === 'Add fitting').click()");
+            Until(() => Read("document.querySelector('.table-grid [data-cursor]')?.dataset.at") == "2"
+                && Read("document.querySelector('.table-grid').contains(document.activeElement)") == "true");
+            Keys(core, "T", "e", "e", "Enter");
+            Until(() => sample.Edits.Current.Tables["fittings"].Rows.Count == fittings + 1);
+            Assert.Equal("Tee", sample.Edits.Current.Tables["fittings"].Rows.Last()["Kind"].Text);
         }
 
         private static void Keys(CoreWebView2 core, params string[] keys)

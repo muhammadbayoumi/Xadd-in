@@ -3,6 +3,7 @@
 
 let last = 0;
 let lowest = 0;
+let lastAdd = 0;
 
 export const nextLine = () => --lowest;
 
@@ -15,6 +16,9 @@ export const received = (number: number, row = 0) => {
 /** The next edit's number: one row of them for all the tables of the page. */
 export const nextEdit = () => ++last;
 
+/** Whether the edit of this number was asked for before the last press on Add. */
+export const isBeforeAdd = (edit?: number) => edit !== undefined && edit < lastAdd;
+
 /** Check the entire envelope before spending an edit number. */
 export function fits(name: string, protocol: number, fields: object) {
   return JSON.stringify({ t: name, v: protocol, ...fields, edit: last + 1 }).length <= 100000;
@@ -22,7 +26,8 @@ export function fits(name: string, protocol: number, fields: object) {
 
 interface Edit {
   row: number;
-  cell: string;
+  /** Undefined for the row itself, which Add made. */
+  cell?: string;
   text: string;
 }
 
@@ -39,6 +44,24 @@ export class Unanswered {
     this.newest.set(sent.cell, sent);
   }
 
+  /** A row that Add made, which waits for its answer as a value does. */
+  added(row: number, edit: number) {
+    lastAdd = edit;
+    this.pending.set(edit, { row, text: '' });
+  }
+
+  /** Whether that row, or any, has not been taken by the window yet. */
+  adding(row?: number) {
+    for (const edit of this.pending.values()) if (edit.cell === undefined && (row === undefined || edit.row === row)) return true;
+    return false;
+  }
+
+  /** Whether that number is a press on Add, still unanswered. */
+  isAdd(edit?: number) {
+    const waits = this.pending.get(edit ?? 0);
+    return !!waits && waits.cell === undefined;
+  }
+
   waiting(row: number) {
     for (const edit of this.pending.values()) if (edit.row === row) return true;
     return false;
@@ -53,7 +76,7 @@ export class Unanswered {
     const done = this.pending.get(edit);
     if (!done) return;
     this.pending.delete(edit);
-    if (this.newest.get(done.cell) === done) this.newest.delete(done.cell);
+    if (done.cell !== undefined && this.newest.get(done.cell) === done) this.newest.delete(done.cell);
     return done;
   }
 

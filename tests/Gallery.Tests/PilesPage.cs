@@ -145,7 +145,9 @@ namespace Gallery.Tests
 
         internal void Size(int width, int height)
         {
-            using (DpiContext.Enter(DpiAwareness.PerMonitorV2, NativeDpiApi.Instance)) Window.ClientSize = Pixels(width, height);
+            using (DpiContext.Enter(DpiAwareness.PerMonitorV2, NativeDpiApi.Instance))
+                // By the outside: .NET counts Windows' title bar in where a program gives the inside.
+                Window.Size += Pixels(width, height) - Window.ClientSize;
             Until(() => Is($"innerWidth === {width} && innerHeight === {height}"));
             Paint();
         }

@@ -103,6 +103,9 @@ namespace mbi.window.web
 
             var view = body.Shown;
             int across = view.Parts.Count == 0 ? 0 : regions.SidePaneWidth;
+            // pane.css divides an expanded drawing between its first part and the remaining column.
+            if (regions.Expanded && across >= 700 && view.Parts.Count > 1 && view.Parts.Any(p => p.Layout != null))
+                across /= 2;
             int left = view.Parts.Any(part => part.Height == 0) ? availableHeight() : 0;
             if (written != null && width == across && high == left && written.Sheet == view.Sheet &&
                 (view.Sheet == null || written.Title == view.Title) && written.Parts.Count == view.Parts.Count &&
@@ -122,9 +125,9 @@ namespace mbi.window.web
             foreach (var part in view.Parts)
             {
                 int height = part.Height == 0 ? left : part.Height;
-                var paper = SceneSvg.PaperOf(part.Scene, across, height, measure);
-                parts.Add(WebMessages.Part(part.Caption, SceneSvg.Write(part.Scene, paper, font), part.Height, part.Hidden));
-                Remember(part.Scene, next);
+                var (scene, paper) = SceneSvg.Fit(part.Scene, across, height, measure, part.Layout);
+                parts.Add(WebMessages.Part(part.Caption, SceneSvg.Write(scene, paper, font), part.Height, part.Hidden));
+                Remember(scene, next);
             }
             send(WebMessages.DrawingText(parts));
             entities = next;
@@ -143,7 +146,7 @@ namespace mbi.window.web
         }
 
         private static bool Same(DrawingPart a, DrawingPart b)
-            => a.Scene == b.Scene && a.Caption == b.Caption && a.Height == b.Height && a.Hidden == b.Hidden;
+            => a.Scene == b.Scene && a.Layout == b.Layout && a.Caption == b.Caption && a.Height == b.Height && a.Hidden == b.Hidden;
 
         private static void Remember(Scene scene, Dictionary<string, EntityRef> next)
         {
@@ -164,7 +167,7 @@ namespace mbi.window.web
                 string key = message.Text("entity");
                 if (key.Length == 0) return FrameAnswer.Done;
                 if (body.Picked == null || !entities.TryGetValue(key, out var entity)) return FrameAnswer.Dropped;
-                selections.Go(project, body.Picked(entity));
+                selections.Go(project, body.Picked(entity), stay: true);
                 return FrameAnswer.Done;
             }
 
@@ -181,7 +184,7 @@ namespace mbi.window.web
                 case "note":
                     var note = body.Notes.FirstOrDefault(n => n.Text == value);
                     if (note?.GoTo == null) return FrameAnswer.Dropped;
-                    frame.Go(project, note.GoTo());
+                    selections.Go(project, note.GoTo());
                     break;
                 default:
                     return FrameAnswer.Dropped;

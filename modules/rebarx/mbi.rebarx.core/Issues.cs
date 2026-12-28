@@ -184,7 +184,8 @@ namespace mbi.rebarx.core
         public const string ZonesDoNotCover = "Z-01";
 
         /// <summary>Z-02, Warning: a pile type has no longitudinal or no spiral zones, an Info while it has no zones of any kind (#1886); or all its spiral or ring zones end above the level
-        /// the first one may stand at, so none is made (data: cage, its length; first, that level). The other bars are made (#1839).</summary>
+        /// the first one may stand at, so none is made (data: cage, its length; first, that level); or the toe leaves them no room (data: toe, its depth; by, "levels" or "cover", which sets it; #2490).
+        /// The other bars are made (#1839).</summary>
         public const string NoZones = "Z-02";
 
         /// <summary>
@@ -225,6 +226,15 @@ namespace mbi.rebarx.core
         /// Data: type, problem (head or toe), first (the limiting level), zones, then fromN and toN, numbered from 1.
         /// </summary>
         public const string EmptySpiralZone = "Z-08";
+
+        /// <summary>Z-09, Warning on Spacing. Each zone's typed spacing and actual final gap, grouped by type.</summary>
+        public const string RingGapsDiffer = "Z-09";
+
+        /// <summary>Z-10, Warning on Count, or on To where a size change's lap is the cause. Bars starting above or stopping below their zone, grouped by type and cause.</summary>
+        public const string BarsOutsideZone = "Z-10";
+
+        /// <summary>Z-11, Warning on Settings when ties start at the pile head. Data: type, part (spiral, rings or both), first (recommended depth).</summary>
+        public const string TransverseAtHead = "Z-11";
 
         /// <summary>
         /// F-01, Error for the cage, a Warning for a ring, whose zone is left out (#1839): the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
@@ -344,6 +354,9 @@ namespace mbi.rebarx.core
         /// type; at, where the size changes; joint, the upper cage's foot; #1222).
         /// </summary>
         public const string SpiralLapPastJoint = "K-16";
+
+        /// <summary>K-17, Warning on Ring lap. Typed and rounded lengths for each affected bar size on the type.</summary>
+        public const string RingLapRounded = "K-17";
 
         /// <summary>
         /// S-01, Warning: the clear spacing of the longitudinal bars is under the project's minimum (data: from, to,

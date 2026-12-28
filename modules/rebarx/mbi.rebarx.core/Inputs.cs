@@ -146,6 +146,9 @@ namespace mbi.rebarx.core
         /// <summary>Height of the loose spiral and rings above cut-off, mm.</summary>
         public const string SpiralIntoCapLength = "SpiralIntoCapLength";
 
+        /// <summary>Whether the first spiral turn and ring start below the pile head.</summary>
+        public const string TransverseBelowHead = "TransverseBelowHead";
+
         /// <summary>
         /// Column: whether the schedule rounds as its bar-shapes reference says, or rounds its cut lengths up to the whole mm
         /// alone (<see cref="PilePreferences.RoundAsCode"/>; #1556, in the place of #670's step).
@@ -686,8 +689,8 @@ namespace mbi.rebarx.core
         public const double LeastLeftOfStock = 300;
 
         /// <summary>
-        /// How far below the pile head the first ring and the first spiral turn sit, mm, a fixed rule and no setting (#1561,
-        /// the owner's answer issuecomment-7965409129): ACI MNL-66(20), FND-150 item 9, the first transverse tie not less than
+        /// Default depth of the first ring and spiral turn, mm, when TransverseBelowHead is ticked.
+        /// ACI MNL-66(20), FND-150 item 9, the first transverse tie not less than
         /// 3 in. (75 mm) from the top. The zones stay typed from the head, and Z-01 checks them from there.
         /// </summary>
         public const double FirstTransverseBelowHead = 75;
@@ -814,6 +817,7 @@ namespace mbi.rebarx.core
         /// <param name="projectionUnit">Unit for the projection, defaulting to bar diameters.</param>
         /// <param name="maxAggregateSize">Maximum aggregate size in mm. Blank keeps the usual minimum along laps.</param>
         /// <param name="showLapSections">Show a detail at a lap with a spacing warning or a change in the number of places.</param>
+        /// <param name="transverseBelowHead">Start the spiral and rings below the pile head. Null denotes an invalid cell.</param>
         /// <param name="spiralIntoCap">Continue the head spiral and rings above cut-off as loose bars.</param>
         /// <param name="spiralIntoCapLength">Their height in mm, or NaN to stop 75 mm below the shortest projection.</param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
@@ -844,7 +848,8 @@ namespace mbi.rebarx.core
                                bool showLapSections = DefaultShowLapSections,
                                FullStockBars fullStockBars = FullStockBars.FromTop,
                                DetailingReference detailingReference = DetailingReference.Aci318Of2025,
-                               bool spiralIntoCap = false, double spiralIntoCapLength = double.NaN)
+                               bool spiralIntoCap = false, double spiralIntoCapLength = double.NaN,
+                               bool? transverseBelowHead = DefaultTransverseBelowHead)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -858,6 +863,7 @@ namespace mbi.rebarx.core
             LapClearSpacing = lapClearSpacing;
             RingDistribution = ringDistribution;
             SpiralEndTurns = spiralEndTurns;
+            TransverseBelowHead = transverseBelowHead;
             SpiralIntoCap = spiralIntoCap;
             SpiralIntoCapLength = spiralIntoCapLength;
             RoundAsCode = roundAsCode;
@@ -949,6 +955,15 @@ namespace mbi.rebarx.core
 
         /// <summary>Continue the head spiral and rings as separate bars in the cap.</summary>
         public bool SpiralIntoCap { get; internal set; }
+
+        /// <summary>A new project or a blank cell starts the first ring and turn below the head.</summary>
+        public const bool DefaultTransverseBelowHead = true;
+
+        /// <summary>Whether to start below the head. Null denotes a refused value.</summary>
+        public bool? TransverseBelowHead { get; internal set; }
+
+        /// <summary>Minimum depth of the first ring and spiral turn below the pile head, mm.</summary>
+        internal double FirstTransverseDepth => TransverseBelowHead == false ? 0 : FirstTransverseBelowHead;
 
         /// <summary>Height above cut-off in mm. A blank (NaN) leaves 75 mm below the shortest projecting bar.</summary>
         public double SpiralIntoCapLength { get; internal set; }

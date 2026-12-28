@@ -1,4 +1,4 @@
-import type { fixedIn, Words } from './fixed';
+import type { Fixed, Words } from './fixed';
 
 const pixels = 96 / 25.4;
 type Box = { left: number; top: number; right: number; bottom: number; radius?: number; anchor?: string };
@@ -37,42 +37,50 @@ class Cells {
   }
 }
 
-// Measure once, before any selection copies exist. Fit continues to use the original words.
-export function crowd(svg: SVGSVGElement, originals: ReturnType<typeof fixedIn>, words: Words[],
-                      status: HTMLElement, message: string) {
+type Name = { entity?: string; whole: Words; small: Words; write: (cut: boolean) => void; show: (drawn: boolean) => void };
+type Mark = Words & { radius: number };
+// What is measured of a group, once: a drawing that comes again keeps most of its groups.
+export type Measured = { name?: Name; marks?: Mark[] };
+
+function nameOf(group: SVGElement, whole: Words, pen: CanvasRenderingContext2D, family: string | null): Name {
+  const lines = group.querySelectorAll('text'), line = lines[0]!, short = group.dataset.short!;
+  const text = line.textContent!, length = line.getAttribute('textLength')!;
+  pen.font = Number(line.getAttribute('font-size')) * pixels + 'px ' + family;
+  const width = pen.measureText(short).width;
+  let shortened = false;
+  const write = (cut: boolean) => {
+    if (cut === shortened) return;
+    shortened = cut;
+    line.textContent = cut ? short : text;
+    line.setAttribute('textLength', cut ? String(width / pixels) : length);
+  };
+  // The words and not their group: a group that is hidden costs the browser as much as one that is drawn.
+  const show = (drawn: boolean) => {
+    for (const each of lines) each.style.display = drawn ? '' : 'none';
+  };
+  show(false); // Until it has its room: a crowded plan draws few of its names.
+  return { entity: line.dataset.entity, whole, small: { ...whole, right: whole.left + width }, write, show };
+}
+
+function marksOf({ group, x, y }: Fixed): Mark[] {
+  if (group.querySelector('text')) return []; // A label that is too small to draw.
+  return [...group.querySelectorAll('path')].map(path => {
+    const radius = (path.getBBox().width + Number(path.getAttribute('stroke-width'))) * pixels / 2;
+    return { x, y, left: -radius, right: radius, top: -radius, bottom: radius, radius };
+  });
+}
+
+// Fit continues to use the original words.
+export function crowd(svg: SVGSVGElement, originals: Fixed[], status: HTMLElement, message: string) {
   if (!svg.querySelector('[data-short]')) return null;
-  const pen = document.createElement('canvas').getContext('2d')!;
+  const pen = document.createElement('canvas').getContext('2d')!, family = svg.getAttribute('font-family');
   pen.fontKerning = 'none';
-  const obstacles: (Words & { radius?: number })[] = [], marks: { path: SVGPathElement; x: number; y: number }[] = [];
-  const names: { group: SVGElement; entity?: string; whole: Words; small: Words; write: (cut: boolean) => void }[] = [];
-  let next = 0;
+  const obstacles: (Words & { radius?: number })[] = [], names: Name[] = [], marks: Fixed[] = [];
   for (const fixed of originals) {
-    const { group, x, y } = fixed;
-    const line = group.querySelector('text');
-    if (!line) {
-      for (const path of group.querySelectorAll('path')) marks.push({ path, x, y });
-      continue;
-    }
-    // wordsOf omits undersized text and marks its group as hidden.
-    if (group.style.display === 'none') continue;
-    const whole = words[next++];
-    const short = group.dataset.short;
-    if (!short) {
-      obstacles.push(whole);
-      continue;
-    }
-    const text = line.textContent!, length = line.getAttribute('textLength')!;
-    pen.font = Number(line.getAttribute('font-size')) * pixels + 'px ' + svg.getAttribute('font-family');
-    const width = pen.measureText(short).width;
-    const small = { ...whole, right: whole.left + width };
-    let shortened = false;
-    const write = (cut: boolean) => {
-      if (cut === shortened) return;
-      shortened = cut;
-      line.textContent = cut ? short : text;
-      line.setAttribute('textLength', cut ? String(width / pixels) : length);
-    };
-    names.push({ group, entity: line.dataset.entity, whole, small, write });
+    const { group, words } = fixed;
+    if (!words) marks.push(fixed);
+    else if (!group.dataset.short) obstacles.push(words);
+    else names.push(fixed.name ??= nameOf(group, words, pen, family));
   }
 
   let lastScale = 0, lastChoice = '';
@@ -82,10 +90,7 @@ export function crowd(svg: SVGSVGElement, originals: ReturnType<typeof fixedIn>,
     lastChoice = choice;
     // A drawing can come while its pane is closed, and a shape that is not laid out has no size. The view calls this only
     // when there is room to draw.
-    for (const { path, x, y } of marks.splice(0)) {
-      const radius = (path.getBBox().width + Number(path.getAttribute('stroke-width'))) * pixels / 2;
-      obstacles.push({ x, y, left: -radius, right: radius, top: -radius, bottom: radius, radius });
-    }
+    for (const fixed of marks.splice(0)) obstacles.push(...fixed.marks ??= marksOf(fixed));
     function layout(cut: boolean) {
       const cells = new Cells();
       for (const word of obstacles) cells.place({ ...at(word, scale), radius: word.radius }, true);
@@ -100,9 +105,10 @@ export function crowd(svg: SVGSVGElement, originals: ReturnType<typeof fixedIn>,
         const chosen = choice && name.entity === choice;
         const visible = chosen || cells.place(at(cut ? name.small : name.whole, scale));
         if (!visible && !cut) return false;
-        name.write(cut && !chosen);
         // A view without the product's explanation must never silently remove a name.
-        name.group.style.display = visible || !message ? '' : 'none';
+        const drawn = visible || !message;
+        if (drawn) name.write(cut && !chosen);
+        name.show(drawn);
         if (!chosen && visible) shown++;
       }
       const count = shown === names.length ? '' : message.replaceAll('{shown}', String(shown)).replaceAll('{all}', String(names.length));

@@ -100,6 +100,11 @@ namespace mbi.rebarx.ui.results
                              + Cell(PileTables.Types, PileTables.CageLength) + ".";
                     return true;
                 case PileRules.NoZones:
+                    if (data.Has("toe"))
+                    {
+                        ToeTooNear(data, out title, out detail);
+                        return true;
+                    }
                     if (data.Has("cage"))
                     {
                         title = NoneFits(data);
@@ -212,6 +217,18 @@ namespace mbi.rebarx.ui.results
             }
         }
 
+        // Z-02 where the zones as typed have room for a turn or a ring, and the toe takes it (#2490).
+        private static void ToeTooNear(IssueWords.Reader data, out string title, out string detail)
+        {
+            bool spiral = data.Text("role") == "spiral";
+            title = data.Text("type") + (spiral ? " has no spiral: no turn" : " has no rings: none") + " fits above the pile's toe.";
+            detail = (spiral ? "The spiral runs" : "The rings stand") + " from " + (data.Number("first") > 0 ? data.Mm("first") + " mm below " : "")
+                     + "the top of the cage to 75 mm above the toe, and the toe is " + data.Mm("toe") + " mm down. Check "
+                     + Cell(PileTables.Types, PileTables.CageLength) + ": it is " + data.Mm("cage")
+                     + " mm. To keep it, leave 75 mm or more between the cage and the toe: correct "
+                     + (data.Text("by") == "levels" ? Cell(PileTables.Piles, PileTables.Toe) : Cell(PileTables.Types, PileTables.BottomCover)) + ".";
+        }
+
         // Z-02 where a type has spiral or ring zones, and all end above the level the first turn or ring may stand at.
         private static string NoneFits(IssueWords.Reader data)
         {
@@ -309,7 +326,7 @@ namespace mbi.rebarx.ui.results
             if (RebarXTables.IsOption(table, field))
             {
                 string taken = data.Has(Used) ? RebarXTables.ChoiceText(table, field, data.Number(Used)) : null;
-                title = header + (field == PileTables.RoundAsCode ? " is neither TRUE nor FALSE" : " holds none of its choices")
+                title = header + (field == PileTables.RoundAsCode || field == PileTables.TransverseBelowHead ? " is neither TRUE nor FALSE" : " holds none of its choices")
                         + (taken == null ? "." : "; " + taken + " is used.");
                 detail = (issue.Blocks.Count > 0 ? LeftOut(issue) : taken == null ? "The value is not used." : "It is what a blank cell takes.") + correct;
                 return;

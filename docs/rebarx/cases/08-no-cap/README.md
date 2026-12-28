@@ -16,11 +16,11 @@ Case 01's, bar for bar. The bars still project 1,000 above the cut-off, because 
 
 [now/](now/) was printed on 2026-12-23, after #1561's first piece.
 
-RebarX gives this schedule exactly, with no finding. The cap, its levels and «SEE DETAIL 1» are gone from the elevation, as they should be. The sheet gives the cut-off −2.000 that all four piles share, and the toe −11.100 (#1412).
+RebarX gives this schedule exactly, with one Warning: the last two rings are 925 apart, not 2,000 (Z-09, #2532). The cap, its levels and «SEE DETAIL 1» are gone from the elevation, as they should be. The sheet gives the cut-off −2.000 that all four piles share, and the toe −11.100 (#1412).
 
 No new problem.
 
-The problems that case 01's sheet has are here too: #1557 · #1560.
+The problem that case 01's sheet has is here too: #1560.
 
 ## Clauses that fail
 

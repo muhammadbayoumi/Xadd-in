@@ -29,6 +29,7 @@ namespace mbi.samples
         public string Id => "pumpx";
         public string Name => "PumpX";
         public string Glyph => "gauge";
+        public string ResultsName => null;
         public IProduct Product => this;
         public ProjectFormat Format { get; } = new ProjectFormat("PumpX", 1, new[] { Sizes });
         public string SectionOf(string tableId) => "pumps";

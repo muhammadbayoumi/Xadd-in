@@ -45,7 +45,7 @@ namespace RebarX.Core.Tests
             ScheduleBar[] t12 = Expect.Bars(r1, BarRole.Spiral).Where(b => b.Bar == 12).ToArray();
             ScheduleBar ring = Expect.Bars(r1, BarRole.Ring).Single();
 
-            Expect.Only(schedule, PileRules.SpiralPitchRounded);
+            Expect.Only(schedule, PileRules.SpiralPitchRounded, PileRules.RingLapRounded);
             Assert.Equal(1568, r1.SpiralInsideDiameter);
             Assert.NotEmpty(t12);
             Assert.All(t12, b => Assert.Equal(1595, b.A));      // 1592 up: the spiral still goes round the bars
@@ -69,7 +69,16 @@ namespace RebarX.Core.Tests
         {
             Input input = Pile(roundAsCode);
             input.Preferences = Input.With(lapLong: 60, lapSpiral: 60, lapRing: typed, roundAsCode: roundAsCode);
-            PileTypeSchedule r1 = Expect.Type(input.Build(), "R1");
+            PileSchedule schedule = input.Build();
+            PileTypeSchedule r1 = Expect.Type(schedule, "R1");
+            var warnings = schedule.Issues.Where(i => i.RuleId == PileRules.RingLapRounded).ToList();
+            if (typed * 16 < b)
+            {
+                Issue warning = Assert.Single(warnings);
+                Assert.Equal(IssueSeverity.Warning, warning.Severity);
+                Expect.Cell(Assert.Single(warning.Cells), PileTables.Settings, 0, PileTables.LapRing);
+            }
+            else Assert.Empty(warnings);
             Assert.Equal(asked, r1.RingLapInBars);
             Assert.Equal(b, Expect.Bars(r1, BarRole.Ring).Single().B);
         }

@@ -187,7 +187,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Expect.Only(schedule);
+            Expect.Only(schedule, PileRules.BarsOutsideZone);
             Assert.Contains(Expect.Placed(Expect.Type(schedule, "P1"), BarRole.Longitudinal), b => b.From == 4800);
             Assert.DoesNotContain(Expect.Placed(Expect.Type(schedule, "P1"), BarRole.Longitudinal), b => b.From == 5200);
         }
@@ -204,7 +204,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Expect.Only(schedule);
+            Expect.Only(schedule, PileRules.BarsOutsideZone);
             Assert.Contains(Expect.Placed(Expect.Type(schedule, "P1"), BarRole.Longitudinal), b => b.To == 6768);
         }
 

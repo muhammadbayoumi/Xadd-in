@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
 using System.IO;
@@ -389,6 +390,44 @@ namespace Gallery.Tests
             var closed = Best();
             for (int i = 0; i < keys.Length; i++) output.WriteLine($"{i + 1} {keys[i]} {plan[i]:F1} {closed[i]:F1}");
             Assert.All(plan.Concat(closed), ms => Assert.True(ms < 50, $"{ms} ms"));
+        });
+
+        // Above, no key is sent while the page is at work. Here one falls on the plan as it is drawn again, and the worst of them
+        // says how long that held the page.
+        [RealBrowserFact]
+        public void Keys_pressed_while_the_plan_is_drawn_again_answer_in_time() => Run(Many, page =>
+        {
+            OpenPlan(page);
+            page.Click("document.querySelector('tr[data-row] [data-at]')");
+            page.Press("ArrowRight", "ArrowRight");
+            Assert.True(page.Is("document.querySelector('[data-cursor]').dataset.at === '2'"));
+            page.Read(@"window.late = [];
+                window.addEventListener('keydown', e => requestAnimationFrame(() => {
+                    const {port1, port2} = new MessageChannel();
+                    port1.onmessage = () => { port1.close(); late.push(performance.now() - e.timeStamp); };
+                    port2.postMessage(null);
+                }), true)");
+            double Worst(int row, string east)
+            {
+                string place = $"document.querySelector('.drawing path[data-entity=\"row:Piles/P-{row:000}\"]').getAttribute('d')", before = page.Read(place);
+                page.Press(east.Select(c => c.ToString()).Append("Enter").ToArray());
+                var clock = Stopwatch.StartNew();
+                for (int i = 0; i % 2 == 1 || clock.ElapsedMilliseconds < 700; i++) page.Press(i % 2 == 0 ? "ArrowRight" : "ArrowLeft");
+                Assert.NotEqual(before, page.Read(place)); // Drawn before the last key.
+                page.Paint();
+                Until(() => !page.Checking);
+                double worst = page.Read<double[]>("late.splice(0)").Max();
+                output.WriteLine($"{east} {worst:F1}");
+                return worst;
+            }
+
+            // Another program slows one edit now and then, and a slow plan each of the three. The first three each lie outside all the
+            // others, so the paper and every place on it are new. The next three move their own piles alone.
+            foreach (var (first, edits) in new[] { (1, new[] { "21", "20", "19" }), (4, new[] { "30", "31", "32" }) })
+            {
+                double ms = edits.Select((east, i) => Worst(first + i, east)).Min();
+                Assert.True(ms < 50, $"{ms} ms");
+            }
         });
 
         [RealBrowserFact]

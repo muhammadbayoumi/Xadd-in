@@ -21,9 +21,8 @@ namespace mbi.rebarx.core
         /// The notes block's lines for one pile type, in the page's order:
         /// <list type="number">
         /// <item>the units;</item>
-        /// <item>the bar-shapes reference, the project's edition of BS 8666 (#1555): the schedule complies with it where it
-        /// rounds as the code says, and takes its shape codes and steel notation alone where it does not (#1556, the
-        /// owner's answer issuecomment-7964322326);</item>
+        /// <item>the BS 8666 edition for shape codes and steel notation, regardless of rounding. The compliance claim
+        /// belongs to the A4 schedule (#1649).</item>
         /// <item>the steel's letter and grades, which BS 8666:2020 gives on two lines;</item>
         /// <item>the cover to the spiral, or to the main bars where the spiral is left out (#1839): the type's own or the project's;</item>
         /// <item>the sizes that set the main bar laps and all spiral and ring sizes, each once in mark order, written as
@@ -41,6 +40,7 @@ namespace mbi.rebarx.core
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <param name="preferences">The project's Settings, which the schedule was built with.</param>
+        /// <param name="scheduleSheet">The bar schedule's sheet number, when printed separately.</param>
         /// <param name="projectNotes">The user's lines (<see cref="ProjectNotes.Lines"/>), in their order.</param>
         /// <returns>The lines, which are not the caller's to change.</returns>
         /// <exception cref="ArgumentNullException">
@@ -51,7 +51,7 @@ namespace mbi.rebarx.core
         /// (<see cref="PileTypeSchedule.DrawingStops"/>). A bar type a Warning left out has no line of its own (#1839).
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">A bar-shapes reference RebarX does not have.</exception>
-        public static IReadOnlyList<string> Lines(PileTypeSchedule type, PilePreferences preferences, IReadOnlyList<string> projectNotes)
+        public static IReadOnlyList<string> Lines(PileTypeSchedule type, PilePreferences preferences, IReadOnlyList<string> projectNotes, int? scheduleSheet = null)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (preferences == null) throw new ArgumentNullException(nameof(preferences));
@@ -63,8 +63,7 @@ namespace mbi.rebarx.core
             var lines = new List<string>
             {
                 "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE.",
-                (preferences.RoundAsCode == true ? "THIS SCHEDULE COMPLIES WITH " : "SHAPE CODES AND STEEL NOTATION TO ")
-                    + BarShapes.Name(type.ShapeReference) + ".",
+                "SHAPE CODES AND STEEL NOTATION TO " + BarShapes.Name(type.ShapeReference) + ".",
             };
             lines.AddRange(Steel(letter, type.ShapeReference));
 
@@ -117,6 +116,9 @@ namespace mbi.rebarx.core
                 ? "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S."
                 : "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.");
             lines.Add("CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF " + Number(preferences.CutLengthStep, "0") + " mm.");
+
+            if (scheduleSheet.HasValue)
+                lines.Add("BAR SCHEDULE: SEE SHEET " + scheduleSheet.Value.ToString(CultureInfo.InvariantCulture) + ".");
 
             if (projectNotes.Count > 0)
             {

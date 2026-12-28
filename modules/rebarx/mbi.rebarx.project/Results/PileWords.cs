@@ -141,6 +141,89 @@ namespace mbi.rebarx.ui.results
                 case PileRules.BundleChange:
                     Bundles(data, out title, out detail);
                     return true;
+                case PileRules.RingGapsDiffer:
+                {
+                    bool even = data.Text("option") == nameof(RingDistribution.EvenWithBothEnds);
+                    int count = data.Count("zones");
+                    var gaps = new List<string>();
+                    for (int i = 1; i <= count; i++)
+                    {
+                        string n = i.ToString(CultureInfo.InvariantCulture);
+                        double gap = data.Number("used" + n);
+                        string used = even ? Math.Round(gap).ToString("#,0", CultureInfo.InvariantCulture) : data.Typed("used" + n);
+                        if (used == data.Typed("spacing" + n)) used = data.Typed("used" + n);
+                        gaps.Add(used + " mm apart " + SpiralRange(data, n)
+                                 + (count == 1 ? ". You entered " : " instead of ") + data.Typed("spacing" + n) + " mm");
+                    }
+                    title = data.Text("type") + (even ? "'s rings are " : "'s last two rings are ") + IssueWords.And(gaps) + ".";
+                    detail = even ? "Settings spreads them evenly, with a ring at both ends of the zone. Choose From top to keep "
+                                    + (count == 1 ? data.Typed("spacing1") + " mm." : "the spacings you entered.")
+                                  : "Settings puts a ring at the bottom of each zone. Choose From top to leave it out.";
+                    return true;
+                }
+                case PileRules.BarsOutsideZone:
+                {
+                    string problem = data.Text("problem");
+                    bool added = problem == "added", lap = problem.StartsWith("lap", StringComparison.Ordinal);
+                    bool start = added || problem == "lapAbove";
+                    int count = data.Count("zones");
+                    var ends = new List<string>();
+                    for (int i = 1; i <= count; i++)
+                    {
+                        string n = i.ToString(CultureInfo.InvariantCulture);
+                        int bars = data.Count("count" + n);
+                        double at = data.Number("used" + n);
+                        ends.Add(Of(bars, added ? "added bar" : "bar") + (lap ? " of " + data.Typed("bar" + n) + " mm" : "")
+                                 + (start ? " start" : " stop") + (bars == 1 ? "s" : "")
+                                 + (at < 0 ? " " + IssueWords.Reader.Typed(-at) + " mm above cut-off" : " at " + data.Typed("used" + n) + " mm")
+                                 + (count == 1 ? ". You entered " : " instead of ") + data.Typed("typed" + n) + " mm");
+                    }
+                    title = data.Text("type") + "'s " + IssueWords.And(ends) + ".";
+                    string option = lap ? null : data.Text("option");
+                    bool single = count == 1 && data.Count("count1") == 1;
+                    string these = single ? "this bar" : "these bars", them = single ? "it" : "them";
+                    if (lap && count == 1)
+                    {
+                        double steel = Math.Abs(data.Number("change1") - data.Number("typed1"));
+                        detail = "The lap past the change of bar size at " + data.Typed("change1") + " mm needs " + data.Typed("lap1")
+                                 + " mm, but you entered " + these + " for only " + IssueWords.Reader.Typed(steel) + " mm there. Make that length at least "
+                                 + data.Typed("lap1") + " mm, or enter a shorter lap.";
+                    }
+                    else if (lap)
+                        detail = "Each laps past a change of bar size, further than the length you entered these bars for there. "
+                                 + "Make those lengths at least one lap, or enter a shorter lap.";
+                    else
+                        detail = added ? "Settings starts added bars " + (option == nameof(AddedBarsStart.OneLapAbove)
+                                             ? "one lap above their zone." : "at the start of the lower cage.")
+                                         + " Choose At zone top to start " + them + " where you entered."
+                                       : "Settings extends " + these + " " + (option == nameof(BarsPastZoneChange.OneLap) ? "one lap" : "by the typed length")
+                                         + " past " + (single ? "its" : "their") + " zone. Choose None for " + RebarXTables.HeaderOf(PileTables.Settings, PileTables.BarsPastZoneChange)
+                                         + " to stop " + them + " at the zone's end.";
+                    return true;
+                }
+                case PileRules.RingLapRounded:
+                {
+                    int count = data.Count("sizes");
+                    double lap = data.Number("lap");
+                    // The next multiple of 5 is kept as typed for every bar whose size is a whole number of mm.
+                    bool even = lap % 5 == 0;
+                    var laps = new List<string>();
+                    for (int i = 1; i <= count; i++)
+                    {
+                        string n = i.ToString(CultureInfo.InvariantCulture);
+                        even |= data.Number("bar" + n) % 1 != 0;
+                        laps.Add(data.Mm("used" + n) + " mm for " + data.Typed("bar" + n) + " mm bars"
+                                 + (count == 1 ? ". You entered " + data.Typed("lap") + " bar diameters, " : " instead of ")
+                                 + data.Typed("typed" + n) + " mm");
+                    }
+                    title = "The ring lap is " + IssueWords.And(laps) + "." + (count == 1 ? "" : " You entered " + data.Typed("lap") + " bar diameters.");
+                    detail = "Dimensions go up to a multiple of " + data.Mm("step") + " mm because "
+                             + RebarXTables.HeaderOf(PileTables.Settings, PileTables.RoundAsCode)
+                             + " is ticked in Settings. " + (even ? "Untick that box to keep what you entered."
+                                 : "Enter a multiple of 5 bar diameters, such as "
+                                   + (5 * Math.Ceiling(lap / 5)).ToString(CultureInfo.InvariantCulture) + ", or untick that box.");
+                    return true;
+                }
                 case PileRules.SpiralPitchRounded:
                 {
                     int count = data.Count("zones");
@@ -188,6 +271,14 @@ namespace mbi.rebarx.ui.results
                              + (data.Text("problem") == "toe" ? "the " + RebarXTables.HeaderOf(PileTables.Rings, RebarXTables.Length) + " of the zones above it in "
                                                                 + RebarXTables.Words(PileTables.Rings) + ", so that it starts higher"
                                                               : FindingWords.Cell(PileTables.Rings, RebarXTables.Length)) + ".";
+                    return true;
+                case PileRules.TransverseAtHead:
+                    string ties = data.Text("part");
+                    title = data.Text("type") + "'s " + (ties == "both" ? "spiral and rings start" : ties == "spiral" ? "spiral starts" : "rings start")
+                            + " at the pile head, 0 mm.";
+                    detail = RebarXTables.HeaderOf(PileTables.Settings, PileTables.TransverseBelowHead)
+                             + " is cleared in Settings. ACI MNL-66 asks for the first one " + data.Mm("first")
+                             + " mm or more below the head. Tick the box to start them there.";
                     return true;
                 case PileRules.TransverseAboveToe:
                     string part = data.Text("part");

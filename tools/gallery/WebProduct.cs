@@ -11,6 +11,7 @@ using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.project.file;
 using mbi.rebarx.pages;
+using mbi.rebarx.ui;
 using mbi.samples;
 using mbi.window.core;
 using mbi.window.pages;
@@ -25,7 +26,7 @@ namespace mbi.gallery
     /// <summary>The web window with the samples or a saved RebarX workbook.</summary>
     internal static class WebProduct
     {
-        internal static IPagedProduct RebarX(IModuleLog log) => new RebarXPaged(log);
+        internal static IPagedProduct RebarX(IModuleLog log) => new RebarXPaged(log, SheetFontFile.Read);
 
         internal static Projects ProjectsFor(IPagedProduct owner, IModuleLog log) =>
             new Projects(new[] { owner.Product }, new ProjectFiles(), TableEditorSamples.Hasher.Instance,
@@ -53,7 +54,7 @@ namespace mbi.gallery
             byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
             IShellWindowApi api = NativeShellWindowApi.Instance;
             var places = new FramePlaces(account: () => Sample);
-            var shown = new ProductWindow(api, NativeDpiApi.Instance, engine, store, log, product.Product.Name, api.Foreground(), WebRun.PlaceId,
+            var shown = new ProductWindow(api, NativeDpiApi.Instance, NativeWindowFrameApi.Instance, engine, store, log, product.Product.Name, api.Foreground(), WebRun.PlaceId,
                                           settings => pack != null ? WindowTheme.From(pack) : signals.ThemeFor(settings), product.Product.Name, typeof(WebProduct).Assembly.GetName().Version.ToString(),
                                           NumberFormatInfo.CurrentInfo, font, places);
             WebWindow window = shown.Window;

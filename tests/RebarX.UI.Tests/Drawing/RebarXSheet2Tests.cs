@@ -8,6 +8,7 @@ using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
 using mbi.rebarx.core;
+using mbi.rebarx.ui;
 using mbi.rebarx.ui.drawing;
 using Xunit;
 using PlatformSheet = mbi.platform.drawing.Sheet;
@@ -344,7 +345,7 @@ namespace RebarX.UI.Tests.Drawing
                 Level(17, at.Y);
                 Assert.DoesNotContain(labels, l => l.Text.StartsWith("drawn ", StringComparison.Ordinal) || l.Text.StartsWith("P1 \u00B7", StringComparison.Ordinal));
 
-                Bounds box = PdfBox(name, elevation.Transform, font);
+                Bounds box = FontMeasure.OnPaper(name, elevation.Transform, font);
                 Assert.True(elevation.Paper.Contains(box), "The name's box " + box + " passes the elevation's " + elevation.Paper + ".");
                 Assert.True(box.MaxY < 30, "The name's box " + box + " reaches the cage's foot, 30 mm up.");
 
@@ -353,25 +354,10 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.NotEmpty(callouts);
                 foreach (Label line in callouts)
                 {
-                    Bounds lineBox = PdfBox(line, elevation.Transform, font);
+                    Bounds lineBox = FontMeasure.OnPaper(line, elevation.Transform, font);
                     Assert.True(elevation.Paper.Contains(lineBox), "«" + line.Text + "»'s box " + lineBox + " passes the elevation's " + elevation.Paper + ".");
                 }
             }
-        }
-
-        // A one-line, unturned label's box on paper as SheetPdf lays it out (SheetPdf.cs:367-371): the font's ascent plus its
-        // descent tall, as wide as its glyphs' advances, set on its anchor by Label.BoxOffset.
-        private static Bounds PdfBox(Label label, PaperTransform paper, TrueTypeFont font)
-        {
-            Assert.Equal(0, label.Angle);
-            Assert.DoesNotContain('\n', label.Text);
-            double em = paper.PaperLength(label.Em, label.Unit);
-            double width = label.Text.Sum(ch => (double)font.Advance(font.GlyphOf(ch))) * em / font.UnitsPerEm;
-            double height = (font.Ascent - font.Descent) * em / font.UnitsPerEm;
-            (double across, double down) = Label.BoxOffset(label.Alignment);
-            Point2 at = paper.ToPaper(label.Anchor);
-            double left = at.X + across * width, top = at.Y - down * height;
-            return new Bounds(left, top - height, left + width, top);
         }
 
         private static Polyline Line(Polyline[] pieces, string mark) => Assert.Single(pieces, p => p.Entity.Key == mark);
@@ -776,22 +762,9 @@ namespace RebarX.UI.Tests.Drawing
             Near(right + 6 - 8.52 + 224, sheet.Find(RebarXSheet2.HeadDetailSlot).Paper.MinX);
         }
 
-        // A label's box on paper, measured in the PDF's own font (SheetPdf's Text): its lines' widest advance across, and the
-        // font's ascent to its descent down for each line, turned with the label and set on its anchor as its alignment says.
+        // Existing ink clearance checks start at the capitals, below the full line box.
         internal static Bounds OnPaper(Viewport viewport, Label label, TrueTypeFont font)
-        {
-            Assert.Equal(SizeUnit.Paper, label.Unit);
-            string[] lines = label.Text.Split('\n');
-            double em = label.Em / font.UnitsPerEm;
-            double width = lines.Max(line => line.Sum(c => font.Advance(font.GlyphOf(c)))) * em;
-            // Its letters' box: SheetPdf's, less what the font's ascent leaves over the first line's capitals.
-            double pitch = (font.Ascent - font.Descent) * em, over = font.Ascent * em - label.Size, height = lines.Length * pitch;
-            (double across, double down) = Label.BoxOffset(label.Alignment);
-            Point2 at = viewport.Transform.ToPaper(label.Anchor);
-            double left = across * width, top = -down * height, cos = Math.Cos(label.Angle), sin = Math.Sin(label.Angle);
-            Point2 Turned(double x, double y) => new Point2(at.X + x * cos - y * sin, at.Y + x * sin + y * cos);
-            return Bounds.Of(new[] { Turned(left, top - over), Turned(left + width, top - over), Turned(left, top - height), Turned(left + width, top - height) });
-        }
+            => FontMeasure.OnPaper(label, viewport.Transform, font, fromCapitals: true);
 
         [Theory]
         [InlineData(800.0, 12000.0, null)]
@@ -1655,12 +1628,14 @@ namespace RebarX.UI.Tests.Drawing
             Level(diameter / ratio, concrete.Width);
             IReadOnlyList<Primitive> capLayer = elevation.Scene.Layers.Single(l => l.Id == "cap").Primitives;
             Bounds drawn = OnPaper(elevation, capLayer);
-            var font = new TrueTypeFont(File.ReadAllBytes(SheetFont.FilePath));
+            var font = new TrueTypeFont(File.ReadAllBytes(SheetFontFile.Path));
             double axis = elevation.Transform.ToPaper(new Point2(0, 0)).X;
             double right = concrete.Width / 2 + 18 * concrete.Width / 110 + 44;
+            // ZoneChains sizes the cap with the original font advances, before PDF rounding.
+            var width = SheetFont.Width(font);
             double left = elevation.Scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Label>()
                 .Where(l => l.Anchor.X < 0 && l.Alignment == LabelAlignment.BottomRight)
-                .Min(l => OnPaper(elevation, l, font).MinX);
+                .Min(l => elevation.Transform.ToPaper(l.Anchor).X - l.Text.Split('\n').Max(width) * l.Em);
             Level(right, drawn.MaxX - axis);
             Level(Math.Max(right, axis - left + 1 + 4 * concrete.Width / 110), axis - drawn.MinX);
             Assert.True(elevation.Paper.Contains(drawn), drawn + " in " + elevation.Paper);
@@ -1797,7 +1772,7 @@ namespace RebarX.UI.Tests.Drawing
 
             // The title block: its subtitle (blk:224) and its scale (blk:228).
             string[] title = Texts(Content("title"));
-            Assert.Contains("24 PILES \u00B7 DIA. 1200 \u00B7 CAGE 18000 \u00B7 ELEVATION, SECTIONS AND BAR SCHEDULE", title);
+            Assert.Contains("24 PILES \u00B7 DIA. 1200 \u00B7 CAGE 18000 \u00B7 ELEVATION AND SECTIONS", title);
             Assert.Contains("AS SHOWN", title);
         }
 

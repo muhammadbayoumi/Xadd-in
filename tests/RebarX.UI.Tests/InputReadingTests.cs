@@ -149,6 +149,42 @@ namespace RebarX.UI.Tests
             Assert.Equal(expected == null, input.HasError);
         }
 
+        [Fact]
+        public void A_workbook_saved_before_the_box_has_the_ticked_schedule()
+        {
+            var headers = RebarXTables.Settings.Columns.Select(c => (object)c.Header).ToArray();
+            var row = SettingsWith(PileTables.TransverseBelowHead, true);
+            var old = Sheet.ReadUnder(RebarXTables.Settings, headers.Take(headers.Length - 1).ToArray(), row.Take(row.Length - 1).ToArray());
+            PileSchedule Build(TableSnapshot settings) => PileSchedule.Build(PileInput.Read(Example.Workbook(settings)).Project);
+            var before = Build(old);
+            var ticked = Build(Example.Settings(row));
+            Assert.True(before.Preferences.TransverseBelowHead);
+            Assert.Equal(ticked.KgTotal, before.KgTotal);
+            Assert.Equal(ticked.Types.Single().Placements.Select(p => (p.Role, p.From, p.To, p.Bar.Length, p.Bar.PerPile)),
+                         before.Types.Single().Placements.Select(p => (p.Role, p.From, p.To, p.Bar.Length, p.Bar.PerPile)));
+            Assert.Equal(ticked.Issues.Select(i => i.RuleId), before.Issues.Select(i => i.RuleId));
+        }
+
+        [Theory]
+        [InlineData(true, 75)]
+        [InlineData(null, 75)]
+        [InlineData(false, 0)]
+        [InlineData("wrong", 75)]
+        public void The_head_setting_controls_the_first_ring_and_turn(object cell, double depth)
+        {
+            var book = Example.Workbook(Example.Settings(SettingsWith(PileTables.TransverseBelowHead, cell)));
+            var schedule = PileSchedule.Build(PileInput.Read(book).Project);
+            var type = schedule.Types.Single();
+            Assert.Equal(depth, type.Rings.First().At);
+            Assert.Equal(depth, type.Placements.First(p => p.Role == BarRole.Spiral).From);
+            Assert.Equal(depth == 0, schedule.Issues.Any(i => i.RuleId == "Z-11"));
+            var refused = schedule.Issues.Where(i => i.RuleId == "V-01" && i.Cells.Any(c => c.Column == PileTables.TransverseBelowHead)).ToList();
+            Assert.Equal(cell is string ? 1 : 0, refused.Count);
+            if (refused.Count == 0) return;
+            Assert.True(IssueWords.TryWord(refused[0], BarShapeReference.Bs8666Of2020, out string title, out _));
+            Assert.EndsWith("is neither TRUE nor FALSE; TRUE is used.", title);
+        }
+
         /// <summary>
         /// One decider for a blank box (the review of #1626): creation writes <see cref="PilePreferences.DefaultRoundAsCode"/>,
         /// a blank box reads as it, and a project that gives no box takes it, so the page and the schedule agree on it.
@@ -191,7 +227,7 @@ namespace RebarX.UI.Tests
 
             Assert.False(Enum.IsDefined(typeof(RingDistribution), input.Project.Preferences.RingDistribution));
             PileSchedule schedule = PileSchedule.Build(input.Project);
-            Issue issue = Cutting.ButNotices(schedule.Issues).Single();
+            Issue issue = Cutting.ButNotices(schedule.Issues).Single(i => i.RuleId != PileRules.RingGapsDiffer);
             Assert.Equal(PileRules.ValueImpossible + " Warning", issue.RuleId + " " + issue.Severity);
             Assert.Equal("Settings RebarX_Settings 5 '' Ring distribution", Describe(input.Find(issue.Cells.Single())));
             Assert.Empty(schedule.Types.Single().Blocked);
@@ -247,7 +283,7 @@ namespace RebarX.UI.Tests
 
             BbsSchedule bbs = BbsSchedule.Of(input);
             IReadOnlyList<string> lines = BbsSummary.Lines(bbs);
-            Assert.StartsWith("Errors 0 \u00B7 Warnings 1 ", lines[0]);
+            Assert.StartsWith("Errors 0 \u00B7 Warnings 2 ", lines[0]);
             Assert.False(bbs.IsPartial);
             Assert.Contains("Every pile type is complete.", lines);
             string warning = Assert.Single(lines, line => line.Contains("RebarX_Settings row 5, Spiral at a cage joint"));
@@ -1114,9 +1150,10 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpiralAtCageJoint),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.FullStockBars),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.DetailingReference),
-                                        "Spiral into the pile cap", "Spiral height in the pile cap" },
+                                        "Spiral into the pile cap", "Spiral height in the pile cap", "Spiral and rings 75 mm from head" },
                          headers.Skip(embedment + 1));
-            Assert.Equal(34, settings.Problems.Count);
+            Assert.Equal(35, settings.Problems.Count);
+            Assert.True(input.Project.Preferences.TransverseBelowHead);
             Assert.False(input.Project.Preferences.SpiralIntoCap);
             Assert.True(double.IsNaN(input.Project.Preferences.SpiralIntoCapLength));
             Assert.Equal(FullStockBars.FromTop, input.Project.Preferences.FullStockBars);
