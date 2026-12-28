@@ -211,7 +211,6 @@ namespace RebarX.UI.Tests
                 rig.Context.RunPosted();
                 Func<int> errors = () => rig.Content.Findings.Current.Findings.Count(f => f.Severity == Severity.Error);
                 int before = errors();
-                view.AddRow();
                 Type(Grid(view), 1, RebarXTables.PileTypes.Columns[0].Header, "P9");
                 for (int i = 0; i < 3; i++) { System.Windows.Forms.Application.DoEvents(); rig.Context.RunPosted(); clock.Elapse(); rig.Context.RunPosted(); }
                 Assert.NotEqual(0, view.TypedRow);
