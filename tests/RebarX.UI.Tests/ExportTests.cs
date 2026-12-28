@@ -330,17 +330,17 @@ namespace RebarX.UI.Tests
             {
                 Assert.True(Slot(Export(content)).Press());
                 string path = Path.Combine(_folder, "Tower A - P1 - Sheet 2.pdf");
-                Assert.Contains(Squeezed("Dana Drafter"), PdfText(path));
+                Assert.Contains(Squeezed("Drafting team"), PdfText(path));
 
-                reader.Add(new[] { Example.Settings(Example.SettingsRow().Concat(new object[] { "Tower A", "Sami Second" }).ToArray()) });
+                reader.Add(new[] { Example.Settings(Example.SettingsRow().Concat(new object[] { "Tower A", null, "Second team" }).ToArray()) });
                 PageAction recognize = content.Content.Page(RebarXContent.PilesPage).OtherActions
                                               .Single(a => a.Id == RebarXContent.RecognizeAgainAction);
                 Assert.True(Slot(recognize).Press());
                 Assert.True(Slot(Export(content)).Press());
 
                 string text = PdfText(path);
-                Assert.Contains(Squeezed("Sami Second"), text);
-                Assert.DoesNotContain(Squeezed("Dana Drafter"), text);
+                Assert.Contains(Squeezed("Second team"), text);
+                Assert.DoesNotContain(Squeezed("Drafting team"), text);
             }
         }
 
@@ -823,7 +823,7 @@ namespace RebarX.UI.Tests
             References(references),
             Example.Settings(Example.SettingsRow().Concat(new object[]
             {
-                Typed[0], Typed[1], Typed[2], Typed[3], string.Join("\n", Enumerable.Range(1, notes).Select(i => "Note " + i)),
+                Typed[0], null, Typed[1], Typed[2], Typed[3], string.Join("\n", Enumerable.Range(1, notes).Select(i => "Note " + i)),
             }).ToArray()),
         };
 
@@ -1033,15 +1033,15 @@ namespace RebarX.UI.Tests
                 body.Controls.OfType<ComboBox>().Single().SelectedItem = "P5";
                 Assert.True(Slot(Export(content)).Press());
                 string third = Path.Combine(_folder, "Bridge - P5 - Sheet 3.pdf");
-                Assert.DoesNotContain(Squeezed("Sami Second"), PdfText(third));
+                Assert.DoesNotContain(Squeezed("Second team"), PdfText(third));
 
-                reader.Add(new[] { Example.Settings(Example.SettingsRow().Concat(new object[] { "Bridge", "Sami Second" }).ToArray()) });
+                reader.Add(new[] { Example.Settings(Example.SettingsRow().Concat(new object[] { "Bridge", null, "Second team" }).ToArray()) });
                 PageAction recognize = content.Content.Page(RebarXContent.PilesPage).OtherActions
                                               .Single(a => a.Id == RebarXContent.RecognizeAgainAction);
                 Assert.True(Slot(recognize).Press());
                 Assert.Equal("P5", body.Controls.OfType<ComboBox>().Single().SelectedItem);
                 Assert.True(Slot(Export(content)).Press());
-                Assert.Contains(Squeezed("Sami Second"), PdfText(third));
+                Assert.Contains(Squeezed("Second team"), PdfText(third));
             }
         }
 
@@ -1628,7 +1628,7 @@ namespace RebarX.UI.Tests
         // What Named types in Settings, each printed on the sheet: the project, who drew, checked and approved, and two notes.
         private static readonly string[] Typed =
         {
-            "Tower A", "Dana Drafter", "Chris Checker", "Alex Approver", "Cover to the links is 75 mm.", "Laps are staggered.",
+            "Tower A", "Drafting team", "Checking team", "Approval team", "Cover to the links is 75 mm.", "Laps are staggered.",
         };
 
         // The example with Settings' sheet values typed.
@@ -1637,7 +1637,7 @@ namespace RebarX.UI.Tests
             Reader reader = Reader.Example();
             reader.Add(new[] { Example.Settings(Example.SettingsRow().Concat(new object[]
             {
-                Typed[0], Typed[1], Typed[2], Typed[3], Typed[4] + "\n" + Typed[5],
+                Typed[0], null, Typed[1], Typed[2], Typed[3], Typed[4] + "\n" + Typed[5],
             }).ToArray()) });
             return reader;
         }

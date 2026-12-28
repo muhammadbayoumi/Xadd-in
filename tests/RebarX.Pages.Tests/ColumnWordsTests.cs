@@ -36,7 +36,7 @@ namespace RebarX.Pages.Tests
             string[] choices =
             {
                 "Bar past size change", "Added bars start", "Lap clear spacing", "Ring distribution", "Spiral end turns",
-                "Round as the code says", "Bar shape reference", "Key plan piles", "Bars past zone change",
+                "Round as the code says", "Bar shape reference", "Key plan piles", "Legal owner", "Bars past zone change",
                 "Stagger of the laps in a bundle", "Test pile title", "Setting-out piles", "Coordinate grid",
                 "Bar projection unit", "Show lap sections", "Spiral at a cage joint", "Full stock bars", "Detailing reference",
                 "Spiral into the pile cap", "Spiral and rings 75 mm from head",

@@ -79,8 +79,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// The Settings column that chooses the title block's legal owner (ISO 7200:2004, 5.1.2; #1557, the owner's answer D,
-        /// -7971087046): one of the parties' roles, the contractor when blank. A name of the reading's own. No table holds the
-        /// column until the sheets print it (#1557 part c): that part adds <see cref="LegalOwnerColumn"/> to Settings.
+        /// -7971087046): one of the parties' roles, the contractor when blank.
         /// </summary>
         internal const string LegalOwner = "LegalOwner";
 
@@ -244,9 +243,8 @@ namespace mbi.rebarx.ui
 
         private static readonly Dictionary<string, Table> ByName = new Dictionary<string, Table>(StringComparer.Ordinal);
 
-        // The legal owner's column (LegalOwner), its choices the words the parties' Role cell offers. Part c of #1557 adds it
-        // last in Settings, so every column before it keeps its place.
-        private static readonly Column LegalOwnerColumn = Option<PartyRole>(LegalOwner, PartyRoleName);
+        // The Settings choice uses the same words as Role in Parties. An invalid role leaves the name empty.
+        private static readonly Column LegalOwnerColumn = Option<PartyRole>(LegalOwner, PartyRoleName, warnOnInvalidChoice: true);
 
         static RebarXTables()
         {
@@ -255,7 +253,7 @@ namespace mbi.rebarx.ui
                                                       + Header(PileTables.BottomCover) + " is 75 mm, the side cover's default. The longitudinal bars that reach the cut-off run "
                                                       + Header(PileTables.Projection) + " above it, into the pile cap. Blank uses ACI 318-25 tension development length. Enter 0 for none. Every pile's head enters its cap by the "
                                                       + Header(PileTables.Embedment) + "; a blank one by none. The drawing sheets' title block prints "
-                                                      + Header(ProjectName) + ", " + Header(DrawnBy) + ", " + Header(CheckedBy) + " and "
+                                                      + Header(ProjectName) + ", " + Words(LegalOwner) + ", " + Header(DrawnBy) + ", " + Header(CheckedBy) + " and "
                                                       + Header(ApprovedBy) + ". Each line of " + Header(Notes) + " prints as one note under the sheet's own notes."
                                                       + " " + Header(PileTables.MaxLiftedCageLength) + " is the longest cage the crane lifts; a blank one takes the "
                                                       + Header(PileTables.StockLength) + "."
@@ -295,9 +293,10 @@ namespace mbi.rebarx.ui
                     CellValue.FromNumber(PilePreferences.DefaultProjection)),
                 // A new project starts with 100 mm, the owner's answer after the CRSI pile caps guide (#1635 -7967481323).
                 Number(PileTables.Embedment, CellValue.FromNumber(PilePreferences.DefaultEmbedment), required: false),
-                // The drawing sheet's values (#755, #681), typed once for the project, all blank to start; the rest of the sheet's
+                // The drawing sheet's values (#755, #681), typed once for the project, only the legal owner filled in; the rest of the sheet's
                 // values are #1106's (its blocks, -7891703007).
                 Text(ProjectName, longText: true),
+                LegalOwnerColumn,
                 Text(DrawnBy),
                 Text(CheckedBy),
                 Text(ApprovedBy),
@@ -559,7 +558,7 @@ namespace mbi.rebarx.ui
             return found.Choices != null || found.Spec.Type == ColumnType.Boolean;
         }
 
-        /// <summary>The legal owner's column (<see cref="LegalOwner"/>), which no table holds yet.</summary>
+        /// <summary>The legal owner's column (<see cref="LegalOwner"/>) in Settings.</summary>
         internal static ColumnSpec LegalOwnerSpec => LegalOwnerColumn.Spec;
 
         /// <summary>What a new project's legal owner cell starts with: the contractor (#1557).</summary>

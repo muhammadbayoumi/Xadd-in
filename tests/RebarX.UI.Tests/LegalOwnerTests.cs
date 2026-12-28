@@ -4,13 +4,14 @@ using System.Linq;
 using mbi.platform.editing;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbi.rebarx.ui.results;
 using Xunit;
 
 namespace RebarX.UI.Tests
 {
     /// <summary>
     /// The title block's legal owner (#1557, the owner's answer D, -7971087046): one of the parties' roles, chosen in Settings,
-    /// the contractor when blank. Built hidden: no table and no section holds it until the choice is enabled (#1557 part c).
+    /// the contractor when blank. The workbook offers it before the new Settings page (#1948).
     /// Pure: the cells go through the platform's own reader, as a press reads them, and no window opens.
     /// </summary>
     public class LegalOwnerTests
@@ -32,10 +33,10 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_blank_cell_is_the_contractor()
         {
-            TableSnapshot settings = SettingsWith(null);
-
-            Assert.Equal(PartyRole.Contractor, PileInput.LegalOwnerOf(settings.Rows[0][Header]));
-            Assert.Empty(settings.Problems);
+            var input = Read(SettingsWith(null));
+            Assert.Equal(PartyRole.Contractor, input.LegalOwner);
+            Assert.Equal("Builder", input.LegalOwnerName);
+            Assert.Empty(input.Tables[PileTables.Settings].Problems);
         }
 
         [Theory]
@@ -45,49 +46,97 @@ namespace RebarX.UI.Tests
         [InlineData("Owner's designer", PartyRole.OwnerDesigner)]
         [InlineData("PMO", PartyRole.Pmo)]
         [InlineData("Owner", PartyRole.Owner)]
-        [InlineData(" owner ", PartyRole.Owner)]      // trimmed, ignoring case, as every option is read
+        [InlineData(" owner ", PartyRole.Owner)]
         public void Each_role_is_that_role(string typed, PartyRole expected)
         {
-            TableSnapshot settings = SettingsWith(typed);
-
-            Assert.Equal(expected, PileInput.LegalOwnerOf(settings.Rows[0][Header]));
-            Assert.Empty(settings.Problems);
-        }
-
-        /// <summary>A party that is none of the six is never read as the contractor, and the platform names the cell.</summary>
-        [Fact]
-        public void A_party_that_is_none_of_the_six_is_nobody()
-        {
-            TableSnapshot settings = SettingsWith("Client");
-
-            Assert.Null(PileInput.LegalOwnerOf(settings.Rows[0][Header]));
-            Assert.Equal(Header, Assert.Single(settings.Problems).Header);
-        }
-
-        /// <summary>A workbook made before the column: the contractor, and nothing said.</summary>
-        [Fact]
-        public void A_workbook_without_the_column_reads_the_contractor()
-        {
-            PileInput input = PileInput.Read(Example.Workbook());
-
-            Assert.Equal(PartyRole.Contractor, input.LegalOwner);
+            var parties = RebarXTables.LegalOwnerSpec.Choices.Select(role => Sheet.Row(role, role + " team")).ToArray();
+            var input = PileInput.Read(Example.Workbook(SettingsWith(typed), Sheet.Read(RebarXTables.Parties, parties)));
+            Assert.Equal(expected, input.LegalOwner);
+            Assert.Equal(typed.Trim() + " team", input.LegalOwnerName, ignoreCase: true);
             Assert.Empty(input.Tables[PileTables.Settings].Problems);
         }
 
-        /// <summary>
-        /// A chosen role with no row in Parties stays the chosen one, and the read says nothing: the sheet prints no name, as a
-        /// party block with no party does.
-        /// </summary>
+        /// <summary>A bad choice warns on its cell and changes no scheduled bar.</summary>
+        [Theory]
+        [InlineData("Client")]
+        [InlineData(2.0)]
+        [InlineData(true)]
+        [InlineData(-2146826246)]
+        public void A_party_that_is_none_of_the_six_is_nobody(object value)
+        {
+            var input = Read(SettingsWith(value));
+            Assert.Null(input.LegalOwner);
+            Assert.Empty(input.LegalOwnerName);
+            var problem = Assert.Single(input.Tables[PileTables.Settings].Problems);
+            Assert.True(problem.IsWarning);
+            Assert.Equal((Header, 5), (problem.Header, problem.SheetRow));
+            var schedule = BbsSchedule.Of(input);
+            Assert.False(schedule.IsPartial);
+            Assert.Equal(BbsSchedule.Of(Read(SettingsWith(null))).Table.Rows.SelectMany(r => r),
+                         schedule.Table.Rows.SelectMany(r => r));
+            Assert.Single(BbsSummary.Lines(schedule), line => line.Contains("RebarX_Settings row 5, Legal owner"));
+        }
+
+        /// <summary>Only the absent header warns. The following fields and contractor still print.</summary>
+        [Fact]
+        public void A_workbook_without_the_column_reads_the_contractor()
+        {
+            var headers = RebarXTables.Settings.Columns.Select(c => c.Header).Where(h => h != Header).ToArray();
+            var cells = new object[headers.Length];
+            Example.SettingsRow().CopyTo(cells, 0);
+            cells[Array.IndexOf(headers, "Bottom cover")] = 0;
+            cells[Array.IndexOf(headers, "Drawn by")] = "Drafting team";
+            var settings = Sheet.ReadUnder(RebarXTables.Settings, headers, cells);
+            var input = Read(settings);
+            Assert.Equal(PartyRole.Contractor, input.LegalOwner);
+            Assert.Equal("Builder", input.LegalOwnerName);
+            var problem = Assert.Single(settings.Problems);
+            Assert.True(problem.IsWarning);
+            Assert.Equal((TableRuleIds.MissingOptionalHeader, Header), (problem.RuleId, problem.Header));
+            var title = Drawing.RebarXScheduleSheetTests.Title(Sheets(settings).SheetOf("P1", out _));
+            Assert.Contains("Drafting team", title);
+            AssertOwner(title, "Builder");
+        }
+
+        /// <summary>A missing party leaves the owner empty without a warning.</summary>
         [Fact]
         public void A_role_with_no_party_is_kept_and_says_nothing()
         {
-            PileInput input = PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.Parties, Sheet.Row("Owner", "The owner"))));
-
-            Assert.Equal(PartyRole.Contractor, input.LegalOwner);
-            Assert.Equal("", input.LegalOwnerName);
+            var input = Read(SettingsWith("PMO"));
+            Assert.Equal(PartyRole.Pmo, input.LegalOwner);
+            Assert.Empty(input.LegalOwnerName);
             Assert.DoesNotContain(input.Parties, p => p.Role == input.LegalOwner);
             Assert.DoesNotContain(input.Tables.Values, t => t.Problems.Count > 0);
         }
+
+        /// <summary>A fourth cut adds the sections sheet to the example.</summary>
+        [Fact]
+        public void The_chosen_party_prints_under_legal_owner_on_all_three_sheets()
+        {
+            var sheets = Sheets(SettingsWith("PMO"));
+            foreach (var sheet in new[] { sheets.SheetOf("P1", out _), sheets.SectionsSheetOf("P1", out _),
+                                          sheets.ScheduleSheetOf("P1", out _) })
+                AssertOwner(Drawing.RebarXScheduleSheetTests.Title(sheet), "Project office");
+        }
+
+        private static void AssertOwner(string[] title, string expected)
+        {
+            Assert.Contains("LEGAL OWNER", title);
+            Assert.Equal(expected, title[Array.IndexOf(title, "LEGAL OWNER") + 1]);
+        }
+
+        private static RebarXSheets Sheets(TableSnapshot settings)
+        {
+            var book = Example.Workbook(settings, Sheet.Read(RebarXTables.Parties,
+                Sheet.Row("Contractor", "Builder"), Sheet.Row("PMO", "Project office")),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 3000, 12, 100),
+                    Sheet.Row("P1", 2, 12000, 12, 150), Sheet.Row("P1", 3, 3000, 12, 100)));
+            return RebarXSheets.Of(RebarXRead.Of(RebarXTables.All.ToDictionary(s => s,
+                s => ReadResult.Of(book.Tables[s.TableId])), TextHasher.Instance));
+        }
+
+        private static PileInput Read(TableSnapshot settings) => PileInput.Read(Example.Workbook(settings,
+            Sheet.Read(RebarXTables.Parties, Sheet.Row("Contractor", "Builder"))));
 
         /// <summary>The first matching party supplies the legal owner.</summary>
         [Theory]
@@ -100,27 +149,18 @@ namespace RebarX.UI.Tests
             Assert.Equal("First", PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.Parties, rows.ToArray()))).LegalOwnerName);
         }
 
-        /// <summary>Hidden until part c of #1557: no column, so no new workbook gets one and no older one is warned; and no row.</summary>
+        /// <summary>The workbook choice follows Project. The page control belongs to #1948.</summary>
         [Fact]
-        public void It_is_hidden_in_settings()
+        public void It_follows_project_in_the_table_only()
         {
-            Assert.Equal(Header, RebarXSettings.LegalOwnerRow.Header);
-            Assert.Null(RebarXTables.Settings.FindColumn(Header));
-            Assert.DoesNotContain(Header, RebarXTables.StartingSettingsRow().Keys);
+            var columns = RebarXTables.Settings.Columns.ToList();
+            Assert.Same(RebarXTables.LegalOwnerSpec, columns[columns.FindIndex(c => c.Header == "Project") + 1]);
+            Assert.Equal(CellValue.FromText("Contractor"), RebarXTables.StartingSettingsRow()[Header]);
             Assert.DoesNotContain(RebarXSettings.Sections.SelectMany(s => s.Rows), r => r.Header == Header);
-            Assert.DoesNotContain(Header, RebarXTables.Settings.Layout.Description, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("prints Project, Legal owner, Drawn by, Checked by and Approved by.", RebarXTables.Settings.Layout.Description);
         }
 
-        // Settings as part c makes it, the column last, with the example's row and the cell given.
-        private static TableSnapshot SettingsWith(object cell)
-        {
-            TableSchema now = RebarXTables.Settings;
-            var schema = new TableSchema(now.TableId, now.DefaultName, now.KeyHeaders,
-                                         now.Columns.Where(c => c.Header != Header).Concat(new[] { RebarXTables.LegalOwnerSpec }).ToArray(), now.Layout);
-            var row = new List<object>(Example.SettingsRow());
-            while (row.Count < schema.Columns.Count - 1) row.Add(null);
-            row.Add(cell);
-            return Sheet.Read(schema, row.ToArray());
-        }
+        private static TableSnapshot SettingsWith(object cell) =>
+            Example.Settings(Example.SettingsRow().Concat(new object[] { "Bridge", cell }).ToArray());
     }
 }

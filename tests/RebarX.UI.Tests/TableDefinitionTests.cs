@@ -76,6 +76,7 @@ namespace RebarX.UI.Tests
                     "Bar projection | Number | optional | d",
                     "Embedment | Number | optional | mm",
                     "Project | Text | optional | ",
+                    "Legal owner | Choice | optional |  | Contractor; Contractor's designer; Owner's consultant; Owner's designer; PMO; Owner",
                     "Drawn by | Text | optional | ",
                     "Checked by | Text | optional | ",
                     "Approved by | Text | optional | ",
@@ -229,7 +230,7 @@ namespace RebarX.UI.Tests
                     + " above it, into the pile cap. Blank uses ACI 318-25 tension development length. Enter 0 for none. Every pile's head enters its cap by the "
                     + RebarXTables.HeaderOf(PileTables.Settings, PileTables.Embedment)
                     + "; a blank one by none. The drawing sheets' title block prints "
-                    + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ProjectName) + ", "
+                    + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ProjectName) + ", Legal owner, "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.DrawnBy) + ", "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.CheckedBy) + " and "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ApprovedBy) + ". Each line of "
@@ -290,7 +291,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(table.KeyHeaders.Count, table.KeyHeaders.Distinct().Count());
                 used.UnionWith(core.Except(new[]
                 {
-                    RebarXTables.Zone, RebarXTables.Length, RebarXTables.DrawnBy, RebarXTables.CheckedBy,
+                    RebarXTables.Zone, RebarXTables.Length, RebarXTables.LegalOwner, RebarXTables.DrawnBy, RebarXTables.CheckedBy,
                     RebarXTables.ApprovedBy, RebarXTables.Notes, RebarXTables.BarSizes,
                 }));
             }
@@ -354,8 +355,8 @@ namespace RebarX.UI.Tests
                 CellValue.FromText("Type"),               // the key plan shows the type's own piles (#736, «النوع (مُوصى به)»)
                 CellValue.FromNumber(PilePreferences.DefaultProjection),     // 40 bar diameters into the cap (#788, #660)
                 CellValue.FromNumber(PilePreferences.DefaultEmbedment),      // 100 mm into the cap (#1635 -7967481323)
-                // The drawing sheet's values (#755, #681), all blank.
-                CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty,
+                // Only the legal owner starts filled in the title block.
+                CellValue.Empty, CellValue.FromText("Contractor"), CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty,
                 CellValue.FromText(RebarXTables.DefaultBarSizes),     // BS 4449's preferred sizes, the project's bar list (#1301)
                 CellValue.FromNumber(PilePreferences.DefaultBottomCover),    // 75 mm below the cage (#1304)
                 CellValue.FromText("None"),     // the bars that stop end at their zone (#1494, #1500)
