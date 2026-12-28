@@ -20,7 +20,7 @@ namespace mbi.rebarx.core
         /// <summary>
         /// The notes block's lines for one pile type, in the page's order:
         /// <list type="number">
-        /// <item>the units;</item>
+        /// <item>the units, and where the piles' cut-offs differ and the levels are from the cut-off, a line that says so (#1739);</item>
         /// <item>the BS 8666 edition for shape codes and steel notation, regardless of rounding. The compliance claim
         /// belongs to the A4 schedule (#1649).</item>
         /// <item>the steel's letter and grades, which BS 8666:2020 gives on two lines;</item>
@@ -65,6 +65,8 @@ namespace mbi.rebarx.core
                 "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE.",
                 "SHAPE CODES AND STEEL NOTATION TO " + BarShapes.Name(type.ShapeReference) + ".",
             };
+            if (!type.CutOff.HasValue && type.CutOffs != null && type.VaryingLevels == VaryingLevels.FromCutOff)
+                lines.Insert(1, " LEVELS ARE FROM EACH PILE'S CUT-OFF, \u00B10.000: + ABOVE IT, \u2212 BELOW IT.");
             lines.AddRange(Steel(letter, type.ShapeReference));
 
             // With no spiral the main bars are the outermost (#1839).

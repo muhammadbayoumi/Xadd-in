@@ -26,6 +26,7 @@ namespace mbi.window.web
         private readonly WindowFrame _frame;
         private readonly PageSelections _selections;
         private readonly FindingsView _findings;
+        private readonly FactsView _facts;
         private readonly PaneView _pane, _page;
         private bool _sizing;
         private readonly TablesView _tables;
@@ -80,6 +81,7 @@ namespace mbi.window.web
             _results = new ResultsView(_frame, _send, separators);
             _selections = new PageSelections(_frame, _tables.SessionOf, _send);
             _findings = new FindingsView(_frame, _selections, _send, _later);
+            _facts = new FactsView(_frame, _send);
             var face = new TrueTypeFont(font);
             _pane = new PaneView(_frame, _regions, face, _send, _selections, page: false, availableHeight: () => Math.Max(1, _height - RowsOverTheDrawing));
             _page = new PaneView(_frame, _regions, face, _send, _selections, page: true,
@@ -196,6 +198,7 @@ namespace mbi.window.web
             _tables.Ready();
             _results.Ready();
             _findings.Ready();
+            _facts.Ready();
             _pane.Ready();
             _page.Ready();
             _frame.Ready();
@@ -209,6 +212,7 @@ namespace mbi.window.web
             _regions.Changed -= SendWidths;
             _regions.Changed -= Draw;
             _findings.Dispose();
+            _facts.Dispose();
             _pane.Dispose();
             _page.Dispose();
             _selections.Dispose();

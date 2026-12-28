@@ -11,6 +11,7 @@ export interface FrameToWindow {
 }
 
 export interface FrameButton {
+  menu?: number;
   current?: true;
   id: string;
   press: number;
@@ -128,6 +129,7 @@ export interface FrameToPage {
     forward: FrameButton;
     top: FrameButton[];
     keys?: FrameButton[];
+    openLines?: FrameGroup & { number: number };
     account: FrameAccount | null;
     sidebar: FrameButton;
     sidePane: FrameButton | null;

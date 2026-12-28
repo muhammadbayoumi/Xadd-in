@@ -1343,12 +1343,21 @@ namespace mbi.platform.editing
                 Expected = expected;
                 From = Enumerable.Range(0, rows).ToList();
                 foreach (int deleted in step.Deleted.Select(d => d.Position).OrderByDescending(d => d).Where(d => d < From.Count)) From.RemoveAt(deleted);
-                foreach (StepGroup made in step.Inserted) From.InsertRange(Math.Min(made.Position, From.Count), Enumerable.Repeat(-1, made.Keys.Count));
+                Came = new List<(string Key, IReadOnlyDictionary<string, CellValue> Values)?>(From.Select(_ => ((string, IReadOnlyDictionary<string, CellValue>)?)null));
+                foreach (StepGroup made in step.Inserted)
+                {
+                    int at = Math.Min(made.Position, From.Count);
+                    From.InsertRange(at, Enumerable.Repeat(-1, made.Keys.Count));
+                    Came.InsertRange(at, made.Keys.Select((key, i) => ((string, IReadOnlyDictionary<string, CellValue>)?)(key, made.Values[i])));
+                }
                 foreach (StepSet set in step.Sets) Cells[Cell(set.Row.Row.SheetRow, set.Header)] = set.After;
             }
 
             /// <summary>For each body place after the batch's write, the place its row had before it; -1 for a row it inserted.</summary>
             public List<int> From { get; }
+
+            /// <summary>For each of those places, the row that the batch inserted there, with what it gave it; null for a row that was there before.</summary>
+            public List<(string Key, IReadOnlyDictionary<string, CellValue> Values)?> Came { get; }
 
             /// <summary>How <see cref="Cells"/> names a cell.</summary>
             public static (int SheetRow, string Header) Cell(int sheetRow, string header) => (sheetRow, TableHeaders.Normalize(header).ToUpperInvariant());

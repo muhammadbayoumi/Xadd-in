@@ -102,7 +102,7 @@ namespace RebarX.UI.Tests
         /// <summary>
         /// Each option's choices read as the core's values of the same names, the words without their spaces; a reference
         /// reads as the value whose name a person writes, such as "BS 8666:2005" (<see cref="BarShapes.Name"/>, #669), and a
-        /// test pile's title and a zone's words (#2520) by their own words.
+        /// test pile's title and a zone's words (#2520) and its levels (#1739) by their own words.
         /// </summary>
         [Fact]
         public void Each_choice_reads_as_the_cores_value_of_its_name()
@@ -120,12 +120,13 @@ namespace RebarX.UI.Tests
                         // The titles' own words, the owner's answer to #1132's Q1 (-7983077358).
                         : value is TestPileTitle title ? (title == TestPileTitle.TestPileType ? "TEST PILE TYPE <type>" : "PILE TYPE <type> (TEST PILE)")
                         : value is ZoneLengths lengths ? (lengths == ZoneLengths.BesideTheLine ? "Beside the line" : "In a break of the line")
+                        : value is VaryingLevels levels ? new[] { "From highest to lowest", "Levels at cut-off and toe only", "Above or below the cut-off" }[(int)levels]
                         : value.ToString();
                     Assert.Equal(choice.Replace(" ", ""), name.Replace(" ", ""), ignoreCase: true);
                     read++;
                 }
             }
-            Assert.Equal(34, read);     // Includes the three ways of joining cage spirals.
+            Assert.Equal(37, read);     // Includes the three ways of joining cage spirals.
         }
 
         /// <summary>
@@ -267,6 +268,23 @@ namespace RebarX.UI.Tests
             Assert.Equal(read, type.ZoneLengths);
             Assert.Empty(type.Blocked);
             var told = RebarXFindings.Of(book, System.Threading.CancellationToken.None).Findings.Where(f => (f.Title + f.Detail).Contains("Zone lengths")).ToList();
+            Assert.Equal(warnings, told.Count);
+            Assert.All(told, f => Assert.Equal(Severity.Warning, f.Severity));
+        }
+
+        [Theory]
+        [InlineData("From highest to lowest", VaryingLevels.HighestToLowest, 0)]
+        [InlineData("Levels at cut-off and toe only", VaryingLevels.CutOffAndToe, 0)]
+        [InlineData("Above or below the cut-off", VaryingLevels.FromCutOff, 0)]
+        [InlineData(null, VaryingLevels.HighestToLowest, 0)]        // an older workbook's, or a blank
+        [InlineData("Depths", VaryingLevels.HighestToLowest, 1)]    // no such choice: warned, and the default used
+        public void How_levels_are_written_where_cut_offs_differ_is_read(object typed, VaryingLevels read, int warnings)
+        {
+            WorkbookSnapshot book = Example.Workbook(Example.Settings(SettingsWith(PileTables.VaryingLevels, typed)));
+            PileTypeSchedule type = PileSchedule.Build(PileInput.Read(book).Project).Types.Single();
+            Assert.Equal(read, type.VaryingLevels);
+            Assert.Empty(type.Blocked);
+            var told = RebarXFindings.Of(book, System.Threading.CancellationToken.None).Findings.Where(f => (f.Title + f.Detail).Contains("Levels where cut-offs differ")).ToList();
             Assert.Equal(warnings, told.Count);
             Assert.All(told, f => Assert.Equal(Severity.Warning, f.Severity));
         }
@@ -1170,14 +1188,16 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.FullStockBars),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.DetailingReference),
                                         "Spiral into the pile cap", "Spiral height in the pile cap", "Spiral and rings 75 mm from head", "Legal owner",
-                                        "Zone lengths", "Warning choices" },
+                                        "Zone lengths",
+                                        "Levels where cut-offs differ", "Warning choices" },
                          headers.Skip(embedment + 1));
-            Assert.Equal(37, settings.Problems.Count);
+            Assert.Equal(38, settings.Problems.Count);
             Assert.True(input.Project.Preferences.TransverseBelowHead);
             Assert.False(input.Project.Preferences.SpiralIntoCap);
             Assert.True(double.IsNaN(input.Project.Preferences.SpiralIntoCapLength));
             Assert.Equal(FullStockBars.FromTop, input.Project.Preferences.FullStockBars);
             Assert.Equal(DetailingReference.Aci318Of2025, input.Project.Preferences.DetailingReference);
+            Assert.Equal(VaryingLevels.HighestToLowest, input.Project.Preferences.VaryingLevels);
             Assert.Equal(ZoneLengths.BesideTheLine, input.Project.Preferences.ZoneLengths);
             Assert.Equal(SpiralAtCageJoint.Lap, input.Project.Preferences.SpiralAtCageJoint);
             Assert.True(double.IsNaN(input.Project.Preferences.MaxLiftedCageLength));

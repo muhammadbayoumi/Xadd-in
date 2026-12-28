@@ -95,6 +95,7 @@ namespace RebarX.Core.Tests
                 { "SettingOutPiles", "SettingOutPiles" },
                 { "CoordinateGrid", "CoordinateGrid" },
                 { "ZoneLengths", "ZoneLengths" },
+                { "VaryingLevels", "VaryingLevels" },
                 { "CslTubes", "CslTubes" },
                 { "TestPile", "TestPile" },
                 { "Platform", "Platform" },
@@ -216,6 +217,7 @@ namespace RebarX.Core.Tests
                 { "FullStockBars", "FromTop=0, FromBottom=1" },
                 { "DetailingReference", "Aci318Of2025=0" },
                 { "ZoneLengths", "BesideTheLine=0, InTheLine=1" },
+                { "VaryingLevels", "HighestToLowest=0, CutOffAndToe=1, FromCutOff=2" },
             };
 
             List<ParameterInfo> options = typeof(PilePreferences).GetConstructors().Single().GetParameters()
