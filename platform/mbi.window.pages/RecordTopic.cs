@@ -61,8 +61,28 @@ namespace mbi.window.pages
     /// </summary>
     public sealed class RecordTopic
     {
-        /// <summary>Creates a topic with its own icon and settings in display order.</summary>
+        /// <summary>Creates a topic of rows, in display order.</summary>
         public RecordTopic(string id, string group, string title, IEnumerable<string> icon, IEnumerable<RecordSetting> settings)
+            : this(id, group, title, icon)
+        {
+            var rows = settings?.ToList();
+            if (rows == null || rows.Count == 0 || rows.Any(row => row == null))
+                throw new ArgumentException("A topic needs at least one setting and none can be null.", nameof(settings));
+            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var row in rows)
+                if (!ids.Add(row.Id)) throw new ArgumentException("Setting ids must be unique within a topic.", nameof(settings));
+            Settings = rows.AsReadOnly();
+        }
+
+        /// <summary>Creates a topic of choices that one cell keeps together.</summary>
+        public RecordTopic(string id, string group, string title, IEnumerable<string> icon, RecordChoices choices)
+            : this(id, group, title, icon)
+        {
+            Choices = choices ?? throw new ArgumentException("A topic of choices needs its choices.", nameof(choices));
+            Settings = Array.Empty<RecordSetting>();
+        }
+
+        private RecordTopic(string id, string group, string title, IEnumerable<string> icon)
         {
             if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A topic needs an id.", nameof(id));
             if (string.IsNullOrWhiteSpace(group)) throw new ArgumentException("A topic needs a group.", nameof(group));
@@ -72,18 +92,10 @@ namespace mbi.window.pages
             if (shapes == null || shapes.Count == 0 || shapes.Any(string.IsNullOrWhiteSpace))
                 throw new ArgumentException("A topic needs an icon with nonblank shapes.", nameof(icon));
 
-            var rows = settings?.ToList();
-            if (rows == null || rows.Count == 0 || rows.Any(row => row == null))
-                throw new ArgumentException("A topic needs at least one setting and none can be null.", nameof(settings));
-            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var row in rows)
-                if (!ids.Add(row.Id)) throw new ArgumentException("Setting ids must be unique within a topic.", nameof(settings));
-
             Id = id;
             Group = group;
             Title = title;
             Icon = shapes.AsReadOnly();
-            Settings = rows.AsReadOnly();
         }
 
         /// <summary>The topic's identifier.</summary>
@@ -98,7 +110,10 @@ namespace mbi.window.pages
         /// <summary>The icon's shapes in drawing order.</summary>
         public IReadOnlyList<string> Icon { get; }
 
-        /// <summary>The topic's rows in display order.</summary>
+        /// <summary>The topic's rows in display order, empty for a topic of choices.</summary>
         public IReadOnlyList<RecordSetting> Settings { get; }
+
+        /// <summary>The choices, or null for a topic of rows.</summary>
+        public RecordChoices Choices { get; }
     }
 }
