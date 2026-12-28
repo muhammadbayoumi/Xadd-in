@@ -12,21 +12,42 @@ using Xunit;
 
 namespace Window.Pages.Tests
 {
-    /// <summary>The six kinds of page body (#1956, section 5): a closed list, each refusing what no window could draw.</summary>
+    /// <summary>The seven kinds of page body (#1956, section 5): a closed list, each refusing what no window could draw.</summary>
     public class PageBodyTests
     {
         private static readonly TablePart Ducts = new TablePart(DuctX.Ducts), Sizes = new TablePart(DuctX.Sizes);
 
         [Fact]
-        public void The_kinds_are_these_six_and_no_other_assembly_adds_one()
+        public void The_kinds_are_these_seven_and_no_other_assembly_adds_one()
         {
             Type[] kinds = typeof(PageData).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(PageData))).ToArray();
 
-            Assert.Equal(new[] { nameof(DrawingBody), nameof(FindingsBody), nameof(RecordBody), nameof(ResultsBody), nameof(StartBody), nameof(TablesBody) },
+            Assert.Equal(new[] { nameof(DrawingBody), nameof(FactsBody), nameof(FindingsBody), nameof(RecordBody), nameof(ResultsBody), nameof(StartBody), nameof(TablesBody) },
                          kinds.Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal));
             Assert.All(kinds, kind => Assert.True(kind.IsSealed, kind.Name + " can be inherited."));
             Assert.All(typeof(PageData).GetConstructors(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public),
                        made => Assert.True(made.IsAssembly, "Another assembly could add a kind of body."));
+        }
+
+        [Fact]
+        public void Facts_need_names_values_and_either_sections_or_words_for_an_empty_tab()
+        {
+            var facts = new[] { new Fact("Type", "P1") };
+            var sections = new[] { new FactSection(null, facts) };
+            var body = new FactsBody("Details", sections);
+            Assert.Throws<ArgumentException>(() => new Fact(" ", "P1"));
+            Assert.Throws<ArgumentException>(() => new Fact("Type", " "));
+            Assert.Throws<ArgumentException>(() => new FactSection(" ", facts));
+            Assert.Throws<ArgumentException>(() => new FactSection(null, Array.Empty<Fact>()));
+            Assert.Throws<ArgumentException>(() => new FactSection(null, new Fact[] { null }));
+            Assert.Throws<ArgumentException>(() => new FactsBody(" ", sections));
+            Assert.Throws<ArgumentException>(() => new FactsBody("Details", new FactSection[] { null }));
+            Assert.Throws<ArgumentException>(() => new FactsBody("Details", Array.Empty<FactSection>()));
+            Assert.Throws<ArgumentException>(() => new FactsBody("Details", null, " "));
+            Assert.Throws<ArgumentException>(() => new FactsBody("Details", sections, "None"));
+            facts[0] = null;
+            sections[0] = null;
+            Assert.Equal("P1", Assert.Single(Assert.Single(body.Sections).Facts).Value);
         }
 
         [Fact]

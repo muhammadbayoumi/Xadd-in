@@ -1,0 +1,101 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
+using mbi.platform.editing;
+using mbi.platform.validation;
+using mbi.platform.window;
+using mbi.samples;
+using mbi.window.core;
+using mbi.window.pages;
+using mbi.window.web;
+using Xunit;
+
+namespace Window.Web.Tests
+{
+    public sealed class FactsViewTests : IProductPages, IValidationScheduler
+    {
+        private readonly SampleProject project;
+        private readonly IProductPages pages;
+        private readonly Queue<Action> later = new();
+        private readonly List<string> sent = new();
+        private readonly WindowFrame frame;
+        private readonly FactsView view;
+        private PageData body;
+
+        public FactsViewTests()
+        {
+            project = DuctX.Sample(this);
+            pages = new DuctX().CreatePages(project, project.Open);
+            frame = new WindowFrame(_ => { }, later.Enqueue, new WindowRegions(1600, true, KeptParts.Install, _ => { }));
+            view = new FactsView(frame, sent.Add);
+            frame.Add(new FrameProject(project, this, Array.Empty<string>()));
+        }
+
+        public WindowContent Content => pages.Content;
+        public event Action ContentChanged { add { } remove { } }
+        public event Action StatusChanged { add { } remove { } }
+        public event Action<PagePlace> Going { add { } remove { } }
+        public event Action<string> BodyChanged;
+        public PageData Body(string id) => id == "drawing" ? body : pages.Body(id);
+        public PagePlace PlaceOf(string tableId, RowSnapshot row) => pages.PlaceOf(tableId, row);
+        void IProductPages.Typing(TypedRow row) { }
+        public IDisposable After(TimeSpan delay, Action action) => new Idle();
+        private sealed class Idle : IDisposable { public void Dispose() { } }
+        public Task<T> Background<T>(Func<Task<T>> work) => work();
+        public void Dispose() { view.Dispose(); frame.Dispose(); pages.Dispose(); project.Dispose(); }
+
+        private string[] Read()
+        {
+            while (later.Count > 0) later.Dequeue()();
+            var messages = sent.ToArray();
+            sent.Clear();
+            return messages;
+        }
+
+        private void Change(PageData next)
+        {
+            body = next;
+            BodyChanged?.Invoke("drawing");
+        }
+
+        private static FactsBody Details(string value) => new("Details", new[] {
+            new FactSection("Pile", new[] { new Fact("Type", value, true), new Fact("Count", "2") }, true, "Selected row.")
+        });
+
+        [Fact]
+        public void Each_look_is_sent_whole_only_when_it_changes()
+        {
+            body = Details("<b>P1</b>");
+            frame.ShowTab("drawing");
+            string values = Assert.Single(Read());
+            Change(Details("<b>P1</b>"));
+            Assert.Empty(Read());
+            Change(Details("P2"));
+            Assert.Equal(values.Replace("<b>P1</b>", "P2"), Assert.Single(Read()));
+            Change(new FactsBody("Help", new[] { new FactSection(null, new[] { new Fact("Type", "Choose a type.") }) }, look: FactsLook.Words));
+            string words = Assert.Single(Read());
+            var fixture = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "../../../../Web.Tests/js/facts.data.js"));
+            Assert.Equal(fixture, new[] { "export const values = " + values.Replace(project.Key, "ductx") + ";",
+                "export const words = " + words.Replace(project.Key, "ductx") + ";" });
+        }
+
+        [Fact]
+        public void Leaving_the_tab_or_closing_the_pane_forgets_the_last_message()
+        {
+            body = Details("P1");
+            frame.ShowTab("drawing");
+            string first = Assert.Single(Read());
+            frame.ShowTab("issues");
+            Assert.Empty(Read());
+            Change(Details("P1"));
+            Assert.Empty(Read());
+            frame.ShowTab("drawing");
+            Assert.Equal(first, Assert.Single(Read()));
+            frame.ShowPane(false);
+            Assert.Empty(Read());
+            frame.ShowTab("drawing");
+            Assert.Equal(first, Assert.Single(Read()));
+        }
+    }
+}
