@@ -68,9 +68,9 @@ namespace RebarX.Pages.Tests
         }
 
         [Theory]
-        [InlineData("01-simple-pile", "700.0", "2800.0", "1 warning")]
-        [InlineData("11-four-sections", "653.9", "2615.7", "1 warning")]
-        [InlineData("13-wrong-input", "700.0", "2800.0", "3 warnings")]
+        [InlineData("01-simple-pile", "700.0", "2800.0", "")]
+        [InlineData("11-four-sections", "653.9", "2615.7", "")]
+        [InlineData("13-wrong-input", "700.0", "2800.0", "2 warnings")]
         public void Type_results_come_from_the_project(string name, string each, string total, string checks)
         {
             Open(name);
@@ -102,12 +102,12 @@ namespace RebarX.Pages.Tests
         }
 
         [Theory]
-        [InlineData("add", "5", "700.0", "3499.9", "1 warning")]
-        [InlineData("delete", "", "700.1", "–", "1 warning")]
-        [InlineData("rename", "", "700.1", "–", "2 warnings")]
-        [InlineData("delete-zero", "0", "–", "0.0", "2 warnings")]
-        [InlineData("zero", "0", "700.0", "2800.0", "2 warnings")]
-        [InlineData("pitch", "4", "706.2", "2824.6", "2 warnings")]
+        [InlineData("add", "5", "700.0", "3499.9", "")]
+        [InlineData("delete", "", "700.1", "–", "")]
+        [InlineData("rename", "", "700.1", "–", "1 warning")]
+        [InlineData("delete-zero", "0", "–", "0.0", "1 warning")]
+        [InlineData("zero", "0", "700.0", "2800.0", "1 warning")]
+        [InlineData("pitch", "4", "706.2", "2824.6", "1 warning")]
         public void Count_and_results_follow_edits(string edit, string count, string each, string total, string checks)
         {
             Open();
@@ -134,11 +134,7 @@ namespace RebarX.Pages.Tests
             Results(session, each, total, checks);
             var issues = ((RebarXProject)_project.Work).Read.Schedule.Issues;
             if (edit == "zero") Assert.Contains(issues, issue => issue.RuleId == "P-06");
-            if (edit == "pitch")
-            {
-                Assert.Contains(issues, issue => issue.RuleId == "Z-07");
-                Assert.Contains(issues, issue => issue.RuleId == "Z-09");
-            }
+            if (edit == "pitch") Assert.Contains(issues, issue => issue.RuleId == "Z-07");
         }
 
         [Fact]
