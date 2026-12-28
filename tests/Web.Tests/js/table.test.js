@@ -465,18 +465,20 @@ test('Go and keys show the whole cell on a short page', async () => {
 });
 
 test('A smaller card keeps row one below the heading', async () => {
-  const { page, card, cell, head, place } = await openTables(tableOf(3, 6, { name: () => 'A long name for the first column' }), { width: 1100, height: 640 });
+  const { page, card, cell, head, place } = await openTables(tableOf(30, 6, { name: () => 'A long name for the first column' }), { width: 1100, height: 640 });
   await painted(page);
   // Cutting the name puts its words below the table before the surrounding layout gives it room again.
-  card.parentElement.style.height = '125px';
   card.parentElement.style.width = '260px';
-  await painted(page);
-  await painted(page);
-  equal(card.clientHeight, 68);
-  card.parentElement.style.height = '230px';
-  await painted(page);
-  await painted(page);
-  equal([card.clientHeight >= 68, place(cell(1, 0)).top - place(head()[0]).bottom], [true, 0]);
+  for (const low of ['125px', '110px']) {
+    card.parentElement.style.height = low;
+    await painted(page);
+    await painted(page);
+    equal(card.clientHeight, 68);
+    card.parentElement.style.height = '230px';
+    await painted(page);
+    await painted(page);
+    equal([card.clientHeight > 68, place(cell(1, 0)).top - place(head()[0]).bottom], [true, 0]);
+  }
 });
 
 test('A smaller card scrolls only to the cell edges', async () => {
@@ -501,8 +503,34 @@ test('A smaller card scrolls only to the cell edges', async () => {
   equal([card.scrollTop, card.scrollLeft, ...covered()], [3400, 480, true, true, true, true]);
 });
 
+test('A smaller card before its first size keeps its row', async () => {
+  const { page, card, cell, head, place } = await openTables({ ...tableOf(500, 14), cursor: { row: 40, column: 'C9' } }, { width: 1100, height: 640 });
+  page.frameElement.style.height = '320px';
+  page.frameElement.style.width = '700px';
+  await painted(page);
+  await painted(page);
+  const { top, bottom, right } = place(cell(40, 9));
+  equal([top >= place(head()[0]).bottom, bottom - place(card).top - card.clientTop - card.clientHeight,
+    right <= place(card).left + card.clientLeft + card.clientWidth], [true, 0, true]);
+});
+
+test('A hidden card is back with its row in sight', async () => {
+  const { page, card, cell, head, place, scroll } = await openTables(tableOf(500, 5), { width: 1100, height: 640 });
+  scroll(6800);
+  const current = cell(212, 2);
+  await click(current);
+  await painted(page);
+  for (const [display, height] of [['none', 640], ['none', 320], ['', 320]]) {
+    page.document.body.style.display = display;
+    page.frameElement.style.height = `${height}px`;
+    await painted(page);
+    await painted(page);
+  }
+  equal([place(current).top >= place(head()[0]).bottom, place(current).bottom - place(card).top - card.clientTop - card.clientHeight], [true, 0]);
+});
+
 test('A smaller card keeps the editor and its caret', async () => {
-  const { page, card, cell, place } = await openTables(tableOf(500, 14), { width: 1100, height: 640 });
+  const { page, card, cell, place, scroll } = await openTables(tableOf(500, 14), { width: 1100, height: 640 });
   await click(cell(10, 6));
   await press('7');
   await press('8');
@@ -516,6 +544,12 @@ test('A smaller card keeps the editor and its caret', async () => {
   equal([page.document.activeElement === input, input.value, input.selectionStart, input.selectionEnd], [true, '78', 1, 1]);
   equal([place(input).bottom <= place(card).top + card.clientTop + card.clientHeight,
     place(input).right <= place(card).left + card.clientLeft + card.clientWidth], [true, true]);
+  // The user can look at other rows in the middle of a value, and the size of the window does not take them back.
+  scroll(3400);
+  page.frameElement.style.height = '300px';
+  await painted(page);
+  await painted(page);
+  equal([card.scrollTop, page.document.activeElement === input, input.value], [3400, true, '78']);
 });
 
 test('A higher window shows more rows', async () => {

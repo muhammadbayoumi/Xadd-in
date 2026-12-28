@@ -31,7 +31,7 @@ namespace Gallery.Tests
         internal TableSnapshot Piles => Project.Edits.Current.Tables["Piles"];
         internal bool Checking => ((Validator)Project.Findings).Pending;
 
-        private PilesPage(WebWindow window, OpenProject project)
+        internal PilesPage(WebWindow window, OpenProject project)
         {
             Window = window;
             Project = project;
@@ -47,8 +47,9 @@ namespace Gallery.Tests
                 {
                     var owner = WebProduct.RebarX(log);
                     using var projects = WebProduct.ProjectsFor(owner, log);
-                    string path = Path.Combine(root, name);
-                    bool example = char.IsDigit(name[0]);
+                    // Null starts an unsaved project, before even the first save has calculated results.
+                    string path = name == null ? null : Path.Combine(root, name);
+                    bool example = name != null && char.IsDigit(name[0]);
                     if (example)
                     {
                         using var from = typeof(PilesPage).Assembly.GetManifestResourceStream("Cases/" + name);
@@ -62,21 +63,21 @@ namespace Gallery.Tests
                         using (var to = File.Create(source)) from.CopyTo(to);
                         Save(projects, projects.OpenAsync(source).Result.Project, path, name);
                     }
-                    else Save(projects, projects.New(owner.Product), path, name);
+                    else if (name != null) Save(projects, projects.New(owner.Product), path, name);
 
-                    var bytes = File.ReadAllBytes(path);
-                    var project = ProjectCopy.Open(projects, path, _ => false).Project;
+                    var bytes = path == null ? null : File.ReadAllBytes(path);
+                    var project = path == null ? projects.New(owner.Product) : ProjectCopy.Open(projects, path, _ => false).Project;
                     using var engine = new WebEngine(root, HoldWatch.Instance);
                     using var window = WebProduct.Open(look, engine, new ShellSettingsFile(root, log), log, owner, project).Window;
                     var page = new PilesPage(window, project);
-                    if (example) WaitForTables(window);
+                    if (example || path == null) WaitForTables(window);
                     else OpenPiles(window);
                     Until(() => !page.Checking);
                     page.Size(1100, 640);
                     walk(page);
                     Until(() => !page.Checking);
                     window.Close();
-                    Assert.Equal(bytes, File.ReadAllBytes(path));
+                    if (path != null) Assert.Equal(bytes, File.ReadAllBytes(path));
                     Assert.True(log.Lines.Count == 0, string.Join(Environment.NewLine, log.Lines));
                 }
                 finally

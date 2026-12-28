@@ -34,7 +34,7 @@ namespace mbi.window.webview
         // The browser's process, held by its handle from the opening: an id alone can belong to another program later.
         private Process _process;
         private Task<CoreWebView2Environment> _environment;
-        private Task<string> _question;
+        private Task<string> _question, _pageQuestion;
         private int _silent;
         private bool _disposed;
         private IThreadTurns _turns;
@@ -112,6 +112,23 @@ namespace mbi.window.webview
         private void Question() => _question = _view.CoreWebView2.CallDevToolsProtocolMethodAsync("Browser.getVersion", "{}");
 
         public bool Answered => _question?.IsCompleted ?? true;
+
+        // The page's own thread runs it, so a script that never ends keeps it waiting. An error is no answer: the page has not run it.
+        public void AskPage()
+        {
+            try
+            {
+                _pageQuestion = _view.CoreWebView2.ExecuteScriptAsync("0");
+            }
+            catch (Exception problem)
+            {
+                _pageQuestion = Task.FromException<string>(problem);
+            }
+
+            _pageQuestion.ContinueWith(asked => _ = asked.Exception, TaskContinuationOptions.ExecuteSynchronously);
+        }
+
+        public bool PageAnswered => _pageQuestion == null || _pageQuestion.Status == TaskStatus.RanToCompletion;
 
         public void TakeAsHung() => _silent = MostSilent;
 
