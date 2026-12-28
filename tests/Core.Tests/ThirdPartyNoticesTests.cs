@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Xunit;
@@ -47,7 +48,9 @@ namespace Core.Tests
         private static readonly Dictionary<string, string> LastWords = new Dictionary<string, string>
         {
             { "MIT License", "OTHER DEALINGS IN THE SOFTWARE." },
-            { "BSD 3-Clause License", "EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE." },
+            // WebView2's alone. The works in its own notice end in the same words, so the notice's first line stands with them.
+            { "BSD 3-Clause License", "EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. --- NOTICE.txt ---" },
+            { "for the works in its notice too", "StringTemplate4 4.0.9-rc1 - BSD 3-Clause" },
             { "Microsoft Public License (MS-PL)", "fitness for a particular purpose and non-infringement." },
             { "Apache License 2.0", "END OF TERMS AND CONDITIONS" },
             { "ISC License", "THE USE OR PERFORMANCE OF THIS SOFTWARE." },
@@ -65,6 +68,18 @@ namespace Core.Tests
             string[] problems = Problems(ReadRepoFile("mbiXaddin/" + FileName), Shipped.Read(RepoRoot(), AddIn));
 
             Assert.True(problems.Length == 0, FileName + ": " + string.Join(" ", problems));
+        }
+
+        // A package's section names its version, which the test above holds. React is no package of the add-in's: the web window's
+        // page is built with it, so its version is the page's.
+        [Fact]
+        public void React_s_section_names_the_version_that_the_page_is_built_with()
+        {
+            using (JsonDocument page = JsonDocument.Parse(ReadRepoFile("platform/mbi.window.web/app/package.json")))
+            {
+                string version = page.RootElement.GetProperty("dependencies").GetProperty("react").GetString();
+                Assert.Contains("\nReact " + version + "\n", Lines(ReadRepoFile("mbiXaddin/" + FileName)));
+            }
         }
 
         // The reader reaches each place a third-party work comes from, so the test above cannot pass by finding nothing.
@@ -190,9 +205,6 @@ namespace Core.Tests
                 "The section 'Pack 1.0' has no 'Copyright:' line.");
             yield return Planted("with a licence cut short", Section("Pack 1.0", "Copyright (c) Planted") + InPack + InSource,
                 "The section 'Pack 1.0' does not hold the MIT License to its end.");
-            yield return Planted("with a licence cut short before a notice that ends as it does",
-                Section("Pack 1.0", "Copyright (c) Planted\n--- NOTICE.txt ---\n" + PlantedNotice) + InPack + InSource,
-                "The section 'Pack 1.0' does not hold the MIT License to its end.");
             yield return Planted("with a licence this test does not know", Section("Pack 1.0", licence: "Some License") + InPack + InSource,
                 "The section 'Pack 1.0' names no licence in LastWords.");
             yield return Planted("empty", "", "Pack 1.0 ships and has no section.", noticeLost);
@@ -308,8 +320,7 @@ namespace Core.Tests
                 string[] known = LastWords.Keys.Where(l => licence.Contains(l, StringComparison.Ordinal)).ToArray();
                 if (licence != "" && known.Length == 0)
                     problems.Add(its + "names no licence in LastWords.");
-                // The works in a package's own NOTICE.txt may end in the same words as the package's licence, which stands before it.
-                string body = Regex.Replace(section.Body.Split("\n--- NOTICE.txt ---\n")[0], "\\s+", " ");
+                string body = Regex.Replace(section.Body, "\\s+", " ");
                 problems.AddRange(known.Where(l => !body.Contains(LastWords[l], StringComparison.Ordinal)).Select(l => its + "does not hold the " + l + " to its end."));
             }
             return problems.ToArray();

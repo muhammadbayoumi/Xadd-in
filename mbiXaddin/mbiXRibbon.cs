@@ -135,7 +135,7 @@ namespace mbiXaddin
                 // group could ever come back within the session.
                 this.grpConsole.Visible = LogMode.Current == RuntimeMode.Developer;
 #if !DEBUG
-                // Its window is in no release build. RebarX's group, where it stands beside today's button, is (#2029).
+                // What opens its window is in no release build. RebarX's group, where it stands beside today's button, is (#2029).
                 this.btnWebWindow.Visible = false;
 #endif
 

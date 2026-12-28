@@ -99,24 +99,27 @@ namespace Core.Tests
             }
         }
 
-        [Fact]
-        public void It_names_every_file_of_the_web_window_that_is_missing_and_every_one_without_a_digest()
+        // Every other file is missing and the rest have no digest, then the other way round, so each is named for its own fault.
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        public void It_names_each_file_of_the_web_window_that_is_missing_and_each_one_without_a_digest(int missing)
         {
-            string[] Named(List<Entry> entries)
-            {
-                using (Publish publish = new Publish().WithManifest(entries).WithPackage(HealthyPackage))
-                {
-                    G12Run run = RunG12(publish);
-                    Assert.True(run.ExitCode != 0, run.Report);
-                    return run.Lines.Where(line => line.StartsWith("::error::", StringComparison.Ordinal)).ToArray();
-                }
-            }
-            List<Entry> without = HealthyEntries(), noDigest = HealthyEntries();
-            without.RemoveAll(e => WebWindow().Contains(e.Name));
-            noDigest.Where(e => WebWindow().Contains(e.Name)).ToList().ForEach(e => e.Digest = null);
+            string[] files = WebWindow();
+            bool IsMissing(string name) => Array.IndexOf(files, name) % 2 == missing;
+            List<Entry> entries = HealthyEntries();
+            entries.RemoveAll(e => files.Contains(e.Name) && IsMissing(e.Name));
+            entries.Where(e => files.Contains(e.Name)).ToList().ForEach(e => e.Digest = null);
 
-            Assert.Equal(WebWindow().Select(name => "::error::G12 " + name + " is not installed by the application manifest."), Named(without));
-            Assert.Equal(WebWindow().Select(name => "::error::G12 " + name + " has no digest in the application manifest."), Named(noDigest));
+            using (Publish publish = new Publish().WithManifest(entries).WithPackage(HealthyPackage))
+            {
+                G12Run run = RunG12(publish);
+
+                Assert.True(run.ExitCode != 0, run.Report);
+                Assert.Equal(
+                    files.Select(name => "::error::G12 " + name + (IsMissing(name) ? " is not installed by" : " has no digest in") + " the application manifest."),
+                    run.Lines.Where(line => line.StartsWith("::error::", StringComparison.Ordinal)));
+            }
         }
 
         // The package's cap is the one limit that stops a release for its size (the owner, #2012).

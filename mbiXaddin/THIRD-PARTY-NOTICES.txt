@@ -169,7 +169,7 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 Microsoft.Web.WebView2 1.0.3537.50
 ================================================================================
 Used for:   Shows RebarX's window.
-Licence:    BSD 3-Clause License
+Licence:    BSD 3-Clause License, for the works in its notice too
 Copyright:  Copyright (C) Microsoft Corporation. All rights reserved.
 
 --- LICENSE.txt ---

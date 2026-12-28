@@ -532,7 +532,7 @@ build step, and adding one to a VSTO publishing pipeline is riskier than a test 
    design 2.3.2). Each catalogue module's assemblies, and `mbi.platform`, must be installed by the application
    manifest, with a digest, and within its budget. So must the web window's seven files (#2674): its three
    assemblies, WebView2's two, and WebView2's loader for 64-bit and 32-bit Excel. They have no budget of their
-   own; the step prints their sizes. The package may grow at most 15 % over 1.0.1.78's. It warns
+   own; the step prints their sizes. The package may grow at most 15 % over 1.0.1.89's. It warns
    at 80 % of a budget. `mbi.platform`'s size only warns, above its budget too (#2012). A dry run runs it too. Its check is `tools/release-g12.ps1`, which CI runs on manifests
    it builds.
 10. Creates a release in **each** delivery repo.
