@@ -220,7 +220,7 @@ namespace RebarX.UI.Tests
                     var export = new RebarXExport(files, null);
                     if (export.Can(sheets, mark))
                     {
-                        Assert.NotNull(export.Run(false, sheets, mark, "Example.xlsx", () => true));
+                        Assert.NotNull(export.Run(false, sheets, mark, "Example", () => true));
                         Assert.Equal(files.Titles(), body.Views.Select(v => v.Title));
                     }
                     else Assert.Contains(body.Views, v => v.WhyNone == export.WhyNot(sheets, mark));
