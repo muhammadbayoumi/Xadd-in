@@ -421,7 +421,7 @@ namespace mbi.platform.projects
             {
                 var kept = new Kept(Copy(), _questions, new WindowNames(Edits.Current));
                 var content = new ProjectFileContent(kept.Tables.Values.ToList(), results, kept.Questions, _date1904);
-                var saving = new Saving(path, over, content, kept, noResults, Named.ToDictionary(v => v, v => NamesOf(v)));
+                var saving = new Saving(path, over, content, kept, noResults, Named.ToDictionary(v => v, v => NamesOf(v))) { Stood = _results };
                 _saves.Add(saving);
                 return saving;
             }
@@ -528,7 +528,9 @@ namespace mbi.platform.projects
                     _kept.Version = saved.Version;
                     _kept.Steps = steps;
                     _kept.Wrote = join?.Joined;
-                    if (_kept.HasCome) _results = content.Results;
+
+                    // Of the joined project, in place of those it was taken with. Any that were made since are newer (#2801), and none are no better than those.
+                    if (_kept.HasCome && content.Results != null && _results == saving.Stood) _results = content.Results;
                     _path = saving.Path;
                     _name = FilePaths.NameOf(_path);
                     _savedAt = _clock();
@@ -850,6 +852,9 @@ namespace mbi.platform.projects
             internal Kept Kept { get; }
 
             internal string NoResults { get; }
+
+            /// <summary>The results that the project had as this was taken.</summary>
+            internal ProjectFileResults Stood { get; set; }
 
             /// <summary>For each version it may be written over, what the window called its rows as this was taken.</summary>
             internal IReadOnlyDictionary<Kept, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> Names { get; }
