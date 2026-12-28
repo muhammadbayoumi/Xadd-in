@@ -10,6 +10,7 @@ using mbi.platform.hosting;
 using mbi.window.webview;
 using mbiXaddin.PlatformBridge;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Window.WebView.Tests
 {
@@ -17,6 +18,9 @@ namespace Window.WebView.Tests
     {
         private const int WM_GETMINMAXINFO = 0x0024, WM_DPICHANGED = 0x02E0;
         private static readonly string Layout = MonitorLayout.KeyOf(new[] { FakeWindows.First, FakeWindows.Second });
+        private readonly ITestOutputHelper _output;
+
+        public WebWindowPlaceTests(ITestOutputHelper output) => _output = output;
 
         // ptMinTrackSize, as the window answers WM_GETMINMAXINFO.
         private static Size SmallestTrack(WebWindow window) => SmallestTrack(window.Handle);
@@ -26,6 +30,62 @@ namespace Window.WebView.Tests
             var info = new int[10];
             SendMessage(window, WM_GETMINMAXINFO, IntPtr.Zero, info);
             return new Size(info[6], info[7]);
+        }
+
+        public static IEnumerable<object[]> TrackSizes()
+        {
+            foreach (int dpi in new[] { 96, 120, 144, 192 })
+            {
+                yield return new object[] { dpi, FormWindowState.Normal, false, true };
+                yield return new object[] { dpi, FormWindowState.Normal, false, false };
+                foreach (var state in new[] { FormWindowState.Maximized, FormWindowState.Minimized })
+                {
+                    yield return new object[] { dpi, state, false, false };
+                    yield return new object[] { dpi, state, true, false };
+                }
+            }
+        }
+
+        // The page owns the top, but Windows still owns the sides and bottom. Measure them on the
+        // normal handle: a simulated DPI message scales the page, not this desktop's native borders.
+        [Theory]
+        [MemberData(nameof(TrackSizes))]
+        public void With_its_own_title_bar_the_smallest_track_keeps_the_normal_frame(
+            int dpi, FormWindowState state, bool restore, bool changingDpi)
+        {
+            var windows = new FakeWindows { Dpi = dpi == 96 ? 144 : 96 };
+            using (var window = WebWindow.Create(windows, windows, new RecordingLog(), "Title", IntPtr.Zero, null, true))
+            {
+                window.Open();
+                window.DrawTitleBar(NativeWindowFrameApi.Instance, Color.Red);
+                var outside = new int[4];
+                var client = new int[4];
+                Assert.True(GetWindowRect(window.Handle, outside));
+                Assert.True(GetClientRect(window.Handle, client));
+                var normal = new Size(outside[2] - outside[0], outside[3] - outside[1]);
+                var inside = new Size(client[2], client[3]);
+                Size frame = normal - inside;
+                var minimum = new Size(600 * dpi / 96, 400 * dpi / 96);
+
+                Size moving = Size.Empty;
+                if (changingDpi) windows.BoundsAsked = () => moving = SmallestTrack(window);
+                SendMessage(window.Handle, WM_DPICHANGED, new IntPtr((dpi << 16) | dpi), new[] { 2000, 60, 3400, 960 });
+
+                if (state != FormWindowState.Normal) window.WindowState = state;
+                if (restore)
+                {
+                    Assert.Equal(state, window.WindowState);
+                    window.WindowState = FormWindowState.Normal;
+                }
+                Size track = changingDpi ? moving : SmallestTrack(window);
+                string step = changingDpi ? "Changing DPI" : restore ? $"Restored from {state}" : state.ToString();
+                string sizes = $"{step}, state={window.WindowState}, DPI={window.Dpi}, normal={normal}, " +
+                    $"normal client={inside}, frame={frame}, outside={window.Size}, client={window.ClientSize}, " +
+                    $"minimum={window.MinimumPixels}, expected inside={minimum}, expected track={minimum + frame}, track={track}";
+                _output.WriteLine(sizes);
+                Assert.True(window.WindowState == (restore ? FormWindowState.Normal : state) && window.Dpi == dpi &&
+                    window.MinimumPixels == minimum && track == minimum + frame, sizes);
+            }
         }
 
         // Windows' frame round a window of its own on this computer: a place is the outside.
@@ -501,5 +561,6 @@ namespace Window.WebView.Tests
 
         [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, [In, Out] int[] lParam);
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, [Out] int[] rect);
+        [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr window, [Out] int[] rect);
     }
 }

@@ -1,13 +1,15 @@
-# 10-diameter-2000: printed by RebarX at `cc6346ac`
+# 10-diameter-2000: printed by RebarX at `01db725c`
 
 **Against expected.json: matches**
 
 ## Sheets
 
 - P1 - Sheet 2: [PDF](<P1 - Sheet 2.pdf>), [PNG](<P1 - Sheet 2.png>)
+- P1 - Sheet 3: [PDF](<P1 - Sheet 3.pdf>), [PNG](<P1 - Sheet 3.png>)
 
 ## RebarX's findings
 
+- Warning Z-09: P1's last two rings are 925 mm apart from 0 to 9,000 mm. You entered 2,000 mm. Settings puts a ring at the bottom of each zone. Choose From top to leave it out.
 - Warning D-02: P1's main bars are 0.19 % of the pile's area, under the least, 0.25 %. They are made as typed. ACI 318-25, 13.4.4.1.1(b) asks for this much where the pile takes uplift or bending, unless the design has a third more strength than it needs and little bending. Correct Count or Bar in Longitudinal zones.
 
 ## Bar bending schedule
