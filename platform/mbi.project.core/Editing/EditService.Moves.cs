@@ -41,7 +41,40 @@ namespace mbi.platform.editing
             if (before == null || !RowIndex.Of(before).ByKey.TryGetValue(row.Key, out were)) return true;
             int place = were.Count > 1 ? -1 : written.From.IndexOf(were[0].SheetRow - before.HeaderRow - 1);
             return place >= 0 && !_schemaOf[before.TableId].KeyHeaders.Any(key => written.Cells.ContainsKey(Unread.Cell(now.HeaderRow + 1 + place, key)))
-                   && !NumberedAgain(before, now, row.Key);
+                   && !NumberedAgain(LeftBy(before, now, written), now, row.Key);
+        }
+
+        // The table as the window left it, and the reads and the write it was made of, so that all the rows that wait compare with one.
+        private (TableSnapshot Before, TableSnapshot Now, Unread Written, TableSnapshot Left) _left;
+
+        /// <summary>
+        /// The table of before a write of the window's, with that write in it: what it holds if nobody else touched it. Rows that are alike before can be told by
+        /// it (#2688). The rows that the write inserted are left out: they were in no read, and no edit names one yet.
+        /// </summary>
+        private TableSnapshot LeftBy(TableSnapshot before, TableSnapshot now, Unread written)
+        {
+            if (!HasColumnsOf(before, now)) return before;
+            if (_left.Before == before && _left.Now == now && _left.Written == written) return _left.Left;
+            TableSchema schema = _schemaOf[before.TableId];
+            var columnOf = new Dictionary<string, int>(TableHeaders.Comparer);
+            for (int c = 0; c < now.Headers.Count; c++) if (!columnOf.ContainsKey(TableHeaders.Normalize(now.Headers[c]))) columnOf.Add(TableHeaders.Normalize(now.Headers[c]), c);
+            var rows = new List<RowSnapshot>();
+            for (int place = 0; place < written.From.Count; place++)
+            {
+                RowSnapshot was;
+                if (written.From[place] < 0 || !RowIndex.Of(before).BySheetRow.TryGetValue(before.HeaderRow + 1 + written.From[place], out was)) continue;
+                int sheetRow = now.HeaderRow + 1 + place;
+                CellValue[] cells = now.Headers.Select((header, c) =>
+                    columnOf[TableHeaders.Normalize(header)] == c && written.Cells.TryGetValue(Unread.Cell(sheetRow, header), out CellValue set) ? set : was.At(c)).ToArray();
+
+                // A row whose name the window wrote has that name; no other row's is made up again.
+                bool isNamed = schema.KeyHeaders.Any(key => written.Cells.ContainsKey(Unread.Cell(sheetRow, key)));
+                string name = isNamed ? TableReading.KeyOf(schema, schema.KeyHeaders.ToDictionary(k => k, k => columnOf.TryGetValue(k, out int at) ? cells[at] : CellValue.Empty)) : was.Key;
+                rows.Add(new RowSnapshot(name, sheetRow, cells, columnOf, schema));
+            }
+            var left = new TableSnapshot(before.TableId, before.ExcelName, before.Headers, rows, before.Problems, before.HasFormulas, before.Fingerprint, now.HeaderRow, written.From.Count, before.Formulas);
+            _left = (before, now, written, left);
+            return left;
         }
 
         /// <summary>
@@ -132,7 +165,7 @@ namespace mbi.platform.editing
             List<RowSnapshot> were, are;
             if (!RowIndex.Of(before).ByKey.TryGetValue(key, out were) || !RowIndex.Of(now).ByKey.TryGetValue(key, out are)) return false;
             if (!HasColumnsOf(before, now)) return false;
-            if (_proofs.Before != before || _proofs.Now != now) _proofs = (before, now, new[] { before.Headers.Count, now.Headers.Count }.Distinct().SelectMany(columns => Proofs(before, now, columns)).ToArray());
+            if (_proofs.Before != before || _proofs.Now != now) _proofs = (before, now, Enumerable.Range(before.Headers.Count, now.Headers.Count - before.Headers.Count + 1).SelectMany(columns => Proofs(before, now, columns)).ToArray());
             RowSnapshot held = were[0], here = are[0];
             return _proofs.Columns.Any(columns =>
             {

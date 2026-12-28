@@ -121,5 +121,58 @@ namespace Platform.Tests.Editing
             Assert.True(waited > 300 && moves > 200, counts);
             Assert.True(wrong.Count == 0 && older == 0, counts + "\n" + wrong.OrderBy(w => w.Length).FirstOrDefault() + "\n-----\n" + kept.OrderBy(w => w.Length).FirstOrDefault());
         }
+
+        // Rows that hold the same but for their number (#2688). The window writes into some, Excel refuses the read after it, and before the next one the user
+        // sorts the rows anyhow, puts one in or takes one out, and numbers them again. The test knows which row is which. An edit then goes to its own row, or
+        // to one that holds the very same, which nobody can tell from it, or is refused; and where the user did nothing, it is written.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void An_edit_goes_over_nothing_that_another_twin_holds(bool hasColumn)
+        {
+            int written = 0, refused = 0;
+            for (int seed = 0; seed < 600; seed++)
+            {
+                var random = new Random(seed);
+                int count = random.Next(2, 6), next = 100;
+                string[] headers = hasColumn ? new[] { "No", "Name", "Length" } : new[] { "No", "Name" };
+                var rig = new Rig(headers, Enumerable.Range(1, count).Select(i => new[] { N(i), T(random.Next(4) == 0 ? "y" : "x"), None }.Take(headers.Length).ToArray()).ToArray());
+                List<RowRef> window = rig.Table.Rows.Select(r => new RowRef(r.Key, r.SheetRow)).ToList();
+
+                // What each row holds, by the row it was in the window: the name and the length.
+                List<(int Id, string Name, CellValue Length)> sheet = rig.Table.Rows.Select((r, i) => (i, r["Name"].Text, None)).ToList();
+                var batch = new EditBatch("First");
+                foreach (int row in Enumerable.Range(0, count).OrderBy(_ => random.Next()).Take(random.Next(1, count)))
+                {
+                    batch.Set("items", window[row], "Length", N(++next));
+                    sheet[row] = (row, sheet[row].Name, N(next));
+                }
+                rig.Script.ReadsRefusedAfterWrite = 1;
+                Assert.Equal(EditStatus.Written, rig.Service.Submit(batch).Status);
+
+                // As the window left them.
+                List<(int Id, string Name, CellValue Length)> left = sheet.ToList();
+                bool isTouched = random.Next(4) > 0;
+                if (isTouched)
+                {
+                    if (random.Next(3) == 0) sheet.Insert(random.Next(sheet.Count + 1), (-1, "x", None));
+                    else if (random.Next(3) == 0) sheet.RemoveAt(random.Next(sheet.Count));
+                    if (random.Next(4) > 0) sheet = sheet.OrderBy(_ => random.Next()).ToList();
+                    if (sheet.Count == 0) continue;
+                    rig.Store.Remove("items");
+                    rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Length" }, sheet.Select((r, i) => new[] { N(i + 1), T(r.Name), r.Length }).ToArray());
+                }
+
+                int meant = random.Next(count);
+                EditTicket ticket = rig.Service.Submit(new EditBatch("Second").Set("items", window[meant], "Length", N(999)));
+                string story = "Seed " + seed + ", row " + meant + ": " + string.Join("; ", sheet.Select(r => r.Id + " " + r.Name + " " + r.Length)) + " -> " + ticket.Status;
+                Assert.True(isTouched || ticket.Status == EditStatus.Written, story);
+                if (ticket.Status != EditStatus.Written) { refused++; continue; }
+                written++;
+                int at = rig.Store.Read(Items()).Snapshot.Rows.ToList().FindIndex(r => r["Length"] == N(999));
+                Assert.True(sheet[at].Name == left[meant].Name && sheet[at].Length == left[meant].Length, story + " on " + at);
+            }
+            Assert.True(written > 150 && refused > 150, written + " written, " + refused + " refused");
+        }
     }
 }

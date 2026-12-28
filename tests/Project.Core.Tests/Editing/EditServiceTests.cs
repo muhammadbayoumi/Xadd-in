@@ -668,6 +668,42 @@ namespace Platform.Tests.Editing
             Assert.Equal(hasNote ? EditStatus.Refused : EditStatus.Written, rig.Ended.Single().Status);
         }
 
+        // Twins, swapped and numbered again with no row more or less (#2688): what the window wrote is on the other number by now, and that alone tells it. The
+        // column can have been there before, or have come with the write, or stand before a column of the user's own that came as well.
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        public void Twins_that_were_swapped_after_a_write_are_told_apart_by_it(bool hadColumn, bool hasNotes)
+        {
+            var rig = hadColumn ? new Rig(Row(1, "x", 5), Row(2, "x", 5)) : new Rig(new[] { "No", "Name" }, new[] { N(1), T("x") }, new[] { N(2), T("x") });
+            CellValue was = hadColumn ? N(5) : None;
+            RowRef one = rig.At(HeaderRow + 1), two = rig.At(HeaderRow + 2);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", one, "Length", N(10))).Status);
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Length" }.Concat(hasNotes ? new[] { "Mine" } : new string[0]).ToArray(), new[]
+            {
+                new[] { N(1), T("x"), was }.Concat(hasNotes ? new[] { T("a") } : new CellValue[0]).ToArray(), new[] { N(2), T("x"), N(10) }.Concat(hasNotes ? new[] { T("b") } : new CellValue[0]).ToArray(),
+            });
+
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", two, "Length", N(25))).Status);
+            Assert.Equal(new[] { was, N(10) }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
+        }
+
+        // The user changed the other twin in Excel, and swapped nothing: each number is its own row's still.
+        [Fact]
+        public void Twins_of_which_the_user_changed_one_stay_themselves()
+        {
+            var rig = new Rig(Row(1, "x", 5), Row(2, "x", 5));
+            RowRef one = rig.At(HeaderRow + 1), two = rig.At(HeaderRow + 2);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", one, "Length", N(10))).Status);
+            rig.Store.SetCell("items", two.SheetRow, "Length", N(30));
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("N").Set("items", two, "Name", T("y"))).Status);
+            Assert.Equal(new[] { "1 x 10", "2 y 30" }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["No"] + " " + r["Name"] + " " + r["Length"]));
+        }
+
         // Nobody numbered anything again: a note beside each row is no sign of it, and the edit is written.
         [Fact]
         public void Notes_that_came_beside_the_rows_are_no_new_numbers()
