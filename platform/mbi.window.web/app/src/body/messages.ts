@@ -74,12 +74,15 @@ export interface Column extends Marked {
 export type ChangedCell = { row: number; at: number; text: string } & More;
 
 export interface RowStatus extends Marked {
+  total?: true;
   state?: 'new' | 'adding' | 'deleting';
   says?: string;
   reason?: string;
 }
 
 export interface TableHead {
+  above?: { title: string; lines: string[] }[];
+  lines?: string[];
   addOff?: string;
   deleteOff?: string;
   deletes: boolean;
