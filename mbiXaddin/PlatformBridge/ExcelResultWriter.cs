@@ -103,7 +103,7 @@ namespace mbiXaddin.PlatformBridge
                                                               error: ex, leftSheet: left);
                         }
                     }
-                    return PrintedWrite.Apply(printed, obsolete, written, form => new ExcelPrintedSheets.Steps(workbook, form));
+                    return PrintedWrite.Apply(printed, obsolete, written, form => new ExcelPrintedSheets.ExcelPrintedSteps(workbook, form));
                 }
             }
             finally { ComInterop.Release(app); }

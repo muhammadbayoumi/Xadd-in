@@ -121,14 +121,14 @@ namespace mbiXaddin.PlatformBridge
             finally { ComInterop.Release(sheet); }
         }
 
-        internal sealed class Steps : IPrintedSteps
+        internal sealed class ExcelPrintedSteps : IPrintedSteps
         {
             private readonly Excel.Workbook _workbook;
             private readonly PrintedSheet _form;
             private Excel.Worksheet _sheet;
             private string _added;
 
-            internal Steps(Excel.Workbook workbook, PrintedSheet form)
+            internal ExcelPrintedSteps(Excel.Workbook workbook, PrintedSheet form)
             {
                 _workbook = workbook;
                 _form = form;
