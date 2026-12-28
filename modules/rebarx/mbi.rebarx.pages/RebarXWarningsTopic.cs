@@ -49,7 +49,7 @@ namespace mbi.rebarx.pages
             yield return Rule(PileMarkRepeated, "Piles", "Repeated pile mark", "More than one pile has the same mark.");
             yield return Rule(PileWithoutMark, "Piles", "Missing pile mark", "A pile has no mark.");
             yield return Rule(TypeWithoutPiles, "Piles", "No piles of this type", "The pile count is zero. Bars are listed for one pile with zero totals.");
-            yield return Rule(PileCountDiffers, "Piles", "Incomplete coordinates", "The pile count differs from the number of coordinate pairs.");
+            yield return Rule(PileCountDiffers, "Piles", "Incomplete coordinates", "Some piles have coordinates, but their number differs from the pile count.");
             yield return Rule(LevelsDoNotHoldCage, "Piles", "Pile levels and cage length", "The toe is above cut-off or the cage and bottom cover do not fit.");
             yield return Rule(TypedCountDiffers, "Piles", "Pile count differs", "The typed count differs from the rows in Piles. The schedule uses the rows.");
             yield return Rule(PileLengthsDiffer, "Piles", "Different pile lengths", "Piles of the same type have different lengths.");
@@ -57,13 +57,13 @@ namespace mbi.rebarx.pages
             yield return Rule(MissingPileLevels, "Piles", "Missing pile levels", "Some piles of a type have no cut-off level or no toe level.");
 
             yield return Rule(ClearSpacing, "Cage", "Tight bar spacing", "Clear spacing falls below the project minimum. Touching bars still raise an error.");
-            yield return Rule(NoRoom, "Cage", "No room for a ring", "A ring cannot fit inside the main bars. Its zone is left out.");
+            yield return Rule(NoRoom, "Cage", "No room for a ring or cage", "A ring does not fit inside the main bars, or the cage inside the pile. It is left out.");
             yield return Rule(ZonesDoNotCover, "Cage", "Zone coverage", "Zones leave a gap, overlap, end short of the cage or extend beyond it.");
             yield return Rule(NoZones, "Cage", "Missing reinforcement zones", "A required zone is absent or there is no room for its bars.");
-            yield return Rule(BundleChange, "Cage", "Bundle change", "Bundled bars would change position or size at a zone boundary.");
+            yield return Rule(BundleChange, "Cage", "Bundle change", "Bundles do not line up at a zone boundary, or their bars change size there.");
             yield return Rule(BarsContinue, "Cage", "Bars through a short zone", "Continuing bars change the count or size in a short zone.");
             yield return Rule(BarsOutsideZone, "Cage", "Bars outside their zone", "Bars start above or stop below the specified zone.");
-            yield return Rule(CageSplitByStock, "Cage", "Cage split at stock length", "Stock length sets the lift limit because the project leaves it blank.", "Info");
+            yield return Rule(CageSplitByStock, "Cage", "Cage split at stock length", "The cage is split at the stock length because the project has no usable lift limit.", "Info");
             yield return Rule(CageOverLimit, "Cage", "Cage over the lift limit", "A finished cage exceeds the maximum lifted length.");
 
             yield return Rule(LapTooLong, "Laps and bars", "Long lap or limited stagger", "A lap uses at least half a stock bar or the bar cannot take the stagger.");
@@ -72,7 +72,7 @@ namespace mbi.rebarx.pages
             yield return Rule(LapOnLap, "Laps and bars", "Overlapping laps", "The last bar in a run laps two bars at once.", "Info");
             yield return Rule(RunOverStock, "Laps and bars", "Multiple stock bars", "A run needs several stock bars and less than half the last bar is lap.", "Info");
             yield return Rule(SteelGradeUnknown, "Laps and bars", "Unknown steel grade", "Automatic lengths use the fallback steel grade.");
-            yield return Rule(ConcreteGradeUnusable, "Laps and bars", "Concrete grade needs review", "An automatic length uses a low or unreadable concrete grade.");
+            yield return Rule(ConcreteGradeUnusable, "Laps and bars", "Concrete grade needs review", "The concrete grade is low, or cannot be read and a fallback strength is used.");
             yield return Rule(ConcreteGradeAsCube, "Laps and bars", "Cube strength assumed", "One number for the concrete grade is read as cube strength.");
             yield return Rule(BundleLapShort, "Laps and bars", "Short lap for three bars", "The typed lap falls short of the reference for a bundle of three.");
             yield return Rule(BundleStaggerShort, "Laps and bars", "Insufficient stagger", "Lap starts in a bundle are closer together than specified.");
@@ -95,7 +95,7 @@ namespace mbi.rebarx.pages
             yield return Rule(DetailingEndTurns, "Code checks", "Spiral end turns", "There are too few extra turns at the ends of the spiral.");
             yield return Rule(DetailingTieLap, "Code checks", "Spiral lap", "The typed spiral lap is shorter than the Class B splice.");
             yield return Rule(DetailingCover, "Code checks", "Concrete cover", "The cover falls below the reference minimum.");
-            yield return Rule(DetailingPitch, "Code checks", "Spiral pitch", "The pitch exceeds the limit for the amount of main steel.");
+            yield return Rule(DetailingPitch, "Code checks", "Spiral pitch", "The main steel ratio is over 1 % and the pitch exceeds the reference limit.");
 
             yield return Rule(CapWithoutName, "Pile cap", "Missing cap name", "A cap has no name. Its row is left out.");
             yield return Rule(CapNameRepeated, "Pile cap", "Repeated cap name", "Several caps have the same name. Only the first row is used.");
