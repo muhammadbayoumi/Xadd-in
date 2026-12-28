@@ -287,6 +287,21 @@ namespace Window.WebView.Tests
             Assert.True(projects.All.Single().HasUnsavedWork);
         }
 
+        // A fault as the question is prepared, each time: the user can still close, and the work comes back.
+        [Fact]
+        public void A_question_that_cannot_be_asked_does_not_keep_the_window_open()
+        {
+            Start();
+            Change();
+            Window.BrowserSilent = () => throw new InvalidOperationException("No question");
+            CloseByUser();
+            Pump();
+            Assert.True(Window.IsDisposed);
+            Assert.True(projects.All.Single().HasUnsavedWork);
+            Assert.Contains("No question", Assert.Single(log.Errors));
+            log.Errors.Clear();
+        }
+
         [Fact]
         public void A_replacement_page_shows_the_question_again()
         {

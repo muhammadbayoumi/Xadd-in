@@ -159,7 +159,8 @@ namespace mbi.window.webview
         // Without a responsive, ready page, leave the projects open for recovery, as at the program's end.
         private bool AskBeforeClosing()
         {
-            bool asking = true;
+            // Also where the question fails: the user could never close the window otherwise.
+            bool asking = false;
             ModuleGuard.Run(_log, "Asking before closing the window", () =>
             {
                 asking = Window.BrowserSilent?.Invoke() != true && _talk.CloseAll(close =>
