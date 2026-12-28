@@ -120,6 +120,8 @@ function make<Tag extends keyof HTMLElementTagNameMap>(tag: Tag, name: string, p
 }
 
 export class Table {
+  // Several cards share one page scroll. Only the last cell brought into view can move it on resize.
+  private static readonly pages = new WeakMap<HTMLElement, { card: HTMLElement; least: number; most: number }>();
   private head!: Head;
   private readonly problems: Problems;
   private pressedBin?: HTMLButtonElement;
@@ -275,12 +277,17 @@ export class Table {
     if (!this.grid || !this.card.clientHeight) return;
     // The box already has its new size. Use the previous size and column widths with the user's latest scroll.
     const rowSeen = this.away(this.viewHeight) === 0;
+    const pane = this.root.parentElement!, page = Table.pages.get(pane);
+    const current = page?.card === this.card;
+    const scroll = pane.scrollTop + this.card.scrollTop;
+    const onPage = current && scroll > page.least - 1 && scroll < page.most + 1;
     const columnSeen = Math.abs(this.sideways(this.viewWidth)) < 1;
     this.fit();
     // A name can be cut now, or no longer.
     this.speak();
     this.keepInView(rowSeen, columnSeen);
     this.draw();
+    if (current) this.keepOnPage(rowSeen && onPage);
     this.send.drawn();
   }
 
@@ -1279,6 +1286,11 @@ export class Table {
     if (at < this.fixed) return 0;
     const left = this.starts[at] - this.card.scrollLeft - this.starts[this.fixed];
     const right = this.starts[at + 1] - this.card.scrollLeft - width + this.actionWidth;
+    // If the two ends cannot fit together, show the end where the value stands.
+    if (right > left) {
+      const side = this.rows.get(this.picked.cursor!.row)?.cells[at].side ?? this.columns[at].side;
+      if (side === 'right') return right;
+    }
     return Math.min(left, Math.max(0, right));
   }
 
@@ -1298,14 +1310,20 @@ export class Table {
     this.speak();
     this.keepInView(true, true);
     this.draw();
-    const cell = this.grid!.querySelector('[data-cursor]'), body = this.root.parentElement!;
-    // Of several tables of a page each is as high as its rows, and the page scrolls.
-    if (cell && body.scrollHeight > body.clientHeight) {
-      const { top, bottom } = cell.getBoundingClientRect(), view = body.getBoundingClientRect();
-      if (top < view.top) body.scrollTop -= view.top - top;
-      else if (bottom > view.bottom) body.scrollTop += bottom - view.bottom;
-    }
+    this.keepOnPage(true);
     this.moved();
+  }
+
+  private keepOnPage(scroll: boolean) {
+    const cell = this.grid!.querySelector('[data-cursor]'), body = this.root.parentElement!;
+    if (!cell || !body.clientHeight) return;
+    const { top, bottom } = cell.getBoundingClientRect(), view = body.getBoundingClientRect();
+    // The cards above can shrink too. Remember the range of combined scrolls that shows this row whole.
+    const offset = body.scrollTop + this.card.scrollTop;
+    Table.pages.set(body, { card: this.card, least: offset + bottom - view.bottom, most: offset + top - view.top });
+    if (!scroll || body.scrollHeight <= body.clientHeight) return;
+    if (top < view.top) body.scrollTop -= view.top - top;
+    else if (bottom > view.bottom) body.scrollTop += bottom - view.bottom;
   }
 
   focusCell() {
