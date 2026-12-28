@@ -573,6 +573,11 @@ namespace Window.WebView.Tests
                         Assert.Equal(FormWindowState.Maximized, window.WindowState);
                         Assert.False(rescued());
                         Until(() => ready[0] == 2);
+                    }
+                }
+            });
+        }
+
         // The turns that a question missed are its own: one asked as the browser answers again is new, and no size may end the browser for it.
         [RealBrowserFact]
         public void A_browser_that_answered_again_does_not_count_as_one_that_hangs()
