@@ -85,6 +85,12 @@ namespace mbi.platform.editing
 
         /// <summary>A workbook's file cannot be saved to: it is read-only.</summary>
         ReadOnly,
+
+        /// <summary>
+        /// A column that the table lacks, and the value needs, could not be added to it (#2643): something stands in its way. The detail says what helps,
+        /// in words for the user. It never waits: nothing would end that by itself.
+        /// </summary>
+        NoColumn,
     }
 
     /// <summary>The end of a write, insert or delete.</summary>
@@ -181,16 +187,17 @@ namespace mbi.platform.editing
     /// </summary>
     public interface ITableStore : ITableReader
     {
-
         /// <summary>
         /// Writes cells, all or none. Each row must still have its key at its sheet row (else <see cref="WriteOutcome.Moved"/>),
         /// each header must be one of the table's (else <see cref="WriteOutcome.Missing"/>), and each cell must still hold its
-        /// expected value (else <see cref="WriteOutcome.Conflict"/>).
+        /// expected value (else <see cref="WriteOutcome.Conflict"/>). A column of the product that the table lacks
+        /// (<see cref="TableSchema.ColumnToAdd"/>) holds nothing, and comes with its first value that is not blank, as the table's last (#2643).
         /// </summary>
         WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes);
 
         /// <summary>
-        /// Inserts rows at a body position counted from 0; values under headers the table lacks are dropped. A row that is a
+        /// Inserts rows at a body position counted from 0. A value under a column of the product that the table lacks brings it, as in
+        /// <see cref="Write"/>; one under any other header the table lacks is dropped. A row that is a
         /// <see cref="RowCells"/> also brings its nameless cells, each to its own column (<see cref="RowCells.NamelessOf"/>).
         /// </summary>
         WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows);

@@ -240,11 +240,16 @@ namespace mbi.platform.projects
 
         /// <summary>
         /// Whether two tables hold the same data, as the join and the writing see it: blank rows are none, and a number one bit off, as a formula gives it,
-        /// is the same.
+        /// is the same. So is a column of the product that one of them lacks and the other has with nothing in it, as an Undo leaves one that came with its first
+        /// value.
         /// </summary>
-        private static bool HoldsTheSame(TableContent a, TableContent b)
+        private bool HoldsTheSame(TableContent a, TableContent b)
         {
             if (ReferenceEquals(a, b)) return true;
+            TableSchema schema = Product.Format.Tables.First(t => t.TableId == a.TableId);
+            TableContent whole = a;
+            a = a.WithoutBlankOnes(schema, b);
+            b = b.WithoutBlankOnes(schema, whole);
             if (!a.Headers.SequenceEqual(b.Headers, StringComparer.Ordinal)) return false;
             List<IReadOnlyList<CellValue>> mine = a.Rows.Where(r => !BookWriting.IsBlank(r)).ToList(), theirs = b.Rows.Where(r => !BookWriting.IsBlank(r)).ToList();
             return mine.Count == theirs.Count && Enumerable.Range(0, mine.Count).All(r => Enumerable.Range(0, a.Headers.Count).All(c => ProjectJoin.Alike(mine[r][c], theirs[r][c])));

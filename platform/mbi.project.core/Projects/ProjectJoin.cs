@@ -723,6 +723,9 @@ namespace mbi.platform.projects
                 Schema = schema;
                 IsGone = there == null;
 
+                // A column of the product's that came here with its first value is new here, and not gone there.
+                there = there?.WithNewColumnsOf(schema, here, before);
+
                 // A table that is gone there has no row there, and the columns it has here.
                 _contents = new[] { before, here, there ?? new TableContent(here.TableId, here.ExcelName, here.HeaderRow, here.Headers, new CellValue[0][]) };
                 Headers = _contents[There].Headers;

@@ -212,6 +212,8 @@ namespace mbi.window.pages
                     return (table == null ? file + " is protected in " + _there + ". Unprotect it." : "The sheet " + _product.Format.Tables.First(t => t.TableId == answer.TableId).Layout.SheetName + " is protected in " + _there + ". Unprotect it.");
                 case WriteOutcome.ReadOnly:
                     return file + " is read-only, so " + _there + " can't save it. Make it writable, or use Save as.";
+                case WriteOutcome.NoColumn:
+                    return _there + " could not add a column to " + (table ?? file) + ". Make room to the right of the table, or finish the cell that is being edited there.";
                 case WriteOutcome.Moved:
                 case WriteOutcome.Conflict:
                     return _there + " changed " + (table ?? file) + " just now.";

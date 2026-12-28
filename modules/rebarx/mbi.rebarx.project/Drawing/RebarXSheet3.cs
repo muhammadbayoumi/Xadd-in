@@ -22,7 +22,7 @@ namespace mbi.rebarx.ui.drawing
     /// beside it, sized as on sheet 2 (<see cref="SectionUnits"/>). The units go down a column in the cuts' order, 2 mm apart,
     /// and a new column starts 6 mm to the right where the next unit would pass the room's height. The group is centred in
     /// the room both ways. The scale is 1:10, or 1:20 where 1:10 does not fit, as sheet 2's middle column takes it (#1521's
-    /// choice A), else 1:25 (#1670's).
+    /// choice A), else 1:25 (#1670's), else 1:30 or 1:40 (#2575's).
     /// </para>
     /// </summary>
     public static class RebarXSheet3
@@ -73,12 +73,12 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The scale of a type's sections and their details on its sections sheet, as 1:this: 1:10 where they fit the room,
-        /// else 1:20, else 1:25.
+        /// else 1:20, else 1:25, else 1:30, else 1:40.
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
         /// <exception cref="ArgumentException">The type has no sections sheet (<see cref="Needed"/>).</exception>
-        /// <exception cref="InvalidOperationException">The sections do not fit the room even at 1:25, or a detail's zone has no bar to draw.</exception>
+        /// <exception cref="InvalidOperationException">The sections do not fit the room even at 1:40, or a detail's zone has no bar to draw.</exception>
         public static double SectionRatioOf(PileTypeSchedule type)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
@@ -111,7 +111,7 @@ namespace mbi.rebarx.ui.drawing
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="sheets"/> is less than 3.</exception>
         /// <exception cref="InvalidOperationException">
-        /// The sections do not fit the room even at 1:25, or a drawing passes its box: the message names the box. Or a
+        /// The sections do not fit the room even at 1:40, or a drawing passes its box: the message names the box. Or a
         /// detail's zone has no bar to draw: the message names the zone.
         /// </exception>
         public static Sheet Of(PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
@@ -162,7 +162,7 @@ namespace mbi.rebarx.ui.drawing
             string refusal = null;
             for (int left = 0; left <= droppable.Count; left++)
             {
-                var kept = details.Select(items => (IReadOnlyList<DetailItem>)items.Where(i => !droppable.Take(left).Contains(i.Zone)).ToList()).ToList();
+                List<IReadOnlyList<DetailItem>> kept = Kept(left);
                 foreach (double ratio in SectionUnits.Ratios)
                 {
                     // The spirals' three turns, or fewer where the sheet is short of room for them, as on sheet 2 (#1374).
@@ -183,17 +183,33 @@ namespace mbi.rebarx.ui.drawing
                 // Then no width kept for details beside a column of sections that has none (#2575), with every detail drawn. It
                 // comes after every scale, so that a sheet that printed with every detail stays as it is, and at the coarsest alone: at
                 // 1:20 a wide section's names have too little room and cover its bars.
-                if (left > 0) continue;
+                if (left == 0 && Narrow(kept, RebarXSheet2.CoarsestSectionRatio) is SectionsLayout narrow) return narrow;
+            }
+
+            // Then, where the sections alone fit none of those, 1:30 and 1:40, the owner's choice A on #2575: one sections sheet, never
+            // two, its sections at one scale. Every detail first, then one fewer at a time as above.
+            for (int left = 0; left <= droppable.Count; left++)
+                foreach (double ratio in SectionUnits.SmallerRatios)
+                    if (Narrow(Kept(left), ratio) is SectionsLayout smaller) return smaller;
+            throw RebarXSheet2.NoFit(refusal);
+
+            List<IReadOnlyList<DetailItem>> Kept(int left)
+                => details.Select(items => (IReadOnlyList<DetailItem>)items.Where(i => !droppable.Take(left).Contains(i.Zone)).ToList()).ToList();
+
+            // No width kept beside a column without details: the spirals' turns, then the rings beside the cuts with the most room.
+            SectionsLayout Narrow(IReadOnlyList<IReadOnlyList<DetailItem>> kept, double ratio)
+            {
                 foreach (bool most in new[] { false, true })
                     foreach (int halves in DetailItem.HalfTurnSteps)
                     {
                         IReadOnlyList<IReadOnlyList<DetailItem>> items = RebarXSheet2.With(kept, halves);
-                        if (most) items = RebarXSheet2.RingsWithMostRoom(type, items, RebarXSheet2.CoarsestSectionRatio);
-                        SectionsLayout sections = Place(type, cuts, items, RebarXSheet2.CoarsestSectionRatio, out string narrow, true);
-                        if (narrow == null) return sections;
+                        if (most) items = RebarXSheet2.RingsWithMostRoom(type, items, ratio);
+                        SectionsLayout sections = Place(type, cuts, items, ratio, out string why, true);
+                        if (why == null) return sections;
+                        if (ratio > RebarXSheet2.CoarsestSectionRatio) refusal = why;
                     }
+                return null;
             }
-            throw RebarXSheet2.NoFit(refusal);
         }
 
         // One step of the ladder (the page's PlaceSheet): the units down a column, 2 mm apart, a new column 6 mm to the right

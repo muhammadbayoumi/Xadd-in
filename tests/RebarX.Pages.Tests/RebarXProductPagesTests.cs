@@ -11,6 +11,7 @@ using mbi.platform.projects;
 using mbi.platform.validation;
 using mbi.project.file;
 using mbi.rebarx.pages;
+using RebarXPages = mbi.rebarx.ui.RebarXPages;
 using mbi.rebarx.project;
 using mbi.window.core;
 using mbi.window.pages;
@@ -66,17 +67,18 @@ namespace RebarX.Pages.Tests
             var group = Assert.Single(_pages.Content.Groups);
             Assert.Equal(("RebarX", "rebarx"), (group.Title, group.Glyph));
             var pages = Assert.Single(group.Elements).Pages;
-            Assert.Equal(new[] { "Pile types", "Piles" }, pages.Select(p => p.Title));
+            var work = (RebarXProject)_project.Work;
+            var offered = new ProductPage[] { new PileTypesPage(work), new CagePage(), new PilesPage(work), new PileCapsPage() };
+            Assert.Equal(offered.Where(p => p.Offered).Select(p => p.Id), pages.Select(p => p.Id));
             var types = pages.First();
             Assert.Equal(("pile-types", "Input", (int?)1, "rebarx.drawing"), (types.Id, types.Section, types.Count, types.OpensWithTab));
-            var page = pages.Last();
+            var page = pages.Single(p => p.Id == "piles");
             Assert.Equal(("piles", "Input", (int?)4, "rebarx.plan"), (page.Id, page.Section, page.Count, page.OpensWithTab));
             Assert.Equal(new[] { "Drawing", "Plan" }, _pages.Content.Tabs.Select(t => t.Title));
             Assert.Single(Assert.IsType<TablesBody>(_pages.Body("piles")).Tables);
             Assert.Single(Plan.Shown.Parts);
             Assert.StartsWith("Elevation", Drawing.Shown.Parts.First().Caption);
             Assert.True(Drawing.Shown.Parts.Count >= 2);
-            Assert.Throws<ArgumentException>(() => _pages.Body("cage"));
         }
 
         [Fact]
@@ -85,7 +87,12 @@ namespace RebarX.Pages.Tests
             Open();
             Assert.Equal("piles", _pages.PlaceOf("Piles", Piles.Rows.First()).PageOrTabId);
             Assert.Equal("pile-types", _pages.PlaceOf("PileTypes", null).PageOrTabId);
-            foreach (var schema in mbi.rebarx.ui.RebarXTables.All.Where(s => s.TableId != "Piles" && s.TableId != "PileTypes")) Assert.Null(_pages.PlaceOf(schema.TableId, null));
+            foreach (var schema in mbi.rebarx.ui.RebarXTables.All)
+            {
+                var id = RebarXPages.SectionOf(schema.TableId);
+                var expected = id == null ? null : _pages.Content.Page(id)?.Id;
+                Assert.Equal(expected, _pages.PlaceOf(schema.TableId, null)?.PageOrTabId);
+            }
             Assert.Null(_pages.PlaceOf("unknown", null));
         }
 
@@ -168,6 +175,18 @@ namespace RebarX.Pages.Tests
             if (typesLast) SelectType("P1");
             Change("PileTypes", "Diameter", CellValue.FromNumber(1250));
             Assert.Equal(expected, Drawing.Choice.Chosen);
+        }
+
+        // Piles picks from the names of types and caps, so it is told again when one of them changes, and not for a zone.
+        [Theory]
+        [InlineData("PileTypes", "Diameter", true)]
+        [InlineData("PileCaps", "Thickness", true)]
+        [InlineData("RingZones", "Length", false)]
+        public void Piles_is_told_again_when_its_lists_can_have_changed(string table, string column, bool told)
+        {
+            Open();
+            Change(table, column, CellValue.FromNumber(1250));
+            Assert.Equal(told, _events.Contains("piles"));
         }
 
         private PageSelection PileCell(string name)

@@ -38,7 +38,7 @@ namespace mbi.rebarx.pages
         private readonly RebarXProject _work;
         private readonly IModuleLog _log;
         private readonly WindowPage[] _pages;
-        private readonly Dictionary<string, Func<PageData>> _inputs;
+        private readonly ProductPage[] _inputs;
         private SelectionChannel _followed;
         private readonly PileDrawingBodies _bodies = new PileDrawingBodies();
         private RebarXRead _drawn;
@@ -50,14 +50,9 @@ namespace mbi.rebarx.pages
             _project = project;
             _work = work;
             _log = log;
-            var results = new RebarXResults(work.Core);
-            _inputs = new Dictionary<string, Func<PageData>>
-            {
-                [RebarXPages.PileTypesPage] = () => PileTypesBody.Of(work.ReadOf, results),
-                [RebarXPages.PilesPage] = () => PilesBody.Of(work.ReadOf),
-            };
-            _pages = RebarXPages.All
-                .Where(page => _inputs.ContainsKey(page.Id))
+            _inputs = new ProductPage[] { new PileTypesPage(work), new CagePage(), new PilesPage(work), new PileCapsPage() }
+                .Where(page => page.Offered).ToArray();
+            _pages = _inputs.Select(page => RebarXPages.Of(page.Id))
                 .Select(page => new WindowPage(page.Id, page.Title, opensWithTab: RebarXTabs.OpensWith(page.Id), section: page.Section))
                 .ToArray();
             Count();
@@ -93,7 +88,8 @@ namespace mbi.rebarx.pages
         /// <inheritdoc/>
         public PageData Body(string pageOrTabId)
         {
-            if (pageOrTabId != null && _inputs.TryGetValue(pageOrTabId, out var body)) return body();
+            var input = _inputs.FirstOrDefault(page => page.Id == pageOrTabId);
+            if (input != null) return input.Body();
             if (pageOrTabId != RebarXTabs.PlanId && pageOrTabId != RebarXTabs.DrawingId)
                 throw new ArgumentException("Unknown RebarX page or tab.", nameof(pageOrTabId));
 
@@ -174,10 +170,8 @@ namespace mbi.rebarx.pages
             StatusChanged?.Invoke();
             BodyChanged?.Invoke(RebarXTabs.PlanId);
             BodyChanged?.Invoke(RebarXTabs.DrawingId);
-            if (change.Tables.Contains(PileTables.Types) || change.Tables.Contains(PileTables.Caps))
-                BodyChanged?.Invoke(RebarXPages.PilesPage);
-            if (RebarXTables.BbsTables.Any(table => change.Tables.Contains(table.TableId)))
-                BodyChanged?.Invoke(RebarXPages.PileTypesPage);
+            foreach (var page in _inputs)
+                if (page.Follows(change)) BodyChanged?.Invoke(page.Id);
         }
 
         /// <inheritdoc/>
