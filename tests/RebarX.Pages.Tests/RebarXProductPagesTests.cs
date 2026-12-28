@@ -383,7 +383,8 @@ namespace RebarX.Pages.Tests
             _events.Clear();
             _pages.Opened("pile-types");
             SelectType("P1");
-            Assert.Equal("rebarx.drawing", Assert.Single(_events, e => e != "rebarx.details" && e != "rebarx.help"));
+            // The frame is told too, since the menu's Open this type's cage goes by the row (#2501).
+            Assert.Equal("rebarx.drawing", Assert.Single(_events, e => !e.StartsWith("count") && e != "rebarx.details" && e != "rebarx.help"));
             Assert.Empty(Drawing.Marked);
             Assert.Null(Drawing.Picked);
         }
@@ -469,6 +470,184 @@ namespace RebarX.Pages.Tests
             var row = Piles.Rows.First();
             Assert.Equal(EditStatus.Written, _project.Edits.Submit(new EditBatch("Type").Set("Piles",
                 new RowRef(row.Key, row.SheetRow), column, CellValue.FromNumber(1005))).Status);
+        }
+
+        private static ButtonSlot Slot(PageAction action) =>
+            new ButtonSlot(ButtonScope.Fixed, action.Id, action.Glyph, action.Action);
+
+        [Fact]
+        public void From_an_empty_cage_to_the_first_type_and_back_to_its_first_zone()
+        {
+            Open(null);
+            var types = _pages.Content.Page("pile-types");
+            var cage = _pages.Content.Page("cage");
+            Assert.Equal(PageState.Empty, cage.State);
+            Assert.Contains("a type comes first", cage.EmptyDetail);
+            PagePlace to = null;
+            _pages.Going += place => to = place;
+            Assert.Equal("Add pile type", cage.EmptyAction?.Label);
+            Assert.True(Slot(cage.EmptyAction).Press());
+            Assert.Equal(("pile-types", "PileTypes"), (to.PageOrTabId, to.NewRowOf));
+            using var session = Session();
+            session.Type(1, -1, "Type", "P1");
+            session.Type(2, -1, "Diameter", "1200");
+            Assert.Empty(types.Banners);
+            session.Type(3, -1, "Cage length", "18000");
+            var banner = Assert.Single(types.Banners);
+            Assert.Equal("P1 has no bars yet. Type its zones in Cage (Ctrl+Enter).", banner.Text);
+            var go = Assert.Single(banner.Actions);
+            Assert.Equal("Go to Cage", go.Label);
+            Assert.True(Slot(go).Press());
+            Assert.Equal(("cage", "LongitudinalZones", "P1"), (to.PageOrTabId, to.NewRowOf, Cage.Choice.Chosen));
+            using var zones = new TableSession(_project.Edits, Cage.Tables.First(), new EditNumbers(),
+                System.Globalization.NumberFormatInfo.InvariantInfo, _project.Findings);
+            zones.Type(4, -2, "Length", "18000");
+            Assert.Empty(types.Banners);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void The_lead_and_copy_banners_close_independently(bool closeLead)
+        {
+            Open(null);
+            using var session = Session();
+            var page = _pages.Content.Page("pile-types");
+            session.Type(1, -1, "Type", "P1");
+            session.Type(2, -1, "Diameter", "1200");
+            session.Type(3, -1, "Cage length", "18000");
+            var lead = Assert.Single(page.Banners);
+            page.Show(new PageBanner("rebarx.copied-zones", "Copied", BannerKind.Info));
+            Assert.Equal(2, page.Banners.Count);
+            Assert.True(page.Close(closeLead ? lead.Id : "rebarx.copied-zones"));
+            session.Type(4, -1, "Diameter", "1300");
+            Assert.Equal(closeLead ? "Copied" : lead.Text, Assert.Single(page.Banners).Text);
+            session.Type(5, -2, "Type", "P2");
+            Assert.Equal(!closeLead, page.Banners.Any(b => b.Id == lead.Id));
+        }
+
+        [Fact]
+        public void The_action_uses_the_ready_type_only_on_an_empty_line()
+        {
+            Open(null);
+            var page = _pages.Content.Page("pile-types");
+            var action = Assert.Single(page.OtherActions);
+            Assert.Equal("Open this type's cage", action.Label);
+            var button = Slot(action);
+            Assert.Equal(ConsoleKey.Enter, button.Shortcut.Key);
+            Assert.Equal(ConsoleModifiers.Control, button.Shortcut.Modifiers);
+            var trips = new List<string>();
+            _pages.Going += place => trips.Add(Cage.Choice.Chosen);
+            button.Press();
+            Assert.Empty(trips);
+            using var session = Session();
+            session.Type(1, -1, "Type", "P1");
+            session.Type(2, -1, "Diameter", "1200");
+            session.Type(3, -1, "Cage length", "18000");
+            Assert.True(button.Press());
+            session.Type(4, -2, "Diameter", "1000");
+            page.Selection.Select(new PageSelection("PileTypes", null, session.SheetRowOf(-2)), SelectionSource.Page);
+            Assert.False(button.Press());
+            Assert.Equal("This row has no name yet.", button.ReasonText);
+            session.Type(5, -2, "Type", "102");
+            SelectType("102");
+            Cage.Choice.Choose("P1");
+            Assert.True(button.Press());
+            Assert.Equal(new[] { "P1", "102" }, trips);
+        }
+
+        [Fact]
+        public void The_menu_opens_the_first_cell_of_the_selected_types_first_zone()
+        {
+            Open("12-three-types");
+            SelectType("P2");
+            Cage.Choice.Choose("P1");
+            PagePlace to = null;
+            _pages.Going += place => to = place;
+            Assert.True(Slot(Assert.Single(_pages.Content.Page("pile-types").OtherActions)).Press());
+            Assert.Equal(("cage", "P2"), (to.PageOrTabId, Cage.Choice.Chosen));
+            Assert.Equal(mbi.platform.TableEntities.Cell("LongitudinalZones", ZonesFor("LongitudinalZones", "P2").First().Key, "Type"), to.Entity);
+        }
+
+        // A row written whole at once: nothing is copied for it, as a row that is named in the table copies the zones of the one before.
+        private void WholeType(string name)
+        {
+            var types = _project.Edits.Current.Tables["PileTypes"];
+            Write(new EditBatch("Add").InsertRow("PileTypes", types.BodyRowCount, new Dictionary<string, CellValue>
+            {
+                ["Type"] = CellValue.FromText(name), ["Diameter"] = CellValue.FromNumber(1200), ["Cage length"] = CellValue.FromNumber(18000)
+            }));
+        }
+
+        [Fact]
+        public void A_type_with_no_longitudinal_zone_goes_to_the_new_row_beside_other_types_zones()
+        {
+            Open("12-three-types");
+            WholeType("P4");
+            SelectType("P4");
+            PagePlace to = null;
+            _pages.Going += place => to = place;
+            Assert.True(Slot(Assert.Single(_pages.Content.Page("pile-types").OtherActions)).Press());
+            Assert.Equal(("cage", "LongitudinalZones", "P4"), (to.PageOrTabId, to.NewRowOf, Cage.Choice.Chosen));
+        }
+
+        [Fact]
+        public void A_read_only_project_is_not_led_to_its_cage()
+        {
+            Open(null);
+            WholeType("P1");
+            Assert.Single(_pages.Content.Page("pile-types").Banners);
+            _project.Edits.ReadOnly = true;
+            using var pages = _owner.CreatePages(_project, _project.Work);
+            Assert.Empty(pages.Content.Page("pile-types").Banners);
+        }
+
+        [Fact]
+        public void The_banner_follows_the_name_of_the_ready_type()
+        {
+            Open(null);
+            WholeType("P1");
+            Rename("P1", "P9");
+            var banner = Assert.Single(_pages.Content.Page("pile-types").Banners);
+            Assert.StartsWith("P9 has no bars yet.", banner.Text);
+            Assert.True(Slot(Assert.Single(banner.Actions)).Press());
+            Assert.Equal("P9", Cage.Choice.Chosen);
+        }
+
+        // The menu's row is on or off by the row of the cursor, so the frame is drawn again when it moves.
+        [Fact]
+        public void The_frame_is_told_when_the_cursor_moves_on_pile_types_alone()
+        {
+            Open("12-three-types");
+            SelectType("P1");
+            _events.Clear();
+            SelectType("P3");
+            Assert.Single(_events, e => e.StartsWith("count"));
+            _events.Clear();
+            _pages.Content.Page("piles").Selection.Select(PileCell("P-08"), SelectionSource.Page);
+            Assert.DoesNotContain(_events, e => e.StartsWith("count"));
+        }
+
+        [Fact]
+        public void After_the_banner_opens_cage_another_cell_of_the_same_row_selects_its_type_again()
+        {
+            Open(null);
+            _pages.Opened("pile-types");
+            using var session = Session();
+            session.Type(1, -1, "Type", "P1");
+            session.Type(2, -1, "Diameter", "1200");
+            session.Type(3, -1, "Cage length", "18000");
+            session.Type(4, -2, "Type", "P2");
+            SelectType("P2");
+            Assert.Equal("P2", Cage.Choice.Chosen);
+            var banner = Assert.Single(_pages.Content.Page("pile-types").Banners);
+            Assert.True(Slot(Assert.Single(banner.Actions)).Press());
+            _pages.Opened("cage");
+            Assert.Equal("P1", Cage.Choice.Chosen);
+            _pages.Opened("pile-types");
+            SelectType("P2", column: "Diameter");
+            Assert.Equal("P2", Cage.Choice.Chosen);
+            Assert.Equal("P2", Drawing.Choice.Chosen);
         }
 
         [Fact]
