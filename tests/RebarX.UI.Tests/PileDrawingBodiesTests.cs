@@ -195,6 +195,14 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void The_drawing_shows_the_reason_it_was_not_made()
+        {
+            const string reason = "Spiral zones could not be read. Choose Recognize again.";
+            var body = RebarXTabs.Drawing(null, null, null, null, null, whyNone: reason);
+            Assert.Equal(reason, body.Shown.WhyNone);
+        }
+
+        [Fact]
         public void Nothing_drawn_keeps_the_reasons()
         {
             var sheets = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, null, 4)));
