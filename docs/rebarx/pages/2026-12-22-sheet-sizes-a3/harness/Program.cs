@@ -35,7 +35,7 @@ internal static class Program
         PileRow[] piles = Enumerable.Range(0, 24)
             .Select(i => new PileRow(i, "P" + (i + 1), "P1", 1000 + 3.6 * (i % 6), 2000 + 3.6 * (i / 6), -2.5, -20.5, cap: "PC1")).ToArray();
         var project = new PileProject(
-            new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm, cover: 75, projection: 40, embedment: 75),
+            new PilePreferences(12000, 60, 60, 60, 100, roundAsCode: false, cover: 75, projection: 40, embedment: 75),
             new[] { new PileTypeRow(0, "P1", 1200, 75, 18000, 24) },
             new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
             new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
@@ -85,7 +85,7 @@ internal static class Program
         Num("frame.margin", SheetFrame.DefaultMarginMm);
         Num("palette.thin", PrintPalette.ThinMm);
         Num("palette.thick", PrintPalette.ThickMm);
-        Num("blocks.label_text", SheetBlocks.LabelTextMm);
+        Num("blocks.label_text", 1.7); // Original label em in the A3 study.
         Describe("a1", a1);
         Str("a1.details_left_out", RebarXSheet2.DetailsLeftOut(type) ?? "");
 

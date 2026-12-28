@@ -157,8 +157,8 @@ namespace mbiXaddin.PlatformBridge
 
         /// <summary>
         /// Reads the table on its worksheet, on Excel's thread: the header row once, the body once and the
-        /// body's formula flag once (design 3.6.3), each into a value that holds no COM object. What Excel
-        /// gave reaches <see cref="RawTable"/> untouched, so the shapes are checked in one place. The
+        /// body's formula flag once (design 3.6.3), and its formulas where it has some, each into a value that
+        /// holds no COM object. What Excel gave reaches <see cref="RawTable"/> untouched, so the shapes are checked in one place. The
         /// worksheet and the table are the caller's and are not released.
         /// </summary>
         private static ExcelTableRead Read(Excel.Worksheet worksheet, Excel.ListObject listObject, string name)
@@ -170,7 +170,7 @@ namespace mbiXaddin.PlatformBridge
 
             string sheetName = worksheet.Name;
             int headerRow = 0, columnCount = 0, rowCount = 0;
-            object headerValue2 = null, bodyValue2 = null, hasFormula = null;
+            object headerValue2 = null, bodyValue2 = null, hasFormula = null, bodyFormula = null;
             Excel.Range header = null;
             Excel.Range columns = null;
             Excel.Range body = null;
@@ -191,7 +191,15 @@ namespace mbiXaddin.PlatformBridge
                     rowCount = rows.Count;
                     bodyValue2 = body.Value2;
                     hasFormula = body.HasFormula;
+
+                    // Which cells hold one is asked only where some do.
+                    if (!(hasFormula is bool all) || all) bodyFormula = body.Formula;
                 }
+
+                return new ExcelTableRead(
+                    ExcelTableReadStatus.Read,
+                    new RawTable(name, headerRow, columnCount, headerValue2, rowCount, bodyValue2, hasFormula, bodyFormula, (row, column) => HoldsFormula(body, row, column)),
+                    sheetName);
             }
             finally
             {
@@ -200,11 +208,18 @@ namespace mbiXaddin.PlatformBridge
                 ComInterop.Release(columns);
                 ComInterop.Release(header);
             }
+        }
 
-            return new ExcelTableRead(
-                ExcelTableReadStatus.Read,
-                new RawTable(name, headerRow, columnCount, headerValue2, rowCount, bodyValue2, hasFormula),
-                sheetName);
+        // One cell of a table's body, or of a row of it: asked by itself where its formula reads as its value does.
+        internal static bool HoldsFormula(Excel.Range body, int row, int column)
+        {
+            Excel.Range cell = null;
+            try
+            {
+                cell = (Excel.Range)body.Cells[row + 1, column + 1];
+                return cell.HasFormula is bool holds && holds;
+            }
+            finally { ComInterop.Release(cell); }
         }
 
         /// <summary>

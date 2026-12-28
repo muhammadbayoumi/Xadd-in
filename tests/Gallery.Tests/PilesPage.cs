@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -13,6 +14,7 @@ using mbi.rebarx.ui;
 using mbi.window.web;
 using mbi.window.webview;
 using mbiXaddin.PlatformBridge;
+using Microsoft.Web.WebView2.Core;
 using Newtonsoft.Json;
 using Xunit;
 using static Gallery.Tests.WebRunTests;
@@ -139,11 +141,14 @@ namespace Gallery.Tests
         internal T Read<T>(string expression) => JsonConvert.DeserializeObject<T>(Read(expression));
         internal bool Is(string expression) => Read(expression) == "true";
 
+        // The page is drawn at the screen's scale times Windows' text size.
+        private Size Pixels(int width, int height) => new Size((int)Math.Round(width * Window.PageDpi / 96d), (int)Math.Round(height * Window.PageDpi / 96d));
+
         internal void Size(int width, int height)
         {
             using (DpiContext.Enter(DpiAwareness.PerMonitorV2, NativeDpiApi.Instance))
                 // By the outside: .NET counts Windows' title bar in where a program gives the inside.
-                Window.Size += new Size((int)Math.Round(width * Window.Dpi / 96d), (int)Math.Round(height * Window.Dpi / 96d)) - Window.ClientSize;
+                Window.Size += Pixels(width, height) - Window.ClientSize;
             Until(() => Is($"innerWidth === {width} && innerHeight === {height}"));
             Paint();
         }
@@ -154,13 +159,40 @@ namespace Gallery.Tests
             Until(() => Is("window.painted"));
         }
 
-        internal void Click(string element, bool edge = false)
+        internal void Click(string element, bool edge = false, string button = "left") => Mouse(element, edge, button, "mousePressed", "mouseReleased");
+
+        private void Mouse(string element, bool edge, string button, params string[] types)
         {
             string x = edge ? "r.right" : "r.x+r.width/2";
             var point = Read<double[]>($"(() => {{const r=({element}).getBoundingClientRect(); return [{x},r.y+r.height/2]}})()");
-            foreach (string type in new[] { "mousePressed", "mouseReleased" })
+            foreach (string type in types)
                 Wait(Core(Window).CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
-                    JsonConvert.SerializeObject(new { type, x = point[0], y = point[1], button = "left", clickCount = 1 })));
+                    JsonConvert.SerializeObject(new { type, x = point[0], y = point[1], button, clickCount = 1 })));
+        }
+
+        /// <summary>The window's inside as it stands: checked, still, with the pointer on nothing, and the same twice.</summary>
+        internal byte[] Picture()
+        {
+            Mouse("document.querySelector('.top-drag')", false, "none", "mouseMoved");
+            // A blinking caret would make two pictures of one page.
+            Read("{ const still = new CSSStyleSheet(); still.replaceSync('input { caret-animation: manual }'); document.adoptedStyleSheets = [still]; }");
+            // The faded end of a name is an animation too, by its scrolling and not by the clock: it is there always, and still.
+            Until(() => !Checking && Is("document.fonts.status === 'loaded' && document.getAnimations().every(a => a.timeline !== document.timeline)"));
+            byte[] before, now = null;
+            var clock = Stopwatch.StartNew();
+            do
+            {
+                Assert.True(clock.Elapsed.TotalSeconds < 60, Checking ? "The checks have not ended within 60 seconds." : "Two pictures in a row still differ after 60 seconds.");
+                Paint();
+                before = now;
+                using var file = new MemoryStream();
+                Wait(Core(Window).CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, file));
+                now = file.ToArray();
+            }
+            while (before == null || Checking || !now.SequenceEqual(before));
+            using var picture = new Bitmap(new MemoryStream(now));
+            using (DpiContext.Enter(DpiAwareness.PerMonitorV2, NativeDpiApi.Instance)) Assert.Equal(Window.ClientSize, picture.Size);
+            return now;
         }
 
         // Enqueue the whole walk before pumping the host. A delayed reply must not eat the next key.
@@ -174,7 +206,7 @@ namespace Gallery.Tests
                     char.IsDigit(key[0]) ? "Digit" + key : "Key" + key.ToUpperInvariant();
                 int windowsVirtualKeyCode = key == "-" ? 189 : key == "." ? 190 : key.Length == 1 ? char.ToUpperInvariant(key[0]) :
                     (int)Enum.Parse(typeof(System.Windows.Forms.Keys), key.Replace("Arrow", ""));
-                string text = key.Length == 1 ? key : key == "Enter" ? "\r" : null;
+                string text = modifiers == 2 ? null : key.Length == 1 ? key : key == "Enter" ? "\r" : null;
                 Task Dispatch(string type, string value) => Core(Window).CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",
                     JsonConvert.SerializeObject(new { type, key, code, windowsVirtualKeyCode, modifiers, text = value },
                         new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }));

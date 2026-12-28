@@ -349,6 +349,42 @@ namespace Modules.Tests
             Assert.Equal("'1-01", Assert.Single(Assert.Single(plan.Inserts).Cells).Value2);
         }
 
+        // #1956, section 4.1: a cell of an open project's workbook that holds a formula by now is not written over, though its value is as it was.
+        [Fact]
+        public void A_formula_that_came_since_the_project_looked_is_not_written_over()
+        {
+            var raw = new RawTable(Caps.DefaultName, 4, 3, Block(new object[] { "Notes", Thickness, Cap }), 1, Block(new object[] { null, 900.0, "C2" }), DBNull.Value, Block(new object[] { "", "=450*2", "C2" }));
+            ReadResult read = TableReadMap.From(new ExcelTableRead(ExcelTableReadStatus.Read, raw, "RebarX Pile caps"), Caps, new TextHasher());
+            CellWrite Of(string header, CellValue was, bool isHeld) => new CellWrite(new RowRef("C2", 5), header, was, CellValue.FromNumber(1000.0), isHeld);
+
+            TableWritePlan plan = TableWriteMap.Write(read, Caps, new[] { Of("Notes", CellValue.Empty, true), Of(Thickness, CellValue.FromNumber(900.0), true) });
+
+            Assert.Equal(WriteOutcome.Conflict, plan.Refusal.Outcome);
+            Assert.Contains("holds a formula", plan.Refusal.Detail);
+            Assert.Null(TableWriteMap.Write(read, Caps, new[] { Of("Notes", CellValue.Empty, true) }).Refusal);
+
+            // What the user types in the add-in's own table goes over a formula, as it always did.
+            Assert.Null(TableWriteMap.Write(read, Caps, new[] { Of(Thickness, CellValue.FromNumber(900.0), false) }).Refusal);
+        }
+
+        // A new row of the project: Excel fills its calculated columns as it adds the row, and those cells are left out then.
+        [Fact]
+        public void Insert_of_a_new_row_of_the_project_leaves_what_Excel_fills()
+        {
+            var values = new Dictionary<string, CellValue> { ["Notes"] = CellValue.Empty, [Thickness] = CellValue.FromNumber(1200.0), [Cap] = CellValue.FromText("C1") };
+            TableRowInsert Of(IReadOnlyDictionary<string, CellValue> row) => Assert.Single(TableWriteMap.Insert(TwoCaps(), Caps, 2, new[] { row }).Inserts);
+
+            TableRowInsert added = Of(new RowCells(values, new NamelessCell[0], true));
+
+            Assert.True(added.KeepsFormulas);
+            Assert.Equal(new[] { 2, 3 }, added.Cells.Select(c => c.Column).OrderBy(c => c));
+            Assert.Equal(3, Assert.Single(TableWriteMap.Beside(added.Cells, column => column == 1)).Column);
+
+            // A deleted row that comes back in the add-in's own table is written whole, as it always was.
+            Assert.False(Of(new RowCells(values, new NamelessCell[0])).KeepsFormulas);
+            Assert.False(Of(values).KeepsFormulas);
+        }
+
         // What the project holds goes into the open workbook as it is: a text in a number column, and one in a column of the user's own.
         [Fact]
         public void Text_that_a_cell_held_is_written_as_text_in_any_column()

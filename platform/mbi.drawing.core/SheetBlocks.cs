@@ -18,8 +18,8 @@ namespace mbi.platform.drawing
         /// <summary>The band at a block's top that holds its label, in millimetres (the example's LBL).</summary>
         public const double LabelBandMm = 4;
 
-        /// <summary>The em of a block's label, in millimetres (the example), until #1469 gives it ISO 3098's capital height.</summary>
-        public const double LabelTextMm = 1.7;
+        /// <summary>The ISO 3098 capital height of a block's label in paper millimetres.</summary>
+        public const double LabelCapMm = 1.8;
 
         /// <summary>How far a block's label sits in from the block's left side, in millimetres (the example).</summary>
         public const double LabelInsetMm = 1.5;
@@ -118,8 +118,8 @@ namespace mbi.platform.drawing
                     new Point2(box.MaxX, box.MaxY), new Point2(box.MinX, box.MaxY),
                 }, true, stroke));
                 if (block.HasLabel)
-                    primitives.Add(new Label(default(EntityRef), new Point2(box.MinX + LabelInsetMm, box.MaxY - 1),
-                                             block.Label.ToUpper(CultureInfo.InvariantCulture), LabelTextMm * Label.CapHeightPerEm, SizeUnit.Paper,
+                    primitives.Add(new Label(default(EntityRef), new Point2(box.MinX + LabelInsetMm, box.MaxY - 0.5),
+                                             block.Label.ToUpper(CultureInfo.InvariantCulture), LabelCapMm, SizeUnit.Paper,
                                              LabelAlignment.TopLeft, 0, SheetRoles.BlockLabel));
             }
             return new Layer(id, SheetRoles.TableBorder, primitives, 0);

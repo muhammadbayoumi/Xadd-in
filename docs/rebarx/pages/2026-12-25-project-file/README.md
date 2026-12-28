@@ -60,6 +60,10 @@ The second version moves forward with every read and every write, table by table
 
 When Excel refuses a table, the rest wait, `Workbook.Save` is not called, and the banner says which.
 
+**A formula in the open workbook is never written over.** Its value is Excel's to work out, so another value of it is no change of the user's: a pile that was deleted here stays deleted when a formula beside it gives something else. Where the window holds another value once everything is written, the formula stands, and the banner says so: "P1, Diameter: a formula in Excel gives 640 and not 700. It was left as it is, and stands here too." What Excel fills by itself in a new row stays too. Where a formula gives a pile its mark, the pile is still one pile, and has the mark that Excel gives it.
+
+**The order of the rows is the open workbook's.** A row that both sides have never goes out and comes back only to stand elsewhere, since it would lose its format, its comments and its formulas. The window has no way to move a row, so its order is another one only after an Undo, or where a sorted workbook was closed unsaved. It then takes the workbook's order, and a new row stays under the one it was typed under. So there another order of a type's zones alone is no change of that type either.
+
 `Workbook.Save` also saves whatever else the user changed in that workbook. The window says so: "Excel saved Tower A.xlsx with everything changed in it."
 
 **The join** compares the remembered version, the window's and Excel's. It follows rows, not names: a row here is tied to the row it was by the window's own renames, a row in Excel by its key alone, and a name in a link's column means the row its side meant by it. What each row is called is settled last. **A cell is changed where somebody typed in it.** A pile whose type was renamed, added or deleted is not changed by that, so it raises no banner and comes back from no deletion. `TableDiff` is not used, since it pairs what is left by sheet row, and that can pair two unrelated rows: with N1 added above P2 and P2 renamed P9, it says that P2 became N1.

@@ -2032,22 +2032,51 @@ namespace RebarX.UI.Tests.Drawing
                 Label mark = Assert.Single(layer.Primitives.OfType<Label>(), l => l.Text == "P" + (i + 1));
                 Near(markers[i].Point.X, mark.Anchor.X);
                 Near(markers[i].Point.Y + 2.6, mark.Anchor.Y);
-                Near(1.8, mark.Em);
+                Near(1.8, mark.Size);
                 Assert.Equal(LabelAlignment.BottomCentre, mark.Alignment);
             }
             // No two piles of the grid share a place.
             Assert.Equal(24, markers.Select(m => m.Point).Distinct().Count());
         }
 
+        /// <summary>The column reserves the exact minimum, capped at four rows.</summary>
+        [Theory]
+        [InlineData(1, 34)]
+        [InlineData(2, 37)]
+        [InlineData(4, 51)]
+        [InlineData(5, 51)]
+        public void KeyPlanRoom(int rows, double height)
+        {
+            var schedule = Schedule(Enumerable.Range(0, rows).Select(i =>
+                new PileRow(i, "P" + i, "P1", 1000, 2000 + i, -2.5, -20.5)).ToArray());
+            var type = schedule.Types.Single();
+            var plan = schedule.KeyPlan(type);
+            RebarXSheet2.Column(100, Array.Empty<Revision>(), 0, plan, out double over);
+            RebarXSheet2.Column(100, Array.Empty<Revision>(), 0, null, out double empty);
+            Near(height, over - empty + SheetBlocks.LabelBandMm);
+            if (rows > 4) return; // Taller plans use the same space as four rows.
+            var box = new Bounds(0, 0, 150, height);
+            var parts = RebarXSheet2.KeyPlan(box, type, plan);
+            var page = SheetSize.A1.Paper;
+            var paper = new PaperTransform(page, 1, 1, page.Centre);
+            var font = SheetFont.Read(out _);
+            var ink = parts.OfType<Label>().ToDictionary(l => l.Text,
+                l => FontMeasure.OnPaper(l, paper, font, fromCapitals: true));
+            Assert.True(ink["N"].MinY > ink.Single(p => p.Key.StartsWith("PILE TYPE")).Value.MaxY);
+            foreach (var mark in plan.Select(p => ink[p.Pile.Row.Mark]))
+                foreach (var dot in parts.OfType<Marker>())
+                    Assert.True(mark.MaxY < dot.Point.Y - dot.Size / 2 || mark.MinY > dot.Point.Y + dot.Size / 2);
+        }
+
         [Theory]
         [InlineData(1, 34, 5)]
-        [InlineData(2, 36, 6)]
-        [InlineData(3, 42, 7)]
-        [InlineData(4, 48, 8)]
+        [InlineData(2, 37, 6)]
+        [InlineData(3, 44, 7)]
+        [InlineData(4, 51, 8)]
         public void Sheet2_KeyPlan_KeepsItsLeastRoom_HoweverLongTheLists(int rows, double least, int fewer)
         {
             // One reference more at a time, until the sheet refuses them: every sheet before has its key plan, at least as tall
-            // as its rows of piles need (6 mm apart, and its 30 mm of margins; one row, 34 mm). It was left empty just before
+            // as its rows of piles need (7 mm apart, and its 30 mm of margins; one row, 34 mm). It was left empty just before
             // the refusal (#1786). A plan of few rows keeps less room, so no sheet whose plan reads is refused for it.
             PileSchedule schedule = Schedule(Grid().Take(6 * rows).ToArray());
             PileTypeSchedule type = schedule.Types.Single(t => t.Mark == "P1");
@@ -2191,19 +2220,19 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(FillPattern.Solid, arrow.Pattern);
             Assert.Null(arrow.Stroke);
 
-            // N under it, 3.5 mm high.
+            // N under it, 2.5 mm high.
             Label north = Assert.Single(layer.Primitives.OfType<Label>(), l => l.Text == "N");
             Near(ax, north.Anchor.X);
             Near(box.MaxY - 26.5, north.Anchor.Y);
-            Near(3.5, north.Em);
+            Near(2.5, north.Size);
             Assert.Equal(LabelAlignment.BottomCentre, north.Alignment);
 
-            // The caption, centred 5 mm above the box's foot, 2.2 mm high: the type, and how many of its piles the plan shows.
+            // The caption, centred 4 mm above the box's foot, 1.8 mm high: the type, and how many of its piles the plan shows.
             Label caption = Assert.Single(layer.Primitives.OfType<Label>(), l => l.Text.StartsWith("PILE TYPE", StringComparison.Ordinal));
             Assert.Equal("PILE TYPE P1: THIS DRAWING (24 PILES)", caption.Text);
             Near(box.Centre.X, caption.Anchor.X);
-            Near(box.MinY + 5, caption.Anchor.Y);
-            Near(2.2, caption.Em);
+            Near(box.MinY + 4, caption.Anchor.Y);
+            Near(1.8, caption.Size);
             Assert.Equal(LabelAlignment.BottomCentre, caption.Alignment);
 
             // Every text as the other blocks' texts are (SheetBlockContent): paper sized, level, in the text's role. Nothing
