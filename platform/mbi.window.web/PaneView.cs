@@ -77,7 +77,8 @@ namespace mbi.window.web
         internal void Changed()
         {
             if (!page && !regions.SidePaneOpen) body = null;
-            if (body != null) Write();
+            // A page that opens can change the widths first. The page it replaces is not drawn again for them.
+            if (body != null && !(page && frame.PageDue)) Write();
         }
 
         private void Write()
@@ -161,7 +162,8 @@ namespace mbi.window.web
                 string key = message.Text("entity");
                 if (key.Length == 0) return FrameAnswer.Done;
                 if (body.Picked == null || entities == null || !entities.TryGetValue(key, out var entity)) return FrameAnswer.Dropped;
-                selections.Go(project, body.Picked(entity), stay: true);
+                // The side pane's drawing keeps the keyboard. The page's own is gone when the tables open.
+                selections.Go(project, body.Picked(entity), stay: !page);
                 return FrameAnswer.Done;
             }
 

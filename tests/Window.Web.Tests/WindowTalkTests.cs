@@ -501,6 +501,42 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_page_that_is_left_is_not_drawn_again_for_the_widths_of_the_next()
+        {
+            using var sample = PumpX.Sample(this);
+            using var pages = new PumpX().CreatePages(sample, sample.Open);
+            using var talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
+            talk.Add(new FrameProject(sample, pages, Array.Empty<string>()));
+            Ready(talk, Run);
+            void Open(string page) => Say(talk, "open", $",\"project\":\"{sample.Key}\",\"page\":\"{page}\",\"tab\":\"\"");
+            Open("sheet");
+            Press(talk, Button(Run()[0], "Expand"));
+            Run();
+            // The sheet waits for the page's width, and another page gives the width back.
+            Assert.DoesNotContain(Ready(talk, Run), m => m.Contains("\"room\":\"page\""));
+            Open("list");
+            var all = Run();
+            Assert.Contains("table", Kinds(all));
+            Assert.DoesNotContain(all, m => m.Contains("\"room\":\"page\""));
+        }
+
+        [Fact]
+        public void A_pick_on_the_page_gives_the_keyboard_to_the_row_it_opens()
+        {
+            using var sample = PumpX.Sample(this);
+            using var pages = new PumpX().CreatePages(sample, sample.Open);
+            using var talk = Talk();
+            talk.Add(new FrameProject(sample, pages, Array.Empty<string>()));
+            Ready(talk, Run);
+            Say(talk, "open", $",\"project\":\"{sample.Key}\",\"page\":\"sheet\",\"tab\":\"\"");
+            Run();
+            Say(talk, "picked", ",\"room\":\"page\",\"entity\":\"row:sizes/P-1\"");
+            string go = Assert.Single(Run(), m => m.StartsWith("{\"t\":\"go\""));
+            Assert.Contains("\"row\":1", go);
+            Assert.Contains("\"stay\":false", go);
+        }
+
+        [Fact]
         public void A_sheet_choice_must_name_the_open_page_and_project()
         {
             using var sample = PumpX.Sample(this);

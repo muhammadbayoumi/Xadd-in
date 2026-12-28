@@ -134,7 +134,8 @@ namespace mbi.samples
                 }
                 return new DrawingBody(sheets, view, id => { view = id; BodyChanged?.Invoke("sheet"); },
                     new RowChoice("Pump", keys.Select(key => new ChoiceRowItem(key)), pump,
-                        key => { pump = key; sheets = null; BodyChanged?.Invoke("sheet"); }));
+                        key => { pump = key; sheets = null; BodyChanged?.Invoke("sheet"); }),
+                    picked: shape => PagePlace.Of("pumps", shape));
             }
 
             private DrawingView Layout()

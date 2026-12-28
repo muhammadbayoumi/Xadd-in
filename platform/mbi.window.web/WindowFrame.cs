@@ -82,6 +82,9 @@ namespace mbi.window.web
         /// <summary>What the page shows; null while it is empty or loading, or where its body could not be read.</summary>
         internal PageData PageBody => pageBody;
 
+        /// <summary>Whether another page, or another body of this one, is on its way: <see cref="PageBody"/> is then the one before.</summary>
+        internal bool PageDue => stalePage;
+
         /// <summary>The text that names a page and its project: two projects of one product have the same page ids.</summary>
         // The length prefix separates the ids even when either contains a separator.
         internal static string PlaceOf(string project, string page) => FormattableString.Invariant($"{project.Length}:{project}{page}");
