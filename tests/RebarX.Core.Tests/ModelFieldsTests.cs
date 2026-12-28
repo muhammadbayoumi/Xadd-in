@@ -234,18 +234,18 @@ namespace RebarX.Core.Tests
         {
             Assert.Equal("CoordinateGrid=Wgs84UtmZone38N; CslAboveCutOff=1000; CslTubeDiameter=50; OverCasting=1000; "
                          + "PositionTolerance=75; SettingOutPiles=KeyPlanPiles; SpacerFewest=4; SpacerSpacing=2400; "
-                         + "TestPileTitle=TestPileType; VerticalityTolerance=75", AllHanded(new Input().Build()));
+                         + "TestPileTitle=TestPileType; VerticalityTolerance=75; ZoneLengths=BesideTheLine", AllHanded(new Input().Build()));
 
             var typed = new PilePreferences(12000, 40, 60, 40, 100, cslTubeDiameter: 60, cslAboveCutOff: 500, spacerFewest: 6,
                                             spacerSpacing: 3000, overCasting: 800, positionTolerance: 50, verticalityTolerance: 100,
                                             testPileTitle: TestPileTitle.PileTypeTestPile, settingOutPiles: SettingOutPiles.Type,
-                                            barShapeReference: Shapes);
+                                            barShapeReference: Shapes, zoneLengths: ZoneLengths.InTheLine);
             Assert.Equal("CoordinateGrid=Wgs84UtmZone38N; CslAboveCutOff=500; CslTubeDiameter=60; OverCasting=800; "
                          + "PositionTolerance=50; SettingOutPiles=Type; SpacerFewest=6; SpacerSpacing=3000; "
-                         + "TestPileTitle=PileTypeTestPile; VerticalityTolerance=100", AllHanded(Build(typed)));
+                         + "TestPileTitle=PileTypeTestPile; VerticalityTolerance=100; ZoneLengths=InTheLine", AllHanded(Build(typed)));
         }
 
-        /// <summary>A refused value is handed on as none, neither as typed nor as its default, and the other nine stay.</summary>
+        /// <summary>A refused value is handed on as none, neither as typed nor as its default, and the others stay.</summary>
         [Theory]
         [InlineData(PileTables.CslTubeDiameter, 201)]
         [InlineData(PileTables.CslAboveCutOff, 3001)]
@@ -257,12 +257,26 @@ namespace RebarX.Core.Tests
         [InlineData(PileTables.TestPileTitle, 2)]
         [InlineData(PileTables.SettingOutPiles, 3)]
         [InlineData(PileTables.CoordinateGrid, 1)]
+        [InlineData(PileTables.ZoneLengths, 2)]
         public void The_schedule_hands_on_no_refused_value(string column, double refused)
         {
             PileSchedule schedule = Build(Refused(column, refused));
 
             Assert.Null(Handed(schedule, column));
             Assert.Equal(1, typeof(CheckedInputs).GetProperties().Count(p => p.GetValue(schedule.Inputs) == null));
+        }
+
+        /// <summary>Each type carries the way its zones' lengths are written (#2520): a refused one stops no drawing, which takes the default.</summary>
+        [Theory]
+        [InlineData(0, ZoneLengths.BesideTheLine)]
+        [InlineData(1, ZoneLengths.InTheLine)]
+        [InlineData(2, ZoneLengths.BesideTheLine)]
+        public void A_type_carries_the_way_its_zone_lengths_are_written(int typed, ZoneLengths drawn)
+        {
+            PileSchedule schedule = Build(Refused(PileTables.ZoneLengths, typed));
+            Assert.NotEmpty(schedule.Types);
+            Assert.All(schedule.Types, type => Assert.Equal(drawn, type.ZoneLengths));
+            if (typed == 2) RefusedAlone(schedule, PileTables.Settings, 0, PileTables.ZoneLengths, 0, 1);
         }
 
         private static PilePreferences Refused(string column, double value)
@@ -275,6 +289,8 @@ namespace RebarX.Core.Tests
                     return new PilePreferences(12000, 40, 60, 40, 100, settingOutPiles: (SettingOutPiles)(int)value, barShapeReference: Shapes);
                 case PileTables.CoordinateGrid:
                     return new PilePreferences(12000, 40, 60, 40, 100, coordinateGrid: (CoordinateGrid)(int)value, barShapeReference: Shapes);
+                case PileTables.ZoneLengths:
+                    return new PilePreferences(12000, 40, 60, 40, 100, zoneLengths: (ZoneLengths)(int)value, barShapeReference: Shapes);
                 default:
                     return Typed(column, value);
             }

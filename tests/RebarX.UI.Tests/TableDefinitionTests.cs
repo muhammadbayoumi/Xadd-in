@@ -112,6 +112,7 @@ namespace RebarX.UI.Tests
                     "Spiral height in the pile cap | Number | optional | mm",
                     "Spiral and rings 75 mm from head | Boolean | optional | ",
                     "Legal owner | Choice | optional |  | Contractor; Contractor's designer; Owner's consultant; Owner's designer; PMO; Owner",
+                    "Zone lengths | Choice | optional |  | Beside the line; In a break of the line",
                     "Warning choices | Text | optional | ",
                 },
                 [PileTables.Types] = new[]
@@ -377,6 +378,7 @@ namespace RebarX.UI.Tests
                 CellValue.FromText("ACI 318-25"),   // the code a cage is checked against (#1522)
                 CellValue.FromBoolean(false), CellValue.Empty, CellValue.FromBoolean(true),
                 CellValue.FromText("Contractor"),   // the title block's legal owner (#1557)
+                CellValue.FromText("Beside the line"),   // the elevation's zone lengths (#2520)
                 CellValue.Empty,   // Warning choices
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
