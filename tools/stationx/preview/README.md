@@ -1,8 +1,16 @@
 # StationX developer preview
 
-Run the StationX project and Alignment pages in the shared WebView2 window without starting Excel or installing an add-in. This Windows host uses .NET Framework 4.8 and the WebView2 Runtime. Build from the repository root with the .NET SDK.
+Run the StationX project and Alignment pages in the shared WebView2 window without starting Excel or installing an add-in. This Windows host uses .NET Framework 4.8 and the WebView2 Runtime. For the packaged preview, extract the entire zip and drop the example workbook onto `StationX.Preview.exe`.
+
+## Build A5 from source
+
+The shared window batches its generated page files separately. A5 needs the current React sources for the facts and findings panes. In a disposable checkout, build those assets before compiling the preview with the .NET SDK. Keep the generated files in that checkout only. The packaged preview already includes them.
 
 ```powershell
+Push-Location platform/mbi.window.web/app
+npm ci --ignore-scripts
+npm run build
+Pop-Location
 dotnet build tools/stationx/preview/StationX.Preview.csproj -c Release
 $preview = '.\tools\stationx\preview\bin\Release\net48\StationX.Preview.exe'
 & $preview
@@ -16,7 +24,13 @@ With no argument the preview creates an in-memory project. To open an existing S
 
 ## Try the plan
 
-The bundled `StationX-Curve-A4.xlsx` example has four elements. Drop the workbook on the executable to open it. The alignment runs from 1+000.000 to 1+360.000. Select row 3 to highlight the right-hand arc, then select **Results** to see both ends, or **Curves** for its centre and signed deflection. **Inputs** returns to the editable table. All views keep the source rows in file order. StationX computes the alignment in ascending No. order.
+The bundled `StationX-Curve-A5.xlsx` example has four elements. The alignment runs from 1+000.000 to 1+360.000. Select row 3 to highlight the right-hand arc, then select **Results** to see both ends, or **Curves** for its centre and signed deflection. **Inputs** returns to the editable table. All views keep the source rows in file order. StationX computes the alignment in ascending No. order.
+
+## Explore the side pane
+
+- Select the arc in row 3 and open **Details** for the station range, centre, radii, coordinates and directions. Select a start setting for an overview.
+- Open **Help** and move between Length, Start radius and Turn. The first card explains the selected field. Try the same in **Results** and **Curves**.
+- Enter 0 for a length and leave the row. Choose **Issues** or the count at the bottom. Selecting an issue takes you to the input when the row can be identified. A separate button can apply an available single-cell correction. Use Undo to restore the previous value. StationX skips ambiguous destinations and leaves renumbering to you.
 
 Choose **Add numbered row** for a new row numbered above the largest existing No. Use **Add element** or paste for a specific number, including one between existing numbers. A straight takes only a length. An arc needs a start radius and turn. An optional end radius must match. For a clothoid, leave the radius blank at a tangent. Deflections are positive clockwise. The grid and station intervals follow the extent of the alignment. The scale bar zooms with the drawing.
 

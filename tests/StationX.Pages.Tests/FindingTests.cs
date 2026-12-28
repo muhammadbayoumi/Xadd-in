@@ -98,6 +98,9 @@ namespace StationX.Pages.Tests
             var table = Assert.Single(TableFindings.Of(result.Snapshot, _product.SectionOf));
             Assert.Equal(table.Key, finding.Key);
             Assert.Contains("H-05", finding.Detail);
+            var destinations = StationIssues.IndexRows(result.Snapshot);
+            Assert.Null(destinations[TableEntities.Row(Elements, "4")]);
+            Assert.NotNull(destinations[TableEntities.Row(Project, "Project name")]);
             var fix = finding.Fixes.Single(f => f.Kind == FixKind.Edit);
             var sets = fix.Build(result.Snapshot).Sets;
             Assert.Equal(new[] { 5, 6 }, sets.Select(s => s.Row.SheetRow));

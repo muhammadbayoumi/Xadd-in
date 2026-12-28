@@ -4,6 +4,7 @@ using System.Linq;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.modules;
+using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.stationx.core;
 using mbi.window.core;
@@ -18,6 +19,7 @@ namespace mbi.stationx.ui
         internal const string Project = "project";
         private const string Plan = "plan";
         private const string Report = "report";
+        private const string Issues = "issues", Details = "details", Help = "help";
         private static readonly ChoiceRowItem[] Views =
         {
             new ChoiceRowItem(AlignmentTable.Inputs), new ChoiceRowItem(AlignmentTable.Results),
@@ -30,7 +32,9 @@ namespace mbi.stationx.ui
         private readonly StationProject _work;
         private readonly WindowPage _alignment;
         private readonly WindowPage _report = new WindowPage(Report, "Report");
-        private readonly StatusItem _status = new StatusItem("stationx.report", "Report", opensPage: Report);
+        private readonly StatusItem _status = new StatusItem("stationx.issues", "Issues", opensTab: Issues);
+        private readonly StationIssues _issues;
+        private string _page = Alignment;
         private string _view = AlignmentTable.Inputs;
         private readonly WindowPage _settings = new WindowPage(Project, "Project");
         private readonly TablePart _numbers = SettingsPart(false);
@@ -47,11 +51,18 @@ namespace mbi.stationx.ui
             _alignment = new WindowPage(Alignment, "Alignment", new[] { add }, opensWithTab: Plan);
             var element = new PageElement("geometry", "Geometry", new[] { _alignment, _settings, _report });
             var group = new PageGroup("stationx", "StationX", PageGroupKind.Module, new[] { element }, StationProduct.Icon);
-            Content = new WindowContent(new[] { group }, new[] { new SideTab(Plan, "Plan") }, new[] { _status });
+            Content = new WindowContent(new[] { group }, new[]
+            {
+                new SideTab(Plan, "Plan"), new SideTab(Details, "Details"),
+                new SideTab(Issues, "Issues"), new SideTab(Help, "Help")
+            }, new[] { _status });
             _elements = new AlignmentTable(project, work);
+            _issues = new StationIssues(project, work, PlaceOf, Offer);
             Refresh();
             _project.Edits.ModelChanged += Changed;
+            _project.Findings.Changed += Checked;
             _alignment.Selection.Changed += Selected;
+            _settings.Selection.Changed += Selected;
         }
 
         internal static bool TextSetting(string key) => StationProduct.Settings.Settings.Any(s =>
@@ -73,7 +84,13 @@ namespace mbi.stationx.ui
         {
             if (name == _view || !Views.Any(item => item.Text == name)) return;
             _view = name;
+            if (_alignment.Close("correction"))
+            {
+                CalculationNotice(_work.Read);
+                StatusChanged?.Invoke();
+            }
             BodyChanged?.Invoke(Alignment);
+            UpdateFacts();
         }
 
         // An explicit command keeps the normal Add and paste paths free to accept hand-picked
@@ -116,15 +133,47 @@ namespace mbi.stationx.ui
         {
             ProjectRead read = _work.Read;
             if (pageOrTabId == Plan) return Drawing(read);
-            if (pageOrTabId == Report) return StationReport.Body(_project, read);
-            if (pageOrTabId != Project && pageOrTabId != Alignment)
+            if (pageOrTabId == Issues) return _issues.Body;
+            if (pageOrTabId == Details) return StationDetails.Body(read, _project.Edits.Current, CurrentSelection);
+            if (pageOrTabId == Help)
+            {
+                var focus = CurrentSelection;
+                return StationHelp.Body(focus?.TableId, focus?.Column, focus?.TableId == T1 ? focus.Key : null,
+                    _page == Alignment ? _view : _page);
+            }
+            if (pageOrTabId != Project && pageOrTabId != Alignment && pageOrTabId != Report)
                 throw new ArgumentException("Unknown StationX page or tab.", nameof(pageOrTabId));
+            // The window reads the active page before its pane. Switching to Report has no
+            // table cursor, so it cannot rely on a selection notification to clear old details.
+            if (_page != pageOrTabId)
+            {
+                _page = pageOrTabId;
+                UpdateFacts();
+            }
+            if (pageOrTabId == Report) return StationReport.Body(_project, read);
             if (!read.CanEdit)
                 return new StartBody("Check the table layout", "This project cannot be edited in this version of StationX.");
             if (pageOrTabId == Project) return new TablesBody(_names);
             var choice = new RowChoice("View", Views, _view, Choose, AlignmentTable.Summary(read));
             var elements = _elements.Part(_view);
             return _view == AlignmentTable.Inputs ? new TablesBody(choice, _numbers, elements) : new TablesBody(choice, elements);
+        }
+
+        private PageSelection CurrentSelection
+        {
+            get
+            {
+                if (_page == Project) return _settings.Selection.Current;
+                if (_page != Alignment) return null;
+                var selected = _alignment.Selection.Current;
+                return _view != AlignmentTable.Inputs && selected?.TableId == T1 ? null : selected;
+            }
+        }
+
+        private void UpdateFacts()
+        {
+            BodyChanged?.Invoke(Details);
+            BodyChanged?.Invoke(Help);
         }
 
         private DrawingBody Drawing(ProjectRead read)
@@ -161,25 +210,87 @@ namespace mbi.stationx.ui
             _project.Check();
         }
 
+        private void Checked(object sender, FindingsChanged change)
+        {
+            RefreshStatus(_work.Read);
+            StatusChanged?.Invoke();
+        }
+
+        private void RefreshStatus(ProjectRead read)
+        {
+            var set = _project.Findings.Current;
+            bool current = set.InputFingerprint == _project.Edits.Current.Fingerprint;
+            if (current && set.ChecksFailed)
+            {
+                _status.Tone = StatusTone.Warning;
+                _status.Text = "Checks incomplete · Issues";
+                return;
+            }
+            int errors = current ? set.Count(Severity.Error) : read.Issues.Count(i => i.Severity == IssueSeverity.Error);
+            int warnings = current ? set.Count(Severity.Warning) : read.Issues.Count(i => i.Severity == IssueSeverity.Warning);
+            _status.Tone = errors > 0 ? StatusTone.Error : warnings > 0 ? StatusTone.Warning : StatusTone.Success;
+            _status.Text = errors + (errors == 1 ? " error" : " errors") + " · " + warnings +
+                (warnings == 1 ? " warning" : " warnings") + " · Issues";
+        }
+
+        // Choosing a finding only navigates. A separate button can apply a single
+        // suggested value for that very cell through the project's undo stack.
+        private void Offer(string page, Finding finding)
+        {
+            var target = page == Project ? _settings : _alignment;
+            var snapshot = _project.Edits.Current;
+            _settings.Close("correction");
+            _alignment.Close("correction");
+            CalculationNotice(_work.Read);
+            if (_project.ReadOnlyReason == null)
+            {
+                var actions = new List<PageAction>();
+                foreach (var fix in finding.Fixes)
+                {
+                    if (Correction(snapshot, finding, fix) == null) continue;
+                    actions.Add(new PageAction("stationx.fix." + actions.Count, fix.Label, null,
+                        new ButtonAction(() => ApplyCorrection(snapshot, finding, fix))));
+                    if (actions.Count == 2) break;
+                }
+                if (actions.Count != 0)
+                {
+                    if (target == _alignment) target.Close("calculation");
+                    target.Show(new PageBanner("correction", finding.Title, BannerKind.Warning, actions, stays: true));
+                }
+            }
+            StatusChanged?.Invoke();
+        }
+
+        private static EditBatch Correction(WorkbookSnapshot snapshot, Finding finding, FixCommand fix)
+        {
+            if (fix.Kind != FixKind.Edit) return null;
+            var batch = fix.Build(snapshot);
+            if (batch == null || batch.Sets.Count != 1 || batch.Inserts.Count != 0 || batch.Deletes.Count != 0) return null;
+            var set = batch.Sets[0];
+            if (set.TableId == T2 && set.Header == "No.") return null;
+            var cell = TableEntities.Cell(set.TableId, set.Row.Key, set.Header);
+            return finding.Subjects.Count > 0 && finding.Subjects[0].Equals(cell) ? batch : null;
+        }
+
+        private void ApplyCorrection(WorkbookSnapshot snapshot, Finding finding, FixCommand fix)
+        {
+            if (!ReferenceEquals(snapshot, _project.Edits.Current) || !_work.Read.CanEdit ||
+                _project.ReadOnlyReason != null || !finding.Fixes.Contains(fix)) return;
+            var batch = Correction(snapshot, finding, fix);
+            if (batch == null || (batch.Sets[0].TableId == T2 && _view != AlignmentTable.Inputs)) return;
+            var result = _project.Edits.Submit(batch);
+            if (result.Status == EditStatus.Refused) Notice(result.Detail ?? "Check the current input and try again.");
+        }
+
         private void Refresh()
         {
             var read = _work.Read;
             _alignment.Count = _project.Edits.Current.Tables.TryGetValue(T2, out var table) ? table.Rows.Count : 0;
-            int errors = read.Issues.Count(i => i.Severity == IssueSeverity.Error);
-            int warnings = read.Issues.Count(i => i.Severity == IssueSeverity.Warning);
-            _status.Tone = errors > 0 ? StatusTone.Error : warnings > 0 ? StatusTone.Warning : StatusTone.Success;
-            _status.Text = errors + (errors == 1 ? " error" : " errors") + " · " + warnings +
-                (warnings == 1 ? " warning" : " warnings") + " · View report";
+            RefreshStatus(read);
+            _settings.Close("correction");
+            _alignment.Close("correction");
             _alignment.Close("add");
-            _alignment.Close("calculation");
-            if (read.CanEdit && errors > 0)
-            {
-                var issue = read.Issues.First(i => i.Severity == IssueSeverity.Error);
-                var source = issue.Cells.FirstOrDefault();
-                issue.Data.TryGetValue("setting", out string setting);
-                var message = StationFindings.Title(issue, source, setting);
-                _alignment.Show(new PageBanner("calculation", message, BannerKind.Warning, stays: true));
-            }
+            CalculationNotice(read);
             if (read.CanEdit)
             {
                 _alignment.Close("layout");
@@ -193,6 +304,17 @@ namespace mbi.stationx.ui
             }
         }
 
+        private void CalculationNotice(ProjectRead read)
+        {
+            _alignment.Close("calculation");
+            var issue = read.Issues.FirstOrDefault(i => i.Severity == IssueSeverity.Error);
+            if (!read.CanEdit || issue == null) return;
+            var source = issue.Cells.FirstOrDefault();
+            issue.Data.TryGetValue("setting", out string setting);
+            var message = StationFindings.Title(issue, source, setting);
+            _alignment.Show(new PageBanner("calculation", message, BannerKind.Warning, stays: true));
+        }
+
         private void Changed(object sender, ModelChange change)
         {
             Refresh();
@@ -201,14 +323,21 @@ namespace mbi.stationx.ui
             BodyChanged?.Invoke(Plan);
             BodyChanged?.Invoke(Project);
             BodyChanged?.Invoke(Report);
+            UpdateFacts();
         }
 
-        private void Selected(object sender, SelectionChangedEventArgs args) => BodyChanged?.Invoke(Plan);
+        private void Selected(object sender, SelectionChangedEventArgs args)
+        {
+            if (sender == _alignment.Selection) BodyChanged?.Invoke(Plan);
+            UpdateFacts();
+        }
 
         public void Dispose()
         {
             _project.Edits.ModelChanged -= Changed;
+            _project.Findings.Changed -= Checked;
             _alignment.Selection.Changed -= Selected;
+            _settings.Selection.Changed -= Selected;
         }
     }
 }
