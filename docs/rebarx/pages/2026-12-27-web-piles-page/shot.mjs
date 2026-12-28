@@ -2,14 +2,14 @@
 // each look and size in sheets/, and one close-up for each line of crops.json in crops/. It installs nothing. v26 takes its
 // typefaces from the network. The other two's own pictures are kept in <folder>/v26 and <folder>/frame, to measure a close-up on.
 // What a picture shows that the owner has not answered yet stands in its caption: waits below, and "waits" of a line of crops.json.
-// usage: node shot.mjs <capture folder> [piles|pile-types|schedule|cage]
+// usage: node shot.mjs <capture folder> [piles|pile-types|schedule|cage|drawing]
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-const pageName = process.argv[3] ?? 'piles', types = pageName === 'pile-types', schedule = pageName === 'schedule', cage = pageName === 'cage';
-if (!process.argv[2] || !['piles', 'pile-types', 'schedule', 'cage'].includes(pageName)) throw new Error('Expected a capture folder and piles, pile-types, schedule or cage');
+const pageName = process.argv[3] ?? 'piles', types = pageName === 'pile-types', schedule = pageName === 'schedule', cage = pageName === 'cage', drawing = pageName === 'drawing';
+if (!process.argv[2] || !['piles', 'pile-types', 'schedule', 'cage', 'drawing'].includes(pageName)) throw new Error('Expected a capture folder and piles, pile-types, schedule, cage or drawing');
 const here = import.meta.dirname, folder = resolve(process.argv[2]), temp = mkdtempSync(join(tmpdir(), 'piles-page-'));
 const concept = pathToFileURL(join(here, '..', '2026-12-16-piles-module-concept-v26', 'v26.html')).href;
 const drawn = pathToFileURL(join(here, '..', '..', '..', 'platform', 'pages', '2026-12-26-web-window-frame', 'index.html')).href;
@@ -20,7 +20,9 @@ const looks = ['clay-light', 'clay-dark', 'mint-light', 'mint-dark'], high = { 1
 // Our states that the other two have, and how each comes to them. v26's piles are words, so in no cell of it can a person type,
 // choose from a list, mark a range or open a menu: refused, list, range and row-menu have nothing beside them.
 const calculate = "document.querySelector('#v16calc').click()";
-const v26States = cage ? {
+const v26States = drawing ? {
+  rest: "document.querySelector('#v17mv').click(); document.querySelector('.mn17 [data-x17]').click(); document.querySelector('#ptabs [data-tab=sheet]').click()",
+} : cage ? {
   rest: '',
   zone: `document.querySelector('[data-z14="spiral|0"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))`,
   long: `document.querySelector('[data-zt15=long]').click(); document.querySelector('#main tr[data-z="long|0"]').scrollIntoView({block:'center'})`,
@@ -75,7 +77,7 @@ const send = (method, params = {}) => new Promise((done, failed) => { waiting[++
 const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
 ({ sessionId: session } = await send('Target.attachToTarget', { targetId, flatten: true }));
 await send('Page.enable');
-if (types || schedule || cage) {
+if (types || schedule || cage || drawing) {
   await send('Network.enable');
   await send('Network.setBlockedURLs', { urls: ['http://*', 'https://*'] });
 }
@@ -119,23 +121,31 @@ for (const look of looks) for (const width of [1100, 600]) {
     if (state === 'sidebar-over' && width > 600) continue;    // where it has room it makes the sidebar narrower instead
     const height = Math.max(600, high[width]);
     await open(concept, width + 28, height + 90, scale, theme === 'dark');
-    await run(`document.head.insertAdjacentHTML('beforeend', '<style>.rvpin { display: none !important }</style>'); document.querySelector('#dLook [data-v="${pack}"]').click(); document.querySelector('#recog')?.click(); document.querySelector('#side [data-pg="${cage ? 'cage' : schedule ? 'schedule' : types ? 'types' : 'piles'}"]')?.click(); 1`);
+    await run(`document.head.insertAdjacentHTML('beforeend', '<style>.rvpin { display: none !important }</style>'); document.querySelector('#dLook [data-v="${pack}"]').click(); document.querySelector('#recog')?.click(); document.querySelector('#side [data-pg="${cage || drawing ? 'cage' : schedule ? 'schedule' : types ? 'types' : 'piles'}"]')?.click(); 1`);
     const page = await run(`document.querySelector('#main').innerText + ' | ' + document.querySelector('#side [aria-current="page"]')?.textContent + ' | ' + document.querySelector('#win').dataset.look`);
-    const marks = cage ? ['P1', 'P2', 'P3', 'Spiral'] : schedule ? ['RebarX_BBS', 'RebarX_MassBySize', 'RebarX_MassByType'] : types ? ['P1', 'P2', 'P3', 'New pile type'] : ['A-01', 'A-02', 'A-03', 'B-01', 'B-02'];
-    must(!page.includes('No RebarX element in this workbook') && marks.every(mark => page.includes(mark)) && (schedule || cage ? page.endsWith(' | ' + pack) : page.endsWith(`${types ? 'Pile types3' : 'Piles'} | ${pack}`)), `Wrong v26 page in ${look} at ${width}: ${page}`);
+    const marks = cage || drawing ? ['P1', 'P2', 'P3', 'Spiral'] : schedule ? ['RebarX_BBS', 'RebarX_MassBySize', 'RebarX_MassByType'] : types ? ['P1', 'P2', 'P3', 'New pile type'] : ['A-01', 'A-02', 'A-03', 'B-01', 'B-02'];
+    must(!page.includes('No RebarX element in this workbook') && marks.every(mark => page.includes(mark)) && (schedule || cage || drawing ? page.endsWith(' | ' + pack) : page.endsWith(`${types ? 'Pile types3' : 'Piles'} | ${pack}`)), `Wrong v26 page in ${look} at ${width}: ${page}`);
     if (schedule || (cage && !['rest', 'zone'].includes(state))) {
       await run("if (document.querySelector('#win').dataset.pane === 'open') document.querySelector('#tPane').click(); 1");
       await still();
     }
     await run(`{ ${way} }; 1`);
     if (cage && state === 'zone') must(await run(`!!document.querySelector('[data-z14="spiral|0"][aria-current=true]')`), 'First spiral band missing');
-    if (!types && !schedule && !cage) must(await run(`Promise.all(['600 15px Poppins', '14px Inter'].map((font) => document.fonts.load(font))).then((found) => found.every((faces) => faces.length > 0), () => false)`), 'The typefaces of v26 did not come. They are on the network.');
+    if (drawing) must(await run("!!document.querySelector('#v15dxf') && document.querySelector('#d2').innerText.includes('Sheet')"), 'No widened Sheet');
+    if (!types && !schedule && !cage && !drawing) must(await run(`Promise.all(['600 15px Poppins', '14px Inter'].map((font) => document.fonts.load(font))).then((found) => found.every((faces) => faces.length > 0), () => false)`), 'The typefaces of v26 did not come. They are on the network.');
     await still();
     const box = await boxOf(`document.querySelector('#win')`);
     must(Math.round(box[2]) === width && Math.round(box[3]) === height, `v26's window is ${box[2]} × ${box[3]} and not ${width} × ${height}.`);
     keep('v26', `${state}-${look}-${width}`, await shoot(box));
+    if (drawing) {
+      await run("document.querySelector('#v15dxf').scrollIntoView({block:'center'})");
+      await still();
+      const button = await boxOf("document.querySelector('#v15dxf')");
+      must(button[1] >= box[1] && button[1] + button[3] <= box[1] + box[3], 'Export DXF outside the window');
+      keep('v26', `export-${look}-${width}`, await shoot(box));
+    }
   }
-  if (schedule || cage) continue;
+  if (schedule || cage || drawing) continue;
   // The frame: its page draws each picture again with its own code, one under the other, so none is made smaller.
   await open(drawn, 1240, 900, scale, theme === 'dark');
   await run(`document.head.insertAdjacentHTML('beforeend', '<style>.two { grid-template-columns: 1fr !important } .in { max-width: 1140px !important } * { animation: none !important; transition: none !important }</style>'); 1`);
@@ -162,6 +172,31 @@ async function draw(file, style, body) {
   await open(pathToFileURL(join(temp, 'sheet.html')).href, 2400, 1200, 1);
   await still();
   writeFileSync(file, await shoot(await boxOf('document.body')));
+}
+if (drawing) {
+  const out = join(here, '..', '2026-12-28-web-drawing', 'sheets');
+  mkdirSync(out, { recursive: true });
+  const placement = pathToFileURL(join(here, '..', '2026-12-20-t6-sheet-placement', 'index.html')).href;
+  for (const look of looks) {
+    const pack = look.split('-')[0];
+    await open(placement, 2400, 1200, 1);
+    await run(`document.body.replaceChildren(document.querySelector('#${pack}-a figure svg')); document.body.style='margin:0;padding:0'; document.querySelector('svg').style='display:block;width:1100px;height:640px'`);
+    await still();
+    const a = await shoot(await boxOf("document.querySelector('svg')"));
+    for (const width of [1100, 600]) {
+      const key = `${look}-${width}`;
+      const states = { rest: 'Sheet 2 · Fit', head: 'Pile head', three: 'Sheet 3 · sections', warning: 'Warnings', none: 'No sheet', menu: 'Export options', pane: 'Drawing beside the pane' };
+      if (key === 'clay-light-1100') states.omitted = 'Type not drawn';
+      for (const [state, title] of Object.entries(states)) {
+        const panels = [[mine(state + '-' + key), `Build 19 · ${look.replace('mint', 'supabase')} · ${width} × ${high[width]}`],
+          [theirs.v26[(state === 'menu' ? 'export-' : 'rest-') + key], `v26 · Sheet · ${width} × ${Math.max(600, high[width])}`]];
+        if (state === 'rest') panels.push([a, `O1 · A · ${pack} light · 1100 × 640`]);
+        await draw(join(out, state + '-' + key + '.png'), 'body { padding: 12px } main { display:flex; gap:12px } img { display:block; margin-top:6px } h1 { font-size:18px; margin:0 0 10px }',
+          `<h1>${title}</h1><main>${panels.map(([png, label]) => `<figure>${label}${image(png, 'width=' + width)}</figure>`).join('')}</main>`);
+      }
+    }
+  }
+  await stop();
 }
 if (types || schedule || cage) {
   const out = join(here, '..', cage ? '2026-12-28-web-cage' : schedule ? '2026-12-28-web-schedule' : '2026-12-28-web-pile-types', 'sheets');
