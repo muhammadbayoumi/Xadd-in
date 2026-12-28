@@ -292,6 +292,8 @@ export class Table {
   }
 
   private notes(head: BodyToPage['table']['head']) {
+    // The results come anew with every change, also while the user reads the lines.
+    const before = this.lists.map(list => ({ top: list.scrollTop, focused: list === document.activeElement }));
     for (const list of this.lists) {
       this.sizes.unobserve(list);
       list.remove();
@@ -314,6 +316,10 @@ export class Table {
     }
     if (head.lines?.length) add(this.card, head.lines).id = this.cursorId + '-lines';
     this.listStops();
+    before.slice(0, this.lists.length).forEach(({ top, focused }, at) => {
+      this.lists[at].scrollTop = top;
+      if (focused) this.lists[at].focus({ preventScroll: true });
+    });
   }
 
   private captionLine(head: BodyToPage['table']['head']) {
