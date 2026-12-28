@@ -385,6 +385,25 @@ namespace RebarX.UI.Tests
             Assert.Contains(" To take the spiral to it, leave", detail);
         }
 
+        /// <summary>Z-02 where the toe, not the zones' ends, leaves no room (#2490): it names the cage's length, and what sets the toe.</summary>
+        [Theory]
+        [InlineData(140, true, null, "spiral", "P1 has no spiral: no turn fits above the pile's toe.",
+            "The spiral runs from 75 mm below the top of the cage to 75 mm above the toe, and the toe is 140 mm down. Check Cage length in Pile types: it is 140 mm. "
+            + "To keep it, leave 75 mm or more between the cage and the toe: correct Bottom cover in Pile types.")]
+        [InlineData(60, false, -0.07, "ring", "P1 has no rings: none fits above the pile's toe.",
+            "The rings stand from the top of the cage to 75 mm above the toe, and the toe is 70 mm down. Check Cage length in Pile types: it is 60 mm. "
+            + "To keep it, leave 75 mm or more between the cage and the toe: correct Toe in Piles.")]
+        [InlineData(60, true, null, "spiral", "P1 has no spiral: its cage, 60 mm long, ends before the first turn, 75 mm down.", "Correct Cage length in Pile types.")]
+        public void A_toe_that_leaves_no_room_is_not_told_as_a_short_zone(int cage, bool below, double? toe, string role, string title, string detail)
+        {
+            var project = new PileProject(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: 0, transverseBelowHead: below), new[] { new PileTypeRow(0, "P1", 1200, 100, cage, 1) },
+                                          new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) },
+                                          new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) }, toe == null ? new PileRow[0] : new[] { new PileRow(0, "A1", "P1", null, null, 0, toe) });
+            Issue issue = PileSchedule.Build(project).Issues.Single(i => i.RuleId == PileRules.NoZones && i.Data["role"] == role);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string saidTitle, out string saidDetail));
+            Assert.Equal((title, detail), (saidTitle, saidDetail));
+        }
+
         /// <summary>
         /// The section of a last spiral zone the toe shortens (ChatGPT's review of #2156): 8,900 to 9,000 is wound to 8,925, so it is cut at 8,912.5, not
         /// 8,950. A spiral typed short of its cage, to 6,000, moves no section: the stretch below it is cut at its middle, 7,500.

@@ -5,6 +5,32 @@ import unittest
 from pile_model import MainLaps, lap_spacing, place_layouts, preferences, schedule
 
 
+class ShortZoneTests(unittest.TestCase):
+    def test_only_the_lines_that_stop_have_a_return_lap(self):
+        from pile_model import warned_pile
+        for height in (1200, 1300, 1400, 1500, 2000, 2300):
+            with self.subTest(height=height):
+                pile = warned_pile(cage=12000, diameter=1600, bar=32, laps=(70, 48, 48),
+                                   added="OneLapAbove", stopping="OneLap", lifted=12000)
+                pile["preferences"]["projection"] = 0
+                end = 7200 + height
+                pile["longitudinal"] = [dict(pile["longitudinal"][0], count=n, to=b, **{"from": a})
+                                        for a, b, n in [(0, 6000, 39), (6000, 7200, 26), (7200, end, 13), (end, 12000, 39)]]
+                laps = schedule(pile)["types"][0]["laps"]
+                self.assertEqual([13] if height < 2240 else [], [lap["lines"] for lap in laps])
+
+
+class ShortToeTests(unittest.TestCase):
+    def test_no_room_between_head_and_toe(self):
+        from pile_model import short_toe_cases
+        for case in short_toe_cases():
+            with self.subTest(case=case["id"]):
+                issues = schedule(case["input"])["issues"]
+                roles = ["spiral"] if case["id"] == "toe-empty-150" else ["ring", "spiral"]
+                self.assertEqual(roles, sorted(i["data"]["role"] for i in issues if i["rule"] == "Z-02"))
+                self.assertFalse(any(i["rule"] == "Z-05" or i["data"].get("last", 0) < 0 for i in issues))
+
+
 class StockLapTests(unittest.TestCase):
     def test_only_blank_laps_grow_beside_threes(self):
         zones = [{"from": 0, "to": 6000, "count": 36, "bar": 40, "bundle": 3},
