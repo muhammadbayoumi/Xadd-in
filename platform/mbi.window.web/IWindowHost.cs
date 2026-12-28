@@ -6,7 +6,7 @@ namespace mbi.window.web
     public interface IWindowHost
     {
         /// <summary>Asks where to save, starting with the project's name and current path, if any.
-        /// Returns the chosen path or null, and whether the user approved replacing an existing file.</summary>
+        /// Returns the chosen path or null, and whether the user approved replacing an existing file. The answer comes once, also on cancellation.</summary>
         void AskWhere(string name, string path, Action<string, bool> chosen);
 
         /// <summary>Asks which file to open and returns its path, or null on cancellation.</summary>

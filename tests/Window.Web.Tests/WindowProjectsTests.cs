@@ -29,9 +29,10 @@ namespace Window.Web.Tests
         private readonly WindowTalk talk;
         private readonly Projects projects;
         private readonly RecoveryFolder copies;
-        private string frame = "", choice, fail, throwOnEnd;
-        private bool receiving;
-        private int finishes, edit;
+        private string frame = "", widths = "", choice, fail, throwOnEnd;
+        private bool receiving, over, dialogThrows;
+        private int finishes, edit, minimized;
+        private Program program;
         private Action typed;
         private readonly List<(string, string)> asked = new();
         private string FileName => Path.Combine(folder, "Tower A.xlsx");
@@ -69,10 +70,19 @@ namespace Window.Web.Tests
         {
             Assert.False(receiving);
             asked.Add((name, path));
-            chosen(choice, false);
+            if (dialogThrows)
+            {
+                dialogThrows = false;
+                throw new InvalidOperationException();
+            }
+            chosen(choice, over);
         }
         void IWindowHost.AskWhatToOpen(Action<string> chosen) { Assert.False(receiving); chosen(choice); }
-        void IWindowHost.Minimize() => Assert.False(receiving);
+        void IWindowHost.Minimize()
+        {
+            Assert.False(receiving);
+            minimized++;
+        }
 
         private FrameProject Make(OpenProject project)
         {
@@ -89,6 +99,7 @@ namespace Window.Web.Tests
         private void Sent(string message)
         {
             if (message.StartsWith("{\"t\":\"frame\"")) frame = message;
+            if (message.StartsWith("{\"t\":\"widths\"")) widths = message;
             if (!message.StartsWith("{\"t\":\"finish\"")) return;
             finishes++;
             later.Enqueue(() =>
@@ -109,7 +120,7 @@ namespace Window.Web.Tests
         private void Run() { while (later.TryDequeue(out var action)) action(); }
         private void Wait(Func<bool> done) => Assert.True(SpinWait.SpinUntil(() => { Run(); return done(); }, 10000), frame);
         private void Wait(string words) => Wait(() => frame.Contains(words));
-        private void Follow() => talk.Follow(new WindowProjects(projects, Make, null), this);
+        private void Follow() => talk.Follow(new WindowProjects(projects, Make, program), this);
         private void Ready() { Say(WebMessages.Message("ready").Add("protocol", 1)); Run(); }
 
         private void Press(string id, int index = 0)
@@ -167,6 +178,208 @@ namespace Window.Web.Tests
             Press("project.save");
             Wait("Saved 09:15");
             Assert.Contains("\"title\":\"Tower A\"", frame);
+        }
+
+        [Fact]
+        public void A_dialog_that_fails_is_a_cancelled_one()
+        {
+            Start();
+            dialogThrows = true;
+            Assert.Throws<InvalidOperationException>(() => Press("project.save"));
+            Run();
+            Save();
+        }
+
+        [Fact]
+        public void A_save_of_another_project_that_fails_brings_it_to_the_front()
+        {
+            var first = Start();
+            Save();
+            Insert(first, "D-02");
+            var second = projects.New(projects.Products.Single());
+            Run();
+            Assert.True(talk.Show(second.Key));
+            Run();
+            Assert.Contains("\"open\":{\"project\":\"" + second.Key, frame);
+            using (File.Open(FileName, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Press("project.save");
+                Wait("project.not-saved");
+            }
+            Assert.Contains("\"open\":{\"project\":\"" + first.Key, frame);
+            Assert.True(first.HasUnsavedWork);
+        }
+
+        [Fact]
+        public void A_failed_save_at_the_close_is_seen_beside_an_expanded_pane()
+        {
+            var project = Start();
+            Save();
+            if (!frame.Contains("\"move\"")) Press(WindowButtons.SidePaneToggleId);
+            Insert(project, "D-02");
+            Press(WindowButtons.ExpandId);
+            Assert.Contains("\"expanded\":true", widths);
+            using (File.Open(FileName, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                bool? closed = null;
+                Assert.True(talk.CloseAll(done => closed = done));
+                Wait("Save the changes to");
+                Press("action");
+                Wait(() => closed.HasValue);
+                Assert.False(closed);
+            }
+            Assert.Contains("project.not-saved", frame);
+            Assert.DoesNotContain("\"expanded\":true", widths);
+        }
+
+        [Fact]
+        public void Each_answer_has_its_own_word()
+        {
+            Start();
+            Press("project.close");
+            Wait("Save the changes to");
+            string ask = frame.Substring(frame.IndexOf("\"ask\"", StringComparison.Ordinal));
+            string Word(string answer) => Regex.Match(ask, "\\{[^{}]*\"answer\":\"" + answer + "\"[^{}]*\\}").Value;
+            Assert.Contains("\"Cancel\"", Word("cancel"));
+            Assert.Contains("\"Don't save\"", Word("second"));
+            Assert.Contains("\"Save\"", Word("action"));
+        }
+
+        [Fact]
+        public async Task A_file_there_goes_only_with_the_users_word()
+        {
+            using (var other = List())
+            {
+                var before = other.New(other.Products.Single());
+                Insert(before, "D-01");
+                await other.SaveAsAsync(before, FileName, false);
+            }
+            var project = Start();
+            Draft(project);
+            choice = FileName;
+            Press("project.save");
+            Wait("project.not-saved");
+            Assert.Null(project.Path);
+            Assert.Equal(4200, await Saved());
+            over = true;
+            Press("project.save");
+            Wait("Saved 09:15");
+            Assert.Equal(5000, await Saved());
+        }
+
+        [Fact]
+        public void Cancel_keeps_what_Discard_asked_about()
+        {
+            using (var previous = new RecoveryFolder(folder, this))
+            using (var before = List(previous))
+            {
+                Insert(before.New(before.Products.Single()), "D-01");
+                Assert.True(before.KeepUnsavedAsync().Wait(10000));
+            }
+            Follow();
+            Ready();
+            Wait("has unsaved changes from 09:15.");
+            Press("project.discard");
+            Press("cancel");
+            Assert.Single(projects.All.Single().Edits.Current.Tables["ducts"].Rows);
+            Assert.NotNull(projects.All.Single().CameBackFrom);
+        }
+
+        [Fact]
+        public void The_program_is_looked_in_when_the_window_comes_back_and_let_go_at_its_end()
+        {
+            program = new Program();
+            Start();
+            Save();
+            program.Found.Clear();
+            talk.ComeBack();
+            Run();
+            Assert.Contains(FileName, program.Found);
+            Assert.NotEqual(0, program.Listeners);
+            talk.Dispose();
+            Assert.Equal(0, program.Listeners);
+        }
+
+        [Fact]
+        public void The_window_is_minimized_on_a_turn_of_its_own()
+        {
+            using var frames = new WindowFrame(_ => { }, later.Enqueue, new WindowRegions(1100, true, KeptParts.Install, _ => { }));
+            using var tables = new TablesView(frames, _ => { }, later.Enqueue, NumberFormatInfo.InvariantInfo);
+            var view = new ProjectsView(new WindowProjects(projects, Make), this, talk, frames, tables, later.Enqueue, this);
+            bool ran = false;
+            view.Post(() => ran = true);
+            Assert.False(ran);
+            view.Minimize();
+            Assert.Equal(0, minimized);
+            Run();
+            Assert.Equal(1, minimized);
+            Assert.True(ran);
+            view.Places.Dispose();
+        }
+
+        [Fact]
+        public async Task Why_a_file_was_not_opened_comes_to_the_front_over_an_open_project()
+        {
+            string budget = Path.Combine(folder, "Budget.xlsx");
+            using (var other = List(product: new PumpX()))
+                await other.SaveAsAsync(other.New(other.Products.Single()), budget, false);
+            Start();
+            choice = budget;
+            Press("projects.open");
+            Wait("'Budget.xlsx' holds no DuctX tables");
+            Assert.Contains("\"open\":{\"project\":\"\",\"page\":\"projects\"", frame);
+        }
+
+        [Fact]
+        public void A_window_has_the_projects_that_were_open_before_it()
+        {
+            projects.New(projects.Products.Single());
+            Follow();
+            Ready();
+            Assert.Contains("\"Ducts\"", frame);
+        }
+
+        [Fact]
+        public void Nothing_closes_after_the_end()
+        {
+            Follow();
+            Ready();
+            talk.Dispose();
+            Assert.False(talk.CloseAll(_ => Assert.Fail()));
+        }
+
+        [Fact]
+        public async Task Save_both_saves_and_closes_both()
+        {
+            Start();
+            Save();
+            Insert(projects.All.Single(), "D-02");
+            Insert(projects.New(projects.Products.Single()), "D-01");
+            Run();
+            choice = Path.Combine(folder, "Tower B.xlsx");
+            bool? closed = null;
+            Assert.True(talk.CloseAll(done => closed = done));
+            Wait("Save both");
+            Press("action");
+            Wait(() => closed.HasValue);
+            Assert.True(closed);
+            Assert.Empty(projects.All);
+            Assert.Equal(2, ended.Count);
+            Assert.True(File.Exists(choice));
+            using var other = List();
+            Assert.Equal(2, (await other.OpenAsync(FileName)).Project.Edits.Current.Tables["ducts"].Rows.Count);
+        }
+
+        private sealed class Program : ISpreadsheet
+        {
+            internal readonly List<string> Found = new();
+            public string Name => "Excel";
+            public IOpenBook Find(string path) { Found.Add(path); return null; }
+            public IReadOnlyList<IOpenBook> All(out bool isWhole) { isWhole = true; return Array.Empty<IOpenBook>(); }
+            public IOpenBook Front() => null;
+            public BookOpening Open(string path) => BookOpening.Refused("No.");
+            public event Action<IOpenBook> Saved, Closed;
+            internal int Listeners => (Saved?.GetInvocationList().Length ?? 0) + (Closed?.GetInvocationList().Length ?? 0);
         }
 
         [Fact]
