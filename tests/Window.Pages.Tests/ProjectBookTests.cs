@@ -173,6 +173,37 @@ namespace Window.Pages.Tests
             }
         }
 
+        // Excel ended with unsaved work in the window. It starts again, the workbook is opened there, and the button is pressed: the first press is told before the work
+        // of last time is back, and the file as it is must not take its place (#2681).
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_press_as_the_window_begins_shows_the_unsaved_work_of_its_workbook(bool isItsOwn)
+        {
+            _one.Project.Set("types", "P1", "Diameter", 700);
+            _rig.CopyTimePasses();
+            var rig = new Rig(_rig);
+            var excel = new MadeUpExcel(rig.PileX.Format, rig.Files);
+            rig.Files.Put(Rig.Ramp);
+            excel.InFront = excel.Opens(isItsOwn ? Rig.TowerA : Rig.Ramp);
+            using (var places = new ProjectPlaces(rig.Projects, _window, excel))
+            {
+                // The disk takes its time.
+                var disk = new System.Threading.Tasks.TaskCompletionSource<object>();
+                rig.Copies.Slow = disk.Task;
+                places.Begin();
+                places.Pressed();
+                excel.InFront = null;
+                disk.SetResult(null);
+                Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return places.All.Count == (isItsOwn ? 1 : 2) && _window.Shown?.Path == (isItsOwn ? Rig.TowerA : Rig.Ramp); },
+                    TimeSpan.FromSeconds(20)), string.Join(", ", places.All.Select(a => a.Project.Path)) + "; shown " + _window.Shown?.Path);
+                OpenProject back = places.All.Single(a => a.Project.Path == Rig.TowerA).Project;
+                Assert.NotNull(back.CameBackFrom);
+                Assert.Contains(back.Edits.Current.Tables["types"].Rows, r => r["Diameter"] == CellValue.FromNumber(700));
+                Assert.Empty(places.Banners);
+            }
+        }
+
         // P1's diameter is a formula there. What is typed here does not go over it, and the window says what stands.
         [Fact]
         public void A_formula_there_stands_and_the_window_says_so()
