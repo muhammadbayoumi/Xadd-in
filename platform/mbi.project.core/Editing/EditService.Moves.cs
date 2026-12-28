@@ -49,43 +49,54 @@ namespace mbi.platform.editing
         /// alike as before, with one out and one in.
         /// <para>
         /// A row that stands under its own key as it was left is that row, or a twin that nobody can tell from it, and it says nothing of the others. Of the rest, the
-        /// one under the key is another one as soon as what was left there stands in some row now, or what stands there now was left in some row, by any of the
-        /// columns that both have or by those that came since. Only where neither is so did the user change it where it stands, or type a new one in its very place,
-        /// which cannot be told apart (#2430).
+        /// one under the key is another one as soon as what was left there stands in some row now, or what stands there now was left in some row. What was left blank
+        /// can be filled by then, and is no difference; nor is one in a column that the write brought, as long as something tells the two rows apart.
+        /// Only where neither is so did the user change the row where it stands, or type a new one in its very place, which cannot be told apart (#2430).
         /// </para>
         /// </summary>
-        private bool IsAnother(TableSnapshot before, TableSnapshot left, TableSnapshot now, string key)
+        private bool IsAnother(TableSnapshot before, (TableSnapshot Table, int[] Brought) left, TableSnapshot now, string key)
         {
             List<RowSnapshot> were, are;
-            if (!RowIndex.Of(left).ByKey.TryGetValue(key, out were) || !RowIndex.Of(now).ByKey.TryGetValue(key, out are) || !HasColumnsOf(before, now)) return false;
-            if (_rest.Left != left || _rest.Now != now)
-            {
-                bool Stands(string name) => RowIndex.Of(left).ByKey.TryGetValue(name, out List<RowSnapshot> l) && RowIndex.Of(now).ByKey.TryGetValue(name, out List<RowSnapshot> n)
-                                            && l.Count == 1 && n.Count == 1 && Enumerable.Range(0, left.Headers.Count).All(c => l[0].At(c) == n[0].At(c));
-                _rest = (left, now, left.Rows.Where(r => !Stands(r.Key)).ToArray(), now.Rows.Where(r => !Stands(r.Key)).ToArray(),
-                         Enumerable.Range(before.Headers.Count, now.Headers.Count - before.Headers.Count + 1).SelectMany(columns => Proofs(left, now, columns)).ToArray());
-            }
+            if (!RowIndex.Of(left.Table).ByKey.TryGetValue(key, out were) || !RowIndex.Of(now).ByKey.TryGetValue(key, out are) || !HasColumnsOf(before, now)) return false;
+            if (_rest.Left != left.Table || _rest.Now != now)
+                _rest = (left.Table, now, Proofs(left.Table, now, before.Headers.Count).Where(columns => columns.Length > 0 || !now.HasFormulas).Select(columns => Rest(before, left, now, columns)).ToArray());
             RowSnapshot held = were[0], here = are[0];
-            return _rest.LeftRows.Contains(held) && _rest.Columns.Any(columns =>
+            return _rest.By.Any(rest =>
             {
-                bool Same(RowSnapshot row, RowSnapshot other) => columns.All(c => row.At(c) == other.At(c));
-                return !Same(here, held) && (_rest.NowRows.Any(row => Same(row, held)) || _rest.LeftRows.Any(row => Same(row, here)));
+                // Whether a row of now holds what one was left with, and in some column where the row that it is told from does not.
+                bool Is(RowSnapshot isNow, RowSnapshot was, System.Func<int, bool> isTold) => rest.Columns.All(c => isNow.At(c) == was.At(c) || was.At(c).IsBlank) &&
+                    rest.Columns.Concat(left.Brought).Any(c => isNow.At(c) == was.At(c) && isTold(c));
+                return rest.Left.Contains(held) && (rest.Now.Any(row => Is(row, held, c => here.At(c) != held.At(c))) || rest.Left.Any(row => Is(here, row, c => held.At(c) != here.At(c))));
             });
         }
 
-        // The rows of the two that do not stand as they were left, and the columns to tell them by, so that they are looked for once for all the edits that wait.
-        private (TableSnapshot Left, TableSnapshot Now, RowSnapshot[] LeftRows, RowSnapshot[] NowRows, int[][] Columns) _rest;
+        // The rows of the two tables that do not stand as they were left, by some of their columns, the keys and those that the write brought.
+        private (int[] Columns, RowSnapshot[] Left, RowSnapshot[] Now) Rest(TableSnapshot before, (TableSnapshot Table, int[] Brought) left, TableSnapshot now, int[] columns)
+        {
+            IReadOnlyList<string> keys = _schemaOf[before.TableId].KeyHeaders;
+            int[] keyColumns = Enumerable.Range(0, before.Headers.Count).Where(c => keys.Contains(TableHeaders.Normalize(now.Headers[c]), TableHeaders.Comparer)).ToArray();
+            int[] all = keyColumns.Concat(columns).Concat(left.Brought).ToArray();
+
+            // By the number that the row has now, which the write can have changed.
+            ILookup<CellValue, RowSnapshot> leftBy = left.Table.Rows.ToLookup(r => r.At(keyColumns[0])), nowBy = now.Rows.ToLookup(r => r.At(keyColumns[0]));
+            RowSnapshot[] Moved(TableSnapshot table, ILookup<CellValue, RowSnapshot> others) =>
+                table.Rows.Where(row => !others[row.At(keyColumns[0])].Any(other => all.All(c => row.At(c) == other.At(c)))).ToArray();
+            return (columns, Moved(left.Table, nowBy), Moved(now, leftBy));
+        }
+
+        // Those rows by each set of columns, so that they are looked for once for all the edits that wait.
+        private (TableSnapshot Left, TableSnapshot Now, (int[] Columns, RowSnapshot[] Left, RowSnapshot[] Now)[] By) _rest;
 
         // The table as the window left it, and the reads and the write it was made of, so that all the rows that wait compare with one.
-        private (TableSnapshot Before, TableSnapshot Now, Unread Written, TableSnapshot Left) _left;
+        private (TableSnapshot Before, TableSnapshot Now, Unread Written, (TableSnapshot Table, int[] Brought) Left) _left;
 
         /// <summary>
         /// The table of before a write of the window's, with that write in it: what it holds if nobody else touched it. Rows that are alike before can be told by
-        /// it (#2688), and so can those that the write put in.
+        /// it (#2688), and so can those that the write put in. With it, the columns that the write brought.
         /// </summary>
-        private TableSnapshot LeftBy(TableSnapshot before, TableSnapshot now, Unread written)
+        private (TableSnapshot Table, int[] Brought) LeftBy(TableSnapshot before, TableSnapshot now, Unread written)
         {
-            if (!HasColumnsOf(before, now)) return before;
+            if (!HasColumnsOf(before, now)) return (before, new int[0]);
             if (_left.Before == before && _left.Now == now && _left.Written == written) return _left.Left;
             TableSchema schema = _schemaOf[before.TableId];
             var columnOf = new Dictionary<string, int>(TableHeaders.Comparer);
@@ -109,8 +120,7 @@ namespace mbi.platform.editing
                 rows.Add(new RowSnapshot(was?.Key ?? came.Value.Key, sheetRow, cells, columnOf, schema));
             }
 
-            // Its columns are those that the window knows: with the ones that the write brought, each with a value, since a blank one brings none (#2643). They stand
-            // first behind the others; what the user put behind those since is not among them.
+            // A column came with the write where it gave a value under it, since a blank one brings none (#2643). Others can stand between: those are the user's.
             bool Brought(string header)
             {
                 string name = TableHeaders.Normalize(header), cell = Unread.Cell(1, header).Header;
@@ -118,9 +128,8 @@ namespace mbi.platform.editing
                 return written.Cells.Any(w => w.Key.Header == cell && !w.Value.IsBlank) ||
                        written.Came.Any(came => came != null && came.Value.Values.TryGetValue(name, out value) && !value.IsBlank);
             }
-            int known = before.Headers.Count;
-            while (known < now.Headers.Count && Brought(now.Headers[known])) known++;
-            var left = new TableSnapshot(before.TableId, before.ExcelName, now.Headers.Take(known).ToList(), rows, before.Problems, before.HasFormulas, before.Fingerprint, now.HeaderRow, written.From.Count, before.Formulas);
+            var table = new TableSnapshot(before.TableId, before.ExcelName, now.Headers, rows, before.Problems, before.HasFormulas, before.Fingerprint, now.HeaderRow, written.From.Count, before.Formulas);
+            (TableSnapshot, int[]) left = (table, Enumerable.Range(before.Headers.Count, now.Headers.Count - before.Headers.Count).Where(c => Brought(now.Headers[c])).ToArray());
             _left = (before, now, written, left);
             return left;
         }

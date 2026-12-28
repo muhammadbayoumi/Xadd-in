@@ -811,6 +811,34 @@ namespace Platform.Tests.Editing
             Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", one, "Length", N(99))).Status);
         }
 
+        // The window numbered a row itself, and that one stands as it left it: the name that the user then gave another row is no sign of a move.
+        [Fact]
+        public void A_row_that_the_window_numbered_is_no_sign_of_a_move()
+        {
+            var rig = new Rig(new[] { "No", "Name" }, new[] { N(1), T("x") }, new[] { N(2), T("y") });
+            RowRef one = rig.At(HeaderRow + 1), two = rig.At(HeaderRow + 2);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("First").Set("items", one, "No", N(3)).Set("items", one, "Length", N(10))).Status);
+            rig.Store.SetCell("items", two.SheetRow, "Name", T("x"));
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", two, "Length", N(25))).Status);
+            Assert.Equal(new[] { N(10), N(25) }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
+        }
+
+        // The user put a column of notes before the one that the window brought, and swapped the two rows: only the window's value tells them, wherever it stands.
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        public void The_windows_new_column_tells_rows_apart_where_another_stands_before_it(int asked)
+        {
+            var rig = new Rig(new[] { "No", "Name" }, new[] { N(1), T("x") }, new[] { N(2), T("x") });
+            RowRef[] rows = { rig.At(HeaderRow + 1), rig.At(HeaderRow + 2) };
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("First").Set("items", rows[0], "Length", N(10))).Status);
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Notes", "Length" }, new[] { new[] { N(1), T("x"), T("B"), None }, new[] { N(2), T("x"), T("A"), N(10) } });
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", rows[asked], "Length", N(99))).Status);
+        }
+
         // Nobody numbered anything again: a note beside each row is no sign of it, and the edit is written.
         [Fact]
         public void Notes_that_came_beside_the_rows_are_no_new_numbers()
