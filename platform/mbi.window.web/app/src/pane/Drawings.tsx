@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { onStayed, tableOf } from '../body/TablesPane';
 import { Choice, ChoiceRow } from '../ChoiceRow';
 import { DrawingPane } from '../DrawingPane';
@@ -17,7 +17,6 @@ export function Drawings({ pane, parts, open, visible }: {
   pane: Pane | null; parts: ToPage['drawing']['parts']; open?: ToPage['frame']['open']; visible: boolean;
 }) {
   const room = pane?.room ?? 'side', page = room === 'page';
-  const identity = JSON.stringify([pane?.tab, pane?.view, pane?.choice?.chosen, pane && parts.map(part => part.caption)]);
   const project = open?.project, id = page ? open?.page : undefined;
   // A status or widths refresh must not detach the controls and dismiss an open list.
   const choose = useMemo(() => {
@@ -26,11 +25,11 @@ export function Drawings({ pane, parts, open, visible }: {
     };
     return { choice: send('choice'), view: send('view'), note: send('note') };
   }, [project, pane, id]);
-  // The next frame comes before its drawing. A press until then is still on this one.
-  const drawn = useRef({ project: '', page: '', tab: '' });
-  useLayoutEffect(() => {
-    drawn.current = { project: project ?? '', page: id ?? '', tab: pane?.tab ?? '' };
-  }, [parts]);
+  // Where the drawing came for, and not what is open now: the next frame comes before its drawing does.
+  const from = useMemo(() => ({ project: project ?? '', page: id ?? '', tab: pane?.tab ?? '' }), [parts]);
+  // Another place's drawing gets views of its own. A press that began on this one, or a pick in it, is never taken for the next one's.
+  const place = JSON.stringify(from);
+  const identity = JSON.stringify([place, pane?.view, pane?.choice?.chosen, pane && parts.map(part => part.caption)]);
   const [fitted, setFitted] = useState(true);
   const several = parts.length > 1;
   const group = useMemo(() => {
@@ -51,7 +50,7 @@ export function Drawings({ pane, parts, open, visible }: {
         target = '';
         waiting = false;
         for (const view of views) view.highlight(entity);
-        post('picked', { room, ...drawn.current, entity });
+        post('picked', { room, ...from, entity });
       },
       fit(view: DrawingView, atFit: boolean) {
         if (atFit) moved.delete(view);
@@ -59,7 +58,7 @@ export function Drawings({ pane, parts, open, visible }: {
         setFitted(!moved.size);
       },
     };
-  }, [several, room]);
+  }, [several, room, place]);
 
   useLayoutEffect(() => {
     active.set(room, group.views);

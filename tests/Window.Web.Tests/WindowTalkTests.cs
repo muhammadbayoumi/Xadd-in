@@ -664,7 +664,7 @@ namespace Window.Web.Tests
         }
 
         [Fact]
-        public void One_drawing_in_two_tabs_is_sent_for_each()
+        public void One_drawing_in_two_tabs_or_projects_is_sent_for_each()
         {
             // The page names the tab a drawing came for when it is pressed.
             using var sample = DuctX.Sample(this);
@@ -678,6 +678,11 @@ namespace Window.Web.Tests
                 Say(talk, "open", $",\"project\":\"{sample.Key}\",\"page\":\"\",\"tab\":\"{tab}\"");
                 Assert.Equal(new[] { "frame", "pane", "drawing" }, Kinds(Run()));
             }
+            using var other = DuctX.Sample(this);
+            talk.Add(new FrameProject(other, new Pages { Tabs = new[] { new SideTab("tab", "Tab") }, Drawing = body, Page = body }, Array.Empty<string>()));
+            Run();
+            Assert.True(talk.Show(other.Key));
+            Assert.Contains(Run(), m => m.StartsWith("{\"t\":\"drawing\"") && m.Contains("\"room\":\"side\""));
         }
 
         private sealed class Pages : IProductPages
