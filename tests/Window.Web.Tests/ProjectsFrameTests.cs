@@ -403,6 +403,7 @@ namespace Window.Web.Tests
             var old = Tower;
             Press(old);
             Wait("\"page\":\"ducts\"");
+            Assert.Empty(Menu);
             Assert.Equal(FileName, projects.All.Single().Path);
             Assert.Equal(projects.All.Single().Key, frame.ProjectKey);
             Press(Button(WindowButtons.ProjectsId));

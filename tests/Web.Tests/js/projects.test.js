@@ -280,3 +280,35 @@ test('A long list keeps the current row in sight', async () => {
   get('[role=grid]').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }));
   equal([presses(), current()], [[], 'Project 0']);
 });
+
+test('A late answer leaves alone a user who has gone on', async () => {
+  const card = { title: 'Save?', text: null, answers: [{ answer: 'cancel', press: 900, label: 'Cancel' }] };
+  for (const [key, ask] of [['Escape'], ['Tab'], ['F6'], [null, card]]) {
+    const frame = { ...spreadsheet(), ...(ask && { ask }) }, { get, say, active } = await show(spreadsheet());
+    await click(get(trigger));
+    if (key) await press(key);
+    say(frame);
+    const at = active();
+    say({ ...frame, openLines: lines(1, 'Late') });
+    equal([key, get(menu) === null, active() === at], [key, true, true]);
+  }
+});
+
+test('A held key asks for the workbooks once', async () => {
+  for (const key of ['Enter', ' ', 'ArrowDown', 'ArrowUp']) {
+    const { get, presses } = await show(spreadsheet());
+    get(trigger).focus();
+    await press(key, { times: 5 });
+    equal([key, presses()], [key, [40]]);
+  }
+});
+
+test('A later answer does not open a closed menu', async () => {
+  const frame = spreadsheet(), { get, say } = await show(frame);
+  await click(get(trigger));
+  await click(get(trigger));
+  say({ ...frame, openLines: lines(1, 'First') });
+  await press('Escape');
+  say({ ...frame, openLines: lines(2, 'Next') });
+  equal(get(menu), null);
+});

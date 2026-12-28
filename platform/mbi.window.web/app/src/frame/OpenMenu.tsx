@@ -15,6 +15,8 @@ export function OpenMenu({ button, lines, kind }: { button: FrameButton; lines: 
     if (!button.on) return;
     // The window can drop a press. Ask again even when the last one has no answer yet.
     pending.current = { row };
+    // A screen reader presses without giving the focus.
+    anchor.current!.focus();
     post('press', { button: button.menu!, confirmed: false });
   }
 
@@ -23,6 +25,8 @@ export function OpenMenu({ button, lines, kind }: { button: FrameButton; lines: 
     if (!lines || !pending.current) return;
     const at = anchor.current!, { row } = pending.current;
     pending.current = null;
+    // The user has gone on meanwhile, or a card asks.
+    if (document.activeElement !== at) return;
     close.current = openMenu(menu.current!, at, { button: at, row, closed: () => {
       close.current = null;
       at.ariaExpanded = 'false';
@@ -35,9 +39,11 @@ export function OpenMenu({ button, lines, kind }: { button: FrameButton; lines: 
       aria-haspopup="menu" aria-expanded="false" aria-disabled={!button.on || undefined} aria-description={button.why ?? undefined}
       onClick={event => close.current ? close.current() : ask(event.detail === 0 ? 'first' : undefined)}
       onKeyDown={event => {
+        if (event.key === 'Escape') pending.current = null;
         if (!['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
         event.preventDefault();
-        ask(event.key === 'ArrowUp' ? 'last' : 'first');
+        // The focus stays here until the answer comes, so a held key is heard here too.
+        if (!event.repeat) ask(event.key === 'ArrowUp' ? 'last' : 'first');
       }}><span dir="auto">{button.label}</span></button>
     <div ref={menu} className="menu" role="menu" aria-label={button.label}>
       <MenuRows groups={lines ? [lines] : []} />
