@@ -99,17 +99,21 @@ namespace mbi.rebarx.pages
             Prepare(read);
             return RebarXTabs.Drawing(_sheets, _mark, _view,
                 mark => { _mark = mark; BodyChanged?.Invoke(RebarXTabs.DrawingId); },
-                view => { _view = view; BodyChanged?.Invoke(RebarXTabs.DrawingId); });
+                view => { _view = view; BodyChanged?.Invoke(RebarXTabs.DrawingId); }, cage: CageCell);
         }
+
+        private PageSelection CageCell => _followed != null && _followed == Content.Page(RebarXPages.CagePage)?.Selection
+            ? _followed.Current : null;
 
         private void Selected(object sender, SelectionChangedEventArgs args)
         {
             var before = _bodies.Selected;
             string choice = _mark;
+            bool leavingCage = _followed != null && _followed == Content.Page(RebarXPages.CagePage)?.Selection;
             _followed = (SelectionChannel)sender;
             Follow();
             if (!before.Equals(_bodies.Selected)) BodyChanged?.Invoke(RebarXTabs.PlanId);
-            if (_mark != choice) BodyChanged?.Invoke(RebarXTabs.DrawingId);
+            if (_mark != choice || leavingCage || CageCell != null) BodyChanged?.Invoke(RebarXTabs.DrawingId);
         }
 
         private void Follow()

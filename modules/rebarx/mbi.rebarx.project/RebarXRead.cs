@@ -163,6 +163,22 @@ namespace mbi.rebarx.ui
             return made;
         }
 
+        internal static IEnumerable<string> ZoneMarks(PileTypeSchedule type, CageZone zone)
+        {
+            if (zone.Table != PileTables.Longitudinal) return zone.Marks ?? Array.Empty<string>();
+            // A lap counts, but touching a zone boundary does not.
+            return type.Placements.Where(p => p.Role == BarRole.Longitudinal &&
+                Math.Max(p.From, zone.From) < Math.Min(p.To, zone.To)).Select(p => p.Mark).Distinct();
+        }
+
+        internal RowSnapshot FirstZoneOf(string typeMark, string bar, out string table)
+        {
+            var type = Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, typeMark));
+            var zone = type?.Zones.OrderBy(z => z.From).FirstOrDefault(z => z.Row >= 0 && ZoneMarks(type, z).Contains(bar));
+            table = zone?.Table;
+            return zone == null ? null : Snapshot.Tables[table].Rows[zone.Row];
+        }
+
         /// <summary>A table's rows with a key, from an index made as the table is first asked for: many findings each name one row.</summary>
         internal IEnumerable<RowSnapshot> RowsOf(TableSnapshot table, string key)
         {
