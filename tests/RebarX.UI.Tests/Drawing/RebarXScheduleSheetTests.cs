@@ -57,7 +57,81 @@ namespace RebarX.UI.Tests.Drawing
                 sheets.Parties, sheets.Revisions, sheets.References, null, number - 1, sheets.Version));
         }
 
-        /// <summary>Every schedule fits between the frame marks and the unchanged blocks.</summary>
+        // Sheet 2 alone points to the sections. The schedule adds its own layers after the common paper.
+        internal static int SamePaper(Viewport two, Viewport other, bool schedule = false)
+        {
+            var paper = two.Scene.Layers.Where(l => l.Id != RebarXSheet2.SeeSectionsId).ToArray();
+            var layers = schedule ? other.Scene.Layers.Take(paper.Length).ToArray() : other.Scene.Layers.ToArray();
+            Assert.Equal(paper.Select(l => l.Id), layers.Select(l => l.Id));
+            foreach (Layer layer in paper)
+            {
+                Layer match = layers.Single(l => l.Id == layer.Id);
+                if (layer.Id == "block.title" || layer.Id == "block.legend") continue;
+                if (layer.Id == "block.keyplan")
+                {
+                    Assert.Equal(layer.Primitives.OfType<Label>().Select(l => l.Text),
+                        match.Primitives.OfType<Label>().Select(l => l.Text));
+                    continue;
+                }
+                Assert.Equal(FixedParts(layer), FixedParts(match));
+            }
+
+            var first = Column(two);
+            var second = Column(other);
+            Assert.Equal((first.Legend.MinX, first.Legend.MaxX, first.Legend.MinY),
+                (second.Legend.MinX, second.Legend.MaxX, second.Legend.MinY));
+            Assert.Equal((first.Plan.MinX, first.Plan.MaxX, first.Plan.MaxY),
+                (second.Plan.MinX, second.Plan.MaxX, second.Plan.MaxY));
+            return paper.Length;
+        }
+
+        private static (Bounds, string)[] FixedParts(Layer layer)
+        {
+            // sheet.blocks ends with the legend frame and caption, then the key plan frame and caption.
+            // Only the first three of those primitives move. Keep the key plan caption and all earlier blocks.
+            int legend = layer.Primitives.Count - 4;
+            return layer.Primitives.Where((p, i) => layer.Id != "sheet.blocks" || i < legend || i == legend + 3)
+                .Select(p => (p.Bounds, (p as Label)?.Text)).ToArray();
+        }
+
+        private static (Bounds Legend, Bounds Plan) Column(Viewport view)
+        {
+            Scene paper = view.Scene;
+            var parts = paper.Layers.Single(l => l.Id == "sheet.blocks").Primitives;
+            int start = parts.Count - 4;
+            Bounds legend = Bounds.Of(Assert.IsType<Polyline>(parts[start]).Points);
+            Label caption = Assert.IsType<Label>(parts[start + 1]);
+            Assert.Equal("LEGEND", caption.Text);
+            Assert.Equal(new Point2(legend.MinX + SheetBlocks.LabelInsetMm, legend.MaxY - 0.5), caption.Anchor);
+            Bounds plan = Bounds.Of(Assert.IsType<Polyline>(parts[start + 2]).Points);
+            Assert.Equal("KEY PLAN (NTS)", Assert.IsType<Label>(parts[start + 3]).Text);
+            Assert.True(RebarXSheet2.BlocksColumn.Contains(legend), "Legend outside column " + legend);
+            Assert.True(RebarXSheet2.BlocksColumn.Contains(plan), "Key plan outside column " + plan);
+            Assert.False(legend.Intersects(plan), "Legend " + legend + " overlaps key plan " + plan);
+            Assert.Equal(SheetBlocks.GapMm, plan.MinY - legend.MaxY, 9);
+            foreach (Polyline frame in parts.Take(start).OfType<Polyline>())
+            {
+                Bounds box = Bounds.Of(frame.Points);
+                Assert.False(legend.Intersects(box), "Legend overlaps " + box);
+                Assert.False(plan.Intersects(box), "Key plan overlaps " + box);
+            }
+            Assert.NotEmpty(paper.Layers.Single(l => l.Id == "block.legend").Primitives.OfType<Label>());
+            var font = new TrueTypeFont(SheetFontFile.Read());
+            foreach (Layer layer in paper.Layers.Where(l => l.Id == "block.legend" || l.Id == "block.keyplan"))
+            {
+                Bounds frame = layer.Id == "block.legend" ? legend : plan;
+                foreach (Primitive part in layer.Primitives)
+                {
+                    Bounds ink = part is Label label ? RebarXSheet2Tests.OnPaper(view, label, font)
+                        : part is Marker marker ? marker.Bounds.Inflate(marker.Size / 2, marker.Size / 2)
+                        : part.Bounds;
+                    Assert.True(frame.Contains(ink), layer.Id + " content " + ink + " outside " + frame);
+                }
+            }
+            return (legend, plan);
+        }
+
+        /// <summary>Every schedule fits between the frame marks and the side column.</summary>
         [Theory]
         [InlineData("01-simple-pile")]
         [InlineData("11-four-sections")]
@@ -72,13 +146,10 @@ namespace RebarX.UI.Tests.Drawing
             var clear = new Bounds(room.MinX + reach, room.MinY + reach, room.MaxX, room.MaxY - reach);
             foreach (var type in sheets.Schedule.Types)
             {
-                var paper = sheets.SheetOf(type.Mark, out _).Viewports[0].Scene.Layers.Where(l => l.Id != RebarXSheet2.SeeSectionsId).ToArray();
-                var layers = Assert.Single(sheets.ScheduleSheetOf(type.Mark, out _).Viewports).Scene.Layers;
-                Assert.Equal(paper.Select(l => l.Id), layers.Take(paper.Length).Select(l => l.Id));
-                foreach (var layer in paper.Where(l => l.Id != "block.title"))
-                    Assert.Equal(layer.Primitives.Select(p => (p.Bounds, (p as Label)?.Text)),
-                        layers.Single(l => l.Id == layer.Id).Primitives.Select(p => (p.Bounds, (p as Label)?.Text)));
-                var schedule = layers.Skip(paper.Length).SelectMany(l => l.Primitives).ToList();
+                Viewport paper = sheets.SheetOf(type.Mark, out _).Viewports[0];
+                Viewport drawing = Assert.Single(sheets.ScheduleSheetOf(type.Mark, out _).Viewports);
+                int count = SamePaper(paper, drawing, schedule: true);
+                var schedule = drawing.Scene.Layers.Skip(count).SelectMany(l => l.Primitives).ToList();
                 Assert.NotEmpty(schedule);
                 Assert.All(schedule, p => Assert.True(clear.Contains(p.Bounds), p.Bounds.ToString()));
             }

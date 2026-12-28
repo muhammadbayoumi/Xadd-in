@@ -55,9 +55,9 @@ namespace mbi.platform.hosting
         public IReadOnlyList<TBook> RemoveWhere(Func<TBook, bool> gone)
         {
             if (gone == null) throw new ArgumentNullException(nameof(gone));
-            var removed = _entries.Where(e => gone(e.Book)).ToList();
-            foreach (var entry in removed) _entries.Remove(entry);
-            return removed.Select(e => e.Book).ToList();
+
+            // Asking the program can bring a signal of it that changes the table: a copy is gone through, and each book is given back by the one who took it out.
+            return _entries.ToList().Where(e => gone(e.Book)).ToList().Where(_entries.Remove).Select(e => e.Book).ToList();
         }
 
         /// <summary>Drops every book and gives them back for the caller to release: the host's shutdown.</summary>

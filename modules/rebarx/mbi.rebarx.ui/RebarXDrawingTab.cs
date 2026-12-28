@@ -719,10 +719,10 @@ namespace mbi.rebarx.ui
         internal Func<string, string> NameOfTable { get; set; }
 
         // Where a finding is, as the Issues tab's row says it: its rule where the words do not begin with it, the table, the
-        // row's key and the column (RebarXIssuesTab.Place).
+        // row's key and the column (RebarXIssues.Place).
         private string PlaceOf(Finding finding)
         {
-            var parts = new List<string> { RebarXIssuesTab.RuleShown(finding) };
+            var parts = new List<string> { RebarXIssues.RuleShown(finding) };
             string tableId, key, header;
             if (finding.Subjects.Count > 0 && TableEntities.TryRead(finding.Subjects[0], out tableId, out key, out header))
             {

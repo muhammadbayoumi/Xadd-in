@@ -349,6 +349,10 @@ namespace Window.Pages.Tests
             Assert.Contains("Excel refused it. The reason is in the Log Viewer.", Says);
             Assert.Contains(_rig.Logged, l => l.Contains("The disk is full."));
 
+            Book.SaveAnswer = WriteResult.Fail(WriteOutcome.ReadOnly, "The workbook's file is read-only.");
+            Press("Save again");
+            Assert.Equal("Tower A was not saved. Tower A.xlsx is read-only, so Excel can't save it. Make it writable, or use Save as. [Save again] [Save as…]", Says);
+
             Book.SaveAnswer = WriteResult.Written;
             Press("Save again");
             Assert.Equal((1, Here), (Book.Saves, File()));
@@ -401,14 +405,17 @@ namespace Window.Pages.Tests
             Assert.Equal((1, Here), (Book.Saves, File()));
         }
 
-        [Fact]
-        public void A_file_that_cannot_be_read_after_Excel_saved_it_counts_as_unsaved()
+        [Theory]
+        [InlineData(false, "Excel saved Tower A.xlsx, but it could not be read after that, so Tower A counts as unsaved. It cannot be read.")]
+        [InlineData(true, "Excel did not say that it saved Tower A.xlsx, and the file could not be read after that, so Tower A counts as unsaved. It cannot be read.")]
+        public void A_file_that_cannot_be_read_after_Excel_saved_it_counts_as_unsaved(bool isSilent, string says)
         {
             Press(_one.OpenThere);
+            Book.IsSilent = isSilent;
             _one.Project.Set("types", "P2", "Diameter", 700);
             _rig.Files.OpeningProblem = FileProblem.Held;
             Press(_one.Save);
-            Assert.Contains("Excel saved Tower A.xlsx, but it could not be read after that, so Tower A counts as unsaved. It cannot be read.", Says);
+            Assert.Contains(says, Says);
             Assert.Equal("Unsaved changes", _one.State.Text);
             _rig.Files.OpeningProblem = FileProblem.None;
             Press(_one.Save);
@@ -502,6 +509,107 @@ namespace Window.Pages.Tests
             Book.ReadAnswer = WriteResult.Written;
             ComesBack();
             Assert.Equal((asked, 1), (Book.Questions, _one.Project.Questions.Count));
+        }
+
+        // The question is answered here, and Excel refuses to take it out. Whether it has it still or lost it, the answer stands.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void An_answered_question_does_not_come_back_with_a_refusal(bool isLost)
+        {
+            Press(_one.OpenThere);
+            _one.Project.Set("types", "P1", "Diameter", 700);
+            Book.Sheets.Deletes("types", 0);
+            Book.Sheets.Adds("types", 0, ("Type", CellValue.FromText("P9")), ("Diameter", CellValue.FromNumber(600)));
+            Press(_one.Save);
+            Assert.Contains("P1", Book.Questions);
+            _one.Project.Keep(_one.Project.Questions.Single());
+            Assert.Empty(_one.Project.Questions);
+
+            Book.LosesQuestions = isLost;
+            Book.QuestionsAnswer = WriteResult.Fail(WriteOutcome.Busy, "Busy.");
+            Press(_one.Save);
+            Assert.Equal(isLost, Book.Questions == null);
+            Book.QuestionsAnswer = WriteResult.Written;
+            ComesBack();
+            Assert.Empty(_one.Project.Questions);
+            Press("Save again");
+            Assert.Equal((null, 0), (Book.Questions, _one.Project.Questions.Count));
+        }
+
+        // Another add-in keeps Excel's events back, so Excel says nothing of the save. The file says whether it took place.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_save_that_Excel_says_nothing_of_goes_by_the_file(bool isSaved)
+        {
+            Press(_one.OpenThere);
+            string was = File();
+            _one.Project.Set("types", "P2", "Diameter", 777);
+            Book.IsSilent = true;
+            Book.SavesNothing = !isSaved;
+            Press(_one.Save);
+            Assert.Equal(isSaved ? Here : was, File());
+            Assert.StartsWith(isSaved ? "Saved" : "Unsaved changes", _one.State.Text);
+            if (isSaved)
+            {
+                Assert.Contains("Excel saved Tower A.xlsx with everything changed in it.", Says);
+                return;
+            }
+            Assert.Equal("Tower A was not saved. Excel did not say that it saved Tower A.xlsx, and the file holds something else than the workbook. [Save again] [Save as…]", Says);
+            Book.SavesNothing = Book.IsSilent = false;
+            Press("Save again");
+            Assert.Equal(Here, File());
+            Assert.StartsWith("Saved", _one.State.Text);
+            Assert.DoesNotContain("was not saved", Says);
+        }
+
+        // Only a question was answered, so no cell tells whether the save took place.
+        [Fact]
+        public void An_answer_that_Excel_did_not_save_is_not_told_as_saved()
+        {
+            Press(_one.OpenThere);
+            _one.Project.Set("types", "P1", "Diameter", 700);
+            Book.Sheets.Deletes("types", 0);
+            Book.Sheets.Adds("types", 0, ("Type", CellValue.FromText("P9")), ("Diameter", CellValue.FromNumber(600)));
+            Press(_one.Save);
+            _one.Project.Keep(_one.Project.Questions.Single());
+            Book.IsSilent = Book.SavesNothing = true;
+            Press(_one.Save);
+            Assert.Contains("Tower A was not saved. Excel did not say that it saved Tower A.xlsx", Says);
+            Assert.StartsWith("Unsaved changes", _one.State.Text);
+        }
+
+        // Excel refused the new questions. Whether it has the old ones still or lost them, none counts as answered, and all go in the next time.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Questions_that_were_refused_there_are_put_in_again(bool isLost)
+        {
+            Press(_one.OpenThere);
+            _one.Project.Set("types", "P1", "Diameter", 700);
+            Book.Sheets.Deletes("types", 0);
+            Book.Sheets.Adds("types", 0, ("Type", CellValue.FromText("P9")), ("Diameter", CellValue.FromNumber(600)));
+            Press(_one.Save);
+            Assert.Contains("P1", Book.Questions);
+
+            // The second type goes there too, though it was changed here.
+            _one.Project.Set("types", "P2", "Diameter", 777);
+            Book.Sheets.Deletes("types", Book.Sheets.Rows("types").FindIndex(r => r.Key == "P2"));
+            Book.LosesQuestions = isLost;
+            Book.QuestionsAnswer = WriteResult.Fail(WriteOutcome.Busy, "Busy.");
+            int saves = Book.Saves;
+            Press(_one.Save);
+            Assert.Equal((saves, 2, isLost), (Book.Saves, _one.Project.Questions.Count, Book.Questions == null));
+            Book.QuestionsAnswer = WriteResult.Written;
+            Press("Save again");
+            Assert.Equal((saves + 1, 2), (Book.Saves, _one.Project.Questions.Count));
+            Assert.All(new[] { "P1", "P2" }, type => Assert.Contains(type, Book.Questions));
+
+            // That is over. Questions that go from the workbook now were answered by another program.
+            Book.Questions = null;
+            ComesBack();
+            Assert.Empty(_one.Project.Questions);
         }
 
         // A question waits, and another table is gone there. The rows it is about are in the workbook, and so is it.
@@ -806,6 +914,40 @@ namespace Window.Pages.Tests
             _one.Project.Set("types", "P2", "Diameter", 700);
             Press(_one.Save);
             Assert.Equal((1, Here), (_rig.Files.Saves.Count, File()));
+        }
+
+        // The user gives it a place on the web that no folder here holds, and its own file again after that.
+        [Fact]
+        public void A_place_that_is_not_known_here_is_told_until_the_workbook_has_its_file_again()
+        {
+            Press(_one.OpenThere);
+            MadeUpExcel.Book book = Book;
+            book.SavesAs(null);
+            _window.Run();
+            Assert.Equal("Excel saved the workbook in a place that is not known here, so it is not Tower A's any more. What you change there does not come into Tower A.", Says);
+            book.Sheets.Type("types", "P1", "Diameter", 800);
+            ComesBack();
+            Assert.DoesNotContain("800", Here);
+
+            book.SavesAs(Rig.TowerA);
+            _window.Run();
+            Assert.DoesNotContain("any more", Says);
+            Assert.Contains("P1 800", Here);
+        }
+
+        // That one is closed, and the project's own file is opened there again: what is changed there comes in, so the banner is over.
+        [Fact]
+        public void The_banner_of_another_place_goes_when_the_file_is_opened_there_again()
+        {
+            Press(_one.OpenThere);
+            MadeUpExcel.Book book = Book;
+            book.SavesAs(null);
+            _window.Run();
+            Assert.Contains("a place that is not known here", Says);
+            book.Closes();
+            _window.Run();
+            Press(_one.OpenThere);
+            Assert.DoesNotContain("not known here", Says);
         }
 
         [Fact]

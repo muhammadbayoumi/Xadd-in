@@ -66,8 +66,8 @@ namespace RebarX.UI.Tests
         }
 
         private static RebarXIssuesTab Tab(IFindingsView findings, EditService edits = null, params TableSchema[] notRead) =>
-            new RebarXIssuesTab(new Context(), findings, RebarXContent.SectionOf, page => page, tableId => null,
-                                entity => TableGoTo.Shown, null, null, edits, () => notRead.Select(s => s.TableId).ToList());
+            new RebarXIssuesTab(new Context(), findings, entity => TableGoTo.Shown, null, null, edits,
+                                () => notRead.Select(s => s.TableId).ToList());
 
         private static Finding Found(Severity severity, string key) =>
             new Finding("P-05", severity, "P-05 " + severity, null, RebarXContent.PilesPage,
@@ -89,11 +89,11 @@ namespace RebarX.UI.Tests
 
                 // An Info alone: the item says there is no Error or Warning.
                 findings.Raise(Set(false, Found(Severity.Info, "A-01")));
-                Assert.Equal(RebarXIssuesTab.NoErrorsText, tab.Item.Text);
+                Assert.Equal(RebarXIssues.NoErrorsText, tab.Item.Text);
                 // Nothing to fix is good news, as concept v26's status dot says (IS-27; #1438 round 6, the concept check).
                 Assert.Equal(StatusTone.Success, tab.Item.Tone);
                 findings.Raise(Set(false));
-                Assert.Equal((RebarXIssuesTab.NoErrorsText, StatusTone.Success), (tab.Item.Text, tab.Item.Tone));
+                Assert.Equal((RebarXIssues.NoErrorsText, StatusTone.Success), (tab.Item.Text, tab.Item.Tone));
             }
         }
 
@@ -104,12 +104,12 @@ namespace RebarX.UI.Tests
             using (RebarXIssuesTab tab = Tab(findings, null, RebarXTables.PileCaps))
             {
                 findings.Raise(Set(false));
-                Assert.Equal((RebarXContent.PileCapsPage + " not checked", StatusTone.Neutral), (tab.Item.Text, tab.Item.Tone));
+                Assert.Equal(("Pile caps not checked", StatusTone.Neutral), (tab.Item.Text, tab.Item.Tone));
                 // What was found still counts, and a failed run still says so.
                 findings.Raise(Set(false, Found(Severity.Error, "A-01")));
                 Assert.Equal(("1 error", StatusTone.Error), (tab.Item.Text, tab.Item.Tone));
                 findings.Raise(Set(true));
-                Assert.Equal((RebarXIssuesTab.ChecksFailedText, StatusTone.Error), (tab.Item.Text, tab.Item.Tone));
+                Assert.Equal((RebarXIssues.ChecksFailedText, StatusTone.Error), (tab.Item.Text, tab.Item.Tone));
             }
             using (RebarXIssuesTab tab = Tab(findings, null, RebarXTables.PileCaps, RebarXTables.RingZones))
             {
@@ -125,10 +125,10 @@ namespace RebarX.UI.Tests
             using (RebarXIssuesTab tab = Tab(findings))
             {
                 findings.Raise(Set(true, Found(Severity.Error, "A-01")));
-                Assert.Equal((RebarXIssuesTab.ChecksFailedText, StatusTone.Error), (tab.Item.Text, tab.Item.Tone));
+                Assert.Equal((RebarXIssues.ChecksFailedText, StatusTone.Error), (tab.Item.Text, tab.Item.Tone));
 
                 findings.Raise(Set(true));
-                Assert.Equal((RebarXIssuesTab.ChecksFailedText, StatusTone.Error), (tab.Item.Text, tab.Item.Tone));
+                Assert.Equal((RebarXIssues.ChecksFailedText, StatusTone.Error), (tab.Item.Text, tab.Item.Tone));
             }
         }
 
@@ -147,14 +147,14 @@ namespace RebarX.UI.Tests
             using (RebarXIssuesTab tab = Tab(new Findings(), edits))
             {
                 // No check has started: the item says what it waits for, not that it is checking (#1438 round 4).
-                Assert.Equal(RebarXIssuesTab.WaitingText, tab.Item.Text);
+                Assert.Equal(RebarXIssues.WaitingText, tab.Item.Text);
 
                 // Excel gives the tables at the next change it reports: the checks start, and the item says so.
                 store.Refuse = false;
                 edits.MarkChanged(ChangeOrigin.Manual);
                 edits.ReadChanged();
                 Assert.NotEqual(0, edits.Current.Version);
-                Assert.Equal(RebarXIssuesTab.CheckingText, tab.Item.Text);
+                Assert.Equal(RebarXIssues.CheckingText, tab.Item.Text);
             }
         }
 
@@ -163,8 +163,8 @@ namespace RebarX.UI.Tests
         {
             // Ruling 6 gives the content v26's voice, and v26 writes the ellipsis ("Copy zones from…", v26.html:501), not
             // three dots (#1438 round 8, from the UI lane's read, #1599 -7975100398).
-            Assert.Equal("Checking for issues…", RebarXIssuesTab.CheckingText);
-            Assert.Equal("Waiting to read the tables…", RebarXIssuesTab.WaitingText);
+            Assert.Equal("Checking for issues…", RebarXIssues.CheckingText);
+            Assert.Equal("Waiting to read the tables…", RebarXIssues.WaitingText);
         }
     }
 }

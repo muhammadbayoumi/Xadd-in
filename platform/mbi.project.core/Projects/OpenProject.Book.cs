@@ -71,6 +71,12 @@ namespace mbi.platform.projects
         // What the project held as it wrote that, and the names given since; null where there is none.
         private Kept _wrote;
 
+        // The questions that the workbook had, and those that it refused. Null where it refused none since the last look.
+        private (string Old, string Tried)? _asked;
+
+        /// <summary>Whether the last save that <see cref="SaveIn"/> asked for ended with no word of the program's on whether it took place.</summary>
+        internal bool IsSaveUnseen { get; private set; }
+
         /// <summary>Whether it knows a workbook of it that is open.</summary>
         internal bool HasBook => _book != null;
 
@@ -132,6 +138,9 @@ namespace mbi.platform.projects
             Dictionary<string, IReadOnlyDictionary<string, string>> names = NamesOf(known).ToDictionary(n => n.Key, n => n.Value, StringComparer.Ordinal);
             Dictionary<string, TableContent> mine = here.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal);
             var worked = new Dictionary<string, WorkedOut>(StringComparer.Ordinal);
+
+            // A write of the questions that was refused can have been done in part. What it left is no answer of the user's, and no new question.
+            string knownQuestions = _asked != null && (questions == null || questions == _asked.Value.Old || questions == _asked.Value.Tried) ? questions : known.Questions;
             foreach (string tableId in tables.Keys)
             {
                 IReadOnlyList<BookWriting.Tie> ties = new BookWriting.Tie[0];
@@ -164,7 +173,7 @@ namespace mbi.platform.projects
             // A table that went is remembered as it was, since nothing there says otherwise, and is told of once: one that was not there before is not gone.
             var there = new SaveSide(Product.Format.Tables.Where(s => tables.ContainsKey(s.TableId) || lackedThen.Contains(s.TableId))
                 .Select(s => worked.TryGetValue(s.TableId, out WorkedOut table) ? table.There : held[s.TableId]).ToList(), questions);
-            SaveJoin join = SaveJoin.Of(Product.Format, Hasher, new SaveSide(held.Values.ToList(), known.Questions), new SaveSide(mine.Values.ToList(), here.Questions), there, tableId => names[tableId]);
+            SaveJoin join = SaveJoin.Of(Product.Format, Hasher, new SaveSide(held.Values.ToList(), knownQuestions), new SaveSide(mine.Values.ToList(), here.Questions), there, tableId => names[tableId]);
             Joined joined = join.Joined;
 
             // What was in a table that is gone there now keeps its names: the table can come back.
@@ -174,6 +183,7 @@ namespace mbi.platform.projects
             _bookLacks = lacks;
             _bookFormulas = formulas;
             _unsure.Clear();
+            _asked = null;
             lock (_gate) _wrote = null;
             List<JoinNote> notes = joined.Notes.Concat(worked.Values.SelectMany(w => w.Notes)).ToList();
             List<JoinArrival> arrivals = joined.Arrivals.Concat(worked.Where(w => w.Value.Came > 0).Select(w => new JoinArrival(w.Key, 0, 0, w.Value.Came)))
@@ -360,7 +370,12 @@ namespace mbi.platform.projects
             if (given.Outcome == WriteOutcome.Written || given.IsRestThere)
             {
                 WriteResult asked = _book.Questions == QuestionsForBook ? WriteResult.Written : book.WriteQuestions(QuestionsForBook);
-                if (asked.Outcome != WriteOutcome.Written) return Heard(new BookAnswer(asked.Outcome, null, asked.Detail, news));
+                if (asked.Outcome != WriteOutcome.Written)
+                {
+                    // It can have the old ones still, none, or the new ones: the next look tells which (TakeIn).
+                    _asked = (_book.Questions, QuestionsForBook);
+                    return Heard(new BookAnswer(asked.Outcome, null, asked.Detail, news));
+                }
                 WroteQuestions();
             }
             return new BookAnswer(given.Outcome, given.TableId, given.Detail, news) { IsRestThere = given.IsRestThere };
@@ -381,8 +396,17 @@ namespace mbi.platform.projects
             ProjectFileResults results = ResultsAs(Name, out noResults);
             if (results != null) noResults = book.WriteResults(results);
             WriteResult saved = book.Save();
+            IsSaveUnseen = saved.Outcome == WriteOutcome.Written && saved.Detail != null;
             return Heard(new BookAnswer(saved.Outcome, null, saved.Detail, given.News));
         }
+
+        /// <summary>
+        /// Whether the save that <see cref="SaveIn"/> asked for did not take place: the program did not say that it did, and the file holds something else than the
+        /// workbook. Asked before <see cref="BookSaved"/>.
+        /// </summary>
+        /// <param name="file">What the file holds, read after the save.</param>
+        internal bool IsNotSaved(FileVersion file) => IsSaveUnseen && _book != null && (file.Content.OpenQuestions != _book.Questions
+            || Product.Format.Tables.Any(t => !_bookLacks.Contains(t.TableId) && !HoldsTheSame(_book.Tables[t.TableId], file.Content.Tables.First(f => f.TableId == t.TableId))));
 
         /// <summary>What changed in an open workbook comes in (<see cref="Meet"/>).</summary>
         internal BookAnswer LookAt(IOpenBook book)
@@ -483,6 +507,8 @@ namespace mbi.platform.projects
             }
             _bookLacks.Clear();
             _bookFormulas.Clear();
+            _asked = null;
+            IsSaveUnseen = false;
             _unsure.Clear();
         }
     }

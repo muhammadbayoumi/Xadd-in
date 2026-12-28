@@ -24,11 +24,11 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_row_names_a_module_s_rule_where_its_title_lacks_it_and_never_an_id_of_the_tables_own_checks()
         {
-            Assert.Equal("K-04", RebarXIssuesTab.RuleShown(Found("K-04", "Bar P1-04 adds only 500 mm: 1,500 of its 2,000 mm is lap.")));
-            Assert.Null(RebarXIssuesTab.RuleShown(Found("Z-02", "Z-02 Error (type P4, role longitudinal)")));
-            Assert.Null(RebarXIssuesTab.RuleShown(Found(TableRuleIds.MissingKey, "'Pile' is empty, so the row has no key.")));
-            Assert.Null(RebarXIssuesTab.RuleShown(Found(TableRuleIds.WrongType, "'Cut-off' holds text where a number goes.")));
-            Assert.Null(RebarXIssuesTab.RuleShown(Found(TableRuleIds.MissingOptionalHeader, "The table has no 'Notes' column.")));
+            Assert.Equal("K-04", RebarXIssues.RuleShown(Found("K-04", "Bar P1-04 adds only 500 mm: 1,500 of its 2,000 mm is lap.")));
+            Assert.Null(RebarXIssues.RuleShown(Found("Z-02", "Z-02 Error (type P4, role longitudinal)")));
+            Assert.Null(RebarXIssues.RuleShown(Found(TableRuleIds.MissingKey, "'Pile' is empty, so the row has no key.")));
+            Assert.Null(RebarXIssues.RuleShown(Found(TableRuleIds.WrongType, "'Cut-off' holds text where a number goes.")));
+            Assert.Null(RebarXIssues.RuleShown(Found(TableRuleIds.MissingOptionalHeader, "The table has no 'Notes' column.")));
         }
 
         [Fact]
@@ -50,8 +50,8 @@ namespace RebarX.UI.Tests
                                                                                      Sheet.Read(RebarXTables.Piles)), PileRules.TypeWithoutPiles));
             Assert.Null(Of(Example.Workbook(Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 12, 148))), PileRules.SpiralPitchRounded));
             foreach (string rule in new[] { PileRules.EmptyRingZone, PileRules.TransverseAboveToe, PileRules.EmptySpiralZone })
-                Assert.Null(RebarXIssuesTab.IfItStands(new Finding(rule, Severity.Warning, "T", null, null, null, null, null)));
-            Assert.Equal("For information", RebarXIssuesTab.IfItStands(new Finding("X", Severity.Info, "T", null, null, null, null, null)));
+                Assert.Null(RebarXIssues.IfItStands(new Finding(rule, Severity.Warning, "T", null, null, null, null, null)));
+            Assert.Equal("For information", RebarXIssues.IfItStands(new Finding("X", Severity.Info, "T", null, null, null, null, null)));
         }
 
         [Fact]
@@ -63,14 +63,14 @@ namespace RebarX.UI.Tests
             Finding left = RebarXFindings.Of(noMark, CancellationToken.None).Findings.First(f => f.RuleId == TableRuleIds.MissingKey);
             Assert.Empty(left.Blocks);
             Assert.Equal(Severity.Error, left.Severity);
-            Assert.Null(RebarXIssuesTab.IfItStands(left));
-            Assert.Null(RebarXIssuesTab.IfItStands(new Finding(PileRules.BarsContinue, Severity.Warning, "T", null, null, null, null, null)));
+            Assert.Null(RebarXIssues.IfItStands(left));
+            Assert.Null(RebarXIssues.IfItStands(new Finding(PileRules.BarsContinue, Severity.Warning, "T", null, null, null, null, null)));
             Finding unknown = RebarXFindings.Of(noMark, CancellationToken.None).Findings.First(f => f.RuleId == PileRules.UnknownType);
             Assert.Empty(unknown.Blocks);
-            Assert.Null(RebarXIssuesTab.IfItStands(unknown));
+            Assert.Null(RebarXIssues.IfItStands(unknown));
             // An Error says it stops nothing only for a value out of its range.
-            Assert.Equal("Stops no output", RebarXIssuesTab.IfItStands(Found(PileRules.ValueImpossible, "T")));
-            Assert.Equal("Stops the outputs it feeds", RebarXIssuesTab.IfItStands(Found(PileRules.ZonesDoNotCover, "T")));
+            Assert.Equal("Stops no output", RebarXIssues.IfItStands(Found(PileRules.ValueImpossible, "T")));
+            Assert.Equal("Stops the outputs it feeds", RebarXIssues.IfItStands(Found(PileRules.ZonesDoNotCover, "T")));
         }
 
         [Fact]
@@ -80,11 +80,11 @@ namespace RebarX.UI.Tests
             WorkbookSnapshot lap = Example.Workbook(Example.Settings(Sheet.Row(12000, 60, "zz", 60, 25)));
             Finding text = RebarXFindings.Of(lap, CancellationToken.None).Findings.Concat(TableFindings.Of(lap, RebarXContent.SectionOf)).First(f => f.RuleId == TableRuleIds.WrongType);
             Assert.Equal(Severity.Error, text.Severity);
-            Assert.Null(RebarXIssuesTab.IfItStands(text));
-            Assert.Null(RebarXIssuesTab.IfItStands(Found(TableRuleIds.DuplicateKey, "The key 'P1' is on rows 5 and 6.")));
+            Assert.Null(RebarXIssues.IfItStands(text));
+            Assert.Null(RebarXIssues.IfItStands(Found(TableRuleIds.DuplicateKey, "The key 'P1' is on rows 5 and 6.")));
         }
 
         private static string Of(WorkbookSnapshot workbook, string rule) =>
-            RebarXIssuesTab.IfItStands(RebarXFindings.Of(workbook, CancellationToken.None).Findings.First(f => f.RuleId == rule));
+            RebarXIssues.IfItStands(RebarXFindings.Of(workbook, CancellationToken.None).Findings.First(f => f.RuleId == rule));
     }
 }

@@ -58,6 +58,12 @@ namespace mbi.platform.projects
             Hasher = hasher ?? throw new ArgumentNullException(nameof(hasher));
         }
 
+        /// <summary>
+        /// What is agreed to where the sheets go into an open workbook of the project: everything that can be. The file is the project's own, and what the user
+        /// added to its sheets is not looked for (the owner on #1956, 2026-12-26).
+        /// </summary>
+        public const ResultSheetAgreements Agreed = ResultSheetAgreements.RewriteUnreadableStamp | ResultSheetAgreements.RecreateChangedTables | ResultSheetAgreements.RewriteWithoutTables;
+
         /// <summary>The sheets and their stamp.</summary>
         public ResultSheetSet Sheets { get; }
 

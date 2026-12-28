@@ -271,7 +271,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(new[]
             {
                 "CONTRACTOR", "CONTRACTOR'S DESIGNER", "OWNER'S CONSULTANT", "OWNER'S DESIGNER", "PROJECT MANAGEMENT (PMO)",
-                "PROJECT", "OWNER", "REVISIONS", "REFERENCE DRAWINGS AND DOCUMENTS", "NOTES", "KEY PLAN (NTS)",
+                "PROJECT", "OWNER", "REVISIONS", "REFERENCE DRAWINGS AND DOCUMENTS", "NOTES", "LEGEND", "KEY PLAN (NTS)",
             }, labels);
 
             // The title block filled from the title block's values (#1184), the drawing number made for sheet 2.
@@ -1772,7 +1772,7 @@ namespace RebarX.UI.Tests.Drawing
 
             // The title block: its subtitle (blk:224) and its scale (blk:228).
             string[] title = Texts(Content("title"));
-            Assert.Contains("24 PILES \u00B7 DIA. 1200 \u00B7 CAGE 18000 \u00B7 ELEVATION AND SECTIONS", title);
+            Assert.Contains("24 PILES \u00B7 DIAMETER 1200 \u00B7 CAGE 18000 \u00B7 ELEVATION AND SECTIONS", title);
             Assert.Contains("AS SHOWN", title);
         }
 
@@ -2069,10 +2069,10 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
-        [InlineData(1, 34, 5)]
+        [InlineData(1, 34, 6)]
         [InlineData(2, 37, 6)]
-        [InlineData(3, 44, 7)]
-        [InlineData(4, 51, 8)]
+        [InlineData(3, 44, 8)]
+        [InlineData(4, 51, 9)]
         public void Sheet2_KeyPlan_KeepsItsLeastRoom_HoweverLongTheLists(int rows, double least, int fewer)
         {
             // One reference more at a time, until the sheet refuses them: every sheet before has its key plan, at least as tall
