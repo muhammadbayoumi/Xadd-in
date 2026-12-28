@@ -39,6 +39,7 @@ namespace mbi.rebarx.pages
                 "M3 16 16 3l5 5L8 21z M7 12l3 3m0-6 2 2m1-5 3 3",
                 Column(ConcreteGrade), Column(SteelGrade), Column(RebarXTables.BarSizes), Column(MaxAggregateSize),
                 rows[DensityLabel], rows[MassLabel]);
+            topics.Add(RebarXWarningsTopic.Of());
 
             Add(design, "cover", "Cover & spacing",
                 "M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0 M17.4 12a5.4 5.4 0 1 1-10.8 0 5.4 5.4 0 1 1 10.8 0 M12 2.5v4.1m0 10.8v4.1",
