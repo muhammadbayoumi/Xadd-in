@@ -34,11 +34,13 @@ const editor = () => [...open.values()].find(table => table.editing);
 // The last undo or redo with no answer yet: 0 for none. What it does to the page can take away a cell that the user opened since, and
 // then it waits for that cell.
 let step = 0;
+// The one whose rows go later, once Excel can be read: 0 for none.
+let late = 0;
 holdBack(message => {
-  const typing = step > 0 && editor();
+  const typing = (step > 0 || late > 0) && editor();
   if (!typing) return false;
-  // Another page or another choice begins with one of these two.
-  if (message.t === 'frame' || message.t === 'words') return true;
+  // Another page and another choice begin with one of these, and never come late.
+  if (message.t === 'frame' || message.t === 'words' || (message.t === 'table' && message.page !== typing.page)) return step > 0;
   return (message.t === 'table' || message.t === 'rows' || message.t === 'answer') && typing.losesCell(message);
 }, () => editor() !== undefined);
 
@@ -64,6 +66,8 @@ on('answer', (answer: Answer) => {
   received(answer.edit);
   // The window takes them in their order, so a later one's answer says that nothing more comes for this one.
   if (answer.edit >= step) step = 0;
+  if ('goes' in answer) late = answer.edit;
+  else if (answer.edit === late) late = 0;
   if ('id' in answer) return tableOf(answer.id)?.change(answer);
   if (!answer.says || (answer.state && answer.state !== 'refused')) return;
   if (!open.size) return showLine(answer.says);

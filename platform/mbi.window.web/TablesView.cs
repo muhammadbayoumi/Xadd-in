@@ -238,6 +238,8 @@ namespace mbi.window.web
             Place place = open;
             JsonText message = PageAnswer(answer.Number.Value, answer.Became);
             if (words != null) message.Add("says", words);
+            // Its tables could not be read back, so the page shows those rows until they are.
+            if (answer.Gone.Count > 0) message.Add("goes", true);
             send(message.ToString());
             // Told of the answer, a listener can close the project.
             if (go != null && open == place) send(go);

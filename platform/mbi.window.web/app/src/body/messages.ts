@@ -30,6 +30,8 @@ export interface StepAnswer {
   page: string;
   state?: 'refused';
   says?: string;
+  /** Rows that it took out are still shown, and go with a later message. */
+  goes?: true;
 }
 
 /** A fault: its sign and its words. */

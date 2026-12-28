@@ -536,6 +536,34 @@ test('An undo with no answer holds no later page back', async () => {
   equal([p.document.querySelectorAll('table').length, box(p)], [1, undefined]);
 });
 
+test('A row that a late read takes out waits too', async () => {
+  const p = await start(tableOf(5)), rows = () => [...p.document.querySelectorAll('tr[data-row]')].map(row => Number(row.dataset.row));
+  await press('Ctrl+z');
+  p.say(step(1, { page: 'made', says: 'The change is saved.', goes: true }));
+  await click(get(p, '[data-row="3"] [data-at="1"]'));
+  await keys('F2', '5');
+  p.say(changed({ order: [1, 2, 4, 5] }));
+  p.say(step(1, { page: 'made' }));
+  equal([rows(), box(p)], [[1, 2, 3, 4, 5], '3.255']);
+  await press('Enter');
+  equal(typed(p), [['made', 'made', 3, 'C1', '3.255']]);
+  await until(() => rows().length === 4);
+  // The read is done, so a row that goes by itself takes its cell with it, as before.
+  await click(get(p, '[data-row="2"] [data-at="1"]'));
+  await press('F2');
+  p.say(changed({ order: [1, 4, 5] }));
+  equal([rows(), box(p)], [[1, 4, 5], undefined]);
+});
+
+test('A late read holds back no page that the user opens', async () => {
+  const p = await start();
+  await press('Ctrl+z');
+  p.say(step(1, { says: 'The change is saved.', goes: true }));
+  await press('5');
+  p.say(tableOf(50));
+  equal([p.document.querySelectorAll('table').length, box(p)], [1, undefined]);
+});
+
 test('One that waited and fails keeps no other back', async () => {
   const p = await start();
   expectFailures(p);

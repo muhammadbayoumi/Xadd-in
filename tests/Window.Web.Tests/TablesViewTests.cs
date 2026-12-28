@@ -1430,6 +1430,24 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void An_undo_says_where_its_row_goes_only_with_a_later_read()
+        {
+            var gate = Open(new Gate());
+            Type(1, At(gate), -1, "Mark", "D-03");
+            Run();
+            gate.HideAfterWrite = true;
+            Step(At(gate));
+            string first = Assert.Single(Sent());
+            Assert.StartsWith("{\"t\":\"answer\"", first);
+            Assert.Contains("\"goes\":true", first);
+            gate.Hidden = false;
+            gate.Edits.Reload();
+            string[] read = Run();
+            Assert.Contains("\"order\":[1,2]", read[0]);
+            Assert.Equal(Answer(At(gate), 2), read[1]);
+        }
+
+        [Fact]
         public void A_project_closed_by_the_page_that_the_undo_opens_gets_no_answer()
         {
             var project = Ducts();
@@ -1613,7 +1631,11 @@ namespace Window.Web.Tests
             }
             public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) =>
                 Store.InsertRows(schema, position, rows);
-            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => Store.DeleteRows(schema, rows);
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows)
+            {
+                Hidden = HideAfterWrite;
+                return Store.DeleteRows(schema, rows);
+            }
 
             public string Key => "gate";
             public string Name => "Gate";

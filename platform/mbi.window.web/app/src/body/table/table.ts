@@ -859,12 +859,11 @@ export class Table {
 
   get editing() { return !!this.editor.spot; }
 
-  /** Whether that message would take away the cell that is open, with its table or its row alone. */
+  /** Whether that message would take away the row of the cell that is open. */
   losesCell(message: BodyToPage['table' | 'rows' | 'answer']) {
     const { spot } = this.editor;
-    if (!spot) return false;
-    if ('tables' in message && (message.page !== this.page || !message.tables.includes(this.id))) return true;
-    const rows = message.id !== this.id ? undefined : 'tables' in message ? message.rows.map(row => row.id) : message.order;
+    if (!spot || message.id !== this.id) return false;
+    const rows = 'tables' in message ? message.rows.map(row => row.id) : message.order;
     return !!rows && spot.row !== this.lineId && !this.local.has(spot.row) && !rows.includes(spot.row);
   }
 
