@@ -3849,7 +3849,7 @@ def warned_cases():
             ("sizes-threes", "H32 takes both 1,920 and 2,304 below H40.", 5000, 150,
              dict(), ((9000, 12, 40, 1), (18000, 12, 32, 1), (27000, 36, 32, 3))),
             ("sizes-all", "K-01 names H40 with both its laps, then H32 and H25, not H16, which has no lap of its own.", 5000, 300,
-             dict(), ((9000, 12, 40, 1), (18000, 12, 25, 1), (27000, 36, 32, 3), (28000, 12, 16, 1), (37000, 36, 40, 3))),
+             dict(), ((9000, 12, 40, 1), (18000, 12, 25, 1), (27000, 36, 32, 3), (36000, 36, 40, 3), (38000, 12, 16, 1))),
             ("zone-below", "K-01 also gives the 2,880 of the H40 threes below the named zone.", 6000, 150,
              dict(added="OneLapAbove"), ((4500, 12, 40, 1), (9000, 12, 40, 3))),
             ("zone-above", "K-01 also gives the 2,304 of H32 above the named zone.", 6000, 200,
