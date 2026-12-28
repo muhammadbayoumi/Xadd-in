@@ -87,10 +87,12 @@ namespace mbi.platform.editing
         /// <param name="lines">Whether a value holds one item to a line (<see cref="Lines"/>); only a long text may.</param>
         /// <param name="nonNumericWarning">For an optional number with a defined fallback, explain what a non-number does.</param>
         /// <param name="warnOnInvalidChoice">Whether the module can replace an invalid optional choice and explain the fallback.</param>
+        /// <param name="quietWhenMissing">Whether an absent optional non-key column reads as blank without a warning.</param>
         public ColumnSpec(string header, ColumnType type, bool required, string unit = null, IReadOnlyList<string> choices = null,
                           string numberFormat = null, Func<CellValue, ValueProblem> check = null, double? width = null,
                           ColumnSide side = ColumnSide.ByKind, bool keepsTyped = false,
-                          bool longText = false, bool lines = false, string nonNumericWarning = null, bool warnOnInvalidChoice = false)
+                          bool longText = false, bool lines = false, string nonNumericWarning = null, bool warnOnInvalidChoice = false,
+                          bool quietWhenMissing = false)
         {
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A header is required.", nameof(header));
             if (!Enum.IsDefined(typeof(ColumnType), type)) throw new ArgumentOutOfRangeException(nameof(type));
@@ -130,6 +132,9 @@ namespace mbi.platform.editing
 
             Header = TableHeaders.Normalize(header);
             Type = type;
+            if (quietWhenMissing && required)
+                throw new ArgumentException("Only an optional column can be quiet when missing.", nameof(quietWhenMissing));
+            QuietWhenMissing = quietWhenMissing;
             Required = required;
             Unit = unit;
             Side = side;
@@ -157,6 +162,9 @@ namespace mbi.platform.editing
 
         /// <summary>Whether every row must have a value.</summary>
         public bool Required { get; }
+
+        /// <summary>Whether a missing optional column other than a key reads as blank without a warning.</summary>
+        public bool QuietWhenMissing { get; }
 
         /// <summary>The unit shown in the window, or <c>null</c>. Never stored in the sheet.</summary>
         public string Unit { get; }

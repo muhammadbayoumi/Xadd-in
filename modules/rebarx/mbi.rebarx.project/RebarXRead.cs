@@ -73,6 +73,9 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal bool Complete { get; }
 
+        /// <summary>Distinct rules that would have shown a Warning in this schedule.</summary>
+        internal int TurnedOff => Input.Warnings.TurnedOff(Schedule.Issues);
+
         /// <summary>The tables as read.</summary>
         internal IReadOnlyDictionary<TableSchema, ReadResult> Reads { get; }
 
