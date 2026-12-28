@@ -48,6 +48,11 @@ namespace Platform.Tests.ProjectList
 
             public IReadOnlyList<Book> All() => IsBusy ? null : Open.ToList();
 
+            /// <summary>The one in front.</summary>
+            internal Book InFront;
+
+            public Book Active() => IsBusy ? null : InFront;
+
             public bool TryPathOf(Book book, out string path, out string name)
             {
                 bool says = !IsBusy && !book.IsMute;
@@ -117,6 +122,7 @@ namespace Platform.Tests.ProjectList
             internal Book Book { get; }
 
             public string Path => _path();
+            public IReadOnlyCollection<string> TableNames => throw new NotSupportedException();
             public ITableStore Cells => throw new NotSupportedException();
             public WriteResult ReadQuestions(out string questions) => throw new NotSupportedException();
             public WriteResult WriteQuestions(string questions) => throw new NotSupportedException();
@@ -160,6 +166,37 @@ namespace Platform.Tests.ProjectList
             Assert.Same(found, _books.Find(TowerA));
             Assert.Equal(TowerA, found.Path);
             Assert.Empty(_told);
+        }
+
+        [Fact]
+        public void All_are_those_open_there_whether_saved_yet_or_not()
+        {
+            _excel.Has(TowerA);
+            _excel.Has(null, "Book1");
+            Book ramp = _excel.Has(Ramp);
+            IReadOnlyList<IOpenBook> all = _books.All();
+            Assert.Equal(new[] { TowerA, null, Ramp }, all.Select(b => b.Path));
+            Assert.Same(_books.Find(Ramp), all[2]);
+            _excel.IsBusy = true;
+            Assert.Equal(3, _books.All().Count);
+            _excel.IsBusy = false;
+            _excel.Closes(ramp);
+            Assert.Equal(new[] { TowerA, null }, _books.All().Select(b => b.Path));
+            Assert.Equal(new[] { "closed " + Ramp }, _told);
+        }
+
+        [Fact]
+        public void The_one_in_front_is_the_workbook_that_the_window_has()
+        {
+            Assert.Null(_books.Front());
+            Book tower = _excel.Has(TowerA);
+            _excel.InFront = tower;
+            Assert.Same(_books.Find(TowerA), _books.Front());
+            _excel.IsBusy = true;
+            Assert.Null(_books.Front());
+            _excel.IsBusy = false;
+            _excel.InFront = _excel.Has(null, "Book1");
+            Assert.Null(_books.Front().Path);
         }
 
         // It lists the workbook, and does not say its file just now. That is no workbook without a file.

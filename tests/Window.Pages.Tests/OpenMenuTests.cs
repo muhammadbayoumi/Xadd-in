@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using mbi.platform.projects;
+using mbi.window.core;
+using mbi.window.pages;
+using Platform.Tests.ProjectList;
+using Xunit;
+
+namespace Window.Pages.Tests
+{
+    /// <summary>The workbooks open in Excel in the menu of Open, and which project the product's button there shows (#1956, sections 4.5 and 8, task 14).</summary>
+    public sealed class OpenMenuTests : IDisposable
+    {
+        private const string Third = @"C:\Jobs\Pier 3.xlsx";
+
+        private readonly Rig _rig = new Rig();
+        private readonly MadeUpWindow _window = new MadeUpWindow();
+        private readonly MadeUpExcel _excel;
+        private readonly ProjectPlaces _places;
+
+        public OpenMenuTests()
+        {
+            _excel = new MadeUpExcel(_rig.PileX.Format, _rig.Files);
+            _places = new ProjectPlaces(_rig.Projects, _window, _excel);
+            foreach (string path in new[] { Rig.TowerA, Rig.Ramp, Third }) _rig.Files.Put(path);
+        }
+
+        public void Dispose()
+        {
+            _places.Dispose();
+            _rig.Projects.Dispose();
+        }
+
+        private string[] Lines() => _places.OpenLines().Select(l => l.Label).ToArray();
+
+        private static ButtonSlot Slot(PageAction line) => new ButtonSlot(ButtonScope.PerProduct, line.Id, null, line.Action);
+
+        // Presses a line, and waits until as many projects are open.
+        private void Press(string label, int projects)
+        {
+            Assert.True(Slot(_places.OpenLines().Single(l => l.Label == label)).Press());
+            Until(projects);
+        }
+
+        private void Until(int projects) => Assert.True(SpinWait.SpinUntil(() => { _window.Run(); return _places.All.Count == projects && _window.Shown != null; }, TimeSpan.FromSeconds(20)));
+
+        private string[] Files => _places.All.Select(a => a.Project.Path).ToArray();
+
+        [Fact]
+        public void The_menu_lists_each_workbook_with_tables_of_a_product_here()
+        {
+            Assert.Equal(new[] { "Project file…" }, Lines());
+            _excel.Opens(Rig.TowerA);
+            Assert.Equal(new[] { "Project file…", "Tower A.xlsx" }, Lines());
+            _excel.Opens(Rig.Ramp);
+            Assert.Equal(new[] { "Project file…", "Tower A.xlsx", "Ramp.xlsx", "Both workbooks open in Excel" }, Lines());
+
+            // Another workbook of the user's is none of ours, and does not count.
+            MadeUpExcel.Book other = _excel.Opens(Third);
+            other.OtherTables = new[] { "Prices", "Table1" };
+            Assert.Equal(new[] { "Project file…", "Tower A.xlsx", "Ramp.xlsx", "Both workbooks open in Excel" }, Lines());
+
+            // One table is enough, whatever its letters.
+            other.OtherTables = new[] { "Prices", "PILEX_PILES" };
+            Assert.Equal(new[] { "Project file…", "Tower A.xlsx", "Ramp.xlsx", "Pier 3.xlsx", "All 3 workbooks open in Excel" }, Lines());
+            Assert.Equal(5, _places.OpenLines().Select(l => l.Id).Distinct().Count());
+        }
+
+        [Fact]
+        public void A_line_says_so_where_no_open_workbook_is_a_project()
+        {
+            // One that was never saved is no project, even with a copied sheet of one in it.
+            _excel.Makes();
+            Assert.Equal(new[] { "Project file…", "No PileX project is open in Excel" }, Lines());
+            _excel.Opens(Rig.TowerA).OtherTables = new string[0];
+            Assert.Equal(new[] { "Project file…", "No PileX project is open in Excel" }, Lines());
+            ButtonSlot none = Slot(_places.OpenLines().Last());
+            Assert.False(none.Press());
+            Assert.Equal("No saved workbook that is open in Excel holds PileX tables.", none.ReasonText);
+            Assert.Empty(_places.All);
+        }
+
+        // While a cell is typed in there, Excel may not say what a workbook holds. That is not "none".
+        [Fact]
+        public void While_Excel_is_busy_the_menu_says_that_instead()
+        {
+            _excel.Opens(Rig.TowerA).NamesNothing = true;
+            Assert.Equal(new[] { "Project file…", "Excel is busy" }, Lines());
+            _excel.Opens(Rig.Ramp);
+            Assert.Equal(new[] { "Project file…", "Ramp.xlsx", "Excel is busy" }, Lines());
+            _excel.InFront = (MadeUpExcel.Book)_excel.Find(Rig.TowerA);
+            _places.Pressed();
+            Assert.Equal((1, 0), (_window.ShownProjects, _places.All.Count));
+        }
+
+        // Its file holds none yet, though the menu lists it: "holds no tables" would be wrong to the user, who sees them there.
+        [Fact]
+        public void Tables_that_are_only_in_Excel_yet_ask_for_a_save_there()
+        {
+            _excel.Opens(Rig.TowerA);
+            _rig.Files.OpeningProblem = FileProblem.NoTables;
+            Assert.True(Slot(_places.OpenLines()[1]).Press());
+            Assert.True(SpinWait.SpinUntil(() => { _window.Run(); return _places.Banners.Count == 1; }, TimeSpan.FromSeconds(20)));
+            Assert.Equal("The PileX tables of 'Tower A.xlsx' are not saved in its file yet. Save it in Excel, then open it here.", _places.Banners.Single().Text);
+        }
+
+        // A CAD program has no workbooks: Open asks for a file by itself.
+        [Fact]
+        public void Without_a_spreadsheet_program_there_is_no_menu()
+        {
+            using (var places = new ProjectPlaces(_rig.Projects, new MadeUpWindow())) Assert.Null(places.OpenLines());
+        }
+
+        [Fact]
+        public void A_line_opens_its_workbooks_project_with_what_it_holds()
+        {
+            _excel.Opens(Rig.TowerA).Sheets.Type("types", "P1", "Diameter", 777);
+            _excel.Opens(Rig.Ramp);
+            Press("Tower A.xlsx", 1);
+            Assert.Equal(new[] { Rig.TowerA }, Files);
+            Assert.True(SpinWait.SpinUntil(() => { _window.Run(); return _places.All[0].Project.Edits.Current.Tables["types"].Rows.Any(r => r["Diameter"].Number == 777); }, TimeSpan.FromSeconds(20)));
+
+            // It is not opened twice, and the other one comes with it.
+            Press("Both workbooks open in Excel", 2);
+            Assert.Equal(new[] { Rig.Ramp, Rig.TowerA }, Files.OrderBy(f => f));
+        }
+
+        [Fact]
+        public void The_first_line_asks_for_a_file()
+        {
+            _window.ToOpen.Enqueue(Rig.Ramp);
+            Press("Project file…", 1);
+            Assert.Equal(new[] { Rig.Ramp }, Files);
+        }
+
+        // ---- The product's button in Excel
+
+        [Fact]
+        public void A_press_in_a_projects_workbook_shows_that_project()
+        {
+            _excel.Opens(Rig.TowerA);
+            _excel.InFront = _excel.Opens(Rig.Ramp);
+            _places.Pressed();
+            Until(1);
+            Assert.Equal((Rig.Ramp, Rig.Ramp), (Files.Single(), _window.Shown.Path));
+
+            _excel.InFront = (MadeUpExcel.Book)_excel.Find(Rig.TowerA);
+            _places.Pressed();
+            Until(2);
+            Assert.True(SpinWait.SpinUntil(() => { _window.Run(); return _window.Shown.Path == Rig.TowerA; }, TimeSpan.FromSeconds(20)));
+
+            // It is in the list by now: it only comes to the front.
+            _excel.InFront = (MadeUpExcel.Book)_excel.Find(Rig.Ramp);
+            _places.Pressed();
+            Assert.True(SpinWait.SpinUntil(() => { _window.Run(); return _window.Shown.Path == Rig.Ramp; }, TimeSpan.FromSeconds(20)));
+            Assert.Equal(2, _places.All.Count);
+        }
+
+        // In any other workbook, or with none, the window shows what it showed last. That workbook is not opened, and nothing is written into it.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_press_anywhere_else_shows_what_was_there(bool hasWorkbook)
+        {
+            if (hasWorkbook)
+            {
+                _excel.InFront = _excel.Opens(Third);
+                _excel.InFront.OtherTables = new[] { "Prices" };
+            }
+            _places.Pressed();
+            _window.Run();
+            Assert.Equal((1, 0), (_window.ShownProjects, _places.All.Count));
+
+            _window.ToOpen.Enqueue(Rig.TowerA);
+            Press("Project file…", 1);
+            int shows = _window.Shows, pages = _window.ShownProjects;
+            _places.Pressed();
+            _window.Run();
+            Assert.Equal((shows, pages, Rig.TowerA), (_window.Shows, _window.ShownProjects, _window.Shown.Path));
+            if (hasWorkbook) Assert.Equal((0, 0), (_excel.InFront.Saves, _excel.InFront.Asked));
+        }
+    }
+}

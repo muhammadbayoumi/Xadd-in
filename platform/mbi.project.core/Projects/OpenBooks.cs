@@ -18,6 +18,9 @@ namespace mbi.platform.projects
         /// <summary>The open workbooks; null while the program takes no call, as while a cell is edited.</summary>
         IReadOnlyList<TBook> All();
 
+        /// <summary>The workbook in front; null where there is none, or while the program takes no call.</summary>
+        TBook Active();
+
         /// <summary>A workbook's file as this computer has it. False while the program does not say.</summary>
         /// <param name="book">The workbook.</param>
         /// <param name="path">Its whole path; null where it was never saved, or where its place on this computer is not known.</param>
@@ -93,6 +96,23 @@ namespace mbi.platform.projects
             IOpenBook book = _all.FirstOrDefault(e => e.Path != null && FilePaths.AreSame(e.Path, path))?.Open;
             Tell(gone);
             return book;
+        }
+
+        /// <inheritdoc/>
+        public IReadOnlyList<IOpenBook> All()
+        {
+            Look();
+            List<Entry> gone = Gone();
+            List<IOpenBook> all = _all.Select(e => e.Open).ToList();
+            Tell(gone);
+            return all;
+        }
+
+        /// <inheritdoc/>
+        public IOpenBook Front()
+        {
+            TBook book = _source.Active();
+            return book == null ? null : Known(book).Open;
         }
 
         /// <inheritdoc/>

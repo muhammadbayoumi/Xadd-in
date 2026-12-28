@@ -135,6 +135,68 @@ namespace mbi.window.pages
         {
             if (path == null || _isDisposed) return;
             Begun();
+            OpenFile(path);
+        });
+
+        /// <summary>
+        /// The lines of the menu of <see cref="Open"/> as they are now, asked for each time it opens: a file, then each workbook that is open in the spreadsheet
+        /// program and holds tables of a product here, then all of those where there is more than one. Null where the host has no such program: then
+        /// <see cref="Open"/> asks for a file by itself.
+        /// </summary>
+        public IReadOnlyList<PageAction> OpenLines()
+        {
+            if (_program == null) return null;
+            var lines = new List<PageAction> { new PageAction("projects.open.file", "Project file…", null, new ButtonAction(AskAndOpen)) };
+            List<IOpenBook> open = _program.All().ToList();
+            List<string> ours = open.Where(b => b.Path != null && IsOurs(b) == true).Select(b => b.Path).ToList();
+            lines.AddRange(ours.Select(path => new PageAction("projects.open.there." + path.ToUpperInvariant(), FileOf(path), null, new ButtonAction(() => OpenThere(new[] { path })))));
+            if (ours.Count > 1)
+                lines.Add(new PageAction("projects.open.all", (ours.Count == 2 ? "Both" : "All " + ours.Count) + " workbooks open in " + _program.Name, null, new ButtonAction(() => OpenThere(ours))));
+
+            // Nothing is said to be missing that was not looked for.
+            if (open.Any(b => IsOurs(b) == null))
+                lines.Add(Inactive(_program.Name + " is busy", _program.Name + " is busy, so not every workbook is listed. Finish the cell that is being edited there, or close its dialog. Then open this menu again."));
+            else if (ours.Count == 0 && open.Count > 0)
+                lines.Add(Inactive("No " + Products() + " project is open in " + _program.Name, "No saved workbook that is open in " + _program.Name + " holds " + Products() + " tables."));
+            return lines.AsReadOnly();
+        }
+
+        private static PageAction Inactive(string label, string why) => new PageAction("projects.open.none", label, null, new ButtonAction(() => { }, () => false, () => why));
+
+        private string Products() => string.Join(" or ", _projects.Products.Where(p => p.Format != null).Select(p => p.Name));
+
+        // Whether a workbook holds a table of a product here; null while the program is busy. Only names are asked for, so many rows take no longer.
+        private bool? IsOurs(IOpenBook book)
+        {
+            IReadOnlyCollection<string> all = book.TableNames;
+            if (all == null) return null;
+            var names = new HashSet<string>(all, StringComparer.OrdinalIgnoreCase);
+            return _projects.Products.Any(p => p.Format != null && p.Format.Tables.Any(t => names.Contains(t.DefaultName)));
+        }
+
+        private void OpenThere(IEnumerable<string> paths)
+        {
+            if (_isDisposed) return;
+            Begun();
+            foreach (string path in paths) OpenFile(path);
+        }
+
+        /// <summary>
+        /// A product's button was pressed in the spreadsheet program (#1956, section 4.5). Where the workbook in front there holds tables of a product here, its
+        /// project shows, and is opened if it is not in the list. Else the window stays at what it showed last, or at how to begin. The host brings the window to
+        /// the front.
+        /// </summary>
+        public void Pressed()
+        {
+            if (_isDisposed) return;
+            IOpenBook front = _program?.Front();
+            if (front?.Path != null && IsOurs(front) == true) OpenThere(new[] { front.Path });
+            else if (_all.Count == 0) _window.ShowProjects();
+        }
+
+        // Opens a file as a project, and shows it, or says why not.
+        private void OpenFile(string path)
+        {
             Task<ProjectOpened> opening = _projects.OpenAsync(path);
             var slow = new PageBanner("projects.opening." + path.ToUpperInvariant(), "'" + FileOf(path) + "' takes long to open. You can go on meanwhile.");
             if (!opening.IsCompleted)
@@ -153,7 +215,7 @@ namespace mbi.window.pages
                 _banners.RemoveAll(b => b.Id == slow.Id);
                 Told(opening.Result, path);
             }), TaskScheduler.Default);
-        });
+        }
 
         private static string FileOf(string path) => path.Substring(path.LastIndexOf('\\') + 1);
 
@@ -185,8 +247,11 @@ namespace mbi.window.pages
         private string WhyNot(ProjectOpened opened, string path)
         {
             string file = FileOf(path);
+            IOpenBook there = opened.Problem == FileProblem.NoTables ? _program?.Find(path) : null;
+            if (there != null && IsOurs(there) == true)
+                return "The " + Products() + " tables of '" + file + "' are not saved in its file yet. Save it in " + _program.Name + ", then open it here.";
             if (opened.Problem == FileProblem.NoTables)
-                return "'" + file + "' holds no " + string.Join(" or ", _projects.Products.Where(p => p.Format != null).Select(p => p.Name)) + " tables, so there is no project to open in it.";
+                return "'" + file + "' holds no " + Products() + " tables, so there is no project to open in it.";
             return opened.Reason.Contains(file) ? opened.Reason : "'" + file + "' was not opened. " + opened.Reason;
         }
 
