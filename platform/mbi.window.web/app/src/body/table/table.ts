@@ -26,6 +26,7 @@ interface Send {
   typed(cell: Spot, text: string, edit: number, back: boolean): void;
   /** A cell that was open is not any more. What it took is sent after this. */
   closed(): void;
+  drawn(): void;
 }
 
 const rowHeight = 34; // v26. Always the same, so a row stands at its number times this, and nothing is measured.
@@ -168,7 +169,6 @@ export class Table {
   // What the window was told last, and whether it is told with the next picture.
   private told?: Spot & { here: boolean };
   private here = false;
-  private waitUntil = 0;
   private lineId = 0;
   private oldLine = 0;
   private readOnly?: string;
@@ -273,6 +273,7 @@ export class Table {
     this.draw();
     // A name can be cut now, or no longer.
     this.speak();
+    this.send.drawn();
   }
 
   close() {
@@ -459,6 +460,7 @@ export class Table {
     if (!this.editing && this.deferred) this.finish();
     else if (!this.editing && restore) this.restoreDraft(restore);
     this.moved();
+    this.send.drawn();
   }
 
   // The new-row line takes a new id where its own is from another choice.
@@ -500,7 +502,6 @@ export class Table {
     }
     if (edit !== undefined) {
       const done = this.pending.answered(edit);
-      if (done && done.row === this.picked.cursor?.row && 'state' in message && message.state === 'refused') this.waitUntil = 0;
       if (done && this.local.has(done.row)) {
         this.explain(done, 'reason' in message ? message.reason : undefined);
         order ??= this.sessionOrder();
@@ -559,6 +560,7 @@ export class Table {
     }
     this.draw();
     this.moved();
+    this.send.drawn();
   }
 
   // ---- What stands always ----
@@ -987,8 +989,29 @@ export class Table {
     this.finish(false, true);
   }
 
-  // A successful edit can arrive before the destination. Allow typing here again if the press gets no reply.
-  waitForRowPress() { this.waitUntil = performance.now() + 1000; }
+  tellCursor() {
+    this.flush();
+    return this.picked.cursor;
+  }
+
+  atCell(row: number, column: string) {
+    const spot = this.picked.cursor;
+    return spot && spot.row === (row || this.lineId) && spot.column === column &&
+      this.grid?.querySelector('[data-cursor]')?.checkVisibility() &&
+      (this.grid === document.activeElement || this.editor.label.contains(document.activeElement));
+  }
+
+  replay(key: KeyboardEvent | string) {
+    if (!this.here || !this.grid?.querySelector('[data-cursor]')) return;
+    if (typeof key === 'string') {
+      if (!this.editing) this.open(true);
+      this.editor.insert(key);
+      return;
+    }
+    this.dismiss();
+    this.press(key);
+    if (!key.defaultPrevented && this.editing) this.editor.replay(key);
+  }
 
   /** Whether that message would take away the row of the cell that is open. */
   losesCell(message: BodyToPage['table' | 'rows' | 'answer']) {
@@ -999,6 +1022,9 @@ export class Table {
   }
 
   get focused() { return this.here; }
+  get connected() { return this.root.isConnected; }
+  /** Whether it was filled, and has no cell in that column to give. */
+  lacks(column: string) { return this.columns.length > 0 && !(this.grid && this.columns.some(({ name }) => name === column)); }
 
   notice(text: string, error = false) {
     this.error = error;
@@ -1019,7 +1045,6 @@ export class Table {
 
   /** Puts the cursor on a cell, and the keyboard with it unless that is to stay where it is. */
   go(row: number, column: string, stay = false) {
-    this.waitUntil = 0;
     if (!column) {
       if (this.grid) this.reveal();
       return this.focusCell();
@@ -1163,7 +1188,6 @@ export class Table {
   }
 
   private press(event: KeyboardEvent) {
-    if (performance.now() < this.waitUntil) return event.preventDefault();
     if (!this.grid || event.isComposing || event.metaKey) return;
     // A held key pastes once: on the new-row line each paste goes to a line of its own, and the rows would come many times.
     if (event.repeat && !this.editing && !event.altKey && (event.ctrlKey ? event.keyCode === 86 : event.shiftKey && event.key === 'Insert')) {
@@ -1320,8 +1344,8 @@ export class Table {
       return;
     }
     const ending = new AbortController(), view = this.card.ownerDocument.defaultView!;
-    const from = begun!;
-    let { clientX: x, clientY: y } = event, drags = false;
+    const from = begun!, { scrollTop, scrollLeft } = this.card;
+    let { clientX: x, clientY: y } = event, drags = false, turned = false;
     const follow = (move: MouseEvent) => {
       ({ clientX: x, clientY: y } = move);
       if (Math.max(Math.abs(x - event.clientX), Math.abs(y - event.clientY)) > still) {
@@ -1331,8 +1355,11 @@ export class Table {
       }
     };
     const step = () => {
-      // A press can move the rows under a pointer that stands still, by a row that it made in the table above.
-      if (!drags) return;
+      // The wheel turned in this press starts a drag under a still pointer too. No other scroll does: the view can still glide from
+      // a turn before the press, and a row that the press made in the table above moves the card.
+      if (!drags && (!turned || (this.card.scrollTop === scrollTop && this.card.scrollLeft === scrollLeft))) return;
+      drags = true;
+      opens = false;
       const { left, top } = this.card.getBoundingClientRect();
       const inside = x - left - this.card.clientLeft, along = inside < this.starts[this.fixed] ? inside : inside + this.card.scrollLeft;
       const to = Math.floor((y - top - this.card.clientTop - rowHeight + this.card.scrollTop) / rowHeight);
@@ -1350,6 +1377,7 @@ export class Table {
       ending.abort();
     };
     view.addEventListener('mousemove', follow, { signal: ending.signal });
+    view.addEventListener('wheel', () => { turned = true; }, { signal: ending.signal, passive: true });
     view.addEventListener('mouseup', (up) => {
       follow(up);
       step();

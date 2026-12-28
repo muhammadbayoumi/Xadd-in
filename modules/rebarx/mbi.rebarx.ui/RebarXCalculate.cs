@@ -27,7 +27,7 @@ namespace mbi.rebarx.ui
         /// What the item says while the tables read are not those whose BBS was written last: the owner's words (#526
         /// -7750097586). A middle dot (U+00B7) stands between two spaces.
         /// </summary>
-        public const string InputsChangedText = "Calculate \u00B7 inputs changed";
+        public const string InputsChangedText = RebarXWords.InputsChanged;
 
         /// <summary>What the item says once its press wrote the sheet: the owner's words (#306 -7796198447, question 8).</summary>
         public const string WrittenText = "RebarX BBS written";

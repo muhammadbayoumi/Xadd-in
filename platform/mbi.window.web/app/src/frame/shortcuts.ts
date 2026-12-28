@@ -1,6 +1,5 @@
 import type { FrameButton, FrameToPage } from './messages';
 import { pressButton } from './press';
-import { confirmCell, focusedTable } from '../body/TablesPane';
 
 // Every button of the frame that a key can press, wherever it stands. Of the projects, the open one's alone.
 function buttonsOf(frame: FrameToPage['frame']): (FrameButton | null)[] {
@@ -44,11 +43,6 @@ export function hearShortcuts(page: Document, last: () => FrameToPage['frame'] |
     if (enter) event.stopPropagation();
     if (event.repeat || event.isComposing || page.querySelector('.menu:popover-open, dialog[open]')) return;
     // The value can enable the action. The window checks the button again after answering the edit.
-    const table = enter ? focusedTable() : undefined;
-    const edited = enter && confirmCell(event);
-    if (button.on || edited) {
-      if (button.confirm === null) table?.waitForRowPress();
-      pressButton(button, !!table || edited);
-    }
+    if (button.on || enter) pressButton(button, event);
   }, { capture: true });
 }

@@ -133,7 +133,7 @@ test('Ctrl+Enter holds keys until the cursor moves', async () => {
   equal(get('.table-editor input:focus'), null);
   page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 2, column: 'Length' });
   await type('7');
-  equal(get('.table-editor input:focus').value, '7');
+  equal(get('.table-editor input:focus').value, '987');
   equal(get('[data-cursor]').parentElement.dataset.row, '2');
 });
 
@@ -142,17 +142,266 @@ test('A refused Ctrl+Enter leaves the cell usable', async () => {
   page.say({ t: 'answer', v: 1, page: 'ducts', id: 'ducts', edit: 1, state: 'refused', cells: [
     { row: 1, at: 0, state: 'refused', text: '102', held: 'D-01', reason: 'Already used.' },
   ] });
+  equal(get('.table-editor input:focus'), null);
+  page.say(pressed);
   await type('7');
-  equal(get('.table-editor input:focus').value, '7');
+  equal(get('.table-editor input:focus').value, '97');
   equal(get('[data-row="1"] [data-at="0"]').hasAttribute('data-cursor'), true);
 });
 
-test('The cell recovers if Ctrl+Enter gets no reply', async () => {
-  const { get } = await rowPress();
+test('The cell recovers after a late Ctrl+Enter reply', async () => {
+  const { page, get } = await rowPress();
   await new Promise(resolve => setTimeout(resolve, 1100));
   await type('7');
-  equal(get('.table-editor input:focus').value, '7');
+  equal(get('.table-editor input:focus'), null);
+  page.say(pressed);
+  equal(get('.table-editor input:focus').value, '97');
   equal(get('[data-row="1"] [data-at="0"]').hasAttribute('data-cursor'), true);
+});
+
+// The window's answer to a press that carries rowKey, when it opened nothing. After one that opens a cell, `go` is the answer.
+const pressed = { t: 'pressed', v: 1, button: 2 };
+const pageKey = async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get(grid).focus();
+  await press('Ctrl+Enter');
+  return { page, get, box: () => get('.table-editor:not([hidden]) input')?.value ?? null };
+};
+
+test('A press that opened nothing gives the keys back', async () => {
+  const { page, box } = await pageKey();
+  page.say(pressed);
+  await type('13');
+  equal(box(), '13');
+});
+
+test('A slow answer lets no key into the old cell', async () => {
+  const { page, box } = await pageKey();
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  await type('9');
+  equal([box(), page.sent.filter(({ t }) => t === 'draft').length], [null, 0]);
+});
+
+test('A press of the mouse ends the wait for the answer', async () => {
+  const { get, box } = await pageKey();
+  await click(get('[data-row="2"] [data-at="2"]'));
+  await type('5');
+  equal(box(), '5');
+});
+
+test('A go to no cell ends the wait', async () => {
+  const { page, get, box } = await pageKey();
+  await type('7');
+  page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 0, column: '', turn: page.sent.find(({ t }) => t === 'press').turn });
+  await type('5');
+  equal(box(), '5');
+});
+
+test('Keys typed on the way go to the new cell', async () => {
+  const { page, get, box } = await pageKey();
+  await type('90');
+  equal(box(), null);
+  page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 2, column: 'Length' });
+  await type('00');
+  equal([box(), get('[data-cursor]').parentElement.dataset.row], ['9000', '2']);
+});
+
+// The window asks the cursor's row before it runs a press with rowKey. A save with it would be lost beside a refused value.
+test('No other key of the frame asks for the row', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get(grid).focus();
+  await press('Ctrl+S');
+  await type('abc');
+  await press('Ctrl+S');
+  equal(page.sent.filter(m => m.t === 'press').map(m => [m.button, m.rowKey ?? null]), [[7, null], [7, null]]);
+});
+
+test('A button of the page does not ask for the row', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  await click(get('.top [aria-label="Side pane"]'));
+  equal(page.sent.filter(m => m.t === 'press').map(m => [m.button, m.rowKey ?? null]), [[6, null]]);
+});
+
+test('Ctrl+Enter on a closed cell asks for its row', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get(grid).focus();
+  await press('Ctrl+Enter');
+  equal(page.sent.filter(m => m.t === 'press').map(m => [m.button, m.rowKey ?? null]), [[2, true]]);
+});
+
+// A draft that came back is open while the keyboard is on a button. Its value goes before the press, and can be refused.
+test('An open cell is asked for from a button too', async () => {
+  const { page, get, check } = await open(1100, 640, false);
+  page.say(withShortcut(true));
+  get(first).focus();
+  page.say({ ...ducts, draft: { row: 2, at: 2, text: 'abc' } });
+  check(first);
+  page.sent.length = 0;
+  await press('Ctrl+Enter');
+  equal(page.sent.filter(m => ['typed', 'press'].includes(m.t)).map(m => [m.t, m.text ?? m.rowKey ?? null]), [['typed', 'abc'], ['press', true]]);
+});
+
+test('The menu asks for the cursor row too', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get(grid).focus();
+  await click(get('.top-more > button'));
+  await click(get('[role=menuitem][aria-keyshortcuts="Control+Enter"]'));
+  equal(page.sent.filter(m => m.t === 'press').map(m => [m.button, m.rowKey]), [[2, true]]);
+});
+
+test('Ctrl+Enter on a button asks for the cursor row', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get(first).focus();
+  await press('Ctrl+Enter');
+  equal(page.sent.filter(m => m.t === 'press').map(m => [m.button, m.rowKey]), [[2, true]]);
+});
+
+
+test('Down tells the cursor before the row action', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  const table = get(grid);
+  table.focus();
+  page.sent.length = 0;
+  for (const key of ['ArrowDown', 'Enter']) table.dispatchEvent(new page.KeyboardEvent('keydown',
+    { key, code: key, ctrlKey: key === 'Enter', bubbles: true, cancelable: true }));
+  equal(page.sent.map(m => [m.t, m.row ?? m.button]), [['select', 2], ['press', 2]]);
+});
+
+test('A reply returns edits and moves in order', async () => {
+  const { page, box } = await pageKey();
+  await type('1250');
+  await press('Enter');
+  await type('x');
+  await press('Escape');
+  await press('Tab');
+  await press('ArrowRight');
+  await press('Delete');
+  await type('13');
+  await press('ArrowLeft');
+  await type('2');
+  equal(box(), null);
+  page.say(pressed);
+  equal(page.sent.filter(m => ['typed', 'clear'].includes(m.t)).map(m => [m.t, m.row ?? m.rows, m.text ?? m.columns]),
+    [['typed', 1, '1250'], ['clear', '2', '6:Length']]);
+  equal(box(), '123');
+});
+
+test('A paste waits with the keys around it', async () => {
+  const { page, get, box } = await pageKey();
+  await type('1');
+  const data = new page.DataTransfer();
+  data.setData('text/plain', '25');
+  get(grid).dispatchEvent(new page.ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
+  await press('Ctrl+Z');
+  await type('0');
+  equal(page.sent.filter(m => ['paste', 'undo'].includes(m.t)), []);
+  page.say(pressed);
+  equal(box(), '1250');
+});
+
+test('A move waits for the named table to be drawn', async () => {
+  const { page, get, box } = await pageKey();
+  const turn = page.sent.at(-1).turn;
+  await type('90');
+  page.say({ ...full, rowTurn: turn, open: { ...full.open, page: 'made' } });
+  page.say({ ...sizes, page: 'made', tables: ['sizes', 'made'] });
+  page.say({ t: 'go', v: 1, turn, page: 'made', table: 'made', row: 2, column: 'C1' });
+  await type('0');
+  equal(box(), null);
+  page.say({ ...tableOf(3), tables: ['sizes', 'made'] });
+  await type('0');
+  equal([box(), get('.table-editor input:focus').getAttribute('aria-label')], ['9000', 'Column 1, N-0002']);
+});
+
+test('Replacing the table forgets its held keys', async () => {
+  const { page, get, box } = await pageKey();
+  await type('90');
+  page.say(tableOf(2));
+  get(grid).focus();
+  await type('2');
+  page.say(pressed);
+  equal(box(), '2');
+});
+
+test('A click drops earlier keys and their reply', async () => {
+  const { page, get, box } = await pageKey();
+  await type('90');
+  await click(get('[data-row="2"] [data-at="2"]'));
+  page.say(pressed);
+  await type('2');
+  equal(box(), '2');
+});
+
+
+test('A move waits for the row as well as the grid', async () => {
+  const { page, get, box } = await pageKey();
+  await type('12');
+  page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 3, column: 'Length' });
+  await type('5');
+  equal(box(), null);
+  page.say({ t: 'rows', v: 1, id: 'ducts', order: [1, 2, 3], cells: [{ row: 3, at: 0, text: 'D-03' }] });
+  await type('0');
+  equal([box(), get('[data-cursor]').parentElement.dataset.row], ['1250', '3']);
+});
+
+test('A new project drops the previous keys', async () => {
+  const { page, get, box } = await pageKey();
+  await type('9');
+  page.say({ ...full, open: { ...full.open, project: 'project-2' } });
+  page.say(ducts);
+  get(grid).focus();
+  await type('5');
+  page.say(pressed);
+  equal(box(), '5');
+});
+
+test('An older reply cannot release the next keys', async () => {
+  const { page, get, box } = await pageKey();
+  const turn = page.sent.at(-1).turn;
+  await click(get('[data-row="2"] [data-at="2"]'));
+  await press('Ctrl+Enter');
+  const next = page.sent.at(-1).turn;
+  await type('5');
+  page.say({ ...pressed, turn });
+  equal(box(), null);
+  page.say({ ...pressed, turn: next });
+  equal(box(), '5');
+});
+
+
+
+// Whether every key of the page is held, wherever the keyboard is.
+const deaf = (page) => {
+  const key = new page.KeyboardEvent('keydown', { key: 'F4', code: 'F4', keyCode: 115, bubbles: true, cancelable: true });
+  page.document.body.dispatchEvent(key);
+  return key.defaultPrevented;
+};
+
+test('A go that no cell can take ends the wait', async () => {
+  const made = { ...full, open: { ...full.open, page: 'made' } };
+  const answers = [['cancel', 'Cancel'], ['second', "Don't save"], ['action', 'Save']].map(([answer, label], at) => ({ answer, press: 901 + at, label }));
+  for (const [name, table, more, then] of [
+    ['a reason in place of rows', tableOf(0, 4, { head: { none: 'Not there.' } }), { row: 0 }],
+    ['a column that is not there', tableOf(3), { column: 'Hidden' }],
+    ['words in place of the page', null, {}, { t: 'words', v: 1, text: 'It cannot be shown.' }],
+    ['a question over the page', null, {}, { ...made, ask: { title: 'Save?', text: 'Else it is lost.', answers } }],
+  ]) {
+    const { page } = await pageKey(), { turn } = page.sent.find(({ t }) => t === 'press');
+    await type('9');
+    page.say({ ...made, rowTurn: turn });
+    if (table) page.say(table);
+    page.say({ t: 'go', v: 1, turn, page: 'made', table: 'made', row: 2, column: 'C1', ...more });
+    if (then) page.say(then);
+    await new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+    equal([name, deaf(page)], [name, false]);
+  }
 });
 
 test('The first frame waits for the table', async () => {

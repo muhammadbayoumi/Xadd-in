@@ -269,6 +269,29 @@ namespace Window.Web.Tests
             Assert.Empty(infos);
         }
 
+        // The page holds the table's keys until this answer, and by no clock: one that never comes would leave the table deaf.
+        [Theory]
+        [InlineData("refused", "abc", true, false)]
+        [InlineData("off", "1200", false, false)]
+        [InlineData("done, and nothing opened", "1200", true, false)]
+        [InlineData("failed", "1200", true, true)]
+        public void Every_press_by_a_rows_key_is_answered(string how, string value, bool on, bool fails)
+        {
+            var action = new FrameButton(new ButtonSlot(ButtonScope.Fixed, "row", null,
+                new ButtonAction(() => { if (fails) throw new InvalidOperationException("No."); }, () => on, () => "Not now.",
+                    shortcut: new ButtonShortcut(ConsoleKey.Enter, ConsoleModifiers.Control))), "Open row");
+            var talk = Ducts(places: new FramePlaces(() => new[] { action }));
+            int button = Button(Ready(talk, Run)[2], "Open row");
+            string page = WindowFrame.PlaceOf(project.Key, "ducts");
+            Say(talk, "select", $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"here\":true");
+            Say(talk, "typed", $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"edit\":1,\"text\":\"{value}\",\"back\":false");
+            Run();
+            try { Say(talk, "press", @",""button"":" + button + @",""confirmed"":false,""rowKey"":true"); }
+            catch (InvalidOperationException) when (fails) { }
+            string[] kinds = Kinds(Run());
+            Assert.True(kinds.Count(k => k == "pressed") == 1, how + ": " + string.Join(", ", kinds));
+        }
+
         [Theory]
         [InlineData("Length", "abc", false)]
         [InlineData("Mark", "D-01", false)]

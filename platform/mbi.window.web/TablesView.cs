@@ -174,7 +174,7 @@ namespace mbi.window.web
                 }
                 if (!frame.BringUpToDate() || open != place || !Visible()) return false;
             }
-            send(PageSelections.GoMessage(place.Name, id, row, header, false));
+            send(PageSelections.GoMessage(place.Name, id, row, header, false).ToString());
             return true;
         }
 
