@@ -21,7 +21,7 @@ namespace mbi.window.web
         private readonly bool page;
         private string Room => page ? "page" : "side";
         private FrameProject project;
-        private string tab, last;
+        private string tab, shown, last;
         private DrawingBody body;
         private DrawingView written;
         private string[] marks = Array.Empty<string>();
@@ -45,8 +45,9 @@ namespace mbi.window.web
 
         private void Settled()
         {
-            // Settled precedes the next table and also covers a page with no body.
-            if (frame.PageBody is DrawingBody || body == null) return;
+            // Settled precedes the next page's body and also covers a page with none. A drawing of another page or project does not
+            // take the place of this one: the page would keep this one's zoom and place where the two have the same names.
+            if (body == null || (frame.PageBody is DrawingBody && frame.ProjectKey == project.Project.Key && frame.PageId == shown)) return;
             if (last != null) send(PaneText.Write("", null));
             Ready();
         }
@@ -59,6 +60,7 @@ namespace mbi.window.web
                 return;
             }
             project = owner;
+            shown = id;
             tab = page ? "" : id;
             body = data as DrawingBody;
             if (body != null) Write();
