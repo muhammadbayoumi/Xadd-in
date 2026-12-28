@@ -18,10 +18,12 @@ namespace RebarX.Pages.Tests
         [Fact]
         public void Every_column_once_including_the_projection_unit()
         {
-            var rows = Of().SelectMany(t => t.Settings).Select(s => s.Row).ToArray();
-            Assert.Equal(RebarXTables.Settings.Columns.Select(c => c.Header)
-                    .Where(h => h != Header(RebarXTables.WarningChoices)).OrderBy(h => h),
-                rows.SelectMany(r => new[] { r.Header, r.UnitHeader }).Where(h => h != null).OrderBy(h => h));
+            var topics = Of();
+            var rows = topics.SelectMany(t => t.Settings).Select(s => s.Row).ToArray();
+            var headers = rows.SelectMany(r => new[] { r.Header, r.UnitHeader })
+                .Concat(topics.Select(t => t.Choices?.Header));
+            Assert.Equal(RebarXTables.Settings.Columns.Select(c => c.Header).OrderBy(h => h),
+                headers.Where(h => h != null).OrderBy(h => h));
             Assert.Equal(Header(ProjectionUnit), rows.Single(r => r.Header == Header(Projection)).UnitHeader);
         }
 
@@ -61,6 +63,11 @@ namespace RebarX.Pages.Tests
 
             Check(0, "codes", DetailingReference, BarShapeReference, RoundAsCode);
             Check(0, "materials", ConcreteGrade, SteelGrade, RebarXTables.BarSizes, MaxAggregateSize);
+            var warnings = topics[index++];
+            Assert.Equal("warnings", warnings.Id);
+            Assert.Equal(groups[0], warnings.Group);
+            Assert.Equal(Header(RebarXTables.WarningChoices), warnings.Choices.Header);
+            Assert.Empty(warnings.Settings);
             Check(1, "cover", Cover, BottomCover, MinClearSpacing, LapClearSpacing);
             Check(1, "laps", LapLongitudinal, LapSpiral, LapRing, BundleLapStagger);
             Check(1, "head", Projection, Embedment, TransverseBelowHead, SpiralIntoCap, SpiralIntoCapLength);
@@ -81,7 +88,7 @@ namespace RebarX.Pages.Tests
         public void Each_icon_is_one_path()
         {
             var topics = Of();
-            Assert.NotEmpty(topics);
+            Assert.Equal(13, topics.Count);
             Assert.All(topics, t => Assert.StartsWith("path M", Assert.Single(t.Icon)));
         }
 
