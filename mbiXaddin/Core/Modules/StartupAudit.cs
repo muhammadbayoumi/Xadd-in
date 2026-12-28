@@ -14,7 +14,8 @@ namespace mbiXaddin.Core.Modules
 
         /// <summary>
         /// Every loaded assembly whose name starts with "mbi.", in load order and each once, except the assemblies of an
-        /// activated module and, once any module is activated, the platform's (<see cref="ModuleCatalog.PlatformAssemblies"/>). Names compare without regard to case, as
+        /// activated module and, once any module is activated, the platform's (<see cref="ModuleCatalog.PlatformAssemblies"/>), and
+        /// once RebarX is, the web window's (<see cref="ModuleCatalog.WebWindowAssemblies"/>). Names compare without regard to case, as
         /// the runtime binds them; a missing name or id is skipped. The ribbon is usable long before FinalizeStartup, so
         /// a user may legitimately press a module first: that is why the activations are an input. A message shown on the
         /// mbi window's card loads the platform with no module pressed (#995 part 2a), so when
@@ -34,11 +35,8 @@ namespace mbiXaddin.Core.Modules
                 expected.UnionWith(ModuleCatalog.PlatformAssemblies);
                 ModuleDescriptor module = ModuleCatalog.Find(id);
                 if (module != null) expected.UnionWith(module.Assemblies);
-#if DEBUG
-                // New window records a RebarX press before loading the browser and the saved copy.
-                if (module == ModuleCatalog.RebarX)
-                    expected.UnionWith(new[] { "mbi.window.web", "mbi.window.webview", "mbi.project.file" });
-#endif
+                // RebarX is the product the web window shows, and its press is recorded before the window is loaded.
+                if (module == ModuleCatalog.RebarX) expected.UnionWith(ModuleCatalog.WebWindowAssemblies);
             }
 
             var unexpected = new List<string>();

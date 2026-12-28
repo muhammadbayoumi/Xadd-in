@@ -11,18 +11,19 @@ namespace Core.Tests
     /// </summary>
     public class StartupAuditTests
     {
-#if DEBUG
+        private static readonly string[] NoActivation = new string[0];
+
+        // #2674: a release holds the web window too, so this holds in every build.
         [Fact]
         public void Only_a_RebarX_press_can_load_the_web_window_and_file_reader()
         {
             string[] loaded = { "mbi.window.web", "mbi.window.webview", "mbi.project.file" };
+
+            Assert.Equal(loaded, StartupAudit.Unexpected(loaded, NoActivation));
             Assert.Equal(loaded, StartupAudit.Unexpected(loaded, NoActivation, platformForDialogs: true));
             Assert.Equal(loaded, StartupAudit.Unexpected(loaded, new[] { "stationx" }));
             Assert.Empty(StartupAudit.Unexpected(loaded, new[] { "rebarx" }));
         }
-#endif
-
-        private static readonly string[] NoActivation = new string[0];
 
         [Fact]
         public void A_start_that_loaded_no_mbi_assembly_has_nothing_unexpected()
