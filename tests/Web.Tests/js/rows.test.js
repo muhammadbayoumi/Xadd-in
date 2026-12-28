@@ -520,6 +520,25 @@ test('The wheel grows a block under a still press', async () => {
   equal(card.scrollTop, end);
 });
 
+test('A wheel that ends before the press starts no block', async () => {
+  const page = await openPage(800, 560), doc = page.document;
+  page.say(tableOf(200, 4));
+  await new Promise(resolve => page.requestAnimationFrame(resolve));
+  const card = doc.querySelector('.table-card'), { left, top } = doc.querySelector('[data-row="7"] [data-at="1"]').getBoundingClientRect(), x = left + 20, y = top + 17;
+  await mouse('mouseMoved', x, y);
+  // The view still glides from the last turn of the wheel when the button goes down.
+  card.scrollTo({ top: 340, behavior: 'smooth' });
+  await until(() => card.scrollTop > 0);
+  let pressed;
+  doc.addEventListener('mousedown', ({ target }) => { pressed = Number(target.closest('tr').dataset.row); }, { capture: true, once: true });
+  await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+  await until(() => card.scrollTop === 340 || doc.querySelectorAll('td[data-picked]').length > 1);
+  await new Promise(resolve => setTimeout(resolve, 150));
+  await mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 });
+  await keys('7', 'Enter');
+  equal([doc.querySelectorAll('td[data-picked]').length, page.sent.filter(({ t }) => t === 'typed').map(({ row }) => row)], [0, [pressed]]);
+});
+
 test('A drag from a cell cut on any side takes more', async () => {
   for (const [side, dx, dy] of [['left', -20, 0], ['right', 20, 0], ['top', 0, -14]]) {
     const page = await openPage(800, 560), doc = page.document, drawn = () => new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
