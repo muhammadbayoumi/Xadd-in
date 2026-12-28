@@ -77,6 +77,8 @@ namespace mbi.rebarx.project
         // snapshot: made for each question, the core would run for each.
         private WorkbookSnapshot _snapshot;
         private IReadOnlyDictionary<TableSchema, ReadResult> _reads;
+        // Built on the first request for a schedule or its fingerprint, shared until Reads sees another snapshot.
+        private WorkbookSnapshot _piles;
 
         // Set on the project's thread and read by the checks on another.
         private volatile TypedRow _typed;
@@ -112,11 +114,21 @@ namespace mbi.rebarx.project
         /// <inheritdoc/>
         public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation) => Task.FromResult(RebarXFindings.Of(snapshot, cancellation, _typed));
 
+        /// <summary>The project's last results, including those brought in by a joined save.</summary>
+        internal ProjectFileResults Results => _project.Results;
+
+        /// <summary>Ask again on model changes too. A joined save calculates in a separate project.</summary>
+        internal bool IsUpToDate => Results is ProjectFileResults results && results.InputFingerprint == Piles().Fingerprint;
+
+        /// <summary>Raised on the caller's thread after this project writes its results.</summary>
+        internal event Action Calculated;
+
         /// <inheritdoc/>
         public string Calculate()
         {
-            WorkbookSnapshot piles = RebarXInputs.SnapshotOf(RebarXInputs.BbsReads(Reads()), 0, _project.Hasher);
+            WorkbookSnapshot piles = Piles();
             _project.WriteResults(RebarXInputs.SheetsOf(piles, _clock(), _project.Name), piles.Fingerprint);
+            Calculated?.Invoke();
             return null;
         }
 
@@ -125,11 +137,19 @@ namespace mbi.rebarx.project
         {
         }
 
+        private WorkbookSnapshot Piles()
+        {
+            Reads();
+            if (_piles == null) _piles = RebarXInputs.SnapshotOf(RebarXInputs.BbsReads(_reads), 0, _project.Hasher);
+            return _piles;
+        }
+
         private IReadOnlyDictionary<TableSchema, ReadResult> Reads()
         {
             WorkbookSnapshot now = _project.Edits.Current;
             if (ReferenceEquals(now, _snapshot)) return _reads;
             _reads = RebarXTables.All.ToDictionary(schema => schema, schema => Of(schema, now));
+            _piles = null;
             _snapshot = now;
             return _reads;
         }

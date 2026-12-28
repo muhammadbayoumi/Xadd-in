@@ -81,10 +81,10 @@ namespace mbi.rebarx.ui.drawing
         private const double HeadHeight = 15;
 
         // A cell's text on one line: a mark may hold a line feed, which the PDF's text refuses.
-        private static string OneLine(string text) => string.Join(" ", text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
+        internal static string OneLine(string text) => string.Join(" ", text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
 
         // Half of a surrogate pair, as LEFT can leave in a cell, as the replacement character: the font's subset refuses it.
-        private static string Whole(string text)
+        internal static string Whole(string text)
         {
             var whole = new StringBuilder(text);
             for (int i = 0; i < whole.Length; i++)
