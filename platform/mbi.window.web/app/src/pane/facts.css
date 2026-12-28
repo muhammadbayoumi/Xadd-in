@@ -1,0 +1,35 @@
+.facts {
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 12px 16px;
+  color: var(--color-foreground);
+  font-size: 13px;
+}
+.facts:focus-visible { outline: 2px solid var(--color-ring); outline-offset: -2px; }
+.facts .empty { font-size: 14px; }
+.facts h2 { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+.facts h3 { margin: 14px 0 4px; font-size: 12px; font-weight: 600; color: var(--color-muted-foreground); }
+.facts dl, .facts dd { margin: 0; }
+.facts dl { display: grid; gap: 6px 14px; }
+.facts dl[data-card] {
+  border: 1px solid;
+  border-color: var(--color-border);
+  border-radius: var(--card-corner);
+  padding: 10px 12px;
+}
+.facts:not([data-words]) dl { grid-template-columns: fit-content(50%) 1fr; }
+.facts:not([data-words]) dl > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.facts:not([data-words]) dt { color: var(--color-tertiary-foreground); }
+.facts:not([data-words]) dd { text-align: end; font-variant-numeric: tabular-nums; }
+.facts[data-words] dl { gap: 8px; }
+.facts[data-words] dt { font-weight: 600; }
+.facts[data-words] dd { color: var(--color-muted-foreground); }
+.facts section > p { margin: 12px 0 0; font-size: 12px; color: var(--color-muted-foreground); }
+.facts [aria-current] { position: relative; }
+.facts [aria-current]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -8px;
+  border-inline-start: 2px solid var(--color-brand-link);
+}

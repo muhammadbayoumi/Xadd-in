@@ -21,7 +21,7 @@ namespace RebarX.UI.Tests.Drawing
     /// <summary>The printed zone dimensions and levels of sheet 2.</summary>
     public class ZoneChainsTests
     {
-        private static readonly TrueTypeFont Font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(
+        internal static readonly TrueTypeFont Font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
 
         private sealed class Hasher : mbi.platform.hosting.IContentHasher
@@ -375,7 +375,7 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
-        private static void Check(PileTypeSchedule type, string id, ZoneLengths way)
+        internal static void Check(PileTypeSchedule type, string id, ZoneLengths way)
         {
             By(type, way);
             var sheet = PileBottomTests.Sheet(type);
