@@ -41,6 +41,22 @@ const leftWidth = 34; // The narrow column with the new row's star.
 const nameShare = 0.3; // Most of the width that the first column keeps while the others scroll: today's window (issue 1850).
 const still = 4; // How far a hand moves in a click that is no drag: Windows' own SM_CXDRAG at 100 %.
 const dragTime = 50; // Between two steps of a drag that has left the table.
+// The part in sight of the cell that a press begins on, taken before any table hears the press: the press can move the rows.
+let begun: { left: number; top: number; right: number; bottom: number } | undefined;
+document.addEventListener('mousedown', ({ target }) => {
+  const cell = target instanceof Element ? target.closest('.table-grid td') : null, card = cell?.closest('.table-card');
+  begun = undefined;
+  if (!cell || !card) return;
+  const { left, top, right, bottom } = cell.getBoundingClientRect(), box = card.getBoundingClientRect(), page = card.closest('.table')!.parentElement!.getBoundingClientRect();
+  // The head, the first column and the bins stay in view, and hide what scrolls under them.
+  const first = cell.matches('.table-left, .table-first') ? null : cell.parentElement!.querySelector('.table-first'), bin = cell.parentElement!.querySelector('.table-action');
+  begun = {
+    left: Math.max(left, first?.getBoundingClientRect().right ?? left),
+    top: Math.max(top, box.top + card.clientTop + rowHeight, page.top),
+    right: Math.min(right, bin?.getBoundingClientRect().left ?? right, box.left + card.clientLeft + card.clientWidth),
+    bottom: Math.min(bottom, box.top + card.clientTop + card.clientHeight, page.bottom),
+  };
+}, true);
 let tables = 0; // Two tables can have one title, so each names its current cell by a number of its own.
 const tail = 6; // Characters that a name cut in the middle keeps of its end: the same.
 
@@ -153,7 +169,7 @@ export class Table {
   private lineId = 0;
   private oldLine = 0;
   private readOnly?: string;
-  private deferred?: () => void;
+  private deferred?: () => boolean;
   private suspended?: BodyToPage['table']['draft'];
   // Only rows never seen in the session order belong here. Keep any explanation until the row leaves.
   private readonly local = new Map<number, string[]>();
@@ -392,8 +408,11 @@ export class Table {
     this.fit();
     this.card.scrollTop = scrollTop;
     this.card.scrollLeft = scrollLeft;
-    if (initial && cursor) this.reveal();
-    else this.draw();
+    if (initial && cursor) {
+      // The keys belong here too, where the page gives them by its own rule: frame/keyboard.ts reads this.
+      this.root.dataset.kept = '';
+      this.reveal();
+    } else this.draw();
     // Its own focus alone: a table never takes it from another part of the window.
     if (focused) this.grid!.focus({ preventScroll: true });
     if (!this.editing && this.deferred) this.finish();
@@ -898,7 +917,8 @@ export class Table {
 
   cancelGo() { this.deferred = undefined; }
 
-  requestGo(move: () => void, stay = false, step = false) {
+  /** Moves the cursor once no cell is open. The move says whether it went. */
+  requestGo(move: () => boolean, stay = false, step = false) {
     if (this.editor.spot && (step || this.editor.busy)) this.deferred = move;
     else {
       this.finish(false, !stay);
@@ -981,9 +1001,10 @@ export class Table {
     const move = this.deferred;
     this.cancelGo();
     this.take(cancel, focus);
-    move?.();
+    // The key that closed the cell goes on where the cursor stayed.
+    const went = move?.();
     // The line may have come back while a different box still held the user's text.
-    return !!move || !!(focus && this.suspended && this.restoreDraft(this.suspended));
+    return !!went || !!(focus && this.suspended && this.restoreDraft(this.suspended));
   }
 
   private take(cancel: boolean, focus: boolean) {
@@ -1202,15 +1223,25 @@ export class Table {
       return;
     }
     const ending = new AbortController(), view = this.card.ownerDocument.defaultView!;
-    let { clientX: x, clientY: y } = event;
+    const from = begun!;
+    let { clientX: x, clientY: y } = event, drags = false;
+    const follow = (move: MouseEvent) => {
+      ({ clientX: x, clientY: y } = move);
+      if (Math.max(Math.abs(x - event.clientX), Math.abs(y - event.clientY)) > still) {
+        opens = false;
+        // Inside that part the hand still means the cell it pressed, wherever the rows have gone.
+        if (x < from.left || x >= from.right || y < from.top || y >= from.bottom) drags = true;
+      }
+    };
     const step = () => {
+      // A press can move the rows under a pointer that stands still, by a row that it made in the table above.
+      if (!drags) return;
       const { left, top } = this.card.getBoundingClientRect();
       const inside = x - left - this.card.clientLeft, along = inside < this.starts[1] ? inside : inside + this.card.scrollLeft;
       const to = Math.floor((y - top - this.card.clientTop - rowHeight + this.card.scrollTop) / rowHeight);
       const at = Math.max(0, this.starts.filter((start) => start <= along).length - 1);
       const { index: was, at: had } = this.picked, goal = Math.max(0, Math.min(this.order.length - 1, to)), side = whole ? had : Math.min(this.columns.length - 1, at);
       if (goal === was && side === had) return;
-      opens = false;
       if (whole) this.picked.whole(goal, true);
       else this.picked.go(goal, side, true);
       this.reveal();
@@ -1221,12 +1252,9 @@ export class Table {
       view.clearInterval(timer);
       ending.abort();
     };
-    view.addEventListener('mousemove', (move) => {
-      ({ clientX: x, clientY: y } = move);
-      if (Math.max(Math.abs(x - event.clientX), Math.abs(y - event.clientY)) > still) opens = false;
-    }, { signal: ending.signal });
+    view.addEventListener('mousemove', follow, { signal: ending.signal });
     view.addEventListener('mouseup', (up) => {
-      ({ clientX: x, clientY: y } = up);
+      follow(up);
       step();
       this.stopDrag();
       if (opens && cell.contains(up.target as Node)) this.open(true);

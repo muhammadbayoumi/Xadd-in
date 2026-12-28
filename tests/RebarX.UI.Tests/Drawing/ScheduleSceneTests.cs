@@ -36,8 +36,8 @@ namespace RebarX.UI.Tests.Drawing
                 main, spiral, new[] { new RingZoneRow(0, m, 0, depth, 20, 2000) }, Array.Empty<PileRow>())).Types.Single();
         }
 
-        private static IEnumerable<Label> Labels(PileTypeSchedule type) =>
-            ScheduleScene.Layers(type, Room).SelectMany(l => l.Primitives).OfType<Label>();
+        private static IEnumerable<Label> Labels(PileTypeSchedule type, string references = null) =>
+            ScheduleScene.Layers(type, Room, references).SelectMany(l => l.Primitives).OfType<Label>();
 
         private static string Text(Layer table) => string.Join(" ", table.Primitives.OfType<Label>().Select(l => l.Text));
 
@@ -70,17 +70,21 @@ namespace RebarX.UI.Tests.Drawing
             item.GetType().GetField("<" + name + ">k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(item, value);
 
         /// <summary>Both tables share their edges through the change from width to height governing.</summary>
-        [Fact]
-        public void FitsRoom()
+        [Theory]
+        [InlineData(null, 68.5)]
+        [InlineData("P1-03 01", 73.5)]
+        public void FitsRoom(string references, double fixedHeight)
         {
             var type = Case();
             var bars = type.Bars;
             for (int n = 1; n <= 40; n++)
             {
                 Set(type, "Bars", Enumerable.Range(0, n).Select(i => bars[i % bars.Count]).ToArray());
-                double f = ScheduleScene.Factor(type, Room);
-                if (n == 4 || n == 8 || n == 10) Assert.Equal(n == 10 ? 2.897 : 3.047, f, 3);
-                var edges = ScheduleScene.Layers(type, Room).Where(l => l.Role == SheetRoles.TableBorder).Select(l => l.Primitives[0].Bounds).ToArray();
+                double f = ScheduleScene.Factor(type, Room, references);
+                if (n == 4 || n == 8) Assert.Equal(3.047, f, 3);
+                if (n == 10 && references == null) Assert.Equal(2.897, f, 3);
+                var edges = ScheduleScene.Layers(type, Room, references).Where(l => l.Role == SheetRoles.TableBorder)
+                    .Select(l => l.Primitives[0].Bounds).ToArray();
                 Assert.Equal(2, edges.Length);
                 Assert.Equal(edges[0].MinX, edges[1].MinX, 8);
                 Assert.Equal(edges[0].MaxX, edges[1].MaxX, 8);
@@ -90,7 +94,7 @@ namespace RebarX.UI.Tests.Drawing
                 var safe = new Bounds(Room.MinX + inset, Room.MinY + inset, Room.MaxX - inset, Room.MaxY - inset);
                 Assert.All(edges, b => Assert.True(safe.Contains(b)));
                 Assert.Equal(211 * f, edges[0].Width, 8);
-                Assert.Equal(Room.MaxY - 14 - (68.5 + n * 12) * f, edges[1].MinY, 8);
+                Assert.Equal(Room.MaxY - 14 - (fixedHeight + n * 12) * f, edges[1].MinY, 8);
             }
         }
 
@@ -164,12 +168,18 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("00", texts);
             Assert.Contains("75", texts);
             Assert.DoesNotContain("77", texts);
-            // The third note has its own 5 mm, then 4, then the middle of the summary's 9: the title never stands on it.
-            double At(string start) => Labels(type).Single(l => l.Text.StartsWith(start, StringComparison.Ordinal)).Anchor.Y;
-            Assert.Equal((2.5 + 4 + 4.5) * ScheduleScene.Factor(type, Room), At("NOT IN THIS") - At("SUMMARY"), 8);
+            string references = "P1-03 01";
+            double At(string start) => Labels(type, references).Single(l => l.Text.StartsWith(start, StringComparison.Ordinal)).Anchor.Y;
+            double f = ScheduleScene.Factor(type, Room, references);
+            Assert.Equal(5 * f, At("\u00D8 OUTSIDE") - At("FOR CUTTING"), 8);
+            Assert.Equal(5 * f, At("FOR CUTTING") - At("NOT IN THIS"), 8);
+            Assert.Equal((2.5 + 4 + 4.5) * f, At("NOT IN THIS") - At("SUMMARY"), 8);
             Set(type, "Bars", Array.Empty<ScheduleBar>());
             Set(type, "Blocked", Enum.GetValues(typeof(BarRole)));
+            references = null;
+            Assert.Equal(5 * ScheduleScene.Factor(type, Room), At("\u00D8 OUTSIDE") - At("NOT IN THIS"), 8);
             texts = Labels(type).Select(l => l.Text).ToList();
+            Assert.DoesNotContain(texts, t => t.StartsWith("FOR CUTTING", StringComparison.Ordinal));
             Assert.Contains("NOT IN THIS SCHEDULE: LONGITUDINAL, SPIRAL, RINGS. SEE THE WARNINGS.", texts);
             Assert.Contains("BAR\nMARK", texts);
             Assert.DoesNotContain("SUMMARY", texts);
