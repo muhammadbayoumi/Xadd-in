@@ -21,7 +21,7 @@ namespace Window.Web.Tests
         private readonly List<string> sent = new();
         private readonly WindowFrame frame;
         private readonly FactsView view;
-        private PageData body;
+        private PageData body, list;
 
         public FactsViewTests()
         {
@@ -37,7 +37,7 @@ namespace Window.Web.Tests
         public event Action StatusChanged { add { } remove { } }
         public event Action<PagePlace> Going { add { } remove { } }
         public event Action<string> BodyChanged;
-        public PageData Body(string id) => id == "drawing" ? body : pages.Body(id);
+        public PageData Body(string id) => id == "drawing" ? body : id == "issues" && list != null ? list : pages.Body(id);
         public PagePlace PlaceOf(string tableId, RowSnapshot row) => pages.PlaceOf(tableId, row);
         void IProductPages.Typing(TypedRow row) { }
         public IDisposable After(TimeSpan delay, Action action) => new Idle();
@@ -95,6 +95,53 @@ namespace Window.Web.Tests
             frame.ShowPane(false);
             Assert.Empty(Read());
             frame.ShowTab("drawing");
+            Assert.Equal(first, Assert.Single(Read()));
+        }
+
+        [Fact]
+        public void A_second_tab_and_a_second_project_stand_in_their_own_messages()
+        {
+            body = list = Details("P1");
+            frame.ShowTab("drawing");
+            string first = Assert.Single(Read());
+            frame.ShowTab("issues");
+            Assert.Equal(first.Replace("\"tab\":\"drawing\"", "\"tab\":\"issues\""), Assert.Single(Read()));
+            frame.ShowTab("drawing");
+            Assert.Equal(first, Assert.Single(Read()));
+
+            using var second = DuctX.Sample(this);
+            frame.Add(new FrameProject(second, this, Array.Empty<string>()));
+            frame.Open(second.Key, "ducts");
+            string other = Assert.Single(Read());
+            Assert.Equal(first.Replace(project.Key, second.Key), other);
+            body = null;
+            frame.Open(project.Key, "ducts");
+            Assert.Empty(Read());
+            body = Details("P1");
+            frame.Open(second.Key, "ducts");
+            Assert.Equal(other, Assert.Single(Read()));
+        }
+
+        [Fact]
+        public void A_page_told_again_sends_no_facts()
+        {
+            body = Details("P1");
+            frame.ShowTab("drawing");
+            Assert.Single(Read());
+            BodyChanged?.Invoke("ducts");
+            Change(Details("P1"));
+            Assert.Empty(Read());
+        }
+
+        [Fact]
+        public void Another_kind_in_the_same_tab_forgets_the_last_message()
+        {
+            body = Details("P1");
+            frame.ShowTab("drawing");
+            string first = Assert.Single(Read());
+            Change(pages.Body("drawing"));
+            Assert.Empty(Read());
+            Change(Details("P1"));
             Assert.Equal(first, Assert.Single(Read()));
         }
     }
