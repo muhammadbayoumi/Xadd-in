@@ -34,12 +34,13 @@ namespace RebarX.Project.Tests
         private readonly string _folder = Path.Combine(Path.GetTempPath(), "RebarXProductTests-" + Guid.NewGuid().ToString("N"));
         private readonly List<string> _logged = new List<string>();
         private readonly RebarXProduct _product = new RebarXProduct(() => Opened, SheetFontOfWindows.Read);
+        private readonly Sha256 _hasher = new Sha256();
         private readonly Projects _projects;
 
         public RebarXProductTests()
         {
             Directory.CreateDirectory(_folder);
-            _projects = new Projects(new IProduct[] { _product }, new ProjectFiles(), new Sha256(), new AtOnce(), new Log(_logged), () => Opened, TimeSpan.Zero);
+            _projects = new Projects(new IProduct[] { _product }, new ProjectFiles(), _hasher, new AtOnce(), new Log(_logged), () => Opened, TimeSpan.Zero);
         }
 
         public void Dispose()
@@ -110,6 +111,117 @@ namespace RebarX.Project.Tests
             Assert.NotSame(project, again);
             Assert.Equal((ProjectState.Saved, saved), (again.State, Whole(again)));
             Assert.Empty(_logged);
+        }
+
+        [Fact]
+        public void The_open_schedule_includes_both_mass_totals()
+        {
+            OpenProject project = Open(Simple);
+            RebarXProject work = Of(project);
+            Assert.Same(project.Results, work.Results);
+            Assert.True(work.IsUpToDate);
+            var blocks = work.Results.Sheets.Sheets.Single().Blocks;
+            Assert.Equal(new[] { "Summary", "Bar bending schedule", "Mass by bar size", "Mass by pile type" }, blocks.Select(b => b.Title));
+            Assert.NotEmpty(blocks[0].Lines);
+            Assert.Null(blocks[0].Table);
+            Assert.Equal(new[] { 4, 3, 1 }, blocks.Skip(1).Select(b => b.Table.Rows.Count));
+            Assert.Equal(("Total", 2800d), (blocks[2].Table.TotalRow[0].Text, blocks[2].Table.TotalRow[1].Number));
+            Assert.Equal(("Total", 2800d), (blocks[3].Table.TotalRow[0].Text, blocks[3].Table.TotalRow[3].Number));
+        }
+
+        [Fact]
+        public void Undo_restores_the_inputs_of_the_same_results()
+        {
+            OpenProject project = Open(Simple);
+            RebarXProject work = Of(project);
+            var original = work.Results;
+            Type(project, 1234);
+            Assert.Same(original, work.Results);
+            Assert.False(work.IsUpToDate);
+            project.Edits.Undo();
+            Assert.True(work.IsUpToDate);
+            Assert.Same(original, work.Results);
+        }
+
+        // A page asks at each drawing of it, so the tables are not hashed again until one of them changed.
+        [Fact]
+        public void The_fingerprint_is_worked_out_once_for_each_state_of_the_tables()
+        {
+            OpenProject project = Open(Simple);
+            RebarXProject work = Of(project);
+            int hashed = _hasher.Count;
+            Assert.True(work.IsUpToDate);
+            Assert.Equal(hashed, _hasher.Count);
+
+            Type(project, 1234);
+            Assert.False(work.IsUpToDate);
+            hashed = _hasher.Count;
+            Assert.False(work.IsUpToDate);
+            Assert.Equal(hashed, _hasher.Count);
+
+            // The one is of the sheet it made.
+            Assert.Null(work.Calculate());
+            Assert.True(work.IsUpToDate);
+            Assert.Equal(hashed + 1, _hasher.Count);
+        }
+
+        [Fact]
+        public void Results_replaced_without_a_local_calculation_are_current()
+        {
+            OpenProject project = Open(Simple);
+            var work = Of(project);
+            int calls = 0;
+            work.Calculated += () => calls++;
+            Type(project, 1234);
+            Assert.False(work.IsUpToDate);
+            using (var other = _product.Open(project, new Log(_logged)))
+                Assert.Null(other.Calculate());
+            Assert.Equal(0, calls);
+            Assert.Same(project.Results, work.Results);
+            Assert.True(work.IsUpToDate);
+        }
+
+        [Fact]
+        public void The_schedule_depends_on_settings_but_not_parties()
+        {
+            OpenProject project = Open(Simple);
+            var work = Of(project);
+            var party = project.Edits.Current.Tables[PileTables.Parties].Rows.First();
+            Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Address").Set(PileTables.Parties,
+                new RowRef(party.Key, party.SheetRow), PileTables.Address, CellValue.FromText("Here"))).Status);
+            Assert.True(work.IsUpToDate);
+            var settings = project.Edits.Current.Tables[RebarXTables.Settings.TableId].Rows.Single();
+            Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Drawn by").Set(RebarXTables.Settings.TableId,
+                new RowRef(settings.Key, settings.SheetRow), RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.DrawnBy), CellValue.FromText("Changed"))).Status);
+            Assert.False(work.IsUpToDate);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Calculate_announces_the_new_results_before_returning(bool save)
+        {
+            OpenProject project = Open(Simple);
+            var work = Of(project);
+            var original = work.Results;
+            Type(project, 1234);
+            var seen = new List<ProjectFileResults>();
+            Thread caller = Thread.CurrentThread;
+            work.Calculated += () =>
+            {
+                Assert.Same(caller, Thread.CurrentThread);
+                seen.Add(work.Results);
+            };
+            if (save)
+            {
+                var saving = _projects.SaveAsync(project);
+                Assert.Single(seen);
+                Assert.Equal(FileProblem.None, saving.Result.Problem);
+            }
+            else Assert.Null(work.Calculate());
+            Assert.NotSame(original, work.Results);
+            Assert.Same(work.Results, Assert.Single(seen));
+            Assert.True(work.IsUpToDate);
         }
 
         [Fact]
@@ -258,11 +370,17 @@ namespace RebarX.Project.Tests
         {
             OpenProject project = _projects.New(_product);
             Assert.Equal(("Project 1", ProjectState.NotSavedYet), (project.Name, project.State));
+            Assert.Null(Of(project).Results);
+            Assert.False(Of(project).IsUpToDate);
             Assert.Empty(Piles(project));
             RowSnapshot settings = project.Edits.Current.Tables[RebarXTables.Settings.TableId].Rows.Single();
             foreach (KeyValuePair<string, CellValue> cell in RebarXTables.StartingSettingsRow()) Assert.Equal(cell.Value, settings[cell.Key]);
             Assert.Null(project.Work.Calculate());
             Assert.True(project.ReadResults(BbsTable.Schema).Found);
+            Assert.True(Of(project).IsUpToDate);
+            var tables = Of(project).Results.Sheets.Sheets.Single().Tables.ToList();
+            Assert.Equal(3, tables.Count);
+            Assert.All(tables, table => Assert.Empty(table.Rows));
         }
 
         [Fact]
@@ -364,6 +482,7 @@ namespace RebarX.Project.Tests
             public IFindingsView Findings => _project.Findings;
             public string ReadOnlyReason => null;
             public void Check() => _project.Check();
+            public ProjectFileResults Results => _project.Results;
             public ReadResult ReadResults(TableSchema schema) => _project.ReadResults(schema);
 
             public ResultSheetsWrite WriteResults(ResultSheetSet results, string inputFingerprint)
@@ -375,8 +494,11 @@ namespace RebarX.Project.Tests
 
         private sealed class Sha256 : IContentHasher
         {
+            internal int Count { get; private set; }
+
             public string Sha256Hex(string text)
             {
+                Count++;
                 using (SHA256 hash = SHA256.Create()) return string.Concat(hash.ComputeHash(Encoding.UTF8.GetBytes(text)).Select(b => b.ToString("x2")));
             }
         }

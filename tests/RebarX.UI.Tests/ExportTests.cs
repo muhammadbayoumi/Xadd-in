@@ -431,7 +431,7 @@ namespace RebarX.UI.Tests
         public void Export_OfATypeWhoseSectionsSheetIsRefused_CannotAct()
         {
             // The export writes both sheets or neither (#1521). At Ø3500, P5's sheet 2 composes and its sections sheet does
-            // not, its first section passing the frame: the export is off for P5, as for a type with no sheet (#1597's tests
+            // not, its 24 cuts passing the frame: the export is off for P5, as for a type with no sheet (#1597's tests
             // review, SHOULD-3).
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (var content = Content(context, FourCuts(3500)))
@@ -1721,10 +1721,7 @@ namespace RebarX.UI.Tests
                 {
                     Sheet.Row("P5", 1, 10000, 20, 25), Sheet.Row("P5", 2, 8000, 10, 25),
                 }).ToArray()),
-                Sheet.Read(RebarXTables.SpiralZones, rows[PileTables.Spiral].Concat(new[]
-                {
-                    Sheet.Row("P5", 1, 3000, 12, 100), Sheet.Row("P5", 2, 12000, 12, 150), Sheet.Row("P5", 3, 3000, 12, 100),
-                }).ToArray()),
+                Sheet.Read(RebarXTables.SpiralZones, rows[PileTables.Spiral].Concat(RebarXSheetsTests.P5Spiral(diameter)).ToArray()),
                 Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[] { Sheet.Row("P5", 1, 18000, 20, 2000) }).ToArray()),
                 Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
                 {
