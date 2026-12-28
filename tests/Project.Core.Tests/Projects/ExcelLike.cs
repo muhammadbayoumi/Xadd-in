@@ -42,6 +42,9 @@ namespace Platform.Tests.ProjectList
         /// <summary>How much of the refused call is done before it: rows that go, cells that are written, and for a row that comes the row, then each of its cells.</summary>
         internal int Done;
 
+        /// <summary>Whether the rows of a refused call go again, as the store takes them back where Excel lets it.</summary>
+        internal bool TakesBack;
+
         /// <summary>What happens there as a call is refused, such as a macro of the user's.</summary>
         internal Action Refusing = () => { };
 
@@ -159,6 +162,20 @@ namespace Platform.Tests.ProjectList
         {
             if (!IsRefused("insert " + schema.TableId + " " + rows.Count)) return Yes(schema, Insert(schema, position, rows));
             int left = Done;
+            if (rows.Count > 1 && rows.All(r => (r as RowCells)?.LeavesFilled == true))
+            {
+                // They come all at once, and take their cells then.
+                if (left == 0 || TakesBack) return No();
+                left--;
+                var come = new List<IReadOnlyDictionary<string, CellValue>>();
+                foreach (IReadOnlyDictionary<string, CellValue> row in rows)
+                {
+                    come.Add(new RowCells(row.Take(left).ToDictionary(c => c.Key, c => c.Value), new NamelessCell[0], true));
+                    left = Math.Max(0, left - row.Count);
+                }
+                Insert(schema, position, come);
+                return No();
+            }
             foreach (IReadOnlyDictionary<string, CellValue> row in rows)
             {
                 if (left-- <= 0) break;

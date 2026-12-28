@@ -2007,6 +2007,7 @@ namespace Platform.Tests.ProjectList
                     {
                         _excel.RefuseAt = random.Next(1, 4);
                         _excel.Done = random.Next(6);
+                        _excel.TakesBack = random.Next(2) == 0;
                         bool isBusyAfter = random.Next(2) == 0;
                         BusyAfter(isBusyAfter, "piles");
                         wasRefused = _project.WriteTo(_excel).Outcome != WriteOutcome.Written;
