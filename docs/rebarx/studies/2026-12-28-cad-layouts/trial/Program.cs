@@ -94,6 +94,7 @@ internal static class Program
                 files.Add(ReadBack(path, written));
             }
         }
+        File_("All types", sheets, true);                                                       // one file, a layout a sheet
         foreach (var type in sheets.GroupBy(s => s.Mark)) File_(type.Key, type, true);          // a file a type, a layout a sheet
         foreach (var s in sheets)
         {
