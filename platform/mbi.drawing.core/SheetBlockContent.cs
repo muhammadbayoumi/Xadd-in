@@ -332,8 +332,12 @@ namespace mbi.platform.drawing
             foreach (var entry in entries)
             {
                 if (entry.Level)
-                    primitives.Add(new Polyline(default(EntityRef), new[] { new Point2(x + 4.1, y),
-                        new Point2(x + NoteNumberInsetMm, y + 2), new Point2(x + 5.2, y + 2) }, true, Rule));
+                {
+                    // y is the foot of the text's box: the mark's point stands on the capitals' baseline above it.
+                    double foot = y + Label.DescentPerEm * NoteTextMm;
+                    primitives.Add(new Polyline(default(EntityRef), new[] { new Point2(x + 4.1, foot),
+                        new Point2(x + NoteNumberInsetMm, foot + 2), new Point2(x + 5.2, foot + 2) }, true, Rule));
+                }
                 AddText(primitives, x + (entry.Level ? 7 : NoteNumberInsetMm), y, entry.Symbol,
                         NoteTextMm, LabelAlignment.BottomLeft, SheetRoles.Text);
                 AddText(primitives, x + 26, y, entry.Meaning, NoteTextMm, LabelAlignment.BottomLeft, SheetRoles.Text);

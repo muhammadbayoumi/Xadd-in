@@ -419,7 +419,8 @@ namespace Platform.Tests.Drawing
             var triangle = Assert.Single(Lines(drawn));
             Assert.True(triangle.Closed);
             Assert.Equal(SheetRoles.TableRule, triangle.Stroke.Role);
-            double x = box.MinX, y = Text(drawn, "S3").Anchor.Y;
+            Label level = Text(drawn, "S3");
+            double x = box.MinX, y = level.Anchor.Y + Label.DescentPerEm * level.Em;
             Assert.Equal(new[] { new Point2(x + 4.1, y), new Point2(x + 3, y + 2), new Point2(x + 5.2, y + 2) }, triangle.Points);
         }
 
