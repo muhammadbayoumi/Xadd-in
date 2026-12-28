@@ -730,7 +730,7 @@ namespace RebarX.UI.Tests
                 var type = read.Schedule.Types.Single();
                 var fit = RebarXListsSheet.Fit(type, SheetNotes.Lines(type, read.Schedule.Preferences, read.Input.ProjectNotes, RebarXScheduleSheet.NumberOf(type)),
                     SheetNotes.Lines(type, read.Schedule.Preferences, Array.Empty<string>(), RebarXScheduleSheet.NumberOf(type)), read.Input.Revisions,
-                    read.Input.References, read.Schedule.KeyPlan(type));
+                    read.Input.References, read.Schedule.KeyPlan(type), SheetFont.Width(SheetFont.Read(out _)));
                 Assert.Contains(Squeezed(fit.DocumentsLeft + " of 38 documents don't fit there. The whole list is on Sheet " + fit.Sheets + "."), text);
                 if (!cad) Assert.Contains("GA-38", PdfText(Path.Combine(_folder, "Bridge - P1 - Sheet " + numbers.Last() + ".pdf")));
             }
