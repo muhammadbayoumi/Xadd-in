@@ -1,5 +1,5 @@
 // PrintedWrite.cs: which steps write, rewrite and delete the printed sheets of a workbook (#2641), and what a failure at each leaves. COM-free, so Modules.Tests
-// runs it on steps that stand in for Excel's (ExcelPrintedSheets.Steps).
+// runs it on steps that stand in for Excel's (ExcelPrintedSheets.ExcelPrintedSteps).
 
 using System;
 using System.Collections.Generic;
