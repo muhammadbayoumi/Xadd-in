@@ -190,12 +190,42 @@ test('A long message scrolls, and keeps its buttons', async () => {
   equal([answers, get('message').hasAttribute('tabindex')], [[['cancel', true, 'opener', false]], false]);
 });
 
+test('A title that fits is whole, with no scroll bar', async () => {
+  const seen = [], wanted = [];
+  // Windows' own scales. A page's zoom lays the letters out as those do, rounded to the pixels, and a device's scale here does not: at 125 % the
+  // font needs 21.6 of the line's 20 (#2844).
+  for (const zoom of [1, 1.25, 1.5, 1.75, 2]) {
+    for (const look of ['clay.light', 'clay.dark', 'supabase.light', 'supabase.dark']) {
+      const { page, get, style, asks } = await openCards(look, 1200, 800);
+      page.document.documentElement.style.zoom = zoom;
+      get('title').textContent = 'Save the changes to 2 projects?';
+      asks();
+      const title = get('title'), words = page.document.createRange();
+      words.selectNodeContents(title);
+      const under = words.getBoundingClientRect().bottom - title.getBoundingClientRect().bottom + title.offsetHeight * zoom - title.clientHeight * zoom;
+      const line = (id) => get(id).offsetTop + parseFloat(style(id).paddingTop);
+      seen.push([zoom, look, title.scrollHeight > title.clientHeight, title.offsetWidth - title.clientWidth, under > .5, Math.round(line('message') - line('title'))]);
+      wanted.push([zoom, look, false, 0, false, look.startsWith('clay') ? 28 : 47]);
+    }
+  }
+  equal(seen, wanted);
+});
+
+test('A title that just fits does not scroll', async () => {
+  // 40 % of 310 is the room of five lines and the 24 over them.
+  const { get, asks } = await openCards('clay.light', 360, 310);
+  get('title').innerHTML = Array(5).fill('Tower g').join('<br>');
+  asks();
+  equal([get('title').scrollHeight > get('title').clientHeight, get('title').offsetWidth - get('title').clientWidth, get('message').offsetTop], [false, 0, get('title').offsetTop + 126]);
+});
+
 test('A long title scrolls inside the card', async () => {
   const { get, asks } = await openCards('clay.light', 360, 300);
   get('title').textContent = 'Delete ' + 'a long path '.repeat(30);
   asks();
   const [, top] = place(get('title')), [, cardTop, , bottom] = place(get('card'));
-  equal([top >= cardTop, get('title').scrollHeight > get('title').clientHeight, place(get('action'))[3] < bottom], [true, true, true]);
+  // Its bar shows that there is more.
+  equal([top >= cardTop, get('title').scrollHeight > get('title').clientHeight, get('title').offsetWidth > get('title').clientWidth, place(get('action'))[3] < bottom], [true, true, true, true]);
 });
 
 test('A card put back into the page can ask again', async () => {
@@ -309,7 +339,7 @@ test('With reduced motion neither look moves', async () => {
 
 test('Each look has its title, spacing and row end', async () => {
   const rooms = {
-    'clay.light': ['24px 24px 0px', '8px 24px 24px', '0px 24px 24px', 25],
+    'clay.light': ['24px 24px 2px', '6px 24px 24px', '0px 24px 24px', 25],
     'supabase.dark': ['12px 20px', '14px 20px 16px', '12px 20px', 21],
   };
   for (const [look, [title, message, answers, end]] of Object.entries(rooms)) {

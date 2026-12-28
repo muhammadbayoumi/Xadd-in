@@ -26,7 +26,7 @@ The plainest pile RebarX covers. Every other case is this one with something cha
 
 ## What the print shows
 
-[before/](before/) was printed at main `1a54ad34` and [now/](now/) after #1561's first piece, both on 2026-12-23. In `now/`, RebarX gives this schedule exactly, with one Warning: the last two rings are 925 apart, not 2,000 (Z-09, #2532), and the pile meets all 21 clauses checked.
+[before/](before/) was printed at main `1a54ad34` and [now/](now/) after #1561's first piece, both on 2026-12-23. In `now/`, RebarX gives this schedule exactly, with no finding, and the pile meets all 21 clauses checked.
 
 **Fixed since `before/`:**
 
@@ -34,9 +34,6 @@ The plainest pile RebarX covers. Every other case is this one with something cha
 - The «MAIN BARS» heading and its note were cut off, and now print in full (#1707, found by this case, fixed by #1715). The note takes two lines, and the elevation, the section and the details stand a little further right to make room.
 - The bar mark stood in a circle beside the main bars and again in their label. The circle is gone, and every bar label now gives the mark in brackets: «(01) · 12 H25 · L = 10000» (#1734, fixed by #1743). The elevation's callouts start 2.2 mm nearer the pile, so that the longer words fit.
 - The title said «AND BAR SCHEDULE» on a sheet that has none. It now says «ELEVATION AND SECTIONS», the bar schedule has its own sheet 3, and the notes say so (#2548, #2549).
+- There was no legend. It now stands in the side column (#2588).
 
-The sheet's sections have their titles and scales, the pile's head and toe have their details, and the elevation has its real levels and each zone's length (#1412, #1359, #1411). It still has this problem, visible in [now/](now/):
-
-| On the sheet | Issue |
-|---|---|
-| There is no legend | #1560 |
+The sheet's sections have their titles and scales, the pile's head and toe have their details, and the elevation has its real levels and each zone's length (#1412, #1359, #1411).

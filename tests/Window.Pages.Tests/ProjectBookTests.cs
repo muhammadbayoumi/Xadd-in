@@ -104,7 +104,7 @@ namespace Window.Pages.Tests
 
             _window.CannotEnd = "The new row has no name.";
             Press(_one.OpenThere);
-            Assert.Equal((1, "The new row has no name."), (_window.Minimized, Says));
+            Assert.Equal((1, "The new row has no name. [Go to cell]"), (_window.Minimized, Says));
         }
 
         [Fact]
