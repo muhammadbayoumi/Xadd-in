@@ -25,6 +25,25 @@ namespace Window.Web.Tests
         private static PagePlace Length(string key) => PagePlace.Of("ducts", TableEntities.Cell("ducts", key, "Length"));
 
         [Fact]
+        public void Go_reports_which_place_was_reached_even_without_a_row_key()
+        {
+            var owner = new FrameProject(project, this, Array.Empty<string>());
+            frame.Add(owner);
+            Flush();
+            Assert.Equal(TableGoTo.Shown, selections.Go(owner, PagePlace.Of(mbi.samples.DuctX.StartPage)));
+            Assert.Equal(TableGoTo.NotThisTable, selections.Go(owner, PagePlace.Of("missing")));
+            Assert.Equal(TableGoTo.NotThisTable, selections.Go(owner, PagePlace.Of("fittings", TableEntities.Table("ducts"))));
+            Assert.Equal(TableGoTo.Gone, selections.Go(owner, Length("missing")));
+            Assert.Equal(TableGoTo.Shown, selections.Go(owner, Length("D-02")));
+            var batch = new EditBatch("Delete");
+            foreach (var item in project.Edits.Current.Tables["ducts"].Rows) batch.DeleteRow("ducts", Row(item.Key));
+            Edit(batch);
+            sent.Clear();
+            Assert.Equal(TableGoTo.Shown, selections.Go(owner, PagePlace.Of("ducts", TableEntities.Column("ducts", "Size"))));
+            Assert.Empty(sent);
+        }
+
+        [Fact]
         public void Going_waits_for_the_change_that_deletes_the_requested_row()
         {
             StartGoing("fittings");
