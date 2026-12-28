@@ -86,6 +86,12 @@ namespace RebarX.UI.Tests
             body = RebarXTabs.Drawing(trial, "P1", body.Shown.Id, _ => { }, _ => { });
             Assert.Equal("Sheet 4", body.Shown.Title);
             Assert.Same(trial.ScheduleSheetOf("P1", out _), body.Shown.Sheet);
+
+            // P2 has no cage yet, so no schedule: Sheet 2 says why.
+            var noCage = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P2", 1200, 75, 18000, 4)));
+            body = RebarXTabs.Drawing(noCage, "P2", body.Shown.Id, _ => { }, _ => { });
+            Assert.Equal(new[] { "Elevation and sections", "Sheet 2" }, body.Views.Select(v => v.Title));
+            Assert.Equal("Sheet 2", body.Shown.Title);
         }
 
         /// <summary>The web window follows the lists view between types and falls back to Sheet 2.</summary>

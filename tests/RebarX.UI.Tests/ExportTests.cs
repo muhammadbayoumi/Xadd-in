@@ -624,6 +624,14 @@ namespace RebarX.UI.Tests
             Assert.Equal("Sheet 4", Choices(body).Single(c => c.Checked).Text);
             var canvas = body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 4, P5");
             Assert.Contains("PILE TYPE P5: BAR SCHEDULE", Texts(canvas.Scene));
+
+            // The body asked for again shows the first type, P1, on its own schedule.
+            using var again = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId));
+            Assert.Equal(new[] { false, false, true }, Choices(again).Select(c => c.Checked));
+            Assert.Single(again.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Sheet 3, P1");
+            // Another view chosen leaves the schedule's.
+            Choices(again)[1].Checked = true;
+            Assert.Equal(new[] { false, true, false }, Choices(again).Select(c => c.Checked));
         }
 
         /// <summary>The actual case workbooks export all numbered views.</summary>
