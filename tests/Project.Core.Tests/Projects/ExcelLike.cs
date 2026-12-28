@@ -81,8 +81,10 @@ namespace Platform.Tests.ProjectList
             return result;
         }
 
+        // What a refused call did is worked out too.
         private WriteResult No()
         {
+            WorkOut();
             Refusing();
             return WriteResult.Fail(Refusal, "Excel says no.");
         }

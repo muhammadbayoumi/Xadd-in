@@ -1185,7 +1185,7 @@ namespace Platform.Tests.ProjectList
             _excel.Moves("piles", 0, 1);
             InHere("piles", 0, "Level", -6);
             Assert.Null(_project.Meet(_excel, null).News);
-            Assert.Equal(("K7 P1 -3; _ P1 -6", "K7 P1 -3; _ P1 -5"), (Here("piles"), Excel("piles")));
+            Assert.Equal(("_ P1 -6; K7 P1 -3", "K7 P1 -3; _ P1 -5"), (Here("piles"), Excel("piles")));
             Writes();
             Assert.Equal((2, Here("piles")), (_excel.Rows("piles").Count, Excel("piles")));
         }
