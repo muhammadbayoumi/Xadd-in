@@ -306,8 +306,8 @@ export class Table {
       else if (this.pending.waiting(id) || (this.editor.spot?.row === id && this.editor.busy)) kept.push(id);
       else {
         this.local.delete(id);
-        // Every row that goes says so, until the next key or press.
-        if (reasons.length) this.reason = this.gone = lines(this.gone, ...reasons)!;
+        // Every row that goes says so, until the next key or press that is not in an open cell.
+        if (reasons.length) this.gone = lines(this.gone, ...reasons)!;
       }
     }
     return kept;
@@ -794,7 +794,7 @@ export class Table {
 
   /** Puts the current cell's words under the table. They take their room from the card, and a cell that was in view stays there. */
   private speak() {
-    const cell = this.picked.cursor, row = cell && this.rows.get(cell.row), words = this.reason || (row && lines(this.spoken(row, this.picked.at), rowWords(row))) || '';
+    const cell = this.picked.cursor, row = cell && this.rows.get(cell.row), words = lines(this.gone, this.gone.split('\n').includes(this.reason) ? '' : this.reason) || (row && lines(this.spoken(row, this.picked.at), rowWords(row))) || '';
     if (this.words.textContent === words && this.error === !!this.words.firstElementChild) return;
     const seen = this.away() === 0;
     this.words.textContent = words;
@@ -878,8 +878,9 @@ export class Table {
   }
 
   private dismiss() {
-    this.gone = '';
-    if (!this.reason) return;
+    const { gone } = this;
+    if (!this.editor.spot) this.gone = '';
+    if (!this.reason && gone === this.gone) return;
     this.error = false;
     this.reason = '';
     this.speak();

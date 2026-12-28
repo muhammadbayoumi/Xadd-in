@@ -379,8 +379,8 @@ namespace mbi.window.pages
             string off = ReadOnlyWords ?? (begin ? AddReason : line == null ? RowGone : line.Delete != null ? _words.DeletingRowLocked : null);
             if (off != null || _cells.WorkedOut(column))
             {
-                // The row of Add has no value under it to show in its place.
-                if (line?.State == RowState.New && ReadOnlyWords != null && !_cells.WorkedOut(column) && !string.IsNullOrWhiteSpace(text))
+                // The user goes on in a row of Add before its answers come, and would not see a text of it go.
+                if (line != null && line.Delete == null && (line.Asked || line.State == RowState.New) && ReadOnlyWords != null && !_cells.WorkedOut(column) && !string.IsNullOrWhiteSpace(text))
                 {
                     Typing lost = TypingOf(line, column);
                     lost.Newest = number;
