@@ -2,9 +2,10 @@ import { say as draw } from './drawing.js';
 import { test, equal, until, browser, press, click } from './run.js';
 import { openPage } from './page.js';
 import { ducts, sizes, tableOf, changed } from './tables.js';
+import { steps } from './products.data.js';
 
 // The built page with a table on it. Every colour is made up, so a colour that is seen here came from the role it is named for.
-const roles = { background: 'rgb(1, 1, 1)', card: 'rgb(2, 2, 2)', muted: 'rgb(3, 3, 3)', border: 'rgb(4, 4, 4)', foreground: 'rgb(5, 5, 5)', 'muted-foreground': 'rgb(6, 6, 6)',
+const roles = { background: 'rgb(1, 1, 1)', card: 'rgb(2, 2, 2)', muted: 'rgb(3, 3, 3)', border: 'rgb(4, 4, 4)', foreground: 'rgb(5, 5, 5)', 'muted-foreground': 'rgb(6, 6, 6)', tertiary: 'rgb(12, 12, 12)',
   'tertiary-foreground': 'rgb(7, 7, 7)', 'destructive-600': 'rgb(8, 8, 8)', 'warning-600': 'rgb(9, 9, 9)', 'warning-300': 'rgb(10, 10, 10)', 'brand-link': 'rgb(11, 11, 11)' };
 
 async function openTables(messages, { width = 800, height = 600, theme = 'clay.light', dark = false } = {}) {
@@ -35,6 +36,42 @@ async function openTables(messages, { width = 800, height = 600, theme = 'clay.l
   const sign = (element) => element.querySelector('svg')?.getAttribute('data-sign') ?? null;
   return { page, all, grids, grid, card, head, rows, row, newRow, cell, texts, style, place, scroll, sign, covered };
 }
+
+test('Leading keys stay together up to half the card', async () => {
+  const message = tableOf(40, 14, { head: { keys: [0, 1, 3], numbered: true } });
+  const { card, cell, head, place, style, scroll } = await openTables(message, { width: 600 });
+  const edge = place(cell(1, 1)).right, width = edge - place(head()[0]).left;
+  scroll(680, 10000);
+  const stays = () => place(cell(21, 1)).right === edge;
+  equal([stays(), place(head()[2]).right, place(cell(21, 3)).right < edge], [true, edge, true]);
+  equal([0, 1].map(at => style(cell(21, at), '::after').backgroundColor), ['rgba(0, 0, 0, 0)', roles.border]);
+  card.style.width = '260px';
+  await until(() => !stays());
+  equal([width > 130, place(cell(21, 0)).left], [true, place(head()[0]).right]);
+  card.style.width = '500px';
+  await until(stays);
+});
+
+test('Fittings keeps the number and new fitting words', async () => {
+  const { head } = steps.fittings.find(each => each.t === 'table');
+  const message = tableOf(3, 10, { head, name: () => 'D-01', text: (row, at) => at === 1 ? String(row) : at === 2 ? 'Bend' : String(at * row) });
+  for (const theme of ['clay.light', 'clay.dark', 'supabase.light', 'supabase.dark', 'contrast']) {
+    const { page, grid, cell, head, place, newRow, scroll, style } = await openTables(message, { width: 600, theme, dark: theme.endsWith('.dark') });
+    grid.focus();
+    await press('ArrowRight');
+    await press('F2');
+    equal(!!grid.parentElement.querySelector('input')?.offsetHeight, false);
+    await press('Shift+ArrowDown');
+    const edge = place(cell(1, 0)).right;
+    for (const left of [0, 10000]) {
+      scroll(0, left);
+      const words = newRow().querySelector('b'), box = place(words);
+      equal([place(head()[1]).left, place(cell(1, 1)).left, place(cell(2, 1)).left], [edge, edge, edge]);
+      equal([box.right > edge, page.document.elementFromPoint(box.right - 2, box.top + 5) === words], [true, true]);
+      equal([1, 2, 3].map(row => style(cell(row, 1)).backgroundColor), [theme === 'contrast' ? roles.tertiary : roles.card, roles.card, roles.card]);
+    }
+  }
+});
 
 test('A table shows its titles, rows and new-row line', async () => {
   const { page, head, rows, texts, cell, style, grid, newRow, place, card } = await openTables([{ ...ducts, head: { ...ducts.head, deletes: true, keys: [0] } }, sizes]);

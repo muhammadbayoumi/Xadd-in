@@ -22,7 +22,10 @@ namespace mbi.window.web
         /// <summary>The page reports an error in <c>text</c> and its location in <c>at</c>, both strings.</summary>
         public const string Failed = "failed";
 
-        /// <summary>In the specified <c>room</c>, <c>entity</c> names what is picked in the drawing and is empty when nothing is picked.</summary>
+        /// <summary>
+        /// In the specified <c>room</c>, <c>entity</c> names what is picked in the drawing and is empty when nothing is picked. The drawing was
+        /// written for <c>project</c>, and for its <c>page</c> or the side pane's <c>tab</c>; the other of the two is empty.
+        /// </summary>
         public const string Picked = "picked";
 
         /// <summary>A button, a menu's row or a card's answer was pressed.</summary>

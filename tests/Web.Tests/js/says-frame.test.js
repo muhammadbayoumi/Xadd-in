@@ -54,6 +54,122 @@ async function openSays(frame = made(), width = 1100, height = 640) {
 
 const actions = (...buttons) => made({ start: startWith({ actions: buttons }) });
 
+const save = (press = 801) => ({
+  title: 'Save the changes to Tower A?', text: "If you don't save them, they are lost.",
+  answers: [{ answer: 'cancel', press, label: 'Cancel' }, { answer: 'second', press: press + 1, label: "Don't save" },
+    { answer: 'action', press: press + 2, label: 'Save' }],
+});
+
+test('Window question focuses Cancel and returns focus', async () => {
+  const { say, active, all, presses, cell, get } = await openSays();
+  const at = cell();
+  for (const [number, key] of [[801, 'Escape'], [804, 'Enter']]) {
+    say(made({}, { ask: save(number) }));
+    equal(all('.card button').map(b => [b.textContent, b.dataset.kind]), [['Cancel', 'quiet'], ["Don't save", undefined], ['Save', 'main']]);
+    equal(active().textContent, 'Cancel');
+    await press(key);
+    equal([presses(), active() === at, get('.card')], [[[number, false]], true, null]);
+  }
+});
+
+test('Window question follows its first number', async () => {
+  const { say, active, get, presses, inRoom, cell } = await openSays();
+  const at = cell();
+  say(made({}, { ask: save() }));
+  const card = get('.card'), html = '<img src=x onerror=alert(1)>';
+  await press('Tab');
+  const second = active();
+  equal(second.textContent, "Don't save");
+  say(made({}, { ask: { ...save(), title: html, text: html } }));
+  equal([get('.card') === card, active() === second, get('.card img'), get('.card h2').textContent, get('.card-message').textContent],
+    [true, true, null, html, html]);
+  await press('Tab');
+  equal(active().textContent, 'Save');
+  await press('Tab');
+  equal(active().textContent, 'Cancel');
+  say(made({}, { ask: save(804) }));
+  equal([card.open, get('.card').matches(':modal'), presses()], [false, true, []]);
+  at.remove();
+  say(made());
+  equal([get('.card'), presses(), inRoom()], [null, [], true]);
+});
+
+test('Window question replaces a button silently', async () => {
+  const { say, find, get, all, presses, words, said } = await openSays(actions(asks()));
+  await click(find('Delete zone'));
+  say(made({}, { ask: save() }));
+  equal([all('dialog:modal').length, get('.card h2')?.textContent, words(), said(), presses()], [1, save().title, [], '', []]);
+  await click(get('[data-answer=second]'));
+  equal(presses(), [[802, false]]);
+});
+
+test('Window question takes Escape above Settings', async () => {
+  const { say, get, active, presses } = await openSays();
+  say({ t: 'settings', v: 1, open: true, sections: [{ id: 'look', title: 'Look', glyph: 'check', note: null, rows: [] }] });
+  const at = active();
+  say(made({}, { ask: save() }));
+  equal(active().textContent, 'Cancel');
+  await press('Escape');
+  equal([get('.settings').matches(':modal'), active() === at, presses()], [true, true, [[801, false]]]);
+});
+
+test('Window question takes one double click as one', async () => {
+  const ask = save();
+  ask.answers.splice(1, 1);
+  const { get, all, presses } = await openSays(made({}, { ask: { ...ask, text: null } }));
+  equal([all('.card button').length, get('.card-message')], [2, null]);
+  await twice(get('[data-answer=action]'));
+  equal(presses(), [[803, false]]);
+});
+
+test('A first frame with a question has its first stop', async () => {
+  const page = await openPage(1100, 640), active = () => page.document.activeElement;
+  page.say({ t: 'widths', v: 1, sidebar: { width: 0, over: false, edge: null }, pane: { width: 0, left: false, expanded: false, edge: null } });
+  page.say(structuredClone(made({ start: startWith({ actions: [button(31, 'Run')] }) }, { ask: save() })));
+  equal(active().textContent, 'Cancel');
+  await press('Escape');
+  equal(active().textContent, 'Run');
+});
+
+// The frame was written before the answer and comes after it. Another question comes as ever.
+test('Window question does not open again once answered', async () => {
+  const { say, get, presses } = await openSays();
+  const asking = made({}, { ask: save() });
+  say(asking);
+  await click(get('[data-answer=action]'));
+  say(asking);
+  equal([get('.card'), presses()], [null, [[803, false]]]);
+  say(made({}, { ask: save(804) }));
+  equal(get('.card').matches(':modal'), true);
+});
+
+test('Settings under a window question hears its answer', async () => {
+  const { say, get } = await openSays();
+  const settings = (open, title) => ({ t: 'settings', v: 1, open, sections: [{ id: 'look', title, glyph: 'check', note: null, rows: [] }] });
+  say(settings(true, 'Look'));
+  say(made({}, { ask: save() }));
+  say(settings(false, 'New words'));
+  await press('Escape');
+  equal([get('.settings').matches(':modal'), get('.settings').textContent.includes('New words')], [true, true]);
+});
+
+test('Window question takes the line over the page away', async () => {
+  const { find, say, words } = await openSays(actions(asks()));
+  await click(find('Delete zone'));
+  say(other());
+  equal(words(), [line]);
+  say({ ...other(), ask: save() });
+  equal(words(), []);
+});
+
+test('Window question scrolls twelve names', async () => {
+  const text = Array.from({ length: 12 }, (_, i) => 'Tower ' + (i + 1)).join('\n');
+  const { get, all, box } = await openSays(made({}, { ask: { ...save(), text } }), 600, 400);
+  const message = get('.card-message');
+  equal(message.scrollHeight > message.clientHeight, true);
+  equal(all('.card button').map(b => box(b).top >= box(message).bottom && box(b).bottom <= 400), [true, true, true]);
+});
+
 test('A button presses once, and one that is off never', async () => {
   const { find, presses } = await openSays(actions(button(31, 'Run'), button(32, 'Off', { on: false, why: 'Not now.' })));
   await click(find('Run'));
