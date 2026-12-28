@@ -3,13 +3,14 @@ import { ChoiceRow } from '../ChoiceRow';
 import { stopPressesWhenOff } from '../controls/button.js';
 import { showTips } from '../controls/tip.js';
 import { on, post } from '../host';
+import { rowFrame } from '../body/rowPress';
 import { showPane } from '../pane/SidePane';
 import { place } from '../place';
 import { Question, tellCard } from './Card';
 import { Edge } from './Edge';
 import { hearKeyboard, openPage } from './keyboard';
 import type { FrameToPage, Widths } from './messages';
-import { Banners, InPlaceOfBody, tellRoom } from './PageRoom';
+import { Banners, changesBody, InPlaceOfBody, tellRoom } from './PageRoom';
 import { pressButton } from './press';
 import { Settings } from './Settings';
 import { hearShortcuts } from './shortcuts';
@@ -134,6 +135,7 @@ let covered = false;
 
 // The one handler of the frame: it hands it to each part that draws from it.
 on('frame', (next) => {
+  rowFrame(next, changesBody(next));
   const opening = frame === null;
   frame = next;
   tellSidebar(next);

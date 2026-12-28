@@ -4,7 +4,8 @@ import type { Choice } from '../pane/messages';
 // The fields of what stands round the page, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
 // the window refuses a list, an object, and a message over 100,000 characters.
 export interface FrameToWindow {
-  press: { button: number; confirmed: boolean };
+  // The row action asks for the cursor's values by key or menu.
+  press: { button: number; confirmed: boolean; rowKey?: boolean; turn?: number };
   open: { project: string; page: string; tab: string };
   drag: { edge: 'sidebar' | 'pane'; state: 'moving' | 'done'; width: number } | { edge: 'sidebar' | 'pane'; state: 'restored' };
   setting: { id: string; value: string };
@@ -112,7 +113,9 @@ export interface Widths {
 
 export interface FrameToPage {
   caption: { over: '' | 'minimize' | 'maximize' | 'close'; held: boolean; active: boolean; maximized: boolean };
+  pressed: { button: number; turn?: number };
   frame: {
+    rowTurn?: number;
     open: { project: string; page: string; tab: string | null } | null;
     projects: FrameProject[];
     page: FramePage | null;
