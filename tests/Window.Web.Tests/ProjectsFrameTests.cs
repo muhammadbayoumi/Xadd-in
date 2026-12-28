@@ -276,6 +276,81 @@ namespace Window.Web.Tests
             Assert.Equal(regions.SidePaneOpen, frame.TabId != null);
         }
 
+        [Fact]
+        public void The_tab_the_user_chose_comes_back_after_Projects()
+        {
+            Start();
+            var project = projects.New(projects.Products[0]);
+            var two = new TwoTabs();
+            pages.Add(two);
+            frame.Add(new FrameProject(project, two, Array.Empty<string>()));
+            Run();
+            frame.Open(project.Key, "one");
+            frame.ShowTab("second");
+            Run();
+            Press(Button(WindowButtons.ProjectsId));
+            Press(Button(NavigationButtons.BackId));
+            Assert.True(regions.SidePaneOpen);
+            Assert.Equal("second", frame.TabId);
+        }
+
+        [Fact]
+        public void The_pane_comes_back_after_the_last_project_closes()
+        {
+            Start();
+            Press(Button(WindowButtons.NewId));
+            Press(Number("\"show\":"));
+            frame.ShowPane(true);
+            Run();
+            var project = projects.All.Single();
+            frame.Remove(project.Key);
+            projects.Close(project);
+            Run();
+            Assert.False(regions.SidePaneOpen);
+            Press(Button(WindowButtons.NewId));
+            Press(Number("\"show\":"));
+            Assert.True(regions.SidePaneOpen);
+        }
+
+        [Fact]
+        public void The_windows_buttons_come_first_and_keys_only_on_a_page()
+        {
+            FrameButton Own(string id) => new(new ButtonSlot(ButtonScope.Fixed, id, "x", () => { }), id);
+            FrameButton top = Own("own.top"), menu = Own("own.menu");
+            using var own = new WindowFrame(m => message = m, later.Enqueue, regions,
+                new FramePlaces(() => new[] { top }, key => new[] { new[] { menu } }));
+            places = new ProjectPlaces(projects, this);
+            own.Follow(places);
+            Run();
+            Assert.DoesNotContain("\"keys\":", message);
+            Assert.Matches("b1a\\.new.*b1a\\.projects.*own\\.top", message);
+            var project = projects.New(projects.Products[0]);
+            var product = new DuctX().CreatePages(project, project.Work);
+            pages.Add(product);
+            own.Add(new FrameProject(project, product, Array.Empty<string>()));
+            Run();
+            Assert.DoesNotContain("\"keys\":", message);
+            Assert.Matches("project\\.save.*project\\.close.*own\\.menu", message);
+            Assert.True(own.Show(project.Key));
+            Run();
+            Assert.Contains("\"keys\":", message);
+        }
+
+        private sealed class TwoTabs : IProductPages
+        {
+            public WindowContent Content { get; } = new(new[] { new PageGroup("group", "Group", PageGroupKind.Module,
+                new[] { new PageElement("element", "Element", new[] { new WindowPage("one", "One"), new WindowPage("two", "Two") }) }) },
+                new[] { new SideTab("first", "First"), new SideTab("second", "Second") });
+            public event Action ContentChanged { add { } remove { } }
+            public event Action StatusChanged { add { } remove { } }
+            public event Action<PagePlace> Going { add { } remove { } }
+            public event Action<string> BodyChanged { add { } remove { } }
+            public PageData Body(string id) => new StartBody("Local");
+            public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
+            public void Typing(TypedRow row) { }
+            public void Dispose() { }
+        }
+
         private sealed class Spreadsheet : ISpreadsheet
         {
             public string Name => "Excel";

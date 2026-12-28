@@ -155,7 +155,7 @@ namespace mbi.window.web
         internal bool Open(string project, string page)
         {
             var target = Find(project);
-            bool list = projectPlaces != null && project == "" && page == ProjectsPage;
+            bool list = !disposed && projectPlaces != null && project == "" && page == ProjectsPage;
             if (!list && target?.Pages.Content.Page(page) == null) return false;
             // What the user opens now is newer than a place that still waits for its turn.
             destination = null;
@@ -397,7 +397,8 @@ namespace mbi.window.web
                 stalePage = true;
             }
 
-            if (!Active(chosen)) chosen = null;
+            // Projects has no tabs. The one the user chose waits with the pane.
+            if (!OnProjects && !Active(chosen)) chosen = null;
             bool active = content?.Tabs.Any(t => t.IsActive) == true;
             if (OnProjects && regions.SidePaneOpen) restorePane = true;
             if (restorePane && shown != null && active)
