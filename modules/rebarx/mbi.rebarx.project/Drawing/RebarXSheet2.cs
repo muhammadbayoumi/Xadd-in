@@ -350,7 +350,7 @@ namespace mbi.rebarx.ui.drawing
                 return sheet + " omits the spiral and ring details because they do not fit beside the other drawings on this sheet.";
 
             List<PileZoneRow> assigned = Assign(PileSections.CutsOf(type)).SelectMany(items => items).Select(i => i.Zone).ToList();
-            var drawn = own ? new HashSet<PileZoneRow>(RebarXSheet3.Layout(type).Units.SelectMany(u => u.Details).Select(i => i.Zone)) : new HashSet<PileZoneRow>(assigned);
+            var drawn = own ? new HashSet<PileZoneRow>(RebarXSheet3.Layouts(type).SelectMany(l => l.Units).SelectMany(u => u.Details).Select(i => i.Zone)) : new HashSet<PileZoneRow>(assigned);
             string Name(PileZoneRow zone) => zone is RingZoneRow ? "the " + BarLabels.Bar(zone.Bar, type.ShapeReference) + " rings"
                 : string.Format(CultureInfo.InvariantCulture, "the spiral from {0:0.##} to {1:0.##} mm", zone.From, zone.To);
             string All(IEnumerable<PileZoneRow> zones) => string.Join(", ", zones.Select(Name));
@@ -1004,8 +1004,8 @@ namespace mbi.rebarx.ui.drawing
                 IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
                 if (RebarXSheet3.Needed(type))
                 {
-                    string see = "SECTIONS " + cuts[0].Letter + " TO " + cuts[cuts.Count - 1].Letter + ": SEE SHEET "
-                                 + RebarXSheet3.Number.ToString(CultureInfo.InvariantCulture);
+                    string see = "SECTIONS " + cuts[0].Letter + " TO " + cuts[cuts.Count - 1].Letter + ": SEE SHEET"
+                                 + (RebarXSheet3.Parts(type) == 1 ? " 3" : "S " + string.Join(" AND ", Enumerable.Range(3, RebarXSheet3.Parts(type))));
                     string conflict = null;
                     // The two details side by side, or where the main bars' columns leave no width for both, the toe's under the head's:
                     // the sections are on their own sheet, so the column has the height (#2483).

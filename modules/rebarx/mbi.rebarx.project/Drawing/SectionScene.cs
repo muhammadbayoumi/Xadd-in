@@ -235,7 +235,7 @@ namespace mbi.rebarx.ui.drawing
 
             // How far apart two names stand. At 1:25 the bars stand closer, and the band behind a name covered the foot of the name over
             // it: a whole line there (#1670). The finer scales keep the 1.45 letter heights their sheets are printed with.
-            double lines = paper.Ratio == RebarXSheet2.CoarsestSectionRatio ? DetailParts.Line : 1.45 * height;
+            double lines = paper.Ratio >= RebarXSheet2.CoarsestSectionRatio ? DetailParts.Line : 1.45 * height;
             double radius = type.Row.Diameter / (2 * paper.Ratio);
             bool Fits(Point2 p, double start)
             {

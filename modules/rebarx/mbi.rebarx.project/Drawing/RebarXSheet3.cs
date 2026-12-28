@@ -69,7 +69,7 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
-        public static int SheetsOf(PileTypeSchedule type) => Needed(type) ? Number + 1 : Number;
+        public static int SheetsOf(PileTypeSchedule type) => Needed(type) ? Number + Parts(type) : Number;
 
         /// <summary>
         /// The scale of a type's sections and their details on its sections sheet, as 1:this: 1:10 where they fit the room,
@@ -99,6 +99,7 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="keyPlan">The key plan's piles, or null for none (#736).</param>
         /// <param name="sheets">How many sheets the type has, for SHEET 3 OF n: 3 or more.</param>
         /// <param name="projectWidth">Width at one em, or null to keep the project on one line.</param>
+        /// <param name="part">Trial.</param>
         /// <param name="version">The fingerprint of the inputs, kept as each scene's version.</param>
         /// <returns>The sheet, its viewports in drawing order.</returns>
         /// <exception cref="ArgumentNullException">
@@ -116,7 +117,7 @@ namespace mbi.rebarx.ui.drawing
         /// </exception>
         public static Sheet Of(PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, IReadOnlyList<KeyPlanPile> keyPlan,
-                               int sheets, string version, Func<string, double> projectWidth = null)
+                               int sheets, string version, Func<string, double> projectWidth = null, int part = 0)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (titleBlock == null) throw new ArgumentNullException(nameof(titleBlock));
@@ -136,8 +137,8 @@ namespace mbi.rebarx.ui.drawing
             if (!Needed(type)) throw new ArgumentException(NoSectionsSheet, nameof(type));
 
             SheetSize size = RebarXSheet2.Size;
-            SectionsLayout sections = Layout(type);
-            var heading = new RebarXSheet2.SheetTitle("PILE TYPE " + type.Mark + ": SECTIONS", Shows(sections), Number);
+            SectionsLayout sections = Layouts(type)[part];
+            var heading = new RebarXSheet2.SheetTitle("PILE TYPE " + type.Mark + ": SECTIONS" + (Parts(type) > 1 ? " " + sections.Units[0].Cut.Letter + " TO " + sections.Units[sections.Units.Count - 1].Cut.Letter : ""), Shows(sections), Number + part);
             var viewports = new List<Viewport>
             {
                 Viewport.PaperSpace(RebarXSheet2.PaperId,
@@ -156,6 +157,52 @@ namespace mbi.rebarx.ui.drawing
         // scale holds every detail, the same again with one detail fewer at a time, the rings' first and the lowest first (the
         // session's own order), as findings never stop the drawing (#1839): RebarXSheet2.DetailsWarning names what is left out.
         // A type whose sections alone fit no scale is refused, the last step saying why.
+        internal static int Parts(PileTypeSchedule type) => SectionUnits.Way.StartsWith("S") ? Layouts(type).Count : 1;
+
+        // Trial (#2575): one sheet, or where it is refused (S), or leaves a detail out (SD), the fewest sheets, the sections shared evenly.
+        internal static IReadOnlyList<SectionsLayout> Layouts(PileTypeSchedule type)
+        {
+            SectionsLayout one = null; InvalidOperationException no = null;
+            try { one = Layout(type); } catch (InvalidOperationException ex) { no = ex; }
+            int all = RebarXSheet2.Assign(PileSections.CutsOf(type)).Sum(d => d.Count);
+            if (one != null && (SectionUnits.Way != "SD" || one.Units.Sum(u => u.Details.Count) == all)) return new[] { one };
+            if (SectionUnits.Way.Contains("T"))
+                foreach (double ratio in SectionUnits.Way == "TC" ? new double[] { 10, 20, 25, 30, 40, 50 } : SectionUnits.Ratios)
+                    foreach (bool most in new[] { false, true })
+                        foreach (int halves in DetailItem.HalfTurnSteps)
+                        {
+                            var c = PileSections.CutsOf(type); var w = RebarXSheet2.With(RebarXSheet2.Assign(c), halves);
+                            var got = Place(type, c, most ? RebarXSheet2.RingsWithMostRoom(type, w, ratio) : w, ratio, out string why, Number, true);
+                            if (why == null) return new[] { got };
+                        }
+            if (!SectionUnits.Way.StartsWith("S")) throw no;
+            IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
+            IReadOnlyList<IReadOnlyList<DetailItem>> details = RebarXSheet2.Assign(cuts);
+            for (int n = 2; n <= cuts.Count; n++)
+                foreach (double ratio in SectionUnits.Ratios)
+                {
+                    var laid = new List<SectionsLayout>();
+                    for (int p = 0, from = 0; p < n; p++)
+                    {
+                        int many = cuts.Count / n + (p < cuts.Count % n ? 1 : 0);
+                        var c = cuts.Skip(from).Take(many).ToList(); var d = details.Skip(from).Take(many).ToList(); from += many;
+                        SectionsLayout got = null;
+                        foreach (bool most in new[] { false, true })
+                            foreach (int halves in DetailItem.HalfTurnSteps)
+                            {
+                                if (got != null) continue;
+                                var w = RebarXSheet2.With(d, halves);
+                                got = Place(type, c, most ? RebarXSheet2.RingsWithMostRoom(type, w, ratio) : w, ratio, out string why, Number + p);
+                                if (why != null) got = null;
+                            }
+                        if (got == null) break;
+                        laid.Add(got);
+                    }
+                    if (laid.Count == n) return laid;
+                }
+            throw no ?? new InvalidOperationException("no parts");
+        }
+
         internal static SectionsLayout Layout(PileTypeSchedule type)
         {
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
@@ -190,7 +237,7 @@ namespace mbi.rebarx.ui.drawing
         // where the next unit would pass the room's height; every column as wide as a unit and its details' box; the group
         // centred in the room both ways, the columns' tops level. The reason it does not fit, or null.
         private static SectionsLayout Place(PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, IReadOnlyList<IReadOnlyList<DetailItem>> details,
-                                            double ratio, out string refusal)
+                                            double ratio, out string refusal, int number = Number, bool tight = false)
         {
             Bounds room = Room;
             List<double> heights = details.Select(items => SectionUnits.HeightWith(type, items, ratio)).ToList();
@@ -223,20 +270,21 @@ namespace mbi.rebarx.ui.drawing
             double detailsWidth = SectionUnits.DetailsWidth(type, ratio);
             double columnWidth = unitWidth + SectionUnits.DetailsGapMm + detailsWidth;
             double stack = columns.Max(column => column.Sum(i => heights[i]) + (column.Count - 1) * SectionUnits.GapMm);
-            double width = columns.Count * columnWidth + (columns.Count - 1) * SectionUnits.DetailsGapMm;
+            double Wide(int m) => tight && columns[m].All(i => details[i].Count == 0) ? unitWidth : columnWidth;
+            double width = Enumerable.Range(0, columns.Count).Sum(Wide) + (columns.Count - 1) * SectionUnits.DetailsGapMm;
             double left = room.MinX + (room.Width - width) / 2, top = room.MaxY - (room.Height - stack) / 2;
 
             SectionsLayout Laid(double x0)
             {
-                var laid = new SectionsLayout(ratio, Number);
+                var laid = new SectionsLayout(ratio, number);
                 for (int m = 0; m < columns.Count; m++)
                 {
-                    double x = x0 + m * (columnWidth + SectionUnits.DetailsGapMm), y = top;
+                    double x = x0 + Enumerable.Range(0, m).Sum(Wide) + m * SectionUnits.DetailsGapMm, y = top;
                     double detailsX = x + unitWidth + SectionUnits.DetailsGapMm;
                     foreach (int i in columns[m])
                     {
                         laid.Add(cuts[i], new Bounds(x, y - unitHeight, x + unitWidth, y),
-                                 details[i], new Bounds(detailsX, y - heights[i], detailsX + detailsWidth, y));
+                                 details[i], tight && details[i].Count == 0 ? (Bounds?)null : new Bounds(detailsX, y - heights[i], detailsX + detailsWidth, y));
                         y -= heights[i] + SectionUnits.GapMm;
                     }
                 }

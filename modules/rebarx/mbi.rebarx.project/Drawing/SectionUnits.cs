@@ -55,7 +55,14 @@ namespace mbi.rebarx.ui.drawing
         /// The scales the sections and their details are tried at, as 1:this, finest first: 1:10, else 1:20 (#1521, the
         /// coordinator's ruling on its Q2), else 1:25 (the owner's choice A on #1670). Sheet 2's middle column and the sections sheet both step down them.
         /// </summary>
-        internal static readonly IReadOnlyList<double> Ratios = new[] { RebarXSheet2.SectionRatio, RebarXSheet2.CoarserSectionRatio, RebarXSheet2.CoarsestSectionRatio };
+        internal static readonly IReadOnlyList<double> Ratios = Trial();
+        internal static readonly string Way = Environment.GetEnvironmentVariable("R2575") ?? "";     // trial only (#2575): S, or a scale as 30
+        private static double[] Trial()
+        {
+            string way = Environment.GetEnvironmentVariable("R2575") ?? "";
+            var three = new[] { RebarXSheet2.SectionRatio, RebarXSheet2.CoarserSectionRatio, RebarXSheet2.CoarsestSectionRatio };
+            return double.TryParse(way, out double more) ? three.Concat(new[] { more }).ToArray() : three;
+        }
 
         /// <summary>A scale as the sheets write it, "1:20", in a detail's title or a refusal's words.</summary>
         internal static string Scale(double ratio) => "1:" + ratio.ToString("g", CultureInfo.InvariantCulture);
@@ -77,7 +84,7 @@ namespace mbi.rebarx.ui.drawing
         internal static double Width(PileTypeSchedule type, double ratio)
         {
             double body = 2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead;
-            if (ratio == RebarXSheet2.CoarsestSectionRatio) return body + CoarsestCallOutRoom;
+            if (ratio >= RebarXSheet2.CoarsestSectionRatio) return body + CoarsestCallOutRoom;
             return body + (ratio == RebarXSheet2.SectionRatio ? Math.Max(CallOutRoom, Math.Min(41.25, 167.04 - body)) : CallOutRoom);
         }
 
