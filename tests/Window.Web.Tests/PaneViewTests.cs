@@ -275,7 +275,7 @@ namespace Window.Web.Tests
             Assert.Contains(" 150.283\\\"", sent[1]);   // All the 600 px there are.
             Assert.Contains("\"height\":480,\"hidden\":\"{shown}/{all}\"", sent[1]);
             Assert.Contains("\"height\":240,\"hidden\":\"\"", sent[1]);
-            FrameAnswer Pick(string key) => pane.Receive(PageMessage.Read(new JsonText().Add("t", "picked").Add("v", 1).Add("room", "side").Add("entity", key).ToString()));
+            FrameAnswer Pick(string key) => pane.Receive(PageMessage.Read(new JsonText().Add("t", "picked").Add("v", 1).Add("room", "side").Add("project", project.Key).Add("tab", "drawing").Add("entity", key).ToString()));
             Assert.Equal(FrameAnswer.Done, Pick("row:t/a:b/c"));
             Flush();
             Assert.Contains("\"page\":\"settings\"", framed.Last());
@@ -337,7 +337,7 @@ namespace Window.Web.Tests
             var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("one", scene, PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 100, 1, default)) });
             var picks = new List<EntityRef>();
             Open(new DrawingBody(new[] { DrawingView.Of("v", "Sheet", sheet) }, "v", picked: e => { picks.Add(e); return null; }));
-            Assert.Equal(FrameAnswer.Done, pane.Receive(PageMessage.Read(new JsonText().Add("t", "picked").Add("v", 1).Add("room", "side").Add("entity", "row:D-01").ToString())));
+            Assert.Equal(FrameAnswer.Done, pane.Receive(PageMessage.Read(new JsonText().Add("t", "picked").Add("v", 1).Add("room", "side").Add("project", project.Key).Add("tab", "drawing").Add("entity", "row:D-01").ToString())));
             Assert.Equal(entity, Assert.Single(picks));
         }
 

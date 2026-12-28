@@ -1,6 +1,6 @@
 import { equal, press, test, until } from './run.js';
 import { openPage } from './page.js';
-import { near } from './drawing.js';
+import { drag, near } from './drawing.js';
 import { frame } from './frame.data.js';
 import { pane } from './pane.data.js';
 import { tableOf } from './tables.js';
@@ -75,6 +75,16 @@ test('The two Fits and marks are independent', async () => {
   equal([view('main'), view('.pane')], [before, zoom]);
   page.say({ t: 'marked', v: 1, room: 'page', entities: ['A'] });
   equal([!!get('main .ink'), !!get('.pane .ink')], [true, false]);
+});
+
+test('A pick on the page names its project and page', async () => {
+  const { page, get } = await open();
+  page.say(body);
+  draw(page);
+  const { x, y } = new DOMPoint(420, 297).matrixTransform(get('main .drawing svg').getScreenCTM());
+  await drag([[x, y]]);
+  const { project, page: at } = frame.open;
+  equal(page.sent.at(-1), { t: 'picked', v: 1, room: 'page', project, page: at, tab: '', entity: 'A' });
 });
 
 test('Leaving a sheet keeps the plan linked to cells', async () => {

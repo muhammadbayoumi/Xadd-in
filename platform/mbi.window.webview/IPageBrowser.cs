@@ -29,6 +29,12 @@ namespace mbi.window.webview
         /// <summary>Asks the browser whether it still answers, at each turn of the wait for the page. It never waits for the answer.</summary>
         void Ask();
 
+        /// <summary>
+        /// Asks with a question of its own, also while an older one is open: from here <see cref="Answered"/> speaks of this one. The answer
+        /// to an older one can be under way still from a browser that has hung since.
+        /// </summary>
+        void AskAnew();
+
         /// <summary>Whether the last question was answered; true where none was asked, as before the browser has opened.</summary>
         bool Answered { get; }
 

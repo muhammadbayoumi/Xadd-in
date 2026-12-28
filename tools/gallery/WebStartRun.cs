@@ -60,7 +60,7 @@ namespace mbi.gallery
             var log = new FileLog(Path.Combine(root, "web.log"));
             var store = new ShellSettingsFile(root, log);
             var owner = file == null ? null : WebProduct.RebarX(log);
-            using (var engine = new WebEngine(Path.Combine(root, "WebView2")))
+            using (var engine = new WebEngine(Path.Combine(root, "WebView2"), HoldWatch.Instance))
             using (var projects = owner == null ? null : WebProduct.ProjectsFor(owner, log))
             {
                 long? read = null;
