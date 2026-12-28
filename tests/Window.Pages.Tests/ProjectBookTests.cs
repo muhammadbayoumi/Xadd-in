@@ -121,6 +121,7 @@ namespace Window.Pages.Tests
         [Theory]
         [InlineData(WriteOutcome.Busy, "Excel is busy. Finish the cell that is being edited there, or close its dialog. Then press Open in Excel again.")]
         [InlineData(WriteOutcome.Locked, "The sheet Types is protected in Excel. Unprotect it. Then press Open in Excel again.")]
+        [InlineData(WriteOutcome.NoColumn, "Excel could not add a column to Types. Make room to the right of the table, or finish the cell that is being edited there. Then press Open in Excel again.")]
         [InlineData(WriteOutcome.Moved, "Excel changed Types just now. Press Open in Excel again.")]
         [InlineData(WriteOutcome.Failed, "Excel refused it in Types. The reason is in the Log Viewer. Press Open in Excel again.")]
         public void A_table_that_is_refused_is_named_and_the_window_stays(WriteOutcome refusal, string says)
@@ -573,9 +574,11 @@ namespace Window.Pages.Tests
             Book.Sheets.Deletes("types", 0);
             Book.Sheets.Adds("types", 0, ("Type", CellValue.FromText("P9")), ("Diameter", CellValue.FromNumber(600)));
             Press(_one.Save);
+            Assert.Contains("with everything changed in it", Says);
             _one.Project.Keep(_one.Project.Questions.Single());
             Book.IsSilent = Book.SavesNothing = true;
             Press(_one.Save);
+            Assert.DoesNotContain("with everything changed in it", Says);
             Assert.Contains("Tower A was not saved. Excel did not say that it saved Tower A.xlsx", Says);
             Assert.StartsWith("Unsaved changes", _one.State.Text);
         }
@@ -912,8 +915,15 @@ namespace Window.Pages.Tests
             Assert.Equal("Excel saved the workbook as Ramp.xlsx, so it is not Tower A's any more. Open that file here to go on with it.", Says);
             Assert.DoesNotContain("800", Here);
             _one.Project.Set("types", "P2", "Diameter", 700);
+
+            // A save that is refused does not make that untrue.
+            _rig.Files.Refusal = new ProjectFileSaved(FileProblem.DiskFull, "The disk is full.", null, null, null);
             Press(_one.Save);
-            Assert.Equal((1, Here), (_rig.Files.Saves.Count, File()));
+            Assert.Contains("The disk is full.", Says);
+            Assert.Contains("so it is not Tower A's any more", Says);
+            _rig.Files.Refusal = null;
+            Press(_one.Save);
+            Assert.Equal((2, Here), (_rig.Files.Saves.Count, File()));
         }
 
         // The user gives it a place on the web that no folder here holds, and its own file again after that.

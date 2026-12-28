@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.platform.projects;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.samples;
@@ -808,6 +809,10 @@ namespace Window.WebView.Tests
             ProductWindow window = Make();
             SampleProject project = DuctX.Sample(this);
             _ends.Insert(0, project);
+            var losses = new ResultTable("DuctX_Losses", new[] { new ResultColumn("Mark", ResultColumnKind.Text) }, new CellValue[0][]);
+            var sheets = new ResultSheetSet(new ResultStamp("DuctX results", new DateTimeOffset(2026, 12, 28, 9, 0, 0, TimeSpan.Zero), "1.0", 1, "Ducts", "Made up."),
+                                            new[] { new ResultSheet("Losses", new[] { new ResultBlock("Pressure loss", table: losses) }) });
+            project.Results = new ProjectFileResults(sheets, new string('a', 64), project);
             using (var shown = new WindowProject(project, (Validator)project.Findings, window.Window, _log))
             {
                 Assert.Equal(project.Key, shown.Key);
@@ -815,6 +820,8 @@ namespace Window.WebView.Tests
                 Assert.Same(project.Edits, shown.Edits);
                 Assert.Same(project.Hasher, shown.Hasher);
                 Assert.Equal(project.ReadOnlyReason, shown.ReadOnlyReason);
+                Assert.NotNull(shown.Results);
+                Assert.Same(project.Results, shown.Results);
                 Assert.False(shown.ReadResults(DuctX.Losses).Found);
                 Assert.Throws<NotSupportedException>(() => shown.WriteResults(null, null));
             }

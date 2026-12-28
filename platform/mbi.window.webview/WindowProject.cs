@@ -50,6 +50,9 @@ namespace mbi.window.webview
         public void Check() => _project.Check();
 
         /// <inheritdoc/>
+        public ProjectFileResults Results => _project.Results;
+
+        /// <inheritdoc/>
         public ReadResult ReadResults(TableSchema schema) => _project.ReadResults(schema);
 
         /// <inheritdoc/>

@@ -22,7 +22,8 @@ using mbi.rebarx.ui.results;
 
 // Cases schema <out.json>              RebarX's input tables, for make.py to write a workbook from
 // Cases run <tables.json> <out folder> a workbook's tables (as run.py reads them) through RebarX: facts.json, print.json (the
-//                                      colours a sheet prints in), and each pile type's sheets as PDF, SVG, DWG and DXF
+//                                      colours a sheet prints in), each pile type's sheets as PDF, SVG, DWG and DXF, and its A4 bar
+//                                      schedule as PDF
 //
 // The run takes the product's own path: TableReading.Read, PileInput.Read, PileSchedule.Build, RebarXFindings.Of,
 // BbsSchedule.Of, then what the Drawing tab's Export calls (RebarXDrawingTab.SheetOf, SectionsSheetOf and Run). Two steps
@@ -45,8 +46,9 @@ internal static class Program
         if (args.Length == 3 && args[0] == "check-cad")
         {
             Run(args[1], args[2]);
-            // Read back the three actual files, outside the handler for sheets that could not be drawn.
-            foreach (string pdf in Directory.GetFiles(args[2], "*.pdf"))
+            // Read back the three actual files, outside the handler for sheets that could not be drawn. Only a sheet's PDF has a DWG
+            // beside it: the bar schedule's has none.
+            foreach (string pdf in Directory.GetFiles(args[2], "*.pdf").Where(pdf => File.Exists(Path.ChangeExtension(pdf, "dwg"))))
             {
                 Write(Path.ChangeExtension(pdf, "text.json"), O(
                     "pdf", CadSheetText.FromPdf(File.ReadAllBytes(pdf)),
@@ -143,6 +145,18 @@ internal static class Program
         if (type.Zones.Count != 0)
             export(RebarXScheduleSheet.NumberOf(type), () => RebarXScheduleSheet.Of(type, title, notes, input.Parties,
                 input.Revisions, input.References, schedule.KeyPlan(type), RebarXScheduleSheet.NumberOf(type), "cases"));
+
+        // The A4 bar schedule (#2634) stands beside the sheets where the type has a page. It is no sheet, so it is not in `sheets`.
+        // It is refused as a sheet's export is refused: nothing is written, and the reason is printed.
+        try
+        {
+            byte[] pdf = BarSchedulePdf.Write(type, input.Project.Preferences, title, input.Revisions, font);
+            if (pdf != null) File.WriteAllBytes(Path.Combine(outDir, type.Mark + " - Bar schedule.pdf"), pdf);
+        }
+        catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
+        {
+            Console.Error.WriteLine(type.Mark + " - Bar schedule: " + ex.GetType().Name + ": " + ex.Message);
+        }
 
         var levels = new List<object>();
         foreach (SchedulePile s in schedule.Piles.Where(s => s.TypeMark == type.Mark && s.Row.CutOff != null && s.Row.Toe != null))

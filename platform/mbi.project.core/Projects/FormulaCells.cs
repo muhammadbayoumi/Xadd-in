@@ -44,7 +44,7 @@ namespace mbi.platform.projects
         /// </summary>
         internal bool Holds(int row, int column) => Tells ? _cells.Contains((row, column)) : IsKeptOut(column);
 
-        /// <summary>Whether nothing is written into a column, also in a row that comes: one of the user's own, where nobody can tell the formulas.</summary>
-        internal bool IsKeptOut(int column) => !Tells && HasAny && _isOwn[column];
+        /// <summary>Whether nothing is written into a column, also in a row that comes: one of the user's own, where nobody can tell the formulas. One behind the table's own is the product's, and comes with its first value.</summary>
+        internal bool IsKeptOut(int column) => !Tells && HasAny && column < _isOwn.Length && _isOwn[column];
     }
 }

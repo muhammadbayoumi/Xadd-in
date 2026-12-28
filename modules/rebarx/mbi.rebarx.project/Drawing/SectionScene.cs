@@ -181,8 +181,9 @@ namespace mbi.rebarx.ui.drawing
             double radius = type.Row.Diameter / (2 * ratio), mm = 1000 / ratio;
             foreach (Polyline leader in Callouts(type, cut, Draw(type, cut, "names"), new DetailParts.Paper(ratio), 0).OfType<Polyline>())
             {
-                double near = Math.Max(0, Math.Abs(leader.Points[1].Y * mm) - RebarXSheet2.TextMm / 2);       // the name's edge nearest the axis
-                if (near < radius && leader.Points[1].X * mm < Math.Sqrt(radius * radius - near * near)) return true;
+                Point2 end = leader.Points[leader.Points.Count - 1];
+                double near = Math.Max(0, Math.Abs(end.Y * mm) - RebarXSheet2.TextMm / 2);       // the name's edge nearest the axis
+                if (near < radius && end.X * mm < Math.Sqrt(radius * radius - near * near)) return true;
             }
             return false;
         }
@@ -249,9 +250,9 @@ namespace mbi.rebarx.ui.drawing
 
             const double height = RebarXSheet2.TextMm;
 
-            // How far apart two names stand. At 1:25 the bars stand closer, and the band behind a name covered the foot of the name over
+            // How far apart two names stand. At 1:25 and smaller the bars stand closer, and the band behind a name covered the foot of the name over
             // it: a whole line there (#1670). The finer scales keep the 1.45 letter heights their sheets are printed with.
-            double lines = paper.Ratio == RebarXSheet2.CoarsestSectionRatio ? DetailParts.Line : 1.45 * height;
+            double lines = paper.Ratio >= RebarXSheet2.CoarsestSectionRatio ? DetailParts.Line : 1.45 * height;
             double radius = type.Row.Diameter / (2 * paper.Ratio);
             bool Fits(Point2 p, double start)
             {
@@ -265,6 +266,7 @@ namespace mbi.rebarx.ui.drawing
             // Relax clearance, then fit; the same with more places in the wide gaps; then separation. Search in order of constraint,
             // draw in mark order.
             var chosen = new Point2[names.Count];
+            bool close = true;
             for (int pass = 0; pass < 8; pass++)
             {
                 double apart = lines * (pass < 6 ? 1 : pass == 6 ? 0.5 : 0);
@@ -286,8 +288,18 @@ namespace mbi.rebarx.ui.drawing
                     }
                     return false;
                 }
-                if (Search(0)) break;
+                if (!Search(0)) continue;
+                close = pass > 5;
+                break;
             }
+
+            // Where the bars leave no places a whole line apart, the names stand so and their leaders bend to them, left of them all (#2575).
+            // Past the last dot only, so that no leader crosses another, and never higher or lower than the bars let a name stand.
+            double most = names.SelectMany(n => n.More).Select(p => Math.Abs(p.Y)).DefaultIfEmpty(0).Max();
+            double[] heights = chosen.Select(p => p.Y).ToArray(), spread = Apart(heights, DetailParts.Line, most);
+            // Two bars at one height, one left and one right: their leaders part on the way, 2 mm at the bend, a 1.2 mm dot and clear of it.
+            double[] bend = Apart(heights, 2, most);
+            double knee = names.Count == 0 ? 0 : names.Min(n => n.Start) - 0.8, past = Math.Min(knee, chosen.Select(p => p.X).DefaultIfEmpty(0).Max());
 
             var stroke = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, 0.25, SizeUnit.Paper);
             for (int i = 0; i < names.Count; i++)
@@ -295,10 +307,35 @@ namespace mbi.rebarx.ui.drawing
                 var name = names[i];
                 Point2 p = chosen[i], dot = paper.P(p.X, p.Y);
                 yield return new Marker(name.Entity, dot, MarkerKind.Dot, 1.2, SizeUnit.Paper, PileRoles.Annotation);
-                yield return new Polyline(name.Entity, new[] { dot, paper.P(name.Start - 0.8, p.Y) }, false, stroke);
-                yield return new Label(name.Entity, paper.P(name.Start, p.Y), name.Words, height, SizeUnit.Paper,
+                double y = close ? spread[i] : p.Y;
+                Point2 end = paper.P(name.Start - 0.8, y);
+                yield return new Polyline(name.Entity, close && Math.Abs(y - p.Y) > 1e-9 ? new[] { dot, paper.P(past, bend[i]), paper.P(knee, y), end }.Distinct().ToArray() : new[] { dot, end }, false, stroke);
+                yield return new Label(name.Entity, paper.P(name.Start, y), name.Words, height, SizeUnit.Paper,
                                        LabelAlignment.MiddleLeft, 0, PileRoles.Annotation, true);
             }
+        }
+
+        // The heights nearest to those given that stand in the same order and at least a gap apart: those too close move as one, about their middle.
+        // None passes the most, up or down; where they are too many for the gap, they stand evenly between the two.
+        private static double[] Apart(double[] at, double gap, double most)
+        {
+            if (at.Length > 1) gap = Math.Min(gap, 2 * most / (at.Length - 1));
+            int[] down = Enumerable.Range(0, at.Length).OrderByDescending(i => at[i]).ToArray();
+            var groups = new List<(double Sum, int Count)>();      // each name's height with the gaps over it put back
+            for (int n = 0; n < down.Length; n++)
+            {
+                (double Sum, int Count) group = (at[down[n]] + n * gap, 1);
+                while (groups.Count > 0 && groups.Last().Sum / groups.Last().Count < group.Sum / group.Count)
+                {
+                    group = (group.Sum + groups.Last().Sum, group.Count + groups.Last().Count);
+                    groups.RemoveAt(groups.Count - 1);
+                }
+                groups.Add(group);
+            }
+            double[] middles = groups.SelectMany(g => Enumerable.Repeat(g.Sum / g.Count, g.Count)).ToArray();
+            var apart = new double[at.Length];
+            for (int n = 0; n < down.Length; n++) apart[down[n]] = Math.Max((at.Length - 1) * gap - most, Math.Min(most, middles[n])) - n * gap;
+            return apart;
         }
 
         /// <summary>

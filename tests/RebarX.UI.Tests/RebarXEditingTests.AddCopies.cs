@@ -140,14 +140,18 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Add_on_Pile_caps_copies_nothing()
+        public void Add_copies_the_last_type_but_not_its_name()
         {
-            var store = new Store();
-            With(store, rig =>
+            With(new Store(), rig =>
             {
-                TableView caps = rig.Open(RebarXContent.PileCapsPage).Single();
-                PressAdd(caps, "Add pile cap");
-                Assert.All(RebarXTables.PileCaps.Columns, c => Assert.True(Grid(caps).EditorRows[1][c.Header].IsBlank));
+                var view = rig.Open(RebarXContent.PileTypesPage).Single();
+                var grid = Grid(view);
+                int row = grid.RowCount - 1;
+                PressAdd(view, "Add pile type");
+                var columns = RebarXTables.PileTypes.Columns;
+                Assert.True(grid.EditorRows[row][columns[0].Header].IsBlank);
+                foreach (var column in columns.Skip(1))
+                    Assert.Equal(grid.EditorRows[row - 1][column.Header], grid.EditorRows[row][column.Header]);
             });
         }
     }

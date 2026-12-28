@@ -1156,15 +1156,8 @@ namespace mbi.platform.window
             }
         }
 
-        private bool MissingUnit(UnitCell cell)
-        {
-            string header = ((ColumnSpec)cell.Tag).Header;
-            return _readOwn.TryGetValue(cell.OwningRow, out var own)
-                   && own.Any(p => p.Kind == TableProblemKind.MissingOptionalHeader && TableHeaders.Comparer.Equals(p.Header, header));
-        }
-
         private bool CanChoose(UnitCell cell) =>
-            RowShown() >= 0 && _editor.TakesTyping(0, ((ColumnSpec)cell.Tag).Header) && !MissingUnit(cell);
+            RowShown() >= 0 && _editor.TakesTyping(0, ((ColumnSpec)cell.Tag).Header);
 
         // A table can be bound before its edit service is attached.
         internal void RefreshUnitAccess()
@@ -1179,8 +1172,7 @@ namespace mbi.platform.window
             cell.ReadOnly = !CanChoose(cell);
             cell.DisplayStyle = cell.ReadOnly ? DataGridViewComboBoxDisplayStyle.Nothing : DataGridViewComboBoxDisplayStyle.DropDownButton;
             string header = ((ColumnSpec)cell.Tag).Header;
-            cell.ToolTipText = MissingUnit(cell) ? "Add the '" + header + "' column to the worksheet table to change the unit."
-                                                : header + (cell.ReadOnly ? " (read-only)" : string.Empty);
+            cell.ToolTipText = header + (cell.ReadOnly ? " (read-only)" : string.Empty);
         }
 
         private void ShowUnit(UnitCell cell, int row)
