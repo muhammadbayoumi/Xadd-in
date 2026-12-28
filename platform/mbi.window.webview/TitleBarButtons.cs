@@ -19,7 +19,7 @@ namespace mbi.window.webview
         /// <summary>What the page calls each button, from left to right.</summary>
         internal static readonly string[] Names = { "minimize", "maximize", "close" };
 
-        private const int Minimize = 0, Maximize = 1, None = -1;
+        private const int Minimize = 0, Maximize = 1, Close = 2, None = -1;
         private const int LogicalWidth = 46;
 
         private const int HTCLIENT = 1, HTTOP = 12, HTTOPRIGHT = 14;
@@ -43,6 +43,8 @@ namespace mbi.window.webview
         // The button under the pointer, and the one that was pressed and not released yet.
         private int _over = None;
         private int _pressed = None;
+        // The command of a press that came while the browser was silent; 0 for none.
+        private int _kept;
 
         /// <summary>Makes the control; <see cref="Fit"/> gives it its place.</summary>
         /// <param name="window">The window whose buttons these are.</param>
@@ -179,9 +181,29 @@ namespace mbi.window.webview
             if (was != Over || held != Held) ModuleGuard.Run(_log, "Telling the page the title bar's buttons", () => Changed?.Invoke());
         }
 
-        // Windows' own commands, as its own buttons send them. So close waits for the browser as before (WebWindow.PutOffClosing).
-        private void Press(int button) => _api.SystemCommand(_window.Handle,
-            button == Minimize ? SC_MINIMIZE : button != Maximize ? SC_CLOSE : _api.IsMaximized(_window.Handle) ? SC_RESTORE : SC_MAXIMIZE);
+        private void Press(int button)
+        {
+            int command = button == Minimize ? SC_MINIMIZE : button == Close ? SC_CLOSE : _api.IsMaximized(_window.Handle) ? SC_RESTORE : SC_MAXIMIZE;
+            // Windows waits for the browser during a size change, so the press waits instead, and the last one counts. Close has its own
+            // wait (WebWindow.PutOffClosing).
+            bool waits = button != Close && Silent;
+            _kept = waits ? command : 0;
+            if (!waits) _api.SystemCommand(_window.Handle, command);
+        }
+
+        private bool Silent => _window is WebWindow web && web.BrowserSilent?.Invoke() == true;
+
+        /// <summary>
+        /// Does the press that was kept, where the browser answers again. A browser that is ended takes its press with it: this control
+        /// goes with the title bar.
+        /// </summary>
+        internal void TakeKept()
+        {
+            if (_kept == 0 || Silent) return;
+            int command = _kept;
+            _kept = 0;
+            _api.SystemCommand(_window.Handle, command);
+        }
 
         /// <inheritdoc/>
         protected override AccessibleObject CreateAccessibilityInstance() => new Bar(this);

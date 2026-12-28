@@ -35,6 +35,8 @@ namespace mbi.window.webview
             _window = window;
             _engine = engine;
             _log = log;
+            // Give a new question a full timer turn. An ordinary question in flight should not cost a press.
+            _window.BrowserSilent = () => _silent > 1 && !Answered;
         }
 
         public Control Control => _view;
@@ -100,6 +102,7 @@ namespace mbi.window.webview
         {
             if (_disposed) return;
             _disposed = true;
+            _window.BrowserSilent = null;
             if (_silent >= MostSilent && !Answered)
             {
                 _log.Warning("The page's browser does not answer and is ended.");
