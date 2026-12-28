@@ -1204,15 +1204,21 @@ export class Table {
       return;
     }
     const ending = new AbortController(), view = this.card.ownerDocument.defaultView!;
-    let { clientX: x, clientY: y } = event;
+    let { clientX: x, clientY: y } = event, drags = false;
+    const follow = (move: MouseEvent) => {
+      ({ clientX: x, clientY: y } = move);
+      if (Math.max(Math.abs(x - event.clientX), Math.abs(y - event.clientY)) > still) drags = true;
+      if (drags) opens = false;
+    };
     const step = () => {
+      // A press can move the rows under a pointer that stands still, by a row that it made in the table above.
+      if (!drags) return;
       const { left, top } = this.card.getBoundingClientRect();
       const inside = x - left - this.card.clientLeft, along = inside < this.starts[1] ? inside : inside + this.card.scrollLeft;
       const to = Math.floor((y - top - this.card.clientTop - rowHeight + this.card.scrollTop) / rowHeight);
       const at = Math.max(0, this.starts.filter((start) => start <= along).length - 1);
       const { index: was, at: had } = this.picked, goal = Math.max(0, Math.min(this.order.length - 1, to)), side = whole ? had : Math.min(this.columns.length - 1, at);
       if (goal === was && side === had) return;
-      opens = false;
       if (whole) this.picked.whole(goal, true);
       else this.picked.go(goal, side, true);
       this.reveal();
@@ -1223,12 +1229,9 @@ export class Table {
       view.clearInterval(timer);
       ending.abort();
     };
-    view.addEventListener('mousemove', (move) => {
-      ({ clientX: x, clientY: y } = move);
-      if (Math.max(Math.abs(x - event.clientX), Math.abs(y - event.clientY)) > still) opens = false;
-    }, { signal: ending.signal });
+    view.addEventListener('mousemove', follow, { signal: ending.signal });
     view.addEventListener('mouseup', (up) => {
-      ({ clientX: x, clientY: y } = up);
+      follow(up);
       step();
       this.stopDrag();
       if (opens && cell.contains(up.target as Node)) this.open(true);
