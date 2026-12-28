@@ -11,6 +11,8 @@ namespace mbi.gallery
         Budget,
         Web,
         WebPages,
+        /// <summary>Open RebarX projects with saving and recovery.</summary>
+        WebProjects,
         /// <summary>Measure the time to open the web window.</summary>
         WebStart,
         Usage
@@ -23,7 +25,7 @@ namespace mbi.gallery
     /// </summary>
     public sealed class GalleryArguments
     {
-        public const string Help = "mbi.gallery            opens the picker\nmbi.gallery --capture <folder>   saves every scenario's picture into the folder\nmbi.gallery --budget <minutes> <folder>   measures the canvas at 4K, then soaks three canvas windows for the minutes; writes budget.json\nmbi.gallery --web [look] [type]   shows a pile type's sheet in the web window; looks: clay.dark, clay.light, supabase.dark, supabase.light\nmbi.gallery --web-pages [look] [file.xlsx]   opens DuctX and PumpX, or a copy of a RebarX workbook\nmbi.gallery --web-start <runs> <folder> [file.xlsx]   opens the web window that many times and writes webstart.json; run it on a hidden desktop";
+        public const string Help = "mbi.gallery            opens the picker\nmbi.gallery --capture <folder>   saves every scenario's picture into the folder\nmbi.gallery --budget <minutes> <folder>   measures the canvas at 4K, then soaks three canvas windows for the minutes; writes budget.json\nmbi.gallery --web [look] [type]   shows a pile type's sheet in the web window; looks: clay.dark, clay.light, supabase.dark, supabase.light\nmbi.gallery --web-pages [look] [file.xlsx]   opens DuctX and PumpX, or a copy of a RebarX workbook\nmbi.gallery --web-projects [look] [file.xlsx]   opens RebarX on real projects, with no Excel: what is saved there is written to its file\nmbi.gallery --web-start <runs> <folder> [file.xlsx]   opens the web window that many times and writes webstart.json; run it on a hidden desktop";
 
         private GalleryArguments(GalleryCommand command, string folder, int minutes = 0)
         {
@@ -49,7 +51,7 @@ namespace mbi.gallery
         /// <summary>The pile type the web window opens with, as typed; null for the first one drawn, or for another command.</summary>
         public string Type { get; private set; }
 
-        /// <summary>The saved workbook for WebPages or WebStart, or null for the samples.</summary>
+        /// <summary>The saved workbook for WebPages, WebProjects or WebStart, or null without a workbook.</summary>
         public string File { get; private set; }
 
         public static GalleryArguments Parse(string[] args)
@@ -75,6 +77,10 @@ namespace mbi.gallery
             if (args.Length <= 3
                 && string.Equals(args[0], "--web-pages", StringComparison.OrdinalIgnoreCase))
                 return new GalleryArguments(GalleryCommand.WebPages, null) { Look = args.Length > 1 ? args[1] : null, File = args.Length > 2 ? args[2] : null };
+
+            if (args.Length <= 3
+                && string.Equals(args[0], "--web-projects", StringComparison.OrdinalIgnoreCase))
+                return new GalleryArguments(GalleryCommand.WebProjects, null) { Look = args.Length > 1 ? args[1] : null, File = args.Length > 2 ? args[2] : null };
 
             if ((args.Length == 3 || args.Length == 4)
                 && string.Equals(args[0], "--web-start", StringComparison.OrdinalIgnoreCase)
