@@ -2,10 +2,10 @@
  * FILE: DialogHelper.cs
  * NAMESPACE: mbiXaddin.Infrastructure.UI
  * --------------------------------------------------------------------------------------------------------
- * Central helper for showing dialogs parented to the active Excel window.
+ * Central helper for showing dialogs over an add-in window or Excel.
  * Supports two rendering modes:
  *   - Classic: Standard Windows MessageBox (maximum compatibility)
- *   - Modern:  the mbi window's card (AlertCard), alone and owned by Excel's window (#995 part 2a; #887 Q1 1A/1C)
+ *   - Modern:  the mbi window's card (AlertCard) (#995 part 2a; #887 Q1 1A/1C)
  *
  * Developer switch:
  *   DialogHelper.Mode = DialogMode.Modern;   // use custom dialog
@@ -24,6 +24,7 @@ using mbiXaddin.Core.Logging;   // ILoggerService — so a dialog that cannot be
 using mbiXaddin.Core.UI;        // DialogCopy / DialogTone — the words Say() presents
 using mbiXaddin.UI.Modules;     // ModuleSession — the one way onto the mbi window's card (guard G1c)
 using System;
+using System.Collections.Generic;
 using System.Threading;         // SynchronizationContext — the UI thread dialogs must show on
 using System.Windows.Forms;
 
@@ -188,7 +189,7 @@ namespace mbiXaddin.Infrastructure.UI
             MessageBoxDefaultButton defaultButton)
         {
             bool isRtl = IsArabic(message) || IsArabic(title);
-            var owner = GetExcelOwner();
+            var owner = GetDialogOwner();
 
             // ── Route to the active rendering mode ──
             if (Mode == DialogMode.Modern)
@@ -246,7 +247,7 @@ namespace mbiXaddin.Infrastructure.UI
 
         private static bool RenderConfirm(string message, string title, string confirmLabel, bool destructive)
         {
-            var owner = GetExcelOwner();
+            var owner = GetDialogOwner();
             IntPtr ownerHandle = owner?.Handle ?? IntPtr.Zero;
 
             // The order of the levels is ConfirmChain's, which a test holds; only the showing is here.
@@ -275,7 +276,7 @@ namespace mbiXaddin.Infrastructure.UI
         // ----------------------------------------------------------------
 
         /// <summary>
-        /// The mbi window's card, alone and owned by Excel's window (#887 Q1 1A and 1C): dispatch only; the mapping of
+        /// The mbi window's card (#887 Q1 1A and 1C): dispatch only; the mapping of
         /// the buttons is CardAnswers' and the card is AlertCard's, in mbi.platform, where tests reach them. The icon is not
         /// drawn (Q4 4A: the title says it), each block takes its own direction (#802), and the caller's default button
         /// is ignored: Cancel is always the card's first focus and its default (Q6 6A, #778). None when the card does not
@@ -399,11 +400,29 @@ namespace mbiXaddin.Infrastructure.UI
             return ModernDialog.IsArabic(text);
         }
 
-        /// <summary>
-        /// The active Excel window wrapped as an <see cref="IWin32Window"/> so dialogs appear on top of
-        /// Excel. Public so custom dialogs (e.g. <c>LicenseActivationDialog</c>) can parent to Excel the
-        /// same way the built-in message dialogs do. Returns null if Excel's handle can't be resolved.
-        /// </summary>
+        // Called on the UI thread. Another application can have focus while Excel is minimized.
+        internal static IWin32Window GetDialogOwner()
+        {
+            IWin32Window excel = GetExcelOwner();
+            return DialogOwner.Choose<IWin32Window>(Form.ActiveForm, OpenWindows(), excel, excel == null || IsIconic(excel.Handle));
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+        private static extern bool IsIconic(IntPtr hwnd);
+
+        private static IEnumerable<(IWin32Window window, bool shown, bool minimized, bool closing)> OpenWindows()
+        {
+            foreach (Form form in Application.OpenForms)
+            {
+                if (!form.IsHandleCreated || form.InvokeRequired) continue;
+                // WebWindow stays Visible at zero opacity while it waits for the browser to close.
+                yield return (form, form.Visible && form.Opacity > 0, form.WindowState == FormWindowState.Minimized,
+                    form.Disposing || form.IsDisposed || form.DialogResult != DialogResult.None);
+            }
+        }
+
+        /// <summary>Wraps Excel's window for dialogs, or returns null if its handle cannot be read.</summary>
         public static IWin32Window GetExcelOwner()
         {
             try

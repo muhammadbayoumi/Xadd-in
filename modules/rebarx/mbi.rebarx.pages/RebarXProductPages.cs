@@ -127,12 +127,12 @@ namespace mbi.rebarx.pages
             if (read != null && pageOrTabId == RebarXTabs.PlanId) return RebarXTabs.Plan(_bodies, read.Input, read.Snapshot.Fingerprint);
             Prepare(read);
             string why = Sheets == null ? RebarXWords.Unread(_work.ReadOf) : null;
-            var cell = OnCage ? _followed.Current : null;
+            var cell = OnCage ? Content.Page(RebarXPages.CagePage).Selection.Current : null;
             if (pageOrTabId != RebarXPages.DrawingPage)
-                return RebarXTabs.Drawing(Sheets, _cage.CageType, type => Choose(type), IssuesOf, why, cell);
+                return RebarXTabs.Drawing(Sheets, _cage.CageType, type => Choose(type), IssuesOf, why, cell, OnCage);
 
             var body = _bodies.Sheets(Sheets, _cage.CageType, _view, type => Choose(type),
-                view => { _view = view; BodyChanged?.Invoke(RebarXPages.DrawingPage); }, why, cell);
+                view => { _view = view; BodyChanged?.Invoke(RebarXPages.DrawingPage); }, why, cell, OnCage);
             // Availability is queried even with Drawing closed. Only ask the writer when displaying the sheets.
             // A type that the drawings leave out has no sheets: the page says why, and so does the button.
             var omitted = Sheets?.Drawings.LeftOut.FirstOrDefault(type => PileMarks.Comparer.Equals(type.Mark, _cage.CageType));
@@ -201,18 +201,27 @@ namespace mbi.rebarx.pages
             if (_view != null) BodyChanged?.Invoke(RebarXPages.DrawingPage);
         }
 
-        private bool OnCage => _followed == Content.Page(RebarXPages.CagePage).Selection;
+        private string _opened;
+        private bool OnCage => _opened == RebarXPages.CagePage;
+
+        public void Opened(string pageId)
+        {
+            // The page Drawing has no cells: its sheet marks what was chosen on the page before it.
+            if (pageId == RebarXPages.DrawingPage) return;
+            bool wasOnCage = OnCage;
+            _opened = pageId;
+            if (wasOnCage != OnCage) BodyChanged?.Invoke(RebarXTabs.DrawingId);
+        }
 
         private void Selected(object sender, SelectionChangedEventArgs args)
         {
             var before = _bodies.Selected;
-            bool wasOnCage = OnCage;
             string choice = _cage.CageType;
             _followed = (SelectionChannel)sender;
             Follow(selected: true);
             if (!before.Equals(_bodies.Selected)) BodyChanged?.Invoke(RebarXTabs.PlanId);
             if (_cage.CageType != choice) ChoiceChanged();
-            else if (wasOnCage || OnCage) BodyChanged?.Invoke(RebarXTabs.DrawingId);
+            else if (OnCage && sender == Content.Page(RebarXPages.CagePage).Selection) BodyChanged?.Invoke(RebarXTabs.DrawingId);
         }
 
         private void Follow(bool selected = false)
