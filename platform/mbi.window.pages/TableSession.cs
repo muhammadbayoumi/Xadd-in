@@ -254,10 +254,11 @@ namespace mbi.window.pages
 
         private OpenCell DraftToFinish => _open != null && !_cells.WorkedOut(_open.Header) ? _open : null;
 
-        private string Refusal(Line line)
+        private (string Header, string Reason)? Refusal(Line line)
         {
             foreach (var pair in line.Typed)
-                if (pair.Value.Refused != null && !_cells.WorkedOut(pair.Key)) return pair.Value.Reason;
+                if (pair.Value.Refused != null && !_cells.WorkedOut(pair.Key) && pair.Value.Reason != null)
+                    return (pair.Key, pair.Value.Reason);
             return null;
         }
 
@@ -266,25 +267,39 @@ namespace mbi.window.pages
             Refusal(line) != null || line.Typed.Values.Any(cell => cell.Open.Count > 0));
 
         /// <summary>The first unfinished text or refused value in row order, including hidden rows.</summary>
-        public string WhyNotFinished
+        public string WhyNotFinished => FirstUnfinished()?.Reason;
+
+        /// <summary>The row id and column of the first reason, including a draft on the new-row line.</summary>
+        public (int Row, string Header)? Unfinished
         {
             get
             {
-                OpenCell draft = DraftToFinish;
-                foreach (Line line in _lines)
-                {
-                    if (draft?.Row == line.Id) return UnfinishedDraft();
-                    string reason = Refusal(line);
-                    if (reason != null) return reason;
-                    if (line.State == RowState.New && Unwritten(line))
-                        return line.Reason ?? "A new row is not in the table yet. Finish it, or delete it.";
-                }
-                // A draft on the new-row line has no Line yet.
-                return draft == null ? null : UnfinishedDraft();
+                var first = FirstUnfinished();
+                if (!first.HasValue) return null;
+                return (first.Value.Row, first.Value.Header);
             }
         }
 
-        private string UnfinishedDraft() => $"'{_open.Text}' in {_open.Header} is not finished. Go to its cell and press Enter, or Esc.";
+        private (int Row, string Header, string Reason)? FirstUnfinished()
+        {
+            OpenCell draft = DraftToFinish;
+            foreach (Line line in _lines)
+            {
+                if (draft?.Row == line.Id) break;
+                var refusal = Refusal(line);
+                if (refusal.HasValue) return (line.Id, refusal.Value.Header, refusal.Value.Reason);
+                if (line.State == RowState.New && Unwritten(line))
+                    return (line.Id, Headers.First(h => !_cells.WorkedOut(h)),
+                        line.Reason ?? "A new row is not in the table yet. Finish it, or delete it.");
+            }
+            // A draft on the new-row line has no Line yet.
+            if (draft == null) return null;
+            return (draft.Row, draft.Header, $"'{draft.Text}' in {draft.Header} is not finished. Go to its cell and press Enter, or Esc.");
+        }
+
+        /// <summary>The choice under which an unwritten row or new-row draft began.</summary>
+        public string DraftChoiceOf(int row) => _drafts.TryGetValue(row, out TablePart part) ? part.DraftChoice
+            : _lines.FirstOrDefault(line => line.Id == row && line.Row.IsNew)?.Began.DraftChoice;
 
         /// <summary>The highest edit number the window's tables received, answered or not.</summary>
         public int HighestEdit => _numbers.Highest;

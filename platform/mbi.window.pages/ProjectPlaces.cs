@@ -317,6 +317,12 @@ namespace mbi.window.pages
         public event Action Changed;
 
         /// <summary>
+        /// A closing came to its end, of one project or of all: closed, cancelled, or stopped where one was not saved. Not one whose place another
+        /// took, nor one that never began, since the question of another stood.
+        /// </summary>
+        public event Action ClosingEnded;
+
+        /// <summary>
         /// Closes projects, all or none. A save on its way is waited for, a short while, and what is being typed is finished. Where
         /// something is unsaved then, the user is asked, once for all. Saving goes one by one, and stops where one is not saved. A save
         /// may never end, so closing again while one is waited for takes the place of the closing before it, and asks.
@@ -468,6 +474,7 @@ namespace mbi.window.pages
             {
                 if (_closing != mine) return;
                 _closing = null;
+                ClosingEnded?.Invoke();
                 ended(isClosed);
                 Tell();
             }

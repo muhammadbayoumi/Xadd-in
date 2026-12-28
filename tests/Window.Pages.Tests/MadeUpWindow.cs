@@ -24,6 +24,8 @@ namespace Window.Pages.Tests
         internal readonly List<ConfirmRequest> Confirmed = new List<ConfirmRequest>();
         internal readonly List<string> AskedWhere = new List<string>();
         internal OpenProject Typing, Shown;
+        internal OpenProject Visited;
+        public void GoToTyping(OpenProject project) => Visited = project;
         internal string CannotEnd;
         internal bool MayGo, IsSure = true;
         internal int ShownProjects, Shows, Minimized;

@@ -448,6 +448,34 @@ namespace Window.WebView.Tests
             });
         }
 
+        // A script that never ends: the browser answers, and the page does not. Closing the window then waits for nobody.
+        [RealBrowserFact]
+        public void A_page_that_hangs_is_told_from_its_browser_and_holds_no_closing()
+        {
+            Run(() =>
+            {
+                using (var shown = new Shown(this))
+                {
+                    int silent = 0;
+                    shown.Page.WhenSilent(() => silent++);
+                    Held(() => false, 7000);
+                    Assert.Equal(0, silent);
+
+                    _ = shown.Core.ExecuteScriptAsync("while (true) { }");
+                    shown.Page.WhenSilent(() => silent++);
+                    shown.Page.WhenSilent(() => silent++);
+                    Assert.InRange(Held(() => silent > 0, 20000), 0, 1000);
+                    Assert.Equal(1, silent);
+                    var clock = Stopwatch.StartNew();
+                    SendMessage(shown.Window.Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
+                    Until(() => shown.Window.IsDisposed);
+                    Assert.InRange(clock.ElapsedMilliseconds, 0, 4000);
+                    Assert.Empty(_log.Warnings);
+                    Assert.Empty(_log.Errors);
+                }
+            });
+        }
+
         // All windows of an engine share a browser, and any of them can hear of its end first.
         [RealBrowserFact]
         public void The_folder_of_a_browser_that_was_ended_is_not_used_again_whoever_tells_it()

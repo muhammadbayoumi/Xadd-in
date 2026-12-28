@@ -35,6 +35,13 @@ namespace mbi.window.webview
         private const int LastTurns = 80;
         private readonly System.Windows.Forms.Timer _leaving = new System.Windows.Forms.Timer { Interval = 50 };
         private int _left;
+
+        // The page is asked at the user's close whether it lives: five seconds, in turns for the reason of Turns. It is our own number, the same
+        // that the browser has.
+        private const int SilentTurns = 50;
+        private readonly System.Windows.Forms.Timer _listening = new System.Windows.Forms.Timer { Interval = 100 };
+        private int _listened;
+        private Action _silent;
         private IPageBrowser _browser;
         private int _starts;
         private int _waited;
@@ -65,6 +72,7 @@ namespace mbi.window.webview
                 if (!_ready && ++_waited >= Turns) StopWaiting();
             });
             _leaving.Tick += (s, e) => ModuleGuard.Run(_log, "Closing the page", Leave);
+            _listening.Tick += (s, e) => ModuleGuard.Run(_log, "Waiting for the page's answer", Listen);
             _window.PutOffClosing = PutOffClosing;
             // As the window closes, before its controls are taken apart: a browser that does not answer has to be ended before its
             // control goes, or that holds the thread. Leaving is for a window that is disposed without being closed.
@@ -74,6 +82,7 @@ namespace mbi.window.webview
             {
                 _patience.Dispose();
                 _leaving.Dispose();
+                _listening.Dispose();
             };
         }
 
@@ -132,7 +141,15 @@ namespace mbi.window.webview
                     {
                         browser = _make();
                         _browser = browser;
-                        browser.Sent += (source, json) => _window.Post(() => InTurn(browser, "Reading the page's message", () => Read(source, json)));
+                        browser.Sent += (source, json) => _window.Post(() =>
+                        {
+                            InTurn(browser, "Reading the page's message", () =>
+                            {
+                                // It lived when it sent this, and can have hung since. Or it is another page than the one that was asked.
+                                if (_listening.Enabled) AskPage();
+                                Read(source, json);
+                            });
+                        });
                         browser.Ended += repair => _window.Post(() => InTurn(browser, "Bringing the page back", () => BringBack(repair)));
                         _window.SetContent(browser.Control);
                         // From here, as a browser can hang while it starts; and from the beginning once it has opened.
@@ -313,6 +330,38 @@ namespace mbi.window.webview
                 putOff = true;
             });
             return putOff;
+        }
+
+        /// <summary>
+        /// Asks the page whether it lives, and calls <paramref name="silent"/> once where it does not answer within five seconds. A page
+        /// that is not ready is not asked. Called again while the page owes an answer, the wait goes on as it began. Any message of the
+        /// page begins it anew.
+        /// </summary>
+        internal void WhenSilent(Action silent)
+        {
+            if (!_ready || (_listening.Enabled && !_browser.PageAnswered)) return;
+            _silent = silent;
+            // Anew: an answer to an earlier question can be of a page that has hung since.
+            AskPage();
+            _listening.Start();
+        }
+
+        /// <summary>The user has decided, so nobody waits for the page's answer any more.</summary>
+        internal void WaitNoMore() => _listening.Stop();
+
+        private void AskPage()
+        {
+            _listened = 0;
+            _browser.AskPage();
+        }
+
+        private void Listen()
+        {
+            // Another page, or none, is not the one that was asked.
+            bool lives = !_ready || _browser.PageAnswered;
+            if (!lives && ++_listened < SilentTurns) return;
+            _listening.Stop();
+            if (!lives) _silent();
         }
 
         private void Leave()

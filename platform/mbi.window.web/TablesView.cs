@@ -6,6 +6,7 @@ using System.Runtime.ExceptionServices;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.modules;
+using mbi.platform.projects;
 using mbi.platform.window;
 using mbi.window.pages;
 
@@ -133,6 +134,48 @@ namespace mbi.window.web
                 if (reason != null) return session.Part.Schema.Layout.SheetName + ": " + reason;
             }
             return null;
+        }
+
+        internal bool GoToTyping(OpenProject project)
+        {
+            if (disposed) return false;
+            foreach (Place place in places.Where(p => p.Project == project.Key))
+                foreach (Table table in place.Tables.Values)
+                {
+                    var cell = table.Session.Unfinished;
+                    if (cell.HasValue) return Reveal(project, place, table, cell.Value.Row, cell.Value.Header);
+                }
+            return false;
+        }
+
+        private bool Reveal(OpenProject project, Place place, Table table, int row, string header)
+        {
+            TableSession session = table.Session;
+            string id = session.Part.Schema.TableId;
+            if (!frame.Open(project.Key, place.PageId) || !frame.BringUpToDate() || open != place) return false;
+            bool Visible() => SessionOf(id) == session && (session.Rows.Contains(row) || session.Open?.Row == row);
+            if (!Visible())
+            {
+                int sheet = session.SheetRowOf(row);
+                if (sheet != 0)
+                {
+                    if (!project.Edits.Current.Tables.TryGetValue(id, out TableSnapshot snapshot)) return false;
+                    var saved = snapshot.Rows.FirstOrDefault(r => r.SheetRow == sheet);
+                    if (saved == null) return false;
+                    table.Pages.PlaceOf(id, saved);
+                }
+                else
+                {
+                    var choice = (frame.PageBody as TablesBody)?.Choice;
+                    string began = session.DraftChoiceOf(row);
+                    var item = choice?.Items.FirstOrDefault(i => string.Equals(i.Text, began, StringComparison.OrdinalIgnoreCase));
+                    if (item == null) return false;
+                    choice.Choose(item.Text);
+                }
+                if (!frame.BringUpToDate() || open != place || !Visible()) return false;
+            }
+            send(PageSelections.GoMessage(place.Name, id, row, header, false).ToString());
+            return true;
         }
 
         /// <summary>Finish the cell before checking all pages of the project for unfinished input.</summary>
