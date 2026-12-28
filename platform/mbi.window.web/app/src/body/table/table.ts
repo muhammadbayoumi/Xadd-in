@@ -124,6 +124,7 @@ export class Table {
   private get actionWidth() { return this.head.deletes ? rowHeight : 0; }
 
   private readonly caption: HTMLElement;
+  private readonly lists: HTMLElement[] = [];
   private readonly card: HTMLElement;
   private readonly sizes: ResizeObserver;
   private sizing = 0;
@@ -145,7 +146,7 @@ export class Table {
   private empty: HTMLTableRowElement | null = null;
   private heads: HTMLTableCellElement[] = [];
   private cols: HTMLElement[] = [];
-  private fonts = { typed: '', italic: '', head: '' };
+  private fonts = { typed: '', italic: '', head: '', total: '' };
   // The canvas gives its font back in words of its own, so what was set last is kept here.
   private font = '';
   // How wide the first column is, and whether a name may have to be cut in it.
@@ -265,6 +266,7 @@ export class Table {
   }
 
   private sized() {
+    this.listStops();
     if (!this.grid) return;
     this.fit();
     this.draw();
@@ -285,7 +287,43 @@ export class Table {
     this.root.replaceChildren();
   }
 
+  private listStops() {
+    for (const list of this.lists) list.tabIndex = list.scrollHeight > list.clientHeight ? 0 : -1;
+  }
+
+  private notes(head: BodyToPage['table']['head']) {
+    // The results come anew with every change, also while the user reads the lines.
+    const before = this.lists.map(list => ({ top: list.scrollTop, focused: list === document.activeElement }));
+    for (const list of this.lists) {
+      this.sizes.unobserve(list);
+      list.remove();
+    }
+    this.lists.length = 0;
+    while (this.caption.previousElementSibling) this.caption.previousElementSibling.remove();
+    const add = (before: HTMLElement, texts: string[]) => {
+      const list = make('ul', 'table-lines');
+      for (const text of texts) make('li', '', list).textContent = text;
+      before.before(list);
+      this.lists.push(list);
+      this.sizes.observe(list);
+      return list;
+    };
+    for (const { title, lines } of head.above ?? []) {
+      const caption = make('div', 'table-caption');
+      caption.textContent = title;
+      this.caption.before(caption);
+      if (lines.length) add(this.caption, lines);
+    }
+    if (head.lines?.length) add(this.card, head.lines).id = this.cursorId + '-lines';
+    this.listStops();
+    before.slice(0, this.lists.length).forEach(({ top, focused }, at) => {
+      this.lists[at].scrollTop = top;
+      if (focused) this.lists[at].focus({ preventScroll: true });
+    });
+  }
+
   private captionLine(head: BodyToPage['table']['head']) {
+    this.notes(head);
     const showAdd = head.add && head.none === undefined;
     this.caption.hidden = !head.caption && !showAdd;
     this.heading.data = head.caption ?? '';
@@ -491,13 +529,14 @@ export class Table {
       if (this.pending.text(id, this.columns[at].name) !== undefined) continue;
       // Whole as it came: a field that is not there is not as before.
       row.cells[at] = what;
-      this.widen(at, what);
+      this.widen(at, what, row.total);
       touched.add(id);
     }
     for (const { row: id, ...status } of marks) {
       const row = this.rows.get(id);
       if (!row) continue;
       this.rows.set(id, { cells: row.cells, ...status });
+      if (status.total !== row.total) row.cells.forEach((cell, at) => this.widen(at, cell, status.total));
       if (status.mark || status.reason) this.signed[0] = true;
       touched.add(id);
     }
@@ -547,6 +586,8 @@ export class Table {
       this.range('paste', false, event.clipboardData?.getData('text/plain'));
     });
     grid.setAttribute('aria-label', head.caption || head.columns[0]?.title || '');
+    if (head.lines?.length) grid.setAttribute('aria-describedby', this.cursorId + '-lines');
+    if (head.readOnly) grid.setAttribute('aria-readonly', 'true');
     const group = make('colgroup', '', grid);
     this.cols = Array.from({ length: head.columns.length + (this.numbered ? 1 : 0) + (head.deletes ? 1 : 0) }, () => make('col', '', group));
     const row = make('tr', '', make('thead', '', grid));
@@ -589,7 +630,11 @@ export class Table {
     this.count();
     // The fonts the cells have, read from the page and typed nowhere.
     const probe = make('td', '', make('tr', '', this.body));
-    this.fonts = { typed: fontOf(probe), italic: '', head: this.heads[0] ? fontOf(this.heads[0]) : '' };
+    this.fonts.typed = fontOf(probe);
+    this.fonts.head = this.heads[0] ? fontOf(this.heads[0]) : '';
+    probe.parentElement!.toggleAttribute('data-total', true);
+    this.fonts.total = fontOf(probe);
+    probe.parentElement!.removeAttribute('data-total');
     probe.dataset.kind = 'derived';
     this.fonts.italic = fontOf(probe);
     probe.parentElement!.remove();
@@ -634,9 +679,8 @@ export class Table {
     return this.kindOf(cell, at) === 'inherited' && cell.text ? `${cell.text} \u2193` : cell.text;
   }
 
-  private need(cell: Cell, at: number) {
-    // A canvas gives a hair less than a slanted text takes.
-    return Math.ceil(this.widthOf(this.shown(cell, at), this.kindOf(cell, at) === 'typed' ? this.fonts.typed : this.fonts.italic)) + 1 + pad;
+  private cellFont(cell: Cell, at: number, total?: boolean) {
+    return total ? this.fonts.total : this.kindOf(cell, at) === 'typed' ? this.fonts.typed : this.fonts.italic;
   }
 
   // Every text counts, also of rows that are not in view, or a column would jump as they come.
@@ -646,14 +690,16 @@ export class Table {
     this.least = this.columns.map(() => 0);
     this.signed = this.columns.map(({ mark }) => mark !== undefined);
     for (const row of this.rows.values()) {
-      row.cells.forEach((cell, at) => this.widen(at, cell));
+      row.cells.forEach((cell, at) => this.widen(at, cell, row.total));
       if (row.mark || row.reason) this.signed[0] = true;
     }
   }
 
   // A column grows with a text and never shrinks before the table comes anew, so nothing jumps while the user types.
-  private widen(at: number, cell: Cell) {
-    this.least[at] = Math.max(this.least[at], this.need(cell, at));
+  private widen(at: number, cell: Cell, total?: boolean) {
+    // A canvas gives a hair less than a slanted text takes.
+    const width = this.widthOf(this.shown(cell, at), this.cellFont(cell, at, total));
+    this.least[at] = Math.max(this.least[at], Math.ceil(width) + 1 + pad);
     if (faultOf(cell)) this.signed[at] = true;
   }
 
@@ -727,8 +773,8 @@ export class Table {
     say(cell, column.note ?? column.tip ?? (words === column.title ? undefined : column.title));
   }
 
-  private name(cell: Cell) {
-    return this.cut(this.shown(cell, 0), this.kindOf(cell, 0) === 'typed' ? this.fonts.typed : this.fonts.italic);
+  private name(cell: Cell, total?: boolean) {
+    return this.cut(this.shown(cell, 0), this.cellFont(cell, 0, total));
   }
 
   // A name that is too long is cut in its middle and keeps its end, which is where names differ.
@@ -801,7 +847,10 @@ export class Table {
       if (starts[at + 1] > right) this.card.style.setProperty('--cut-right', `${starts[at + 1] - right}px`);
     }
     for (const at of new Set([...this.covered, ...now])) {
-      for (const [id, { cells }] of this.drawn) set(cells[at], 'data-cut', now.includes(at) ? this.cutAt(this.rows.get(id)!.cells[at], at, left, right) : undefined);
+      for (const [id, { cells }] of this.drawn) {
+        const row = this.rows.get(id)!;
+        set(cells[at], 'data-cut', now.includes(at) ? this.cutAt(row.cells[at], at, left, right, false, row.total) : undefined);
+      }
     }
     this.covered = now;
     // An open box as its cell. The next key brings it into view.
@@ -809,8 +858,8 @@ export class Table {
     set(label, 'data-cut', spot && now.includes(at) ? this.cutAt({ text, side: this.rows.get(spot.row)?.cells[at].side, kind: 'typed' }, at, left, right, true) : undefined);
   }
 
-  private cutAt(cell: Cell, at: number, left: number, right: number, open = false) {
-    const text = this.shown(cell, at), wide = this.widthOf(text, this.kindOf(cell, at) === 'typed' ? this.fonts.typed : this.fonts.italic);
+  private cutAt(cell: Cell, at: number, left: number, right: number, open = false, total?: boolean) {
+    const text = this.shown(cell, at), wide = this.widthOf(text, this.cellFont(cell, at, total));
     // Words that no scroll shows whole are read by scrolling, and an open box by its caret. A part of a number is another number.
     if (!/\p{Nd}/u.test(text) || (wide > right - left && (open || !isNumber(cell.text)))) return undefined;
     // A contrast theme draws a line at each cell's right.
@@ -1142,7 +1191,7 @@ export class Table {
       }
     }
     const page = Math.max(1, Math.floor((this.card.clientHeight - rowHeight) / rowHeight));
-    if (!this.picked.key(event, page, this.typed)) return;
+    if (!this.picked.key(event, page, this.readOnly ? [] : this.typed)) return;
     event.preventDefault();
     this.reveal();
   }
@@ -1312,8 +1361,8 @@ export class Table {
   }
 
   // A number that no scroll shows whole.
-  private tooWide(cell: Cell, at: number) {
-    const font = this.kindOf(cell, at) === 'typed' ? this.fonts.typed : this.fonts.italic;
+  private tooWide(cell: Cell, at: number, total?: boolean) {
+    const font = this.cellFont(cell, at, total);
     return at >= this.fixed && isNumber(cell.text) && this.widthOf(this.shown(cell, at), font) > this.card.clientWidth - this.actionWidth - this.starts[this.fixed];
   }
 
@@ -1322,16 +1371,17 @@ export class Table {
     const cell = row.cells[at];
     if (!cell) return undefined;
     if (cell.state === 'refused') return cell.reason;
-    return lines(at === 0 ? row.note : undefined, cell.note) ?? ((at === 0 && this.name(cell) !== this.shown(cell, 0)) || this.tooWide(cell, at) ? this.shown(cell, at) : undefined);
+    return lines(at === 0 ? row.note : undefined, cell.note) ?? ((at === 0 && this.name(cell, row.total) !== this.shown(cell, 0)) || this.tooWide(cell, at, row.total) ? this.shown(cell, at) : undefined);
   }
 
   private write({ element, cells, bin }: Line, row: Row) {
+    element.toggleAttribute('data-total', !!row.total);
     set(element, 'data-state', row.state);
     set(element, 'aria-description', rowWords(row));
     if (bin) nameBin(bin, this.head, row, row.cells);
     let gravest: Fault | undefined = row.reason ? 'error' : row.mark;
     row.cells.forEach((cell, at) => {
-      const place = cells[at], text = place.firstElementChild!, words = at === 0 ? this.name(cell) : this.shown(cell, at), whole = this.shown(cell, at);
+      const place = cells[at], text = place.firstElementChild!, words = at === 0 ? this.name(cell, row.total) : this.shown(cell, at), whole = this.shown(cell, at);
       if (text.textContent !== words) text.textContent = words;
       set(place, 'data-side', cell.side ?? this.columns[at].side);
       const kind = this.kindOf(cell, at);
