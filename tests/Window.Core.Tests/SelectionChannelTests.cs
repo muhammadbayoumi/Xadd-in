@@ -21,6 +21,20 @@ namespace Window.Core.Tests
         }
 
         [Fact]
+        public void Choosing_the_opening_cell_counts_once()
+        {
+            var channel = new SelectionChannel();
+            var cell = new PageSelection("ducts", "D-01", 2, "Mark");
+            var opened = SelectionSource.Opened;
+            channel.Select(cell, opened);
+            var seen = Watch(channel);
+            Assert.False(channel.Select(cell, opened));
+            Assert.True(channel.Select(cell, SelectionSource.Page));
+            Assert.False(channel.Select(cell, SelectionSource.Pane));
+            Assert.Equal(SelectionSource.Page, Assert.Single(seen).Source);
+        }
+
+        [Fact]
         public void A_page_holds_one_channel_with_nothing_selected()
         {
             var page = new WindowPage("rebarx.schedule", "Bar schedule");

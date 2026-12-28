@@ -87,7 +87,7 @@ internal static class Program
         PileInput input = PileInput.Read(workbook);
         PileSchedule schedule = PileSchedule.Build(input.Project);
         BbsSchedule bbs = BbsSchedule.Of(input);
-        var title = new TitleBlock("", Setting(workbook, RebarXTables.ProjectName), "", Setting(workbook, RebarXTables.DrawnBy),
+        var title = new TitleBlock(input.LegalOwnerName, Setting(workbook, RebarXTables.ProjectName), "", Setting(workbook, RebarXTables.DrawnBy),
                                    Setting(workbook, RebarXTables.CheckedBy), Setting(workbook, RebarXTables.ApprovedBy),
                                    TitleBlock.DefaultStatus, "", null);
         var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
