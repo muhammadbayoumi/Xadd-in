@@ -226,6 +226,7 @@ namespace RebarX.UI.Tests
         [InlineData(2, 0, "2 errors")]
         [InlineData(0, 1, "1 warning")]
         [InlineData(0, 3, "3 warnings")]
+        [InlineData(0, 1003, "1,003 warnings")]
         [InlineData(1, 2, "1 error · 2 warnings")]
         [InlineData(12, 1, "12 errors · 1 warning")]
         public void Checks_counts_a_types_errors_and_warnings_in_words(int errors, int warnings, string words)
