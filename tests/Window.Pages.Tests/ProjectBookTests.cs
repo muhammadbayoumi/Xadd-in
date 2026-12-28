@@ -349,6 +349,10 @@ namespace Window.Pages.Tests
             Assert.Contains("Excel refused it. The reason is in the Log Viewer.", Says);
             Assert.Contains(_rig.Logged, l => l.Contains("The disk is full."));
 
+            Book.SaveAnswer = WriteResult.Fail(WriteOutcome.ReadOnly, "The workbook's file is read-only.");
+            Press("Save again");
+            Assert.Equal("Tower A was not saved. Tower A.xlsx is read-only, so Excel can't save it. Make it writable, or use Save as. [Save again] [Save as…]", Says);
+
             Book.SaveAnswer = WriteResult.Written;
             Press("Save again");
             Assert.Equal((1, Here), (Book.Saves, File()));

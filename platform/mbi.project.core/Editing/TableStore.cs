@@ -82,6 +82,9 @@ namespace mbi.platform.editing
 
         /// <summary>Anything else; the detail says what.</summary>
         Failed,
+
+        /// <summary>A workbook's file cannot be saved to: it is read-only.</summary>
+        ReadOnly,
     }
 
     /// <summary>The end of a write, insert or delete.</summary>

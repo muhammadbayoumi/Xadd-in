@@ -210,6 +210,8 @@ namespace mbi.window.pages
                     return _there + " is busy. Finish the cell that is being edited there, or close its dialog.";
                 case WriteOutcome.Locked:
                     return (table == null ? file + " is protected in " + _there + ". Unprotect it." : "The sheet " + _product.Format.Tables.First(t => t.TableId == answer.TableId).Layout.SheetName + " is protected in " + _there + ". Unprotect it.");
+                case WriteOutcome.ReadOnly:
+                    return file + " is read-only, so " + _there + " can't save it. Make it writable, or use Save as.";
                 case WriteOutcome.Moved:
                 case WriteOutcome.Conflict:
                     return _there + " changed " + (table ?? file) + " just now.";
