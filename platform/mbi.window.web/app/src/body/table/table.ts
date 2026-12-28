@@ -119,9 +119,12 @@ function make<Tag extends keyof HTMLElementTagNameMap>(tag: Tag, name: string, p
   return element;
 }
 
+const sizeOf = ({ clientWidth, clientHeight }: HTMLElement) => `${clientWidth} ${clientHeight}`;
+
 export class Table {
-  // Several cards share one page scroll. Only the last cell brought into view can move it on resize.
-  private static readonly pages = new WeakMap<HTMLElement, { card: HTMLElement; least: number; most: number }>();
+  // Several cards share one page scroll. On a new size only the last cell brought into view moves it, if it was in sight before. The
+  // browser scrolls by itself too when a card has a new height, so the places after it do not tell what was in sight.
+  private static readonly pages = new WeakMap<HTMLElement, { card: HTMLElement; seen: boolean; size: string }>();
   private head!: Head;
   private readonly problems: Problems;
   private pressedBin?: HTMLButtonElement;
@@ -134,6 +137,8 @@ export class Table {
   private sizing = 0;
   private viewHeight = 0;
   private viewWidth = 0;
+  // The cursor went to a cell while something hid the page: a press on the expanded drawing. The cell comes into view with the page.
+  private owed = false;
   private readonly pen = document.createElement('canvas').getContext('2d')!;
   private readonly widths = new Map<string, number>();
   private columns: Column[] = [];
@@ -256,12 +261,16 @@ export class Table {
     });
     this.card.addEventListener('keydown', (event) => this.press(event));
     this.card.addEventListener('mousedown', (event) => this.point(event));
-    this.card.addEventListener('scroll', () => this.draw());
+    this.card.addEventListener('scroll', () => {
+      this.draw();
+      this.look();
+    });
     this.card.addEventListener('input', () => this.cover());
     // The pane has the window's size, and nothing here changes it: what follows from it is done at once, so no picture shows the
     // columns of before. The card's own size also follows from what is done here, by a scrollbar or the words under it. The browser
     // reports it as an error when that changes again while it is being told, so what follows from the card waits for the next picture.
     const pane = root.parentElement!;
+    pane.addEventListener('scroll', () => this.look(), { signal: this.events.signal });
     this.sizes = new ResizeObserver((changes) => {
       if (changes.some(({ target }) => target === pane)) return this.sized();
       cancelAnimationFrame(this.sizing);
@@ -276,18 +285,16 @@ export class Table {
     // While a pane over the whole window hides the card, it has no size. What was in sight before counts when it is back.
     if (!this.grid || !this.card.clientHeight) return;
     // The box already has its new size. Use the previous size and column widths with the user's latest scroll.
-    const rowSeen = this.away(this.viewHeight) === 0;
-    const pane = this.root.parentElement!, page = Table.pages.get(pane);
-    const current = page?.card === this.card;
-    const scroll = pane.scrollTop + this.card.scrollTop;
-    const onPage = current && scroll > page.least - 1 && scroll < page.most + 1;
-    const columnSeen = Math.abs(this.sideways(this.viewWidth)) < 1;
+    const rowSeen = this.owed || this.away(this.viewHeight) === 0;
+    const page = Table.pages.get(this.root.parentElement!), current = page?.card === this.card, seen = current && page.seen;
+    const columnSeen = this.owed || Math.abs(this.sideways(this.viewWidth)) < 1;
+    this.owed = false;
     this.fit();
     // A name can be cut now, or no longer.
     this.speak();
     this.keepInView(rowSeen, columnSeen);
     this.draw();
-    if (current) this.keepOnPage(rowSeen && onPage);
+    if (current) this.keepOnPage(seen);
     this.send.drawn();
   }
 
@@ -1306,6 +1313,7 @@ export class Table {
 
   /** Brings the current cell into view, whole and by the least move, and draws: the browser would tell of the scroll later. */
   private reveal() {
+    this.owed = !this.card.clientHeight;
     // First the words, since the card has the room that they leave.
     this.speak();
     this.keepInView(true, true);
@@ -1314,16 +1322,27 @@ export class Table {
     this.moved();
   }
 
-  private keepOnPage(scroll: boolean) {
-    const cell = this.grid!.querySelector('[data-cursor]'), body = this.root.parentElement!;
-    if (!cell || !body.clientHeight) return;
-    const { top, bottom } = cell.getBoundingClientRect(), view = body.getBoundingClientRect();
-    // The cards above can shrink too. Remember the range of combined scrolls that shows this row whole.
-    const offset = body.scrollTop + this.card.scrollTop;
-    Table.pages.set(body, { card: this.card, least: offset + bottom - view.bottom, most: offset + top - view.top });
-    if (!scroll || body.scrollHeight <= body.clientHeight) return;
-    if (top < view.top) body.scrollTop -= view.top - top;
-    else if (bottom > view.bottom) body.scrollTop += bottom - view.bottom;
+  private keepOnPage(keep: boolean) {
+    const body = this.root.parentElement!, cell = this.grid!.querySelector('[data-cursor]');
+    if (keep && cell && body.clientHeight) {
+      const { top, bottom } = cell.getBoundingClientRect(), view = body.getBoundingClientRect();
+      if (top < view.top) body.scrollTop -= view.top - top;
+      else if (bottom > view.bottom) body.scrollTop += bottom - view.bottom;
+    }
+    Table.pages.set(body, { card: this.card, seen: keep || this.inSight(), size: sizeOf(body) });
+  }
+
+  private inSight() {
+    const cell = this.grid?.querySelector('[data-cursor]');
+    if (!cell || this.away() !== 0) return false;
+    const { top, bottom } = cell.getBoundingClientRect(), view = this.root.parentElement!.getBoundingClientRect();
+    return top > view.top - 1 && bottom < view.bottom + 1;
+  }
+
+  // The user scrolled, or the browser did. A new size that sized() has not heard of yet is no scroll of the user's.
+  private look() {
+    const body = this.root.parentElement!, page = Table.pages.get(body);
+    if (page?.card === this.card && page.size === sizeOf(body)) page.seen = this.inSight();
   }
 
   focusCell() {

@@ -499,12 +499,56 @@ test('A lower page follows the second table just enough', async () => {
 });
 
 test('A lower page leaves a row scrolled away alone', async () => {
-  const { pane, below, lower } = await secondTable();
+  const { page, pane, below, lower } = await secondTable();
   pane.scrollTop -= 70;
+  await painted(page);
   const top = pane.scrollTop;
   equal(below(), 70);
   await lower();
   equal([pane.scrollTop, below() > 0], [top, true]);
+  pane.scrollTop += below();
+  await painted(page);
+  page.frameElement.style.height = '330px';
+  await painted(page);
+  equal(below() <= 0, true);
+});
+
+// The browser scrolls by itself when the cards above get lower or higher, and that is not the user.
+test('A row keeps its place among several tables', async () => {
+  for (const [counts, from, to] of [[[12, 12], 300, 640], [[60, 12, 12], 300, 640], [[60, 12, 12], 1000, 420]]) {
+    const tables = counts.map((_, at) => 'abc'[at]);
+    const { page, grids, place } = await openTables(counts.map((count, at) => ({ ...tableOf(count), id: tables[at], tables })), { width: 1100, height: from });
+    await painted(page);
+    page.say({ t: 'go', v: 1, page: 'made', table: tables.at(-1), row: 12, column: 'C1' });
+    await painted(page);
+    page.frameElement.style.height = `${to}px`;
+    await painted(page);
+    await painted(page);
+    const cell = place(grids().at(-1).querySelector('[data-cursor]')), pane = place(grids()[0].closest('.tables'));
+    equal([from, cell.top >= pane.top, cell.bottom <= pane.bottom], [from, true, true]);
+  }
+});
+
+test('A press on an open drawing shows its row after it', async () => {
+  const [widths, frame, first] = steps.ducts, tables = first.tables;
+  const { page, grids, place } = await openTables([widths, frame, ...tables.map(id => ({ ...tableOf(60, 14), id, page: first.page, tables }))], { width: 1100, height: 640 });
+  await painted(page);
+  const pane = grids()[0].closest('.tables');
+  for (const [at, row, column] of [[0, 40, 13], [1, 50, 12], [0, 2, 1]]) {
+    page.say({ ...widths, pane: { ...widths.pane, width: 780, expanded: true, edge: null } });
+    await painted(page);
+    equal(pane.clientHeight, 0);
+    page.say({ t: 'go', v: 1, page: first.page, table: tables[at], row, column: `C${column}`, stay: true });
+    await painted(page);
+    page.say(widths);
+    await painted(page);
+    await painted(page);
+    const card = grids()[at].parentElement, cell = card.querySelector('[data-cursor]');
+    equal([cell?.parentElement.dataset.row, cell?.dataset.at], [String(row), String(column)]);
+    const { top, bottom, left, right } = place(cell), view = place(card), room = place(pane);
+    equal([top >= place(card.querySelector('th')).bottom, bottom <= view.top + card.clientTop + card.clientHeight, top >= room.top, bottom <= room.bottom,
+      left >= place(cell.parentElement.children[0]).right, right <= view.left + card.clientLeft + card.clientWidth], Array(6).fill(true));
+  }
 });
 
 test('Banners and a side pane keep the edit in sight', async () => {
