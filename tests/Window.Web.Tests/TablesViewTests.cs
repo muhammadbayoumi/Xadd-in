@@ -1045,7 +1045,6 @@ namespace Window.Web.Tests
             if (move) frame.Open(project.Key, "ducts");
             else Choose(project, "D-02");
             Run();
-            if (move) Assert.Equal(FrameAnswer.Dropped, Step(page));
             Step(move ? At(project) : page);
             CheckStep(page, 2, "fittings", "Kind");
             Assert.Equal("D-01", ((TablesBody)frame.PageBody).Choice.Chosen);
@@ -1310,11 +1309,125 @@ namespace Window.Web.Tests
             Choose(project, "D-02");
             Run();
             Step(page);
-            Assert.Contains(Sent(), text => text.StartsWith("{\"t\":\"table\"") && text.Contains("\"lowest\":-1000,"));
-            Type(3, page, -1, "Kind", "Damper", "fittings");
+            Assert.Contains(Sent(), text => text.StartsWith("{\"t\":\"table\"") && text.Contains("\"lowest\":-2000,"));
+            // The page had heard of the choice of D-02 as it gave out the first id, and of the undo as it gave out the second.
+            Type(3, page, -1001, "Kind", "Damper", "fittings");
             Assert.Equal(CellValue.FromText("D-02"), project.Edits.Current.Tables["fittings"].Rows.Last()["Duct"]);
-            Type(4, page, -1001, "Kind", "Damper", "fittings");
+            Type(4, page, -2001, "Kind", "Damper", "fittings");
             Assert.Equal(CellValue.FromText("D-01"), project.Edits.Current.Tables["fittings"].Rows.Last()["Duct"]);
+        }
+
+        // The page shows D-01 and has heard of no choice yet, whether the window has shown them to it or not: its new row's id says so. The
+        // user's own choice counts where no undo came after it.
+        [Theory]
+        [InlineData("typed", "", false)]
+        [InlineData("typed", "", true)]
+        [InlineData("typed", "undo", false)]
+        [InlineData("typed", "undo", true)]
+        [InlineData("typed", "redo", false)]
+        [InlineData("typed", "redo", true)]
+        [InlineData("paste", "undo", false)]
+        [InlineData("paste", "undo", true)]
+        [InlineData("add", "undo", false)]
+        [InlineData("typed", "page", false)]
+        public void A_new_row_goes_to_the_duct_that_the_page_shows_or_the_user_chose_last(string how, string step, bool shown)
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            Type(1, page, 1, "Kind", "Tee", "fittings");
+            if (step == "redo") Step(page, 2);
+            Choose(project, "D-02");
+            if (step == "page") frame.Open(project.Key, "ducts");
+            if (shown) Run();
+            if (step != "") Assert.Equal(FrameAnswer.Done, Step(page, 3, step == "redo" ? step : "undo"));
+            if (step != "") Assert.Equal("D-01", ((TablesBody)frame.PageBody).Choice.Chosen);
+
+            int before = project.Edits.Current.Tables["fittings"].Rows.Count;
+            if (how == "add") Say(new JsonText().Add("t", "add").Add("v", 1).Add("page", page).Add("table", "fittings").Add("edit", 4).Add("row", -1));
+            if (how == "paste")
+            {
+                clipboard.Text = "Bend\nTee";
+                Say(new JsonText().Add("t", "paste").Add("v", 1).Add("page", page).Add("table", "fittings").Add("edit", 5).Add("rows", "-1").Add("columns", "4:Kind"));
+            }
+            else Type(5, page, -1, "Kind", "Damper", "fittings");
+            // With no undo it is as before: the choice counts once the window has shown it.
+            string duct = step == "" && shown ? "D-02" : "D-01";
+            var made = project.Edits.Current.Tables["fittings"].Rows.Skip(before).Select(r => r["Duct"]).ToArray();
+            Assert.Equal(Enumerable.Repeat(CellValue.FromText(duct), how == "paste" ? 2 : 1), made);
+        }
+
+        [Fact]
+        public void A_new_row_follows_the_new_name_of_its_duct()
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            Type(7, page, 1, "Kind", "Tee", "fittings");
+            var duct = project.Edits.Current.Tables["ducts"].Rows[0];
+            project.Edits.Submit(new EditBatch("Rename").Set("ducts", new RowRef(duct.Key, duct.SheetRow), "Mark", CellValue.FromText("D-1")));
+            Run();
+            Assert.Equal("D-1", ((TablesBody)frame.PageBody).Choice.Chosen);
+            Type(8, page, -1, "Kind", "Damper", "fittings");
+            Assert.Equal(CellValue.FromText("D-1"), project.Edits.Current.Tables["fittings"].Rows.Last()["Duct"]);
+            // Three undos: that fitting goes, the duct has its old name again on its own page, and the first fitting brings this one back.
+            Step(page, 9);
+            Step(page, 10);
+            Assert.Equal("ducts", frame.PageId);
+            Step(page, 11);
+            Assert.Equal("D-01", ((TablesBody)frame.PageBody).Choice.Chosen);
+            // Whatever ids the page has given out: a new name passes none.
+            Type(12, page, -1001, "Kind", "Damper", "fittings");
+            Assert.Equal(CellValue.FromText("D-01"), project.Edits.Current.Tables["fittings"].Rows.Last()["Duct"]);
+        }
+
+        // Both keys are sent while the page shows Fittings, whoever has left it and whether the window has shown the next page or not.
+        [Theory]
+        [InlineData("undo", false)]
+        [InlineData("undo", true)]
+        [InlineData("redo", false)]
+        [InlineData("redo", true)]
+        public void Two_quick_steps_are_both_taken_where_the_user_has_opened_another_page(string second, bool shown)
+        {
+            var project = Ducts();
+            Run();
+            Type(1, At(project), 2, "Length", "6");
+            Type(2, At(project), 2, "Length", "7");
+            frame.Open(project.Key, "fittings");
+            Run();
+            string page = At(project, "fittings");
+            Select(page, "fittings");
+            frame.Open(project.Key, "ducts");
+            if (shown) Run();
+            Assert.Equal(FrameAnswer.Done, Step(page, 3));
+            Assert.Equal(FrameAnswer.Done, Step(page, 4, second));
+            CheckStep(At(project), 4, "ducts", "Length", 2);
+            Assert.Equal(CellValue.FromNumber(second == "undo" ? 3100 : 7), Length(project, "D-02"));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_page_that_the_user_opens_between_two_steps_loses_nothing(bool shown)
+        {
+            var project = Ducts();
+            Run();
+            Type(1, At(project), 2, "Length", "6");
+            Type(2, At(project), 2, "Length", "7");
+            frame.Open(project.Key, "fittings");
+            Run();
+            string page = At(project, "fittings");
+            Select(page, "fittings");
+            Step(page, 3);
+            Assert.Equal("ducts", frame.PageId);
+            frame.Open(project.Key, "start");
+            if (shown) Run();
+            Assert.Equal(FrameAnswer.Done, Step(page, 4));
+            Assert.Equal(CellValue.FromNumber(3100), Length(project, "D-02"));
+            Assert.Equal("ducts", frame.PageId);
+            // Nor does a value that was typed there meanwhile.
+            Assert.Equal(FrameAnswer.Done, Type(5, page, 1, "Kind", "Tee", "fittings"));
+            Assert.Equal(CellValue.FromText("Tee"), project.Edits.Current.Tables["fittings"].Rows[0]["Kind"]);
         }
 
         // The page sends the second key before it hears that the first one opened another page.
@@ -1377,6 +1490,8 @@ namespace Window.Web.Tests
             Run();
             Assert.Equal(two.Key, frame.ProjectKey);
             Assert.Equal("ducts", frame.PageId);
+            Assert.Equal(FrameAnswer.Dropped, Step(At(one, "fittings"), 3, "redo"));
+            Assert.Equal(CellValue.FromNumber(4200), Length(one, "D-01"));
         }
 
         [Fact]

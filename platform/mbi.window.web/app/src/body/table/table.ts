@@ -146,6 +146,7 @@ export class Table {
   private told?: Spot & { here: boolean };
   private here = false;
   private lineId = 0;
+  private oldLine = 0;
   private readOnly?: string;
   private deferred?: () => void;
   private suspended?: BodyToPage['table']['draft'];
@@ -319,12 +320,9 @@ export class Table {
   show({ id, head, rows, last, lowest, draft }: BodyToPage['table']) {
     this.id = id;
     this.pressedBin = undefined;
-    // After an undo the new-row line can be of another choice, and a new row says by its id which one it was begun in.
-    if (received(last, lowest) && this.lineId && this.editor.spot?.row !== this.lineId) {
-      const here = this.picked.cursor?.row === this.lineId;
-      this.lineId = nextLine();
-      if (here) this.picked.renewLine(this.lineId);
-    }
+    // The window passes the ids given out here where it shows another choice: a new row then says by its id which one it was begun in.
+    if (received(last, lowest)) this.oldLine = this.lineId;
+    if (this.editor.spot?.row !== this.lineId) this.renewLine();
     // A row that it does not hold was refused, and it says why nothing can be added.
     const held = new Set(rows.map((row) => row.id));
     for (const done of this.pending.held(last)) this.explain(done, held.has(done.row) ? undefined : head.addOff);
@@ -395,6 +393,14 @@ export class Table {
     if (!this.editing && this.deferred) this.finish();
     else if (!this.editing && restore) this.restoreDraft(restore);
     this.moved();
+  }
+
+  // The new-row line takes a new id where its own is from another choice.
+  private renewLine() {
+    if (!this.lineId || this.lineId !== this.oldLine) return;
+    const here = this.picked.cursor?.row === this.lineId;
+    this.lineId = nextLine();
+    if (here) this.picked.renewLine(this.lineId);
   }
 
   private restoreDraft(draft: NonNullable<BodyToPage['table']['draft']>) {
@@ -974,6 +980,7 @@ export class Table {
     this.placeArrow(this.grid?.querySelector('[data-cursor]') ?? null);
     if (focus && active) this.grid?.focus({ preventScroll: true });
     if (!back && text === undefined) {
+      if (creating) this.renewLine();
       if (this.local.has(row) && !this.pending.waiting(row)) {
         this.reconcile(this.keep(this.sessionOrder()), [], []);
       }

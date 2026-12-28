@@ -46,8 +46,10 @@ namespace mbi.window.web
         private sealed class Place
         {
             public string Project, Name;
-            // Whether an undo or a redo left it, and not the user.
-            public bool ByStep;
+            // How often the user has gone on to another page since it was open. A step moves the window and not the user.
+            public int Moves;
+            // The choice over its tables that was told last.
+            public string Chosen;
             public string[] Ids = new string[0];
             public readonly Dictionary<string, Table> Tables = new Dictionary<string, Table>();
         }
@@ -61,7 +63,7 @@ namespace mbi.window.web
         private readonly NumberFormatInfo separators;
         private readonly EditNumbers numbers = new EditNumbers();
         private readonly List<Place> places = new List<Place>();
-        // The page that is open, and those before it that messages can still name: the last one, and each one more that a step left.
+        // The page that is open, and those before it that the browser may still show and name: it has named no later one yet.
         private Place open;
         private readonly List<Place> left = new List<Place>();
         private bool sweeping;
@@ -143,18 +145,24 @@ namespace mbi.window.web
         private void Turn(string project, string name)
         {
             EndTyping();
-            Place[] before = left.ToArray();
-            // The page can have sent another step, or go on in a cell, before it hears of any page that a step opened.
-            if (!answeringStep.HasValue) left.Clear();
             if (open != null)
             {
-                open.ByStep = answeringStep.HasValue;
+                open.Moves = 0;
                 left.Add(open);
             }
             open = name == null ? null : places.Find(place => place.Name == name);
             if (name != null && open == null) places.Add(open = new Place { Project = project, Name = name });
             left.Remove(open);
-            foreach (Place place in before.Where(place => place != open && !left.Contains(place))) LetGo(place);
+            // A page with no table names none, so one that was left goes once the user has gone on twice.
+            if (!answeringStep.HasValue)
+            {
+                foreach (Place place in left) place.Moves++;
+                foreach (Place place in left.Where(place => place.Moves > 1).ToList())
+                {
+                    left.Remove(place);
+                    LetGo(place);
+                }
+            }
             foreach (Table table in open?.Tables.Values ?? Enumerable.Empty<Table>()) Anew(open, table);
         }
 
@@ -175,6 +183,10 @@ namespace mbi.window.web
             string[] ids = body.Tables.Select(part => part.Schema.TableId).ToArray();
             bool other = !ids.SequenceEqual(place.Ids);
             place.Ids = ids;
+            // Where the chosen one has another name, the one before is not among the choices any more.
+            string was = place.Chosen;
+            place.Chosen = body.Choice?.Chosen;
+            bool chosen = was != place.Chosen && body.Choice?.Items.Any(item => item.Text == was) == true;
             foreach (KeyValuePair<string, Table> pair in place.Tables)
             {
                 pair.Value.InBody = ids.Contains(pair.Key);
@@ -184,7 +196,7 @@ namespace mbi.window.web
             }
             foreach (TablePart part in body.Tables)
             {
-                if (place.Tables.TryGetValue(part.Schema.TableId, out Table table)) table.Session.Take(part, answeringStep.HasValue);
+                if (place.Tables.TryGetValue(part.Schema.TableId, out Table table)) table.Session.Take(part, chosen, !answeringStep.HasValue);
                 else table = Create(project, place, part);
                 if (table.Due) Send(table, table.Messages.Whole());
             }
@@ -354,8 +366,8 @@ namespace mbi.window.web
             if (open?.Name == name) LetGoOfLeft();
             if (step)
             {
-                // Sent from a page of the project with no table, or before the page heard that the step before it opened another one.
-                if (open != null && (name.Length == 0 ? message.Text("project") == open.Project : left.Any(before => before.ByStep && before.Name == name))) name = open.Name;
+                // Sent from a page of the project with no table, or from one that has been left and that the browser still showed.
+                if (open != null && (name.Length == 0 ? message.Text("project") == open.Project : left.Any(before => before.Project == open.Project && before.Name == name))) name = open.Name;
                 if (open?.Name != name || !histories.TryGetValue(open.Project, out UndoSteps steps)) return FrameAnswer.Dropped;
                 int edit = message.Number("edit");
                 string project = open.Project;

@@ -517,6 +517,19 @@ test('A new row says which choice it was begun in', async () => {
   }
 });
 
+test('A new-row cell left empty takes a new id too', async () => {
+  // The user's own choice, which comes under a cell of the line that is open and is then left with nothing in it.
+  const p = await start(tableOf(3));
+  await click(get(p, '.table-new [data-at="1"]'));
+  await press('5');
+  p.say({ ...tableOf(2), lowest: -1000 });
+  equal(box(p), '5');
+  await press('Escape');
+  equal(get(p, '.table-new [data-cursor]').dataset.at, '1');
+  await keys('6', 'Enter');
+  equal(typed(p).map(([, , row, , text]) => [row < -1000, text]), [[true, '6']]);
+});
+
 test('A value shows at once under an open cell', async () => {
   const p = await start();
   await click(get(p, '[data-row="2"] [data-at="0"]'));
@@ -581,6 +594,30 @@ test('A lost answer holds nothing of the same page back', async () => {
   equal(choices(), 0);
   await press('Escape');
   await until(() => choices() === 2);
+});
+
+test('No undo of one project holds back another one', async () => {
+  // Its last answer never comes where another project is open, nor any answer to a step that is dropped as that one opens.
+  for (const first of [{ goes: true }, null]) {
+    const p = await start(tableOf(5)), rows = () => [...p.document.querySelectorAll('tr[data-row]')].map(row => Number(row.dataset.row));
+    p.say(structuredClone(full));
+    get(p, 'table').focus();
+    await press('Ctrl+z');
+    if (first) p.say(step(1, { page: 'made', says: 'The change is saved.', ...first }));
+    p.say({ ...structuredClone(full), open: { ...full.open, project: 'another' } });
+    p.say({ ...tableOf(5), page: 'other' });
+    await click(get(p, '[data-row="3"] [data-at="1"]'));
+    await press('F2');
+    p.say(changed({ order: [1, 2, 4, 5] }));
+    equal([!!first, rows(), box(p)], [!!first, [1, 2, 4, 5], undefined]);
+    // Nor once the first one is back.
+    p.say(structuredClone(full));
+    p.say(tableOf(5));
+    await click(get(p, '[data-row="3"] [data-at="1"]'));
+    await press('F2');
+    p.say(changed({ order: [1, 2, 4, 5] }));
+    equal([!!first, rows(), box(p)], [!!first, [1, 2, 4, 5], undefined]);
+  }
 });
 
 test('One that waited and fails keeps no other back', async () => {

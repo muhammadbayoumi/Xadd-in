@@ -122,8 +122,9 @@ namespace mbi.window.pages
         private readonly List<Edit> _clears = new List<Edit>();
         private readonly HashSet<int> _gone = new HashSet<int>();
         private readonly Dictionary<int, TablePart> _drafts = new Dictionary<int, TablePart>();
-        // The parts that an undo replaced before the page saw it. A new row belongs to the first one whose number its id is above.
-        private readonly List<(int Above, TablePart Part)> _replaced = new List<(int, TablePart)>();
+        // The parts of the choices before, oldest first, and whether the user made the next one. The page gives out no id above the number
+        // once it has seen the next one.
+        private readonly List<(int Above, TablePart Part, bool Own)> _replaced = new List<(int, TablePart, bool)>();
         private readonly Action<Action> _later;
         private int _posted;
         private readonly Func<string> _readOnlyReason;
@@ -269,11 +270,11 @@ namespace mbi.window.pages
         /// what was typed, waits or was refused stays. It is told at once, in one answer with no number (<see cref="TableAnswer.NewPart"/>).
         /// </summary>
         /// <param name="part">The table as the product gives it.</param>
-        /// <param name="unseen">Whether the page can be beginning a row in the part before, as where an undo makes another choice: that row
-        /// stays that part's own.</param>
+        /// <param name="other">Whether it shows another choice. The page has yet to see it, and can be beginning a row in the one before.</param>
+        /// <param name="own">Whether the user made that choice, and so knows of it: such a row goes to it. Else it stays where it was begun.</param>
         /// <exception cref="ArgumentNullException"><paramref name="part"/> is null.</exception>
         /// <exception cref="ArgumentException">It is another table's.</exception>
-        public void Take(TablePart part, bool unseen = false)
+        public void Take(TablePart part, bool other = false, bool own = false)
         {
             if (part == null) throw new ArgumentNullException(nameof(part));
             if (part.Schema.TableId != Part.Schema.TableId) throw new ArgumentException("The part is of the table '" + part.Schema.TableId + "', and this is '" + Part.Schema.TableId + "'.", nameof(part));
@@ -281,11 +282,11 @@ namespace mbi.window.pages
             Headers = HeadersOf(part);
             // Other columns need their values. A table that waits to be read back is shown as it was written, and is read then.
             bool read = !part.Schema.Columns.Select(c => c.Header).SequenceEqual(Part.Schema.Columns.Select(c => c.Header), TableHeaders.Comparer) && !_edits.IsUnread(part.Schema.TableId);
-            bool other = part != Part;
-            if (unseen && other) _replaced.Add((_numbers.PassRows(), Part));
+            bool anew = part != Part;
+            if (other) _replaced.Add((_numbers.PassRows(), Part, own));
             Part = part;
             if (read && !AwaitingRows()) Read();
-            TellChange(other);
+            TellChange(anew);
         }
 
         /// <summary>
@@ -865,8 +866,9 @@ namespace mbi.window.pages
         /// <summary>Checks whether the project became writable or read-only.</summary>
         public void FollowReadOnly() => TellChange();
 
-        // The part that the page showed when it gave out that id for a new row.
-        private TablePart PartOf(int id) => _replaced.Where(r => id < 0 && id > r.Above).Select(r => r.Part).FirstOrDefault() ?? Part;
+        // The part that a new row belongs to: the one that the page showed as it gave out the id, or the user's own choice if that came last.
+        private TablePart PartOf(int id) => _replaced.Count == 0 || _replaced.Last().Own ? Part
+            : _replaced.Where(r => id < 0 && id > r.Above).Select(r => r.Part).FirstOrDefault() ?? Part;
 
         private Line Begin(int id)
         {

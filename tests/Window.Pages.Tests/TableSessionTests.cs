@@ -874,7 +874,7 @@ namespace Window.Pages.Tests
             var first = Body();
             using var session = new TableSession(project.Edits, first.Tables[0], new EditNumbers(), English);
             first.Choice.Choose("D-02");
-            session.Take(Body().Tables[0], unseen: true);
+            session.Take(Body().Tables[0], other: true);
             // The page still shows D-01, and its new-row line has the id that it gave it there.
             if (how == "paste")
             {

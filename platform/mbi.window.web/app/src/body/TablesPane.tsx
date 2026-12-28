@@ -36,7 +36,10 @@ const editor = () => [...open.values()].find(table => table.editing);
 let step = 0;
 // The one whose rows go later, once Excel can be read: 0 for none.
 let late = 0;
+// The project of both. Its last answers do not come while another one is open.
+let project = '';
 holdBack(message => {
+  if (project !== shownProject()) step = late = 0;
   const typing = (step > 0 || late > 0) && editor();
   if (!typing) return false;
   // Another page and another choice begin with one of these, and never come late.
@@ -83,7 +86,9 @@ document.addEventListener('keydown', event => {
   if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, [role="textbox"]'))) return;
   if (document.querySelector('[role="menu"]:popover-open, :popover-open [role="listbox"], dialog[open]')) return;
   event.preventDefault();
-  post(keyCode === 89 || shiftKey ? 'redo' : 'undo', { page: [...open.values()][0]?.page ?? '', project: shownProject(), edit: step = nextEdit() });
+  project = shownProject();
+  step = nextEdit();
+  post(keyCode === 89 || shiftKey ? 'redo' : 'undo', { page: [...open.values()][0]?.page ?? '', project, edit: step });
 });
 
 function Place({ page, id }: { page: string; id: string }) {

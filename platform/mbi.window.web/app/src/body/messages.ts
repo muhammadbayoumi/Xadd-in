@@ -108,7 +108,7 @@ export interface BodyToPage {
     tables: string[];
     id: string;
     last: number;
-    /** New row ids continue below this number after a reload. */
+    /** New row ids continue below this number after a reload, and where the table shows another choice. */
     lowest: number;
     /** A cell that was open, with the text the window heard last. Also restored when the new-row line returns. */
     draft?: { row: number; at: number; text: string };
