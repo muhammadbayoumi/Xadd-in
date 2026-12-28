@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using mbi.cad;
 using mbi.platform;
@@ -49,17 +50,65 @@ namespace mbi.rebarx.ui
 
         private readonly IDialogs _dialogs;
         private readonly IModuleLog _log;
+        private static readonly CadWarmup SharedWarmup = new CadWarmup(WarmCad);
+        private readonly CadWarmup _warmup;
+
+        // One attempt per process. Keep even the JIT of the method referencing mbi.cad inside the worker's try.
+        internal sealed class CadWarmup
+        {
+            private readonly Lazy<Task> _attempt;
+
+            internal CadWarmup(Action warm)
+            {
+                _attempt = new Lazy<Task>(() => Task.Run(() =>
+                {
+                    try { warm(); }
+                    catch (Exception) { } // The real write still tries and reports its own errors.
+                }));
+            }
+
+            internal Task Start()
+            {
+                try { return _attempt.Value; }
+                catch (Exception) { return Task.CompletedTask; } // The worker could not be queued.
+            }
+
+            // Avoid racing the library's first use on an immediate press. A direct export never starts a worker.
+            internal void FinishIfStarted()
+            {
+                if (_attempt.IsValueCreated) _attempt.Value.GetAwaiter().GetResult();
+            }
+        }
+
+        internal static void DrawingShown() => SharedWarmup.Start();
+
+        private static void WarmCad()
+        {
+            var blank = new Sheet(SheetSize.A4, Array.Empty<Viewport>());
+            using (var dwg = new MemoryStream())
+            using (var dxf = new MemoryStream())
+                SheetCad.WriteDwgWithDxf(dwg, blank)(dxf);
+        }
 
         /// <param name="dialogs">The host dialogs, or null when there is no one to ask where to save.</param>
         /// <param name="log">Where a failure is written, with the exception's type and never its message, which may hold a path; null leaves it unwritten.</param>
-        internal RebarXExport(IDialogs dialogs, IModuleLog log)
+        /// <param name="warmup">The shared CAD warmup unless a test supplies its own.</param>
+        internal RebarXExport(IDialogs dialogs, IModuleLog log, CadWarmup warmup = null)
         {
             _dialogs = dialogs;
             _log = log;
+            _warmup = warmup ?? SharedWarmup;
         }
 
         /// <summary>The export writes all of a type's sheets together: this is the split's condition.</summary>
         public bool Can(RebarXSheets sheets, string mark)
+        {
+            // The web page calls Can only when showing Drawing. Native button queries also run at startup.
+            _warmup.Start();
+            return CanExport(sheets, mark);
+        }
+
+        internal static bool CanExport(RebarXSheets sheets, string mark)
         {
             return sheets?.SheetOf(mark, out _) != null
                 && (!sheets.NeedsSectionsSheet(mark) || sheets.SectionsSheetOf(mark, out _) != null)
@@ -135,9 +184,14 @@ namespace mbi.rebarx.ui
                 foreach (KeyValuePair<string, Sheet> one in files)
                 {
                     Sheet drawn = one.Value;
-                    targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => SheetCad.WriteDwg(stream, drawn)));
-                    // The DXF beside the DWG, with the same name.
-                    targets.Add(new KeyValuePair<string, Action<Stream>>(Path.ChangeExtension(one.Key, ".dxf"), stream => SheetCad.WriteDxf(stream, drawn)));
+                    // WriteAll opens these in order. Release each document before starting the next sheet.
+                    Action<Stream> dxf = null;
+                    targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => dxf = SheetCad.WriteDwgWithDxf(stream, drawn)));
+                    targets.Add(new KeyValuePair<string, Action<Stream>>(Path.ChangeExtension(one.Key, ".dxf"), stream =>
+                    {
+                        dxf(stream);
+                        dxf = null;
+                    }));
                 }
             }
             else
@@ -184,6 +238,7 @@ namespace mbi.rebarx.ui
             // yet (design-shell §12); this write moves onto it with Calculate's when it comes.
             try
             {
+                if (cad) _warmup.FinishIfStarted();
                 WriteAll(targets);
             }
             catch (Exception ex)

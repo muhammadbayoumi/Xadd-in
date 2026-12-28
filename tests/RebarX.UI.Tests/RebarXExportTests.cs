@@ -79,6 +79,52 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public async Task WarmingRunsOnceOffTheCallerAndFailureDoesNotStopExport()
+        {
+            int calls = 0;
+            using var entered = new System.Threading.ManualResetEventSlim();
+            int caller = Environment.CurrentManagedThreadId;
+            int worker = caller;
+            var warm = new RebarXExport.CadWarmup(() =>
+            {
+                worker = Environment.CurrentManagedThreadId;
+                entered.Set();
+                System.Threading.Interlocked.Increment(ref calls);
+                throw new InvalidOperationException();
+            });
+            var export = new RebarXExport(_dialogs, null, warm);
+            var sheets = Sheets(Example.Workbook());
+            Assert.True(RebarXExport.CanExport(sheets, "P1"));
+            Assert.False(entered.IsSet);
+
+            // Web Drawing asks Can when shown. The native tab starts the same work directly.
+            Assert.True(export.Can(sheets, "P1"));
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+            await warm.Start();
+            Assert.NotEqual(caller, worker);
+            Assert.Equal(1, calls);
+            Assert.NotNull(export.Run(true, sheets, "P1", "Bridge", null));
+            Assert.Empty(_dialogs.Errors);
+        }
+
+        [Fact]
+        public void PairedWritersKeepTheSameSheetAfterTheDwgStreamCloses()
+        {
+            var sheet = Sheets(Example.Workbook()).SheetOf("P1", out _);
+            using var dwg = new MemoryStream();
+            var writeDxf = mbi.cad.SheetCad.WriteDwgWithDxf(dwg, sheet);
+            dwg.Close();
+            using var dxf = new MemoryStream();
+            writeDxf(dxf);
+            var first = ACadSharp.IO.DwgReader.Read(new MemoryStream(dwg.ToArray()), null);
+            var second = ACadSharp.IO.DxfReader.Read(new MemoryStream(dxf.ToArray()), null);
+            Assert.NotEmpty(first.Entities);
+            Assert.Equal(first.Entities.Select(e => e.GetType()), second.Entities.Select(e => e.GetType()));
+            Assert.Equal(first.Entities.OfType<ACadSharp.Entities.MText>().Select(t => t.Value),
+                         second.Entities.OfType<ACadSharp.Entities.MText>().Select(t => t.Value));
+        }
+
+        [Fact]
         public async Task FourSectionsWithoutWarnings()
         {
             // The original 11 workbook has missing columns and Z-09. Use its four sections

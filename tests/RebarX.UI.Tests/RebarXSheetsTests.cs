@@ -497,12 +497,46 @@ namespace RebarX.UI.Tests
             Assert.Equal("P2 has no Sheet 2: its cage isn't entered yet. Type its zones in Cage first.", none["P2"]);
             Assert.Equal("P5 has no Sheet 3: its drawings don't fit on the sheet.", none["P5"]);
 
-            // Made once: asked again, the same words. The sheet kept for P1 is not replaced, and P5's sheet 3 was made anew
-            // the once, so its warning is in the log twice and nothing else is.
+            // The scan keeps P1's sheet and P5's refusal, including the warning already logged.
             Assert.Same(none, sheets.NoSheets());
             Assert.Same(kept, sheets.SheetOf("P1", out noSheet));
             Assert.Null(noSheet);
-            Assert.Equal(new[] { warning, warning }, log.Warnings);
+            Assert.Equal(warning, Assert.Single(log.Warnings));
+        }
+
+        [Fact]
+        public void NoSheets_ReusesAllFourSheetsAlreadyShown()
+        {
+            var sheets = Of(ExportTests.CaseTables(true, true));
+            Assert.NotNull(sheets.SheetOf("P1", out _));
+            Assert.NotNull(sheets.SectionsSheetOf("P1", out _));
+            Assert.NotNull(sheets.ScheduleSheetOf("P1", out _));
+            Assert.NotNull(sheets.ListsSheetOf("P1", out _));
+            int made = sheets.Made;
+
+            Assert.Empty(sheets.NoSheets());
+
+            Assert.Equal(made, sheets.Made);
+            Assert.Single(sheets.ListWarnings);
+        }
+
+        [Theory]
+        [InlineData("P1")]
+        [InlineData("P5")]
+        public void NoSheets_ChecksOtherTypesWithoutReplacingThePreview(string mark)
+        {
+            var sheets = Of(WithP5(1200).Concat(new[] { References(38) }).ToArray());
+            var schedule = sheets.ScheduleSheetOf(mark, out _);
+            var lists = sheets.ListsSheetOf(mark, out _);
+            Assert.NotNull(schedule);
+            Assert.NotNull(lists);
+
+            Assert.Empty(sheets.NoSheets());
+
+            Assert.Equal(2, sheets.ListWarnings.Count);
+            Assert.Same(schedule, sheets.ScheduleSheetOf(mark, out _));
+            Assert.Same(lists, sheets.ListsSheetOf(mark, out _));
+            Assert.Equal(7, sheets.Made);
         }
 
         [Fact]

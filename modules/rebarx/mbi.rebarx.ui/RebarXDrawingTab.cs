@@ -154,6 +154,7 @@ namespace mbi.rebarx.ui
         internal Control CreateBody(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
             if (_context == null) throw new InvalidOperationException("RebarX makes its drawings only in a window.");
+            RebarXExport.DrawingShown();
             // A pane that keeps its place when a canvas it partly shows is clicked (#1288).
             var body = new PlaceKeepingPanel { Dock = DockStyle.Fill };
             _body = body;
@@ -472,7 +473,7 @@ namespace mbi.rebarx.ui
         {
             if (_drawings == null || _picker == null || _picker.SelectedIndex < 0) return;
             RebarXSheets shown = Current(ReadsShown());
-            bool hadSheet = Exporter.Can(shown, _shownMark);
+            bool hadSheet = RebarXExport.CanExport(shown, _shownMark);
             string was = Exporter.WhyNot(shown, _shownMark);
             Show(_drawings.Types[_picker.SelectedIndex]);
             if (HasSheet() != hadSheet || WhyNoExport() != was) _context?.Redraw();
@@ -637,7 +638,7 @@ namespace mbi.rebarx.ui
         private string WhyNoExport() => Exporter.WhyNot(Current(ReadsShown()), ChosenMark());
 
         // Whether the chosen type's sheets compose: the split's condition. The export writes all of a type's sheets together.
-        private bool HasSheet() => Exporter.Can(Current(ReadsShown()), ChosenMark());
+        private bool HasSheet() => RebarXExport.CanExport(Current(ReadsShown()), ChosenMark());
 
         // Whether the type of the mark has a sections sheet (RebarXSheet3.Needed): false where the reads are not usable.
         private bool NeedsSectionsSheet(string mark)
