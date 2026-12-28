@@ -73,6 +73,86 @@ namespace Gallery.Tests
             }
         }, theme);
 
+        [RealBrowserTheory]
+        [InlineData(Tower, "clay.light")]
+        [InlineData(Tower, "supabase.dark")]
+        [InlineData("03-fewer-bars-below.xlsx", "clay.light")]
+        [InlineData("03-fewer-bars-below.xlsx", "supabase.dark")]
+        [InlineData("16-bundled-bars.xlsx", "clay.light")]
+        [InlineData("16-bundled-bars.xlsx", "supabase.dark")]
+        public void Drawing_room(string name, string theme) => Run(name, p =>
+        {
+            Open(p);
+            p.Click(Pane);
+            Until(() => p.Is("!!document.querySelector('.pane .drawing svg text')"));
+            foreach (int height in new[] { 400, 640 })
+            {
+                p.Size(height == 400 ? 600 : 1100, height);
+                SaveDrawing(p, theme, name == Tower ? "18" : name.Substring(0, 2), height);
+                var report = p.Read(@"(() => {
+                    const room = document.querySelector('.pane .drawings'), box = room.querySelector('.drawing');
+                    const r = box.getBoundingClientRect();
+                    const labels = [...box.querySelectorAll('text')].filter(t => !t.closest('.mark'));
+                    const problems = [];
+                    for (const [i,t] of labels.entries()) {
+                        const b = t.getBoundingClientRect();
+                        if (!b.height || b.top < r.top || b.bottom > r.bottom || b.left < r.left || b.right > r.right)
+                            problems.push(t.textContent);
+                        for (const u of labels.slice(0,i)) {
+                            const a = u.getBoundingClientRect();
+                            if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)
+                                problems.push(t.textContent + '/' + u.textContent);
+                        }
+                    }
+                    const sizes = labels.map(t => parseFloat(getComputedStyle(t).fontSize) * t.getScreenCTM().a);
+                    return [room.clientHeight,box.clientHeight,labels.length,problems,Math.min(...sizes),room.scrollTop];
+                })()");
+                output.WriteLine(height + " " + report);
+                var values = Newtonsoft.Json.Linq.JArray.Parse(report);
+                Assert.Equal(name == Tower ? 19 : name.StartsWith("03") ? 14 : 18, (int)values[2]);
+                Assert.Empty(values[3]);
+                Assert.Equal(11, (double)values[4], 1);
+                Assert.Equal(0, (int)values[5]);
+                // The two capped drawings need room for the levels beside the upright strokes.
+                if (height == 400 && name != Tower)
+                    Assert.InRange((int)values[1], (int)values[0] + 1, name.StartsWith("03") ? 446 : 415);
+                else Assert.Equal((int)values[0], (int)values[1]);
+            }
+        }, theme);
+
+        [RealBrowserTheory]
+        [InlineData("clay.light")]
+        [InlineData("supabase.dark")]
+        public void Drawing_room_sheet(string theme) => Run("01-simple-pile.xlsx", p =>
+        {
+            Open(p);
+            p.Click(Pane);
+            Until(() => p.Is("!!document.querySelector('.pane .drawing svg text')"));
+            p.Click(Nav("Drawing"));
+            Until(() => p.Is("!!document.querySelector('.page .drawing svg')"));
+            foreach (int height in new[] { 640, 400 })
+            {
+                p.Size(height == 400 ? 600 : 1100, height);
+                SaveDrawing(p, theme, "sheet", height);
+                Assert.Equal("The export adds a page with the project's warnings.",
+                    p.Read<string>("document.querySelector('.page .pane-notes').innerText"));
+                Assert.True(p.Is(@"(() => {
+                    const n = document.querySelector('.page .pane-notes'), d = document.querySelector('.page .drawing');
+                    return n.scrollHeight <= n.clientHeight && n.firstChild.scrollWidth <= n.firstChild.clientWidth &&
+                        d.clientHeight >= 99 && d.getBoundingClientRect().top >= n.getBoundingClientRect().bottom &&
+                        document.querySelector('.pane').clientWidth > 0;
+                })()"));
+            }
+        }, theme);
+
+        private static void SaveDrawing(PilesPage p, string theme, string id, int height)
+        {
+            string folder = Environment.GetEnvironmentVariable("MBI_WRITE_PICTURES");
+            if (folder != null)
+                File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(folder).FullName,
+                    theme.Replace("supabase", "mint") + "-" + id + "-" + height + ".png"), p.Picture());
+        }
+
         private static void Open(PilesPage p)
         {
             p.Click(Nav("Cage"));

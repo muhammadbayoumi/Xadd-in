@@ -101,7 +101,17 @@ namespace mbi.window.web
             // pane.css divides an expanded drawing between its first part and the remaining column.
             if (!page && regions.Expanded && across >= 700 && view.Parts.Count > 1 && view.Parts.Any(p => p.Layout != null))
                 across /= 2;
-            int left = view.Parts.Any(part => part.Height == 0) ? availableHeight() : 0;
+            // Only the first annotated drawing above a stack uses the remaining height.
+            var first = !page && !regions.Expanded && view.Parts.Count > 1 ? view.Parts[0] : null;
+            int target = 0;
+            if (first?.Layout != null && first.Height > 0)
+            {
+                // The choice row adds its own padding and control above the tools. Reserve the
+                // scrollable notes' full allowance, since their wrapping depends on the browser.
+                int room = availableHeight() - (body.Choice == null ? 0 : 44) - (body.Notes.Count == 0 ? 0 : 60);
+                target = Math.Min(first.Height, Math.Max(1, room));
+            }
+            int left = view.Parts.Any(part => part.Height == 0) ? availableHeight() : target;
             if (written != null && writtenFor == (project, tab) && width == across && high == left && written.Sheet == view.Sheet &&
                 written.Parts.Count == view.Parts.Count &&
                 written.Parts.Zip(view.Parts, Same).All(same => same))
@@ -119,9 +129,10 @@ namespace mbi.window.web
             }
             foreach (var part in view.Parts)
             {
-                int height = part.Height == 0 ? left : part.Height;
-                var (scene, paper) = SceneSvg.Fit(part.Scene, across, height, measure, part.Layout);
-                parts.Add(WebMessages.Part(part.Caption, SceneSvg.Write(scene, paper, font), part.Height, part.Hidden));
+                int height = parts.Count == 0 && target > 0 ? target : part.Height;
+                var (scene, paper) = height < part.Height ? FitStack(part, across, ref height)
+                    : SceneSvg.Fit(part.Scene, across, height == 0 ? left : height, measure, part.Layout);
+                parts.Add(WebMessages.Part(part.Caption, SceneSvg.Write(scene, paper, font), height, part.Hidden));
                 Remember(scene, next);
             }
             send(WebMessages.DrawingText(Room, parts));
@@ -131,6 +142,77 @@ namespace mbi.window.web
             width = across;
             high = left;
             Mark(true);
+        }
+
+        private (Scene, PaperTransform) FitStack(DrawingPart part, int across, ref int height)
+        {
+            // Moving a label changes neither its text nor its device size. Share measurements
+            // across the layout and browser fits, only for this search.
+            var sizes = new Dictionary<(string, double), System.Drawing.SizeF>();
+            System.Drawing.SizeF Measure(Label label, double em)
+            {
+                var key = (label.Text, em);
+                if (!sizes.TryGetValue(key, out var size)) sizes.Add(key, size = measure(label, em));
+                return size;
+            }
+
+            int labels = part.Scene.Layers.Sum(layer => layer.Primitives.OfType<Label>().Count());
+            var fit = SceneSvg.Fit(part.Scene, across, height, Measure, part.Layout);
+            // Placement can change order. Sample upwards, then check every pixel of the
+            // last interval in order. Keep the original full height as the fallback.
+            if (Clear(fit.Drawing, labels, across, height, Measure)) return fit;
+            while (height < part.Height)
+            {
+                int start = height;
+                height = Math.Min(height + 8, part.Height);
+                fit = SceneSvg.Fit(part.Scene, across, height, Measure, part.Layout);
+                if (height < part.Height && !Clear(fit.Drawing, labels, across, height, Measure)) continue;
+                for (int h = start + 1; h < height; h++)
+                {
+                    var candidate = SceneSvg.Fit(part.Scene, across, h, Measure, part.Layout);
+                    if (!Clear(candidate.Drawing, labels, across, h, Measure)) continue;
+                    height = h;
+                    return candidate;
+                }
+                break;
+            }
+            return fit;
+        }
+
+        // The browser fits the arranged scene again. Check its final scale, including upright
+        // strokes that would run through words as the drawing narrows.
+        private bool Clear(Scene scene, int count, int across, int height, TextMeasure measure)
+        {
+            var shapes = scene.Layers.SelectMany(layer => layer.Primitives);
+            var labels = shapes.OfType<Label>().ToArray();
+            if (labels.Length != count) return false;
+            var paper = SceneSvg.PaperOf(scene, across, height, measure);
+            var words = new List<Bounds>();
+            var ink = new List<Bounds>();
+            foreach (var label in labels)
+            {
+                var box = FontMeasure.OnPaper(label, paper, font);
+                if (words.Any(box.Intersects)) return false;
+                words.Add(box);
+                // Capitals and figures have no descenders. Their line spacing can overlap a stroke.
+                if (label.Angle == 0 && !label.Text.Any(char.IsLower))
+                {
+                    double em = paper.PaperLength(label.Em, label.Unit);
+                    box = new Bounds(box.MinX, box.MinY + Label.DescentPerEm * em, box.MaxX,
+                                     box.MaxY - (Label.AscentPerEm - Label.CapHeightPerEm) * em);
+                }
+                ink.Add(box);
+            }
+            foreach (var line in shapes.OfType<Polyline>())
+            {
+                if (line.Bounds.Width != 0) continue;
+                double half = paper.PaperLength(line.Stroke.Width, line.Stroke.Unit) / 2;
+                // The selected stroke grows one pixel on either side, with a two-pixel halo.
+                double reach = half + paper.PaperLength(1 + Label.HaloDip, SizeUnit.Device);
+                var stroke = Bounds.Of(line.Points.Select(paper.ToPaper)).Inflate(reach, half);
+                if (ink.Any(stroke.Intersects)) return false;
+            }
+            return true;
         }
 
         private void Mark(bool redrawn)

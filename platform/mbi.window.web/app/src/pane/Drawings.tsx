@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { onStayed, tableOf } from '../body/TablesPane';
 import { Choice, ChoiceRow } from '../ChoiceRow';
 import { DrawingPane } from '../DrawingPane';
@@ -13,7 +13,8 @@ on('marked', ({ room, entities }) => {
   for (const view of active.get(room ?? 'side') ?? []) view.marked(entities);
 });
 
-export function Drawings({ pane, parts, open, visible }: {
+export function Drawings({ pane, parts, open, visible, normal }: {
+  normal?: boolean;
   pane: Pane | null; parts: ToPage['drawing']['parts']; open?: ToPage['frame']['open']; visible: boolean;
 }) {
   const room = pane?.room ?? 'side', page = room === 'page';
@@ -31,7 +32,15 @@ export function Drawings({ pane, parts, open, visible }: {
   const place = JSON.stringify(from);
   const identity = JSON.stringify([place, pane?.view, pane?.choice?.chosen, pane && parts.map(part => part.caption)]);
   const [fitted, setFitted] = useState(true);
+  const stack = useRef<HTMLDivElement>(null);
   const several = parts.length > 1;
+  const stacked = normal && several && visible;
+  const [scrolled, setScrolled] = useState(false);
+  useLayoutEffect(() => {
+    // Reopening at Fit starts at the first drawing. A zoomed view keeps its place.
+    if (stacked && fitted && stack.current) stack.current.scrollTop = 0;
+    setScrolled(!!stack.current?.scrollTop);
+  }, [stacked, identity]);
   const group = useMemo(() => {
     const views = new Set<DrawingView>(), moved = new Set<DrawingView>();
     let target = '', waiting = false;
@@ -68,7 +77,8 @@ export function Drawings({ pane, parts, open, visible }: {
 
   const drawings = parts.map((part, i) => <DrawingPane key={i} {...part} group={group} visible={visible} />);
   const content = pane?.none != null ? <div className="pane-none">{pane.none}</div> :
-      <div className="drawings" key={identity} data-several={several || undefined} onDoubleClick={group.enter}
+      <div className="drawings" ref={stack} key={identity} data-several={several || undefined} onDoubleClick={group.enter}
+        onScroll={event => setScrolled(event.currentTarget.scrollTop > 0)}
         onKeyDown={event => { if (event.key === 'Enter') group.enter(); }}>
         {drawings[0]}
         {several && <div className="drawing-column">{drawings.slice(1)}</div>}
@@ -79,13 +89,16 @@ export function Drawings({ pane, parts, open, visible }: {
     {pane && <div className="pane-tools">
       {pane.views.length > 1 && <Choice label="View" chosen={pane.view}
         items={pane.views.map(({ id, title }) => ({ id, text: title }))} choose={choose.view} />}
-      <button className="button" data-kind="plain" aria-disabled={fitted || undefined}
-        onClick={() => group.views.forEach(view => view.reset())}>Fit</button>
+      <button className="button" data-kind="plain" aria-disabled={(fitted && !(stacked && scrolled)) || undefined}
+        onClick={() => {
+          group.views.forEach(view => view.reset());
+          if (stacked && stack.current) stack.current.scrollTop = 0;
+        }}>Fit</button>
     </div>}
-    {pane && pane.notes.length > 0 && <div className="pane-notes">
+    {pane && pane.notes.length > 0 && <div className="pane-notes" tabIndex={0}>
       {pane.notes.map(({ text, go }, i) => go
-        ? <button className="fade" key={i} dir="auto" onClick={() => choose.note(text)}>{text}</button>
-        : <div key={i} className="fade" dir="auto">{text}</div>)}
+        ? <button key={i} dir="auto" onClick={() => choose.note(text)}>{text}</button>
+        : <div key={i} dir="auto">{text}</div>)}
     </div>}
     {!page && content}
   </>;
