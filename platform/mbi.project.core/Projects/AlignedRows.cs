@@ -4,17 +4,18 @@ using System.Linq;
 namespace mbi.platform.projects
 {
     /// <summary>
-    /// Which row of one version of a table is which of another: first those that are sure, then the rest by what they hold, between the rows that are sure
-    /// around them.
+    /// Which row of one version of a table is which of another, where both can have changed: first those that are sure, then the rest by what they hold,
+    /// between the rows that are sure around them. Two reads of one table are paired by all that a row holds, wherever it stands
+    /// (<see cref="mbi.platform.editing.RowPairs"/>).
     /// </summary>
-    internal sealed class RowPairs
+    internal sealed class AlignedRows
     {
         private readonly int[] _others;
         private readonly bool[] _isTaken;
 
         /// <param name="count">How many rows there are.</param>
         /// <param name="others">How many the other version has.</param>
-        internal RowPairs(int count, int others)
+        internal AlignedRows(int count, int others)
         {
             _others = Enumerable.Repeat(-1, count).ToArray();
             _isTaken = new bool[others];

@@ -185,7 +185,7 @@ namespace mbi.platform.projects
             string[] now = Keys(here), known = Keys(_from.Rows), texts = here.Select(row => Text(row, false)).ToArray();
             var then = _names.ToDictionary(n => n.Value, n => n.Key, TableReading.KeyComparer);
             Dictionary<string, int> alone = WorkedOut.Once(known);
-            var pairs = new RowPairs(here.Length, _from.Rows.Count);
+            var pairs = new AlignedRows(here.Length, _from.Rows.Count);
             for (int r = 0; r < here.Length; r++)
             {
                 string name;
@@ -444,7 +444,7 @@ namespace mbi.platform.projects
             string[] keys = Keys(now.Rows);
             int[] named = _schema.KeyHeaders.Select(h => QuestionTables.ColumnOf(_from, h)).Where(c => c >= 0).ToArray();
             bool[] isWorkedOut = Enumerable.Range(0, keys.Length).Select(r => named.Any(c => isFormula(r, c)) || (IsBlank(now.Rows[r]) && Enumerable.Range(0, _from.Headers.Count).Any(c => isFormula(r, c)))).ToArray();
-            var pairs = new RowPairs(keys.Length, _rows.Count);
+            var pairs = new AlignedRows(keys.Length, _rows.Count);
             foreach (KeyValuePair<string, int> one in WorkedOut.Once(keys))
             {
                 List<int> all;

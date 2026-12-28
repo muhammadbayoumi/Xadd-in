@@ -1099,6 +1099,109 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(numbers.Skip(1), _excel.Numbers("piles"));
         }
 
+        // ---- Which row is which, where no name tells
+
+        private void Unnamed(int position, double level) => _project.Do(b => b.InsertRow("piles", position, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("P1"), ["Level"] = CellValue.FromNumber(level) }));
+
+        // Two are typed above K1, and the one like them under it is deleted. Nobody can tell which of the two that one is, so it says nothing of the order.
+        [Fact]
+        public void Piles_with_no_mark_that_are_more_here_than_there_tell_no_order()
+        {
+            Workbook(piles: "K1 P1 -1; _ P1 -1");
+            Meets();
+            _project.Do(b => b.DeleteRow("piles", new RowRef("", _project.Edits.Current.Tables["piles"].Rows[1].SheetRow)));
+            Unnamed(0, -1);
+            Unnamed(0, -1);
+            Meets();
+            Assert.Equal("_ P1 -1; _ P1 -1; K1 P1 -1", Here("piles"));
+            Writes();
+            Meets();
+            Assert.Equal((Excel("piles"), 3), (Here("piles"), _excel.Rows("piles").Count));
+        }
+
+        // K1 was moved to the top there, and that workbook was closed unsaved. The two under it are alike, and keep their rows in the next one.
+        [Fact]
+        public void Two_alike_with_no_mark_keep_their_rows_across_another_pile()
+        {
+            Workbook(piles: "_ P1 -1; _ P1 -1; K1 P1 -3");
+            Meets();
+            _excel.Moves("piles", 2, 0);
+            Meets();
+            Assert.Equal("K1 P1 -3; _ P1 -1; _ P1 -1", Here("piles"));
+            _project.BookClosed();
+            Workbook(piles: "_ P1 -1; _ P1 -1; K1 P1 -3");
+            IReadOnlyList<int> numbers = _excel.Numbers("piles");
+            Meets();
+            Writes();
+            Assert.Equal(("_ P1 -1; _ P1 -1; K1 P1 -3", "_ P1 -1; _ P1 -1; K1 P1 -3"), (Here("piles"), Excel("piles")));
+            Assert.Equal(numbers, _excel.Numbers("piles"));
+        }
+
+        // K2 is deleted here, and K99 is typed in its place with the same type: it is not K2, whose row has what the user wrote beside it.
+        [Fact]
+        public void A_pile_that_is_typed_in_the_place_of_another_gets_a_row_of_its_own()
+        {
+            Meets();
+            int number = _excel.Numbers("piles")[1];
+            GoneHere("piles", 1);
+            _project.Do(b => b.InsertRow("piles", 1, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K99"), ["Type"] = CellValue.FromText("P1"), ["Level"] = CellValue.FromNumber(-2) }));
+            Meets();
+            Writes();
+            Assert.Equal("K1 P1 -1; K99 P1 -2; K3 P2 -3", Excel("piles"));
+            Assert.DoesNotContain(number, _excel.Numbers("piles"));
+        }
+
+        // Excel names each new pile. It stopped once K99 had come as K4, and could not be read; and the user put an empty row above it, which got the name K5.
+        // The row that has all of K99 is K99's.
+        [Fact]
+        public void The_row_that_has_all_of_a_new_pile_is_its_own()
+        {
+            _excel.Formula = ("piles", "Mark", r => CellValue.FromText(r["Level"].IsBlank ? "K5" : "K4"));
+            _excel.WorksOut = true;
+            Meets();
+            _project.Do(b => b.InsertRow("piles", 3, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K99"), ["Type"] = CellValue.FromText("P1"), ["Level"] = CellValue.FromNumber(-4) }));
+            BusyAfter(true, "piles");
+            _excel.RefuseAt = 1;
+            _excel.Done = 4;
+            Assert.Equal(WriteOutcome.Busy, _project.WriteTo(_excel).Outcome);
+            _excel.BusyTable = null;
+            _excel.Adds("piles", 3);
+            Meets();
+            JoinNote note = _project.WriteTo(_excel).News.Notes.Single();
+            Assert.Equal(("K99", "K4"), (note.Key, note.Cells.Single().There.Text));
+            Assert.Equal((Piles + "; K5 _ _; K4 P1 -4", Piles + "; K5 _ _; K4 P1 -4"), (Here("piles"), Excel("piles")));
+        }
+
+        // A level was written, Excel could not be read, and the user moved that pile, which has no mark, under K7.
+        [Fact]
+        public void A_pile_with_no_mark_that_moved_after_a_refused_look_is_found()
+        {
+            Workbook(piles: "_ P1 -1; K7 P1 -3");
+            Meets();
+            InHere("piles", 0, "Level", -5);
+            BusyAfter(true, "piles");
+            Writes(true);
+            _excel.BusyTable = null;
+            _excel.Moves("piles", 0, 1);
+            Assert.Null(_project.Meet(_excel, null).News);
+            Assert.Equal(("K7 P1 -3; _ P1 -5", "K7 P1 -3; _ P1 -5"), (Here("piles"), Excel("piles")));
+        }
+
+        [Fact]
+        public void A_row_has_one_pair()
+        {
+            var pairs = new AlignedRows(4, 3);
+            pairs.Put(1, 1);
+            pairs.Put(2, 1);
+            pairs.Put(1, 2);
+            pairs.Put(3, -1);
+            Assert.Equal(new[] { -1, 1, -1, -1 }, pairs.Others);
+            var between = new List<(int, int, int)>();
+            pairs.Between((row, after, before) => { between.Add((row, after, before)); return row == 0 ? 0 : row == 2 ? 2 : -1; });
+            Assert.Equal(new[] { (0, -1, 1), (2, 1, 3), (3, 2, 3) }, between);
+            Assert.Equal(new[] { 0, 1, 2, -1 }, pairs.Others);
+        }
+
         // Two piles with no mark hold the same, with another between them, and one of the two levels is a formula. The one that goes is the one above that one,
         // whether that has a name or only a level of its own.
         [Theory]
