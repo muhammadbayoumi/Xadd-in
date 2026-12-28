@@ -7,11 +7,19 @@ using mbi.window.pages;
 
 namespace mbi.rebarx.pages
 {
+    /// <summary>One page of RebarX in the web window (#2631). A page that comes later has its own file, and turns itself on there.</summary>
     internal abstract class ProductPage
     {
+        /// <summary>The page's id in <see cref="RebarXPages"/>.</summary>
         internal abstract string Id { get; }
+
+        /// <summary>Whether the window has the page. Nothing else is asked of one that it does not have.</summary>
         internal abstract bool Offered { get; }
+
+        /// <summary>What the page shows, from the tables as read now.</summary>
         internal abstract PageData Body();
+
+        /// <summary>Whether a change of the tables changes what <see cref="Body"/> gives.</summary>
         internal abstract bool Follows(ModelChange change);
     }
 

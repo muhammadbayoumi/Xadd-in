@@ -134,6 +134,7 @@ namespace mbi.rebarx.ui
         private readonly Dictionary<string, Panel> _bodies = new Dictionary<string, Panel>(StringComparer.Ordinal);
         // The Drawing tab's body: made when the window asks for it, and filled again at each Recognize.
         private readonly RebarXDrawingTab _drawing;
+        // The tables' parts as data, the core's results among them (#1378 part 2), from the reads now: the web window takes the same.
         private readonly RebarXParts _parts;
         private readonly RebarXReads _core;
         // What the window writes through (#1285): null where the host has no table store, or the press no workbook, and the
@@ -1025,6 +1026,8 @@ namespace mbi.rebarx.ui
             // Only a table the service writes takes data: Bar schedule, Calculate's output, never does, even with a store, as a
             // value typed there would be lost at the next Calculate (#1097).
             bool takesData = read.Found && _edits != null && RebarXTables.All.Contains(schema);
+            // The values the reading derives or takes from another table, in italics (#986, #1377 Q1 A), the core's results (#1378 part 2), and the
+            // lists a cell picks from (#1301 part c): all before the first Bind.
             if (part != null)
             {
                 foreach (BlankFallback fallback in part.Fallbacks) view.SetFallback(fallback);
@@ -1042,12 +1045,15 @@ namespace mbi.rebarx.ui
                     _cageNumbers = view.NumberFormat;
                     ShowTypeRow();
                 };
+                // The chosen type's zones alone (#1299 part b), before the first read is bound. Kept with its table while shown,
+                // so a change of type filters it again (ShowChosenType).
                 view.ShowOnly(part.Shows);
                 _zoneViews.Add((view, schema));
                 view.Disposed += (s, e) => _zoneViews.RemoveAll(kept => ReferenceEquals(kept.View, view));
             }
             if (part?.Fallbacks.Count > 0)
             {
+                // Kept while shown, so live follow sets them again (OnModelChanged).
                 _typeViews.Add((view, schema));
                 view.Disposed += (s, e) => _typeViews.RemoveAll(kept => ReferenceEquals(kept.View, view));
             }
@@ -1083,8 +1089,13 @@ namespace mbi.rebarx.ui
             return view;
         }
 
+        // A table's part of its page as data, as it is read now; null for Settings and for what Calculate prints.
         private TablePart PartOf(TableView view, TableSchema schema) => _parts.Of(schema, () => view.NumberFormat);
 
+        // The view takes data (rules 3, 4, 6 and 8): what is typed goes through the service, and the service's reads come back
+        // into it. A keyed table has its Add and its «*» row; Settings has neither. A zone table's added row is the page's to
+        // place and to fill (#1299 part b): Type and No. are then read-only and closed to a paste (TableView.SetFilled). The
+        // connection goes with the view, which a Recognize replaces, or with the content.
         private void Attach(TableView view, TableSchema schema, TablePart part)
         {
             var words = part?.Words;
@@ -1101,7 +1112,8 @@ namespace mbi.rebarx.ui
             if (part?.NewRow != null)
             {
                 foreach (string header in part.Filled) view.SetFilled(header);
-                fill = read => PartOf(view, schema)?.NewRow?.Invoke(read);
+                // With no type chosen by now there is none to give the row, and it is not sent without one.
+                fill = read => (PartOf(view, schema).NewRow ?? throw new InvalidOperationException("Cage has no pile type for the row."))(read);
             }
             if (part?.AfterDelete != null) afterDelete = deleted => PartOf(view, schema)?.AfterDelete?.Invoke(deleted);
             IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, fill, afterDelete,
@@ -1322,8 +1334,6 @@ namespace mbi.rebarx.ui
             return place < 0 ? int.MaxValue : place;
         }
 
-
-
         // Got it: the notice goes, and does not come back in this workbook.
         private void CloseUndoNotice()
         {
@@ -1366,6 +1376,7 @@ namespace mbi.rebarx.ui
             ShowTypeRow();
         }
 
+        // Piles offers the type and cap marks. Each zone table offers the project's bar sizes (#1301 part c).
         private void SetLists(TableView view, TableSchema schema)
         {
             foreach (PickList list in PartOf(view, schema).Lists) SetList(view, list);
@@ -1387,7 +1398,6 @@ namespace mbi.rebarx.ui
                 if (ReadOf(zones).Found) view.SetEmpty(part.Words.Empty, null, null);
             }
         }
-
 
         // Cage's body is made again from the next turn of the message loop, as a read is bound into a table (#979): the change
         // may be the window's own write, whose gesture is still running. With no
