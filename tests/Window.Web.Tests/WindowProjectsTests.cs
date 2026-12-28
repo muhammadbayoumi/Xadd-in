@@ -516,6 +516,32 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void Go_to_typing_opens_the_cell_that_the_banner_names()
+        {
+            var project = Start();
+            Draft(project, "5000", -1);
+            typed = null;
+            OpenPage(project, "fittings");
+            Say(WebMessages.Message("draft").Add("page", WindowFrame.PlaceOf(project.Key, "fittings"))
+                .Add("table", "fittings").Add("row", -1).Add("column", "Kind").Add("text", "Elb").Add("open", true));
+            Run();
+            OpenPage(project, "settings");
+            Press("project.save");
+            Wait("'5000' in Length is not finished");
+            Assert.DoesNotContain("'Elb' in Kind", frame);
+            Press("project.go-to-typing");
+            AtCell(project, "ducts", -1, "Length");
+
+            Say(WebMessages.Message("draft").Add("page", WindowFrame.PlaceOf(project.Key, "ducts"))
+                .Add("table", "ducts").Add("row", -1).Add("column", "Length").Add("text", "").Add("open", false));
+            Run();
+            Press("project.save");
+            Wait("'Elb' in Kind is not finished");
+            Press("project.go-to-typing");
+            AtCell(project, "fittings", -1, "Kind");
+        }
+
+        [Fact]
         public void A_refused_mark_blocks_save_and_close()
         {
             var project = Start();
