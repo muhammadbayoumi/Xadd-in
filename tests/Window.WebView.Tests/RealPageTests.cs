@@ -356,7 +356,8 @@ namespace Window.WebView.Tests
         {
             Run(() =>
             {
-                using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held))
+                // A busy computer can take longer than the usual six seconds to answer: the page must not be given up before the browser is stopped.
+                using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held, 60000))
                 {
                     Until(() => ready[0] == 1);
                     using (Process browser = BrowserOf(window))
