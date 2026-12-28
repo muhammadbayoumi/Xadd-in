@@ -774,6 +774,25 @@ namespace Platform.Tests.Editing
             Assert.Equal(new[] { N(10), N(25) }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
         }
 
+        // The window gave a blank value under a column that the table lacks, which brings none. The user added that column, filled it, and swapped two rows.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_blank_value_is_no_column_that_the_window_brought(bool isInNewRow)
+        {
+            var rig = new Rig(new[] { "No", "Name" }, new[] { N(1), T("x") }, new[] { N(2), T("y") }, new[] { N(3), T("z") });
+            RowRef one = rig.At(HeaderRow + 1), three = rig.At(HeaderRow + 3);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            EditBatch batch = isInNewRow ? new EditBatch("In").InsertRow("items", 3, new Dictionary<string, CellValue> { ["No"] = N(4), ["Name"] = T("w"), ["Length"] = None })
+                : new EditBatch("Set").Set("items", three, "Name", T("w")).Set("items", three, "Length", None);
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(batch).Status);
+            List<RowSnapshot> rows = rig.Store.Read(Items()).Snapshot.Rows.ToList();
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Length" }, new[] { new[] { N(1), T("y"), N(22) }, new[] { N(2), T("x"), N(21) } }
+                .Concat(rows.Skip(2).Select((r, i) => new[] { r["No"], r["Name"], N(23 + i) })).ToArray());
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", one, "Length", N(99))).Status);
+        }
+
         // Nobody numbered anything again: a note beside each row is no sign of it, and the edit is written.
         [Fact]
         public void Notes_that_came_beside_the_rows_are_no_new_numbers()

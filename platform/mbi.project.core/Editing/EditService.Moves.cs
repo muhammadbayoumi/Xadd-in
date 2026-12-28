@@ -77,11 +77,17 @@ namespace mbi.platform.editing
                 rows.Add(new RowSnapshot(was?.Key ?? came.Value.Key, sheetRow, cells, columnOf, schema));
             }
 
-            // Its columns are those that the window knows: with the ones that the write brought, which stand first behind the others. What the user put behind those
-            // since is not among them.
+            // Its columns are those that the window knows: with the ones that the write brought, each with a value, since a blank one brings none (#2643). They stand
+            // first behind the others; what the user put behind those since is not among them.
+            bool Brought(string header)
+            {
+                string name = TableHeaders.Normalize(header), cell = Unread.Cell(1, header).Header;
+                CellValue value;
+                return written.Cells.Any(w => w.Key.Header == cell && !w.Value.IsBlank) ||
+                       written.Came.Any(came => came != null && came.Value.Values.TryGetValue(name, out value) && !value.IsBlank);
+            }
             int known = before.Headers.Count;
-            while (known < now.Headers.Count && (written.Cells.Keys.Any(cell => cell.Header == Unread.Cell(1, now.Headers[known]).Header) ||
-                                                 written.Came.Any(came => came != null && came.Value.Values.ContainsKey(TableHeaders.Normalize(now.Headers[known]))))) known++;
+            while (known < now.Headers.Count && Brought(now.Headers[known])) known++;
             var left = new TableSnapshot(before.TableId, before.ExcelName, now.Headers.Take(known).ToList(), rows, before.Problems, before.HasFormulas, before.Fingerprint, now.HeaderRow, written.From.Count, before.Formulas);
             _left = (before, now, written, left);
             return left;
