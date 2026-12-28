@@ -1,4 +1,4 @@
-import { test, equal, until, browser, click, mouse, press, type } from './run.js';
+import { test, equal, until, browser, click, hold, mouse, press, type } from './run.js';
 import { openPage } from './page.js';
 import { ducts, sizes, tableOf, changed } from './tables.js';
 
@@ -466,12 +466,21 @@ test('A press that the wheel moves deletes nothing', async () => {
 test('A double press on a lower cell stays on it', async () => {
   const { under, sent } = await above({ ...sizes, rows: [{ id: 1, texts: ['A', '600'] }, { id: 2, texts: ['B', '400'] }] });
   const { left, top } = under.querySelector('[data-row="2"] [data-at="1"]').getBoundingClientRect();
-  for (const clickCount of [1, 2]) {
-    await mouse('mousePressed', left + 20, top + 10, { button: 'left', buttons: 1, clickCount });
-    await mouse('mouseReleased', left + 20, top + 10, { button: 'left', clickCount });
+  // At its edge the hand can let go just outside the cell.
+  for (const [clickCount, end] of [[1, top - 1], [2, top + 1]]) {
+    await mouse('mousePressed', left + 20, top + 1, { button: 'left', buttons: 1, clickCount });
+    await mouse('mouseReleased', left + 20, end, { button: 'left', clickCount });
   }
   await keys('7', 'Enter');
   equal(sent('typed').slice(1).map(({ row, column, text }) => [row, column, text]), [[2, 'Width', '7']]);
+});
+
+test('A press on the lower Add outlives Shift', async () => {
+  const { under, sent } = await above(), { left, top } = under.querySelector('[data-kind=add]').getBoundingClientRect();
+  await mouse('mousePressed', left + 10, top + 10, { button: 'left', buttons: 1, clickCount: 1 });
+  await hold('Shift', async () => {});
+  await mouse('mouseReleased', left + 10, top + 10, { button: 'left', clickCount: 1 });
+  equal(sent('add').length, 1);
 });
 
 test('A drag from under the head takes more rows', async () => {
