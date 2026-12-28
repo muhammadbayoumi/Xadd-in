@@ -34,6 +34,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX's sheets, where the piles of a type have different cut-offs, each level is now given from the highest pile to the lowest. Before, only depths were given. A new Settings choice, Levels where cut-offs differ, offers two other ways.
 - On RebarX's sheets, the elevation now writes each reinforcement zone's steel and length together, in one line beside the dimension line. A new Settings choice, Zone lengths, can put them in a break of the line instead.
 - In RebarX Settings, the bottom scroll bar now appears only when the columns need more room, even after you narrow or restore the window.
+- Messages now open over the add-in window you are using. Before, they were always centred on Excel, also when Excel was minimized or on another monitor.
 - In RebarX, text or an Excel error in a Settings cell that needs a number, such as a lap or the embedment, now says what RebarX used in its place and why. Before, it said only that the cell was wrong.
 - The window no longer opens maximized after you closed it at its normal size. This happened when you had maximized it, minimized it, brought it back and then restored it down.
 - In RebarX, a long pile whose number of main bars changes many times now gets its sheet 2. Before, the sheet was refused because the pile toe detail had no room beside the pile head detail; it now stands under it, at the same scale.
@@ -49,6 +50,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, a cell no longer keeps saying "Waiting for Excel" when you typed over a paste that was still waiting.
 - In a Windows contrast theme, Delete in the window's menus can now be read while the pointer is on it.
 - In RebarX, when fewer main bars continue down a pile, the sections spread the continuing bars around the cage and keep them in their original positions. The spacing check uses the same positions, including at laps.
+- On RebarX sheets, a section's spiral and ring details now stand beside it on one line, where the sheet has the width.
 - In RebarX's tables, a number with a comma in the wrong place is now refused. Before, 512343,80 was stored as 51234380 without a warning when Windows' decimal sign is a point.
 - In RebarX's lists, such as a bar's size, you can open and close the list while typing and go on: 1, then 2, is 12 again, not 2. After the arrow keys, Enter takes the item the list shows.
 - In RebarX, K-02 now warns of a ring longer than the stock bar only for zones with rings in the schedule.
@@ -88,6 +90,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, Z-02 now tells you when the clearance above the toe leaves no room for a spiral or a ring, even with the first level at the head.
 - RebarX no longer runs without end on some piles with very short stock bars, bundles of three and blank laps. It says that the lap is too long for the stock bar, and leaves the main bars out.
 - RebarX adjusts bundled bar cuts when the number of bars changes. If the final lap starts are still too close, a warning shows the measured and required spacing. The bars remain in the schedule and drawing.
+- In RebarX, when Excel is busy, Undo and Redo of several deleted rows now leave the table as it was. Before, the other rows kept their new numbers, and nothing could be undone or redone any more.
 
 - RebarX can resize BBS tables during Calculate even when a row change cuts through an array formula. It clears the whole blocking formula on the BBS sheet.
 - RebarX can calculate again after Excel expands the empty mass by pile type table when you type just below it.

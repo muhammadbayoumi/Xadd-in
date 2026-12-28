@@ -384,7 +384,7 @@ namespace mbiXaddin.UI.Commands
             {
                 try
                 {
-                    var owner = DialogHelper.GetExcelOwner();
+                    var owner = DialogHelper.GetDialogOwner();
                     using (var dlg = new LicenseActivationDialog(_hwid, _pcName, plansTask))
                     {
                         if (owner != null) dlg.ShowDialog(owner);

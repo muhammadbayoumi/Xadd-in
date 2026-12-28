@@ -32,6 +32,18 @@ export const onStayed = (listener: (table: string) => void) => { hear = listener
 
 const editor = () => [...open.values()].find(table => table.editing);
 
+export function confirmCell() {
+  // Restored drafts can be open in more than one table while a button has focus.
+  const editing = [...open.values()].filter(table => table.editing);
+  for (const table of editing) table.confirmCell();
+  return editing.length > 0;
+}
+
+on('finish', ({ turn }) => {
+  confirmCell();
+  post('finished', { turn });
+});
+
 // The last undo or redo with no answer yet: 0 for none. What it does to the page can take away a cell that the user opened since, and
 // then it waits for that cell.
 let step = 0;

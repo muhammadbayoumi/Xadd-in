@@ -48,7 +48,7 @@ namespace Gallery.Tests
                     var owner = WebProduct.RebarX(log);
                     using var projects = WebProduct.ProjectsFor(owner, log);
                     string path = Path.Combine(root, name);
-                    bool example = name.StartsWith("1", StringComparison.Ordinal);
+                    bool example = char.IsDigit(name[0]);
                     if (example)
                     {
                         using var from = typeof(PilesPage).Assembly.GetManifestResourceStream("Cases/" + name);

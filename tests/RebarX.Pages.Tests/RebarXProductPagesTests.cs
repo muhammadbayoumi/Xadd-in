@@ -366,6 +366,7 @@ namespace RebarX.Pages.Tests
         public void Moving_on_Cage_and_leaving_it_updates_only_the_drawing()
         {
             Open("05-two-spiral-pitches");
+            _pages.Opened("cage");
             var channel = _pages.Content.Page("cage").Selection;
             channel.Select(ZoneCell("SpiralZones", 0), SelectionSource.Page);
             var first = Drawing;
@@ -376,6 +377,7 @@ namespace RebarX.Pages.Tests
             Assert.NotEqual(first.Marked.ToArray(), Drawing.Marked.ToArray());
             Assert.Same(first.Shown.Parts.First().Scene, Drawing.Shown.Parts.First().Scene);
             _events.Clear();
+            _pages.Opened("pile-types");
             SelectType("P1");
             Assert.Equal("rebarx.drawing", Assert.Single(_events));
             Assert.Empty(Drawing.Marked);
@@ -388,6 +390,7 @@ namespace RebarX.Pages.Tests
         public void Picking_a_bar_after_a_type_change_shows_its_type_before_returning_the_zone(bool previousBody)
         {
             Open("12-three-types");
+            _pages.Opened("cage");
             var cell = ZoneCell("LongitudinalZones", 0);
             _pages.Content.Page("cage").Selection.Select(cell, SelectionSource.Page);
             var first = Drawing;

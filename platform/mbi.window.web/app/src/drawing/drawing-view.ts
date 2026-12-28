@@ -275,14 +275,18 @@ export class DrawingView {
   }
 
   marked(entities: string[]) {
+    // The user is looking at what they pressed: the drawing stays under the pointer.
+    const pressed = !this.fromWindow && !!this.picked && entities.includes(this.picked);
     this.asked = this.waits && entities;
     this.pick(entities[0] ?? '', true, false, entities);
     this.fromWindow = !!this.picked;
-    if (!this.place || !this.marks.length) return;
+    if (pressed || !this.place || !this.marks.length) return;
     const box = this.box.getBoundingClientRect(), ink = this.marks[1].getBoundingClientRect();
-    const shift = (low: number, high: number) => low < 0 ? low - 16 : high > 0 ? high + 16 : 0;
-    const dx = shift(ink.left - box.left, ink.right - box.right);
-    const dy = shift(ink.top - box.top, ink.bottom - box.bottom);
+    // Marks larger than the view move it only where none of them is in it.
+    const shift = (low: number, high: number, size: number, room: number) =>
+      size > room && low < room && high > -room ? 0 : low < 0 ? low - 16 : high > 0 ? high + 16 : 0;
+    const dx = shift(ink.left - box.left, ink.right - box.right, ink.width, box.width);
+    const dy = shift(ink.top - box.top, ink.bottom - box.bottom, ink.height, box.height);
     if (dx || dy) this.pan(dx, dy);
   }
 
