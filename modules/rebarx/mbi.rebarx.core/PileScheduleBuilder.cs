@@ -1354,6 +1354,8 @@ namespace mbi.rebarx.core
         {
             var laps = lines.SelectMany(line => line.Laps).ToLookup(l => l.Bar);
             var longer = laps[replacement.bar].FirstOrDefault(l => l.Length > replacement.used + Tol && BesideThree(l.From, l.To));
+            // Where the named zone is itself in threes, used is the longer lap: the bar's other laps are shorter.
+            var shorter = laps[replacement.bar].FirstOrDefault(l => l.Length < replacement.used - Tol);
             var others = new List<string>();
             foreach (var other in replacement.others.OrderByDescending(pair => pair.Key))
             {
@@ -1364,10 +1366,11 @@ namespace mbi.rebarx.core
                 if (longest > shortest + Tol) row += "," + IssueText.Number(longest);
                 others.Add(row);
             }
-            if (longer == null && others.Count == 0) return;
+            if (longer == null && shorter == null && others.Count == 0) return;
             Issue warning = _issues[replacement.index];
             var data = warning.Data.ToList();
             if (longer != null) data.Add(IssueText.Pair("beside", longer.Length));
+            if (shorter != null) data.Add(IssueText.Pair("away", shorter.Length));
             if (others.Count > 0) data.Add(IssueText.Pair("others", string.Join(";", others)));
             _issues[replacement.index] = new Issue(warning.RuleId, warning.Severity, warning.Cells, warning.Blocks, data);
         }

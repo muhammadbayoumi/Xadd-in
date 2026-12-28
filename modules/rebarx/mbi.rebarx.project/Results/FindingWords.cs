@@ -289,7 +289,8 @@ namespace mbi.rebarx.ui.results
             {
                 title += ", too long for a " + stock + "; " + data.Mm(Used) + " mm is used.";
                 string beside = data.Has("beside") ? " Beside bundles of three it is 20 % longer, " + data.Mm("beside") + " mm." : "";
-                detail = rule + ", so the lap of a blank cell is used." + beside + OtherLaps(data, reference) + level + " Correct " + LapOf(data.Text("role")) + ".";
+                string away = data.Has("away") ? " Away from bundles of three it is " + data.Mm("away") + " mm." : "";
+                detail = rule + ", so the lap of a blank cell is used." + beside + away + OtherLaps(data, reference) + level + " Correct " + LapOf(data.Text("role")) + ".";
             }
             else if (issue.Blocks.Count > 0)
             {

@@ -91485,7 +91485,8 @@
        "lap": 6000.0,
        "stock": 6000,
        "used": 2880.0,
-       "level": "true"
+       "level": "true",
+       "away": 2400.0
       }
      },
      {
@@ -97928,7 +97929,8 @@
        "lap": 6000.0,
        "stock": 6000,
        "used": 2880.0,
-       "level": "true"
+       "level": "true",
+       "away": 2400.0
       }
      },
      {

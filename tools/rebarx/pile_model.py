@@ -2579,6 +2579,10 @@ def schedule(case, suggest=True, rise=None):
                     and abs(lap["to"] - lap["from"] - longer) <= TOL
                     and main.ending(bar, lap["to"]) == longer for lap in actual_laps):
                 data["beside"] = longer
+            single = main(bar)
+            if single < data["used"] - TOL and any(
+                    lap["bar"] == bar and abs(lap["to"] - lap["from"] - single) <= TOL for lap in actual_laps):
+                data["away"] = single
             others = []
             for size in sorted(replaced.keys() - {bar}, reverse=True):
                 lengths = [lap["to"] - lap["from"] for lap in actual_laps if lap["bar"] == size]
