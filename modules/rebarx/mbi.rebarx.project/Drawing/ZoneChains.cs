@@ -104,17 +104,20 @@ namespace mbi.rebarx.ui.drawing
             double cage = type.Row.CageLength;
             double foot = (cage + Math.Max(PileBottom.Depth(type, cage / _down), PileBottom.SteelBelowCage(type))) / _down;
             double x = 11.8;
-            void Chain<T>(IEnumerable<T> zones, string kind, Func<T, string> bar) where T : PileZoneRow
+            void Chain<T>(IEnumerable<T> zones, string kind, Func<T, string> bar,
+                          IReadOnlyDictionary<PileZoneRow, ElevationRingGroup> repeated = null) where T : PileZoneRow
             {
                 var current = new List<(double Top, double Bottom, bool Level)>();
                 double lastLevel = double.NegativeInfinity;
                 foreach (T zone in zones)
                 {
-                    double from = zone.From / _down, to = Math.Min(foot, zone.To / _down);
+                    ElevationRingGroup group = null;
+                    if (repeated != null && repeated.TryGetValue(zone, out group) && group.Zone != zone) continue;
+                    double from = zone.From / _down, to = Math.Min(foot, (group?.To ?? zone.To) / _down);
                     if (from >= to) continue;
                     double mid = (from + to) / 2;
                     ends[from] = ends[to] = x;
-                    string figure = Length(zone.To - zone.From);
+                    string figure = group?.Dimension ?? Length(zone.To - zone.From);
                     double wide = _width(figure);
                     bool level = wide > to - from - 2;
                     // Consecutive short zones can put the centres less than one capital apart.
@@ -125,6 +128,7 @@ namespace mbi.rebarx.ui.drawing
                     ink.Add(level ? (x, lastLevel - size * (1 + Label.DescentPerEm / Label.CapHeightPerEm), lastLevel) : (x, mid - wide / 2, mid + wide / 2));
 
                     current.Add((ink.Last().Top, ink.Last().Bottom, level));
+                    if (group != null) continue; // The right-hand label gives the pitch and last spacing per zone.
                     string steel = bar(zone);
                     foreach (string words in new[] { kind + " " + steel, steel })
                     {
@@ -156,8 +160,27 @@ namespace mbi.rebarx.ui.drawing
                 "SPIRAL", z => Bar(z) + " @" + Length(PileSections.SpiralBars(type, z).First().Bar.B.Value));
             Chain(PileScenes.LongitudinalZones(type), "LONGITUDINAL", z => z.BarsPerBundle > 1
                 ? BarLabels.Zone(z, type.ShapeReference) : Length(z.Count) + " " + Bar(z));
+            var ringGroups = new Dictionary<PileZoneRow, ElevationRingGroup>();
+            if (type.Elevation.RingLeader && type.Elevation.RingLabels != RingLabelMode.PerZone)
+            {
+                foreach (var group in ElevationRingGroups.For(type, true).Where(g => g.Count > 1))
+                {
+                    // A long equation turned horizontally would cross the adjacent level column.
+                    // In a short run keep the individual dimensions and share just the leader.
+                    if (_width(group.Dimension) > (group.To - group.From) / _down - 2) continue;
+                    for (int i = group.FirstZone - 1; i < group.LastZone; i++)
+                        ringGroups[type.RingZones[i]] = group;
+                }
+            }
+            string RingLabel(RingZoneRow zone)
+            {
+                var rings = RingZone(type, zone).Rings.Where(r => !r.Placement.InCap).ToArray();
+                if (rings.Length < 2) return Bar(zone);
+                var gaps = BarLabels.RingGaps(rings.Select(r => r.At).ToArray(), zone.Spacing);
+                return Bar(zone) + " @" + gaps.First;
+            }
             Chain(PileScenes.RingZones(type).Where(z => !PileSections.Empty(type, PileTables.Rings, z)),
-                "RING", z => Bar(z) + " @" + Length(z.Spacing));
+                "RING", RingLabel, ringGroups);
             foreach (var end in ends)
             {
                 double stop = end.Value - 1.5;

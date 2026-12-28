@@ -1141,7 +1141,7 @@ namespace RebarX.UI.Tests.Drawing
             // Leave the same 450 mm cage inside the concrete when removing the 75 mm cover on both sides.
             Viewport Elevation(double side)
             {
-                var project = new PileProject(new PilePreferences(12000, 60, 60, 60, 100, cover: side),
+                var project = new PileProject(new PilePreferences(12000, 60, 60, 60, 100, cover: side, elevation: new ElevationOptions(ElevationProfile.Detailed)),
                     new[] { new PileTypeRow(0, "P1", 450 + 2 * side, null, 1500, 4) },
                     new[] { new LongitudinalZoneRow(0, "P1", 0, 900, 12, 25), new LongitudinalZoneRow(1, "P1", 900, 1500, 6, 25) },
                     new[] { Spiral(0, 0, 200, 100), Spiral(1, 200, 500, 150), Spiral(2, 500, 1500, 200) },
@@ -1183,7 +1183,7 @@ namespace RebarX.UI.Tests.Drawing
             // Ten 60 mm stretches between the two 75 mm end covers.
             var zones = Enumerable.Range(0, 10).Select(i => Spiral(i, i == 0 ? 0 : 75 + 60 * i,
                 i == 9 ? 750 : 135 + 60 * i, i % 2 == 0 ? 100 : 120)).ToArray();
-            var project = new PileProject(new PilePreferences(12000, 60, 60, 60, 100, cover: 75),
+            var project = new PileProject(new PilePreferences(12000, 60, 60, 60, 100, cover: 75, elevation: new ElevationOptions(ElevationProfile.Detailed)),
                 new[] { new PileTypeRow(0, "P1", 600, null, 750, 4) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 750, 12, 25) },
                 zones, Array.Empty<RingZoneRow>(), Array.Empty<PileRow>());
             var type = PileSchedule.Build(project).Types.Single();

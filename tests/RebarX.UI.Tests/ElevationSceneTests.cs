@@ -161,12 +161,15 @@ namespace RebarX.UI.Tests
             Assert.Equal(fit.WorldCentre, view.WorldCentre);
         }
 
+        // The full leader-placement fixtures exercise the Detailed elevation.
+        private static readonly ElevationOptions Detailed = new ElevationOptions(ElevationProfile.Detailed);
+
         private const string Bar1 = "drawing.bar.1";
         private const string Bar2 = "drawing.bar.2";
         private const string Bar3 = "drawing.bar.3";
 
         internal static PileTypeSchedule BarEnd(double end, double change = 5000, bool shared = true)
-            => Drawing.PileBottomTests.Type(new double?[] { 100, 100 }, cutOffs: new[] { -2.0, shared ? -2 : -3 },
+            => Drawing.PileBottomTests.Type(new double?[] { 100, 100 }, elevation: Detailed, cutOffs: new[] { -2.0, shared ? -2 : -3 },
                 runs: new[] { new LongitudinalZoneRow(0, "P1", 0, change, 12, 25), new LongitudinalZoneRow(1, "P1", change, end, 12, 20) });
 
         /// <summary>Only the lower mark gives its end, as a depth where the cut-offs differ.</summary>
@@ -197,7 +200,7 @@ namespace RebarX.UI.Tests
         [InlineData(25)]
         public void Bar_bottom_keeps_the_normal_bar_callouts(double lower)
         {
-            var type = Drawing.PileBottomTests.Type(new double?[] { 100 }, runs: new[]
+            var type = Drawing.PileBottomTests.Type(new double?[] { 100 }, elevation: Detailed, runs: new[]
             {
                 new LongitudinalZoneRow(0, "P1", 0, 5000, 24, 25),
                 new LongitudinalZoneRow(1, "P1", 5000, 9000, 12, lower)
@@ -243,7 +246,7 @@ namespace RebarX.UI.Tests
         public void One_cage_counts_a_pitch_that_returns_after_another_pitch()
         {
             var type = PileSchedule.Build(new PileProject(
-                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                new PilePreferences(12000, 60, 48, 48, 100, elevation: Detailed, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
                 new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 4500, 12, 25), new LongitudinalZoneRow(1, "P1", 4500, 9000, 6, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 6000, 12, 150),
@@ -421,7 +424,7 @@ namespace RebarX.UI.Tests
         public void The_lower_of_two_pieces_of_one_mark_says_where_it_ends()
         {
             var type = PileSchedule.Build(new PileProject(
-                new PilePreferences(12000, 60, 60, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100, maxLiftedCageLength: Example.AnyCage, fullStockBars: FullStockBars.FromBottom),
+                new PilePreferences(12000, 60, 60, 48, 100, elevation: Detailed, cover: 100, projection: 40, embedment: 75, bottomCover: 100, maxLiftedCageLength: Example.AnyCage, fullStockBars: FullStockBars.FromBottom),
                 new[] { new PileTypeRow(0, "P1", 1200, 100, 30000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 30500, 12, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 30000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 30000, 20, 2000) },
                 new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -32.1, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1500) })).Types.Single();
@@ -453,9 +456,9 @@ namespace RebarX.UI.Tests
             Assert.DoesNotContain(LapCallouts(type), text => text.Contains(" OF "));
         }
 
-        internal static PileTypeSchedule PairedPile(bool fewer = false, double change = 20900)
+        internal static PileTypeSchedule PairedPile(bool fewer = false, double change = 20900, ElevationOptions elevation = null)
             => PileSchedule.Build(new PileProject(
-                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100),
+                new PilePreferences(12000, 43.75, 50, 48, 80, elevation: elevation ?? Detailed, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100),
                 new[] { new PileTypeRow(0, "P1", 1000, 100, 24900, 1) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, change, 26, 32, 2),
                         fewer ? new LongitudinalZoneRow(1, "P1", change, 24900, 13, 32) : new LongitudinalZoneRow(1, "P1", 20900, 24900, 26, 25, 2) },
@@ -1359,7 +1362,7 @@ namespace RebarX.UI.Tests
                 default: throw new ArgumentOutOfRangeException(nameof(row));
             }
             return PileSchedule.Build(new PileProject(
-                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, maxLiftedCageLength: lift),
+                new PilePreferences(12000, 43.75, 50, 48, 80, elevation: Detailed, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, maxLiftedCageLength: lift),
                 new[] { new PileTypeRow(0, "P1", diameter, 100, cage, 1) }, zones.ToArray(),
                 new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
                 new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -2 - (cage + 100) / 1000, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1500) })).Types.Single();
@@ -1490,7 +1493,7 @@ namespace RebarX.UI.Tests
         }
 
         private static PileTypeSchedule Case24() => PileSchedule.Build(new PileProject(
-                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100, maxLiftedCageLength: 24000),
+                new PilePreferences(12000, 60, 48, 48, 100, elevation: Detailed, cover: 100, projection: 40, embedment: 75, bottomCover: 100, maxLiftedCageLength: 24000),
                 new[] { new PileTypeRow(0, "P1", 1200, 100, 27400, 1) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 20500, 24, 25, 2), new LongitudinalZoneRow(1, "P1", 20500, 21900, 12, 25),
                         new LongitudinalZoneRow(2, "P1", 21900, 27400, 24, 25, 2) },
@@ -1511,7 +1514,7 @@ namespace RebarX.UI.Tests
         }
 
         private static PileTypeSchedule Added(double cage, AddedBarsStart start, params (double From, double To, int Count)[] zones) => PileSchedule.Build(new PileProject(
-            new PilePreferences(12000, 40, 40, 40, 100, cover: 75, addedBarsStart: start, spiralEndTurns: SpiralEndTurns.None, maxLiftedCageLength: Example.AnyCage),
+            new PilePreferences(12000, 40, 40, 40, 100, elevation: Detailed, cover: 75, addedBarsStart: start, spiralEndTurns: SpiralEndTurns.None, maxLiftedCageLength: Example.AnyCage),
             new[] { new PileTypeRow(0, "P1", 1200, 75, cage, 1) }, zones.Select((z, i) => new LongitudinalZoneRow(i, "P1", z.From, z.To, z.Count, 25)).ToArray(),
             new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 100) }, new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2500) }, new PileRow[0], null)).Types.Single();
 
@@ -1667,7 +1670,7 @@ namespace RebarX.UI.Tests
             double[] Column(int bundle)
             {
                 var project = new PileProject(
-                    new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                    new PilePreferences(12000, 60, 48, 48, 100, elevation: new ElevationOptions(ElevationProfile.Detailed, RingLabelMode.PerZone), cover: 100, projection: 40, embedment: 75, bottomCover: 100),
                     new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
                     new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 24, 25, bundle) },
                     new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
@@ -1694,7 +1697,7 @@ namespace RebarX.UI.Tests
 
         private static PileTypeSchedule Dotted(double cage, double pitch, double rings, FullStockBars stock = FullStockBars.FromTop)
             => PileSchedule.Build(new PileProject(
-                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100, fullStockBars: stock),
+                new PilePreferences(12000, 60, 48, 48, 100, elevation: Detailed, cover: 100, projection: 40, embedment: 75, bottomCover: 100, fullStockBars: stock),
                 new[] { new PileTypeRow(0, "P1", 1200, 100, cage, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, pitch) },
                 rings > 0 ? new[] { new RingZoneRow(0, "P1", 0, cage, 20, rings) } : new RingZoneRow[0],
@@ -1817,7 +1820,7 @@ namespace RebarX.UI.Tests
         {
             // docs/rebarx/cases/21: the H32 bars run one lap down into the zone of H25, and «13×2H25» had its dot on one of them.
             var type = PileSchedule.Build(new PileProject(
-                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, maxLiftedCageLength: 12000),
+                new PilePreferences(12000, 43.75, 50, 48, 80, elevation: Detailed, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, maxLiftedCageLength: 12000),
                 new[] { new PileTypeRow(0, "TP1", 1000, 100, 24900, 1) },
                 new[] { new LongitudinalZoneRow(0, "TP1", 0, 20900, 26, 32, 2), new LongitudinalZoneRow(1, "TP1", 20900, 24900, 26, 25, 2) },
                 new[] { new SpiralZoneRow(0, "TP1", 0, 20900, 16, 150), new SpiralZoneRow(1, "TP1", 20900, 24900, 12, 150) },
@@ -2699,7 +2702,7 @@ namespace RebarX.UI.Tests
             var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, addedBarsStart: AddedBarsStart.OneLapAbove,
                                                              roundAsCode: false, projection: projection, embedment: embedment,
                                                               barsPastZoneChange: past, barsPastZoneChangeLength: pastLength,
-                                                              ringDistribution: ringDistribution, maxLiftedCageLength: lifted), new[] { type },
+                                                              ringDistribution: ringDistribution, maxLiftedCageLength: lifted, elevation: Detailed), new[] { type },
                                           longitudinal, spiral, rings,
                                           new[] { new PileRow(0, "A1", mark, 1000.0, 2000.0, cutOff1, toe, cap: cap), new PileRow(1, "A2", mark, 1003.6, 2000.0, cutOff2, toe + cutOff2 - cutOff1, cap: cap) },
                                           capThickness.HasValue ? new[] { new PileCapRow(0, "PC1", capThickness.Value) } : null);

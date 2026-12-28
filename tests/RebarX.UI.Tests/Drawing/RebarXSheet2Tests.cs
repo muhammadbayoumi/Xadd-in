@@ -1005,7 +1005,8 @@ namespace RebarX.UI.Tests.Drawing
         {
             int height = 9000 / zones;
             var project = new PileProject(
-                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100,
+                                    elevation: new ElevationOptions(ElevationProfile.Detailed, RingLabelMode.PerZone)),
                 new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
                 runs ? new[] { new LongitudinalZoneRow(0, "P1", 0, 3000, 16, 32), new LongitudinalZoneRow(1, "P1", 3000, 6000, 12, 25),
                                new LongitudinalZoneRow(2, "P1", 6000, 9000, 10, 16) }

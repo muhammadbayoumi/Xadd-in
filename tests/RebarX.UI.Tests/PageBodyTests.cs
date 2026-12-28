@@ -22,6 +22,32 @@ namespace RebarX.UI.Tests
     public partial class RebarXEditingTests
     {
         [Fact]
+        public void Elevation_ring_labels_offer_three_choices_and_support_undo() => DrawingTabTests.OnSta(() =>
+        {
+            var store = new Store();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.SettingsPage).Single();
+                var grid = Descendants(view).OfType<DataGridView>().Single(g => g.AccessibleName == "Pile elevation");
+                var cell = grid.Rows.Cast<DataGridViewRow>().Single(r => r.Cells["Column"].Value as string == "Ring labels").Cells["Value"];
+                RingLabelMode Read() => PileInput.Read(Example.Workbook(store.Tables.Read(RebarXTables.Settings).Snapshot)).Project.Preferences.Elevation.RingLabels;
+                Assert.Equal(RingLabelMode.Grouped, Read());
+                grid.CurrentCell = cell;
+                Assert.True(grid.BeginEdit(true));
+                var choices = Assert.IsAssignableFrom<ComboBox>(grid.EditingControl);
+                Assert.Equal(new[] { "B - Group matching zones", "A - One label per zone", "C - Ring table" }, choices.Items.Cast<string>());
+                choices.SelectedItem = "C - Ring table";
+                Assert.True(grid.EndEdit());
+                Application.DoEvents();
+                Assert.Equal(RingLabelMode.Table, Read());
+                Service(rig).Undo();
+                Assert.Equal(RingLabelMode.Grouped, Read());
+                Service(rig).Redo();
+                Assert.Equal(RingLabelMode.Table, Read());
+            });
+        });
+
+        [Fact]
         public void Custom_section_switches_edit_the_settings_row_and_undo()
         {
             var store = new Store();
@@ -552,7 +578,7 @@ namespace RebarX.UI.Tests
                 // TableView.Record is the platform's own internal, out of this project's reach: the record is found as the
                 // two tests above find it, by the grids of its sections, over the table's own grid.
                 DataGridView table = Grid(settings);
-                Assert.Equal(new[] { "Design and code", "Detailing and fabrication", "Drawing sheet", "Pile sections" },
+                Assert.Equal(new[] { "Design and code", "Detailing and fabrication", "Drawing sheet", "Pile sections", "Pile elevation" },
                              Descendants(settings).OfType<DataGridView>().Where(g => g != table).Select(g => g.AccessibleName));
             });
         }
@@ -608,7 +634,7 @@ namespace RebarX.UI.Tests
                 DataGridView table = Grid(settings);
                 List<DataGridView> sections = Sections(settings);
                 string H(string core) => RebarXTables.HeaderOf(PileTables.Settings, core);
-                Assert.Equal(new[] { "Design and code", "Detailing and fabrication", "Drawing sheet", "Pile sections" }, sections.Select(g => g.AccessibleName));
+                Assert.Equal(new[] { "Design and code", "Detailing and fabrication", "Drawing sheet", "Pile sections", "Pile elevation" }, sections.Select(g => g.AccessibleName));
                 // Design and code, ACI 315R-18 Part A: the rows no column holds first, the steel's density and the bar mass
                 // (#1024), then the code's minimum lap, then the engineer's columns.
                 Assert.Equal(new[]
@@ -644,6 +670,9 @@ namespace RebarX.UI.Tests
                     "Pitch and axial rise", "Stock length and turns", "Spiral lap on detail", "Cuts per cage",
                     "End turns on detail", "Ring detail", "Ring diameter and lap length", "Ring count and length",
                 }, Column(sections[3]));
+                Assert.Equal(new[] {
+                    "Elevation profile", "Ring labels", "Elevation main leader", "Elevation bundles", "Elevation spiral leader", "Elevation ring leader",
+                }, Column(sections[4]));
                 // The values are the table's one row's: the stock length as the grid shows it, with its unit.
                 DataGridViewRow stock = Row(sections, H(PileTables.StockLength));
                 int stockColumn = table.Columns[H(PileTables.StockLength)].Index;
@@ -706,6 +735,7 @@ namespace RebarX.UI.Tests
                     "What the detailer and the supplier decide. ACI 315R-18, Part B.",
                     "What every drawing sheet prints in its title block and notes.",
                     "Choose Custom to use the switches below. The other profiles keep your choices for later.",
+                    "Ring labels apply whenever rings are labelled. Choose Custom to use the four switches.",
                 }, sections.Select(g => g.AccessibleDescription));
                 // The rows that say where their value comes from; every other row says nothing.
                 var sources = new Dictionary<string, string>
@@ -821,6 +851,8 @@ namespace RebarX.UI.Tests
                     { H(PileTables.SettingOutPiles), "Key plan piles" },
                     { H(PileTables.CoordinateGrid), "WGS 84 / UTM zone 38N" },
                     { "Section profile", "Standard" },
+                    { "Elevation profile", "Standard" },
+                    { "Ring labels", "B - Group matching zones" },
                 };
                 // The box beside the code (#1556) is an option too: blank, it is ticked, as the reading takes it.
                 Assert.Equal("d", Row(sections, H(PileTables.Projection)).Cells["Unit"].Value);
@@ -834,6 +866,12 @@ namespace RebarX.UI.Tests
                 {
                     var cell = Assert.IsAssignableFrom<DataGridViewCheckBoxCell>(Row(sections, header).Cells["Value"]);
                     Assert.Equal(!header.EndsWith(" leader", StringComparison.Ordinal), cell.Value);
+                }
+                foreach (string header in Column(sections[4]).Skip(2))
+                {
+                    var cell = Assert.IsAssignableFrom<DataGridViewCheckBoxCell>(Row(sections, header).Cells["Value"]);
+                    Assert.Equal(header == "Elevation spiral leader" || header == "Elevation ring leader", cell.Value);
+                    switches.Add(header);
                 }
                 Assert.Equal(expected.Keys.Concat(switches).Concat(new[] { H(PileTables.RoundAsCode), H(PileTables.ShowLapSections), H(PileTables.SpiralIntoCap), "Spiral and rings 75 mm from head", H(PileTables.ProjectionUnit) }).OrderBy(k => k, StringComparer.Ordinal),
                              RebarXTables.BlankChoices(PileTables.Settings).Select(c => c.Key).OrderBy(k => k, StringComparer.Ordinal));

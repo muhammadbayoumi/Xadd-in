@@ -223,7 +223,7 @@ namespace mbi.rebarx.ui
                     spiralAtCageJoint: Option<SpiralAtCageJoint>(PileTables.SpiralAtCageJoint, setting),
                     fullStockBars: Option<FullStockBars>(PileTables.FullStockBars, setting),
                     detailingReference: Option<DetailingReference>(PileTables.DetailingReference, setting),
-                    sections: ReadSections(setting)),
+                    sections: ReadSections(setting), elevation: ReadElevation(setting)),
                 Map(tables, PileTables.Types, (i, cell) => new PileTypeRow(i, Mark(cell(PileTables.Type)), Number(cell(PileTables.Diameter)),
                     Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)),
                     Optional(cell(PileTables.BottomCover)), Optional(cell(PileTables.CslTubes)),
@@ -537,6 +537,21 @@ namespace mbi.rebarx.ui
 
         private static T Option<T>(string column, Func<string, CellValue> setting) where T : struct, Enum
             => Option<T>(PileTables.Settings, column, setting);
+
+        private static ElevationOptions ReadElevation(Func<string, CellValue> setting)
+        {
+            ElevationProfile profile = Option<ElevationProfile>(PileTables.ElevationProfile, setting);
+            RingLabelMode labels = Option<RingLabelMode>(PileTables.RingLabels, setting);
+            if (profile != ElevationProfile.Custom) return new ElevationOptions(profile, labels);
+
+            var defaults = ElevationOptions.Standard;
+            bool Read(string key, bool fallback) => Flag(key, setting, fallback) ?? fallback;
+            return new ElevationOptions(profile, labels,
+                mainLeader: Read(PileTables.ElevationMainLeader, defaults.MainLeader),
+                bundles: Read(PileTables.ElevationBundles, defaults.Bundles),
+                spiralLeader: Read(PileTables.ElevationSpiralLeader, defaults.SpiralLeader),
+                ringLeader: Read(PileTables.ElevationRingLeader, defaults.RingLeader));
+        }
 
         private static SectionOptions ReadSections(Func<string, CellValue> setting)
         {

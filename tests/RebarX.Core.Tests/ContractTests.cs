@@ -53,6 +53,12 @@ namespace RebarX.Core.Tests
                 { "SectionRingDetail", "SectionRingDetail" },
                 { "SectionRingDimensions", "SectionRingDimensions" },
                 { "SectionRingText", "SectionRingText" },
+                { "ElevationProfile", "ElevationProfile" },
+                { "RingLabels", "RingLabels" },
+                { "ElevationMainLeader", "ElevationMainLeader" },
+                { "ElevationBundles", "ElevationBundles" },
+                { "ElevationSpiralLeader", "ElevationSpiralLeader" },
+                { "ElevationRingLeader", "ElevationRingLeader" },
                 { "BarPastSizeChange", "BarPastSizeChange" },
                 { "AddedBarsStart", "AddedBarsStart" },
                 { "BarsPastZoneChange", "BarsPastZoneChange" },
@@ -245,6 +251,8 @@ namespace RebarX.Core.Tests
             // The options of a table's row, not of Settings: a blank cell takes No, 0.
             Assert.Equal("No=0, Yes=1", Choices(typeof(TestPile)));
             Assert.Equal("Standard=0, Minimal=1, Detailed=2, Custom=3", Choices(typeof(SectionProfile)));
+            Assert.Equal("Standard=0, Minimal=1, Detailed=2, Custom=3", Choices(typeof(ElevationProfile)));
+            Assert.Equal("Grouped=0, PerZone=1, Table=2", Choices(typeof(RingLabelMode)));
         }
 
         /// <summary>A class's public string constants, by name.</summary>

@@ -136,7 +136,7 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        public async Task Section_settings_survive_saving_and_switching_profiles(bool legacy)
+        public async Task Drawing_settings_survive_saving_and_switching_profiles(bool legacy)
         {
             var host = new NoHost();
             var product = new RebarXProduct(() => DateTimeOffset.Now, SheetFontFile.Read);
@@ -156,7 +156,8 @@ namespace RebarX.UI.Tests
                     // Existing tables keep their physical columns. Simulate the user appending just the 17 new headers in Excel.
                     int index = Array.FindIndex(tables, t => t.TableId == PileTables.Settings);
                     TableContent old = tables[index];
-                    string[] added = RebarXTables.Settings.Columns.Select(c => c.Header).SkipWhile(h => h != "Section profile").ToArray();
+                    string[] added = RebarXTables.Settings.Columns.Select(c => c.Header).SkipWhile(h => h != "Section profile")
+                        .TakeWhile(h => h != "Elevation profile").ToArray();
                     Assert.Equal(17, added.Length);
                     Assert.Empty(added.Intersect(old.Headers));
                     tables[index] = new TableContent(old.TableId, old.ExcelName, old.HeaderRow, old.Headers.Concat(added).ToArray(),
@@ -169,12 +170,24 @@ namespace RebarX.UI.Tests
                 var at = new RowRef(row.Key, row.SheetRow);
                 if (!legacy) Assert.Equal("Standard", row["Section profile"].Text);
                 Assert.Equal(SectionProfile.Standard, PileInput.Read(project.Edits.Current).Project.Preferences.Sections.Profile);
+                Assert.Equal(RingLabelMode.Grouped, PileInput.Read(project.Edits.Current).Project.Preferences.Elevation.RingLabels);
                 Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Choose custom annotations")
                     .Set(PileTables.Settings, at, "Section profile", CellValue.FromText("Custom"))
                     .Set(PileTables.Settings, at, "Section cover", CellValue.FromBoolean(false))
                     .Set(PileTables.Settings, at, "Main bar leader", CellValue.FromBoolean(true))).Status);
                 Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Show standard annotations")
                     .Set(PileTables.Settings, at, "Section profile", CellValue.FromText("Standard"))).Status);
+                if (!legacy)
+                {
+                    Assert.Equal("B - Group matching zones", row["Ring labels"].Text);
+                    Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Save custom elevation choices")
+                        .Set(PileTables.Settings, at, "Elevation profile", CellValue.FromText("Custom"))
+                        .Set(PileTables.Settings, at, "Ring labels", CellValue.FromText("C - Ring table"))
+                        .Set(PileTables.Settings, at, "Elevation main leader", CellValue.FromBoolean(true))
+                        .Set(PileTables.Settings, at, "Elevation ring leader", CellValue.FromBoolean(false))).Status);
+                    Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Show standard elevation")
+                        .Set(PileTables.Settings, at, "Elevation profile", CellValue.FromText("Standard"))).Status);
+                }
                 string saved = Path.Combine(folder, "saved.xlsx");
                 Assert.Equal(FileProblem.None, (await projects.SaveAsAsync(project, saved, false)).Problem);
                 projects.Close(project);
@@ -187,8 +200,69 @@ namespace RebarX.UI.Tests
                     .Set(PileTables.Settings, new RowRef(row.Key, row.SheetRow), "Section profile", CellValue.FromText("Custom"))).Status);
                 Assert.False(Settings().Cover);
                 Assert.True(Settings().MainLeader);
+                ElevationOptions Elevation() => PileInput.Read(reopened.Edits.Current).Project.Preferences.Elevation;
+                Assert.Equal(legacy ? RingLabelMode.Grouped : RingLabelMode.Table, Elevation().RingLabels);
+                Assert.True(Elevation().RingLeader);
+                Assert.False(Elevation().MainLeader);
+                if (!legacy)
+                {
+                    Assert.Equal(EditStatus.Written, reopened.Edits.Submit(new EditBatch("Restore custom elevation")
+                        .Set(PileTables.Settings, new RowRef(row.Key, row.SheetRow), "Elevation profile", CellValue.FromText("Custom"))).Status);
+                    Assert.Equal(RingLabelMode.Table, Elevation().RingLabels);
+                    Assert.False(Elevation().RingLeader);
+                    Assert.True(Elevation().MainLeader);
+                }
             }
             finally { Directory.Delete(folder, true); }
+        }
+
+        [Theory]
+        [InlineData(null, null, ElevationProfile.Standard, RingLabelMode.Grouped, false, true)]
+        [InlineData("Standard", "A - One label per zone", ElevationProfile.Standard, RingLabelMode.PerZone, false, true)]
+        [InlineData("Detailed", "B - Group matching zones", ElevationProfile.Detailed, RingLabelMode.Grouped, true, true)]
+        [InlineData("Minimal", "C - Ring table", ElevationProfile.Minimal, RingLabelMode.Table, false, false)]
+        [InlineData("Custom", null, ElevationProfile.Custom, RingLabelMode.Grouped, false, true)]
+        [InlineData("invalid", "C - Ring table", ElevationProfile.Standard, RingLabelMode.Table, false, true)]
+        [InlineData("Detailed", "invalid", ElevationProfile.Detailed, RingLabelMode.Grouped, true, true)]
+        public void Elevation_choices_reach_each_type_without_changing_the_bars(string choice, string labels,
+            ElevationProfile profile, RingLabelMode mode, bool main, bool transverse)
+        {
+            object[] cells = Example.Rows()[PileTables.Settings][0];
+            var headers = RebarXTables.Settings.Columns.Select(c => c.Header).ToList();
+            Array.Resize(ref cells, headers.Count);
+            cells[headers.IndexOf("Elevation profile")] = choice;
+            cells[headers.IndexOf("Ring labels")] = labels;
+            var table = Example.Settings(cells);
+            if (choice == "invalid" || labels == "invalid")
+                Assert.True(Assert.Single(table.Problems).IsWarning);
+            else Assert.Empty(table.Problems);
+            var input = PileInput.Read(Example.Workbook(table));
+            var schedule = PileSchedule.Build(input.Project);
+            Assert.Equal(Example.ModelKgTotal, schedule.KgTotal, 6);
+            var options = input.Project.Preferences.Elevation;
+            Assert.NotEmpty(schedule.Types);
+            Assert.All(schedule.Types, t => Assert.Same(options, t.Elevation));
+            Assert.Equal(profile, options.Profile);
+            Assert.Equal(mode, options.RingLabels);
+            Assert.Equal(main, options.MainLeader);
+            Assert.Equal(main, options.Bundles);
+            Assert.Equal(transverse, options.SpiralLeader);
+            Assert.Equal(transverse, options.RingLeader);
+        }
+
+        [Fact]
+        public void Custom_elevation_switches_are_independent_of_each_other_and_the_section()
+        {
+            string[] headers = { "Elevation main leader", "Elevation bundles", "Elevation spiral leader", "Elevation ring leader" };
+            for (int i = 0; i < headers.Length; i++)
+            {
+                var values = headers.ToDictionary(h => h, h => (object)(h == headers[i]));
+                values["Elevation profile"] = "Custom";
+                var prefs = ReadSettings(values);
+                var e = prefs.Elevation;
+                Assert.Equal(headers.Select(h => h == headers[i]), new[] { e.MainLeader, e.Bundles, e.SpiralLeader, e.RingLeader });
+                Assert.Equal(SectionProfile.Standard, prefs.Sections.Profile);
+            }
         }
 
         [Theory]

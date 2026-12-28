@@ -773,10 +773,11 @@ namespace mbi.rebarx.core
                                   IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
                                   IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones,
                                   IEnumerable<CageZone> zones, PileTypeCap cap, double? cutOff, bool barsCollide, bool leftOut,
-                                  CageLayout layout, SectionOptions sections)
+                                  CageLayout layout, SectionOptions sections, ElevationOptions elevation)
         {
             Layout = layout;
             Sections = sections ?? SectionOptions.Standard;
+            Elevation = elevation ?? ElevationOptions.Standard;
             Row = row;
             BarsCollide = barsCollide;
             DrawingStops = barsCollide || leftOut || !spiralInsideDiameter.HasValue;
@@ -817,6 +818,9 @@ namespace mbi.rebarx.core
 
         /// <summary>The project's visibility choices for section drawings.</summary>
         public SectionOptions Sections { get; }
+
+        /// <summary>The project's annotation choices for elevations.</summary>
+        public ElevationOptions Elevation { get; }
 
         /// <summary>The type's mark, trimmed.</summary>
         public string Mark { get; }

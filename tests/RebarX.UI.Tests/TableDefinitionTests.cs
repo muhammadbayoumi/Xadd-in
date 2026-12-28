@@ -128,6 +128,12 @@ namespace RebarX.UI.Tests
                     "Ring detail | Boolean | optional | ",
                     "Ring diameter and lap length | Boolean | optional | ",
                     "Ring count and length | Boolean | optional | ",
+                    "Elevation profile | Choice | optional |  | Standard; Minimal; Detailed; Custom",
+                    "Ring labels | Choice | optional |  | B - Group matching zones; A - One label per zone; C - Ring table",
+                    "Elevation main leader | Boolean | optional | ",
+                    "Elevation bundles | Boolean | optional | ",
+                    "Elevation spiral leader | Boolean | optional | ",
+                    "Elevation ring leader | Boolean | optional | ",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -397,6 +403,8 @@ namespace RebarX.UI.Tests
                 CellValue.FromBoolean(true), CellValue.FromBoolean(true), CellValue.FromBoolean(true),
                 CellValue.FromBoolean(true), CellValue.FromBoolean(true), CellValue.FromBoolean(true),
                 CellValue.FromBoolean(true), CellValue.FromBoolean(true), CellValue.FromBoolean(true), CellValue.FromBoolean(true),
+                CellValue.FromText("Standard"), CellValue.FromText("B - Group matching zones"),
+                CellValue.FromBoolean(false), CellValue.FromBoolean(false), CellValue.FromBoolean(true), CellValue.FromBoolean(true),
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

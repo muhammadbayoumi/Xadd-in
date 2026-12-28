@@ -1156,10 +1156,14 @@ namespace RebarX.UI.Tests
                                         "Spiral leader", "Ring leader", "Spiral detail", "Spiral outside diameter",
                                         "Pitch and axial rise", "Stock length and turns", "Spiral lap on detail", "Cuts per cage",
                                         "End turns on detail", "Ring detail", "Ring diameter and lap length", "Ring count and length",
+                                        "Elevation profile", "Ring labels", "Elevation main leader", "Elevation bundles",
+                                        "Elevation spiral leader", "Elevation ring leader",
                                       },
                          headers.Skip(embedment + 1));
-            Assert.Equal(52, settings.Problems.Count);
+            Assert.Equal(58, settings.Problems.Count);
             Assert.Equal(SectionProfile.Standard, input.Project.Preferences.Sections.Profile);
+            Assert.Equal(ElevationProfile.Standard, input.Project.Preferences.Elevation.Profile);
+            Assert.Equal(RingLabelMode.Grouped, input.Project.Preferences.Elevation.RingLabels);
             Assert.True(input.Project.Preferences.TransverseBelowHead);
             Assert.False(input.Project.Preferences.SpiralIntoCap);
             Assert.True(double.IsNaN(input.Project.Preferences.SpiralIntoCapLength));

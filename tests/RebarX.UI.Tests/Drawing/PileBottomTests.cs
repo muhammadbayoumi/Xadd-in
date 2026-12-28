@@ -18,10 +18,10 @@ namespace RebarX.UI.Tests.Drawing
 
         // One type of a 1,200 mm pile and a 9 m cage, or the size given, its bottom cover 100 mm; each pile's shaft below the cage, mm.
         internal static PileTypeSchedule Type(double?[] below, double diameter = 1200, double cage = 9000, double? cap = null, double[] cutOffs = null, double bottomCover = 100,
-                                              LongitudinalZoneRow[] runs = null, double pitch = 150)
+                                              LongitudinalZoneRow[] runs = null, double pitch = 150, ElevationOptions elevation = null)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 30, 100, cover: 75, projection: 40, embedment: 75, bottomCover: bottomCover),
+                new PilePreferences(12000, 60, 60, 30, 100, cover: 75, projection: 40, embedment: 75, bottomCover: bottomCover, elevation: elevation),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, below.Length) },
                 runs ?? new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, pitch) },
                 new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },

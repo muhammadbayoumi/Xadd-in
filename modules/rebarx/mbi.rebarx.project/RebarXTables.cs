@@ -350,7 +350,15 @@ namespace mbi.rebarx.ui
                 Flag(PileTables.TransverseBelowHead, PilePreferences.DefaultTransverseBelowHead),
                 // Append drawing preferences so older workbooks retain every existing position.
                 Option<SectionProfile>(PileTables.SectionProfile, warnOnInvalidChoice: true),
-            }.Concat(SectionSwitch.All.Select(s => Flag(s.Key, s.Start, s.Header))).ToArray());
+            }.Concat(SectionSwitch.All.Select(s => Flag(s.Key, s.Start, s.Header))).Concat(new[]
+            {
+                Option<ElevationProfile>(PileTables.ElevationProfile, warnOnInvalidChoice: true),
+                Option<RingLabelMode>(PileTables.RingLabels, RingLabelName, warnOnInvalidChoice: true),
+                Flag(PileTables.ElevationMainLeader, ElevationOptions.Standard.MainLeader, "Elevation main leader"),
+                Flag(PileTables.ElevationBundles, ElevationOptions.Standard.Bundles, "Elevation bundles"),
+                Flag(PileTables.ElevationSpiralLeader, ElevationOptions.Standard.SpiralLeader, "Elevation spiral leader"),
+                Flag(PileTables.ElevationRingLeader, ElevationOptions.Standard.RingLeader, "Elevation ring leader"),
+            }).ToArray());
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
                                               + Header(PileTables.Cover) + " or " + Header(PileTables.BottomCover) + " takes the one in Settings; a blank " + Header(PileTables.PileCount)
@@ -731,6 +739,17 @@ namespace mbi.rebarx.ui
             var spec = new ColumnSpec(header ?? Words(core), ColumnType.Choice, required, choices: words, warnOnInvalidChoice: warnOnInvalidChoice);
             CellValue start = required ? CellValue.Empty : CellValue.FromText(words.First(w => choices[w] == 0));
             return new Column(core, spec, start, choices);
+        }
+
+        private static string RingLabelName(RingLabelMode mode)
+        {
+            switch (mode)
+            {
+                case RingLabelMode.Grouped: return "B - Group matching zones";
+                case RingLabelMode.PerZone: return "A - One label per zone";
+                case RingLabelMode.Table: return "C - Ring table";
+                default: throw new ArgumentOutOfRangeException(nameof(mode));
+            }
         }
 
         /// <summary>A bundle's stagger as Settings offers it, "1.3 laps" or "One lap" (#1501): a name has no way to write 1.3.</summary>

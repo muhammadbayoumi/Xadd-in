@@ -120,7 +120,7 @@ namespace mbi.rebarx.ui
         internal static RecordRow LegalOwnerRow { get; } = RecordRow.Column(RebarXTables.LegalOwnerSpec.Header, null);
 
         /// <summary>
-        /// The first three groups retain their order (#1291 Q4, option A). Pile sections follows the sheet settings.
+        /// The first three groups retain their order (#1291 Q4, option A). Sections and elevations follow the sheet settings.
         /// Every column of Settings is one section's row alone, and each row keeps
         /// the Source it had: the grouping moves no value. A Source that holds only while the value is the default says so
         /// ("Default: …"). The rest are blank until #296 writes the window's words (#1022, D1).
@@ -208,6 +208,9 @@ namespace mbi.rebarx.ui
                 Row(RebarXTables.Notes))),
             new RecordSection("Pile sections", "Choose Custom to use the switches below. The other profiles keep your choices for later.",
                 new[] { Row(PileTables.SectionProfile) }.Concat(SectionSwitch.All.Select(s => Row(s.Key))).ToArray()),
+            new RecordSection("Pile elevation", "Ring labels apply whenever rings are labelled. Choose Custom to use the four switches.",
+                Shown(Row(PileTables.ElevationProfile), Row(PileTables.RingLabels), Row(PileTables.ElevationMainLeader),
+                      Row(PileTables.ElevationBundles), Row(PileTables.ElevationSpiralLeader), Row(PileTables.ElevationRingLeader))),
         };
 
         // Who decides a value, and what a blank one takes (#1132).

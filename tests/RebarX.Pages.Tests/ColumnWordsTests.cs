@@ -45,6 +45,7 @@ namespace RebarX.Pages.Tests
                 "Spiral leader", "Ring leader", "Spiral detail", "Spiral outside diameter",
                 "Pitch and axial rise", "Stock length and turns", "Spiral lap on detail", "Cuts per cage",
                 "End turns on detail", "Ring detail", "Ring diameter and lap length", "Ring count and length",
+                "Elevation profile", "Ring labels", "Elevation main leader", "Elevation bundles", "Elevation spiral leader", "Elevation ring leader",
             };
             expected.AddRange(choices.Select(header => (PileTables.Settings, header, "Left blank, so RebarX takes this choice.")));
             Assert.Equal(expected, ColumnWords.Columns());

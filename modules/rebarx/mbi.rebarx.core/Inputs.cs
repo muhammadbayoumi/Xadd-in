@@ -131,6 +131,19 @@ namespace mbi.rebarx.core
         /// <summary>Custom profile switch for ring count and length.</summary>
         public const string SectionRingText = "SectionRingText";
 
+        /// <summary>Profile for annotations on the elevation.</summary>
+        public const string ElevationProfile = "ElevationProfile";
+        /// <summary>How to label ring zones on the elevation.</summary>
+        public const string RingLabels = "RingLabels";
+        /// <summary>Custom switch for main bar callouts.</summary>
+        public const string ElevationMainLeader = "ElevationMainLeader";
+        /// <summary>Custom switch for bundle counts.</summary>
+        public const string ElevationBundles = "ElevationBundles";
+        /// <summary>Custom switch for spiral callouts.</summary>
+        public const string ElevationSpiralLeader = "ElevationSpiralLeader";
+        /// <summary>Custom switch for ring labels and tables.</summary>
+        public const string ElevationRingLeader = "ElevationRingLeader";
+
         /// <summary>Column: which bar runs on past a change of bar size (<see cref="BarPastSizeChange"/>).</summary>
         public const string BarPastSizeChange = "BarPastSizeChange";
 
@@ -856,6 +869,7 @@ namespace mbi.rebarx.core
         /// <param name="spiralIntoCap">Continue the head spiral and rings above cut-off as loose bars.</param>
         /// <param name="spiralIntoCapLength">Their height in mm, or NaN to stop 75 mm below the shortest projection.</param>
         /// <param name="sections">The section drawing options, or Standard when omitted.</param>
+        /// <param name="elevation">The elevation drawing options, or Standard with grouped rings when omitted.</param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, BarPastSizeChange barPastSizeChange = BarPastSizeChange.Larger,
                                AddedBarsStart addedBarsStart = AddedBarsStart.AtZoneTop,
@@ -885,7 +899,8 @@ namespace mbi.rebarx.core
                                FullStockBars fullStockBars = FullStockBars.FromTop,
                                DetailingReference detailingReference = DetailingReference.Aci318Of2025,
                                bool spiralIntoCap = false, double spiralIntoCapLength = double.NaN,
-                               bool? transverseBelowHead = DefaultTransverseBelowHead, SectionOptions sections = null)
+                               bool? transverseBelowHead = DefaultTransverseBelowHead, SectionOptions sections = null,
+                               ElevationOptions elevation = null)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -895,6 +910,7 @@ namespace mbi.rebarx.core
             MaxAggregateSize = maxAggregateSize;
             ShowLapSections = showLapSections;
             Sections = sections ?? SectionOptions.Standard;
+            Elevation = elevation ?? ElevationOptions.Standard;
             BarPastSizeChange = barPastSizeChange;
             AddedBarsStart = addedBarsStart;
             LapClearSpacing = lapClearSpacing;
@@ -969,6 +985,9 @@ namespace mbi.rebarx.core
 
         /// <summary>Visibility of section annotations and adjacent bar details.</summary>
         public SectionOptions Sections { get; }
+
+        /// <summary>Visibility and grouping of elevation annotations.</summary>
+        public ElevationOptions Elevation { get; }
 
         // #1222, #1692. EN 1536 7.5.2.6–7: the 80 mm allowance applies along the lap only.
         // The project treats 100 as the default. Any other specified minimum holds everywhere.

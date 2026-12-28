@@ -768,53 +768,83 @@ namespace mbi.rebarx.ui.drawing
             var named = new HashSet<(string Mark, PileCage Cage, bool Ends, string Lines)>();
             foreach (var (bar, x, first) in drawn)
             {
+                // The end level is significant even when the left detail already identifies the bar.
+                if (!type.Elevation.MainLeader && !Ends(bar)) continue;
                 if (!type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark)) continue;
                 var stand = Stand(bar, x);
                 if (!named.Add((bar.Mark, Cage(bar), stand.Ends, stand.Lines))) continue;
                 string name = BarLabels.Of(new[] { bar.Mark }, stand.Lines.Split(',').Length, bar.Bar, type.ShapeReference, null, null);
                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, bar.Mark),
-                                         stand.Ends ? new[] { name, "BOTTOM " + Level(type, lowest) } : new[] { name },
+                                         !type.Elevation.MainLeader ? new[] { "BAR BOTTOM " + Level(type, lowest) }
+                                         : stand.Ends ? new[] { name, "BOTTOM " + Level(type, lowest) } : new[] { name },
                                          stand.Places, first ? (bar.From + bar.To) / 2 : bar.From + 0.3 * (bar.To - bar.From)));
             }
 
-            double firstFrom = stretches.Count == 0 ? 0 : stretches.Min(s => s.Bar.From);
-            foreach ((BarPlacement stretch, IReadOnlyList<string> spiralMarks) in stretches)
+            if (type.Elevation.SpiralLeader && stretches.Count > 0)
             {
-                SpiralHalf[] front = Winding(type, stretch, across / down).Where(half => half.Front).ToArray();
-                // It names the pitch, so it points at a turn that has it, where the stretch holds one.
-                (double First, double Last, double X)[] places = clear.OnSpiral(front.Any(half => half.AtPitch) ? front.Where(half => half.AtPitch).ToArray() : front);
-                if (places.Length == 0) continue;
-                var words = new List<string>();
-                if (spiralCounts && stretches.Any(other => other.Bar != stretch && other.Marks.Any(spiralMarks.Contains)))
+                double firstFrom = stretches.Min(s => s.Bar.From);
+                foreach ((BarPlacement stretch, IReadOnlyList<string> spiralMarks) in stretches)
                 {
-                    var own = type.Placements.Where(p => p.Table == stretch.Table && p.Row == stretch.Row && Math.Abs(p.From - stretch.From) <= Slack);
-                    // A last bar cut at the stock length has the stock bars' mark, and counts with them.
-                    foreach (var mark in own.GroupBy(p => p.Mark))
-                        words.Add(BarLabels.Of(new[] { mark.Key }, mark.Sum(p => p.PerPile), stretch.Bar.Bar, type.ShapeReference,
-                                              words.Count == 0 ? stretch.Bar.B : null, null));
+                    SpiralHalf[] front = Winding(type, stretch, across / down).Where(half => half.Front).ToArray();
+                    // It names the pitch, so it points at a turn that has it, where the stretch holds one.
+                    (double First, double Last, double X)[] places = clear.OnSpiral(front.Any(half => half.AtPitch) ? front.Where(half => half.AtPitch).ToArray() : front);
+                    if (places.Length == 0) continue;
+                    var words = new List<string>();
+                    if (spiralCounts && stretches.Any(other => other.Bar != stretch && other.Marks.Any(spiralMarks.Contains)))
+                    {
+                        var own = type.Placements.Where(p => p.Table == stretch.Table && p.Row == stretch.Row && Math.Abs(p.From - stretch.From) <= Slack);
+                        // A last bar cut at the stock length has the stock bars' mark, and counts with them.
+                        foreach (var mark in own.GroupBy(p => p.Mark))
+                            words.Add(BarLabels.Of(new[] { mark.Key }, mark.Sum(p => p.PerPile), stretch.Bar.Bar, type.ShapeReference,
+                                                  words.Count == 0 ? stretch.Bar.B : null, null));
+                    }
+                    else words.Add(BarLabels.Of(spiralMarks, null, stretch.Bar.Bar, type.ShapeReference, stretch.Bar.B.Value, null));
+                    if (stretch.From > firstFrom + Slack && (insideTops || type.Cages.Take(type.Cages.Count - 1).Any(cage => Math.Abs(cage.To - stretch.From) <= Slack)))
+                        words.Add("TOP " + Level(type, stretch.From));
+                    if (turns) words.AddRange(SpiralWinding.Lines(SpiralWinding.Words(type, stretch), RebarXSheet2.CalloutRoomMm));
+                    callouts.Add(new Callout(new EntityRef(PileEntities.Bar, stretch.Mark), words.ToArray(), places, (stretch.From + stretch.To) / 2));
                 }
-                else words.Add(BarLabels.Of(spiralMarks, null, stretch.Bar.Bar, type.ShapeReference, stretch.Bar.B.Value, null));
-                if (stretch.From > firstFrom + Slack && (insideTops || type.Cages.Take(type.Cages.Count - 1).Any(cage => Math.Abs(cage.To - stretch.From) <= Slack)))
-                    words.Add("TOP " + Level(type, stretch.From));
-                if (turns) words.AddRange(SpiralWinding.Lines(SpiralWinding.Words(type, stretch), RebarXSheet2.CalloutRoomMm));
-                callouts.Add(new Callout(new EntityRef(PileEntities.Bar, stretch.Mark), words.ToArray(), places, (stretch.From + stretch.To) / 2));
             }
 
             bool hasLastGap = false;
-            double highestRing = type.Rings.Where(r => !r.Placement.InCap).Select(r => r.At).DefaultIfEmpty().Min();
-            foreach (RingZoneRow zone in type.RingZones)
+            if (type.Elevation.RingLeader)
             {
-                var runs = (cageRings ? DetailParts.CageRuns(type, zone) : DetailParts.RingRuns(DetailParts.RingZone(type, zone).Rings.Where(r => !r.Placement.InCap), zone.Spacing))
-                    .Where(run => !run.Rings[0].Placement.InCap).ToArray();
-                foreach (var (mark, rings, firstGap, lastGap) in runs)
+                var mode = type.Elevation.RingLabels;
+                var groups = ElevationRingGroups.For(type, mode != RingLabelMode.PerZone, cageRings);
+                hasLastGap = groups.Any(g => g.Run.Last != null);
+                if (mode == RingLabelMode.Table)
                 {
-                    hasLastGap |= lastGap != null;
-                    string label = BarLabels.Of(new[] { mark }, rings.Length, zone.Bar, type.ShapeReference, null, null) + (firstGap == null ? "" : " @" + firstGap);
-                    var words = new List<string> { lastGap == null ? label : label + "," };
-                    if (lastGap != null) words.Add("LAST " + lastGap);
-                    if (cageRings && ringTops && rings[0].At > highestRing) words.Add("TOP " + Level(type, rings[0].At));
-                    double middle = runs.Length == 1 ? (zone.From + zone.To) / 2 : (rings[0].At + rings[rings.Length - 1].At) / 2;
-                    callouts.Add(new Callout(new EntityRef(PileEntities.Bar, mark), words.ToArray(), clear.OnRings(rings), middle));
+                    // Each mark has a leader of its own. The table rows preserve individual runs
+                    // even when the same mark appears again deeper down the cage.
+                    foreach (var mark in groups.GroupBy(g => g.Run.Mark))
+                    {
+                        // Clear each run separately. Otherwise the single clearest ring can be
+                        // several cages away and force the leader across a lap or section letter.
+                        var places = mark.SelectMany(g => clear.OnRings(g.Rings)).ToArray();
+                        var table = new ElevationRingTable(type, mark.ToArray());
+                        callouts.Add(new Callout(new EntityRef(PileEntities.Bar, mark.Key), new[] { table.Title },
+                            places, (places.First().First + places.Last().Last) / 2, table: table));
+                    }
+                }
+                else
+                {
+                    double highest = groups.Select(g => g.Rings[0].At).DefaultIfEmpty().Min();
+                    bool numbered = groups.Any(g => g.Count > 1);
+                    foreach (var group in groups)
+                    {
+                        var (mark, rings, firstGap, lastGap) = group.Run;
+                        var words = new List<string>();
+                        bool repeated = group.Count > 1;
+                        if (numbered) words.Add((repeated ? "ZONES " : "ZONE ") + group.Range);
+                        string label = BarLabels.Of(new[] { mark }, rings.Length, group.Zone.Bar, type.ShapeReference, null, null)
+                                     + (firstGap == null ? "" : " @" + firstGap);
+                        words.Add(lastGap == null ? label : label + ",");
+                        if (lastGap != null) words.Add("LAST " + lastGap + (!repeated ? "" : lastGap.Length > 6 ? " EACH" : " PER ZONE"));
+                        if (repeated) words.Add($"{group.Count} \u00D7 {rings.Length} = {group.Rings.Length} RINGS");
+                        if (cageRings && ringTops && rings[0].At > highest && (!numbered || group.Split))
+                            words.Add("TOP " + Level(type, rings[0].At));
+                        callouts.Add(new Callout(new EntityRef(PileEntities.Bar, mark), words.ToArray(), clear.OnRings(group.Rings), group.Middle));
+                    }
                 }
             }
 
@@ -892,7 +922,7 @@ namespace mbi.rebarx.ui.drawing
             }
             // Keep LAST on its own line. If there is no room for the cover, reserve
             // its row alongside the rings and reduce the pitch without shrinking the text.
-            if (hasLastGap && PastToe())
+            if ((hasLastGap || type.Elevation.RingLabels == RingLabelMode.Table) && PastToe())
             {
                 dense = true;
                 column = Column();
@@ -916,6 +946,7 @@ namespace mbi.rebarx.ui.drawing
             }
 
             // Keep the column's order and pitch even if a short zone has to put its name below the column.
+            if (!type.Elevation.Bundles) return column;
             int before = callouts.Count;
             foreach (var zone in PileScenes.LongitudinalZones(type).Where(z => z.BarsPerBundle > 1))
             {
@@ -997,7 +1028,7 @@ namespace mbi.rebarx.ui.drawing
                 for (int i = column.Count - 1; i >= 0; i--)
                 {
                     Callout callout = column[i];
-                    int lines = callout.Lines.Length;
+                    int lines = callout.RowCount;
                     double last = (callout.Preferred > length ? under : Math.Min(under, foot)) - (lines - 1) * pitch;
                     latest[callout] = new[] { last }.Concat(Edges(lines)).Where(at => at <= last && IsClear(at, lines)).DefaultIfEmpty(last).Max();
                     under = latest[callout] - pitch;
@@ -1024,7 +1055,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 bool free = row >= column.Count;
                 Callout callout = free ? floating[row - column.Count] : column[row];
-                int lines = callout.Lines.Length;
+                int lines = callout.RowCount;
                 double span = (lines - 1) * pitch, preferred = callout.Preferred;
                 double[] edges = Edges(lines);
                 bool Clear(double at) => IsClear(at, lines);
@@ -1103,9 +1134,14 @@ namespace mbi.rebarx.ui.drawing
                 primitives.Add(new Polyline(callout.Entity, dotAt == textAt
                                                 ? new[] { Place(dotX, dotAt), Place(leaderEnd, textAt) }
                                                 : new[] { Place(dotX, dotAt), Place(elbow, textAt), Place(leaderEnd, textAt) }, false, leader));
-                for (int i = 0; i < lines; i++)
-                    primitives.Add(new Label(callout.Entity, Place(text, textAt + i * pitch), callout.Lines[i], CalloutMm, SizeUnit.Paper,
-                                             LabelAlignment.MiddleLeft, 0, PileRoles.Annotation));
+                if (callout.Table != null)
+                    callout.Table.Draw(primitives, callout.Entity, text, textAt, across, pitch);
+                else
+                {
+                    for (int i = 0; i < lines; i++)
+                        primitives.Add(new Label(callout.Entity, Place(text, textAt + i * pitch), callout.Lines[i], CalloutMm, SizeUnit.Paper,
+                                                 LabelAlignment.MiddleLeft, 0, PileRoles.Annotation));
+                }
                 if (callout.Inner.HasValue)
                     primitives.Add(new Polyline(callout.Entity, new[] { Place(callout.Inner.Value, dotAt), Place(dotX, dotAt) }, false, leader));
                 taken.Add((Math.Min(textAt, dotAt), Math.Max(textAt + span, dotAt)));
@@ -1122,7 +1158,7 @@ namespace mbi.rebarx.ui.drawing
         private sealed class Callout
         {
             internal Callout(EntityRef entity, string[] lines, (double First, double Last, double X)[] places, double preferred, double? inner = null,
-                             (double First, double Last, double X)[] bundle = null)
+                             (double First, double Last, double X)[] bundle = null, ElevationRingTable table = null)
             {
                 Entity = entity;
                 Lines = lines;
@@ -1130,11 +1166,14 @@ namespace mbi.rebarx.ui.drawing
                 Preferred = preferred;
                 Inner = inner;
                 Bundle = bundle;
+                Table = table;
             }
 
             internal EntityRef Entity { get; }
 
             internal string[] Lines { get; }
+            internal ElevationRingTable Table { get; }
+            internal int RowCount => Table?.RowCount ?? Lines.Length;
 
             internal (double First, double Last, double X)[] Places { get; }
 
