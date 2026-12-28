@@ -120,7 +120,7 @@ namespace mbi.window.web
             if (frame.PageBody is TablesBody) return;
             if (count) send(WebMessages.Message(WebMessages.Answer).Add("edit", numbers.Highest).Add("page", string.Empty).ToString());
             EndTyping();
-            if (drawn) send(WebMessages.WordsText(string.Empty));
+            if (drawn && !(frame.PageBody is ResultsBody)) send(WebMessages.WordsText(string.Empty));
             drawn = false;
             if (open == null) return;
             // The page shows no table now: none of them speaks until a body has them again, and then they go whole.

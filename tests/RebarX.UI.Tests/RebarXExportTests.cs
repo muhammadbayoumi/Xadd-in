@@ -78,7 +78,7 @@ namespace RebarX.UI.Tests
             var sheets = Sheets(Example.Workbook(tables.Concat(ExportTests.CaseTables(false, false)).ToArray()));
             _dialogs.Answer = name => Path.Combine(_folder, "chosen - Sheet 2.pdf");
             Assert.Equal("Saved chosen - Sheet 2.pdf.", _export.Run(false, sheets, "P1", null, () => true));
-            Assert.Equal(new[] { "chosen - Sheet 2.pdf", "chosen - Sheet 3.pdf", "chosen - Sheet 4.pdf" },
+            Assert.Equal(new[] { "chosen - Bar schedule.pdf", "chosen - Sheet 2.pdf", "chosen - Sheet 3.pdf", "chosen - Sheet 4.pdf" },
                 Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(n => n));
         }
 
@@ -136,15 +136,17 @@ namespace RebarX.UI.Tests
             Assert.Equal("old dxf", File.ReadAllText(dxf));
         }
 
+        // A pitch that the schedule rounds to 145 (Z-07): the one warning of the example, which has none of its own.
+        private static TableSnapshot RoundedPitch() => Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 12, 148));
+
         [Fact]
         public void SecondExportKeepsEarlierWarnings()
         {
-            Assert.NotNull(_export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge.xlsx", () => true));
+            Assert.NotNull(_export.Run(false, Sheets(Example.Workbook(RoundedPitch())), "P1", "Bridge.xlsx", () => true));
             string page = Path.Combine(_folder, "Bridge - Warnings.pdf");
             byte[] earlier = File.ReadAllBytes(page);
-            var clean = Sheets(Example.Workbook(Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 16, 1195))));
             Assert.Equal("Saved Bridge - P1 - Sheet 2.pdf. No warnings now: Bridge - Warnings.pdf is from an earlier export.",
-                _export.Run(false, clean, "P1", "Bridge.xlsx", () => true));
+                _export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge.xlsx", () => true));
             Assert.Equal(earlier, File.ReadAllBytes(page));
         }
 
@@ -165,15 +167,61 @@ namespace RebarX.UI.Tests
             Assert.Throws<ArgumentNullException>(() => _export.After(1, null));
         });
 
+        /// <summary>A type whose only zone has no bar size has a cage and no bar: its sheets are saved, and no A4 bar schedule (#2635).</summary>
+        [Fact]
+        public void TypeWithNoBars_SavesItsSheetsAndNoBarSchedule()
+        {
+            var sheets = Sheets(Example.Workbook(
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 18000, 12, null)),
+                Sheet.Read(RebarXTables.SpiralZones), Sheet.Read(RebarXTables.RingZones)));
+            Assert.Empty(sheets.Schedule.Types.Single(type => type.Mark == "P1").Bars);
+            Assert.True(_export.Can(sheets, "P1"), _export.WhyNot(sheets, "P1"));
+            _dialogs.Answer = name => Path.Combine(_folder, name);
+            Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge.xlsx", () => true));
+            Assert.Empty(_dialogs.Errors);
+            string[] files = Directory.GetFiles(_folder).Select(Path.GetFileName).ToArray();
+            Assert.Contains("Bridge - P1 - Sheet 2.pdf", files);
+            Assert.Contains("Bridge - P1 - Sheet 3.pdf", files);
+            Assert.DoesNotContain(files, file => file.Contains("Bar schedule") || file.Contains("BBS"));
+        }
+
+        /// <summary>
+        /// A long type's name in a long folder: where the sheets' own names fit under Windows' limit so does the A4 bar schedule's,
+        /// since " - BBS" is shorter than " - Sheet 3" (#2635). One character less in the folder, and the full name fits.
+        /// </summary>
+        [Theory]
+        [InlineData(240, "Bar schedule")]
+        [InlineData(241, "BBS")]
+        public void LongTypeNameInALongFolder_ShortensOnlyWhereItMust(int length, string view)
+        {
+            string stem = "Bridge - " + new string('P', 60);
+            // The folder that makes the path of "<stem> - Bar schedule.pdf" exactly as long as asked.
+            int room = length - 1 - (stem + " - Bar schedule.pdf").Length;
+            string deep = _folder;
+            while (deep.Length < room)
+            {
+                int left = room - deep.Length - 1;
+                // Never a last part of no letters.
+                deep = Path.Combine(deep, new string('d', left > 41 ? 40 : left));
+            }
+            Assert.Equal(room, deep.Length);
+            Directory.CreateDirectory(deep);
+            _dialogs.Answer = name => Path.Combine(deep, stem + " - Sheet 2.pdf");
+            Assert.NotNull(_export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge.xlsx", () => true));
+            Assert.Empty(_dialogs.Errors);
+            Assert.Equal(new[] { stem + " - " + view + ".pdf", stem + " - Sheet 2.pdf", stem + " - Sheet 3.pdf" },
+                Directory.GetFiles(deep, stem + "*").Select(Path.GetFileName).OrderBy(n => n));
+        }
+
         [Fact]
         public void SlashAndLongPath()
         {
-            var sheets = Sheets(Example.Workbook(Example.Settings(Example.SettingsRow().Concat(new object[] { "East/West" }).ToArray())));
+            var sheets = Sheets(Example.Workbook(RoundedPitch(), Example.Settings(Example.SettingsRow().Concat(new object[] { "East/West" }).ToArray())));
             string deep = Directory.CreateDirectory(Path.Combine(_folder, new string('a', 223 - _folder.Length))).FullName;
             _dialogs.Answer = name => Path.Combine(deep, "s.pdf");
             Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge.xlsx", () => true));
             Assert.Equal("East_West - P1 - Sheet 2.pdf", Assert.Single(_dialogs.Asked));
-            Assert.Equal(new[] { "s - Sheet 3.pdf", "s.pdf", "Warnings.pdf" },
+            Assert.Equal(new[] { "s - BBS.pdf", "s - Sheet 3.pdf", "s.pdf", "Warnings.pdf" },
                 Directory.GetFiles(deep).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
         }
 

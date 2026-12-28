@@ -28,6 +28,7 @@ namespace mbi.window.web
         private readonly PaneView _pane, _page;
         private bool _sizing;
         private readonly TablesView _tables;
+        private readonly ResultsView _results;
         private int _height;
         private string _caption;
         private bool _openPane, _ready, _disposed;
@@ -75,6 +76,7 @@ namespace mbi.window.web
             places = places ?? new FramePlaces();
             _frame = new WindowFrame(_send, _later, _regions, new FramePlaces(places.Top, places.Menu, () => _settings.Account(places.Account())));
             _tables = new TablesView(_frame, _send, _later, separators, clipboard);
+            _results = new ResultsView(_frame, _send, separators);
             _selections = new PageSelections(_frame, _tables.SessionOf, _send);
             var face = new TrueTypeFont(font);
             _pane = new PaneView(_frame, _regions, face, _send, _selections, page: false, availableHeight: () => Math.Max(1, _height - RowsOverTheDrawing));
@@ -175,6 +177,7 @@ namespace mbi.window.web
                 if (answer == FrameAnswer.NotMine) answer = _settings.Receive(message);
                 if (answer == FrameAnswer.NotMine) answer = _pane.Receive(message);
                 if (answer == FrameAnswer.NotMine) answer = _page.Receive(message);
+                if (answer == FrameAnswer.NotMine) answer = _results.Receive(message);
                 if (answer == FrameAnswer.NotMine) answer = _tables.Receive(message);
                 answer.Log(message, _log.Info);
             }
@@ -188,6 +191,7 @@ namespace mbi.window.web
             SendWidths();
             if (_caption != null) _send(_caption);
             _tables.Ready();
+            _results.Ready();
             _pane.Ready();
             _page.Ready();
             _frame.Ready();
@@ -203,6 +207,7 @@ namespace mbi.window.web
             _pane.Dispose();
             _page.Dispose();
             _selections.Dispose();
+            _results.Dispose();
             _tables.Dispose();
             _frame.Dispose();
         }
