@@ -40,6 +40,7 @@ namespace mbi.window.webview
         private IThreadTurns _turns;
         // The browser was ended by the watch, on its thread.
         private volatile bool _held;
+        private bool _said;
 
         public WebViewBrowser(WebWindow window, WebEngine engine, IModuleLog log)
         {
@@ -130,8 +131,12 @@ namespace mbi.window.webview
             _window.BrowserSilent = null;
             // Before the process is let go: the watch ends it by its handle.
             _turns?.Dispose();
-            if (_held) _engine.Abandon(_environment);
-            if (_silent >= MostSilent && !Answered)
+            if (_held)
+            {
+                _engine.Abandon(_environment);
+                SayHeld();
+            }
+            else if (_silent >= MostSilent && !Answered)
             {
                 _log.Warning("The page's browser does not answer and is ended.");
                 Kill(_process);
@@ -210,6 +215,14 @@ namespace mbi.window.webview
             }
         }
 
+        // Once: the browser's end is told by WebView2, or the window closes before that.
+        private void SayHeld()
+        {
+            if (!_held || _said) return;
+            _said = true;
+            _log.Warning("The page's browser held the window's thread and was ended.");
+        }
+
         private void Prepare(CoreWebView2 core)
         {
             CoreWebView2Settings settings = core.Settings;
@@ -258,7 +271,7 @@ namespace mbi.window.webview
             if (repair != PageRepair.None) Ended?.Invoke(repair);
             // Last: a log that throws must not keep the page from coming back.
             _log.Warning("WebView2 reports " + kind + ", " + reason + ".");
-            if (_held) _log.Warning("The page's browser held the window's thread and was ended.");
+            SayHeld();
         }
     }
 }
