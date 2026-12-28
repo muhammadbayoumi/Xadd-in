@@ -120,9 +120,9 @@ namespace RebarX.UI.Tests
                 Sheet.Row("P1", 1, 10000, 26, 32, 2), Sheet.Row("P1", 2, 8000, 13, 32, null)));
             PileInput input = PileInput.Read(workbook);
             PileTypeSchedule type = PileSchedule.Build(input.Project).Types.Single();
-            Assert.Equal(PileSections.CutsOf(type).Select(c => c.At < 10000 ? "13\u00D72H32" : "13H32"),
+            Assert.Equal(PileSections.CutsOf(type).Select(c => c.At < 10000 ? "13\u00D72H32" : "13 H32"),
                          PileSections.CutsOf(type).Select(c => Named(type, c).Single().Text));
-            Assert.Contains("P1 has bundled main bars: 13\u00D72H32, then 13H32.", BbsSummary.Lines(BbsSchedule.Of(input)));
+            Assert.Contains("P1 has bundled main bars: 13\u00D72H32, then 13 H32.", BbsSummary.Lines(BbsSchedule.Of(input)));
 
             PileInput single = PileInput.Read(Bundled(bundle: 1));
             Assert.Empty(Named(P1(bundle: 1), PileSections.CutsOf(P1(bundle: 1)).First()));
@@ -153,7 +153,7 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData(26, 2, "13\u00D72H32")]
         [InlineData(27, 3, "9\u00D73H32")]
-        [InlineData(26, 1, "26H32")]
+        [InlineData(26, 1, "26 H32")]
         public void A_zone_is_named_by_its_bundles(int count, int bundle, string words)
         {
             PileTypeSchedule type = P1(count: count, bundle: bundle);

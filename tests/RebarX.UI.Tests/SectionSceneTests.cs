@@ -321,7 +321,7 @@ namespace RebarX.UI.Tests
         [InlineData(19, "C", "NO MAIN BARS", false, "(03) \u00B7 H12 @150|(06) \u00B7 H20", 0)]
         [InlineData(16, "A", "13\u00D72H32", true, "(01) \u00B7 52 H32|(03) \u00B7 H16 @150|(08) \u00B7 H20", 52)]
         [InlineData(16, "B", "13\u00D72H32", false, "(01) \u00B7 26 H32|(03) \u00B7 H16 @150|(08) \u00B7 H20", 26)]
-        [InlineData(16, "C", "13H32", false, "(02) \u00B7 13 H32|(06) \u00B7 H12 @150|(08) \u00B7 H20", 13)]
+        [InlineData(16, "C", "13 H32", false, "(02) \u00B7 13 H32|(06) \u00B7 H12 @150|(08) \u00B7 H20", 13)]
         [InlineData(21, "A", "13\u00D72H32", true, "(01) \u00B7 52 H32|(04) \u00B7 H16 @150|(09) \u00B7 H20", 52)]
         [InlineData(21, "B", "13\u00D72H32", false, "(01) \u00B7 26 H32|(04) \u00B7 H16 @150|(09) \u00B7 H20", 26)]
         [InlineData(21, "C", "13\u00D72H32", true, "(01) \u00B7 26 H32|(02) \u00B7 26 H32|(04) \u00B7 H16 @150|(09) \u00B7 H20", 52)]

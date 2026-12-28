@@ -30,6 +30,8 @@ namespace mbi.window.webview
         private readonly string _dataRoot;
         private BrowserFolder _folder;
         private Task<CoreWebView2Environment> _environment;
+        // The one whose browser a watch has ended, on the watch's thread.
+        private volatile Task<CoreWebView2Environment> _ended;
         // The browser that runs in the folder, as far as it was told.
         private Process _browser;
 
@@ -39,7 +41,7 @@ namespace mbi.window.webview
         /// not saved there, but the dump of a crashed page can hold what the page showed.
         /// </summary>
         /// <param name="dataRoot">The folder.</param>
-        /// <param name="watch">Ends a browser that holds the thread as its window closes.</param>
+        /// <param name="watch">Ends a browser that holds the window's thread, while the window is open and as it closes.</param>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         public WebEngine(string dataRoot, IHoldWatch watch)
         {
@@ -47,7 +49,7 @@ namespace mbi.window.webview
             Watch = watch ?? throw new ArgumentNullException(nameof(watch));
         }
 
-        /// <summary>The host's watch over a closing.</summary>
+        /// <summary>The host's watch over the window's thread.</summary>
         internal IHoldWatch Watch { get; }
 
         /// <summary>The environment, made the first time and again after <see cref="Forget"/>.</summary>
@@ -95,8 +97,17 @@ namespace mbi.window.webview
         /// <param name="environment">What <see cref="EnvironmentAsync"/> gave.</param>
         internal void Forget(Task<CoreWebView2Environment> environment)
         {
-            if (environment != null && ReferenceEquals(environment, _environment)) _environment = null;
+            if (environment == null || !ReferenceEquals(environment, _environment)) return;
+            if (ReferenceEquals(environment, _ended)) Abandon(environment);
+            else _environment = null;
         }
+
+        /// <summary>
+        /// Said from any thread, before its browser is ended: <see cref="Forget"/> is then <see cref="Abandon"/>, whichever of its windows
+        /// hears of the end first.
+        /// </summary>
+        /// <param name="environment">What <see cref="EnvironmentAsync"/> gave.</param>
+        internal void IsEnded(Task<CoreWebView2Environment> environment) => _ended = environment;
 
         /// <summary>
         /// As <see cref="Forget"/>, and the next page gets another folder too. Windows holds the folder of a browser that was
