@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Web.WebView2.Core;
 
@@ -14,6 +17,11 @@ namespace mbi.window.webview
         // The folders no window of this program uses again. Their files stay open until the program ends, so that nobody takes them.
         private static readonly List<BrowserFolder> Abandoned = new List<BrowserFolder>();
 
+        // The folders of closed engines whose browser has not ended yet. Windows ends it some time after its last window, mostly within a
+        // second, on a busy computer after ten or more, and a new browser in the same folder waits for that. So the next engine takes the next
+        // folder, and this one is let go once its browser has ended.
+        private static readonly List<KeyValuePair<BrowserFolder, Process>> Ending = new List<KeyValuePair<BrowserFolder, Process>>();
+
         // No name is looked up and no connection goes around a proxy. The page's requests are answered by WebViewBrowser, but a
         // preconnect link and WebRTC open connections without a request, and the page's policy stops neither. Every environment
         // of one folder needs the same options.
@@ -22,6 +30,8 @@ namespace mbi.window.webview
         private readonly string _dataRoot;
         private BrowserFolder _folder;
         private Task<CoreWebView2Environment> _environment;
+        // The browser that runs in the folder, as far as it was told.
+        private Process _browser;
 
         /// <summary>
         /// An engine that keeps its data under <paramref name="dataRoot"/>: a folder on this computer for this kind of program
@@ -36,8 +46,34 @@ namespace mbi.window.webview
         /// <summary>The environment, made the first time and again after <see cref="Forget"/>.</summary>
         internal Task<CoreWebView2Environment> EnvironmentAsync()
         {
-            if (_folder == null) _folder = BrowserFolder.Take(_dataRoot);
+            if (_folder == null)
+            {
+                LetGo(ended: true);
+                _folder = BrowserFolder.Take(_dataRoot);
+            }
+
             return _environment ?? (_environment = CoreWebView2Environment.CreateAsync(null, _folder.Path, Options()));
+        }
+
+        /// <summary>A window's browser is open. All windows of one engine have the same one.</summary>
+        /// <param name="process">Its process id.</param>
+        internal void Opened(uint process)
+        {
+            // Another window on the same browser.
+            if (_browser != null && !HasEnded(_browser)) return;
+            _browser?.Dispose();
+            _browser = null;
+            try
+            {
+                Process browser = Process.GetProcessById((int)process);
+                // Held, so that its id is nobody else's while it is asked for.
+                _ = browser.Handle;
+                _browser = browser;
+            }
+            catch (Exception ended) when (ended is ArgumentException || ended is InvalidOperationException || ended is Win32Exception)
+            {
+                // It has ended already, and holds nothing.
+            }
         }
 
         // Its own crash reporting means that Windows sends no dump to Microsoft: a crashed page's dump holds words of the drawing.
@@ -67,6 +103,8 @@ namespace mbi.window.webview
             _environment = null;
             Abandoned.Add(_folder);
             _folder = null;
+            _browser?.Dispose();
+            _browser = null;
         }
 
         /// <summary>Lets the abandoned folders go, so that a test can delete them.</summary>
@@ -74,9 +112,46 @@ namespace mbi.window.webview
         {
             foreach (BrowserFolder folder in Abandoned) folder.Dispose();
             Abandoned.Clear();
+            LetGo(ended: false);
         }
 
-        /// <summary>Lets the data folder go, for the next program.</summary>
-        public void Dispose() => _folder?.Dispose();
+        // The folders whose browser has ended, or all of them.
+        private static void LetGo(bool ended)
+        {
+            foreach (KeyValuePair<BrowserFolder, Process> one in Ending.Where(one => !ended || HasEnded(one.Value)).ToList())
+            {
+                Ending.Remove(one);
+                one.Key.Dispose();
+                one.Value.Dispose();
+            }
+        }
+
+        /// <summary>Lets the data folder go, for the next window or program: at once, or when its browser has ended.</summary>
+        public void Dispose()
+        {
+            if (_folder != null && _browser != null && !HasEnded(_browser)) Ending.Add(new KeyValuePair<BrowserFolder, Process>(_folder, _browser));
+            else
+            {
+                _folder?.Dispose();
+                _browser?.Dispose();
+            }
+
+            _folder = null;
+            _browser = null;
+            _environment = null;
+        }
+
+        // A process that cannot be asked is taken to have ended: a window waits then, as it always did, and none is kept from opening.
+        private static bool HasEnded(Process browser)
+        {
+            try
+            {
+                return browser.HasExited;
+            }
+            catch (Exception problem) when (problem is InvalidOperationException || problem is Win32Exception)
+            {
+                return true;
+            }
+        }
     }
 }
