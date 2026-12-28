@@ -226,8 +226,10 @@ namespace mbi.window.pages
             {
                 Later(Patience, () => _window.Post(() =>
                 {
-                    if (opening.IsCompleted || _isDisposed || _banners.Any(b => b.Id == slow.Id)) return;
-                    _banners.Add(slow);
+                    if (opening.IsCompleted || _isDisposed) return;
+
+                    // Asked for twice, it is told once, and shown for the last time it was asked.
+                    if (_banners.All(b => b.Id != slow.Id)) _banners.Add(slow);
                     if (turn == _asked) _window.ShowProjects();
                     Tell();
                 }));

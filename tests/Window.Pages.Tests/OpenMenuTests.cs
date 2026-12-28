@@ -219,9 +219,32 @@ namespace Window.Pages.Tests
             _window.Run();
             Assert.Contains(_places.Banners, b => b.Text.Contains("takes long to open"));
             held.SetResult(true);
-            Until(2);
+            Settle(2);
             Assert.Equal((shown, shows, 0), (_window.Shown, _window.Shows, _window.ShownProjects));
-            Assert.Empty(_places.Banners);
+        }
+
+        // Until so many are open and no file is on its way: the list is told of a project a moment before its opening ends.
+        private void Settle(int projects) =>
+            Assert.True(SpinWait.SpinUntil(() => { _window.Run(); return _places.All.Count == projects && _places.Banners.Count == 0; }, TimeSpan.FromSeconds(20)));
+
+        // Pressed again while it is on its way: the page that says so shows, though the first press is not the last one any more.
+        [Fact]
+        public void A_slow_file_that_is_pressed_twice_is_told_of_once_and_shown()
+        {
+            var late = new Queue<Action>();
+            _places.Later = (time, action) => late.Enqueue(action);
+            _window.ToOpen.Enqueue(Rig.Ramp);
+            Press("Project file…", 1);
+            _excel.InFront = _excel.Opens(Rig.TowerA);
+            var held = _rig.Files.HeldOpening = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            _places.Pressed();
+            _places.Pressed();
+            while (late.Count > 0) late.Dequeue()();
+            _window.Run();
+            Assert.Equal((1, 1), (_places.Banners.Count, _window.ShownProjects));
+            held.SetResult(true);
+            Settle(2);
+            Assert.True(SpinWait.SpinUntil(() => { _window.Run(); return _window.Shown.Path == Rig.TowerA; }, TimeSpan.FromSeconds(20)));
         }
 
         // In any other workbook, or with none, the window shows what it showed last. That workbook is not opened, and nothing is written into it.
