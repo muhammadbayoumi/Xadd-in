@@ -699,9 +699,10 @@ namespace mbi.rebarx.core
             schedule.VaryingLevels = Enum.IsDefined(typeof(VaryingLevels), _preferences.VaryingLevels) ? _preferences.VaryingLevels : VaryingLevels.HighestToLowest;
             schedule.ZoneLengths = Enum.IsDefined(typeof(ZoneLengths), _preferences.ZoneLengths) ? _preferences.ZoneLengths : ZoneLengths.BesideTheLine;
             schedule.BottomCover = type.BottomCoverOk ? type.BottomCover : (double?)null;
+            if (type.CutOffs.Count > 0 && type.CutOffs.All(c => c.HasValue)) schedule.CutOffs = Range(type.CutOffs.Select(c => c.Value));
             if (type.Shafts.Count == 0 || type.Shafts.Any(s => !s.HasValue)) return schedule;
             schedule.Toe = Range(type.Shafts.Select(s => s.Value.Toe));
-            schedule.CutOffs = Range(type.Shafts.Select(s => s.Value.CutOff));
+            schedule.ToeDepths = Range(type.Shafts.Select(s => s.Value.CutOff - s.Value.Toe));
             if (type.CageOk)
                 schedule.BelowCage = Range(type.Shafts.Select(s => Math.Max(0, (s.Value.CutOff - s.Value.Toe) * 1000 - type.Row.CageLength)));
             return schedule;

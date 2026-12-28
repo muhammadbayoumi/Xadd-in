@@ -965,8 +965,14 @@ namespace mbi.rebarx.core
         /// </summary>
         public PileRange Toe { get; internal set; }
 
-        /// <summary>The cut-offs of the type's piles, m, the lowest and the highest (#1739). Null where <see cref="Toe"/> is.</summary>
+        /// <summary>The cut-offs of the type's piles, m, the lowest and the highest (#1739). Null where one is blank or refused, or the type has no pile.</summary>
         public PileRange CutOffs { get; internal set; }
+
+        /// <summary>
+        /// Each pile's toe below its own cut-off, m, the least and the most (#1739): the cage's foot where it runs past the toe is
+        /// not taken for it, as <see cref="BelowCage"/> does. Null where <see cref="Toe"/> is.
+        /// </summary>
+        public PileRange ToeDepths { get; internal set; }
 
         /// <summary>
         /// The shaft below the cage, mm, the least and the most of the type's piles: each pile's cut-off less its toe, less the

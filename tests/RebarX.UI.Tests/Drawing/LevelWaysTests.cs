@@ -41,16 +41,59 @@ namespace RebarX.UI.Tests.Drawing
         public void Two_depths_of_toe_from_the_cut_off_are_a_range() =>
             Assert.Contains("TOE \u22129.100 TO \u22129.900", Words(PileBottomTests.Sheet(Type(below: new double?[] { 100, 900 }).WithLevels(VaryingLevels.FromCutOff)).Find("elevation")));
 
-        /// <summary>One cut-off is written as a level whatever Settings says, and a missing toe leaves the depths as they were.</summary>
+        /// <summary>A cage's bottom above a long shaft keeps both its lines on a wide pile, where its name takes two of its own.</summary>
+        [Theory]
+        [InlineData(VaryingLevels.HighestToLowest, "CAGE BOTTOM \u221211.000 TO \u221212.000")]
+        [InlineData(VaryingLevels.CutOffAndToe, "CAGE BOTTOM 9.000 BELOW CUT-OFF")]
+        [InlineData(VaryingLevels.FromCutOff, "CAGE BOTTOM \u22129.000")]
+        public void The_cage_s_bottom_keeps_both_lines_on_a_wide_pile(VaryingLevels way, string bottom)
+        {
+            PileTypeSchedule type = Type(-3, new double?[] { 4000, 4000 }, 1800, cap: null).WithLevels(way);
+            var view = PileBottomTests.Sheet(type).Find("elevation");
+            Assert.Contains("CAGE", view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text));
+            Assert.Contains(bottom, Words(view));
+            foreach (ZoneLengths lengths in Enum.GetValues(typeof(ZoneLengths))) ZoneChainsTests.Check(type, "ways " + way, lengths);
+        }
+
+        /// <summary>A toe above its cage's foot, which P-05 reports, is still written at its own depth.</summary>
+        [Fact]
+        public void A_toe_above_the_cage_s_foot_keeps_its_own_depth() =>
+            Assert.Contains("TOE \u22128.500", Words(PileBottomTests.Sheet(Type(below: new double?[] { -500, -500 }).WithLevels(VaryingLevels.FromCutOff)).Find("elevation")));
+
+        /// <summary>A cap's soffit level with the cut-off is a real level too where the cut-off is one.</summary>
+        [Fact]
+        public void A_level_at_the_cut_off_is_written_as_the_cut_off_is()
+        {
+            Assert.Equal(new[] { "\u22122.000", "TO \u22122.400" }, ElevationScene.LevelLines(Type().WithLevels(VaryingLevels.CutOffAndToe), 0));
+            Assert.Equal(new[] { "\u00B10.000" }, ElevationScene.LevelLines(Type().WithLevels(VaryingLevels.FromCutOff), 0));
+        }
+
+        /// <summary>A pile with no toe takes no cut-off away: each level is still written the way chosen.</summary>
+        [Theory]
+        [InlineData(VaryingLevels.HighestToLowest, "CUT-OFF \u22122.000 TO \u22122.400", "SOFFIT \u22122.075 TO \u22122.475")]
+        [InlineData(VaryingLevels.CutOffAndToe, "CUT-OFF \u22122.000 TO \u22122.400", "SOFFIT 0.075 BELOW CUT-OFF")]
+        [InlineData(VaryingLevels.FromCutOff, "CUT-OFF \u00B10.000", "SOFFIT \u22120.075")]
+        public void A_missing_toe_keeps_the_way(VaryingLevels way, string cutOff, string soffit)
+        {
+            string words = Words(PileBottomTests.Sheet(Type(below: new double?[] { 100, null }).WithLevels(way)).Find("elevation"));
+            Assert.Contains(cutOff, words);
+            Assert.Contains(soffit, words);
+            Assert.DoesNotContain("TOE \u2212", words);
+        }
+
+        /// <summary>One cut-off is written as a level whatever Settings says, and a missing cut-off leaves the depths as they were.</summary>
         [Theory]
         [InlineData(VaryingLevels.HighestToLowest)]
         [InlineData(VaryingLevels.CutOffAndToe)]
         [InlineData(VaryingLevels.FromCutOff)]
         public void The_way_changes_only_piles_whose_cut_offs_differ(VaryingLevels way)
         {
-            string shared = Words(PileBottomTests.Sheet(Type(-2.0).WithLevels(way)).Find("elevation"));
+            var one = PileBottomTests.Sheet(Type(-2.0).WithLevels(way));
+            string shared = Words(one.Find("elevation"));
+            Assert.Contains("TOE \u221211.100", shared);
+            Assert.Contains("TOE \u221211.100", Words(one.Find("detail-pile-toe")));
             Assert.Contains("CAP TOP \u22120.575 CUT-OFF \u22122.000", shared);
-            string missing = Words(PileBottomTests.Sheet(Type(below: new double?[] { 100, null }).WithLevels(way)).Find("elevation"));
+            string missing = Words(PileBottomTests.Sheet(Type(double.NaN).WithLevels(way)).Find("elevation"));
             Assert.Contains("CUT-OFF 0.000", missing);
             Assert.Contains("SOFFIT 0.075", missing);
         }

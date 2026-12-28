@@ -60,7 +60,13 @@ namespace mbi.rebarx.ui.drawing
             {
                 var level = group.First();
                 if (!planning && _compact && level.Name == "CAGE BOTTOM" && _width(level.Name) > _room)
-                    yield return (group.Key, new[] { "CAGE", "BOTTOM", level.Value });
+                {
+                    var lines = new List<string> { "CAGE", "BOTTOM", level.Value };
+                    // Its second line, "TO −12.000", or "BELOW CUT-OFF" a word to a line (#1739).
+                    foreach (var next in group.Skip(1))
+                        lines.AddRange(next.Name == "TO" ? new[] { "TO " + next.Value } : new[] { next.Name, next.Value });
+                    yield return (group.Key, lines.ToArray());
+                }
                 else if (_compact && group.Count() > 1 && level.Name != "TOE")
                 {
                     var next = group.ElementAt(1);

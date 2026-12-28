@@ -1383,10 +1383,8 @@ namespace mbi.rebarx.ui.drawing
         internal static (string High, string Low)? ToeLevels(PileTypeSchedule type)
         {
             if (type.Toe == null) return null;
-            double cage = type.Row.CageLength;
-            if (Way(type) != VaryingLevels.FromCutOff || type.BelowCage == null)
-                return (ThreeDecimals(type.Toe.Most), ThreeDecimals(type.Toe.Least));
-            return (Signed(-(cage + type.BelowCage.Least) / 1000), Signed(-(cage + type.BelowCage.Most) / 1000));
+            if (Way(type) != VaryingLevels.FromCutOff) return (ThreeDecimals(type.Toe.Most), ThreeDecimals(type.Toe.Least));
+            return (Signed(-type.ToeDepths.Least), Signed(-type.ToeDepths.Most));
         }
 
         /// <summary>A level mark: a filled triangle 7 of the page's pixels wide, its point at (x, at) and its base <paramref name="depth"/> below it, mm.</summary>
