@@ -13,13 +13,15 @@ import { nameBin, Problems, rowWords } from './rows';
 import type { Head, RowMenu } from './rows';
 
 type Operation = 'paste' | 'fill' | 'clear';
+const added = 'New, not saved yet'; // As the window says it: TableEditorWords.AddedRow.
+const early = 'The new row is still being added. Copy it again in a moment.';
 const fewer = 'Choose fewer rows: 10,000 at most at once.';
 
 interface Send {
   range(name: Operation, rows: number[], columns: string[]): boolean;
   delete(rows: number[]): boolean;
   select(cell: Spot & { here: boolean }): void;
-  add(): void;
+  add(row: number, edit: number): void;
   draft(cell: Spot, text: string, open: boolean): void;
   typed(cell: Spot, text: string, edit: number, back: boolean): void;
 }
@@ -159,6 +161,7 @@ export class Table {
   private readonly status: HTMLElement;
   private readonly events = new AbortController();
   private reason = '';
+  private gone = '';
   private first = true;
   private typed: number[] = [];
 
@@ -173,7 +176,7 @@ export class Table {
       if (this.add.hasAttribute('aria-disabled')) return;
       this.finish();
       this.flush();
-      this.send.add();
+      this.addRow();
     });
     this.card = make('div', 'table-card', root);
     this.words = make('div', 'table-words', root);
@@ -270,9 +273,25 @@ export class Table {
     if (!add.isConnected) this.caption.append(add);
   }
 
-  private explain({ row, text }: { row: number; text: string }, reason?: string) {
+  // The row is here at once, as one typed on the new-row line is, so the keys that come before the window's answer are its own. The
+  // window can be long in answering, while Excel calculates. It takes the row over with its answer, and says what it copied into it.
+  private addRow() {
+    const row = nextLine(), edit = nextEdit();
+    this.local.set(row, []);
+    this.rows.set(row, { cells: this.columns.map(() => ({ text: '' })), state: 'new', says: added });
+    this.order = [...this.order, row];
+    this.picked.take(this.order, this.columns.map((column) => column.name), this.lineId);
+    this.count();
+    this.pending.added(row, edit);
+    this.send.add(row, edit);
+    if (this.typed.length) this.picked.go(this.order.length - 1, this.typed[0]);
+    this.reveal();
+    this.focusCell();
+  }
+
+  private explain({ row, text, cell }: { row: number; text: string; cell?: string }, reason?: string) {
     if (reason) this.local.get(row)?.push(lines(text, reason)!);
-    else if (!text.trim()) this.local.get(row)?.push('The first value was blank, so no row was added.');
+    else if (cell !== undefined && !text.trim()) this.local.get(row)?.push('The first value was blank, so no row was added.');
   }
 
   private sessionOrder() {
@@ -287,7 +306,8 @@ export class Table {
       else if (this.pending.waiting(id) || (this.editor.spot?.row === id && this.editor.busy)) kept.push(id);
       else {
         this.local.delete(id);
-        if (reasons.length) this.reason = reasons.join('\n');
+        // Every row that goes says so, until the next key or press that is not in an open cell.
+        if (reasons.length) this.gone = lines(this.gone, ...reasons)!;
       }
     }
     return kept;
@@ -298,7 +318,9 @@ export class Table {
     this.id = id;
     this.pressedBin = undefined;
     received(last, lowest);
-    for (const done of this.pending.held(last)) this.explain(done);
+    // A row that it does not hold was refused, and it says why nothing can be added.
+    const held = new Set(rows.map((row) => row.id));
+    for (const done of this.pending.held(last)) this.explain(done, held.has(done.row) ? undefined : head.addOff);
     const initial = this.first;
     this.first = false;
     const editing = this.editor.spot, adds = head.newRow !== undefined && head.none === undefined;
@@ -339,7 +361,7 @@ export class Table {
     }));
     for (const id of this.local.keys()) {
       const cells = this.columns.map(({ name }) => oldRows.get(id)?.cells[previous.findIndex(c => c.name === name)] ?? { text: '' });
-      this.rows.set(id, { cells });
+      this.rows.set(id, { ...oldRows.get(id), cells });
     }
     this.drawn.clear();
     this.covered = [];
@@ -385,7 +407,10 @@ export class Table {
   /** Takes the cells, the marks and the rows that changed. */
   change(message: BodyToPage['rows'] | BodyToPage['answer']) {
     // Only where rows can have moved: the press itself takes the text of an open cell, and that answer comes before the release.
-    if (message.order) this.pressedBin = undefined;
+    // Add's own answer moves none where the row stands where the page put it.
+    const stays = 'edit' in message && this.pending.isAdd(message.edit) && !!message.order
+      && [...message.order, ...this.order.filter((id) => this.local.has(id) && !message.order!.includes(id))].join() === this.order.join();
+    if (message.order && !stays) this.pressedBin = undefined;
     const { marks = [], cells } = message;
     if (this.editor.spot && marks.some(m => m.row === this.editor.spot?.row && m.state === 'deleting')) this.finish(false, true);
     let order = message.order;
@@ -469,6 +494,8 @@ export class Table {
       event.preventDefault();
       if (!event.clipboardData) return;
       const { rows, columns } = this.picked.selected(), whole = this.picked.wholeRows;
+      // What Add copied into it is not here yet.
+      if (rows.some((row) => this.pending.adding(row))) return this.notice(early);
       copy(event.clipboardData, this.id, whole, rows, whole ? this.head.copied ?? [] : columns,
         this.columns.map(column => column.name), (row, at) => {
           const cell = this.rows.get(row)!.cells[at];
@@ -767,7 +794,7 @@ export class Table {
 
   /** Puts the current cell's words under the table. They take their room from the card, and a cell that was in view stays there. */
   private speak() {
-    const cell = this.picked.cursor, row = cell && this.rows.get(cell.row), words = this.reason || (row && lines(this.spoken(row, this.picked.at), rowWords(row))) || '';
+    const cell = this.picked.cursor, row = cell && this.rows.get(cell.row), words = lines(this.gone, this.gone.split('\n').includes(this.reason) ? '' : this.reason) || (row && lines(this.spoken(row, this.picked.at), rowWords(row))) || '';
     if (this.words.textContent === words && this.error === !!this.words.firstElementChild) return;
     const seen = this.away() === 0;
     this.words.textContent = words;
@@ -817,6 +844,9 @@ export class Table {
     this.send.select(this.told);
   }
 
+  /** Whether a row that Add made waits for the window's answer. */
+  get adding() { return this.pending.adding(); }
+
   get editing() { return !!this.editor.spot; }
 
   get focused() { return this.here; }
@@ -848,7 +878,9 @@ export class Table {
   }
 
   private dismiss() {
-    if (!this.reason) return;
+    const { gone } = this;
+    if (!this.editor.spot) this.gone = '';
+    if (!this.reason && gone === this.gone) return;
     this.error = false;
     this.reason = '';
     this.speak();

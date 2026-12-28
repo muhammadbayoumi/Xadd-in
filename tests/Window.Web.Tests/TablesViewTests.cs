@@ -922,7 +922,7 @@ namespace Window.Web.Tests
                 Assert.Contains(edit == 2 ? "\"4200\"" : "\"5\"", messages[0]);
                 Assert.Contains(edit == 2 ? "\"0.756\"" : "\"0.001\"", messages[0]);
                 Assert.Equal(Answer(page, edit), messages[1]);
-                Assert.EndsWith("\"table\":\"ducts\",\"row\":1,\"column\":\"Length\"}", messages[2]);
+                Assert.EndsWith("\"table\":\"ducts\",\"row\":1,\"column\":\"Length\",\"edit\":" + edit + "}", messages[2]);
             }
         }
 
@@ -988,7 +988,7 @@ namespace Window.Web.Tests
                     },
                     answer => Assert.Equal(Answer(page, edit + 1), answer),
                     go => Assert.Equal(new JsonText().Add("t", "go").Add("v", 1).Add("page", page)
-                        .Add("table", "ducts").Add("row", 1).Add("column", "Length").ToString(), go));
+                        .Add("table", "ducts").Add("row", 1).Add("column", "Length").Add("edit", edit + 1).ToString(), go));
                 Assert.Equal(CellValue.FromNumber(after), Length(gate, "D-01"));
             }
 
@@ -1220,7 +1220,7 @@ namespace Window.Web.Tests
             Type(1, At(gate), 1, "Project name", "Test", "settings");
             Run();
             Step(At(gate));
-            Assert.EndsWith("\"table\":\"settings\",\"row\":1,\"column\":\"Project name\"}", Sent().Last());
+            Assert.EndsWith("\"table\":\"settings\",\"row\":1,\"column\":\"Project name\",\"edit\":2}", Sent().Last());
         }
 
         [Theory]
@@ -1244,7 +1244,7 @@ namespace Window.Web.Tests
             else
             {
                 Assert.Contains(notice, messages[1]);
-                Assert.EndsWith("\"table\":\"fittings\",\"row\":2,\"column\":\"Duct\"}", messages[2]);
+                Assert.EndsWith("\"table\":\"fittings\",\"row\":2,\"column\":\"Duct\",\"edit\":3}", messages[2]);
             }
         }
 
