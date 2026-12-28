@@ -341,6 +341,12 @@ test('A press on a lower bin outlives a new row above', async () => {
   equal(sent('delete').map(({ table, rows }) => [table, rows]), [['sizes', '2']]);
 });
 
+test('A press on a lower cell outlives a new row above', async () => {
+  const { under, sent } = await above({ ...sizes, rows: [{ id: 1, texts: ['A', '600'] }, { id: 2, texts: ['B', '400'] }] });
+  await click(under.querySelector('[data-row="2"] [data-at="1"]'));
+  equal([sent('typed').length, under.querySelectorAll('[aria-selected="true"]').length, !!under.querySelector('[data-row="2"] [data-cursor][data-at="1"]')], [1, 1, true]);
+});
+
 test('A press that leaves the lower Add adds nothing', async () => {
   const { under, sent } = await above(), { left, top } = under.querySelector('[data-kind=add]').getBoundingClientRect();
   await mouse('mousePressed', left + 10, top + 10, { button: 'left', buttons: 1, clickCount: 1 });

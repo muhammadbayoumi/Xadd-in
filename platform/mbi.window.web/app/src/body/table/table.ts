@@ -153,7 +153,7 @@ export class Table {
   private lineId = 0;
   private oldLine = 0;
   private readOnly?: string;
-  private deferred?: () => void;
+  private deferred?: () => boolean;
   private suspended?: BodyToPage['table']['draft'];
   // Only rows never seen in the session order belong here. Keep any explanation until the row leaves.
   private readonly local = new Map<number, string[]>();
@@ -898,7 +898,8 @@ export class Table {
 
   cancelGo() { this.deferred = undefined; }
 
-  requestGo(move: () => void, stay = false, step = false) {
+  /** Moves the cursor once no cell is open. The move says whether it went. */
+  requestGo(move: () => boolean, stay = false, step = false) {
     if (this.editor.spot && (step || this.editor.busy)) this.deferred = move;
     else {
       this.finish(false, !stay);
@@ -981,9 +982,10 @@ export class Table {
     const move = this.deferred;
     this.cancelGo();
     this.take(cancel, focus);
-    move?.();
+    // The key that closed the cell goes on where the cursor stayed.
+    const went = move?.();
     // The line may have come back while a different box still held the user's text.
-    return !!move || !!(focus && this.suspended && this.restoreDraft(this.suspended));
+    return !!went || !!(focus && this.suspended && this.restoreDraft(this.suspended));
   }
 
   private take(cancel: boolean, focus: boolean) {
