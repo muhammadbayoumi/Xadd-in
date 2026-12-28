@@ -13,11 +13,18 @@ namespace mbi.rebarx.pages
         {
             var caps = RebarXTables.PileCaps;
             var found = read(caps);
+            return Table(found.Found ? null : RebarXWords.Unread(caps, found));
+        }
+
+        internal static TablesBody Table(string whyNoRows = null)
+        {
+            var caps = RebarXTables.PileCaps;
             return new TablesBody(new TablePart(caps)
                 .WithWords(RebarXWords.Of(caps.TableId))
-                .WithNoRows(found.Found ? null : RebarXWords.Unread(caps, found))
+                .WithNoRows(whyNoRows)
                 .WithRefusalWords(KeyFaults.Refused)
-                .WithFaultsInFindings());
+                .WithFaultsInFindings()
+                .WithAddCopyingLast());
         }
     }
 }
