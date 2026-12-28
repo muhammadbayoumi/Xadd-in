@@ -3828,6 +3828,25 @@ def warned_cases():
                            laps=(150, 48, 48), stock=6000)
         pile["longitudinal"].append({"type": "P1", "from": 6000, "to": 18000, "count": 12 * lower, "bar": 32, "bundle": lower})
         yield dict(id="warned-replaced-" + name, note="#2573: " + note + " H32 keeps its typed 4,800.", input=pile)
+    for name, note, stock, typed, options, zones in (
+            ("other-bar", "K-01 gives the 2,880 of the H40 it names, not the typed 3,750 the H25 threes keep.", 5000, 150,
+             dict(added="OneLapAbove"), ((3000, 12, 40, 1), (5000, 72, 25, 3))),
+            ("zone-below", "The H40 threes below the zone K-01 names lap by 2,880. K-01 does not say so (#2609).", 6000, 150,
+             dict(added="OneLapAbove"), ((4500, 12, 40, 1), (9000, 12, 40, 3))),
+            ("zone-above", "The H32 lap by 2,304 above the zone K-01 names. K-01 does not say so (#2609).", 6000, 200,
+             dict(full="FromBottom"), ((1500, 12, 25, 3), (5000, 12, 32, 1))),
+            ("zone-end", "The H32 lap past the end of their zone, among the H25 threes, by 2,304.", 6000, 200,
+             dict(), ((1500, 12, 32, 1), (4500, 24, 25, 3))),
+            ("zone-start", "The H40 lap above the start of their zone, among the H25 threes, by 2,880.", 6000, 150,
+             dict(), ((3500, 24, 25, 3), (4500, 12, 40, 1))),
+            ("blank", "The blank H40 lap is over half the stock bar. Nothing typed is replaced, so K-01 gives no other lap.", 4000, None,
+             dict(), ((2000, 48, 25, 3), (4500, 24, 40, 1)))):
+        pile, top = warned_pile(cage=zones[-1][0], diameter=2500, stock=stock, laps=(typed, 48, 48), stagger="OneLap", **options), 0
+        pile["longitudinal"] = []
+        for end, count, bar, bundle in zones:
+            pile["longitudinal"].append({"type": "P1", "from": top, "to": end, "count": count, "bar": bar, "bundle": bundle})
+            top = end
+        yield dict(id="warned-replaced-" + name, note="#2573: " + note, input=pile)
     mixed = warned_pile(cage=18000, diameter=2000, count=36, bar=40, bundle=3, end=6000,
                         laps=(150, 48, 48), stock=6000, stopping="OneLap")
     mixed["longitudinal"].append({"type": "P1", "from": 6000, "to": 18000, "count": 12, "bar": 32})
