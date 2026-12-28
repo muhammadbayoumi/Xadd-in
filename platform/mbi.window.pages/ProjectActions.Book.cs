@@ -58,6 +58,9 @@ namespace mbi.window.pages
             if (_book != null) Project.BookClosed();
             _book = null;
             _isTold = false;
+
+            // What it refused, and what was to be done there about that, is over.
+            if (_isRefusedThere) _banners.RemoveAll(b => b.Id == NotSavedId);
             _isRefusedThere = false;
             Say(NotThereId, null);
         }
@@ -124,14 +127,11 @@ namespace mbi.window.pages
                 End(job, true);
                 return;
             }
-            _notices.BeginLook();
             _window.EndTyping(Project, typing => Step(job, () =>
             {
                 if (GivesWay(job, LookThere)) return;
                 Look(typing);
-
-                // A closing that waits for this stops where a typed value was replaced, as after a save. Where nothing could be read, nothing was.
-                End(job, !_notices.HasCome);
+                End(job, true);
             }));
         }
 

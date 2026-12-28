@@ -28,6 +28,9 @@ namespace Window.Pages.Tests
         internal bool MayGo, IsSure = true;
         internal int ShownProjects, Shows, Minimized;
         internal Exception Throws;
+
+        /// <summary>The answer to the last question for a name, for a dialog that gives it though it failed.</summary>
+        internal Action<string, bool> Late;
         internal Action Ending = () => { };
 
         /// <summary>The question that no answer was given to yet.</summary>
@@ -74,6 +77,7 @@ namespace Window.Pages.Tests
 
         public void AskWhere(OpenProject project, Action<string, bool> chosen)
         {
+            Late = chosen;
             if (Throws != null) throw Throws;
             AskedWhere.Add(project.Name);
             chosen(Chosen.Count == 0 ? Rig.Ramp : Chosen.Dequeue(), MayGo);

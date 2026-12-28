@@ -73,9 +73,6 @@ namespace mbi.window.pages
 
             // Whether the user asked for it: a save or a hand-over, and no signal of the spreadsheet program.
             internal bool IsAsked;
-
-            // Not once something before it did not go well, or replaced what the user had typed: whoever waits for this one is to stop too.
-            internal bool IsGood = true;
         }
 
         private sealed class Waiter
@@ -232,6 +229,9 @@ namespace mbi.window.pages
         /// and a Save as that failed would go unheard.
         /// </summary>
         internal bool IsWriting => _write != null;
+
+        /// <summary>How often something came that the user has to see (<see cref="ProjectNotices.Told"/>).</summary>
+        internal int CountTold => _notices.Told;
 
         private bool IsQuiet => _job == null && _signals.Count == 0 && _next.Count == 0;
 
@@ -415,12 +415,7 @@ namespace mbi.window.pages
             _job = null;
             _write = null;
             _isSettling = false;
-            isDone &= job.IsGood;
-            if (!isDone)
-            {
-                foreach (Waiter one in _quiet) one.IsGood = false;
-                foreach (Job next in _next) next.IsGood = false;
-            }
+            if (!isDone) foreach (Waiter one in _quiet) one.IsGood = false;
             try
             {
                 Read();

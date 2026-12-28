@@ -85,12 +85,14 @@ namespace mbi.window.pages
         /// <summary>A save begins. A question that was closed comes back with it, since the save writes it again.</summary>
         internal void Begin()
         {
-            BeginLook();
+            HasCome = false;
             _isHidden = false;
         }
 
-        /// <summary>The open workbook is looked at. A question that was closed stays so.</summary>
-        internal void BeginLook() => HasCome = false;
+        /// <summary>
+        /// How often something came that the user has to see. A closing goes by it: what came since it began, in whichever way, has nobody seen.
+        /// </summary>
+        internal int Told { get; private set; }
 
         /// <summary>Joins the project with its open workbook, or with the file of it. What came is told by the next <see cref="Read"/>.</summary>
         /// <param name="join">Does it, and gives what came, or null.</param>
@@ -209,6 +211,7 @@ namespace mbi.window.pages
                 // The question says it.
                 if (note.Kind == JoinNoteKind.KeptGoneThere && _project.Questions.Any(q => q.TableId == note.TableId && TableReading.KeyComparer.Equals(q.Key, note.Key))) continue;
                 HasCome = true;
+                Told++;
                 if (note.Kind != JoinNoteKind.CellsTaken)
                 {
                     from.Notes.Add(note);

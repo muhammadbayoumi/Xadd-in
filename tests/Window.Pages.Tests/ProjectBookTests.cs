@@ -318,6 +318,22 @@ namespace Window.Pages.Tests
             Assert.DoesNotContain("not saved", Says);
         }
 
+        // The sheet is protected, and the user closes the workbook: there is nothing to unprotect any more, and the next save writes the file here.
+        [Fact]
+        public void A_refusal_goes_with_the_workbook_that_refused()
+        {
+            Press(_one.OpenThere);
+            _one.Project.Set("types", "P2", "Diameter", 700);
+            Book.Sheets.RefuseAt = 1;
+            Book.Sheets.Refusal = WriteOutcome.Locked;
+            Press(_one.Save);
+            Assert.Contains("is protected in Excel", Says);
+            Book.Closes();
+            Assert.Equal(("", "Unsaved changes"), (Says, _one.State.Text));
+            Press(_one.Save);
+            Assert.Equal((1, Here), (_rig.Files.Saves.Count, File()));
+        }
+
         [Fact]
         public void A_workbook_that_does_not_take_the_results_is_saved_and_says_so()
         {
@@ -553,7 +569,7 @@ namespace Window.Pages.Tests
             Press(_one.OpenThere);
             _one.Project.Set("types", "P2", "Diameter", 700);
             Press(_one.SaveAs);
-            Assert.Equal((Rig.Ramp, 1, 0), (_one.Project.Path, _rig.Files.Saves.Count, Book.Saves));
+            Assert.Equal((Rig.Ramp, 1, 0, false), (_one.Project.Path, _rig.Files.Saves.Count, Book.Saves, _one.Project.HasBook));
             Book.Sheets.Type("types", "P1", "Diameter", 800);
             ComesBack();
             Assert.DoesNotContain("800", Here);
@@ -851,8 +867,10 @@ namespace Window.Pages.Tests
 
         // 800 came from Excel, 700 is typed here, and Excel has 600 again, as the file. The window comes back, and the user closes it while it reads: they see
         // first that their 700 is gone.
-        [Fact]
-        public void Closing_waits_for_a_look_and_stops_where_that_replaced_a_typed_value()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Closing_waits_for_a_look_and_stops_where_that_replaced_a_typed_value(bool isOpenThere)
         {
             Press(_one.OpenThere);
             Book.Sheets.Type("types", "P1", "Diameter", 800);
@@ -860,7 +878,8 @@ namespace Window.Pages.Tests
             _one.Project.Set("types", "P1", "Diameter", 700);
             Book.Sheets.Type("types", "P1", "Diameter", 600);
             _window.IsSlow = true;
-            _places.ComeBack();
+            if (isOpenThere) Assert.True(new ButtonSlot(ButtonScope.PerProduct, "a", null, _one.OpenThere.Action).Press());
+            else _places.ComeBack();
             Assert.True(new ButtonSlot(ButtonScope.PerProduct, "a", null, _one.Close.Action).Press());
             _window.IsSlow = false;
             _window.EndsTyping();
@@ -869,28 +888,44 @@ namespace Window.Pages.Tests
             Assert.Contains("P1, Diameter: 600 from Excel replaced 700 typed here. [Use 700]", Says);
         }
 
-        // The user closes with a save, and the page takes its time to finish the typing. Meanwhile 800 is saved in Excel, over their 700: the closing stops,
-        // though nothing is left to save.
-        [Fact]
-        public void A_closing_save_stops_where_a_save_there_replaced_a_typed_value()
+        // The user closes, and is asked. Excel saves 800 over their 700 before they answer Save, or after that while the page finishes the typing: the closing
+        // stops, though nothing is left to save.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_closing_stops_where_a_save_there_replaced_a_typed_value(bool isAnswered)
         {
             Press(_one.OpenThere);
             _one.Project.Set("types", "P1", "Diameter", 700);
-            _window.IsSlow = true;
-            Assert.True(new ButtonSlot(ButtonScope.PerProduct, "a", null, _one.Close.Action).Press());
-            _window.IsSlow = false;
-            _window.EndsTyping();
-            _window.Run();
-            _window.IsSlow = true;
-            _window.Waits(ClosingAnswer.Save);
-            Book.Sheets.Type("types", "P1", "Diameter", 800);
-            Book.Save();
-            _window.IsSlow = false;
-            _window.EndsTyping();
+            Press(_one.Close);
+            Assert.NotNull(_window.Waits);
+            void SavesThere()
+            {
+                Book.Sheets.Type("types", "P1", "Diameter", 800);
+                Book.Save();
+            }
+            if (isAnswered)
+            {
+                _window.IsSlow = true;
+                _window.Waits(ClosingAnswer.Save);
+                SavesThere();
+                _window.IsSlow = false;
+                _window.EndsTyping();
+            }
+            else
+            {
+                SavesThere();
+                _window.Run();
+                _window.Waits(ClosingAnswer.Save);
+            }
             _window.Run();
             Assert.Single(_rig.Projects.All);
             Assert.Contains("P1, Diameter: 800 from Excel replaced 700 typed here. [Use 700]", Says);
             Assert.Contains("P1 800", File());
+
+            // They have seen it: the next one closes.
+            Press(_one.Close);
+            Assert.Empty(_rig.Projects.All);
         }
 
         // Open in Excel, or coming back, waits for the page. A save there comes first, and while its file is read the user begins a row that cannot be
@@ -1024,7 +1059,16 @@ namespace Window.Pages.Tests
             Assert.Throws<InvalidOperationException>(() => _window.EndsTyping());
             Assert.Contains("P1 800", Here);
             _window.Throws = null;
-            Press(_one.SaveAs);
+
+            // The failed dialog answers late, while another job runs. That is none of its business.
+            _window.IsSlow = true;
+            Assert.True(new ButtonSlot(ButtonScope.PerProduct, "a", null, _one.SaveAs.Action).Press());
+            _window.IsSlow = false;
+            _window.Late(@"C:\Jobs\Late.xlsx", false);
+            _window.Run();
+            Assert.Empty(_rig.Files.Saves);
+            _window.EndsTyping();
+            _window.Run();
             Assert.Equal(Rig.Ramp, _one.Project.Path);
         }
 

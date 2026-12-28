@@ -263,11 +263,15 @@ namespace mbi.window.pages
 
             // Those of which a save failed since this closing began to wait: also while its question stands.
             var failed = new List<ProjectActions>();
+
+            // What each had told as this closing began. What comes since, by a save, from an open workbook or while the question stands, is seen first.
+            var told = new Dictionary<ProjectActions, int>();
             Step(WaitForSaves);
 
             void WaitForSaves()
             {
                 which = projects().Select(Of).Where(a => a != null).ToList();
+                foreach (ProjectActions one in which.Where(a => !told.ContainsKey(a))) told.Add(one, one.CountTold);
                 bool isOver = false;
                 int left = which.Count;
                 failed.Clear();
@@ -292,9 +296,10 @@ namespace mbi.window.pages
             void Ask()
             {
                 // One can fail while the typing is finished, too.
-                if (failed.Count > 0)
+                ProjectActions stops = failed.Concat(which.Where(a => a.CountTold != told[a])).FirstOrDefault();
+                if (stops != null)
                 {
-                    Stop(failed[0]);
+                    Stop(stops);
                     return;
                 }
                 List<ProjectActions> unsaved = which.Where(a => a.Project.HasUnsavedWork || a.IsWriting).ToList();
