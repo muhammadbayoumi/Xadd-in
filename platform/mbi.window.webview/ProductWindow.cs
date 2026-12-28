@@ -156,6 +156,12 @@ namespace mbi.window.webview
         public void Follow(WindowProjects projects, IWindowHost host = null) =>
             _talk.Follow(projects, host ?? new WindowFiles(Window, _log));
 
+        /// <summary>
+        /// Says that the product's button was pressed in the spreadsheet program: the project of the workbook in front there is shown, or why it cannot be, or what the
+        /// window showed last. Nothing where the window follows no list. Who heard the press brings the window to the front.
+        /// </summary>
+        public void Pressed() => _talk.Pressed();
+
         // Without a responsive, ready page, leave the projects open for recovery, as at the program's end.
         private bool AskBeforeClosing()
         {

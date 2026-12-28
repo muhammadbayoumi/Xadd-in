@@ -115,6 +115,12 @@ namespace mbi.window.web
             if (!_disposed) _projects?.Places.ComeBack();
         }
 
+        /// <summary>The product's button was pressed in the spreadsheet program: the project of the workbook in front there is shown, or why it cannot be.</summary>
+        public void Pressed()
+        {
+            if (!_disposed) _projects?.Places.Pressed();
+        }
+
         /// <summary>Adds an open project. The first one is shown.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="project"/> is null.</exception>
         /// <exception cref="ArgumentException">It is open already.</exception>
