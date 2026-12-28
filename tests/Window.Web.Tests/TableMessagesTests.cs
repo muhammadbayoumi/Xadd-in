@@ -353,6 +353,11 @@ namespace Window.Web.Tests
             Assert.Contains("\"cursor\":{\"row\":2,\"column\":\"Length\"}", table.Whole());
             table.Cursor = () => new PageSelection("ducts", key, 4, "Length");
             Assert.DoesNotContain("\"cursor\"", table.Whole());
+            // The same key and column in another table of the page: this table is not the one the cursor stands in.
+            table.Cursor = () => new PageSelection("sizes", key, 3, "Size");
+            Assert.DoesNotContain("\"cursor\"", table.Whole());
+            table.Cursor = () => new PageSelection("ducts", key, 3, "Width");
+            Assert.DoesNotContain("\"cursor\"", table.Whole());
         }
 
         [Fact]
