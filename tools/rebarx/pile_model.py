@@ -3848,6 +3848,8 @@ def warned_cases():
              dict(), ((9000, 12, 40, 1), (18000, 12, 32, 1))),
             ("sizes-threes", "H32 takes both 1,920 and 2,304 below H40.", 5000, 150,
              dict(), ((9000, 12, 40, 1), (18000, 12, 32, 1), (27000, 36, 32, 3))),
+            ("sizes-all", "K-01 names H40 with both its laps, then H32 and H25, not H16, which has no lap of its own.", 5000, 300,
+             dict(), ((9000, 12, 40, 1), (18000, 12, 25, 1), (27000, 36, 32, 3), (28000, 12, 16, 1), (37000, 36, 40, 3))),
             ("zone-below", "K-01 also gives the 2,880 of the H40 threes below the named zone.", 6000, 150,
              dict(added="OneLapAbove"), ((4500, 12, 40, 1), (9000, 12, 40, 3))),
             ("zone-above", "K-01 also gives the 2,304 of H32 above the named zone.", 6000, 200,
@@ -3863,7 +3865,7 @@ def warned_cases():
         for end, count, bar, bundle in zones:
             pile["longitudinal"].append({"type": "P1", "from": top, "to": end, "count": count, "bar": bar, "bundle": bundle})
             top = end
-        issue_number = 2609 if name in ("sizes", "sizes-threes", "zone-below", "zone-above") else 2573
+        issue_number = 2609 if name in ("sizes", "sizes-threes", "sizes-all", "zone-below", "zone-above") else 2573
         yield dict(id="warned-replaced-" + name, note=f"#{issue_number}: " + note, input=pile)
     mixed = warned_pile(cage=18000, diameter=2000, count=36, bar=40, bundle=3, end=6000,
                         laps=(150, 48, 48), stock=6000, stopping="OneLap")
