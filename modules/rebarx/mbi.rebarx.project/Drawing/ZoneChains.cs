@@ -115,10 +115,10 @@ namespace mbi.rebarx.ui.drawing
                     double mid = (from + to) / 2;
                     ends[from] = ends[to] = x;
                     string figure = Length(zone.To - zone.From), steel = bar(zone);
-                    // The steel and its length in one line (#2520), clear of the cap's soffit under the cut-off.
+                    // The steel and its length in one line (#2520), centred, 1 mm in from the zone's ends and clear of the cap's soffit under the cut-off.
                     double clear = type.Cap != null && from < type.Cap.Embedment / _down ? type.Cap.Embedment / _down + 1 : from + 1;
                     string joined = new[] { kind + " " + steel, steel }.Select(s => s + " \u00B7 " + figure)
-                        .FirstOrDefault(s => mid - _width(s) / 2 >= clear && mid + _width(s) / 2 <= to - 1);
+                        .FirstOrDefault(s => mid - _width(s) / 2 >= clear);
                     if (joined != null)
                     {
                         double half = _width(joined) / 2;
