@@ -35,7 +35,7 @@ namespace RebarX.Pages.Tests
             Assert.Same(RebarXTables.Piles, part.Schema);
             Assert.Null(part.Caption);
             Assert.Null(part.WhyNoRows);
-            Assert.Equal(("Add pile", "New pile", "No piles yet.", true), (part.Words.Add, part.Words.NewRow, part.Words.Empty, part.Words.RowMarks));
+            Assert.Equal(("Add pile", "New pile", "No piles yet. Add one, or leave the table empty: the schedule then uses each type's typed count.", true), (part.Words.Add, part.Words.NewRow, part.Words.Empty, part.Words.RowMarks));
             Assert.Equal(new[] { TypeColumn, CapColumn }, part.Lists.Select(l => l.Header));
             Assert.Equal(new[] { "X9 is not a pile type in Pile types.", "X9 is not a pile cap in Pile caps." }, part.Lists.Select(l => l.OffList("X9")));
             Assert.Equal((Func<EditTicket, TableSnapshot, string>)KeyFaults.Refused, part.RefusalWords);

@@ -47,12 +47,10 @@ namespace mbi.rebarx.ui
         // to be whole in the smallest window's pane. This session's own value, from the gallery's 600 x 400 picture.
         internal const int NoSheetHeightDip = 120;
 
-        /// <summary>The accessible name of the group of the tab's two views.</summary>
+        /// <summary>The accessible name of the group of the tab's views.</summary>
         internal const string ViewPickerName = "View";
         internal const string DrawingsView = PileDrawingBodies.DrawingsView;
         internal const string SheetView = RebarXSheets.SheetView;
-        // The sections sheet's number as the tab writes it, from the one place that decides it (#1521).
-        private static readonly string SectionsSheet = RebarXSheets.SectionsSheet;
         // The sections sheet's view, there while the type shown has one (#1521, the coordinator's ruling on its Q5).
         internal static readonly string SectionsSheetView = RebarXSheets.SectionsSheetView;
         // What ends a sheet's file name, before the sheet's number: "Bridge - P1 - Sheet 2".
@@ -96,14 +94,14 @@ namespace mbi.rebarx.ui
         // reads (HoldForPress).
         private Control _pressed;
         private IReadOnlyDictionary<TableSchema, ReadResult> _heldReads;
-        // The tab's two views, a choice of two under the list of types (the session's own form: a ComboBox for two items
-        // hides one of them), and the sheet's canvas, made the first time the sheet is shown.
+        // The tab's first two views, which every type has, under the list of types (the session's own form: a ComboBox
+        // hides all but one), and the sheet's canvas, made the first time the sheet is shown.
         private RadioButton _drawingsChoice;
         private RadioButton _sheetChoice;
         private DrawingCanvas _sheetCanvas;
         // The views' group, and in it the sections sheet's view while the type shown has a sections sheet (#1521).
         private FlowLayoutPanel _views;
-        private RadioButton _sectionsChoice, _listsChoice;
+        private RadioButton _sectionsChoice, _scheduleChoice, _listsChoice;
 
         // The tables read now, the content's; and what the content does when the status line changes.
         private readonly Func<IReadOnlyDictionary<TableSchema, ReadResult>> _reads;
@@ -250,6 +248,7 @@ namespace mbi.rebarx.ui
             ComboBox picker = drawn && InBody(_picker) ? _picker : null;
             Control views = drawn && InBody(_sheetChoice?.Parent) ? _sheetChoice.Parent : null;
             bool keepSheet = _sheetChoice != null && _sheetChoice.Checked;
+            bool keepSchedule = _scheduleChoice?.Checked == true;
             bool keepLists = _listsChoice?.Checked == true;
             bool keepSections = _sectionsChoice != null && _sectionsChoice.Checked;
             DrawingCanvas[] canvases = drawn ? Canvases().ToArray() : new DrawingCanvas[0];
@@ -264,6 +263,7 @@ namespace mbi.rebarx.ui
                 _drawingsChoice = null;
                 _sheetChoice = null;
                 _sectionsChoice = null;
+                _scheduleChoice = null;
                 _listsChoice = null;
                 _views = null;
             }
@@ -299,7 +299,7 @@ namespace mbi.rebarx.ui
             Stack(_picker);
             foreach (Label line in notDrawn) Stack(line);
 
-            Stack(views ?? Views(keepSheet || keepSections || keepLists));
+            Stack(views ?? Views(keepSheet || keepSections || keepSchedule || keepLists));
 
             int index = keepMark == null ? -1 : _picker.Items.IndexOf(keepMark);
             if (index < 0) index = Math.Max(0, _picker.Items.IndexOf(Current(reads).FirstDrawn));
@@ -316,6 +316,7 @@ namespace mbi.rebarx.ui
             // Views made again show the sections sheet again where the type kept has one, else its sheet 2. Views kept hold
             // what was checked, and OptionalView keeps or takes away their sections sheet's view (#1574).
             if (views == null && keepSections && _sectionsChoice != null) _sectionsChoice.Checked = true;
+            if (views == null && keepSchedule && _scheduleChoice != null) _scheduleChoice.Checked = true;
             if (views == null && keepLists && _listsChoice != null) _listsChoice.Checked = true;
             _picker.SelectedIndex = index;
             _picker.SelectedIndexChanged += PickerChanged;
@@ -337,7 +338,7 @@ namespace mbi.rebarx.ui
         private bool HoldForPress(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
             Control pressed = (Control.MouseButtons & MouseButtons.Left) == 0 ? null
-                : new Control[] { _drawingsChoice, _sheetChoice, _sectionsChoice, _listsChoice }.Where(view => InBody(view?.Parent))
+                : new Control[] { _drawingsChoice, _sheetChoice, _sectionsChoice, _scheduleChoice, _listsChoice }.Where(view => InBody(view?.Parent))
                     .Concat(Canvases()).Concat(_notDrawn.Where(InBody))
                     .FirstOrDefault(control => control.Focused);
             if (pressed == null)
@@ -467,7 +468,7 @@ namespace mbi.rebarx.ui
         private void Picked(RadioButton picked)
         {
             if (!picked.Checked) return;
-            foreach (RadioButton other in new[] { _drawingsChoice, _sheetChoice, _sectionsChoice, _listsChoice })
+            foreach (RadioButton other in new[] { _drawingsChoice, _sheetChoice, _sectionsChoice, _scheduleChoice, _listsChoice })
                 if (other != null && other != picked) other.Checked = false;
             ShowView();
         }
@@ -490,8 +491,9 @@ namespace mbi.rebarx.ui
         {
             if (_sheetChoice == null || _elevation == null) return;
             bool sections = _sectionsChoice != null && _sectionsChoice.Checked;
+            bool schedule = _scheduleChoice?.Checked == true;
             bool lists = _listsChoice?.Checked == true;
-            bool sheet = _sheetChoice.Checked || sections || lists;
+            bool sheet = _sheetChoice.Checked || sections || schedule || lists;
             _elevation.Visible = !sheet;
             foreach (DrawingCanvas section in _sections) section.Visible = !sheet;
             if (!sheet)
@@ -499,7 +501,8 @@ namespace mbi.rebarx.ui
                 if (_sheetCanvas != null) _sheetCanvas.Visible = false;
                 return;
             }
-            string caption = lists ? _listsChoice.Text + ", " + _shownMark : sections ? SectionsSheetCaption(_shownMark) : SheetCaption(_shownMark);
+            string view = lists ? _listsChoice.Text : schedule ? _scheduleChoice.Text : sections ? SectionsSheetView : SheetView;
+            string caption = view + ", " + _shownMark;
             if (_sheetCanvas == null) _sheetCanvas = Canvas(caption, SheetHeightDip);
             else if (_failed.Contains(_sheetCanvas)) _sheetCanvas = Remade(_sheetCanvas, SheetHeightDip);
             _sheetCanvas.MostScaleDipPerUnit = DrawingCanvas.MostScaleDipPerMillimetre;
@@ -507,6 +510,7 @@ namespace mbi.rebarx.ui
             _sheetCanvas.Visible = true;
             string none;
             Sheet shown = lists ? Current(ReadsShown()).ListsSheetOf(_shownMark, out none)
+                : schedule ? Current(ReadsShown()).ScheduleSheetOf(_shownMark, out none)
                 : sections ? SectionsSheetOf(_shownMark, out none) : SheetOf(_shownMark, out none);
             Scene scene = null;
             try
@@ -515,7 +519,7 @@ namespace mbi.rebarx.ui
             }
             catch (InvalidOperationException ex)
             {
-                _context?.Log?.Warning("RebarX could not show " + (lists ? _listsChoice.Text : sections ? SectionsSheetView : SheetView) + " for " + LocationOf(_shownMark)
+                _context?.Log?.Warning("RebarX could not show " + view + " for " + LocationOf(_shownMark)
                                        + " (" + ex.GetType().Name + ").");
                 none = DrawingCanvas.FailureText;
             }
@@ -561,13 +565,13 @@ namespace mbi.rebarx.ui
                 _sections[i].Scene = type.Sections[i].Scene;
             }
             OptionalView(ref _sectionsChoice, NeedsSectionsSheet(type.Mark) ? SectionsSheetView : null);
-            OptionalView(ref _listsChoice, Current(ReadsShown())?.ListsSheetView(type.Mark));
-            if (_listsChoice != null)
-            {
-                // Last on screen and for the keyboard, where a sections view came after it.
-                _views.Controls.SetChildIndex(_listsChoice, _views.Controls.Count - 1);
-                if (_sectionsChoice != null) _listsChoice.TabIndex = _sectionsChoice.TabIndex + 1;
-            }
+            var project = Current(ReadsShown());
+            OptionalView(ref _scheduleChoice, project?.ScheduleSheetView(type.Mark));
+            OptionalView(ref _listsChoice, project?.ListsSheetView(type.Mark));
+            // A newly added sections view goes before the schedule, both on screen and for the keyboard.
+            if (_sectionsChoice != null) _views.Controls.SetChildIndex(_sectionsChoice, 2);
+            if (_views != null)
+                for (int i = 0; i < _views.Controls.Count; i++) _views.Controls[i].TabIndex = i;
             ShowView();
         }
 
@@ -649,6 +653,7 @@ namespace mbi.rebarx.ui
             string noSheet;
             if (SheetOf(mark, out noSheet) == null) return noSheet;
             if (NeedsSectionsSheet(mark) && SectionsSheetOf(mark, out noSheet) == null) return noSheet;
+            if (project.ScheduleSheetOf(mark, out noSheet) == null) return noSheet;
             return project.NeedsListsSheet(mark) && project.ListsSheetOf(mark, out noSheet) == null ? noSheet : null;
         }
 
@@ -661,6 +666,7 @@ namespace mbi.rebarx.ui
             var project = Current(ReadsShown());
             return project?.SheetOf(mark, out _) != null
                 && (!project.NeedsSectionsSheet(mark) || project.SectionsSheetOf(mark, out _) != null)
+                && project.ScheduleSheetOf(mark, out _) != null
                 && (!project.NeedsListsSheet(mark) || project.ListsSheetOf(mark, out _) != null);
         }
 
@@ -758,6 +764,8 @@ namespace mbi.rebarx.ui
             // Of the read the sheets were made of, so before the dialog.
             RebarXSheets project = Current(ReadsShown());
             if (project == null) return;
+            Sheet schedule = project.ScheduleSheetOf(mark, out _);
+            if (schedule == null) return;
             string listsView = project.ListsSheetView(mark);
             Sheet lists = listsView == null ? null : project.ListsSheetOf(mark, out _);
             if (listsView != null && lists == null) return;
@@ -771,6 +779,7 @@ namespace mbi.rebarx.ui
 
             var sheets = new List<KeyValuePair<string, Sheet>> { new KeyValuePair<string, Sheet>(path, sheet) };
             if (sections != null) sheets.Add(new KeyValuePair<string, Sheet>(SectionsSheetPath(path), sections));
+            sheets.Add(new KeyValuePair<string, Sheet>(SheetPath(path, project.ScheduleSheetView(mark)), schedule));
             if (lists != null) sheets.Add(new KeyValuePair<string, Sheet>(SheetPath(path, listsView), lists));
             var targets = new List<KeyValuePair<string, Action<Stream>>>();
             TrueTypeFont font = null;
@@ -817,10 +826,11 @@ namespace mbi.rebarx.ui
             }
 
             // Runs on the window's thread, by the owner's word on #1327 (architecture SHOULD-2, 2026-12-21: «Name the bound,
-            // merge»). Its bound: three sheets at most, sheet 2 and any sections and lists sheets; for each a PDF,
+            // merge»). Its bound: four sheets at most, sheet 2, schedule and any sections and lists sheets; for each a PDF,
             // or a DWG and a DXF, of a few MB, written to the folder the user has just picked in the save dialog; the warnings page, a few
-            // pages of text (#1839); and for the PDFs the font read above once (Segoe UI, about 1 MB). The slowest measured, a 16-cut type's first CAD export of a
-            // session in a 32-bit process, took 0.85 s (#1597's performance review). The platform has no background runner
+            // pages of text (#1839); and for the PDFs the font read above once (Segoe UI, about 1 MB). The slowest measured, the CAD of a
+            // type with 18 zones and all four sheets, took 2.9 to 4.2 s the first time in a process and 0.6 to 1.0 s after it, of
+            // which the schedule's sheet is 0.1 to 0.2 s (#2577's review). The platform has no background runner
             // yet (design-shell §12); this write moves onto it with Calculate's when it comes.
             try
             {
@@ -828,7 +838,7 @@ namespace mbi.rebarx.ui
             }
             catch (Exception ex)
             {
-                _context?.Log?.Warning("RebarX could not write " + (lists != null ? "the sheets" : sections == null ? "sheet 2" : "sheets 2 and " + SectionsSheet) + " for " + LocationOf(mark)
+                _context?.Log?.Warning("RebarX could not write the sheets for " + LocationOf(mark)
                                        + " (" + ex.GetType().Name + ").");
                 dialogs.Error(title, ex.Message);
                 return;

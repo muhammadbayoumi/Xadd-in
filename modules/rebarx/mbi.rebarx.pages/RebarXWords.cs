@@ -20,7 +20,8 @@ namespace mbi.rebarx.ui
             [PileTables.Longitudinal] = new TablePartWords("Add zone", "New zone", "No longitudinal zones yet."),
             [PileTables.Spiral] = new TablePartWords("Add zone", "New zone", "No spiral zones yet."),
             [PileTables.Rings] = new TablePartWords("Add zone", "New zone", "No ring zones yet."),
-            [PileTables.Piles] = new TablePartWords("Add pile", "New pile", "No piles yet.", rowMarks: true),
+            [PileTables.Piles] = new TablePartWords("Add pile", "New pile",
+                "No piles yet. Add one, or leave the table empty: the schedule then uses each type's typed count.", rowMarks: true),
             [PileTables.Caps] = new TablePartWords("Add pile cap", "New pile cap", "No pile caps yet."),
         };
 

@@ -424,8 +424,11 @@ namespace RebarX.UI.Tests
         // A press on Sheet 3 holds a change as a press on Sheet 2 does (#1574's hold, #1521's view). The change leaves P2 out,
         // the type shown, whose sections sheet the view shows. Until the press is over the body shows P2 and its view of Sheet 3;
         // then P1, which has no sections sheet, on its Sheet 2 in its place.
-        [Fact]
-        public void A_press_on_Sheet_3_holds_a_change_until_it_ends() => OnSta(() =>
+        // The bar schedule's view, Sheet 4 of P2, holds it too, and stays chosen as Sheet 3 of P1 (#2549).
+        [Theory]
+        [InlineData(2)]
+        [InlineData(3)]
+        public void A_press_on_Sheet_3_holds_a_change_until_it_ends(int pressed) => OnSta(() =>
         {
             var reader = Reader.Of(TwoTypes(fourCuts: true));
             var context = new Context();
@@ -437,20 +440,20 @@ namespace RebarX.UI.Tests
                 form.Show();
                 ComboBox picker = Picker(body);
                 picker.SelectedItem = "P2";
-                RadioButton sections = Views(body)[2];
-                Assert.Equal(RebarXDrawingTab.SectionsSheetView, sections.Text);
+                RadioButton view = Views(body)[pressed];
+                Assert.Equal(pressed == 2 ? RebarXDrawingTab.SectionsSheetView : "Sheet 4", view.Text);
                 try
                 {
                     LeftButton(down: true);
-                    Assert.True(sections.Focus());
+                    Assert.True(view.Focus());
                     reader.Add(TwoTypes(p2RingSpacing: 16, fourCuts: true));
                     RecognizeAgain(content);
-                    sections.Capture = true;
+                    view.Capture = true;
                     Assert.Equal(new[] { "P1", "P2" }, picker.Items.Cast<string>());
-                    Assert.False(sections.IsDisposed);
-                    sections.Checked = true;
+                    Assert.False(view.IsDisposed);
+                    view.Checked = true;
                     LeftButton(down: false);
-                    sections.Capture = false;
+                    view.Capture = false;
                 }
                 finally
                 {
@@ -460,9 +463,8 @@ namespace RebarX.UI.Tests
 
                 Assert.Empty(context.Warnings);
                 Assert.Equal(new[] { "P1" }, picker.Items.Cast<string>());
-                Assert.True(sections.IsDisposed);
-                Assert.Equal((false, true), (Views(body)[0].Checked, Views(body)[1].Checked));
-                Assert.Equal(2, Views(body).Length);
+                Assert.Equal(pressed == 2, view.IsDisposed);
+                Assert.Equal(new[] { false, pressed == 2, pressed == 3 }, Views(body).Select(v => v.Checked));
             }
         });
 
@@ -505,7 +507,7 @@ namespace RebarX.UI.Tests
                 Assert.Empty(context.Warnings);
                 Assert.Equal(new[] { "P1", "P2" }, picker.Items.Cast<string>());
                 Assert.Same(sections, Views(body)[2]);
-                Assert.Equal(new[] { false, false, true }, Views(body).Select(view => view.Checked));
+                Assert.Equal(new[] { false, false, true, false }, Views(body).Select(view => view.Checked));
                 AssertSame(Sheet3OfP2(changed), Sheet3Shown(body));
             }
         });
@@ -537,7 +539,7 @@ namespace RebarX.UI.Tests
                 Assert.Empty(context.Warnings);
                 Assert.Equal(new[] { "P1", "P2" }, picker.Items.Cast<string>());
                 Assert.Same(sections, Views(body)[2]);
-                Assert.Equal(new[] { false, false, true }, Views(body).Select(view => view.Checked));
+                Assert.Equal(new[] { false, false, true, false }, Views(body).Select(view => view.Checked));
                 AssertSame(Sheet3OfP2(changed), Sheet3Shown(body));
             }
         });

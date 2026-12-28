@@ -14,6 +14,7 @@ namespace mbi.rebarx.pages
     /// <summary>Drawing uses the scenes of the current sheets. Each project keeps its own last plan.</summary>
     internal sealed class PileDrawingBodies
     {
+        private const string ScheduleId = "Schedule";
         internal const int ElevationHeightDip = 480;
         internal const int SectionHeightDip = 240;
         internal const string PickerName = "Pile type";
@@ -53,6 +54,8 @@ namespace mbi.rebarx.pages
             const string listsId = "Lists";
             var ids = new List<string> { DrawingsView, RebarXSheets.SheetView };
             if (sheets.NeedsSectionsSheet(type.Mark)) ids.Add(RebarXSheets.SectionsSheetView);
+            string schedule = sheets.ScheduleSheetView(type.Mark);
+            if (schedule != null) ids.Add(ScheduleId);
             string lists = sheets.ListsSheetView(type.Mark);
             if (lists != null)
             {
@@ -60,10 +63,10 @@ namespace mbi.rebarx.pages
                 if (view == lists) view = listsId;
             }
             if (!ids.Contains(view))
-                view = view == RebarXSheets.SectionsSheetView || view == listsId ? RebarXSheets.SheetView : DrawingsView;
+                view = view == RebarXSheets.SectionsSheetView || view == ScheduleId || view == listsId ? RebarXSheets.SheetView : DrawingsView;
             return new DrawingBody(ids.Select(id =>
             {
-                string title = id == listsId ? lists : id;
+                string title = id == listsId ? lists : id == ScheduleId ? schedule : id;
                 return id == view ? Make(sheets, type, id, title) : DrawingView.NotMade(id, title);
             }), view, show, choice, notes);
         }
@@ -79,6 +82,7 @@ namespace mbi.rebarx.pages
 
             string why;
             Sheet sheet = title == RebarXSheets.SheetView ? sheets.SheetOf(type.Mark, out why)
+                : id == ScheduleId ? sheets.ScheduleSheetOf(type.Mark, out why)
                 : title == RebarXSheets.SectionsSheetView ? sheets.SectionsSheetOf(type.Mark, out why)
                 : sheets.ListsSheetOf(type.Mark, out why);
             return sheet == null ? DrawingView.None(id, title, why) : DrawingView.Of(id, title, sheet);

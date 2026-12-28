@@ -53,7 +53,7 @@ const signs: Record<Fault, string> = { error: 'circle-x', warning: 'triangle-ale
 
 // An icon is made once and copied. The browser reads the shapes as HTML, which knows an <svg> without its address.
 const made = new Map<string, Element>();
-function sign(fault: Fault | 'chevron-down' | 'trash-2'): Element {
+function sign(fault: Fault | 'chevron-down' | 'trash-2' | 'plus'): Element {
   let icon = made.get(fault);
   if (!icon) {
     const shape = fault === 'error' || fault === 'warning' ? signs[fault] : fault;
@@ -153,6 +153,7 @@ export class Table {
   private readonly editor: Editor;
   private readonly arrow = make('button', 'dropdown-chevron');
   private readonly add = make('button', 'button');
+  private readonly addWords = document.createTextNode('');
   private readonly heading = document.createTextNode('');
   private readonly pending = new Unanswered();
   private readonly status: HTMLElement;
@@ -167,6 +168,7 @@ export class Table {
     this.problems = new Problems(this.caption);
     this.caption.append(this.heading);
     this.add.dataset.kind = 'add';
+    this.add.append(sign('plus'), this.addWords);
     this.add.addEventListener('click', () => {
       if (this.add.hasAttribute('aria-disabled')) return;
       this.finish();
@@ -262,7 +264,7 @@ export class Table {
     // One button for good: a press on it takes the open cell's text, and the table that answers can come before the release.
     const { add } = this;
     if (!showAdd) return add.remove();
-    if (add.textContent !== head.add) add.textContent = head.add!;
+    if (this.addWords.data !== head.add) this.addWords.data = head.add!;
     say(add, head.addOff);
     set(add, 'aria-disabled', head.addOff && 'true');
     if (!add.isConnected) this.caption.append(add);
@@ -514,7 +516,7 @@ export class Table {
       this.empty = make('tr', 'table-empty', this.body);
       const cell = make('td', '', this.empty);
       cell.colSpan = this.cols.length;
-      cell.textContent = head.empty ?? '';
+      make('div', '', cell).textContent = head.empty ?? '';
     }
     this.card.prepend(grid);
     this.count();
@@ -606,6 +608,7 @@ export class Table {
       return end - start;
     });
     const widths = [...(this.numbered ? [leftWidth] : []), ...(cut ? [most] : []), ...wide];
+    this.grid!.style.setProperty('--view', `${this.card.clientWidth}px`);
     const now = `${widths.join()}|${this.signed.join()}|${cut}|${tight}`;
     if (now === this.fitted && this.cols[0]?.style.width) return;
     this.fitted = now;

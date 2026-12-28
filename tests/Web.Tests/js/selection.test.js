@@ -56,7 +56,7 @@ test('The keys of the edges and the pages', async () => {
     seen.push(at());
     equal([key, whole()], [key, true]);
   }
-  equal(seen, ['1/4', '1/0', '1/4', '100/4', '100/0', '1/0', '11/0', '21/0', '11/0', '100/4', '100/4', '0/4', '0/4', '0/4', '1/0']);
+  equal(seen, ['1/4', '1/0', '1/4', '100/4', '100/0', '1/0', '10/0', '19/0', '10/0', '100/4', '100/4', '0/4', '0/4', '0/4', '1/0']);
 });
 
 test('Shift selects a range, and a move ends it', async () => {

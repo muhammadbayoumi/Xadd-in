@@ -40,6 +40,19 @@ namespace RebarX.Core.Tests
             return SheetNotes.Lines(Expect.Type(schedule, "P1"), input.Preferences, projectNotes ?? None);
         }
 
+        /// <summary>The schedule is the last numbered note, ahead of the user's lines.</summary>
+        [Theory]
+        [InlineData(3)]
+        [InlineData(4)]
+        public void ScheduleFollowsRounding(int number)
+        {
+            var input = ShortPile();
+            var original = Notes(input);
+            Assert.StartsWith("CUT LENGTHS ARE ROUNDED", original.Last());
+            var lines = SheetNotes.Lines(Expect.Type(input.Build(), "P1"), input.Preferences, new[] { "Check levels." }, number);
+            Assert.Equal(original.Concat(new[] { $"BAR SCHEDULE: SEE SHEET {number}.", " PROJECT NOTES:", " Check levels." }), lines);
+        }
+
         // The LAPS note's lines: the one that starts with "LAPS:" and all its continuation lines.
         private static string[] Laps(IReadOnlyList<string> notes)
         {

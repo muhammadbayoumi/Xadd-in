@@ -22,7 +22,7 @@
 
 [now/](now/) is the first print, with #1558 built. There is no `before/`. Before #1558 the H20 ran down to 6.5 m and the H25 started at 5 m.
 
-RebarX gives this schedule exactly, with no finding, and the elevation draws the lap from 3.5 m to 5 m. Both rings have a detail (#1744) and the lap at the size change is named (#1583).
+RebarX gives this schedule exactly, with one Warning: the last two rings are 925 apart, not 2,000 (Z-09, #2532), and the elevation draws the lap from 3.5 m to 5 m. Both rings have a detail (#1744) and the lap at the size change is named (#1583).
 
 **Printed again on 2026-12-27, with the five sheet changes of #2236 to #2241:** each ring size is named on its own rings, (05) with 2 and (06) with 4.
 

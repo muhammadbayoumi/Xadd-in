@@ -809,6 +809,7 @@ namespace mbi.rebarx.core
             }
             LengthsDiffer(type);
             PileTypeCap cap = Cap(type);
+            PlaceLastTransverse(type, type.Zones(BarRole.Spiral).Concat(type.Zones(BarRole.Ring)));
 
             // Each bar type's zones, sorted. Z-01 reads only where each zone starts and ends, so it is checked unless a From or
             // a To was refused.
@@ -931,12 +932,9 @@ namespace mbi.rebarx.core
                 if (!type.SizesVary) sizes = Profile.Uniform(dlMax);
                 else if (arrangement != null) sizes = Profile.Of(arrangement.Groups);
             }
-            _last = double.PositiveInfinity;        // the type before this one's
-            Dictionary<PileZoneRow, List<double>> ringsAsTyped = RingPositions(ringZones, type);
-            PlaceLastTransverse(type, spiralZones.Concat(ringZones));
+            Dictionary<PileZoneRow, List<double>> ringsAsTyped = RingPositions(ringZones, type, asTyped: true);
             Dictionary<PileZoneRow, List<double>> rings = RingPositions(ringZones, type);
             var ringsLeftOut = new HashSet<PileZoneRow>();     // the ring zones with no room (F-01): the others are made
-            var ringsThatFit = new List<KeyValuePair<PileZoneRow, List<double>>>();
             if (sizes != null)
             {
                 foreach (PileZoneRow zone in ringZones)
@@ -948,29 +946,12 @@ namespace mbi.rebarx.core
                         under = rings.ContainsKey(zone) ? sizes.Pieces(zone, rings[zone]).Select(s => s.Bar).ToList() : null;
                     if (under == null || under.Count == 0) continue;
                     double ringRoom = RingCentre(inner, under.Max(), zone.Bar);
-                    if (ringRoom > 0)
-                    {
-                        ringsThatFit.Add(new KeyValuePair<PileZoneRow, List<double>>(zone, under));
-                        continue;
-                    }
+                    if (ringRoom > 0) continue;
                     ringsLeftOut.Add(zone);
                     Add(PileRules.NoRoom, IssueSeverity.Warning, Cells(Cell(PileTables.Rings, zone.Row, PileTables.Bar)), null,
                         new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("part", "ring"),
                                 IssueText.Pair("room", ringRoom) });
                 }
-            }
-
-            // Rings longer than a stock bar: made at their length, with a Warning (K-02).
-            foreach (KeyValuePair<PileZoneRow, List<double>> fit in ringsThatFit)
-            {
-                PileZoneRow zone = fit.Key;
-                int length = fit.Value.Max(dl => RingLength(inner, dl, zone.Bar));     // the ring inside the smallest bar
-                if (length <= _preferences.StockLength) continue;
-                Add(PileRules.RingLongerThanStock, IssueSeverity.Warning,
-                    Cells(Cell(PileTables.Rings, zone.Row, PileTables.Bar), Cell(PileTables.Settings, 0, PileTables.StockLength)),
-                    null,
-                    new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("length", (long)length),
-                            IssueText.Pair("stock", _preferences.StockLength) });
             }
 
             bool collide = type.TurnsCollide || clear.Values.Any(c => c.Gap <= Tol) || cageFits && lapStretches != null && lapStretches.Any(l => l.Real <= Tol);
@@ -997,7 +978,7 @@ namespace mbi.rebarx.core
             if (!type.IsBlocked(BarRole.Ring))
             {
                 var madeZones = ringZones.Where(z => !ringsLeftOut.Contains(z)).ToList();
-                bars.AddRange(RingBars(madeZones, rings, inner, sizes));
+                bars.AddRange(RingBars(type, madeZones, rings, inner, sizes));
                 RingFindings(type, madeZones.Where(z => rings.ContainsKey(z) && rings[z].Count > 0).ToList(), rings);
                 EmptyRingZones(type, ringZones, rings, ringsAsTyped);
             }
@@ -1292,21 +1273,31 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// Z-02 where a type has spiral or ring zones and all end above the level the first turn or ring may stand at
+        /// Z-02 where a type has spiral or ring zones and their ends or the toe leave no room at the first level
         /// (<see cref="PilePreferences.FirstTransverseDepth"/>, #1561), as in a cage typed in metres: none is made, so the
         /// Warning says so and names the cage's length (data: cage, first; #1839). A turn needs some depth below that level; a
-        /// ring stands on it.
+        /// ring stands on it. Where the zones as typed have that room and the toe takes it, the Warning says so (data: toe, by;
+        /// #2490) and names what sets the toe too.
         /// </summary>
         private void TooShallow(TypeState type, BarRole role, List<PileZoneRow> zones)
         {
             double first = _preferences.FirstTransverseDepth;
             if (role == BarRole.Longitudinal || type.IsBlocked(role)) return;
-            double bottom = zones.Max(z => z.To);
-            if (role == BarRole.Spiral ? bottom > first + Tol : bottom >= first - Tol) return;
-            Add(PileRules.NoZones, IssueSeverity.Warning, Cells(Cell(PileTables.Types, type.Row.Row, PileTables.CageLength)),
-                Keys(type.Mark, role),
-                new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
-                        IssueText.Pair("cage", type.Row.CageLength), IssueText.Pair("first", first) });
+            bool Room(double bottom) => role == BarRole.Spiral ? bottom > first + Tol : bottom >= first - Tol;
+            if (Room(zones.Max(LastTransverse))) return;
+            var cells = new List<SourceRef> { Cell(PileTables.Types, type.Row.Row, PileTables.CageLength) };
+            var data = new List<KeyValuePair<string, string>>
+            {
+                IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
+                IssueText.Pair("cage", type.Row.CageLength), IssueText.Pair("first", first)
+            };
+            if (Room(zones.Max(z => z.To)))
+            {
+                cells.AddRange(ToeCells(type));
+                data.Add(IssueText.Computed("toe", _last + PilePreferences.LastTransverseAboveToe));
+                data.Add(IssueText.Pair("by", ToeByLevels(type) ? "levels" : "cover"));
+            }
+            Add(PileRules.NoZones, IssueSeverity.Warning, cells, Keys(type.Mark, role), data);
             type.Blocked.Add(role);
         }
 
@@ -3538,6 +3529,17 @@ namespace mbi.rebarx.core
             if (gap < PilePreferences.LastTransverseAboveToe - Tol) _last = cage + gap - PilePreferences.LastTransverseAboveToe;
         }
 
+        /// <summary>Whether the piles' levels set the toe: they do where any are given, and the bottom cover only where none is.</summary>
+        private static bool ToeByLevels(TypeState type) => type.Shafts.Any(s => s.HasValue && s.Value.CutOff > s.Value.Toe);
+
+        /// <summary>The cells that set the toe <see cref="_last"/> stands above: the shortest piles', or the bottom cover.</summary>
+        private List<SourceRef> ToeCells(TypeState type)
+        {
+            double toe = _last + PilePreferences.LastTransverseAboveToe;
+            return ToeByLevels(type) ? type.Lengths.Where(p => Math.Abs(p.Value - toe) <= Tol).OrderBy(p => p.Row).Select(p => Cell(PileTables.Piles, p.Row, PileTables.Toe)).ToList()
+                                     : new List<SourceRef> { type.BottomCoverCell };
+        }
+
         /// <summary>Z-06 (#1561): the level moved the spiral's end or a ring. <paramref name="spiral"/> and the rings are those made.</summary>
         private void EndsAboveToe(TypeState type, IEnumerable<PileZoneRow> spiral, IEnumerable<PileZoneRow> ringed,
                                   Dictionary<PileZoneRow, List<double>> rings, Dictionary<PileZoneRow, List<double>> ringsAsTyped)
@@ -3548,13 +3550,9 @@ namespace mbi.rebarx.core
             if (!turn && !ring) return;
             double cage = type.Row.CageLength;
             double gap = _last + PilePreferences.LastTransverseAboveToe - cage;
-            // The piles' toes decide where they are given, and the bottom cover only where none is: the cells are those that cure it.
-            bool levels = type.Shafts.Any(s => s.HasValue && s.Value.CutOff > s.Value.Toe);
-            IEnumerable<SourceRef> source = levels ? type.Lengths.Where(p => Math.Abs(p.Value - cage - gap) <= Tol).OrderBy(p => p.Row).Select(p => Cell(PileTables.Piles, p.Row, PileTables.Toe))
-                                                   : new[] { type.BottomCoverCell };
-            Add(PileRules.TransverseAboveToe, IssueSeverity.Warning, source.Concat(new[] { Cell(PileTables.Types, type.Row.Row, PileTables.CageLength) }), null,
+            Add(PileRules.TransverseAboveToe, IssueSeverity.Warning, ToeCells(type).Concat(new[] { Cell(PileTables.Types, type.Row.Row, PileTables.CageLength) }), null,
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Computed("gap", Math.Max(0, gap)), IssueText.Computed("last", _last),
-                        IssueText.Pair("cage", cage), IssueText.Pair("by", levels ? "levels" : "cover"),
+                        IssueText.Pair("cage", cage), IssueText.Pair("by", ToeByLevels(type) ? "levels" : "cover"),
                         IssueText.Pair("part", turn && ring ? "both" : turn ? "spiral" : "rings") });
         }
 
@@ -3563,7 +3561,7 @@ namespace mbi.rebarx.core
         /// says; a ring on a zone boundary belongs to the zone above. The first ring is <see cref="FirstTransverse"/>'s, so a
         /// zone that ends above that level has none (#1561). With that option refused, no ring has a place.
         /// </summary>
-        private Dictionary<PileZoneRow, List<double>> RingPositions(List<PileZoneRow> zones, TypeState type)
+        private Dictionary<PileZoneRow, List<double>> RingPositions(List<PileZoneRow> zones, TypeState type, bool asTyped = false)
         {
             var positions = new Dictionary<PileZoneRow, List<double>>();
             double? last = null;
@@ -3574,7 +3572,7 @@ namespace mbi.rebarx.core
                     last = null;
                     continue;
                 }
-                List<double> at = Spread(zone);
+                List<double> at = Spread(zone, asTyped);
                 if (at.Count == 0)
                 {
                     positions[zone] = at;
@@ -3703,9 +3701,9 @@ namespace mbi.rebarx.core
         /// none; or evenly, as few as keep the spacing at most the zone's, with a ring at each end; or from its top at its
         /// spacing alone (#231 issuecomment-7550283817).
         /// </summary>
-        private List<double> Spread(PileZoneRow zone)
+        private List<double> Spread(PileZoneRow zone, bool asTyped)
         {
-            double from = FirstTransverse(zone), to = LastTransverse(zone);
+            double from = FirstTransverse(zone), to = asTyped ? zone.To : LastTransverse(zone);
             double length = to - from;
             double spacing = ((RingZoneRow)zone).Spacing;
             var at = new List<double>();
@@ -3731,16 +3729,19 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>Each ring zone's rings, a bar mark for each longitudinal bar size they sit inside.</summary>
-        private IEnumerable<Pending> RingBars(List<PileZoneRow> zones, Dictionary<PileZoneRow, List<double>> positions,
+        private IEnumerable<Pending> RingBars(TypeState type, List<PileZoneRow> zones, Dictionary<PileZoneRow, List<double>> positions,
                                               double inner, Profile sizes)
         {
             var bars = new List<Pending>();
             foreach (PileZoneRow zone in zones)
             {
+                int length = 0;
                 foreach (Stretch piece in sizes.Pieces(zone, positions[zone]))
                 {
                     // BS 8666 shape 75, in either edition: A the outside diameter, the centre line and one bar; B the lap (#669).
-                    bars.Add(new Pending(BarRole.Ring, BarShape.Ring, zone.Bar, RingLength(inner, piece.Bar, zone.Bar), piece.Rings,
+                    int cut = RingLength(inner, piece.Bar, zone.Bar);
+                    length = Math.Max(length, cut);
+                    bars.Add(new Pending(BarRole.Ring, BarShape.Ring, zone.Bar, cut, piece.Rings,
                                          RingOutside(inner, piece.Bar), RingLap(zone.Bar), null,
                                          piece.From, piece.To)
                     {
@@ -3749,6 +3750,13 @@ namespace mbi.rebarx.core
                         Zone = zone,
                     });
                 }
+                // K-02 uses the longest ring actually made in this zone.
+                if (length <= _preferences.StockLength) continue;
+                Add(PileRules.RingLongerThanStock, IssueSeverity.Warning,
+                    Cells(Cell(PileTables.Rings, zone.Row, PileTables.Bar), Cell(PileTables.Settings, 0, PileTables.StockLength)),
+                    null,
+                    new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("length", (long)length),
+                            IssueText.Pair("stock", _preferences.StockLength) });
             }
             return bars;
         }
