@@ -13,16 +13,19 @@ namespace mbi.window.web
         /// <param name="pages">Its product's pages.</param>
         /// <param name="shapes">The product's mark, as the icon family writes its shapes.</param>
         /// <param name="title">Its title now; its name where this is null.</param>
-        public FrameProject(IProject project, IProductPages pages, IReadOnlyList<string> shapes, Func<string> title = null)
+        /// <param name="ended">Called once after the project leaves the window.</param>
+        public FrameProject(IProject project, IProductPages pages, IReadOnlyList<string> shapes, Func<string> title = null, Action ended = null)
         {
             Project = project ?? throw new ArgumentNullException(nameof(project));
             Pages = pages ?? throw new ArgumentNullException(nameof(pages));
             Mark = shapes.Select(Shape).ToArray();
             Title = title ?? (() => Project.Name);
+            Ended = ended;
         }
 
         internal IProject Project { get; }
-        internal Func<string> Title { get; }
+        internal Func<string> Title { get; set; }
+        internal Action Ended { get; }
         internal IProductPages Pages { get; }
         internal IReadOnlyList<JsonText> Mark { get; }
 

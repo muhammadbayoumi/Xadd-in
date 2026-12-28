@@ -39,6 +39,7 @@ namespace Window.Web.Tests
         public event Action<string> BodyChanged;
         public PageData Body(string id) => id == "drawing" ? body : id == "issues" && list != null ? list : pages.Body(id);
         public PagePlace PlaceOf(string tableId, RowSnapshot row) => pages.PlaceOf(tableId, row);
+        void IProductPages.Opened(string pageId) { }
         void IProductPages.Typing(TypedRow row) { }
         public IDisposable After(TimeSpan delay, Action action) => new Idle();
         private sealed class Idle : IDisposable { public void Dispose() { } }

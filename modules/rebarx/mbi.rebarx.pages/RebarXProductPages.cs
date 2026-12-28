@@ -51,7 +51,6 @@ namespace mbi.rebarx.pages
         private readonly RebarXIssues _issues;
         private readonly StatusItem _issueCount = new StatusItem(RebarXTabs.IssuesId, RebarXIssues.CheckingText,
             StatusTone.Neutral, opensTab: RebarXTabs.IssuesId);
-        private WindowPage _open;
         private string _view, _rowType;
         private bool _followNextSelection;
 
@@ -111,12 +110,6 @@ namespace mbi.rebarx.pages
         /// <inheritdoc/>
         public PageData Body(string pageOrTabId)
         {
-            var page = Content.Page(pageOrTabId);
-            if (page != null && page != _open)
-            {
-                _open = page;
-                RefreshFacts();
-            }
             if (pageOrTabId == RebarXTabs.DetailsId)
                 return RebarXDetails.Of(_work.Read, _open?.Id, _open?.Selection.Current, NumberFormatInfo.CurrentInfo);
             if (pageOrTabId == RebarXTabs.HelpId)
@@ -145,12 +138,12 @@ namespace mbi.rebarx.pages
             if (read != null && pageOrTabId == RebarXTabs.PlanId) return RebarXTabs.Plan(_bodies, read.Input, read.Snapshot.Fingerprint);
             Prepare(read);
             string why = Sheets == null ? RebarXWords.Unread(_work.ReadOf) : null;
-            var cell = OnCage ? _followed.Current : null;
+            var cell = OnCage ? Content.Page(RebarXPages.CagePage).Selection.Current : null;
             if (pageOrTabId != RebarXPages.DrawingPage)
-                return RebarXTabs.Drawing(Sheets, _cage.CageType, type => Choose(type), IssuesOf, why, cell);
+                return RebarXTabs.Drawing(Sheets, _cage.CageType, type => Choose(type), IssuesOf, why, cell, OnCage);
 
             var body = _bodies.Sheets(Sheets, _cage.CageType, _view, type => Choose(type),
-                view => { _view = view; BodyChanged?.Invoke(RebarXPages.DrawingPage); }, why, cell);
+                view => { _view = view; BodyChanged?.Invoke(RebarXPages.DrawingPage); }, why, cell, OnCage);
             _view = body.Shown.Id;
             return body;
         }
@@ -181,18 +174,33 @@ namespace mbi.rebarx.pages
             if (_view != null) BodyChanged?.Invoke(RebarXPages.DrawingPage);
         }
 
-        private bool OnCage => _followed == Content.Page(RebarXPages.CagePage).Selection;
+        private string _opened;
+        private bool OnCage => _opened == RebarXPages.CagePage;
+        // The page in front, the page Drawing too: Details and Help are about it.
+        private WindowPage _open;
+
+        public void Opened(string pageId)
+        {
+            var page = Content.Page(pageId);
+            bool isOther = page != _open;
+            _open = page;
+            if (isOther) RefreshFacts();
+            // The page Drawing has no cells: its sheet marks what was chosen on the page before it.
+            if (pageId == RebarXPages.DrawingPage) return;
+            bool wasOnCage = OnCage;
+            _opened = pageId;
+            if (wasOnCage != OnCage) BodyChanged?.Invoke(RebarXTabs.DrawingId);
+        }
 
         private void Selected(object sender, SelectionChangedEventArgs args)
         {
             var before = _bodies.Selected;
-            bool wasOnCage = OnCage;
             string choice = _cage.CageType;
             _followed = (SelectionChannel)sender;
             Follow(selected: true);
             if (!before.Equals(_bodies.Selected)) BodyChanged?.Invoke(RebarXTabs.PlanId);
             if (_cage.CageType != choice) ChoiceChanged();
-            else if (wasOnCage || OnCage) BodyChanged?.Invoke(RebarXTabs.DrawingId);
+            else if (OnCage && sender == Content.Page(RebarXPages.CagePage).Selection) BodyChanged?.Invoke(RebarXTabs.DrawingId);
             if (sender == _open?.Selection) RefreshFacts();
         }
 

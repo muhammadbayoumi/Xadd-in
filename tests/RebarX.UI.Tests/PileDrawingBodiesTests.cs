@@ -192,6 +192,25 @@ namespace RebarX.UI.Tests
             Assert.Equal(TableEntities.Cell(PileTables.Types, "P1", "Checks"), note.GoTo().Entity);
         }
 
+        [Fact]
+        public void The_sheets_own_warnings_are_counted_and_told_with_no_press()
+        {
+            // The tables of RebarXSheetsTests' smaller head detail.
+            var sheets = Sheets(
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 2000, 75, 9000, 1)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 2500, 24, 32), Sheet.Row("P1", 2, 500, 24, 25),
+                    Sheet.Row("P1", 3, 500, 20, 25), Sheet.Row("P1", 4, 2500, 16, 25), Sheet.Row("P1", 5, 3000, 12, 25)),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 9000, 12, 150)),
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 9000, 20, 2000)),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("Q1", "P1", 1000, 2000, -2.5, -11.6)));
+            var notes = _bodies.Sheets(sheets, "P1", null, _ => { }, _ => { }).Notes;
+            Assert.Equal("P1 has 2 warnings. The export adds a page that lists them.", notes.First().Text);
+            Assert.NotNull(notes.First().GoTo);
+            Assert.Equal(2, notes.Count);
+            Assert.StartsWith(Assert.Single(sheets.ScaleWarnings).Value, notes.Last().Text);
+            Assert.Null(notes.Last().GoTo);
+        }
+
         /// <summary>The web window follows the lists view between types and falls back to Sheet 2.</summary>
         [Fact]
         public void ListsViewFollowsTheAvailableSheets()
@@ -201,6 +220,8 @@ namespace RebarX.UI.Tests
             var body = _bodies.Sheets(simple, "P1", null, _ => { }, _ => { });
             Assert.Equal(new[] { "Sheet 2", "Sheet 3", "Sheet 4" }, body.Views.Select(v => v.Title));
             Assert.Contains(body.Notes, n => n.Text.Contains(simple.ListWarnings["P1"].Detail) && n.GoTo == null);
+            Assert.Equal("P1 has 1 warning. The export adds a page that lists them.", body.Notes.First().Text);
+            Assert.Null(body.Notes.First().GoTo); // The sheet's own warning is in no cell of Pile types' Checks.
             Assert.Equal(3, simple.Made);
             string simpleViewId = body.Views.Last().Id;
             body = _bodies.Sheets(simple, "P1", simpleViewId, _ => { }, _ => { });
@@ -270,7 +291,9 @@ namespace RebarX.UI.Tests
             string mark = null;
             var body = RebarXTabs.Drawing(sheets, mark, m => mark = m);
             Assert.Equal("P1", body.Choice.Chosen);
+            Assert.Empty(body.Notes);
             body.Choice.Choose("P2");
+            Assert.Equal("Cage not entered yet", Assert.Single(RebarXTabs.Drawing(sheets, mark, _ => { }).Notes).Text);
             body = _bodies.Sheets(sheets, mark, null, _ => { }, _ => { });
             Assert.Equal("P2", body.Choice.Chosen);
             Assert.Null(sheets.SheetOf("P2", out string why));
