@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using mbi.platform.drawing.pdf;
 using mbi.platform.modules;
@@ -29,6 +30,8 @@ namespace mbi.window.web
         private bool _sizing;
         private readonly TablesView _tables;
         private readonly ResultsView _results;
+        private readonly Dictionary<string, FrameProject> _ending = new Dictionary<string, FrameProject>();
+        private ProjectsView _projects;
         private int _height;
         private string _caption;
         private bool _openPane, _ready, _disposed;
@@ -85,6 +88,29 @@ namespace mbi.window.web
             _regions.Changed += Draw;
         }
 
+        /// <summary>Follows the host's project list for the life of the window.</summary>
+        public void Follow(WindowProjects projects, IWindowHost host)
+        {
+            if (_disposed) return;
+            if (_projects != null) throw new InvalidOperationException();
+            _projects = new ProjectsView(projects, host, this, _frame, _tables, _later, _log);
+            _projects.Places.Begin();
+        }
+
+        /// <summary>Starts closing all projects if the page and the list are ready.</summary>
+        public bool CloseAll(Action<bool> ended)
+        {
+            if (_disposed || !_ready || _projects == null) return false;
+            _projects.Places.CloseAll(ended);
+            return true;
+        }
+
+        /// <summary>Reads changes in open workbooks when the window comes to the front.</summary>
+        public void ComeBack()
+        {
+            if (!_disposed) _projects?.Places.ComeBack();
+        }
+
         /// <summary>Adds an open project. The first one is shown.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="project"/> is null.</exception>
         /// <exception cref="ArgumentException">It is open already.</exception>
@@ -92,6 +118,7 @@ namespace mbi.window.web
         {
             if (_disposed) return;
             _frame.Add(project);
+            if (project.Ended != null) _ending.Add(project.Project.Key, project);
             _tables.Follow(project);
             // Not before there is a project: with no tab to show the frame closes the pane.
             if (!_openPane) return;
@@ -100,14 +127,26 @@ namespace mbi.window.web
         }
 
         /// <summary>Shows an open project at its first page, as a press on it in the sidebar; nothing where it is shown already. False where it is not open.</summary>
-        public bool Show(string key) => _frame.Show(key);
+        public bool Show(string key) => !_disposed && (_projects?.Show(key) ?? _frame.Show(key));
 
         /// <summary>Takes a project out. Whoever made it closes it after this. False where it is not open.</summary>
         public bool Remove(string key)
         {
             if (_disposed) return false;
             _tables.Remove(key);
-            return _frame.Remove(key);
+            if (!_frame.Remove(key)) return false;
+            if (_ending.TryGetValue(key, out var project))
+            {
+                _ending.Remove(key);
+                End(project);
+            }
+            return true;
+        }
+
+        private void End(FrameProject project)
+        {
+            try { project.Ended(); }
+            catch (Exception error) { _log.Error("Could not end pages for " + project.Project.Name + ".", error); }
         }
 
         /// <summary>The inside of the window in logical pixels, when it changes. Never while the window is minimized: it has none then.</summary>
@@ -202,6 +241,7 @@ namespace mbi.window.web
         {
             if (_disposed) return;
             _disposed = true;
+            _projects?.Places.Dispose();
             _regions.Changed -= SendWidths;
             _regions.Changed -= Draw;
             _pane.Dispose();
@@ -210,6 +250,8 @@ namespace mbi.window.web
             _results.Dispose();
             _tables.Dispose();
             _frame.Dispose();
+            foreach (var project in _ending.Values) End(project);
+            _ending.Clear();
         }
     }
 }
