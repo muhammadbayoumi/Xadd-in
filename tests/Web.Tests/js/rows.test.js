@@ -369,6 +369,24 @@ test('Each refused row of Add keeps its text in sight', async () => {
   }
 });
 
+test('A refused text outlives keys in the next new row', async () => {
+  const { get, sent, page, box } = await start(), words = () => get('.table-words').textContent;
+  await click(get('[data-kind=add]'));
+  await keys('a', '9', 'Enter');
+  await click(get('[data-kind=add]'));
+  await keys('b', '9');
+  // The user is typing as the refusals come.
+  for (const { edit } of page.sent.filter(({ t }) => t === 'add' || t === 'typed')) page.say(answer(edit, { state: 'refused', reason: 'Locked.' }));
+  equal([words().includes('a9'), box().value], [true, 'b9']);
+  await press('0');
+  equal([words().includes('a9'), box().value], [true, 'b90']);
+  await press('Enter');
+  page.say(answer(sent().at(-1).edit, { state: 'refused', reason: 'Locked.' }));
+  equal([words().includes('a9'), words().includes('b90')], [true, true]);
+  await press('ArrowUp');
+  equal(words().includes('a9'), false);
+});
+
 test('Words of an empty new row are no blank value', async () => {
   const { get, sent, page, rows } = await start();
   await click(get('[data-kind=add]'));

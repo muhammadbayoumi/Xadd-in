@@ -326,6 +326,12 @@ namespace Window.Web.Tests
             Assert.Equal("", session.CellsOf(-4)[0].Text);
             table.Take(Edit(4, -4, "D-78", "Mark"));
             Assert.Equal("D-78", session.CellsOf(-4)[0].Text);
+            // The name is written now. What comes after it is kept as well.
+            page.Project.Edits.ReadOnly = true;
+            table.Take(Edit(5, -4, "4100"));
+            ShownCell length = session.CellsOf(-4).Single(c => c.Header == "Length");
+            Assert.Equal(("4100", CellState.Refused), (length.Text, length.State));
+            Assert.Equal(CellValue.Empty, page.Project.Edits.Current.Tables["ducts"].Rows.Last()["Length"]);
         }
 
         [Fact]

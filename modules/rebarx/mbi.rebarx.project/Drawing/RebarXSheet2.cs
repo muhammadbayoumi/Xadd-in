@@ -513,7 +513,7 @@ namespace mbi.rebarx.ui.drawing
 
             // The title block names what the sheet shows: its sections, unless they are on the type's sections sheet (#1521).
             var title = new SheetTitle("PILE TYPE " + type.Mark + ": REINFORCEMENT DETAILS",
-                                       layout.Sections.Units.Count > 0 ? "ELEVATION, SECTIONS AND BAR SCHEDULE" : "ELEVATION AND BAR SCHEDULE", 2);
+                                       layout.Sections.Units.Count > 0 ? "ELEVATION AND SECTIONS" : "ELEVATION", 2);
             Scene paper = Paper(type, title, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size, projectWidth);
             if (layout.SeeSections != null)
                 paper = new Scene(paper.LocalOrigin, paper.Layers.Concat(new[] { new Layer(SeeSectionsId, SheetRoles.Text, new Primitive[] { layout.SeeSections }, 0) }).ToList(),
