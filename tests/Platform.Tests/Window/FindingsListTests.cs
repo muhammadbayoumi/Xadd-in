@@ -368,27 +368,48 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void A_set_that_comes_while_the_empty_state_is_shown_and_cannot_be_read_is_said_as_a_fill_that_throws()
+        public void A_run_that_changes_nothing_while_the_empty_words_cannot_be_read_is_said_as_a_fill_that_throws()
         {
-            // The empty state stands, and a set is compared with what the list would show now (#1969 task 3.8b). A place that
-            // cannot be read throws there, before any fill: the list fills all the same, and the fill says it, as it does for
-            // a set (#1438 round 3).
+            // The empty state stands, and its words are compared with what they would be now (#1823). Words that cannot be read
+            // throw there, before any fill: the list fills all the same, and the fill says it (#1438 round 3).
             var findings = new Findings();
             bool fail = false;
-            Func<Finding, string> place = f =>
+            var options = new FindingsListOptions(null, "Failed, rows under it.", "Failed, no rows.", null, emptyText: () =>
             {
-                if (fail) throw new InvalidOperationException("The place could not be read.");
-                return "Piles · A-01";
-            };
+                if (fail) throw new InvalidOperationException("The words could not be read.");
+                return "Nothing here.";
+            });
             using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
-            using (FindingsList list = ListOn(form, findings, null, place))
+            using (FindingsList list = ListOn(form, findings, options))
             {
                 findings.Raise(Set(false));
                 Assert.True(list.ShowsEmpty);
 
                 fail = true;
-                findings.Raise(Set(false, Found("Z-02 Warning (type P4)")));
+                findings.Raise(Set(false));
                 Assert.Equal(FindingsList.NotUpdatedText, list.Note);
+            }
+        }
+
+        [Fact]
+        public void A_run_that_changes_nothing_asks_for_no_rows_place_again()
+        {
+            // Every change to a table runs the checks: rows that stay are not worked out again (#1438 round 2, cost).
+            var findings = new Findings();
+            int asked = 0;
+            Func<Finding, string> place = f =>
+            {
+                asked++;
+                return "Piles · A-01";
+            };
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings, null, place))
+            {
+                findings.Raise(Set(false, Found("Z-02 Warning (type P4)")));
+                Assert.Equal(1, asked);
+
+                findings.Raise(Set(false, Found("Z-02 Warning (type P4)")));
+                Assert.Equal(1, asked);
             }
         }
 

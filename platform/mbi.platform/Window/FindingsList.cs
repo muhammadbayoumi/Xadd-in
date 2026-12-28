@@ -291,7 +291,7 @@ namespace mbi.platform.window
         private void OnChanged(object sender, FindingsChanged change)
         {
             if (IsDisposed) return;
-            if (!_checkingAgain && !_stale && !_noAnswer && !EmptyRewordedNow() && FindingRows.Same(change)) return;
+            if (!_checkingAgain && !_stale && !_noAnswer && FindingRows.Same(change) && !EmptyRewordedNow()) return;
             if (Parent == null || !Visible)
             {
                 _stale = true;
@@ -305,10 +305,12 @@ namespace mbi.platform.window
         private bool EmptyReworded(FindingsShown shown) =>
             ShowsEmpty && !string.Equals(StateWords, shown.Empty, StringComparison.Ordinal);
 
-        // The same on what the list would show now. A state that cannot be worked out is not the one shown: the list fills
+        // The same on what the list would show now, worked out only while the empty state is shown: with rows shown, a run that
+        // changes nothing orders none of them again and asks the module for no place. A state that cannot be worked out is not the one shown: the list fills
         // again, and the fill logs and says the throw (SafeFill), as it does for a set.
         private bool EmptyRewordedNow()
         {
+            if (!ShowsEmpty) return false;
             try
             {
                 return EmptyReworded(FindingsShown.Of(_findings.Current, _place, _options));
