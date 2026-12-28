@@ -184,7 +184,7 @@ namespace mbi.rebarx.ui.drawing
                 }
 
                 // Then no width kept for details beside a column of sections that has none (#2575), with every detail drawn. It
-                // comes after every scale, so that a sheet the steps above lay out stays as it is, and at the coarsest alone: at
+                // comes after every scale, so that a sheet that printed with every detail stays as it is, and at the coarsest alone: at
                 // 1:20 a wide section's names have too little room and cover its bars.
                 if (left > 0) continue;
                 foreach (bool most in new[] { false, true })
