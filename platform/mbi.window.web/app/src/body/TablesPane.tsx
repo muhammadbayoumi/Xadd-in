@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { cellClosed, holdBack, on, post, protocol } from '../host';
-import { showLine, shownProject } from '../frame/PageRoom';
+import { changesBody, showLine, shownProject } from '../frame/PageRoom';
 import type { Answer } from './messages';
 import { fits, isBeforeAdd, nextEdit, received } from './table/edits';
 import { Table } from './table/table';
@@ -40,7 +40,7 @@ holdBack(message => {
   const typing = (step > 0 || late > 0) && editor();
   if (!typing) return false;
   // Another page and another choice begin with one of these, and never come late.
-  if (message.t === 'frame' || message.t === 'words' || (message.t === 'table' && message.page !== typing.page)) return step > 0;
+  if ((message.t === 'frame' && changesBody(message)) || message.t === 'words' || (message.t === 'table' && message.page !== typing.page)) return step > 0;
   return (message.t === 'table' || message.t === 'rows' || message.t === 'answer') && typing.losesCell(message);
 }, () => editor() !== undefined);
 

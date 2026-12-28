@@ -505,7 +505,7 @@ test('A new row says which choice it was begun in', async () => {
     await click(get(p, '.table-new [data-at="1"]'));
     p.sent.length = 0;
     await keys('Ctrl+z', ...text.slice(0, 1));
-    p.say(structuredClone(full));
+    p.say({ ...full, page: { ...full.page, choice: { label: 'Of', chosen: String(lowest), items: [], line: [] } } });
     p.say({ ...tableOf(2), lowest });
     p.say(step(edits(p)[0].edit, { page: 'made' }));
     await keys(...text.slice(1));
@@ -564,11 +564,30 @@ test('A late read holds back no page that the user opens', async () => {
   equal([p.document.querySelectorAll('table').length, box(p)], [1, undefined]);
 });
 
+test('A lost answer holds nothing of the same page back', async () => {
+  const p = await start(), said = () => get(p, '.page').textContent.includes('Checked');
+  p.say(widths);
+  p.say(structuredClone(full));
+  get(p, 'table').focus();
+  await keys('Ctrl+z', '5');
+  const next = structuredClone(full);
+  next.status = [{ id: 'checks', text: 'Checked', tone: 'neutral', opensPage: null, opensTab: null, action: null }];
+  p.say(next);
+  p.say(changed({ id: 'ducts', cells: [{ row: 2, at: 2, text: '77' }] }));
+  equal([said(), get(p, '[data-row="2"] [data-at="2"]').textContent, box(p)], [true, '77', '5']);
+  // Another choice changes what the cell stands in, so it waits.
+  const items = ['One', 'Two'].map(text => ({ text, error: null })), choices = () => p.document.querySelectorAll('.page [role=radio]').length;
+  p.say({ ...next, page: { ...next.page, choice: { label: 'Of', chosen: 'Two', items, line: [] } } });
+  equal(choices(), 0);
+  await press('Escape');
+  await until(() => choices() === 2);
+});
+
 test('One that waited and fails keeps no other back', async () => {
   const p = await start();
   expectFailures(p);
   await keys('Ctrl+z', '5');
-  for (const message of [{ t: 'frame', v: 1 }, { t: 'nothing', v: 1 }, tableOf(50)]) p.say(message);
+  for (const message of [{ t: 'frame', v: 1, open: { project: 'one', page: 'two' } }, { t: 'nothing', v: 1 }, tableOf(50)]) p.say(message);
   equal(box(p), '5');
   await press('Escape');
   await until(() => p.document.querySelectorAll('table').length === 1);
