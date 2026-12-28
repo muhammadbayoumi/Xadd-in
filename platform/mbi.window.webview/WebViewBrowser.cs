@@ -199,9 +199,10 @@ namespace mbi.window.webview
                 Process process = _process;
                 // Anything that Windows tells the browser's window holds the thread while the browser hangs, below any code of ours: the
                 // keyboard that goes to another window, or a new size. The page's own turns stand still with it.
-                _turns = _engine.Watch.Follow(LongestTurn, LongestEnd, () =>
+                _turns = _engine.Watch.Follow(process.Id, LongestTurn, LongestEnd, () =>
                 {
                     _held = true;
+                    _engine.IsEnded(_environment);
                     Kill(process);
                 });
                 // The first one now: the browser can hang before the page's next turn.
@@ -266,8 +267,7 @@ namespace mbi.window.webview
         private void Failed(CoreWebView2ProcessFailedKind kind, CoreWebView2ProcessFailedReason reason)
         {
             PageRepair repair = PageRepairs.After(kind);
-            if (_held) _engine.Abandon(_environment);
-            else if (repair == PageRepair.NewBrowser) _engine.Forget(_environment);
+            if (repair == PageRepair.NewBrowser) _engine.Forget(_environment);
             if (repair != PageRepair.None) Ended?.Invoke(repair);
             // Last: a log that throws must not keep the page from coming back.
             _log.Warning("WebView2 reports " + kind + ", " + reason + ".");

@@ -417,6 +417,23 @@ namespace Window.WebView.Tests
             });
         }
 
+        // All windows of an engine share a browser, and any of them can hear of its end first.
+        [RealBrowserFact]
+        public void The_folder_of_a_browser_that_was_ended_is_not_used_again_whoever_tells_it()
+        {
+            Run(() =>
+            {
+                Task<CoreWebView2Environment> first = _engine.EnvironmentAsync();
+                Until(() => first.IsCompleted);
+                _engine.IsEnded(first);
+                _engine.Forget(first);
+                _engine.Forget(first);
+                Task<CoreWebView2Environment> next = _engine.EnvironmentAsync();
+                Until(() => next.IsCompleted);
+                Assert.Equal(Path.Combine(_root, "2"), next.Result.UserDataFolder.TrimEnd('\\'));
+            });
+        }
+
         private void Freed(Action<IntPtr, IntPtr> holds, bool closes)
         {
             Run(() =>

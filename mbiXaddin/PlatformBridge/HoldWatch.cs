@@ -20,21 +20,25 @@ namespace mbiXaddin.PlatformBridge
             return new Watched(most, late);
         }
 
-        public IThreadTurns Follow(TimeSpan most, TimeSpan answer, Action hangs)
+        public IThreadTurns Follow(int browser, TimeSpan most, TimeSpan answer, Action hangs)
         {
             if (hangs == null) throw new ArgumentNullException(nameof(hangs));
-            return new Followed(most, answer, hangs);
+            return new Followed(browser, most, answer, hangs);
         }
 
         private sealed class Followed : IThreadTurns
         {
             private readonly object _gate = new object();
+            private readonly int _browser;
             private IntPtr _control;
             private int _turns;
             private bool _ended;
 
-            public Followed(TimeSpan most, TimeSpan answer, Action hangs) =>
+            public Followed(int browser, TimeSpan most, TimeSpan answer, Action hangs)
+            {
+                _browser = browser;
                 new Thread(() => Watch(most, answer, hangs)) { IsBackground = true, Name = "mbi thread watch" }.Start();
+            }
 
             public void Turn(IntPtr control)
             {
@@ -75,9 +79,7 @@ namespace mbiXaddin.PlatformBridge
                     lock (_gate)
                     {
                         if (_ended) return;
-                        if (_turns != seen) continue;
-                        hangs();
-                        return;
+                        if (_turns == seen) hangs();
                     }
                 }
             }
@@ -85,7 +87,7 @@ namespace mbiXaddin.PlatformBridge
             // Whether the browser's window takes a message that asks nothing. Only a wait that ran out says no: a window that is gone cannot
             // hold anybody. A browser that waits for the watched thread itself still takes it, as Windows gives a thread the messages of
             // others while it waits for the answer to one of its own.
-            private static bool Answers(IntPtr control, TimeSpan answer)
+            private bool Answers(IntPtr control, TimeSpan answer)
             {
                 IntPtr browser = BrowserIn(control);
                 return browser == IntPtr.Zero
@@ -93,14 +95,14 @@ namespace mbiXaddin.PlatformBridge
                     || Marshal.GetLastWin32Error() != RanOut;
             }
 
-            // The control's own child is still of this program. The browser's window stands in that one, before those of its other processes.
-            private static IntPtr BrowserIn(IntPtr control)
+            // The control's own child is of this program. The browser's window stands in that one, among those of its other processes.
+            private IntPtr BrowserIn(IntPtr control)
             {
                 IntPtr found = IntPtr.Zero;
                 EnumChildWindows(control, (window, _) =>
                 {
                     GetWindowThreadProcessId(window, out int process);
-                    if (process == GetCurrentProcessId()) return true;
+                    if (process != _browser) return true;
                     found = window;
                     return false;
                 }, IntPtr.Zero);
@@ -113,7 +115,6 @@ namespace mbiXaddin.PlatformBridge
 
             [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EachWindow each, IntPtr value);
             [DllImport("user32.dll")] private static extern int GetWindowThreadProcessId(IntPtr window, out int process);
-            [DllImport("kernel32.dll")] private static extern int GetCurrentProcessId();
 
             [DllImport("user32.dll", SetLastError = true)]
             private static extern IntPtr SendMessageTimeout(IntPtr window, int message, IntPtr wParam, IntPtr lParam, int how, int most, out IntPtr result);
