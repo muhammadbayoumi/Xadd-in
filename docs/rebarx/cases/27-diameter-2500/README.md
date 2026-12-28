@@ -18,13 +18,13 @@
 - **Rings:** A = 2500 − 200 − 24 − 64 = 2,212, down to 2,210. The length is π × 2,190 + 960 + 25 = 7,865, up to **7,875**. **6 rings**, where case 01's stand.
 - **Mass:** 5,202.2 + 2,929.4 + 809.7 + 14.2 + 1,108.0 + 6.8 + 466.1 = **10,536.4 kg** for the four piles.
 
-`tools/rebarx/pile_model.py`, the independent model, gives the same bars and no finding.
+`tools/rebarx/pile_model.py`, the independent model, gives the same bars and the one Warning (Z-09) below.
 
 ## What the print shows
 
 [before/](before/) was printed with the product code of main `20d53425`, and [now/](now/) on 2026-12-27, after #2471 (#1670).
 
-RebarX gives this schedule exactly, with no finding.
+RebarX gives this schedule exactly, with one Warning: the last two rings are 925 apart, not 2,000 (Z-09, #2532).
 
 **Fixed since `before/`:** RebarX refused this sheet. At 1:20 the three sections need 586 mm of the middle column's 574. Now they are drawn at 1:25 and say so, and the two spirals' details and the ring's are beside them, at 1:25 too. Sections A and B have 40 bars and C has 20, which are every second bar.
 
