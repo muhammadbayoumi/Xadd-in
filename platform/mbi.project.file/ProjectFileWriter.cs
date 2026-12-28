@@ -201,6 +201,12 @@ namespace mbi.project.file
                     sheet.Widths.Add(column, Math.Max(NarrowestColumn, sheet.Tables.Where(t => t.Columns.Length >= column).Max(t => t.Columns[column - 1].Length) + HeaderButton));
                 sheets.Add(sheet);
             }
+            if (results.Sheets.Printed != null)
+            {
+                var printed = PrintedSheetPlanner.Plan(stamp.Title, results.Sheets.Printed, Array.Empty<FoundPrintedSheet>(),
+                    sheets.Select(s => s.Name).ToArray(), results.Hasher);
+                foreach (PrintedSheetPlan plan in printed.Plans) sheets.Add(new SheetToWrite(plan));
+            }
             return null;
         }
 

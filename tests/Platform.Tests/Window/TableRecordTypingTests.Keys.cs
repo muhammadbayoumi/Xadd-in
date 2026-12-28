@@ -33,18 +33,12 @@ namespace Platform.Tests.Window
                     DataGridView grid = view.Record.Grids.Single();
                     Open(grid, 0, "40d");
                     Press(Keys.Tab);
-                    if (hasUnit)
-                    {
-                        Assert.Same(grid.Rows[0].Cells[TableRecord.UnitName], grid.CurrentCell);
-                        Press(Keys.Tab);
-                    }
+                    Assert.Same(grid.Rows[0].Cells[TableRecord.UnitName], grid.CurrentCell);
+                    Press(Keys.Tab);
                     Assert.Same(grid.Rows[1].Cells[TableRecord.ValueName], grid.CurrentCell);
                     Assert.True(Dialog(grid, Keys.Shift | Keys.Tab));
-                    if (hasUnit)
-                    {
-                        Assert.Same(grid.Rows[0].Cells[TableRecord.UnitName], grid.CurrentCell);
-                        Assert.True(Dialog(grid, Keys.Shift | Keys.Tab));
-                    }
+                    Assert.Same(grid.Rows[0].Cells[TableRecord.UnitName], grid.CurrentCell);
+                    Assert.True(Dialog(grid, Keys.Shift | Keys.Tab));
                     Assert.Same(grid.Rows[0].Cells[TableRecord.ValueName], grid.CurrentCell);
                     Assert.Contains("Type a number.", grid.CurrentCell.ToolTipText);
                     Assert.Equal("40", grid.CurrentCell.Value);

@@ -75,7 +75,7 @@ namespace mbi.platform.window
             for (int r = 0; r < were.Count && read.BodyRowCount == bodyRows; r++)
             {
                 int i;
-                if (!ByPlace(were[r]) || pairs[r] != RowPairs.None || !SameColumns(read, were[r]) || !at.TryGetValue(were[r].SheetRow, out i)) continue;
+                if (!ByPlace(were[r]) || pairs[r] != RowPairs.None || !SameColumns(schema, read, were[r]) || !at.TryGetValue(were[r].SheetRow, out i)) continue;
                 string key = KeyOf(read, i);
                 // A name typed after the row's other values leaves the user on their row (#1925).
                 if (key.Length == 0 || TableReading.KeyComparer.Equals(key, were[r].Key) || TableReading.KeyComparer.Equals(key, TableReading.KeyOf(schema, were[r].Values))) Take(i, were[r]);
@@ -134,14 +134,16 @@ namespace mbi.platform.window
 
         private static string KeyOf(TableSnapshot read, int i) => read.Rows[i].Key ?? string.Empty;
 
-        private static bool SameColumns(TableSnapshot read, TableEditorRow row) =>
-            row.ReadHeaders == null || row.ReadHeaders.SequenceEqual(read.Headers, TableHeaders.Comparer);
+        // One of the product's that came behind the others with its first value (#2643) leaves them what they are.
+        private static bool SameColumns(TableSchema schema, TableSnapshot read, TableEditorRow row) =>
+            row.ReadHeaders == null || (row.ReadHeaders.SequenceEqual(read.Headers.Take(row.ReadHeaders.Count), TableHeaders.Comparer)
+                                        && read.Headers.Skip(row.ReadHeaders.Count).All(h => schema.ColumnToAdd(h) != null));
 
         // What the sheet holds in a row's cells, as far as the window knows: its last read, with the values the window wrote since; a
         // cell that waits counts with the value the read gave it. None for a table whose columns are others now.
         private static IReadOnlyList<CellValue> CellsOf(TableSchema schema, TableSnapshot read, TableEditorRow row, Func<TableEditorRow, string, bool> waits)
         {
-            if (!SameColumns(read, row)) return new CellValue[0];
+            if (!SameColumns(schema, read, row)) return new CellValue[0];
             var seen = new HashSet<string>(TableHeaders.Comparer);
             return read.Headers.Select((header, c) =>
             {
@@ -155,7 +157,7 @@ namespace mbi.platform.window
         // proves nothing (#147 S1), so every other cell is compared, but one whose value the sheet does not hold yet.
         private static bool KeyAloneCleared(TableSchema schema, TableSnapshot read, RowSnapshot now, TableEditorRow row, Func<TableEditorRow, string, bool> waits)
         {
-            if (!SameColumns(read, row)) return false;
+            if (!SameColumns(schema, read, row)) return false;
             IReadOnlyList<CellValue> cells = CellsOf(schema, read, row, waits);
             return Enumerable.Range(0, cells.Count).All(c =>
             {

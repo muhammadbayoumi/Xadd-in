@@ -1369,16 +1369,89 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void Sheet3_TooWideEvenAt1To25_IsRefused_NamingTheBox()
+        public void Sheet3_TooWideEvenAt1To40_IsRefused_NamingTheBox()
         {
-            // Four cuts of a 3300 mm pile at 1:25: units 30.25 + 132 = 162.25 mm tall stand three to a column, and two columns,
-            // each 191 + 6 + 3150 / 25 + 20 = 343 mm wide, need 692 mm of the room's 671. The first passes the frame.
-            PileTypeSchedule type = Four(3300);
+            // Thirty cuts of a 3000 mm pile at 1:40: units 30.25 + 75 = 105.25 mm tall stand five to a column, and six columns,
+            // each 59 + 75 = 134 mm wide without a detail, need 834 mm of the room's 671. The first passes the frame.
+            PileTypeSchedule type = RebarXSheet2Tests.Type(3000, 30000, new[] { new LongitudinalZoneRow(0, "P1", 0, 30000, 32, 32) },
+                Enumerable.Range(0, 30).Select(i => Spiral(i, i * 1000, (i + 1) * 1000, i % 2 == 0 ? 100 : 150)).ToArray());
+            Assert.Equal(30, PileSections.CutsOf(type).Count);
             var e = Assert.Throws<InvalidOperationException>(() => Sheet3(type));
             Assert.StartsWith("The box \"section-A\" ", e.Message);
-            Assert.EndsWith(" passes the frame's drawing area (10, 10)-(831, 584). The sections at 1:25 do not fit the pile type's sections sheet.",
+            Assert.EndsWith(" passes the frame's drawing area (10, 10)-(831, 584). The sections at 1:40 do not fit the pile type's sections sheet.",
                             e.Message);
         }
+
+        // One sections sheet, never two: where the sections fit it at none of 1:10, 1:20 and 1:25, they go to 1:30, else to 1:40, all of
+        // them and their details at that one scale (the owner's choice A on #2575).
+        [Theory]
+        [InlineData(12, 3000.0, 30)]
+        [InlineData(16, 2600.0, 40)]
+        [InlineData(16, 3000.0, 40)]
+        public void Sheet3_sections_that_fit_no_larger_scale_go_to_a_smaller_one(int counts, double diameter, double ratio)
+        {
+            PileTypeSchedule type = Counts(counts, diameter);
+            PlatformSheet sheet = Sheet3(type);
+            Assert.Equal(PileSections.CutsOf(type).Count, Named(sheet, "section-").Length);
+            Assert.All(Named(sheet, "section-").Concat(Named(sheet, "details-")), v => Near(ratio, v.Transform.Ratio));
+            Assert.All(Named(sheet, "section-"), v => Assert.Contains(v.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text == "1:" + ratio));
+            Assert.Null(RebarXSheet2.DetailsWarning(type));          // no detail is left out for it
+            Assert.Equal(0, NamesOnSections(sheet, diameter));
+        }
+
+        // At 1:40 the details go one at a time as at 1:25, with the warning that names them, before the sheet is refused.
+        [Fact]
+        public void Sheet3_at_1_to_40_leaves_a_detail_out_before_it_is_refused()
+        {
+            PileTypeSchedule type = Four(6500);
+            Assert.Equal(40, RebarXSheet3.SectionRatioOf(type));
+            // As many as fit: the first two spirals', and the warning names the other two.
+            Assert.Equal("details-A details-B", string.Join(" ", Sheet3(type).Viewports.Where(v => v.Id.StartsWith("details-")).Select(v => v.Id)));
+            Assert.Equal("Sheet 3 for pile type P1 omits the details of the H20 rings, the spiral from 15000 to 18000 mm because they do not fit beside the sections.",
+                         RebarXSheet2.DetailsWarning(type));
+        }
+
+        // Nine marks lap at this section and the bars leave their names no places a whole line apart: the names stand so, and their leaders bend to them.
+        [Theory]
+        [InlineData(7, 3000, 36, 2, 30, 6.64)]
+        [InlineData(7, 1200, 24, 1, 20, 6.4)]        // names passed the bars, and leaders bent at their dots crossed
+        [InlineData(8, 3000, 36, 2, 30, 6.64)]
+        [InlineData(13, 3000, 40, 2, 40, 5.4)]      // leaders bent before the last dot crossed here
+        [InlineData(14, 1600, 40, 2, 25, 4.09)]      // names spread over the section's box refused the sheet here
+        public void Sheet3_names_the_bars_leave_no_room_for_stand_a_line_apart_on_bent_leaders(int counts, double diameter, int most, int step, double ratio, double apart)
+        {
+            PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, 12000,
+                Enumerable.Range(0, counts).Select(i => new LongitudinalZoneRow(i, "P1", i * 12000.0 / counts, (i + 1) * 12000.0 / counts, most - step * i, 32)).ToArray(),
+                new[] { Spiral(0, 0, 12000, 150) }, below: 100);
+            Viewport section = Named(Sheet3(type), "section-").First();
+            Near(ratio, section.Transform.Ratio);
+            List<Primitive> callouts = section.Scene.Layers.Single(l => l.Id == "callouts").Primitives.ToList();
+            double mm = 1000 / section.Transform.Ratio;
+            List<Label> names = callouts.OfType<Label>().OrderByDescending(l => l.Anchor.Y).ToList();
+            for (int i = 1; i < names.Count; i++)
+                Assert.True((names[i - 1].Anchor.Y - names[i].Anchor.Y) * mm >= apart, names[i - 1].Text + " / " + names[i].Text + " " + (names[i - 1].Anchor.Y - names[i].Anchor.Y) * mm);
+            List<Polyline> leaders = callouts.OfType<Polyline>().ToList();
+            Assert.Contains(leaders, l => l.Points.Count > 2);
+            Assert.All(names, name => Assert.True(Math.Abs(name.Anchor.Y) < diameter / 2000, name.Text));
+            Assert.Equal(leaders.Count, names.Count);
+            // Where they bend, the leaders stand in their names' order, clear of each other.
+            double[] bends = names.Select(n => leaders.Single(l => l.Entity.Equals(n.Entity)).Points[1].Y).ToArray();
+            for (int i = 1; i < bends.Length; i++) Assert.True((bends[i - 1] - bends[i]) * mm > 1.99, names[i].Text);
+            // Each leader runs from its own dot to its own name, and none crosses another.
+            foreach (Label name in names)
+            {
+                Polyline leader = leaders.Single(l => l.Entity.Equals(name.Entity));
+                Marker dot = callouts.OfType<Marker>().Single(m => m.Entity.Equals(name.Entity));
+                Assert.Equal(dot.Point, leader.Points[0]);
+            }
+            double Side(Point2 a, Point2 b, Point2 p) => (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X);
+            bool Cross(Point2 a, Point2 b, Point2 c, Point2 d) => Side(a, b, c) * Side(a, b, d) < -1e-12 && Side(c, d, a) * Side(c, d, b) < -1e-12;
+            for (int i = 0; i < leaders.Count; i++)
+                for (int j = i + 1; j < leaders.Count; j++)
+                    Assert.DoesNotContain(leaders[i].Points.Skip(1).Select((p, m) => (leaders[i].Points[m], p)), s =>
+                        leaders[j].Points.Skip(1).Select((q, m) => (leaders[j].Points[m], q)).Any(t => Cross(s.Item1, s.Item2, t.Item1, t.Item2)));
+        }
+
         // The line names the cuts from the first to the last, however many there are: five cuts are A TO E (#1597's tests
         // review, SHOULD-6).
         [Fact]

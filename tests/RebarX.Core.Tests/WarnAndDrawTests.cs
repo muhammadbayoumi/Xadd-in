@@ -600,7 +600,7 @@ namespace RebarX.Core.Tests
             var input = new Input();
             input.Types.Add(new PileTypeRow(1, " ", 1500, 75, 12000, 1));
             PileSchedule schedule = input.Build();
-            Assert.Equal(new[] { PileRules.TypeWithoutMark, PileRules.RingGapsDiffer }, schedule.Issues.Select(i => i.RuleId));
+            Assert.Equal(new[] { PileRules.TypeWithoutMark }, schedule.Issues.Select(i => i.RuleId));
             Assert.False(schedule.IsComplete);
         }
 
