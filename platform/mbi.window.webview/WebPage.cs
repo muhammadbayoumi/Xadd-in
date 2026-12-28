@@ -67,14 +67,14 @@ namespace mbi.window.webview
             _leaving.Tick += (s, e) => ModuleGuard.Run(_log, "Closing the page", Leave);
             _window.PutOffClosing = PutOffClosing;
             // As the window closes, before its controls are taken apart: a browser that does not answer has to be ended before its
-            // control goes, or that holds the thread. Disposed is for a window that is disposed without being closed.
+            // control goes, or that holds the thread. Leaving is for a window that is disposed without being closed.
             _window.FormClosed += (s, e) => ModuleGuard.Run(_log, "Closing the page", Drop);
-            _window.Disposed += (s, e) => ModuleGuard.Run(_log, "Closing the page", () =>
+            _window.Leaving += () => ModuleGuard.Run(_log, "Closing the page", Drop);
+            _window.Disposed += (s, e) =>
             {
                 _patience.Dispose();
                 _leaving.Dispose();
-                Drop();
-            });
+            };
         }
 
         /// <summary>
@@ -306,7 +306,7 @@ namespace mbi.window.webview
             bool putOff = false;
             ModuleGuard.Run(_log, "Closing the page", () =>
             {
-                _browser?.Ask();
+                _browser?.AskAnew();
                 if (_browser == null || (_browser.Answered && !_alone)) return;
                 _left = 0;
                 _leaving.Start();
