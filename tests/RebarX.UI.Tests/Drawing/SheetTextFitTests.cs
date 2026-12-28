@@ -235,6 +235,18 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
         }
 
+        /// <summary>The sections whose names move out to stand clear of them (#2604), on sheet 2 and on the sections sheet.</summary>
+        [Fact]
+        public void Names_moved_clear_of_their_section()
+        {
+            var failures = new List<string>();
+            var title = new TitleBlock("", "Names", "", "AB", "CD", "EF", TitleBlock.DefaultStatus, "", null);
+            Check("sheet 2", RebarXSheet2.Of(SectionsSheetTests.OnSheet2(), title, new string[0], 3, "v1"), failures);
+            foreach (double diameter in new[] { 1800.0, 2600 })
+                Check("sheet 3", RebarXSheet3.Of(SectionsSheetTests.Counts(5, diameter), title, new string[0], new Party[0], new Revision[0], new mbi.rebarx.core.Reference[0], null, 4, "v1"), failures);
+            Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+        }
+
         /// <summary>Two lines, a signed offset and a quarter turn around the anchor.</summary>
         [Fact]
         public void Turned()

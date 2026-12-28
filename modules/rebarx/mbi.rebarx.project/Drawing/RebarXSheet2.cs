@@ -979,7 +979,28 @@ namespace mbi.rebarx.ui.drawing
             // a step can fit the column's height and still pass a box, and then the next step is tried. So Slots and
             // DetailsLeftOut refuse a type no step fits, as Of does. A type of more than MostSections cuts has every section on
             // its sections sheet (the answers (c) and (d)): its middle column holds the head and toe row alone.
-            public static Layout Of(PileTypeSchedule type)
+            public static Layout Of(PileTypeSchedule type) => NamesOut(type, Chosen(type));
+
+            // Where a bar's name stands on its section, the names move out by what the sheet has left up to the blocks, and the
+            // details with them, at the same scale (#2604). A layout that then puts a box or a word in the way stays as it was.
+            private static Layout NamesOut(PileTypeSchedule type, Layout layout)
+            {
+                SectionsLayout was = layout.Sections;
+                if (was.Units.Count == 0) return layout;
+                double right = was.Units.Max(u => Math.Max(u.Section.MaxX, u.DetailsBox?.MaxX ?? 0));
+                double free = Math.Min(SectionUnits.MostWider, BlocksColumn.MinX - right - 1e-6);
+                if (free <= 0 || !was.NamesCover(type)) return layout;
+                void Take(SectionsLayout sections)
+                {
+                    layout.Sections = sections;
+                    layout.Slots = sections.Slots().ToList();
+                }
+                Take(was.Wider(free));
+                if (layout.Refusal(Inside) != null || CentringMarks.Move(layout.Sections.Viewports(type, "place"), 60, 60) != 0) Take(was);
+                return layout;
+            }
+
+            private static Layout Chosen(PileTypeSchedule type)
             {
                 // A heading may use spare room but cannot cost a section or either detail its scale.
                 if (MainBarsRight(type, true) <= MainBarsRight(type, false)) return Fit(type, true);
