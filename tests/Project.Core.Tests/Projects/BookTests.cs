@@ -72,14 +72,28 @@ namespace Platform.Tests.ProjectList
         private void Meets(string questions = null) => Assert.Equal(WriteOutcome.Written, _project.Meet(_excel, questions).Outcome);
 
         // Excel saves the workbook to the project's file. The window looks at the workbook, and reads the file.
-        private void Saves()
+        private void Saves(bool isRead = true)
         {
             _rig.Files.Files[Rig.TowerA] = ProjectFileRead.Of(_product.Format.Tables.Select(t => _excel.Read(t).Found ? OpenProject.ContentOf(_excel.Read(t).Snapshot) : _product.Format.Starting(t)).ToList(),
-                _product.Format.Tables.Where(t => !_excel.Read(t).Found).Select(t => t.TableId).ToList(), new UnreadCell[0], null, _project.QuestionsForBook, false);
-            _project.BookSaved(new MadeUpFiles.Version(_rig.Files.Files[Rig.TowerA], ++_versions), _project.Meet(_excel, _project.QuestionsForBook).Outcome == WriteOutcome.Written);
+                _product.Format.Tables.Where(t => !_excel.Read(t).Found).Select(t => t.TableId).ToList(), new UnreadCell[0], null, _asked, false);
+            if (isRead) Meets(_asked);
+            _project.BookSaved(new MadeUpFiles.Version(_rig.Files.Files[Rig.TowerA], ++_versions), isRead);
         }
 
         private int _versions = 100;
+
+        // The questions in the workbook.
+        private string _asked;
+
+        // As the window does it: the questions go in once every table is written.
+        private BookAnswer WritesAll()
+        {
+            BookAnswer answer = _project.WriteTo(_excel);
+            if (answer.Outcome != WriteOutcome.Written) return answer;
+            _asked = _project.QuestionsForBook;
+            _project.WroteQuestions();
+            return answer;
+        }
 
         private void Writes() => Assert.Equal(WriteOutcome.Written, _project.WriteTo(_excel).Outcome);
 
@@ -466,9 +480,197 @@ namespace Platform.Tests.ProjectList
             Meets();
             _project.Do(b => b.InsertRow("piles", 3, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K4") }));
             Meets();
-            Writes();
-            Assert.Equal(("piles", 1), (_project.Meet(_excel, null).News.Arrivals.Single().TableId, 1));
+            JoinArrival came = _project.WriteTo(_excel).News.Arrivals.Single();
+            Assert.Equal(("piles", 0, 0, 1), (came.TableId, came.Added, came.Deleted, came.Changed));
             Assert.Equal(Piles + "; K4 _ -50", Here("piles"));
+        }
+
+        // The user's own column is worked out again from a cell that is written here. That is no change of theirs: the pile that is deleted here then stays
+        // deleted.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_formula_beside_a_pile_that_gives_something_else_brings_no_deleted_pile_back(bool isBusyAfter)
+        {
+            WithNotes(new[] { "Mark", "Type", "Level", "Mine" }, Pile("K1", -1, "-2"), Pile("K2", -2, "-4"));
+            _excel.Formula = ("piles", "Mine", r => CellValue.FromText((2 * r["Level"].Number).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            _excel.WorksOut = true;
+            Meets();
+            _project.Set("piles", "K1", "Level", -10);
+            Meets();
+            BusyAfter(isBusyAfter, "piles");
+            Assert.Null(_project.WriteTo(_excel).News);
+            if (!isBusyAfter) Assert.Equal("K1 P1 -10 -20; K2 P1 -2 -4", Here("piles"));
+            _excel.BusyTable = null;
+            GoneHere("piles", 0);
+            Assert.Null(_project.Meet(_excel, null).News);
+            Writes();
+            Assert.Equal(("K2 P1 -2 -4", "K2 P1 -2 -4"), (Here("piles"), Excel("piles")));
+        }
+
+        // From the next call on that goes through, or is refused, the table cannot be read.
+        private void BusyAfter(bool isBusy, string tableId)
+        {
+            _excel.Went = _excel.Refusing = () => { if (isBusy) _excel.BusyTable = tableId; };
+        }
+
+        // The workbook has all that the window wrote, new pile and changed one. Whatever the user does there then is the user's, also where Excel could not
+        // be read right after the write.
+        [Theory]
+        [InlineData("deletes", "K1 P1 -10; K2 P1 -2; K3 P2 -3")]
+        [InlineData("renames", "K1 P1 -10; K2 P1 -2; K3 P2 -3; K9 P2 -4")]
+        [InlineData("clears", "K1 P1 -10; K2 P1 -2; K3 P2 -3; K4 P2 _")]
+        [InlineData("puts back", "K1 P1 -1; K2 P1 -2; K3 P2 -3; K4 P2 -4")]
+        [InlineData("sorts", "K4 P2 -4; K1 P1 -10; K2 P1 -2; K3 P2 -3")]
+        public void What_the_user_does_there_after_a_write_stands(string does, string wanted)
+        {
+            foreach (bool isBusyAfter in new[] { false, true })
+            {
+                Workbook();
+                _rig.Projects.Close(_project);
+                _project = _rig.Opened();
+                Meets();
+                _project.Set("piles", "K1", "Level", -10);
+                _project.Do(b => b.InsertRow("piles", 3, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K4"), ["Type"] = CellValue.FromText("P2"), ["Level"] = CellValue.FromNumber(-4) }));
+                Meets();
+                BusyAfter(isBusyAfter, "piles");
+                Writes();
+                _excel.BusyTable = null;
+                if (does == "deletes") _excel.Deletes("piles", 3);
+                else if (does == "renames") Name("piles", 3, "K9");
+                else if (does == "clears") _excel.Type("piles", 3, "Level", CellValue.Empty);
+                else if (does == "puts back") Cell("piles", "K1", "Level", -1);
+                else _excel.Moves("piles", 3, 0);
+                Meets();
+                Writes();
+                Assert.Equal((wanted, wanted), (Here("piles"), Excel("piles")));
+            }
+        }
+
+        private void Name(string tableId, int row, string name) => _excel.Type(tableId, row, "Mark", CellValue.FromText(name));
+
+        // A new pile with no mark gets one there: typed by the user, or worked out by a formula.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_new_pile_that_gets_its_mark_there_is_one_pile(bool isFormula)
+        {
+            if (isFormula) _excel.Formula = ("piles", "Mark", r => CellValue.FromText("K4"));
+            Meets();
+            _project.Do(b => b.InsertRow("piles", 3, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("P1"), ["Level"] = CellValue.FromNumber(-4) }));
+            Meets();
+            Writes();
+            if (!isFormula) Name("piles", 3, "K4");
+            Meets();
+            _excel.Calls.Clear();
+            Writes();
+            Assert.Empty(_excel.Calls);
+            Assert.Equal((Piles + "; K4 P1 -4", Piles + "; K4 P1 -4"), (Here("piles"), Excel("piles")));
+        }
+
+        // No formula is in the table, so what stands in a cell that came blank was typed.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_note_that_is_typed_beside_a_new_pile_is_the_users(bool isBusyAfter)
+        {
+            WithNotes(Noted, Pile("K1", -1, "North"));
+            Meets();
+            _project.Do(b => b.InsertRow("piles", 1, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K2"), ["Type"] = CellValue.FromText("P1") }));
+            Meets();
+            BusyAfter(isBusyAfter, "piles");
+            Writes();
+            _excel.BusyTable = null;
+            Cell("piles", "K2", "Mine", "South");
+            GoneHere("piles", 1);
+            Assert.Equal(JoinNoteKind.KeptGoneHere, _project.Meet(_excel, null).News.Notes.Single().Kind);
+            Writes();
+            Assert.Equal(("K1 P1 -1 North; K2 P1 _ South", "K1 P1 -1 North; K2 P1 _ South"), (Here("piles"), Excel("piles")));
+        }
+
+        // A cell that came blank: -7 is typed there and -8 here. Excel's is used, and the window says what was typed.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_cell_that_came_blank_and_is_typed_on_both_sides_is_excels(bool isBusyAfter)
+        {
+            Meets();
+            _project.Do(b => b.InsertRow("piles", 3, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K4") }));
+            Meets();
+            BusyAfter(isBusyAfter, "piles");
+            Writes();
+            _excel.BusyTable = null;
+            Cell("piles", "K4", "Level", -7);
+            _project.Set("piles", "K4", "Level", -8);
+            JoinNote note = _project.Meet(_excel, null).News.Notes.Single();
+            Assert.Equal((JoinNoteKind.CellsTaken, -8d, -7d), (note.Kind, note.Cells.Single().Here.Number, note.Cells.Single().There.Number));
+            Assert.Equal(Piles + "; K4 _ -7", Here("piles"));
+        }
+
+        // The cell that is refused holds a third value by then.
+        [Fact]
+        public void A_value_that_came_as_the_write_was_refused_is_excels()
+        {
+            Meets();
+            _project.Set("types", "P1", "Diameter", 610);
+            Meets();
+            _excel.RefuseAt = 1;
+            _excel.Refusing = () => Cell("types", "P1", "Diameter", 620);
+            JoinNote note = _project.WriteTo(_excel).News.Notes.Single();
+            Assert.Equal((JoinNoteKind.CellsTaken, 610d, 620d), (note.Kind, note.Cells.Single().Here.Number, note.Cells.Single().There.Number));
+            Assert.Equal("P1 620 150; P2 700 200", Here("types"));
+        }
+
+        // The write stopped after K1, and Excel could not be read. The user puts K1 back here, and sorts the piles there.
+        [Fact]
+        public void Piles_that_were_sorted_there_after_a_refusal_are_told_apart()
+        {
+            Workbook(piles: "K1 P1 -1; K2 P1 -2");
+            Meets();
+            _project.Set("piles", "K1", "Level", -10);
+            _project.Set("piles", "K2", "Level", -20);
+            Meets();
+            _excel.RefuseAt = 1;
+            _excel.Done = 1;
+            BusyAfter(true, "piles");
+            Assert.Equal(WriteOutcome.Busy, _project.WriteTo(_excel).Outcome);
+            _excel.BusyTable = null;
+            _project.Set("piles", "K1", "Level", -1);
+            _excel.Moves("piles", 1, 0);
+            Assert.Equal("K2 P1 -2; K1 P1 -10", Excel("piles"));
+            Meets();
+            Writes();
+            Assert.Equal(("K2 P1 -20; K1 P1 -1", "K2 P1 -20; K1 P1 -1"), (Here("piles"), Excel("piles")));
+        }
+
+        // Two piles of one mark, whose levels differ in the last digits only. The row that stays is the one that was not deleted.
+        [Fact]
+        public void Two_piles_that_are_nearly_the_same_are_told_apart()
+        {
+            WithNotes(Noted, Pile("K1", 1.00000000000001, "x"), Pile("K1", 1.00000000000002, "x"));
+            Meets();
+            int second = _excel.Numbers("piles")[1];
+            GoneHere("piles", 0);
+            Meets();
+            Writes();
+            Assert.Equal(second, _excel.Numbers("piles").Single());
+        }
+
+        // A formula stands somewhere in the table, so the user's own columns are not written: each side keeps its own, and that is not saved.
+        [Fact]
+        public void In_a_table_with_a_formula_nobodys_note_is_written_over()
+        {
+            WithNotes(Noted, Pile("K1", -1, "North"));
+            _excel.Formula = ("piles", "Level", r => r["Level"]);
+            Meets();
+            Cell("piles", "K1", "Mine", "South");
+            Meets();
+            _project.BookClosed();
+            _excel.Type("piles", 0, "Mine", CellValue.FromText("North"));
+            Meets();
+            Writes();
+            Saves();
+            Assert.Equal(("K1 P1 -1 South", "K1 P1 -1 North", ProjectState.UnsavedChanges), (Here("piles"), Excel("piles"), _project.State));
         }
 
         // ---- A refusal in the middle of one table: which call is refused, and what the user does before the next try
@@ -520,8 +722,8 @@ namespace Platform.Tests.ProjectList
             Meets();
             _excel.RefuseAt = 1;
             _excel.Refusing = () => Cell("piles", "K1", "Level", -7);
-            Assert.Equal(WriteOutcome.Busy, _project.WriteTo(_excel).Outcome);
-            Assert.Equal(1, _project.Meet(_excel, null).News.Arrivals.Single().Changed);
+            BookAnswer answer = _project.WriteTo(_excel);
+            Assert.Equal((WriteOutcome.Busy, 1), (answer.Outcome, answer.News.Arrivals.Single().Changed));
             Writes();
             Assert.Equal(("K1 P1 -7; K2 P1 -2; K3 P2 -3; K4 _ _", Here("piles")), (Excel("piles"), Excel("piles")));
         }
@@ -538,7 +740,6 @@ namespace Platform.Tests.ProjectList
             _excel.Done = 1;
             _project.WriteTo(_excel);
             Assert.Equal("P1 610 150; P2 700 200", Excel("types"));
-            Meets();
             Cell("types", "P1", "Diameter", 600);
             Meets();
             Writes();
@@ -562,7 +763,7 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(("K9 P1 -2; K2 P1 -2; K3 P2 -3", Here("piles")), (Excel("piles"), Excel("piles")));
         }
 
-        // The note stands after an empty column, so Excel writes it by itself: refused before that, the window has it still.
+        // The row came with its mark, type and level, and Excel stopped before the note.
         [Fact]
         public void A_row_that_comes_back_by_half_does_not_take_the_note_from_the_window()
         {
@@ -574,6 +775,7 @@ namespace Platform.Tests.ProjectList
             _excel.RefuseAt = 1;
             _excel.Done = 4;
             _project.WriteTo(_excel);
+            Assert.Contains("K1 P1 -7 _", Excel("piles"));
             Meets();
             Assert.Contains("K1 P1 -7 North", Here("piles"));
             Writes();
@@ -663,22 +865,60 @@ namespace Platform.Tests.ProjectList
             Assert.Equal((ProjectState.UnsavedChanges, true), (_project.State, _project.HasUnsavedWork));
         }
 
-        // Excel is busy as it has saved 160. The next look brings that, and the user changes it back: the file has 160 still.
+        // Excel saved 160, and is busy then. The file says what it held, and the user changes it back here: the file has 160 still.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_save_there_that_could_not_be_looked_at_is_known_by_its_file(bool isWrittenHere)
+        {
+            Meets();
+            if (isWrittenHere)
+            {
+                _project.Set("types", "P1", "Pitch", 160);
+                Writes();
+            }
+            else Cell("types", "P1", "Pitch", 160);
+            _excel.Adds("piles", 3, ("Mark", CellValue.FromText("K4")));
+            Saves(false);
+            _project.BookClosed();
+            Assert.Equal(("P1 600 160; P2 700 200", Piles + "; K4 _ _", ProjectState.Saved), (Here("types"), Here("piles"), _project.State));
+            _project.Set("types", "P1", "Pitch", 150);
+            Assert.Equal((ProjectState.UnsavedChanges, true), (_project.State, _project.HasUnsavedWork));
+            Assert.Equal(FileProblem.None, _rig.Projects.SaveAsync(_project).Result.Problem);
+            Assert.Equal(("P1 600 150; P2 700 200", Piles + "; K4 _ _"), (Here("types"), Here("piles")));
+        }
+
+        // 160 is saved, and the user types 170 there before the window looks.
         [Fact]
-        public void A_save_there_that_could_not_be_looked_at_is_known_after_the_next_look()
+        public void What_was_typed_there_after_the_save_is_unsaved()
         {
             Meets();
             Cell("types", "P1", "Pitch", 160);
             ProjectFileRead file = ProjectFileRead.Of(Tables("P1 600 160; P2 700 200", Zones, Piles), new string[0], new UnreadCell[0], null, null, false);
-            _excel.BusyTable = "zones";
-            _project.BookSaved(new MadeUpFiles.Version(file, 7), _project.Meet(_excel, null).Outcome == WriteOutcome.Written);
-            Assert.Equal(("P1 600 150; P2 700 200", (DateTimeOffset?)null), (Here("types"), _project.SavedAt));
-
-            _excel.BusyTable = null;
+            Cell("types", "P1", "Pitch", 170);
             Meets();
-            Assert.Equal(("P1 600 160; P2 700 200", ProjectState.Saved), (Here("types"), _project.State));
-            _project.Set("types", "P1", "Pitch", 150);
-            Assert.Equal(ProjectState.UnsavedChanges, _project.State);
+            Assert.Null(_project.BookSaved(new MadeUpFiles.Version(file, ++_versions), true));
+            Assert.Equal(("P1 600 170; P2 700 200", ProjectState.UnsavedChanges), (Here("types"), _project.State));
+            _project.Set("types", "P1", "Pitch", 160);
+            Assert.Equal(ProjectState.Saved, _project.State);
+        }
+
+        // P3 came to the workbook after its save, so the file never had it. The one that another program puts there is another type.
+        [Fact]
+        public void A_type_that_came_after_the_save_is_not_the_files()
+        {
+            Meets();
+            ProjectFileRead file = ProjectFileRead.Of(Tables(Types, Zones, Piles), new string[0], new UnreadCell[0], null, null, false);
+            _excel.Adds("types", 2, ("Type", CellValue.FromText("P3")), ("Diameter", CellValue.FromNumber(800)));
+            Meets();
+            _project.BookSaved(new MadeUpFiles.Version(file, ++_versions), true);
+            _project.Rename("P3", "P9");
+            _project.BookClosed();
+            _rig.Files.Files[Rig.TowerA] = ProjectFileRead.Of(Tables(Types + "; P3 900 _", Zones, Piles), new string[0], new UnreadCell[0], null, null, false);
+            Assert.Equal(FileProblem.None, _rig.Projects.SaveAsync(_project).Result.Problem);
+            _project.TakeIn();
+            Assert.Contains("P9 800 _", Here("types"));
+            Assert.Contains("P3 900 _", Here("types"));
         }
 
         // P2 came from the workbook alone and was renamed here. The file's P2 is another one, which somebody added there.
@@ -757,6 +997,23 @@ namespace Platform.Tests.ProjectList
                 {
                     string Where() => $"Seed {seed}, round {round}";
                     var gone = new HashSet<string>();
+                    void ChangesThere()
+                    {
+                        for (int i = random.Next(3); i > 0; i--)
+                        {
+                            string[] there = NotesThere();
+                            int[] filled = Enumerable.Range(0, there.Length).Where(r => _excel.IsFilled("piles", r)).ToArray();
+                            int row = filled.Length == 0 ? -1 : filled[random.Next(filled.Length)], kind = random.Next(7);
+                            if (kind == 0 || row < 0) _excel.Adds("piles", random.Next(there.Length + 1), ("Mark", CellValue.FromText("K" + (seed % 3 == 0 ? random.Next(1, 4) : ++next))), ("Type", CellValue.FromText("P1")), ("Mine", CellValue.FromText("n" + ++next)));
+                            else if (kind == 1) { gone.Add(there[row]); _excel.Deletes("piles", row); }
+                            else if (kind == 2) _excel.Moves("piles", row, random.Next(there.Length));
+                            else if (kind == 3) _excel.Type("types", random.Next(2), "Pitch", CellValue.FromNumber(random.Next(100, 110)));
+                            else if (kind == 4) _excel.Adds("piles", random.Next(there.Length + 1));
+                            else if (kind == 5) _excel.Type("zones", random.Next(3), "Length", CellValue.FromNumber(random.Next(1, 9)));
+                            else _excel.Type("piles", row, "Level", CellValue.FromNumber(-random.Next(1, 5)));
+                        }
+                    }
+
                     void ChangesHere()
                     {
                         for (int i = random.Next(3); i > 0; i--)
@@ -774,42 +1031,44 @@ namespace Platform.Tests.ProjectList
 
                     Dictionary<int, string> notes = _excel.Numbers("piles").Zip(_excel.Read(Schema("piles")).Snapshot.BodyRowCount == 0 ? new string[0] : NotesThere(), (n, note) => (n, note)).ToDictionary(p => p.n, p => p.note);
                     HashSet<string> before = new HashSet<string>(notes.Values.Where(n => n.Length > 0));
-                    for (int i = random.Next(3); i > 0; i--)
-                    {
-                        string[] there = NotesThere();
-                        int[] filled = Enumerable.Range(0, there.Length).Where(r => there[r].Length > 0).ToArray();
-                        int row = filled.Length == 0 ? -1 : filled[random.Next(filled.Length)], kind = random.Next(7);
-                        if (kind == 0 || row < 0) _excel.Adds("piles", random.Next(there.Length + 1), ("Mark", CellValue.FromText("K" + (seed % 3 == 0 ? random.Next(1, 4) : ++next))), ("Type", CellValue.FromText("P1")), ("Mine", CellValue.FromText("n" + ++next)));
-                        else if (kind == 1) { gone.Add(there[row]); _excel.Deletes("piles", row); }
-                        else if (kind == 2) _excel.Moves("piles", row, random.Next(there.Length));
-                        else if (kind == 3) _excel.Type("types", random.Next(2), "Pitch", CellValue.FromNumber(random.Next(100, 110)));
-                        else if (kind == 4) _excel.Adds("piles", random.Next(there.Length + 1));
-                        else if (kind == 5) _excel.Type("zones", random.Next(3), "Length", CellValue.FromNumber(random.Next(1, 9)));
-                        else _excel.Type("piles", row, "Level", CellValue.FromNumber(-random.Next(1, 5)));
-                    }
+                    ChangesThere();
                     ChangesHere();
-                    Assert.Equal(WriteOutcome.Written, _project.Meet(_excel, _project.QuestionsForBook).Outcome);
+                    Assert.Equal(WriteOutcome.Written, _project.Meet(_excel, _asked).Outcome);
                     if (random.Next(3) == 0)
                     {
                         _excel.RefuseAt = random.Next(1, 4);
                         _excel.Done = random.Next(6);
+                        bool isBusyAfter = random.Next(2) == 0;
+                        BusyAfter(isBusyAfter, "piles");
                         _project.WriteTo(_excel);
                         _excel.RefuseAt = 0;
+                        _excel.BusyTable = null;
+                        BusyAfter(false, null);
 
                         // The user goes on here, and nobody touches the workbook: the next look brings nothing, and takes nothing away.
                         ChangesHere();
                         string mine = Here("types") + " | " + Here("zones") + " | " + Here("piles");
-                        Assert.True(_project.Meet(_excel, _project.QuestionsForBook).News == null, Where() + ": a refusal is news.");
+                        Assert.True(_project.Meet(_excel, _asked).News == null, Where() + ": a refusal is news.");
                         Assert.True(mine == Here("types") + " | " + Here("zones") + " | " + Here("piles"), $"{Where()}:\n{mine}\n{Here("types")} | {Here("zones")} | {Here("piles")}");
                     }
-                    BookAnswer written = _project.WriteTo(_excel);
+                    BusyAfter(random.Next(3) == 0, "piles");
+                    BookAnswer written = WritesAll();
+                    _excel.BusyTable = null;
+                    BusyAfter(false, null);
                     Assert.True(written.Outcome == WriteOutcome.Written, $"{Where()}: {written.Outcome} {written.Table} {written.Detail}");
                     foreach (string id in new[] { "types", "zones", "piles" }) Assert.True(Here(id) == Excel(id), $"{Where()}, {id}:\n{Here(id)}\n{Excel(id)}");
                     string[] now = NotesThere();
                     foreach ((int number, string note) in _excel.Numbers("piles").Zip(now, (n, note) => (n, note)))
                         Assert.True(!notes.TryGetValue(number, out string was) || was == note, $"{Where()}: a row has the note '{note}' and had '{was}'.");
                     Assert.True(before.Where(n => !gone.Contains(n)).All(now.Contains), $"{Where()}: a pile that nobody deleted is gone. {string.Join(" ", before)} - {string.Join(" ", gone)} -> {string.Join(" ", now)}");
-                    Assert.True(_project.Meet(_excel, _project.QuestionsForBook).News == null, Where() + ": something is left to take in.");
+                    if (random.Next(2) == 0)
+                    {
+                        // Only the workbook is changed now, right after the write: the window ends as Excel has it.
+                        ChangesThere();
+                        Meets(_asked);
+                        foreach (string id in new[] { "types", "zones", "piles" }) Assert.True(Here(id) == Excel(id), $"{Where()}, {id}, from Excel alone:\n{Here(id)}\n{Excel(id)}");
+                    }
+                    Assert.True(_project.Meet(_excel, _asked).News == null, Where() + ": something is left to take in.");
                     if (random.Next(4) != 0) continue;
                     Saves();
                     Assert.True(_project.State == ProjectState.Saved && !_project.HasUnsavedWork, Where() + ": it is saved.");
@@ -840,12 +1099,16 @@ namespace Platform.Tests.ProjectList
         public void Zones_that_were_numbered_again_here_are_written_as_they_are()
         {
             Meets();
+            List<int> rows = _excel.Numbers("zones").ToList();
             _project.Do(b => b.InsertRow("zones", 0, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("P1"), ["No."] = CellValue.FromNumber(3), ["Length"] = CellValue.FromNumber(5) }));
             foreach ((int row, int no) in new[] { (2, 13), (1, 12), (0, 11), (2, 3), (1, 2), (0, 1) }) InHere("zones", row, "No.", no);
             Assert.Equal("P1 1 5; P1 2 10; P1 3 20; P2 1 30", Here("zones"));
             Meets();
             Writes();
             Assert.Equal(("P1 1 5; P1 2 10; P1 3 20; P2 1 30", (ProjectNews)null), (Excel("zones"), _project.Meet(_excel, null).News));
+
+            // The rows of the three zones that were there are theirs still.
+            Assert.Equal(rows, _excel.Numbers("zones").Skip(1));
         }
 
         [Fact]
@@ -865,6 +1128,37 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(1, ramp.Meet(other, null).News.Arrivals.Single().Changed);
             Assert.Equal(WriteOutcome.Written, ramp.WriteTo(other).Outcome);
             Assert.Equal((111d, 222d, 150d), (other.Rows("types")[0]["Pitch"].Number, other.Rows("types")[1]["Pitch"].Number, _excel.Rows("types")[0]["Pitch"].Number));
+        }
+
+        [Fact]
+        public void A_pile_that_was_renamed_here_and_written_is_known_there_by_its_new_name()
+        {
+            Meets();
+            _project.Rename("K1", "K9", "piles");
+            Meets();
+            Writes();
+            _excel.Deletes("piles", 0);
+            Assert.Equal(1, _project.Meet(_excel, null).News.Arrivals.Single().Deleted);
+            Assert.Equal("K2 P1 -2; K3 P2 -3", Here("piles"));
+        }
+
+        // K4 came there before the write stopped, and is renamed here then. What Excel changes in its row goes to the new name.
+        [Fact]
+        public void A_rename_after_a_refusal_is_followed()
+        {
+            Meets();
+            _project.Do(b => b.InsertRow("piles", 3, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K4") }));
+            _project.Set("piles", "K1", "Level", -7);
+            Meets();
+            _excel.RefuseAt = 2;
+            Assert.Equal(WriteOutcome.Busy, _project.WriteTo(_excel).Outcome);
+            int row = _excel.Numbers("piles")[3];
+            _project.Rename("K4", "K5", "piles");
+            Cell("piles", "K4", "Level", -9);
+            Meets();
+            Writes();
+            string wanted = "K1 P1 -7; K2 P1 -2; K3 P2 -3; K5 _ -9";
+            Assert.Equal((wanted, wanted, row), (Here("piles"), Excel("piles"), _excel.Numbers("piles")[3]));
         }
 
         // K1 was renamed here and the write of it stopped. A save onto the file, which another program had changed, joins that before anyone looks at the

@@ -46,6 +46,12 @@ namespace Platform.Tests.ProjectList
         /// <summary>A read of this table is refused.</summary>
         internal string BusyTable;
 
+        /// <summary>What happens there once a call went through.</summary>
+        internal Action Went = () => { };
+
+        /// <summary>Whether the column with the formula is worked out again after every call, in every row. Else only a new row has it.</summary>
+        internal bool WorksOut;
+
         /// <summary>The column that fills itself in a new row, and with what.</summary>
         internal (string TableId, string Header, Func<RowSnapshot, CellValue> Of)? Formula;
 
@@ -58,6 +64,14 @@ namespace Platform.Tests.ProjectList
         {
             Calls.Add(call);
             return RefuseAt > 0 && --RefuseAt == 0;
+        }
+
+        private WriteResult Yes(TableSchema schema, WriteResult result)
+        {
+            if (WorksOut && Formula.Value.TableId == schema.TableId)
+                foreach (RowSnapshot row in Rows(schema.TableId)) _store.SetCell(schema.TableId, row.SheetRow, Formula.Value.Header, Formula.Value.Of(row));
+            Went();
+            return result;
         }
 
         private WriteResult No()
@@ -84,12 +98,12 @@ namespace Platform.Tests.ProjectList
             if (writes.Any(w => !IsThere(schema, w.Row))) return WriteResult.Fail(WriteOutcome.Moved, "The key is no longer on its row.");
             CellWrite[] now = (isRefused ? writes.Take(Done) : writes).Select(w => new CellWrite(w.Row, w.Header, w.Expected, w.IsHeld ? w.Value : Typed(w.Value))).ToArray();
             WriteResult result = now.Length == 0 ? WriteResult.Written : _store.Write(schema, now);
-            return isRefused ? No() : result;
+            return isRefused ? No() : Yes(schema, result);
         }
 
         public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows)
         {
-            if (!IsRefused("insert " + schema.TableId + " " + rows.Count)) return Insert(schema, position, rows);
+            if (!IsRefused("insert " + schema.TableId + " " + rows.Count)) return Yes(schema, Insert(schema, position, rows));
             int left = Done;
             foreach (IReadOnlyDictionary<string, CellValue> row in rows)
             {
@@ -129,8 +143,11 @@ namespace Platform.Tests.ProjectList
                 _store.DeleteRows(schema, new[] { row });
                 _rows[schema.TableId].RemoveAt(row.SheetRow - header - 1);
             }
-            return isRefused ? No() : WriteResult.Written;
+            return isRefused ? No() : Yes(schema, WriteResult.Written);
         }
+
+        /// <summary>Whether a row of the table's body holds something.</summary>
+        internal bool IsFilled(string tableId, int row) => Rows(tableId).Any(r => r.SheetRow == _store.Read(_schemas[tableId]).Snapshot.HeaderRow + 1 + row);
 
         // ---- What the user does there
 

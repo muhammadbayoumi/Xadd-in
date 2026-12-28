@@ -504,7 +504,6 @@ namespace mbi.platform.projects
                 if (saved.Problem == FileProblem.None)
                 {
                     _kept = saving.Kept;
-                    _savedThere = null;
                     _kept.Version = saved.Version;
                     _kept.Steps = steps;
                     _kept.Wrote = join?.Joined;
@@ -616,19 +615,15 @@ namespace mbi.platform.projects
             {
                 Edits.ReadChanged();
             }
-            catch
+            finally
             {
-                // The tables hold it, so it is taken for in, whoever could not hear of it.
+                // Where every table reads as it did, nobody was told. And where somebody who was told throws, the tables hold it all the same.
                 if (_incoming != null) Settle();
-                throw;
+
+                // What came is the project's work too, also where nothing is typed after it.
+                _recovery?.Changed();
+                _changed();
             }
-
-            // Where every table reads as it did, nobody was told.
-            if (_incoming != null) Settle();
-
-            // What came is the project's work too, also where nothing is typed after it.
-            _recovery?.Changed();
-            _changed();
         }
 
         // The project's own state after what came is in its tables: from here on it is counted from what the file holds.
