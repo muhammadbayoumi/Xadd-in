@@ -25,6 +25,25 @@ namespace Window.Web.Tests
         private static PagePlace Length(string key) => PagePlace.Of("ducts", TableEntities.Cell("ducts", key, "Length"));
 
         [Fact]
+        public void Go_reports_which_place_was_reached_even_without_a_row_key()
+        {
+            var owner = new FrameProject(project, this, Array.Empty<string>());
+            frame.Add(owner);
+            Flush();
+            Assert.Equal(TableGoTo.Shown, selections.Go(owner, PagePlace.Of(mbi.samples.DuctX.StartPage)));
+            Assert.Equal(TableGoTo.NotThisTable, selections.Go(owner, PagePlace.Of("missing")));
+            Assert.Equal(TableGoTo.NotThisTable, selections.Go(owner, PagePlace.Of("fittings", TableEntities.Table("ducts"))));
+            Assert.Equal(TableGoTo.Gone, selections.Go(owner, Length("missing")));
+            Assert.Equal(TableGoTo.Shown, selections.Go(owner, Length("D-02")));
+            var batch = new EditBatch("Delete");
+            foreach (var item in project.Edits.Current.Tables["ducts"].Rows) batch.DeleteRow("ducts", Row(item.Key));
+            Edit(batch);
+            sent.Clear();
+            Assert.Equal(TableGoTo.Shown, selections.Go(owner, PagePlace.Of("ducts", TableEntities.Column("ducts", "Size"))));
+            Assert.Empty(sent);
+        }
+
+        [Fact]
         public void Going_waits_for_the_change_that_deletes_the_requested_row()
         {
             StartGoing("fittings");
@@ -370,7 +389,7 @@ namespace Window.Web.Tests
             SelectCell(1);
             Assert.Contains(sent, text => text.Contains("row:ducts/D-99"));
             sent.Clear();
-            pane.Receive(PageMessage.Read("""{"t":"picked","v":1,"room":"side","entity":"row:ducts/D-99"}"""));
+            pane.Receive(PageMessage.Read("{\"t\":\"picked\",\"v\":1,\"room\":\"side\",\"project\":\"" + project.Key + "\",\"tab\":\"drawing\",\"entity\":\"row:ducts/D-99\"}"));
             Flush();
             Assert.Contains("\"table\":\"ducts\",\"row\":" + row + ",\"column\"", Assert.Single(sent, text => text.StartsWith("{\"t\":\"go\"")));
         }
@@ -457,7 +476,7 @@ namespace Window.Web.Tests
                 Assert.Contains("\"entities\":[\"row:ducts/D-0" + (2 - i % 2) + "\"]", Assert.Single(sent));
             }
             sent.Clear();
-            pane.Receive(PageMessage.Read("""{"t":"picked","v":1,"room":"side","entity":"row:ducts/D-01"}"""));
+            pane.Receive(PageMessage.Read("{\"t\":\"picked\",\"v\":1,\"room\":\"side\",\"project\":\"" + project.Key + "\",\"tab\":\"drawing\",\"entity\":\"row:ducts/D-01\"}"));
             Flush();
             Assert.Contains("\"page\":\"" + WindowFrame.PlaceOf(project.Key, "ducts") + "\",\"table\":\"ducts\",\"row\":1,\"column\":\"Length\",\"stay\":true", Assert.Single(sent));
         }

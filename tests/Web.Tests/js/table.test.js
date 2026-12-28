@@ -2,9 +2,10 @@ import { say as draw } from './drawing.js';
 import { test, equal, until, browser, press, click } from './run.js';
 import { openPage } from './page.js';
 import { ducts, sizes, tableOf, changed } from './tables.js';
+import { steps } from './products.data.js';
 
 // The built page with a table on it. Every colour is made up, so a colour that is seen here came from the role it is named for.
-const roles = { background: 'rgb(1, 1, 1)', card: 'rgb(2, 2, 2)', muted: 'rgb(3, 3, 3)', border: 'rgb(4, 4, 4)', foreground: 'rgb(5, 5, 5)', 'muted-foreground': 'rgb(6, 6, 6)',
+const roles = { background: 'rgb(1, 1, 1)', card: 'rgb(2, 2, 2)', muted: 'rgb(3, 3, 3)', border: 'rgb(4, 4, 4)', foreground: 'rgb(5, 5, 5)', 'muted-foreground': 'rgb(6, 6, 6)', tertiary: 'rgb(12, 12, 12)',
   'tertiary-foreground': 'rgb(7, 7, 7)', 'destructive-600': 'rgb(8, 8, 8)', 'warning-600': 'rgb(9, 9, 9)', 'warning-300': 'rgb(10, 10, 10)', 'brand-link': 'rgb(11, 11, 11)' };
 
 async function openTables(messages, { width = 800, height = 600, theme = 'clay.light', dark = false } = {}) {
@@ -35,6 +36,48 @@ async function openTables(messages, { width = 800, height = 600, theme = 'clay.l
   const sign = (element) => element.querySelector('svg')?.getAttribute('data-sign') ?? null;
   return { page, all, grids, grid, card, head, rows, row, newRow, cell, texts, style, place, scroll, sign, covered };
 }
+
+test('Leading keys stay together up to half the card', async () => {
+  const message = tableOf(40, 14, { head: { keys: [0, 1, 3], numbered: true } });
+  const { card, cell, head, place, style, scroll } = await openTables(message, { width: 600 });
+  const edge = place(cell(1, 1)).right, width = edge - place(head()[0]).left;
+  scroll(680, 10000);
+  const stays = () => place(cell(21, 1)).right === edge;
+  equal([stays(), place(head()[2]).right, place(cell(21, 3)).right < edge], [true, edge, true]);
+  equal([0, 1].map(at => style(cell(21, at), '::after').backgroundColor), ['rgba(0, 0, 0, 0)', roles.border]);
+  card.style.width = '260px';
+  await until(() => !stays());
+  equal([width > 130, place(cell(21, 0)).left], [true, place(head()[0]).right]);
+  card.style.width = '500px';
+  await until(stays);
+});
+
+test('A number under the second key has the mark', async () => {
+  const { cell, place, scroll } = await openTables(tableOf(4, 14, { head: { keys: [0, 1] } }), { width: 600 });
+  scroll(0, place(cell(1, 2)).width - 12);
+  equal([place(cell(1, 2)).left < place(cell(1, 1)).right, cell(1, 2).dataset.cut, cell(1, 1).dataset.cut], [true, 'left', undefined]);
+});
+
+test('Fittings keeps the number and new fitting words', async () => {
+  const { head } = steps.fittings.find(each => each.t === 'table');
+  const message = tableOf(3, 10, { head, name: () => 'D-01', text: (row, at) => at === 1 ? String(row) : at === 2 ? 'Bend' : String(at * row) });
+  for (const theme of ['clay.light', 'clay.dark', 'supabase.light', 'supabase.dark', 'contrast']) {
+    const { page, grid, cell, head, place, newRow, scroll, style } = await openTables(message, { width: 600, theme, dark: theme.endsWith('.dark') });
+    grid.focus();
+    await press('ArrowRight');
+    await press('F2');
+    equal(!!grid.parentElement.querySelector('input')?.offsetHeight, false);
+    await press('Shift+ArrowDown');
+    const edge = place(cell(1, 0)).right;
+    for (const left of [0, 10000]) {
+      scroll(0, left);
+      const words = newRow().querySelector('b'), box = place(words);
+      equal([place(head()[1]).left, place(cell(1, 1)).left, place(cell(2, 1)).left], [edge, edge, edge]);
+      equal([box.right > edge, page.document.elementFromPoint(box.right - 2, box.top + 5) === words], [true, true]);
+      equal([1, 2, 3].map(row => style(cell(row, 1)).backgroundColor), [theme === 'contrast' ? roles.tertiary : roles.card, roles.card, roles.card]);
+    }
+  }
+});
 
 test('A table shows its titles, rows and new-row line', async () => {
   const { page, head, rows, texts, cell, style, grid, newRow, place, card } = await openTables([{ ...ducts, head: { ...ducts.head, deletes: true, keys: [0] } }, sizes]);
@@ -495,7 +538,9 @@ async function openPiles(count, width, height, theme) {
   const wrong = () => {
     const left = place(cell(1, 0)).right, right = bin().left, found = [];
     for (const each of rows().flatMap((row) => [...row.querySelectorAll('td[data-at]')].slice(1))) {
-      const range = page.document.createRange(), text = each.textContent;
+      const range = page.document.createRange(), text = each.textContent, sign = each.querySelector('svg[data-sign]'), icon = sign && style(sign).visibility !== 'hidden' ? sign : null;
+      // A sign is there whole or not at all, also beside a cell with no number.
+      if (icon && place(icon).right > left + 0.8 && place(icon).left < right - 0.8 && (place(icon).left < left - 0.8 || place(icon).right > right + 0.8)) found.push(`the sign of ${text} is cut`);
       if (!text) { if (each.dataset.cut) found.push('a mark on nothing'); continue; }
       range.selectNodeContents(each.firstElementChild);
       const box = range.getBoundingClientRect(), short = Math.max(left - box.left, box.right - right), seen = place(each).right > left + 1 && place(each).left < right - 1;
@@ -504,12 +549,11 @@ async function openPiles(count, width, height, theme) {
       if (short < -0.8 && each.dataset.cut) found.push(`${text} is whole and has a mark`);
       if (!marked) continue;
       // The mark lies in what is in sight of its cell, clear of a sign, and shows wherever there is room for it.
-      const cellAt = place(each), from = cellAt.left + parseFloat(mark.left), to = from + parseFloat(mark.width), icon = each.querySelector('svg[data-sign]');
-      // A sign before the number leaves the mark what is after it: 10 of its own, and 1 at each side.
-      const before = icon && place(icon).left < cellAt.left + 20 && place(icon).right > left ? place(icon).right : 0;
-      const room = before ? right - before : Math.min(right, cellAt.right - parseFloat(style(each).paddingRight)) - Math.max(left, cellAt.left);
-      if (to > from && (from < left - 0.8 || to > right + 0.8 || (icon && place(icon).left < right && place(icon).right > left && to > place(icon).left && from < place(icon).right))) found.push(`the mark of ${text} lies at ${from} to ${to}`);
-      if (mark.overflow !== 'clip' || mark.opacity !== '1' || (room > (before ? 12 : 26) && to - from < 10)) found.push(`the mark of ${text} is not seen in ${room}`);
+      const cellAt = place(each), from = cellAt.left + parseFloat(mark.left), to = from + parseFloat(mark.width), shows = !mark.clipPath.startsWith('inset(0') || parseFloat(mark.width) >= 8.8;
+      const room = Math.min(right, cellAt.right) - Math.max(left, cellAt.left);
+      if (shows && (from < left - 0.8 || to > right + 0.8 || (icon && place(icon).left < right && place(icon).right > left && to > place(icon).left && from < place(icon).right))) found.push(`the mark of ${text} lies at ${from} to ${to}`);
+      if (mark.overflow !== 'clip' || mark.opacity !== '1' || (room >= 10) !== shows && Math.abs(room - 9.5) > 0.8) found.push(`the mark of ${text} is not seen in ${room}`);
+      if (shows && to - from < 8.7) found.push(`the mark of ${text} is cut in ${room}`);
     }
     return found;
   };
@@ -729,7 +773,7 @@ test('Cut-off is whole at 1100 beside the plan', async () => {
 
 test('The mark keeps off a sign in a narrow strip', async () => {
   const { page, cell, bin, place, wrong } = await openPiles(4, 600, 400, 'clay.light'), start = 600 - (bin().left - place(cell(2, 4)).left);
-  for (let seen = 46; seen >= 16; seen -= 3) {
+  for (let seen = 46; seen >= 4; seen -= 3) {
     page.frameElement.style.width = `${start + seen}px`;
     await painted(page);
     await painted(page);
@@ -840,4 +884,11 @@ test('No line runs through the words of the new row', async () => {
   const short = await openTables({ ...tableOf(4, 14), head: { ...tableOf(4, 14).head, newRow: 'x' } }, { width: 600 });
   short.scroll(0, 60);
   equal(short.style(short.newRow().querySelector('.table-first'), '::after').backgroundColor, roles.border);
+});
+
+test('New row words select the first typed column', async () => {
+  const { head } = steps.fittings.find(each => each.t === 'table');
+  const { grid, newRow } = await openTables(tableOf(3, 10, { head }));
+  await click(newRow().querySelector('b'));
+  equal(grid.querySelector('[data-cursor]')?.dataset.at, '2');
 });

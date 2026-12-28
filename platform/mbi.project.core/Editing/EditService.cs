@@ -188,6 +188,17 @@ namespace mbi.platform.editing
             if (_telling == 0) _ended.Clear();
         }
 
+        // Like DiscardPending, but only for the submitting editor's own gesture before any part was written.
+        internal bool TryDiscardPending(EditBatch batch)
+        {
+            Work work = _queue.FirstOrDefault(w => w.Batch == batch && w.Kind == StepKind.Edit);
+            if (work == null || work.PartlyWritten) return false;
+            _queue.Remove(work);
+            Finish(work, false);
+            if (_telling == 0) _ended.Clear();
+            return true;
+        }
+
         /// <summary>Whether a step of the window's own can be undone (design 3.6.7).</summary>
         public bool CanUndo => _undo.Count > 0;
 

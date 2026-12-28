@@ -76,7 +76,7 @@
 <polyline points="281.36,622 281.36,652" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
 <polyline points="277.36,618 285.36,626" fill="none" stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
 <polyline points="277.36,648 285.36,656" fill="none" stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
-<polyline points="281.36,637 281.36,714.4" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
+<polyline points="281.36,637 281.36,694.43" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
 <text x="281.36" y="714.4" font-size="18.89" text-anchor="middle" fill="#2b2b2b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke" data-role="drawing.annotation" data-entity="bar:P1-08"><tspan x="281.36" dy="0em">75</tspan></text>
 <text x="28" y="905.6" font-size="26.99" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="28" dy="0em">DETAIL: PILE HEAD   1:20</tspan></text>
 </g>

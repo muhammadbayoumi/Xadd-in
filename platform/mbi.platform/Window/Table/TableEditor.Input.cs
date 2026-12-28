@@ -956,6 +956,19 @@ namespace mbi.platform.window
         // ---------------------------------------------------------------------------------------------------------------
         // The refusal's glyph: Windows' error glyph, the owner's «دائرة Windows» (#147 -7748702806)
 
+        internal void SendCopy(TableEditorRow row)
+        {
+            row.ImmediateCopy = true;
+            EditsCommitted?.Invoke(this, new EditsCommittedEventArgs("Add", new CellEditedEventArgs[0], new[] { row }));
+        }
+
+        internal void RefuseCopy(TableEditorRow row, string words)
+        {
+            EndRowDeleted(row);
+            if (CurrentCell != null) ShowRefusal(CurrentCell, words);
+            else Announce(Prefixed(Severity.Error, words));
+        }
+
         /// <summary>
         /// Shows a stage-1 refusal on the cell's glyph, "Error:" first, and on its row header's: while Windows' editor covers
         /// the cell, the row header shows the glyph (#147 item 11). It stands over Excel's answer and the read's finding. It is

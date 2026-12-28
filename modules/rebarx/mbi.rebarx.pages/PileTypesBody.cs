@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using mbi.platform.editing;
 using mbi.platform.window;
 using mbi.rebarx.core;
@@ -34,22 +35,39 @@ namespace mbi.rebarx.pages
         private static string Source(RowCopied copy) => copy.Source == null ? null : PileInput.MarkOf(copy.Source[Type]);
         private static string Name(RowCopied copy) => PileInput.MarkOf(copy.Values[Type]);
 
-        internal static Func<RowCopied, IReadOnlyList<RowBeside>> Announcing(TablePart part, Func<WindowPage> page, Action redraw)
+        internal sealed class CopyBanner
         {
-            return copy =>
+            private string _name;
+
+            internal void Check(WindowPage page, Func<TableSchema, ReadResult> read, bool countChanged = false)
             {
-                var rows = part.RowsBeside(copy);
-                string words = rows.Count == 0 ? null : RebarXWords.CopiedZones(Name(copy), Source(copy));
-                copy.Written += () =>
+                if (_name == null) return;
+                bool HasType(TableSchema schema) =>
+                    read(schema).Snapshot?.Rows.Any(row => CageZones.Matches(row[Type], _name)) == true;
+                if (!countChanged && HasType(RebarXTables.PileTypes) && RebarXTables.All.Where(CageZones.IsZoneTable).Any(HasType)) return;
+                _name = null;
+                page.Close(RebarXWords.CopiedZonesId);
+            }
+
+            internal Func<RowCopied, IReadOnlyList<RowBeside>> Announcing(TablePart part, Func<WindowPage> page, Action redraw)
+            {
+                return copy =>
                 {
-                    var types = page();
-                    if (types == null) return;
-                    if (words != null) types.Show(new PageBanner(RebarXWords.CopiedZonesId, words, BannerKind.Info));
-                    else if (!types.Close(RebarXWords.CopiedZonesId)) return;
-                    redraw();
+                    var rows = part.RowsBeside(copy);
+                    string name = rows.Count == 0 ? null : Name(copy);
+                    string words = name == null ? null : RebarXWords.CopiedZones(name, Source(copy));
+                    copy.Written += () =>
+                    {
+                        var types = page();
+                        if (types == null) return;
+                        _name = name;
+                        if (words != null) types.Show(new PageBanner(RebarXWords.CopiedZonesId, words, BannerKind.Info));
+                        else if (!types.Close(RebarXWords.CopiedZonesId)) return;
+                        redraw();
+                    };
+                    return rows;
                 };
-                return rows;
-            };
+            }
         }
     }
 }

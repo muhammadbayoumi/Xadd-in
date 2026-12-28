@@ -36,6 +36,7 @@ namespace mbi.window.pages
 
         public EditBatch Batch { get; }
         public bool IsBlockEdit;
+        public TableEditorRow NamingCopy;
         public Action Written;
 
         public readonly List<CellEdit> Cells = new List<CellEdit>();
@@ -205,6 +206,19 @@ namespace mbi.window.pages
             _owner.StepAnswered(ticket, step, null);
         }
 
+        // A second Add can take its values from a draft, even one since deleted.
+        private RowSnapshot NamedSource(TableEditorRow from, string name)
+        {
+            if (!_edits.Current.Tables.TryGetValue(_tableId, out TableSnapshot table)) return null;
+            for (; from != null; from = from.CopiedFrom)
+            {
+                if (from.IsNew || !_owner.Has(from)) continue;
+                var held = TableRows.Find(table, RefOf(from));
+                if (held != null && !held[name].IsBlank) return held;
+            }
+            return null;
+        }
+
         // Append only after all of this table's inserts so that AnswerRows still finds them by position.
         // A refused name keeps its source for the corrected name. A paste consumes the name without copying.
         private void AddRowsBeside(TableStep step)
@@ -215,17 +229,30 @@ namespace mbi.window.pages
                                                                .Select(c => c.Row)).Distinct())
             {
                 var from = row.CopiedFrom;
-                if (from == null || row[name].IsBlank) continue;
-                step.Written += () => row.CopiedFrom = null;
-                if (step.IsBlockEdit) continue;
-                RowSnapshot source = _owner.Has(from) && _edits.Current.Tables.TryGetValue(_tableId, out TableSnapshot table)
-                    ? TableRows.Find(table, RefOf(from)) : null;
-                var copy = new RowCopied(source, row.Values);
+                // The stored key distinguishes a rename from the first name, including after undo.
+                if (from == null || row.Key.Length != 0 || row[name].IsBlank || step.IsBlockEdit) continue;
+                var copy = new RowCopied(NamedSource(from, name), row.Values);
+                if (step.Inserts.Count + step.Cells.Count == 1 && step.Deletes.Count == 0) step.NamingCopy = row;
                 var others = _rowsBeside(copy);
                 if (others == null) continue;
                 foreach (var other in others) step.Batch.InsertRow(other.TableId, other.Position, other.Values);
                 step.Written += copy.TellWritten;
             }
+        }
+
+        // The grid still holds every typed value. Replace the whole first-name gesture, including
+        // its other tables, before the grid resends the row under another name or drops it.
+        internal void WithdrawCopy(TableEditorRow row)
+        {
+            var step = _waiting.Values.FirstOrDefault(s => s.NamingCopy == row);
+            if (step == null || !_edits.TryDiscardPending(step.Batch)) return;
+            _waiting.Remove(step.Batch);
+            if (step.Inserts.Count != 0)
+            {
+                Forget(row);
+                _owner.RowWaits(row, RowPending.None);
+            }
+            else _owner.CellEnded(row, step.Cells[0].Header);
         }
 
         private void OnPendingEnded(object sender, EditTicket ticket)
@@ -354,6 +381,7 @@ namespace mbi.window.pages
         internal void Add(TableStep step, CellEditedEventArgs edit)
         {
             TableEditorRow row = edit.Row;
+            if (row.CopiedFrom != null && _schema.KeyHeaders.Contains(edit.Header, TableHeaders.Comparer)) WithdrawCopy(row);
             if (row.IsNew)
             {
                 // A value cleared in a row that starts with others (TableView.AddedRow) is no value typed: the row waits for one.

@@ -3,7 +3,8 @@
 type Room = 'side' | 'page';
 
 export interface PaneToWindow {
-  picked: { room: Room; entity: string };
+  /** The project and the page, or the side pane's tab, are those the drawing came for. */
+  picked: { room: Room; project: string; page: string; tab: string; entity: string };
   /** With an empty `tab` it is a choice on the page, and `page` names that page. */
   choose: { project: string; tab: string; what: string; value: string; page?: string };
 }
@@ -17,6 +18,25 @@ export interface Choice {
 }
 
 export interface PaneToPage {
+  findings: {
+    project: string;
+    tab: string;
+    rows: {
+      id: number;
+      kind: 'error' | 'warning' | 'info';
+      name: string;
+      title: string;
+      lines: string[];
+      last: string[];
+      spoken: string;
+      go: boolean;
+    }[];
+    failed: { text: string; again: string | null; off: string | null } | null;
+    checking: { name: string; slow: string; after: number } | null;
+    empty: string | null;
+    note: string | null;
+    at: number | null;
+  };
   drawing: { room: Room; parts: { caption: string; svg: string; height: number; hidden: string }[] };
   pane: {
     room: Room;

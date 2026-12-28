@@ -161,6 +161,171 @@ namespace RebarX.Pages.Tests
         private RowSnapshot[] ZonesFor(string table, string name) =>
             _project.Edits.Current.Tables[table].Rows.Where(row => row["Type"].Text == name).ToArray();
 
+        [Fact]
+        public void Deleting_the_last_copied_zone_closes_the_banner()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            session.Type(1, session.Add(), "Type", "P4");
+            var batch = new EditBatch("Delete copied zones");
+            foreach (string table in ZoneIds)
+            foreach (var row in ZonesFor(table, "P4")) batch.DeleteRow(table, Ref(row));
+            Write(batch);
+            Assert.Empty(_pages.Content.Page("pile-types").Banners);
+        }
+
+        [Theory]
+        [InlineData("delete")]
+        [InlineData("refuse")]
+        [InlineData("diameter")]
+        public void An_unnamed_intermediate_copy_passes_on_its_source(string first)
+        {
+            Open("12-three-types");
+            using var session = Session();
+            int id = session.Add();
+            if (first == "refuse") session.Type(1, id, "Type", "p3");
+            if (first == "diameter") session.Type(1, id, "Diameter", "1300");
+            int second = session.Add();
+            if (first == "delete") session.Delete(2, new[] { id });
+            session.Type(3, second, "Type", "P5");
+            Assert.All(ZoneIds, table => Assert.Equal(ZonesFor(table, "P3").Length, ZonesFor(table, "P5").Length));
+        }
+
+
+        [Fact]
+        public void The_second_of_two_added_types_can_be_named_first()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            session.Add();
+            session.Type(1, session.Add(), "Type", "P5");
+            Assert.Equal("P5", _project.Edits.Current.Tables["PileTypes"].Rows.Last().Key);
+            Assert.All(ZoneIds, table => Assert.Equal(ZonesFor(table, "P3").Length, ZonesFor(table, "P5").Length));
+        }
+
+        [Fact]
+        public void The_copy_banner_goes_when_the_name_changes()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            int id = session.Add();
+            session.Type(1, id, "Type", "P4");
+            session.Type(2, id, "Type", "P7");
+            Assert.DoesNotContain(_pages.Content.Page("pile-types").Banners, b => b.Text.StartsWith("P4 starts with"));
+        }
+
+        [Fact]
+        public void A_name_typed_after_the_first_was_undone_brings_the_zones()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            int id = session.Add();
+            session.Type(1, id, "Diameter", "1300");
+            session.Type(2, id, "Type", "P4");
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            session.Type(3, id, "Type", "P5");
+            Assert.All(ZoneIds, table => Assert.Equal(ZonesFor(table, "P3").Length, ZonesFor(table, "P5").Length));
+        }
+
+        [Fact]
+        public void Undo_of_a_name_given_later_takes_its_banner_too()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            int id = session.Add();
+            session.Type(1, id, "Diameter", "1300");
+            session.Type(2, id, "Type", "P4");
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.All(ZoneIds, table => Assert.Empty(ZonesFor(table, "P4")));
+            Assert.Empty(_pages.Content.Page("pile-types").Banners);
+        }
+
+        [Fact]
+        public void A_saved_copy_waiting_for_a_name_keeps_the_session()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            session.Type(1, session.Add(), "Diameter", "1300");
+            Assert.True(session.HoldsTyped);
+        }
+
+        [Fact]
+        public void A_refused_name_writes_no_zones_and_shows_no_banner()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            var batch = new EditBatch("Delete zones");
+            foreach (string table in ZoneIds)
+            foreach (var row in ZonesFor(table, "P2")) batch.DeleteRow(table, Ref(row));
+            Write(batch);
+            var counts = ZoneIds.Select(t => _project.Edits.Current.Tables[t].Rows.Count).ToArray();
+            int id = session.Add();
+            session.Type(1, id, "Type", "p2");
+            Assert.NotEmpty(session.States[id].Reason);
+            Assert.Equal(counts, ZoneIds.Select(t => _project.Edits.Current.Tables[t].Rows.Count));
+            Assert.Empty(_pages.Content.Page("pile-types").Banners);
+        }
+
+        [Theory]
+        [InlineData("LongitudinalZones")]
+        [InlineData("SpiralZones")]
+        [InlineData("RingZones")]
+        public void One_old_zone_under_the_new_name_keeps_every_table_as_it_is(string orphanIn)
+        {
+            Open("12-three-types");
+            using var session = Session();
+            var table = _project.Edits.Current.Tables[orphanIn];
+            var values = table.Headers.ToDictionary(h => h, h => table.Rows.Last()[h]);
+            values["Type"] = CellValue.FromText("p4");
+            values["No."] = CellValue.FromNumber(99);
+            Write(new EditBatch("Old zone").InsertRow(orphanIn, table.BodyRowCount, values));
+            var counts = ZoneIds.Select(t => _project.Edits.Current.Tables[t].Rows.Count).ToArray();
+            session.Type(1, session.Add(), "Type", "P4");
+            Assert.Equal("P4", _project.Edits.Current.Tables["PileTypes"].Rows.Last().Key);
+            Assert.Equal(counts, ZoneIds.Select(t => _project.Edits.Current.Tables[t].Rows.Count));
+            Assert.Empty(_pages.Content.Page("pile-types").Banners);
+        }
+
+        [Fact]
+        public void Zones_typed_in_other_letters_are_copied_after_the_last_row()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            var batch = new EditBatch("Type");
+            foreach (string table in ZoneIds)
+            foreach (var row in ZonesFor(table, "P3")) batch.Set(table, Ref(row), "Type", CellValue.FromText("p3"));
+            Write(batch);
+            var before = ZoneIds.ToDictionary(t => t, t => _project.Edits.Current.Tables[t].Rows.Select(r => r["Type"].Text).ToArray());
+            session.Type(1, session.Add(), "Type", "P4");
+            foreach (string table in ZoneIds)
+                Assert.Equal(before[table].Concat(before[table].Where(t => t == "p3").Select(t => "P4")),
+                    _project.Edits.Current.Tables[table].Rows.Select(r => r["Type"].Text));
+        }
+
+        [Fact]
+        public void The_window_is_told_once_the_copy_banner_shows()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            int shown = -1;
+            _pages.StatusChanged += () => shown = _pages.Content.Page("pile-types").Banners.Count;
+            session.Type(1, session.Add(), "Type", "P4");
+            Assert.Equal(1, shown);
+        }
+
+        [Fact]
+        public void A_type_of_several_zones_is_copied_in_their_order()
+        {
+            Open("11-four-sections");
+            using var session = Session();
+            session.Type(1, session.Add(), "Type", "P9");
+            Assert.Contains(ZoneIds, table => ZonesFor(table, "P9").Length > 2);
+            foreach (var part in Cage.Tables)
+            foreach (var column in part.Schema.Columns.Where(c => c.Header != "Type"))
+                Assert.Equal(ZonesFor(part.Schema.TableId, "P1").Select(r => r[column.Header]),
+                    ZonesFor(part.Schema.TableId, "P9").Select(r => r[column.Header]));
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

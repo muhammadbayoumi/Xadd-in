@@ -22,7 +22,10 @@ namespace mbi.window.web
         /// <summary>The page reports an error in <c>text</c> and its location in <c>at</c>, both strings.</summary>
         public const string Failed = "failed";
 
-        /// <summary>In the specified <c>room</c>, <c>entity</c> names what is picked in the drawing and is empty when nothing is picked.</summary>
+        /// <summary>
+        /// In the specified <c>room</c>, <c>entity</c> names what is picked in the drawing and is empty when nothing is picked. The drawing was
+        /// written for <c>project</c>, and for its <c>page</c> or the side pane's <c>tab</c>; the other of the two is empty.
+        /// </summary>
         public const string Picked = "picked";
 
         /// <summary>A button, a menu's row or a card's answer was pressed.</summary>
@@ -112,6 +115,9 @@ namespace mbi.window.web
         /// <summary>The state of the three buttons in the title bar.</summary>
         public const string Caption = "caption";
 
+        /// <summary>The open tab's complete list of issues, its check state, note and optional row to focus.</summary>
+        public const string Findings = "findings";
+
         /// <summary>Message names the page sends to the window.</summary>
         public static readonly IReadOnlyList<string> ToWindow = Array.AsReadOnly(new[]
         {
@@ -123,7 +129,7 @@ namespace mbi.window.web
         public static readonly IReadOnlyList<string> ToPage = Array.AsReadOnly(new[]
         {
             Theme, Drawing, Words, Frame, Widths, Settings, Table, Rows,
-            Answer, Go, Pane, Marked, Caption
+            Answer, Go, Pane, Marked, Caption, Findings
         });
 
         /// <summary>Writes the state of the title bar buttons for the page to draw.</summary>

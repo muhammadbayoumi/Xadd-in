@@ -56,7 +56,7 @@ namespace mbi.rebarx.ui.results
             Func<string, bool> drawn = PileScenes.DrawnOf(schedule);
             // The zones past a type's cage that add up to one total are one finding, which names each kind and its cells (#1839).
             var past = new Dictionary<(string Type, double Total, string PastToe), (int At, List<string> Roles)>();
-            foreach (Issue issue in schedule.Issues)
+            foreach (Issue issue in input.Warnings.Shown(schedule.Issues))
             {
                 if (IssueWords.Past(issue, input.Project, out double total, out double cage))
                 {
