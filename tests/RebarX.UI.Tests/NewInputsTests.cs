@@ -315,8 +315,7 @@ namespace RebarX.UI.Tests
             // The new project's row, the record's rows, and the sheets' descriptions: none names a column that is not there.
             string[] words = Covered.Select(c => c.Substring(c.IndexOf(' ') + 1)).ToArray();
             Assert.Empty(RebarXTables.StartingSettingsRow().Keys.Intersect(words));
-            // The Legal owner's control belongs to the new Settings page (#1948).
-            Assert.Equal(RebarXTables.Settings.Columns.Select(c => c.Header).Where(h => h != RebarXTables.LegalOwnerSpec.Header).OrderBy(h => h, StringComparer.Ordinal),
+            Assert.Equal(RebarXTables.Settings.Columns.Select(c => c.Header).Except(RebarXSettings.NotShown).OrderBy(h => h, StringComparer.Ordinal),
                          Rows().SelectMany(r => new[] { r.Header, r.UnitHeader }).Where(h => h != null).OrderBy(h => h, StringComparer.Ordinal));
             foreach (TableSchema table in RebarXTables.All)
                 Assert.DoesNotContain(words.Concat(new[] { "CSL", "1:N" }), w => table.Layout.Description.Contains(w));

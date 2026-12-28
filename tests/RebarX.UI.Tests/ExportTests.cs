@@ -49,6 +49,20 @@ namespace RebarX.UI.Tests
             if (Directory.Exists(_folder)) Directory.Delete(_folder, true);
         }
 
+        internal void CheckTurnedOff(WorkbookSnapshot book)
+        {
+            var reader = new Reader();
+            reader.Add(book.Tables.Values);
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (RebarXContent content = Content(context, reader))
+            {
+                Assert.True(Slot(Export(content)).Press());
+                Assert.Contains(content.Content.StatusItems, i => i.Text.EndsWith("(1 warning turned off in Settings).", StringComparison.Ordinal));
+                string page = Assert.Single(Directory.GetFiles(_folder, "*Warnings.pdf"));
+                Assert.Contains(Squeezed("1 warning turned off in Settings"), PdfText(page));
+            }
+        }
+
         [Fact]
         public void DrawingPage_HasTheExportSplit_PdfThenCad()
         {
