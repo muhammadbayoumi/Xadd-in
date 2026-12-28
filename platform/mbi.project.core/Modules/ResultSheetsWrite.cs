@@ -41,7 +41,7 @@ namespace mbi.platform.modules
         /// <summary>The workbook is a legacy shared workbook, which takes no table (W-04; D-S4, #171).</summary>
         SharedWorkbook,
 
-        /// <summary>A sheet must be added and the workbook's structure is protected.</summary>
+        /// <summary>A sheet must be added or deleted and the workbook's structure is protected.</summary>
         StructureProtected,
 
         /// <summary>A rewrite would push the sheet's used rows past Excel's last row (#374 item 3).</summary>
@@ -49,6 +49,22 @@ namespace mbi.platform.modules
 
         /// <summary>A table the plan keeps has its header row switched off: the user's edit is reported, not fixed (#303 -7707308977).</summary>
         HeaderRowHidden,
+
+        /// <summary>A printed sheet to rewrite is protected.</summary>
+        SheetProtected,
+    }
+
+    /// <summary>The printed operation that could not be completed.</summary>
+    public enum PrintedOperation
+    {
+        /// <summary>No printed operation failed.</summary>
+        None,
+        /// <summary>Add a form.</summary>
+        Create,
+        /// <summary>Delete an obsolete form.</summary>
+        Delete,
+        /// <summary>Rewrite an existing form.</summary>
+        Rewrite,
     }
 
     /// <summary>One sheet of the set, written.</summary>
@@ -100,7 +116,8 @@ namespace mbi.platform.modules
 
         private ResultSheetsWrite(ResultSheetsWriteStatus status, IReadOnlyList<WrittenResultSheet> sheets, string sheetName,
                                   ResultSheetRefusal refusal, ResultSheetsBlock block, IReadOnlyList<string> tables, Exception error,
-                                  string leftSheet, string cutOffSheet, IReadOnlyList<string> possiblyDroppedTables)
+                                  string leftSheet, string cutOffSheet, IReadOnlyList<string> possiblyDroppedTables,
+                                  IEnumerable<string> deletedSheets = null, PrintedOperation printedAction = PrintedOperation.None)
         {
             Status = status;
             Sheets = sheets;
@@ -112,6 +129,8 @@ namespace mbi.platform.modules
             LeftSheet = leftSheet;
             CutOffSheet = cutOffSheet;
             PossiblyDroppedTables = possiblyDroppedTables;
+            DeletedSheets = (deletedSheets ?? NoTables).ToList().AsReadOnly();
+            PrintedAction = printedAction;
         }
 
         /// <summary>How it ended.</summary>
@@ -119,6 +138,12 @@ namespace mbi.platform.modules
 
         /// <summary>The sheets written, in the set's order: all of them when written, those before the failure when one failed, otherwise none.</summary>
         public IReadOnlyList<WrittenResultSheet> Sheets { get; }
+
+        /// <summary>Obsolete forms actually deleted before completion or failure.</summary>
+        public IReadOnlyList<string> DeletedSheets { get; }
+
+        /// <summary>The printed operation that failed or was blocked, if known.</summary>
+        public PrintedOperation PrintedAction { get; }
 
         /// <summary>The sheet refused, blocked or failed; <c>null</c> when written, and when a block is the whole workbook's.</summary>
         public string SheetName { get; }
@@ -156,14 +181,14 @@ namespace mbi.platform.modules
         public IReadOnlyList<string> PossiblyDroppedTables { get; }
 
         /// <summary>Every sheet of the set was written: <paramref name="sheets"/>, in the set's order.</summary>
-        public static ResultSheetsWrite Written(IEnumerable<WrittenResultSheet> sheets)
+        public static ResultSheetsWrite Written(IEnumerable<WrittenResultSheet> sheets, IEnumerable<string> deletedSheets = null)
         {
             if (sheets == null) throw new ArgumentNullException(nameof(sheets));
             List<WrittenResultSheet> list = sheets.ToList();
             if (list.Count == 0) throw new ArgumentException("A written set has at least one sheet.", nameof(sheets));
             if (list.Any(s => s == null)) throw new ArgumentException("A sheet is missing.", nameof(sheets));
             return new ResultSheetsWrite(ResultSheetsWriteStatus.Written, list.AsReadOnly(), null, null, ResultSheetsBlock.None, NoTables,
-                                         null, null, null, NoTables);
+                                         null, null, null, NoTables, deletedSheets);
         }
 
         /// <summary>The plan of <paramref name="sheetName"/> refused, for <paramref name="refusal"/>'s reason. Nothing was written.</summary>
@@ -181,7 +206,7 @@ namespace mbi.platform.modules
         /// <see cref="ResultSheetsBlock.SharedWorkbook"/>) names no sheet; the others name the sheet, and
         /// <see cref="ResultSheetsBlock.HeaderRowHidden"/> alone names its tables.
         /// </summary>
-        public static ResultSheetsWrite Blocked(ResultSheetsBlock block, string sheetName = null, IEnumerable<string> tables = null)
+        public static ResultSheetsWrite Blocked(ResultSheetsBlock block, string sheetName = null, IEnumerable<string> tables = null, bool deleting = false)
         {
             List<string> named = (tables ?? Enumerable.Empty<string>()).ToList();
             switch (block)
@@ -192,6 +217,7 @@ namespace mbi.platform.modules
                     if (sheetName != null) throw new ArgumentException("A block of the whole workbook names no sheet.", nameof(sheetName));
                     break;
                 case ResultSheetsBlock.StructureProtected:
+                case ResultSheetsBlock.SheetProtected:
                 case ResultSheetsBlock.RowsDoNotFit:
                 case ResultSheetsBlock.HeaderRowHidden:
                     if (string.IsNullOrWhiteSpace(sheetName)) throw new ArgumentException("A block of a sheet names the sheet.", nameof(sheetName));
@@ -203,7 +229,7 @@ namespace mbi.platform.modules
                 throw new ArgumentException("Only a hidden header row names tables, and it names at least one.", nameof(tables));
             if (named.Any(string.IsNullOrWhiteSpace)) throw new ArgumentException("A table name is missing.", nameof(tables));
             return new ResultSheetsWrite(ResultSheetsWriteStatus.Blocked, NoSheets, sheetName, null, block, named.AsReadOnly(),
-                                         null, null, null, NoTables);
+                                         null, null, null, NoTables, printedAction: deleting ? PrintedOperation.Delete : PrintedOperation.None);
         }
 
         /// <summary>
@@ -214,7 +240,8 @@ namespace mbi.platform.modules
         /// the cut-off sheet may have lost are <paramref name="possiblyDroppedTables"/>.
         /// </summary>
         public static ResultSheetsWrite Failed(IEnumerable<WrittenResultSheet> written, string sheetName, bool cutOff, string leftSheet,
-                                               Exception error, IEnumerable<string> possiblyDroppedTables = null)
+                                               Exception error, IEnumerable<string> possiblyDroppedTables = null,
+                                               IEnumerable<string> deletedSheets = null, PrintedOperation printedAction = PrintedOperation.None)
         {
             if (string.IsNullOrWhiteSpace(sheetName)) throw new ArgumentException("A sheet name is required.", nameof(sheetName));
             if (error == null) throw new ArgumentNullException(nameof(error));
@@ -227,7 +254,7 @@ namespace mbi.platform.modules
                 throw new ArgumentException("Only a sheet cut off can have lost tables.", nameof(possiblyDroppedTables));
             if (dropped.Any(string.IsNullOrWhiteSpace)) throw new ArgumentException("A table name is missing.", nameof(possiblyDroppedTables));
             return new ResultSheetsWrite(ResultSheetsWriteStatus.Failed, list.AsReadOnly(), sheetName, null, ResultSheetsBlock.None, NoTables,
-                                         error, leftSheet, cutOff ? sheetName : null, dropped.AsReadOnly());
+                                         error, leftSheet, cutOff ? sheetName : null, dropped.AsReadOnly(), deletedSheets, printedAction);
         }
     }
 
@@ -258,6 +285,11 @@ namespace mbi.platform.modules
                 case ResultSheetsWriteStatus.Written:
                     return null;
                 case ResultSheetsWriteStatus.Failed:
+                    if (write.PrintedAction == PrintedOperation.Delete)
+                        return sheet + " could not be deleted. The reason is in the Log Viewer.";
+                    if (write.PrintedAction == PrintedOperation.Create)
+                        return sheet + (write.LeftSheet == null ? " could not be added." : " was added but could not be finished or removed.")
+                            + " The reason is in the Log Viewer.";
                     return sheet + " could not be finished, so it may hold only part of the results. The reason is in the Log Viewer.";
                 case ResultSheetsWriteStatus.Refused:
                     switch (write.Refusal.Kind)
@@ -281,7 +313,10 @@ namespace mbi.platform.modules
                         case ResultSheetsBlock.SharedWorkbook:
                             return "The workbook is shared, and a shared one takes no tables. Stop sharing it.";
                         case ResultSheetsBlock.StructureProtected:
-                            return "The workbook's structure is protected, so " + write.SheetName + " can't be added. Unprotect it.";
+                            return "The workbook's structure is protected, so " + write.SheetName +
+                                (write.PrintedAction == PrintedOperation.Delete ? " can't be deleted." : " can't be added.") + " Unprotect it.";
+                        case ResultSheetsBlock.SheetProtected:
+                            return sheet + " is protected. Unprotect it.";
                         case ResultSheetsBlock.RowsDoNotFit:
                             return sheet + " has no room for all of the results. Delete what stands under them.";
                         default:

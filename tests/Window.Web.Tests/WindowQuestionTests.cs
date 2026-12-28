@@ -111,6 +111,80 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_question_inside_an_answer_is_shown_before_that_ends()
+        {
+            frame.Ask(Save(_ =>
+            {
+                frame.Ask(Save());
+                Assert.NotNull(Ask);
+                Press(Numbers[1]);
+                Assert.Equal(new[] { CardAnswer.Second }, answers);
+            }));
+            Press(Numbers[2]);
+            Assert.Null(Ask);
+            Assert.Equal(new[] { CardAnswer.Second }, answers);
+        }
+
+        [Fact]
+        public void An_answer_that_throws_is_over_and_the_next_is_shown()
+        {
+            int told = 0;
+            frame.Ask(Save(_ => { told++; throw new InvalidOperationException(); }));
+            frame.Ask(Save());
+            var first = Numbers;
+            Assert.Throws<InvalidOperationException>(() => Press(first[2]));
+            Assert.NotEmpty(Numbers);
+            Assert.Empty(first.Intersect(Numbers));
+            Press(first[2]);
+            Assert.Equal(1, told);
+            Assert.Empty(answers);
+        }
+
+        [Fact]
+        public void An_answer_that_ends_the_window_sends_nothing()
+        {
+            frame.Ask(Save(_ => frame.Dispose()));
+            frame.Ask(Save());
+            int before = sent.Count;
+            Assert.Equal(FrameAnswer.Done, Press(Numbers[2]));
+            Assert.Equal(before, sent.Count);
+            Assert.Empty(answers);
+        }
+
+        [Fact]
+        public void The_same_question_again_has_other_numbers()
+        {
+            var question = Save();
+            frame.Ask(question);
+            frame.Ask(question);
+            var first = Numbers;
+            Press(first[1]);
+            Assert.Empty(first.Intersect(Numbers));
+            foreach (int old in first) Assert.Equal(FrameAnswer.Dropped, Press(old));
+            Assert.Equal(new[] { CardAnswer.Second }, answers);
+        }
+
+        [Fact]
+        public void A_confirmed_press_is_no_answer()
+        {
+            frame.Ask(Save());
+            Assert.Equal(FrameAnswer.Dropped, frame.Receive(PageMessage.Read(
+                WebMessages.Message("press").Add("button", Numbers[2]).Add("confirmed", true).ToString())));
+            Assert.Empty(answers);
+            Assert.NotNull(Ask);
+        }
+
+        [Fact]
+        public void Three_questions_come_in_their_order()
+        {
+            var got = new List<string>();
+            WindowQuestion Named(string name) => new(name, null, "Cancel", null, "OK", _ => got.Add(name));
+            foreach (string name in new[] { "a", "b", "c" }) frame.Ask(Named(name));
+            for (int i = 0; i < 3; i++) Press(Numbers[0]);
+            Assert.Equal(new[] { "a", "b", "c" }, got);
+        }
+
+        [Fact]
         public void Disposal_forgets_the_queue()
         {
             frame.Ask(Save());

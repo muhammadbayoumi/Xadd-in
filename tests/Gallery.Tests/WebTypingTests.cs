@@ -31,7 +31,7 @@ namespace Gallery.Tests
             {
                 try
                 {
-                    using var engine = new WebEngine(root);
+                    using var engine = new WebEngine(root, HoldWatch.Instance);
                     var pack = PackRegistry.All.Single(p => p.Id == "clay.dark");
                     var api = NativeShellWindowApi.Instance;
                     var product = new ProductWindow(api, NativeDpiApi.Instance, NativeWindowFrameApi.Instance, engine, new ShellSettingsFile(root, log), log,

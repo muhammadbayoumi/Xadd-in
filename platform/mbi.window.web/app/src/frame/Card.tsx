@@ -7,6 +7,8 @@ import { focusRoom, showLine } from './PageRoom';
 
 type Request = WindowQuestion & { button?: FrameButton };
 let open: { request: Request; close: () => void } | null = null;
+// The window's question answered last, by the first of its numbers, which never comes back. A frame written before its answer can come after it.
+let answered = 0;
 
 function Card({ request }: { request: Request }) {
   const card = useRef<HTMLDialogElement>(null), title = useId(), message = useId();
@@ -17,6 +19,7 @@ function Card({ request }: { request: Request }) {
       show({ request: null });
       if (!returned) focusRoom();
       if (button && answer !== 'action') return;
+      if (!button) answered = answers[0].press;
       const choice = answers.find(each => each.answer === answer);
       if (choice) post('press', { button: choice.press, confirmed: !!button });
     });
@@ -78,6 +81,7 @@ function find(part: unknown, press: number): FrameButton | null {
 // A new frame, after everything else has drawn it. The card stays while its button is there, on or off. A number that has gone
 // never comes back, so the same words under another number are another question.
 export function tellCard(frame: FrameToPage['frame']) {
+  if (frame.ask && frame.ask.answers[0].press === answered) return;
   if (frame.ask) {
     if (open?.request.button) open.close();
     showLine(null);

@@ -17,8 +17,11 @@ namespace mbiXaddin.PlatformBridge
         /// <summary>A sheet's plan refused (the owner's answers on #303); its <see cref="ResultSheetPlan.Refusal"/> says why. Nothing was written.</summary>
         Refused,
 
-        /// <summary>A sheet must be added and the workbook's structure is protected. Nothing was written.</summary>
+        /// <summary>A sheet must be added or deleted and the workbook's structure is protected. Nothing was written.</summary>
         StructureProtected,
+
+        /// <summary>A printed sheet is protected against rewriting.</summary>
+        SheetProtected,
 
         /// <summary>A rewrite would push the sheet's used rows past Excel's last row (#374 item 3). Nothing was written.</summary>
         RowsDoNotFit,
@@ -78,10 +81,15 @@ namespace mbiXaddin.PlatformBridge
     /// <summary>What writing a result sheet set did.</summary>
     internal sealed class ExcelResultWriteResult
     {
+        /// <summary>Records the completed sheets and any block or failure.</summary>
         public ExcelResultWriteResult(ExcelResultWriteStatus status, IEnumerable<ExcelResultSheetWritten> sheets = null, string sheetName = null,
                                       ResultSheetPlan plan = null, IEnumerable<string> tables = null, Exception error = null,
-                                      string leftSheet = null)
+                                      string leftSheet = null, bool printedRewrite = false, bool deleting = false,
+                                      IEnumerable<string> deletedSheets = null)
         {
+            PrintedRewrite = printedRewrite;
+            Deleting = deleting;
+            DeletedSheets = (deletedSheets ?? Enumerable.Empty<string>()).ToList().AsReadOnly();
             LeftSheet = leftSheet;
             Status = status;
             Sheets = (sheets ?? Enumerable.Empty<ExcelResultSheetWritten>()).ToList().AsReadOnly();
@@ -103,9 +111,18 @@ namespace mbiXaddin.PlatformBridge
         /// <summary>
         /// For <see cref="ExcelResultWriteStatus.Refused"/>, the refused plan, whose <see cref="ResultSheetPlan.Refusal"/> says why
         /// and what is in the way; for <see cref="ExcelResultWriteStatus.Failed"/>, the plan of the sheet that failed, whose
-        /// <see cref="ResultSheetPlan.DroppedTables"/> may already be deleted; otherwise <c>null</c>.
+        /// <see cref="ResultSheetPlan.DroppedTables"/> may already be deleted. Null for printed sheets and other statuses.
         /// </summary>
         public ResultSheetPlan Plan { get; }
+
+        /// <summary>Whether a failed printed sheet was being rewritten in place.</summary>
+        public bool PrintedRewrite { get; }
+
+        /// <summary>Whether a deletion was blocked or failed.</summary>
+        public bool Deleting { get; }
+
+        /// <summary>Forms successfully removed, including before a failure.</summary>
+        public IReadOnlyList<string> DeletedSheets { get; }
 
         /// <summary>The kept tables whose header row is off, under their names on the sheet, for <see cref="ExcelResultWriteStatus.HeaderRowHidden"/>; otherwise empty.</summary>
         public IReadOnlyList<string> Tables { get; }
