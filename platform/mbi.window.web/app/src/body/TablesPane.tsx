@@ -6,6 +6,7 @@ import { fits, isBeforeAdd, nextEdit, received } from './table/edits';
 import { Table } from './table/table';
 import { openMenu } from '../controls/menu.js';
 import { RowMenu } from './table/rows';
+import { ignoreSecondClick } from '../controls/held.js';
 import '../controls/menu.css';
 import '../looks/menu.css';
 import '../controls/button.css';
@@ -55,12 +56,14 @@ on('go', (place) => {
   if ([...open.values()].some(table => table.adding) || isBeforeAdd(place.edit)) return;
   for (const table of open.values()) table.cancelGo();
   const typing = editor();
-  // With no cell to go to it only gives the keyboard, and who has typed since the undo has it already.
-  if (!place.column && (typing || [...open.values()].some(table => table.typedSince(place.edit)))) return;
+  // With no cell to go to it only gives the keyboard, and an open cell has it already.
+  if (!place.column && typing) return;
   (typing ?? target).requestGo(() => {
-    if (tableOf(place.table) !== target) return;
+    // Asked when the wait ends: who has typed a value since the undo has gone on, and the cursor stays with them.
+    if (tableOf(place.table) !== target || [...open.values()].some(table => table.typedSince(place.edit))) return false;
     target.go(place.row, place.column, place.stay);
     if (place.stay) hear(place.table);
+    return true;
   }, place.stay, place.edit !== undefined);
 });
 
@@ -90,6 +93,32 @@ document.addEventListener('keydown', event => {
   step = nextEdit();
   post(keyCode === 89 || shiftKey ? 'redo' : 'undo', { page: [...open.values()][0]?.page ?? '', project, edit: step });
 });
+
+// A press takes the text of an open cell, and the row that it makes moves what stands below. The browser then finds another element at
+// the release, gives a button no click, and a second press lands on another row. Heard here before any table hears the press, so this
+// is where the user saw what they pressed.
+let pressed: { part: Element; seen: DOMRect } | undefined;
+document.addEventListener('mousedown', ({ button: key, target }) => {
+  const part = key === 0 && target instanceof Element && target.closest('.tables :is(button, td)');
+  pressed = part ? { part, seen: part.getBoundingClientRect() } : undefined;
+}, true);
+// Whoever moves the page themself while they hold the button has left what they pressed.
+document.addEventListener('wheel', () => { pressed = undefined; }, { capture: true, passive: true });
+document.addEventListener('keydown', ({ key }) => {
+  if (!['Shift', 'Control', 'Alt', 'Meta'].includes(key)) pressed = undefined;
+}, true);
+document.addEventListener('mouseup', ({ button: key, target, clientX, clientY, detail }) => {
+  if (key !== 0 || !pressed) return;
+  const { part, seen } = pressed, now = part.getBoundingClientRect();
+  pressed = undefined;
+  // A box can have come over the page since the press.
+  if (!(target instanceof Element && target.closest('.tables'))) return;
+  if (!part.isConnected || part.contains(target) || (now.top === seen.top && now.left === seen.left)) return;
+  const inside = clientX >= seen.left && clientX < seen.right && clientY >= seen.top && clientY < seen.bottom;
+  if (inside && part.matches('button')) part.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+  // The second press of a double one lands on what has come under the pointer.
+  ignoreSecondClick(document);
+}, true);
 
 function Place({ page, id }: { page: string; id: string }) {
   const element = useRef<HTMLDivElement>(null);
