@@ -17,6 +17,60 @@ namespace RebarX.Core.Tests
     /// </summary>
     public class CageZoneTests
     {
+        // ---- Bar circle and steel area (#2658) ----------------------------------------------------------------------
+
+        [Theory]
+        [InlineData(16, 20, 1, 810, 5026.548)]
+        [InlineData(16, 20, 2, 810, 5026.548)] // Eight pairs still contain sixteen bars.
+        [InlineData(12, 25, 1, 805, 5890.486)]
+        [InlineData(1, 20, 1, 810, 314.159)]
+        public void A_longitudinal_zone_gives_the_bar_circle_and_area_of_all_its_bars(
+            int count, int bar, int bundle, double circle, double area)
+        {
+            var input = new Input();
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, count, bar, bundle);
+
+            CageZone zone = Zone(input.Build(), PileTables.Longitudinal, 0);
+
+            Assert.Equal(circle, zone.BarCircle.Value);
+            Assert.Equal(area, zone.SteelArea.Value, 3);
+        }
+
+        [Fact]
+        public void Steel_area_counts_the_bars_that_continue_through_a_short_zone()
+        {
+            // Eight bars entered in the middle, but all sixteen T20 continue through its 500 mm.
+            var input = new Input().WithLongitudinal(0, 6000, 16, 20, 6000, 6500, 8, 20, 6500, 12000, 16, 20);
+
+            Assert.Equal(5026.548, Zone(input.Build(), PileTables.Longitudinal, 1).SteelArea.Value, 3);
+        }
+
+        [Fact]
+        public void A_cage_without_room_has_no_bar_circle_or_steel_area()
+        {
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 500, 12000, 2);
+
+            PileSchedule schedule = input.Build();
+
+            Expect.Single(schedule, PileRules.NoRoom);
+            Assert.True(Expect.Type(schedule, "P1").IsBlocked(BarRole.Longitudinal));
+            Assert.Null(Zone(schedule, PileTables.Longitudinal, 0).BarCircle);
+            Assert.Null(Zone(schedule, PileTables.Longitudinal, 0).SteelArea);
+        }
+
+        [Fact]
+        public void Spiral_and_ring_zones_have_no_bar_circle_or_steel_area()
+        {
+            PileSchedule schedule = new Input().Build();
+
+            foreach (string table in new[] { PileTables.Spiral, PileTables.Rings })
+            {
+                Assert.Null(Zone(schedule, table, 0).BarCircle);
+                Assert.Null(Zone(schedule, table, 0).SteelArea);
+            }
+        }
+
         // ---- Clear spacing ------------------------------------------------------------------------------------------
 
         [Theory]
@@ -261,6 +315,8 @@ namespace RebarX.Core.Tests
             Assert.True(p1.IsBlocked(BarRole.Longitudinal));
             Assert.Null(Zone(schedule, PileTables.Longitudinal, 0).ClearSpacing);
             Assert.Null(Zone(schedule, PileTables.Longitudinal, 1).ClearSpacing);
+            Assert.Null(Zone(schedule, PileTables.Longitudinal, 0).BarCircle);
+            Assert.Null(Zone(schedule, PileTables.Longitudinal, 0).SteelArea);
             Assert.False(p1.IsBlocked(BarRole.Spiral));
             Assert.Equal(82.5, Zone(schedule, PileTables.Spiral, 0).Turns.Value, 10);
         }
