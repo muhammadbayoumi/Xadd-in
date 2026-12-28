@@ -96,7 +96,7 @@ namespace mbi.rebarx.ui
         private IReadOnlyDictionary<TableSchema, ReadResult> _readOf;
         private RebarXSheets _read;
         // The timer that takes "Saved …" from the status line again.
-        private Timer _savedTimer;
+        private IDisposable _savedTimer;
 
         /// <summary>
         /// Makes the tab's maker. <paramref name="context"/> makes the canvases; <paramref name="core"/> gives what the core
@@ -684,18 +684,13 @@ namespace mbi.rebarx.ui
         {
             Saved = new StatusItem(SavedItemId, words, StatusTone.Neutral);
             _statusChanged?.Invoke();
-            if (_savedTimer == null)
+            // A second export begins the time anew.
+            _savedTimer?.Dispose();
+            _savedTimer = Exporter.After(SavedShownMs, () =>
             {
-                _savedTimer = new Timer { Interval = SavedShownMs };
-                _savedTimer.Tick += (sender, e) =>
-                {
-                    _savedTimer.Stop();
-                    Saved = null;
-                    _statusChanged?.Invoke();
-                };
-            }
-            _savedTimer.Stop();
-            _savedTimer.Start();
+                Saved = null;
+                _statusChanged?.Invoke();
+            });
         }
 
         internal static string SectionCaption(PileSectionDrawing section, string mark) =>
