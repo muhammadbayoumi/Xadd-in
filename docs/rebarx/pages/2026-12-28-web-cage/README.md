@@ -68,11 +68,17 @@ In 16 the pane repeats H16@150 and the bundled labels. The sheet has a single up
 
 **Clipped columns.** Open Tower A, Cage, Drawing, P1. At [1100](sheets/rest-clay-light-1100.png) the Spiral pitch values 100 and 150 are both … at the bin. At [600](sheets/rest-clay-light-600.png) the From–to heading stops inside the unit and 0–10000 becomes … . Close Drawing. [Clear spacing](sheets/refused-clay-light-600.png), [Spiral length](sheets/pitch-clay-light-600.png) and [Cut length](sheets/rings-clay-light-600.png) lose their ends in turn. A [sideways scroll](sheets/end-clay-light-600.png) reveals 70743 and 331147 for Spiral length. Leave enough room for a complete heading and value or stop before the partial column. This is the shared width problem [#2543](https://github.com/muhammadbayoumi/Xadd-in/issues/2543). A complete first data row still fits vertically at 600 with Drawing open.
 
+**A number hidden with room for it.** At 1100 with the pane closed, [Clear spacing](sheets/list-clay-light-1100.png) reads … in both rows while Bar's list is open. Its column has room, and [without the list](sheets/pitch-clay-light-1100.png) it reads 132 and 284. Filed as [#2838](https://github.com/muhammadbayoumi/Xadd-in/issues/2838).
+
+**The type's line.** With Drawing open at 1100 it [breaks before its last unit](sheets/rest-clay-light-1100.png), so kg stands alone. While the page is scrolled, the tables are [cut right under it](sheets/pitch-clay-light-1100.png) with no gap or rule. Filed as [#2839](https://github.com/muhammadbayoumi/Xadd-in/issues/2839).
+
+**Grouping.** The words of Z-07 say 3,000 mm where the table says 3000. Which of the two the page keeps belongs to [#1395](https://github.com/muhammadbayoumi/Xadd-in/issues/1395).
+
 **Drawing height.** At 600 the pane reaches only the upper part of the cage. v26 fits the whole elevation and three small sections. At 1100 the bottom of the elevation is at the window edge. Fit the full cage and its section references in the pane on opening. This remains [#2827](https://github.com/muhammadbayoumi/Xadd-in/issues/2827).
 
 **Warning and refusal.** Enter a in the first longitudinal Length and press Enter. The grid marks the text and explains that Length needs a number. Restore 10000. Change the first spiral pitch from 100 to 148. [Z-07](sheets/pitch-mint-light-600.png) leaves 148 visible and explains that the spiral uses 145 mm over 0–3000 mm. Removing the last ring zone leaves New zone and the empty message. At 600 only the lower edge of the preceding warning remains above Rings after scrolling.
 
-The rename and save issues #2829 and #2828, resize #2824 (PR #2830), two notices #2831 and short pane #2827 are already tracked. No issue was filed or product code changed here.
+The rename and save issues #2829 and #2828, resize #2824 (PR #2830), two notices #2831 and short pane #2827 are already tracked. #2838 and #2839 were filed in the review. No product code changed here.
 
 ## Every row of [#1644](https://github.com/muhammadbayoumi/Xadd-in/issues/1644)
 
