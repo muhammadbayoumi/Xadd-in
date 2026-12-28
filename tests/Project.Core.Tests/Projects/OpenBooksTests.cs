@@ -423,9 +423,12 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(outcome, _books.Save(tower).Outcome);
             Assert.Equal((0, 0), (_excel.Saves, _told.Count));
 
-            // It is asked anew each time.
+            // Each is asked anew. It could be saved a moment ago, and the save sees that it cannot by now: Excel is not asked to.
             tower.IsReadOnly = tower.IsMarked = false;
-            Assert.Equal((WriteOutcome.Written, 0), (_books.CanSave(tower).Outcome, _excel.Saves));
+            Assert.Equal(WriteOutcome.Written, _books.CanSave(tower).Outcome);
+            tower.IsReadOnly = isReadOnly;
+            tower.IsMarked = isMarked;
+            Assert.Equal((outcome, 0), (_books.Save(tower).Outcome, _excel.Saves));
         }
 
         // A cancelled save raises no error in Excel: only its signal says so.

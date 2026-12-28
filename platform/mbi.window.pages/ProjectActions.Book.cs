@@ -112,7 +112,10 @@ namespace mbi.window.pages
             BookAnswer answer = null;
             string not = Not(() => answer = Project.GiveTo(book));
             if (not == null || answer.IsRestThere) return null;
-            return not + (answer.Outcome == WriteOutcome.Busy || answer.Outcome == WriteOutcome.Locked || answer.Outcome == WriteOutcome.NoColumn || answer.Outcome == WriteOutcome.ReadOnly ? " Then press " : " Press ") + OpenThere.Label + " again.";
+
+            // How to open it again is said already.
+            if (answer.Outcome == WriteOutcome.ReadOnly) return not;
+            return not + (answer.Outcome == WriteOutcome.Busy || answer.Outcome == WriteOutcome.Locked || answer.Outcome == WriteOutcome.NoColumn ? " Then press " : " Press ") + OpenThere.Label + " again.";
         }
 
         /// <summary>

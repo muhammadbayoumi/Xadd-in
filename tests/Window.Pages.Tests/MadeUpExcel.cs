@@ -146,8 +146,15 @@ namespace Window.Pages.Tests
                 return answer;
             }
 
+            /// <summary>How often its questions and its result sheets were to be written, whatever came of it.</summary>
+            internal int QuestionWrites, ResultWrites;
+
+            /// <summary>Every call so far that would write something into it.</summary>
+            internal (int, int, int) Writes => (Sheets.Calls.Count, QuestionWrites, ResultWrites);
+
             public WriteResult WriteQuestions(string questions)
             {
+                QuestionWrites++;
                 WriteResult answer = _isClosed ? Closed : QuestionsAnswer;
                 if (answer.Outcome == WriteOutcome.Written) Questions = questions;
                 else if (LosesQuestions) Questions = null;
@@ -156,6 +163,7 @@ namespace Window.Pages.Tests
 
             public string WriteResults(ProjectFileResults results)
             {
+                ResultWrites++;
                 if (_isClosed) return Closed.Detail;
                 if (NoResults == null) Results = results;
                 return NoResults;

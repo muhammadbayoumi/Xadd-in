@@ -358,8 +358,8 @@ namespace mbi.platform.projects
 
         /// <summary>
         /// Brings an open workbook and the project together: what changed there comes in, and what the project has and the workbook lacks goes into its
-        /// cells, with the questions that wait. The workbook is not saved, and the project counts as unsaved still. A read-only one that lacks something is
-        /// refused, and stays as it is: what is written into it could not be saved there. Called on the project's thread, while no save runs.
+        /// cells, with the questions that wait. The workbook is not saved, and the project counts as unsaved still. One that cannot be saved is
+        /// left as it is, and refused where it lacks something: what is written into it could not be saved there. Called on the project's thread, while no save runs.
         /// </summary>
         /// <returns>What came, and where it stopped: then nothing after that is written.</returns>
         internal BookAnswer GiveTo(IOpenBook book) => Give(book, false);
@@ -371,12 +371,10 @@ namespace mbi.platform.projects
             BookAnswer met = LookAt(book);
             if (met.Outcome != WriteOutcome.Written) return met;
 
-            // Before anything is written (#2816). A save writes result sheets too, so it asks also where no cell differs, and goes on only where it can be tried.
-            if (isSaving || IsAheadOfBook)
-            {
-                WriteResult can = book.CanSave();
-                if (can.Outcome == WriteOutcome.ReadOnly || (isSaving && can.Outcome != WriteOutcome.Written)) return Heard(new BookAnswer(can.Outcome, null, can.Detail, met.News));
-            }
+            // Before anything is written, and not only where a value differs (#2816): a row can be replaced by one with its values. One that cannot be saved, or of which
+            // that is not known, is never written into. Where it has all that the project has, it can still be shown as it is.
+            WriteResult can = book.CanSave();
+            if (can.Outcome != WriteOutcome.Written) return isSaving || IsAheadOfBook ? Heard(new BookAnswer(can.Outcome, null, can.Detail, met.News)) : met;
             BookAnswer given = Heard(WriteTo(book.Cells));
             ProjectNews news = ProjectNews.Of(met.News, given.News);
 
