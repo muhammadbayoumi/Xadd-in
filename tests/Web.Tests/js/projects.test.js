@@ -20,7 +20,7 @@ function projects(titles = names) {
     projects: rows.length ? { open, add, headers: ['Project', 'Product', 'File', 'State'], rows } : null,
     start: rows.length ? null : { title: 'Start or open a project', text: null, notice, choice: null,
       actions: [open, { ...add, emphasis: 'primary', key: null }] } };
-  return { ...frame, open: null, sidePane: null, tabs: [], status: [] };
+  return { ...frame, open: { project: '', page: 'projects', tab: null }, sidePane: null, tabs: [], status: [] };
 }
 
 async function show(frame = projects(), width = 1100) {
@@ -220,4 +220,63 @@ test('Projects stays folded and names remain text', async () => {
   equal(get('img'), null);
   say({ ...full, projects: frame.projects, open: { ...full.open, project: '0' } });
   equal([marked(), get('.top-project').textContent, get('img')], [['Ducts2'], name, null]);
+});
+
+const without = (at) => {
+  const frame = projects();
+  frame.projects.splice(at, 1);
+  frame.page.projects.rows.splice(at, 1);
+  return frame;
+};
+
+test('What is pressed again reaches nothing else', async () => {
+  const { page, get, say, presses } = await show();
+  const { x, y } = get('tbody button').getBoundingClientRect(), at = [x + 14, y + 14];
+  await mouse('mouseMoved', ...at);
+  for (const clickCount of [1, 2]) {
+    await mouse('mousePressed', ...at, { button: 'left', buttons: 1, clickCount });
+    await mouse('mouseReleased', ...at, { button: 'left', clickCount });
+    say(without(0));
+  }
+  equal(presses(), [30]);
+  say(projects());
+  get('[role=grid]').focus();
+  await press('Home');
+  const start = { ...full, page: { ...full.page, start: projects([]).page.start } };
+  page.document.addEventListener('keydown', () => say(start), { once: true });
+  await press('Enter', { times: 3 });
+  equal(presses(), [20]);
+});
+
+test('Another project that goes leaves the current one', async () => {
+  const { get, say, current } = await show();
+  get('[role=grid]').focus();
+  await press('ArrowDown');
+  say(without(0));
+  equal(current(), names[1]);
+});
+
+test('The current row is ringed while it has the keys', async () => {
+  const { page, get } = await show();
+  const ring = () => page.getComputedStyle(get('tr[data-current]'), '::after').content;
+  get('.nav-foot').focus();
+  equal(ring(), 'none');
+  get('[role=grid]').focus();
+  equal(ring(), '""');
+});
+
+test('A long list keeps the current row in sight', async () => {
+  const { page, get, presses, current } = await show(projects(Array.from({ length: 40 }, (_, at) => `Project ${at}`)), 600);
+  const box = selector => get(selector).getBoundingClientRect();
+  get('[role=grid]').focus();
+  for (const key of ['End', 'Home']) {
+    await press(key);
+    const row = get('tr[data-current]');
+    equal([get('[role=grid]').getAttribute('aria-activedescendant') === row.id, row.ariaSelected], [true, 'true']);
+    equal(box('tr[data-current]').top >= box('thead').bottom && box('tr[data-current]').bottom <= box('.table-card').bottom, true);
+    equal(box('thead').top, box('.table-card').top + get('.table-card').clientTop);
+  }
+  await press('Ctrl+Delete');
+  get('[role=grid]').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }));
+  equal([presses(), current()], [[], 'Project 0']);
 });

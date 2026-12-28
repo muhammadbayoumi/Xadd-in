@@ -1,4 +1,4 @@
-import { click, equal, press, test, until } from './run.js';
+import { click, equal, mouse, press, test, until } from './run.js';
 import { openPage } from './page.js';
 import { drag, near, wheel } from './drawing.js';
 import { frame } from './frame.data.js';
@@ -78,6 +78,32 @@ test('One pick marks both parts and posts once', async () => {
   await drag([[x, y]]);
   equal(drawings(page).map(svg => svg.querySelectorAll('.ink path').length), [1, 1]);
   equal(page.sent.filter(m => m.t === 'picked').map(m => [m.room, m.entity]), [['side', 'a:1']]);
+});
+
+test('A pick names the place its drawing came for', async () => {
+  const page = await open();
+  draw(page, part('One'));
+  const { x, y } = new DOMPoint(30, 20).matrixTransform(drawings(page)[0].getScreenCTM());
+  page.say({ ...frame, open: { ...frame.open, project: 'project-2' } });
+  await drag([[x, y]]);
+  // The next drawing has a shape of the same name, which is not picked yet.
+  draw(page, part('One'));
+  await drag([[x, y]]);
+  equal(page.sent.filter(m => m.t === 'picked').map(m => [m.project, m.page, m.tab, m.entity]),
+    [['project-1', '', 'drawing', 'a:1'], ['project-2', '', 'drawing', 'a:1']]);
+});
+
+test('A press begun before another drawing picks nothing', async () => {
+  const page = await open();
+  draw(page, part('One'));
+  const { x, y } = new DOMPoint(30, 20).matrixTransform(drawings(page)[0].getScreenCTM());
+  await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+  page.say({ ...frame, open: { ...frame.open, project: 'project-2' } });
+  draw(page, part('One'));
+  await mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 });
+  equal(page.sent.filter(m => m.t === 'picked'), []);
+  await drag([[x, y]]);
+  equal(page.sent.filter(m => m.t === 'picked').map(m => m.project), ['project-2']);
 });
 
 test('A blank press clears a pick in another part', async () => {
