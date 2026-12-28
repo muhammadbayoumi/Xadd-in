@@ -83,6 +83,23 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void Ready_repeats_the_open_tabs_facts_once()
+        {
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            var pages = new DuctX().CreatePages(project, project.Open);
+            var product = new WithBody(pages, id => id == "drawing" ? new FactsBody("Details", null, "No selection.") : pages.Body(id));
+            ends.Add(product);
+            var talk = Talk();
+            talk.Add(new FrameProject(project, product, Array.Empty<string>()));
+            talk.Receive(PageMessage.Read(WebMessages.Message("open").Add("project", project.Key).Add("page", "").Add("tab", "drawing").ToString()));
+            string Reload() => Assert.Single(Ready(talk, Run), m => m.StartsWith("{\"t\":\"facts\""));
+            string first = Reload();
+            Assert.EndsWith("\"none\":\"No selection.\",\"words\":false,\"sections\":[]}", first);
+            Assert.Equal(first, Reload());
+        }
+
+        [Fact]
         public void Issues_follow_the_open_tab_and_ready_repeats_the_whole_list()
         {
             var talk = Ducts();

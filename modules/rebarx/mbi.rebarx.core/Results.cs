@@ -839,6 +839,17 @@ namespace mbi.rebarx.core
         /// <summary>Where the drawing writes a zone's length (#2520).</summary>
         public ZoneLengths ZoneLengths { get; internal set; }
 
+        /// <summary>How the drawings write the type's levels where <see cref="CutOffs"/> differ (#1739).</summary>
+        public VaryingLevels VaryingLevels { get; internal set; }
+
+        /// <summary>The same type, its levels written another way: for a sheet that has no room for the way chosen (#1739).</summary>
+        public PileTypeSchedule WithLevels(VaryingLevels way)
+        {
+            var other = (PileTypeSchedule)MemberwiseClone();
+            other.VaryingLevels = way;
+            return other;
+        }
+
         /// <summary>
         /// The type's number of piles: its rows in the piles table, or, with none, the number typed; 0 when V-01 refused
         /// that number, and every bar type is stopped.
@@ -967,6 +978,15 @@ namespace mbi.rebarx.core
         /// above the cut-off, or when the piles table has no row of the type. The piles need not share one cut-off.
         /// </summary>
         public PileRange Toe { get; internal set; }
+
+        /// <summary>The cut-offs of the type's piles, m, the lowest and the highest (#1739). Null where one is blank or refused, or the type has no pile.</summary>
+        public PileRange CutOffs { get; internal set; }
+
+        /// <summary>
+        /// Each pile's toe below its own cut-off, m, the least and the most (#1739): the cage's foot where it runs past the toe is
+        /// not taken for it, as <see cref="BelowCage"/> does. Null where <see cref="Toe"/> is.
+        /// </summary>
+        public PileRange ToeDepths { get; internal set; }
 
         /// <summary>
         /// The shaft below the cage, mm, the least and the most of the type's piles: each pile's cut-off less its toe, less the

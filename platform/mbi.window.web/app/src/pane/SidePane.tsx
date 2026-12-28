@@ -9,10 +9,12 @@ import type { ToPage } from '../host';
 import { place } from '../place';
 import { show as showBody } from '../body/PageBody';
 import { Drawings } from './Drawings';
+import { Facts } from './Facts';
 import { Findings } from './Findings';
 import './pane.css';
 
 interface Shown {
+  facts?: ToPage['facts'];
   findings?: ToPage['findings'];
   frame?: ToPage['frame'];
   region?: Widths['pane'];
@@ -43,6 +45,19 @@ function Move({ buttons, region }: { buttons: FrameButton[]; region: Widths['pan
 
 function Tabs({ frame, region }: { frame: ToPage['frame']; region?: Widths['pane'] }) {
   const { open, tabs } = frame;
+  const row = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = row.current!;
+    const measure = () => {
+      el.removeAttribute('data-tight');
+      if ([...el.querySelectorAll('.fade')].some(name => name.scrollWidth > name.clientWidth))
+        el.setAttribute('data-tight', '');
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [frame, region]);
   // The window alone moves the mark, with its next frame. Until then a press on the open tab takes back the one before it.
   const asked = useRef(false);
   useLayoutEffect(() => { asked.current = false; }, [frame]);
@@ -61,7 +76,7 @@ function Tabs({ frame, region }: { frame: ToPage['frame']; region?: Widths['pane
     (children[to] as HTMLElement).focus();
     press(tabs[to].id);
   };
-  return <div className="pane-tabs">
+  return <div className="pane-tabs" ref={row}>
     <div className="tabs" role="tablist" aria-label="Side pane" onKeyDown={move}>
       {tabs.map(({ id, title }) => <button className="button" data-kind="plain" role="tab" key={id}
         aria-selected={id === open?.tab} tabIndex={id === open?.tab ? 0 : -1} onClick={() => press(id)}><span className="fade" dir="auto">{title}</span></button>)}
@@ -70,19 +85,21 @@ function Tabs({ frame, region }: { frame: ToPage['frame']; region?: Widths['pane
   </div>;
 }
 
-function Panel({ pane, parts, visible, frame, region, findings }: Shown) {
+function Panel({ pane, parts, visible, frame, region, findings, facts }: Shown) {
   if (!pane && !parts.length && !frame?.open?.tab) return null;
   const tab = frame?.tabs.find(t => t.id === frame.open?.tab);
   // Another tab has a body of its own. This one only hides, so the user's place in the drawing is there on the way back.
   const list = findings && frame?.tabs.find(t => t.id === findings.tab);
   const active = list && list === tab && findings?.project === frame?.open?.project;
-  const shown = !active && visible && (!frame || !pane || pane.tab === tab?.id);
+  const display = facts && facts.tab === tab?.id && facts.project === frame?.open?.project;
+  const shown = !active && !display && visible && (!frame || !pane || pane.tab === tab?.id);
   return <>
     {frame && tab && <Tabs frame={frame} region={region} />}
     <div className="pane-content" role={tab ? 'tabpanel' : undefined} aria-label={tab?.title}
       data-alone={(!pane && !frame) || undefined} hidden={!shown}>
       <Drawings visible={shown} pane={pane} parts={parts} open={frame?.open} />
     </div>
+    {facts && <Facts data={facts} name={tab?.title} hidden={!display} />}
     {findings && list && <Findings key={JSON.stringify([findings.project, findings.tab])}
       data={findings} title={list.title} hidden={!active} />}
   </>;
@@ -106,6 +123,7 @@ export function showingBody() {
   if (alone) showPane({ visible: false });
 }
 on('findings', findings => showPane({ findings: { ...findings } }));
+on('facts', facts => showPane({ facts }));
 
 on('pane', pane => {
   if (pane.room === 'page') {

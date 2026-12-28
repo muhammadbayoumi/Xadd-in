@@ -202,6 +202,7 @@ namespace RebarX.UI.Tests
             [PileTables.FullStockBars] = typeof(FullStockBars),
             [PileTables.DetailingReference] = typeof(DetailingReference),
             [PileTables.ZoneLengths] = typeof(ZoneLengths),
+            [PileTables.VaryingLevels] = typeof(VaryingLevels),
         };
 
         /// <summary>The value an option holds in the preferences read, as its number.</summary>

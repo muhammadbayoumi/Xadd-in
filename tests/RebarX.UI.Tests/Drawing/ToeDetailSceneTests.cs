@@ -13,11 +13,12 @@ namespace RebarX.UI.Tests.Drawing
     /// <summary>DETAIL: PILE TOE on sheet 2, and the box on the elevation that names it (#1411).</summary>
     public class ToeDetailSceneTests
     {
-        /// <summary>Every printed line stays in the toe slot, including the stock bar's BOTTOM 10.720 (#1920).</summary>
+        /// <summary>Every printed line stays in the toe slot, including the stock bar's bottom level (#1920), whatever way the levels are written (#1739).</summary>
         [Fact]
         public void Wide_piles_without_a_spiral_keep_all_toe_text_inside_the_slot()
         {
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            foreach (VaryingLevels way in Enum.GetValues(typeof(VaryingLevels)))
             foreach (double diameter in new[] { 3000.0, 2950, 2900, 2800 })
             foreach (double cage in new[] { 12000.0, 9000 })
             foreach (double bar in new[] { 32.0, 25 })
@@ -30,18 +31,19 @@ namespace RebarX.UI.Tests.Drawing
                     new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, bar) }, Array.Empty<SpiralZoneRow>(),
                     pitch == 0 ? Array.Empty<RingZoneRow>() : new[] { new RingZoneRow(0, "P1", 0, cage, 20, pitch) },
                     below.Select((b, i) => new PileRow(i, "P-" + i, "P1", 4 * i, 0, -2 - i, -2 - i - (cage + b) / 1000)).ToArray(), null);
-                Viewport view = Toe(PileSchedule.Build(project).Types.Single());
+                Viewport view = Toe(PileSchedule.Build(project).Types.Single().WithLevels(way));
                 var labels = All(view).OfType<Label>().Concat(All(view).OfType<Dimension>().Select(d =>
                     new Label(d.Entity, d.TextAt.Value, d.Text, d.Size, d.Unit, LabelAlignment.BottomCentre, 0, d.Role))).ToArray();
                 foreach (Label label in labels)
                 {
                     Bounds box = RebarXSheet2Tests.OnPaper(view, label, font);
                     double over = Math.Max(view.Paper.MinX - box.MinX, box.MaxX - view.Paper.MaxX);
-                    Assert.True(over <= 1e-6, $"{label.Text} by {over:F3} mm at {diameter}, {cage}, H{bar}, rings {pitch}, below {below[1]}");
+                    Assert.True(over <= 1e-6, $"{way} {label.Text} by {over:F3} mm at {diameter}, {cage}, H{bar}, rings {pitch}, below {below[1]}");
                     Assert.True(label.Size >= RebarXSheet2.TextMm);
                 }
                 if (diameter == 3000 && cage == 12000 && bar == 32 && pitch == 0 && below[1] == 300)
-                    Assert.Contains("BOTTOM 10.720", string.Join(" ", Labels(view)));
+                    Assert.Contains(way == VaryingLevels.HighestToLowest ? "BOTTOM \u221212.720 TO \u221213.720" : way == VaryingLevels.CutOffAndToe ? "BOTTOM 10.720 BELOW CUT-OFF" : "BOTTOM \u221210.720",
+                                    string.Join(" ", Labels(view)));
                 if (cage == 9000 && pitch == 1000 && below[1] == 300)
                     Assert.Contains("10 H20 @1000", string.Join(" ", Labels(view)));
             }
@@ -211,10 +213,13 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(2, words.Count(t => t.Contains("6 H25")));
         }
 
-        /// <summary>Different cut-offs leave a depth instead of a common level.</summary>
-        [Fact]
-        public void A_stop_without_a_common_cut_off_gives_its_depth()
-            => Assert.Contains("BOTTOM 8.500", Labels(Toe(Stops(new[] { -2.0, -3.0 }))));
+        /// <summary>Different cut-offs leave no common level: the stop's is written the way Settings chooses (#1739).</summary>
+        [Theory]
+        [InlineData(VaryingLevels.HighestToLowest, "BOTTOM \u221210.500 TO \u221211.500")]
+        [InlineData(VaryingLevels.CutOffAndToe, "BOTTOM 8.500 BELOW CUT-OFF")]
+        [InlineData(VaryingLevels.FromCutOff, "BOTTOM \u22128.500")]
+        public void A_stop_without_a_common_cut_off_is_written_the_way_chosen(VaryingLevels way, string words)
+            => Assert.Contains(words, Labels(Toe(Stops(new[] { -2.0, -3.0 }).WithLevels(way))));
 
         /// <summary>The five zones of a short cage leave no room for stop levels.</summary>
         [Fact]
