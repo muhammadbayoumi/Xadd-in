@@ -208,7 +208,7 @@ function fill(page: string | null, content: Frame['page']) {
   filled = { ...filled, loading: false };
   const fromList = held?.closest('.projects');
   showFill({ page, start, projects, title: content?.title, loading, lines: false, body });
-  if (fromList && start && page === null) document.querySelector<HTMLElement>('.page-fill .empty [data-kind=main]')?.focus();
+  if (fromList && start && same) document.querySelector<HTMLElement>('.page-fill .empty [data-kind=main]')?.focus();
   if (held && inStart && document.activeElement === document.body) {
     // What is held or pressed again belongs to the button that has gone.
     ignoreHeldKey(document);

@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import { ignoreHeldKey, ignoreSecondClick } from '../controls/held.js';
 import { Icon } from '../Icon';
 import { post } from '../host';
 import type { FrameToPage } from './messages';
@@ -10,17 +11,22 @@ type Projects = NonNullable<NonNullable<FrameToPage['frame']['page']>['projects'
 
 export function ProjectsList({ projects: { add, headers, rows }, title }: { projects: Projects; title?: string }) {
   const grid = useRef<HTMLTableElement>(null), id = useId();
-  const [place, select] = useState(0);
-  const at = Math.min(place, rows.length - 1);
+  // The project, so that another one that goes does not move the choice. Its own place, for when it goes itself.
+  const [chosen, choose] = useState({ row: rows[0]?.id, place: 0 });
+  const found = rows.findIndex((row) => row.id === chosen.row), at = found < 0 ? Math.min(chosen.place, rows.length - 1) : found;
+  const select = (place: number) => choose({ row: rows[place]?.id, place });
   useLayoutEffect(() => {
-    if (place !== at) select(at);
+    if (chosen.place !== at || chosen.row !== rows[at]?.id) select(at);
     grid.current?.querySelector('[data-current]')?.scrollIntoView({ block: 'nearest' });
-  }, [place, at]);
+  }, [chosen, at, rows]);
 
   function act(index: number, close: boolean) {
     select(index);
     grid.current?.focus({ preventScroll: true });
     const row = rows[index];
+    // What is held or pressed again would reach what comes in this row's place.
+    ignoreHeldKey(document);
+    ignoreSecondClick(document);
     if (!close) post('press', { button: row.show, confirmed: false });
     else if (row.close.on) pressButton(row.close);
   }
