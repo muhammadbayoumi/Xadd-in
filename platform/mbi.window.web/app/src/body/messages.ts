@@ -13,9 +13,9 @@ export interface BodyToWindow {
   paste: CellSelection;
   fill: CellSelection;
   clear: CellSelection;
-  /** For undo and redo an empty page means the open page when it has no tables. */
-  undo: { edit: number; page: string };
-  redo: { edit: number; page: string };
+  /** For undo and redo an empty page means the open page of that project, when the page shown has no tables. */
+  undo: { edit: number; page: string; project: string };
+  redo: { edit: number; page: string; project: string };
 }
 
 /** Comma-separated row ids. Each column name follows its UTF-16 length and a colon. */

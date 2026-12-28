@@ -307,6 +307,13 @@ test('Undo restores text and goes to the old cell', async () => {
   equal([edits(p).map(m => m.t), current(p), rect.top > 0 && rect.bottom <= p.innerHeight], [['undo'], 'Old', true]);
 });
 
+test('Without tables an undo names the project shown', async () => {
+  const p = await openPage(1100, 640);
+  p.say(structuredClone(full));
+  await press('Ctrl+z');
+  equal(edits(p).map(m => [m.t, m.page, m.project]), [['undo', '', full.open.project]]);
+});
+
 test('Without tables a box keeps its own undo', async () => {
   const p = await openPage(800, 560), input = p.document.createElement('input');
   p.document.body.append(input);

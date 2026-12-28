@@ -682,8 +682,8 @@ namespace Window.Web.Tests
             Say(new JsonText().Add("t", name).Add("v", 1).Add("page", page).Add("table", "ducts")
                 .Add("edit", edit).Add("rows", rows).Add("columns", columns));
 
-        private FrameAnswer Step(string page, int edit = 2, string name = "undo") =>
-            Say(new JsonText().Add("t", name).Add("v", 1).Add("page", page).Add("edit", edit));
+        private FrameAnswer Step(string page, int edit = 2, string name = "undo", string project = null) =>
+            Say(new JsonText().Add("t", name).Add("v", 1).Add("page", page).Add("project", project ?? frame.ProjectKey ?? "").Add("edit", edit));
 
         private static string Answer(string page, int edit) =>
             new JsonText().Add("t", "answer").Add("v", 1).Add("edit", edit).Add("page", page).ToString();
@@ -1375,6 +1375,22 @@ namespace Window.Web.Tests
             Run();
             Assert.Equal(two.Key, frame.ProjectKey);
             Assert.Equal("ducts", frame.PageId);
+        }
+
+        [Fact]
+        public void An_undo_from_a_page_with_no_table_leaves_a_project_that_was_just_opened_alone()
+        {
+            var one = Ducts("start");
+            var two = Ducts("start");
+            Run();
+            var row = two.Edits.Current.Tables["ducts"].Rows[0];
+            two.Edits.Submit(new EditBatch("Fix").Set("ducts", new RowRef(row.Key, row.SheetRow), "Length", CellValue.FromNumber(5)));
+            Run();
+            // The page still shows the first one, and shows no table of it.
+            Assert.Equal(FrameAnswer.Dropped, Step("", 1, project: one.Key));
+            Assert.Equal(CellValue.FromNumber(5), Length(two, "D-01"));
+            Assert.Equal(FrameAnswer.Done, Step("", 2, project: two.Key));
+            Assert.Equal(CellValue.FromNumber(4200), Length(two, "D-01"));
         }
 
         [Fact]

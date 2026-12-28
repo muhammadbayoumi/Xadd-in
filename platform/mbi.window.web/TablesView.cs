@@ -346,8 +346,8 @@ namespace mbi.window.web
             if (open?.Name == name) LetGoOfLeft();
             if (step)
             {
-                // Sent from a page with no table, or before the page heard that the step before it opened another one.
-                if (open != null && (name.Length == 0 || left.Any(before => before.ByStep && before.Name == name))) name = open.Name;
+                // Sent from a page of the project with no table, or before the page heard that the step before it opened another one.
+                if (open != null && (name.Length == 0 ? message.Text("project") == open.Project : left.Any(before => before.ByStep && before.Name == name))) name = open.Name;
                 if (open?.Name != name || !histories.TryGetValue(open.Project, out UndoSteps steps)) return FrameAnswer.Dropped;
                 int edit = message.Number("edit");
                 // Told of a sign, a listener can close the project or the window: the lists change then, and the step does nothing.

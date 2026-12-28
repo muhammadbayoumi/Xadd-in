@@ -93,7 +93,7 @@ namespace Window.Web.Tests
             var empty = Ready(talk, Run);
             Assert.DoesNotContain("table", Kinds(empty));
             Assert.Contains(empty, m => m.Contains("No ducts yet."));
-            Say(talk, "undo", @",""page"":"""",""edit"":1");
+            Say(talk, "undo", @",""page"":"""",""project"":""" + project.Key + @""",""edit"":1");
             var messages = Run();
             var kinds = Kinds(messages);
             Assert.True(Array.IndexOf(kinds, "frame") >= 0 && Array.IndexOf(kinds, "frame") < Array.IndexOf(kinds, "answer"));
@@ -119,7 +119,7 @@ namespace Window.Web.Tests
                 try { later.Dequeue()(); }
                 catch (InvalidOperationException) { }
             }
-            Say(talk, "undo", @",""page"":"""",""edit"":1");
+            Say(talk, "undo", @",""page"":"""",""project"":""" + project.Key + @""",""edit"":1");
             Assert.Equal(CellValue.FromNumber(4200), project.Edits.Current.Tables["ducts"].Rows[0]["Length"]);
         }
 

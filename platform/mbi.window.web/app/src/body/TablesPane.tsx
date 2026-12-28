@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { cellClosed, holdBack, on, post, protocol } from '../host';
-import { showLine } from '../frame/PageRoom';
+import { showLine, shownProject } from '../frame/PageRoom';
 import type { Answer } from './messages';
 import { fits, isBeforeAdd, nextEdit } from './table/edits';
 import { Table } from './table/table';
@@ -77,7 +77,7 @@ document.addEventListener('keydown', event => {
   if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, [role="textbox"]'))) return;
   if (document.querySelector('[role="menu"]:popover-open, :popover-open [role="listbox"], dialog[open]')) return;
   event.preventDefault();
-  post(keyCode === 89 || shiftKey ? 'redo' : 'undo', { page: [...open.values()][0]?.page ?? '', edit: step = nextEdit() });
+  post(keyCode === 89 || shiftKey ? 'redo' : 'undo', { page: [...open.values()][0]?.page ?? '', project: shownProject(), edit: step = nextEdit() });
 });
 
 function Place({ page, id }: { page: string; id: string }) {
