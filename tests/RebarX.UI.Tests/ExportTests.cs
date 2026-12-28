@@ -1225,6 +1225,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(new[] { dwg, dxf, dwg.Replace("Sheet 2", "Sheet 3"), dxf.Replace("Sheet 2", "Sheet 3"), Path.Combine(_folder, "Tower A - Warnings.pdf") }.OrderBy(p => p), Directory.GetFiles(_folder).OrderBy(p => p));
                 CadDocument fromDwg = DwgReader.Read(dwg, null);
                 CadDocument fromDxf = DxfReader.Read(dxf, null);
+                Assert.Equal(2.5, Assert.Single(fromDxf.Entities.OfType<MText>(), t => t.Value == Typed[4]).Height, 9);
                 Assert.NotEmpty(fromDwg.Entities);
                 Assert.Equal(fromDwg.Entities.Count(), fromDxf.Entities.Count());
                 // The sheet's own words in both: SHEET 2 OF 3, the title block's values from Settings, and the notes.

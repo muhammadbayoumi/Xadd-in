@@ -110,12 +110,45 @@ namespace RebarX.UI.Tests.Drawing
             .Where(l => l.Id.StartsWith("block.") && l.Id != "block.title").SelectMany(l => l.Primitives)
             .OfType<Label>().Select(l => l.Text).ToArray();
 
+        /// <summary>One extra document moves the full list to sheet 5. All four sheets keep the minimum capital height.</summary>
+        [Fact]
+        public void MeasuredDocumentLimit()
+        {
+            var width = SheetFont.Width(Font);
+            var notes = Notes(0);
+            RebarXListsSheet Fit(int n) => RebarXListsSheet.Fit(Type, notes, notes, Revisions, Docs(n), Plan, width);
+            int rows = Capacity(Fit(0).Notes.Count, 37);
+            Assert.Equal(4, Fit(rows).Sheets);
+            var fit = Fit(rows + 1);
+            Assert.Equal(5, fit.Sheets);
+            var lists = RebarXListsSheet.Of(fit, Title, Parties, "v", width).Sheet;
+            Assert.Equal(Docs(rows + 1).Select(r => r.Document), lists.Viewports[0].Scene.Layers
+                .Where(l => l.Id.StartsWith("lists.references.")).SelectMany(l => l.Primitives).OfType<Label>()
+                .Where(l => l.Text.StartsWith("D-")).Select(l => l.Text));
+            var sheets = new[] {
+                RebarXSheet2.Of(Type, Title, fit.Notes, Parties, Revisions, fit.References, Plan, 5, "v", width),
+                RebarXSheet3.Of(Type, Title, fit.Notes, Parties, Revisions, fit.References, Plan, 5, "v", width),
+                RebarXScheduleSheet.Of(Type, Title, fit.Notes, Parties, Revisions, fit.References, Plan, 5, "v", width),
+                lists };
+            // #2589 removes the exception for the old title block.
+            foreach (var sheet in sheets)
+                foreach (var view in sheet.Viewports)
+                    foreach (var layer in view.Scene.Layers.Where(l => l.Id != "block.title"))
+                        foreach (var item in layer.Primitives)
+                        {
+                            IEnumerable<Primitive> parts = item is Dimension d ? d.Parts(view.Transform.View)
+                                : item is ArcDimension a ? a.Parts(view.Transform.View) : new[] { item };
+                            foreach (var label in parts.OfType<Label>())
+                                Assert.True(view.Transform.PaperLength(label.Size, label.Unit) >= 1.8 - 1e-9, layer.Id + " " + label.Text);
+                        }
+        }
+
         /// <summary>The two drawings and the full lists point to the same last sheet.</summary>
         [Fact]
         public void TrialColumnAndFullLists()
         {
-            var fit = RebarXListsSheet.Fit(Type, Notes(8), Notes(0), Revisions, Docs(38), Plan);
-            int keep = Capacity(Notes(8).Count, 36) - 1;
+            var fit = RebarXListsSheet.Fit(Type, Notes(8), Notes(0), Revisions, Docs(38), Plan, SheetFont.Width(Font));
+            int keep = Capacity(fit.Notes.Count, 37) - 1;
             Assert.Equal(38 - keep, fit.DocumentsLeft);
             Assert.Equal("AND " + (38 - keep) + " MORE DOCUMENTS", fit.References.Last().Type);
             Assert.Equal("SEE SHEET 5", fit.References.Last().Document);
@@ -156,7 +189,7 @@ namespace RebarX.UI.Tests.Drawing
             {
                 var docs = Docs(n);
                 var fit = RebarXListsSheet.Fit(Type, notes, own, Revisions, docs, Plan);
-                Assert.True(SheetBlockContent.NotesHeightMm(fit.Notes.Count) + SheetBlockContent.ReferencesHeightMm(fit.References.Count) <= Room(36) + 1e-9);
+                Assert.True(SheetBlockContent.NotesHeightMm(fit.Notes.Count) + SheetBlockContent.ReferencesHeightMm(fit.References.Count) <= Room(37) + 1e-9);
                 Assert.Equal(notes.Take(notes.Count - fit.ProjectNotesLeft), fit.Notes.Take(fit.Notes.Count - (fit.ProjectNotesLeft > 0 ? 1 : 0)));
                 Assert.Equal(docs.Take(n - fit.DocumentsLeft), fit.References.Where(r => r.Document.StartsWith("D-")));
                 if (fit.ProjectNotesLeft > 0)
@@ -168,7 +201,7 @@ namespace RebarX.UI.Tests.Drawing
                 }
                 else
                 {
-                    int rows = Capacity(notes.Count, 36);
+                    int rows = Capacity(notes.Count, 37);
                     Assert.Equal(n <= rows ? 0 : n - rows + 1, fit.DocumentsLeft);
                 }
                 if (fit.DocumentsLeft + fit.ProjectNotesLeft == 0)
@@ -196,7 +229,7 @@ namespace RebarX.UI.Tests.Drawing
             var type = schedule.Types.Single();
             var plan = piles ? schedule.KeyPlan(type) : Array.Empty<KeyPlanPile>();
             var notes = SheetNotes.Lines(type, schedule.Preferences, Array.Empty<string>());
-            int rows = Capacity(notes.Count, piles ? 48 : SheetBlocks.LabelBandMm);
+            int rows = Capacity(notes.Count, piles ? 51 : SheetBlocks.LabelBandMm);
             var fit = RebarXListsSheet.Fit(type, notes, notes, Revisions, Docs(rows + 1), plan);
             Assert.Equal(2, fit.DocumentsLeft);
             Assert.Equal("SEE SHEET 4", fit.References.Last().Document);
@@ -212,7 +245,7 @@ namespace RebarX.UI.Tests.Drawing
         public void SameDrawings(bool full)
         {
             var notes = Notes(full ? 8 : 0);
-            var docs = Docs(full ? Capacity(notes.Count, 36) : 0);
+            var docs = Docs(full ? Capacity(notes.Count, 37) : 0);
             var fit = RebarXListsSheet.Fit(Type, notes, Notes(0), Revisions, docs, Plan);
             foreach (bool sections in new[] { false, true })
             {
@@ -240,8 +273,8 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void FourColumns()
         {
-            var fit = RebarXListsSheet.Fit(Type, Notes(140), Notes(0), Revisions, Docs(300), Plan);
-            var result = RebarXListsSheet.Of(fit, Title, Parties, "v");
+            var fit = RebarXListsSheet.Fit(Type, Notes(140), Notes(0), Revisions, Docs(300), Plan, SheetFont.Width(Font));
+            var result = RebarXListsSheet.Of(fit, Title, Parties, "v", SheetFont.Width(Font));
             int rows = Enumerable.Range(1, 150).Last(i => SheetBlockContent.ReferencesHeightMm(i) <= RebarXSheet3.Room.Height - 28);
             Assert.Equal(300 - (2 * rows - 1), result.Unprinted);
             var words = Words(result.Sheet).Where(l => l.Anchor.X < RebarXSheet3.Room.MaxX).Select(l => l.Text).ToArray();
@@ -258,11 +291,12 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(50)]
         public void NotesPastTheSheet(int documents)
         {
-            var fit = RebarXListsSheet.Fit(Type, Notes(700), Notes(0), Revisions, Docs(documents), Plan);
+            var fit = RebarXListsSheet.Fit(Type, Notes(700), Notes(0), Revisions, Docs(documents), Plan, SheetFont.Width(Font));
             var result = RebarXListsSheet.Of(fit, Title, Parties, "v");
             int lines = Enumerable.Range(1, 200).Last(i => SheetBlockContent.NotesHeightMm(i) <= RebarXSheet3.Room.Height - 28);
             // The own notes, the heading and the line that counts the rest take room too.
-            int printed = lines * (documents > 0 ? 3 : 4) - Notes(0).Count - 2;
+            int own = RebarXListsSheet.Fit(Type, Notes(0), Notes(0), Revisions, Docs(0), Plan, SheetFont.Width(Font)).Notes.Count;
+            int printed = lines * (documents > 0 ? 3 : 4) - own - 2;
             Assert.Equal(700 - printed, result.UnprintedNotes);
             Assert.Equal(0, result.Unprinted);
             var words = Words(result.Sheet).Where(l => l.Anchor.X < RebarXSheet3.Room.MaxX).Select(l => l.Text).ToArray();

@@ -19,7 +19,7 @@ namespace Platform.Tests.Drawing
     {
         private static double HalfEm(string text) => text.Length * 0.5;
         private static IReadOnlyList<string> Wrap(string text, int characters) =>
-            SheetBlockContent.NoteLines(text, 9 + 1.5 + characters * 1.1, HalfEm);
+            SheetBlockContent.NoteLines(text, 9 + 1.5 + characters * 1.25 / Label.CapHeightPerEm + 1e-9, HalfEm);
 
         /// <summary>An exact fit keeps all spaces. Only a longer note is split into words.</summary>
         [Fact]
@@ -217,9 +217,14 @@ namespace Platform.Tests.Drawing
 
             Label label = Text(layer.Primitives, "OWNER'S CONSULTANT");
             Assert.Equal(570 + SheetBlocks.LabelInsetMm, label.Anchor.X, Digits);
-            Assert.Equal(39, label.Anchor.Y, Digits);
+            Assert.Equal(39.5, label.Anchor.Y, Digits);
+            var page = SheetSize.A1.Paper;
+            var measured = FontMeasure.OnPaper(label, new PaperTransform(page, 1, 1, page.Centre), SegoeUi());
+            double top = frames[0].Bounds.MaxY;
+            Assert.Equal(0.25, top - frames[0].Stroke.Width / 2 - measured.MaxY, Digits);
+            Assert.True(measured.MinY > top - SheetBlocks.LabelBandMm);
             Assert.Equal(LabelAlignment.TopLeft, label.Alignment);
-            Assert.Equal(SheetBlocks.LabelTextMm, label.Em, 9);
+            Assert.Equal(SheetBlocks.LabelCapMm, label.Size, 9);
             Assert.Equal(SizeUnit.Paper, label.Unit);
             Assert.Equal(SheetRoles.BlockLabel, label.Role);
             Assert.Equal(0, label.Angle);
@@ -227,7 +232,7 @@ namespace Platform.Tests.Drawing
             Assert.Equal("NOTES", Text(layer.Primitives, "NOTES").Text);
 
             Assert.Equal(4, SheetBlocks.LabelBandMm);
-            Assert.Equal(1.7, SheetBlocks.LabelTextMm);
+            Assert.Equal(1.8, SheetBlocks.LabelCapMm);
             Assert.Equal(1.5, SheetBlocks.LabelInsetMm);
             Assert.Equal("drawing.sheet.label", SheetRoles.BlockLabel);
         }
@@ -242,6 +247,71 @@ namespace Platform.Tests.Drawing
             Assert.Equal(2, Lines(layer.Primitives).Count);
         }
 
+        /// <summary>Each single-line field keeps its anchor, even when the smallest size cannot fit.</summary>
+        [Theory]
+        [InlineData("name", 144)]
+        [InlineData("address", 144)]
+        [InlineData("date", 18.5)]
+        [InlineData("description", 71.5)]
+        [InlineData("by", 13.5)]
+        [InlineData("type", 91.5)]
+        [InlineData("number", 55.5)]
+        public void SingleLine(string field, double room)
+        {
+            var box = new Bounds(0, 0, 150, 40);
+            Label Draw(string value, Func<string, double> width)
+            {
+                string At(string key) => field == key ? value : null;
+                var row = new SheetRevision(null, At("date"), At("description"), At("by"), null, null);
+                var labels = SheetBlockContent.Party(box, At("name"), null, At("address"), 0, width)
+                    .Concat(SheetBlockContent.Revisions(box, new[] { row }, RevisionColumns.All, 1, width))
+                    .Concat(SheetBlockContent.References(box, new[] { (At("type"), At("number")) }, width));
+                return Assert.Single(labels.OfType<Label>(), l => l.Text.StartsWith("x"));
+            }
+
+            var normal = Draw("x", null);
+            Assert.Equivalent(normal, Draw("x", HalfEm), strict: true);
+            foreach (string br in new[] { "\r\n", "\r", "\n" })
+                Assert.Equal("x y", Draw("x" + br + "y", HalfEm).Text);
+            double width = 1.2 * room / normal.Em;
+            var fit = Draw("x  x", s => s == "x  x" ? width : HalfEm(s));
+            Assert.Equal("x  x", fit.Text);
+            Assert.Equal(normal.Anchor, fit.Anchor);
+            Assert.True(fit.Size >= 1.8);
+            // Addresses already start at the floor.
+            if (field != "address") Assert.True(fit.Size < normal.Size && width * fit.Em <= room);
+            string longText = new string('x', 200);
+            var overflow = Draw(longText, HalfEm);
+            Assert.Equal(longText, overflow.Text);
+            Assert.Equal(1.8, overflow.Size, 9);
+            Assert.Equal(normal.Anchor, overflow.Anchor);
+        }
+
+        /// <summary>The standard revision description fits at full height with all three signatories.</summary>
+        [Fact]
+        public void RevisionDescription()
+        {
+            var font = SegoeUi();
+            const string text = "REVISED AS PER CONSULTANT COMMENTS";
+            var row = new SheetRevision("A", "2026-12-22", text, "AB", "CD", "EF");
+            var table = SheetBlockContent.Revisions(new Bounds(0, 0, 150, 16), new[] { row }, RevisionColumns.All, 1,
+                s => s.Sum(c => font.Advance(font.GlyphOf(c))) / (double)font.UnitsPerEm);
+            var label = Text(table, text);
+            Assert.Equal(2.5, label.Size, 9);
+            var ink = Ink(label, font);
+            Assert.True(ink.Left >= 32.75 && ink.Right <= 104.25);
+        }
+
+        [Fact]
+        public void References_BodyMatchingHeaderKeepsBodySize()
+        {
+            var table = SheetBlockContent.References(Box, new[] { ("TYPE", "DOCUMENT NO.") });
+            var types = Labels(table).Where(l => l.Text == "TYPE").OrderByDescending(l => l.Anchor.Y).ToList();
+            Assert.Equal(2, types.Count);
+            Assert.Equal(1.8, types[0].Size, Digits);
+            Assert.Equal(2.5, types[1].Size, Digits);
+        }
+
         // ---- revisions ------------------------------------------------------------------------------------------
 
         [Fact]
@@ -254,14 +324,14 @@ namespace Platform.Tests.Drawing
             Assert.Equal(40, box.Height, Digits);
             Label rev = Text(drawn, "REV");
             Assert.Equal(103, rev.Anchor.Y, Digits);
-            Assert.Equal(1.9, rev.Em, 9);
-            Assert.Equal(577, rev.Anchor.X, Digits);
+            Assert.Equal(1.8, rev.Size, 9);
+            Assert.Equal(576, rev.Anchor.X, Digits);
 
             // Revision 0 sits right above the header and later revisions stack upward, as the owner agreed.
             Label first = Text(drawn, "ISSUE 0"), newest = Text(drawn, "ISSUE 1");
             Assert.Equal(109, first.Anchor.Y, Digits);
             Assert.Equal(115, newest.Anchor.Y, Digits);
-            Assert.Equal(2.1, first.Em, 9);
+            Assert.Equal(2.5, first.Size, 9);
             Assert.Equal(SheetRoles.Text, first.Role);
         }
 
@@ -276,9 +346,9 @@ namespace Platform.Tests.Drawing
             var some = Labels(SheetBlockContent.Revisions(box, Revisions(1), RevisionColumns.Checked | RevisionColumns.Approved, 3))
                        .Where(l => Math.Abs(l.Anchor.Y - 103) < 1e-9).ToList();
             Assert.Equal(new[] { "REV", "DATE", "DESCRIPTION", "CHK", "APP" }, some.Select(l => l.Text));
-            // REV 14, DATE 26, then DESCRIPTION takes 261 - 40 - 2 × 20 = 181.
-            Assert.Equal(570 + 40 + 181 / 2.0, some[2].Anchor.X, Digits);
-            Assert.Equal(570 + 221 + 10, some[3].Anchor.X, Digits);
+            // REV 12, DATE 20, then DESCRIPTION takes 261 - 32 - 2 x 15 = 199.
+            Assert.Equal(570 + 32 + 199 / 2.0, some[2].Anchor.X, Digits);
+            Assert.Equal(570 + 231 + 7.5, some[3].Anchor.X, Digits);
 
             var none = Labels(SheetBlockContent.Revisions(box, Revisions(1), RevisionColumns.None, 3)).Where(l => Math.Abs(l.Anchor.Y - 103) < 1e-9);
             Assert.Equal(new[] { "REV", "DATE", "DESCRIPTION" }, none.Select(l => l.Text));
@@ -345,7 +415,7 @@ namespace Platform.Tests.Drawing
             Assert.Equal(573, one.Anchor.X, Digits);
             Assert.Equal(579, first.Anchor.X, Digits);
             Assert.Equal(y0, first.Anchor.Y, Digits);
-            Assert.Equal(2.2, first.Em, 9);
+            Assert.Equal(2.5, first.Size, 9);
             Assert.Equal(LabelAlignment.BottomLeft, first.Alignment);
             Assert.Equal(y0 - 2 * 4.4, Text(drawn, "RINGS 40d.").Anchor.Y, Digits);
             Assert.Equal(579, Text(drawn, "RINGS 40d.").Anchor.X, Digits);
@@ -365,11 +435,11 @@ namespace Platform.Tests.Drawing
             Label en = Text(drawn, "CONTRACTOR A JV"), ar = Text(drawn, "مقاول"), address = Text(drawn, "ADDRESS · CITY");
             Assert.Equal(cx, en.Anchor.X, Digits);
             Assert.Equal(top - 13, en.Anchor.Y, Digits);
-            Assert.Equal(2.8, en.Em, 9);
+            Assert.Equal(2.5, en.Size, 9);
             Assert.Equal(top - 16.6, ar.Anchor.Y, Digits);
-            Assert.Equal(2.6, ar.Em, 9);
+            Assert.Equal(2.5, ar.Size, 9);
             Assert.Equal(top - 20.2, address.Anchor.Y, Digits);
-            Assert.Equal(1.9, address.Em, 9);
+            Assert.Equal(1.8, address.Size, 9);
             Assert.All(Labels(drawn), l => Assert.Equal(LabelAlignment.BottomCentre, l.Alignment));
 
             // Two logos, 34 mm wide and 5 apart, centred in the band.
@@ -391,7 +461,7 @@ namespace Platform.Tests.Drawing
 
         /// <summary>Check the original short label and every fitted line on paper.</summary>
         [Theory]
-        [InlineData(NameFitTests.Short, 1)]
+        [InlineData("PILE WORKS", 1)]
         [InlineData(NameFitTests.Case, 2)]
         [InlineData(NameFitTests.Long, 3)]
         public void Project_Fits(string name, int count)
@@ -407,8 +477,10 @@ namespace Platform.Tests.Drawing
                 var label = Assert.IsType<Label>(drawn[i]);
                 Assert.Equal(LabelAlignment.BottomCentre, label.Alignment);
                 Assert.Equal(756, label.Anchor.X);
-                Assert.Equal(4.2, label.Em, Digits);
-                Assert.Equal(count == 1 ? 112.5 : 110 + (count - 2 - 2 * i) * .665 * 4.2, label.Anchor.Y, Digits);
+                Assert.Equal(SizeUnit.Paper, label.Unit);
+                Assert.InRange(label.Size, 1.8, 5);
+                if (count == 1) Assert.Equal(5, label.Size, Digits);
+                Assert.Equal(110 + (count - 2 - 2 * i) * .665 * label.Em, label.Anchor.Y, Digits);
                 var ink = Ink(label, font);
                 Assert.True(ink.Left >= 684 && ink.Right <= 828 && ink.CapTop <= 118 && ink.BoxFoot >= 100);
             }
@@ -430,7 +502,7 @@ namespace Platform.Tests.Drawing
             Assert.Equal(name, string.Join(" ", drawn.Select(l => l.Text)));
             Assert.All(drawn, label =>
             {
-                Assert.True(label.Em < 4.2);
+                Assert.True(label.Size < 5);
                 var ink = Ink(label, font);
                 Assert.True(ink.Left >= 684 && ink.Right <= 828 && ink.CapTop <= 118 && ink.BoxFoot >= 100, label.Text);
             });
@@ -456,7 +528,7 @@ namespace Platform.Tests.Drawing
 
             double top = box.MaxY - 4;
             Assert.Equal(new[] { top - 5.5, top - 11, top - 15.8 }, Labels(drawn).Select(l => Math.Round(l.Anchor.Y, 9)));
-            Assert.Equal(new[] { 4.2, 3.6, 2.0 }, Labels(drawn).Select(l => Math.Round(l.Em, 9)));
+            Assert.Equal(new[] { 3.5, 2.5, 1.8 }, Labels(drawn).Select(l => Math.Round(l.Size, 9)));
         }
 
         [Fact]
@@ -515,10 +587,10 @@ namespace Platform.Tests.Drawing
 
             Label zone = Text(drawn, "ZONE"), z1 = Text(drawn, "Z1");
             Assert.Equal(570 + 1.5 * 87, zone.Anchor.X, Digits);
-            Assert.Equal(1.6, zone.Em, 9);
+            Assert.Equal(1.8, zone.Size, 9);
             Assert.Equal(SheetRoles.BlockLabel, zone.Role);
             Assert.Equal(570 + 1.5 * 87, z1.Anchor.X, Digits);
-            Assert.Equal(2.8, z1.Em, 9);
+            Assert.Equal(2.5, z1.Size, 9);
             Assert.Equal(SheetRoles.Text, z1.Role);
             Assert.True(z1.Anchor.Y < zone.Anchor.Y);
 
@@ -570,6 +642,25 @@ namespace Platform.Tests.Drawing
 
             Layer frames = SheetBlocks.Frames("blocks", SheetBlocks.Stack(Column, blocks, SheetBlocks.GapMm));
             Assert.True(Column.Inflate(1e-9, 1e-9).Contains(frames.Bounds));
+
+            var font = SegoeUi();
+            var page = SheetSize.A1.Paper;
+            var paper = new PaperTransform(page, 1, 1, page.Centre);
+            foreach (var block in drawn.Where(b => b.Key != "title"))
+            {
+                var box = boxes[block.Key].Inflate(1e-9, 1e-9);
+                var heading = Labels(frames.Primitives).Single(l => box.Contains(l.Anchor));
+                var seen = new List<Bounds>();
+                foreach (var label in Labels(block.Value).Prepend(heading))
+                {
+                    Assert.Equal(SizeUnit.Paper, label.Unit);
+                    var ink = FontMeasure.OnPaper(label, paper, font, fromCapitals: true);
+                    Assert.True(box.Contains(ink), label.Text);
+                    if (label != heading) Assert.True(ink.MaxY < seen[0].MinY, label.Text);
+                    Assert.DoesNotContain(seen, b => b.MinX < ink.MaxX && ink.MinX < b.MaxX && b.MinY < ink.MaxY && ink.MinY < b.MaxY);
+                    seen.Add(ink);
+                }
+            }
         }
 
         [Fact]
@@ -643,8 +734,8 @@ namespace Platform.Tests.Drawing
             Bounds box = Bottom(Box, SheetBlockContent.RevisionsHeightMm(1, 1));
             IReadOnlyList<Primitive> drawn = SheetBlockContent.Revisions(box, Revisions(1), RevisionColumns.All, 1);
 
-            // REV 14, DATE 26, DESCRIPTION 261 - 100 = 161, then BY, CHK and APP 20 each; revision 0's row is 106 to 112.
-            var expected = new[] { ("0", 577.0), ("2026-12-20", 597), ("ISSUE 0", 690.5), ("AB", 781), ("CD", 801), ("EF", 821) };
+            // REV 12, DATE 20, DESCRIPTION 261 - 77 = 184, then BY, CHK and APP 15 each; revision 0's row is 106 to 112.
+            var expected = new[] { ("0", 576.0), ("2026-12-20", 592), ("ISSUE 0", 694), ("AB", 793.5), ("CD", 808.5), ("EF", 823.5) };
             foreach ((string text, double x) in expected)
             {
                 Label value = Text(drawn, text);
@@ -663,9 +754,9 @@ namespace Platform.Tests.Drawing
             Assert.Throws<ArgumentOutOfRangeException>(() => SheetBlockContent.Revisions(box, Revisions(1), RevisionColumns.All, -1));
             Assert.Throws<ArgumentOutOfRangeException>(() => SheetBlockContent.Revisions(box, Revisions(1), (RevisionColumns)8, 3));
 
-            // REV, DATE and three person columns take all of a 100 mm box.
-            var narrow = Assert.Throws<ArgumentException>(() => SheetBlockContent.Revisions(new Bounds(570, 100, 670, 200), Revisions(1), RevisionColumns.All, 3));
-            Assert.StartsWith("The revision table needs more than 100 mm and the block is 100 mm wide.", narrow.Message);
+            // REV, DATE and three person columns take all of a 77 mm box.
+            var narrow = Assert.Throws<ArgumentException>(() => SheetBlockContent.Revisions(new Bounds(570, 100, 647, 200), Revisions(1), RevisionColumns.All, 3));
+            Assert.StartsWith("The revision table needs more than 77 mm and the block is 77 mm wide.", narrow.Message);
         }
 
         [Fact]
@@ -675,9 +766,9 @@ namespace Platform.Tests.Drawing
             Bounds box = Bottom(Box, SheetBlockContent.ReferencesHeightMm(1));
             IReadOnlyList<Primitive> drawn = SheetBlockContent.References(box, refs);
 
-            Assert.Equal(1.9, Text(drawn, "TYPE").Em, 9);
-            Assert.Equal(1.9, Text(drawn, "DOCUMENT NO.").Em, 9);
-            Assert.Equal(2.1, Text(drawn, "GA-000").Em, 9);
+            Assert.Equal(1.8, Text(drawn, "TYPE").Size, 9);
+            Assert.Equal(1.8, Text(drawn, "DOCUMENT NO.").Size, 9);
+            Assert.Equal(2.5, Text(drawn, "GA-000").Size, 9);
 
             Assert.Throws<ArgumentOutOfRangeException>(() => SheetBlockContent.ReferencesHeightMm(-1));
             Assert.Throws<ArgumentException>(() => SheetBlockContent.References(Bottom(Box, SheetBlockContent.ReferencesHeightMm(1) - 0.1), refs));
@@ -692,7 +783,7 @@ namespace Platform.Tests.Drawing
 
             Assert.All(Labels(drawn), l =>
             {
-                Assert.Equal(2.2, l.Em, 9);
+                Assert.Equal(2.5, l.Size, 9);
                 Assert.Equal(SheetRoles.Text, l.Role);
             });
 

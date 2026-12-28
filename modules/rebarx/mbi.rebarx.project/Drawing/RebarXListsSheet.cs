@@ -172,7 +172,7 @@ namespace mbi.rebarx.ui.drawing
                     unprinted = fit.allReferences.Count - i - rows + 1;
                     part[rows - 1] = ("AND " + Number(unprinted) + " MORE DOCUMENTS", "SHORTEN THE REFERENCES TABLE");
                 }
-                layers.Add(new Layer("lists.references." + Number(i), SheetRoles.Text, SheetBlockContent.References(box, part), 0));
+                layers.Add(new Layer("lists.references." + Number(i), SheetRoles.Text, SheetBlockContent.References(box, part, projectWidth), 0));
                 if (unprinted > 0) break;
             }
             layers.Add(SheetBlocks.Frames("lists.frames", boxes));
