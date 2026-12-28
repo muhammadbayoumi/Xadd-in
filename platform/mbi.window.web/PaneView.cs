@@ -18,82 +18,72 @@ namespace mbi.window.web
         private readonly TextMeasure measure;
         private readonly Action<string> send;
         private readonly Func<int> availableHeight;
+        private readonly bool page;
+        private string Room => page ? "page" : "side";
         private FrameProject project;
         private string tab, last;
         private DrawingBody body;
         private DrawingView written;
         private string[] marks = Array.Empty<string>();
         private int width, high;
-        private bool dragging;
         private Dictionary<string, EntityRef> entities;
 
-        // The owner supplies the height left below the tabs and choices, and gives every drag to Drag.
-        // sessionOf: the session of a table of the open page, from whoever keeps them, who hears the frame first.
         internal PaneView(WindowFrame frame, WindowRegions regions, TrueTypeFont font, Action<string> send,
-                          Func<int> availableHeight, Func<string, TableSession> sessionOf)
+                          PageSelections selections, bool page, Func<int> availableHeight)
         {
             this.frame = frame;
-            selections = new PageSelections(frame, sessionOf, send);
+            this.selections = selections;
+            this.page = page;
             this.regions = regions;
             this.font = font;
             measure = FontMeasure.Of(font);
             this.send = send;
             this.availableHeight = availableHeight;
             frame.BodyShown += Shown;
-            regions.Changed += Changed;
+            if (page) frame.Settled += Settled;
+        }
+
+        private void Settled()
+        {
+            // Settled precedes the next table and also covers a page with no body.
+            if (frame.PageBody is DrawingBody || body == null) return;
+            if (last != null) send(PaneText.Write("", null));
+            Ready();
         }
 
         private void Shown(FrameProject owner, string id, PageData data)
         {
-            if (owner.Pages.Content.Tab(id) == null)
+            if (id != (page ? frame.PageId : frame.TabId))
             {
                 if (owner != project) body = null;
                 return;
             }
             project = owner;
-            tab = id;
+            tab = page ? "" : id;
             body = data as DrawingBody;
             if (body != null) Write();
         }
 
-        // The page has lost what it was sent. The frame's own Ready shows the tab's body again, and it goes whole then.
+        // The page has lost what it was sent. The frame's own Ready shows the body again, and it goes whole then.
         internal void Ready()
         {
+            entities = null;
             written = null;
             marks = Array.Empty<string>();
             last = null;
             body = null;
         }
 
-        // A final drag can repeat the last moving width, in which case Changed does not fire.
-        internal void Drag(PageMessage message)
+        internal void Changed()
         {
-            dragging = true;
-            try { regions.Drag(message); }
-            finally { dragging = false; }
-            if (message.Text("state") != "moving") Changed();
-        }
-
-        /// <summary>
-        /// The window has another size. While its edge is <paramref name="moving"/> nothing is drawn, as for the pane's own edge: a
-        /// drawing of 500 rows takes 60 ms. Told with false at the end, it draws what then differs.
-        /// </summary>
-        internal void Resize(int width, bool moving)
-        {
-            dragging = moving;
-            try { regions.Resize(width); }
-            finally { dragging = false; }
-            if (!moving) Changed();
-        }
-
-        private void Changed()
-        {
-            if (!regions.SidePaneOpen) body = null;
-            if (!dragging && body != null && body.Shown.Parts.Count > 0) Write();
+            if (!page && !regions.SidePaneOpen) body = null;
+            if (body != null) Write();
         }
 
         private void Write()
         {
+            int available = page ? regions.PageWidth : regions.SidePaneWidth;
+            if (available <= 0) return;
             string pane = PaneText.Write(tab, body);
             if (pane != last)
             {
@@ -102,13 +92,13 @@ namespace mbi.window.web
             }
 
             var view = body.Shown;
-            int across = view.Parts.Count == 0 ? 0 : regions.SidePaneWidth;
+            int across = view.Parts.Count == 0 ? 0 : available;
             // pane.css divides an expanded drawing between its first part and the remaining column.
-            if (regions.Expanded && across >= 700 && view.Parts.Count > 1 && view.Parts.Any(p => p.Layout != null))
+            if (!page && regions.Expanded && across >= 700 && view.Parts.Count > 1 && view.Parts.Any(p => p.Layout != null))
                 across /= 2;
             int left = view.Parts.Any(part => part.Height == 0) ? availableHeight() : 0;
             if (written != null && width == across && high == left && written.Sheet == view.Sheet &&
-                (view.Sheet == null || written.Title == view.Title) && written.Parts.Count == view.Parts.Count &&
+                written.Parts.Count == view.Parts.Count &&
                 written.Parts.Zip(view.Parts, Same).All(same => same))
             {
                 Mark(false);
@@ -119,7 +109,7 @@ namespace mbi.window.web
             var parts = new List<JsonText>();
             if (view.Sheet != null)
             {
-                parts.Add(WebMessages.Part(view.Title, SheetSvg.Write(view.Sheet, font, "pane"), 0, null));
+                parts.Add(WebMessages.Part(view.Title, SheetSvg.Write(view.Sheet, font, page ? "page" : "pane"), 0, null));
                 foreach (var viewport in view.Sheet.Viewports) Remember(viewport.Scene, next);
             }
             foreach (var part in view.Parts)
@@ -129,7 +119,7 @@ namespace mbi.window.web
                 parts.Add(WebMessages.Part(part.Caption, SceneSvg.Write(scene, paper, font), part.Height, part.Hidden));
                 Remember(scene, next);
             }
-            send(WebMessages.DrawingText(parts));
+            send(WebMessages.DrawingText(Room, parts));
             entities = next;
             written = view;
             width = across;
@@ -141,7 +131,7 @@ namespace mbi.window.web
         {
             var next = body.Marked.Select(entity => entity.ToString()).ToArray();
             if (marks.SequenceEqual(next) && (!redrawn || next.Length == 0)) return;
-            send(WebMessages.Message(WebMessages.Marked).Add("entities", next).ToString());
+            send(WebMessages.Message(WebMessages.Marked).Add("room", Room).Add("entities", next).ToString());
             marks = next;
         }
 
@@ -156,21 +146,26 @@ namespace mbi.window.web
 
         internal FrameAnswer Receive(PageMessage message)
         {
-            // TablesView also hears select to retire the previous page.
-            if (message.Name == WebMessages.Select && frame.BringUpToDate()) selections.Select(message);
-            if (message.Name != WebMessages.Choose && message.Name != WebMessages.Picked) return FrameAnswer.NotMine;
             bool choose = message.Name == WebMessages.Choose;
-            if (choose && message.Text("tab").Length == 0) return FrameAnswer.NotMine;
-            if (!frame.BringUpToDate() || body == null || !frame.Shows(tab)) return FrameAnswer.Dropped;
+            if (!choose && message.Name != WebMessages.Picked) return FrameAnswer.NotMine;
+            if (choose)
+            {
+                bool onPage = message.Text("tab").Length == 0;
+                if (onPage != page) return FrameAnswer.NotMine;
+            }
+            else if (message.Text("room") != Room) return FrameAnswer.NotMine;
+            if (!frame.BringUpToDate() || body == null || frame.ProjectKey != project.Project.Key ||
+                (page ? frame.PageBody != body || regions.PageWidth == 0 : !frame.Shows(tab))) return FrameAnswer.Dropped;
             if (!choose)
             {
                 string key = message.Text("entity");
                 if (key.Length == 0) return FrameAnswer.Done;
-                if (body.Picked == null || !entities.TryGetValue(key, out var entity)) return FrameAnswer.Dropped;
+                if (body.Picked == null || entities == null || !entities.TryGetValue(key, out var entity)) return FrameAnswer.Dropped;
                 selections.Go(project, body.Picked(entity), stay: true);
                 return FrameAnswer.Done;
             }
 
+            if (page && message.Text("page") != frame.PageId) return FrameAnswer.Dropped;
             if (message.Text("tab") != tab || message.Text("project") != project.Project.Key) return FrameAnswer.Dropped;
             string value = message.Text("value");
             switch (message.Text("what"))
@@ -194,9 +189,8 @@ namespace mbi.window.web
 
         public void Dispose()
         {
-            selections.Dispose();
+            if (page) frame.Settled -= Settled;
             frame.BodyShown -= Shown;
-            regions.Changed -= Changed;
             body = null;
         }
     }

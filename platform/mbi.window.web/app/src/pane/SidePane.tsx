@@ -97,10 +97,12 @@ export function showingBody() {
   if (alone) showPane({ visible: false });
 }
 on('pane', pane => {
+  if (pane.room === 'page') return;
   alone = false;
   showPane({ pane, visible: true });
 });
-on('drawing', ({ parts }) => {
+on('drawing', ({ room, parts }) => {
+  if (room === 'page') return;
   if (alone) showBody({ words: '', tables: null });
   showPane({ parts, visible: true });
 });

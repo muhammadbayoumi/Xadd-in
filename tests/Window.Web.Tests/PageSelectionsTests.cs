@@ -237,8 +237,8 @@ namespace Window.Web.Tests
             var message = PageMessage.Read(new JsonText().Add("t", "select").Add("v", 1)
                 .Add("page", WindowFrame.PlaceOf(project.Key, "ducts")).Add("table", table).Add("here", here).Add("went", went)
                 .Add("row", row).Add("column", column).ToString());
-            var answer = pane.Receive(message);
-            if (answer == FrameAnswer.NotMine) answer = tables.Receive(message);
+            if (frame.BringUpToDate()) selections.Select(message);
+            var answer = tables.Receive(message);
             Flush();
             return answer;
         }
@@ -297,7 +297,7 @@ namespace Window.Web.Tests
             SelectCell(1);
             Assert.Contains(sent, text => text.Contains("row:ducts/D-99"));
             sent.Clear();
-            pane.Receive(PageMessage.Read("""{"t":"picked","v":1,"entity":"row:ducts/D-99"}"""));
+            pane.Receive(PageMessage.Read("""{"t":"picked","v":1,"room":"side","entity":"row:ducts/D-99"}"""));
             Flush();
             Assert.Contains("\"table\":\"ducts\",\"row\":" + row + ",\"column\"", Assert.Single(sent, text => text.StartsWith("{\"t\":\"go\"")));
         }
@@ -384,7 +384,7 @@ namespace Window.Web.Tests
                 Assert.Contains("\"entities\":[\"row:ducts/D-0" + (2 - i % 2) + "\"]", Assert.Single(sent));
             }
             sent.Clear();
-            pane.Receive(PageMessage.Read("""{"t":"picked","v":1,"entity":"row:ducts/D-01"}"""));
+            pane.Receive(PageMessage.Read("""{"t":"picked","v":1,"room":"side","entity":"row:ducts/D-01"}"""));
             Flush();
             Assert.Contains("\"page\":\"" + WindowFrame.PlaceOf(project.Key, "ducts") + "\",\"table\":\"ducts\",\"row\":1,\"column\":\"Length\",\"stay\":true", Assert.Single(sent));
         }

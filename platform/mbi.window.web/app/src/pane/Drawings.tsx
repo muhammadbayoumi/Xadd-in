@@ -38,7 +38,7 @@ export function Drawings({ pane, parts, project, identity, visible }: {
         target = '';
         waiting = false;
         for (const view of views) view.highlight(entity);
-        post('picked', { entity });
+        post('picked', { room: 'side', entity });
       },
       fit(view: DrawingView, atFit: boolean) {
         if (atFit) moved.delete(view);
@@ -49,7 +49,8 @@ export function Drawings({ pane, parts, project, identity, visible }: {
   }, [several]);
 
   useLayoutEffect(() => {
-    on('marked', ({ entities }) => {
+    on('marked', ({ room, entities }) => {
+      if (room === 'page') return;
       for (const view of group.views) view.marked(entities);
     });
     onStayed(group.went);

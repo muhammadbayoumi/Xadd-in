@@ -64,6 +64,8 @@ namespace mbi.samples
             private readonly WindowPage pumps = new WindowPage("pumps", "Pumps", opensWithTab: "layout");
             private IReadOnlyList<RowSnapshot> Rows => project.Edits.Current.Tables[Sizes.TableId].Rows;
             private DrawingView layout;
+            private DrawingView[] sheets;
+            private string view = "plan", pump;
 
             internal Pages(IProject project)
             {
@@ -72,7 +74,7 @@ namespace mbi.samples
                 Content = new WindowContent(new[]
                 {
                     new PageGroup("stations", "Stations", PageGroupKind.Module, new[] { new PageElement("station", "Pumping station", new[] { pumps }) }),
-                    new PageGroup("reports", "Reports", PageGroupKind.Module, new[] { new PageElement("station", "Lists", new[] { new WindowPage("list", "Pumps by flow") }) }),
+                    new PageGroup("reports", "Reports", PageGroupKind.Module, new[] { new PageElement("station", "Lists", new[] { new WindowPage("list", "Pumps by flow"), new WindowPage("sheet", "Sheet") }) }),
                 }, new[] { new SideTab("layout", "Layout"), new SideTab("faults", "Faults") });
                 project.Edits.ModelChanged += Changed;
             }
@@ -91,6 +93,8 @@ namespace mbi.samples
                         return new TablesBody(new TablePart(Sizes).WithCaption("Pumps").WithFaultsInFindings());
                     case "list":
                         return new TablesBody(new TablePart(Sizes).Showing(row => !row["Flow"].IsBlank));
+                    case "sheet":
+                        return PumpSheet();
                     case "layout":
                         return new DrawingBody(new[] { layout ?? (layout = Layout()) }, "layout");
                     case "faults":
@@ -100,6 +104,37 @@ namespace mbi.samples
                     default:
                         throw new ArgumentException("Unknown PumpX page or tab.", nameof(id));
                 }
+            }
+
+            private DrawingBody PumpSheet()
+            {
+                var keys = Rows.Select(row => row.Key).Where(key => key.Length > 0).Distinct().ToArray();
+                if (keys.Length == 0)
+                    return new DrawingBody(new[] { DrawingView.None("plan", "Plan", "No pumps yet.") }, "plan");
+                if (!keys.Contains(pump)) pump = keys[0];
+                if (sheets == null)
+                {
+                    var entity = TableEntities.Row(Sizes.TableId, pump);
+                    var stroke = new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Paper);
+                    DrawingView SheetOf(string id, string title, Primitive shape)
+                    {
+                        var scene = new Scene(default, new[] { new Layer("pump", "drawing.structure", new[] { shape }, 0) },
+                            1, project.Edits.Current.Fingerprint);
+                        return DrawingView.Of(id, title, new Sheet(SheetSize.A4, new[]
+                        {
+                            new Viewport(id, scene, PaperTransform.AtRatio(new Bounds(20, 20, 190, 200), 20, 1, default))
+                        }));
+                    }
+                    sheets = new[]
+                    {
+                        SheetOf("plan", "Plan", new Arc(entity, default, 1, 0, 2 * Math.PI, stroke)),
+                        SheetOf("section", "Section", new Polyline(entity, new[] { new Point2(-1, -1), new Point2(1, -1),
+                            new Point2(1, 1), new Point2(-1, 1) }, true, stroke))
+                    };
+                }
+                return new DrawingBody(sheets, view, id => { view = id; BodyChanged?.Invoke("sheet"); },
+                    new RowChoice("Pump", keys.Select(key => new ChoiceRowItem(key)), pump,
+                        key => { pump = key; sheets = null; BodyChanged?.Invoke("sheet"); }));
             }
 
             private DrawingView Layout()
@@ -115,12 +150,14 @@ namespace mbi.samples
             private void Changed(object sender, ModelChange change)
             {
                 layout = null;
+                sheets = null;
                 if (pumps.Count != Rows.Count)
                 {
                     pumps.Count = Rows.Count;
                     ContentChanged?.Invoke();
                 }
                 BodyChanged?.Invoke("list");
+                BodyChanged?.Invoke("sheet");
                 BodyChanged?.Invoke("layout");
             }
 

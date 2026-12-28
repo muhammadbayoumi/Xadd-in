@@ -256,7 +256,9 @@ namespace mbi.window.web
         private FrameAnswer Choose(string project, string id, string what, string value)
         {
             // A body that went stale while it was asked for is another page's, or could not be read.
-            if (!BringUpToDate() || stalePage || current?.Project.Key != project || page != id || what != "choice") return FrameAnswer.Dropped;
+            if (!BringUpToDate() || stalePage || current?.Project.Key != project || page != id) return FrameAnswer.Dropped;
+            if (pageBody is DrawingBody) return FrameAnswer.NotMine;
+            if (what != "choice") return FrameAnswer.Dropped;
             var choice = (pageBody as TablesBody)?.Choice;
             if (choice?.Items.Any(i => i.Text == value) != true) return FrameAnswer.Dropped;
             choice.Choose(value);
