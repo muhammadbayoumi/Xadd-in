@@ -63,7 +63,7 @@ namespace mbi.platform.editing
                 IEnumerable<int[]> proofs = Proofs(before, now, before.Headers.Count);
 
                 // What a formula gives since the write is in no table of the window's, and no text is a sum of what it wrote.
-                if (now.HasFormulas) proofs = proofs.Where(columns => columns.Length > 0).Concat(new[] { Texts(before, now) });
+                if (now.HasFormulas) proofs = proofs.Concat(new[] { Texts(before, now) });
                 _rest = (left.Table, now, proofs.Select(columns => Rest(before, left, now, columns)).ToArray());
             }
             RowSnapshot held = were[0], here = are[0];
@@ -106,7 +106,7 @@ namespace mbi.platform.editing
 
         /// <summary>
         /// The table of before a write of the window's, with that write in it: what it holds if nobody else touched it. Rows that are alike before can be told by
-        /// it (#2688), and so can those that the write put in. With it, the columns that the write gave values, but the keys.
+        /// it (#2688), and so can those that the write put in. With it, the columns that the write gave values.
         /// </summary>
         private (TableSnapshot Table, int[] Written) LeftBy(TableSnapshot before, TableSnapshot now, Unread written)
         {
@@ -144,8 +144,7 @@ namespace mbi.platform.editing
                        written.Came.Any(came => came != null && came.Value.Values.TryGetValue(name, out value) && !value.IsBlank);
             }
             var table = new TableSnapshot(before.TableId, before.ExcelName, now.Headers, rows, before.Problems, before.HasFormulas, before.Fingerprint, now.HeaderRow, written.From.Count, before.Formulas);
-            (TableSnapshot, int[]) left = (table, Enumerable.Range(0, now.Headers.Count)
-                .Where(c => IsWritten(now.Headers[c]) && !schema.KeyHeaders.Contains(TableHeaders.Normalize(now.Headers[c]), TableHeaders.Comparer)).ToArray());
+            (TableSnapshot, int[]) left = (table, Enumerable.Range(0, now.Headers.Count).Where(c => IsWritten(now.Headers[c])).ToArray());
             _left = (before, now, written, left);
             return left;
         }
