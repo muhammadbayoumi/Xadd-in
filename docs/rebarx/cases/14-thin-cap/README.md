@@ -20,7 +20,7 @@ The bars reach 40 × 25 = 1,000 above the cut-off. The cap's top is 600 − 75 =
 
 RebarX gives this schedule exactly, with the warning C-05 (#1747): the bars project further than the cap has room for, 19 diameters is the most that fits if the designer confirms the anchorage, or the cap has to be 1,125 mm thick. The elevation draws the bars as typed, through the cap's top.
 
-The problems that case 01's sheet has are here too: #1557 · #1560.
+The problem that case 01's sheet has is here too: #1560.
 
 ## Clauses that fail
 

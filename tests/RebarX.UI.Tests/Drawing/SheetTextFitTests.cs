@@ -208,6 +208,21 @@ namespace RebarX.UI.Tests.Drawing
             return new Bounds(left, low, right, high);
         }
 
+        /// <summary>The toe's detail under the head's (#2483), which none of the samples and cases has.</summary>
+        [Theory]
+        [InlineData(1400.0, null)]
+        [InlineData(1400.0, 1500.0)]
+        [InlineData(3000.0, null)]
+        [InlineData(3000.0, 1500.0)]
+        public void Toe_under_the_head(double diameter, double? cap)
+        {
+            var failures = new List<string>();
+            var type = SectionsSheetTests.FiveChanges(diameter, cap);
+            Check("sheet 2", RebarXSheet2.Of(type, new TitleBlock("", "Long pile", "", "AB", "CD", "EF", TitleBlock.DefaultStatus, "", null),
+                new string[0], 4, "v1"), failures);
+            Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+        }
+
         /// <summary>Two lines, a signed offset and a quarter turn around the anchor.</summary>
         [Fact]
         public void Turned()

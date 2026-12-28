@@ -407,20 +407,32 @@ namespace mbi.platform.projects
         internal Saving Take(string path, bool over)
         {
             TakeWhatCame();
+            string noResults;
+            ProjectFileResults results = ResultsAs(FilePaths.NameOf(path), out noResults);
+            lock (_gate)
+            {
+                var kept = new Kept(Copy(), _questions, new WindowNames(Edits.Current));
+                var content = new ProjectFileContent(kept.Tables.Values.ToList(), results, kept.Questions, _date1904);
+                var saving = new Saving(path, over, content, kept, noResults, Named.ToDictionary(v => v, v => NamesOf(v)));
+                _saves.Add(saving);
+                return saving;
+            }
+        }
+
+        // The results of now for a file, which has its name in them. Null where there are none; noResults says why, where that is a fault.
+        private ProjectFileResults ResultsAs(string name, out string noResults)
+        {
             lock (_gate)
             {
                 _fresh = null;
-                _savingAs = FilePaths.NameOf(path);
+                _savingAs = name;
             }
-            string noResults = Calculate();
+            noResults = Calculate();
             lock (_gate)
             {
                 _savingAs = null;
-                var kept = new Kept(Copy(), _questions, new WindowNames(Edits.Current));
-                var content = new ProjectFileContent(kept.Tables.Values.ToList(), _fresh, kept.Questions, _date1904);
-                var saving = new Saving(path, over, content, kept, _fresh == null ? noResults : null, Named.ToDictionary(v => v, v => NamesOf(v)));
-                _saves.Add(saving);
-                return saving;
+                if (_fresh != null) noResults = null;
+                return _fresh;
             }
         }
 
@@ -604,6 +616,12 @@ namespace mbi.platform.projects
             PutIn(new Incoming(join.Side, names, told) { BookNames = _book == null ? null : Through(_book, join.Joined), WroteNames = _wrote == null ? null : Through(_wrote, join.Joined) });
         }
 
+        private void TellChange()
+        {
+            _recovery?.Changed();
+            _changed();
+        }
+
         // Tables joined with another program's come into the window's.
         private void PutIn(Incoming incoming)
         {
@@ -621,9 +639,8 @@ namespace mbi.platform.projects
                 // Where every table reads as it did, nobody was told. And where somebody who was told throws, the tables hold it all the same.
                 if (_incoming != null) Settle();
 
-                // What came is the project's work too, also where nothing is typed after it.
-                _recovery?.Changed();
-                _changed();
+                // What came is the project's work too, also where nothing is typed after it. A file that was saved is told of once its copy is gone (BookSaved).
+                if (incoming.File == null) TellChange();
             }
         }
 

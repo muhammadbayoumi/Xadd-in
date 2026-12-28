@@ -1,15 +1,17 @@
-# 26-pitch-rounded-down: printed by RebarX at `71d023b1`
+# 26-pitch-rounded-down: printed by RebarX at `01db725c`
 
 **Against expected.json: matches**
 
 ## Sheets
 
 - P1 - Sheet 2: [PDF](<P1 - Sheet 2.pdf>), [PNG](<P1 - Sheet 2.png>)
+- P1 - Sheet 3: [PDF](<P1 - Sheet 3.pdf>), [PNG](<P1 - Sheet 3.png>)
 
 ## RebarX's findings
 
 - Warning Z-07: P1's spiral is wound at 145 mm from 60 to 9,000 mm. You entered 148 mm. Dimensions go down to a multiple of 5 mm because Round as the code says is ticked in Settings. Enter a Pitch that is a multiple of 5 mm, or untick that box to keep 148 mm.
 - Warning Z-08: P1's spiral zone from 0 to 60 mm has no turn of its own. It ends before the first turn's level, 75 mm down. The other zones' spiral is made. Correct Length in Spiral zones.
+- Warning Z-09: P1's last two rings are 925 mm apart from 0 to 9,000 mm. You entered 2,000 mm. Settings puts a ring at the bottom of each zone. Choose From top to leave it out.
 
 ## Bar bending schedule
 
