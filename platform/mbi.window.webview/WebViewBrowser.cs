@@ -132,7 +132,21 @@ namespace mbi.window.webview
 
         public bool PageAnswered => _pageQuestion == null || _pageQuestion.Status == TaskStatus.RanToCompletion;
 
-        public bool HasGone => _process?.HasExited == true;
+        public bool HasGone
+        {
+            get
+            {
+                try
+                {
+                    return _process?.HasExited == true;
+                }
+                catch (Win32Exception)
+                {
+                    // Windows does not say: WebView2 will.
+                    return false;
+                }
+            }
+        }
 
         public bool Hangs => _silent >= MostSilent && !Answered;
 
@@ -159,7 +173,8 @@ namespace mbi.window.webview
                 _engine.Abandon(_environment);
                 SayHeld();
             }
-            else if (HasGone) _engine.Forget(_environment);
+            // Seen before Windows has let its folder go: the next one in it could fail to start.
+            else if (HasGone) _engine.Abandon(_environment);
             else if (Hangs)
             {
                 _log.Warning("The page's browser does not answer and is ended.");
