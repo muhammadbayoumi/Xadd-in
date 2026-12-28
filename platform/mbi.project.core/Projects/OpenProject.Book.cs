@@ -89,8 +89,8 @@ namespace mbi.platform.projects
             lock (_gate) if (_saves.Count > 0) throw new InvalidOperationException("A save is on its way.");
         }
 
-        // tables: what the workbook holds by now. lacks: the tables it has not.
-        private ProjectNews TakeIn(IReadOnlyDictionary<string, TableContent> tables, HashSet<string> lacks, HashSet<string> formulas, string questions)
+        // tables: what the workbook holds by now. lacks: the tables it has not. file: the project's file, where that says so.
+        private ProjectNews TakeIn(IReadOnlyDictionary<string, TableContent> tables, HashSet<string> lacks, HashSet<string> formulas, string questions, FileVersion file = null)
         {
             TakeWhatCame();
             Kept known;
@@ -117,7 +117,13 @@ namespace mbi.platform.projects
                 var places = new Lazy<Dictionary<string, int>>(() => new QuestionTables(Product.Format, Hasher, new[] { mine[tableId] }).KeysOf(tableId).Select((key, row) => (Key: key, Row: row)).GroupBy(k => k.Key, TableReading.KeyComparer)
                     .Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single().Row, TableReading.KeyComparer));
                 held[tableId] = _unsure[tableId].After(tables[tableId], formulas.Contains(tableId), cell => IsWorkedOut(cell, mine[tableId], rows, places, since, ref told), out then);
-                names[tableId] = then.Where(n => since.ContainsKey(n.Value)).ToDictionary(n => n.Key, n => since[n.Value], TableReading.KeyComparer);
+                Dictionary<string, string> now = then.Where(n => since.ContainsKey(n.Value)).ToDictionary(n => n.Key, n => since[n.Value], TableReading.KeyComparer);
+
+                // A row that was to go and is there still can have come back here since, by an Undo.
+                Func<string, string, bool> isIn = IsIn(held.Values);
+                var used = new HashSet<string>(now.Values, TableReading.KeyComparer);
+                foreach (KeyValuePair<string, string> name in names[tableId].Where(n => !now.ContainsKey(n.Key) && isIn(tableId, n.Key) && !used.Contains(n.Value))) now.Add(name.Key, name.Value);
+                names[tableId] = now;
                 mine[tableId] = new TableContent(tableId, mine[tableId].ExcelName, mine[tableId].HeaderRow, mine[tableId].Headers, rows);
                 if (told > 0) filled.Add(new JoinArrival(tableId, 0, 0, told));
             }
@@ -131,18 +137,51 @@ namespace mbi.platform.projects
             var book = new SaveSide(Product.Format.Tables.Select(s => tables.TryGetValue(s.TableId, out TableContent table) ? table : held[s.TableId]).ToList(), questions);
             _bookLacks = lacks;
             _bookFormulas = formulas;
-            bool wasUnsure = _unsure.Count > 0;
             _unsure.Clear();
             lock (_gate) _wrote = null;
             bool isNews = joined.Notes.Count + joined.Arrivals.Count + filled.Count > 0;
-            if (!isNews && join.Side.Questions == here.Questions && join.Side.Tables.All(t => HoldsTheSame(t, _now[t.TableId])))
+            if (isNews || join.Side.Questions != here.Questions || !join.Side.Tables.All(t => HoldsTheSame(t, _now[t.TableId])))
+                PutIn(new Incoming(join.Side, Through(_kept, joined), new[] { joined }) { Book = book, BookNames = byThere, File = file });
+            else
             {
-                // Nothing came, so the records of the names go on as they are: they know rows that went, and that an Undo brings back.
-                bool isAsItWas = !wasUnsure && book.Tables.All(t => HoldsTheSame(t, known.Tables[t.TableId]));
-                lock (_gate) _book = new Kept(book.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal), questions, isAsItWas ? known.Names : new WindowNames(Edits.Current, byThere));
+                lock (_gate) BookIs(book, byThere, null, file);
+                if (file != null) TellState();
             }
-            else PutIn(new Incoming(join.Side, Through(_kept, joined), new[] { joined }) { Book = book, BookNames = byThere });
             return !isNews ? null : new ProjectNews(joined.Notes, joined.Arrivals.Concat(filled).ToList());
+        }
+
+        // Under the lock: what the open workbook holds, and what the window calls its rows. fileNames: what it calls those of the file, where that changed.
+        // file: the project's file, where the workbook was saved to it.
+        private void BookIs(SaveSide book, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> fileNames, FileVersion file)
+        {
+            _book = new Kept(book.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal), book.Questions, new WindowNames(Edits.Current, names, (_book ?? _kept).Names, IsIn(book.Tables)));
+            if (file != null) FileIs(file);
+            else if (fileNames != null) _kept = new Kept(_kept.Tables, _kept.Questions, new WindowNames(Edits.Current, fileNames, _kept.Names)) { Version = _kept.Version, IsOther = _kept.IsOther };
+        }
+
+        // Under the lock. The file comes of the workbook, so its rows are the workbook's of the same names. One that came to the workbook after that save is
+        // none of its.
+        private void FileIs(FileVersion file)
+        {
+            Func<string, string, bool> isIn = IsIn(file.Content.Tables);
+            Dictionary<string, IReadOnlyDictionary<string, string>> names = NamesOf(_book).ToDictionary(t => t.Key, t => (IReadOnlyDictionary<string, string>)t.Value.Where(n => isIn(t.Key, n.Key)).ToDictionary(n => n.Key, n => n.Value, TableReading.KeyComparer), StringComparer.Ordinal);
+            _kept = new Kept(file.Content.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal), file.Content.OpenQuestions, new WindowNames(Edits.Current, names, _book.Names, isIn)) { Version = file };
+            _savedAt = _clock();
+        }
+
+        // Whether tables have a row of a name: the table, and the name.
+        private Func<string, string, bool> IsIn(IEnumerable<TableContent> tables)
+        {
+            var had = new QuestionTables(Product.Format, Hasher, tables);
+            Dictionary<string, HashSet<string>> keys = Product.Format.Tables.ToDictionary(t => t.TableId, t => new HashSet<string>(had.KeysOf(t.TableId), TableReading.KeyComparer), StringComparer.Ordinal);
+            return (table, name) => keys[table].Contains(name);
+        }
+
+        private void TellState()
+        {
+            lock (_gate) CountDifferences();
+            _recovery?.Changed();
+            _changed();
         }
 
         // A cell that the program worked out comes into the window where it holds there what was written still. In a row that is gone here it is no change of
@@ -270,7 +309,8 @@ namespace mbi.platform.projects
         /// <summary>
         /// The spreadsheet program saved the workbook to the project's own file, whoever asked it to, and the file was read since: from now on it is what the
         /// project is compared with. A row that was deleted there and saved stays deleted. Where the workbook could not be read after that save
-        /// (<see cref="Meet"/>), the file says what it held, and that comes into the project first. Asked before <see cref="BookClosed"/>.
+        /// (<see cref="Meet"/>), the file says what it held, and that comes into the project. Asked before <see cref="BookClosed"/>. A file that cannot be
+        /// read whole, or whose dates mean other days, is not taken: the project is unsaved then, and its next save says why it stops.
         /// </summary>
         /// <param name="file">What the file holds, as <see cref="IProjectFiles.OpenAsync"/> read it after the save.</param>
         /// <param name="isRead">Whether the workbook was read since that save.</param>
@@ -281,29 +321,28 @@ namespace mbi.platform.projects
             if (file == null) throw new ArgumentNullException(nameof(file));
             NoSave();
             TakeWhatCame();
-            ProjectNews news = null;
-            bool hasBook = _book != null;
             ProjectFileRead content = file.Content;
-            if (!isRead || !hasBook)
-                news = TakeIn(content.Tables.Where(t => !content.Missing.Contains(t.TableId)).ToDictionary(t => t.TableId, StringComparer.Ordinal), new HashSet<string>(content.Missing, StringComparer.Ordinal), _bookFormulas, content.OpenQuestions);
-
-            // The file comes of the workbook, so its rows are the workbook's of the same names. One that came to the workbook after that save is none of its.
-            var had = new QuestionTables(Product.Format, Hasher, content.Tables);
-            Dictionary<string, IReadOnlyDictionary<string, string>> names = NamesOf(_book).ToDictionary(t => t.Key, t =>
+            if (content.Unread.Count > 0 || content.Date1904 != _date1904)
             {
-                var keys = new HashSet<string>(had.KeysOf(t.Key), TableReading.KeyComparer);
-                return (IReadOnlyDictionary<string, string>)t.Value.Where(n => keys.Contains(n.Key)).ToDictionary(n => n.Key, n => n.Value, TableReading.KeyComparer);
-            }, StringComparer.Ordinal);
-            lock (_gate)
-            {
-                _kept = new Kept(content.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal), content.OpenQuestions, new WindowNames(Edits.Current, names)) { Version = file };
-                _savedAt = _clock();
-                CountDifferences();
+                lock (_gate) _kept.IsOther = true;
+                TellState();
+                return null;
             }
-            if (!hasBook) BookClosed();
-            _recovery?.Changed();
-            _changed();
-            return news;
+            if (isRead && _book != null)
+            {
+                lock (_gate) FileIs(file);
+                TellState();
+                return null;
+            }
+            bool hasBook = _book != null;
+            try
+            {
+                return TakeIn(content.Tables.Where(t => !content.Missing.Contains(t.TableId)).ToDictionary(t => t.TableId, StringComparer.Ordinal), new HashSet<string>(content.Missing, StringComparer.Ordinal), _bookFormulas, content.OpenQuestions, file);
+            }
+            finally
+            {
+                if (!hasBook) BookClosed();
+            }
         }
 
         /// <summary>The workbook was closed there, saved or not. The project keeps what it holds.</summary>

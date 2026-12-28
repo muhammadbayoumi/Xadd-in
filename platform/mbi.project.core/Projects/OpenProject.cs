@@ -239,7 +239,7 @@ namespace mbi.platform.projects
         }
 
         // Under the lock. A question asked, answered or changed is as much of the project as a row.
-        private bool Differs => Versions.Any(kept => kept.Different.Count > 0 || kept.Questions != _questions);
+        private bool Differs => Versions.Any(kept => kept.IsOther || kept.Different.Count > 0 || kept.Questions != _questions);
 
         // Under the lock: what its file holds, and what each save on its way will leave in it.
         private IEnumerable<Kept> Versions => _saves.Select(s => s.Kept).Concat(new[] { _kept });
@@ -643,16 +643,11 @@ namespace mbi.platform.projects
                 {
                     ProjectFileRead file = _kept.Version.Content;
                     _kept = new Kept(file.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal), file.OpenQuestions, new WindowNames(Edits.Current, incoming.Names)) { Version = _kept.Version };
-                    if (_book != null) _book = new Kept(_book.Tables, _book.Questions, new WindowNames(Edits.Current, incoming.BookNames));
-                    if (_wrote != null) _wrote = new Kept(_wrote.Tables, _wrote.Questions, new WindowNames(Edits.Current, incoming.WroteNames));
+                    if (_book != null) _book = new Kept(_book.Tables, _book.Questions, new WindowNames(Edits.Current, incoming.BookNames, _book.Names));
+                    if (_wrote != null) _wrote = new Kept(_wrote.Tables, _wrote.Questions, new WindowNames(Edits.Current, incoming.WroteNames, _wrote.Names));
                     _news.AddRange(incoming.Told);
                 }
-                else
-                {
-                    // The file is as it was.
-                    _kept = new Kept(_kept.Tables, _kept.Questions, new WindowNames(Edits.Current, incoming.Names)) { Version = _kept.Version };
-                    _book = new Kept(incoming.Book.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal), incoming.Book.Questions, new WindowNames(Edits.Current, incoming.BookNames));
-                }
+                else BookIs(incoming.Book, incoming.BookNames, incoming.Names, incoming.File);
                 CountDifferences();
             }
         }
@@ -705,8 +700,7 @@ namespace mbi.platform.projects
                 _questions = questions;
                 foreach (string tableId in change.Tables) _now[tableId] = _tables.ContentOf(tableId);
 
-                // Two versions can have one record: those of the file and of the workbook, while nothing was changed in either.
-                foreach (WindowNames names in Named.Select(k => k.Names).Distinct()) names.Follow(change, Edits.Current);
+                foreach (Kept kept in Named) kept.Names.Follow(change, Edits.Current);
                 foreach (Kept kept in Versions)
                 {
                     foreach (string tableId in change.Tables)
@@ -745,6 +739,9 @@ namespace mbi.platform.projects
 
             /// <summary>What the file is then; null while it is not written, and for a project that has none.</summary>
             internal FileVersion Version { get; set; }
+
+            /// <summary>Whether the file is another by now, which could not be taken in. The next save looks at it, and says why where it stops.</summary>
+            internal bool IsOther { get; set; }
 
             /// <summary>The joins the file came of, where it holds what another program had put in it and the window has not taken in yet.</summary>
             internal IReadOnlyList<JoinStep> Steps { get; set; } = new JoinStep[0];
@@ -793,6 +790,9 @@ namespace mbi.platform.projects
 
             /// <summary>What a workbook held, where the tables came from its cells; null where a save brought them from the file.</summary>
             internal SaveSide Book { get; set; }
+
+            /// <summary>The file, where the workbook was saved to it since.</summary>
+            internal FileVersion File { get; set; }
 
             // What the rows of the workbook's version are called now; for a project that has one.
             internal IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> BookNames { get; set; }

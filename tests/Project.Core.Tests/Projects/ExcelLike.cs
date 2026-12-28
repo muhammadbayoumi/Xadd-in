@@ -176,5 +176,13 @@ namespace Platform.Tests.ProjectList
         }
 
         internal void Removes(string tableId) => _store.Remove(tableId);
+
+        internal void AddsColumn(string tableId, int at, string header)
+        {
+            TableContent table = OpenProject.ContentOf(_store.Read(_schemas[tableId]).Snapshot);
+            IEnumerable<T> With<T>(IEnumerable<T> all, T one) => all.Take(at).Concat(new[] { one }).Concat(all.Skip(at));
+            _store.Remove(tableId);
+            _store.Add(tableId, table.ExcelName, table.HeaderRow, With(table.Headers, header).ToList(), table.Rows.Select(r => With(r, CellValue.FromText(header + "!")).ToArray()).ToList());
+        }
     }
 }

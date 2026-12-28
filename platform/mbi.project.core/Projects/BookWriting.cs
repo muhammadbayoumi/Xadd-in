@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Text;
 using mbi.platform.editing;
@@ -69,7 +68,7 @@ namespace mbi.platform.projects
             _to = to;
             _names = names;
             _withOwn = withOwn;
-            int[] columns = Enumerable.Range(0, to.Headers.Count).Select(c => ColumnIn(from, c)).ToArray();
+            int[] columns = Enumerable.Range(0, to.Headers.Count).Select(c => ColumnIn(from, to, c)).ToArray();
             CellValue[][] here = to.Rows.Select(row =>
             {
                 CellValue[] cells = Enumerable.Repeat(CellValue.Empty, from.Headers.Count).ToArray();
@@ -148,25 +147,29 @@ namespace mbi.platform.projects
             return InOrder(match);
         }
 
-        private static bool Alike(IReadOnlyList<CellValue> a, IReadOnlyList<CellValue> b) => Enumerable.Range(0, a.Count).All(c => ProjectJoin.Alike(a[c], b[c]));
+        private static bool Alike(IReadOnlyList<CellValue> a, IReadOnlyList<CellValue> b)
+        {
+            for (int c = 0; c < a.Count; c++) if (!ProjectJoin.Alike(a[c], b[c])) return false;
+            return true;
+        }
 
-        // All that a row holds, to find the rows that can be the same: a number is rounded, since a formula can give it one bit off.
+        // What a row holds, to find the rows that can be the same. Of a number only that it is one: a formula can give it one bit off.
         private static string Text(IEnumerable<CellValue> row)
         {
             var text = new StringBuilder();
             foreach (CellValue cell in row)
             {
-                string value = cell.IsBlank ? "" : (int)cell.Kind + (cell.Kind == CellKind.Number ? cell.Number.ToString("G12", CultureInfo.InvariantCulture) : cell.ToString());
+                string value = cell.IsBlank ? "" : (int)cell.Kind + (cell.Kind == CellKind.Number ? "" : cell.ToString());
                 text.Append(value.Length).Append(':').Append(value);
             }
             return text.ToString();
         }
 
-        // The column of the other table under the same header: of two of one header, the one of the same turn.
-        private int ColumnIn(TableContent other, int column)
+        // The column of another table under the same header: of two of one header, the one of the same turn.
+        private static int ColumnIn(TableContent other, TableContent table, int column)
         {
-            string header = TableHeaders.Normalize(_to.Headers[column]);
-            int turn = Enumerable.Range(0, column).Count(c => TableHeaders.Comparer.Equals(TableHeaders.Normalize(_to.Headers[c]), header));
+            string header = TableHeaders.Normalize(table.Headers[column]);
+            int turn = Enumerable.Range(0, column).Count(c => TableHeaders.Comparer.Equals(TableHeaders.Normalize(table.Headers[c]), header));
             return Enumerable.Range(0, other.Headers.Count).Where(c => TableHeaders.Comparer.Equals(TableHeaders.Normalize(other.Headers[c]), header)).Skip(turn).DefaultIfEmpty(-1).First();
         }
 
@@ -315,10 +318,13 @@ namespace mbi.platform.projects
         /// <param name="names">The rows that were one row of the project's as it was written, by their name there: their name then.</param>
         internal TableContent After(TableContent now, bool hasFormulas, Func<WorkedOut, bool> isKnown, out IReadOnlyDictionary<string, string> names)
         {
-            bool isOne = now.Headers.SequenceEqual(_from.Headers, StringComparer.Ordinal);
+            // Its columns as they were: the user can have put others in, or moved them. Where one is gone, nothing is told by a row.
+            int[] places = Enumerable.Range(0, _from.Headers.Count).Select(c => ColumnIn(now, _from, c)).ToArray();
+            bool isOne = places.All(c => c >= 0);
+            if (isOne) now = Content(now.Rows.Select(row => places.Select(c => row[c]).ToArray()));
             Dictionary<Row, IReadOnlyList<CellValue>> found = isOne ? Find(now, hasFormulas) : new Dictionary<Row, IReadOnlyList<CellValue>>();
             string[] here = Here();
-            int[] columns = Enumerable.Range(0, _from.Headers.Count).Select(c => Enumerable.Range(0, _to.Headers.Count).Where(t => ColumnIn(_from, t) == c).DefaultIfEmpty(-1).First()).ToArray();
+            int[] columns = Enumerable.Range(0, _from.Headers.Count).Select(c => Enumerable.Range(0, _to.Headers.Count).Where(t => ColumnIn(_from, _to, t) == c).DefaultIfEmpty(-1).First()).ToArray();
             var known = new List<(CellValue[] Cells, int To)>();
             foreach (Row row in _rows)
             {
