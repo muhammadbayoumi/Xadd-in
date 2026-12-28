@@ -82,9 +82,7 @@ namespace RebarX.UI.Tests
                     Assert.Contains(extra, b => b.Bar == 12 && b.Length == cut && b.PerPile == 1);
                     Assert.Contains(extra, b => b.Bar == 20 && b.PerPile == 1);
                 }
-                // The case's last ring gap, which its bottom ring shortens, is told with or without the cap's spiral (#2470).
-                Assert.Single(RebarXFindings.Of(book, default).Findings, f => f.RuleId == PileRules.RingGapsDiffer);
-                var findings = RebarXFindings.Of(book, default).Findings.Where(f => f.RuleId != PileRules.RingGapsDiffer).ToList();
+                var findings = RebarXFindings.Of(book, default).Findings;
                 if (rule == null) Assert.Empty(findings);
                 else
                 {

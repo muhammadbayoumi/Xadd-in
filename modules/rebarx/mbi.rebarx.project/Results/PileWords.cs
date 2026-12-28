@@ -155,7 +155,7 @@ namespace mbi.rebarx.ui.results
                         gaps.Add(used + " mm apart " + SpiralRange(data, n)
                                  + (count == 1 ? ". You entered " : " instead of ") + data.Typed("spacing" + n) + " mm");
                     }
-                    title = data.Text("type") + (even ? "'s rings are " : "'s last two rings are ") + IssueWords.And(gaps) + ".";
+                    title = data.Text("type") + "'s rings are " + IssueWords.And(gaps) + ".";
                     detail = even ? "Settings spreads them evenly, with a ring at both ends of the zone. Choose From top to keep "
                                     + (count == 1 ? data.Typed("spacing1") + " mm." : "the spacings you entered.")
                                   : "Settings puts a ring at the bottom of each zone. Choose From top to leave it out.";

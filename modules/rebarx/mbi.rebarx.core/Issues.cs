@@ -227,7 +227,7 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string EmptySpiralZone = "Z-08";
 
-        /// <summary>Z-09, Warning on Spacing. Each zone's typed spacing and actual final gap, grouped by type.</summary>
+        /// <summary>Z-09, Warning on Spacing. Each zone whose gaps all differ from its typed spacing, with that spacing and its first gap, grouped by type.</summary>
         public const string RingGapsDiffer = "Z-09";
 
         /// <summary>Z-10, Warning on Count, or on To where a size change's lap is the cause. Bars starting above or stopping below their zone, grouped by type and cause.</summary>
