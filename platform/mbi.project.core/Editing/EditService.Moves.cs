@@ -60,14 +60,22 @@ namespace mbi.platform.editing
         /// <summary>Whether a row of the read holds what the window left there: every cell as it was, but those the window wrote.</summary>
         private static bool AsLeft(TableSnapshot before, TableSnapshot now, int sheetRow, Unread written)
         {
-            if (before == null || !before.Headers.SequenceEqual(now.Headers, TableHeaders.Comparer)) return false;
+            // A column that came with what the window wrote holds that and nothing else.
+            if (before == null || !HasColumnsOf(before, now)) return false;
             int place = sheetRow - now.HeaderRow - 1;
             RowSnapshot was, held;
             return place >= 0 && place < written.From.Count && written.From[place] >= 0
                    && RowIndex.Of(before).BySheetRow.TryGetValue(before.HeaderRow + 1 + written.From[place], out was)
                    && RowIndex.Of(now).BySheetRow.TryGetValue(sheetRow, out held)
-                   && Enumerable.Range(0, before.Headers.Count).All(c => held.At(c) == (written.Cells.TryGetValue(Unread.Cell(sheetRow, before.Headers[c]), out CellValue set) ? set : was.At(c)));
+                   && Enumerable.Range(0, now.Headers.Count).All(c => held.At(c) == (written.Cells.TryGetValue(Unread.Cell(sheetRow, now.Headers[c]), out CellValue set) ? set : was.At(c)));
         }
+
+        /// <summary>
+        /// Whether a read has the columns of the one before, each in its place. More can stand behind them: the first value under a column that the table lacked
+        /// brings it there (#2643).
+        /// </summary>
+        private static bool HasColumnsOf(TableSnapshot before, TableSnapshot now) =>
+            before.Headers.SequenceEqual(now.Headers.Take(before.Headers.Count), TableHeaders.Comparer);
 
         /// <summary>Whether a row has a key, and no other row of the table has it too.</summary>
         private static bool OwnKey(TableSnapshot table, RowRef row) => row.Key.Length > 0 && !Shared(table, row.Key);
@@ -97,10 +105,11 @@ namespace mbi.platform.editing
             RowSnapshot held;
             // A fully blank row is in no read: a row that stands there now is another one.
             if (!At(before, row, out held)) return At(now, row, out held) ? null : row;
-            // Another set of columns cannot be compared cell by cell.
-            if (!before.Headers.SequenceEqual(now.Headers, TableHeaders.Comparer)) return null;
+            // Another set of columns cannot be compared cell by cell. One that came behind them, as where Excel took a new column and refused its value (#2643),
+            // was blank in every row: what stands in it by now can be all that tells two rows apart.
+            if (!HasColumnsOf(before, now)) return null;
 
-            if (_paired.Before != before || _paired.Now != now) _paired = (before, now, RowPairs.ByContents(RowPairs.Of(before), RowPairs.Of(now)));
+            if (_paired.Before != before || _paired.Now != now) _paired = (before, now, RowPairs.ByContents(RowPairs.Of(before, now.Headers.Count), RowPairs.Of(now)));
             int at = _paired.At[Enumerable.Range(0, before.Rows.Count).First(i => before.Rows[i] == held)];
             return at >= 0 ? Ref(now.Rows[at]) : null;
         }
@@ -122,8 +131,8 @@ namespace mbi.platform.editing
         {
             List<RowSnapshot> were, are;
             if (!RowIndex.Of(before).ByKey.TryGetValue(key, out were) || !RowIndex.Of(now).ByKey.TryGetValue(key, out are)) return false;
-            if (!before.Headers.SequenceEqual(now.Headers, TableHeaders.Comparer)) return false;
-            if (_proofs.Before != before || _proofs.Now != now) _proofs = (before, now, Proofs(before, now).ToArray());
+            if (!HasColumnsOf(before, now)) return false;
+            if (_proofs.Before != before || _proofs.Now != now) _proofs = (before, now, new[] { before.Headers.Count, now.Headers.Count }.Distinct().SelectMany(columns => Proofs(before, now, columns)).ToArray());
             RowSnapshot held = were[0], here = are[0];
             return _proofs.Columns.Any(columns =>
             {
@@ -143,10 +152,13 @@ namespace mbi.platform.editing
         /// went. One value can be gone by hand, or with a row that went as another came: so the columns are given with those that lost one too,
         /// unless there are as many rows as before and texts that differ all stand where they stood: then nothing moved.
         /// </summary>
-        private IEnumerable<int[]> Proofs(TableSnapshot before, TableSnapshot now)
+        /// <param name="before">The read before.</param>
+        /// <param name="now">The read of now.</param>
+        /// <param name="columns">How many of the columns, from the first: those both have, or also those that came behind them since and were blank before.</param>
+        private IEnumerable<int[]> Proofs(TableSnapshot before, TableSnapshot now, int columns)
         {
             IReadOnlyList<string> keys = _schemaOf[before.TableId].KeyHeaders;
-            int[] others = Enumerable.Range(0, before.Headers.Count).Where(c => !keys.Contains(TableHeaders.Normalize(before.Headers[c]), TableHeaders.Comparer)).ToArray();
+            int[] others = Enumerable.Range(0, columns).Where(c => !keys.Contains(TableHeaders.Normalize(now.Headers[c]), TableHeaders.Comparer)).ToArray();
             if (now.HasFormulas)
             {
                 others = others.Where(c => !IsRunning(before, now, c)).ToArray();

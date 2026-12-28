@@ -50,13 +50,15 @@ namespace RebarX.UI.Tests
                 {
                     Sheet.Row("P5", 1, 10000, 20, 25), Sheet.Row("P5", 2, 8000, 10, 25),
                 }).ToArray()),
-                Sheet.Read(RebarXTables.SpiralZones, rows[PileTables.Spiral].Concat(new[]
-                {
-                    Sheet.Row("P5", 1, 3000, 12, 100), Sheet.Row("P5", 2, 12000, 12, 150), Sheet.Row("P5", 3, 3000, 12, 100),
-                }).ToArray()),
+                Sheet.Read(RebarXTables.SpiralZones, rows[PileTables.Spiral].Concat(P5Spiral(diameter)).ToArray()),
                 Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[] { Sheet.Row("P5", 1, 18000, 20, 2000) }).ToArray()),
             };
         }
+
+        // P5's spiral: three zones, or at 3500 mm across 24, whose sections fit its sections sheet at no scale (#2575).
+        internal static object[][] P5Spiral(int diameter) => diameter == 3500
+            ? Enumerable.Range(1, 24).Select(i => Sheet.Row("P5", i, 750, 12, i % 2 == 0 ? 150 : 100)).ToArray()
+            : new[] { Sheet.Row("P5", 1, 3000, 12, 100), Sheet.Row("P5", 2, 12000, 12, 150), Sheet.Row("P5", 3, 3000, 12, 100) };
 
         // A log that keeps each warning's text, so that a test can count them; Info and Error are dropped.
         private sealed class Log : IModuleLog

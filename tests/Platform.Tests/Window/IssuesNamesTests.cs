@@ -17,12 +17,12 @@ namespace Platform.Tests.Window
         public void A_row_says_its_kind_once()
         {
             // The checks' own titles name their kind: the title alone.
-            Assert.Equal("Z-02 Error (type P4, role longitudinal)", FindingsList.NameOf(Found(Severity.Error, "Z-02 Error (type P4, role longitudinal)")));
-            Assert.Equal("P-03 Info (type P4)", FindingsList.NameOf(Found(Severity.Info, "P-03 Info (type P4)")));
+            Assert.Equal("Z-02 Error (type P4, role longitudinal)", FindingRows.NameOf(Found(Severity.Error, "Z-02 Error (type P4, role longitudinal)")));
+            Assert.Equal("P-03 Info (type P4)", FindingRows.NameOf(Found(Severity.Info, "P-03 Info (type P4)")));
             // Words of their own do not: the kind first, as the sign is seen first.
-            Assert.Equal("Info: Bar P1-04 adds only 500 mm.", FindingsList.NameOf(Found(Severity.Info, "Bar P1-04 adds only 500 mm.")));
+            Assert.Equal("Info: Bar P1-04 adds only 500 mm.", FindingRows.NameOf(Found(Severity.Info, "Bar P1-04 adds only 500 mm.")));
             // A longer word that holds the kind's is not the kind.
-            Assert.Equal("Warning: Warnings were found.", FindingsList.NameOf(Found(Severity.Warning, "Warnings were found.")));
+            Assert.Equal("Warning: Warnings were found.", FindingRows.NameOf(Found(Severity.Warning, "Warnings were found.")));
         }
     }
 }

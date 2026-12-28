@@ -55,9 +55,17 @@ namespace Platform.Tests.ProjectList
         private void GoneHere(string id, int row) => _project.Do(b => b.DeleteRow(id, new RowRef(_project.Edits.Current.Tables[id].Rows[row].Key, _project.Edits.Current.Tables[id].Rows[row].SheetRow)));
 
         // A project and its workbook whose piles have a column of the user's own.
-        private void WithNotes(string[] headers, params CellValue[][] piles)
+        private void WithNotes(string[] headers, params CellValue[][] piles) => WithNotes(false, headers, piles);
+
+        // isOld: made before the product had a pitch and a length.
+        private void WithNotes(bool isOld, string[] headers, params CellValue[][] piles)
         {
             TableContent[] tables = Tables(Types, Zones, Piles);
+            if (isOld)
+            {
+                tables[0] = ProjectJoinTests.Table("types", "P1 600; P2 700", "Type", "Diameter");
+                tables[1] = ProjectJoinTests.Table("zones", "P1 1; P1 2; P2 1", "Type", "No.");
+            }
             tables[2] = new TableContent("piles", tables[2].ExcelName, 4, headers, piles);
             _rig.Projects.Close(_project);
             _rig.Files.Files[Rig.TowerA] = ProjectFileRead.Of(tables, new string[0], new UnreadCell[0], null, null, false);
@@ -1945,11 +1953,13 @@ namespace Platform.Tests.ProjectList
         [Fact]
         public void Random_histories_end_alike_on_both_sides_and_lose_no_pile()
         {
-            for (int seed = 0; seed < 300; seed++)
+            for (int seed = 0; seed < 450; seed++)
             {
                 var random = new Random(seed);
                 bool hasFormulas = seed % 3 == 1;
-                WithNotes(hasFormulas ? Noted.Concat(new[] { "Twice" }).ToArray() : Noted, Enumerable.Range(1, 4).Select(i => Pile("K" + (seed % 3 == 0 ? (i + 1) / 2 : i), -i, "n" + i).Concat(hasFormulas ? new[] { CellValue.FromText((-2 * i).ToString()) } : new CellValue[0]).ToArray()).ToArray());
+
+                // Then a third of them start with tables that lack a column of the product's: it comes with its first value, from whichever side (#2643).
+                WithNotes(seed >= 300, hasFormulas ? Noted.Concat(new[] { "Twice" }).ToArray() : Noted, Enumerable.Range(1, 4).Select(i => Pile("K" + (seed % 3 == 0 ? (i + 1) / 2 : i), -i, "n" + i).Concat(hasFormulas ? new[] { CellValue.FromText((-2 * i).ToString()) } : new CellValue[0]).ToArray()).ToArray());
                 if (hasFormulas)
                 {
                     CellValue TwiceOrNone(RowSnapshot r) => r["Level"].IsBlank ? CellValue.FromText("none") : Twice(r);
@@ -1974,13 +1984,20 @@ namespace Platform.Tests.ProjectList
                             if (kind == 0 || row < 0) _excel.Adds("piles", random.Next(there.Length + 1), ("Mark", CellValue.FromText("K" + (seed % 3 == 0 ? random.Next(1, 4) : ++next))), ("Type", CellValue.FromText("P1")), ("Mine", CellValue.FromText("n" + ++next)));
                             else if (kind == 1) { gone.Add(there[row]); typedOver.Remove(there[row]); _excel.Deletes("piles", row); }
                             else if (kind == 2) _excel.Moves("piles", row, random.Next(there.Length));
-                            else if (kind == 3) _excel.Type("types", random.Next(2), "Pitch", CellValue.FromNumber(random.Next(100, 110)));
+                            else if (kind == 3) Types(random.Next(2), "types", "Pitch", CellValue.FromNumber(random.Next(100, 110)));
                             else if (kind == 4) _excel.Adds("piles", random.Next(there.Length + 1));
                             else if (kind == 5 && random.Next(2) == 0) _excel.Moves("zones", random.Next(3), random.Next(3));
-                            else if (kind == 5) _excel.Type("zones", random.Next(3), "Length", CellValue.FromNumber(random.Next(1, 9)));
+                            else if (kind == 5) Types(random.Next(3), "zones", "Length", CellValue.FromNumber(random.Next(1, 9)));
                             else if (kind == 6) _excel.Type("piles", row, "Level", CellValue.FromNumber(-random.Next(1, 5)));
                             else if (there[row].Length > 0) { typedOver.Add(there[row]); _excel.Type("piles", row, "Twice", CellValue.FromText("typed")); }
                         }
+                    }
+
+                    // Where the table lacks the column, the user gives it one, as they had to before the window could.
+                    void Types(int row, string id, string header, CellValue value)
+                    {
+                        _excel.HasColumn(id, header);
+                        _excel.Type(id, row, header, value);
                     }
 
                     void ChangesHere()
