@@ -115,6 +115,161 @@ namespace Window.Web.Tests
         private const string Refused = @"""text"":""3,1"",""side"":""left"",""state"":""refused"",""reason"":""'Length' needs a number, not the text '3,1'."",""held"":""3100""}";
         private const string StillRefused = @"""more"":[{""at"":2,""side"":""left"",""state"":""refused"",""reason"":""'Length' needs a number, not the text '3,1'."",""held"":""3100""}]";
 
+        private int[] Turns(IEnumerable<string> texts) => texts.Where(t => t.StartsWith("{\"t\":\"finish\"")).Select(t => PageMessage.Read(t).Number("turn")).ToArray();
+
+        [Fact]
+        public void Two_restarts_ask_after_the_tables_and_end_each_finish_once()
+        {
+            var project = Ducts();
+            Run();
+            Draft(At(project), 1, "Length", "50");
+            var results = new List<string>();
+            int first = Finish(project.Key, results.Add);
+            view.Ready();
+            view.Finish(project.Key, results.Add);
+            Assert.Empty(Sent());
+            view.Ready();
+            frame.Ready();
+            string[] again = Run();
+            Assert.Equal(new[] { first, first + 1 }, Turns(again));
+            Assert.Equal(new[] { first, first + 1 }, Turns(again.Skip(again.Length - 2)));
+            view.Ready();
+            frame.Ready();
+            Assert.Equal(new[] { first, first + 1 }, Turns(Run()));
+            Assert.Empty(results);
+            Type(1, At(project), 1, "Length", "5000");
+            Finished(first);
+            Finished(first + 1);
+            Finished(first);
+            Assert.Equal(new string[] { null, null }, results);
+        }
+
+        [Fact]
+        public void A_restart_at_a_page_with_no_table_ends_it_once_with_the_reason()
+        {
+            var project = Ducts();
+            Run();
+            Draft(At(project), 1, "Length", "5000");
+            var results = new List<string>();
+            int turn = Finish(project.Key, results.Add);
+            frame.Open(project.Key, "start");
+            view.Ready();
+            frame.Ready();
+            Assert.Empty(Turns(Run()));
+            Assert.StartsWith("Ducts: '5000' in Length", Assert.Single(results));
+            Assert.Equal(FrameAnswer.Dropped, Finished(turn));
+            Assert.Single(results);
+        }
+
+        [Fact]
+        public void An_end_that_closes_the_project_or_the_window_calls_none_twice()
+        {
+            SampleProject one = Ducts(), two = Ducts();
+            Run();
+            var results = new List<string>();
+            view.Finish(one.Key, reason => { results.Add("a" + reason); view.Remove(one.Key); });
+            view.Finish(one.Key, reason => results.Add("b" + reason));
+            int[] turns = Turns(Sent());
+            Type(1, At(one), 1, "Length", "x");
+            Finished(turns[0]);
+            Finished(turns[1]);
+            Assert.Equal(new[] { "aDucts: 'Length' needs a number, not the text 'x'.", "b" }, results);
+            frame.Remove(one.Key);
+            Run();
+            view.Finish(two.Key, _ => { results.Add("c"); view.Dispose(); });
+            view.Finish(two.Key, _ => { results.Add("d"); view.Dispose(); });
+            view.Remove(one.Key);
+            Assert.Equal(2, results.Count);
+            view.Ready();
+            frame.Open(two.Key, "start");
+            Run();
+            Assert.Equal(3, results.Count);
+            view.Finish(two.Key, _ => results.Add("e"));
+            Assert.Equal(3, results.Count);
+        }
+
+        [Fact]
+        public void Each_project_answers_for_itself()
+        {
+            SampleProject one = Ducts(), two = Ducts();
+            Run();
+            Type(1, At(one), 1, "Length", "x");
+            Draft(At(one), 2, "Length", "5000");
+            var results = new List<string>();
+            view.Finish(two.Key, results.Add);
+            Assert.DoesNotContain(Sent(), t => t.Contains("\"finish\""));
+            Assert.Null(Assert.Single(results));
+            Assert.False(view.IsTyping(two.Key));
+            Assert.True(view.IsTyping(one.Key));
+            Assert.Equal("5000", view.SessionOf("ducts").Open.Text);
+        }
+
+        [Fact]
+        public void A_page_with_no_table_still_asks_for_the_cell_of_the_page_before()
+        {
+            var project = Ducts();
+            Run();
+            frame.Open(project.Key, "start");
+            Run();
+            var results = new List<string>();
+            int turn = Finish(project.Key, results.Add);
+            Draft(At(project), 1, "Length", "5000");
+            Finished(turn);
+            Assert.StartsWith("Ducts: '5000' in Length", Assert.Single(results));
+        }
+
+        [Fact]
+        public void Typing_is_told_when_the_open_project_changes_closes_or_a_waiting_value_ends()
+        {
+            SampleProject two = Ducts();
+            Gate gate = Open(new Gate());
+            frame.Open(gate.Key, "ducts");
+            Run();
+            var told = new List<bool>();
+            view.TypingChanged += () => told.Add(view.IsTyping(frame.ProjectKey));
+            gate.Store.WritesBeforeFail = 0;
+            Type(1, At(gate), 1, "Length", "42");
+            gate.Edits.RetryPending();
+            Assert.Equal(new[] { true, false }, told);
+            Type(2, At(gate), 1, "Length", "x");
+            frame.Open(two.Key, "ducts");
+            Run();
+            Assert.Equal(new[] { true, false, true, false }, told);
+            frame.Open(gate.Key, "ducts");
+            Run();
+            view.Remove(gate.Key);
+            Assert.Equal(new[] { true, false, true, false, true, false }, told);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_throwing_end_leaves_the_others_free_and_reports_the_first_fault_later(bool remove)
+        {
+            var project = Ducts();
+            Run();
+            var first = new InvalidOperationException("First");
+            int calls = 0;
+            view.Finish(project.Key, _ => throw first);
+            view.Finish(project.Key, _ => throw new InvalidOperationException("Second"));
+            view.Finish(project.Key, _ => calls++);
+            if (remove)
+            {
+                view.Remove(project.Key);
+                frame.Remove(project.Key);
+            }
+            else
+            {
+                view.Ready();
+                frame.Open(project.Key, "start");
+                while (calls == 0 && later.Count > 0) later.Dequeue()();
+            }
+            Assert.Equal(1, calls);
+            Assert.Same(first, Assert.Throws<InvalidOperationException>(() => Run()));
+            Run();
+            Assert.Equal(1, calls);
+        }
+
         private int Finish(string project, Action<string> ended)
         {
             view.Finish(project, ended);

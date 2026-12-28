@@ -2198,6 +2198,142 @@ namespace Window.Pages.Tests
         // ---- The open cell ----
 
         [Fact]
+        public void A_refused_deletion_is_no_typing()
+        {
+            var desk = new Desk();
+            desk.Store.Inner.FailNext(WriteOutcome.Conflict);
+            desk.Session.Delete(1, new[] { 2 });
+            Assert.NotNull(desk.Session.States[2].Reason);
+            Assert.False(desk.Session.IsTyping);
+            Assert.Null(desk.Session.WhyNotFinished);
+        }
+
+        [Fact]
+        public void Text_open_on_the_new_row_line_is_reported()
+        {
+            var desk = new Desk(part => part.WithWords(new TablePartWords("Add", "New", "Empty")));
+            desk.Session.Draft(-1, Length, "5000");
+            Assert.True(desk.Session.IsTyping);
+            Assert.Equal("'5000' in Length is not finished. Go to its cell and press Enter, or Esc.", desk.Session.WhyNotFinished);
+        }
+
+        [Fact]
+        public void Clearing_the_bad_copy_inserts_the_name_left_in_the_row()
+        {
+            var desk = new Desk(part => part.WithWords(new TablePartWords("Add", "New", "Empty")).WithAddCopyingLast(),
+                new[] { T("P1"), N(11), CellValue.Empty }, new[] { T("P2"), T("abc"), CellValue.Empty });
+            desk.Session.Add(1, -1);
+            desk.Type(2, -1, Pile, "P9");
+            Assert.Equal(CellState.Refused, desk.Told.Last().Became);
+            desk.Clear(3, (-1, Length));
+            Assert.Equal(T("P9"), desk.Held(Pile, 2));
+            Assert.True(desk.Held(Length, 2).IsBlank);
+            Assert.False(desk.Session.IsTyping);
+            Assert.Null(desk.Session.WhyNotFinished);
+        }
+
+        [Fact]
+        public void Taking_back_a_duplicate_leaves_only_the_copy()
+        {
+            var desk = TakingRows();
+            desk.Session.Add(1, -1);
+            desk.Type(2, -1, Pile, "P1");
+            desk.Session.TakeBack(3, -1, Pile);
+            Assert.False(desk.Session.IsTyping);
+            Assert.Null(desk.Session.WhyNotFinished);
+            Assert.Null(desk.Session.States[-1].Reason);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_column_the_page_now_fills_hides_the_draft_or_refusal(bool draft)
+        {
+            var desk = new Desk();
+            if (draft) desk.Session.Draft(1, Length, "x");
+            else desk.Type(1, 1, Length, "x");
+            Assert.True(desk.Session.IsTyping);
+            desk.Session.Take(desk.Part.WithNewRow(r => null, Length));
+            Assert.Null(desk.Session.WhyNotFinished);
+            Assert.False(desk.Session.IsTyping);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Each_settled_state_has_a_reason_exactly_while_typing(bool paste)
+        {
+            var desk = TakingRows();
+            var session = desk.Session;
+            void Check()
+            {
+                Assert.False(session.HasLater);
+                Assert.Equal(session.IsTyping, session.WhyNotFinished != null);
+            }
+            Check();
+            session.Draft(-1, Pile, "P");
+            Check();
+            session.CloseDraft();
+            Check();
+            session.Add(1, -1);
+            Check();
+            session.Type(2, -1, Pile, "P1");
+            Check();
+            session.TakeBack(3, -1, Pile);
+            Check();
+            session.Type(4, -1, Pile, "P1");
+            Check();
+            if (paste) session.Paste(5, new[] { -1 }, new[] { Length }, new CopiedText("32", null, false, false));
+            else session.Type(5, -1, Length, "32");
+            Check();
+            session.TakeBack(6, -1, Pile);
+            Check();
+            session.Clear(7, new[] { (-1, Length) });
+            Check();
+            session.Type(8, 1, Length, "x");
+            Check();
+            session.TakeBack(9, 1, Length);
+            Check();
+            session.Type(10, 1, Length, "30");
+            Check();
+        }
+
+        [Fact]
+        public void A_row_with_user_input_and_no_mark_still_explains_why_it_is_missing()
+        {
+            var desk = TakingRows();
+            desk.Session.Add(1, -1);
+            desk.Store.Inner.FailNext(WriteOutcome.Conflict);
+            desk.Type(2, -1, Pile, "P9");
+            desk.Clear(3, (-1, Cover));
+            Assert.True(desk.Session.IsTyping);
+            Assert.Equal(desk.Session.IsTyping, desk.Session.WhyNotFinished != null);
+            Assert.Equal("A new row is not in the table yet. Finish it, or delete it.", desk.Session.WhyNotFinished);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void The_users_length_still_counts_after_a_failed_insert(bool paste)
+        {
+            var desk = TakingRows();
+            var session = desk.Session;
+            session.Add(1, -1);
+            desk.Store.InsertsBeforeFail = 0;
+            if (paste) session.Paste(2, new[] { -1 }, new[] { Length }, new CopiedText("32", null, false, false));
+            else session.Type(2, -1, Length, "32");
+            Assert.True(session.IsTyping);
+            Assert.Null(session.WhyNotFinished);
+            desk.Store.Inner.FailNext(WriteOutcome.Conflict);
+            desk.Edits.RetryPending();
+            Assert.True(session.IsTyping);
+            Assert.Equal(session.IsTyping, session.WhyNotFinished != null);
+            session.Clear(3, new[] { (-1, Length) });
+            Assert.False(session.IsTyping);
+            Assert.Null(session.WhyNotFinished);
+        }
+
+        [Fact]
         public void An_empty_added_row_counts_only_after_a_refused_insert()
         {
             var desk = new Desk(part => part.WithWords(new TablePartWords("Add", "New", "Empty")));
