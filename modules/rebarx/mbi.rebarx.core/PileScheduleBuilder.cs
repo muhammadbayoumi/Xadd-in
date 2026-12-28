@@ -579,7 +579,9 @@ namespace mbi.rebarx.core
                                             MinVerticality, MaxVerticality),
                 testPileTitle: Chosen(PileTables.TestPileTitle, p.TestPileTitle),
                 settingOutPiles: Chosen(PileTables.SettingOutPiles, p.SettingOutPiles),
-                coordinateGrid: Chosen(PileTables.CoordinateGrid, p.CoordinateGrid));
+                coordinateGrid: Chosen(PileTables.CoordinateGrid, p.CoordinateGrid),
+                zoneLengths: Chosen(PileTables.ZoneLengths, p.ZoneLengths),
+                varyingLevels: Chosen(PileTables.VaryingLevels, p.VaryingLevels));
         }
 
         /// <summary>
@@ -691,11 +693,16 @@ namespace mbi.rebarx.core
         /// The type's toes, the shaft below its cage and its bottom cover, on its schedule (#1523): no toes and no shaft where it
         /// has no pile, or one without two accepted levels; no shaft where its cage's length is refused.
         /// </summary>
-        private static PileTypeSchedule WithToes(PileTypeSchedule schedule, TypeState type)
+        private PileTypeSchedule WithToes(PileTypeSchedule schedule, TypeState type)
         {
+            // Refused by V-01, they are drawn as the default.
+            schedule.VaryingLevels = Enum.IsDefined(typeof(VaryingLevels), _preferences.VaryingLevels) ? _preferences.VaryingLevels : VaryingLevels.HighestToLowest;
+            schedule.ZoneLengths = Enum.IsDefined(typeof(ZoneLengths), _preferences.ZoneLengths) ? _preferences.ZoneLengths : ZoneLengths.BesideTheLine;
             schedule.BottomCover = type.BottomCoverOk ? type.BottomCover : (double?)null;
+            if (type.CutOffs.Count > 0 && type.CutOffs.All(c => c.HasValue)) schedule.CutOffs = Range(type.CutOffs.Select(c => c.Value));
             if (type.Shafts.Count == 0 || type.Shafts.Any(s => !s.HasValue)) return schedule;
             schedule.Toe = Range(type.Shafts.Select(s => s.Value.Toe));
+            schedule.ToeDepths = Range(type.Shafts.Select(s => s.Value.CutOff - s.Value.Toe));
             if (type.CageOk)
                 schedule.BelowCage = Range(type.Shafts.Select(s => Math.Max(0, (s.Value.CutOff - s.Value.Toe) * 1000 - type.Row.CageLength)));
             return schedule;
@@ -1054,7 +1061,10 @@ namespace mbi.rebarx.core
             List<BarPlacement> MadeBy(PileZoneRow zone, BarRole role) =>
                 type.IsBlocked(role) ? null : made.TryGetValue(zone, out List<BarPlacement> listed) ? listed : new List<BarPlacement>();
             IEnumerable<CageZone> zoneResults =
-                longZones.Select(z => new CageZone(z, longitudinalOk && clear.ContainsKey(z) ? clear[z].Gap : (double?)null, null, null, null))
+                longZones.Cast<LongitudinalZoneRow>().Select(z => new CageZone(z,
+                    longitudinalOk && clear.ContainsKey(z) ? clear[z].Gap : (double?)null, null, null, null,
+                    barCircle: longitudinalOk && cageFits ? inner - z.Bar : (double?)null,
+                    steelArea: longitudinalOk ? z.Count * Math.PI * z.Bar * z.Bar / 4 : (double?)null))
                          .Concat(spiralZones.Select(z => helices.TryGetValue(z, out SpiralHelix helix)
                                                              ? new CageZone(z, null, helix.Turns, helix.Length, MadeBy(z, BarRole.Spiral),
                                                                             helix.Top, helix.Toe, helix.Lap, helix.Stretches)

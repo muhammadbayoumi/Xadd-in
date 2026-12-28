@@ -11,6 +11,8 @@ export interface FrameToWindow {
 }
 
 export interface FrameButton {
+  menu?: number;
+  current?: true;
   id: string;
   press: number;
   label: string;
@@ -20,6 +22,12 @@ export interface FrameButton {
   why: string | null;
   confirm: { title: string; text: string | null; label: string } | null;
   key: string | null;
+}
+
+export interface WindowQuestion {
+  title: string;
+  text: string | null;
+  answers: { answer: 'cancel' | 'second' | 'action'; press: number; label: string }[];
 }
 
 export interface FrameGroup {
@@ -49,6 +57,13 @@ export interface FrameProject {
 }
 
 interface FramePage {
+  title?: string;
+  projects?: {
+    open: FrameButton;
+    add: FrameButton;
+    headers: string[];
+    rows: { id: string; show: number; cells: string[]; close: FrameButton }[];
+  } | null;
   state: 'content' | 'empty' | 'loading';
   main: FrameButton | null;
   more: FrameButton[];
@@ -113,10 +128,13 @@ export interface FrameToPage {
     back: FrameButton;
     forward: FrameButton;
     top: FrameButton[];
+    keys?: FrameButton[];
+    openLines?: FrameGroup & { number: number };
     account: FrameAccount | null;
     sidebar: FrameButton;
     sidePane: FrameButton | null;
     move?: FrameButton[];
+    ask?: WindowQuestion;
   };
   widths: Widths;
   settings: { open: boolean; sections: SettingsSection[] };

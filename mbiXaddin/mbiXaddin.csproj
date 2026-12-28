@@ -485,6 +485,8 @@
     <Compile Include="PlatformBridge\ExcelResultSheetReader.cs" />
     <Compile Include="PlatformBridge\ExcelResultSheetSteps.cs" />
     <Compile Include="PlatformBridge\ExcelResultSheetContent.cs" />
+    <Compile Include="PlatformBridge\ExcelPrintedSheets.cs" />
+    <Compile Include="PlatformBridge\PrintedWrite.cs" />
     <Compile Include="PlatformBridge\ExcelResultWriter.cs" />
     <Compile Include="PlatformBridge\ExcelResultWriteResult.cs" />
     <Compile Include="PlatformBridge\ResultSheetsMap.cs" />

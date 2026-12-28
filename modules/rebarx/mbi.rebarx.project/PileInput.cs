@@ -6,6 +6,7 @@ using System.Linq;
 using mbi.platform.editing;
 using mbi.platform.validation;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.results;
 
 namespace mbi.rebarx.ui
 {
@@ -51,13 +52,14 @@ namespace mbi.rebarx.ui
         private readonly IReadOnlyDictionary<string, int[]> _before;
 
         private PileInput(PileProject project, IReadOnlyList<string> projectNotes, IReadOnlyList<Party> parties,
-                          PartyRole? legalOwner, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
+                          PartyRole? legalOwner, WarningChoices warnings, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
                           IReadOnlyDictionary<string, TableSnapshot> tables, IReadOnlyDictionary<string, int[]> before)
         {
             Project = project;
             ProjectNotes = projectNotes;
             Parties = parties;
             LegalOwner = legalOwner;
+            Warnings = warnings;
             Revisions = revisions;
             References = references;
             _tables = tables;
@@ -87,6 +89,9 @@ namespace mbi.rebarx.ui
         /// block does. Always the contractor until Settings holds the column (#1557 part c).
         /// </summary>
         public PartyRole? LegalOwner { get; }
+
+        /// <summary>Which issues the project shows after calculation.</summary>
+        internal WarningChoices Warnings { get; }
 
         /// <summary>The first party in the legal owner's role, or a blank title-block cell when absent.</summary>
         public string LegalOwnerName => Parties.FirstOrDefault(p => p.Role == LegalOwner)?.Name ?? "";
@@ -222,7 +227,9 @@ namespace mbi.rebarx.ui
                     maxLiftedCageLength: Number(setting(PileTables.MaxLiftedCageLength)),
                     spiralAtCageJoint: Option<SpiralAtCageJoint>(PileTables.SpiralAtCageJoint, setting),
                     fullStockBars: Option<FullStockBars>(PileTables.FullStockBars, setting),
-                    detailingReference: Option<DetailingReference>(PileTables.DetailingReference, setting)),
+                    detailingReference: Option<DetailingReference>(PileTables.DetailingReference, setting),
+                    zoneLengths: Option<ZoneLengths>(PileTables.ZoneLengths, setting),
+                    varyingLevels: Option<VaryingLevels>(PileTables.VaryingLevels, setting)),
                 Map(tables, PileTables.Types, (i, cell) => new PileTypeRow(i, Mark(cell(PileTables.Type)), Number(cell(PileTables.Diameter)),
                     Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)),
                     Optional(cell(PileTables.BottomCover)), Optional(cell(PileTables.CslTubes)),
@@ -255,6 +262,7 @@ namespace mbi.rebarx.ui
                     : new Party(i, (PartyRole)role.Value, name, Text(cell(PileTables.ArabicName)), Text(cell(PileTables.Address)));
             }, (a, b) => a.Role.CompareTo(b.Role));
             // A workbook without the optional column reads the same as a blank cell.
+            WarningChoices warnings = WarningChoices.Of(setting(RebarXTables.WarningChoices));
             PartyRole? legalOwner = LegalOwnerOf(setting(RebarXTables.LegalOwner));
             IReadOnlyList<Revision> revisions = SheetRows(tables, PileTables.Revisions, (i, cell) =>
             {
@@ -270,7 +278,7 @@ namespace mbi.rebarx.ui
                 return type.Length == 0 || document.Length == 0 ? null : new Reference(i, type, document);
             }, (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Document, b.Document));
 
-            return new PileInput(project, notes, parties, legalOwner, revisions, references, tables, before);
+            return new PileInput(project, notes, parties, legalOwner, warnings, revisions, references, tables, before);
         }
 
         /// <summary>

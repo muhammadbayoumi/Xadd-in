@@ -224,10 +224,10 @@ namespace mbi.platform.editing
         private const int MostPixels = 1000000;
 
         /// <summary>A width in mm as Excel counts a column's: in characters of Calibri 11, never under 0.</summary>
-        internal static double ColumnWidth(double mm) => Math.Max(0, (Pixels(mm) - 5) / 7.0);
+        public static double ColumnWidth(double mm) => Math.Max(0, (Pixels(mm) - 5) / 7.0);
 
         /// <summary>A height in mm as Excel counts a row's: in points, four pixels to three.</summary>
-        internal static double RowPoints(double mm) => Pixels(mm) * 0.75;
+        public static double RowPoints(double mm) => Pixels(mm) * 0.75;
 
         /// <summary>
         /// The SHA-256 of one text that holds everything but the name, after a first line "mbi.printed-sheet/1": the font,

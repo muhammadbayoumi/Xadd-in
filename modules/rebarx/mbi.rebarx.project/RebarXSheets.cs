@@ -94,9 +94,12 @@ namespace mbi.rebarx.ui
             Version = read.Snapshot.Fingerprint;
             Name = input.SettingText(RebarXTables.ProjectName);
             // Parties supplies the legal owner. The client and drawing number prefix remain blank.
-            Title = new TitleBlock(input.LegalOwnerName, Name, "", input.SettingText(RebarXTables.DrawnBy), input.SettingText(RebarXTables.CheckedBy),
-                                   input.SettingText(RebarXTables.ApprovedBy), TitleBlock.DefaultStatus, "", null);
+            Title = TitleOf(input);
         }
+
+        internal static TitleBlock TitleOf(PileInput input) =>
+            new TitleBlock(input.LegalOwnerName, input.SettingText(RebarXTables.ProjectName), "", input.SettingText(RebarXTables.DrawnBy),
+                           input.SettingText(RebarXTables.CheckedBy), input.SettingText(RebarXTables.ApprovedBy), TitleBlock.DefaultStatus, "", null);
 
         // What the core made of the tables, which the warnings page is made of (#1839).
         internal RebarXRead Read { get; }
@@ -164,6 +167,10 @@ namespace mbi.rebarx.ui
             return type == null ? "a pile type" : Location(type);
         }
 
+        /// <summary>What the user is told where sheet 2 has no room for its levels the way Settings asks (#1739).</summary>
+        internal const string LevelsWarning = "Sheet 2 shows each level from highest to lowest, not the way Settings asks under Levels where cut-offs differ. "
+                                              + "The sheet has no room for that way with this pile diameter and cage length.";
+
         // A type's sheet 2, or null with the reason where it does not compose.
         private Sheet Compose(PileTypeSchedule type, out string noSheet)
         {
@@ -175,11 +182,27 @@ namespace mbi.rebarx.ui
             }
             try
             {
-                var fit = Fit(type);
-                Sheet sheet = RebarXSheet2.Of(type, Title, fit.Notes, Parties, Revisions, fit.References,
-                                              Schedule.KeyPlan(type), fit.Sheets, Version, ProjectWidth());
+                Sheet Of(PileTypeSchedule written)
+                {
+                    var fit = Fit(written);
+                    return RebarXSheet2.Of(written, Title, fit.Notes, Parties, Revisions, fit.References,
+                                           Schedule.KeyPlan(type), fit.Sheets, Version, ProjectWidth());
+                }
+                Sheet sheet;
+                string levels = null;
+                try
+                {
+                    sheet = Of(type);
+                }
+                catch (InvalidOperationException ex) when (RebarXSheet2.IsNoFit(ex) && (ElevationScene.Way(type) ?? VaryingLevels.HighestToLowest) != VaryingLevels.HighestToLowest)
+                {
+                    // Findings never stop the drawing (#1839): the levels go the default way, and the user is told why (#1739).
+                    sheet = Of(type.WithLevels(VaryingLevels.HighestToLowest));
+                    levels = LevelsWarning;
+                }
                 if (!RebarXSheet3.Needed(type)) WarnOfDetails(type);
                 string smaller = RebarXSheet2.ScaleWarning(type, sheet);
+                if (levels != null) smaller = smaller == null ? levels : levels + " " + smaller;
                 if (smaller != null)
                 {
                     ScaleWarnings[type.Mark] = smaller;
