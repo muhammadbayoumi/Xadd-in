@@ -1281,7 +1281,11 @@ export class Table {
     this.grid.focus({ preventScroll: true });
     const index = row === this.newRow ? this.order.length : Number(row!.getAttribute('aria-rowindex')) - 2, whole = cell.dataset.at === undefined;
     if (whole) this.picked.whole(index, event.shiftKey);
-    else this.picked.go(index, Number(cell.dataset.at), event.shiftKey);
+    else {
+      const at = Number(cell.dataset.at);
+      const start = row === this.newRow && this.typed.length && !this.typed.includes(at) ? this.typed[0] : at;
+      this.picked.go(index, start, event.shiftKey);
+    }
     this.reveal();
     this.stopDrag();
     // The new-row line begins no range.

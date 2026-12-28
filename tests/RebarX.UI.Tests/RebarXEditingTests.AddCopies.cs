@@ -32,6 +32,108 @@ namespace RebarX.UI.Tests
             act(piles, Grid(piles), Grid(piles).RowCount - 1);
         });
 
+        private static Store OneZoneEach()
+        {
+            var rows = TwoTypesRows();
+            rows[PileTables.Longitudinal] = new[] { Sheet.Row("P1", 1, 9000, 12, 25), Sheet.Row("P2", 1, 6000, 8, 20) };
+            return new Store(rows);
+        }
+
+        [Fact]
+        public void Add_zone_on_empty_rings_follows_rename()
+        {
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.CagePage)[2];
+                rig.Content.ChooseCageType("P2");
+                PressAdd(view, "Add zone");
+                store.Tables.SetCell(PileTables.Types, Sheet.HeaderRow + 2, "Type", CellValue.FromText("P9"));
+                store.Changed(PileTables.Types);
+                rig.Context.RunPosted();
+                Assert.Equal("P9", rig.Content.CageType);
+                Assert.Equal(2, Grid(view).RowCount);
+                Type(Grid(view), 0, LengthHeader, "1200");
+                Assert.Contains("P9|1|1200", Stored(store, PileTables.Rings));
+            });
+        }
+
+        [Fact]
+        public void Add_zone_writes_one_copy_and_undo_takes_it_away()
+        {
+            var store = OneZoneEach();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.CagePage)[0];
+                var grid = Grid(view);
+                PressAdd(view, "Add zone");
+                Assert.Equal(new[] { "P1|1|9000", "P1|2|9000", "P2|1|6000" }, Stored(store, PileTables.Longitudinal));
+                var saved = store.Tables.Read(RebarXTables.LongitudinalZones).Snapshot.Rows[1];
+                Assert.Equal((12d, 25d), (saved["Count"].Number, saved["Bar"].Number));
+                Application.DoEvents();
+                Assert.Equal((1, LengthHeader), (grid.CurrentCell.RowIndex, grid.CurrentCell.OwningColumn.Name));
+                Assert.Equal("2", grid.EditorRows[1][NoHeader].ToString());
+                Assert.Equal("9000–18000", grid.Rows[1].Cells[RebarXDerived.SpanHeader].Value.ToString());
+                rig.Content.ChooseCageType("P2");
+                Assert.Equal(new[] { "P2|1" }, Shown(view));
+                Assert.Equal(2, grid.RowCount);
+                Assert.Equal(EditStatus.Written, Service(rig).Undo().Status);
+                Assert.Equal(new[] { "P1|1|9000", "P2|1|6000" }, Stored(store, PileTables.Longitudinal));
+            });
+        }
+
+        [Fact]
+        public void Add_zone_on_empty_rings_waits_with_its_type()
+        {
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.CagePage)[2];
+                rig.Content.ChooseCageType("P2");
+                PressAdd(view, "Add zone");
+                Assert.Single(Stored(store, PileTables.Rings));
+                Assert.Equal(2, Grid(view).RowCount);
+                rig.Content.ChooseCageType("P1");
+                Assert.Equal(2, Grid(view).RowCount);
+                rig.Content.ChooseCageType("P2");
+                Assert.Equal(2, Grid(view).RowCount);
+                Type(Grid(view), 0, LengthHeader, "1200");
+                Assert.Contains("P2|1|1200", Stored(store, PileTables.Rings));
+            });
+        }
+
+        [Fact]
+        public void Add_zone_refused_shows_why_and_keeps_no_copy()
+        {
+            var store = OneZoneEach();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.CagePage)[0];
+                store.Tables.FailNext(WriteOutcome.Conflict);
+                PressAdd(view, "Add zone");
+                Assert.Equal(2, Grid(view).RowCount);
+                Assert.False(string.IsNullOrEmpty(Grid(view).CurrentCell.ErrorText));
+                Assert.Equal(2, Stored(store, PileTables.Longitudinal).Length);
+            });
+        }
+
+        [Fact]
+        public void Add_zone_past_the_cage_is_written_and_warned()
+        {
+            var store = TwoTypes();
+            var clock = new FakeScheduler();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.CagePage)[0];
+                rig.Context.RunPosted();
+                PressAdd(view, "Add zone");
+                Assert.Contains("P1|3|8000", Stored(store, PileTables.Longitudinal));
+                clock.Elapse();
+                rig.Context.RunPosted();
+                Assert.Contains(rig.Content.Findings.Current.Findings, f => f.RuleId == "Z-01");
+            }, make: WithScheduler(store, clock));
+        }
+
         [Fact]
         public void Add_zone_copies_the_last_visible_zone_and_leaves_the_end_line_blank()
         {

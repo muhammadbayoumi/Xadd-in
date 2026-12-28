@@ -21,11 +21,11 @@ namespace mbi.rebarx.pages
                 .Select(t => Part(t.Schema, read, results, cage, numbers)).ToArray());
 
         internal static TablePart Part(TableSchema schema, Func<TableSchema, ReadResult> read, RebarXResults results,
-                                       CageZones cage, Func<NumberFormatInfo> numbers)
+                                       CageZones cage, Func<NumberFormatInfo> numbers, string draft = null)
         {
             var found = read(schema);
             var words = RebarXWords.Of(schema.TableId);
-            var chosen = cage.CageType;
+            var chosen = draft ?? cage.CageType;
             string type = RebarXTables.HeaderOf(schema.TableId, PileTables.Type);
             var part = new TablePart(schema)
                 .WithCaption(RebarXPages.CaptionOf(schema.TableId))
@@ -34,7 +34,8 @@ namespace mbi.rebarx.pages
                 .WithDerived(RebarXDerived.ZoneSpans(schema, numbers).Concat(results.ZoneColumns(schema)))
                 .WithLists(cage.BarSizes(schema, numbers()))
                 .Showing(values => chosen == null || PileMarks.Comparer.Equals(PileInput.MarkOf(values[type]), chosen), chosen)
-                .WithAddCopyingLast()
+                .WithAddCopyingLast(writeCopy: chosen != null)
+                .FollowingChoices(PileTables.Types, name => Part(schema, read, results, cage, numbers, name))
                 .WithRefusalWords(KeyFaults.Refused)
                 .WithFaultsInFindings();
 

@@ -1043,7 +1043,7 @@ namespace mbi.rebarx.ui
                 };
                 // The chosen type's zones alone (#1299 part b), before the first read is bound. Kept with its table while shown,
                 // so a change of type filters it again (ShowChosenType).
-                view.ShowOnly(part.Shows);
+                view.ShowOnly(part.Shows, CageType);
                 _zoneViews.Add((view, schema));
                 view.Disposed += (s, e) => _zoneViews.RemoveAll(kept => ReferenceEquals(kept.View, view));
             }
@@ -1079,7 +1079,11 @@ namespace mbi.rebarx.ui
                 if (words != null) view.SetEmpty(words.Empty, null, null);
             }
             else view.SetEmpty(part == null ? Unread(schema, read) : part.WhyNoRows, null, null);
-            if (part != null) view.AddedRow = part.AddedRow;
+            if (part != null)
+            {
+                view.AddedRow = part.AddedRow;
+                view.WriteCopy = part.WriteCopy;
+            }
             FollowKeys(view);
             if (takesData) Attach(view, schema, part);
             return view;
@@ -1166,6 +1170,9 @@ namespace mbi.rebarx.ui
             // its row of types, and what its zone tables fill in by themselves, come and go with it.
             if (typesChanged)
             {
+                var types = ReadOf(RebarXTables.PileTypes);
+                if (types.Found)
+                    foreach (var zone in _zoneViews) zone.View.FollowDraftChoices(change, types.Snapshot);
                 if (_cage.KeepCageType(change.Rekeyed)) ShowChosenType();
                 if ((CageType == null) != choseNone) RefillCageSoon();
                 SetCageState(Content?.Page(CagePage));
@@ -1383,7 +1390,7 @@ namespace mbi.rebarx.ui
             foreach ((TableView view, TableSchema zones) in _zoneViews.ToList())
             {
                 var part = PartOf(view, zones);
-                view.ShowOnly(part.Shows);
+                view.ShowOnly(part.Shows, CageType);
                 if (ReadOf(zones).Found) view.SetEmpty(part.Words.Empty, null, null);
             }
         }

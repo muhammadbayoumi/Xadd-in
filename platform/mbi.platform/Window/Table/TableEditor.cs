@@ -350,6 +350,17 @@ namespace mbi.platform.window
         // ---------------------------------------------------------------------------------------------------------------
         // Reading
 
+        internal string DraftChoice { get; set; }
+
+        internal void FollowDraftChoices(ModelChange change, TableSnapshot choices)
+        {
+            foreach (var row in _rows.Concat(_hidden).Where(r => r.IsNew && r.DraftChoice != null && r.Pending == RowPending.None).ToList())
+            {
+                row.DraftChoice = mbi.window.pages.TablePart.FollowChoice(row.DraftChoice, change, choices);
+                if (row.DraftChoice == null) EndRowDeleted(row);
+            }
+        }
+
         /// <summary>
         /// Which rows of a read the grid shows (<see cref="TableView.ShowOnly"/>): one whose values, under the schema's
         /// headers, the filter refuses is kept off the grid at each read (<see cref="Bind"/>), as the same row with what waits
@@ -427,7 +438,7 @@ namespace mbi.platform.window
                     foreach (ColumnSpec spec in _schema.Columns) values[spec.Header] = pair.Key[spec.Header];
                     if (RowFilter != null && !RowFilter(values))
                     {
-                        // A row the window added stays the window's, and shown, until Excel's answer makes it the table's: the loop
+                        // A row the window added stays the window's, until Excel's answer makes it the table's: the loop
                         // below puts it back. Any other row the filter refuses is kept off the grid.
                         if (pair.Value == null || !pair.Value.IsNew) HideRow(pair.Key, snapshot.Headers, pair.Value, values, waits);
                         continue;
@@ -439,7 +450,11 @@ namespace mbi.platform.window
                     AddRow(row, -1);
                 }
                 // Rows added in the window that the read does not hold yet stay at the end, waiting.
-                foreach (TableEditorRow row in before.Where(r => r.IsNew && !_gridRowOf.ContainsKey(r))) AddRow(row, -1);
+                foreach (TableEditorRow row in before.Where(r => r.IsNew && !_gridRowOf.ContainsKey(r)))
+                {
+                    if (row.DraftChoice == null || TableReading.KeyComparer.Equals(row.DraftChoice, DraftChoice)) AddRow(row, -1);
+                    else _hidden.Add(row);
+                }
                 RestoreWaits(waits);
                 ShowProblems(snapshot.Problems);
                 MarkOffList();
