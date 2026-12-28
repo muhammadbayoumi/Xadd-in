@@ -143,6 +143,39 @@ namespace RebarX.UI.Tests.Drawing
                         }
         }
 
+        /// <summary>Every sheet gives its blocks the font's widths, so a value too wide for its place is drawn smaller.</summary>
+        [Fact]
+        public void LongValuesShrink()
+        {
+            var width = SheetFont.Width(Font);
+            // A fifth wider than its room in capitals of 2.5 mm.
+            string Wide(string start, double room)
+            {
+                while (width(start) * 2.5 / Label.CapHeightPerEm < 1.2 * room) start += "X";
+                return start;
+            }
+            string party = Wide("PARTY", 144), change = Wide("CHANGE", 71.5), type = Wide("TYPE", 91.5);
+            var parties = new[] { new Party(0, PartyRole.Contractor, party, null, null) };
+            var revisions = new[] { new Revision(0, "A", "2026-12-28", change, "AB", "CD", "EF") };
+            var docs = Enumerable.Range(1, 60).Select(i => new Reference(i, type, "D-" + i)).ToArray();
+            var fit = RebarXListsSheet.Fit(Type, Notes(0), Notes(0), revisions, docs, Plan, width);
+            var full = RebarXListsSheet.Of(fit, Title, parties, "v", width).Sheet;
+            var sheets = new[] {
+                RebarXSheet2.Of(Type, Title, fit.Notes, parties, revisions, fit.References, Plan, fit.Sheets, "v", width),
+                RebarXSheet3.Of(Type, Title, fit.Notes, parties, revisions, fit.References, Plan, fit.Sheets, "v", width),
+                RebarXScheduleSheet.Of(Type, Title, fit.Notes, parties, revisions, fit.References, Plan, fit.Sheets, "v", width),
+                full };
+            foreach (var sheet in sheets)
+                foreach (var (text, room) in new[] { (party, 144.0), (change, 71.5), (type, 91.5) })
+                {
+                    var labels = Words(sheet).Where(l => l.Text == text).ToArray();
+                    Assert.NotEmpty(labels);
+                    Assert.All(labels, l => Assert.True(l.Size >= 1.8 && width(text) * l.Em <= room + 1e-9, text));
+                }
+            Assert.Contains(full.Viewports[0].Scene.Layers.Where(l => l.Id.StartsWith("lists.references.")).SelectMany(l => l.Primitives)
+                .OfType<Label>(), l => l.Text == type);
+        }
+
         /// <summary>The two drawings and the full lists point to the same last sheet.</summary>
         [Fact]
         public void TrialColumnAndFullLists()
