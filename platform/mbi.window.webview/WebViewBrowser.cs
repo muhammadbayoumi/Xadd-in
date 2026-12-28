@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using mbi.platform.modules;
@@ -19,6 +20,10 @@ namespace mbi.window.webview
 
         // After so many turns of the wait with no answer the browser hangs.
         private const int MostSilent = 5;
+
+        // How long the control's end may hold the thread before the browser is ended for it, ms. It is our own number, the same five seconds
+        // that a question has.
+        private const int LongestEnd = 5000;
 
         // "The requested resource is in use": the data folder is still held by a browser that has ended.
         private const int FolderInUse = unchecked((int)0x800700AA);
@@ -85,8 +90,18 @@ namespace mbi.window.webview
             }
 
             _silent++;
-            if (_question == null) _question = _view.CoreWebView2.CallDevToolsProtocolMethodAsync("Browser.getVersion", "{}");
+            if (_question == null) Question();
         }
+
+        public void AskAnew()
+        {
+            if (_process == null) return;
+            // Nobody waits for the older one any more; its error is read all the same, as in Ask.
+            _question?.ContinueWith(old => _ = old.Exception, TaskContinuationOptions.ExecuteSynchronously);
+            Question();
+        }
+
+        private void Question() => _question = _view.CoreWebView2.CallDevToolsProtocolMethodAsync("Browser.getVersion", "{}");
 
         public bool Answered => _question?.IsCompleted ?? true;
 
@@ -96,31 +111,74 @@ namespace mbi.window.webview
 
         /// <summary>
         /// Ends the control. It waits for the browser's answer and holds Excel's thread with it, so a browser that does not
-        /// answer any more is ended first. One that answers never is: all windows of one engine share it.
+        /// answer any more is ended first, and one that is found out only by that wait after <see cref="LongestEnd"/>. One that answers
+        /// never is: all windows of one engine share it.
         /// </summary>
         public void Dispose()
         {
             if (_disposed) return;
+            // Open, and closed before the opening's own code had its turn.
+            if (_process == null && _view.CoreWebView2 != null) Hold(_view.CoreWebView2.BrowserProcessId);
             _disposed = true;
             _window.BrowserSilent = null;
             if (_silent >= MostSilent && !Answered)
             {
                 _log.Warning("The page's browser does not answer and is ended.");
-                try
-                {
-                    _process.Kill();
-                }
-                catch (Exception ended) when (ended is InvalidOperationException || ended is Win32Exception)
-                {
-                    // It has ended already.
-                }
-
+                Kill(_process);
                 _engine.Abandon(_environment);
             }
 
-            _process?.Dispose();
+            Process process = _process;
             _process = null;
-            _view.Dispose();
+            using (process) EndView(process);
+        }
+
+        // Without a process the browser has not opened, and the control's end waits for nothing (tried with one that hung as it started).
+        private void EndView(Process process)
+        {
+            if (process == null)
+            {
+                _view.Dispose();
+                return;
+            }
+
+            bool late = false;
+            using (var ended = new ManualResetEvent(false))
+            {
+                // Its own thread: this one is held, and the pool's can all be busy.
+                var watch = new Thread(() =>
+                {
+                    if (ended.WaitOne(LongestEnd)) return;
+                    late = true;
+                    Kill(process);
+                }) { IsBackground = true, Name = "The end of the page's browser" };
+                watch.Start();
+                try
+                {
+                    _view.Dispose();
+                }
+                finally
+                {
+                    ended.Set();
+                    watch.Join();
+                }
+            }
+
+            if (!late) return;
+            _engine.Abandon(_environment);
+            _log.Warning("The page's browser held the closing and was ended.");
+        }
+
+        private static void Kill(Process process)
+        {
+            try
+            {
+                process.Kill();
+            }
+            catch (Exception ended) when (ended is InvalidOperationException || ended is Win32Exception)
+            {
+                // It has ended already.
+            }
         }
 
         private void Hold(uint id)

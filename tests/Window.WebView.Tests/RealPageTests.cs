@@ -312,6 +312,96 @@ namespace Window.WebView.Tests
             });
         }
 
+        // The browser had answered an older question just before it hung, and the answer was still under way at the X. It was taken for the
+        // answer to that moment, and the closing then waited for the browser for good.
+        [RealBrowserFact]
+        public void An_answer_from_before_the_X_does_not_count_for_it()
+        {
+            Run(() =>
+            {
+                // The page's own turns, which ask again, are 20 s apart here.
+                using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held, 600000))
+                {
+                    Until(() => ready[0] == 1);
+                    using (Process browser = BrowserOf(window))
+                    using (Rescue(browser, out Func<bool> rescued))
+                    {
+                        // Asked and answered, with no message read meanwhile: the answer comes to the thread after the X.
+                        Until(() => held().Answered);
+                        held().Ask();
+                        Thread.Sleep(1000);
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        var clock = Stopwatch.StartNew();
+                        SendMessage(window.Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
+                        Assert.InRange(clock.ElapsedMilliseconds, 0, 1000);
+                        Assert.InRange(Held(() => window.IsDisposed, 30000), 0, 1000);
+                        Assert.True(window.IsDisposed);
+                        Assert.False(rescued());
+                        Assert.Single(_log.Warnings, "The page's browser does not answer and is ended.");
+                    }
+                }
+
+                Assert.Empty(_log.Errors);
+            });
+        }
+
+        // A hang that no question has shown yet, and a closing that cannot be put off, as at Excel's end.
+        [RealBrowserFact]
+        public void A_close_ends_also_where_nothing_has_told_that_the_browser_hangs()
+        {
+            Run(() =>
+            {
+                using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held))
+                {
+                    Until(() => ready[0] == 1);
+                    using (Process browser = BrowserOf(window))
+                    using (Rescue(browser, out Func<bool> rescued))
+                    {
+                        Until(() => held().Answered);
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        var clock = Stopwatch.StartNew();
+                        window.Close();
+                        Assert.False(rescued(), "The closing waited for the browser.");
+                        Assert.InRange(clock.ElapsedMilliseconds, 0, 8000);
+                        Assert.True(window.IsDisposed);
+                        Assert.Single(_log.Warnings, "The page's browser held the closing and was ended.");
+                    }
+                }
+
+                // Its folder is not used again.
+                using (var next = new Shown(this)) Assert.Equal(Path.Combine(_root, "2"), next.Core.Environment.UserDataFolder.TrimEnd('\\'));
+                Assert.Empty(_log.Errors);
+            });
+        }
+
+        private static Process BrowserOf(WebWindow window)
+        {
+            Process browser = Process.GetProcessById((int)window.Controls.OfType<WebView2>().Single().CoreWebView2.BrowserProcessId);
+            _ = browser.Handle;
+            return browser;
+        }
+
+        // A closing that waits for the browser would never end, and the run with it: after 20 s it is let go, and the test fails.
+        private static IDisposable Rescue(Process browser, out Func<bool> rescued)
+        {
+            bool did = false;
+            var timer = new System.Threading.Timer(_ =>
+            {
+                try
+                {
+                    if (browser.HasExited) return;
+                    did = true;
+                    browser.Kill();
+                }
+                catch (InvalidOperationException)
+                {
+                    // The test is over.
+                }
+            }, null, 20000, Timeout.Infinite);
+            rescued = () => Volatile.Read(ref did);
+            return timer;
+        }
+
         // Suspends the browser of a window once it has opened, before its page is ready. Then nothing may hold the thread for
         // more than a second, and the browser ends.
         private static void Suspended(WebWindow window, int[] ready, Func<long> then)
@@ -327,12 +417,16 @@ namespace Window.WebView.Tests
         }
 
         // A window whose page has six seconds to be ready: on a full computer a browser alone can take three to start.
-        private WebWindow Waiting(out int[] ready)
+        private WebWindow Waiting(out int[] ready) => Waiting(out ready, out _);
+
+        private WebWindow Waiting(out int[] ready, out Func<WebViewBrowser> held, int patience = 6000)
         {
+            WebViewBrowser made = null;
+            held = () => made;
             var count = new int[1];
             ready = count;
             WebWindow window = WebWindow.Create(NativeShellWindowApi.Instance, NativeDpiApi.Instance, _log, "Title", IntPtr.Zero, null);
-            var page = new WebPage(window, _log, () => new WebViewBrowser(window, _engine, _log), () => Task.Delay(1000), 6000);
+            var page = new WebPage(window, _log, () => made = new WebViewBrowser(window, _engine, _log), () => Task.Delay(1000), patience);
             page.Received += message => count[0]++;
             page.Open();
             window.Open();

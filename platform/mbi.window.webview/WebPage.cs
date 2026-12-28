@@ -306,7 +306,7 @@ namespace mbi.window.webview
             bool putOff = false;
             ModuleGuard.Run(_log, "Closing the page", () =>
             {
-                _browser?.Ask();
+                _browser?.AskAnew();
                 if (_browser == null || (_browser.Answered && !_alone)) return;
                 _left = 0;
                 _leaving.Start();
