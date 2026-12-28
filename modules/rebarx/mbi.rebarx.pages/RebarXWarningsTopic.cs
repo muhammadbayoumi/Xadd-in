@@ -18,11 +18,25 @@ namespace mbi.rebarx.pages
                 "Errors, table checks and export omissions always show. These choices only affect what you see.");
             var choices = new RecordChoices(RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.WarningChoices),
                 words, Items(),
-                (cell, id) => WarningChoices.Of(cell).IsOn(id) ? 0 : 1,
-                (cell, id, option) => WarningChoices.Of(cell).With(id, option == 0).Text,
-                Line);
+                Chosen, With, Line);
             return new RecordTopic("warnings", "Project setup", "Warnings",
                 new[] { "path M12 3 1.5 21h21L12 3zm0 6v5m0 3v.5" }, choices);
+        }
+
+        private static int Chosen(CellValue cell, string id)
+        {
+            var choices = WarningChoices.Of(cell);
+            if (id != RingGapsDiffer) return choices.IsOn(id) ? 0 : 1;
+            if (!choices.IsOn(id)) return 2;
+            return choices.IsOn(LastRingGapDiffers) ? 1 : 0;
+        }
+
+        private static string With(CellValue cell, string id, int option)
+        {
+            var choices = WarningChoices.Of(cell);
+            return id == RingGapsDiffer
+                ? choices.With(id, option != 2).With(LastRingGapDiffers, option == 1).Text
+                : choices.With(id, option == 0).Text;
         }
 
         private static string Line(CellValue cell)
@@ -82,7 +96,9 @@ namespace mbi.rebarx.pages
             yield return Rule(TransverseAboveToe, "Rings and spiral", "Rings or spiral stop early", "The toe limit puts the last ring or turn above the cage end.");
             yield return Rule(SpiralPitchRounded, "Rings and spiral", "Rounded spiral pitch", "The pitch used is smaller than the pitch entered.");
             yield return Rule(EmptySpiralZone, "Rings and spiral", "Empty spiral zone", "One spiral zone makes no turn while another makes turns.");
-            yield return Rule(RingGapsDiffer, "Rings and spiral", "Ring spacing", "The rings of a zone are closer together than the spacing entered.");
+            yield return new RecordChoice(RingGapsDiffer, "Rings and spiral", "Ring spacing",
+                "The rings of a zone are closer together than the spacing entered.",
+                new[] { "Only where it matters", "Every difference", "Off" }, 0, null);
             yield return Rule(TransverseAtHead, "Rings and spiral", "Ties at the head", "The first ring or spiral turn starts at the pile head.");
             yield return Rule(RingLongerThanStock, "Rings and spiral", "Ring longer than stock", "A ring needs more than one stock length.");
             yield return Rule(SpiralLapPastJoint, "Rings and spiral", "Spiral lap crosses a joint", "The lap between two spiral sizes extends past a cage joint.");

@@ -230,6 +230,9 @@ namespace mbi.rebarx.core
         /// <summary>Z-09, Warning on Spacing. Each zone whose gaps all differ from its typed spacing, with that spacing and its first gap, grouped by type.</summary>
         public const string RingGapsDiffer = "Z-09";
 
+        /// <summary>On request, the last differing gap in each ring zone not reported by Z-09. Warning on Spacing.</summary>
+        public const string LastRingGapDiffers = "Z-12";
+
         /// <summary>Z-10, Warning on Count, or on To where a size change's lap is the cause. Bars starting above or stopping below their zone, grouped by type and cause.</summary>
         public const string BarsOutsideZone = "Z-10";
 

@@ -75,6 +75,59 @@ namespace RebarX.Core.Tests
             Assert.Equal(1850.0, Gaps(schedule).Last());
         }
 
+        private static PileSchedule Every(RingDistribution option, params (double From, double To, double Spacing)[] zones)
+        {
+            Input input = Of(option, zones);
+            input.Preferences = new PilePreferences(18000, 40, 60, 40, 100, ringDistribution: option,
+                maxLiftedCageLength: Input.AnyCage, everyRingGap: true);
+            return input.Build();
+        }
+
+        [Fact]
+        public void Every_difference_includes_the_bottom_ring()
+        {
+            var schedule = Every(Bottom, (0, 18000, 2000));
+            Expect.Only(schedule, "Z-12");
+            var issue = Expect.Single(schedule, "Z-12");
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Equal(PileTables.Spacing, Assert.Single(issue.Cells).Column);
+            Assert.Equal(("P1", Bottom.ToString(), "1", "0", "18000", "2000", "1925"),
+                (issue.Data["type"], issue.Data["option"], issue.Data["zones"], issue.Data["from1"],
+                 issue.Data["to1"], issue.Data["spacing1"], issue.Data["used1"]));
+        }
+
+        [Fact]
+        public void Every_difference_groups_zones_by_type()
+        {
+            var schedule = Every(Bottom, (0, 9000, 2000), (9000, 18000, 2500));
+            Expect.Only(schedule, "Z-12");
+            var issue = Expect.Single(schedule, "Z-12");
+            Assert.Equal(new[] { 0, 1 }, issue.Cells.Select(c => c.Row));
+            Assert.Equal(("2", "925", "1500"), (issue.Data["zones"], issue.Data["used1"], issue.Data["used2"]));
+        }
+
+        [Fact]
+        public void From_top_counts_only_real_gaps_in_the_zone_they_start_in()
+        {
+            Expect.Only(Every(Top, (0, 18000, 2000)));
+            var schedule = Every(Top, (0, 9000, 2000), (9000, 18000, 2500));
+            Expect.Only(schedule, "Z-12");
+            var issue = Expect.Single(schedule, "Z-12");
+            Assert.Equal(0, Assert.Single(issue.Cells).Row);
+            Assert.Equal("925", issue.Data["used1"]);
+        }
+
+        [Fact]
+        public void Every_difference_skips_matching_and_already_reported_zones()
+        {
+            Told(Every(Even, (0, 18000, 2000)), (0, 1991.667));
+            Expect.Only(Every(Even, (0, 18000, 3585)));
+            var schedule = Every(Bottom, (0, 1575, 2000), (1575, 18000, 3000));
+            Expect.Only(schedule, "Z-09", "Z-12");
+            Assert.Equal(0, Assert.Single(Expect.Single(schedule, "Z-09").Cells).Row);
+            Assert.Equal(1, Assert.Single(Expect.Single(schedule, "Z-12").Cells).Row);
+        }
+
         // ---- Told ----
 
         [Fact]

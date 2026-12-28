@@ -262,6 +262,23 @@ namespace RebarX.UI.Tests
             Assert.Contains(remedy, detail);
         }
 
+        private static PileProject LastGap()
+            => new PileProject(new PilePreferences(18000, 40, 60, 40, 100, everyRingGap: true),
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 18000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 16, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 10, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) },
+                new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2.5, -20.575) });
+
+        [Fact]
+        public void Last_gap_explains_why_no_ring_is_missing()
+        {
+            var issue = Assert.Single(PileSchedule.Build(LastGap()).Issues, i => i.RuleId == "Z-12");
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal("P1's last two rings are 1,925 mm apart from 0 to 18,000 mm. You entered 2,000 mm.", title);
+            Assert.Equal("The zone is not a whole number of spacings long, so its last gap is shorter. No ring is missing.", detail);
+        }
+
         [Fact]
         public void Two_ring_zones_shorter_than_their_spacing_share_one_warning()
         {
@@ -728,6 +745,7 @@ namespace RebarX.UI.Tests
             [PileRules.EmptyRingZone] = () => RingZones(6075, 7000),
             [PileRules.SpiralPitchRounded] = () => With(Put(PileTables.Spiral, 0, PileTables.Pitch, 148)),
             [PileRules.TransverseAtHead] = () => RingZones(3000, 6000, below: false),
+            [PileRules.LastRingGapDiffers] = LastGap,
             [PileRules.RingGapsDiffer] = () => ChangedSteel(RingDistribution.EvenWithBothEnds),
             [PileRules.RingLapRounded] = () => ChangedSteel(),
             [PileRules.BarsOutsideZone] = () => ChangedSteel(),

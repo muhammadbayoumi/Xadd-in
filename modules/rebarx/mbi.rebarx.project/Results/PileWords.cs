@@ -142,6 +142,7 @@ namespace mbi.rebarx.ui.results
                     Bundles(data, out title, out detail);
                     return true;
                 case PileRules.RingGapsDiffer:
+                case PileRules.LastRingGapDiffers:
                 {
                     bool even = data.Text("option") == nameof(RingDistribution.EvenWithBothEnds);
                     int count = data.Count("zones");
@@ -154,6 +155,12 @@ namespace mbi.rebarx.ui.results
                         if (used == data.Typed("spacing" + n)) used = data.Typed("used" + n);
                         gaps.Add(used + " mm apart " + SpiralRange(data, n)
                                  + (count == 1 ? ". You entered " : " instead of ") + data.Typed("spacing" + n) + " mm");
+                    }
+                    if (issue.RuleId == PileRules.LastRingGapDiffers)
+                    {
+                        title = data.Text("type") + "'s last two rings are " + IssueWords.And(gaps) + ".";
+                        detail = "The zone is not a whole number of spacings long, so its last gap is shorter. No ring is missing.";
+                        return true;
                     }
                     title = data.Text("type") + "'s rings are " + IssueWords.And(gaps) + ".";
                     detail = even ? "Settings spreads them evenly, with a ring at both ends of the zone. Choose From top to keep "
