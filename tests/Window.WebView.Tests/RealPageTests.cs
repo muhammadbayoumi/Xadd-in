@@ -220,7 +220,7 @@ namespace Window.WebView.Tests
                 }
 
                 _engine.Dispose();
-                using (_engine = new WebEngine(_root))
+                using (_engine = new WebEngine(_root, HoldWatch.Instance))
                 using (var next = new Shown(this)) Assert.Equal(Path.Combine(_root, "2"), next.Core.Environment.UserDataFolder.TrimEnd('\\'));
                 Assert.Empty(_log.Errors);
             });
@@ -471,7 +471,7 @@ namespace Window.WebView.Tests
                 void Again()
                 {
                     _engine.Dispose();
-                    _engine = new WebEngine(_root);
+                    _engine = new WebEngine(_root, HoldWatch.Instance);
                 }
 
                 Process old;
@@ -538,7 +538,7 @@ namespace Window.WebView.Tests
             {
                 try
                 {
-                    _engine = new WebEngine(root);
+                    _engine = new WebEngine(root, HoldWatch.Instance);
                     // The one that is held then: a test can have made another.
                     try { body(); }
                     finally { _engine.Dispose(); }

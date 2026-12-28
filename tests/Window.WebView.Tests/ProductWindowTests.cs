@@ -19,6 +19,7 @@ using mbi.window.core;
 using mbi.window.pages;
 using mbi.window.web;
 using mbi.window.webview;
+using mbiXaddin.PlatformBridge;
 using Xunit;
 
 namespace Window.WebView.Tests
@@ -370,7 +371,7 @@ namespace Window.WebView.Tests
         [Fact]
         public void The_window_a_product_makes_has_Windows_own_clipboard()
         {
-            var engine = new WebEngine(Path.Combine(Path.GetTempPath(), "mbi-no-browser"));
+            var engine = new WebEngine(Path.Combine(Path.GetTempPath(), "mbi-no-browser"), HoldWatch.Instance);
             _ends.Add(engine);
             var window = new ProductWindow(_windows, _windows, _frame, engine, _store, _log, "DuctX", FakeWindows.Near, "web", settings => _theme(settings), "DuctX", "1.2.3", CultureInfo.InvariantCulture.NumberFormat,
                 File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));

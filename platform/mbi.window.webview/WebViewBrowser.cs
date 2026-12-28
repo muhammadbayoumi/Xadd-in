@@ -1,7 +1,6 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using mbi.platform.modules;
@@ -21,9 +20,9 @@ namespace mbi.window.webview
         // After so many turns of the wait with no answer the browser hangs.
         private const int MostSilent = 5;
 
-        // How long the control's end may hold the thread before the browser is ended for it, ms. It is our own number, the same five seconds
+        // How long the control's end may hold the thread before the browser is ended for it. It is our own number, the same five seconds
         // that a question has.
-        private const int LongestEnd = 5000;
+        private static readonly TimeSpan LongestEnd = TimeSpan.FromSeconds(5);
 
         // "The requested resource is in use": the data folder is still held by a browser that has ended.
         private const int FolderInUse = unchecked((int)0x800700AA);
@@ -143,27 +142,20 @@ namespace mbi.window.webview
             }
 
             bool late = false;
-            using (var ended = new ManualResetEvent(false))
+            IDisposable watch = _engine.Watch.Start(LongestEnd, () =>
             {
-                // Its own thread: this one is held, and the pool's can all be busy.
-                var watch = new Thread(() =>
-                {
-                    if (ended.WaitOne(LongestEnd)) return;
-                    late = true;
-                    Kill(process);
-                }) { IsBackground = true, Name = "The end of the page's browser" };
-                watch.Start();
-                try
-                {
-                    _view.Dispose();
-                }
-                finally
-                {
-                    ended.Set();
-                    watch.Join();
-                    // Also where the control's end has failed: the folder of a browser that was ended is not used again.
-                    if (late) _engine.Abandon(_environment);
-                }
+                late = true;
+                Kill(process);
+            });
+            try
+            {
+                _view.Dispose();
+            }
+            finally
+            {
+                watch.Dispose();
+                // Also where the control's end has failed: the folder of a browser that was ended is not used again.
+                if (late) _engine.Abandon(_environment);
             }
 
             if (late) _log.Warning("The page's browser held the closing and was ended.");
