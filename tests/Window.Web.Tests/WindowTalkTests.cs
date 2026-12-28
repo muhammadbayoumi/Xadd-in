@@ -599,7 +599,7 @@ namespace Window.Web.Tests
             Ready(talk, Run);
             Say(talk, "open", $",\"project\":\"{sample.Key}\",\"page\":\"sheet\",\"tab\":\"\"");
             Run();
-            Say(talk, "picked", ",\"room\":\"page\",\"entity\":\"row:sizes/P-1\"");
+            Say(talk, "picked", $",\"room\":\"page\",\"project\":\"{sample.Key}\",\"page\":\"sheet\",\"tab\":\"\",\"entity\":\"row:sizes/P-1\"");
             string go = Assert.Single(Run(), m => m.StartsWith("{\"t\":\"go\""));
             Assert.Contains("\"row\":1", go);
             Assert.Contains("\"stay\":false", go);
@@ -717,14 +717,41 @@ namespace Window.Web.Tests
                 var names = messages[1].Replace("\\\"", "\"").Split(new[] { " id=\"" }, StringSplitOptions.None).Skip(1);
                 Assert.NotEmpty(names);
                 foreach (var name in names) Assert.True(ids.Add(name.Split('"')[0]));
-                foreach (string key in new[] { "side", "page" })
-                    Say(talk, "picked", $",\"room\":\"{room}\",\"entity\":\"row:{key}\"");
+                void Pick(string entity, string of, string page, string tab) =>
+                    Say(talk, "picked", $",\"room\":\"{room}\",\"project\":\"{of}\",\"page\":\"{page}\",\"tab\":\"{tab}\",\"entity\":\"row:{entity}\"");
+                bool own = room == "page";
+                foreach (string key in new[] { "side", "page" }) Pick(key, sample.Key, own ? "one" : "", own ? "" : "tab");
+                // A press on the drawing that was there before.
+                Pick(room, "other", own ? "one" : "", own ? "" : "tab");
+                Pick(room, sample.Key, own ? "other" : "", own ? "" : "other");
             }
             Assert.Equal(new[] { "page", "side" }, picks);
             pages.Tell();
             Assert.DoesNotContain("drawing", Kinds(Run()));
             talk.Resize(1300, 800);
             Assert.DoesNotContain("drawing", Kinds(Run()));
+        }
+
+        [Fact]
+        public void One_drawing_in_two_tabs_or_projects_is_sent_for_each()
+        {
+            // The page names the tab a drawing came for when it is pressed.
+            using var sample = DuctX.Sample(this);
+            using var talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
+            var line = new Polyline(default, new[] { new Point2(0, 0), new Point2(1, 8) }, false, new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
+            var body = new DrawingBody(new[] { DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v")) }, "v");
+            talk.Add(new FrameProject(sample, new Pages { Tabs = new[] { new SideTab("tab", "Tab"), new SideTab("two", "Two") }, Drawing = body, Page = body }, Array.Empty<string>()));
+            Ready(talk, Run);
+            foreach (string tab in new[] { "two", "tab" })
+            {
+                Say(talk, "open", $",\"project\":\"{sample.Key}\",\"page\":\"\",\"tab\":\"{tab}\"");
+                Assert.Equal(new[] { "frame", "pane", "drawing" }, Kinds(Run()));
+            }
+            using var other = DuctX.Sample(this);
+            talk.Add(new FrameProject(other, new Pages { Tabs = new[] { new SideTab("tab", "Tab") }, Drawing = body, Page = body }, Array.Empty<string>()));
+            Run();
+            Assert.True(talk.Show(other.Key));
+            Assert.Contains(Run(), m => m.StartsWith("{\"t\":\"drawing\"") && m.Contains("\"room\":\"side\""));
         }
 
         private sealed class Pages : IProductPages
