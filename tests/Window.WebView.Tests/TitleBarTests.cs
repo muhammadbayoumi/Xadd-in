@@ -353,6 +353,46 @@ namespace Window.WebView.Tests
             Assert.Empty(_api.Commands);
         }
 
+        // While the browser is silent a press waits, and Windows is not asked for what would wait for the browser.
+        [Fact]
+        public void The_last_press_that_came_while_the_browser_was_silent_is_done_once_it_answers()
+        {
+            bool silent = true;
+            _window.BrowserSilent = () => silent;
+            _window.DrawTitleBar(_api, Color.Red);
+            void Press(int hit)
+            {
+                foreach (int message in new[] { 0xA1, 0xA2 }) SendMessage(Buttons.Handle, message, new IntPtr(hit), IntPtr.Zero);
+            }
+
+            Press(9);
+            Press(8);
+            _window.BrowserAsked();
+            Assert.Empty(_api.Commands);
+            silent = false;
+            _window.BrowserAsked();
+            _window.BrowserAsked();
+            Assert.Equal(new[] { 0xF020 }, _api.Commands);
+
+            // Another button, which waits for nothing, takes its place.
+            silent = true;
+            Press(9);
+            Press(20);
+            Assert.Equal(new[] { 0xF020, 0xF060 }, _api.Commands);
+            silent = false;
+            _window.BrowserAsked();
+            Assert.Equal(2, _api.Commands.Count);
+
+            // It goes with the page.
+            silent = true;
+            Press(9);
+            _window.GiveTitleBarBack();
+            _window.DrawTitleBar(_api, Color.Red);
+            silent = false;
+            _window.BrowserAsked();
+            Assert.Equal(2, _api.Commands.Count);
+        }
+
         // Windows paints it as it was when it went, until it is told.
         [Fact]
         public void The_title_bar_given_back_is_told_whether_the_window_is_in_front()
