@@ -38,10 +38,17 @@ namespace mbi.window.webview
         /// alone. Each program takes a folder of its own in it, since two that share one can fail to open. The user's work is
         /// not saved there, but the dump of a crashed page can hold what the page showed.
         /// </summary>
-        public WebEngine(string dataRoot)
+        /// <param name="dataRoot">The folder.</param>
+        /// <param name="watch">Ends a browser that holds the thread as its window closes.</param>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        public WebEngine(string dataRoot, IHoldWatch watch)
         {
             _dataRoot = dataRoot ?? throw new ArgumentNullException(nameof(dataRoot));
+            Watch = watch ?? throw new ArgumentNullException(nameof(watch));
         }
+
+        /// <summary>The host's watch over a closing.</summary>
+        internal IHoldWatch Watch { get; }
 
         /// <summary>The environment, made the first time and again after <see cref="Forget"/>.</summary>
         internal Task<CoreWebView2Environment> EnvironmentAsync()
