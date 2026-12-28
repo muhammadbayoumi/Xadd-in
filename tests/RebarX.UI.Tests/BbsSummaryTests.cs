@@ -22,7 +22,7 @@ namespace RebarX.UI.Tests
         {
             // A ring has its shape code, 75 in BS 8666:2005 (#669), so the summary adds no line for rings; and 18,000 mm stock
             // bars hold the example's longest run, so no cutting notice is left (#1447).
-            Assert.Equal(new[] { "Errors 0 \u00B7 Warnings 1 \u00B7 Info 0", "Every pile type is complete.", ExampleGap },
+            Assert.Equal(new[] { "Errors 0 \u00B7 Warnings 0 \u00B7 Info 0", "Every pile type is complete." },
                          Lines(Example.SettingsWithStock(18000)));
         }
 
@@ -33,11 +33,10 @@ namespace RebarX.UI.Tests
             // under the To of the zone the run ends in.
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 2",
+                "Errors 0 \u00B7 Warnings 0 \u00B7 Info 2",
                 "Every pile type is complete.",
                 ExampleCage,
                 ExampleLap,
-                ExampleGap,
             }, Lines());
         }
 
@@ -49,12 +48,11 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 2 \u00B7 Info 2",
+                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 2",
                 "Every pile type is complete.",
                 ExampleCage,
                 "RebarX_PileTypes row 5, Pile count: P1's Pile count is 3, but Piles has 24 piles of that type. " + CountAdvice,
                 ExampleLap,
-                ExampleGap,
             }, Lines(types));
         }
 
@@ -110,7 +108,7 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 3 \u00B7 Info 2",
+                "Errors 0 \u00B7 Warnings 2 \u00B7 Info 2",
                 "Every pile type is complete.",
                 // No pile gives a toe, and the example's bottom cover is 0 (#1561).
                 "RebarX_Settings row 5, Bottom cover: P1's last ring and spiral turn stand no lower than 17,925 mm, 75 mm above the pile's toe. The cage ends 0 mm above the toe, and its main bars go on to its end,"
@@ -118,7 +116,6 @@ namespace RebarX.UI.Tests
                 ExampleCage,
                 "RebarX_PileTypes row 5, Pile count: P1 has no piles. Its bars are listed for one pile, and its totals are zero. Correct Pile count in Pile types, or add its piles to Piles",
                 ExampleLap,
-                ToeGap,
             }, Lines(types, piles));
         }
 
@@ -146,11 +143,10 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 1 \u00B7 Warnings 2 \u00B7 Info 2",
+                "Errors 1 \u00B7 Warnings 1 \u00B7 Info 2",
                 ExampleCage,
                 "RebarX_PileTypes row 5, Pile count: P1's Pile count is 24, but Piles has 2 piles of that type. " + CountAdvice,
                 ExampleLap,
-                ExampleGap,
                 "RebarX_Piles row 5, Pile: Pile A1 is on rows 5, 6 of Piles."
                 + " Each row is counted as a pile of its own. Correct Pile in Piles, or delete the extra rows",
             }, Lines(piles));
@@ -165,7 +161,7 @@ namespace RebarX.UI.Tests
 
             IReadOnlyList<string> lines = Lines(types);
 
-            Assert.Equal("Errors 1 \u00B7 Warnings 1 \u00B7 Info 2", lines[0]);
+            Assert.Equal("Errors 1 \u00B7 Warnings 0 \u00B7 Info 2", lines[0]);
         }
 
         [Fact]
@@ -177,12 +173,11 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 2 \u00B7 Info 2",
+                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 2",
                 "Every pile type is complete.",
                 "RebarX_PileTypes, Pile count: The table has no column 'Pile count', so its cells are read as empty",
                 ExampleCage,
                 ExampleLap,
-                ExampleGap,
             }, Lines(types));
         }
 
@@ -202,12 +197,11 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 2 \u00B7 Info 2",
+                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 2",
                 "Every pile type is complete.",
                 "RebarX_Settings row 5, Stock length: Stock length is 0 mm; 12,000 mm is used. It must be 1,000 to 30,000 mm. Correct Stock length in Settings",
                 ExampleCage,
                 ExampleLap,
-                ExampleGap,
             }, Lines(settings));
         }
 
@@ -233,14 +227,13 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 1 \u00B7 Warnings 2 \u00B7 Info 2",
+                "Errors 1 \u00B7 Warnings 1 \u00B7 Info 2",
                 ExampleCage,
                 "RebarX_LongitudinalZones row 5: The key 'P1 / 1' is also on row 6",
                 "RebarX_LongitudinalZones row 5, Length: " + ExampleLapWords,
                 "RebarX_LongitudinalZones row 5, Count: P1's 10 added bars start at 6,500 mm. You entered 8,000 mm. "
                 + "Settings starts added bars one lap above their zone. Choose At zone top to start them where you entered",
                 "RebarX_LongitudinalZones row 6: The key 'P1 / 1' is also on row 5",
-                ExampleGap,
             }, Lines(zones));
         }
 
@@ -252,11 +245,10 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 1 \u00B7 Warnings 1 \u00B7 Info 2",
+                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 2",
                 "RebarX_Settings: The table holds 2 rows; it must hold exactly one",
                 ExampleCage,
                 ExampleLap,
-                ExampleGap,
             }, Lines(settings));
         }
 
@@ -278,12 +270,6 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>The summary of the example workbook with the tables given in place of its own: one read and one build.</summary>
-        private const string GapStart = "RebarX_RingZones row 5, Spacing: P1's last two rings are ";
-        private const string GapEnd = " mm apart from 0 to 18,000 mm. You entered 2,000 mm. "
-            + "Settings puts a ring at the bottom of each zone. Choose From top to leave it out";
-        private const string ExampleGap = GapStart + "1,925" + GapEnd;
-        private const string ToeGap = GapStart + "1,850" + GapEnd;
-
         /// <summary>The words of the example's one cutting notice, the K-06 of its run over a stock bar (#1447).</summary>
         private const string ExampleLapWords = "Bars P1-01 and P1-02 lap from 10,500 to 12,000 mm. The H25 bars run 18,000 mm with 12,000 mm"
                                                + " stock bars";
