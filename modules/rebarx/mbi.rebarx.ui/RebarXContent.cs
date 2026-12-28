@@ -907,21 +907,31 @@ namespace mbi.rebarx.ui
             // The window reads the item's words again when it redraws.
             _context?.Redraw();
 
+            string deleted = write.DeletedSheets.Count == 0 ? "" : "Calculate deleted " + string.Join(", ", write.DeletedSheets)
+                + (write.DeletedSheets.Count == 1 ? " and any edits on it." : " and any edits on them.");
             if (write.Status == ResultSheetsWriteStatus.Written)
             {
+                if (_calculate.SchedulesNotRead.Count > 0)
+                {
+                    _context?.Log?.Warning(_calculate.ScheduleWarning);
+                    _context?.Dialogs?.Warn(RebarXCalculate.ScheduleTitle, _calculate.ScheduleWarning);
+                }
+                if (deleted.Length > 0) _context?.Dialogs?.Warn(RebarXModule.Name, deleted);
                 // The side pane opens on the drawing of the tables just calculated, so the user sees it has content (#1287).
                 _context?.ShowTab(RebarXDrawingTab.TabId);
                 return;
             }
-            if (write.CutOffSheet != null)
+            if (write.CutOffSheet != null && write.PrintedAction == PrintedOperation.None)
             {
                 // The sheet is left as far as the write got, and the next press may refuse it: the owner's words say what to do
                 // (#533 item 1).
                 _context?.Dialogs?.Warn(ResultSheetsCopy.CutOffTitle(RebarXModule.Name),
-                                        ResultSheetsCopy.CutOffBody(RebarXModule.Name, write.CutOffSheet));
+                                        ResultSheetsCopy.CutOffBody(RebarXModule.Name, write.CutOffSheet) + Deletions());
                 return;
             }
-            WarnNotWritten(WhyNotWritten(write));
+            WarnNotWritten(WhyNotWritten(write), ResultSheetsCopy.WhyNot(write) + Deletions());
+
+            string Deletions() => deleted.Length == 0 ? "" : Environment.NewLine + deleted;
         }
 
         // Bar schedule after a press that wrote the sheet (#1097): the table read again, the page's body made again where the
@@ -954,10 +964,10 @@ namespace mbi.rebarx.ui
         // A press that wrote nothing: its reason goes to the log first, since the dialog sends the user there, and then one
         // dialog says so. One dialog for every such ending is the owner's choice ("One dialog (Recommended)", 2026-12-20,
         // #1095); a reason of its own for each waits for #296.
-        private void WarnNotWritten(string reason)
+        private void WarnNotWritten(string reason, string body = null)
         {
-            _context?.Log?.Warning("RebarX could not write the BBS sheet (" + reason + ").");
-            _context?.Dialogs?.Warn(RebarXCalculate.WriteFailedTitle(RebarXModule.Name), RebarXCalculate.WriteFailedBody);
+            _context?.Log?.Warning("RebarX could not finish the results (" + reason + ").");
+            _context?.Dialogs?.Warn(RebarXCalculate.WriteFailedTitle(RebarXModule.Name), body ?? RebarXCalculate.WriteFailedBody);
         }
 
         // Choose element › Pile, from the press of its item: creates the ten tables and the Settings row, logs what the

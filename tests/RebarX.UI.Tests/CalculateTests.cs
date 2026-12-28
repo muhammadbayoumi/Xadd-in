@@ -112,6 +112,88 @@ namespace RebarX.UI.Tests
             Assert.Equal("RebarX BBS", sheet.Name);
         }
 
+        /// <summary>Refused form inputs hold back only the printed sheets.</summary>
+        [Theory]
+        [InlineData("Parties")]
+        [InlineData("Revisions")]
+        [InlineData("Parties and Revisions")]
+        public void Locked(string names)
+        {
+            var reader = Reader.OfExample();
+            if (names.Contains("Parties")) reader.Locked.Add(RebarXTables.Parties);
+            if (names.Contains("Revisions")) reader.Locked.Add(RebarXTables.Revisions);
+            var context = new Context();
+            var sheets = new Sheets { Answer = AWrittenWrite() };
+            using var content = Window(context, reader, sheets, TextHasher.Instance);
+            Item(content).Place.Press();
+            Assert.Null(sheets.Calls.Single().Set.Printed);
+            Assert.Equal("RebarX BBS", sheets.Calls.Single().Set.Sheets.Single().Name);
+            string body = "Excel could not read " + names + ", which the A4 bar schedules print. Any A4 bar schedule already in this workbook is from an earlier Calculate. Finish editing in Excel, then press Recognize again, and Calculate.";
+            Assert.Equal(("RebarX did not write the A4 bar schedules", body), Assert.Single(context.Warned));
+            Assert.Contains(body, context.Warnings);
+            reader.Locked.Clear();
+            RecognizeAgain(content);
+            Item(content).Place.Press();
+            Assert.Single(context.Warned);
+            Assert.Single(sheets.Calls.Last().Set.Printed);
+        }
+
+        /// <summary>Title and revision come from the tables independently of the pile stamp.</summary>
+        [Fact]
+        public void Form_inputs()
+        {
+            var sheets = new Sheets { Answer = AWrittenWrite() };
+            var calculate = new RebarXCalculate(sheets, TextHasher.Instance, Workbook, () => Pressed);
+            var reads = Reads(PileTables.References, WriteOutcome.Locked, PileTables.Revisions,
+                Example.Settings(Example.SettingsRow().Concat(new object[] { "Tower", "AB", "CD" }).ToArray()),
+                Sheet.Read(RebarXTables.Parties, Sheet.Row("Contractor", "Builder")));
+            calculate.Run(reads);
+            var first = Assert.Single(sheets.Calls.Single().Set.Printed);
+            reads[RebarXTables.Revisions] = ReadResult.Of(Sheet.Read(RebarXTables.Revisions,
+                Sheet.Row("A", "2026-01-01", "First"), Sheet.Row("B", "2026-02-01", "Second")));
+            calculate.Run(reads);
+            var next = Assert.Single(sheets.Calls.Last().Set.Printed);
+            Assert.Equal(sheets.Calls.First().Fingerprint, sheets.Calls.Last().Fingerprint);
+            Assert.NotEqual(first.Fingerprint(TextHasher.Instance), next.Fingerprint(TextHasher.Instance));
+            foreach (string text in new[] { "PROJECT: Tower", "Builder", "PREPARED BY: AB", "CD", "B", "DATE REVISED: 2026-02-01" })
+                Assert.Contains(text, next.Cells.Select(c => c.Value.Text));
+            calculate.Run(Reads(missing: PileTables.Types));
+            Assert.Empty(sheets.Calls.Last().Set.Printed);
+        }
+
+        /// <summary>Report protection or a partial write and name every deleted form.</summary>
+        [Theory]
+        [InlineData(PrintedOperation.None)]
+        [InlineData(PrintedOperation.Delete)]
+        [InlineData(PrintedOperation.Create)]
+        [InlineData(PrintedOperation.Rewrite)]
+        public void Form_failure(PrintedOperation action)
+        {
+            bool blocked = action == PrintedOperation.None;
+            var answer = blocked ? ResultSheetsWrite.Blocked(ResultSheetsBlock.SheetProtected, "P1 bar schedule")
+                : ResultSheetsWrite.Failed(AWrittenWrite().Sheets, "P1 bar schedule", action == PrintedOperation.Rewrite,
+                    null, new InvalidOperationException(), deletedSheets: new[] { "P2 bar schedule" }, printedAction: action);
+            var context = new Context();
+            var reader = Reader.OfExample();
+            if (blocked) reader.Locked.Add(RebarXTables.Parties);
+            using var content = Window(context, reader, new Sheets { Answer = answer }, TextHasher.Instance);
+            Item(content).Place.Press();
+            Assert.Equal(blocked ? "The sheet P1 bar schedule is protected. Unprotect it." :
+                ResultSheetsCopy.WhyNot(answer) + Environment.NewLine + "Calculate deleted P2 bar schedule and any edits on it.", Assert.Single(context.Warned).Item2);
+            Assert.Equal(InputsChanged, Item(content).Text);
+        }
+
+        /// <summary>A successful write names all deleted sheets on one line.</summary>
+        [Fact]
+        public void Deleted_forms()
+        {
+            var context = new Context();
+            var sheets = new Sheets { Answer = ResultSheetsWrite.Written(AWrittenWrite().Sheets, new[] { "P2 bar schedule", "P3 bar schedule" }) };
+            using var content = Window(context, Reader.OfExample(), sheets, TextHasher.Instance);
+            Item(content).Place.Press();
+            Assert.Equal("Calculate deleted P2 bar schedule, P3 bar schedule and any edits on them.", Assert.Single(context.Warned).Item2);
+        }
+
         // ---- What it writes ----
 
         [Fact]
@@ -264,7 +346,7 @@ namespace RebarX.UI.Tests
                 Assert.Contains("Refused", warning);
                 Assert.Contains("TablesElsewhere", warning);
                 Assert.Contains("RebarX BBS", warning);
-                Assert.Equal((RebarXCalculate.WriteFailedTitle("RebarX"), FailedBody), Assert.Single(context.Warned));
+                Assert.Equal((FailedTitle, ResultSheetsCopy.WhyNot(sheets.Answer)), Assert.Single(context.Warned));
                 Assert.Equal("log", context.First);
                 Assert.Equal(1, context.Redraws);
             }
@@ -291,7 +373,7 @@ namespace RebarX.UI.Tests
                 Assert.Contains("Blocked", warning);
                 Assert.Contains(block.ToString(), warning);
                 Assert.Equal(!wholeWorkbook, warning.Contains("RebarX BBS"));
-                Assert.Equal((FailedTitle, FailedBody), Assert.Single(context.Warned));
+                Assert.Equal((FailedTitle, ResultSheetsCopy.WhyNot(sheets.Answer)), Assert.Single(context.Warned));
                 Assert.Equal(InputsChanged, item.Text);
             }
         }
@@ -317,7 +399,7 @@ namespace RebarX.UI.Tests
                 Assert.Contains("InvalidOperationException", warning);
                 Assert.Contains("RebarX BBS", warning);
                 Assert.DoesNotContain("somebody", warning);
-                Assert.Equal((FailedTitle, FailedBody), Assert.Single(context.Warned));
+                Assert.Equal((FailedTitle, ResultSheetsCopy.WhyNot(sheets.Answer)), Assert.Single(context.Warned));
                 Assert.Equal(InputsChanged, item.Text);
             }
         }
@@ -552,6 +634,7 @@ namespace RebarX.UI.Tests
         /// <summary>A workbook's tables by id, the example's seven; the test may change them while the window is open.</summary>
         private sealed class Reader : ITableReader
         {
+            internal readonly HashSet<TableSchema> Locked = new HashSet<TableSchema>();
             private readonly Dictionary<string, TableSnapshot> _tables = new Dictionary<string, TableSnapshot>(StringComparer.Ordinal);
 
             /// <summary>The example workbook: each of the seven tables as the example has it.</summary>
@@ -570,6 +653,7 @@ namespace RebarX.UI.Tests
 
             public ReadResult Read(TableSchema schema)
             {
+                if (Locked.Contains(schema)) return ReadResult.Fail(WriteOutcome.Locked, null);
                 TableSnapshot found;
                 return _tables.TryGetValue(schema.TableId, out found) ? ReadResult.Of(found) : ReadResult.Fail(WriteOutcome.Missing, null);
             }
