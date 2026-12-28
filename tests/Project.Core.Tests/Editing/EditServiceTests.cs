@@ -734,6 +734,20 @@ namespace Platform.Tests.Editing
             Assert.Equal(new[] { N(10), N(15) }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
         }
 
+        // One out and one in, so that as many rows are alike as before: counting them tells nothing.
+        [Fact]
+        public void Rows_that_were_numbered_again_are_noticed_though_as_many_are_alike()
+        {
+            var rig = new Rig(Row(1, "x", 10), Row(2, "x", 15));
+            RowRef one = rig.At(HeaderRow + 1);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("In").InsertRow("items", 2, new Dictionary<string, CellValue> { ["No"] = N(3), ["Name"] = T("x"), ["Length"] = N(10) })).Status);
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, Headers, new[] { Row(1, "x", 15), Row(2, "x", 10), Row(3, "x", 15) });
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", one, "Length", N(25))).Status);
+            Assert.Equal(new[] { N(15), N(10), N(15) }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
+        }
+
         // The user changed the other twin in Excel, and swapped nothing: each number is its own row's still.
         [Fact]
         public void Twins_of_which_the_user_changed_one_stay_themselves()

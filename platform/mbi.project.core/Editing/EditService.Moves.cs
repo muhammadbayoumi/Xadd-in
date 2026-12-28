@@ -41,7 +41,7 @@ namespace mbi.platform.editing
             if (before == null || !RowIndex.Of(before).ByKey.TryGetValue(row.Key, out were)) return true;
             int place = were.Count > 1 ? -1 : written.From.IndexOf(were[0].SheetRow - before.HeaderRow - 1);
             return place >= 0 && !_schemaOf[before.TableId].KeyHeaders.Any(key => written.Cells.ContainsKey(Unread.Cell(now.HeaderRow + 1 + place, key)))
-                   && !NumberedAgain(LeftBy(before, now, written), now, row.Key);
+                   && !NumberedAgain(LeftBy(before, now, written), now, row.Key, true);
         }
 
         // The table as the window left it, and the reads and the write it was made of, so that all the rows that wait compare with one.
@@ -164,7 +164,14 @@ namespace mbi.platform.editing
         /// one is enough: a value that is kept with its reason is better than one in another row (#2528).
         /// </para>
         /// </summary>
-        private bool NumberedAgain(TableSnapshot before, TableSnapshot now, string key)
+        /// <param name="before">The table before, or as the window left it.</param>
+        /// <param name="now">The table now.</param>
+        /// <param name="key">The key.</param>
+        /// <param name="isLeft">
+        /// Whether that is known to the last cell, since the window left it so (#2688). Then a row that holds something else by now is another one as soon as what it
+        /// held stands anywhere, or what it holds was another row's: as many can be alike as before, with one out and one in.
+        /// </param>
+        private bool NumberedAgain(TableSnapshot before, TableSnapshot now, string key, bool isLeft = false)
         {
             List<RowSnapshot> were, are;
             if (!RowIndex.Of(before).ByKey.TryGetValue(key, out were) || !RowIndex.Of(now).ByKey.TryGetValue(key, out are)) return false;
@@ -175,7 +182,8 @@ namespace mbi.platform.editing
             {
                 bool Same(RowSnapshot row, RowSnapshot other) => columns.All(c => row.At(c) == other.At(c));
                 int Count(TableSnapshot table, RowSnapshot like) => table.Rows.Count(row => Same(row, like));
-                return !Same(here, held) && (Count(now, held) >= Count(before, held) || Count(before, here) >= Count(now, here));
+                if (Same(here, held)) return false;
+                return isLeft ? Count(now, held) > 0 || Count(before, here) > 0 : Count(now, held) >= Count(before, held) || Count(before, here) >= Count(now, here);
             });
         }
 

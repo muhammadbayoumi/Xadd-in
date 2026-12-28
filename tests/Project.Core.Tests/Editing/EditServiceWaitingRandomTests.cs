@@ -161,7 +161,7 @@ namespace Platform.Tests.Editing
                 bool isTouched = random.Next(4) > 0;
                 if (isTouched)
                 {
-                    if (random.Next(3) == 0) sheet.Insert(random.Next(sheet.Count + 1), (-1, "x", None));
+                    if (random.Next(3) == 0) sheet.Insert(random.Next(sheet.Count + 1), (-1, "x", random.Next(2) == 0 ? None : sheet[random.Next(sheet.Count)].Length));
                     else if (random.Next(3) == 0) sheet.RemoveAt(random.Next(sheet.Count));
                     if (random.Next(4) > 0) sheet = sheet.OrderBy(_ => random.Next()).ToList();
                     if (sheet.Count == 0) continue;
