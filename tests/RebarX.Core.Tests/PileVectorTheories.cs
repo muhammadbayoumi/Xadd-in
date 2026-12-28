@@ -155,6 +155,8 @@ namespace RebarX.Core.Tests
                 { "bundle-joint-return", 313 },
                 { "bundle-joint-bottom", 378 },
                 { "bundle-joint-short", 394 },
+                { "bundle-joint-sum", 236 },
+                { "bundle-joint-tie", 324 },
                 { "bundle-comes-back-beside-itself", 338 },     // K-14 for the two different bars that return together
                 { "bundle-first-bar-all-lap", 282 },     // no first bar shorter than its lap
                 { "bundle-grid-first-bar-one-lap-long", 255 },     // nor one just a lap long on the grid

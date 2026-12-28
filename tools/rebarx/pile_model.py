@@ -3540,7 +3540,12 @@ def bundle_cases():
              [(2000, 1, 40), (21100, 3, 20), (21800, 1, 40), (39225, 2, 20)]),
             ("short", "Cut from the bottom, the shorter run limits the overlap and sets the stock lap positions.", 8, 60,
              dict(full="FromBottom", added="OneLapAbove", stopping="OneLap", round_as_code=False),
-             [(825, 1, 25), (15550, 2, 40), (16225, 3, 40), (31300, 1, 25), (32225, 1, 25), (50625, 2, 40)])):
+             [(825, 1, 25), (15550, 2, 40), (16225, 3, 40), (31300, 1, 25), (32225, 1, 25), (50625, 2, 40)]),
+            ("sum", "Both searches fall 1,664 mm short at worst. The measured one falls less short in all, so its cut stays.", 4, 40,
+             dict(added="OneLapAbove", round_as_code=False), [(800, 2, 20), (12200, 2, 20), (12800, 3, 32)]),
+            ("tie", "Both searches fall equally short, by 3,744 mm, so the old cut stays.", 4, None,
+             dict(added="OneLapAbove", stopping="OneLap", round_as_code=False),
+             [(10600, 1, 32), (23400, 3, 32), (26300, 2, 40), (28800, 2, 32), (37300, 3, 40)])):
         pile = warned_pile(cage=zones[-1][0], diameter=1600, laps=(lap, 48, 48), **options)
         pile["preferences"]["projection"] = 40 if options.get("full") == "FromBottom" else 0
         pile["longitudinal"] = [{"type": "P1", "from": a, "to": b, "count": places * k, "bar": d, "bundle": k}
