@@ -7,12 +7,18 @@ using Xunit;
 namespace Platform.Tests.Editing
 {
     /// <summary>
-    /// An undo written at once puts the deleted row back before the numbers below it, and takes it out again where the numbers are
-    /// refused (#2419): only where the table still holds that row alone, so that nothing of the user's goes with it.
+    /// An undo written at once puts the deleted rows back before the numbers below them, and takes them out again where the
+    /// numbers or a later row are refused. The redo of a deletion writes its numbers back where its delete is refused
+    /// (#2419, #2467), and only where the table still holds what the run put there, so that nothing of the user's goes.
     /// </summary>
     public class EditServiceUndoAtOnceTests
     {
         private const string Before = "1a:10 2b:20 3c:30 4d:40", Deleted = "1a:10 2c:30 3d:40";
+
+        /// <summary>Two rows deleted in one gesture: b and c stand together; b and d stand apart.</summary>
+        private const string Together = "1a:10 2d:40", Apart = "1a:10 2c:30";
+
+        private static readonly (string Left, double[] Gone)[] Twos = { (Together, new[] { 2d, 3d }), (Apart, new[] { 2d, 4d }) };
 
         private static readonly TableSchema Schema = new TableSchema("items", "Demo_Items", new[] { "No" }, new[]
         {
@@ -21,19 +27,118 @@ namespace Platform.Tests.Editing
             new ColumnSpec("Length", ColumnType.Number, required: false),
         }, new TableSheetLayout("Items"));
 
-        private readonly InMemoryTableStore _sheet = new InMemoryTableStore(TextHasher.Instance);
-        private readonly Between _store;
-        private readonly EditService _edits;
+        private InMemoryTableStore _sheet;
+        private Between _store;
+        private EditService _edits;
 
-        public EditServiceUndoAtOnceTests()
+        public EditServiceUndoAtOnceTests() => Start(Deleted, 2);
+
+        /// <summary>Starts from the sheet where the rows with these numbers were deleted in one gesture, the others numbered
+        /// again.</summary>
+        private void Start(string left, params double[] gone)
         {
+            _sheet = new InMemoryTableStore(TextHasher.Instance);
             _sheet.Add("items", "Demo_Items", 3, new[] { "No", "Name", "Length" }, new[] { Row(1, "a", 10), Row(2, "b", 20), Row(3, "c", 30), Row(4, "d", 40) });
             _store = new Between(_sheet);
             _edits = new EditService(new[] { Schema }, _store, TextHasher.Instance);
             _edits.Reload();
-            _edits.Submit(new EditBatch("Delete") { DeletesFirst = true }.DeleteRow("items", new RowRef("2", 5))
-                .Set("items", new RowRef("3", 6), "No", N(2)).Set("items", new RowRef("4", 7), "No", N(3)));
-            Assert.Equal(Deleted, Sheet());
+            var delete = new EditBatch("Delete") { DeletesFirst = true };
+            double no = 0;
+            for (double had = 1; had <= 4; had++)
+            {
+                RowRef row = At(had);
+                if (gone.Contains(had)) delete.DeleteRow("items", row);
+                else if (++no != had) delete.Set("items", row, "No", N(no));
+            }
+            _edits.Submit(delete);
+            Assert.Equal(left, Sheet());
+        }
+
+        [Theory]
+        [InlineData(WriteOutcome.Busy, EditStatus.Waiting)]
+        [InlineData(WriteOutcome.Locked, EditStatus.Waiting)]
+        [InlineData(WriteOutcome.Conflict, EditStatus.Refused)]
+        [InlineData(WriteOutcome.Moved, EditStatus.Refused)]
+        [InlineData(WriteOutcome.Failed, EditStatus.Refused)]
+        public void Refused_numbers_leave_the_sheet_and_both_lists_as_they_were_with_two_rows_back(WriteOutcome outcome, EditStatus status)
+        {
+            foreach ((string left, double[] gone) in Twos)
+            {
+                Start(left, gone);
+                for (int time = 0; time < 3; time++)
+                {
+                    EditTicket ticket = Undo(_ => { }, outcome);
+                    Assert.Equal((status, false, left, left), (ticket.Status, ticket.PartlyWritten, Sheet(), Shown()));
+                    Assert.Equal((true, false), (_edits.CanUndo, _edits.CanRedo));
+                }
+                Assert.Equal(EditStatus.Written, _edits.StepAtOnce(true).Status);
+                Assert.Equal(Before, Sheet());
+                Assert.Equal(EditStatus.Written, _edits.StepAtOnce(false).Status);
+                Assert.Equal(left, Sheet());
+            }
+        }
+
+        [Theory]
+        [InlineData(WriteOutcome.Busy, EditStatus.Waiting)]
+        [InlineData(WriteOutcome.Locked, EditStatus.Waiting)]
+        [InlineData(WriteOutcome.Conflict, EditStatus.Refused)]
+        [InlineData(WriteOutcome.Moved, EditStatus.Refused)]
+        [InlineData(WriteOutcome.Failed, EditStatus.Refused)]
+        public void A_row_put_back_is_taken_out_where_a_later_row_is_refused(WriteOutcome outcome, EditStatus status)
+        {
+            Start(Apart, 2, 4);
+            // The rows go back lowest first: d comes back, then Excel refuses to put b back.
+            for (int time = 0; time < 3; time++)
+            {
+                _store.OnInsert = rows => rows[0]["No"] == N(2) ? WriteResult.Fail(outcome, "As asked.") : null;
+                EditTicket ticket = _edits.StepAtOnce(true);
+                Assert.Equal((status, false, Apart, Apart), (ticket.Status, ticket.PartlyWritten, Sheet(), Shown()));
+                Assert.Equal((true, false), (_edits.CanUndo, _edits.CanRedo));
+            }
+            _store.OnInsert = null;
+            Assert.Equal(EditStatus.Written, _edits.StepAtOnce(true).Status);
+            Assert.Equal(Before, Sheet());
+            Assert.Equal(EditStatus.Written, _edits.StepAtOnce(false).Status);
+            Assert.Equal(Apart, Sheet());
+        }
+
+        [Theory]
+        [InlineData(WriteOutcome.Busy, EditStatus.Waiting)]
+        [InlineData(WriteOutcome.Locked, EditStatus.Waiting)]
+        [InlineData(WriteOutcome.Conflict, EditStatus.Refused)]
+        [InlineData(WriteOutcome.Moved, EditStatus.Refused)]
+        [InlineData(WriteOutcome.Failed, EditStatus.Refused)]
+        public void A_redo_whose_delete_is_refused_writes_the_numbers_back_and_leaves_the_sheet_and_both_lists_as_they_were(WriteOutcome outcome,
+                                                                                                                        EditStatus status)
+        {
+            foreach ((string left, double[] gone) in Twos.Prepend((Deleted, new double[] { 2 })))
+            {
+                Start(left, gone);
+                Assert.Equal(EditStatus.Written, _edits.StepAtOnce(true).Status);
+                _store.Written.Clear();
+                for (int time = 0; time < 3; time++)
+                {
+                    EditTicket ticket = Redo(() => { }, outcome);
+                    Assert.Equal((status, false, Before, Before), (ticket.Status, ticket.PartlyWritten, Sheet(), Shown()));
+                    // As before the redo: the undo is done, so one step can be redone again.
+                    Assert.Equal((false, true), (_edits.CanUndo, _edits.CanRedo));
+                }
+                // Each refusal wrote its numbers, then gave them back by one write: the same cells, each proved to hold what
+                // had just been written in it.
+                IReadOnlyList<CellWrite>[] writes = _store.Written.ToArray();
+                Assert.Equal(6, writes.Length);
+                for (int time = 0; time < 3; time++)
+                {
+                    List<CellWrite> forth = writes[2 * time].ToList(), back = writes[2 * time + 1].ToList();
+                    Assert.Equal(forth.Select(w => (w.Row.SheetRow, w.Header)), back.Select(w => (w.Row.SheetRow, w.Header)));
+                    Assert.Equal(forth.Select(w => w.Value), back.Select(w => w.Expected));
+                    Assert.Equal(forth.Select(w => w.Expected), back.Select(w => w.Value));
+                }
+                _store.OnDelete = null;
+                Assert.Equal(EditStatus.Written, _edits.StepAtOnce(false).Status);
+                Assert.Equal(left, Sheet());
+                Assert.Equal((true, false), (_edits.CanUndo, _edits.CanRedo));
+            }
         }
 
         [Theory]
@@ -63,17 +168,68 @@ namespace Platform.Tests.Editing
         [InlineData("first number written", "1a:10 2b:20 3c:30 3d:40")]
         public void A_table_that_changed_between_keeps_every_value_and_the_undo_says_it_was_written_in_part(string what, string left)
         {
-            EditTicket ticket = Undo(writes =>
-            {
-                if (what == "typed in the row") _sheet.SetCell("items", 5, "Length", N(777));
-                else if (what == "sorted") _sheet.MoveRow("items", 5, 7);
-                else if (what == "row above") _sheet.InsertRows(Schema, 0, new[] { new Dictionary<string, CellValue> { ["Length"] = N(5) } });
-                else _sheet.SetCell("items", writes[0].Row.SheetRow, "No", writes[0].Value);
-            }, WriteOutcome.Busy);
+            EditTicket ticket = Undo(writes => Did(what, _sheet, writes), WriteOutcome.Busy);
 
             Assert.Equal((left, left), (Sheet(), Shown()));
             Assert.Equal(PartOutcome.Written, ticket.OutcomeOf(ticket.Batch.Inserts.Single()));
             Assert.Equal((false, false), (_edits.CanUndo, _edits.CanRedo));
+        }
+
+        [Theory]
+        [InlineData("typed in the second row back", "1a:10 2b:20 3c:777 2d:40")]
+        [InlineData("sorted", "1a:10 3c:30 2d:40 2b:20")]
+        [InlineData("row above", ":5 1a:10 2b:20 3c:30 2d:40")]
+        [InlineData("first number written", Before)]
+        public void A_table_that_changed_between_keeps_the_rows_that_came_back_and_the_undo_says_it_was_written_in_part(string what, string left)
+        {
+            Start(Together, 2, 3);
+            EditTicket ticket = Undo(writes => Did(what, _sheet, writes), WriteOutcome.Busy);
+
+            Assert.Equal((left, left), (Sheet(), Shown()));
+            Assert.All(ticket.Batch.Inserts, insert => Assert.Equal(PartOutcome.Written, ticket.OutcomeOf(insert)));
+            Assert.Equal((false, false), (_edits.CanUndo, _edits.CanRedo));
+        }
+
+        [Theory]
+        [InlineData("typed in the number", "1a:10 2b:20 9c:30 3d:40")]
+        [InlineData("sorted", "1a:10 2c:30 3d:40 2b:20")]
+        [InlineData("row above", ":5 1a:10 2b:20 2c:30 3d:40")]
+        [InlineData("row deleted", Deleted)]
+        [InlineData("another row renumbered", "9a:10 2b:20 2c:30 3d:40")]
+        public void A_table_that_changed_between_keeps_the_numbers_and_the_redo_says_it_was_written_in_part(string what, string left)
+        {
+            Assert.Equal(EditStatus.Written, _edits.StepAtOnce(true).Status);
+            EditTicket ticket = Redo(() => Did(what, _sheet), WriteOutcome.Busy);
+
+            Assert.Equal((left, left), (Sheet(), Shown()));
+            Assert.All(ticket.Batch.Sets, set => Assert.Equal(PartOutcome.Written, ticket.OutcomeOf(set)));
+            Assert.Equal((false, false), (_edits.CanUndo, _edits.CanRedo));
+        }
+
+        [Fact]
+        public void The_window_shows_what_was_typed_in_another_row_before_the_numbers_went_back()
+        {
+            Assert.Equal(EditStatus.Written, _edits.StepAtOnce(true).Status);
+            EditTicket ticket = Redo(() => _sheet.SetCell("items", 4, "Length", N(777)), WriteOutcome.Busy);
+
+            Assert.Equal(("1a:777 2b:20 3c:30 4d:40", "1a:777 2b:20 3c:30 4d:40"), (Sheet(), Shown()));
+            Assert.Equal(PartOutcome.Waiting, ticket.OutcomeOf(ticket.Batch.Sets[0]));
+            Assert.Equal((false, true), (_edits.CanUndo, _edits.CanRedo));
+        }
+
+        [Fact]
+        public void An_undo_whose_delete_is_refused_still_leaves_the_cells_it_wrote_and_says_it_was_written_in_part()
+        {
+            var added = new Dictionary<string, CellValue> { ["No"] = N(5), ["Name"] = CellValue.FromText("e"), ["Length"] = N(50) };
+            _edits.Submit(new EditBatch("Add").Set("items", At(1), "Length", N(15)).InsertRow("items", 3, added));
+            _store.OnDelete = () => WriteResult.Fail(WriteOutcome.Busy, "As asked.");
+
+            EditTicket ticket = _edits.StepAtOnce(true);
+
+            // Only a redo of a deletion writes its numbers back. Here the cell stays as the undo wrote it, and the
+            // step is lost with it.
+            Assert.Equal(("1a:10 2c:30 3d:40 5e:50", "1a:10 2c:30 3d:40 5e:50"), (Sheet(), Shown()));
+            Assert.Equal((EditStatus.Waiting, false, false), (ticket.Status, _edits.CanUndo, _edits.CanRedo));
         }
 
         [Fact]
@@ -107,6 +263,33 @@ namespace Platform.Tests.Editing
             return _edits.StepAtOnce(true);
         }
 
+        /// <summary>Redoes while Excel refuses the delete of rows, after the user did something in the sheet.</summary>
+        private EditTicket Redo(Action between, WriteOutcome outcome)
+        {
+            // A row that moved is asked for once more, and Excel answers as before.
+            _store.OnDelete = () =>
+            {
+                between();
+                return WriteResult.Fail(outcome, "As asked.");
+            };
+            return _edits.StepAtOnce(false);
+        }
+
+        /// <summary>What the user does in the sheet between the window's writes, as the case names it.</summary>
+        private static void Did(string what, InMemoryTableStore sheet, IReadOnlyList<CellWrite> writes = null)
+        {
+            if (what == "typed in the row") sheet.SetCell("items", 5, "Length", N(777));
+            else if (what == "typed in the second row back") sheet.SetCell("items", 6, "Length", N(777));
+            else if (what == "typed in the number") sheet.SetCell("items", 6, "No", N(9));
+            else if (what == "sorted") sheet.MoveRow("items", 5, 7);
+            else if (what == "row above") sheet.InsertRows(Schema, 0, new[] { new Dictionary<string, CellValue> { ["Length"] = N(5) } });
+            else if (what == "row deleted") sheet.DeleteRows(Schema, new[] { new RowRef("2", 5) });
+            else if (what == "another row renumbered") sheet.SetCell("items", 4, "No", N(9));
+            else sheet.SetCell("items", writes[0].Row.SheetRow, "No", writes[0].Value);
+        }
+
+        private static RowRef At(double no) => new RowRef(((int)no).ToString(), 3 + (int)no);
+
         private string Sheet() => Text(_sheet.Read(Schema).Snapshot);
 
         private string Shown() => Text(_edits.Current.Tables["items"]);
@@ -117,7 +300,7 @@ namespace Platform.Tests.Editing
 
         private static CellValue[] Row(double no, string name, double length) => new[] { N(no), CellValue.FromText(name), N(length) };
 
-        /// <summary>A sheet where something happens between the row and its numbers.</summary>
+        /// <summary>A sheet where something happens between the window's writes.</summary>
         private sealed class Between : ITableStore
         {
             private readonly InMemoryTableStore _sheet;
@@ -127,19 +310,29 @@ namespace Platform.Tests.Editing
             /// <summary>Answers the next write of cells, once.</summary>
             public Func<IReadOnlyList<CellWrite>, WriteResult> OnWrite;
 
+            /// <summary>Answers every insert of rows while set; null lets the sheet insert.</summary>
+            public Func<IReadOnlyList<IReadOnlyDictionary<string, CellValue>>, WriteResult> OnInsert;
+
+            /// <summary>Answers every delete of rows while set; null lets the sheet delete.</summary>
+            public Func<WriteResult> OnDelete;
+
+            /// <summary>Every write of cells the window asked for, in order.</summary>
+            public List<IReadOnlyList<CellWrite>> Written { get; } = new List<IReadOnlyList<CellWrite>>();
+
             public ReadResult Read(TableSchema schema) => _sheet.Read(schema);
 
             public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes)
             {
+                Written.Add(writes);
                 Func<IReadOnlyList<CellWrite>, WriteResult> answer = OnWrite;
                 OnWrite = null;
                 return answer == null ? _sheet.Write(schema, writes) : answer(writes);
             }
 
             public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) =>
-                _sheet.InsertRows(schema, position, rows);
+                OnInsert?.Invoke(rows) ?? _sheet.InsertRows(schema, position, rows);
 
-            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => _sheet.DeleteRows(schema, rows);
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => OnDelete?.Invoke() ?? _sheet.DeleteRows(schema, rows);
         }
     }
 }

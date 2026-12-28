@@ -737,9 +737,10 @@ namespace mbi.platform.editing
             // Each set's row as the window saw it: once the deletes have moved the rows up, its sheet row names another there.
             Dictionary<PlannedSet, RowSnapshot> was = sets.ToDictionary(s => s, s => RowAt(table, s.Row.SheetRow));
             if (deletes.Count > 0 && work.Batch.DeletesFirst) WriteDeletes();
-            // Restore a single deleted row before changing the numbers below it. An immediate undo never queues a remainder.
-            bool restoreFirst = work.AtOnce && work.Tables.Count == 1 && !work.PartlyWritten && deletes.Count == 0 &&
-                                sets.Count > 0 && work.Inserts.Count == 1;
+            // Written at once, in this one table, with nothing of it written before: what it writes here can be taken back.
+            bool canTakeBack = work.AtOnce && work.Tables.Count == 1 && !work.PartlyWritten;
+            // Restore the deleted rows before changing the numbers below them. An immediate undo never queues a remainder.
+            bool restoreFirst = canTakeBack && deletes.Count == 0 && sets.Count > 0 && work.Inserts.Count > 0;
             if (end == null && sets.Count > 0 && !restoreFirst) WriteSets();
             if (end == null && deletes.Count > 0 && !work.Batch.DeletesFirst) WriteDeletes();
             List<PlannedRow> tracked = Tracked();
@@ -781,20 +782,12 @@ namespace mbi.platform.editing
                 }
             }
 
-            if (restoreFirst && end == null)
-            {
-                WriteSets();
-                // Only claim that nothing changed if the row is out again, and nothing but the row was written.
-                if (end != null && TakeBack())
-                {
-                    work.InsertedAt.Clear();
-                    work.WrittenParts.Clear();
-                    work.PartlyWritten = false;
-                    // The sheet can have changed while the row stood in it.
-                    ReadAgain(schema, ChangeOrigin.Reload, quiet: true);
-                    return end.Status == EditStatus.Waiting ? end : EditTicket.Refused(work.Batch, end.Refusal, end.Detail);
-                }
-            }
+            if (restoreFirst && end == null) WriteSets();
+            // Only claim that nothing changed if every row this run put back is out again, and nothing but them was written.
+            if (restoreFirst && end != null && step.Inserted.Count > 0 && RowsOut()) return AsBefore();
+            // A redo of a deletion writes the numbers, then deletes: refused the delete, the numbers go back. An undo that sets cells
+            // before it deletes, as one of a paste that added a row, keeps its way (#2467 rows 1 and 2).
+            if (work.Kind == StepKind.Redo && canTakeBack && end != null && deletes.Count > 0 && step.Sets.Count > 0 && NumbersBack()) return AsBefore();
 
             // Read the table again when anything was written, or when a refusal says it is not what the window saw.
             if (wrote)
@@ -822,18 +815,41 @@ namespace mbi.platform.editing
             List<PlannedRow> Tracked() => step.Sets.Select(s => s.Row).Distinct()
                                               .Concat(work.InsertedAt.Values.Where(r => r.TableId == tableId)).ToList();
 
-            // The store proves a row by its key alone, which another row can have, or none. So the table is read first: the row stands
-            // where it was put, with all it was given, no row came or went, and no number was written before Excel refused the rest.
-            bool TakeBack()
+            // The ticket of a refusal once nothing this run wrote here is left in the table: the step goes back to its list.
+            EditTicket AsBefore()
             {
-                // Where it was put: a read since then can have followed it to another row of the same key.
-                StepGroup made = step.Inserted.Single();
-                var row = new RowRef(made.Keys[0], table.HeaderRow + 1 + made.Position);
+                work.InsertedAt.Clear();
+                work.WrittenParts.Clear();
+                work.PartlyWritten = false;
+                // The sheet can have changed while the rows, or the numbers, stood in it.
+                ReadAgain(schema, ChangeOrigin.Reload, quiet: true);
+                return end.Status == EditStatus.Waiting ? end : EditTicket.Refused(work.Batch, end.Refusal, end.Detail);
+            }
+
+            // The store proves a row by its key alone, which another row can have, or none. So the table is read first: each row this run
+            // put back stands where it was put, with all it was given, no other row came or went, and no number was written before
+            // Excel refused the rest. The rows go out together, all or none.
+            bool RowsOut()
+            {
+                // Where each was put: a read since then can have followed it to another row of the same key.
+                List<(RowRef Row, StepGroup Group, int Index)> back = step.InsertedRows().ToList();
                 TableSnapshot now = _store.Read(schema).Snapshot;
                 return now != null && now.HeaderRow == table.HeaderRow && now.BodyRowCount == body && now.Headers.SequenceEqual(table.Headers, StringComparer.Ordinal)
-                       && Holds(now, row, made.Values[0], true)
+                       && back.All(r => Holds(now, r.Row, r.Group.Values[r.Index], true))
                        && !sets.Any(s => s.Value != s.Expected && RowAt(now, s.Row.SheetRow)[s.Header] == s.Value)
-                       && _store.DeleteRows(schema, new[] { row }).Outcome == WriteOutcome.Written;
+                       && _store.DeleteRows(schema, back.Select(r => r.Row).ToList()).Outcome == WriteOutcome.Written;
+            }
+
+            // The numbers were written before Excel refused the delete. They go back by one write, each cell proved to hold what this
+            // run wrote in it, and only where the table still holds the rows the write left: a value typed since stays, with the numbers.
+            // A row is named as its write left it, by the key that write may have given it (the step's own record of the set).
+            bool NumbersBack()
+            {
+                TableSnapshot now = _store.Read(schema).Snapshot;
+                return now != null && now.HeaderRow == basis.HeaderRow && now.BodyRowCount == basis.BodyRowCount && now.Headers.SequenceEqual(basis.Headers, StringComparer.Ordinal)
+                       && now.Rows.Select(r => (r.Key, r.SheetRow)).SequenceEqual(expected)
+                       && step.Sets.All(s => RowAt(now, s.Row.Row.SheetRow)[s.Header] == s.After)
+                       && _store.Write(schema, step.Sets.Select(s => new CellWrite(s.Row.Row, s.Header, s.After, s.Before)).ToList()).Outcome == WriteOutcome.Written;
             }
 
             void WriteSets()
