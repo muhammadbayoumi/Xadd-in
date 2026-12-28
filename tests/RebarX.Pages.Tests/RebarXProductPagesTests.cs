@@ -54,10 +54,16 @@ namespace RebarX.Pages.Tests
 
         private readonly ExportProbe _export = new ExportProbe();
 
-        private sealed class ExportProbe : mbi.rebarx.pages.ISheetExport, IDisposable
+        private sealed class ExportProbe : mbi.rebarx.pages.ISheetExport
         {
             public Action Expire;
-            public bool Stopped;
+            /// <summary>What happens while the dialog is open, and what was saved; null for a cancel.</summary>
+            public Func<string> Dialog = () => "Saved example.pdf.";
+            public Func<bool> Alive;
+            /// <summary>Each export that was asked for: true for CAD.</summary>
+            public readonly List<bool> Runs = new List<bool>();
+            /// <summary>The time of each status line.</summary>
+            public readonly List<Time> Times = new List<Time>();
             public mbi.rebarx.ui.RebarXSheets Written;
             public string Mark;
             public bool Can(mbi.rebarx.ui.RebarXSheets sheets, string mark) => sheets?.SheetOf(mark, out _) != null;
@@ -74,17 +80,25 @@ namespace RebarX.Pages.Tests
                 Assert.Equal("12-three-types", projectName);
                 Written = sheets;
                 Mark = mark;
-                return "Saved example.pdf.";
+                Alive = alive;
+                Runs.Add(cad);
+                return Dialog();
             }
 
             public IDisposable After(int milliseconds, Action action)
             {
                 Assert.Equal(4000, milliseconds);
                 Expire = action;
-                return this;
+                var time = new Time();
+                Times.Add(time);
+                return time;
             }
 
-            public void Dispose() => Stopped = true;
+            public sealed class Time : IDisposable
+            {
+                public bool IsStopped;
+                public void Dispose() => IsStopped = true;
+            }
         }
 
         private ButtonSlot Pdf()
@@ -113,8 +127,105 @@ namespace RebarX.Pages.Tests
             }
         }
 
+        private ButtonSlot Cad()
+        {
+            var cad = Assert.Single(_pages.Content.Page("drawing").Export.Alternatives);
+            return new ButtonSlot(ButtonScope.PerProduct, cad.Id, "file", cad.Action);
+        }
+
         [Fact]
-        public void Export_explains_an_omitted_type()
+        public void Export_takes_no_press_while_it_asks_and_takes_one_after_a_cancel()
+        {
+            Open("12-three-types");
+            _ = Sheets;
+            int told = 0;
+            _pages.ContentChanged += () => told++;
+            _export.Dialog = () =>
+            {
+                Assert.False(Pdf().Press());
+                Assert.False(Cad().Press());
+                return null;
+            };
+            Assert.True(Pdf().Press());
+            Assert.Equal(0, told);
+            Assert.Empty(_export.Times);
+            _export.Dialog = () => "Saved example.dwg.";
+            Assert.True(Cad().Press());
+            Assert.Equal(new[] { false, true }, _export.Runs);
+        }
+
+        [Fact]
+        public void A_window_closed_under_the_dialog_is_not_alive()
+        {
+            Open("12-three-types");
+            _ = Sheets;
+            _export.Dialog = () =>
+            {
+                _pages.Dispose();
+                Assert.False(_export.Alive());
+                return null;
+            };
+            Assert.True(Pdf().Press());
+            Assert.False(Pdf().Press());
+            Assert.Single(_export.Runs);
+        }
+
+        [Fact]
+        public void An_edit_at_the_press_that_stops_the_type_asks_nothing_and_the_page_says_why()
+        {
+            Open("12-three-types");
+            Sheets.Choice.Choose("P1");
+            _ = Sheets;
+            Change("PileTypes", "Diameter", CellValue.FromNumber(100));
+            Assert.True(Pdf().Press());
+            Assert.Empty(_export.Runs);
+            Assert.Null(Sheets.Shown.Sheet);
+            Assert.StartsWith("Not drawn: P1 (", Sheets.Shown.WhyNone);
+            Assert.Equal(Sheets.Shown.WhyNone, Pdf().ReasonText);
+            Assert.False(Pdf().Press());
+        }
+
+        [Fact]
+        public void Export_says_why_where_nothing_can_be_read()
+        {
+            Open();
+            ((RebarXProject)_project.Work).Core.Make = (_, _) => throw new InvalidOperationException();
+            Edit();
+            _ = Sheets;
+            Assert.False(Pdf().Press());
+            Assert.Equal("RebarX could not draw the pile types. The log has the cause.", Pdf().ReasonText);
+        }
+
+        [Fact]
+        public void A_second_export_stops_the_time_of_the_first()
+        {
+            Open("12-three-types");
+            _ = Sheets;
+            Assert.True(Pdf().Press());
+            Assert.False(Assert.Single(_export.Times).IsStopped);
+            Assert.True(Pdf().Press());
+            Assert.Equal(new[] { true, false }, _export.Times.Select(time => time.IsStopped));
+        }
+
+        /// <summary>A type that the drawings leave out: the button gives the page's own reason, and the writer is not asked.</summary>
+        [Fact]
+        public void Export_of_a_type_that_is_not_drawn_gives_the_reason_of_the_page()
+        {
+            Open("12-three-types");
+            string mark = Sheets.Choice.Chosen;
+            Assert.Equal(ButtonState.Active, Pdf().State);
+            var row = _project.Edits.Current.Tables[mbi.rebarx.core.PileTables.Types].Rows.Single(r => r.Key == mark);
+            Assert.Equal(EditStatus.Written, _project.Edits.Submit(new EditBatch("Type").Set(mbi.rebarx.core.PileTables.Types,
+                new RowRef(row.Key, row.SheetRow), "Diameter", CellValue.FromNumber(0))).Status);
+            string reason = Sheets.Shown.WhyNone;
+            Assert.StartsWith("Not drawn: " + mark + " (", reason);
+            Assert.Equal(reason, Pdf().ReasonText);
+            Assert.False(Pdf().Press());
+            Assert.Null(_export.Written);
+        }
+
+        [Fact]
+        public void Export_explains_a_type_whose_sheet_does_not_compose()
         {
             Open("13-wrong-input");
             var reason = Sheets.Shown.WhyNone;
@@ -146,7 +257,7 @@ namespace RebarX.Pages.Tests
             if (close)
             {
                 _pages.Dispose();
-                Assert.True(_export.Stopped);
+                Assert.True(Assert.Single(_export.Times).IsStopped);
             }
             _export.Expire();
             Assert.Equal(close ? 1 : 2, changes.Count);

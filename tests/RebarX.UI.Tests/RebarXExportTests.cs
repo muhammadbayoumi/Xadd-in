@@ -54,7 +54,7 @@ namespace RebarX.UI.Tests
             Assert.True(_export.Can(sheets, mark), _export.WhyNot(sheets, mark));
             foreach (bool cad in new[] { false, true })
             {
-                string saved = _export.Run(cad, sheets, mark, "Bridge.xlsx", () => true);
+                string saved = _export.Run(cad, sheets, mark, "Bridge", () => true);
                 Assert.Empty(_dialogs.Errors);
                 Assert.NotNull(saved);
                 if (pitch.HasValue)
@@ -65,6 +65,17 @@ namespace RebarX.UI.Tests
             }
             Assert.NotEmpty(Directory.GetFiles(_folder, "*.pdf"));
             Assert.NotEmpty(Directory.GetFiles(_folder, "*.dxf").Concat(Directory.GetFiles(_folder, "*.dwg")));
+        }
+
+        /// <summary>A dot in a project's name ends no file name: "Pier 1.1" and "Pier 1.2" would both write the warnings of "Pier 1".</summary>
+        [Theory]
+        [InlineData("B.02 Abutment")]
+        [InlineData("Pier 1.1")]
+        public void ADotInTheProjectsNameStays(string name)
+        {
+            Assert.NotNull(_export.Run(false, Sheets(Example.Workbook(RoundedPitch())), "P1", name, () => true));
+            Assert.StartsWith(name + " - P1 - Sheet 2", Assert.Single(_dialogs.Asked));
+            Assert.Contains(name + " - Warnings.pdf", Directory.GetFiles(_folder).Select(Path.GetFileName));
         }
 
         [Fact]
@@ -113,7 +124,7 @@ namespace RebarX.UI.Tests
                 asked = true;
                 return false;
             }
-            Assert.Null(_export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge.xlsx", Alive));
+            Assert.Null(_export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge", Alive));
             Assert.Single(_dialogs.Asked);
             Assert.Equal(!cancel, asked);
             Assert.Empty(_dialogs.Errors);
@@ -128,7 +139,7 @@ namespace RebarX.UI.Tests
             File.WriteAllText(dwg, "old dwg");
             File.WriteAllText(dxf, "old dxf");
             using (File.Open(dxf, FileMode.Open, FileAccess.Read, FileShare.None))
-                Assert.Null(_export.Run(true, Sheets(Example.Workbook()), "P1", "Bridge.xlsx", () => true));
+                Assert.Null(_export.Run(true, Sheets(Example.Workbook()), "P1", "Bridge", () => true));
             Assert.Equal(("Export CAD", "RebarX could not replace Bridge - P1 - Sheet 3.dxf. If it is open in another program, close it there, then export again. Nothing was written."),
                 Assert.Single(_dialogs.Errors));
             Assert.Equal(new[] { dwg, dxf }, Directory.GetFiles(_folder).OrderBy(p => p));
@@ -142,11 +153,11 @@ namespace RebarX.UI.Tests
         [Fact]
         public void SecondExportKeepsEarlierWarnings()
         {
-            Assert.NotNull(_export.Run(false, Sheets(Example.Workbook(RoundedPitch())), "P1", "Bridge.xlsx", () => true));
+            Assert.NotNull(_export.Run(false, Sheets(Example.Workbook(RoundedPitch())), "P1", "Bridge", () => true));
             string page = Path.Combine(_folder, "Bridge - Warnings.pdf");
             byte[] earlier = File.ReadAllBytes(page);
             Assert.Equal("Saved Bridge - P1 - Sheet 2.pdf. No warnings now: Bridge - Warnings.pdf is from an earlier export.",
-                _export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge.xlsx", () => true));
+                _export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge", () => true));
             Assert.Equal(earlier, File.ReadAllBytes(page));
         }
 
@@ -177,7 +188,7 @@ namespace RebarX.UI.Tests
             Assert.Empty(sheets.Schedule.Types.Single(type => type.Mark == "P1").Bars);
             Assert.True(_export.Can(sheets, "P1"), _export.WhyNot(sheets, "P1"));
             _dialogs.Answer = name => Path.Combine(_folder, name);
-            Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge.xlsx", () => true));
+            Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge", () => true));
             Assert.Empty(_dialogs.Errors);
             string[] files = Directory.GetFiles(_folder).Select(Path.GetFileName).ToArray();
             Assert.Contains("Bridge - P1 - Sheet 2.pdf", files);
@@ -207,7 +218,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(room, deep.Length);
             Directory.CreateDirectory(deep);
             _dialogs.Answer = name => Path.Combine(deep, stem + " - Sheet 2.pdf");
-            Assert.NotNull(_export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge.xlsx", () => true));
+            Assert.NotNull(_export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge", () => true));
             Assert.Empty(_dialogs.Errors);
             Assert.Equal(new[] { stem + " - " + view + ".pdf", stem + " - Sheet 2.pdf", stem + " - Sheet 3.pdf" },
                 Directory.GetFiles(deep, stem + "*").Select(Path.GetFileName).OrderBy(n => n));
@@ -219,7 +230,7 @@ namespace RebarX.UI.Tests
             var sheets = Sheets(Example.Workbook(RoundedPitch(), Example.Settings(Example.SettingsRow().Concat(new object[] { "East/West" }).ToArray())));
             string deep = Directory.CreateDirectory(Path.Combine(_folder, new string('a', 223 - _folder.Length))).FullName;
             _dialogs.Answer = name => Path.Combine(deep, "s.pdf");
-            Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge.xlsx", () => true));
+            Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge", () => true));
             Assert.Equal("East_West - P1 - Sheet 2.pdf", Assert.Single(_dialogs.Asked));
             Assert.Equal(new[] { "s - BBS.pdf", "s - Sheet 3.pdf", "s.pdf", "Warnings.pdf" },
                 Directory.GetFiles(deep).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));

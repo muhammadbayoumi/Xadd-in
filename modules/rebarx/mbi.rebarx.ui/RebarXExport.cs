@@ -359,13 +359,12 @@ namespace mbi.rebarx.ui
             return FileName((name == null ? "" : name + " - ") + mark + SheetFileSuffix + "2");
         }
 
-        // The project's name typed in Settings, or else the one the window gives for what it opened, today's the workbook's
-        // without its extension; null for neither.
+        // The project's name typed in Settings, or else the one the window gives for what it opened; null for neither.
         private static string ProjectName(RebarXSheets sheets, string projectName)
         {
             string name = sheets?.Name;
             if (string.IsNullOrWhiteSpace(name))
-                name = string.IsNullOrWhiteSpace(projectName) ? null : Path.GetFileNameWithoutExtension(projectName.Trim());
+                name = projectName;
             return string.IsNullOrWhiteSpace(name) ? null : name.Trim();
         }
 
