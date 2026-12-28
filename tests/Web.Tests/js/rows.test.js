@@ -270,10 +270,10 @@ test('Keys typed before undo or a paste answers stay', async () => {
   await click(get('[data-row="1"] [data-at="2"]'));
   await press('Ctrl+z');
   await press('4');
-  // The answer sends the cursor to what changed. It waits for the open cell.
-  go(2);
+  // The answer would send the cursor to what changed. It waits for the open cell, and a value typed there keeps the cursor (#2602).
+  page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 2, column: 'Mark', edit: sent('undo')[0].edit });
   await keys('2', 'Enter');
-  equal([sent('undo').length, sent().map(({ row, column, text }) => [row, column, text]), !!get('[data-row="2"] [data-cursor][data-at="0"]')], [1, [[1, 'Length', '42']], true]);
+  equal([sent('undo').length, sent().map(({ row, column, text }) => [row, column, text]), !!get('[data-row="2"] [data-cursor][data-at="2"]')], [1, [[1, 'Length', '42']], true]);
   // A paste on the new-row line leaves the cursor on a line of its own.
   await click(get('.table-new [data-at="0"]'));
   await press('Ctrl+v');
@@ -281,6 +281,72 @@ test('Keys typed before undo or a paste answers stay', async () => {
   const pasted = Number(sent('paste')[0].rows);
   page.say(answer(sent('paste')[0].edit, { order: [1, 2, pasted], cells: [0, 1, 2, 3].map((at) => ({ row: pasted, at, text: 'p' })) }));
   equal([pasted < 0, sent().at(-1).text, sent().at(-1).row < pasted], [true, 'b', true]);
+});
+
+// Ctrl+Z or Ctrl+Y with an answer that is late, and what the user does before it comes (#2602).
+async function late(key, before, after) {
+  const { get, sent, page } = await start(), name = key === 'Ctrl+z' ? 'undo' : 'redo';
+  await click(get('[data-row="1"] [data-at="0"]'));
+  await press(key);
+  await keys(...before);
+  page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 2, column: 'Length', edit: sent(name)[0].edit });
+  await keys(...after);
+  const cursor = get('[data-cursor]');
+  return [sent().map(({ row, column, text }) => [row, column, text]), [cursor.parentElement.dataset.row, cursor.dataset.at]];
+}
+
+test('A late undo leaves who typed a value since', async () => {
+  for (const key of ['Ctrl+z', 'Ctrl+y']) {
+    const typed = [[1, 'Mark', '5'], [1, 'Size', 'B']];
+    // The answer comes while the first cell is open, right after it was left, and in the second one.
+    equal([key, 1, ...(await late(key, ['5'], ['Tab', 'B', 'Tab']))], [key, 1, typed, ['1', '2']]);
+    equal([key, 2, ...(await late(key, ['5', 'Tab'], ['B', 'Tab']))], [key, 2, typed, ['1', '2']]);
+    equal([key, 3, ...(await late(key, ['5', 'Tab', 'B'], ['Tab']))], [key, 3, typed, ['1', '2']]);
+  }
+});
+
+test('A late undo still leads who typed no value', async () => {
+  for (const key of ['Ctrl+z', 'Ctrl+y']) {
+    equal([key, ...(await late(key, [], []))], [key, [], ['2', '2']]);
+    equal([key, ...(await late(key, ['F2'], ['Escape']))], [key, [], ['2', '2']]);
+    equal([key, ...(await late(key, ['5'], ['Escape']))], [key, [], ['2', '2']]);
+  }
+});
+
+// Two tables, the upper one with a text open on its new-row line: the press takes it, and the lower table goes down by its row (#2595).
+async function above(lower = sizes) {
+  const page = await openPage(800, 560), doc = page.document;
+  page.say(ducts);
+  page.say(lower);
+  await new Promise(resolve => page.requestAnimationFrame(resolve));
+  const [upper, under] = doc.querySelectorAll('.table'), sent = (name) => page.sent.filter(({ t }) => t === name);
+  await click(upper.querySelector('.table-new [data-at="0"]'));
+  await keys('P', '9');
+  return { page, doc, upper, under, sent };
+}
+
+test('A press on the lower Add outlives a new row above', async () => {
+  const { doc, upper, under, sent } = await above(), add = under.querySelector('[data-kind=add]'), before = add.getBoundingClientRect().top;
+  await click(add);
+  equal([sent('typed').map(({ table, text }) => [table, text]), sent('add').map(({ table }) => table), Math.round(add.getBoundingClientRect().top - before)], [[['ducts', 'P9']], ['sizes'], 34]);
+  await keys('Z', 'Tab', '9', 'Enter');
+  const { row } = sent('add')[0];
+  equal(sent('typed').slice(1).map((each) => [each.table, each.row === row, each.column, each.text]), [['sizes', true, 'Size', 'Z'], ['sizes', true, 'Width', '9']]);
+  equal([upper.contains(doc.activeElement), sent('add').length], [false, 1]);
+});
+
+test('A press on a lower bin outlives a new row above', async () => {
+  const { under, sent } = await above({ ...sizes, head: { ...sizes.head, deletes: true, keys: [0] }, rows: [{ id: 1, texts: ['A', '600'] }, { id: 2, texts: ['B', '400'] }] });
+  await click(under.querySelector('[data-row="2"] .table-action button'));
+  equal(sent('delete').map(({ table, rows }) => [table, rows]), [['sizes', '2']]);
+});
+
+test('A press that leaves the lower Add adds nothing', async () => {
+  const { under, sent } = await above(), { left, top } = under.querySelector('[data-kind=add]').getBoundingClientRect();
+  await mouse('mousePressed', left + 10, top + 10, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseMoved', left - 200, top + 10, { button: 'left', buttons: 1 });
+  await mouse('mouseReleased', left - 200, top + 10, { button: 'left', clickCount: 1 });
+  equal([sent('typed').length, sent('add').length], [1, 0]);
 });
 
 test('Two presses on Add make two rows with their keys', async () => {
