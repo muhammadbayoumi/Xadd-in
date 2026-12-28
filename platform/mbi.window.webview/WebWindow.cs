@@ -50,6 +50,8 @@ namespace mbi.window.webview
         private TitleBarButtons _buttons;
         // Windows' command for the new size that waits; 0 for none.
         private int _size;
+        // It waits to come in front.
+        private bool _comes;
         // Whether its page draws the title bar once it is there.
         private bool _willDraw;
         private bool _active;
@@ -91,11 +93,14 @@ namespace mbi.window.webview
         internal Func<bool> AsksBeforeClosing { get; set; }
 
         /// <summary>In front of the others, also from the taskbar. Not one that is hidden, or that already goes.</summary>
-        internal void ComeInSight()
+        public void ComeInSight()
         {
             if (IsDisposed || !Visible || Opacity == 0) return;
-            if (WindowState == FormWindowState.Minimized) _api.Restore(Handle);
-            Activate();
+            // As the taskbar does it: straight from us it would not wait for a silent browser, and Excel would.
+            if (WindowState == FormWindowState.Minimized) Take(SC_RESTORE);
+            // In front, it gives the keyboard to the browser, and that waits for it too.
+            _comes = BrowserSilent?.Invoke() == true;
+            if (!_comes) Activate();
         }
 
         /// <summary>Continues the user's close once the projects have been dealt with.</summary>
@@ -130,14 +135,22 @@ namespace mbi.window.webview
         /// Whether a new size waits for a silent browser: minimized, maximized or restored, by a button of ours, the taskbar or a double click.
         /// Windows tells the browser of it and waits, and Excel's thread with it.
         /// </summary>
-        internal bool WaitsForBrowser => _size != 0;
+        internal bool WaitsForBrowser => _size != 0 || _comes;
 
         /// <summary>The browser was asked again, or has gone: the last new size that waited for it is taken, unless it is silent still.</summary>
         internal void BrowserAsked()
         {
-            if (_size == 0 || IsDisposed || BrowserSilent?.Invoke() == true) return;
-            Message command = Message.Create(Handle, WM_SYSCOMMAND, (IntPtr)_size, IntPtr.Zero);
-            _size = 0;
+            if (!WaitsForBrowser || IsDisposed || BrowserSilent?.Invoke() == true) return;
+            if (_size != 0) Take(_size);
+            if (!_comes) return;
+            _comes = false;
+            Activate();
+        }
+
+        // A new size by Windows' own command: at once, or once the browser answers.
+        private void Take(int size)
+        {
+            Message command = Message.Create(Handle, WM_SYSCOMMAND, (IntPtr)size, IntPtr.Zero);
             WndProc(ref command);
         }
 
@@ -402,12 +415,15 @@ namespace mbi.window.webview
                 // The user's own close. A program's Close() does not come this way, and is never put off.
                 case WM_SYSCOMMAND when ((long)m.WParam & 0xFFF0) == SC_CLOSE:
                     _size = 0;
+                    _comes = false;
                     if (AsksBeforeClosing?.Invoke() != true && !WaitForPage()) break;
                     m.Result = IntPtr.Zero;
                     return;
 
                 // The last one counts, also over one that waits still and is older.
                 case WM_SYSCOMMAND when IsSize((int)((long)m.WParam & 0xFFF0)):
+                    // Sent away by the user, it does not come in front after it.
+                    if (((long)m.WParam & 0xFFF0) == SC_MINIMIZE) _comes = false;
                     bool waits = BrowserSilent?.Invoke() == true;
                     _size = waits ? (int)((long)m.WParam & 0xFFF0) : 0;
                     if (!waits) break;

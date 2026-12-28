@@ -393,6 +393,37 @@ namespace Window.WebView.Tests
         }
 
         [Fact]
+        public void Coming_in_sight_waits_for_a_silent_browser_until_the_user_sends_the_window_away()
+        {
+            bool silent = true;
+            _window.BrowserSilent = () => silent;
+            _window.ComeInSight();
+            Assert.True(_window.WaitsForBrowser);
+            Send(0x0112, 0xF020);
+            silent = false;
+            _window.BrowserAsked();
+            Assert.False(_window.WaitsForBrowser);
+            Assert.Equal(FormWindowState.Minimized, _window.WindowState);
+
+            silent = true;
+            _window.ComeInSight();
+            Assert.Equal(FormWindowState.Minimized, _window.WindowState);
+            silent = false;
+            _window.BrowserAsked();
+            Assert.False(_window.WaitsForBrowser);
+            Assert.Equal(FormWindowState.Normal, _window.WindowState);
+            _window.ComeInSight();
+            Assert.False(_window.WaitsForBrowser);
+
+            silent = true;
+            _window.ComeInSight();
+            _window.PutOffClosing = () => true;
+            Send(0x0112, 0xF060);
+            Assert.False(_window.WaitsForBrowser);
+            _window.PutOffClosing = null;
+        }
+
+        [Fact]
         public void A_press_asks_Windows_also_while_the_browser_is_silent()
         {
             _window.BrowserSilent = () => true;

@@ -134,8 +134,7 @@ namespace mbiXaddin.PlatformBridge
             {
                 Add(owner, opened.Project);
                 _shown.Show(opened.Project.Key);
-                if (_shown.Window.WindowState == System.Windows.Forms.FormWindowState.Minimized) api.Restore(_shown.Window.Handle);
-                api.Activate(_shown.Window.Handle);
+                _shown.Window.ComeInSight();
             }
 
             // It can have been closed while it opened, and Excel can have begun to close.
