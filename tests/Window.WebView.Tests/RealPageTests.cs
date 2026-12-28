@@ -357,8 +357,57 @@ namespace Window.WebView.Tests
 
         [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
         [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);
+        [DllImport("ntdll.dll")] private static extern int NtResumeProcess(IntPtr process);
 
         /// <summary>A window with its page, shown and ready.</summary>
+        // Windows closes the browser's process some time after its last window. Opened again meanwhile, a window took the same folder, and
+        // its new browser waited there for the old one's end: 13 to 24 s where that took 8.
+        [RealBrowserFact]
+        public void A_window_opened_while_the_last_browser_still_ends_does_not_wait_for_it()
+        {
+            Run(() =>
+            {
+                string Folder(Shown shown) => Path.GetFileName(shown.Core.Environment.UserDataFolder.TrimEnd('\\'));
+                void Again()
+                {
+                    _engine.Dispose();
+                    _engine = new WebEngine(_root);
+                }
+
+                Process old;
+                using (var first = new Shown(this))
+                {
+                    Assert.Equal("1", Folder(first));
+                    old = Process.GetProcessById((int)first.Core.BrowserProcessId);
+                    _ = old.Handle;
+                }
+
+                using (old)
+                {
+                    Assert.False(old.HasExited, "The browser ended before it could be held.");
+                    Assert.Equal(0, NtSuspendProcess(old.Handle));
+                    try
+                    {
+                        Again();
+                        using (var second = new Shown(this)) Assert.Equal("2", Folder(second));
+                        Assert.False(old.HasExited);
+                    }
+                    finally
+                    {
+                        NtResumeProcess(old.Handle);
+                    }
+
+                    // The first folder is used again once its browser is gone.
+                    Assert.True(old.WaitForExit(30000));
+                }
+
+                Again();
+                using (var third = new Shown(this)) Assert.Equal("1", Folder(third));
+                _engine.Dispose();
+                Assert.Empty(_log.Warnings.Concat(_log.Errors));
+            });
+        }
+
         private sealed class Shown : IDisposable
         {
             public readonly WebWindow Window;
