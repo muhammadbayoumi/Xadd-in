@@ -81,9 +81,13 @@ namespace mbi.rebarx.ui.drawing
             // Keep the scale and wrapping already found. A stop level takes priority over the extra turns.
             Plan Named(bool stops, bool turns, bool gaps = false)
             {
-                double width = double.IsInfinity(bare.Room) ? double.PositiveInfinity : widthMm;
-                Plan plan = At(type, ratio, heightMm, bare.TwoLines, width, turns: turns, stops: stops, gaps: gaps);
-                return plan != null && Width(type, plan) <= widthMm + 1e-6 ? plan : null;
+                Plan Within(double width)
+                {
+                    Plan plan = At(type, ratio, heightMm, bare.TwoLines, width, turns: turns, stops: stops, gaps: gaps);
+                    return plan != null && Width(type, plan) <= widthMm + 1e-6 ? plan : null;
+                }
+                // A stop's level too long for the slot in one line is tried in more (#1739).
+                return double.IsInfinity(bare.Room) ? Within(double.PositiveInfinity) ?? (stops ? Within(widthMm) : null) : Within(widthMm);
             }
             Plan named = Named(true, true) ?? Named(true, false) ?? Named(false, true) ?? bare;
             // The rings' last gap comes after all the rest: the elevation gives it too (#2244).
@@ -433,7 +437,7 @@ namespace mbi.rebarx.ui.drawing
             var turns = spiral.SelectMany(c => c.Places).Select(p => p.Low).OrderBy(y => y).ToArray();
             var stopped = plan.Stops
                 ? above.GroupBy(b => Math.Round(b.Bar.To)).OrderBy(g => g.Key).SelectMany(g => Named(g.ToList())
-                    .Select(c => new DetailCallout(c.Entity, c.Words + "\nBOTTOM " + ElevationScene.Level(type, g.Key), c.X, c.Places)))
+                    .Select(c => new DetailCallout(c.Entity, c.Words + "\n" + Bottom(type, plan, g.Key), c.X, c.Places)))
                 : Named(above);
             IEnumerable<DetailCallout> goingOn = Named(ending);
             if (type.Laps.Any(lap => lap.To > from))
@@ -454,6 +458,13 @@ namespace mbi.rebarx.ui.drawing
             }
             return stopped.Concat(goingOn).Select(c => ClearOfTurns(c, turns)).Concat(spiral).Concat(DetailParts.Rings(type, paper, from, steelEnd, plan.Gaps).Callouts)
                           .Select(c => Wrap(c.Fit(plan.Room - CalloutOutMm), plan, type.Row.Diameter)).ToList();
+        }
+
+        // A stop's level on one line; where the column has no room for that, its two halves (#1739).
+        private static string Bottom(PileTypeSchedule type, Plan plan, double depth)
+        {
+            string line = "BOTTOM " + ElevationScene.Level(type, depth);
+            return DetailParts.Width(line) * 10 / 11 <= plan.Room - CalloutOutMm ? line : "BOTTOM " + string.Join("\n", ElevationScene.LevelLines(type, depth));
         }
 
         // Keep each existing row unless it crosses the slot. Split the marks first, then a long

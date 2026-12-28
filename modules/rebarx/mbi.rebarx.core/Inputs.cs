@@ -856,6 +856,7 @@ namespace mbi.rebarx.core
         /// <param name="spiralIntoCap">Continue the head spiral and rings above cut-off as loose bars.</param>
         /// <param name="spiralIntoCapLength">Their height in mm, or NaN to stop 75 mm below the shortest projection.</param>
         /// <param name="zoneLengths">Where a zone's length stands on the drawing (#2520); a value outside the enum is refused.</param>
+        /// <param name="varyingLevels">How the levels are written where a type's piles have different cut-offs.</param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, BarPastSizeChange barPastSizeChange = BarPastSizeChange.Larger,
                                AddedBarsStart addedBarsStart = AddedBarsStart.AtZoneTop,
