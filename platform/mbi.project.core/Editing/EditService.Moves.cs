@@ -60,13 +60,14 @@ namespace mbi.platform.editing
         /// <summary>Whether a row of the read holds what the window left there: every cell as it was, but those the window wrote.</summary>
         private static bool AsLeft(TableSnapshot before, TableSnapshot now, int sheetRow, Unread written)
         {
-            if (before == null || !before.Headers.SequenceEqual(now.Headers, TableHeaders.Comparer)) return false;
+            // A column that came with what the window wrote stands behind the others, and holds that and nothing else.
+            if (before == null || !before.Headers.SequenceEqual(now.Headers.Take(before.Headers.Count), TableHeaders.Comparer)) return false;
             int place = sheetRow - now.HeaderRow - 1;
             RowSnapshot was, held;
             return place >= 0 && place < written.From.Count && written.From[place] >= 0
                    && RowIndex.Of(before).BySheetRow.TryGetValue(before.HeaderRow + 1 + written.From[place], out was)
                    && RowIndex.Of(now).BySheetRow.TryGetValue(sheetRow, out held)
-                   && Enumerable.Range(0, before.Headers.Count).All(c => held.At(c) == (written.Cells.TryGetValue(Unread.Cell(sheetRow, before.Headers[c]), out CellValue set) ? set : was.At(c)));
+                   && Enumerable.Range(0, now.Headers.Count).All(c => held.At(c) == (written.Cells.TryGetValue(Unread.Cell(sheetRow, now.Headers[c]), out CellValue set) ? set : was.At(c)));
         }
 
         /// <summary>Whether a row has a key, and no other row of the table has it too.</summary>

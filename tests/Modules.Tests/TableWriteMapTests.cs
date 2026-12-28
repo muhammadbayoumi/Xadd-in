@@ -146,6 +146,60 @@ namespace Modules.Tests
             Assert.Equal(WriteOutcome.Busy, busy.Refusal.Outcome);
         }
 
+        // ---- A column of the product's that the table lacks, as in a project made before it (#2643)
+
+        private static CellWrite SetNew(string key, int sheetRow, CellValue expected, CellValue value) => new CellWrite(new RowRef(key, sheetRow), Thickness, expected, value);
+
+        [Fact]
+        public void Write_brings_a_missing_column_once_behind_the_tables_own()
+        {
+            ReadResult read = ReadWith(new object[] { Cap, "Notes" }, new object[] { "C1", null }, new object[] { "C2", "x" });
+            TableWritePlan plan = TableWriteMap.Write(read, Caps, new[] { SetNew("C1", 5, CellValue.Empty, CellValue.FromNumber(900.0)), SetNew("C2", 6, CellValue.Empty, CellValue.FromNumber(1000.0)) });
+
+            Assert.Null(plan.Refusal);
+            Assert.Equal(new[] { Thickness }, plan.NewColumns.Select(c => c.Header));
+            Assert.Equal(new (int, int, object)[] { (1, 3, 900.0), (2, 3, 1000.0) }, plan.Cells.Select(c => (c.BodyRow, c.Column, c.Value2)));
+            Assert.Empty(TableWriteMap.Write(TwoCaps(), Caps, new[] { Set("C2", 6, Thickness, 900.0, 1000.0) }).NewColumns);
+        }
+
+        [Fact]
+        public void Write_brings_no_column_for_a_blank_value_nor_with_a_refusal()
+        {
+            ReadResult read = ReadWith(new object[] { Cap }, new object[] { "C1" });
+            TableWritePlan blank = TableWriteMap.Write(read, Caps, new[] { SetNew("C1", 5, CellValue.Empty, CellValue.FromText(" ")) });
+            Assert.Null(blank.Refusal);
+            Assert.Empty(blank.NewColumns);
+            Assert.Empty(blank.Cells);
+
+            WriteOutcome Outcome(ReadResult of, params CellWrite[] writes)
+            {
+                TableWritePlan plan = TableWriteMap.Write(of, Caps, writes);
+                Assert.Empty(plan.NewColumns);
+                return plan.Refusal.Outcome;
+            }
+            Assert.Equal(WriteOutcome.Conflict, Outcome(read, SetNew("C1", 5, CellValue.FromNumber(900.0), CellValue.FromNumber(1000.0))));
+            Assert.Equal(WriteOutcome.Missing, Outcome(read, SetNew("C1", 5, CellValue.Empty, CellValue.FromNumber(1.0)), new CellWrite(new RowRef("C1", 5), "Grout", CellValue.Empty, CellValue.FromText("C40"))));
+
+            // Without the key column no row is known from another.
+            Assert.Equal(WriteOutcome.Missing, Outcome(ReadWith(new object[] { Thickness }, new object[] { 900.0 }), new CellWrite(new RowRef("", 5), Cap, CellValue.Empty, CellValue.FromText("C1"))));
+        }
+
+        [Fact]
+        public void Insert_brings_the_columns_of_its_values_and_drops_what_the_product_does_not_know()
+        {
+            ReadResult read = ReadWith(new object[] { "Notes", Cap });
+            TableWritePlan plan = TableWriteMap.Insert(read, Caps, 0, new[]
+            {
+                new Dictionary<string, CellValue> { [Cap] = CellValue.FromText("C1"), [Thickness] = CellValue.Empty, ["Grout"] = CellValue.FromText("C40") },
+                new Dictionary<string, CellValue> { [Thickness] = CellValue.FromNumber(900.0), [Cap] = CellValue.FromText("C2") },
+            });
+
+            Assert.Equal(new[] { Thickness }, plan.NewColumns.Select(c => c.Header));
+            Assert.Equal(new[] { "2", "2 3" }, plan.Inserts.Select(i => string.Join(" ", i.Cells.Select(c => c.Column).OrderBy(c => c))));
+            Assert.Equal(new[] { "C1", "C2" }, plan.Inserted.Select(r => r.Key));
+            Assert.Empty(TableWriteMap.Insert(read, Caps, 0, new[] { new Dictionary<string, CellValue> { [Cap] = CellValue.FromText("C1"), [Thickness] = CellValue.Empty } }).NewColumns);
+        }
+
         [Fact]
         public void Insert_LeavesABlankValueUnwritten_SoACalculatedColumnKeepsItsFormula()
         {

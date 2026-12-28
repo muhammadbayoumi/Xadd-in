@@ -566,6 +566,28 @@ namespace Platform.Tests.Editing
             Assert.Equal("z:90 a: b2:25 c:", Lengths(rig));
         }
 
+        // As above, and that write brought the table a column of the product's (#2643): the read after it has one more. A column that the user put beside it
+        // with something in it is another thing: the row is not as the window left it.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void An_edit_after_a_write_that_brought_a_column_and_was_not_read_back_is_written(bool isUsersToo)
+        {
+            var rig = new Rig(new[] { "No", "Name" }, new[] { None, T("a") }, new[] { None, T("b") });
+            RowRef b = Named(rig, "b");
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", b, "Length", N(25))).Status);
+            if (isUsersToo)
+            {
+                rig.Store.Remove("items");
+                rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Length", "Mine" }, new[] { new[] { None, T("a"), None, T("x") }, new[] { None, T("b"), N(25), T("y") } });
+            }
+
+            EditTicket ticket = rig.Service.Submit(new EditBatch("N").Set("items", b, "Name", T("b2")));
+            Assert.Equal(isUsersToo ? EditStatus.Refused : EditStatus.Written, ticket.Status);
+            Assert.Equal(isUsersToo ? "a: b:25" : "a: b2:25", string.Join(" ", rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Name"] + ":" + r["Length"])));
+        }
+
         [Fact]
         public void Of_two_rows_that_hold_the_same_the_one_edited_is_followed()
         {

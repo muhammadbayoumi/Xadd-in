@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using mbi.platform.editing;
 using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.Interop;
@@ -54,13 +55,65 @@ namespace mbiXaddin.PlatformBridge
                 if (draft.StartingRowCount > 0)
                     WorksheetRenderer.WriteDataBlock(sheet, draft.FirstBodyRow, draft.StartingValues);
 
-                foreach (ColumnDraft c in draft.Columns) SetWidth(sheet, draft.HeaderRow, c);
+                foreach (ColumnDraft c in draft.Columns) SetWidth(sheet, draft.HeaderRow, c.Column, c);
 
                 WorksheetRenderer.FreezePanesAt(sheet, draft.FreezeAnchor);
             }
             finally
             {
                 ComInterop.Release(sheet);
+            }
+        }
+
+        /// <summary>
+        /// Adds a column of the product's to a table that was made before it, as the table's last one, on Excel's thread, with the format, the list and the width
+        /// that it has in a new table (#2643). A column that cannot be named goes again. The caller holds Excel's fast-write scope around it.
+        /// </summary>
+        public static void AddColumn(Excel.Worksheet sheet, Excel.ListObject table, TableSchema schema, ColumnSpec spec)
+        {
+            ColumnDraft draft = TableSheetDraft.For(schema).Columns.First(c => c.Header == spec.Header);
+            Excel.ListColumns columns = null;
+            Excel.ListColumn column = null;
+            Excel.Range all = null, rows = null;
+            try
+            {
+                columns = table.ListColumns;
+                column = columns.Add(Type.Missing);
+                try
+                {
+                    column.Name = spec.Header;
+                }
+                catch (Exception)
+                {
+                    column.Delete();
+                    throw;
+                }
+
+                // What Excel gave it of the column beside it goes: a list of that one's choices, or its number format. A table with no row has one all the same,
+                // the row a new one is typed in, as where the table is made.
+                all = column.Range;
+                rows = all.Rows;
+                int header = all.Row, at = all.Column, last = header + Math.Max(1, rows.Count - 1);
+                WorksheetRenderer.WithRange(sheet, header + 1, at, last, at, body =>
+                {
+                    Excel.Validation validation = null;
+                    try
+                    {
+                        validation = body.Validation;
+                        validation.Delete();
+                    }
+                    finally { ComInterop.Release(validation); }
+                    if (draft.NumberFormat == null) body.NumberFormat = "General";
+                    FormatColumn(body, draft);
+                });
+                SetWidth(sheet, header, at, draft);
+            }
+            finally
+            {
+                ComInterop.Release(rows);
+                ComInterop.Release(all);
+                ComInterop.Release(column);
+                ComInterop.Release(columns);
             }
         }
 
@@ -122,16 +175,16 @@ namespace mbiXaddin.PlatformBridge
 
         // A width the schema gives, or else the column fitted to its header cell alone, so that the title and
         // description lines do not widen column A.
-        private static void SetWidth(Excel.Worksheet sheet, int headerRow, ColumnDraft c)
+        private static void SetWidth(Excel.Worksheet sheet, int headerRow, int column, ColumnDraft c)
         {
             if (c.Width.HasValue)
             {
                 double width = c.Width.Value;
-                WorksheetRenderer.WithColumn(sheet, c.Column, col => col.ColumnWidth = width);
+                WorksheetRenderer.WithColumn(sheet, column, col => col.ColumnWidth = width);
                 return;
             }
 
-            WorksheetRenderer.WithCell(sheet, headerRow, c.Column, cell =>
+            WorksheetRenderer.WithCell(sheet, headerRow, column, cell =>
             {
                 Excel.Range columns = null;
                 try

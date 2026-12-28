@@ -101,7 +101,7 @@ namespace mbiXaddin.PlatformBridge
             {
                 if (!Find(book, schema.DefaultName, out worksheet, out listObject))
                     return WriteResult.Fail(WriteOutcome.Missing, "The workbook has no table named '" + schema.DefaultName + "'.");
-                return apply(worksheet, listObject, planned);
+                return planned.NewColumns.Count == 0 ? apply(worksheet, listObject, planned) : AddColumns(schema, worksheet, listObject, planned, apply);
             }
             catch (InvalidComObjectException)
             {
@@ -120,6 +120,25 @@ namespace mbiXaddin.PlatformBridge
                 ComInterop.Release(listObject);
                 ComInterop.Release(worksheet);
             }
+        }
+
+        // Adds the columns that the plan needs and the table lacks (#2643), and then carries it out. No macro of the workbook's sorts the table in between.
+        // The window reads the table again after its own write, so it needs no event of these.
+        private static WriteResult AddColumns(TableSchema schema, Excel.Worksheet worksheet, Excel.ListObject listObject, TableWritePlan plan,
+                                              Func<Excel.Worksheet, Excel.ListObject, TableWritePlan, WriteResult> apply)
+        {
+            if (worksheet.ProtectContents) return TableWriteMap.Locked(worksheet.Name);
+            Excel.Application app = null;
+            try
+            {
+                app = worksheet.Application;
+                using (WorksheetRenderer.BeginFastWrite(app))
+                {
+                    foreach (ColumnSpec column in plan.NewColumns) ExcelTableSheet.AddColumn(worksheet, listObject, schema, column);
+                    return apply(worksheet, listObject, plan);
+                }
+            }
+            finally { ComInterop.Release(app); }
         }
 
         // Writes the planned cells with Value2, one array write per rectangle of them (TableWriteMap.Blocks), after the re-read
