@@ -22,7 +22,7 @@ namespace StationX.Preview
 {
     internal static class Program
     {
-        private const string Title = "StationX developer preview";
+        private const string Title = "StationX · Alignment and report preview";
 
         [STAThread]
         private static int Main(string[] args)
@@ -34,7 +34,7 @@ namespace StationX.Preview
                     throw new ArgumentException("Start with no argument for a new project, or give one StationX .xlsx file.");
                 string problem = WebRuntime.Problem();
                 if (problem != null) throw new InvalidOperationException(problem);
-                string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StationX.Preview");
+                string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StationX.Preview", "Alignment");
                 var log = new FileLog(Path.Combine(root, "preview.log"));
                 var scheduler = new ValidationScheduler(error => log.Error("Checking the project failed.", error));
                 var owner = new StationXModule();
@@ -107,7 +107,7 @@ namespace StationX.Preview
             {
                 string mark = owner.Product.Glyph;
                 window.ShowMark(mark);
-                var banner = new PageBanner("preview", "Developer preview. Press Enter and move off the row before saving to a new .xlsx file.", stays: true);
+                var banner = new PageBanner("preview", "Preview · Finish edits with Enter and leave the row. Save as writes inputs and report to a new workbook.");
                 foreach (var group in pages.Content.Groups)
                     foreach (var element in group.Elements)
                         foreach (var page in element.Pages) page.Show(banner);

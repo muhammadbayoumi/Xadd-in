@@ -10,7 +10,7 @@ namespace mbi.stationx.core
     /// carries the stations. Every computation runs relative to the start point, the local origin, and the origin is
     /// added back only when a value leaves (design 4.4.3).
     /// </summary>
-    public sealed class HorizontalAlignment
+    public sealed partial class HorizontalAlignment
     {
         /// <summary>The inverse scans the axis in steps of at most this length, metres (facts-geometry 1.6).</summary>
         private const double ScanLength = 10.0;

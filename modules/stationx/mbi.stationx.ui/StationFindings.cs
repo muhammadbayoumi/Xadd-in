@@ -132,7 +132,7 @@ namespace mbi.stationx.ui
                 : "Set " + change.Cell.Column + " to " + Convert.ToString(change.Value, CultureInfo.InvariantCulture);
         }
 
-        private static string Title(Issue issue, SourceRef cell, string setting)
+        internal static string Title(Issue issue, SourceRef cell, string setting)
         {
             string field = cell.Table == T1 ? setting ?? cell.Column ?? "Project" : cell.Column ?? "Alignment";
             if (cell.Table == T2 && issue.Data.TryGetValue("no", out string no)) field = "Element " + no + " · " + field;

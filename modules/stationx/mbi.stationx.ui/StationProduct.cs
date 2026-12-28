@@ -26,7 +26,7 @@ namespace mbi.stationx.ui
         public string Name => "StationX";
         internal const string Icon = "layers-2";
         public string Glyph => Icon;
-        public string ResultsName => null;
+        public string ResultsName => "the alignment report";
         public ProjectFormat Format { get; } = new ProjectFormat("StationX", StationXLayout.CurrentVersion,
             new[] { Schema(Settings), Schema(Elements, raw: true) },
             new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>>
@@ -120,8 +120,7 @@ namespace mbi.stationx.ui
             return Task.FromResult(StationFindings.Of(snapshot, read, Typing));
         }
 
-        // Results are live columns and a plan. No separate result sheet in this slice.
-        public string Calculate() => Read.CanEdit ? null : "Check the StationX table layout before saving.";
+        public string Calculate() => StationReport.Calculate(_project, Read, DateTimeOffset.Now);
         public void Dispose() { }
     }
 }

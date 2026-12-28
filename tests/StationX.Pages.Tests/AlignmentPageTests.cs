@@ -23,7 +23,7 @@ using Xunit;
 
 namespace StationX.Pages.Tests
 {
-    public sealed class AlignmentPageTests : IDisposable, IValidationScheduler, IContentHasher, IModuleLog
+    public sealed partial class AlignmentPageTests : IDisposable, IValidationScheduler, IContentHasher, IModuleLog
     {
         private const string T1 = StationXLayout.ProjectTable, T2 = StationXLayout.AlignmentTable;
         private readonly StationProduct _product = new StationProduct();
@@ -115,7 +115,7 @@ namespace StationX.Pages.Tests
             Assert.IsType<DrawingBody>(_pages.Body("plan"));
             using (var session = Session(Alignment.Tables[1]))
             {
-                Assert.Equal("1100.000", session.CellsOf(session.Rows[0]).Single(c => c.Header == "Start station").Text);
+                Assert.Equal("1+100.000", session.CellsOf(session.Rows[0]).Single(c => c.Header == "Start station").Text);
                 session.Type(1, session.Rows[1], "Length", "105");
                 Drain();
                 Assert.Equal(1215, Work.Read.Alignment.EndStation);
@@ -184,7 +184,7 @@ namespace StationX.Pages.Tests
                 Assert.Equal(TableEntities.Row(T2, row.Key), mark);
                 Assert.Equal(mark, plan.Picked(mark).Entity);
                 var note = Assert.Single(plan.Notes, n => n.GoTo != null);
-                Assert.Equal("No. 1 · Straight · Sta 1000.000 – 1100.000", note.Text);
+                Assert.Equal("No. 1 · Straight · Sta 1+000.000 – 1+100.000", note.Text);
                 Assert.Equal(mark, note.GoTo().Entity);
                 session.Type(4, first, "Length", "0");
                 Drain();

@@ -29,6 +29,8 @@ namespace StationX.Pages.Tests
 
         private static Scene SceneOf(DrawingBody body) => Assert.Single(body.Shown.Parts).Scene;
 
+        private static Layer LayerOf(Scene scene, string id) => Assert.Single(scene.Layers, layer => layer.Id == id);
+
         [Fact]
         public void A_missing_alignment_has_help_instead_of_a_stale_plan()
         {
@@ -47,8 +49,7 @@ namespace StationX.Pages.Tests
             Assert.Equal("snapshot", scene.Version);
             Assert.Equal(new Point2(500000, 2500000), scene.LocalOrigin);
             Assert.Equal(1, scene.VerticalExaggeration);
-            var shapes = scene.Layers.SelectMany(l => l.Primitives).ToArray();
-            var lines = shapes.OfType<Polyline>().ToArray();
+            var lines = LayerOf(scene, "elements").Primitives.Cast<Polyline>().ToArray();
             Assert.Equal(3, lines.Length);
             Assert.Equal(2, lines[0].Points.Count);
             Assert.Equal(new Point2(0, 0), lines[0].Points.First());
@@ -63,8 +64,9 @@ namespace StationX.Pages.Tests
             }
             Assert.Equal(18.024, lines.Last().Points.Last().X, 3);
             Assert.Equal(208.117, lines.Last().Points.Last().Y, 3);
-            Assert.Equal(4, shapes.OfType<Marker>().Count());
-            Assert.Contains(shapes.OfType<Label>(), label => label.Text.Contains("1210.000"));
+            Assert.Equal(4, LayerOf(scene, "joints").Primitives.Count);
+            Assert.Equal(new[] { "Start 1+000.000", "PC 1+100.000", "CS 1+150.000", "End 1+210.000" },
+                         LayerOf(scene, "stations").Primitives.Cast<Label>().Select(l => l.Text));
         }
 
         [Fact]
@@ -78,7 +80,7 @@ namespace StationX.Pages.Tests
             Assert.Same(SceneOf(first), SceneOf(second));
             Assert.Equal(rows[0], Assert.Single(first.Marked));
             Assert.Equal(rows[1], Assert.Single(second.Marked));
-            var arc = SceneOf(second).Layers.SelectMany(l => l.Primitives).OfType<Polyline>().ElementAt(1);
+            var arc = LayerOf(SceneOf(second), "elements").Primitives[1];
             PagePlace pressed = second.Picked(arc.Entity);
             Assert.Equal("alignment", pressed.PageOrTabId);
             Assert.Equal(rows[1], pressed.Entity);
@@ -101,10 +103,12 @@ namespace StationX.Pages.Tests
                 new HorizontalElement(ElementKind.Arc, 2 * Math.PI * 1000, .001, .001, SourceRef.None)
             }).Value;
             var body = AlignmentPlan.Build(alignment, 0);
-            var line = Assert.Single(SceneOf(body).Layers.SelectMany(l => l.Primitives).OfType<Polyline>());
+            var line = Assert.IsType<Polyline>(Assert.Single(LayerOf(SceneOf(body), "elements").Primitives));
             Assert.InRange(line.Points.Count, 100, 257);
             Assert.Equal(2000, line.Points[line.Points.Count / 2].Y, 6);
             Assert.Equal(line.Entity, Assert.Single(body.Marked));
+            var names = LayerOf(SceneOf(body), "stations").Primitives.Cast<Label>().ToArray();
+            Assert.NotEqual(names[0].Alignment, names[1].Alignment);
         }
 
         [Fact]
@@ -117,7 +121,99 @@ namespace StationX.Pages.Tests
             var svg = XElement.Parse(SceneSvg.Write(fit.Drawing, fit.Paper, font));
             var paths = svg.Descendants().Where(node => ((string)node.Attribute("stroke") ?? "").Contains("--drawing-alignment"));
             Assert.Equal(rows.Select(row => row.ToString()), paths.Select(path => (string)path.Attribute("data-entity")));
-            Assert.Equal(4, svg.Descendants().Attributes("data-short").Count());
+            Assert.Contains("N", svg.Descendants().Select(n => n.Value));
+            Assert.Contains("50 m", svg.Descendants().Select(n => n.Value));
+            var stationLabels = svg.Descendants().Attributes("data-short").Select(a => a.Value).ToArray();
+            Assert.Contains("1+050", stationLabels);
+            Assert.Contains("1+210", stationLabels);
+        }
+
+        [Fact]
+        public void Grid_lines_follow_the_survey_datum_and_the_key_gives_a_measured_distance()
+        {
+            var body = AlignmentPlan.Build(Alignment(500003.625), -1);
+            var scene = SceneOf(body);
+            Assert.Equal("Grid 10 m · Station ticks 10 m", Assert.Single(body.Notes).Text);
+            var grid = LayerOf(scene, "grid").Primitives;
+            Assert.InRange(grid.Count, 20, 64);
+            Assert.All(grid, p =>
+            {
+                Assert.True(p.Entity.IsEmpty);
+                var box = p.Bounds;
+                var absolute = box.Height > box.Width
+                    ? box.Centre.X + scene.LocalOrigin.X
+                    : box.Centre.Y + scene.LocalOrigin.Y;
+                Assert.Equal(Math.Round(absolute / 10), absolute / 10, 8);
+            });
+            var key = LayerOf(scene, "key").Primitives;
+            Assert.All(key, p => Assert.True(p.Entity.IsEmpty));
+            Assert.Equal(SymbolKind.NorthArrow, Assert.Single(key.OfType<Symbol>()).Kind);
+            Assert.Equal("50 m", Assert.Single(key.OfType<Label>()).Text);
+            var bar = Assert.Single(key.OfType<Polyline>(), l => l.Bounds.Height == 0);
+            Assert.Equal(50, bar.Bounds.Width, 8);
+            Assert.InRange(bar.Bounds.MaxY, scene.Extents.MinY, -.01);
+        }
+
+        [Fact]
+        public void Each_tick_is_normal_to_the_actual_tangent_and_skips_shared_joints()
+        {
+            var axis = Alignment();
+            var scene = SceneOf(AlignmentPlan.Build(axis, -1));
+            var ticks = LayerOf(scene, "ticks").Primitives.OfType<Polyline>().ToArray();
+            var stations = Enumerable.Range(1, 20).Select(i => 1000 + i * 10).Except(new[] { 1100, 1150 }).ToArray();
+            Assert.Equal(stations.Length, ticks.Length);
+            for (int i = 0; i < stations.Length; i++)
+            {
+                var line = ticks[i];
+                var state = axis.At(stations[i]).Value;
+                Assert.Equal(state.Point.E, line.Bounds.Centre.X + scene.LocalOrigin.X, 7);
+                Assert.Equal(state.Point.N, line.Bounds.Centre.Y + scene.LocalOrigin.Y, 7);
+                var d = line.Points[1].RelativeTo(line.Points[0]);
+                Assert.Equal(0, d.X * Math.Cos(state.Heading) + d.Y * Math.Sin(state.Heading), 8);
+            }
+        }
+
+        [Fact]
+        public void Example_has_tangent_spiral_and_circle_transitions_without_changing_the_pick_identity()
+        {
+            var start = new AlignmentStart(1000, new PlanPoint(500000, 2500000), Math.PI / 2, SourceRef.None);
+            const double k = -1.0 / 120;
+            var axis = HorizontalAlignment.Build(start, new[]
+            {
+                new HorizontalElement(ElementKind.Straight, 80, 0, 0, SourceRef.None),
+                new HorizontalElement(ElementKind.Clothoid, 80, 0, k, SourceRef.None),
+                new HorizontalElement(ElementKind.Arc, 120, k, k, SourceRef.None),
+                new HorizontalElement(ElementKind.Clothoid, 80, k, 0, SourceRef.None)
+            }).Value;
+            var rows = new[] { "1", "2", "3", "4" }.Select(k0 => TableEntities.Row("elements", k0)).ToArray();
+            var body = AlignmentPlan.Build(axis, 2, "curve", rows, "alignment", "No. 3 · Arc");
+            var scene = SceneOf(body);
+            var labels = LayerOf(scene, "stations").Primitives.Cast<Label>().ToArray();
+            Assert.Equal(new[] { "Start 1+000.000", "TS 1+080.000", "SC 1+160.000", "CS 1+280.000", "End 1+360.000" },
+                         labels.Select(label => label.Text));
+            Assert.Equal(rows[2], body.Picked(labels[2].Entity).Entity);
+            Assert.Equal("No. 3 · Arc · Sta 1+160.000 – 1+280.000", body.Notes.Last().Text);
+            Assert.Equal(rows[2], body.Notes.Last().GoTo().Entity);
+        }
+
+        [Theory]
+        [InlineData(-25, 100)]
+        [InlineData(-1300, .12)]
+        [InlineData(5e13, 1000)]
+        [InlineData(0, 1e9)]
+        public void Decorations_stay_bounded_even_at_the_model_limit(double station, double length)
+        {
+            var start = new AlignmentStart(station, new PlanPoint(0, 0), 0, SourceRef.None);
+            var axis = HorizontalAlignment.Build(start, new[]
+            {
+                new HorizontalElement(ElementKind.Straight, length, 0, 0, SourceRef.None)
+            }).Value;
+            var scene = SceneOf(AlignmentPlan.Build(axis, 0));
+            Assert.InRange(LayerOf(scene, "grid").Primitives.Count, 1, 64);
+            Assert.InRange(LayerOf(scene, "ticks").Primitives.Count, 1, 50);
+            var labels = LayerOf(scene, "stations").Primitives.Cast<Label>().ToArray();
+            Assert.Equal("Start " + StationDisplay.FormatStation(station), labels.First().Text);
+            Assert.Equal("End " + StationDisplay.FormatStation(station + length), labels.Last().Text);
         }
 
         [Fact]
