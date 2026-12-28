@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { openMenu } from '../controls/menu.js';
 import { post } from '../host';
+import { Icon } from '../Icon';
 import { MenuRows } from './MenuRows';
 import type { FrameButton, FrameToPage } from './messages';
 
@@ -44,7 +45,7 @@ export function OpenMenu({ button, lines, kind }: { button: FrameButton; lines: 
         event.preventDefault();
         // The focus stays here until the answer comes, so a held key is heard here too.
         if (!event.repeat) ask(event.key === 'ArrowUp' ? 'last' : 'first');
-      }}><span dir="auto">{button.label}</span></button>
+      }}><span dir="auto">{button.label}</span><Icon name="chevron-down" /></button>
     <div ref={menu} className="menu" role="menu" aria-label={button.label}>
       <MenuRows groups={lines ? [lines] : []} />
     </div>

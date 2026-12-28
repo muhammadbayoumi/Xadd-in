@@ -312,3 +312,13 @@ test('A later answer does not open a closed menu', async () => {
   say({ ...frame, openLines: lines(2, 'Next') });
   equal(get(menu), null);
 });
+
+test('Open has an arrow only where it opens a menu', async () => {
+  for (const [frame, arrow] of [[spreadsheet(), true], [projects(), false]]) {
+    const { get } = await show(frame), button = get(trigger), mark = button.querySelector('span + svg');
+    equal([!!mark, button.ariaHasPopup], [arrow, arrow ? 'menu' : null]);
+    if (!arrow) continue;
+    const words = button.querySelector('span').getBoundingClientRect(), box = mark.getBoundingClientRect(), all = button.getBoundingClientRect();
+    equal([box.width === box.height && box.width >= 12, box.left >= words.right, box.right <= all.right, mark.ariaHidden], [true, true, true, 'true']);
+  }
+});
