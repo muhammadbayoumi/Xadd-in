@@ -208,6 +208,18 @@ namespace mbi.samples
                 Going?.Invoke(PagePlace.NewRow(FittingsPage, Fittings.TableId));
             }
 
+            public PagePlace PlaceOf(string tableId, RowSnapshot row)
+            {
+                if (tableId == Fittings.TableId)
+                {
+                    if (row != null) Choose(Marks().FirstOrDefault(mark => IsOf(row["Duct"], mark)));
+                    return PagePlace.Of(FittingsPage);
+                }
+                if (tableId == Ducts.TableId || tableId == Sizes.TableId) return PagePlace.Of(DuctsPage);
+                if (tableId == Settings.TableId) return PagePlace.Of(SettingsPage);
+                return tableId == Losses.TableId ? PagePlace.Of(LossesPage) : null;
+            }
+
             private void Choose(string duct)
             {
                 if (duct == _duct || !Marks().Contains(duct)) return;

@@ -105,11 +105,14 @@ namespace Window.Pages.Tests
             {
                 d.Type(1, -1, Pile, "P3");
                 d.Session.Draft(-1, Length, "9.");
+                var before = d.Edits.Current.Tables[Piles].Rows.Last();
                 steps.Undo(2);
+                Assert.Same(before, Last.Removed);
                 Assert.Null(d.Session.Open);
                 Assert.Equal(TableEntities.Table(Piles), Last.Place);
                 steps.Redo(3);
                 Assert.True(d.Session.Rows.Last() > 0);
+                Assert.Null(Last.Removed);
                 Assert.Equal(TableEntities.Row(Piles, "P3"), Last.Place);
             }
 

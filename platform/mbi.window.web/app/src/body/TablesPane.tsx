@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { on, post, protocol } from '../host';
+import { showLine } from '../frame/PageRoom';
 import type { Answer } from './messages';
 import { fits, nextEdit } from './table/edits';
 import { Table } from './table/table';
@@ -37,12 +38,13 @@ on('go', (place) => {
     if (tableOf(place.table) !== target) return;
     target.go(place.row, place.column, place.stay);
     if (place.stay) hear(place.table);
-  }, place.stay);
+  }, place.stay, place.step);
 });
 
 on('answer', (answer: Answer) => {
   if ('id' in answer) return tableOf(answer.id)?.change(answer);
   if (!answer.says || (answer.state && answer.state !== 'refused')) return;
+  if (!open.size) return showLine(answer.says);
   const tables = [...open.values()].filter(table => table.page === answer.page);
   (tables.find(table => table.focused) ?? tables[0])?.notice(answer.says, answer.state === 'refused');
 });
@@ -52,11 +54,11 @@ document.addEventListener('keydown', event => {
   if (!ctrlKey || event.altKey || event.metaKey || event.isComposing || event.defaultPrevented) return;
   if (keyCode !== 90 && (keyCode !== 89 || shiftKey)) return;
   const tables = [...open.values()];
-  if (!tables.length || tables.some(table => table.editing)) return;
+  if (tables.some(table => table.editing)) return;
   if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, [role="textbox"]'))) return;
   if (document.querySelector('[role="menu"]:popover-open, :popover-open [role="listbox"]')) return;
   event.preventDefault();
-  post(keyCode === 89 || shiftKey ? 'redo' : 'undo', { page: tables[0].page, edit: nextEdit() });
+  post(keyCode === 89 || shiftKey ? 'redo' : 'undo', { page: tables[0]?.page ?? '', edit: nextEdit() });
 });
 
 function Place({ page, id }: { page: string; id: string }) {

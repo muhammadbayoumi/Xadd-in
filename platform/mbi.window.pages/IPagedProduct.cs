@@ -1,4 +1,5 @@
 using System;
+using mbi.platform.editing;
 using mbi.platform.modules;
 using mbi.window.core;
 
@@ -71,6 +72,12 @@ namespace mbi.window.pages
         /// being typed as it is.
         /// </summary>
         event Action<string> BodyChanged;
+
+        /// <summary>
+        /// Prepares the page to show this row and returns its place, or null if no page shows the table.
+        /// The row is the project's, its last snapshot if removed, or null when none is known.
+        /// </summary>
+        PagePlace PlaceOf(string tableId, RowSnapshot row);
 
         /// <summary>
         /// The row the user is typing now, whose blanks are not faults yet; null, once its edit is left or finished. The cursor may

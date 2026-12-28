@@ -557,6 +557,7 @@ namespace Window.WebView.Tests
             public event Action<PagePlace> Going { add => _pages.Going += value; remove => _pages.Going -= value; }
             public event Action<string> BodyChanged { add => _pages.BodyChanged += value; remove => _pages.BodyChanged -= value; }
             public PageData Body(string id) => Fails ? throw new InvalidOperationException("No body.") : _pages.Body(id);
+            public PagePlace PlaceOf(string tableId, RowSnapshot row) => _pages.PlaceOf(tableId, row);
             void IProductPages.Typing(TypedRow row) { }
             public void Dispose() => _pages.Dispose();
         }

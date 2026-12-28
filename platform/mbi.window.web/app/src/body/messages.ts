@@ -13,6 +13,7 @@ export interface BodyToWindow {
   paste: CellSelection;
   fill: CellSelection;
   clear: CellSelection;
+  /** For undo and redo an empty page means the open page when it has no tables. */
   undo: { edit: number; page: string };
   redo: { edit: number; page: string };
 }
@@ -131,6 +132,7 @@ export interface BodyToPage {
     marks?: ({ row: number } & RowStatus)[];
     cells: ChangedCell[];
   };
-  /** Row 0 names the new-row line. With stay the keyboard is not moved: the row was picked on a drawing. */
-  go: { page: string; table: string; row: number; column: string; stay?: boolean };
+  /** Row 0 names the new-row line, or just focuses the table with an empty column.
+   * A step waits for any open editor. A drawing pick (stay) leaves the keyboard on the drawing. */
+  go: { page: string; table: string; row: number; column: string; stay?: boolean; step?: boolean };
 }

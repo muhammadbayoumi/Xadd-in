@@ -987,7 +987,7 @@ namespace Window.Web.Tests
                         Assert.Contains("\"text\":\"" + after + "\"", rows);
                     },
                     answer => Assert.Equal(Answer(page, edit + 1), answer),
-                    go => Assert.Equal(new JsonText().Add("t", "go").Add("v", 1).Add("page", page)
+                    go => Assert.Equal(new JsonText().Add("t", "go").Add("v", 1).Add("page", page).Add("step", true)
                         .Add("table", "ducts").Add("row", 1).Add("column", "Length").ToString(), go));
                 Assert.Equal(CellValue.FromNumber(after), Length(gate, "D-01"));
             }
@@ -1036,7 +1036,7 @@ namespace Window.Web.Tests
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public void An_absent_table_or_filtered_row_is_named(bool move)
+        public void An_absent_table_or_filtered_row_is_shown(bool move)
         {
             var project = Ducts("fittings");
             string page = At(project, "fittings");
@@ -1047,13 +1047,46 @@ namespace Window.Web.Tests
             Run();
             if (move) Assert.Equal(FrameAnswer.Dropped, Step(page));
             Step(move ? At(project) : page);
-            Assert.Contains("The change was in Fittings, which this page does not show.", Assert.Single(Sent()));
+            CheckStep(page, 2, "fittings", "Kind");
+            Assert.Equal("D-01", ((TablesBody)frame.PageBody).Choice.Chosen);
+            Step(page, 3, "redo");
+            CheckStep(page, 3, "fittings", "Kind");
+        }
+
+        private void CheckStep(string page, int edit, string table, string column)
+        {
+            var messages = Sent();
+            Assert.True(messages.Length >= 2, string.Join(Environment.NewLine, messages));
+            Assert.Equal(Answer(page, edit), messages[messages.Length - 2]);
+            Assert.StartsWith("{\"t\":\"go\"", messages[messages.Length - 1]);
+            Assert.Contains("\"step\":true", messages[messages.Length - 1]);
+            Assert.EndsWith("\"table\":\"" + table + "\",\"row\":" + (column == "" ? "0" : "1") + ",\"column\":\"" + column + "\"}", messages[messages.Length - 1]);
+        }
+
+        [Fact]
+        public void Removing_and_returning_a_fitting_choose_the_duct_even_from_another_page()
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            Type(1, page, -1, "Kind", "Tee", "fittings");
+            Choose(project, "D-02");
+            frame.Open(project.Key, "ducts");
+            Run();
+            Step(At(project));
+            CheckStep(page, 2, "fittings", "");
+            Assert.Equal("D-01", ((TablesBody)frame.PageBody).Choice.Chosen);
+            Choose(project, "D-02");
+            Run();
+            Step(page, 3, "redo");
+            Assert.Equal("D-01", ((TablesBody)frame.PageBody).Choice.Chosen);
+            Assert.EndsWith("\"row\":" + view.SessionOf("fittings").Rows.Last() + ",\"column\":\"Kind\"}", Sent().Last());
         }
 
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public void A_table_this_window_never_showed_is_named_by_its_schema(bool reopened)
+        public void A_table_this_window_never_showed_opens_for_undo(bool reopened)
         {
             // The undo list is the project's: a window before this one, or a fix, can have made the change.
             SampleProject project = Ducts(reopened ? "fittings" : null);
@@ -1078,7 +1111,7 @@ namespace Window.Web.Tests
                 Run();
                 Step(At(project));
             }
-            Assert.Contains("The change was in Fittings, which this page does not show.", Assert.Single(Sent()));
+            CheckStep(At(project, "fittings"), 2, "fittings", "Kind");
         }
 
         [Fact]
@@ -1196,9 +1229,14 @@ namespace Window.Web.Tests
             var two = Ducts("ducts");
             Run();
             Type(2, At(two), 1, "Length", "6");
-            Step(At(two), 3);
+            frame.Open(two.Key, "fittings");
+            Run();
+            Step(At(two, "fittings"), 3);
+            CheckStep(At(two), 3, "ducts", "Length");
             Assert.Equal(CellValue.FromNumber(5), Length(one, "D-01"));
             Assert.Equal(CellValue.FromNumber(4200), Length(two, "D-01"));
+            Step(At(two), 4, "redo");
+            CheckStep(At(two), 4, "ducts", "Length");
         }
 
         [Fact]
@@ -1208,7 +1246,8 @@ namespace Window.Web.Tests
             Type(1, At(gate), -1, "Mark", "D-03");
             Run();
             Step(At(gate));
-            Assert.Collection(Sent(), m => Assert.Contains("\"order\":[1,2]", m), m => Assert.Equal(Answer(At(gate), 2), m));
+            Assert.Collection(Sent(), m => Assert.Contains("\"order\":[1,2]", m), m => Assert.Equal(Answer(At(gate), 2), m),
+                m => Assert.EndsWith("\"table\":\"ducts\",\"row\":0,\"column\":\"\"}", m));
         }
 
         [Fact]
@@ -1246,6 +1285,59 @@ namespace Window.Web.Tests
                 Assert.Contains(notice, messages[1]);
                 Assert.EndsWith("\"table\":\"fittings\",\"row\":2,\"column\":\"Duct\"}", messages[2]);
             }
+        }
+
+        [Fact]
+        public void A_late_read_never_asks_for_another_page()
+        {
+            var gate = Open(new Gate());
+            Type(1, At(gate), 1, "Length", "5");
+            Run();
+            gate.HideAfterWrite = true;
+            Step(At(gate));
+            frame.Open(gate.Key, "start");
+            Run();
+            gate.FindPlace = (_, _) => throw new InvalidOperationException();
+            gate.Hidden = false;
+            gate.Edits.Reload();
+            Assert.Contains(Run(), m => m.Contains("The change was in Ducts"));
+            Assert.Equal("start", frame.PageId);
+        }
+
+        [Fact]
+        public void A_record_gets_no_go_and_only_names_a_change_when_already_open()
+        {
+            var project = Ducts();
+            Run();
+            var row = project.Edits.Current.Tables["settings"].Rows.Single();
+            project.Edits.Submit(new EditBatch("Name").Set("settings", new RowRef(row.Key, row.SheetRow), "Project name", CellValue.FromText("Test")));
+            Run();
+            Step(At(project));
+            Assert.Equal("settings", frame.PageId);
+            Assert.Equal(Answer(At(project, "settings"), 2), Sent().Last());
+            Step("", 3, "redo");
+            Assert.Contains("The change was in Settings", Assert.Single(Sent()));
+        }
+
+        [Fact]
+        public void The_formula_notice_follows_the_page_that_restores_the_row()
+        {
+            var gate = Open(new Gate());
+            gate.ChangeTo(new TablePart(DuctX.Fittings).WithWords(new TablePartWords("Add", "New", "Empty")));
+            Run();
+            gate.Formulas = true;
+            gate.Edits.Reload();
+            gate.Formulas = false;
+            Rows(At(gate), "1", "fittings");
+            frame.Open(gate.Key, "start");
+            Run();
+            gate.FindPlace = (id, row) => PagePlace.Of("ducts");
+            Step("", 3);
+            var messages = Sent();
+            Assert.Equal("ducts", frame.PageId);
+            Assert.Contains("without their formulas.", messages[messages.Length - 2]);
+            Assert.Contains(At(gate), messages[messages.Length - 2]);
+            Assert.StartsWith("{\"t\":\"go\"", messages.Last());
         }
 
         [Fact]
@@ -1348,6 +1440,8 @@ namespace Window.Web.Tests
             public event Action<PagePlace> Going { add { } remove { } }
             public event Action<string> BodyChanged;
             public readonly List<TypedRow> Typed = new();
+            public Func<string, RowSnapshot, PagePlace> FindPlace = (id, row) => null;
+            public PagePlace PlaceOf(string tableId, RowSnapshot row) => FindPlace(tableId, row);
             void IProductPages.Typing(TypedRow row) => Typed.Add(row);
             public void Dispose() { }
 

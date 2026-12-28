@@ -791,8 +791,8 @@ export class Table {
 
   cancelGo() { this.deferred = undefined; }
 
-  requestGo(move: () => void, stay = false) {
-    if (this.editor.spot && this.editor.busy) this.deferred = move;
+  requestGo(move: () => void, stay = false, step = false) {
+    if (this.editor.spot && (step || this.editor.busy)) this.deferred = move;
     else {
       this.finish(false, !stay);
       move();
@@ -801,6 +801,7 @@ export class Table {
 
   /** Puts the cursor on a cell, and the keyboard with it unless that is to stay where it is. */
   go(row: number, column: string, stay = false) {
+    if (!column) return this.focusCell();
     const index = this.lineId && (!row || row === this.lineId) ? this.order.length : this.order.indexOf(row);
     const at = this.columns.findIndex(c => c.name === column);
     if (!this.grid || index < 0 || at < 0) return;

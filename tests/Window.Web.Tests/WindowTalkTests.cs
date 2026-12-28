@@ -81,6 +81,27 @@ namespace Window.Web.Tests
             return run();
         }
 
+        [Fact]
+        public void Empty_fittings_can_undo_the_deletion_of_all_ducts()
+        {
+            WindowTalk talk = Ducts();
+            var batch = new EditBatch("Delete");
+            foreach (var row in project.Edits.Current.Tables["ducts"].Rows)
+                batch.DeleteRow("ducts", new RowRef(row.Key, row.SheetRow));
+            project.Edits.Submit(batch);
+            Say(talk, "open", @",""project"":""" + project.Key + @""",""page"":""fittings"",""tab"":""""");
+            var empty = Ready(talk, Run);
+            Assert.DoesNotContain("table", Kinds(empty));
+            Assert.Contains(empty, m => m.Contains("No ducts yet."));
+            Say(talk, "undo", @",""page"":"""",""edit"":1");
+            var messages = Run();
+            var kinds = Kinds(messages);
+            Assert.True(Array.IndexOf(kinds, "frame") >= 0 && Array.IndexOf(kinds, "frame") < Array.IndexOf(kinds, "answer"));
+            Assert.True(Array.IndexOf(kinds, "answer") < Array.IndexOf(kinds, "go"));
+            Assert.Contains("\"page\":\"" + WindowFrame.PlaceOf(project.Key, "ducts") + "\"", messages.Single(m => m.StartsWith("{\"t\":\"answer\"")));
+            Assert.Contains("\"table\":\"ducts\"", messages.Single(m => m.StartsWith("{\"t\":\"go\"")));
+        }
+
         private static int Button(string frame, string label)
         {
             int at = frame.IndexOf(@",""label"":""" + label + @"""", StringComparison.Ordinal);
@@ -412,6 +433,7 @@ namespace Window.Web.Tests
             public event Action<PagePlace> Going { add { } remove { } }
             public event Action<string> BodyChanged { add { } remove { } }
             public PageData Body(string id) => id == "tab" ? (PageData)Drawing : Fails ? throw new InvalidOperationException("No body.") : new StartBody("Now");
+            public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
             void IProductPages.Typing(TypedRow row) { }
             public void Dispose() { }
         }

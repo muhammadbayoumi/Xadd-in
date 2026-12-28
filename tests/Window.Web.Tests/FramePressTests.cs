@@ -60,6 +60,7 @@ namespace Window.Web.Tests
         public event Action<string> BodyChanged { add { } remove { } }
         private Func<string, PageData> bodies = id => new StartBody("Body");
         public PageData Body(string id) => bodies(id);
+        public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
         void IProductPages.Typing(TypedRow row) { }
 
         private void Replace(PageAction job, params SideTab[] tabs)

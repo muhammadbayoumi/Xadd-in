@@ -249,9 +249,16 @@ test('Undo and redo follow page focus and layout', async () => {
   equal(edits(p).map(m => [m.t, m.edit, m.page]), ['undo', 'undo', 'redo', 'redo', 'undo'].map((t, i) => [t, 10 + i, 'ducts']));
 });
 
-test('No undo without tables or in boxes or menus', async () => {
+test('Undo and redo without tables address the open page', async () => {
   const p = await openPage(800, 560);
-  await press('Ctrl+z');
+  await keys('Ctrl+z', 'Ctrl+y');
+  equal(edits(p).map(m => [m.t, m.page]), [['undo', ''], ['redo', '']]);
+  p.say(step(1, { says: 'No rows left.' }));
+  equal(p.document.body.textContent.includes('No rows left.'), true);
+});
+
+test('No undo in boxes or menus', async () => {
+  const p = await openPage(800, 560);
   p.say(data());
   get(p, 'table').focus();
   await keys('F2', 'Ctrl+z', 'Escape', 'ArrowRight', 'F4', 'Ctrl+z', 'Escape');

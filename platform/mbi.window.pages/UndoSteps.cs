@@ -3,14 +3,17 @@ using System.Collections.Generic;
 using System.Linq;
 using mbi.platform;
 using mbi.platform.editing;
+using mbi.platform.window;
 
 namespace mbi.window.pages
 {
     /// <summary>The result of one window undo or redo. Each open session reports its own changed cells.</summary>
     public sealed class UndoAnswer
     {
-        internal UndoAnswer(int? number, CellState? became, string words = null, EntityRef? place = null, RowRef row = null, IReadOnlyList<RowDelete> gone = null)
+        internal UndoAnswer(int? number, CellState? became, string words = null, EntityRef? place = null, RowRef row = null,
+            IReadOnlyList<RowDelete> gone = null, RowSnapshot removed = null)
         {
+            Removed = removed;
             Gone = gone ?? new RowDelete[0];
             Number = number;
             Became = became;
@@ -33,6 +36,9 @@ namespace mbi.window.pages
 
         /// <summary>The precise row of a row or cell, including when several rows have no name.</summary>
         public RowRef Row { get; }
+
+        /// <summary>When the place is a table whose row was removed, the first such row before the step.</summary>
+        public RowSnapshot Removed { get; }
 
         /// <summary>
         /// The rows it took out of tables that Excel would not let be read back, as those tables still show them: what is typed in one
@@ -232,6 +238,13 @@ namespace mbi.window.pages
                 RowSnapshot row = RowNow(step, set.TableId, at, cells.ToDictionary(s => TableHeaders.Normalize(s.Header), s => s.Value, TableHeaders.Comparer));
                 if (row != null)
                     return new UndoAnswer(step.Number, CellState.Written, words, TableEntities.Cell(set.TableId, row.Key, set.Header), new RowRef(row.Key, row.SheetRow));
+            }
+
+            RowDelete deleted = batch.Deletes.FirstOrDefault(d => ticket.OutcomeOf(d) == PartOutcome.Written);
+            if (deleted != null && step.Before.Tables.TryGetValue(deleted.TableId, out TableSnapshot before))
+            {
+                RowSnapshot removed = TableRows.Find(before, deleted.Row);
+                return new UndoAnswer(step.Number, CellState.Written, words, TableEntities.Table(deleted.TableId), removed: removed);
             }
 
             // Where no row can be named for certain, the table is. Only a step that changes no table has no place.
