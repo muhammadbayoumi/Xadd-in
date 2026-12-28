@@ -954,7 +954,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.True(schedule.Issues.All(i => i.RuleId == PileRules.BarsOutsideZone || i.RuleId == PileRules.RingGapsDiffer),
+            Assert.True(schedule.Issues.All(i => i.RuleId == PileRules.BarsOutsideZone),
                         name + ": " + Expect.Describe(schedule));
             Assert.Equal(lines, Lines(schedule));
             Assert.Equal(rings, Rings(schedule).Select(r => (r.Item1, r.Item3)));
@@ -1077,7 +1077,7 @@ namespace RebarX.Core.Tests
             }.Build();
             Expect.Only(both, PileRules.ValueImpossible);
             Assert.Equal(new[] { (PileTables.BarShapeReference, "0"), (PileTables.StockLength, used) },
-                         both.Issues.Where(i => i.RuleId != PileRules.RingGapsDiffer).Select(i => (i.Data["field"], i.Data["used"])));
+                         both.Issues.Select(i => (i.Data["field"], i.Data["used"])));
         }
 
         [Fact]
@@ -1095,7 +1095,7 @@ namespace RebarX.Core.Tests
             // The stock length is held to the ticked box's step, 25 mm: 12010.5 is cut as 12000.
             PileSchedule offStep = new Input { Preferences = Input.With(stock: 12010.5, roundAsCode: null) }.Build();
             Assert.Equal(new[] { (PileTables.RoundAsCode, "1"), (PileTables.StockLength, "12000") },
-                         offStep.Issues.Where(i => i.RuleId != PileRules.RingGapsDiffer).Select(i => (i.Data["field"], i.Data["used"])));
+                         offStep.Issues.Select(i => (i.Data["field"], i.Data["used"])));
         }
 
         [Theory]
@@ -1766,7 +1766,7 @@ namespace RebarX.Core.Tests
         public void The_lap_that_closes_a_ring_has_no_minimum()
         {
             // 5 x 16 = 80 mm: a welded ring takes its weld length (#231 issuecomment-7550283817).
-            Assert.Equal(PileRules.RingGapsDiffer, Assert.Single(new Input { Preferences = Input.With(lapRing: 5) }.Build().Issues).RuleId);
+            Expect.Only(new Input { Preferences = Input.With(lapRing: 5) }.Build());
         }
 
         [Fact]
@@ -2997,7 +2997,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Expect.Only(schedule);
+            Expect.Only(schedule, PileRules.RingGapsDiffer);        // the middle zone's one gap is 1000
             var rings = Expect.Placed(Expect.Type(schedule, "P1"), BarRole.Ring).ToList();
             Assert.Equal(new[] { 4, 1, 2 }, rings.Select(r => r.PerPile));
             Assert.Equal(new[] { 0.0, 6000.0, 7000.0 }, rings.Select(r => r.From));
@@ -3127,7 +3127,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Expect.Only(schedule);
+            Expect.Only(schedule, distribution == RingDistribution.EvenWithBothEnds ? new[] { PileRules.RingGapsDiffer } : new string[0]);
             Assert.Equal(perPile, Rings(schedule).Select(r => r.Item1));
         }
 
