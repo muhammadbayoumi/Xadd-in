@@ -295,7 +295,7 @@ namespace Gallery.Tests
                 {
                     See("Start or open a project");
                     Open(newer);
-                    See("A newer version of RebarX saved this file. It opens to read only, so that nothing in it is lost.", "Read-only");
+                    See("A newer version of RebarX saved this file, so it is read-only here. Update RebarX to change it.", "Read-only");
                     Shot("17");
                 });
                 Run(() =>
