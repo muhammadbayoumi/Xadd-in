@@ -34,6 +34,9 @@ export interface ToPage extends FrameToPage, BodyToPage, PaneToPage {
   words: { text: string };
 }
 
+/** A message of the window, whole as it came. */
+export type Message = { [Name in keyof ToPage]: ToPage[Name] & { t: Name } }[keyof ToPage];
+
 export function post<Name extends (typeof toWindow)[number]>(name: Name, fields: ToWindow[Name]): void {
   // Half a character, such as Excel's LEFT leaves of an emoji, can make the window refuse the whole message as no JSON text.
   const whole = Object.entries(fields).map(([field, value]) => [field, typeof value === 'string' ? value.toWellFormed() : value]);
@@ -45,6 +48,41 @@ type Handler = (message: unknown) => void;
 const handlers = new Map<string, Handler>();
 let listening = false;
 
+// What waits for the user to leave a cell, in its order: the page hears it then, as if the window had been later.
+const held: Message[] = [];
+// The look, the title bar, the regions' places and a card that was asked for take nothing from an open cell.
+const passing = ['theme', 'caption', 'widths', 'settings'];
+let mustWait: (message: Message) => boolean = () => false;
+let typing = () => false;
+
+/** From the first message that must wait on, all but those wait until no cell is open. */
+export function holdBack(must: typeof mustWait, open: typeof typing) {
+  mustWait = must;
+  typing = open;
+}
+
+/** A cell was closed: what waited is heard with the next picture, after the cell's text has gone to the window. */
+export const cellClosed = () => { if (held.length > 0) requestAnimationFrame(release); };
+
+function release() {
+  // A quick hand has opened the next one, which will be closed too.
+  if (typing()) return;
+  for (const message of held.splice(0)) {
+    // One that fails keeps none of the others back, as where each comes by itself.
+    try {
+      hear(message);
+    } catch (error) {
+      reportError(error);
+    }
+  }
+}
+
+function hear(message: Message) {
+  const handler = handlers.get(message.t);
+  if (handler) handler(message);
+  else post('failed', { text: `The page knows no message named '${message.t}'.`, at: 'host.ts' });
+}
+
 export function on<Name extends (typeof toPage)[number]>(name: Name, handler: (message: ToPage[Name]) => void): void {
   handlers.set(name, handler as Handler);
   if (listening) return;
@@ -52,8 +90,7 @@ export function on<Name extends (typeof toPage)[number]>(name: Name, handler: (m
   // One listener for every name. A message goes to the handler of its name, whole as it came. One with no handler is
   // told to the window, which writes it to its log.
   window.chrome.webview.addEventListener('message', ({ data }) => {
-    const handler = handlers.get(data.t);
-    if (handler) handler(data);
-    else post('failed', { text: `The page knows no message named '${data.t}'.`, at: 'host.ts' });
+    if (passing.includes(data.t) || (held.length === 0 && !mustWait(data))) return hear(data);
+    held.push(data);
   });
 }

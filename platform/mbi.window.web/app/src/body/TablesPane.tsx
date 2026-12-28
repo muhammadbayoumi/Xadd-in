@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { on, post, protocol } from '../host';
+import { holdBack, on, post, protocol } from '../host';
 import { showLine } from '../frame/PageRoom';
 import type { Answer } from './messages';
 import { fits, isBeforeAdd, nextEdit } from './table/edits';
@@ -29,6 +29,13 @@ let hear: (table: string) => void = () => {};
 /** Tells one listener of each table whose cursor went where a press on a drawing asked. */
 export const onStayed = (listener: (table: string) => void) => { hear = listener; };
 
+const editor = () => [...open.values()].find(table => table.editing);
+
+// The last undo or redo with no answer yet: 0 for none. What it does to the page can take away a cell that the user opened since, and
+// then it waits for that cell.
+let step = 0;
+holdBack(message => step > 0 && editor()?.losesCell(message) === true, () => editor() !== undefined);
+
 on('go', (place) => {
   const target = tableOf(place.table);
   if (!target || target.page !== place.page) return;
@@ -36,8 +43,10 @@ on('go', (place) => {
   // An undo has a second answer where Excel is long in reading, and that one can come after Add's.
   if ([...open.values()].some(table => table.adding) || isBeforeAdd(place.edit)) return;
   for (const table of open.values()) table.cancelGo();
-  const editor = [...open.values()].find(table => table.editing);
-  (editor ?? target).requestGo(() => {
+  const typing = editor();
+  // With no cell to go to it only gives the keyboard, and who has typed since the undo has it already.
+  if (!place.column && (typing || [...open.values()].some(table => table.typedSince(place.edit)))) return;
+  (typing ?? target).requestGo(() => {
     if (tableOf(place.table) !== target) return;
     target.go(place.row, place.column, place.stay);
     if (place.stay) hear(place.table);
@@ -45,6 +54,8 @@ on('go', (place) => {
 });
 
 on('answer', (answer: Answer) => {
+  // The window takes them in their order, so a later one's answer says that nothing more comes for this one.
+  if (answer.edit >= step) step = 0;
   if ('id' in answer) return tableOf(answer.id)?.change(answer);
   if (!answer.says || (answer.state && answer.state !== 'refused')) return;
   if (!open.size) return showLine(answer.says);
@@ -56,12 +67,11 @@ document.addEventListener('keydown', event => {
   const { ctrlKey, shiftKey, keyCode, target } = event;
   if (!ctrlKey || event.altKey || event.metaKey || event.isComposing || event.defaultPrevented) return;
   if (keyCode !== 90 && (keyCode !== 89 || shiftKey)) return;
-  const tables = [...open.values()];
-  if (tables.some(table => table.editing)) return;
+  if (editor()) return;
   if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, [role="textbox"]'))) return;
-  if (document.querySelector('[role="menu"]:popover-open, :popover-open [role="listbox"]')) return;
+  if (document.querySelector('[role="menu"]:popover-open, :popover-open [role="listbox"], dialog[open]')) return;
   event.preventDefault();
-  post(keyCode === 89 || shiftKey ? 'redo' : 'undo', { page: tables[0]?.page ?? '', edit: nextEdit() });
+  post(keyCode === 89 || shiftKey ? 'redo' : 'undo', { page: [...open.values()][0]?.page ?? '', edit: step = nextEdit() });
 });
 
 function Place({ page, id }: { page: string; id: string }) {

@@ -36,13 +36,17 @@ export class Unanswered {
   // Keep the text here too. A row can leave the grid and return before its answer.
   private readonly newest = new Map<string, Edit>();
   private readonly pending = new Map<number, Edit>();
+  private lastTyped = 0;
 
   /** A cell has a new edit, and what comes for an older one is no longer its own. */
   sent(row: number, column: string, edit: number, text: string) {
     const sent = { row, cell: place(row, column), text };
+    this.lastTyped = edit;
     this.pending.set(edit, sent);
     this.newest.set(sent.cell, sent);
   }
+
+  typedSince(edit?: number) { return edit !== undefined && edit < this.lastTyped; }
 
   /** A row that Add made, which waits for its answer as a value does. */
   added(row: number, edit: number) {

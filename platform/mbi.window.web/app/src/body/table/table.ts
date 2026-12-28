@@ -1,5 +1,6 @@
 // One table on the page, with no React: the header, the rows in view and the look of the new-row line. It keeps what the window
 // sent, and works out only where things stand. Text goes in as text.
+import type { Message } from '../../host';
 import type { BodyToPage, Column, RowStatus, More } from '../messages';
 import { shapes } from '../../lucide';
 import { Selection } from './selection';
@@ -844,7 +845,21 @@ export class Table {
   /** Whether a row that Add made waits for the window's answer. */
   get adding() { return this.pending.adding(); }
 
+  /** Whether a value was typed here after that edit was asked for. */
+  typedSince(edit?: number) { return this.pending.typedSince(edit); }
+
   get editing() { return !!this.editor.spot; }
+
+  /** Whether that message would take away the cell that is open: with its page, its choice or its row. */
+  losesCell(message: Message) {
+    const { spot } = this.editor;
+    if (!spot) return false;
+    if (message.t === 'frame' || message.t === 'words') return true;
+    if (message.t === 'table' && (message.page !== this.page || !message.tables.includes(this.id))) return true;
+    if (!('id' in message) || message.id !== this.id) return false;
+    const rows = message.t === 'table' ? message.rows.map(row => row.id) : 'order' in message ? message.order : undefined;
+    return !!rows && spot.row !== this.lineId && !this.local.has(spot.row) && !rows.includes(spot.row);
+  }
 
   get focused() { return this.here; }
 
@@ -866,7 +881,10 @@ export class Table {
 
   /** Puts the cursor on a cell, and the keyboard with it unless that is to stay where it is. */
   go(row: number, column: string, stay = false) {
-    if (!column) return this.focusCell();
+    if (!column) {
+      if (this.grid) this.reveal();
+      return this.focusCell();
+    }
     const index = this.lineId && (!row || row === this.lineId) ? this.order.length : this.order.indexOf(row);
     const at = this.columns.findIndex(c => c.name === column);
     if (!this.grid || index < 0 || at < 0) return;

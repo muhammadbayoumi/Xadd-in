@@ -117,6 +117,16 @@ namespace Window.Pages.Tests
             }
 
             [Fact]
+            public void The_first_removed_row_is_the_one_told()
+            {
+                var values = new[] { "P8", "P9" }.Select(mark => new Dictionary<string, CellValue> { [Pile] = T(mark) }).ToArray();
+                int end = d.Edits.Current.Tables[Piles].BodyRowCount;
+                d.Edits.Submit(new EditBatch("Add").InsertRow(Piles, end, values[0]).InsertRow(Piles, end, values[1]));
+                steps.Undo(1);
+                Assert.Equal("P8", Last.Removed.Key);
+            }
+
+            [Fact]
             public void Delete_and_renumber_are_one_step()
             {
                 using var project = DuctX.Sample(new Never());
