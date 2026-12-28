@@ -352,6 +352,7 @@ namespace mbi.rebarx.ui
                 Flag(PileTables.TransverseBelowHead, PilePreferences.DefaultTransverseBelowHead),
                 LegalOwnerColumn,
                 Option<ZoneLengths>(PileTables.ZoneLengths, ZoneLengthsName, header: "Zone lengths", warnOnInvalidChoice: true),
+                Option<VaryingLevels>(PileTables.VaryingLevels, VaryingLevelsName, header: "Levels where cut-offs differ", warnOnInvalidChoice: true),
                 new Column(WarningChoices, new ColumnSpec(Words(WarningChoices), ColumnType.Text, required: false, quietWhenMissing: true)),
             });
 
@@ -743,6 +744,11 @@ namespace mbi.rebarx.ui
         /// <summary>Where a zone's words stand, as Settings offers it (#2520): "In the line" alone would hide that the line breaks.</summary>
         private static string ZoneLengthsName(ZoneLengths lengths) =>
             lengths == ZoneLengths.InTheLine ? "In a break of the line" : "Beside the line";
+
+        /// <summary>The levels of piles whose cut-offs differ, as Settings offers them (#1739): the owner's three ways in few words.</summary>
+        private static string VaryingLevelsName(VaryingLevels levels) =>
+            levels == VaryingLevels.CutOffAndToe ? "Levels at cut-off and toe only"
+            : levels == VaryingLevels.FromCutOff ? "Above or below the cut-off" : "From highest to lowest";
 
         /// <summary>
         /// The Test pile title's choices in the titles' own words (the owner's answer to #1132's Q1, -7983077358), with the

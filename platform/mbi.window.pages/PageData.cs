@@ -11,9 +11,9 @@ using mbi.window.core;
 namespace mbi.window.pages
 {
     /// <summary>
-    /// What a page or a side tab holds, as data: one of six kinds, and no other (#1956, section 5). A window draws each kind once,
-    /// for every product. The six are <see cref="TablesBody"/>, <see cref="RecordBody"/>, <see cref="DrawingBody"/>,
-    /// <see cref="ResultsBody"/>, <see cref="FindingsBody"/> and <see cref="StartBody"/>.
+    /// What a page or a side tab holds, as data: one of seven kinds, and no other (#1956, section 5). A window draws each kind once,
+    /// for every product. The seven are <see cref="TablesBody"/>, <see cref="RecordBody"/>, <see cref="DrawingBody"/>,
+    /// <see cref="ResultsBody"/>, <see cref="FindingsBody"/>, <see cref="FactsBody"/> and <see cref="StartBody"/>.
     /// </summary>
     public abstract class PageData
     {
@@ -29,6 +29,84 @@ namespace mbi.window.pages
             if (copy.Any(item => item == null)) throw new ArgumentException("An item is missing.", name);
             return copy.AsReadOnly();
         }
+    }
+
+    /// <summary>Where the value of a fact stands.</summary>
+    public enum FactsLook
+    {
+        /// <summary>At the end of the line beside its name.</summary>
+        Values,
+        /// <summary>As a sentence under its name.</summary>
+        Words
+    }
+
+    /// <summary>A read-only tab of names and values.</summary>
+    public sealed class FactsBody : PageData
+    {
+        /// <summary>Gives the sections in order, or words explaining why there are none.</summary>
+        public FactsBody(string title, IEnumerable<FactSection> sections, string none = null, FactsLook look = FactsLook.Values)
+        {
+            Title = Need(title, nameof(title));
+            Sections = Copy(sections, nameof(sections));
+            if ((Sections.Count == 0) != (none != null))
+                throw new ArgumentException("Give either sections or words for an empty tab.", nameof(sections));
+            None = none == null ? null : Need(none, nameof(none));
+            Look = look;
+        }
+
+        internal static string Need(string text, string name)
+            => string.IsNullOrWhiteSpace(text) ? throw new ArgumentException("The words are missing.", name) : text;
+
+        /// <summary>The heading above all the sections.</summary>
+        public string Title { get; }
+        /// <summary>The sections in display order.</summary>
+        public IReadOnlyList<FactSection> Sections { get; }
+        /// <summary>Words for an empty tab, otherwise null.</summary>
+        public string None { get; }
+        /// <summary>Where each value stands.</summary>
+        public FactsLook Look { get; }
+    }
+
+    /// <summary>One group of facts, optionally framed.</summary>
+    public sealed class FactSection
+    {
+        /// <summary>Groups one or more facts under an optional heading.</summary>
+        public FactSection(string title, IEnumerable<Fact> facts, bool card = false, string note = null)
+        {
+            Title = title == null ? null : FactsBody.Need(title, nameof(title));
+            Facts = PageData.Copy(facts, nameof(facts));
+            if (Facts.Count == 0) throw new ArgumentException("A section needs a fact.", nameof(facts));
+            Card = card;
+            Note = note;
+        }
+
+        /// <summary>The heading, or null for none.</summary>
+        public string Title { get; }
+        /// <summary>The facts in display order.</summary>
+        public IReadOnlyList<Fact> Facts { get; }
+        /// <summary>Whether the section has a frame.</summary>
+        public bool Card { get; }
+        /// <summary>A line under the facts, or null.</summary>
+        public string Note { get; }
+    }
+
+    /// <summary>One name and its value or explanation.</summary>
+    public sealed class Fact
+    {
+        /// <summary>Gives the two texts and whether the cursor is here.</summary>
+        public Fact(string name, string value, bool current = false)
+        {
+            Name = FactsBody.Need(name, nameof(name));
+            Value = FactsBody.Need(value, nameof(value));
+            Current = current;
+        }
+
+        /// <summary>What the value describes.</summary>
+        public string Name { get; }
+        /// <summary>The value as text.</summary>
+        public string Value { get; }
+        /// <summary>Whether the cursor is on this fact.</summary>
+        public bool Current { get; }
     }
 
     /// <summary>One or more tables the user types in, in the order the page shows them.</summary>

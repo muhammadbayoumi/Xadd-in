@@ -169,12 +169,12 @@ namespace RebarX.UI.Tests
             => Drawing.PileBottomTests.Type(new double?[] { 100, 100 }, cutOffs: new[] { -2.0, shared ? -2 : -3 },
                 runs: new[] { new LongitudinalZoneRow(0, "P1", 0, change, 12, 25), new LongitudinalZoneRow(1, "P1", change, end, 12, 20) });
 
-        /// <summary>Only the lower mark gives its end, as a depth where the cut-offs differ.</summary>
+        /// <summary>Only the lower mark gives its end, as two levels where the cut-offs differ (#1739).</summary>
         [Theory]
         [InlineData(10000, true, "\u221212.000")]
         [InlineData(8000, true, "\u221210.000")]
         [InlineData(9150, true, "\u221211.150")]
-        [InlineData(10000, false, "10.000")]
+        [InlineData(10000, false, "\u221212.000 TO \u221213.000")]
         public void Bar_bottom_names_only_the_lowest_mark(double end, bool shared, string level)
         {
             string[] words = PaperCallouts(BarEnd(end, shared: shared));
@@ -278,10 +278,10 @@ namespace RebarX.UI.Tests
                                            "(03, 05) \u00B7 H12 @150", "TOP \u221213.000", "+1.5 TURNS AT TOE" }, spirals);
         }
 
-        /// <summary>A pitch change inside one cage gives a level or, without a shared cut-off, a depth.</summary>
+        /// <summary>A pitch change inside one cage gives a level or, without a shared cut-off, the highest and the lowest (#1739).</summary>
         [Theory]
         [InlineData(-2.5, "\u22125.500")]
-        [InlineData(-3, "3.000")]
+        [InlineData(-3, "\u22125.500 TO \u22126.000")]
         public void Lower_spiral_at_a_pitch_change_gives_its_start(double second, string top)
         {
             PileTypeSchedule type = TwoPatterns(cutOff2: second);
@@ -1988,13 +1988,13 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData(null)]
         [InlineData(1500.0)]
-        public void On_paper_a_lap_s_top_is_a_depth_where_the_piles_share_no_cut_off_with_a_cap_or_without(double? capThickness)
+        public void On_paper_a_lap_s_top_is_two_levels_where_the_piles_share_no_cut_off_with_a_cap_or_without(double? capThickness)
         {
             // #1544: the shared cut-off is the type's, so its cap changes nothing. The lap starts 11 m down the cage.
             PileTypeSchedule shared = TwoPatterns(capThickness: capThickness), differ = TwoPatterns(cutOff2: -3.0, capThickness: capThickness);
             Assert.Equal(capThickness == null, shared.Cap == null);
             Assert.Equal(new[] { "LAP 1000 mm (40d) / 10 OF 20 BARS / TOP \u221213.500" }, LapCallouts(shared));
-            Assert.Equal(new[] { "LAP 1000 mm (40d) / 10 OF 20 BARS / TOP 11.000" }, LapCallouts(differ));
+            Assert.Equal(new[] { "LAP 1000 mm (40d) / 10 OF 20 BARS / TOP \u221213.500 TO \u221214.000" }, LapCallouts(differ));
         }
 
         [Fact]
@@ -2383,13 +2383,13 @@ namespace RebarX.UI.Tests
         [InlineData(-2.5, 600.0, 800.0, "CAP TOP \u22122.700", "SOFFIT \u22123.300")]      // a cap thinner than its embedment: its top below the cut-off
         [InlineData(-2.5, 1234.0, 75.0, "CAP TOP \u22121.341", "SOFFIT \u22122.575")]
         [InlineData(1.0, 1500.0, 75.0, "CAP TOP 2.425", "SOFFIT 0.925")]                   // above the datum: no sign
-        // The piles' cut-offs differ, -2.5 and -3.0: depths below the cut-off, a minus above it.
-        [InlineData(-3.0, 1500.0, double.NaN, "CAP TOP \u22121.500", "SOFFIT 0.000")]
-        [InlineData(-3.0, 600.0, 0.0, "CAP TOP \u22120.600", "SOFFIT 0.000")]
-        [InlineData(-3.0, 1000.0, 1000.0, "CAP TOP 0.000", "SOFFIT 1.000")]                 // a cap no thicker than the embedment
-        [InlineData(-3.0, 600.0, 800.0, "CAP TOP 0.200", "SOFFIT 0.800")]                   // a cap thinner than its embedment
-        [InlineData(-3.0, 1234.0, 75.0, "CAP TOP \u22121.159", "SOFFIT 0.075")]
-        public void The_cap_s_levels_are_real_where_the_piles_share_a_cut_off_and_depths_otherwise(double cutOff2, double thickness, double embedment,
+        // The piles' cut-offs differ, -2.5 and -3.0: each level from the highest pile to the lowest (#1739).
+        [InlineData(-3.0, 1500.0, double.NaN, "CAP TOP \u22121.000 TO \u22121.500", "SOFFIT \u22122.500 TO \u22123.000")]
+        [InlineData(-3.0, 600.0, 0.0, "CAP TOP \u22121.900 TO \u22122.400", "SOFFIT \u22122.500 TO \u22123.000")]
+        [InlineData(-3.0, 1000.0, 1000.0, "CAP TOP \u22122.500 TO \u22123.000", "SOFFIT \u22123.500 TO \u22124.000")]   // a cap no thicker than the embedment
+        [InlineData(-3.0, 600.0, 800.0, "CAP TOP \u22122.700 TO \u22123.200", "SOFFIT \u22123.300 TO \u22123.800")]     // a cap thinner than its embedment
+        [InlineData(-3.0, 1234.0, 75.0, "CAP TOP \u22121.341 TO \u22121.841", "SOFFIT \u22122.575 TO \u22123.075")]
+        public void The_cap_s_levels_are_real_whether_the_piles_share_a_cut_off_or_not(double cutOff2, double thickness, double embedment,
                                                                                                string top, string soffit)
         {
             CultureInfo culture = Thread.CurrentThread.CurrentCulture;
