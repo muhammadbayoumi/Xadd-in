@@ -76,7 +76,13 @@ namespace mbi.platform.editing
                 // Under the name from before: a row whose name the write changed is not asked for by it (KeyTells).
                 rows.Add(new RowSnapshot(was?.Key ?? came.Value.Key, sheetRow, cells, columnOf, schema));
             }
-            var left = new TableSnapshot(before.TableId, before.ExcelName, before.Headers, rows, before.Problems, before.HasFormulas, before.Fingerprint, now.HeaderRow, written.From.Count, before.Formulas);
+
+            // Its columns are those that the window knows: with the ones that the write brought, which stand first behind the others. What the user put behind those
+            // since is not among them.
+            int known = before.Headers.Count;
+            while (known < now.Headers.Count && (written.Cells.Keys.Any(cell => cell.Header == Unread.Cell(1, now.Headers[known]).Header) ||
+                                                 written.Came.Any(came => came != null && came.Value.Values.ContainsKey(TableHeaders.Normalize(now.Headers[known]))))) known++;
+            var left = new TableSnapshot(before.TableId, before.ExcelName, now.Headers.Take(known).ToList(), rows, before.Problems, before.HasFormulas, before.Fingerprint, now.HeaderRow, written.From.Count, before.Formulas);
             _left = (before, now, written, left);
             return left;
         }

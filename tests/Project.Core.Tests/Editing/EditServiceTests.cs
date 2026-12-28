@@ -761,6 +761,19 @@ namespace Platform.Tests.Editing
             Assert.Equal(new[] { "1 x 10", "2 y 30" }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["No"] + " " + r["Name"] + " " + r["Length"]));
         }
 
+        // The user gave the second row the first one's name, and moved nothing. With what the window wrote beside it, each is known still.
+        [Fact]
+        public void A_name_that_two_rows_have_now_is_no_new_number_where_the_windows_value_tells_them()
+        {
+            var rig = new Rig(new[] { "No", "Name" }, new[] { N(1), T("x") }, new[] { N(2), T("y") });
+            RowRef one = rig.At(HeaderRow + 1), two = rig.At(HeaderRow + 2);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", one, "Length", N(10))).Status);
+            rig.Store.SetCell("items", two.SheetRow, "Name", T("x"));
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", two, "Length", N(25))).Status);
+            Assert.Equal(new[] { N(10), N(25) }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
+        }
+
         // Nobody numbered anything again: a note beside each row is no sign of it, and the edit is written.
         [Fact]
         public void Notes_that_came_beside_the_rows_are_no_new_numbers()
