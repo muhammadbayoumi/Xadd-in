@@ -68,6 +68,8 @@ namespace Window.WebView.Tests
 
         public bool Hangs { get; set; }
 
+        public bool HasGone { get; set; }
+
         public void TakeAsHung() => Did.Add("hung");
 
         public void Reload() => Take("reload");
