@@ -69,6 +69,13 @@ namespace mbi.window.webview
                 // closes, or closing it holds Excel's thread. Only a page that is not ready yet can be given up.
                 _browser?.Ask();
                 _window.BrowserAsked();
+                // The user waits for it: a new size would wait as long as the browser hangs. It is ended, and the page comes back.
+                if (_window.WaitsForBrowser && _browser?.Hangs == true)
+                {
+                    BringBack(PageRepair.NewBrowser);
+                    return;
+                }
+
                 if (!_ready && ++_waited >= Turns) StopWaiting();
             });
             _leaving.Tick += (s, e) => ModuleGuard.Run(_log, "Closing the page", Leave);
@@ -294,6 +301,7 @@ namespace mbi.window.webview
             if (_starts >= Most)
             {
                 Drop();
+                _window.BrowserAsked();
                 GiveUp("it was started " + Most + " times and did not stay open.");
                 return;
             }
@@ -301,6 +309,7 @@ namespace mbi.window.webview
             if (repair == PageRepair.NewBrowser)
             {
                 Drop();
+                _window.BrowserAsked();
                 ModuleGuard.Fire(_log, "Opening the page", StartAsync);
                 return;
             }

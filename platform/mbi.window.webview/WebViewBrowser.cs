@@ -130,6 +130,8 @@ namespace mbi.window.webview
 
         public bool PageAnswered => _pageQuestion == null || _pageQuestion.Status == TaskStatus.RanToCompletion;
 
+        public bool Hangs => _silent >= MostSilent && !Answered;
+
         public void TakeAsHung() => _silent = MostSilent;
 
         public void Post(string message) => _view.CoreWebView2.PostWebMessageAsJson(message);
@@ -153,7 +155,7 @@ namespace mbi.window.webview
                 _engine.Abandon(_environment);
                 SayHeld();
             }
-            else if (_silent >= MostSilent && !Answered)
+            else if (Hangs)
             {
                 _log.Warning("The page's browser does not answer and is ended.");
                 Kill(_process);

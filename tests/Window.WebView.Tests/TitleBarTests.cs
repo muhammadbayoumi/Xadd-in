@@ -353,44 +353,43 @@ namespace Window.WebView.Tests
             Assert.Empty(_api.Commands);
         }
 
-        // While the browser is silent a press waits, and Windows is not asked for what would wait for the browser.
+        // Windows tells the browser each new size and waits for it, whoever asked: a button of ours, the taskbar or a double click.
         [Fact]
-        public void The_last_press_that_came_while_the_browser_was_silent_is_done_once_it_answers()
+        public void The_last_size_asked_for_while_the_browser_was_silent_is_taken_once_it_answers()
         {
             bool silent = true;
             _window.BrowserSilent = () => silent;
-            _window.DrawTitleBar(_api, Color.Red);
-            void Press(int hit)
-            {
-                foreach (int message in new[] { 0xA1, 0xA2 }) SendMessage(Buttons.Handle, message, new IntPtr(hit), IntPtr.Zero);
-            }
-
-            Press(9);
-            Press(8);
+            Assert.Equal(0, Send(0x0112, 0xF030));
+            Assert.Equal(0, Send(0x0112, 0xF020));
             _window.BrowserAsked();
-            Assert.Empty(_api.Commands);
+            Assert.Equal(FormWindowState.Normal, _window.WindowState);
             silent = false;
             _window.BrowserAsked();
+            Assert.Equal(FormWindowState.Minimized, _window.WindowState);
+            Send(0x0112, 0xF120);
+            Assert.Equal(FormWindowState.Normal, _window.WindowState);
+            // Taken once.
             _window.BrowserAsked();
+            Assert.Equal(FormWindowState.Normal, _window.WindowState);
+
+            // The X takes its place, also where the window stays after it.
+            silent = true;
+            _window.PutOffClosing = () => true;
+            Send(0x0112, 0xF020);
+            Send(0x0112, 0xF060);
+            silent = false;
+            _window.BrowserAsked();
+            Assert.Equal(FormWindowState.Normal, _window.WindowState);
+            _window.PutOffClosing = null;
+        }
+
+        [Fact]
+        public void A_press_asks_Windows_also_while_the_browser_is_silent()
+        {
+            _window.BrowserSilent = () => true;
+            _window.DrawTitleBar(_api, Color.Red);
+            foreach (int message in new[] { 0xA1, 0xA2 }) SendMessage(Buttons.Handle, message, new IntPtr(8), IntPtr.Zero);
             Assert.Equal(new[] { 0xF020 }, _api.Commands);
-
-            // Another button, which waits for nothing, takes its place.
-            silent = true;
-            Press(9);
-            Press(20);
-            Assert.Equal(new[] { 0xF020, 0xF060 }, _api.Commands);
-            silent = false;
-            _window.BrowserAsked();
-            Assert.Equal(2, _api.Commands.Count);
-
-            // It goes with the page.
-            silent = true;
-            Press(9);
-            _window.GiveTitleBarBack();
-            _window.DrawTitleBar(_api, Color.Red);
-            silent = false;
-            _window.BrowserAsked();
-            Assert.Equal(2, _api.Commands.Count);
         }
 
         // Windows paints it as it was when it went, until it is told.

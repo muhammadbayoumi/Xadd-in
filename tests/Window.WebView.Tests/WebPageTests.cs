@@ -648,6 +648,24 @@ namespace Window.WebView.Tests
             Assert.Equal(new[] { "open", "hung", "dispose" }, _made[0].Did);
         }
 
+        // A browser that hangs is left alone until the user wants something that waits for it. Then it is ended, and the page comes back.
+        [Fact]
+        public void A_browser_that_hangs_is_replaced_only_where_a_new_size_waits_for_it()
+        {
+            _window.Open();
+            _page.Open();
+            _made[0].Hangs = true;
+            _window.BrowserSilent = () => !_made[0].Did.Contains("dispose");
+            PumpFor(1000);
+            Assert.Single(_made);
+            SendMessage(_window.Handle, 0x0112, new IntPtr(0xF020), IntPtr.Zero);
+            Assert.Equal(FormWindowState.Normal, _window.WindowState);
+            Pump(() => _made.Count == 2);
+            Assert.Equal(2, _made.Count);
+            Assert.Contains("dispose", _made[0].Did);
+            Assert.Equal(FormWindowState.Minimized, _window.WindowState);
+        }
+
         // #2630: the answer to a question from before the X said nothing about a browser that had hung since.
         [Fact]
         public void The_users_close_waits_for_the_answer_to_a_question_of_its_own()
