@@ -170,6 +170,64 @@ namespace RebarX.Pages.Tests
             Assert.Equal(expected, Drawing.Choice.Chosen);
         }
 
+        private PageSelection PileCell(string name)
+        {
+            var row = Piles.Rows.Single(r => r.Key == name);
+            return new PageSelection("Piles", row.Key, row.SheetRow, "Easting");
+        }
+
+        // The window keeps each page's cursor, and tells nothing when Piles is opened again at the same cell.
+        [Fact]
+        public void The_plan_marks_the_pile_again_after_a_visit_to_types()
+        {
+            Open("12-three-types");
+            var piles = _pages.Content.Page("piles").Selection;
+            piles.Select(PileCell("P-08"), SelectionSource.Page);
+            SelectType("P1", SelectionSource.Opened);
+            SelectType("P3");
+            Assert.False(piles.Select(PileCell("P-08"), SelectionSource.Page));
+            Assert.EndsWith("/P-08", Assert.Single(Plan.Marked).ToString());
+            Edit();
+            Assert.EndsWith("/P-08", Assert.Single(Plan.Marked).ToString());
+            Assert.Equal("P3", Drawing.Choice.Chosen);
+        }
+
+        // RebarX hears of an edit before the window has told it the row's new place (#2627).
+        [Fact]
+        public void A_chosen_drawing_stays_when_a_pile_above_is_deleted()
+        {
+            Open("12-three-types");
+            var piles = _pages.Content.Page("piles").Selection;
+            piles.Select(PileCell("P-08"), SelectionSource.Page);
+            Drawing.Choice.Choose("P1");
+            Assert.Equal(EditStatus.Written, _project.Edits.Submit(new EditBatch("Delete").DeleteRow("Piles", Ref(Piles.Rows.First()))).Status);
+            Assert.Equal("P1", Drawing.Choice.Chosen);
+            piles.Select(PileCell("P-08"), SelectionSource.Page);
+            Assert.Equal("P1", Drawing.Choice.Chosen);
+            Assert.EndsWith("/P-08", Assert.Single(Plan.Marked).ToString());
+        }
+
+        [Fact]
+        public void The_drawing_follows_the_pile_s_own_type_and_waits_for_its_new_name()
+        {
+            Open("12-three-types");
+            var piles = _pages.Content.Page("piles").Selection;
+            piles.Select(PileCell("P-08"), SelectionSource.Page);
+            void Set(params (string Column, string Text)[] values)
+            {
+                var row = Ref(Piles.Rows.Single(r => r.SheetRow == piles.Current.SheetRow));
+                var batch = new EditBatch("Type");
+                foreach (var (column, text) in values) batch.Set("Piles", row, column, CellValue.FromText(text));
+                Assert.Equal(EditStatus.Written, _project.Edits.Submit(batch).Status);
+            }
+            Set(("Type", "P3"));
+            Assert.Equal("P3", Drawing.Choice.Chosen);
+            Set(("Pile", "P-88"), ("Type", "P1"));
+            Assert.Equal("P3", Drawing.Choice.Chosen);
+            piles.Select(PileCell("P-88"), SelectionSource.Page);
+            Assert.Equal("P1", Drawing.Choice.Chosen);
+        }
+
         [Fact]
         public void Opening_types_leaves_the_drawing_until_the_cell_is_pressed()
         {

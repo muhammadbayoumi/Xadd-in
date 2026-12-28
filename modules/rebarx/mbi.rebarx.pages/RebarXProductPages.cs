@@ -118,27 +118,15 @@ namespace mbi.rebarx.pages
 
         private void Follow()
         {
+            // The plan marks the pile that Piles' cursor is on, whichever page moved last: Piles opened again at the same cell tells nothing.
+            string pile = RowOf(Content.Page(RebarXPages.PilesPage).Selection.Current)?.Key;
+            _bodies.Selected = string.IsNullOrWhiteSpace(pile) ? default(EntityRef) : TableEntities.Row(PileTables.Piles, pile);
+
             var cell = _followed?.Current;
-            _bodies.Selected = default(EntityRef);
-            if (cell == null || !_project.Edits.Current.Tables.TryGetValue(cell.TableId, out var table)) return;
-            var row = table.Rows.FirstOrDefault(r => r.SheetRow == cell.SheetRow);
-            if (row == null) return;
-
-            switch (cell.TableId)
-            {
-                case PileTables.Piles:
-                    if (!string.IsNullOrWhiteSpace(row.Key)) _bodies.Selected = TableEntities.Row(cell.TableId, row.Key);
-                    break;
-                case PileTables.Types:
-                case PileTables.Longitudinal:
-                case PileTables.Spiral:
-                case PileTables.Rings:
-                    break;
-                default:
-                    return;
-            }
-
-            if (_followed.Source == SelectionSource.Opened) return;
+            var row = RowOf(cell);
+            if (row == null || !WithType.Contains(cell.TableId)) return;
+            // After an edit the row at the kept place can be another one. The window tells the right place, or the new name, right after (#2627).
+            if (_followed.Source == SelectionSource.Opened || !string.Equals(row.Key ?? "", cell.Key ?? "", StringComparison.Ordinal)) return;
             var type = row[RebarXTables.HeaderOf(cell.TableId, PileTables.Type)].ToString().Trim();
             if (type.Length == 0 || string.Equals(type, _rowType, StringComparison.OrdinalIgnoreCase)) return;
             var read = _work.Read;
@@ -147,6 +135,12 @@ namespace mbi.rebarx.pages
             var drawn = _sheets?.Drawings?.Types.FirstOrDefault(t => string.Equals(t.Mark, type, StringComparison.OrdinalIgnoreCase));
             if (drawn != null) _mark = _rowType = drawn.Mark;
         }
+
+        // The tables whose rows name a pile type.
+        private static readonly string[] WithType = { PileTables.Piles, PileTables.Types, PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings };
+
+        private RowSnapshot RowOf(PageSelection cell) =>
+            cell != null && _project.Edits.Current.Tables.TryGetValue(cell.TableId, out var table) ? table.Rows.FirstOrDefault(r => r.SheetRow == cell.SheetRow) : null;
 
         private void Prepare(RebarXRead read)
         {
