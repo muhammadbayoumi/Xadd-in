@@ -33,6 +33,29 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(words, ResultSheetsCopy.WhyNot(ResultSheetsWrite.Blocked(block, isWhole ? null : "RebarX BBS", block == ResultSheetsBlock.HeaderRowHidden ? new[] { "Bars" } : null)));
         }
 
+        /// <summary>Printed failures refer to the affected form, even after a result sheet succeeded.</summary>
+        [Theory]
+        [InlineData(false, "added")]
+        [InlineData(true, "deleted")]
+        public void Form_failure_names_the_operation(bool deleting, string verb)
+        {
+            var done = new WrittenResultSheet("Results", true, false, new string('a', 64), null, null, true);
+            var write = ResultSheetsWrite.Failed(new[] { done }, "Form", false, null, new InvalidOperationException(),
+                printedAction: deleting ? PrintedOperation.Delete : PrintedOperation.Create);
+            Assert.Contains("Form could not be " + verb, ResultSheetsCopy.WhyNot(write));
+            Assert.DoesNotContain("Results", ResultSheetsCopy.WhyNot(write));
+        }
+
+        /// <summary>Protection messages distinguish sheet contents and structural changes.</summary>
+        [Fact]
+        public void Protection_names_the_blocked_change()
+        {
+            var deletion = ResultSheetsWrite.Blocked(ResultSheetsBlock.StructureProtected, "Form", deleting: true);
+            Assert.Contains("Form can't be deleted", ResultSheetsCopy.WhyNot(deletion));
+            var rewrite = ResultSheetsWrite.Blocked(ResultSheetsBlock.SheetProtected, "Form");
+            Assert.Contains("Form is protected. Unprotect", ResultSheetsCopy.WhyNot(rewrite));
+        }
+
         // The owner's answer of 2026-12-26: a save asks nothing about what the user added to the file.
         [Fact]
         public void Everything_that_can_be_agreed_to_is()

@@ -143,9 +143,9 @@ on('frame', (next) => {
   tellRoom(next);
   // They are of the body: while the page reads its data they stay with it, under the same cover.
   if (next.page?.state !== 'loading') showChoices({ frame: next });
-  tellCard(next);
   document.title = document.querySelector('.top-title')?.textContent || 'Window';
   if (opening) openPage();
+  tellCard(next);
 });
 
 // A sidebar that lies over the page closes by a press outside it and by Escape. It asks once until the widths come: a second
