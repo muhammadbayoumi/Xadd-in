@@ -328,8 +328,21 @@ namespace Window.Pages.Tests
             Book.Sheets.Refusal = WriteOutcome.Locked;
             Press(_one.Save);
             Assert.Contains("is protected in Excel", Says);
-            Book.Closes();
+            MadeUpExcel.Book book = Book;
+            book.Closes();
             Assert.Equal(("", "Unsaved changes"), (Says, _one.State.Text));
+
+            // What a Save as here could not do has nothing to do with it.
+            Press(_one.OpenThere);
+            Book.Sheets.RefuseAt = 1;
+            _one.Project.Set("types", "P2", "Diameter", 710);
+            Press(_one.Save);
+            _rig.Files.Refusal = new ProjectFileSaved(FileProblem.NotAllowed, "You may not write there.", null, null, null);
+            Press(_one.SaveAs);
+            Book.Closes();
+            Assert.Contains("You may not write there.", Says);
+            _rig.Files.Refusal = null;
+            _rig.Files.Saves.Clear();
             Press(_one.Save);
             Assert.Equal((1, Here), (_rig.Files.Saves.Count, File()));
         }
@@ -1043,6 +1056,31 @@ namespace Window.Pages.Tests
             _window.Waits(ClosingAnswer.DontSave);
             _window.Run();
             Assert.Equal((0, true), (_rig.Projects.All.Count, isClosed));
+        }
+
+        // Ramp is as its file, though its workbook has another value. While the question about Tower A stands, Excel saves 900 there, over what was typed in
+        // Ramp: it is as its file again, and nobody has seen that.
+        [Fact]
+        public void Dont_save_does_not_close_another_one_whose_typed_value_was_replaced()
+        {
+            _rig.Files.Put(Rig.Ramp);
+            ProjectActions ramp = _places.Of(_rig.Opened(Rig.Ramp));
+            Press(ramp.OpenThere);
+            Book.Sheets.Type("types", "P1", "Diameter", 800);
+            ComesBack();
+            ramp.Project.Set("types", "P1", "Diameter", 600);
+            _one.Project.Set("types", "P2", "Diameter", 700);
+            _places.CloseAll(_ => { });
+            _window.Run();
+            Assert.Equal("Save the changes to Tower A?", _window.Asked.Single().Title);
+            Book.Sheets.Type("types", "P1", "Diameter", 900);
+            Book.Save();
+            _window.Run();
+            Assert.False(ramp.Project.HasUnsavedWork);
+            _window.Waits(ClosingAnswer.DontSave);
+            _window.Run();
+            Assert.Equal((2, ramp.Project), (_rig.Projects.All.Count, _window.Shown));
+            Assert.Contains(ramp.Banners, b => b.Text == "P1, Diameter: 900 from Excel replaced 600 typed here.");
         }
 
         // The dialog for a name fails. What waited behind it goes on.

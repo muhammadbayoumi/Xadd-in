@@ -327,14 +327,16 @@ namespace mbi.window.pages
             NotSaved(job, saved.Reason, path, over, !NewName.Contains(saved.Problem), saved.Problem != FileProblem.Content);
         }
 
-        private void NotSaved(Job job, string reason, string path, bool over, bool canAgain, bool canAs = true)
+        private void NotSaved(Job job, string reason, string path, bool over, bool canAgain, bool canAs = true, bool isThere = false)
         {
             _failedAtHome = path == null;
             var actions = new List<PageAction>();
             if (canAgain)
                 actions.Add(new PageAction("project.save-again", "Save again", null, new ButtonAction(Work(ended => Begin(false, path, over, ended)), () => WhyBusy() == null, WhyBusy)));
             if (canAs) actions.Add(SaveAs);
-            _banners.Add(new PageBanner(NotSavedId, reason, BannerKind.Warning, actions));
+            var banner = new PageBanner(NotSavedId, reason, BannerKind.Warning, actions);
+            _banners.Add(banner);
+            _refusal = isThere ? banner : null;
             End(job, false);
         }
 

@@ -34,6 +34,9 @@ namespace mbi.window.pages
         // Whether it did not take the last save, though the cells can hold everything by now: the file has not.
         private bool _isRefusedThere;
 
+        // The banner that says so, or null.
+        private PageBanner _refusal;
+
         /// <summary>
         /// Opens the project's file in the spreadsheet program, with what is unsaved here in its cells, and minimizes the window: "Open in Excel". A project
         /// with no file asks for its name and place first, and is saved. Null where the host has no such program.
@@ -60,7 +63,8 @@ namespace mbi.window.pages
             _isTold = false;
 
             // What it refused, and what was to be done there about that, is over.
-            if (_isRefusedThere) _banners.RemoveAll(b => b.Id == NotSavedId);
+            _banners.Remove(_refusal);
+            _refusal = null;
             _isRefusedThere = false;
             Say(NotThereId, null);
         }
@@ -189,7 +193,7 @@ namespace mbi.window.pages
             Say(NotThereId, null);
             _isRefusedThere = not != null;
             if (not == null) ReadBack(job, noResults, true, true);
-            else NotSaved(job, Title + " was not saved. " + not, null, false, true);
+            else NotSaved(job, Title + " was not saved. " + not, null, false, true, isThere: true);
         }
 
         // The program saved the file: what it holds now is what the project is compared with. isRead: whether the workbook was read since that save, or else
