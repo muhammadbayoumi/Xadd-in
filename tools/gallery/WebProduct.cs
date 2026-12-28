@@ -92,6 +92,6 @@ namespace mbi.gallery
         }
 
         // The window puts Settings in its menu.
-        private static readonly FrameAccount Sample = new FrameAccount("Sample user", null, new FrameButton[0][]);
+        private static readonly FrameAccount Sample = new FrameAccount("Sample user", "Premium", new FrameButton[0][]);
     }
 }

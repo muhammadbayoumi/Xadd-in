@@ -172,6 +172,43 @@ namespace Window.Pages.Tests
             }
         }
 
+        // P1's diameter is a formula there. What is typed here does not go over it, and the window says what stands.
+        [Fact]
+        public void A_formula_there_stands_and_the_window_says_so()
+        {
+            _excel.Opens();
+            Book.Sheets.Works("types", "P1", "Diameter", r => CellValue.FromNumber(640));
+            _one.Project.Set("types", "P1", "Diameter", 700);
+            Press(_one.OpenThere);
+            Assert.Equal("P1, Diameter: a formula in Excel gives 640 and not 700. It was left as it is, and stands here too.", Says);
+            Assert.Equal((1, There, 0), (_window.Minimized, Here, Book.Sheets.WrittenOver));
+
+            // Two are told in one sentence.
+            Book.Sheets.Works("types", "P2", "Diameter", r => CellValue.FromNumber(650));
+            _one.Project.Set("types", "P2", "Diameter", 710);
+            Press(_one.OpenThere);
+            Assert.Equal("Formulas in Excel give 2 values other than here: P1, Diameter 640 and not 700; P2, Diameter 650 and not 710. They were left as they are, and stand here too.", Says);
+
+            // P1's is told anew, and once: two values that would read alike, with every digit they need.
+            Book.Sheets.Works("types", "P1", "Diameter", r => CellValue.FromNumber(1d / 3));
+            _one.Project.Set("types", "P1", "Diameter", 0.3333333333334);
+            Press(_one.OpenThere);
+            Assert.StartsWith("Formulas in Excel give 2 values other than here: P1, Diameter 0.333333333333333 and not 0.3333333333334; P2, Diameter 650 and not 710.", Says);
+        }
+
+        // Two rows with no name, and Excel's own formula gives nothing for either: both values that were typed are told.
+        [Fact]
+        public void Each_row_with_no_name_is_told_of()
+        {
+            _excel.Opens();
+            Book.Sheets.Formula = ("types", "Diameter", r => CellValue.Empty);
+            foreach (double typed in new[] { 510d, 520d }) _one.Project.Do(e => e.InsertRow("types", 2, new Dictionary<string, CellValue> { ["Diameter"] = CellValue.FromNumber(typed) }));
+            Press(_one.OpenThere);
+            Assert.StartsWith("Formulas in Excel give 2 values other than here: A row with no name, Diameter a blank and not ", Says);
+            Assert.Contains("a blank and not 510", Says);
+            Assert.Contains("a blank and not 520", Says);
+        }
+
         [Fact]
         public void A_newer_versions_file_opens_as_it_is()
         {
@@ -752,6 +789,9 @@ namespace Window.Pages.Tests
             _window.Run();
             Assert.Contains("P1 800", Here);
             Assert.StartsWith("Saved", _one.State.Text);
+
+            // The file settled what the busy Excel had left open.
+            Assert.Equal("Read from Excel: 1 value changed in Types.", Says);
         }
 
         [Fact]
@@ -1032,6 +1072,37 @@ namespace Window.Pages.Tests
             _rig.Files.HeldOpening.SetResult(true);
             Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return _rig.Projects.All.Count == 0; }, TimeSpan.FromSeconds(20)));
             Assert.Equal((3, "P1 900; P2 700"), (Book.Saves, File()));
+        }
+
+        // Two saves there, each read in its time, and a closing: it waits until the second is read too, and has nothing to ask then.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_closing_waits_until_nothing_runs_and_stops_where_one_of_them_failed(bool isRead)
+        {
+            Press(_one.OpenThere);
+            var first = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            var second = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            _rig.Files.HeldOpening = first;
+            Book.Sheets.Type("types", "P1", "Diameter", 800);
+            Book.Save();
+            Book.Sheets.Type("types", "P1", "Diameter", 900);
+            Book.Save();
+            _places.Later = (time, action) => { };
+            Assert.True(new ButtonSlot(ButtonScope.PerProduct, "a", null, _one.Close.Action).Press());
+            int openings = _rig.Files.Openings.Count;
+            _rig.Files.HeldOpening = second;
+            first.SetResult(true);
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return _rig.Files.Openings.Count > openings; }, TimeSpan.FromSeconds(20)));
+            _window.Run();
+            Assert.Equal((0, 1), (_window.Asked.Count, _rig.Projects.All.Count));
+            if (!isRead) _rig.Files.OpeningProblem = FileProblem.Held;
+            second.SetResult(true);
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return isRead ? _rig.Projects.All.Count == 0 : Says.Contains("could not be read"); }, TimeSpan.FromSeconds(20)));
+            _window.Run();
+
+            // One that failed is shown, and nothing is asked over it.
+            Assert.Equal((0, isRead ? 0 : 1), (_window.Asked.Count, _rig.Projects.All.Count));
         }
 
         // The question names Tower A. Before it is answered, Ramp gets something from Excel: Don't save lets go of Tower A's changes, and Ramp is asked about.

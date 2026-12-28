@@ -45,7 +45,7 @@ namespace mbi.window.web
         /// <summary>One page of one project, and its tables by their ids.</summary>
         private sealed class Place
         {
-            public string Project, Name;
+            public string Project, Name, PageId;
             // How often the user has gone on to another page since it was open. A step moves the window and not the user.
             public int Moves;
             // The choice over its tables that was told last.
@@ -151,7 +151,7 @@ namespace mbi.window.web
                 left.Add(open);
             }
             open = name == null ? null : places.Find(place => place.Name == name);
-            if (name != null && open == null) places.Add(open = new Place { Project = project, Name = name });
+            if (name != null && open == null) places.Add(open = new Place { Project = project, Name = name, PageId = frame.PageId });
             left.Remove(open);
             // A page with no table names none, so one that was left goes once the user has gone on twice.
             if (!answeringStep.HasValue)
@@ -307,7 +307,10 @@ namespace mbi.window.web
 
         private static void Anew(Place place, Table table)
         {
-            table.Messages = new TableMessages(place.Name, place.Ids, table.Session);
+            table.Messages = new TableMessages(place.Name, place.Ids, table.Session)
+            {
+                Cursor = () => table.Pages.Content.Page(place.PageId)?.Selection.Current
+            };
             table.Due = true;
             table.Last = null;
         }

@@ -20,7 +20,7 @@ const fewer = 'Choose fewer rows: 10,000 at most at once.';
 interface Send {
   range(name: Operation, rows: number[], columns: string[]): boolean;
   delete(rows: number[]): boolean;
-  select(cell: Spot & { here: boolean }): void;
+  select(cell: Spot & { here: boolean; went?: boolean }): void;
   add(row: number, edit: number): void;
   draft(cell: Spot, text: string, open: boolean): void;
   typed(cell: Spot, text: string, edit: number, back: boolean): void;
@@ -31,9 +31,11 @@ interface Send {
 const rowHeight = 34; // v26. Always the same, so a row stands at its number times this, and nothing is measured.
 const around = 8; // Rows kept in the page above and below those in view.
 const pad = 16; // A cell's two sides.
-const spare = 4; // What each cell gives up of them before a scrollbar comes across the bottom: table.css, data-tight.
+const spare = 4; // What each cell gives up of them where the columns lack room, for no scrollbar or for more in sight beside it: table.css, data-tight.
 const signRoom = 20; // The sign, and what is free before it.
-const arrowRoom = (column: Column) => choices(column) ? 28 : 0;
+const arrowRoom = (column: Column) => choices(column) ? 23 : 0; // Up to the arrow, which is 28 wide and stands 3 in from the cell's edge.
+// A number stands at the right, and its sign in the free room before it. Every other sign stands after its text.
+const signBefore = (column: Column, side: string = column.side) => side === 'right' && !choices(column);
 const leastWidth = 40;
 const leftWidth = 34; // The narrow column with the new row's star.
 const nameShare = 0.3; // Most of the width that the first column keeps while the others scroll: today's window (issue 1850).
@@ -70,6 +72,7 @@ function sign(fault: Fault | 'chevron-down' | 'trash-2' | 'plus'): Element {
   return document.importNode(icon, true);
 }
 
+const isNumber = (text: string) => /^[\p{Nd}\s.,+\-\u2212\u066b\u066cEe]+$/u.test(text) && /\p{Nd}/u.test(text);
 const worse = (one?: Fault, other?: Fault): Fault | undefined => (one === 'error' || other === 'error' ? 'error' : one ?? other);
 const faultOf = (cell: Cell): Fault | undefined => (cell.state === 'refused' ? 'error' : cell.mark);
 const lines = (...texts: (string | undefined)[]) => texts.filter(Boolean).join('\n') || undefined;
@@ -116,6 +119,7 @@ export class Table {
   private readonly drawn = new Map<number, Line>();
   // The least width of each column, and whether one of its cells has a sign, which all of them then make room for.
   private least: number[] = [];
+  private titles: number[] = [];
   private signed: boolean[] = [];
   private numbered = false;
   private grid: HTMLTableElement | null = null;
@@ -130,6 +134,7 @@ export class Table {
   private font = '';
   // How wide the first column is, and whether a name may have to be cut in it.
   private nameRoom = 0;
+  private titleRoom = 0;
   private fitted = '';
   private sides = pad;
   private readonly picked = new Selection();
@@ -317,7 +322,7 @@ export class Table {
   }
 
   /** Shows a whole table. It keeps where it is scrolled. */
-  show({ id, head, rows, last, lowest, draft }: BodyToPage['table']) {
+  show({ id, head, rows, last, lowest, draft, cursor }: BodyToPage['table']) {
     this.id = id;
     this.pressedBin = undefined;
     // The window passes the ids given out here where it shows another choice: a new row then says by its id which one it was begun in.
@@ -381,13 +386,14 @@ export class Table {
       return;
     }
     this.build(head);
-    this.picked.take(this.order, this.columns.map((column) => column.name), this.lineId);
+    this.picked.take(this.order, this.columns.map((column) => column.name), this.lineId, initial ? cursor : undefined);
     this.measure();
     this.space(0, 0);
     this.fit();
     this.card.scrollTop = scrollTop;
     this.card.scrollLeft = scrollLeft;
-    this.draw();
+    if (initial && cursor) this.reveal();
+    else this.draw();
     // Its own focus alone: a table never takes it from another part of the window.
     if (focused) this.grid!.focus({ preventScroll: true });
     if (!this.editing && this.deferred) this.finish();
@@ -529,7 +535,8 @@ export class Table {
     this.heads = head.columns.map((column, at) => {
       const cell = make('th', at === 0 ? 'table-first' : '', row);
       cell.dataset.side = column.side;
-      cell.toggleAttribute('data-choice', !!choices(column));
+      // Over a list at the left its title needs no room for the arrow.
+      cell.toggleAttribute('data-choice', !!choices(column) && column.side !== 'left');
       make('span', '', cell).textContent = column.title;
       if (column.mark) cell.append(sign(column.mark));
       say(cell, column.note ?? column.tip);
@@ -615,7 +622,8 @@ export class Table {
   // Every text counts, also of rows that are not in view, or a column would jump as they come.
   private measure() {
     this.widths.clear();
-    this.least = this.columns.map(({ title }) => Math.max(leastWidth, Math.ceil(this.widthOf(title, this.fonts.head)) + 1 + pad));
+    this.titles = this.columns.map(({ title }) => Math.max(leastWidth, Math.ceil(this.widthOf(title, this.fonts.head)) + 1 + pad));
+    this.least = this.columns.map(() => 0);
     this.signed = this.columns.map(({ mark }) => mark !== undefined);
     for (const row of this.rows.values()) {
       row.cells.forEach((cell, at) => this.widen(at, cell));
@@ -629,10 +637,16 @@ export class Table {
     if (faultOf(cell)) this.signed[at] = true;
   }
 
+  // The title takes no room for a sign or an arrow that only the cells have, where it and they stand at different sides.
+  private wide(at: number, text: number) {
+    const column = this.columns[at], body = text > pad + 1 ? text : leastWidth, room = (this.signed[at] ? signRoom : 0) + arrowRoom(column), title = this.titles[at];
+    return signBefore(column) || (column.side === 'left' && choices(column)) ? Math.max(title + (column.mark ? signRoom : 0), body + room) : Math.max(title, body) + room;
+  }
+
   private fit() {
     const left = this.numbered ? leftWidth : 0, room = this.card.clientWidth - left - this.actionWidth;
-    const least = this.least.map((width, at) => width + (this.signed[at] ? signRoom : 0) + arrowRoom(this.columns[at]));
-    const full = least.reduce((sum, width) => sum + width, 0), tight = full > room && full - spare * least.length <= room;
+    const least = this.least.map((width, at) => this.wide(at, width));
+    const full = least.reduce((sum, width) => sum + width, 0), tight = full > room;
     if (tight) least.forEach((width, at) => (least[at] = width - spare));
     const all = tight ? full - spare * least.length : full;
     // The first column stays while the others scroll, so it keeps to its share where they do.
@@ -659,8 +673,9 @@ export class Table {
     widths.forEach((width, index) => (this.cols[index].style.width = `${width}px`));
     this.grid!.style.width = `${widths.reduce((total, width) => total + width, 0)}px`;
     this.grid!.toggleAttribute('data-numbered', this.numbered);
-    this.heads.forEach((cell, at) => cell.toggleAttribute('data-room', this.signed[at]));
-    const names = (widths[left ? 1 : 0] ?? 0) - pad - (this.signed[0] ? signRoom : 0) - arrowRoom(this.columns[0]);
+    this.heads.forEach((cell, at) => cell.toggleAttribute('data-room', this.columns[at].side === 'right' && choices(this.columns[at]) ? this.signed[at] : !!this.columns[at].mark));
+    const first = (widths[left ? 1 : 0] ?? 0) - this.sides, names = first - (this.signed[0] ? signRoom : 0) - arrowRoom(this.columns[0]);
+    this.titleRoom = cut ? first - (this.heads[0]?.hasAttribute('data-room') ? signRoom : 0) - (this.heads[0]?.hasAttribute('data-choice') ? arrowRoom(this.columns[0]) : 0) : Infinity;
     this.nameRoom = cut ? names : Infinity;
     this.title();
     for (const [id, line] of this.drawn) this.write(line, this.rows.get(id)!);
@@ -670,7 +685,7 @@ export class Table {
   private title() {
     const [cell] = this.heads, [column] = this.columns;
     if (!cell) return;
-    const words = this.cut(column.title, this.fonts.head);
+    const words = this.cut(column.title, this.fonts.head, this.titleRoom);
     cell.firstElementChild!.textContent = words;
     say(cell, column.note ?? column.tip ?? (words === column.title ? undefined : column.title));
   }
@@ -680,15 +695,15 @@ export class Table {
   }
 
   // A name that is too long is cut in its middle and keeps its end, which is where names differ.
-  private cut(text: string, font: string): string {
-    if (this.widthOf(text, font) <= this.nameRoom) return text;
+  private cut(text: string, font: string, room = this.nameRoom): string {
+    if (this.widthOf(text, font) <= room) return text;
     // By what a reader sees as one letter, so that none is cut in two.
     const letters = [...new Intl.Segmenter().segment(text)].map(({ segment }) => segment);
     let best = '\u2026', low = 1, high = letters.length - 1;
     while (low <= high) {
       const keep = (low + high) >> 1, end = Math.min(tail, (keep + 1) >> 1);
       const candidate = `${letters.slice(0, keep - end).join('')}\u2026${letters.slice(letters.length - end).join('')}`;
-      if (this.widthOf(candidate, font) <= this.nameRoom) {
+      if (this.widthOf(candidate, font) <= room) {
         best = candidate;
         low = keep + 1;
       } else high = keep - 1;
@@ -754,16 +769,16 @@ export class Table {
     this.covered = now;
     // An open box as its cell. The next key brings it into view.
     const { spot, label, text } = this.editor, at = this.picked.at;
-    set(label, 'data-cut', spot && now.includes(at) ? this.cutAt({ text, side: this.rows.get(spot.row)?.cells[at].side, kind: 'typed' }, at, left, right) : undefined);
+    set(label, 'data-cut', spot && now.includes(at) ? this.cutAt({ text, side: this.rows.get(spot.row)?.cells[at].side, kind: 'typed' }, at, left, right, true) : undefined);
   }
 
-  private cutAt(cell: Cell, at: number, left: number, right: number) {
+  private cutAt(cell: Cell, at: number, left: number, right: number, open = false) {
     const text = this.shown(cell, at), wide = this.widthOf(text, this.kindOf(cell, at) === 'typed' ? this.fonts.typed : this.fonts.italic);
-    // Words that no scroll shows whole are read by scrolling.
-    if (!/\p{Nd}/u.test(text) || wide > right - left) return undefined;
+    // Words that no scroll shows whole are read by scrolling, and an open box by its caret. A part of a number is another number.
+    if (!/\p{Nd}/u.test(text) || (wide > right - left && (open || !isNumber(cell.text)))) return undefined;
     // A contrast theme draws a line at each cell's right.
-    const lined = document.documentElement.dataset.theme === 'contrast' ? 1 : 0, from = this.starts[at] + this.sides / 2, to = this.starts[at + 1] - lined - this.sides / 2 - (this.signed[at] ? signRoom : 0) - arrowRoom(this.columns[at]);
-    const side = cell.side ?? this.columns[at].side, begins = Math.max(from, side === 'right' ? to - wide : side === 'middle' ? (from + to - wide) / 2 : from);
+    const lined = document.documentElement.dataset.theme === 'contrast' ? 1 : 0, from = this.starts[at] + this.sides / 2, side = cell.side ?? this.columns[at].side;
+    const to = this.starts[at + 1] - lined - this.sides / 2 - (this.signed[at] && !signBefore(this.columns[at], side) ? signRoom : 0) - arrowRoom(this.columns[at]), begins = Math.max(from, side === 'right' ? to - wide : side === 'middle' ? (from + to - wide) / 2 : from);
     return begins < left - 0.5 ? 'left' : Math.min(to, begins + wide) > right + 0.5 ? 'right' : undefined;
   }
 
@@ -848,13 +863,13 @@ export class Table {
     this.flush();
   }
 
-  private flush() {
+  private flush(went = false) {
     cancelAnimationFrame(this.telling);
     this.telling = 0;
     const now = this.picked.cursor ?? { row: 0, column: '' };
-    if (now.row === this.told?.row && now.column === this.told.column && this.here === this.told.here) return;
+    if (!went && now.row === this.told?.row && now.column === this.told.column && this.here === this.told.here) return;
     this.told = { ...now, here: this.here };
-    this.send.select(this.told);
+    this.send.select(went ? { ...this.told, went } : this.told);
   }
 
   /** Whether a row that Add made waits for the window's answer. */
@@ -902,7 +917,8 @@ export class Table {
     if (!this.grid || index < 0 || at < 0) return;
     this.picked.go(index, at);
     this.reveal();
-    if (!stay) this.focusCell();
+    if (stay) this.flush(true);
+    else this.focusCell();
   }
 
   private dismiss() {
@@ -945,12 +961,14 @@ export class Table {
     if (!this.editor.spot) return;
     const { index, at, cursor } = this.picked, { label } = this.editor;
     const list = choices(this.columns[at]);
-    const leading = at === 0 && !!this.rows.get(cursor!.row)?.reason;
+    const side = this.rows.get(cursor!.row)?.cells[at].side ?? this.columns[at].side;
+    const leading = (at === 0 && !!this.rows.get(cursor!.row)?.reason) || (this.signed[at] && signBefore(this.columns[at], side));
     const trailing = this.signed[at] && !leading;
     label.toggleAttribute('data-room', trailing);
     const left = this.starts[at] + (leading ? signRoom : 0);
     const width = this.starts[at + 1] - left - (trailing && !list ? signRoom : 0);
-    label.dataset.side = this.rows.get(cursor!.row)?.cells[at].side ?? this.columns[at].side;
+    label.dataset.side = side;
+    label.toggleAttribute('data-lead', leading);
     label.toggleAttribute('data-first', at === 0);
     const before = label.style.cssText;
     label.style.top = `${(index + 1) * rowHeight + 3}px`;
@@ -1246,12 +1264,18 @@ export class Table {
     return { element, cells, bin };
   }
 
-  // The words under the table: why a value was refused, else its marks', else a name that was cut.
+  // A number that no scroll shows whole.
+  private tooWide(cell: Cell, at: number) {
+    const font = this.kindOf(cell, at) === 'typed' ? this.fonts.typed : this.fonts.italic;
+    return at > 0 && isNumber(cell.text) && this.widthOf(this.shown(cell, at), font) > this.card.clientWidth - this.actionWidth - this.starts[1];
+  }
+
+  // The words under the table: why a value was refused, else its marks', else a name that was cut or a number too wide for the view.
   private spoken(row: Row, at: number): string | undefined {
     const cell = row.cells[at];
     if (!cell) return undefined;
     if (cell.state === 'refused') return cell.reason;
-    return lines(at === 0 ? row.note : undefined, cell.note) ?? (at === 0 && this.name(cell) !== this.shown(cell, 0) ? this.shown(cell, 0) : undefined);
+    return lines(at === 0 ? row.note : undefined, cell.note) ?? ((at === 0 && this.name(cell) !== this.shown(cell, 0)) || this.tooWide(cell, at) ? this.shown(cell, at) : undefined);
   }
 
   private write({ element, cells, bin }: Line, row: Row) {
@@ -1276,6 +1300,7 @@ export class Table {
         drawn?.remove();
         if (fault) place.append(sign(fault));
       }
+      place.toggleAttribute('data-signed', !!fault);
       set(place, 'aria-invalid', fault === 'error' ? 'true' : undefined);
       const notes = refused ? cell.reason : lines(at === 0 ? row.note : undefined, cell.note);
       say(place, notes ?? (kind === 'typed' ? undefined : lines(cell.says ?? this.columns[at].says)) ?? (words === whole ? undefined : whole));

@@ -178,12 +178,7 @@ namespace mbi.rebarx.ui
         private readonly KeptReads _kept;
         // Pile types' views now shown: their italic Cover and Pile count follow Settings and Piles (#1318's gate, quality S2).
         private readonly List<TableView> _typeViews = new List<TableView>();
-        // The pile type Cage shows the zones of (#1299 part b): Pile types' first mark by the open's rule (KeepCageType), or the
-        // one chosen since (ChooseCageType). Null where there is no type to choose.
-        private string _cageType;
-        // The last type chosen, kept while there is none to choose: Excel refuses Pile types while a cell in it is being edited,
-        // and once it is read again Cage is back on the type the user was on, not on the first (KeepCageType, #1299 part c).
-        private string _lastCageType;
+        private readonly CageZones _cage;
         // The zone views now shown, each with its table and its empty state's Add: their rows are the chosen type's, and follow a
         // change of it, and so do the words they say while they show none.
         private readonly List<(TableView View, TableSchema Zones)> _zoneViews = new List<(TableView, TableSchema)>();
@@ -225,6 +220,7 @@ namespace mbi.rebarx.ui
             SheetFont.From(SheetFontFile.Read);
             _context = context;
             _reader = reader;
+            _cage = new CageZones(ReadOf);
             _calculate = new RebarXCalculate(sheets, hasher, workbook, clock ?? (() => DateTimeOffset.Now));
             // At an open the item always says the inputs changed: the stamp of a sheet written before is not read back.
             _calculateItem = new StatusItem(CalculateAction, RebarXCalculate.InputsChangedText, StatusTone.Neutral,
@@ -272,13 +268,13 @@ namespace mbi.rebarx.ui
                 }
                 _typedWait = scheduler;
                 if (_validator != null)
-                    _issues = new RebarXIssuesTab(_context, _findings, SectionOf, TitleOf, RebarXPages.CaptionOf, GoTo, _validator.Start, CageHasNoType, _edits, NotRead);
+                    _issues = new RebarXIssuesTab(_context, _findings, SectionOf, TitleOf, RebarXPages.CaptionOf, GoTo, _validator.Start, _cage.CageHasNoType, _edits, NotRead);
                 if (_issues != null) _drawing.ShowWhatStops = _issues.ShowWhatStops;
                 _drawing.Exporting = EndTypedRow;
             }
             else _reads = ReadAll();
             _bbs = ReadBbs();
-            KeepCageType();
+            _cage.KeepCageType();
             BuildContent();
             // The first run, with no debounce, once the open's read has landed above (design-shell 6.4 step 2), never before.
             _validator?.Start();
@@ -308,7 +304,7 @@ namespace mbi.rebarx.ui
             if (zones != null && key != null) ShowTypeOf(zones, key, header, at);
             _context.ShowPage(page);
             // With no pile type Cage shows its empty state, and its zone tables wait unseen (CageHasNoType).
-            if (zones != null && CageHasNoType()) return TableGoTo.NotThisTable;
+            if (zones != null && _cage.CageHasNoType()) return TableGoTo.NotThisTable;
             TableView view = _views.FirstOrDefault(v => string.Equals(v.Schema.TableId, tableId, StringComparison.Ordinal)).View;
             return view == null ? TableGoTo.NotThisTable : view.GoTo(entity, at);
         }
@@ -320,18 +316,10 @@ namespace mbi.rebarx.ui
             return TableEntities.TryRead(entity, out tableId, out key, out header) && SectionOf(tableId) != null;
         }
 
-        // A zone row of a type Cage does not show: Cage shows that type, as a choice of it does (ChooseCageType), so its zones
-        // hold the row. The row's type is the last read's; a type Pile types no longer holds leaves the choice as it is.
         private void ShowTypeOf(TableSchema zones, string key, string header, RowRef at)
         {
-            ReadResult read = ReadOf(zones);
-            if (!read.Found) return;
-            RowSnapshot row = at == null ? read.Snapshot.RowNamed(key, header) : read.Snapshot.Rows.FirstOrDefault(r => r.SheetRow == at.SheetRow);
-            if (row == null) return;
-            CellValue type = row[RebarXTables.HeaderOf(zones.TableId, PileTables.Type)];
-            if (IsChosenType(type)) return;
-            string mark = PileInput.MarkOf(type);
-            if (mark.Length > 0 && CageTypes().Contains(mark, PileMarks.Comparer)) ChooseCageType(mark);
+            string type = _cage.TypeToShow(zones, key, header, at);
+            if (type != null) ChooseCageType(type);
         }
 
         // The tables the checks ran without (#1805): one of the piles' seven that the service holds no read of, and one of the
@@ -444,7 +432,7 @@ namespace mbi.rebarx.ui
             var views = new List<TableView>();
             Control made = MakeTables(RebarXPages.Of(pageId).Tables, views);
             if (pageId == PileTypesPage && _edits != null) made = new KeyPanel(made, Keys.Control | Keys.Enter, GoToCageFromRow);
-            if (pageId != CagePage || CageTypes().Count == 0) return new[] { made, views[0].MakeLegend(views) };
+            if (pageId != CagePage || _cage.CageTypes().Count == 0) return new[] { made, views[0].MakeLegend(views) };
             ChoiceRow row = CageRow(made);
             return new Control[] { made, views[0].MakeLegend(views, row), row };
         }
@@ -610,7 +598,7 @@ namespace mbi.rebarx.ui
             else _reads = ReadAll();
             _bbs = ReadBbs();
             // The chosen type follows the new reads by the open's rule (#1299 part b): the bodies Refill makes again show its zones.
-            KeepCageType();
+            _cage.KeepCageType();
             BuildContent();
             Refill();
             _drawing.Refill(_reads);
@@ -644,14 +632,10 @@ namespace mbi.rebarx.ui
             container.Controls.AddRange(MakeBody(pageId));
         }
 
-        // Whether Cage has no pile type to show the bars of: Pile types is read and holds none. The page then shows its own empty
-        // state (#1885), and its zone tables wait behind it.
-        private bool CageHasNoType() => _reads[RebarXTables.PileTypes].Found && CageTypes().Count == 0;
-
         // Cage's state in the window: its empty state, or its tables. The window reads it again as it redraws.
         private void SetCageState(WindowPage cage)
         {
-            if (cage != null) cage.State = CageHasNoType() ? PageState.Empty : PageState.Content;
+            if (cage != null) cage.State = _cage.CageHasNoType() ? PageState.Empty : PageState.Content;
         }
 
         // Cage's empty state's one button: Pile types opens with the cursor in a new row's first cell (#1885).
@@ -664,17 +648,8 @@ namespace mbi.rebarx.ui
             Grid(types).Focus();
         }
 
-        // The first type that has every value Pile types requires, while no zone table holds a row: what is typed next is its
-        // cage (#1885). Null otherwise, and where one of the tables was not read or the window only reads.
-        private string TypeForItsCage()
-        {
-            ReadResult types = ReadOf(RebarXTables.PileTypes);
-            if (_edits == null || !types.Found || RebarXPages.Of(CagePage).Tables.Any(t => !ReadOf(t.Schema).Found || ReadOf(t.Schema).Snapshot.Rows.Count > 0)) return null;
-            string type = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
-            RowSnapshot row = types.Snapshot.Rows.FirstOrDefault(r => PileInput.MarkOf(r[type]).Length > 0
-                                                                      && RebarXTables.PileTypes.Columns.Where(c => c.Required).All(c => !r[c.Header].IsBlank));
-            return row == null ? null : PileInput.MarkOf(row[type]);
-        }
+        // Only a window that can write leads from a complete pile type to its first bars (#1885).
+        private string TypeForItsCage() => _edits == null ? null : _cage.TypeForItsCage();
 
         // Pile types' banner that leads on to Cage (#1885): shown while a type is ready for its first bars, closed with the first
         // zone. Once the window's x closed it, it stays closed.
@@ -710,15 +685,13 @@ namespace mbi.rebarx.ui
         // Cage on a type, with the cursor where its first zone is typed, or in its zones where it has some.
         private void OpenCage(string type)
         {
-            if (type == null || !CageTypes().Contains(type, PileMarks.Comparer)) return;
+            if (!_cage.CanChoose(type)) return;
             ChooseCageType(type);
             _context.ShowPage(CagePage);
             TableSchema zones = RebarXPages.Of(CagePage).Tables[0].Schema;
             TableView view = _zoneViews.FirstOrDefault(v => v.Zones == zones).View;
             if (view == null) return;
-            ReadResult read = ReadOf(zones);
-            string column = RebarXTables.HeaderOf(zones.TableId, PileTables.Type);
-            if (!read.Found || !read.Snapshot.Rows.Any(r => IsChosenType(r[column]))) view.GoToNewRowLine();
+            if (!_cage.HasChosenRows(zones)) view.GoToNewRowLine();
             // The user pressed in this window, on a page now out of it: its keys go on here, not to the control that left.
             Grid(view).Focus();
         }
@@ -1063,7 +1036,7 @@ namespace mbi.rebarx.ui
             bool takesData = read.Found && _edits != null && RebarXTables.All.Contains(schema);
             // The values the reading derives or takes from another table, in italics (#986, #1377 Q1 A): a zone's From–to; a
             // type's blank Cover, Bottom cover and Pile count.
-            if (IsZoneTable(schema))
+            if (CageZones.IsZoneTable(schema))
             {
                 _cageNumbers = view.NumberFormat;
                 foreach (DerivedColumn derived in RebarXDerived.ZoneSpans(schema, () => view.NumberFormat)) view.AddDerived(derived);
@@ -1079,7 +1052,7 @@ namespace mbi.rebarx.ui
                 foreach (DerivedColumn result in _results.ZoneColumns(schema)) view.AddDerived(result);
                 // The chosen type's zones alone (#1299 part b), before the first read is bound. Kept with its table while shown,
                 // so a change of type filters it again (ShowChosenType).
-                view.ShowOnly(ZonesOf(schema));
+                view.ShowOnly(_cage.ZonesOf(schema));
                 _zoneViews.Add((view, schema));
                 view.Disposed += (s, e) => _zoneViews.RemoveAll(kept => ReferenceEquals(kept.View, view));
             }
@@ -1118,7 +1091,7 @@ namespace mbi.rebarx.ui
                 view.Bind(read.Snapshot);
                 // A found table with no row says so in the owner's words (rule 5). Its Add is the one over it (Attach), as #1887
                 // asked for one button to one purpose, and its «*» row takes a first value at once.
-                if (words != null) view.SetEmpty(EmptyWords(schema, words), null, null);
+                if (words != null) view.SetEmpty(_cage.EmptyWords(schema, words), null, null);
             }
             else view.SetEmpty(part == null ? Unread(schema, read) : part.WhyNoRows, null, null);
             if (part != null) view.AddedRow = part.AddedRow;
@@ -1143,7 +1116,7 @@ namespace mbi.rebarx.ui
                 view.NewRowText = words.NewRow;
                 view.ShowNewRowLine = true;
             }
-            IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, ZoneFillOf(view, schema), ZoneNumbersOf(schema), refusalWords);
+            IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, ZoneFillOf(view, schema), _cage.ZoneNumbersOf(schema), refusalWords);
             _attached.Add(attached);
             view.Disposed += (s, e) =>
             {
@@ -1178,7 +1151,7 @@ namespace mbi.rebarx.ui
             if (change.IsWritten) CloseUndoAnswer();
             // Cage as it was, where Pile types is among the tables about to change (#1299 part b): whether no type was chosen.
             bool typesChanged = change.Tables.Contains(RebarXTables.PileTypes.TableId, StringComparer.Ordinal);
-            bool choseNone = typesChanged && _cageType == null;
+            bool choseNone = typesChanged && CageType == null;
             Dictionary<TableSchema, ReadResult> reads = _reads.ToDictionary(p => p.Key, p => p.Value);
             foreach (string tableId in change.Tables)
             {
@@ -1196,8 +1169,8 @@ namespace mbi.rebarx.ui
             // its row of types, and what its zone tables fill in by themselves, come and go with it.
             if (typesChanged)
             {
-                if (KeepCageType(change.Rekeyed)) ShowChosenType();
-                if ((_cageType == null) != choseNone) RefillCageSoon();
+                if (_cage.KeepCageType(change.Rekeyed)) ShowChosenType();
+                if ((CageType == null) != choseNone) RefillCageSoon();
                 SetCageState(Content?.Page(CagePage));
                 WarnOfTypes();
             }
@@ -1390,7 +1363,7 @@ namespace mbi.rebarx.ui
         /// The pile type whose zones Cage shows: Pile types' first type by the open's rule, the one chosen since
         /// (<see cref="ChooseCageType"/>), or null where there is no type to choose.
         /// </summary>
-        internal string CageType => _cageType;
+        internal string CageType => _cage.CageType;
 
         /// <summary>
         /// Chooses the pile type whose zones Cage shows (#1299 part b: its type chooser, part c, and tests): the zone views now
@@ -1403,67 +1376,27 @@ namespace mbi.rebarx.ui
         /// <exception cref="ArgumentException">Pile types holds no such type.</exception>
         internal void ChooseCageType(string type)
         {
-            if (type == null) throw new ArgumentNullException(nameof(type));
-            string mark = PileMarks.Normalize(type);
-            _cageType = CageTypes().FirstOrDefault(t => PileMarks.Comparer.Equals(t, mark))
-                        ?? throw new ArgumentException("Pile types holds no type '" + type + "'.", nameof(type));
-            _lastCageType = _cageType;
+            _cage.ChooseCageType(type);
             ShowChosenType();
             ShowTypeRow();
         }
 
-        // The pile types Cage chooses among: Pile types' Type marks as read last, in table order, a blank one left out and one
-        // repeated kept once at its first row, each as the reading gives the core a mark (PileInput.MarkOf). None where the table
-        // was not read.
-        private IReadOnlyList<string> CageTypes()
-        {
-            ReadResult read = _reads[RebarXTables.PileTypes];
-            return PileInput.Marks(read.Found ? read.Snapshot : null, PileTables.Type);
-        }
-
         // Whether a table has a list column (#1301 part c): Piles, for its Type and Cap, and each zone table, for its Bar. A zone
         // table's Type is Cage's to fill where there is a type (#1299 part b), so it has no list.
-        private static bool HasLists(TableSchema schema) => schema == RebarXTables.Piles || IsZoneTable(schema);
+        private static bool HasLists(TableSchema schema) => schema == RebarXTables.Piles || CageZones.IsZoneTable(schema);
 
-        // The lists of a table's list columns, from the reads now (#1301 part c): Piles' Type offers the pile types, as Cage
-        // chooses among them; its Cap the pile caps; a zone's Bar the project's bar sizes from Settings, a blank Bar sizes
-        // giving the default list. A source not read gives an empty list, which marks nothing.
+        // Piles offers the type and cap marks. Each zone table offers the project's bar sizes (#1301 part c).
         private void SetLists(TableView view, TableSchema schema)
         {
             if (schema == RebarXTables.Piles)
-            {
-                foreach (PickList list in PartOf(schema).Lists) view.SetList(list.Header, list.Items, list.OffList);
-            }
-            else
-            {
-                SetBarSizes(view, schema, _reads[RebarXTables.Settings].Found
-                    ? PileInput.BarSizes(_reads[RebarXTables.Settings].Snapshot) : new double[0]);
-            }
+                foreach (PickList list in PartOf(schema).Lists) SetList(view, list);
+            else SetList(view, _cage.BarSizes(schema, view.NumberFormat));
         }
 
-        internal static void SetBarSizes(TableView view, TableSchema schema, IReadOnlyList<double> sizes)
-        {
-            var items = sizes.Select(size => size.ToString(TableEditor.GeneralNumberFormat, view.NumberFormat)).ToList();
-            view.SetList(RebarXTables.HeaderOf(schema.TableId, PileTables.Bar), items, v => v + " is not one of Settings' Bar sizes.");
-        }
+        internal static void SetBarSizes(TableView view, TableSchema schema, IReadOnlyList<double> sizes) =>
+            SetList(view, CageZones.BarSizes(schema, view.NumberFormat, sizes));
 
-        // The open's rule for the chosen type: it stays while Pile types still holds it, matched as the reading matches marks,
-        // and is kept as the table spells it now, as ChooseCageType keeps it: Cage's row shows the table's spellings and takes
-        // the chosen one among them, so an old spelling kept would throw there at each change (#1299 stage 5 round 2, must fix
-        // 1); one the table no longer holds, or none, takes the table's first; with no type there is none, and the last
-        // one is remembered for when there are types again. Whether it changed.
-        private bool KeepCageType(IReadOnlyList<KeyChange> renamed = null)
-        {
-            IReadOnlyList<string> types = CageTypes();
-            string was = _cageType ?? _lastCageType;
-            // A type renamed while it is chosen stays the one chosen: Cage went to the table's first, and the next zone with it (#1754).
-            was = renamed?.FirstOrDefault(r => r.TableId == RebarXTables.PileTypes.TableId && PileMarks.Comparer.Equals(r.OldKey, was))?.NewKey ?? was;
-            string kept = (was == null ? null : types.FirstOrDefault(t => PileMarks.Comparer.Equals(t, was))) ?? types.FirstOrDefault();
-            bool changed = !string.Equals(kept, _cageType, StringComparison.Ordinal);
-            _cageType = kept;
-            if (kept != null) _lastCageType = kept;
-            return changed;
-        }
+        private static void SetList(TableView view, PickList list) => view.SetList(list.Header, list.Items, list.OffList);
 
         // The zone views now shown show the chosen type's zones alone: the filter of each again, which binds the read it holds,
         // and the words a found one says while it shows none, which name the type (#1299 stage 5, filtered to nothing).
@@ -1471,109 +1404,23 @@ namespace mbi.rebarx.ui
         {
             foreach ((TableView view, TableSchema zones) in _zoneViews.ToList())
             {
-                view.ShowOnly(ZonesOf(zones));
+                view.ShowOnly(_cage.ZonesOf(zones));
                 TablePartWords words = RebarXWords.Of(zones.TableId);
-                if (words != null && ReadOf(zones).Found) view.SetEmpty(EmptyWords(zones, words), null, null);
+                if (words != null && ReadOf(zones).Found) view.SetEmpty(_cage.EmptyWords(zones, words), null, null);
             }
         }
-
-        // What a found table says while it shows no row: a zone table that shows the chosen type's zones alone names the type,
-        // as the table may hold other types' zones (#1299 stage 5); any other table, or with no type chosen, its own words.
-        private string EmptyWords(TableSchema schema, TablePartWords words) =>
-            (_cageType != null && IsZoneTable(schema) ? RebarXWords.ZonesEmpty(schema.TableId, _cageType) : null) ?? words.Empty;
-
-        // Which rows of a zone table its view shows: those of the chosen type, their Type matched as the reading matches marks;
-        // with no type to choose, every row, as before #1299. The chosen type is read as each read is bound, so a change of it
-        // is one more ShowOnly with this same filter (ChooseCageType, OnModelChanged).
-        private Func<IReadOnlyDictionary<string, CellValue>, bool> ZonesOf(TableSchema zones)
-        {
-            string column = RebarXTables.HeaderOf(zones.TableId, PileTables.Type);
-            return values => _cageType == null || IsChosenType(values[column]);
-        }
-
-        // Whether a Type cell holds the chosen pile type, each as the reading matches marks. False with no type chosen.
-        private bool IsChosenType(CellValue mark) => _cageType != null && PileMarks.Comparer.Equals(PileInput.MarkOf(mark), _cageType);
 
         // A zone table's fill for TableEdits.Attach, where a type is chosen (#1299 part b): with it, Type and No. are the page's
         // own to fill as a row is sent, read-only and closed to a paste (TableView.SetFilled). Null for any other table, and for
         // a zone table with no type to fill from, whose Type and No. stay the user's to type.
         private Func<NewRowRead, NewRowFill> ZoneFillOf(TableView view, TableSchema schema)
         {
-            if (_cageType == null || !IsZoneTable(schema)) return null;
+            if (!_cage.Fills(schema)) return null;
             view.SetFilled(RebarXTables.HeaderOf(schema.TableId, PileTables.Type));
             view.SetFilled(RebarXTables.HeaderOf(schema.TableId, RebarXTables.Zone));
-            return read => ZoneFill(schema, read);
+            // The view stays attached across a change of type. Read the choice as each row is sent.
+            return read => CageZones.ZoneFill(schema, CageType, read);
         }
-
-        // What a row the window adds to a zone table takes (NewRowFill): the chosen type in Type; in No., one after the type's
-        // largest in the sheet table as the service last read it and in the rows already sent that the read does not hold yet
-        // (NewRowRead), a paste's earlier rows and a row still waiting for Excel, so the second of a paste is numbered after the
-        // first; and its place right after the type's last row in the sheet table. Only a cell that holds a number counts, and the
-        // first zone of a type is No. 1. The rows already sent are not counted in the place: one at or above it is written first
-        // and goes above, as NewRowFill.Position says, so the rows of one type follow one another.
-        private NewRowFill ZoneFill(TableSchema zones, NewRowRead read)
-        {
-            string type = RebarXTables.HeaderOf(zones.TableId, PileTables.Type);
-            string number = RebarXTables.HeaderOf(zones.TableId, RebarXTables.Zone);
-            double? largest = null;
-            int position = 0;
-            if (read.Table != null)
-            {
-                // The body position after the type's last row: its sheet row less the header row's, which is its place in the
-                // body plus one, counted as the sheet holds the rows, a fully blank one the read leaves out included. The table's
-                // end where the type has no row.
-                position = read.Table.BodyRowCount;
-                foreach (RowSnapshot row in read.Table.Rows)
-                {
-                    if (!IsChosenType(row[type])) continue;
-                    largest = Largest(largest, row[number]);
-                    position = row.SheetRow - read.Table.HeaderRow;
-                }
-            }
-            foreach (NewRowPlaced placed in read.Placed)
-            {
-                CellValue mark, zone;
-                if (placed.Values.TryGetValue(type, out mark) && IsChosenType(mark) && placed.Values.TryGetValue(number, out zone))
-                    largest = Largest(largest, zone);
-            }
-            // By header as a row's values are matched, trimmed and ignoring case (the headers are the schema's, already trimmed).
-            var values = new Dictionary<string, CellValue>(StringComparer.OrdinalIgnoreCase)
-            {
-                [type] = CellValue.FromText(_cageType),
-                [number] = CellValue.FromNumber((largest ?? 0) + 1),
-            };
-            return new NewRowFill(values, position);
-        }
-
-        // A zone table's numbers as a zone is deleted (#1769), where the page fills No. (ZoneFillOf): null anywhere else.
-        private Func<RowsDeleted, IReadOnlyList<RowSet>> ZoneNumbersOf(TableSchema schema) =>
-            _cageType == null || !IsZoneTable(schema) ? null : (Func<RowsDeleted, IReadOnlyList<RowSet>>)(deleted => ZoneNumbers(schema, deleted));
-
-        // A zone's No. is its place down the cage, as concept v26 numbers it (v26.html:319): the zones left of each type that lost
-        // one count from 1 again, in the order their numbers give. A type whose numbers give no order, one missing or repeated, is
-        // left as it is, as a number given there would choose one; and so is a table that holds a formula, which a number set
-        // over it would lose.
-        private static IReadOnlyList<RowSet> ZoneNumbers(TableSchema zones, RowsDeleted deleted)
-        {
-            var sets = new List<RowSet>();
-            if (deleted.Table.HasFormulas) return sets;
-            string type = RebarXTables.HeaderOf(zones.TableId, PileTables.Type);
-            string number = RebarXTables.HeaderOf(zones.TableId, RebarXTables.Zone);
-            foreach (string mark in deleted.Deleted.Select(row => PileInput.MarkOf(row[type])).Distinct(PileMarks.Comparer))
-            {
-                List<RowSnapshot> left = deleted.Left.Where(row => PileMarks.Comparer.Equals(PileInput.MarkOf(row[type]), mark)).ToList();
-                if (left.Any(row => row[number].Kind != CellKind.Number) || left.Select(row => row[number].Number).Distinct().Count() < left.Count) continue;
-                int no = 0;
-                foreach (RowSnapshot row in left.OrderBy(row => row[number].Number)) sets.Add(new RowSet(row, number, CellValue.FromNumber(++no)));
-            }
-            return sets;
-        }
-
-        // The larger of a No. so far and a cell's, where the cell holds a number: only a number counts.
-        private static double? Largest(double? largest, CellValue cell) =>
-            cell.Kind != CellKind.Number ? largest : largest == null || cell.Number > largest ? cell.Number : largest;
-
-        private static bool IsZoneTable(TableSchema schema) => RebarXPages.Of(CagePage).Tables.Any(t => t.Schema == schema);
 
         // Cage's body is made again from the next turn of the message loop, as a read is bound into a table (#979): the change
         // may be the window's own write, whose gesture is still running. With no
@@ -1667,7 +1514,7 @@ namespace mbi.rebarx.ui
         private void ShowTypeRow()
         {
             if (_typeRow == null || _typeRow.IsDisposed) return;
-            IReadOnlyList<string> types = CageTypes();
+            IReadOnlyList<string> types = _cage.CageTypes();
             if (types.Count == 0)
             {
                 _typeRow.Visible = false;
@@ -1683,8 +1530,8 @@ namespace mbi.rebarx.ui
             // says the cause once (#1299 stage 5 round 2, should fix 3). The row marks the types the Drawing tab's list leaves
             // out, worked out as Draw works it out, from the same read (PileDrawings.LeftOutOf; stage 5, no silent failure).
             // A drawing that throws is a fault the Drawing tab says where it fails, and logs (RebarXDrawingTab.Current).
-            _typeRow.SetChoices(types.Select(t => new ChoiceRowItem(t, leftOut == null ? null : NotDrawn(t, leftOut))).ToList(), _cageType);
-            _typeRow.SetLine(LineOf(_cageType, leftOut == null ? NothingDrawn() : NotDrawn(_cageType, leftOut)));
+            _typeRow.SetChoices(types.Select(t => new ChoiceRowItem(t, leftOut == null ? null : NotDrawn(t, leftOut))).ToList(), CageType);
+            _typeRow.SetLine(LineOf(CageType, leftOut == null ? NothingDrawn() : NotDrawn(CageType, leftOut)));
         }
 
         // The pile types the drawings of the tables as read now leave out, with why (#310 -7736065657): Cage's type row marks

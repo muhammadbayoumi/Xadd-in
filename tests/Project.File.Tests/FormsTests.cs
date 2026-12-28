@@ -93,6 +93,7 @@ namespace Project.File.Tests
 
             Assert.Equal("Text P1|" + expected + "|", Book.Text(read));
             Assert.Empty(read.Unread);
+            Assert.Equal(cell.Contains("<f>") ? new[] { (read.Tables[0].TableId, 5, 1) } : new (string, int, int)[0], read.Formulas.Select(f => (f.TableId, f.SheetRow, f.Column)));
         }
 
         [Fact]

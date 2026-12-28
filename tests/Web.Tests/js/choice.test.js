@@ -296,7 +296,7 @@ test('The arrow and keyboard ring in each look', async () => {
       values: { '--color-ring': 'CanvasText', '--color-border': 'CanvasText', '--color-accent': 'Highlight' } });
     const style = (element) => page.getComputedStyle(element);
     const arrow = get('.dropdown-chevron');
-    equal([arrow.tabIndex, arrow.getAttribute('aria-hidden'), arrow.offsetWidth, style(cell()).paddingRight], [-1, 'true', 28, '36px']);
+    equal([arrow.tabIndex, arrow.getAttribute('aria-hidden'), arrow.offsetWidth, style(cell()).paddingRight], [-1, 'true', 28, '31px']);
     await press('F4');
     const row = get('.list [data-current]');
     equal([arrow.offsetWidth, arrow.offsetHeight, style(row).outlineWidth, style(row).outlineOffset],
@@ -372,11 +372,11 @@ test('Alt+F4 is left to Windows', async () => {
 test('A narrow table keeps the room of the arrow', async () => {
   const page = await openPage(420, 400), list = ['Longer than its title'], long = 'A name that is much too long for the first column of this table';
   page.say(tableOf(3, 6, { name: () => long, text: () => list[0], head: { columns: [{ list }, { list, side: 'left' }] } }));
-  // The text ends before the arrow's 28 and the cell's 8. The first column cuts its name for it.
+  // The text ends before the arrow, which is 28 wide and 3 in. The first column cuts its name for it.
   for (const at of [0, 1]) {
     const cell = page.document.querySelector(`[data-row="2"] [data-at="${at}"]`), text = page.document.createRange();
     text.selectNodeContents(cell.firstElementChild);
-    equal([at, text.getBoundingClientRect().right <= cell.getBoundingClientRect().right - 36 + 1, cell.textContent === long], [at, true, false]);
+    equal([at, text.getBoundingClientRect().right <= cell.getBoundingClientRect().right - 31 + 1, cell.textContent === long], [at, true, false]);
   }
 });
 

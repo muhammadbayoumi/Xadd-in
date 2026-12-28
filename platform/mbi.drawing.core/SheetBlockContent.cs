@@ -33,7 +33,7 @@ namespace mbi.platform.drawing
     /// (#1106 -7891703007, docs/rebarx/pages/2026-12-21-a1-sheet-blocks/build.py), where a line's offset is to its text's
     /// foot. Text is taken as given: a null, empty or white-space value draws nothing. Text uses
     /// <see cref="SheetRoles.Text"/>, a cell's small name <see cref="SheetRoles.BlockLabel"/>, and lines
-    /// <see cref="SheetRoles.TableRule"/>, as <see cref="SheetTable"/> does. Text that does not fit is not checked.
+    /// <see cref="SheetRoles.TableRule"/>, as <see cref="SheetTable"/> does.
     /// </summary>
     public static class SheetBlockContent
     {
@@ -46,11 +46,15 @@ namespace mbi.platform.drawing
         /// <summary>The gap between two of a party's logos, in millimetres (the example).</summary>
         public const double LogoGapMm = 5;
 
+        // Capital heights by role, ISO 3098's sizes, as the owner chose on 2026-12-22 (#1469 -7951549115).
+        private const double NameCapMm = SheetBlocks.LabelCapMm, ValueCapMm = 2.5, TitleCapMm = 3.5, ProjectCapMm = 5;
+        private const double SecondLineCapMm = NameCapMm, NumberCapMm = TitleCapMm;
+
         private const double Band = SheetBlocks.LabelBandMm;
-        private const double RevisionRowMm = 6, RevisionMm = 14, DateMm = 26, PersonMm = 20;
+        private const double RevisionRowMm = 6, RevisionMm = 12, DateMm = 20, PersonMm = 15;
         private const double ReferenceRowMm = 5.5, ReferenceTypeShare = 0.62;
-        private const double NotePitchMm = 4.4, NoteTextMm = 2.2, NoteNumberInsetMm = 3, NoteTextInsetMm = 9;
-        private const double BodyTextMm = 2.1, HeaderTextMm = 1.9, CellLabelMm = 1.7, CellValueMm = 2.6;
+        private const double NotePitchMm = 4.4, NoteTextMm = ValueCapMm / Label.CapHeightPerEm, NoteNumberInsetMm = 3, NoteTextInsetMm = 9;
+        private const double CellLabelMm = 1.7, CellValueMm = 2.6;
 
         private static readonly StrokeStyle Rule = new StrokeStyle(SheetRoles.TableRule, LineKind.Solid, 0.25, SizeUnit.Paper);
 
@@ -62,18 +66,19 @@ namespace mbi.platform.drawing
         /// <summary>
         /// A party's block: a band for its logos under the label band, left empty until a scene can hold an image, then
         /// its English name, its Arabic name and its address, each centred, 13, 16.6 and 20.2 mm below the label band, at
-        /// 2.8, 2.6 and 1.9 mm. A blank line is left out.
+        /// capital heights of 2.5, 2.5 and 1.8 mm. A blank line is left out.
         /// </summary>
         /// <exception cref="ArgumentException">The box is empty, lower than <see cref="PartyHeightMm"/>, or narrower than the logos.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="logoCount"/> is negative.</exception>
-        public static IReadOnlyList<Primitive> Party(Bounds box, string englishName, string arabicName, string address, int logoCount)
+        public static IReadOnlyList<Primitive> Party(Bounds box, string englishName, string arabicName, string address, int logoCount,
+                                                      Func<string, double> widthAtOne = null)
         {
             PartyLogoSlots(box, logoCount);
             double top = box.MaxY - Band, cx = box.Centre.X;
             var primitives = new List<Primitive>();
-            AddText(primitives, cx, top - 13, englishName, 2.8, LabelAlignment.BottomCentre, SheetRoles.Text);
-            AddText(primitives, cx, top - 16.6, arabicName, 2.6, LabelAlignment.BottomCentre, SheetRoles.Text);
-            AddText(primitives, cx, top - 20.2, address, 1.9, LabelAlignment.BottomCentre, SheetRoles.Text);
+            SingleLine(primitives, new Point2(cx, top - 13), englishName, ValueCapMm, box.Width - 6, widthAtOne);
+            AddText(primitives, cx, top - 16.6, arabicName, ValueCapMm / Label.CapHeightPerEm, LabelAlignment.BottomCentre, SheetRoles.Text);
+            SingleLine(primitives, new Point2(cx, top - 20.2), address, NameCapMm, box.Width - 6, widthAtOne);
             return primitives.AsReadOnly();
         }
 
@@ -110,7 +115,8 @@ namespace mbi.platform.drawing
         private const double ProjectPitch = 1.33;
 
         private static (double Em, string[] Lines, bool Fits) FitProjectName(string name, Func<string, double> widthAtOne)
-            => NameFit.Of(name, 144, 15, 4.2, 1.8 / Label.CapHeightPerEm, 3, ProjectPitch, widthAtOne);
+            => widthAtOne == null ? (ProjectCapMm / Label.CapHeightPerEm, new[] { name }, true)
+                : NameFit.Of(name, 144, 15, ProjectCapMm / Label.CapHeightPerEm, NameCapMm / Label.CapHeightPerEm, 3, ProjectPitch, widthAtOne);
 
         /// <summary>Whether a name alone fits the project block. Without font measurements assume it fits.</summary>
         public static bool ProjectNameFits(string name, Func<string, double> widthAtOne)
@@ -124,21 +130,18 @@ namespace mbi.platform.drawing
             Fits(box, ProjectHeightMm());
             double top = box.MaxY - Band, cx = box.Centre.X;
             var primitives = new List<Primitive>();
-            if (widthAtOne != null && string.IsNullOrWhiteSpace(arabicName) && string.IsNullOrWhiteSpace(line))
+            if (string.IsNullOrWhiteSpace(arabicName) && string.IsNullOrWhiteSpace(line))
             {
                 var fit = FitProjectName(englishName, widthAtOne);
                 int count = fit.Lines.Length;
-                if (count != 1 || fit.Em != 4.2)
-                {
-                    double first = top - 8 + (count - 2) * ProjectPitch * fit.Em / 2;
-                    for (int i = 0; i < count; i++)
-                        AddText(primitives, cx, first - i * ProjectPitch * fit.Em, fit.Lines[i], fit.Em, LabelAlignment.BottomCentre, SheetRoles.Text);
-                    return primitives.AsReadOnly();
-                }
+                double first = top - 8 + (count - 2) * ProjectPitch * fit.Em / 2;
+                for (int i = 0; i < count; i++)
+                    AddText(primitives, cx, first - i * ProjectPitch * fit.Em, fit.Lines[i], fit.Em, LabelAlignment.BottomCentre, SheetRoles.Text);
+                return primitives.AsReadOnly();
             }
-            AddText(primitives, cx, top - 5.5, englishName, 4.2, LabelAlignment.BottomCentre, SheetRoles.Text);
-            AddText(primitives, cx, top - 11, arabicName, 3.6, LabelAlignment.BottomCentre, SheetRoles.Text);
-            AddText(primitives, cx, top - 15.8, line, 2.0, LabelAlignment.BottomCentre, SheetRoles.Text);
+            AddText(primitives, cx, top - 5.5, englishName, TitleCapMm / Label.CapHeightPerEm, LabelAlignment.BottomCentre, SheetRoles.Text);
+            AddText(primitives, cx, top - 11, arabicName, ValueCapMm / Label.CapHeightPerEm, LabelAlignment.BottomCentre, SheetRoles.Text);
+            AddText(primitives, cx, top - 15.8, line, NameCapMm / Label.CapHeightPerEm, LabelAlignment.BottomCentre, SheetRoles.Text);
             return primitives.AsReadOnly();
         }
 
@@ -158,17 +161,19 @@ namespace mbi.platform.drawing
         /// (REV, DATE, DESCRIPTION, then BY, CHK and APP as <paramref name="columns"/> chooses) is the bottom row. The
         /// first revision sits right above it and each later one above the one before, so the newest is the highest
         /// and the table grows upward, as the owner agreed (#1106 -7891703007); blank rows fill the top. Each row is
-        /// 6 mm tall; REV is 14 mm wide, DATE 26 and each person column 20, and DESCRIPTION takes the rest. The text is
-        /// 2.1 mm, the header's 1.9.
+        /// 6 mm tall; REV is 12 mm wide, DATE 20 and each person column 15, and DESCRIPTION takes the rest. The text is
+        /// 2.5 mm in capitals, the header's 1.8.
         /// </summary>
         /// <param name="box">The block's box.</param>
         /// <param name="oldestFirst">The revisions, oldest first.</param>
         /// <param name="columns">The person columns shown.</param>
         /// <param name="rows">The rows under the header: 0 or more; the table has more when there are more revisions.</param>
+        /// <param name="widthAtOne">Width at one em for fitting each cell, if available.</param>
         /// <exception cref="ArgumentNullException"><paramref name="oldestFirst"/> is null.</exception>
         /// <exception cref="ArgumentException">A revision is null, the box is empty or lower than <see cref="RevisionsHeightMm"/>, or it leaves DESCRIPTION no width.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="rows"/> is negative, or <paramref name="columns"/> names a column it does not know.</exception>
-        public static IReadOnlyList<Primitive> Revisions(Bounds box, IReadOnlyList<SheetRevision> oldestFirst, RevisionColumns columns, int rows)
+        public static IReadOnlyList<Primitive> Revisions(Bounds box, IReadOnlyList<SheetRevision> oldestFirst, RevisionColumns columns, int rows,
+                                                          Func<string, double> widthAtOne = null)
         {
             oldestFirst = Require.Items(oldestFirst, nameof(oldestFirst));
             if ((columns & ~RevisionColumns.All) != 0)
@@ -199,7 +204,7 @@ namespace mbi.platform.drawing
             tableRows.Add(Row(RevisionRowMm, widths, c => header[c]));
 
             double height = (count + 1) * RevisionRowMm;
-            return Table(new Point2(box.MinX, box.MinY + height), tableRows, box.MinY + RevisionRowMm / 2);
+            return Table(new Point2(box.MinX, box.MinY + height), tableRows, count, widthAtOne);
         }
 
         // ---- references --------------------------------------------------------------------------------------
@@ -215,11 +220,12 @@ namespace mbi.platform.drawing
         /// <summary>
         /// The reference table, built with <see cref="SheetTable.Build"/>, its top under the label band: the header row
         /// (TYPE, DOCUMENT NO.) on top, then a row for each document. The columns take 62% and 38% of the width; each row
-        /// is 5.5 mm tall. The text is 2.1 mm, the header's 1.9.
+        /// is 5.5 mm tall. The text is 2.5 mm in capitals, the header's 1.8.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="documents"/> is null.</exception>
         /// <exception cref="ArgumentException">The box is empty or lower than <see cref="ReferencesHeightMm"/>.</exception>
-        public static IReadOnlyList<Primitive> References(Bounds box, IReadOnlyList<(string Type, string Number)> documents)
+        public static IReadOnlyList<Primitive> References(Bounds box, IReadOnlyList<(string Type, string Number)> documents,
+                                                           Func<string, double> widthAtOne = null)
         {
             if (documents == null) throw new ArgumentNullException(nameof(documents));
             Fits(box, ReferencesHeightMm(documents.Count));
@@ -229,7 +235,7 @@ namespace mbi.platform.drawing
             foreach ((string type, string number) in documents)
                 tableRows.Add(Row(ReferenceRowMm, widths, c => c == 0 ? type : number));
             double top = box.MaxY - Band;
-            return Table(new Point2(box.MinX, top), tableRows, top - ReferenceRowMm / 2);
+            return Table(new Point2(box.MinX, top), tableRows, 0, widthAtOne);
         }
 
         // ---- notes -------------------------------------------------------------------------------------------
@@ -276,7 +282,7 @@ namespace mbi.platform.drawing
         }
 
         /// <summary>
-        /// The notes, one line each 4.4 mm apart from 4 mm below the label band, at 2.2 mm and aligned left: a number
+        /// The notes, one line each 4.4 mm apart from 4 mm below the label band, at 2.5 mm in capitals and aligned left: a number
         /// ("1.", "2.", …) 3 mm in and the text 9 mm in. A line that starts with a space continues the one before: it takes
         /// no number, and its text is trimmed. A blank line keeps its place and takes no number.
         /// Use <see cref="NoteLines"/> to break a long note before laying out the block.
@@ -313,8 +319,8 @@ namespace mbi.platform.drawing
         public static double CodeHeightMm() => Band + 12;
 
         /// <summary>
-        /// The drawing number's fields in equal columns under the label band: each its name at 1.6 mm, 3.2 mm under the
-        /// band, and its value at 2.8 mm, 9 mm under it, both centred; a rule under the band and rules between the columns.
+        /// The drawing number's fields in equal columns under the label band: each its name at 1.8 mm, 3.2 mm under the
+        /// band, and its value at 2.5 mm, 9 mm under it, both centred; a rule under the band and rules between the columns.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="fields"/> is null.</exception>
         /// <exception cref="ArgumentException">The box is empty or lower than <see cref="CodeHeightMm"/>.</exception>
@@ -331,8 +337,8 @@ namespace mbi.platform.drawing
             for (int i = 0; i < fields.Count; i++)
             {
                 double cx = box.MinX + (i + 0.5) * width;
-                AddText(primitives, cx, top - 3.2, fields[i].Label, 1.6, LabelAlignment.BottomCentre, SheetRoles.BlockLabel);
-                AddText(primitives, cx, top - 9, fields[i].Value, 2.8, LabelAlignment.BottomCentre, SheetRoles.Text);
+                AddText(primitives, cx, top - 3.2, fields[i].Label, NameCapMm / Label.CapHeightPerEm, LabelAlignment.BottomCentre, SheetRoles.BlockLabel);
+                AddText(primitives, cx, top - 9, fields[i].Value, ValueCapMm / Label.CapHeightPerEm, LabelAlignment.BottomCentre, SheetRoles.Text);
             }
             return primitives.AsReadOnly();
         }
@@ -382,9 +388,6 @@ namespace mbi.platform.drawing
         }
 
         // ---- title block, five rows (#1557) ------------------------------------------------------------------
-
-        // Capital heights by role, ISO 3098's sizes, as the owner chose on 2026-12-22 (#1469 -7951549115).
-        private const double NameCapMm = 1.8, SecondLineCapMm = 1.8, ValueCapMm = 2.5, TitleCapMm = 3.5, NumberCapMm = 3.5;
 
 
         /// <summary>The five-row title block's height: 60 mm, its rows 10, 16, 10, 10 and 14 mm (#1557 -7971087046).</summary>
@@ -479,7 +482,22 @@ namespace mbi.platform.drawing
         private static void CellName(List<Primitive> primitives, double x, double top, string name)
             => AddText(primitives, x + SheetBlocks.LabelInsetMm, top - 1, name, CellLabelMm, LabelAlignment.TopLeft, SheetRoles.BlockLabel);
 
-        // The blocks' sizes are their font's ems, the agreed example's, until #1469 gives them ISO 3098's capital heights.
+        // Keep the whole field, even when the smallest ISO size still overflows.
+        private static void SingleLine(List<Primitive> primitives, Point2 anchor, string text, double cap, double room,
+                                       Func<string, double> widthAtOne, LabelAlignment alignment = LabelAlignment.BottomCentre)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return;
+            text = text.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ');
+            double em = cap / Label.CapHeightPerEm;
+            if (widthAtOne != null)
+            {
+                // Only one line is allowed. Measure it whole so NameFit's word splitting cannot lose spaces.
+                double width = widthAtOne(text);
+                em = NameFit.Of(text, room, cap, em, NameCapMm / Label.CapHeightPerEm, 1, 1, _ => width).Em;
+            }
+            AddText(primitives, anchor.X, anchor.Y, text, em, alignment, SheetRoles.Text);
+        }
+
         private static void AddText(List<Primitive> primitives, double x, double y, string text, double em, LabelAlignment alignment, string role)
         {
             if (!string.IsNullOrWhiteSpace(text))
@@ -492,16 +510,24 @@ namespace mbi.platform.drawing
         private static SheetTableRow Row(double height, IReadOnlyList<double> widths, Func<int, string> text)
             => new SheetTableRow(height, widths.Select((width, c) => new SheetCell(width, text(c), LabelAlignment.Centre)).ToList());
 
-        // SheetTable sets every cell at one size: the body's. The header's labels, on its middle line, are set again at the header's size.
-        private static IReadOnlyList<Primitive> Table(Point2 topLeft, IReadOnlyList<SheetTableRow> rows, double headerMiddle)
+        private static IReadOnlyList<Primitive> Table(Point2 topLeft, IReadOnlyList<SheetTableRow> rows, int header,
+                                                       Func<string, double> widthAtOne)
         {
-            Layer table = SheetTable.Build("table", topLeft, rows, BodyTextMm * Label.CapHeightPerEm);
-            return table.Primitives
-                        .Select(p => p is Label l && Math.Abs(l.Anchor.Y - headerMiddle) < 1e-9
-                                         ? new Label(l.Entity, l.Anchor, l.Text, HeaderTextMm * Label.CapHeightPerEm, l.Unit, l.Alignment, l.Angle, l.Role)
-                                         : p)
-                        .ToList()
-                        .AsReadOnly();
+            Layer table = SheetTable.Build("table", topLeft, rows, ValueCapMm);
+            // SheetTable emits one centred label per nonblank cell in row order.
+            var cells = new Queue<SheetCell>(rows.SelectMany(row => row.Cells).Where(cell => cell.HasText));
+            var result = new List<Primitive>();
+            foreach (var part in table.Primitives)
+            {
+                if (part is Label label)
+                {
+                    var cell = cells.Dequeue();
+                    double cap = rows[header].Cells.Contains(cell) ? NameCapMm : ValueCapMm;
+                    SingleLine(result, label.Anchor, label.Text, cap, cell.Width - 1.5, widthAtOne, label.Alignment);
+                }
+                else result.Add(part);
+            }
+            return result.AsReadOnly();
         }
     }
 }

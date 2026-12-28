@@ -2,7 +2,7 @@
 // the window refuses a list, an object, and a message over 100,000 characters. A name whose task has not come has no field yet.
 export interface BodyToWindow {
   /** Where the cursor is: the page as `table` gave it, the table, the row (negative on the new-row line) and the column's name, empty when there is no cell. */
-  select: { page: string; table: string; row: number; column: string; here: boolean };
+  select: { page: string; table: string; row: number; column: string; here: boolean; went?: boolean };
   /** The text of a cell that is still open. `open` false: it was closed and nothing was taken, and the other fields say nothing. */
   draft: { page: string; table: string; row: number; column: string; text: string; open: boolean };
   /** A text that was taken, with the page's number for it. `back`: a refused text is taken back, and the cell has the project's value again. */
@@ -110,6 +110,8 @@ export interface BodyToPage {
     last: number;
     /** New row ids continue below this number after a reload, and where the table shows another choice. */
     lowest: number;
+    /** The saved cell, only for a newly created table. */
+    cursor?: { row: number; column: string };
     /** A cell that was open, with the text the window heard last. Also restored when the new-row line returns. */
     draft?: { row: number; at: number; text: string };
     head: TableHead;

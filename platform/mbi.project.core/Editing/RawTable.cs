@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace mbi.platform.editing
 {
@@ -23,8 +24,13 @@ namespace mbi.platform.editing
         /// <param name="rowCount">The number of body rows; 0 when the table has no body.</param>
         /// <param name="bodyValue2">The body's <c>Value2</c>; <c>null</c> when the table has no body.</param>
         /// <param name="hasFormula">The body's <c>HasFormula</c>; ignored when the table has no body.</param>
+        /// <param name="bodyFormula">The body's <c>Formula</c>, or <c>null</c> where that was not asked: then nobody knows which cells hold one.</param>
+        /// <param name="isFormula">
+        /// Asks for one cell of the body, by its row and column from 0, whether it holds a formula: where its formula reads as its value does, as that of a text
+        /// that begins with "=". Null counts such a cell as a text.
+        /// </param>
         public RawTable(string excelName, int headerRow, int columnCount, object headerValue2, int rowCount, object bodyValue2,
-                        object hasFormula)
+                        object hasFormula, object bodyFormula = null, Func<int, int, bool> isFormula = null)
         {
             if (string.IsNullOrWhiteSpace(excelName)) throw new ArgumentException("A table name is required.", nameof(excelName));
             if (columnCount < 1 || columnCount > SheetColumns) throw new ArgumentOutOfRangeException(nameof(columnCount));
@@ -40,6 +46,18 @@ namespace mbi.platform.editing
             HeaderCells = ExcelValues.ToGrid(headerValue2, 1, columnCount, nameof(headerValue2));
             BodyCells = ExcelValues.ToGrid(bodyValue2, rowCount, columnCount, nameof(bodyValue2));
             HasFormulas = rowCount > 0 && ExcelValues.ReadHasFormula(hasFormula, nameof(hasFormula));
+            if (!HasFormulas || bodyFormula == null) return;
+            object[,] formulas = ExcelValues.ToGrid(bodyFormula, rowCount, columnCount, nameof(bodyFormula));
+            var cells = new HashSet<(int SheetRow, int Column)>();
+            for (int r = 0; r < rowCount; r++)
+            {
+                for (int c = 0; c < columnCount; c++)
+                {
+                    string formula = formulas[r, c] as string;
+                    if (formula != null && formula.Length > 1 && formula[0] == '=' && (!formula.Equals(BodyCells[r, c]) || (isFormula != null && isFormula(r, c)))) cells.Add((headerRow + 1 + r, c));
+                }
+            }
+            Formulas = cells;
         }
 
         /// <summary>The Excel table's name.</summary>
@@ -59,5 +77,8 @@ namespace mbi.platform.editing
         internal object[,] BodyCells { get; }
 
         internal bool HasFormulas { get; }
+
+        /// <summary>The body's cells that hold a formula, by their row in the sheet and their column counted from 0; null where that was not asked.</summary>
+        internal IReadOnlyCollection<(int SheetRow, int Column)> Formulas { get; }
     }
 }

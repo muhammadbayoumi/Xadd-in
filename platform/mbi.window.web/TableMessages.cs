@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
+using mbi.window.core;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.window.pages;
@@ -19,6 +20,15 @@ namespace mbi.window.web
         private readonly string _page;
         private readonly string[] _tables;
         private readonly TableSession _session;
+        internal Func<PageSelection> Cursor { get; set; }
+
+        internal static int VisibleRow(TableSession session, PageSelection cell)
+        {
+            if (cell == null || session == null || session.Part.Schema.TableId != cell.TableId ||
+                session.Part.WhyNoRows != null || !session.Headers.Contains(cell.Column)) return 0;
+            return session.RowId(new RowRef(cell.Key ?? string.Empty, cell.SheetRow ?? 1));
+        }
+
         private bool _sent;
         private readonly HashSet<int> _shown = new HashSet<int>();
         private readonly TableEditorWords _words = new TableEditorWords();
@@ -172,6 +182,9 @@ namespace mbi.window.web
         {
             Column[] columns = Columns();
             JsonText message = WebMessages.Message(WebMessages.Table).Add("page", _page).Add("tables", _tables).Add("id", Id).Add("last", _session.HighestEdit).Add("lowest", _session.LowestRow);
+            var cursor = Cursor?.Invoke();
+            int line = VisibleRow(_session, cursor);
+            if (line != 0) message.Add("cursor", new JsonText().Add("row", line).Add("column", cursor.Column));
             OpenCell open = _session.Open;
             if (open != null)
                 message.Add("draft", Cell(open.Row, Array.FindIndex(columns, column => column.Name == open.Header), open.Text));
