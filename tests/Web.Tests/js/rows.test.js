@@ -347,6 +347,33 @@ test('A late undo does not take the cursor off Add', async () => {
   equal(!!get('[data-row="1"] [data-cursor]'), true);
 });
 
+test('A go waits for Add in any table', async () => {
+  const { doc, sent, go } = await start();
+  await click([...doc.querySelectorAll('[data-kind=add]')].at(-1));
+  const [{ row, table }] = sent('add');
+  // A place in the other table, asked for before the press.
+  go(2);
+  await keys('Z', 'Enter');
+  equal([table, sent().map((each) => [each.table, each.row === row, each.text])], ['sizes', [['sizes', true, 'Z']]]);
+});
+
+test('An undo before the last of two Adds is old', async () => {
+  const { page, get, sent } = await start();
+  const add = async (...before) => {
+    await click(get('[data-kind=add]'));
+    const { row, edit } = sent('add').at(-1);
+    page.say(answer(edit, { order: [1, 2, ...before, row] }));
+    return row;
+  };
+  const first = await add();
+  await press('Ctrl+z');
+  const second = await add(first);
+  // Excel was long in reading: the undo's place comes after the answer to the second Add.
+  page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 1, column: 'Mark', edit: sent('undo')[0].edit });
+  await keys('Z', 'Enter');
+  equal(sent().map(({ row, text }) => [row === second, text]), [[true, 'Z']]);
+});
+
 test('Each refused row of Add keeps its text in sight', async () => {
   for (const whole of [false, true]) {
     const { get, sent, page, rows } = await start();
