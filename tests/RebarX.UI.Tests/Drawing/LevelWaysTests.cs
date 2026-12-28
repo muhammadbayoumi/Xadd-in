@@ -1,4 +1,5 @@
 using System;
+using mbi.platform.drawing.pdf;
 using System.Linq;
 using mbi.platform.drawing;
 using mbi.rebarx.core;
@@ -64,8 +65,25 @@ namespace RebarX.UI.Tests.Drawing
         public void No_level_meets_anything(double diameter, double cage, int? cap)
         {
             foreach (VaryingLevels way in Enum.GetValues(typeof(VaryingLevels)))
+            {
+                PileTypeSchedule type = Type(below: new double?[] { 600, 900 }, diameter: diameter, cage: cage, cap: cap).WithLevels(way);
                 foreach (ZoneLengths lengths in Enum.GetValues(typeof(ZoneLengths)))
-                    ZoneChainsTests.Check(Type(below: new double?[] { 600, 900 }, diameter: diameter, cage: cage, cap: cap).WithLevels(way), "ways " + way, lengths);
+                    ZoneChainsTests.Check(type, "ways " + way, lengths);
+                // The details' own words clear one another too: a level of two lines comes down to the bars' names.
+                foreach (string id in new[] { "detail-pile-head", "detail-pile-toe" })
+                {
+                    Viewport view = PileBottomTests.Sheet(type).Find(id);
+                    var words = view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
+                        .Select(l => (l.Text, Box: FontMeasure.OnPaper(l, view.Transform, ZoneChainsTests.Font, fromCapitals: true))).ToArray();
+                    for (int i = 0; i < words.Length; i++)
+                        for (int j = 0; j < i; j++)
+                        {
+                            Bounds a = words[i].Box, b = words[j].Box;
+                            Assert.False(Math.Min(a.MaxX, b.MaxX) - Math.Max(a.MinX, b.MinX) > 0.1 && Math.Min(a.MaxY, b.MaxY) - Math.Max(a.MinY, b.MinY) > 0.1,
+                                         way + " " + id + ": " + words[i].Text + " meets " + words[j].Text);
+                        }
+                }
+            }
         }
     }
 }

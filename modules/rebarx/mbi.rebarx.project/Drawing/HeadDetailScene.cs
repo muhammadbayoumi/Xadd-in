@@ -143,7 +143,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         // A level of two lines (#1739) needs one more over the cap and under the soffit.
-        private static double Second(PileTypeSchedule type) => type.Cap != null && ElevationScene.LevelLines(type, 1).Length > 1 ? DetailParts.RowMm : 0;
+        private static double Second(PileTypeSchedule type) => type.Cap != null && ElevationScene.LevelLines(type, 1).Length > 1 ? DetailParts.Line : 0;
 
         // How far the detail reaches over the cut-off, mm: to the cap's top, or to the bars' where they stand out of it.
         private static double Over(PileTypeSchedule type) => Math.Max(0, Math.Max(type.Cap == null ? 0 : CapTop(type), Projection(type)));
