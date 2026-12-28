@@ -33,7 +33,7 @@ namespace RebarX.Pages.Tests
 
         public RebarXProductPagesTests()
         {
-            _owner = new RebarXPaged(this, SheetFontOfWindows.Read);
+            _owner = new RebarXPaged(this, SheetFontOfWindows.Read, _export);
             _projects = new Projects(new[] { _owner.Product }, new ProjectFiles(), TextHasher.Instance, this, this, () => DateTimeOffset.Now, TimeSpan.Zero);
         }
 
@@ -50,6 +50,107 @@ namespace RebarX.Pages.Tests
             _pages = _owner.CreatePages(_project, _project.Work);
             _pages.StatusChanged += () => _events.Add("count " + _pages.Content.Page("piles").Count);
             _pages.BodyChanged += _events.Add;
+        }
+
+        private readonly ExportProbe _export = new ExportProbe();
+
+        private sealed class ExportProbe : mbi.rebarx.pages.ISheetExport, IDisposable
+        {
+            public Action Expire;
+            public bool Stopped;
+            public mbi.rebarx.ui.RebarXSheets Written;
+            public string Mark;
+            public bool Can(mbi.rebarx.ui.RebarXSheets sheets, string mark) => sheets?.SheetOf(mark, out _) != null;
+            public string WhyNot(mbi.rebarx.ui.RebarXSheets sheets, string mark)
+            {
+                if (sheets == null) return null;
+                sheets.SheetOf(mark, out var reason);
+                return reason;
+            }
+
+            public string Run(bool cad, mbi.rebarx.ui.RebarXSheets sheets, string mark, string projectName, Func<bool> alive)
+            {
+                Assert.True(alive());
+                Assert.Equal("12-three-types", projectName);
+                Written = sheets;
+                Mark = mark;
+                return "Saved example.pdf.";
+            }
+
+            public IDisposable After(int milliseconds, Action action)
+            {
+                Assert.Equal(4000, milliseconds);
+                Expire = action;
+                return this;
+            }
+
+            public void Dispose() => Stopped = true;
+        }
+
+        private ButtonSlot Pdf()
+        {
+            var pdf = _pages.Content.Page("drawing").Export;
+            Assert.NotNull(pdf);
+            Assert.Equal("Export PDF", pdf.Label);
+            Assert.Equal("Export CAD (DWG + DXF)", Assert.Single(pdf.Alternatives).Label);
+            Assert.False(pdf.Action.RunsInBackground);
+            return new ButtonSlot(ButtonScope.PerProduct, pdf.Id, "file", pdf.Action);
+        }
+
+        [Fact]
+        public void Export_checks_in_the_pane_make_no_sheet()
+        {
+            Open();
+            foreach (var id in new[] { "pile-types", "cage", "piles" }) Assert.Null(_pages.Content.Page(id).Export);
+            var pdf = Pdf();
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.Single(Drawing.Views);
+                _ = pdf.State;
+                _ = pdf.ReasonText;
+                Assert.Equal(0, ((RebarXProductPages)_pages).Sheets.Made);
+                Edit();
+            }
+        }
+
+        [Fact]
+        public void Export_explains_an_omitted_type()
+        {
+            Open("13-wrong-input");
+            var reason = Sheets.Shown.WhyNone;
+            Assert.NotEmpty(reason);
+            Assert.Equal(reason, Pdf().ReasonText);
+            Assert.False(Pdf().Press());
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Export_uses_the_edit_at_press_and_keeps_the_pages_when_the_status_changes(bool close)
+        {
+            Open("12-three-types");
+            Sheets.Choice.Choose("P3");
+            Assert.Equal("P3", Sheets.Choice.Chosen);
+            var original = _pages.Content;
+            var changes = new List<WindowContent>();
+            _pages.ContentChanged += () => changes.Add(_pages.Content);
+            var pdf = Pdf();
+            Assert.Equal(ButtonState.Active, pdf.State);
+            Edit();
+            Assert.True(pdf.Press());
+            Assert.Equal("P3", _export.Mark);
+            Assert.Same(((RebarXProject)_project.Work).Read, _export.Written.Read);
+            Assert.Same(((RebarXProductPages)_pages).Sheets, _export.Written);
+            Assert.Equal("Saved example.pdf.", Assert.Single(Assert.Single(changes).StatusItems).Text);
+            if (close)
+            {
+                _pages.Dispose();
+                Assert.True(_export.Stopped);
+            }
+            _export.Expire();
+            Assert.Equal(close ? 1 : 2, changes.Count);
+            if (!close) Assert.Empty(_pages.Content.StatusItems);
+            Assert.All(changes, content => Assert.Same(original.Page("drawing"), content.Page("drawing")));
         }
 
         private DrawingBody Plan => Assert.IsType<DrawingBody>(_pages.Body("rebarx.plan"));

@@ -51,10 +51,11 @@ namespace RebarX.UI.Tests
         public void The_plan_and_drawing_follow_rows_until_a_manual_choice_of_the_same_type()
         {
             var services = new NoHost();
-            var product = new RebarXPaged(services, SheetFontFile.Read);
+            var product = new RebarXPaged(services, SheetFontFile.Read, new RebarXExport(null, services));
             using var projects = new Projects(new[] { product.Product }, new ProjectFiles(), TextHasher.Instance,
                 services, services, () => DateTimeOffset.Now, TimeSpan.Zero);
-            string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".xlsx");
+            string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+            string path = Path.Combine(root, "12-three-types.xlsx");
             try
             {
                 using (var from = GetType().Assembly.GetManifestResourceStream("Cases/12-three-types.xlsx"))
@@ -93,8 +94,87 @@ namespace RebarX.UI.Tests
                 channel.Select(null, SelectionSource.Page);
                 Assert.Empty(Body("plan").Marked);
             }
-            finally { File.Delete(path); }
+            finally { Directory.Delete(root, true); }
         }
+        private sealed class Dialogs : IDialogs
+        {
+            public Func<string, string> Answer;
+            public int Calls;
+            public string SaveFile(string title, string fileName, string filter)
+            {
+                Calls++;
+                return Answer(fileName);
+            }
+            public void Error(string title, string message) => throw new InvalidOperationException(message);
+            public void Inform(string title, string message) => throw new NotSupportedException();
+            public void Warn(string title, string message) => throw new NotSupportedException();
+            public void Success(string title, string message) => throw new NotSupportedException();
+            public bool Confirm(string title, string message, string label) => throw new NotSupportedException();
+            public bool Confirm(string title, string message, string label, ButtonEmphasis emphasis) => throw new NotSupportedException();
+        }
+
+        [Theory]
+        [InlineData("pdf")]
+        [InlineData("cad")]
+        [InlineData("cancel")]
+        [InlineData("close")]
+        public void Export_from_drawing_uses_the_existing_writer(string choice)
+        {
+            var services = new NoHost();
+            var dialogs = new Dialogs();
+            var writer = new RebarXExport(dialogs, services);
+            var product = new RebarXPaged(services, SheetFontFile.Read, writer);
+            using var projects = new Projects(new[] { product.Product }, new ProjectFiles(), TextHasher.Instance,
+                services, services, () => DateTimeOffset.Now, TimeSpan.Zero);
+            string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+            try
+            {
+                string path = Path.Combine(root, "01-simple-pile.xlsx");
+                using (var from = GetType().Assembly.GetManifestResourceStream("Cases/01-simple-pile.xlsx"))
+                using (var to = File.Create(path)) from.CopyTo(to);
+                var project = projects.OpenAsync(path).Result.Project;
+                using var pages = (RebarXProductPages)product.CreatePages(project, project.Work);
+                pages.Body("drawing");
+                var pdf = pages.Content.Page("drawing").Export;
+                Assert.NotNull(pdf);
+                var action = choice == "cad" ? Assert.Single(pdf.Alternatives) : pdf;
+                var slot = new ButtonSlot(ButtonScope.PerProduct, action.Id, "file", action.Action);
+                var actual = Directory.CreateDirectory(Path.Combine(root, "actual")).FullName;
+                dialogs.Answer = name =>
+                {
+                    Assert.Equal(1, dialogs.Calls);
+                    Assert.False(slot.Press());
+                    if (choice == "close") pages.Dispose();
+                    return choice == "cancel" ? null : Path.Combine(actual, name);
+                };
+                Assert.True(slot.Press());
+                Assert.Equal(1, dialogs.Calls);
+                if (choice == "cancel" || choice == "close")
+                {
+                    Assert.Empty(Directory.GetFiles(actual));
+                    Assert.Empty(pages.Content.StatusItems);
+                    return;
+                }
+                var saved = Assert.Single(pages.Content.StatusItems).Text;
+                if (choice == "cad")
+                {
+                    var drawings = Directory.GetFiles(actual, "*.dwg");
+                    Assert.NotEmpty(drawings);
+                    Assert.All(drawings, file => Assert.True(File.Exists(Path.ChangeExtension(file, ".dxf"))));
+                    return;
+                }
+                string expected = Directory.CreateDirectory(Path.Combine(root, "expected")).FullName;
+                dialogs.Answer = name => Path.Combine(expected, name);
+                Assert.Equal(writer.Run(false, pages.Sheets, "P1", project.Name, () => true), saved);
+                var files = Directory.GetFiles(expected);
+                Assert.NotEmpty(files);
+                Assert.Equal(files.Length, Directory.GetFiles(actual).Length);
+                foreach (var file in files)
+                    Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(Path.Combine(actual, Path.GetFileName(file))));
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
         private static RebarXSheets Sheets(params TableSnapshot[] tables)
         {
             var book = Example.Workbook(tables);
