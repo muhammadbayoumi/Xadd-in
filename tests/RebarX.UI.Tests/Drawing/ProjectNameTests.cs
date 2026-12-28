@@ -23,7 +23,7 @@ namespace RebarX.UI.Tests.Drawing
 
         /// <summary>Use four cuts so the pile has its own sections sheet.</summary>
         [Theory]
-        [InlineData(Short, 1)]
+        [InlineData(Short, 2)]
         [InlineData(Case, 2)]
         [InlineData(Long, 3)]
         [InlineData(Long, 1, false)]
@@ -46,6 +46,8 @@ namespace RebarX.UI.Tests.Drawing
             {
                 var lines = sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "block.project").Primitives.OfType<Label>().Select(l => l.Text).ToArray();
                 Assert.Equal(count, lines.Length);
+                if (!measure) Assert.Equal(5, sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "block.project")
+                    .Primitives.OfType<Label>().Single().Size, 9);
                 Assert.Equal(name, string.Join(" ", lines));
                 expected ??= lines;
                 Assert.Equal(expected, lines);

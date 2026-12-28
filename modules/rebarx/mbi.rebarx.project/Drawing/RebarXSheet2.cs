@@ -868,9 +868,9 @@ namespace mbi.rebarx.ui.drawing
                     // The last RevisionRows revisions, oldest first: the table grows upward, so the newest is the highest.
                     IReadOnlyList<SheetRevision> shown = Shown(revisions)
                         .Select(r => new SheetRevision(r.Rev, r.Date, r.Description, r.By, r.Checked, r.Approved)).ToArray();
-                    return SheetBlockContent.Revisions(box, shown, RevisionColumns.All, RevisionRows);
+                    return SheetBlockContent.Revisions(box, shown, RevisionColumns.All, RevisionRows, projectWidth);
                 case "references":
-                    return SheetBlockContent.References(box, references.Select(r => (r.Type, r.Document)).ToArray());
+                    return SheetBlockContent.References(box, references.Select(r => (r.Type, r.Document)).ToArray(), projectWidth);
                 case "notes":
                     return SheetBlockContent.Notes(box, notes);
                 case "keyplan":
@@ -879,7 +879,7 @@ namespace mbi.rebarx.ui.drawing
                     // A party block prints the first party of its role, and is its frame alone without one. Its logos come from a
                     // Logos folder later (#1106): none yet. An id that is no party's prints nothing.
                     if (PartyRoles.TryGetValue(id, out PartyRole role) && parties.FirstOrDefault(p => p.Role == role) is Party party)
-                        return SheetBlockContent.Party(box, party.Name, party.ArabicName, party.Address, 0);
+                        return SheetBlockContent.Party(box, party.Name, party.ArabicName, party.Address, 0, projectWidth);
                     return Array.Empty<Primitive>();
             }
         }
@@ -894,21 +894,19 @@ namespace mbi.rebarx.ui.drawing
         private static string IssueDate(IReadOnlyList<Revision> revisions)
             => revisions.Count > 0 ? revisions[revisions.Count - 1].Date : null;
 
-        // The least height of a key plan block with piles to show (#1786), in mm: the 30 of its margins, and its rows of piles 6
-        // apart, where a dot (3.2) and its mark (1.8, standing 2.6 over the dot's centre) clear the dot above. It counts four
-        // rows at most, as the agreed blocks page's example has: a plan of more is drawn closer, as before. One row needs 34,
-        // where the north arrow's N (26.5 under the top) clears the caption (its top 7.2 over the foot). The 6 and the four
-        // rows are this session's own choice.
+        // Allow 30 mm of margins and 7 mm per interval for up to four rows. A mark starts 2.6 mm above
+        // its dot and its 1.8 mm capitals plus descent clear the next dot's 1.6 mm radius. In 34 mm the N
+        // stands 7.5 mm above the foot, above the caption at 4 mm plus its capitals and descent.
         private static double KeyPlanLeastMm(IReadOnlyList<KeyPlanPile> keyPlan)
         {
             int rows = keyPlan.Select(k => k.Pile.Row.Y.Value).Distinct().Count();
-            return Math.Max(34, 30 + 6 * (Math.Min(rows, 4) - 1));
+            return Math.Max(34, 30 + 7 * (Math.Min(rows, 4) - 1));
         }
 
         // The key plan block (the agreed blocks page, blk:187-199; #736): each pile the schedule's key plan shows as a dot with
         // its mark, the type's own filled and any other open, scaled to fit the room and centred in it, north up; a north arrow
         // at the top right and a caption at the foot. Nothing without piles, or in a box too small for the room.
-        private static IReadOnlyList<Primitive> KeyPlan(Bounds box, PileTypeSchedule type, IReadOnlyList<KeyPlanPile> keyPlan)
+        internal static IReadOnlyList<Primitive> KeyPlan(Bounds box, PileTypeSchedule type, IReadOnlyList<KeyPlanPile> keyPlan)
         {
             if (keyPlan == null || keyPlan.Count == 0 || box.Width <= 70 || box.Height <= 30) return Array.Empty<Primitive>();
             double left = box.MinX + 25, bw = box.Width - 70, top = box.MaxY - 14, bh = box.Height - 30;
@@ -929,9 +927,9 @@ namespace mbi.rebarx.ui.drawing
             {
                 new Point2(ax, box.MaxY - 13), new Point2(ax + 3, box.MaxY - 22), new Point2(ax, box.MaxY - 19.5), new Point2(ax - 3, box.MaxY - 22),
             }, null, SheetRoles.Text, null));
-            PlanText(primitives, ax, box.MaxY - 26.5, "N", 3.5);
+            PlanText(primitives, ax, box.MaxY - 26.5, "N", 2.5);
             int own = keyPlan.Count(k => k.OwnType);
-            PlanText(primitives, box.Centre.X, box.MinY + 5, "PILE TYPE " + type.Mark + ": THIS DRAWING (" + PileCount(own) + ")", 2.2);
+            PlanText(primitives, box.Centre.X, box.MinY + 4, "PILE TYPE " + type.Mark + ": THIS DRAWING (" + PileCount(own) + ")", 1.8);
             return primitives.AsReadOnly();
         }
 
@@ -940,11 +938,10 @@ namespace mbi.rebarx.ui.drawing
         private static string PileCount(int piles)
             => piles.ToString(CultureInfo.InvariantCulture) + (piles == 1 ? " PILE" : " PILES");
 
-        // The key plan's sizes are their font's ems, as the side column's others are, until #1469 gives them capital heights.
-        private static void PlanText(List<Primitive> primitives, double x, double y, string text, double em)
+        private static void PlanText(List<Primitive> primitives, double x, double y, string text, double cap)
         {
             if (!string.IsNullOrWhiteSpace(text))
-                primitives.Add(new Label(default(EntityRef), new Point2(x, y), text, em * Label.CapHeightPerEm, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, SheetRoles.Text));
+                primitives.Add(new Label(default(EntityRef), new Point2(x, y), text, cap, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, SheetRoles.Text));
         }
 
         private static string Whole(double value) => value.ToString("0", CultureInfo.InvariantCulture);
