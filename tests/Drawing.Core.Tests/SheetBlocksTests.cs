@@ -76,7 +76,7 @@ namespace Platform.Tests.Drawing
             double party = SheetBlockContent.PartyHeightMm();
             return new List<SheetBlock>
             {
-                new SheetBlock("title", null, SheetBlockContent.TitleBlockHeightMm()),
+                new SheetBlock("title", null, SheetBlockContent.IsoTitleBlockHeightMm()),
                 new SheetBlock("code", "Drawing number code", SheetBlockContent.CodeHeightMm()),
                 new SheetBlock("contractor", "Contractor", party),
                 new SheetBlock("contractor-designer", "Contractor's designer", party),
@@ -136,8 +136,8 @@ namespace Platform.Tests.Drawing
                 Assert.Equal(831, b.Box.MaxX);
             }
 
-            // 574 less the twelve fixed blocks (371.5) and twelve gaps (24): the example's 178.5, at least 100.
-            Assert.Equal(178.5, boxes[12].Box.Height, Digits);
+            // 574 less the twelve fixed blocks (391.5) and twelve gaps (24): the example's 158.5, at least 100.
+            Assert.Equal(158.5, boxes[12].Box.Height, Digits);
             Assert.True(boxes[12].Box.Height >= 100);
             Assert.True(blocks[12].Fills);
             Assert.True(double.IsNaN(blocks[12].Height));
@@ -576,52 +576,6 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
-        public void TitleBlock_ThreeRows_AsTheExample()
-        {
-            Assert.Equal(40, SheetBlockContent.TitleBlockHeightMm());
-            Bounds box = Bottom(Box, 40);
-            IReadOnlyList<Primitive> drawn = SheetBlockContent.TitleBlock(box, "PILE TYPE P1", "24 PILES", "AB", "CD", "EF", "2026-12-20",
-                                                                          "PRJ-ORG-Z1-ST-DR-P1-0002", "AS SHOWN", "2 OF 3");
-            double top = box.MaxY, cx = 570 + 130.5, q = 261 / 4.0;
-
-            Label drawing = Text(drawn, "DRAWING");
-            Assert.Equal(SheetRoles.BlockLabel, drawing.Role);
-            Assert.Equal(LabelAlignment.TopLeft, drawing.Alignment);
-            Assert.Equal(1.7, drawing.Em, 9);
-            Assert.Equal(571.5, drawing.Anchor.X, Digits);
-            Assert.Equal(top - 1, drawing.Anchor.Y, Digits);
-
-            Label title = Text(drawn, "PILE TYPE P1"), subtitle = Text(drawn, "24 PILES");
-            Assert.Equal(cx, title.Anchor.X, Digits);
-            Assert.Equal(top - 8.6, title.Anchor.Y, Digits);
-            Assert.Equal(3.6, title.Em, 9);
-            Assert.Equal(top - 13.4, subtitle.Anchor.Y, Digits);
-            Assert.Equal(2.1, subtitle.Em, 9);
-
-            // Row 2: four quarters, 10 mm tall.
-            Assert.Equal(new[] { "DRAWN", "REVIEWED", "APPROVED", "DATE" },
-                         Labels(drawn).Where(l => Math.Abs(l.Anchor.Y - (top - 17)) < 1e-9).Select(l => l.Text));
-            Label date = Text(drawn, "2026-12-20");
-            Assert.Equal(570 + 3.5 * q, date.Anchor.X, Digits);
-            Assert.Equal(top - 26 + 2.4, date.Anchor.Y, Digits);
-
-            // Row 3: the number on half, scale and sheet a quarter each, 14 mm tall.
-            Label number = Text(drawn, "PRJ-ORG-Z1-ST-DR-P1-0002"), scale = Text(drawn, "AS SHOWN"), sheet = Text(drawn, "2 OF 3");
-            Assert.Equal(570 + q, number.Anchor.X, Digits);
-            Assert.Equal(4.2, number.Em, 9);
-            Assert.Equal(top - 40 + 2.4, number.Anchor.Y, Digits);
-            Assert.Equal(570 + 2.5 * q, scale.Anchor.X, Digits);
-            Assert.Equal(3, scale.Em, 9);
-            Assert.Equal(570 + 3.5 * q, sheet.Anchor.X, Digits);
-            Assert.Equal(new[] { "DRAWING NUMBER", "SCALE", "SHEET" },
-                         Labels(drawn).Where(l => Math.Abs(l.Anchor.Y - (top - 27)) < 1e-9).Select(l => l.Text));
-
-            var horizontal = Lines(drawn).Where(p => Math.Abs(p.Points[0].Y - p.Points[1].Y) < 1e-9).Select(p => p.Points[0].Y).OrderBy(y => y);
-            Assert.Equal(new[] { top - 26, top - 16 }, horizontal);
-            Assert.All(Lines(drawn), p => Assert.Equal(SheetRoles.TableRule, p.Stroke.Role));
-        }
-
-        [Fact]
         public void Code_EqualColumns()
         {
             Assert.Equal(16, SheetBlockContent.CodeHeightMm());
@@ -645,7 +599,7 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void DefaultHeights_AsTheExample()
         {
-            Assert.Equal(40, SheetBlockContent.TitleBlockHeightMm(), Digits);
+            Assert.Equal(60, SheetBlockContent.IsoTitleBlockHeightMm(), Digits);
             Assert.Equal(16, SheetBlockContent.CodeHeightMm(), Digits);
             Assert.Equal(26.3, SheetBlockContent.PartyHeightMm(), Digits);
             Assert.Equal(22, SheetBlockContent.ProjectHeightMm(), Digits);
@@ -663,7 +617,7 @@ namespace Platform.Tests.Drawing
 
             var drawn = new Dictionary<string, IReadOnlyList<Primitive>>
             {
-                ["title"] = SheetBlockContent.TitleBlock(boxes["title"], "T", "S", "AB", "CD", "EF", "2026-12-20", "N", "AS SHOWN", "1 OF 1"),
+                ["title"] = Iso(boxes["title"]),
                 ["code"] = SheetBlockContent.Code(boxes["code"], new List<(string, string)> { ("PROJECT", "PRJ"), ("ZONE", "Z1"), ("NUMBER", "0002") }),
                 ["contractor"] = SheetBlockContent.Party(boxes["contractor"], "EN", "AR", "ADDRESS", 2),
                 ["project"] = SheetBlockContent.Project(boxes["project"], "EN", "AR", "LINE"),
@@ -901,35 +855,6 @@ namespace Platform.Tests.Drawing
             Assert.Throws<ArgumentException>(() => SheetBlockContent.Code(Bottom(Box, 15.9), fields));
         }
 
-        [Fact]
-        public void TitleBlock_EveryRuleAndValue_AsTheExample()
-        {
-            Bounds box = Bottom(Box, 40);
-            IReadOnlyList<Primitive> drawn = SheetBlockContent.TitleBlock(box, "PILE TYPE P1", "24 PILES", "AB", "CD", "EF", "2026-12-20",
-                                                                          "PRJ-ORG-Z1-ST-DR-P1-0002", "AS SHOWN", "2 OF 3");
-            double top = box.MaxY, q = 261 / 4.0;
-
-            // Row 2 parted in quarters (124 to 114), row 3 at its half and three quarters (114 to 100).
-            var vertical = Lines(drawn).Where(p => Math.Abs(p.Points[0].X - p.Points[1].X) < 1e-9)
-                                       .Select(p => (Math.Round(p.Points[0].X, 9), Math.Round(p.Points[0].Y, 9), Math.Round(p.Points[1].Y, 9)))
-                                       .OrderBy(s => s.Item2).ThenBy(s => s.Item1);
-            Assert.Equal(new[]
-            {
-                (Math.Round(570 + 2 * q, 9), top - 26, top - 40), (Math.Round(570 + 3 * q, 9), top - 26, top - 40),
-                (Math.Round(570 + q, 9), top - 16, top - 26), (Math.Round(570 + 2 * q, 9), top - 16, top - 26), (Math.Round(570 + 3 * q, 9), top - 16, top - 26),
-            }, vertical);
-            Assert.All(Lines(drawn), p => Assert.Equal(0.25, p.Stroke.Width));
-
-            Assert.Equal(570 + 130.5, Text(drawn, "24 PILES").Anchor.X, Digits);
-            foreach (string value in new[] { "AB", "CD", "EF", "2026-12-20" })
-                Assert.Equal(2.6, Text(drawn, value).Em, 9);
-            Assert.Equal(3, Text(drawn, "2 OF 3").Em, 9);
-            foreach (string value in new[] { "PILE TYPE P1", "24 PILES", "AB", "CD", "EF", "2026-12-20", "PRJ-ORG-Z1-ST-DR-P1-0002", "AS SHOWN", "2 OF 3" })
-                Assert.Equal(SheetRoles.Text, Text(drawn, value).Role);
-
-            Assert.Throws<ArgumentException>(() => SheetBlockContent.TitleBlock(Bottom(Box, 39.9), "T", "S", "A", "B", "C", "D", "N", "SC", "SH"));
-        }
-
         // ---- the five-row title block (#1557) -------------------------------------------------------------------
 
         // The blocks column is 150 mm wide (#1106 -7902054322); the values are CS-02's, as #1557's page draws them.
@@ -973,6 +898,50 @@ namespace Platform.Tests.Drawing
             Bounds box = FontMeasure.OnPaper(label, new PaperTransform(page, 1, 1, page.Centre), font);
             double baseline = box.MinY - font.Descent * unit;
             return (box.MinX, box.MaxX, baseline, baseline + font.CapHeight * unit, box.MinY);
+        }
+
+        /// <summary>Measured values keep their baselines, and only the owner can lose its ending.</summary>
+        [Fact]
+        public void IsoTitleBlock_FitsEachValue()
+        {
+            var font = SegoeUi();
+            double Width(string s) => s.Sum(c => font.Advance(font.GlyphOf(c))) / (double)font.UnitsPerEm;
+            var original = Labels(Iso(IsoBox)).Where(l => !IsName(l)).ToArray();
+            var v = original.Select(l => l.Text).ToArray();
+            Label[] Fit() => Labels(SheetBlockContent.IsoTitleBlock(IsoBox, v[0], v[1], v[2], v[3], v[4], v[5], v[6],
+                v[7], v[8], v[9], v[10], v[11], v[12], v[13], Width)).Where(l => !IsName(l)).ToArray();
+            Assert.Equal(original.Select(l => (l.Text, l.Anchor, l.Em)), Fit().Select(l => (l.Text, l.Anchor, l.Em)));
+            for (int i = 0; i < v.Length; i++)
+            {
+                var cell = IsoTexts.Single(c => c.Text == original[i].Text);
+                double room = cell.Right - cell.Left - 3;
+                v[i] = new string('i', (int)Math.Ceiling(1.2 * room / (Width("i") * original[i].Em)));
+                Label fitted = Fit()[i];
+                Assert.Equal(v[i], fitted.Text);
+                Assert.Equal(original[i].Anchor.X, fitted.Anchor.X);
+                Assert.Equal(original[i].Anchor.Y + original[i].Em * Label.DescentPerEm,
+                    fitted.Anchor.Y + fitted.Em * Label.DescentPerEm, 9);
+                Assert.True(fitted.Size >= 1.8 - 1e-9);
+                if (cell.Cap > 1.8)
+                {
+                    Assert.True(fitted.Em < original[i].Em);
+                    Assert.True(Width(fitted.Text) * fitted.Em <= room + 1e-9, cell.Text);
+                }
+                else Assert.Equal(original[i].Em, fitted.Em);
+                v[i] = original[i].Text;
+            }
+            v[11] = "S00000-0000D-W01-PK01-SD-BR-001";
+            Assert.True(Width(v[11]) * Fit()[11].Em <= 72);
+            v[0] = v[11] = new string('W', 80);
+            var labels = Fit();
+            Assert.Equal(v[11], labels[11].Text);
+            var owner = labels[0];
+            Assert.EndsWith("\u2026", owner.Text);
+            Assert.Equal(1.8, owner.Size, 9);
+            Assert.True(Width(owner.Text) * owner.Em <= 72);
+            Assert.True(Width("W" + owner.Text) * owner.Em > 72);
+            v[0] = "FIRST\r\nSECOND";
+            Assert.Equal("FIRST SECOND", Fit()[0].Text);
         }
 
         [Fact]

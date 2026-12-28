@@ -93,9 +93,8 @@ namespace mbi.rebarx.ui
             References = input.References;
             Version = read.Snapshot.Fingerprint;
             Name = input.SettingText(RebarXTables.ProjectName);
-            // The values Settings has a column for; the legal owner, the client and the drawing number's prefix are blank
-            // until their columns come (#1323), and the status is a new project's.
-            Title = new TitleBlock("", Name, "", input.SettingText(RebarXTables.DrawnBy), input.SettingText(RebarXTables.CheckedBy),
+            // Parties supplies the legal owner. The client and drawing number prefix remain blank.
+            Title = new TitleBlock(input.LegalOwnerName, Name, "", input.SettingText(RebarXTables.DrawnBy), input.SettingText(RebarXTables.CheckedBy),
                                    input.SettingText(RebarXTables.ApprovedBy), TitleBlock.DefaultStatus, "", null);
         }
 
