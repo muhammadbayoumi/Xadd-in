@@ -1847,6 +1847,8 @@ namespace RebarX.UI.Tests
             Assert.All(gaps, gap => Assert.Equal(1785, gap, 6));
             var ring = Assert.Single(Callouts(paper), c => c.Lines[0].Text.Contains("6 H20 @"));
             Assert.EndsWith("6 H20 @1785", Assert.Single(ring.Lines).Text);
+            // The zone's own words beside its line give the same gap (#2520).
+            Assert.Contains(paper.Layers.SelectMany(l => l.Primitives).OfType<Dimension>(), d => d.Text == "RING H20 @1785 \u00B7 9000");
         }
 
         [Fact]
