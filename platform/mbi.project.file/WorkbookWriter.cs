@@ -32,6 +32,35 @@ namespace mbi.project.file
 
         internal SheetToWrite(string name) => Name = name;
 
+        internal readonly PrintedSheet Printed;
+        internal readonly string Mark;
+
+        internal SheetToWrite(PrintedSheetPlan plan) : this(plan.SheetName)
+        {
+            Printed = plan.Sheet;
+            Mark = plan.Mark;
+            for (int c = 0; c < Printed.ColumnsMm.Count; c++) Widths.Add(c + 1, PrintedSheet.ColumnWidth(Printed.ColumnsMm[c]));
+            for (int r = 1; r <= Printed.RowsMm.Count; r++) Rows.Add(r, new SortedDictionary<int, CellToWrite>());
+            foreach (PrintedCell source in Printed.Cells)
+            {
+                SheetRange range = source.Range;
+                for (int r = range.FirstRow; r <= range.LastRow; r++)
+                {
+                    for (int c = range.FirstColumn; c <= range.LastColumn; c++)
+                    {
+                        CellToWrite cell = this[r, c];
+                        if (r == range.FirstRow && c == range.FirstColumn) cell.Value = source.Value;
+                        cell.Format = source.Value.Kind == CellKind.Text ? ResultColumn.TextFormat : source.NumberFormat;
+                        cell.Wraps = source.Wraps;
+                        cell.Style.Font = (Printed.Font, source.Points);
+                        cell.Style.Alignment = source.Alignment;
+                        cell.Style.Border = (c == range.FirstColumn ? source.Left : PrintedBorder.None, c == range.LastColumn ? source.Right : PrintedBorder.None,
+                                             r == range.FirstRow ? source.Top : PrintedBorder.None, r == range.LastRow ? source.Bottom : PrintedBorder.None);
+                    }
+                }
+            }
+        }
+
         internal CellToWrite this[int row, int column]
         {
             get
@@ -54,16 +83,37 @@ namespace mbi.project.file
     internal sealed class CellToWrite
     {
         internal CellValue Value;
+        internal CellStyle Style;
+        internal int StyleId;
 
         // Excel's code of its number format, in English; null for General.
-        internal string Format;
+        internal string Format { get => Style.Format; set => Style.Format = value; }
 
         // Whether the text breaks into lines in the cell.
-        internal bool Wraps;
+        internal bool Wraps { get => Style.Wraps; set => Style.Wraps = value; }
 
         // A number in a table's totals row: Excel keeps it as a formula there, and as text when it is a number alone. It has at most the digits a
         // formula holds (WorkbookWriter.InFormula).
         internal bool IsTotal;
+    }
+
+    internal struct CellStyle : IEquatable<CellStyle>
+    {
+        internal string Format;
+        internal bool Wraps;
+        internal (string Name, double Points) Font;
+        internal PrintedAlignment Alignment;
+        internal (PrintedBorder Left, PrintedBorder Right, PrintedBorder Top, PrintedBorder Bottom) Border;
+
+        /// <summary>Cells share a workbook style when all their formatting agrees.</summary>
+        public bool Equals(CellStyle other) => Format == other.Format && Wraps == other.Wraps && Font == other.Font
+            && Alignment == other.Alignment && Border == other.Border;
+
+        /// <summary>Whether the object describes the same formatting.</summary>
+        public override bool Equals(object obj) => obj is CellStyle other && Equals(other);
+
+        /// <summary>Hashes the formatting for the workbook's style lookup.</summary>
+        public override int GetHashCode() => (Format, Wraps, Font, Alignment, Border).GetHashCode();
     }
 
     internal sealed class TableToWrite
@@ -102,9 +152,17 @@ namespace mbi.project.file
 
         internal static byte[] Write(IReadOnlyList<SheetToWrite> sheets, IReadOnlyList<KeyValuePair<string, object>> properties, bool date1904)
         {
-            var styles = new List<(string Format, bool Wraps)> { (null, false) };
+            var styles = new List<CellStyle> { default };
+            var ids = new Dictionary<CellStyle, int> { [default] = 0 };
             foreach (CellToWrite cell in sheets.SelectMany(s => s.Rows.Values).SelectMany(r => r.Values))
-                if (!styles.Contains((cell.Format, cell.Wraps))) styles.Add((cell.Format, cell.Wraps));
+            {
+                if (!ids.TryGetValue(cell.Style, out cell.StyleId))
+                {
+                    cell.StyleId = styles.Count;
+                    ids.Add(cell.Style, cell.StyleId);
+                    styles.Add(cell.Style);
+                }
+            }
 
             List<string> ofColumns = sheets.SelectMany(s => s.Tables).SelectMany(t => t.Formats).Where(f => f != null).Distinct(StringComparer.Ordinal).ToList();
 
@@ -125,7 +183,7 @@ namespace mbi.project.file
                     {
                         SheetToWrite sheet = sheets[n];
                         string name = "sheet" + Text(n + 1) + ".xml";
-                        Part(zip, "xl/worksheets/" + name, x => Sheet(x, sheet, styles, n == 0));
+                        Part(zip, "xl/worksheets/" + name, x => Sheet(x, sheet, n == 0));
                         if (sheet.Tables.Count == 0) continue;
                         int first = table;
                         Relationships(zip, "xl/worksheets/_rels/" + name + ".rels", sheet.Tables.Select((t, i) => (Links + "/table", "../tables/table" + Text(first + i + 1) + ".xml")).ToArray());
@@ -193,15 +251,26 @@ namespace mbi.project.file
                 x.WriteEndElement();
             }
             x.WriteEndElement();
-            if (sheets.Any(s => s.RepeatedRow > 0))
+            if (sheets.Any(s => s.RepeatedRow > 0 || s.Printed != null))
             {
                 Start(x, "definedNames");
                 for (int n = 0; n < sheets.Count; n++)
                 {
-                    if (sheets[n].RepeatedRow == 0) continue;
+                    SheetToWrite sheet = sheets[n];
+                    string prefix = "'" + sheet.Name.Replace("'", "''") + "'!";
+                    if (sheet.Printed != null)
+                    {
+                        Start(x, "definedName", "name", PrintedSheetMark.Name, "localSheetId", Text(n), "hidden", "1");
+                        x.WriteString("\"" + sheet.Mark.Replace("\"", "\"\"") + "\"");
+                        x.WriteEndElement();
+                        Start(x, "definedName", "name", "_xlnm.Print_Area", "localSheetId", Text(n));
+                        x.WriteString(prefix + "$A$1:" + Place(sheet.Printed.RowsMm.Count, sheet.Printed.ColumnsMm.Count, true));
+                        x.WriteEndElement();
+                    }
+                    if (sheet.RepeatedRow == 0) continue;
                     Start(x, "definedName", "name", "_xlnm.Print_Titles", "localSheetId", Text(n));
                     string row = "$" + Text(sheets[n].RepeatedRow);
-                    x.WriteString("'" + sheets[n].Name.Replace("'", "''") + "'!" + row + ":" + row);
+                    x.WriteString(prefix + row + ":" + row);
                     x.WriteEndElement();
                 }
                 x.WriteEndElement();
@@ -209,7 +278,7 @@ namespace mbi.project.file
             x.WriteEndElement();
         }
 
-        private static void Styles(XmlWriter x, List<(string Format, bool Wraps)> styles, List<string> ofColumns)
+        private static void Styles(XmlWriter x, List<CellStyle> styles, List<string> ofColumns)
         {
             List<string> own = styles.Select(s => s.Format).Concat(ofColumns).Where(f => f != null && f != ResultColumn.TextFormat).Distinct(StringComparer.Ordinal).ToList();
             Start(x, "styleSheet");
@@ -219,12 +288,20 @@ namespace mbi.project.file
                 for (int i = 0; i < own.Count; i++) Element(x, "numFmt", "numFmtId", Text(FirstOwnFormat + i), "formatCode", own[i]);
                 x.WriteEndElement();
             }
-            Start(x, "fonts", "count", "1");
+            var fonts = styles.Select(s => s.Font).Distinct().ToList();
+            Start(x, "fonts", "count", Text(fonts.Count));
             Start(x, "font");
             Element(x, "sz", "val", "11");
             Element(x, "name", "val", "Calibri");
             Element(x, "family", "val", "2");
             x.WriteEndElement();
+            foreach (var font in fonts.Skip(1))
+            {
+                Start(x, "font");
+                Element(x, "sz", "val", Number(font.Points));
+                Element(x, "name", "val", font.Name);
+                x.WriteEndElement();
+            }
             x.WriteEndElement();
             Start(x, "fills", "count", "2");
             foreach (string pattern in new[] { "none", "gray125" })
@@ -234,18 +311,37 @@ namespace mbi.project.file
                 x.WriteEndElement();
             }
             x.WriteEndElement();
-            Start(x, "borders", "count", "1");
+            var borders = styles.Select(s => s.Border).Distinct().ToList();
+            Start(x, "borders", "count", Text(borders.Count));
             Element(x, "border");
+            foreach (var border in borders.Skip(1))
+            {
+                Start(x, "border");
+                Side(x, "left", border.Left);
+                Side(x, "right", border.Right);
+                Side(x, "top", border.Top);
+                Side(x, "bottom", border.Bottom);
+                x.WriteEndElement();
+            }
             x.WriteEndElement();
             Start(x, "cellStyleXfs", "count", "1");
             Element(x, "xf", "numFmtId", "0", "fontId", "0", "fillId", "0", "borderId", "0");
             x.WriteEndElement();
             Start(x, "cellXfs", "count", Text(styles.Count));
-            foreach ((string format, bool wraps) in styles)
+            foreach (CellStyle style in styles)
             {
+                string format = style.Format;
                 int id = format == null ? 0 : format == ResultColumn.TextFormat ? TextFormat : FirstOwnFormat + own.IndexOf(format);
-                Start(x, "xf", "numFmtId", Text(id), "fontId", "0", "fillId", "0", "borderId", "0", "xfId", "0", "applyNumberFormat", id == 0 ? null : "1", "applyAlignment", wraps ? "1" : null);
-                if (wraps) Element(x, "alignment", "wrapText", "1");
+                int font = fonts.IndexOf(style.Font), border = borders.IndexOf(style.Border);
+                Start(x, "xf", "numFmtId", Text(id), "fontId", Text(font), "fillId", "0", "borderId", Text(border), "xfId", "0",
+                      "applyNumberFormat", id == 0 ? null : "1", "applyFont", font == 0 ? null : "1", "applyBorder", border == 0 ? null : "1",
+                      "applyAlignment", style.Wraps || font != 0 ? "1" : null);
+                if (font != 0)
+                {
+                    string horizontal = style.Alignment == PrintedAlignment.Centre ? "center" : style.Alignment == PrintedAlignment.Right ? "right" : "left";
+                    Element(x, "alignment", "horizontal", horizontal, "vertical", "center", style.Wraps ? "wrapText" : "shrinkToFit", "1");
+                }
+                else if (style.Wraps) Element(x, "alignment", "wrapText", "1");
                 x.WriteEndElement();
             }
             x.WriteEndElement();
@@ -263,9 +359,18 @@ namespace mbi.project.file
             x.WriteEndElement();
         }
 
-        // The elements stand in the order the format asks for.
-        private static void Sheet(XmlWriter x, SheetToWrite sheet, List<(string Format, bool Wraps)> styles, bool isFirst)
+        private static void Side(XmlWriter x, string side, PrintedBorder line)
         {
+            if (line == PrintedBorder.None) return;
+            Start(x, side, "style", line == PrintedBorder.Thin ? "thin" : "medium");
+            Element(x, "color", "rgb", line == PrintedBorder.Thin ? "FF8C8C8C" : "FF000000");
+            x.WriteEndElement();
+        }
+
+        // The elements stand in the order the format asks for.
+        private static void Sheet(XmlWriter x, SheetToWrite sheet, bool isFirst)
+        {
+            PrintedSheet printed = sheet.Printed;
             Start(x, "worksheet");
             if (sheet.Page != null && sheet.Page.FitToPageWidth)
             {
@@ -274,7 +379,7 @@ namespace mbi.project.file
                 x.WriteEndElement();
             }
             Start(x, "sheetViews");
-            Start(x, "sheetView", "tabSelected", isFirst ? "1" : null, "workbookViewId", "0");
+            Start(x, "sheetView", "tabSelected", isFirst ? "1" : null, "workbookViewId", "0", "showGridLines", printed == null ? null : "0");
             if (sheet.FrozenRows > 0)
             {
                 string under = "A" + Text(sheet.FrozenRows + 1);
@@ -294,10 +399,25 @@ namespace mbi.project.file
             foreach (KeyValuePair<int, SortedDictionary<int, CellToWrite>> row in sheet.Rows)
             {
                 Start(x, "row", "r", Text(row.Key));
-                foreach (KeyValuePair<int, CellToWrite> cell in row.Value) Cell(x, Place(row.Key, cell.Key), cell.Value, styles.IndexOf((cell.Value.Format, cell.Value.Wraps)));
+                if (printed != null)
+                {
+                    x.WriteAttributeString("ht", Number(Math.Min(409.5, PrintedSheet.RowPoints(printed.RowsMm[row.Key - 1]))));
+                    x.WriteAttributeString("customHeight", "1");
+                }
+                foreach (KeyValuePair<int, CellToWrite> cell in row.Value) Cell(x, Place(row.Key, cell.Key), cell.Value);
                 x.WriteEndElement();
             }
             x.WriteEndElement();
+            if (printed != null)
+            {
+                var merged = printed.Cells.Select(c => c.Range).Where(r => r.FirstRow != r.LastRow || r.FirstColumn != r.LastColumn).ToList();
+                if (merged.Count > 0)
+                {
+                    Start(x, "mergeCells", "count", Text(merged.Count));
+                    foreach (SheetRange range in merged) Element(x, "mergeCell", "ref", Place(range));
+                    x.WriteEndElement();
+                }
+            }
             if (sheet.Lists.Count > 0)
             {
                 Start(x, "dataValidations", "count", Text(sheet.Lists.Count));
@@ -314,6 +434,23 @@ namespace mbi.project.file
                 Element(x, "pageMargins", "left", "0.7", "right", "0.7", "top", "0.75", "bottom", "0.75", "header", "0.3", "footer", "0.3");
                 Element(x, "pageSetup", "fitToHeight", sheet.Page.FitToPageWidth ? "0" : null, "orientation", sheet.Page.Orientation == ResultOrientation.Landscape ? "landscape" : "portrait");
             }
+            if (printed != null)
+            {
+                Element(x, "pageMargins", "left", Number(printed.LeftMm / 25.4), "right", "0", "top", Number(printed.TopMm / 25.4), "bottom", "0", "header", "0", "footer", "0");
+                Element(x, "pageSetup", "paperSize", "9", "orientation", "portrait", "scale", "100");
+                int count = printed.PageRows.Count - 1;
+                if (count > 0)
+                {
+                    Start(x, "rowBreaks", "count", Text(count), "manualBreakCount", Text(count));
+                    int last = 0;
+                    foreach (int rows in printed.PageRows.Take(count))
+                    {
+                        last += rows;
+                        Element(x, "brk", "id", Text(last), "max", "16383", "man", "1");
+                    }
+                    x.WriteEndElement();
+                }
+            }
             if (sheet.Tables.Count > 0)
             {
                 Start(x, "tableParts", "count", Text(sheet.Tables.Count));
@@ -328,9 +465,9 @@ namespace mbi.project.file
             x.WriteEndElement();
         }
 
-        private static void Cell(XmlWriter x, string place, CellToWrite cell, int style)
+        private static void Cell(XmlWriter x, string place, CellToWrite cell)
         {
-            string s = style == 0 ? null : Text(style);
+            string s = cell.StyleId == 0 ? null : Text(cell.StyleId);
             CellValue value = cell.Value;
             switch (value.Kind)
             {
@@ -481,11 +618,11 @@ namespace mbi.project.file
         // would close this one.
         private static bool IsEscape(string text, int at) => at + 5 < text.Length && text[at + 1] == 'x' && text.Substring(at + 2, 4).All(c => Uri.IsHexDigit(c));
 
-        private static string Place(int row, int column)
+        private static string Place(int row, int column, bool absolute = false)
         {
             string letters = string.Empty;
             for (; column > 0; column = (column - 1) / 26) letters = (char)('A' + (column - 1) % 26) + letters;
-            return letters + Text(row);
+            return absolute ? "$" + letters + "$" + Text(row) : letters + Text(row);
         }
 
         private static string Place(SheetRange range) => Place(range.FirstRow, range.FirstColumn) + ":" + Place(range.LastRow, range.LastColumn);
