@@ -104,41 +104,68 @@ namespace mbi.rebarx.ui.drawing
             double cage = type.Row.CageLength;
             double foot = (cage + Math.Max(PileBottom.Depth(type, cage / _down), PileBottom.SteelBelowCage(type))) / _down;
             double x = 11.8;
+            double soffitAt = type.Cap != null ? type.Cap.Embedment / _down : double.NegativeInfinity;
+            const double levelRise = 2.5 * (1 + Label.DescentPerEm / Label.CapHeightPerEm);
             void Chain<T>(IEnumerable<T> zones, string kind, Func<T, string> bar) where T : PileZoneRow
             {
                 var current = new List<(double Top, double Bottom, bool Level)>();
-                double lastLevel = double.NegativeInfinity;
+                double lastLevel = double.NegativeInfinity, upright = double.NegativeInfinity;   // the feet of the last level words and the last upright ones
                 foreach (T zone in zones)
                 {
                     double from = zone.From / _down, to = Math.Min(foot, zone.To / _down);
                     if (from >= to) continue;
                     double mid = (from + to) / 2;
                     ends[from] = ends[to] = x;
-                    string figure = Length(zone.To - zone.From);
+                    string figure = Length(zone.To - zone.From), steel = bar(zone);
+                    // Whether words this half long stand 1 mm in from the zone's ends and 1 mm clear of the cap's soffit, over it or under it.
+                    const double gap = 1 - 1e-9;
+                    bool Free(double y, double halfLong) => y - halfLong >= from + gap && y + halfLong <= to - gap &&
+                        (y + halfLong <= soffitAt - gap || y - halfLong >= soffitAt + gap);
+                    // Those on the figures' side of the line stand under the last level figure too.
+                    bool Fits(string s) => Free(mid, _width(s) / 2) && mid - _width(s) / 2 >= lastLevel + gap;
+                    // The steel and its length in one line (#2520), centred.
+                    string joined = new[] { kind + " " + steel, steel }.Select(s => s + " \u00B7 " + figure)
+                        .FirstOrDefault(Fits);
+                    if (joined != null)
+                    {
+                        double half = _width(joined) / 2;
+                        bool inside = type.ZoneLengths == ZoneLengths.InTheLine;
+                        notes.Add(new Dimension(pile, P(x, from), P(x, to), 0, joined, Height, SizeUnit.Paper, null, PileRoles.Annotation,
+                            halo: false, lineBreak: inside ? 2 * half + 2 : 0));
+                        ink.Add((inside ? x - Height * (Label.AscentPerEm + Label.DescentPerEm) / Label.CapHeightPerEm / 2 : x, mid - half, mid + half));
+                        current.Add((mid - half, mid + half, false));
+                        upright = mid + half;
+                        continue;
+                    }
                     double wide = _width(figure);
-                    bool level = wide > to - from - 2;
+                    bool level = !Fits(figure);
                     // Consecutive short zones can put the centres less than one capital apart.
                     double size = level ? 2.5 : Height;
-                    if (level) lastLevel = Math.Max(mid, lastLevel + 3.2);
+                    if (level)
+                    {
+                        lastLevel = Math.Max(Math.Max(mid, lastLevel + 3.2), upright + 1 + levelRise);
+                        // Under the soffit's line where it would cross the figure.
+                        if (lastLevel > soffitAt - 1 && lastLevel - levelRise < soffitAt + 1) lastLevel = soffitAt + 1 + levelRise;
+                    }
                     Point2? text = level ? P(x + 1 + wide * size / Height / 2, lastLevel) : (Point2?)null;
                     notes.Add(new Dimension(pile, P(x, from), P(x, to), 0, figure, size, SizeUnit.Paper, text, PileRoles.Annotation));
-                    ink.Add(level ? (x, lastLevel - size * (1 + Label.DescentPerEm / Label.CapHeightPerEm), lastLevel) : (x, mid - wide / 2, mid + wide / 2));
+                    ink.Add(level ? (x, lastLevel - levelRise, lastLevel) : (x, mid - wide / 2, mid + wide / 2));
 
                     current.Add((ink.Last().Top, ink.Last().Bottom, level));
-                    string steel = bar(zone);
+                    if (!level) upright = mid + wide / 2;
                     foreach (string words in new[] { kind + " " + steel, steel })
                     {
                         double half = _width(words) / 2;
                         if (2 * half > to - from - 2) continue;
-                        var places = new[] { mid }.Concat(figures.Select(b => b.Top - 1 - half).OrderByDescending(y => y).Where(y => y < mid))
+                        var own = new[] { mid, soffitAt + 1 + half, soffitAt - 1 - half };
+                        var places = own.Concat(figures.Select(b => b.Top - 1 - half).OrderByDescending(y => y).Where(y => y < mid))
                             .Concat(figures.Select(b => b.Bottom + 1 + half).OrderBy(y => y).Where(y => y > mid));
-                        const double gap = 1 - 1e-9;
-                        double? at = places.Where(y => y - half >= from + gap && y + half <= to - gap &&
+                        double? at = places.Where(y => Free(y, half) &&
                             figures.All(b => y + half <= b.Top - gap || y - half >= b.Bottom + gap)).Select(y => (double?)y).FirstOrDefault();
                         // With the wider spacing the two columns of ink are already apart.
                         // Keep the whole description if it cannot move (a 4 m zone in case 16).
-                        if (!at.HasValue && !_compact && figures.All(b => !b.Level ||
-                            mid + half <= b.Top - gap || mid - half >= b.Bottom + gap)) at = mid;
+                        if (!at.HasValue && !_compact) at = own.Where(y => Free(y, half) && figures.All(b => !b.Level ||
+                            y + half <= b.Top - gap || y - half >= b.Bottom + gap)).Select(y => (double?)y).FirstOrDefault();
                         if (!at.HasValue) continue;
                         notes.Add(new Label(pile, P(x - 2.6, at.Value), words, Height, SizeUnit.Paper, LabelAlignment.Centre,
                             Math.PI / 2, PileRoles.Annotation));
@@ -157,7 +184,7 @@ namespace mbi.rebarx.ui.drawing
             Chain(PileScenes.LongitudinalZones(type), "LONGITUDINAL", z => z.BarsPerBundle > 1
                 ? BarLabels.Zone(z, type.ShapeReference) : Length(z.Count) + " " + Bar(z));
             Chain(PileScenes.RingZones(type).Where(z => !PileSections.Empty(type, PileTables.Rings, z)),
-                "RING", z => Bar(z) + " @" + Length(z.Spacing));
+                "RING", z => Bar(z) + " @" + DetailParts.RingZone(type, z).First);
             foreach (var end in ends)
             {
                 double stop = end.Value - 1.5;
