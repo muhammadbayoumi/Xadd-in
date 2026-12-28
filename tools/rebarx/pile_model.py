@@ -283,36 +283,57 @@ def bundle_stretches(bars):
 
 def bundle_firsts(bars, stock, lap_of, stagger, step, joints=()):
     """Find immovable joins in line order before separating the stretches. Plain runs accompany every stretch."""
-    fixed = [(line, [(a, 0.0)]) for (before, _, end, *_), (line, a, *_) in zip(bars, bars[1:])
-            if line == before and a + TOL < end]    # (line, its laps as (top, length)); a join's 0: only the lap beside it counts
+    fixed = [(line, [(a, min(end, b) - a)]) for (before, _, end, *_), (line, a, b, *_) in zip(bars, bars[1:])
+             if line == before and a + TOL < min(end, b)]
+
+    def score(runs, cuts):
+        """Compare movable laps with other lines once, always using measured joints."""
+        laid, worst, total, count = list(fixed), 0.0, 0.0, 0
+        for (line, a, b, d, _), first in zip(runs, cuts):
+            laps = inside_laps(a, b, stock, lap_of.on(d, a, b), first, joints)
+            for x, own in laps:
+                for y, other in (lap for beside, found in laid if beside != line for lap in found):
+                    upper = own if x < y else other
+                    short = max(0.0, upper + (stagger - 1.0) * max(own, other) - abs(x - y))
+                    worst = max(worst, short)
+                    total += short
+            laid.append((line, laps))
+            count += len(laps)
+        return round(worst, 3), round(total, 3), count
 
     firsts = [None] * len(bars)
     for stretch in bundle_stretches(bars):
         indices = [i for i, bar in enumerate(bars) if bar[4] is None or i in stretch]
-        cuts = bundle_stretch([bars[i] for i in indices], stock, lap_of, stagger, step, fixed, joints)
+        runs = [bars[i] for i in indices]
+        cuts = bundle_stretch(runs, stock, lap_of, stagger, step, fixed, joints)
+        if fixed and (measured := score(runs, cuts))[0] > TOL:
+            unmeasured = [(line, [(a, 0.0)]) for line, [(a, _)] in fixed]
+            previous = bundle_stretch(runs, stock, lap_of, stagger, step, unmeasured, joints)
+            if score(runs, previous) <= measured:
+                cuts = previous
         for i, cut in zip(indices, cuts):
             if i in stretch:
                 firsts[i] = cut
     return firsts
 
 
+def inside_laps(a, b, stock, lap, first, joints):
+    cut = top_cut(a, b, stock, lap, first)
+    return [(below[0], above[1] - below[0]) for above, below in zip(cut, cut[1:]) if all(abs(above[1] - x) > TOL for x in joints)]
+
+
 def bundle_stretch(bars, stock, lap_of, stagger, step, fixed, joints, plain=True):
     """The first stock bar of each run at one place, as first_piece gives it, or None where the run is cut plainly, a
     whole stock bar first (#1624, the owner's «A · نقطّعه عادي (موصى به)» and «A · نقصّر أول قطعة في التالت (موصى به)»).
-    `bars` are the place's runs as (line, a, b, bar, grid), the bundle's first bar first, `grid` their first_piece. Each
-    is cut in turn so that its laps start a stagger or more from every lap of the bars before it in the bundle, as they
+    `bars` are one stretch's runs and the plain runs as (line, a, b, bar, grid), the bundle's first bar first.
+    `grid` is the run's first_piece. Each is cut in turn so that its laps start a stagger or more from every lap of the bars before it in the bundle, as they
     are cut, and from every lap between two runs of another of its bars, where that bar changes size or comes back, which
     no cut moves. When lap lengths change, try a grid-first pass and then refit the suffix with one
     earlier choice changed (#1846)."""
     def apart(upper, lower):
         """From the start of a lap to the start of the one below: the upper lap, and the stagger's part past one lap of the
-        longer (#1580); a stagger of equal laps. A join's 0 is as long as the lap beside it."""
-        upper, lower = upper or lower, lower or upper
+        longer (#1580); a stagger of equal laps."""
         return stagger * upper if upper >= lower else upper + (stagger - 1.0) * lower
-
-    def tops(a, b, lap, first):
-        cut = top_cut(a, b, stock, lap, first)
-        return [(below[0], above[1] - below[0]) for above, below in zip(cut, cut[1:]) if all(abs(above[1] - x) > TOL for x in joints)]
 
     def options(run, laid):
         line, a, b, d, grid = run
@@ -323,8 +344,8 @@ def bundle_stretch(bars, stock, lap_of, stagger, step, fixed, joints, plain=True
         others = [y for other, ys in laid if other != line for y in ys]
 
         def clears(length):
-            return all(abs(x - y) >= (apart(own, other) if x < y else apart(other, own)) - TOL
-                       for x, own in tops(a, b, lap, length) for y, other in others)
+            return all(abs(x - y) >= (stagger * own if not other else apart(own, other) if x < y else apart(other, own)) - TOL
+                       for x, own in inside_laps(a, b, stock, lap, length, joints) for y, other in others)
 
         if plain and clears(None):
             yield None
@@ -363,7 +384,7 @@ def bundle_stretch(bars, stock, lap_of, stagger, step, fixed, joints, plain=True
                 if not prefix:
                     remaining.append(choices)
             selected.append(first)
-            laid.append((line, tops(a, b, lap_of.on(d, a, b), first)))
+            laid.append((line, inside_laps(a, b, stock, lap_of.on(d, a, b), first, joints)))
         return selected
 
     remaining = []
@@ -3504,6 +3525,27 @@ def bundled(inp, zones):
 def bundle_cases():
     """#1501: bundled bars, their laps staggered, on #1494's pile (the owner's «A · حزم بوصلات متخالفة (موصى به)»,
     #1494 -7955087371)."""
+    for name, note, places, lap, options, zones in (
+            ("typed", "The H32 joint needs 3,120 mm of stagger. The H16 cuts clear it.", 4, 75,
+             dict(added="AtLowerCageStart", stopping="TypedLength", stopping_length=1000),
+             [(6225, 1, 16), (28075, 3, 16), (30525, 1, 32), (48250, 3, 32)]),
+            ("blank", "With a blank lap and whole millimetres, the H20 cuts clear the H32 joint.", 4, None,
+             dict(round_as_code=False),
+             [(7300, 1, 20), (32525, 3, 20), (32750, 2, 20), (34600, 1, 32), (53225, 3, 32)]),
+            ("return", "The third H40 bars return beside themselves. Only other lines count against their cuts.", 4, 50,
+             dict(added="OneLapAbove", stopping="OneLap", stagger="OneLap"),
+             [(7000, 3, 40), (7800, 2, 40), (27700, 3, 40), (39300, 1, 16)]),
+            ("bottom", "No cut clears. Keep 3,315 of 3,744 mm instead of the grid's 290 mm.", 8, None,
+             dict(full="FromBottom"),
+             [(2000, 1, 40), (21100, 3, 20), (21800, 1, 40), (39225, 2, 20)]),
+            ("short", "Cut from the bottom, the shorter run limits the overlap and sets the stock lap positions.", 8, 60,
+             dict(full="FromBottom", added="OneLapAbove", stopping="OneLap", round_as_code=False),
+             [(825, 1, 25), (15550, 2, 40), (16225, 3, 40), (31300, 1, 25), (32225, 1, 25), (50625, 2, 40)])):
+        pile = warned_pile(cage=zones[-1][0], diameter=1600, laps=(lap, 48, 48), **options)
+        pile["preferences"]["projection"] = 40 if options.get("full") == "FromBottom" else 0
+        pile["longitudinal"] = [{"type": "P1", "from": a, "to": b, "count": places * k, "bar": d, "bundle": k}
+                                for a, (b, k, d) in zip([0] + [z[0] for z in zones], zones)]
+        yield dict(id="bundle-joint-" + name, note="#2457: " + note, input=pile)
     pair = [(0.0, 20900.0, 26, 32.0, 2), (20900.0, 24900.0, 13, 32.0, 1)]
     yield dict(
         id="bundle-count-drop",
@@ -3633,7 +3675,7 @@ def bundle_cases():
         id="bundle-comes-back-beside-itself",
         note="#1709's tests review: 13x3T20 to 13,100, 13T20 to 13,300, then 13x3T20, laps of 45 diameters staggered one "
              "lap, 9 m stock, the bars that stop running 1,400 on. The third bars come back beside their own stopped "
-             "bars, whose laps do not count against them: they keep their grid's 1,850 first bar.",
+             "bars. The two returning lines still share a 2,100 mm joint, but their stock cuts need fewer pieces.",
         input=bundled(own_laps, [(0.0, 13100.0, 39, 20.0, 3), (13100.0, 13300.0, 13, 20.0, 1),
                                  (13300.0, 24900.0, 39, 20.0, 3)]))
     yield dict(
