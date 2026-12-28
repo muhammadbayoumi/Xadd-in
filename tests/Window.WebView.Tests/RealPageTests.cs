@@ -505,6 +505,79 @@ namespace Window.WebView.Tests
             });
         }
 
+        // The same press while the window stands behind the program, and not minimized.
+        [RealBrowserFact]
+        public void Coming_in_front_holds_nobody_while_the_browser_hangs()
+        {
+            Run(() =>
+            {
+                using (var program = new Form { Text = "Program", StartPosition = FormStartPosition.Manual, Location = new Point(900, 40) })
+                using (WebWindow window = Waiting(out int[] ready, out _, 30000))
+                {
+                    Until(() => ready[0] == 1);
+                    WebView2 view = window.Controls.OfType<WebView2>().Single();
+                    window.ComeInSight();
+                    view.Focus();
+                    Until(() => Script(view.CoreWebView2, "document.hasFocus()") == "true");
+                    program.Show();
+                    program.Activate();
+                    Held(() => false, 1500);
+                    Assert.Equal(program.Handle, GetActiveWindow());
+                    using (Process browser = BrowserOf(window))
+                    using (Rescue(browser, out Func<bool> rescued))
+                    {
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        Assert.InRange(Held(() => false, 3200), 0, 500);
+                        var clock = Stopwatch.StartNew();
+                        window.ComeInSight();
+                        // As Excel does next: Windows gives the keyboard to the window behind it.
+                        ShowWindow(program.Handle, 6);
+                        Assert.InRange(clock.ElapsedMilliseconds, 0, 500);
+                        Assert.InRange(Held(() => ready[0] == 2, 30000), 0, 1500);
+                        Assert.Equal(2, ready[0]);
+                        // Ended for the window that waits, and not by this test. Windows brings none in front on a hidden desktop.
+                        Assert.False(rescued());
+                        Assert.False(window.WaitsForBrowser);
+                    }
+                }
+            });
+        }
+
+        // RebarX pressed in Excel, or the question before closing, while the window is minimized (#2853).
+        [RealBrowserFact]
+        public void Coming_in_sight_holds_nobody_while_the_browser_hangs()
+        {
+            Run(() =>
+            {
+                using (WebWindow window = Waiting(out int[] ready, out _, 30000))
+                {
+                    Until(() => ready[0] == 1);
+                    window.WindowState = FormWindowState.Maximized;
+                    Held(() => false, 500);
+                    window.WindowState = FormWindowState.Minimized;
+                    Held(() => false, 1500);
+                    // With a browser that answers it is there at once, as it was.
+                    window.ComeInSight();
+                    Assert.Equal(FormWindowState.Maximized, window.WindowState);
+                    window.WindowState = FormWindowState.Minimized;
+                    Held(() => false, 1500);
+                    using (Process browser = BrowserOf(window))
+                    using (Rescue(browser, out Func<bool> rescued))
+                    {
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        Assert.InRange(Held(() => false, 3200), 0, 500);
+                        var clock = Stopwatch.StartNew();
+                        window.ComeInSight();
+                        Assert.InRange(clock.ElapsedMilliseconds, 0, 500);
+                        Assert.InRange(Held(() => window.WindowState != FormWindowState.Minimized, 10000), 0, 1500);
+                        Assert.Equal(FormWindowState.Maximized, window.WindowState);
+                        Assert.False(rescued());
+                        Until(() => ready[0] == 2);
+                    }
+                }
+            });
+        }
+
         // The turns that a question missed are its own: one asked as the browser answers again is new, and no size may end the browser for it.
         [RealBrowserFact]
         public void A_browser_that_answered_again_does_not_count_as_one_that_hangs()
@@ -667,6 +740,7 @@ namespace Window.WebView.Tests
         }
 
         [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern IntPtr GetActiveWindow();
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int how);
         [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);
         [DllImport("ntdll.dll")] private static extern int NtResumeProcess(IntPtr process);
