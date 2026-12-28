@@ -41,6 +41,15 @@ const leftWidth = 34; // The narrow column with the new row's star.
 const nameShare = 0.3; // Most of the width that the first column keeps while the others scroll: today's window (issue 1850).
 const still = 4; // How far a hand moves in a click that is no drag: Windows' own SM_CXDRAG at 100 %.
 const dragTime = 50; // Between two steps of a drag that has left the table.
+// The part in sight of the cell that a press begins on, taken before any table hears the press: the press can move the rows.
+let begun: { left: number; top: number; right: number; bottom: number } | undefined;
+document.addEventListener('mousedown', ({ target }) => {
+  const cell = target instanceof Element ? target.closest('.table-grid td') : null, card = cell?.closest('.table-card');
+  begun = undefined;
+  if (!cell || !card) return;
+  const { left, top, right, bottom } = cell.getBoundingClientRect(), box = card.getBoundingClientRect();
+  begun = { left, top, right: Math.min(right, box.right), bottom: Math.min(bottom, box.top + card.clientTop + card.clientHeight) };
+}, true);
 let tables = 0; // Two tables can have one title, so each names its current cell by a number of its own.
 const tail = 6; // Characters that a name cut in the middle keeps of its end: the same.
 
@@ -1207,11 +1216,15 @@ export class Table {
       return;
     }
     const ending = new AbortController(), view = this.card.ownerDocument.defaultView!;
+    const from = begun!;
     let { clientX: x, clientY: y } = event, drags = false;
     const follow = (move: MouseEvent) => {
       ({ clientX: x, clientY: y } = move);
-      if (Math.max(Math.abs(x - event.clientX), Math.abs(y - event.clientY)) > still) drags = true;
-      if (drags) opens = false;
+      if (Math.max(Math.abs(x - event.clientX), Math.abs(y - event.clientY)) > still) {
+        opens = false;
+        // Inside that part the hand still means the cell it pressed, wherever the rows have gone.
+        if (x < from.left || x >= from.right || y < from.top || y >= from.bottom) drags = true;
+      }
     };
     const step = () => {
       // A press can move the rows under a pointer that stands still, by a row that it made in the table above.

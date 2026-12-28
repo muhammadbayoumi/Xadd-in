@@ -6,6 +6,7 @@ import { fits, isBeforeAdd, nextEdit, received } from './table/edits';
 import { Table } from './table/table';
 import { openMenu } from '../controls/menu.js';
 import { RowMenu } from './table/rows';
+import { ignoreSecondClick } from '../controls/held.js';
 import '../controls/menu.css';
 import '../looks/menu.css';
 import '../controls/button.css';
@@ -104,9 +105,13 @@ document.addEventListener('mouseup', ({ button: key, target, clientX, clientY, d
   if (key !== 0 || !pressed) return;
   const { button, seen } = pressed, now = button.getBoundingClientRect();
   pressed = undefined;
-  if (!button.isConnected || button.contains(target as Node) || (now.top === seen.top && now.left === seen.left)) return;
+  // A box can have come over the page since the press.
+  if (!(target instanceof Element && target.closest('.tables'))) return;
+  if (!button.isConnected || button.contains(target) || (now.top === seen.top && now.left === seen.left)) return;
   if (clientX < seen.left || clientX >= seen.right || clientY < seen.top || clientY >= seen.bottom) return;
   button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+  // The second press of a double one lands on what has come under the pointer.
+  ignoreSecondClick(document);
 }, true);
 
 function Place({ page, id }: { page: string; id: string }) {

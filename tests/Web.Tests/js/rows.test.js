@@ -355,6 +355,100 @@ test('A press that leaves the lower Add adds nothing', async () => {
   equal([sent('typed').length, sent('add').length], [1, 0]);
 });
 
+test('A press on a lower arrow outlives a new row above', async () => {
+  const [size, width] = sizes.head.columns, head = { ...sizes.head, columns: [{ ...size, list: ['A', 'B'] }, width] };
+  const { doc, under, sent } = await above({ ...sizes, head, rows: [{ id: 1, texts: ['A', '600'] }] });
+  await click(under.querySelector('.dropdown-chevron'));
+  equal([sent('typed').length, !!doc.querySelector('.list:popover-open')], [1, true]);
+  await keys('ArrowDown', 'Enter');
+  equal(sent('typed').map(({ table, column, text }) => [table, column, text]), [['ducts', 'Mark', 'P9'], ['sizes', 'Size', 'B']]);
+});
+
+test('A lower Add takes the left button and while shown', async () => {
+  for (const button of ['right', 'left']) {
+    const { page, under, sent } = await above(), { left, top } = under.querySelector('[data-kind=add]').getBoundingClientRect(), { add, ...head } = sizes.head;
+    await mouse('mousePressed', left + 10, top + 10, { button, clickCount: 1 });
+    if (button === 'left') page.say({ ...sizes, head });
+    await mouse('mouseReleased', left + 10, top + 10, { button, clickCount: 1 });
+    equal([button, sent('typed').length, sent('add').length], [button, 1, 0]);
+  }
+});
+
+test('A late undo leaves who typed in the other table', async () => {
+  for (const before of [['7'], ['7', 'Enter']]) {
+    const page = await openPage(800, 560), doc = page.document, typed = () => page.sent.filter(({ t }) => t === 'typed');
+    page.say(ducts);
+    page.say({ ...sizes, rows: [{ id: 1, texts: ['A', '600'] }, { id: 2, texts: ['B', '400'] }] });
+    await new Promise(resolve => page.requestAnimationFrame(resolve));
+    const [upper, under] = doc.querySelectorAll('.table');
+    await click(upper.querySelector('[data-row="1"] [data-at="0"]'));
+    await press('Ctrl+z');
+    await click(under.querySelector('[data-row="1"] [data-at="1"]'));
+    await keys(...before);
+    page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 2, column: 'Length', edit: page.sent.find(({ t }) => t === 'undo').edit });
+    await keys(...(before.length === 1 ? ['Enter'] : []), '8', 'Enter');
+    equal([before.length, typed().map(({ table, row, text }) => [table, row, text])], [before.length, [['sizes', 1, '7'], ['sizes', 2, '8']]]);
+  }
+});
+
+test('An undo with no cell leaves an open cell its key', async () => {
+  const { get, sent, page } = await start();
+  await click(get('[data-row="1"] [data-at="0"]'));
+  await keys('Ctrl+z', 'F2');
+  page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 0, column: '', edit: sent('undo')[0].edit });
+  await keys('Tab', 'B', 'Enter');
+  equal(sent().map(({ row, column, text }) => [row, column, text]), [[1, 'Size', 'B']]);
+});
+
+test('A shaky press on a lower cell stays on it', async () => {
+  const { under, sent } = await above({ ...sizes, rows: [{ id: 1, texts: ['A', '600'] }, { id: 2, texts: ['B', '400'] }] });
+  const { left, top } = under.querySelector('[data-row="2"] [data-at="1"]').getBoundingClientRect();
+  await mouse('mousePressed', left + 20, top + 10, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseMoved', left + 28, top + 16, { button: 'left', buttons: 1 });
+  await mouse('mouseReleased', left + 28, top + 16, { button: 'left', clickCount: 1 });
+  await keys('7', 'Enter');
+  equal([under.querySelectorAll('[aria-selected="true"]').length, sent('typed').slice(1).map(({ row, column, text }) => [row, column, text])], [1, [[2, 'Width', '7']]]);
+});
+
+test('A drag from a half-hidden row takes more rows', async () => {
+  const page = await openPage(800, 560), doc = page.document;
+  page.say(tableOf(200));
+  await new Promise(resolve => page.requestAnimationFrame(resolve));
+  const card = doc.querySelector('.table-card'), end = card.getBoundingClientRect().top + card.clientTop + card.clientHeight;
+  const tops = () => [...doc.querySelectorAll('[data-row] [data-at="1"]')].map(cell => cell.getBoundingClientRect());
+  const drawn = () => new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+  card.scrollTop = 680;
+  await drawn();
+  const cut = tops().find(({ top, bottom }) => top < end && bottom >= end);
+  card.scrollTop += cut.top + 14 - end;
+  await drawn();
+  const { left, top, bottom } = tops().find(each => each.top < end && each.bottom >= end);
+  equal([Math.round(end - top), bottom > end + 12], [14, true]);
+  await mouse('mousePressed', left + 20, end - 4, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseMoved', left + 20, end + 8, { button: 'left', buttons: 1 });
+  await until(() => doc.querySelectorAll('[aria-selected="true"]').length > 2);
+  await mouse('mouseReleased', left + 20, end + 8, { button: 'left', clickCount: 1 });
+});
+
+test('A double press on the lower Add adds one row', async () => {
+  const { under, sent } = await above(), { left, top } = under.querySelector('[data-kind=add]').getBoundingClientRect();
+  for (const clickCount of [1, 2]) {
+    await mouse('mousePressed', left + 10, top + 10, { button: 'left', buttons: 1, clickCount });
+    await mouse('mouseReleased', left + 10, top + 10, { button: 'left', clickCount });
+  }
+  await keys('Z', 'Enter');
+  equal([sent('add').length, sent('typed').map(({ table, text }) => [table, text])], [1, [['ducts', 'P9'], ['sizes', 'Z']]]);
+});
+
+test('A lower Add covered since the press adds nothing', async () => {
+  const { doc, under, sent } = await above(), { left, top } = under.querySelector('[data-kind=add]').getBoundingClientRect();
+  await mouse('mousePressed', left + 10, top + 10, { button: 'left', buttons: 1, clickCount: 1 });
+  const cover = doc.body.appendChild(doc.createElement('div'));
+  cover.style.cssText = 'position: fixed; inset: 0; z-index: 9999;';
+  await mouse('mouseReleased', left + 10, top + 10, { button: 'left', clickCount: 1 });
+  equal([sent('typed').length, sent('add').length], [1, 0]);
+});
+
 test('Two presses on Add make two rows with their keys', async () => {
   const { sent, rows, get, page } = await start();
   for (const mark of ['a', 'b']) {

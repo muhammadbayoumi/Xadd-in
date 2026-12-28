@@ -560,15 +560,16 @@ test('A page loaded again keeps a half-typed cell open', async () => {
   equal(page.sent.filter(({ t }) => t === 'typed').length, 0);
 });
 
-test('A kept table is forgotten once the user moves', async () => {
+test('A kept table does not call the keys back', async () => {
   const { page, all, active, get } = await open(1100, 640, false);
   page.say(ducts); await Promise.resolve();
   page.say({ ...sizes, ...lines }); await Promise.resolve();
-  await click(all(grid)[0].querySelector('[data-row="1"] [data-at="1"]'));
-  page.say(loading);
-  await until(() => get('.loading')?.checkVisibility());
-  page.say(full);
-  await until(() => !get('.loading'));
+  // A key of the user, then the button that has the keys goes: the page gives them to its first table, and they stay there.
+  await press('ArrowDown');
+  all('[data-kind=add]')[0].focus();
+  const { add, ...head } = ducts.head;
+  page.say({ ...ducts, head }); await Promise.resolve();
+  equal(all(grid).indexOf(active()), 0);
   get('.page').toggleAttribute('data-expanded'); await Promise.resolve();
-  equal(active() === all(grid)[0], true);
+  equal(all(grid).indexOf(active()), 0);
 });
