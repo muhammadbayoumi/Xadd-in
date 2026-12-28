@@ -54,7 +54,7 @@ namespace mbiXaddin.PlatformBridge
                 if (draft.StartingRowCount > 0)
                     WorksheetRenderer.WriteDataBlock(sheet, draft.FirstBodyRow, draft.StartingValues);
 
-                foreach (ColumnDraft c in draft.Columns) SetWidth(sheet, draft.HeaderRow, c);
+                foreach (ColumnDraft c in draft.Columns) SetWidth(sheet, draft.HeaderRow, c.Column, c);
 
                 WorksheetRenderer.FreezePanesAt(sheet, draft.FreezeAnchor);
             }
@@ -62,6 +62,27 @@ namespace mbiXaddin.PlatformBridge
             {
                 ComInterop.Release(sheet);
             }
+        }
+
+        /// <summary>
+        /// Gives a column that was added to a table the format, the list and the width that it has in a new one (#2643), on Excel's thread. What Excel gave it of
+        /// the column beside it goes first: that one's list of choices, or its number format.
+        /// </summary>
+        public static void Look(Excel.Worksheet sheet, int headerRow, int column, int lastRow, ColumnDraft draft)
+        {
+            WorksheetRenderer.WithRange(sheet, headerRow + 1, column, lastRow, column, body =>
+            {
+                Excel.Validation validation = null;
+                try
+                {
+                    validation = body.Validation;
+                    validation.Delete();
+                }
+                finally { ComInterop.Release(validation); }
+                if (draft.NumberFormat == null) body.NumberFormat = "General";
+                FormatColumn(body, draft);
+            });
+            SetWidth(sheet, headerRow, column, draft);
         }
 
         // A null or empty line writes nothing.
@@ -122,16 +143,16 @@ namespace mbiXaddin.PlatformBridge
 
         // A width the schema gives, or else the column fitted to its header cell alone, so that the title and
         // description lines do not widen column A.
-        private static void SetWidth(Excel.Worksheet sheet, int headerRow, ColumnDraft c)
+        private static void SetWidth(Excel.Worksheet sheet, int headerRow, int column, ColumnDraft c)
         {
             if (c.Width.HasValue)
             {
                 double width = c.Width.Value;
-                WorksheetRenderer.WithColumn(sheet, c.Column, col => col.ColumnWidth = width);
+                WorksheetRenderer.WithColumn(sheet, column, col => col.ColumnWidth = width);
                 return;
             }
 
-            WorksheetRenderer.WithCell(sheet, headerRow, c.Column, cell =>
+            WorksheetRenderer.WithCell(sheet, headerRow, column, cell =>
             {
                 Excel.Range columns = null;
                 try
