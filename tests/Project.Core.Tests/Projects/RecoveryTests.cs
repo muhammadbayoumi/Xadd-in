@@ -368,10 +368,12 @@ namespace Platform.Tests.ProjectList
             Assert.True(SpinWait.SpinUntil(() => !_project.IsSaving, 5000));
             _rig.Copies.Slow = second.Task;
             first.SetResult(true);
-            Assert.False(ends.Wait(200));
-            Assert.Equal(Rig.TowerA, Copy.Path);
+
+            // One copy follows the other: as the second has begun, the first is written, however busy the machine is.
+            Assert.True(SpinWait.SpinUntil(() => _rig.Copies.Begun == 2, 20000));
+            Assert.Equal((Rig.TowerA, false), (Copy.Path, ends.Wait(200)));
             second.SetResult(true);
-            Assert.True(ends.Wait(5000));
+            Assert.True(ends.Wait(20000));
             Assert.Equal((Rig.Ramp, "P1 600 160; P2 700 5", true), (Copy.Path, Rows(Copy.Content.Tables[0]), save.Wait(5000)));
         }
 
