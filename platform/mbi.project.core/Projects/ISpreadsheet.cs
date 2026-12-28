@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using mbi.platform.editing;
 
 namespace mbi.platform.projects
@@ -18,6 +19,13 @@ namespace mbi.platform.projects
         /// busy too: a file that is open there is saved there, and a null lets the window write the file itself.
         /// </summary>
         IOpenBook Find(string path);
+
+        /// <summary>The open workbooks, in the order they were first seen; one that was never saved has no path.</summary>
+        /// <param name="isWhole">No while the program does not tell of all of them, or where one is: such a one is left out.</param>
+        IReadOnlyList<IOpenBook> All(out bool isWhole);
+
+        /// <summary>The workbook in front there, such as the one a button was pressed in; null where there is none, or while the program does not tell which, or where it is.</summary>
+        IOpenBook Front();
 
         /// <summary>Opens a file there, or gives its workbook that is open already.</summary>
         BookOpening Open(string path);
@@ -62,6 +70,9 @@ namespace mbi.platform.projects
     {
         /// <summary>Its file, with its whole path, or null while it was never saved.</summary>
         string Path { get; }
+
+        /// <summary>The names of its tables, whoever they belong to; null while the program is busy. No cell is read for them.</summary>
+        IReadOnlyCollection<string> TableNames { get; }
 
         /// <summary>Its tables.</summary>
         ITableStore Cells { get; }
