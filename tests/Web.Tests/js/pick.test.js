@@ -125,6 +125,57 @@ test('Every shape of what is picked is marked', async () => {
   equal(posts(page), ['a:1', '']);
 });
 
+test('A single ring keeps its full mark', async () => {
+  const page = await shown(sheet.replace('</svg>', `
+    <path data-entity="ring" stroke="currentColor" stroke-width="0.5" d="M240 50a10 10 0 1 0 20 0a10 10 0 1 0 -20 0"/>
+  </svg>`));
+  await drag([point(240, 50)]);
+  for (const scale of [2, 2.4]) {
+    if (scale > 2) await wheel(page, 1, 416, 316);
+    for (const [layer, extra] of [['ink', 2], ['halo', 6]]) {
+      const path = box(page).querySelector('.mark.' + layer + ' path');
+      near(parseFloat(page.getComputedStyle(path).strokeWidth) * scale, 0.5 * scale + extra);
+    }
+  }
+});
+
+test('Close strokes share room as the view zooms', async () => {
+  const page = await shown(sheet.replace('</svg>', `
+    <path data-entity="repeat" stroke="currentColor" stroke-width="0.5" d="M20 50L100 51"/>
+    <path data-entity="repeat" stroke="currentColor" stroke-width="0.5" d="M100 51L20 52"/>
+    <path data-entity="repeat" stroke="currentColor" stroke-width="0.5" d="M20 52L100 53"/>
+    <path data-entity="repeat" stroke="currentColor" stroke-width="0.5" d="M20 90H100"/>
+  </svg>`));
+  await drag([point(60, 50.5)]);
+  function widths(ink, halo) {
+    for (const [layer, width, full] of [['ink', ink, 2], ['halo', halo, 6]]) {
+      const paths = all(page, '.mark.' + layer + ' path');
+      equal(paths.length, 4);
+      const scale = paths[0].getScreenCTM().a;
+      paths.forEach((path, i) => near(parseFloat(page.getComputedStyle(path).strokeWidth) * scale,
+        i === 3 ? 0.5 * scale + full : width));
+    }
+  }
+  widths(1, 0);
+  await wheel(page, 1, 416, 316);
+  widths(1.2 + 0.2 / 3, 1.4);
+  await wheel(page, 11, 416, 316);
+  const scale = box(page).querySelector('svg').getScreenCTM().a;
+  widths(0.5 * scale + 2, 0.5 * scale + 6);
+});
+
+test('A short last turn gives way to the turn over it', async () => {
+  const page = await shown(sheet.replace('</svg>', `
+    <path data-entity="repeat" stroke="currentColor" stroke-width="0.5" d="M20 50L100 51"/>
+    <path data-entity="repeat" stroke="currentColor" stroke-width="0.5" d="M20 51.2L60 51.8"/>
+    <path data-entity="repeat" stroke="currentColor" stroke-width="0.5" d="M120 51.5L160 52"/>
+  </svg>`));
+  await drag([point(30, 50.1)]);
+  const widths = all(page, '.mark.halo path').map(path => parseFloat(page.getComputedStyle(path).strokeWidth) * 2);
+  // The third stands beside the two, and not under them.
+  [0, 0, 7].forEach((width, i) => near(widths[i], width));
+});
+
 test('A picked fill and a picked text take the colour', async () => {
   const page = await clicks([355, 35]);
   equal(paths(page, 'ink', selection, 2 / 2, selection), ['M350 30H360V40H350Z']);

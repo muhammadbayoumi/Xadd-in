@@ -21,7 +21,7 @@ The four piles take **2,930.0 kg**, 118.4 more than case 04.
 
 **Past the toe:** the piles are 9,100 from cut-off to toe, so the H20 end 900 below it.
 
-**Finding:** Z-01, once, a Warning. It gives the zones' total (10,000), the typed cage length (9,000) and the difference (1,000), and says that either may be the wrong one. It also says that the bars pass the toe. Z-09 is the other: the last two rings are 925 apart, not 2,000 (#2532).
+**Finding:** Z-01, once, a Warning. It gives the zones' total (10,000), the typed cage length (9,000) and the difference (1,000), and says that either may be the wrong one. It also says that the bars pass the toe.
 
 ## What the print shows
 

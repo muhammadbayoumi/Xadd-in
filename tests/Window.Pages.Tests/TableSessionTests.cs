@@ -2492,6 +2492,7 @@ namespace Window.Pages.Tests
             var desk = new Desk(part => part.WithWords(new TablePartWords("Add", "New", "Empty")));
             desk.Session.Draft(-1, Length, "5000");
             Assert.True(desk.Session.IsTyping);
+            Assert.Equal((-1, Length), desk.Session.Unfinished);
             Assert.Equal("'5000' in Length is not finished. Go to its cell and press Enter, or Esc.", desk.Session.WhyNotFinished);
         }
 
@@ -2587,6 +2588,7 @@ namespace Window.Pages.Tests
             Assert.True(desk.Session.IsTyping);
             Assert.Equal(desk.Session.IsTyping, desk.Session.WhyNotFinished != null);
             Assert.Equal("A new row is not in the table yet. Finish it, or delete it.", desk.Session.WhyNotFinished);
+            Assert.Equal((-1, Pile), desk.Session.Unfinished);
         }
 
         [Theory]
@@ -2623,6 +2625,7 @@ namespace Window.Pages.Tests
             Assert.True(desk.Session.IsTyping);
             Assert.NotNull(desk.Session.WhyNotFinished);
             Assert.Equal(desk.Told.Last().Reason, desk.Session.WhyNotFinished);
+            Assert.Equal((id, Pile), desk.Session.Unfinished);
         }
 
         [Fact]
@@ -2637,10 +2640,13 @@ namespace Window.Pages.Tests
             session.Take(desk.Part);
             Assert.True(session.IsTyping);
             Assert.Equal("'5000' in Length is not finished. Go to its cell and press Enter, or Esc.", session.WhyNotFinished);
+            Assert.Equal((1, Length), session.Unfinished);
             session.CloseDraft();
+            Assert.Equal((2, Length), session.Unfinished);
             Assert.Equal("'Length' needs a number, not the text 'x'.", session.WhyNotFinished);
             session.TakeBack(2, 2, Length);
             Assert.False(session.IsTyping);
+            Assert.Null(session.Unfinished);
             Assert.Null(session.WhyNotFinished);
         }
 

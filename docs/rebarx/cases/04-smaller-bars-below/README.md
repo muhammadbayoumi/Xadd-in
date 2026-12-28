@@ -21,13 +21,11 @@
 
 [before/](before/) was printed on 2026-12-23 with the product code of main `57431699`, and [now/](now/) after #1561's first piece, which moved the first ring and the first turn to 75 mm below the head.
 
-RebarX gives this schedule exactly, with one Warning: the last two rings are 925 apart, not 2,000 (Z-09, #2532). In [before/](before/) ring 05 has no detail (#1744), and the lap where the bars change size is not named (#1583). Both are fixed.
+RebarX gives this schedule exactly, with no finding. In [before/](before/) ring 05 has no detail (#1744), and the lap where the bars change size is not named (#1583). Both are fixed.
 
 **Printed again on 2026-12-27, with the five sheet changes of #2236 to #2241:** each ring size is named on its own rings, «(05) · 4 H20 @2000» and «(06) · 2 H20 @2000, LAST 925», and the ring detail gives both with their A.
 
 **Printed again on 2026-12-27, at main `3ca06d73`:** the two lower rings say @925, the gap they have, and TOP −10.075 (#2276); note 5 gives only the lap of 1,500 (#2243).
-
-The problem that case 01's sheet has is here too: #1560.
 
 ## Clauses that fail
 

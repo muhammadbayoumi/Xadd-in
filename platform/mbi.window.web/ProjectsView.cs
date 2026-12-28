@@ -80,6 +80,12 @@ namespace mbi.window.web
 
         public bool IsTyping(OpenProject project) => tables.IsTyping(project.Key);
         public void EndTyping(OpenProject project, Action<string> ended) => tables.Finish(project.Key, ended);
+        // The frame cannot refresh the target page while it is handling the press.
+        public void GoToTyping(OpenProject project) => later(() =>
+        {
+            if (source.Projects.All.Contains(project) && tables.GoToTyping(project)) host.ComeInSight();
+        });
+
         public void AskWhere(OpenProject project, Action<string, bool> chosen) =>
             later(() =>
             {
