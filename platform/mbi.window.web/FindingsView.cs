@@ -109,7 +109,16 @@ namespace mbi.window.web
             else item.Add(key, value);
         }
 
+        // The product words the list. Where that fails, the other listeners to the checks still hear them, and the frame still settles.
         private void Write(string at = null)
+        {
+            try { Tell(at); }
+            catch (Exception problem) { Throw(problem); }
+        }
+
+        private void Throw(Exception problem) => later(() => ExceptionDispatchInfo.Capture(problem).Throw());
+
+        private void Tell(string at)
         {
             if (owner == null) return;
             var set = owner.Project.Findings.Current;
@@ -135,9 +144,10 @@ namespace mbi.window.web
 
             // Focus belongs to one request. Compare only what stays on the page.
             string content = message.ToString();
-            if (at == null && last == content) return;
+            bool focused = at != null && shown.Rows.Any(r => r.Finding.Key == at);
+            if (!focused && last == content) return;
             last = content;
-            if (at != null && shown.Rows.Any(r => r.Finding.Key == at)) message.Add("at", ids[at]);
+            if (focused) message.Add("at", ids[at]);
             else message.AddNull("at");
             send(message.ToString());
         }
@@ -147,7 +157,7 @@ namespace mbi.window.web
             if (message.Name != WebMessages.Choose || message.Text("tab").Length == 0) return FrameAnswer.NotMine;
             if (!frame.BringUpToDate()) return FrameAnswer.Dropped;
             if (body == null || message.Text("tab") != tab) return FrameAnswer.NotMine;
-            if (!frame.Shows(tab) || message.Text("project") != owner.Project.Key) return FrameAnswer.Dropped;
+            if (shown == null || !frame.Shows(tab) || message.Text("project") != owner.Project.Key) return FrameAnswer.Dropped;
             string value = message.Text("value");
             switch (message.Text("what"))
             {
@@ -161,7 +171,13 @@ namespace mbi.window.web
                     var check = body.Options.CheckAgain;
                     running = true;
                     Write();
-                    check();
+                    try { check(); }
+                    catch
+                    {
+                        running = false;
+                        Write();
+                        throw;
+                    }
                     break;
                 case "close":
                     note = null;
@@ -180,9 +196,11 @@ namespace mbi.window.web
             var set = project.Project.Findings.Current;
             PagePlace place = null;
             try { place = list.GoTo(finding); }
-            catch (Exception problem) { later(() => ExceptionDispatchInfo.Capture(problem).Throw()); }
+            catch (Exception problem) { Throw(problem); }
             var outcome = selections.Go(project, place);
-            note = outcome == TableGoTo.Shown ? null : list.Unreached(finding, outcome);
+            note = null;
+            try { if (outcome != TableGoTo.Shown) note = list.Unreached(finding, outcome); }
+            catch (Exception problem) { Throw(problem); }
             noted = note == null ? null : set;
             Write();
         }

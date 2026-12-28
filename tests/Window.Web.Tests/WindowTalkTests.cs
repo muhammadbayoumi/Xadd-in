@@ -191,7 +191,7 @@ namespace Window.Web.Tests
                 .Select(m => m.Replace(WindowFrame.PlaceOf(project.Key, "losses"), "9:project-1losses")).ToArray();
         }
 
-        private sealed class WithBody : IProductPages
+        internal sealed class WithBody : IProductPages
         {
             private readonly IProductPages pages;
             private readonly Func<string, PageData> body;
