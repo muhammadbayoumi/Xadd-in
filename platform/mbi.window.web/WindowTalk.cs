@@ -98,8 +98,12 @@ namespace mbi.window.web
             if (_disposed) return;
             if (_projects != null) throw new InvalidOperationException();
             _projects = new ProjectsView(projects, host, this, _frame, _tables, _later, _log);
+            _projects.Places.ClosingEnded += () => ClosingEnded?.Invoke();
             _projects.Places.Begin();
         }
+
+        /// <summary>The user has decided about closing, of one project or of all, or a save failed.</summary>
+        public event Action ClosingEnded;
 
         /// <summary>Starts closing all projects if the page and the list are ready.</summary>
         public bool CloseAll(Action<bool> ended)
@@ -217,6 +221,11 @@ namespace mbi.window.web
         {
             if (message == null) throw new ArgumentNullException(nameof(message));
             if (_disposed) return;
+            if (message.Name == WebMessages.Press && message.Has("rowKey") && message.Flag("rowKey"))
+            {
+                _frame.PressRow(message, _selections.RowBlocked).Log(message, _log.Info);
+                return;
+            }
             if (message.Name == WebMessages.Ready) Ready();
             else if (message.Name == WebMessages.Drag) Size(() => _regions.Drag(message), message.Text("state") == "moving");
             else

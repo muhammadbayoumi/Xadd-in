@@ -109,6 +109,9 @@ namespace mbi.window.web
         /// <summary>Put the cursor on a row, a cell or the new-row line, or give a table the keyboard alone.</summary>
         public const string Go = "go";
 
+        /// <summary>A row action ended without a cell to go to.</summary>
+        public const string Pressed = "pressed";
+
         /// <summary>What each room holds beside its drawing: choices, notes, or why there is none.</summary>
         public const string Pane = "pane";
 
@@ -138,7 +141,7 @@ namespace mbi.window.web
         public static readonly IReadOnlyList<string> ToPage = Array.AsReadOnly(new[]
         {
             Theme, Drawing, Words, Frame, Widths, Settings, Table, Rows,
-            Answer, Go, Pane, Marked, Caption, Finish, Findings, Facts
+            Answer, Go, Pane, Marked, Caption, Finish, Findings, Facts, Pressed
         });
 
         /// <summary>Writes the state of the title bar buttons for the page to draw.</summary>

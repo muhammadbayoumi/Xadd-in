@@ -13,6 +13,265 @@ namespace RebarX.UI.Tests
     public partial class RebarXEditingTests
     {
         private static readonly string PileName = RebarXTables.HeaderOf(PileTables.Piles, PileTables.Pile);
+
+        [Fact]
+        public void A_second_add_while_the_first_name_waits_copies_from_the_stored_type()
+        {
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.PileTypesPage).Single();
+                var grid = Grid(view);
+                int row = grid.RowCount - 1;
+                PressAdd(view, "Add pile type");
+                store.Tables.FailNext(WriteOutcome.Busy, 2);
+                Type(grid, row, "Type", "P4");
+                PressAdd(view, "Add pile type");
+                Type(grid, row + 1, "Type", "P5");
+                while (Service(rig).Pending.Count > 0) Service(rig).RetryPending();
+                Application.DoEvents();
+                foreach (string name in new[] { "P4", "P5" })
+                {
+                    Assert.Contains(store.Tables.Read(RebarXTables.PileTypes).Snapshot.Rows, r => r["Type"].Text == name);
+                    Assert.Equal(2, store.Tables.Read(RebarXTables.LongitudinalZones).Snapshot.Rows.Count(r => r["Type"].Text == name));
+                }
+            });
+        }
+
+        [Fact]
+        public void Undoing_the_desktop_name_closes_the_banner_and_allows_another_copy()
+        {
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.PileTypesPage).Single();
+                var grid = Grid(view);
+                int row = grid.RowCount - 1;
+                PressAdd(view, "Add pile type");
+                Type(grid, row, "Diameter", "1300");
+                Application.DoEvents();
+                Type(grid, row, "Type", "P4");
+                Application.DoEvents();
+                Assert.Equal(EditStatus.Written, Service(rig).Undo().Status);
+                Application.DoEvents();
+                Assert.DoesNotContain(rig.Content.Content.Page(RebarXContent.PileTypesPage).Banners, b => b.Text.Contains("starts with"));
+                Type(grid, row, "Type", "P5");
+                Application.DoEvents();
+                Assert.Equal(2, store.Tables.Read(RebarXTables.LongitudinalZones).Snapshot.Rows.Count(r => r["Type"].Text == "P5"));
+                AssertZonesOfTypesOnly(store);
+            });
+        }
+
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Deleting_a_type_while_its_name_waits_leaves_no_zones(bool diameterFirst)
+        {
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.PileTypesPage).Single();
+                var grid = Grid(view);
+                int row = grid.RowCount - 1;
+                PressAdd(view, "Add pile type");
+                if (diameterFirst) { Type(grid, row, "Diameter", "1300"); Application.DoEvents(); }
+                store.Tables.FailNext(WriteOutcome.Busy);
+                Type(grid, row, "Type", "P4");
+                DeleteZone(view, row);
+                while (Service(rig).Pending.Count > 0) Service(rig).RetryPending();
+                Application.DoEvents();
+                Assert.Equal(2, store.Tables.Read(RebarXTables.PileTypes).Snapshot.Rows.Count);
+                AssertZonesOfTypesOnly(store);
+            });
+        }
+
+        [Fact]
+        public void Renaming_a_copy_closes_the_desktop_banner()
+        {
+            With(new Store(), rig =>
+            {
+                var view = rig.Open(RebarXContent.PileTypesPage).Single();
+                var grid = Grid(view);
+                int row = grid.RowCount - 1;
+                PressAdd(view, "Add pile type");
+                Type(grid, row, "Type", "P2");
+                Application.DoEvents();
+                Type(grid, row, "Type", "P7");
+                Application.DoEvents();
+                Assert.DoesNotContain(rig.Content.Content.Page(RebarXContent.PileTypesPage).Banners, b => b.Text.Contains("starts with"));
+            });
+        }
+
+
+        private static void AssertZonesOfTypesOnly(Store store)
+        {
+            var types = store.Tables.Read(RebarXTables.PileTypes).Snapshot.Rows.Select(r => r["Type"].Text).ToArray();
+            foreach (var schema in RebarXTables.All.Where(s => s.TableId.EndsWith("Zones")))
+                Assert.All(store.Tables.Read(schema).Snapshot.Rows, r => Assert.Contains(r["Type"].Text, types));
+        }
+
+        [Fact]
+        public void The_second_of_two_added_types_named_first_is_written()
+        {
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.PileTypesPage).Single();
+                var grid = Grid(view);
+                int row = grid.RowCount - 1;
+                PressAdd(view, "Add pile type");
+                PressAdd(view, "Add pile type");
+                Type(grid, row + 1, "Type", "P5");
+                Application.DoEvents();
+                Assert.Contains(store.Tables.Read(RebarXTables.PileTypes).Snapshot.Rows, r => r["Type"].Text == "P5");
+            });
+        }
+
+        [Fact]
+        public void A_zone_number_twice_does_not_refuse_the_new_type()
+        {
+            var rows = TwoTypesRows();
+            rows[PileTables.Longitudinal][3][1] = 1;
+            var store = new Store(rows);
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.PileTypesPage).Single();
+                var grid = Grid(view);
+                int row = grid.RowCount - 1;
+                PressAdd(view, "Add pile type");
+                Type(grid, row, "Type", "P4");
+                Application.DoEvents();
+                Assert.Contains(store.Tables.Read(RebarXTables.PileTypes).Snapshot.Rows, r => r["Type"].Text == "P4");
+                var copies = store.Tables.Read(RebarXTables.LongitudinalZones).Snapshot.Rows.Where(r => r["Type"].Text == "P4").ToArray();
+                Assert.Equal(2, copies.Length);
+                Assert.True(copies[1]["No."].IsBlank);
+            });
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_name_typed_over_while_Excel_is_busy_leaves_no_zones_of_the_first(bool diameterFirst)
+        {
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.PileTypesPage).Single();
+                var grid = Grid(view);
+                int row = grid.RowCount - 1;
+                PressAdd(view, "Add pile type");
+                if (diameterFirst) { Type(grid, row, "Diameter", "1300"); Application.DoEvents(); }
+                store.Tables.FailNext(WriteOutcome.Busy, 2);
+                Type(grid, row, "Type", "P4");
+                Type(grid, row, "Type", "P5");
+                while (Service(rig).Pending.Count > 0) Service(rig).RetryPending();
+                Application.DoEvents();
+                Assert.Contains(store.Tables.Read(RebarXTables.PileTypes).Snapshot.Rows, r => r["Type"].Text == "P5");
+                AssertZonesOfTypesOnly(store);
+                Assert.Contains(store.Tables.Read(RebarXTables.LongitudinalZones).Snapshot.Rows, r => r["Type"].Text == "P5");
+            });
+        }
+
+        [Fact]
+        public void A_name_pasted_into_an_added_type_copies_no_zones()
+        {
+            var store = new Store();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.PileTypesPage).Single();
+                var grid = Grid(view);
+                int row = grid.RowCount - 1;
+                PressAdd(view, "Add pile type");
+                grid.CurrentCell = grid.Rows[row].Cells["Type"];
+                Assert.True(grid.PasteText("P2"));
+                Application.DoEvents();
+                Assert.Equal("P2", store.Tables.Read(RebarXTables.PileTypes).Snapshot.Rows[row]["Type"].Text);
+                foreach (var schema in RebarXTables.All.Where(s => s.TableId.EndsWith("Zones")))
+                    Assert.All(store.Tables.Read(schema).Snapshot.Rows, r => Assert.Equal("P1", r["Type"].Text));
+                Assert.DoesNotContain(rig.Content.Content.Page(RebarXContent.PileTypesPage).Banners, b => b.Text.Contains("starts with"));
+            });
+        }
+
+        [Fact]
+        public void The_copy_banner_is_drawn_at_once_and_stays_across_Recognize_again()
+        {
+            With(new Store(), rig =>
+            {
+                bool Says() => rig.Content.Content.Page(RebarXContent.PileTypesPage).Banners.Any(b => b.Text.StartsWith("P2 starts with P1's"));
+                var view = rig.Open(RebarXContent.PileTypesPage).Single();
+                var grid = Grid(view);
+                int row = grid.RowCount - 1;
+                bool drawn = false;
+                PressAdd(view, "Add pile type");
+                rig.Context.Redrawn = () => drawn = Says();
+                Type(grid, row, "Type", "P2");
+                Assert.True(drawn);
+                Press(RecognizeAgain(rig, RebarXContent.PileTypesPage));
+                Assert.True(Says());
+            });
+        }
+
+        [Fact]
+        public void The_copy_banner_goes_with_a_Recognize_that_finds_no_such_type()
+        {
+            var store = new Store();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.PileTypesPage).Single();
+                var grid = Grid(view);
+                PressAdd(view, "Add pile type");
+                Type(grid, grid.RowCount - 2, "Type", "P2");
+                Application.DoEvents();
+                // Renamed in Excel, with no signal: only the new read shows it.
+                store.Tables.SetCell(PileTables.Types, Sheet.HeaderRow + 2, "Type", CellValue.FromText("P9"));
+                Press(RecognizeAgain(rig, RebarXContent.PileTypesPage));
+                Assert.DoesNotContain(rig.Content.Content.Page(RebarXContent.PileTypesPage).Banners, b => b.Text.Contains("starts with"));
+            });
+        }
+
+        [Fact]
+        public void One_undo_takes_the_added_type_and_its_zones()
+        {
+            var store = new Store();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.PileTypesPage).Single();
+                var grid = Grid(view);
+                int row = grid.RowCount - 1;
+                PressAdd(view, "Add pile type");
+                Type(grid, row, "Type", "P2");
+                Application.DoEvents();
+                Service(rig).Undo();
+                Assert.Single(store.Tables.Read(RebarXTables.PileTypes).Snapshot.Rows);
+                foreach (var schema in RebarXTables.All.Where(s => s.TableId.EndsWith("Zones")))
+                    Assert.All(store.Tables.Read(schema).Snapshot.Rows, r => Assert.Equal("P1", r["Type"].Text));
+            });
+        }
+
+        [Fact]
+        public void A_name_pasted_while_Excel_is_busy_copies_no_zones()
+        {
+            var store = new Store();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.PileTypesPage).Single();
+                var grid = Grid(view);
+                int row = grid.RowCount - 1;
+                PressAdd(view, "Add pile type");
+                store.Tables.FailNext(WriteOutcome.Busy);
+                Type(grid, row, "Diameter", "1300");
+                Assert.True(grid.EditorRows[row].IsNew);
+                grid.CurrentCell = grid.Rows[row].Cells["Type"];
+                Assert.True(grid.PasteText("P2"));
+                while (Service(rig).Pending.Count > 0) Service(rig).RetryPending();
+                Application.DoEvents();
+                Assert.Equal("P2", store.Tables.Read(RebarXTables.PileTypes).Snapshot.Rows[row]["Type"].Text);
+                foreach (var schema in RebarXTables.All.Where(s => s.TableId.EndsWith("Zones")))
+                    Assert.All(store.Tables.Read(schema).Snapshot.Rows, r => Assert.Equal("P1", r["Type"].Text));
+            });
+        }
+
         private static readonly string[] LastPile = { "", "P1", "1018", "2010.8", "-2.5", CellValue.FromNumber(-20.575).ToString(), "", "", "PC1" };
 
         // A row's values as the grid holds them, in the table's order, up to Cap.
@@ -339,6 +598,60 @@ namespace RebarX.UI.Tests
                 Assert.Equal(0, rows);
                 PressAdd(piles, "Add pile");
                 Assert.All(Held(grid, 0), Assert.Empty);
+            });
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Add_type_writes_zones_and_tells_where_they_came_from(bool diameterFirst)
+        {
+            var store = new Store();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.PileTypesPage).Single();
+                var grid = Grid(view);
+                int row = grid.RowCount - 1;
+                PressAdd(view, "Add pile type");
+                if (diameterFirst)
+                {
+                    Type(grid, row, "Diameter", "1300");
+                    Application.DoEvents();
+                }
+                Type(grid, row, "Type", "P2");
+                Application.DoEvents();
+                foreach (var schema in RebarXTables.All.Where(s => s.TableId.EndsWith("Zones")))
+                {
+                    var rows = store.Tables.Read(schema).Snapshot.Rows;
+                    Assert.Contains(rows, r => r["Type"].Text == "P2");
+                    Assert.Equal(rows.Count(r => r["Type"].Text == "P1"), rows.Count(r => r["Type"].Text == "P2"));
+                }
+                Assert.Contains(rig.Content.Content.Page(RebarXContent.PileTypesPage).Banners,
+                    b => b.Text == "P2 starts with P1's bars and zones. Change them in Cage.");
+                Type(grid, grid.RowCount - 1, "Type", "P3");
+                Application.DoEvents();
+                Assert.DoesNotContain(rig.Content.Content.Page(RebarXContent.PileTypesPage).Banners,
+                    b => b.Text.Contains("starts with"));
+            });
+        }
+
+        [Fact]
+        public void Add_leaves_a_refused_spiral_length_blank()
+        {
+            var example = Example.Rows();
+            example[PileTables.Spiral][0][2] = "abc";
+            var store = new Store(example);
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.PileTypesPage).Single();
+                var grid = Grid(view);
+                int row = grid.RowCount - 1;
+                PressAdd(view, "Add pile type");
+                Type(grid, row, "Type", "P2");
+                var rows = store.Tables.Read(RebarXTables.SpiralZones).Snapshot.Rows;
+                Assert.Equal(4, rows.Count);
+                Assert.True(rows[2]["Length"].IsBlank);
+                Assert.Equal(rows[1]["Length"], rows[3]["Length"]);
             });
         }
 
