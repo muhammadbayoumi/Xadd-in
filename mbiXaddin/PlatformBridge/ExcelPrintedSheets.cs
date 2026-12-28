@@ -170,8 +170,11 @@ namespace mbiXaddin.PlatformBridge
             void IPrintedSteps.Clear()
             {
                 Excel.Range cells = null;
-                try { cells = _sheet.Cells; cells.UnMerge(); cells.Clear(); }
+                try { cells = _sheet.Cells; cells.UnMerge(); }
                 finally { ComInterop.Release(cells); }
+
+                // With the tables that the user made on it: one keeps a filter of its own, and takes no merged cell.
+                WorksheetRenderer.ClearSheet(_sheet);
             }
 
             void IPrintedSteps.ResetBreaks() => _sheet.ResetAllPageBreaks();
@@ -227,14 +230,16 @@ namespace mbiXaddin.PlatformBridge
             foreach (var group in form.ColumnsMm.Select((mm, i) => new { Mm = mm, Address = ExportNaming.GetColumnLetter(i + 1) + "1" })
                                                .GroupBy(c => PrintedSheet.RowPoints(c.Mm)))
             {
-                double width = PrintedSheet.ColumnWidth(group.First().Mm);
-                var addresses = group.Select(c => c.Address);
-                Batch(sheet, addresses, r => r.ColumnWidth = width);
-                // Width is in points. Measure one column per size, never the sum of adjacent columns.
-                double actual = 0;
-                With(sheet, group.First().Address, r => actual = Convert.ToDouble(r.Width));
-                double? adjusted = PrintedWrite.Correction(width, group.Key, actual);
-                if (adjusted.HasValue) Batch(sheet, addresses, r => r.ColumnWidth = adjusted.Value);
+                string[] addresses = group.Select(c => c.Address).ToArray();
+                PrintedWrite.FitWidth(PrintedSheet.ColumnWidth(group.First().Mm), group.Key, width =>
+                {
+                    Batch(sheet, addresses, r => r.ColumnWidth = width);
+
+                    // One column's: Excel gives the sum of several.
+                    double actual = 0;
+                    With(sheet, addresses[0], r => actual = Convert.ToDouble(r.Width));
+                    return actual;
+                });
             }
             foreach (var group in form.RowsMm.Select((mm, i) => new { Height = Math.Min(409.5, PrintedSheet.RowPoints(mm)), Row = i + 1 })
                                             .GroupBy(r => r.Height))

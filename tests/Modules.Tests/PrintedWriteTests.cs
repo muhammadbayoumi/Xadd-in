@@ -180,6 +180,40 @@ namespace Modules.Tests
             Assert.Contains("More could not be deleted", ResultSheetsCopy.WhyNot(mapped));
         }
 
+        /// <summary>A form to add is stopped by the same protection, and before one to delete is named.</summary>
+        [Fact]
+        public void A_form_to_add_needs_the_structure()
+        {
+            var add = new[] { Plan(PrintedSheetAction.Create) };
+            var blocked = PrintedWrite.Check(null, add, new[] { "Old" }, () => true, _ => false);
+            Assert.Equal((ExcelResultWriteStatus.StructureProtected, "Form", false), (blocked.Status, blocked.SheetName, blocked.Deleting));
+            Assert.Contains("Form can't be added", ResultSheetsCopy.WhyNot(ResultSheetsMap.From(blocked, _ => true)));
+            Assert.Null(PrintedWrite.Check(null, add, new[] { "Old" }, () => false, _ => false));
+        }
+
+        /// <summary>Excel would delete it all the same, with no question.</summary>
+        [Fact]
+        public void A_protected_form_of_a_type_that_is_gone_is_not_deleted()
+        {
+            var blocked = PrintedWrite.Check(null, Array.Empty<PrintedSheetPlan>(), new[] { "Old", "More" }, () => false, n => n == "More");
+            Assert.Equal((ExcelResultWriteStatus.SheetProtected, "More"), (blocked.Status, blocked.SheetName));
+        }
+
+        /// <summary>Each side's line goes to its own side.</summary>
+        [Fact]
+        public void Lines_go_to_their_own_side()
+        {
+            var form = new PrintedSheet("Form", "Arial", new[] { 20d, 20d }, new[] { 6d, 6d }, new[]
+            {
+                new PrintedCell(new SheetRange(1, 1, 1, 1), CellValue.Empty, 10, left: PrintedBorder.Thin), new PrintedCell(new SheetRange(1, 1, 2, 2), CellValue.Empty, 10, right: PrintedBorder.Thin),
+                new PrintedCell(new SheetRange(2, 2, 1, 1), CellValue.Empty, 10, top: PrintedBorder.Thick), new PrintedCell(new SheetRange(2, 2, 2, 2), CellValue.Empty, 10, bottom: PrintedBorder.Thick),
+            }, new[] { 2 });
+            var steps = new Steps();
+            var plan = PrintedSheetPlanner.Plan("Owner", new[] { form }, Array.Empty<FoundPrintedSheet>(), Array.Empty<string>(), new Hash()).Plans;
+            PrintedWrite.Apply(plan, Array.Empty<string>(), new List<ExcelResultSheetWritten>(), _ => steps);
+            Assert.Equal("Thin-Left-1.1 Thin-Right-1.2 Thick-Top-2.1 Thick-Bottom-2.2", string.Join(" ", steps.Calls.Where(c => c.StartsWith("Thi"))));
+        }
+
         /// <summary>Protection is checked before writing starts and only for rewrites.</summary>
         [Fact]
         public void Protected_form_keeps_its_mark()
@@ -199,13 +233,38 @@ namespace Modules.Tests
             Assert.Equal(cells, batches.SelectMany(b => b.Split(',')));
         }
 
-        /// <summary>Only discrepancies over half a pixel merit another assignment.</summary>
-        [Fact]
-        public void Width_correction()
+        /// <summary>
+        /// As Excel makes a width of digits: whole pixels, of digits as wide as the workbook's own font has them, and a margin beside them. Whatever the font, the form
+        /// ends as wide as it is meant, within a pixel.
+        /// </summary>
+        [Theory]
+        [InlineData(7, 5, 1)]
+        [InlineData(8, 5, 4)]
+        [InlineData(9, 7, 4)]
+        [InlineData(12, 7, 4)]
+        public void A_width_fits_under_another_font(int digit, int margin, int most)
         {
-            Assert.Null(PrintedWrite.Correction(10, 60, 60.375));
-            Assert.Null(PrintedWrite.Correction(10, 60, 0));
-            Assert.Equal(8d, PrintedWrite.Correction(10, 60, 75));
+            foreach (int pixels in new[] { 23, 38, 76, 189 })
+            {
+                int times = 0;
+                double last = 0, wanted = pixels * 0.75;
+                PrintedWrite.FitWidth((pixels - 5) / 7.0, wanted, width =>
+                {
+                    times++;
+                    return last = (Math.Floor(width * digit + 0.5) + margin) * 0.75;
+                });
+                Assert.InRange(times, 1, most);
+                Assert.InRange(Math.Abs(last - wanted), 0, 0.75);
+            }
+        }
+
+        /// <summary>One that Excel cannot measure is set once.</summary>
+        [Fact]
+        public void A_width_that_is_not_told_is_left()
+        {
+            int times = 0;
+            PrintedWrite.FitWidth(5, 30, _ => { times++; return 0; });
+            Assert.Equal(1, times);
         }
     }
 }
