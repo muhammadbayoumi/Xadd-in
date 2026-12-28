@@ -181,6 +181,52 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(Here, There());
         }
 
+        // Excel stopped in the deletion, before it came to the new column. What went there is known all the same, so the Undo here is no deletion there.
+        [Fact]
+        public void A_type_that_an_undo_brings_back_after_half_a_deletion_stays()
+        {
+            Saves(Types("P1 600; P2 700; P3 800"));
+            _rig.Projects.Close(_project);
+            _project = _rig.Opened();
+            _excel = new ExcelLike(ProjectQuestionTests.Format, Tables(Types("P1 600; P2 700; P3 800"))) { RefuseAt = 1, Done = 1 };
+            _project.Set("types", "P1", "Pitch", 150);
+            _project.Do(b => b.DeleteRow("types", _project.Row("types", "P2")).DeleteRow("types", _project.Row("types", "P3")));
+            Meets();
+            Assert.Equal(WriteOutcome.Busy, _project.WriteTo(_excel).Outcome);
+            Assert.Equal("Type,Diameter: P1 600; P2 700", There());
+
+            _project.Edits.Undo();
+            Meets();
+            Assert.Equal("Type,Diameter,Pitch: P1 600 150; P2 700 _; P3 800 _", Here);
+            Assert.Equal(WriteOutcome.Written, _project.WriteTo(_excel).Outcome);
+            Assert.Equal(Here, There());
+        }
+
+        // The file has the empty column that an Undo left, and the user takes it out in Excel: nothing is changed by that.
+        [Fact]
+        public void An_empty_one_that_goes_in_Excel_is_no_change()
+        {
+            Saves(Types("P1 600 _; P2 700 _", "Pitch"));
+            _rig.Projects.Close(_project);
+            _project = _rig.Opened();
+            _excel = new ExcelLike(ProjectQuestionTests.Format, Tables(Types("P1 600; P2 700")));
+            Assert.Null(_project.Meet(_excel, null).News);
+            Assert.Equal((ProjectState.Saved, false), (_project.State, _project.HasUnsavedWork));
+            Assert.Equal(WriteOutcome.Written, _project.WriteTo(_excel).Outcome);
+            Assert.Equal("Type,Diameter: P1 600; P2 700", There());
+        }
+
+        // A save by the window would lose it otherwise.
+        [Fact]
+        public void An_empty_column_of_the_users_own_comes_in()
+        {
+            _excel = new ExcelLike(ProjectQuestionTests.Format, Tables(Types("P1 600; P2 700")));
+            Meets();
+            _excel.HasColumn("types", "Notes");
+            Meets();
+            Assert.Equal("Type,Diameter,Notes: P1 600 _; P2 700 _", Here);
+        }
+
         // Where Excel only tells that a formula is somewhere in the table, a column that is not there yet can hold none.
         [Fact]
         public void Where_nobody_can_tell_the_formulas_it_comes_all_the_same()
