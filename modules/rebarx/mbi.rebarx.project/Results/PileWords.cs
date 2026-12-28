@@ -158,7 +158,8 @@ namespace mbi.rebarx.ui.results
                     title = data.Text("type") + "'s rings are " + IssueWords.And(gaps) + ".";
                     detail = even ? "Settings spreads them evenly, with a ring at both ends of the zone. Choose From top to keep "
                                     + (count == 1 ? data.Typed("spacing1") + " mm." : "the spacings you entered.")
-                                  : "Settings puts a ring at the bottom of each zone. Choose From top to leave it out.";
+                                  : count == 1 ? "The zone has room for one gap only, shorter than its Spacing. In Cage, lengthen the zone or enter a smaller Spacing."
+                                  : "Each zone has room for one gap only, shorter than its Spacing. In Cage, lengthen the zones or enter a smaller Spacing for each.";
                     return true;
                 }
                 case PileRules.BarsOutsideZone:

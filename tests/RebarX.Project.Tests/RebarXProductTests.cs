@@ -167,7 +167,7 @@ namespace RebarX.Project.Tests
             WorkbookSnapshot given = project.Edits.Current;
             AddPile(project);
             Assert.Empty((await project.Work.ValidateAsync(given, default)).Findings);
-            Assert.NotEmpty((await project.Work.ValidateAsync(project.Edits.Current, default)).Findings);
+            Assert.Contains((await project.Work.ValidateAsync(project.Edits.Current, default)).Findings, f => f.RuleId != PileRules.RingGapsDiffer);
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => project.Work.ValidateAsync(given, new CancellationToken(true)));
         }
 

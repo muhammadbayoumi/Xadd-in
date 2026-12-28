@@ -262,6 +262,19 @@ namespace RebarX.UI.Tests
             Assert.Contains(remedy, detail);
         }
 
+        [Fact]
+        public void Two_ring_zones_shorter_than_their_spacing_share_one_warning()
+        {
+            var project = new PileProject(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: 75), new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 4075, 16, 2000), new RingZoneRow(1, "P1", 4075, 5000, 16, 2000), new RingZoneRow(2, "P1", 5000, 6200, 16, 2000), new RingZoneRow(3, "P1", 6200, 9000, 16, 2000) },
+                new PileRow[0]);
+            Issue issue = PileSchedule.Build(project).Issues.Single(i => i.RuleId == PileRules.RingGapsDiffer);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal("P1's rings are 925 mm apart from 4,075 to 5,000 mm instead of 2,000 mm and 1,200 mm apart from 5,000 to 6,200 mm instead of 2,000 mm.", title);
+            Assert.Equal("Each zone has room for one gap only, shorter than its Spacing. In Cage, lengthen the zones or enter a smaller Spacing for each.", detail);
+        }
+
         /// <summary>A ring zone shorter than its Spacing has one gap, between its two rings (#2470).</summary>
         [Fact]
         public void A_ring_zone_shorter_than_its_spacing_says_its_gap_and_the_remedy()
@@ -273,7 +286,7 @@ namespace RebarX.UI.Tests
             Issue issue = PileSchedule.Build(project).Issues.Single(i => i.RuleId == PileRules.RingGapsDiffer);
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
             Assert.Equal("P1's rings are 925 mm apart from 4,075 to 5,000 mm. You entered 2,000 mm.", title);
-            Assert.Equal("Settings puts a ring at the bottom of each zone. Choose From top to leave it out.", detail);
+            Assert.Equal("The zone has room for one gap only, shorter than its Spacing. In Cage, lengthen the zone or enter a smaller Spacing.", detail);
         }
 
         /// <summary>A size change's lap that is longer than its bars' zone there says where they reach, why, and what length holds it (#2470).</summary>
