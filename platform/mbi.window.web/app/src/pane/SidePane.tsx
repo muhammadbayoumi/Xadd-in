@@ -9,9 +9,11 @@ import type { ToPage } from '../host';
 import { place } from '../place';
 import { show as showBody } from '../body/PageBody';
 import { Drawings } from './Drawings';
+import { Findings } from './Findings';
 import './pane.css';
 
 interface Shown {
+  findings?: ToPage['findings'];
   frame?: ToPage['frame'];
   region?: Widths['pane'];
   pane: ToPage['pane'] | null;
@@ -68,17 +70,21 @@ function Tabs({ frame, region }: { frame: ToPage['frame']; region?: Widths['pane
   </div>;
 }
 
-function Panel({ pane, parts, visible, frame, region }: Shown) {
+function Panel({ pane, parts, visible, frame, region, findings }: Shown) {
   if (!pane && !parts.length && !frame?.open?.tab) return null;
   const tab = frame?.tabs.find(t => t.id === frame.open?.tab);
   // Another tab has a body of its own. This one only hides, so the user's place in the drawing is there on the way back.
-  const shown = visible && (!frame || !pane || pane.tab === tab?.id);
+  const list = findings && frame?.tabs.find(t => t.id === findings.tab);
+  const active = list && list === tab && findings?.project === frame?.open?.project;
+  const shown = !active && visible && (!frame || !pane || pane.tab === tab?.id);
   return <>
     {frame && tab && <Tabs frame={frame} region={region} />}
     <div className="pane-content" role={tab ? 'tabpanel' : undefined} aria-label={tab?.title}
       data-alone={(!pane && !frame) || undefined} hidden={!shown}>
       <Drawings visible={shown} pane={pane} parts={parts} open={frame?.open} />
     </div>
+    {findings && list && <Findings key={JSON.stringify([findings.project, findings.tab])}
+      data={findings} title={list.title} hidden={!active} />}
   </>;
 }
 
@@ -99,7 +105,7 @@ let alone = true;
 export function showingBody() {
   if (alone) showPane({ visible: false });
 }
-on('findings', () => {});
+on('findings', findings => showPane({ findings: { ...findings } }));
 
 on('pane', pane => {
   if (pane.room === 'page') {
