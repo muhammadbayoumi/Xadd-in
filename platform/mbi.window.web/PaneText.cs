@@ -8,7 +8,9 @@ namespace mbi.window.web
     {
         internal static string Write(string tab, DrawingBody body)
         {
-            var pane = WebMessages.Message(WebMessages.Pane).Add("tab", tab).Object("choice", Choice(body.Choice));
+            var pane = WebMessages.Message(WebMessages.Pane).Add("room", tab == "" ? "page" : "side").Add("tab", tab).Object("choice", Choice(body?.Choice));
+            if (body == null)
+                return pane.Add("views", new JsonText[0]).Add("view", "").Add("notes", new JsonText[0]).AddNull("none").ToString();
             pane.Add("views", body.Views.Where(v => body.Views.Count > 1)
                 .Select(v => new JsonText().Add("id", v.Id).Add("title", v.Title)))
                 .Add("view", body.Shown.Id)

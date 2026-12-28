@@ -3702,19 +3702,20 @@ namespace mbi.rebarx.core
 
         private void RingFindings(TypeState type, List<PileZoneRow> made, Dictionary<PileZoneRow, List<double>> rings)
         {
-            // Both distributions can change the last gap. Under even distribution it also describes every other gap.
-            // A zone with one ring of its own is measured from the ring it shares with the zone above.
+            // Told where all of a zone's gaps differ from its Spacing; a shorter last gap alone only shows on the drawing (the owner, #2470).
+            // The rings start at the zone's top, so its first gap differs only where all do, and none is wider than the Spacing.
+            // Where the ring at the zone's top is the zone above's, the first gap starts at that ring.
             var gaps = new List<(RingZoneRow Zone, double Gap)>();
             var rounded = new SortedSet<double>();
             double lap = _preferences.LapRing;
             foreach (RingZoneRow zone in made)
             {
                 var at = rings[zone];
-                bool shared = at.Count == 1 && at[0] > zone.From + Tol
+                bool shared = at[0] > zone.From + Tol
                               && made.Any(z => z != zone && rings[z].Any(r => Math.Abs(r - zone.From) < Tol));
                 if (at.Count > 1 || shared)
                 {
-                    double gap = at[at.Count - 1] - (shared ? zone.From : at[at.Count - 2]);
+                    double gap = shared ? at[0] - zone.From : at[1] - at[0];
                     if (Math.Abs(gap - zone.Spacing) > Tol) gaps.Add((zone, gap));
                 }
                 if (!double.IsNaN(lap) && RingLap(zone.Bar) > lap * zone.Bar + Tol) rounded.Add(zone.Bar);

@@ -1,0 +1,130 @@
+import { equal, press, test, until } from './run.js';
+import { openPage } from './page.js';
+import { near } from './drawing.js';
+import { frame } from './frame.data.js';
+import { pane } from './pane.data.js';
+import { tableOf } from './tables.js';
+
+const choice = { label: 'Type', chosen: 'P1', items: ['P1', 'P2'].map(text => ({ text, error: null })), line: [] };
+const body = { ...pane, room: 'page', tab: '', choice, view: 'sheet' };
+const sheet = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 841 594"><path data-entity="A" d="M400 280h41v34h-41Z"/></svg>';
+const draw = (page, room = 'page', svg = sheet, caption = 'A1') =>
+  page.say({ t: 'drawing', v: 1, room, parts: [{ svg, caption, hidden: '', height: 0 }] });
+
+async function open(width = 1100, height = 640, side = 0) {
+  const page = await openPage(width, height);
+  page.say({ t: 'widths', v: 1, sidebar: { width: 0, over: false, edge: null },
+    pane: { width: side, expanded: false, left: false, edge: null } });
+  page.say(frame);
+  if (side) { page.say(pane); draw(page, 'side'); }
+  return { page, get: selector => page.document.querySelector(selector) };
+}
+
+test('A1 fits whole and centred without scrolling', async () => {
+  const { page, get } = await open();
+  page.say(body);
+  draw(page);
+  const room = get('main .drawings'), box = room.getBoundingClientRect();
+  const paper = room.querySelector('svg > path:first-child').getBoundingClientRect();
+  near(paper.width / paper.height, 841 / 594);
+  near(paper.left + paper.right, box.left + box.right);
+  near(paper.top + paper.bottom, box.top + box.bottom);
+  equal([paper.height > 400, paper.height <= box.height, room.scrollHeight, room.scrollWidth],
+    [true, true, room.clientHeight, room.clientWidth]);
+});
+
+test('Keys and redraw keep the place until type changes', async () => {
+  const { page, get } = await open();
+  page.say(body);
+  draw(page);
+  const view = () => get('main .drawing svg').getAttribute('viewBox'), fit = view();
+  get('.top button[aria-label="Side pane"]').focus();
+  await press('F6');
+  equal(page.document.activeElement === get('main .drawing'), true);
+  await press('+');
+  const zoom = view();
+  await press('Ctrl+ArrowRight');
+  const moved = view();
+  equal([zoom !== fit, moved !== zoom], [true, true]);
+  draw(page, 'page', sheet.replace('400', '410'));
+  equal(view(), moved);
+  await press('Home');
+  equal(view(), fit);
+  await press('+');
+  page.say({ ...body, choice: { ...choice, chosen: 'P2' } });
+  equal(view(), fit);
+  get('main .drawing').focus();
+  await press('+');
+  page.say({ ...body, choice: { ...choice, chosen: 'P2' }, view: 'plan' });
+  equal(view(), fit);
+});
+
+test('The two Fits and marks are independent', async () => {
+  const { page, get } = await open(1100, 640, 332);
+  page.say(body);
+  draw(page);
+  const view = room => get(room + ' .drawing svg').getAttribute('viewBox');
+  const before = view('main'), side = view('.pane');
+  for (const room of ['main', '.pane']) {
+    get(room + ' .drawing').focus();
+    await press('+');
+  }
+  const zoom = view('.pane');
+  equal([view('main') !== before, side !== zoom], [true, true]);
+  get('main .pane-tools > button').click();
+  equal([view('main'), view('.pane')], [before, zoom]);
+  page.say({ t: 'marked', v: 1, room: 'page', entities: ['A'] });
+  equal([!!get('main .ink'), !!get('.pane .ink')], [true, false]);
+});
+
+test('Leaving a sheet keeps the plan linked to cells', async () => {
+  const { page, get } = await open(1100, 640, 332);
+  page.say(tableOf(3));
+  get('.table-grid').focus();
+  page.say(body);
+  draw(page);
+  await until(() => page.document.activeElement === get('main .drawing'));
+  page.say({ ...body, choice: null, views: [], view: '' });
+  equal(get('main .drawing'), null);
+  page.say(tableOf(3));
+  await until(() => page.document.activeElement === get('.table-grid'));
+  page.say({ t: 'marked', v: 1, room: 'side', entities: ['A'] });
+  equal(!!get('.pane .ink'), true);
+  get('.pane .drawing').focus();
+  page.say({ t: 'go', v: 1, page: 'made', table: 'made', row: 2, column: 'C2', stay: true });
+  get('.pane .drawing').dispatchEvent(new page.MouseEvent('dblclick', { bubbles: true }));
+  equal(page.document.activeElement === get('.table-grid'), true);
+});
+
+test('Twenty types fold and notes scroll after two', async () => {
+  const { page, get } = await open(600, 400);
+  const items = Array.from({ length: 20 }, (_, i) => ({ text: 'P' + (i + 1), error: null }));
+  page.say({ ...body, choice: { ...choice, items }, notes: items.map(({ text }) => ({ text, go: true })) });
+  draw(page);
+  const list = get('main .pane-notes');
+  await until(() => get('main .choice-row .dropdown').checkVisibility());
+  equal(list.clientHeight, 2 * list.firstChild.offsetHeight);
+  equal([list.scrollHeight > list.clientHeight, get('main .drawing').clientHeight >= 200], [true, true]);
+});
+
+test('No sheet keeps the labelled choices and waits', async () => {
+  const { page, get } = await open();
+  page.say({ ...body, none: 'No sheet available' });
+  equal(get('main .pane-none').textContent, 'No sheet available');
+  equal(get('main .choice-label').textContent, 'Type');
+  const next = get('main [value=P2]');
+  next.click();
+  equal(next.ariaChecked, 'false');
+  equal(page.sent.at(-1), { t: 'choose', v: 1, project: frame.open.project, page: frame.open.page, tab: '', what: 'choice', value: 'P2' });
+});
+
+test('Sheet captions choices and links are text', async () => {
+  const { page, get } = await open();
+  const text = '<img src=x onerror=alert(1)>';
+  page.say({ ...body, choice: { ...choice, chosen: text, items: [{ text, error: null }] }, notes: [{ text, go: true }] });
+  draw(page, 'page', sheet, text);
+  const link = get('main .pane-notes button');
+  equal([get('main .drawing').ariaLabel, get('main [role=radio]').textContent, link.textContent, get('main img')], [text, text, text, null]);
+  link.click();
+  equal(page.sent.at(-1), { t: 'choose', v: 1, project: frame.open.project, page: frame.open.page, tab: '', what: 'note', value: text });
+});
