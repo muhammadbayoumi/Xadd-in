@@ -955,6 +955,99 @@ namespace Window.Web.Tests
         private FrameAnswer Step(string page, int edit = 2, string name = "undo", string project = null) =>
             Say(new JsonText().Add("t", name).Add("v", 1).Add("page", page).Add("project", project ?? frame.ProjectKey ?? "").Add("edit", edit));
 
+        private Gate EmptySavedRow(int row = -1)
+        {
+            var gate = Open(new Gate());
+            string page = At(gate);
+            if (row == 3) Rows(page);
+            if (row == -3) Say(Named("add", page, "ducts", row, "Mark").Add("edit", 1));
+            Focus(page, row);
+            int edit = row == -3 ? 2 : 1;
+            Type(edit, page, row, "Size", "B");
+            Focus(page, -2);
+            Say(Named("select", page, "ducts", row, "Size").Add("here", true));
+            Assert.Equal(FrameAnswer.Done, Block(page, "clear", row.ToString(), "4:Size", edit + 1));
+            Run();
+            Assert.Equal(new[] { 1, 2, row }, view.SessionOf("ducts").Rows);
+            return gate;
+        }
+
+        [Theory]
+        [InlineData(3)]
+        [InlineData(-3)]
+        [InlineData(-1)]
+        public void Empty_saved_row_takes_the_next_size(int row)
+        {
+            var gate = EmptySavedRow(row);
+            Type(view.SessionOf("ducts").HighestEdit + 1, At(gate), row, "Size", "A7");
+            var rows = gate.Edits.Current.Tables["ducts"].Rows;
+            Assert.Equal("D-02", rows[1].Key);
+            Assert.Equal(new[] { "A", "A", "A7" }, rows.Select(r => r["Size"].Text));
+            Assert.Equal(row, view.SessionOf("ducts").Rows.Last());
+        }
+
+        [Theory]
+        [InlineData("arrow")]
+        [InlineData("press")]
+        [InlineData("table")]
+        [InlineData("page")]
+        [InlineData("project")]
+        public void Empty_saved_row_leaves_without_redirecting_the_cursor(string move)
+        {
+            using var selection = new PageSelections(frame, view.SessionOf, sent.Add);
+            var gate = EmptySavedRow();
+            var session = view.SessionOf("ducts");
+            string page = At(gate);
+            if (move == "project") Ducts("ducts");
+            else if (move == "page") Assert.True(frame.Open(gate.Key, "start"));
+            else
+            {
+                string table = move == "table" ? "sizes" : "ducts";
+                int row = move == "arrow" ? 2 : 1;
+                var message = PageMessage.Read(Named("select", page, table, row, "Size").Add("here", true).ToString());
+                selection.Select(message);
+                view.Receive(message);
+                var current = gate.Content.Page("ducts").Selection.Current;
+                Assert.Equal(table, current.TableId);
+                Assert.Equal(row + 1, current.SheetRow);
+            }
+            Assert.DoesNotContain(Run(), m => m.StartsWith("{\"t\":\"go\""));
+            Assert.Equal(new[] { 1, 2 }, session.Rows);
+            if (move == "page") Assert.Equal("start", frame.PageId);
+            if (move == "project") Assert.NotEqual(gate.Key, frame.ProjectKey);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Empty_saved_row_undo_restores_one_row_in_one_step(bool leave)
+        {
+            var gate = EmptySavedRow();
+            if (leave) Focus(At(gate), 2);
+            Step(At(gate), 3);
+            Run();
+            var session = view.SessionOf("ducts");
+            Assert.Equal(3, session.Rows.Count);
+            if (!leave) Assert.Equal(-1, session.Rows.Last());
+            Assert.Equal("B", gate.Edits.Current.Tables["ducts"].Rows.Last()["Size"].Text);
+            Step(At(gate), 4);
+            Run();
+            Assert.Equal(new[] { 1, 2 }, session.Rows);
+        }
+
+        [Fact]
+        public void Empty_saved_row_does_not_block_finish_for_save_calculate_or_close()
+        {
+            var gate = EmptySavedRow();
+            var reasons = new List<string>();
+            Finished(Finish(gate.Key, reasons.Add));
+            Assert.Null(Assert.Single(reasons));
+            Assert.False(view.IsTyping(gate.Key));
+            Assert.Equal(2, gate.Edits.Current.Tables["ducts"].Rows.Count);
+            Assert.Equal(2, gate.Edits.Current.Tables["ducts"].BodyRowCount);
+            Assert.Empty(view.SessionOf("ducts").Problems);
+        }
+
         private static string Answer(string page, int edit) =>
             new JsonText().Add("t", "answer").Add("v", 1).Add("edit", edit).Add("page", page).ToString();
 
