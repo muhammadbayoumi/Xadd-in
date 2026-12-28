@@ -13,6 +13,8 @@ import { nameBin, Problems, rowWords } from './rows';
 import type { Head, RowMenu } from './rows';
 
 type Operation = 'paste' | 'fill' | 'clear';
+const added = 'New, not saved yet'; // As the window says it: TableEditorWords.AddedRow.
+const early = 'The new row is still being added. Copy it again in a moment.';
 const fewer = 'Choose fewer rows: 10,000 at most at once.';
 
 interface Send {
@@ -273,7 +275,7 @@ export class Table {
   private addRow() {
     const row = nextLine(), edit = nextEdit();
     this.local.set(row, []);
-    this.rows.set(row, { cells: this.columns.map(() => ({ text: '' })) });
+    this.rows.set(row, { cells: this.columns.map(() => ({ text: '' })), state: 'new', says: added });
     this.order = [...this.order, row];
     this.picked.take(this.order, this.columns.map((column) => column.name), this.lineId);
     this.count();
@@ -284,9 +286,9 @@ export class Table {
     this.focusCell();
   }
 
-  private explain({ row, text }: { row: number; text: string }, reason?: string) {
+  private explain({ row, text, cell }: { row: number; text: string; cell?: string }, reason?: string) {
     if (reason) this.local.get(row)?.push(lines(text, reason)!);
-    else if (!text.trim()) this.local.get(row)?.push('The first value was blank, so no row was added.');
+    else if (cell !== undefined && !text.trim()) this.local.get(row)?.push('The first value was blank, so no row was added.');
   }
 
   private sessionOrder() {
@@ -312,7 +314,8 @@ export class Table {
     this.id = id;
     this.pressedBin = undefined;
     received(last, lowest);
-    for (const done of this.pending.held(last)) this.explain(done);
+    // A row that it does not hold was refused, and it says why nothing can be added.
+    for (const done of this.pending.held(last)) this.explain(done, rows.some((row) => row.id === done.row) ? undefined : head.addOff);
     const initial = this.first;
     this.first = false;
     const editing = this.editor.spot, adds = head.newRow !== undefined && head.none === undefined;
@@ -399,7 +402,9 @@ export class Table {
   /** Takes the cells, the marks and the rows that changed. */
   change(message: BodyToPage['rows'] | BodyToPage['answer']) {
     // Only where rows can have moved: the press itself takes the text of an open cell, and that answer comes before the release.
-    if (message.order) this.pressedBin = undefined;
+    // Add's own answer moves none where the row stands where the page put it.
+    const stays = 'edit' in message && this.pending.isAdd(message.edit) && message.order?.join() === this.order.join();
+    if (message.order && !stays) this.pressedBin = undefined;
     const { marks = [], cells } = message;
     if (this.editor.spot && marks.some(m => m.row === this.editor.spot?.row && m.state === 'deleting')) this.finish(false, true);
     let order = message.order;
@@ -483,6 +488,8 @@ export class Table {
       event.preventDefault();
       if (!event.clipboardData) return;
       const { rows, columns } = this.picked.selected(), whole = this.picked.wholeRows;
+      // What Add copied into it is not here yet.
+      if (rows.some((row) => this.pending.adding(row))) return this.notice(early);
       copy(event.clipboardData, this.id, whole, rows, whole ? this.head.copied ?? [] : columns,
         this.columns.map(column => column.name), (row, at) => {
           const cell = this.rows.get(row)!.cells[at];
@@ -829,6 +836,9 @@ export class Table {
     this.told = { ...now, here: this.here };
     this.send.select(this.told);
   }
+
+  /** Whether a row that Add made waits for the window's answer. */
+  get adding() { return this.pending.adding(); }
 
   get editing() { return !!this.editor.spot; }
 

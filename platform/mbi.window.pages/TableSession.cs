@@ -91,6 +91,8 @@ namespace mbi.window.pages
             public int Id { get; }
             public TablePart Began;
             public bool Sent;
+            // Made by Add, so an erased text does not take it away.
+            public bool Asked;
             public string Reason;
             public Edit Delete;
             public bool DeleteAfterInsert;
@@ -349,7 +351,7 @@ namespace mbi.window.pages
                 // The value that waits owns the cell again: should it be refused, its text and the reason stand there.
                 cell.Newest = cell.Open.LastOrDefault()?.Edit.Numbers.Last() ?? edit;
             }
-            DropEmpty(line);
+            if (!line.Asked) DropEmpty(line);
             Tell(edit, CellState.Written, null, new[] { (line, column) });
         }
 
@@ -399,7 +401,7 @@ namespace mbi.window.pages
             {
                 SetLocal(line, column, value);
                 // A row with nothing of the user's in it makes no insert, and an insert that is not sent is never answered.
-                if (DropEmpty(line) || value.IsBlank && !line.Sent || !HoldsValue(line))
+                if (!line.Asked && DropEmpty(line) || value.IsBlank && !line.Sent || !HoldsValue(line))
                     Tell(number, CellState.Written, null, new[] { (line, column) });
                 else Insert(number, new[] { line }, column, text);
                 return;
@@ -879,8 +881,11 @@ namespace mbi.window.pages
             if (row >= 0) throw new ArgumentOutOfRangeException(nameof(row), row, "A row that the page makes has a number below zero.");
             _numbers.Receive(number);
             _numbers.ReceiveRow(row);
-            string off = AddReason ?? (_gone.Contains(row) || _lines.Any(l => l.Id == row) ? RowGone : null);
+            bool there = _lines.Any(l => l.Id == row);
+            string off = AddReason ?? (there || _gone.Contains(row) ? RowGone : null);
             if (off == null) AddLine(row);
+            // What was typed in it is on its way, and makes no row of its own.
+            else if (!there) Retire(row);
             Tell(number, off == null ? CellState.Written : CellState.Refused, off, Nothing);
         }
 
@@ -888,6 +893,7 @@ namespace mbi.window.pages
         {
             Line last = _lines.LastOrDefault(l => _told.ContainsKey(l.Id) && l.Row.Values.Values.Any(v => !v.IsBlank));
             Line line = Begin(id);
+            line.Asked = true;
             foreach (var pair in Part.AddedRow(last?.Row.Values)) line.Row.Set(pair.Key, pair.Value);
         }
 

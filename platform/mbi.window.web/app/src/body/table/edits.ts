@@ -45,6 +45,18 @@ export class Unanswered {
     this.pending.set(edit, { row, text: '' });
   }
 
+  /** Whether that row, or any, has not been taken by the window yet. */
+  adding(row?: number) {
+    for (const edit of this.pending.values()) if (edit.cell === undefined && (row === undefined || edit.row === row)) return true;
+    return false;
+  }
+
+  /** Whether that number is a press on Add, still unanswered. */
+  isAdd(edit?: number) {
+    const waits = this.pending.get(edit ?? 0);
+    return !!waits && waits.cell === undefined;
+  }
+
   waiting(row: number) {
     for (const edit of this.pending.values()) if (edit.row === row) return true;
     return false;

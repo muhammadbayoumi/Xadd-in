@@ -258,6 +258,51 @@ namespace Window.Web.Tests
             table.Take(Add(3, -4));
             Assert.Contains("\"state\":\"refused\"", Assert.Single(texts));
             Assert.Equal(new[] { 1, 2, -4 }, session.Rows);
+            table.Take(Add(4, -5));
+            table.Take(PageMessage.Read("{\"t\":\"delete\",\"v\":1,\"page\":\"ducts\",\"table\":\"ducts\",\"edit\":5,\"rows\":\"-5\"}"));
+            table.Take(Add(6, -5));
+            Assert.Equal(new[] { 1, 2, -4 }, session.Rows);
+        }
+
+        [Fact]
+        public void The_row_of_Add_has_the_last_row_s_values_and_stays_when_its_first_text_is_erased()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var session = page.Sessions[0];
+            var table = page.Tables[0];
+            table.Whole();
+            var texts = Listen(table, session);
+            PageMessage Add(int edit, int row) => PageMessage.Read("{\"t\":\"add\",\"v\":1,\"page\":\"ducts\",\"table\":\"ducts\",\"edit\":" + edit + ",\"row\":" + row + "}");
+            table.Take(Add(1, -4));
+            // Erased before the answer: the user is in the next cell of this row already.
+            table.Take(Edit(2, -4, ""));
+            Assert.Equal(new[] { 1, 2, -4 }, session.Rows);
+            table.Take(Edit(3, -4, "A", "Size"));
+            Assert.Equal(new[] { 1, 2, -4 }, session.Rows);
+            session.Take(session.Part.WithAddCopyingLast());
+            texts.Clear();
+            table.Take(Edit(4, -4, "4100", "Length"));
+            table.Take(Add(5, -6));
+            Assert.Contains("\"row\":-6,\"at\":2,\"text\":\"4100\"", texts.Last());
+        }
+
+        [Fact]
+        public void A_refused_Add_makes_no_row_later()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var session = page.Sessions[0];
+            var table = page.Tables[0];
+            table.Whole();
+            var texts = Listen(table, session);
+            page.Project.Edits.ReadOnly = true;
+            table.Take(PageMessage.Read("{\"t\":\"add\",\"v\":1,\"page\":\"ducts\",\"table\":\"ducts\",\"edit\":1,\"row\":-4}"));
+            // The whole table goes, since Add is off now, and it holds the edit's number and why.
+            Assert.Contains("\"last\":1", texts.Last());
+            Assert.Contains("\"addOff\":\"The project is read-only", texts.Last());
+            page.Project.Edits.ReadOnly = false;
+            table.Take(Edit(2, -4, "D-77"));
+            Assert.Equal(new CellState?[] { CellState.Refused, CellState.Refused }, page.Told[0].Where(a => a.Number.HasValue).Select(a => a.Became));
+            Assert.Equal(new[] { 1, 2 }, session.Rows);
         }
 
         [Fact]

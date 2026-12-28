@@ -119,14 +119,14 @@ test('The empty line offers a list', async () => {
 });
 
 test('Add takes typing before the session moves', async () => {
-  const { page, get, doc, go, box } = await start();
+  const { page, get, doc, box } = await start();
   await click(get('[data-at="2"]'));
   await type('42');
   await click(get('[data-kind=add]'));
   equal(page.sent.filter(m => ['typed', 'add'].includes(m.t)).map(m => m.text ?? m.t), ['42', 'add']);
-  page.say(changed({ id: 'ducts', order: [1, 2, 3], cells: [{ row: 3, at: 0, text: '' }] }));
-  go(3);
-  equal([!!get('[data-row="3"] [data-cursor][data-at="0"]'), doc.activeElement === get('table')], [true, true]);
+  const [{ row, edit }] = page.sent.filter(m => m.t === 'add');
+  page.say(answer(edit, { order: [1, 2, row] }));
+  equal([!!get(`[data-row="${row}"] [data-cursor][data-at="0"]`), doc.activeElement === get('table')], [true, true]);
   await type('D-04');
   equal(box()?.value, 'D-04');
 });
@@ -303,7 +303,56 @@ test('A refused Add says why and keeps the typed text', async () => {
   // Taken with nothing typed, it is no blank first value.
   const taken = await add();
   page.say(answer(taken.edit, { order: [1, 2, taken.row] }));
-  equal([rows(), words()], [[1, 2, taken.row], '']);
+  equal([rows(), words()], [[1, 2, taken.row], 'New, not saved yet']);
+  // Where Add goes off meanwhile, the window tells the whole table and its reason.
+  for (const text of ['', 'D7']) {
+    page.say({ ...ducts, last: 90 });
+    const off = await add();
+    await keys(...text, ...(text ? ['Enter'] : []));
+    page.say({ ...ducts, last: 100 + off.edit, head: { ...ducts.head, addOff: 'The project is read-only.' } });
+    equal([text, rows(), words().includes(text), words().includes('The project is read-only.'), words().includes('blank')], [text, [1, 2], true, true, false]);
+  }
+});
+
+test('A late undo does not take the cursor off Add', async () => {
+  const { get, sent, go, page } = await start();
+  await click(get('[data-row="1"] [data-at="2"]'));
+  await press('Ctrl+z');
+  await click(get('[data-kind=add]'));
+  await press('D');
+  // The answer to undo comes first, and its go was sent before the window heard of Add.
+  go(2, 'Length');
+  await keys('7', 'Tab', 'A', 'Enter');
+  const [{ row, edit }] = sent('add');
+  equal(sent().map((each) => [each.row === row, each.column, each.text]), [[true, 'Mark', 'D7'], [true, 'Size', 'A']]);
+  // Once Add is answered, a go is newer than it.
+  page.say(answer(edit, { order: [1, 2, row] }));
+  go(2, 'Length');
+  equal(!!get('[data-row="2"] [data-cursor][data-at="2"]'), true);
+});
+
+test('A row of Add is not copied before its answer', async () => {
+  const { get, sent, page, doc } = await start();
+  await click(get('[data-kind=add]'));
+  const [{ row, edit }] = sent('add'), copied = () => {
+    const data = new page.DataTransfer(), event = new page.ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true });
+    get('.table-grid').dispatchEvent(event);
+    return [event.defaultPrevented, data.getData('text/plain')];
+  };
+  equal([get(`[data-row="${row}"]`).dataset.state, get(`[data-row="${row}"]`).getAttribute('aria-description')], ['new', 'New, not saved yet']);
+  equal([copied(), get('.table-words').textContent, get('.table-status').textContent], [[true, ''], 'The new row is still being added. Copy it again in a moment.', 'The new row is still being added. Copy it again in a moment.']);
+  page.say(answer(edit, { order: [1, 2, row], cells: [{ row, at: 0, text: 'D-09' }] }));
+  equal([copied()[1].trim(), doc.activeElement === get('.table-grid')], ['D-09', true]);
+});
+
+test('A press on a bin outlives the answer to Add', async () => {
+  const { page, get, sent } = await start({ ...ducts, head: { ...ducts.head, deletes: true, keys: [0] } });
+  await click(get('[data-kind=add]'));
+  const [{ row, edit }] = sent('add'), { left, top } = get(`[data-row="${row}"] .table-action button`).getBoundingClientRect(), at = [left + 8, top + 8];
+  await mouse('mousePressed', ...at, { button: 'left', buttons: 1, clickCount: 1 });
+  page.say(answer(edit, { order: [1, 2, row] }));
+  await mouse('mouseReleased', ...at, { button: 'left', clickCount: 1 });
+  equal(sent('delete').map((each) => each.rows), [String(row)]);
 });
 
 test('The row of Add is in view in a long table', async () => {

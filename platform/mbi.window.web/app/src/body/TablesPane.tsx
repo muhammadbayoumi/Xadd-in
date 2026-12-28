@@ -31,6 +31,8 @@ export const onStayed = (listener: (table: string) => void) => { hear = listener
 on('go', (place) => {
   const target = tableOf(place.table);
   if (!target || target.page !== place.page) return;
+  // The window answers in order, so while Add waits for its answer this one is older than the press: the cursor is where the user put it.
+  if ([...open.values()].some(table => table.adding)) return;
   for (const table of open.values()) table.cancelGo();
   const editor = [...open.values()].find(table => table.editing);
   (editor ?? target).requestGo(() => {
