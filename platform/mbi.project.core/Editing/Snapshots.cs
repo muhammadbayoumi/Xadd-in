@@ -12,11 +12,9 @@ namespace mbi.platform.editing
         private readonly CellValue[] _cells;
         private readonly IReadOnlyDictionary<string, int> _columnOf;
         private readonly TableSchema _schema;
-        private readonly bool[] _formulas;
 
-        internal RowSnapshot(string key, int sheetRow, CellValue[] cells, IReadOnlyDictionary<string, int> columnOf, TableSchema schema, bool[] formulas = null)
+        internal RowSnapshot(string key, int sheetRow, CellValue[] cells, IReadOnlyDictionary<string, int> columnOf, TableSchema schema)
         {
-            _formulas = formulas;
             Key = key;
             SheetRow = sheetRow;
             _cells = cells;
@@ -56,9 +54,6 @@ namespace mbi.platform.editing
 
         // The cell of a column by its place, for one no header leads to (RowCells); a blank row has none.
         internal CellValue At(int column) => column < _cells.Length ? _cells[column] : CellValue.Empty;
-
-        /// <summary>Whether a formula stands in the cell of a column, by its place in the table. Not where the read does not tell (<see cref="TableSnapshot.TellsFormulas"/>).</summary>
-        public bool HoldsFormula(int column) => _formulas != null && _formulas[column];
     }
 
     /// <summary>One table as it was read, holding no COM object (design 3.6.1, 3.6.3).</summary>
@@ -66,9 +61,9 @@ namespace mbi.platform.editing
     {
         internal TableSnapshot(string tableId, string excelName, IReadOnlyList<string> headers, IReadOnlyList<RowSnapshot> rows,
                                IReadOnlyList<TableProblem> problems, bool hasFormulas, string fingerprint, int headerRow,
-                               int bodyRowCount, bool tellsFormulas = false)
+                               int bodyRowCount, IReadOnlyCollection<(int SheetRow, int Column)> formulas = null)
         {
-            TellsFormulas = tellsFormulas;
+            Formulas = formulas;
             TableId = tableId;
             ExcelName = excelName;
             HeaderRow = headerRow;
@@ -123,7 +118,7 @@ namespace mbi.platform.editing
 
         /// <summary>The same read with other problems, for a view that shows only some of them.</summary>
         internal TableSnapshot With(IReadOnlyList<TableProblem> problems) =>
-            new TableSnapshot(TableId, ExcelName, Headers, Rows, problems, HasFormulas, Fingerprint, HeaderRow, BodyRowCount, TellsFormulas);
+            new TableSnapshot(TableId, ExcelName, Headers, Rows, problems, HasFormulas, Fingerprint, HeaderRow, BodyRowCount, Formulas);
 
         /// <summary>What is wrong: the table's own problems first, then each row's, in sheet order.</summary>
         public IReadOnlyList<TableProblem> Problems { get; }
@@ -131,8 +126,11 @@ namespace mbi.platform.editing
         /// <summary>Whether any cell of the body holds a formula (SR-l).</summary>
         public bool HasFormulas { get; }
 
-        /// <summary>Whether its rows tell which of their cells hold one (<see cref="RowSnapshot.HoldsFormula"/>). A host may know only that some do.</summary>
-        internal bool TellsFormulas { get; }
+        /// <summary>The cells that hold one, each column counted from 0, those of a row that is blank otherwise too; null where a host knows only that some do.</summary>
+        internal IReadOnlyCollection<(int SheetRow, int Column)> Formulas { get; }
+
+        /// <summary>Whether a formula stands in a cell, by its row in the sheet and its column's place in the table; no where the read does not tell.</summary>
+        public bool HoldsFormula(int sheetRow, int column) => Formulas != null && Formulas.Contains((sheetRow, column));
 
         /// <summary>The fingerprint of what the schema knows of the table (design 3.6.6).</summary>
         public string Fingerprint { get; }

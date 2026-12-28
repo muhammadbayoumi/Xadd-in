@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace mbi.platform.editing
 {
@@ -47,15 +48,16 @@ namespace mbi.platform.editing
             HasFormulas = rowCount > 0 && ExcelValues.ReadHasFormula(hasFormula, nameof(hasFormula));
             if (!HasFormulas || bodyFormula == null) return;
             object[,] formulas = ExcelValues.ToGrid(bodyFormula, rowCount, columnCount, nameof(bodyFormula));
-            _formulas = new bool[rowCount, columnCount];
+            var cells = new HashSet<(int SheetRow, int Column)>();
             for (int r = 0; r < rowCount; r++)
             {
                 for (int c = 0; c < columnCount; c++)
                 {
                     string formula = formulas[r, c] as string;
-                    _formulas[r, c] = formula != null && formula.Length > 1 && formula[0] == '=' && (!formula.Equals(BodyCells[r, c]) || (isFormula != null && isFormula(r, c)));
+                    if (formula != null && formula.Length > 1 && formula[0] == '=' && (!formula.Equals(BodyCells[r, c]) || (isFormula != null && isFormula(r, c)))) cells.Add((headerRow + 1 + r, c));
                 }
             }
+            Formulas = cells;
         }
 
         /// <summary>The Excel table's name.</summary>
@@ -76,12 +78,7 @@ namespace mbi.platform.editing
 
         internal bool HasFormulas { get; }
 
-        /// <summary>Whether it is known which cells hold a formula: there is none, or they were asked for.</summary>
-        internal bool TellsFormulas => !HasFormulas || _formulas != null;
-
-        private readonly bool[,] _formulas;
-
-        /// <summary>Whether a cell of the body holds a formula, where the read tells.</summary>
-        internal bool HoldsFormula(int row, int column) => _formulas != null && _formulas[row, column];
+        /// <summary>The body's cells that hold a formula, by their row in the sheet and their column counted from 0; null where that was not asked.</summary>
+        internal IReadOnlyCollection<(int SheetRow, int Column)> Formulas { get; }
     }
 }

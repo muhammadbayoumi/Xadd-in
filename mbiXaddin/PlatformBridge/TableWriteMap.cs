@@ -171,7 +171,7 @@ namespace mbiXaddin.PlatformBridge
                     return TableWritePlan.Refused(WriteResult.Fail(WriteOutcome.Conflict, "'" + write.Header + "' on row " +
                         Number(write.Row.SheetRow) + " no longer holds the value the window saw."));
                 }
-                if (write.IsHeld && row.HoldsFormula(column))
+                if (write.IsHeld && table.HoldsFormula(write.Row.SheetRow, column))
                 {
                     // It came since the project looked, as from a macro. Its value can be the same.
                     return TableWritePlan.Refused(WriteResult.Fail(WriteOutcome.Conflict, "'" + write.Header + "' on row " + Number(write.Row.SheetRow) + " holds a formula by now."));

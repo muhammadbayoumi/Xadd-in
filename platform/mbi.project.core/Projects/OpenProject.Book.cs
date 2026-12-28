@@ -148,17 +148,15 @@ namespace mbi.platform.projects
                     foreach (KeyValuePair<string, string> name in names[tableId].Where(n => !now.ContainsKey(n.Key) && isIn(tableId, n.Key) && !used.Contains(n.Value))) now.Add(name.Key, name.Value);
                     names[tableId] = now;
 
-                    // Where the project was changed since, its rows are told by the names they have now.
-                    if (!ReferenceEquals(mine[tableId], _wrote.Tables[tableId]))
-                    {
-                        Dictionary<string, int> places = WorkedOut.Once(KeysOf(tableId, mine[tableId]));
-                        ties = ties.Where(t => t.Name != null && since.ContainsKey(t.Name)).Select(t => new BookWriting.Tie { Known = t.Known, There = t.There, To = places.TryGetValue(since[t.Name], out int at) ? at : -1 }).ToList();
-                    }
+                    // The project can have been changed since.
+                    if (!ReferenceEquals(mine[tableId], _wrote.Tables[tableId])) ties = BookWriting.Since(Product.Format.Tables.First(t => t.TableId == tableId), ties, _wrote.Tables[tableId], mine[tableId], since);
                 }
                 TableSchema schema = Product.Format.Tables.First(t => t.TableId == tableId);
                 WorkedOut one = WorkedOut.Of(schema, t => KeysOf(tableId, t), formulas[tableId], held[tableId], mine[tableId], tables[tableId], names[tableId], ties, isWritten);
                 worked.Add(tableId, one);
-                held[tableId] = one.Known;
+
+                // What was known stands in that order too, or the window would seem to have changed it.
+                held[tableId] = BookWriting.InOrderOf(schema, tables[tableId], one.Known, KeysOf(tableId, one.Known).Where(k => k.Length > 0).Distinct(TableReading.KeyComparer).ToDictionary(k => k, TableReading.KeyComparer));
                 mine[tableId] = BookWriting.InOrderOf(schema, tables[tableId], one.Here, one.Names);
                 names[tableId] = one.Names;
             }

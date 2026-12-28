@@ -134,6 +134,20 @@ namespace mbi.platform.projects
             return new TableContent(here.TableId, here.ExcelName, here.HeaderRow, here.Headers, groups.OrderBy(g => g.There).SelectMany(g => g.Rows).Select(r => here.Rows[r].ToArray()));
         }
 
+        /// <summary>The ties of a project's table as it was written, for that table as it is by now.</summary>
+        /// <param name="schema">The table.</param>
+        /// <param name="ties">The ties.</param>
+        /// <param name="then">The project's table then.</param>
+        /// <param name="now">And now.</param>
+        /// <param name="names">The rows' names then: their names now.</param>
+        internal static IReadOnlyList<Tie> Since(TableSchema schema, IReadOnlyList<Tie> ties, TableContent then, TableContent now, IReadOnlyDictionary<string, string> names)
+        {
+            var one = new BookWriting(schema, then, names);
+            int[] match = one.Match(one.Under(now));
+            Dictionary<int, int> places = Enumerable.Range(0, match.Length).Where(r => match[r] >= 0).ToDictionary(r => match[r]);
+            return ties.Select(t => new Tie { Known = t.Known, There = t.There, To = places.TryGetValue(t.To, out int at) ? at : -1 }).ToList();
+        }
+
         // The rows of a table under the workbook's headers.
         private CellValue[][] Under(TableContent table)
         {
@@ -159,14 +173,15 @@ namespace mbi.platform.projects
         internal static bool IsBlank(IEnumerable<CellValue> row) => row.All(c => c.IsBlank);
 
         // A row the window knows by its name goes by it, whatever another one is called by now. Any other, new, with no mark or with one that others have
-        // too, goes by holding the very same. Of all of them the longest run that is in one order in both says where a new one comes (InOrder).
-        // isOrder: only the rows that tell an order. Of those with one content both sides have as many then: else one that is new, or half written, would pass
-        // for another.
+        // too, goes by holding the very same: first between the rows that are sure around it, then anywhere. Of all of them the longest run that is in one
+        // order in both says where a new one comes (InOrder).
+        // isOrder: only the rows that tell an order. One that goes by what it holds, and stands elsewhere, does where both sides have as many alike: else one
+        // that is new, or half written, would pass for another.
         private int[] Match(CellValue[][] here, bool isOrder = false)
         {
-            string[] there = Keys(_from.Rows), now = Keys(here);
+            string[] there = Keys(_from.Rows), now = Keys(here), texts = here.Select(Text).ToArray();
             var then = _names.ToDictionary(n => n.Value, n => n.Key, TableReading.KeyComparer);
-            Dictionary<string, int> alone = Enumerable.Range(0, there.Length).Where(r => there[r].Length > 0).GroupBy(r => there[r], TableReading.KeyComparer).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single(), TableReading.KeyComparer);
+            Dictionary<string, int> alone = WorkedOut.Once(there);
             int[] match = Enumerable.Repeat(-1, here.Length).ToArray();
             var used = new HashSet<int>();
             for (int r = 0; r < here.Length; r++)
@@ -175,31 +190,35 @@ namespace mbi.platform.projects
                 int place;
                 if (now[r].Length > 0 && then.TryGetValue(now[r], out name) && alone.TryGetValue(name, out place) && used.Add(place)) match[r] = place;
             }
-            var same = new Dictionary<string, LinkedList<int>>(StringComparer.Ordinal);
-            for (int r = 0; r < there.Length; r++)
+            Dictionary<string, List<int>> same = Enumerable.Range(0, there.Length).Where(r => !used.Contains(r)).GroupBy(r => Text(_from.Rows[r])).ToDictionary(g => g.Key, g => g.ToList());
+            List<int> Open() => Enumerable.Range(0, here.Length).Where(r => match[r] < 0 && !IsBlank(here[r]) && same.ContainsKey(texts[r])).ToList();
+            void Take(int r, Func<int, bool> isThere)
             {
-                if (used.Contains(r)) continue;
-                string text = Text(_from.Rows[r]);
-                LinkedList<int> rows;
-                if (!same.TryGetValue(text, out rows)) same.Add(text, rows = new LinkedList<int>());
-                rows.AddLast(r);
+                List<int> rows;
+                if (!same.TryGetValue(texts[r], out rows)) return;
+                int at = rows.FindIndex(t => isThere(t) && Alike(_from.Rows[t], here[r]));
+                if (at < 0) return;
+                match[r] = rows[at];
+                rows.RemoveAt(at);
             }
-            int[] open = Enumerable.Range(0, here.Length).Where(r => match[r] < 0 && !IsBlank(here[r])).ToArray();
-            if (isOrder)
+
+            // One that is alone with what it holds, on both sides, is as good as a named one.
+            foreach (IGrouping<string, int> one in Open().GroupBy(r => texts[r]).Where(g => g.Count() == 1 && same[g.Key].Count == 1).ToList()) Take(one.Single(), _ => true);
+            int[] above = new int[here.Length], below = new int[here.Length];
+            for (int r = 0, last = -1; r < here.Length; r++)
             {
-                Dictionary<string, int> count = open.GroupBy(r => Text(here[r])).ToDictionary(g => g.Key, g => g.Count());
-                foreach (string text in same.Where(t => !count.TryGetValue(t.Key, out int asMany) || asMany != t.Value.Count).Select(t => t.Key).ToList()) same.Remove(text);
+                above[r] = last;
+                if (match[r] >= 0) last = match[r];
             }
-            foreach (int r in open)
+            for (int r = here.Length - 1, last = there.Length; r >= 0; r--)
             {
-                LinkedList<int> rows;
-                if (!same.TryGetValue(Text(here[r]), out rows)) continue;
-                LinkedListNode<int> one = rows.First;
-                while (one != null && !Alike(_from.Rows[one.Value], here[r])) one = one.Next;
-                if (one == null) continue;
-                match[r] = one.Value;
-                rows.Remove(one);
+                below[r] = last;
+                if (match[r] >= 0) last = match[r];
             }
+            foreach (int r in Open()) Take(r, t => t > above[r] && t < below[r]);
+            List<int> left = Open();
+            if (isOrder) left = left.Where(r => left.Count(o => texts[o] == texts[r] && Alike(here[o], here[r])) == same[texts[r]].Count(t => Alike(_from.Rows[t], here[r]))).ToList();
+            foreach (int r in left) Take(r, _ => true);
             return match;
         }
 
@@ -352,9 +371,6 @@ namespace mbi.platform.projects
         internal struct Tie
         {
             internal int Known, To, There;
-
-            /// <summary>The name of the project's row as it was written, where that is its alone; or null.</summary>
-            internal string Name;
         }
 
         /// <summary>
@@ -374,7 +390,6 @@ namespace mbi.platform.projects
             Dictionary<Row, int> found = isOne ? Find(now, (r, c) => formulas.Holds(r, places[c])) : new Dictionary<Row, int>();
             var known = new List<(CellValue[] Cells, int To)>();
             var all = new List<Tie>();
-            string[] here = Here();
             foreach (Row row in _rows)
             {
                 int there;
@@ -383,7 +398,7 @@ namespace mbi.platform.projects
                 // One that is not found was deleted there, went as it was meant to, or never came.
                 CellValue[] cells = row.Stage != Stage.Unsure ? row.Known : there >= 0 ? Reached(row, now.Rows[there]) : row.Meant == null && isOne ? null : row.Was;
                 if (cells == null) continue;
-                if (there >= 0) all.Add(new Tie { Known = known.Count, To = row.To, There = there, Name = row.To < 0 ? null : here[row.To] });
+                if (there >= 0) all.Add(new Tie { Known = known.Count, To = row.To, There = there });
 
                 // What fills itself in a new row was there before our value, which was left out.
                 if (there >= 0 && row.Was == null) cells = cells.Select((cell, c) => formulas.Holds(there, places[c]) ? CellValue.Empty : cell).ToArray();
@@ -402,66 +417,77 @@ namespace mbi.platform.projects
             return there[c].IsBlank ? there[c] : row.Meant[c];
         }).ToArray();
 
-        // The rows of this writing that are in the table: by a name that is one row's in both, wherever it stands, and else in the order they had. One whose name
-        // a formula gives can have another one by now, or another row's: it goes by its place, where the count tells what stands there.
+        // The rows of this writing that are in the table: by a name that is one row's in both, wherever it stands. Any other goes by its name, if it has one,
+        // and by what it holds: first between the rows that are sure around it, the whole ones before the others, then anywhere. A name that a formula gives says
+        // nothing: it can be another one by now.
         private Dictionary<Row, int> Find(TableContent now, Func<int, int, bool> isFormula)
         {
-            var rows = new Dictionary<string, List<Row>>(TableReading.KeyComparer);
-            void Add(string key, Row row)
+            var rows = new Dictionary<string, List<int>>(TableReading.KeyComparer);
+            for (int at = 0; at < _rows.Count; at++)
             {
-                List<Row> all;
-                if (!rows.TryGetValue(key, out all)) rows.Add(key, all = new List<Row>());
-                if (all.Count == 0 || all[all.Count - 1] != row) all.Add(row);
-            }
-            foreach (Row row in _rows.Where(r => !r.IsBlank))
-            {
-                foreach (CellValue[] form in Forms(row)) Add(KeyOf(form), row);
+                if (_rows[at].IsBlank) continue;
+                IEnumerable<string> names = Forms(_rows[at]).Select(KeyOf);
 
                 // One that came and is not written yet.
-                if (row.Was == null && row.Stage == Stage.Unsure) Add(string.Empty, row);
+                if (_rows[at].Was == null && _rows[at].Stage == Stage.Unsure) names = names.Concat(new[] { string.Empty });
+                foreach (string name in names.Distinct(TableReading.KeyComparer))
+                {
+                    List<int> all;
+                    if (!rows.TryGetValue(name, out all)) rows.Add(name, all = new List<int>());
+                    all.Add(at);
+                }
             }
             string[] keys = Keys(now.Rows);
-            Dictionary<string, int> count = keys.GroupBy(k => k, TableReading.KeyComparer).ToDictionary(g => g.Key, g => g.Count(), TableReading.KeyComparer);
-            var next = new Dictionary<string, int>(TableReading.KeyComparer);
-            var found = new Dictionary<Row, int>();
-            int[] named = _schema.KeyHeaders.Select(h => QuestionTables.ColumnOf(_from, h)).Where(c => c >= 0).ToArray();
-            List<Row> stand = Standing(now.Rows.Count);
-            for (int r = 0; stand != null && r < stand.Count; r++)
+            int[] named = _schema.KeyHeaders.Select(h => QuestionTables.ColumnOf(_from, h)).Where(c => c >= 0).ToArray(), places = Enumerable.Repeat(-1, keys.Length).ToArray();
+            bool[] isWorkedOut = Enumerable.Range(0, keys.Length).Select(r => named.Any(c => isFormula(r, c))).ToArray();
+            var taken = new HashSet<int>();
+            foreach (KeyValuePair<string, int> one in WorkedOut.Once(keys))
             {
-                int at = r;
-                if (named.Any(c => isFormula(at, c)) && IsOurs(stand[r], now.Rows[r], c => isFormula(at, c))) found.Add(stand[r], r);
+                List<int> all;
+                if (!isWorkedOut[one.Value] && rows.TryGetValue(one.Key, out all) && all.Count == 1 && taken.Add(all[0])) places[one.Value] = all[0];
             }
-            var taken = new HashSet<int>(found.Values);
-            for (int r = 0; r < keys.Length; r++)
-            {
-                List<Row> all;
-                if (taken.Contains(r) || IsBlank(now.Rows[r]) || !rows.TryGetValue(keys[r], out all)) continue;
-                bool isAlone = keys[r].Length > 0 && all.Count == 1 && count[keys[r]] == 1;
-                int at;
-                next.TryGetValue(keys[r], out at);
-                while (at < all.Count && (found.ContainsKey(all[at]) || !(isAlone || IsOurs(all[at], now.Rows[r], c => isFormula(r, c))))) at++;
-                if (at == all.Count) continue;
-                found.Add(all[at], r);
-                next[keys[r]] = at + 1;
-            }
-            return found;
-        }
 
-        // The rows that stand there, as many as there are, or null where that is another count. Of the one call that was refused the first of the new rows are
-        // there, or the upper ones of those that were to go.
-        private List<Row> Standing(int count)
-        {
-            bool IsOpen(Row row) => row.Stage == Stage.Unsure && (row.Was == null || row.Meant == null);
-            int left = count - _rows.Count(r => r.Known != null && !IsOpen(r));
-            if (left < 0 || left > _rows.Count(IsOpen)) return null;
-            return _rows.Where(r => IsOpen(r) ? left-- > 0 : r.Known != null).ToList();
+            // after, before: the rows of this writing that it is to stand between.
+            void Take(int r, int after, int before, bool isWhole)
+            {
+                List<int> some = null;
+                if (!isWorkedOut[r] && (IsBlank(now.Rows[r]) || !rows.TryGetValue(keys[r], out some))) return;
+                int first = some == null ? 0 : some.BinarySearch(after + 1);
+                IEnumerable<int> all = some == null ? Enumerable.Range(after + 1, Math.Max(0, before - after - 1)) : some.Skip(first < 0 ? ~first : first).TakeWhile(at => at < before);
+                foreach (int at in all.Where(at => !_rows[at].IsBlank && !taken.Contains(at) && IsOurs(_rows[at], now.Rows[r], c => isFormula(r, c), isWhole)))
+                {
+                    taken.Add(at);
+                    places[r] = at;
+                    return;
+                }
+            }
+            foreach (bool isWhole in new[] { true, false })
+            {
+                var below = new int[keys.Length];
+                for (int r = keys.Length - 1, next = _rows.Count; r >= 0; r--)
+                {
+                    below[r] = next;
+                    if (places[r] >= 0) next = places[r];
+                }
+                for (int r = 0, last = -1; r < keys.Length; r++)
+                {
+                    if (places[r] < 0) Take(r, last, below[r], isWhole);
+                    if (places[r] >= 0) last = places[r];
+                }
+            }
+            for (int r = 0; r < keys.Length; r++) if (places[r] < 0 && !isWorkedOut[r]) Take(r, -1, _rows.Count, false);
+            return Enumerable.Range(0, keys.Length).Where(r => places[r] >= 0).ToDictionary(r => _rows[places[r]]);
         }
 
         // What a row can hold by now.
         private static IEnumerable<CellValue[]> Forms(Row row) => new[] { row.Stage == Stage.Done ? null : row.Was, row.Stage == Stage.Before ? null : row.Meant }.Where(form => form != null);
 
-        // Whether a row that was read is this one, with none, some or all of what was to be written.
-        private static bool IsOurs(Row row, IReadOnlyList<CellValue> read, Func<int, bool> isFormula) => Enumerable.Range(0, read.Count).All(c =>
-            Forms(row).Any(form => ProjectJoin.Alike(read[c], form[c])) || isFormula(c) || (row.Was == null && row.Stage == Stage.Unsure && read[c].IsBlank));
+        // Whether a row that was read is this one, with none, some or all of what was to be written; isWhole: with none or all of it.
+        private static bool IsOurs(Row row, IReadOnlyList<CellValue> read, Func<int, bool> isFormula, bool isWhole = false)
+        {
+            List<CellValue[]> forms = Forms(row).ToList();
+            if (isWhole) return forms.Any(form => Enumerable.Range(0, read.Count).All(c => isFormula(c) || ProjectJoin.Alike(read[c], form[c])));
+            return Enumerable.Range(0, read.Count).All(c => forms.Any(form => ProjectJoin.Alike(read[c], form[c])) || isFormula(c) || (row.Was == null && row.Stage == Stage.Unsure && read[c].IsBlank));
+        }
     }
 }

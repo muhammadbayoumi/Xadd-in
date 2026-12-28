@@ -13,12 +13,9 @@ namespace mbi.platform.projects
         private readonly HashSet<(int Row, int Column)> _cells;
         private readonly bool[] _isOwn;
 
-        internal FormulaCells(TableSnapshot table, TableSchema schema) : this(table.HasFormulas, table.TellsFormulas, table.Headers, schema)
+        internal FormulaCells(TableSnapshot table, TableSchema schema) : this(table.HasFormulas, !table.HasFormulas || table.Formulas != null, table.Headers, schema)
         {
-            if (!table.HasFormulas) return;
-            foreach (RowSnapshot row in table.Rows)
-                for (int c = 0; c < table.Headers.Count; c++)
-                    if (row.HoldsFormula(c)) _cells.Add((row.SheetRow - table.HeaderRow - 1, c));
+            if (table.Formulas != null) _cells.UnionWith(table.Formulas.Select(f => (f.SheetRow - table.HeaderRow - 1, f.Column)));
         }
 
         /// <param name="table">A table of the workbook's file.</param>

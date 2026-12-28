@@ -90,19 +90,9 @@ namespace Platform.Tests.ProjectList
             ReadResult read = _store.Read(schema);
             if (!read.Found) return read;
             TableSnapshot table = read.Snapshot;
-            Dictionary<string, int> columns = Enumerable.Range(0, table.Headers.Count).GroupBy(c => table.Headers[c], TableHeaders.Comparer).ToDictionary(g => g.Key, g => g.First(), TableHeaders.Comparer);
-            bool[] Formulas(RowSnapshot row)
-            {
-                var holds = new bool[table.Headers.Count];
-                Dictionary<string, Func<RowSnapshot, CellValue>> held;
-                if (_formulas.TryGetValue((schema.TableId, NumberOf(schema.TableId, row)), out held)) foreach (string header in held.Keys.Where(columns.ContainsKey)) holds[columns[header]] = true;
-                return holds;
-            }
-            List<bool[]> all = table.Rows.Select(Formulas).ToList();
-            if (Formula?.TableId != schema.TableId && !all.Any(row => row.Contains(true))) return read;
-            if (IsVague) return ReadResult.Of(new TableSnapshot(table.TableId, table.ExcelName, table.Headers, table.Rows, table.Problems, true, table.Fingerprint, table.HeaderRow, table.BodyRowCount));
-            List<RowSnapshot> rows = table.Rows.Select((r, i) => new RowSnapshot(r.Key, r.SheetRow, Enumerable.Range(0, table.Headers.Count).Select(r.At).ToArray(), columns, schema, all[i])).ToList();
-            return ReadResult.Of(new TableSnapshot(table.TableId, table.ExcelName, table.Headers, rows, table.Problems, true, table.Fingerprint, table.HeaderRow, table.BodyRowCount, true));
+            List<(int SheetRow, int Column)> formulas = Formulas(schema.TableId).Select(f => (f.SheetRow, f.Column)).ToList();
+            if (Formula?.TableId != schema.TableId && formulas.Count == 0) return read;
+            return ReadResult.Of(new TableSnapshot(table.TableId, table.ExcelName, table.Headers, table.Rows, table.Problems, true, table.Fingerprint, table.HeaderRow, table.BodyRowCount, IsVague ? null : new HashSet<(int SheetRow, int Column)>(formulas)));
         }
 
         /// <summary>Whether it tells only that a formula is somewhere in a table, and not where.</summary>
@@ -126,6 +116,12 @@ namespace Platform.Tests.ProjectList
         internal void Works(string tableId, string key, string header, Func<RowSnapshot, CellValue> of)
         {
             Puts(tableId, NumberOf(tableId, Rows(tableId).Single(r => r.Key == key)), header, of);
+            WorkOut();
+        }
+
+        internal void Works(string tableId, int row, string header, Func<RowSnapshot, CellValue> of)
+        {
+            Puts(tableId, _rows[tableId][row], header, of);
             WorkOut();
         }
 
