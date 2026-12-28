@@ -118,6 +118,9 @@ namespace mbi.rebarx.ui
         }
 
         internal IReadOnlyList<string> SchedulesNotRead { get; private set; } = Array.Empty<string>();
+        /// <summary>The title of the dialog where the results are written and an A4 form of them could not be added, written again or deleted.</summary>
+        internal const string FormsFailedTitle = "RebarX couldn't finish the A4 bar schedules";
+
         internal const string ScheduleTitle = "RebarX did not write the A4 bar schedules";
         internal string ScheduleWarning => "Excel could not read " + string.Join(" and ", SchedulesNotRead)
             + ", which the A4 bar schedules print. Any A4 bar schedule already in this workbook is from an earlier Calculate. "

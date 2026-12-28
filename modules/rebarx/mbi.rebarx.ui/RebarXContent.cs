@@ -929,7 +929,12 @@ namespace mbi.rebarx.ui
                                         ResultSheetsCopy.CutOffBody(RebarXModule.Name, write.CutOffSheet) + Deletions());
                 return;
             }
-            WarnNotWritten(WhyNotWritten(write), ResultSheetsCopy.WhyNot(write) + Deletions());
+
+            // One dialog for every ending that wrote nothing is the owner's choice (#1095). A form is another matter: the results are written by then, or it is the
+            // form that holds them back, and "nothing was written" would send the user the wrong way (#1839).
+            if (write.Status == ResultSheetsWriteStatus.Failed && write.PrintedAction != PrintedOperation.None)
+                WarnNotWritten(WhyNotWritten(write), ResultSheetsCopy.WhyNot(write) + Deletions(), RebarXCalculate.FormsFailedTitle);
+            else WarnNotWritten(WhyNotWritten(write), IsHeldByAForm(write) ? ResultSheetsCopy.WhyNot(write) : null);
 
             string Deletions() => deleted.Length == 0 ? "" : Environment.NewLine + deleted;
         }
@@ -964,11 +969,17 @@ namespace mbi.rebarx.ui
         // A press that wrote nothing: its reason goes to the log first, since the dialog sends the user there, and then one
         // dialog says so. One dialog for every such ending is the owner's choice ("One dialog (Recommended)", 2026-12-20,
         // #1095); a reason of its own for each waits for #296.
-        private void WarnNotWritten(string reason, string body = null)
+        // body: what it says of a form, in place of that; title: the same.
+        private void WarnNotWritten(string reason, string body = null, string title = null)
         {
             _context?.Log?.Warning("RebarX could not finish the results (" + reason + ").");
-            _context?.Dialogs?.Warn(RebarXCalculate.WriteFailedTitle(RebarXModule.Name), body ?? RebarXCalculate.WriteFailedBody);
+            _context?.Dialogs?.Warn(title ?? RebarXCalculate.WriteFailedTitle(RebarXModule.Name), body ?? RebarXCalculate.WriteFailedBody);
         }
+
+        // Whether a press wrote nothing because of an A4 form: one that is protected, or one to add or to delete where the workbook's structure is.
+        private static bool IsHeldByAForm(ResultSheetsWrite write) => write.Status == ResultSheetsWriteStatus.Blocked &&
+            (write.Block == ResultSheetsBlock.SheetProtected ||
+             (write.Block == ResultSheetsBlock.StructureProtected && !write.SheetName.StartsWith(RebarXBbs.SheetName, StringComparison.OrdinalIgnoreCase)));
 
         // Choose element › Pile, from the press of its item: creates the ten tables and the Settings row, logs what the
         // creation left out, and recognizes the workbook. The window's thread, as the creation must be (IWorkbookTableCreation).

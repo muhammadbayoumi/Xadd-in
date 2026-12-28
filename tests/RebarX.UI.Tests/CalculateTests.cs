@@ -178,9 +178,24 @@ namespace RebarX.UI.Tests
             if (blocked) reader.Locked.Add(RebarXTables.Parties);
             using var content = Window(context, reader, new Sheets { Answer = answer }, TextHasher.Instance);
             Item(content).Place.Press();
-            Assert.Equal(blocked ? "The sheet P1 bar schedule is protected. Unprotect it." :
-                ResultSheetsCopy.WhyNot(answer) + Environment.NewLine + "Calculate deleted P2 bar schedule and any edits on it.", Assert.Single(context.Warned).Item2);
+            Assert.Equal(blocked ? (FailedTitle, "The sheet P1 bar schedule is protected. Unprotect it.") :
+                ("RebarX couldn't finish the A4 bar schedules", ResultSheetsCopy.WhyNot(answer) + Environment.NewLine + "Calculate deleted P2 bar schedule and any edits on it."), Assert.Single(context.Warned));
             Assert.Equal(InputsChanged, Item(content).Text);
+        }
+
+        /// <summary>A protected structure tells of the form it holds back; of the results' own sheet the owner's one dialog says it, as before.</summary>
+        [Theory]
+        [InlineData("P1 bar schedule", false, "The workbook's structure is protected, so P1 bar schedule can't be added. Unprotect it.")]
+        [InlineData("P1 bar schedule", true, "The workbook's structure is protected, so P1 bar schedule can't be deleted. Unprotect it.")]
+        [InlineData("RebarX BBS", false, FailedBody)]
+        [InlineData("RebarX BBS (2)", false, FailedBody)]
+        public void Protected_structure(string sheet, bool deleting, string body)
+        {
+            var context = new Context();
+            var sheets = new Sheets { Answer = ResultSheetsWrite.Blocked(ResultSheetsBlock.StructureProtected, sheet, deleting: deleting) };
+            using var content = Window(context, Reader.OfExample(), sheets, TextHasher.Instance);
+            Item(content).Place.Press();
+            Assert.Equal((FailedTitle, body), Assert.Single(context.Warned));
         }
 
         /// <summary>A successful write names all deleted sheets on one line.</summary>
@@ -346,7 +361,7 @@ namespace RebarX.UI.Tests
                 Assert.Contains("Refused", warning);
                 Assert.Contains("TablesElsewhere", warning);
                 Assert.Contains("RebarX BBS", warning);
-                Assert.Equal((FailedTitle, ResultSheetsCopy.WhyNot(sheets.Answer)), Assert.Single(context.Warned));
+                Assert.Equal((FailedTitle, FailedBody), Assert.Single(context.Warned));
                 Assert.Equal("log", context.First);
                 Assert.Equal(1, context.Redraws);
             }
@@ -373,7 +388,7 @@ namespace RebarX.UI.Tests
                 Assert.Contains("Blocked", warning);
                 Assert.Contains(block.ToString(), warning);
                 Assert.Equal(!wholeWorkbook, warning.Contains("RebarX BBS"));
-                Assert.Equal((FailedTitle, ResultSheetsCopy.WhyNot(sheets.Answer)), Assert.Single(context.Warned));
+                Assert.Equal((FailedTitle, FailedBody), Assert.Single(context.Warned));
                 Assert.Equal(InputsChanged, item.Text);
             }
         }
@@ -399,7 +414,7 @@ namespace RebarX.UI.Tests
                 Assert.Contains("InvalidOperationException", warning);
                 Assert.Contains("RebarX BBS", warning);
                 Assert.DoesNotContain("somebody", warning);
-                Assert.Equal((FailedTitle, ResultSheetsCopy.WhyNot(sheets.Answer)), Assert.Single(context.Warned));
+                Assert.Equal((FailedTitle, FailedBody), Assert.Single(context.Warned));
                 Assert.Equal(InputsChanged, item.Text);
             }
         }
