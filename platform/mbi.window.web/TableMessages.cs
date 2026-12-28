@@ -144,11 +144,13 @@ namespace mbi.window.web
             return new CopiedText(text, xml, failed, false);
         }
 
-        internal string Go(int row, string header = null)
+        internal string Go(int row, string header = null, int? edit = null)
         {
             string name = header ?? Columns().FirstOrDefault(column => column.Kind == "typed")?.Name;
-            return name == null ? null : WebMessages.Message(WebMessages.Go).Add("page", _page).Add("table", Id)
-                .Add("row", row).Add("column", name).ToString();
+            if (name == null) return null;
+            JsonText go = WebMessages.Message(WebMessages.Go).Add("page", _page).Add("table", Id).Add("row", row).Add("column", name);
+            // The undo it answers: the page leaves out one that was pressed before its last Add.
+            return (edit.HasValue ? go.Add("edit", edit.Value) : go).ToString();
         }
 
         /// <summary>The messages for one session answer, in the order the page needs them.</summary>

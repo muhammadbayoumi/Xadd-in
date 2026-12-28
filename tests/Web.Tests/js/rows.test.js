@@ -238,9 +238,9 @@ test('Go closes an untouched list and checks the cell', async () => {
 const wide = (count, columns) => ({ ...tableOf(count, columns), page: 'ducts', tables: ['ducts', 'sizes'], id: 'ducts' });
 const pile = [...'P-01', 'Tab', ...'P1', 'Tab', ...'10', 'Tab', ...'20', 'Tab', ...'-2', 'Tab', ...'-9', 'Tab', 'Tab', ...'PC1', 'Enter'];
 
-test('Keys that come before the answer stay in order', async () => {
+async function heldKeys(from, to) {
   const typed = [['C0', 'P-01'], ['C1', 'P1'], ['C2', '10'], ['C3', '20'], ['C4', '-2'], ['C5', '-9'], ['C7', 'PC1']];
-  for (let held = 0; held <= pile.length; held++) {
+  for (let held = from; held <= to; held++) {
     const { page, sent, rows, get } = await start(wide(2, 8));
     await click(get('[data-kind=add]'));
     const [{ row, edit }] = sent('add');
@@ -255,7 +255,15 @@ test('Keys that come before the answer stay in order', async () => {
     equal([held, sent().map((each) => [each.row === row, each.column, each.text]).map(([own, column, text]) => (own ? [column, text] : 'another row'))], [held, typed]);
     equal([held, edit < sent()[0].edit, rows(), get(`[data-row="${row}"] [data-at="6"]`).textContent], [held, true, [1, 2, row], '0.50']);
   }
-});
+}
+
+test('Keys before the answer: 0 to 5 of 25', () => heldKeys(0, 5));
+
+test('Keys before the answer: 6 to 12 of 25', () => heldKeys(6, 12));
+
+test('Keys before the answer: 13 to 19 of 25', () => heldKeys(13, 19));
+
+test('Keys before the answer: 20 to 25 of 25', () => heldKeys(20, 25));
 
 test('Keys typed before undo or a paste answers stay', async () => {
   const { get, sent, go, page } = await start();
@@ -329,6 +337,58 @@ test('A late undo does not take the cursor off Add', async () => {
   page.say(answer(edit, { order: [1, 2, row] }));
   go(2, 'Length');
   equal(!!get('[data-row="2"] [data-cursor][data-at="2"]'), true);
+  // But the undo that was pressed before it can also be answered after it, where Excel is long in reading.
+  await click(get(`[data-row="${row}"] [data-at="2"]`));
+  await press('5');
+  page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 1, column: 'Mark', edit: edit - 1 });
+  await keys('0', 'Enter');
+  equal([sent().at(-1).row === row, sent().at(-1).text, !!get('[data-row="1"] [data-cursor]')], [true, '50', false]);
+  page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 1, column: 'Mark', edit: 99 });
+  equal(!!get('[data-row="1"] [data-cursor]'), true);
+});
+
+test('Each refused row of Add keeps its text in sight', async () => {
+  for (const whole of [false, true]) {
+    const { get, sent, page, rows } = await start();
+    for (const mark of ['a', 'b']) {
+      await click(get('[data-kind=add]'));
+      await keys(mark, '9', 'Enter');
+    }
+    const all = page.sent.filter(({ t }) => t === 'add' || t === 'typed');
+    if (whole) page.say({ ...ducts, last: all.at(-1).edit, head: { ...ducts.head, addOff: 'Locked.' } });
+    else for (const { edit } of all) page.say(answer(edit, { state: 'refused', reason: 'Locked.' }));
+    const words = get('.table-words').textContent;
+    equal([whole, rows(), words.includes('a9'), words.includes('b9'), words.includes('Locked.')], [whole, [1, 2], true, true, true]);
+    await press('ArrowUp');
+    equal([whole, get('.table-words').textContent.includes('a9')], [whole, false]);
+    // What was dismissed does not come back with the next one.
+    if (whole) page.say({ ...ducts, last: all.at(-1).edit });
+    await click(get('[data-kind=add]'));
+    page.say(answer(sent('add')[2].edit, { state: 'refused', reason: 'Busy.' }));
+    equal([whole, get('.table-words').textContent], [whole, 'Busy.']);
+  }
+});
+
+test('Words of an empty new row are no blank value', async () => {
+  const { get, sent, page, rows } = await start();
+  await click(get('[data-kind=add]'));
+  // A table that lost the row without a word of why.
+  page.say({ ...ducts, last: sent('add')[0].edit });
+  equal([rows(), get('.table-words').textContent.includes('blank')], [[1, 2], false]);
+});
+
+test('A table before the answer leaves the new row as is', async () => {
+  const { get, sent, page } = await start({ ...ducts, head: { ...ducts.head, deletes: true, keys: [0] } });
+  for (let each = 0; each < 2; each++) await click(get('[data-kind=add]'));
+  const [first, second] = sent('add'), row = () => get(`[data-row="${second.row}"]`);
+  page.say({ ...ducts, head: { ...ducts.head, deletes: true, keys: [0] } });
+  equal([row().dataset.state, row().getAttribute('aria-description')], ['new', 'New, not saved yet']);
+  // The answer to the first leaves a press on the bin of the second alone.
+  const { left, top } = row().querySelector('.table-action button').getBoundingClientRect(), at = [left + 8, top + 8];
+  await mouse('mousePressed', ...at, { button: 'left', buttons: 1, clickCount: 1 });
+  page.say(answer(first.edit, { order: [1, 2, first.row] }));
+  await mouse('mouseReleased', ...at, { button: 'left', clickCount: 1 });
+  equal(sent('delete').map((each) => each.rows), [String(second.row)]);
 });
 
 test('A row of Add is not copied before its answer', async () => {

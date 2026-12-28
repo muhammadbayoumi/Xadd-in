@@ -3,6 +3,7 @@
 
 let last = 0;
 let lowest = 0;
+let lastAdd = 0;
 
 export const nextLine = () => --lowest;
 
@@ -14,6 +15,9 @@ export const received = (number: number, row = 0) => {
 
 /** The next edit's number: one row of them for all the tables of the page. */
 export const nextEdit = () => ++last;
+
+/** Whether the edit of this number was asked for before the last press on Add. */
+export const isBeforeAdd = (edit?: number) => edit !== undefined && edit < lastAdd;
 
 /** Check the entire envelope before spending an edit number. */
 export function fits(name: string, protocol: number, fields: object) {
@@ -42,6 +46,7 @@ export class Unanswered {
 
   /** A row that Add made, which waits for its answer as a value does. */
   added(row: number, edit: number) {
+    lastAdd = edit;
     this.pending.set(edit, { row, text: '' });
   }
 

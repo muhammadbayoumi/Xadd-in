@@ -160,6 +160,7 @@ export class Table {
   private readonly status: HTMLElement;
   private readonly events = new AbortController();
   private reason = '';
+  private gone = '';
   private first = true;
   private typed: number[] = [];
 
@@ -303,7 +304,8 @@ export class Table {
       else if (this.pending.waiting(id) || (this.editor.spot?.row === id && this.editor.busy)) kept.push(id);
       else {
         this.local.delete(id);
-        if (reasons.length) this.reason = reasons.join('\n');
+        // Every row that goes says so, until the next key or press.
+        if (reasons.length) this.reason = this.gone = lines(this.gone, ...reasons)!;
       }
     }
     return kept;
@@ -315,7 +317,8 @@ export class Table {
     this.pressedBin = undefined;
     received(last, lowest);
     // A row that it does not hold was refused, and it says why nothing can be added.
-    for (const done of this.pending.held(last)) this.explain(done, rows.some((row) => row.id === done.row) ? undefined : head.addOff);
+    const held = new Set(rows.map((row) => row.id));
+    for (const done of this.pending.held(last)) this.explain(done, held.has(done.row) ? undefined : head.addOff);
     const initial = this.first;
     this.first = false;
     const editing = this.editor.spot, adds = head.newRow !== undefined && head.none === undefined;
@@ -356,7 +359,7 @@ export class Table {
     }));
     for (const id of this.local.keys()) {
       const cells = this.columns.map(({ name }) => oldRows.get(id)?.cells[previous.findIndex(c => c.name === name)] ?? { text: '' });
-      this.rows.set(id, { cells });
+      this.rows.set(id, { ...oldRows.get(id), cells });
     }
     this.drawn.clear();
     this.covered = [];
@@ -403,7 +406,8 @@ export class Table {
   change(message: BodyToPage['rows'] | BodyToPage['answer']) {
     // Only where rows can have moved: the press itself takes the text of an open cell, and that answer comes before the release.
     // Add's own answer moves none where the row stands where the page put it.
-    const stays = 'edit' in message && this.pending.isAdd(message.edit) && message.order?.join() === this.order.join();
+    const stays = 'edit' in message && this.pending.isAdd(message.edit) && !!message.order
+      && [...message.order, ...this.order.filter((id) => this.local.has(id) && !message.order!.includes(id))].join() === this.order.join();
     if (message.order && !stays) this.pressedBin = undefined;
     const { marks = [], cells } = message;
     if (this.editor.spot && marks.some(m => m.row === this.editor.spot?.row && m.state === 'deleting')) this.finish(false, true);
@@ -871,6 +875,7 @@ export class Table {
   }
 
   private dismiss() {
+    this.gone = '';
     if (!this.reason) return;
     this.error = false;
     this.reason = '';

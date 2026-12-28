@@ -91,7 +91,7 @@ namespace mbi.window.pages
             public int Id { get; }
             public TablePart Began;
             public bool Sent;
-            // Made by Add, so an erased text does not take it away.
+            // Made by Add, so erasing what is in it does not take it away.
             public bool Asked;
             public string Reason;
             public Edit Delete;
@@ -351,7 +351,7 @@ namespace mbi.window.pages
                 // The value that waits owns the cell again: should it be refused, its text and the reason stand there.
                 cell.Newest = cell.Open.LastOrDefault()?.Edit.Numbers.Last() ?? edit;
             }
-            if (!line.Asked) DropEmpty(line);
+            DropEmpty(line);
             Tell(edit, CellState.Written, null, new[] { (line, column) });
         }
 
@@ -379,6 +379,14 @@ namespace mbi.window.pages
             string off = ReadOnlyWords ?? (begin ? AddReason : line == null ? RowGone : line.Delete != null ? _words.DeletingRowLocked : null);
             if (off != null || _cells.WorkedOut(column))
             {
+                // The row of Add has no value under it to show in its place.
+                if (line?.State == RowState.New && ReadOnlyWords != null && !_cells.WorkedOut(column) && !string.IsNullOrWhiteSpace(text))
+                {
+                    Typing lost = TypingOf(line, column);
+                    lost.Newest = number;
+                    lost.Refused = text;
+                    lost.Reason = off;
+                }
                 Tell(number, CellState.Refused, off ?? NothingTyped, line == null ? Nothing : new[] { (line, column) });
                 return;
             }
@@ -401,7 +409,7 @@ namespace mbi.window.pages
             {
                 SetLocal(line, column, value);
                 // A row with nothing of the user's in it makes no insert, and an insert that is not sent is never answered.
-                if (!line.Asked && DropEmpty(line) || value.IsBlank && !line.Sent || !HoldsValue(line))
+                if (DropEmpty(line) || value.IsBlank && !line.Sent || !HoldsValue(line))
                     Tell(number, CellState.Written, null, new[] { (line, column) });
                 else Insert(number, new[] { line }, column, text);
                 return;
@@ -907,6 +915,8 @@ namespace mbi.window.pages
 
         private bool DropEmpty(Line line)
         {
+            // The user asked for this one, and may stand in it. It goes when it is deleted, where the table has a way to.
+            if (line.Asked && Part.Schema.KeyHeaders.Count > 0) return false;
             if (line.State != RowState.New || line.Typed.Values.Any(c => c.Refused != null) || HoldsValue(line)) return false;
             _lines.Remove(line);
             return true;

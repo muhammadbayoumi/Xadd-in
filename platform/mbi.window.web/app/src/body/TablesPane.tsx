@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { on, post, protocol } from '../host';
 import type { Answer } from './messages';
-import { fits, nextEdit } from './table/edits';
+import { fits, isBeforeAdd, nextEdit } from './table/edits';
 import { Table } from './table/table';
 import { openMenu } from '../controls/menu.js';
 import { RowMenu } from './table/rows';
@@ -32,7 +32,8 @@ on('go', (place) => {
   const target = tableOf(place.table);
   if (!target || target.page !== place.page) return;
   // The window answers in order, so while Add waits for its answer this one is older than the press: the cursor is where the user put it.
-  if ([...open.values()].some(table => table.adding)) return;
+  // An undo has a second answer where Excel is long in reading, and that one can come after Add's.
+  if ([...open.values()].some(table => table.adding) || isBeforeAdd(place.edit)) return;
   for (const table of open.values()) table.cancelGo();
   const editor = [...open.values()].find(table => table.editing);
   (editor ?? target).requestGo(() => {

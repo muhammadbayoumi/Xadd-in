@@ -132,5 +132,6 @@ export interface BodyToPage {
     cells: ChangedCell[];
   };
   /** Row 0 names the new-row line. With stay the keyboard is not moved: the row was picked on a drawing. */
-  go: { page: string; table: string; row: number; column: string; stay?: boolean };
+  /** With the number of the undo or redo that it answers. */
+  go: { page: string; table: string; row: number; column: string; stay?: boolean; edit?: number };
 }

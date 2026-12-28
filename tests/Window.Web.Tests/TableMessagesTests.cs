@@ -249,7 +249,7 @@ namespace Window.Web.Tests
             Assert.Contains("\"edit\":1", answer);
             Assert.Contains("\"order\":[1,2,-4]", answer);
             Assert.Equal(-4, session.LowestRow);
-            table.Take(Edit(2, -4, "D-77"));
+            table.Take(Edit(2, -4, "D-77", "Mark"));
             Assert.Equal(new[] { 1, 2, -4 }, session.Rows);
             Assert.Throws<PageMessageException>(() => table.Take(Add(2, -5)));
             Assert.Throws<PageMessageException>(() => table.Take(Add(3, 5)));
@@ -275,7 +275,7 @@ namespace Window.Web.Tests
             PageMessage Add(int edit, int row) => PageMessage.Read("{\"t\":\"add\",\"v\":1,\"page\":\"ducts\",\"table\":\"ducts\",\"edit\":" + edit + ",\"row\":" + row + "}");
             table.Take(Add(1, -4));
             // Erased before the answer: the user is in the next cell of this row already.
-            table.Take(Edit(2, -4, ""));
+            table.Take(Edit(2, -4, "", "Mark"));
             Assert.Equal(new[] { 1, 2, -4 }, session.Rows);
             table.Take(Edit(3, -4, "A", "Size"));
             Assert.Equal(new[] { 1, 2, -4 }, session.Rows);
@@ -300,9 +300,32 @@ namespace Window.Web.Tests
             Assert.Contains("\"last\":1", texts.Last());
             Assert.Contains("\"addOff\":\"The project is read-only", texts.Last());
             page.Project.Edits.ReadOnly = false;
-            table.Take(Edit(2, -4, "D-77"));
+            table.Take(Edit(2, -4, "D-77", "Mark"));
             Assert.Equal(new CellState?[] { CellState.Refused, CellState.Refused }, page.Told[0].Where(a => a.Number.HasValue).Select(a => a.Became));
             Assert.Equal(new[] { 1, 2 }, session.Rows);
+        }
+
+        [Fact]
+        public void A_name_refused_in_the_row_of_Add_stays_in_its_cell()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var session = page.Sessions[0];
+            var table = page.Tables[0];
+            table.Whole();
+            var texts = Listen(table, session);
+            table.Take(PageMessage.Read("{\"t\":\"add\",\"v\":1,\"page\":\"ducts\",\"table\":\"ducts\",\"edit\":1,\"row\":-4}"));
+            page.Project.Edits.ReadOnly = true;
+            table.Take(Edit(2, -4, "D-77", "Mark"));
+            Assert.Contains("\"row\":-4", page.Cells(0) + texts.Last());
+            ShownCell cell = session.CellsOf(-4)[0];
+            Assert.Equal(("D-77", CellState.Refused), (cell.Text, cell.State));
+            Assert.StartsWith("The project is read-only", cell.Reason);
+            // Writable again, Escape gives the empty cell back, and the row takes a name.
+            page.Project.Edits.ReadOnly = false;
+            session.TakeBack(3, -4, "Mark");
+            Assert.Equal("", session.CellsOf(-4)[0].Text);
+            table.Take(Edit(4, -4, "D-78", "Mark"));
+            Assert.Equal("D-78", session.CellsOf(-4)[0].Text);
         }
 
         [Fact]
