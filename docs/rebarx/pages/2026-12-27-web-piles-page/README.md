@@ -29,7 +29,7 @@ Each sheet has the built page at the left, v26 in the middle and the frame at th
 
 These 215 rows come down to the 50 differences below: 3 open, 10 matched, 8 to the owner and 29 settled. Some differences stand in no list: v26 has nothing there, or the pictures found them.
 
-**What has to be mended before Gate 2:** nothing of this list. The three open differences do not hold it up: [#2543](https://github.com/muhammadbayoumi/Xadd-in/issues/2543), a mark that is cut at 600 × 400, and a line in the log. Nor do the questions to the owner, what phase 3 brings, and the two questions on numbers that Gate 2 asks with [#1395](https://github.com/muhammadbayoumi/Xadd-in/issues/1395). But the test that draws the page is red at 1100 × 640 until the line in the log is mended.
+**What has to be mended before Gate 2:** nothing of this list. The three open differences do not hold it up: [#2543](https://github.com/muhammadbayoumi/Xadd-in/issues/2543), a mark that is cut at 600 × 400 ([#2607](https://github.com/muhammadbayoumi/Xadd-in/issues/2607)), and a line in the log ([#2606](https://github.com/muhammadbayoumi/Xadd-in/issues/2606)). Nor do the questions to the owner, what phase 3 brings, and the two questions on numbers that Gate 2 asks with [#1395](https://github.com/muhammadbayoumi/Xadd-in/issues/1395). But the test that draws the page is red at 1100 × 640 until [#2606](https://github.com/muhammadbayoumi/Xadd-in/issues/2606) is mended and the page is built from it.
 
 ## What the owner's answers would change
 
@@ -54,8 +54,8 @@ Sizes are CSS px. Colours are Clay's, light, unless the row says more. Press a c
 | | Rows | v26 | Here | Close-up | Why |
 |---|---|---|---|---|---|
 | 1 | in no list | Cut-off and Toe whole beside the plan, in a card of about 414 px. In Mint the end of Toe is cut | With the plan open at 1100 no level can be read, in a card of 418 px: every Cut-off is `…`, and Toe is out of sight. So are the signs of the warnings: that of Cut-off stands from 731.8 to 747.8 px, and the column of the bin covers 719.2 to 753.2. Scrolled to its right end, the table shows both columns whole beside the name of the pile. The page opens with the pane closed, and all eight columns show then | [![beside-the-plan](crops/beside-the-plan.png)](crops/beside-the-plan.png) | Filed: [#2543](https://github.com/muhammadbayoumi/Xadd-in/issues/2543) |
-| 2 | in no list | No such mark | At 600 × 400 with the plan open, 13 px of Northing are in sight. The mark for a number that is cut, `…`, has 5 px of them, and shows two dots of its three | [![mark-cut](crops/mark-cut.png)](crops/mark-cut.png) | Found with these pictures, and not filed yet |
-| 3 | in no list | Nothing to compare | The window's log gets a line that the page failed, each time the pane is expanded or made small again while the elevation is open. On the screen nothing is wrong |  | Found with these pictures, and not filed yet |
+| 2 | in no list | No such mark | At 600 × 400 with the plan open, 13 px of Northing are in sight. The mark for a number that is cut, `…`, has 5 px of them, and shows two dots of its three | [![mark-cut](crops/mark-cut.png)](crops/mark-cut.png) | Filed: [#2607](https://github.com/muhammadbayoumi/Xadd-in/issues/2607) |
+| 3 | in no list | Nothing to compare | The window's log gets a line that the page failed, each time the pane is expanded or made small again while the elevation is open. On the screen nothing is wrong |  | Filed: [#2606](https://github.com/muhammadbayoumi/Xadd-in/issues/2606) |
 
 ### Matched
 
