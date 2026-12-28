@@ -648,6 +648,21 @@ namespace Window.WebView.Tests
             Assert.Equal(new[] { "open", "hung", "dispose" }, _made[0].Did);
         }
 
+        // #2630: the answer to a question from before the X said nothing about a browser that had hung since.
+        [Fact]
+        public void The_users_close_waits_for_the_answer_to_a_question_of_its_own()
+        {
+            _window.Open();
+            _page.Open();
+            _made[0].HungSince = true;
+            Assert.True(_made[0].Answered);
+            CloseAsTheUser();
+            PumpFor(300);
+            Assert.False(_window.IsDisposed);
+            for (int i = 0; i < 4 && !_window.IsDisposed; i++) Pump(() => _window.IsDisposed);
+            Assert.Equal(new[] { "open", "hung", "dispose" }, _made[0].Did);
+        }
+
         [Fact]
         public void A_browser_that_ends_while_the_user_closes_is_not_replaced()
         {
