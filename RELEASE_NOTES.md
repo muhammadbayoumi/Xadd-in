@@ -49,6 +49,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, a cell no longer keeps saying "Waiting for Excel" when you typed over a paste that was still waiting.
 - In a Windows contrast theme, Delete in the window's menus can now be read while the pointer is on it.
 - In RebarX, when fewer main bars continue down a pile, the sections spread the continuing bars around the cage and keep them in their original positions. The spacing check uses the same positions, including at laps.
+- On RebarX sheets, a section's spiral and ring details now stand beside it on one line, where the sheet has the width.
 - In RebarX's tables, a number with a comma in the wrong place is now refused. Before, 512343,80 was stored as 51234380 without a warning when Windows' decimal sign is a point.
 - In RebarX's lists, such as a bar's size, you can open and close the list while typing and go on: 1, then 2, is 12 again, not 2. After the arrow keys, Enter takes the item the list shows.
 - In RebarX, K-02 now warns of a ring longer than the stock bar only for zones with rings in the schedule.
