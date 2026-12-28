@@ -932,6 +932,11 @@ run the shell with fakes.
 
 #### 3.2.1 One window per module and workbook (D-S1)
 
+> **Changed for RebarX's web window** (the owner approved the design on 2026-12-26, #1956): one window in each host lists the open
+> projects, has no owner, and does not belong to a workbook. A press shows the project of the workbook in front, or what the window
+> showed last ([4.5 and 4.6](../rebarx/pages/2026-12-25-project-file/README.md)). What follows still holds for StationX, until its own turn, and for
+> RebarX's native window, until its button opens the new one.
+
 | | **A. Per module and workbook (recommended)** | B. Per module, following the active workbook | C. One unowned window per module |
 |---|---|---|---|
 | Owner | the workbook window it was opened from, for its whole life | re-owned at every workbook switch | none (the Log Viewer's model, `LogViewerPanel.cs:1603-1619`) |
@@ -2971,6 +2976,9 @@ Blocks: SP-S (SP-S7), SH-5, SH-10, SX-7.
 
 #### D-S1. One window per module and workbook, or one per module? (SH D-S1; CR-S7)
 
+> **Since 2026-12-26 the answer stands for StationX only** (#1956). RebarX's web window is one in each host and lists the open projects;
+> see the note at 3.2.1.
+
 MS 1.4 read the owner's words as one window per module; SH and SX build on one per module and workbook. This settles it.
 
 | Option | Effort | Risk | Impact | Maintenance |
@@ -3148,7 +3156,7 @@ what the answers change here, and wins over any line above it amends.
 | D-S7 | A | the Excel layer lives under `mbiXaddin/PlatformBridge/` |
 | D-X1 | A | one sheet per table |
 | D-P2 | A | the drawings are on screen in phase 1; printing (SH-11) and exports later |
-| D-S1 | A | one window per module and workbook |
+| D-S1 | A | one window per module and workbook (RebarX's web window: one in each host, #1956) |
 | D-X2 | **No LandXML in phase 1**, outside the options | SX-4 and SX-8 leave phase 1 (5.5-8.5 d); see below |
 | D-M1 | A | per plan and per region now (M2) |
 | D-M10 | A | M3 runs during phase 1 |
