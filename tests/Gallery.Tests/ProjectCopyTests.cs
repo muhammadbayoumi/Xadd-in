@@ -96,7 +96,7 @@ namespace Gallery.Tests
                         void TryWindow(string look, int before, int after)
                         {
                             using var window = WebProduct.Open(look, engine, new ShellSettingsFile(root, log), log, owner, project).Window;
-                            Until(() => Core(window) != null && Script(window, "!!document.querySelector('.tables table')") == "true");
+                            PilesPage.OpenPiles(window);
                             Script(window, "window.got = []; chrome.webview.addEventListener('message', e => got.push(e.data));"
                                 + " chrome.webview.postMessage({t:'ready',v:1}); 0");
                             Until(() => Script(window, "got.some(m => m.t === 'table')") == "true");

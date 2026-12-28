@@ -278,15 +278,23 @@ namespace mbi.platform.projects
             get { lock (_gate) return _kept.Version?.Content.ReadOnlyReason; }
         }
 
+        /// <summary>What a failed calculation tells the user when the log holds the reason.</summary>
+        public const string NotWorkedOut = "The results could not be worked out. The reason is in the Log Viewer.";
+
         /// <inheritdoc/>
         public void Check() => _checks.Start();
+
+        /// <inheritdoc/>
+        public ProjectFileResults Results
+        {
+            get { lock (_gate) return _results; }
+        }
 
         /// <inheritdoc/>
         public ReadResult ReadResults(TableSchema schema)
         {
             if (schema == null) throw new ArgumentNullException(nameof(schema));
-            ProjectFileResults results;
-            lock (_gate) results = _results;
+            ProjectFileResults results = Results;
             ResultTable table = results?.Sheets.Sheets.SelectMany(s => s.Tables).FirstOrDefault(t => string.Equals(t.Name, schema.DefaultName, StringComparison.OrdinalIgnoreCase));
             if (table == null) return ReadResult.Fail(WriteOutcome.Missing, "The project has no results in the table '" + schema.DefaultName + "'.");
             var store = new ProjectTables(Hasher);
@@ -394,7 +402,7 @@ namespace mbi.platform.projects
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
                 _log.Error("A project's results could not be worked out.", exception);
-                return "The results could not be worked out. The reason is in the Log Viewer.";
+                return NotWorkedOut;
             }
         }
 
