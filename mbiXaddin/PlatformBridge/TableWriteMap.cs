@@ -98,9 +98,12 @@ namespace mbiXaddin.PlatformBridge
         private static readonly IReadOnlyList<int> NoDeletes = new ReadOnlyCollection<int>(new int[0]);
         private static readonly IReadOnlyList<RowRef> NoRows = new ReadOnlyCollection<RowRef>(new RowRef[0]);
 
+        private static readonly IReadOnlyList<ColumnSpec> NoColumns = new ReadOnlyCollection<ColumnSpec>(new ColumnSpec[0]);
+
         private TableWritePlan(WriteResult refusal, IReadOnlyList<TableCellWrite> cells, IReadOnlyList<TableRowInsert> inserts,
-                               IReadOnlyList<int> deletes, IReadOnlyList<RowRef> inserted)
+                               IReadOnlyList<int> deletes, IReadOnlyList<RowRef> inserted, IReadOnlyList<ColumnSpec> newColumns = null)
         {
+            NewColumns = newColumns ?? NoColumns;
             Refusal = refusal;
             Cells = cells ?? NoCells;
             Inserts = inserts ?? NoInserts;
@@ -110,6 +113,12 @@ namespace mbiXaddin.PlatformBridge
 
         /// <summary>Why nothing may be changed; <c>null</c> when the plan holds.</summary>
         public WriteResult Refusal { get; }
+
+        /// <summary>
+        /// The product's columns that the table lacks and the plan's cells need, in the order they are added behind the table's own (#2643). They are added
+        /// before anything else; the cells count them in already.
+        /// </summary>
+        public IReadOnlyList<ColumnSpec> NewColumns { get; }
 
         /// <summary>The cells a write sets.</summary>
         public IReadOnlyList<TableCellWrite> Cells { get; }
@@ -125,12 +134,12 @@ namespace mbiXaddin.PlatformBridge
 
         public static TableWritePlan Refused(WriteResult refusal) => new TableWritePlan(refusal, null, null, null, null);
 
-        public static TableWritePlan ForCells(IReadOnlyList<TableCellWrite> cells) =>
-            new TableWritePlan(null, new ReadOnlyCollection<TableCellWrite>(cells.ToList()), null, null, null);
+        public static TableWritePlan ForCells(IReadOnlyList<TableCellWrite> cells, IReadOnlyList<ColumnSpec> newColumns) =>
+            new TableWritePlan(null, new ReadOnlyCollection<TableCellWrite>(cells.ToList()), null, null, null, newColumns);
 
-        public static TableWritePlan ForInserts(IReadOnlyList<TableRowInsert> inserts, IReadOnlyList<RowRef> inserted) =>
+        public static TableWritePlan ForInserts(IReadOnlyList<TableRowInsert> inserts, IReadOnlyList<RowRef> inserted, IReadOnlyList<ColumnSpec> newColumns) =>
             new TableWritePlan(null, null, new ReadOnlyCollection<TableRowInsert>(inserts.ToList()), null,
-                               new ReadOnlyCollection<RowRef>(inserted.ToList()));
+                               new ReadOnlyCollection<RowRef>(inserted.ToList()), newColumns);
 
         public static TableWritePlan ForDeletes(IReadOnlyList<int> deletes) =>
             new TableWritePlan(null, null, null, new ReadOnlyCollection<int>(deletes.ToList()), null);
@@ -141,7 +150,8 @@ namespace mbiXaddin.PlatformBridge
     /// <see cref="ITableStore"/>'s promises as <see cref="ProjectTables"/> keeps them: a row is proved by its key at its
     /// sheet row (else <see cref="WriteOutcome.Moved"/>), a cell by the value the window saw (else
     /// <see cref="WriteOutcome.Conflict"/>), a column by its header, trimmed and ignoring case, the first column winning (else
-    /// <see cref="WriteOutcome.Missing"/>). A plan that cannot prove all of it changes nothing.
+    /// <see cref="WriteOutcome.Missing"/>). A column of the product that the table lacks comes with its first value
+    /// (<see cref="TableWritePlan.NewColumns"/>). A plan that cannot prove all of it changes nothing.
     /// </summary>
     internal static class TableWriteMap
     {
@@ -158,6 +168,7 @@ namespace mbiXaddin.PlatformBridge
 
             TableSnapshot table = read.Snapshot;
             var cells = new List<TableCellWrite>();
+            var more = new List<ColumnSpec>();
             foreach (CellWrite write in writes)
             {
                 if (write == null) throw new ArgumentException("A write is missing.", nameof(writes));
@@ -165,11 +176,17 @@ namespace mbiXaddin.PlatformBridge
                 WriteResult refused = Prove(table, write.Row, out row);
                 if (refused != null) return TableWritePlan.Refused(refused);
                 int column = ColumnOf(table, write.Header);
-                if (column < 0) return TableWritePlan.Refused(NoColumn(write.Header));
-                if (row[write.Header] != write.Expected)
+                ColumnSpec missing = column < 0 ? schema.ColumnToAdd(write.Header) : null;
+                if (column < 0 && missing == null) return TableWritePlan.Refused(NoColumn(write.Header));
+                if (missing != null ? !write.Expected.IsBlank : row[write.Header] != write.Expected)
                 {
                     return TableWritePlan.Refused(WriteResult.Fail(WriteOutcome.Conflict, "'" + write.Header + "' on row " +
                         Number(write.Row.SheetRow) + " no longer holds the value the window saw."));
+                }
+                if (missing != null)
+                {
+                    if (write.Value.IsBlank) continue;
+                    column = PlaceOf(table, missing, more);
                 }
                 if (write.IsHeld && table.HoldsFormula(write.Row.SheetRow, column))
                 {
@@ -178,12 +195,12 @@ namespace mbiXaddin.PlatformBridge
                 }
                 cells.Add(new TableCellWrite(write.Row.SheetRow - table.HeaderRow, column + 1, Value2Of(write.Value, write.IsHeld, schema.FindColumn(write.Header))));
             }
-            return TableWritePlan.ForCells(cells);
+            return TableWritePlan.ForCells(cells, more);
         }
 
         /// <summary>
-        /// Plans an insert at a body position counted from 0 (the table's body as read, blank rows included); values under
-        /// headers the table lacks are dropped, and only the cells given a value are written.
+        /// Plans an insert at a body position counted from 0 (the table's body as read, blank rows included). A value under a column of the product that the
+        /// table lacks brings it; one under another header the table lacks is dropped. Only the cells given a value are written.
         /// </summary>
         internal static TableWritePlan Insert(ReadResult read, TableSchema schema, int position,
                                               IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows)
@@ -200,6 +217,7 @@ namespace mbiXaddin.PlatformBridge
 
             var inserts = new List<TableRowInsert>();
             var inserted = new List<RowRef>();
+            var more = new List<ColumnSpec>();
             for (int i = 0; i < rows.Count; i++)
             {
                 IReadOnlyDictionary<string, CellValue> values = rows[i];
@@ -212,8 +230,11 @@ namespace mbiXaddin.PlatformBridge
                 {
                     if (value.Key == null) throw new ArgumentException("A header is missing.", nameof(rows));
                     int column = ColumnOf(table, value.Key);
-                    if (column < 0 || kept.ContainsKey(table.Headers[column])) continue;
-                    kept.Add(table.Headers[column], value.Value);
+                    ColumnSpec missing = column < 0 && !value.Value.IsBlank ? schema.ColumnToAdd(value.Key) : null;
+                    if (missing != null) column = PlaceOf(table, missing, more);
+                    string header = missing?.Header ?? (column < 0 ? null : table.Headers[column]);
+                    if (header == null || kept.ContainsKey(header)) continue;
+                    kept.Add(header, value.Value);
                     if (!value.Value.IsBlank) cells.Add(new TableCellWrite(1, column + 1, Value2Of(value.Value, values is RowCells, schema.FindColumn(value.Key))));
                 }
 
@@ -225,7 +246,7 @@ namespace mbiXaddin.PlatformBridge
                 inserts.Add(new TableRowInsert(at + 1, position == body, new ReadOnlyCollection<TableCellWrite>(cells), values is RowCells held && held.LeavesFilled));
                 inserted.Add(new RowRef(TableReading.KeyOf(schema, kept), sheetRow));
             }
-            return TableWritePlan.ForInserts(inserts, inserted);
+            return TableWritePlan.ForInserts(inserts, inserted, more);
         }
 
         // What a cell held, such as a deleted row's that comes back, has each text written as the text it was, in any column: Excel would read a 1-01
@@ -367,6 +388,17 @@ namespace mbiXaddin.PlatformBridge
         internal static WriteResult Locked(string sheetName) =>
             WriteResult.Fail(WriteOutcome.Locked, "The sheet '" + sheetName + "' is protected.");
 
+        /// <summary>
+        /// A column that the table lacks has no room. Excel moves what stands to the right of a table, in the table's rows only: a list beside it would be torn
+        /// apart, and another table is refused with the code of a busy Excel (<see cref="ExcelRefusals"/>), so that the edit would wait for good.
+        /// </summary>
+        internal static WriteResult NoRoom(string header, string sheetName) => WriteResult.Fail(WriteOutcome.NoColumn,
+            "The column '" + header + "' has no room on the sheet '" + sheetName + "': something stands to the right of the table, or the sheet ends there. Make room, then try again.");
+
+        /// <summary>Excel refused to add a column, and gives no reason.</summary>
+        internal static WriteResult NotAdded(string header, string sheetName) => WriteResult.Fail(WriteOutcome.NoColumn,
+            "Excel did not add the column '" + header + "' on the sheet '" + sheetName + "'. If a cell is being edited there, finish it. If cells to the right of the table are merged, unmerge them. Then try again.");
+
         // A table not read: its read's outcome and detail.
         private static WriteResult NotRead(ReadResult read) => WriteResult.Fail(read.Outcome, read.Detail);
 
@@ -389,6 +421,13 @@ namespace mbiXaddin.PlatformBridge
                 if (string.Equals(table.Headers[c], wanted, StringComparison.OrdinalIgnoreCase)) return c;
             }
             return -1;
+        }
+
+        // Where a column that the table lacks comes to stand, from 0: behind the table's own. It is put among those to add.
+        private static int PlaceOf(TableSnapshot table, ColumnSpec missing, List<ColumnSpec> more)
+        {
+            if (!more.Contains(missing)) more.Add(missing);
+            return table.Headers.Count + more.IndexOf(missing);
         }
 
         private static WriteResult NoColumn(string header) =>

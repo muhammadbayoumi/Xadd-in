@@ -9,7 +9,8 @@ namespace mbi.platform.editing
     /// <summary>
     /// A project's tables, held in memory (#1956, task 2): the store its <see cref="EditService"/> writes to, on every host and
     /// with no workbook. A table is whole: a column the product does not know, such as one a newer build added, keeps its header
-    /// and its values through every write, so it goes back to the file as it came. Rows stand one under the other from the row
+    /// and its values through every write, so it goes back to the file as it came. One that the product knows and the table lacks, such as one added since
+    /// the project was made, comes with its first value, as the last (#2643). Rows stand one under the other from the row
     /// under the headers, as in a sheet, so a <see cref="RowRef"/> means the same here and there.
     /// <para>
     /// A table that something else changed, such as a file read again, is put here whole (<see cref="Put"/>); then the project marks
@@ -96,7 +97,8 @@ namespace mbi.platform.editing
             WriteResult refused = Begin(schema, out table);
             if (refused != null) return refused;
 
-            var targets = new List<(int Index, int Column)>();
+            var targets = new List<(int Index, int Column, CellValue Value)>();
+            var more = new List<string>();
             foreach (CellWrite write in writes)
             {
                 if (write == null) throw new ArgumentException("A write is missing.", nameof(writes));
@@ -104,16 +106,19 @@ namespace mbi.platform.editing
                 refused = Prove(schema, table, write.Row, out index);
                 if (refused != null) return refused;
                 int column = table.ColumnOf(write.Header);
-                if (column < 0) return WriteResult.Fail(WriteOutcome.Missing, "The table has no column '" + write.Header + "'.");
-                if (table.Rows[index][column] != write.Expected)
+                ColumnSpec missing = column < 0 ? schema.ColumnToAdd(write.Header) : null;
+                if (column < 0 && missing == null) return WriteResult.Fail(WriteOutcome.Missing, "The table has no column '" + write.Header + "'.");
+                if (missing != null ? !write.Expected.IsBlank : table.Rows[index][column] != write.Expected)
                 {
                     return WriteResult.Fail(WriteOutcome.Conflict, "'" + write.Header + "' on row " + Row(write.Row.SheetRow) +
                                                                    " no longer holds the value the window saw.");
                 }
-                targets.Add((index, column));
+                if (missing == null) targets.Add((index, column, write.Value));
+                else if (!write.Value.IsBlank) targets.Add((index, table.PlaceOf(missing, more), write.Value));
             }
 
-            for (int w = 0; w < writes.Count; w++) table.Rows[targets[w].Index][targets[w].Column] = writes[w].Value;
+            table.Add(more);
+            foreach ((int index, int column, CellValue value) in targets) table.Rows[index][column] = value;
             return WriteResult.Written;
         }
 
@@ -128,10 +133,18 @@ namespace mbi.platform.editing
             if (position < 0 || position > table.Rows.Count)
                 return WriteResult.Fail(WriteOutcome.Missing, "The table has no body position " + Row(position) + ".");
 
+            if (rows.Contains(null)) throw new ArgumentException("A row is missing.", nameof(rows));
+            var more = new List<string>();
+            foreach (KeyValuePair<string, CellValue> value in rows.SelectMany(values => values).Where(v => !v.Value.IsBlank && table.ColumnOf(v.Key) < 0))
+            {
+                ColumnSpec missing = schema.ColumnToAdd(value.Key);
+                if (missing != null) table.PlaceOf(missing, more);
+            }
+            table.Add(more);
+
             var added = new List<CellValue[]>();
             foreach (IReadOnlyDictionary<string, CellValue> values in rows)
             {
-                if (values == null) throw new ArgumentException("A row is missing.", nameof(rows));
                 var cells = new CellValue[table.Headers.Length];
                 foreach (KeyValuePair<string, CellValue> value in values)
                 {
@@ -222,9 +235,26 @@ namespace mbi.platform.editing
 
             public int HeaderRow { get; }
 
-            public string[] Headers { get; }
+            public string[] Headers { get; private set; }
 
             public List<CellValue[]> Rows { get; } = new List<CellValue[]>();
+
+            /// <summary>Where a column that the table lacks comes to stand, behind its own; it is put among those to add.</summary>
+            public int PlaceOf(ColumnSpec missing, List<string> more)
+            {
+                int place = more.IndexOf(missing.Header);
+                if (place >= 0) return Headers.Length + place;
+                more.Add(missing.Header);
+                return Headers.Length + more.Count - 1;
+            }
+
+            /// <summary>Adds columns behind its own, blank in every row.</summary>
+            public void Add(IReadOnlyCollection<string> headers)
+            {
+                if (headers.Count == 0) return;
+                Headers = Headers.Concat(headers).ToArray();
+                for (int r = 0; r < Rows.Count; r++) Rows[r] = Rows[r].Concat(new CellValue[headers.Count]).ToArray();
+            }
 
             /// <summary>The first column under this header, matched as <see cref="TableHeaders"/> says; -1 when none.</summary>
             public int ColumnOf(string header)
@@ -282,6 +312,32 @@ namespace mbi.platform.editing
 
         /// <summary>Its rows, in order, each with one value for each header.</summary>
         public IReadOnlyList<IReadOnlyList<CellValue>> Rows { get; }
+
+        /// <summary>
+        /// This table with the columns of the product that it lacks and another version of it holds something in, blank, behind its own; the table itself where
+        /// there is none (<see cref="TableSchema.ColumnToAdd"/>, #2643).
+        /// </summary>
+        /// <param name="schema">The table.</param>
+        /// <param name="other">The other version.</param>
+        /// <param name="before">What both come from, or null: a column that held something there is gone here, and not new in the other.</param>
+        internal TableContent WithNewColumnsOf(TableSchema schema, TableContent other, TableContent before = null)
+        {
+            string[] more = Enumerable.Range(0, other.Headers.Count).Where(c => other.Rows.Any(r => !r[c].IsBlank)).Select(c => schema.ColumnToAdd(other.Headers[c])?.Header)
+                .Where(h => h != null && !HasColumn(h) && (before == null || !before.HoldsIn(h))).Distinct(TableHeaders.Comparer).ToArray();
+            return more.Length == 0 ? this : new TableContent(TableId, ExcelName, HeaderRow, Headers.Concat(more).ToList(), Rows.Select(r => r.Concat(new CellValue[more.Length]).ToList()));
+        }
+
+        /// <summary>This table without the product's columns that hold nothing and that another version of it lacks: such a one tells nothing.</summary>
+        internal TableContent WithoutBlankOnes(TableSchema schema, TableContent other)
+        {
+            int[] kept = Enumerable.Range(0, Headers.Count).Where(c => schema.ColumnToAdd(Headers[c]) == null || other.HasColumn(Headers[c]) || Rows.Any(r => !r[c].IsBlank)).ToArray();
+            return kept.Length == Headers.Count ? this : new TableContent(TableId, ExcelName, HeaderRow, kept.Select(c => Headers[c]).ToList(), Rows.Select(r => kept.Select(c => r[c]).ToList()));
+        }
+
+        private bool HasColumn(string header) => Headers.Any(h => TableHeaders.Comparer.Equals(TableHeaders.Normalize(h), TableHeaders.Normalize(header)));
+
+        private bool HoldsIn(string header) => Enumerable.Range(0, Headers.Count)
+            .Any(c => TableHeaders.Comparer.Equals(TableHeaders.Normalize(Headers[c]), TableHeaders.Normalize(header)) && Rows.Any(r => !r[c].IsBlank));
 
         /// <summary>
         /// Whether the two hold the same: the same headers, and the same value in each cell, row by row. Rows that are blank at the end

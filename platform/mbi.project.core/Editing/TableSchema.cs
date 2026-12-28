@@ -107,5 +107,15 @@ namespace mbi.platform.editing
             ColumnSpec column;
             return header != null && _byHeader.TryGetValue(TableHeaders.Normalize(header), out column) ? column : null;
         }
+
+        /// <summary>
+        /// The column with this header that a table which lacks it gets with its first value (#2643), or <c>null</c>: a project made before the product had the
+        /// column takes a value in it like any other. Not a key column: without one, no row of the table is known from another.
+        /// </summary>
+        public ColumnSpec ColumnToAdd(string header)
+        {
+            ColumnSpec column = FindColumn(header);
+            return column == null || KeyHeaders.Contains(column.Header, TableHeaders.Comparer) ? null : column;
+        }
     }
 }
