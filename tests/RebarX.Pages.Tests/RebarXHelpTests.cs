@@ -1,0 +1,134 @@
+using System.Globalization;
+using System.Linq;
+using mbi.platform.editing;
+using mbi.platform.window;
+using mbi.rebarx.core;
+using mbi.rebarx.pages;
+using mbi.rebarx.project;
+using mbi.rebarx.ui;
+using mbi.window.pages;
+using Xunit;
+
+namespace RebarX.Pages.Tests
+{
+    public sealed partial class RebarXProductPagesTests
+    {
+        private RebarXParts HelpParts()
+        {
+            Open("12-three-types");
+            var work = (RebarXProject)_project.Work;
+            return new RebarXParts(work.ReadOf, new RebarXResults(work.Core), new CageZones(work.ReadOf));
+        }
+
+        [Fact]
+        public void RebarXHelpTests_every_column_has_words_in_the_order_shown()
+        {
+            var parts = HelpParts();
+            var numbers = NumberFormatInfo.InvariantInfo;
+            foreach (var schema in RebarXTables.All)
+            {
+                var part = parts.Of(schema, () => numbers);
+                if (part == null) continue;
+                using var session = new TableSession(_project.Edits, part, new EditNumbers(), numbers);
+                var cells = new TableCells(part, numbers);
+                var sections = RebarXHelp.Of(part, null).Sections;
+                Assert.True(sections.Count == 2, $"Missing Help words for {schema.DefaultName} / {string.Join(", ", session.Headers)}");
+                var all = sections[1];
+                Assert.Equal("Every column", all.Title);
+                foreach (string header in session.Headers)
+                {
+                    string name = cells.HeaderText(header);
+                    var fact = all.Facts.SingleOrDefault(f => f.Name == name);
+                    Assert.True(fact != null, $"Missing Help words for {schema.DefaultName} / {header}");
+                    Assert.InRange(fact.Value.Length, 1, 120);
+                    Assert.EndsWith(".", fact.Value);
+                    Assert.DoesNotMatch(@"#\d|\b[A-Z]{1,2}(-[A-Z]{1,2})?-?\d{1,2}\b", fact.Value.Replace("P1-04", ""));
+                    var derived = part.Derived.SingleOrDefault(d => d.Header == header);
+                    if (derived != null) Assert.Equal(derived.Description, fact.Value);
+
+                    var body = RebarXHelp.Of(part, header);
+                    Assert.Equal(FactsLook.Words, body.Look);
+                    Assert.Equal("About · " + header, body.Title);
+                    Assert.Equal(2, body.Sections.Count);
+                    Assert.True(body.Sections[0].Card);
+                    var card = Assert.Single(body.Sections[0].Facts);
+                    Assert.Equal((name, fact.Value), (card.Name, card.Value));
+                    Assert.Equal(name, Assert.Single(body.Sections[1].Facts, f => f.Current).Name);
+                }
+                Assert.Equal(session.Headers.Select(cells.HeaderText), all.Facts.Select(f => f.Name));
+            }
+        }
+
+        [Fact]
+        public void RebarXHelpTests_first_column_or_directions_when_no_column_is_selected()
+        {
+            var piles = HelpParts().Of(RebarXTables.Piles, () => NumberFormatInfo.InvariantInfo);
+            Assert.Equal("About · Pile", RebarXHelp.Of(piles, null).Title);
+            Assert.Equal("About · Pile", RebarXHelp.Of(piles, "Pitch").Title);
+            var none = RebarXHelp.Of(null, null);
+            Assert.Equal(("Help", FactsLook.Words), (none.Title, none.Look));
+            Assert.Empty(none.Sections);
+            Assert.Equal("Open Pile types, Cage, Piles or Pile caps to read about its columns.", none.None);
+        }
+
+        [Fact]
+        public void RebarXHelpTests_words_for_each_input()
+        {
+            var parts = HelpParts();
+            void Check(TableSchema schema, string header, string words)
+            {
+                var part = parts.Of(schema, () => NumberFormatInfo.InvariantInfo);
+                var body = RebarXHelp.Of(part, header);
+                Assert.Equal("About · " + header, body.Title);
+                Assert.Equal(words, Assert.Single(body.Sections[0].Facts).Value);
+            }
+
+            Check(RebarXTables.PileTypes, "Type", "The type's mark. It starts every bar mark, such as P1-04.");
+            Check(RebarXTables.PileTypes, "Diameter", "The pile's diameter.");
+            Check(RebarXTables.PileTypes, "Cover", "The clear cover from the pile's face to the cage. Left blank, it is the Cover in Settings.");
+            Check(RebarXTables.PileTypes, "Cage length", "The cage's length, from its top at the cut-off down.");
+            Check(RebarXTables.PileTypes, "Pile count", "Counted from Piles when the type has rows there, else the number typed here. The schedule multiplies by it.");
+            Check(RebarXTables.PileTypes, "Bottom cover", "The clear cover from the cage's bottom to the toe. Left blank, it is the Bottom cover in Settings.");
+            Check(RebarXTables.PileTypes, "CSL tube count", "How many CSL tubes the cage has, 0 for none. Left blank, it follows the Diameter.");
+            Check(RebarXTables.PileTypes, "Test pile", "Yes marks a type whose piles are test piles.");
+            foreach (var zone in new[] { RebarXTables.LongitudinalZones, RebarXTables.SpiralZones, RebarXTables.RingZones })
+            {
+                Check(zone, "Type", "A mark from Pile types.");
+                Check(zone, "No.", "The zone's number, counted from the top of the cage.");
+                Check(zone, "Length", "The zone's length. It is the only depth typed: From–to follows from the lengths above it.");
+            }
+            Check(RebarXTables.LongitudinalZones, "Count", "How many longitudinal bars run in the zone, bundled or not.");
+            Check(RebarXTables.LongitudinalZones, "Bar", "The bar diameter. A change between zones is lapped as Settings says.");
+            Check(RebarXTables.LongitudinalZones, "Bars per bundle", "2 or 3 where bars stand side by side in bundles. Left blank, single bars.");
+            Check(RebarXTables.SpiralZones, "Bar", "The spiral bar's diameter.");
+            Check(RebarXTables.SpiralZones, "Pitch", "The height of one turn.");
+            Check(RebarXTables.RingZones, "Bar", "The ring bar's diameter.");
+            Check(RebarXTables.RingZones, "Spacing", "The distance between rings.");
+            Check(RebarXTables.Piles, "Pile", "The pile's own mark, as on the setting-out plan. Each pile has one row, and no two rows share a mark.");
+            Check(RebarXTables.Piles, "Type", "A mark from Pile types. It gives the pile its diameter, cage and bars; each row counts as one pile of that type.");
+            Check(RebarXTables.Piles, "Easting", "The pile centre's easting on the project grid. The site plan uses it.");
+            Check(RebarXTables.Piles, "Northing", "The pile centre's northing on the project grid. The site plan uses it.");
+            Check(RebarXTables.Piles, "Cut-off", "The level where the pile is cut. The cage starts here.");
+            Check(RebarXTables.Piles, "Toe", "The level of the pile's bottom. With Cut-off it checks the cage length.");
+            Check(RebarXTables.Piles, "Platform", "The level of the working platform. Left blank, none.");
+            Check(RebarXTables.Piles, "On key plan", "Yes for each pile that the key plan shows when Key plan piles in Settings is Chosen piles.");
+            Check(RebarXTables.Piles, "Cap", "The pile cap it stands under, one of Pile caps. Left blank, none.");
+            Check(RebarXTables.PileCaps, "Cap", "The cap's name, which Piles uses.");
+            Check(RebarXTables.PileCaps, "Thickness", "The cap's thickness, typed once for every pile under it.");
+            Check(RebarXTables.PileTypes, "Mass", RebarXColumnWords.Mass);
+            Assert.Equal("Cover (mm)", RebarXHelp.Of(Types, "Cover").Sections[0].Facts[0].Name);
+            Assert.Equal("Mass (kg)", RebarXHelp.Of(Types, "Mass").Sections[0].Facts[0].Name);
+        }
+
+        [Fact]
+        public void RebarXHelpTests_names_match_pages_columns_and_choices()
+        {
+            Assert.Equal(new[] { "Pile types", "Cage", "Piles", "Pile caps", "Settings" },
+                new[] { RebarXPages.PileTypesPage, RebarXPages.CagePage, RebarXPages.PilesPage, RebarXPages.PileCapsPage, RebarXPages.SettingsPage }
+                    .Select(id => RebarXPages.Of(id).Title));
+            Assert.Equal("Key plan piles", RebarXTables.HeaderOf(PileTables.Settings, PileTables.KeyPlanPiles));
+            Assert.Equal("Chosen piles", RebarXTables.ChoiceText(PileTables.Settings, PileTables.KeyPlanPiles, (int)KeyPlanPiles.ChosenPiles));
+            Assert.Equal("From–to", RebarXDerived.SpanHeader);
+        }
+    }
+}
