@@ -30,6 +30,7 @@ namespace mbi.window.web
         internal bool SidebarOverPage => _share.SidebarOverPage;
         internal bool SidePaneOpen => _share.SidePaneOpen;
         internal bool Expanded => _share.Expanded;
+        internal int PageWidth => _share.PageWidth;
         internal int SidePaneWidth => _share.SidePaneWidth;
         internal bool PaneOnLeft => _share.PaneOnLeft;
 
