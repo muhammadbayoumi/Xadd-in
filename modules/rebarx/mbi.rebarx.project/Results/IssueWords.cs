@@ -140,7 +140,7 @@ namespace mbi.rebarx.ui.results
                     break;
                 }
                 default:
-                    if (!FindingWords.TryWord(issue, data, out title, out detail) && !PileWords.TryWord(issue, data, project, drawn ?? (type => true), out title, out detail)) return false;
+                    if (!FindingWords.TryWord(issue, data, reference, out title, out detail) && !PileWords.TryWord(issue, data, project, drawn ?? (type => true), out title, out detail)) return false;
                     break;
             }
             if (data.Failed)
@@ -321,7 +321,18 @@ namespace mbi.rebarx.ui.results
             internal string Mm(string key)
             {
                 double value = Number(key);
-                return Failed ? "" : value.ToString("#,0.#", CultureInfo.InvariantCulture);
+                return Failed ? "" : Millimetres(value);
+            }
+
+            internal static string Millimetres(double value) => value.ToString("#,0.#", CultureInfo.InvariantCulture);
+
+            internal double ParseNumber(string text)
+            {
+                double value;
+                if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+                    && !double.IsNaN(value) && !double.IsInfinity(value)) return value;
+                Failed = true;
+                return 0;
             }
 
             /// <summary>A length as typed, to six decimals: one of 145.04 never reads as the 145 made in its place.</summary>
@@ -381,14 +392,7 @@ namespace mbi.rebarx.ui.results
                 return Number(key) == value;
             }
 
-            internal double Number(string key)
-            {
-                double value;
-                if (double.TryParse(Text(key), NumberStyles.Float, CultureInfo.InvariantCulture, out value)
-                    && !double.IsNaN(value) && !double.IsInfinity(value)) return value;
-                Failed = true;
-                return 0;
-            }
+            internal double Number(string key) => ParseNumber(Text(key));
         }
     }
 }
