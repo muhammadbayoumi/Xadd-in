@@ -126,6 +126,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - RebarX now gives identical bars in a pile one bar mark, with their counts added, so each bar is cut and bundled once.
 - In RebarX, where two spiral zones of a pile meet, the schedule now includes the lap between them. Before, the two spirals met with no lap, so a little steel was missing. With the same bar, the lower zone's spiral starts early and runs one spiral lap beside the one above, measured along the bar. Where the bar size changes, the lap follows Settings' Bar past size change, as the main bars do: by default the larger bar runs on. Bar lengths, weights and the Cage page's Turns and Spiral length change for piles with more than one spiral zone. The sheets do not draw this lap yet.
 - In RebarX's window, Ctrl+Z takes back your last change and Ctrl+Y brings it back, and the window shows you where it was. If you type over a formula in the window, Ctrl+Z brings back its value, not the formula.
+- On RebarX sheets, a long note now goes on to a next line instead of running past the frame.
 - A long project name now prints whole on RebarX's sheets, on up to three lines and then smaller. Before, it ran past the sheet's edge and was cut.
 - RebarX now warns you in Settings if the project name still prints past its block after fitting it on up to three lines in smaller type. You can still print the sheets.
 - If a row's name reappears elsewhere with different details while Excel is busy, the window now explains why it skipped the waiting edit.

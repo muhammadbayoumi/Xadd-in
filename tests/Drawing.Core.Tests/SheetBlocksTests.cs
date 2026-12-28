@@ -17,6 +17,45 @@ namespace Platform.Tests.Drawing
     /// </summary>
     public class SheetBlocksTests
     {
+        private static double HalfEm(string text) => text.Length * 0.5;
+        private static IReadOnlyList<string> Wrap(string text, int characters) =>
+            SheetBlockContent.NoteLines(text, 9 + 1.5 + characters * 1.1, HalfEm);
+
+        /// <summary>An exact fit keeps all spaces. Only a longer note is split into words.</summary>
+        [Fact]
+        public void NoteLinesAtTheLimit()
+        {
+            Assert.Equal(new[] { "AA  BB" }, Wrap("AA  BB", 6));
+            Assert.Equal(new[] { "AA BBB" }, Wrap("AA BBB", 6));
+            Assert.Equal(new[] { "AA", "BBBB" }, Wrap("AA BBBB", 6));
+            Assert.Equal(new[] { "A 600", "mmX" }, Wrap("A 600 mmX", 5));
+            Assert.Equal(new[] { "AA BB", "CC DD", "EE" }, Wrap("AA   BB CC DD EE", 5));
+            Assert.Equal(new[] { "A", "LONGWORD", "B" }, Wrap("A LONGWORD B", 5));
+        }
+
+        /// <summary>Keep each measurement together even if it exceeds the line width.</summary>
+        [Theory]
+        [InlineData("50d", "=600")]
+        [InlineData("50d =", "600")]
+        [InlineData("600", "(H12)")]
+        [InlineData("600", "mm")]
+        [InlineData("600", "mm.")]
+        [InlineData("600", "mm,")]
+        [InlineData("50d", "= 600 mm (H12)")]
+        public void NoteLinesKeepUnits(string left, string right)
+        {
+            string group = left + " " + right;
+            Assert.Equal(new[] { "A", group }, Wrap("A " + group, left.Length + 2));
+        }
+
+        /// <summary>Both the note and the measure are required.</summary>
+        [Fact]
+        public void NoteLinesRequireTextAndWidth()
+        {
+            Assert.Throws<ArgumentNullException>(() => SheetBlockContent.NoteLines(null, 150, HalfEm));
+            Assert.Throws<ArgumentNullException>(() => SheetBlockContent.NoteLines("A", 150, null));
+        }
+
         private const int Digits = 9;
 
         // The A1 sheet's right-hand column, inside the 10 mm frame (#610 step 11, #1118).

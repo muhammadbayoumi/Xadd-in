@@ -52,7 +52,7 @@ namespace mbi.rebarx.ui
             if (font != null) return SheetFont.Width(font);
             if (!_fontFailureLogged)
             {
-                _log?.Warning("RebarX could not read the font Segoe UI (" + error.GetType().Name + "). The project name prints on one line.");
+                _log?.Warning("RebarX could not read the font Segoe UI (" + error.GetType().Name + "). The project name prints on one line, and long notes are not wrapped.");
                 _fontFailureLogged = true;
             }
             return null;
@@ -302,7 +302,7 @@ namespace mbi.rebarx.ui
                 int scheduleSheet = RebarXScheduleSheet.NumberOf(type);
                 var own = SheetNotes.Lines(type, Schedule.Preferences, Array.Empty<string>(), scheduleSheet);
                 var notes = Notes.Count == 0 ? own : SheetNotes.Lines(type, Schedule.Preferences, Notes, scheduleSheet);
-                fit = RebarXListsSheet.Fit(type, notes, own, Revisions, References, Schedule.KeyPlan(type));
+                fit = RebarXListsSheet.Fit(type, notes, own, Revisions, References, Schedule.KeyPlan(type), ProjectWidth());
                 _fits.Add(type, fit);
             }
             return fit;
