@@ -914,8 +914,15 @@ namespace Window.Pages.Tests
             Assert.Equal("Excel saved the workbook as Ramp.xlsx, so it is not Tower A's any more. Open that file here to go on with it.", Says);
             Assert.DoesNotContain("800", Here);
             _one.Project.Set("types", "P2", "Diameter", 700);
+
+            // A save that is refused does not make that untrue.
+            _rig.Files.Refusal = new ProjectFileSaved(FileProblem.DiskFull, "The disk is full.", null, null, null);
             Press(_one.Save);
-            Assert.Equal((1, Here), (_rig.Files.Saves.Count, File()));
+            Assert.Contains("The disk is full.", Says);
+            Assert.Contains("so it is not Tower A's any more", Says);
+            _rig.Files.Refusal = null;
+            Press(_one.Save);
+            Assert.Equal((2, Here), (_rig.Files.Saves.Count, File()));
         }
 
         // The user gives it a place on the web that no folder here holds, and its own file again after that.
