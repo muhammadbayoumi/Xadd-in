@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { onStayed, tableOf } from '../body/TablesPane';
 import { Choice, ChoiceRow } from '../ChoiceRow';
 import { DrawingPane } from '../DrawingPane';
@@ -26,6 +26,11 @@ export function Drawings({ pane, parts, open, visible }: {
     };
     return { choice: send('choice'), view: send('view'), note: send('note') };
   }, [project, pane, id]);
+  // The next frame comes before its drawing. A press until then is still on this one.
+  const drawn = useRef({ project: '', page: '', tab: '' });
+  useLayoutEffect(() => {
+    drawn.current = { project: project ?? '', page: id ?? '', tab: pane?.tab ?? '' };
+  }, [parts]);
   const [fitted, setFitted] = useState(true);
   const several = parts.length > 1;
   const group = useMemo(() => {
@@ -46,7 +51,7 @@ export function Drawings({ pane, parts, open, visible }: {
         target = '';
         waiting = false;
         for (const view of views) view.highlight(entity);
-        post('picked', { room, entity });
+        post('picked', { room, ...drawn.current, entity });
       },
       fit(view: DrawingView, atFit: boolean) {
         if (atFit) moved.delete(view);
