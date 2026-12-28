@@ -153,6 +153,34 @@ namespace Modules.Tests
             Assert.Equal(new[] { "RebarX_BBS" }, mapped.Tables);
         }
 
+        /// <summary>Only a printed rewrite still present can be cut off.</summary>
+        [Theory]
+        [InlineData(false, true, "Form")]
+        [InlineData(false, false, null)]
+        [InlineData(true, true, null)]
+        [InlineData(true, false, null)]
+        public void Printed_failure_keeps_the_error_and_distinguishes_cleanup_from_rewriting(bool rewrite, bool present, string left)
+        {
+            var error = new InvalidOperationException("Write failed.");
+            var result = new ExcelResultWriteResult(ExcelResultWriteStatus.Failed, new[] { Sheet("A") }, "Form",
+                error: error, leftSheet: left, printedRewrite: rewrite);
+
+            ResultSheetsWrite mapped = ResultSheetsMap.From(result, name =>
+            {
+                Assert.True(rewrite);
+                Assert.Equal("Form", name);
+                return present;
+            });
+
+            Assert.Equal(ResultSheetsWriteStatus.Failed, mapped.Status);
+            Assert.Equal("Form", mapped.SheetName);
+            Assert.Equal(rewrite && present ? "Form" : null, mapped.CutOffSheet);
+            Assert.Equal(left, mapped.LeftSheet);
+            Assert.Empty(mapped.PossiblyDroppedTables);
+            Assert.Same(error, mapped.Error);
+            Assert.Equal("A", Assert.Single(mapped.Sheets).SheetName);
+        }
+
         [Fact]
         public void A_failure_in_place_is_cut_off_with_the_tables_it_may_have_lost()
         {
@@ -167,6 +195,8 @@ namespace Modules.Tests
                 name => { asked.Add(name); return true; });
 
             Assert.Equal(new[] { SheetName }, asked);
+            Assert.Equal(ResultSheetsWriteStatus.Failed, mapped.Status);
+            Assert.Equal(SheetName, mapped.SheetName);
             Assert.Equal(SheetName, mapped.CutOffSheet);
             Assert.Equal(new[] { "RebarX_Old" }, mapped.PossiblyDroppedTables);
             Assert.Equal(new[] { "A" }, mapped.Sheets.Select(s => s.SheetName));

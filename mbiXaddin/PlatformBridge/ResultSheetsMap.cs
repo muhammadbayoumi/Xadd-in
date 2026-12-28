@@ -33,10 +33,10 @@ namespace mbiXaddin.PlatformBridge
                 case ExcelResultWriteStatus.HeaderRowHidden:
                     return ResultSheetsWrite.Blocked(ResultSheetsBlock.HeaderRowHidden, result.SheetName, result.Tables);
                 case ExcelResultWriteStatus.Failed:
-                    // The writer always returns the failed sheet's plan (ExcelResultWriteResult.Plan).
-                    bool cutOff = !result.Plan.CreatesSheet && sheetStillThere(result.SheetName);
+                    bool rewrite = result.PrintedRewrite || result.Plan?.CreatesSheet == false;
+                    bool cutOff = rewrite && sheetStillThere(result.SheetName);
                     return ResultSheetsWrite.Failed(result.Sheets.Select(Sheet), result.SheetName, cutOff, result.LeftSheet, result.Error,
-                                                    cutOff ? result.Plan.DroppedTables : null);
+                                                    cutOff ? result.Plan?.DroppedTables : null);
                 default:
                     throw new ArgumentOutOfRangeException(nameof(result), result.Status, "Not a status ResultSheetsMap knows.");
             }

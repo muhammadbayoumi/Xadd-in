@@ -15,7 +15,7 @@ namespace mbiXaddin.PlatformBridge
     /// <summary>
     /// Writes a module's result sheet set into a workbook on Excel's thread (design 3.6.9, 4.6). It plans every sheet first,
     /// and writes nothing when one refuses. A sheet already written is rewritten in place, by whole rows, so every reference
-    /// into it keeps working; no sheet of the user's or of earlier results is deleted or cleared whole, and the user stays on
+    /// into it keeps working. Only owned printed forms can be cleared whole or deleted. The user stays on
     /// their sheet. Protected View and legacy shared workbooks are the caller's to refuse first (W-01, W-04; D-S4, #171). Text is written as
     /// text, the values in blocks, then the formats and the page setup, and each sheet's stamp last, with the input
     /// fingerprint it is given and the output fingerprint of the values read back. Like every write, it clears Excel's undo
@@ -68,9 +68,20 @@ namespace mbiXaddin.PlatformBridge
                 plans.Add(new KeyValuePair<ResultSheet, ResultSheetPlan>(sheet, plan));
             }
 
-            ResultSheetPlan adding = plans.Select(p => p.Value).FirstOrDefault(p => p.CreatesSheet);
-            if (adding != null && WorksheetRenderer.IsStructureProtected(workbook))
-                return new ExcelResultWriteResult(ExcelResultWriteStatus.StructureProtected, sheetName: adding.SheetName);
+            IReadOnlyList<PrintedSheetPlan> printed = Array.Empty<PrintedSheetPlan>();
+            IReadOnlyList<string> obsolete = Array.Empty<string>();
+            if (set.Printed != null)
+            {
+                var forms = new ExcelPrintedSheets(set.Printed, hasher);
+                (printed, obsolete) = PrintedSheetPlanner.Plan(set.Stamp.Title, set.Printed, forms.Find(workbook),
+                    names.SheetNames.Concat(planned).ToArray(), hasher);
+            }
+
+            string change = plans.Select(p => p.Value).FirstOrDefault(p => p.CreatesSheet)?.SheetName
+                ?? printed.FirstOrDefault(p => p.Action == PrintedSheetAction.Create)?.SheetName
+                ?? obsolete.FirstOrDefault();
+            if (change != null && WorksheetRenderer.IsStructureProtected(workbook))
+                return new ExcelResultWriteResult(ExcelResultWriteStatus.StructureProtected, sheetName: change);
 
             var written = new List<ExcelResultSheetWritten>(plans.Count);
             Excel.Application app = null;
@@ -92,6 +103,32 @@ namespace mbiXaddin.PlatformBridge
                             return new ExcelResultWriteResult(ExcelResultWriteStatus.Failed, written, pair.Value.SheetName, pair.Value,
                                                               error: ex, leftSheet: left);
                         }
+                    }
+                    foreach (PrintedSheetPlan plan in printed)
+                    {
+                        if (plan.Action == PrintedSheetAction.Keep) continue;
+                        string left = null;
+                        try { written.Add(ExcelPrintedSheets.Write(workbook, plan, out left)); }
+                        catch (Exception ex)
+                        {
+                            // If naming and cleanup both failed, report the actual sheet Excel left behind.
+                            return new ExcelResultWriteResult(ExcelResultWriteStatus.Failed, written, left ?? plan.SheetName,
+                                error: ex, leftSheet: left, printedRewrite: plan.Action == PrintedSheetAction.Rewrite);
+                        }
+                    }
+                    foreach (string name in obsolete)
+                    {
+                        Excel.Worksheet sheet = null;
+                        try
+                        {
+                            sheet = ExcelResultSheetReader.FindWorksheet(workbook, name);
+                            sheet?.Delete();
+                        }
+                        catch (Exception ex)
+                        {
+                            return new ExcelResultWriteResult(ExcelResultWriteStatus.Failed, written, name, error: ex);
+                        }
+                        finally { ComInterop.Release(sheet); }
                     }
                 }
             }
