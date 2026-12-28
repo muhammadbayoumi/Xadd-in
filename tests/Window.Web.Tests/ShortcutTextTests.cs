@@ -10,6 +10,7 @@ namespace Window.Web.Tests
     {
         [Theory]
         [InlineData(ConsoleKey.S, Control, "Ctrl+S")]
+        [InlineData(ConsoleKey.Enter, Control, "Ctrl+Enter")]
         [InlineData(ConsoleKey.Oem5, Shift | Control, "Ctrl+Shift+\\")]
         [InlineData(ConsoleKey.F5, (ConsoleModifiers)0, "F5")]
         [InlineData(ConsoleKey.F24, Control | Shift | Alt, "Ctrl+Shift+Alt+F24")]

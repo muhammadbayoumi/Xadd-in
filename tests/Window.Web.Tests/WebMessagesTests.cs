@@ -19,7 +19,7 @@ namespace Window.Web.Tests
             Assert.Equal(new[]
             {
                 "theme", "drawing", "words",
-                "frame", "widths", "settings", "table", "rows", "answer", "go", "pane", "marked", "caption", "finish", "findings", "facts"
+                "frame", "widths", "settings", "table", "rows", "answer", "go", "pane", "marked", "caption", "finish", "findings", "facts", "pressed"
             }, WebMessages.ToPage);
         }
 

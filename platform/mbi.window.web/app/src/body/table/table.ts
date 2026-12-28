@@ -26,6 +26,7 @@ interface Send {
   typed(cell: Spot, text: string, edit: number, back: boolean): void;
   /** A cell that was open is not any more. What it took is sent after this. */
   closed(): void;
+  drawn(): void;
 }
 
 const rowHeight = 34; // v26. Always the same, so a row stands at its number times this, and nothing is measured.
@@ -272,6 +273,7 @@ export class Table {
     this.draw();
     // A name can be cut now, or no longer.
     this.speak();
+    this.send.drawn();
   }
 
   close() {
@@ -458,6 +460,7 @@ export class Table {
     if (!this.editing && this.deferred) this.finish();
     else if (!this.editing && restore) this.restoreDraft(restore);
     this.moved();
+    this.send.drawn();
   }
 
   // The new-row line takes a new id where its own is from another choice.
@@ -557,6 +560,7 @@ export class Table {
     }
     this.draw();
     this.moved();
+    this.send.drawn();
   }
 
   // ---- What stands always ----
@@ -980,7 +984,34 @@ export class Table {
   get editing() { return !!this.editor.spot; }
 
   /** Confirm the value without moving off the row the page action will use. */
-  confirmCell() { this.finish(false, true); }
+  confirmCell(event?: KeyboardEvent) {
+    if (event) this.editor.leaves(event);
+    this.finish(false, true);
+  }
+
+  tellCursor() {
+    this.flush();
+    return this.picked.cursor;
+  }
+
+  atCell(row: number, column: string) {
+    const spot = this.picked.cursor;
+    return spot && spot.row === (row || this.lineId) && spot.column === column &&
+      this.grid?.querySelector('[data-cursor]')?.checkVisibility() &&
+      (this.grid === document.activeElement || this.editor.label.contains(document.activeElement));
+  }
+
+  replay(key: KeyboardEvent | string) {
+    if (!this.here || !this.grid?.querySelector('[data-cursor]')) return;
+    if (typeof key === 'string') {
+      if (!this.editing) this.open(true);
+      this.editor.insert(key);
+      return;
+    }
+    this.dismiss();
+    this.press(key);
+    if (!key.defaultPrevented && this.editing) this.editor.replay(key);
+  }
 
   /** Whether that message would take away the row of the cell that is open. */
   losesCell(message: BodyToPage['table' | 'rows' | 'answer']) {
@@ -991,6 +1022,9 @@ export class Table {
   }
 
   get focused() { return this.here; }
+  get connected() { return this.root.isConnected; }
+  /** Whether it was filled, and has no cell in that column to give. */
+  lacks(column: string) { return this.columns.length > 0 && !(this.grid && this.columns.some(({ name }) => name === column)); }
 
   notice(text: string, error = false) {
     this.error = error;

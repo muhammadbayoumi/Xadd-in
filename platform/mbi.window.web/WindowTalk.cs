@@ -211,6 +211,11 @@ namespace mbi.window.web
         {
             if (message == null) throw new ArgumentNullException(nameof(message));
             if (_disposed) return;
+            if (message.Name == WebMessages.Press && message.Has("rowKey") && message.Flag("rowKey"))
+            {
+                _frame.PressRow(message, _selections.RowBlocked).Log(message, _log.Info);
+                return;
+            }
             if (message.Name == WebMessages.Ready) Ready();
             else if (message.Name == WebMessages.Drag) Size(() => _regions.Drag(message), message.Text("state") == "moving");
             else
