@@ -56,16 +56,8 @@ namespace mbi.platform.window
 
         // The words of the list's states are the module's (FindingsListOptions.Words): content, as the coordinator's ruling 6
         // makes them (#1644 -7973764542; #1599's shell read, -7976526504, part 5). The list's own failures keep the list's
-        // words (NotUpdatedText and those beside it).
-
-
-        /// <summary>
-        /// How long the list waits for the checks' first answer before it says they are taking long: the session's own value,
-        /// from the 10 seconds Nielsen gives as the limit for keeping a user's attention on a wait, past which a wait needs
-        /// feedback ("Response Times: The 3 Important Limits", 1993). The list goes on waiting, and the set that comes later
-        /// replaces the note (#1438 round 3).
-        /// </summary>
-        internal const int AnswerWaitMs = 10000;
+        // words (NotUpdatedText and those beside it). The rules of what it shows are every window's, in FindingRows and
+        // FindingsShown (#1969 task 3.8b); the list keeps what touches the control.
 
         internal const string FailedId = "issues.checksFailed";
         internal const string CheckAgainId = "issues.checkAgain";
@@ -104,8 +96,9 @@ namespace mbi.platform.window
         private bool _checkingAgain;
         // A set came while no tab showed the list: it fills when it is shown again (#1438 round 2, cost).
         private bool _stale;
-        // The wait for the checks' answer (AnswerWaitMs), and whether the list says they have not answered.
-        private readonly Timer _wait = new Timer { Interval = AnswerWaitMs };
+        // The wait for the checks' answer (FindingsShown.AnswerWaitMs), and whether the list says they have not
+        // answered.
+        private readonly Timer _wait = new Timer { Interval = FindingsShown.AnswerWaitMs };
         private bool _noAnswer;
         // The tables were never read when the list last filled: no check runs until they are (FindingsListOptions.TablesRead).
         private bool _unread;
@@ -180,7 +173,7 @@ namespace mbi.platform.window
         /// <summary>The last words the list itself told UI Automation, or null before any.</summary>
         internal string LastAnnouncement { get; private set; }
 
-        /// <summary>The wait, in milliseconds: <see cref="AnswerWaitMs"/>, shorter in a test.</summary>
+        /// <summary>The wait, in milliseconds: <see cref="FindingsShown.AnswerWaitMs"/>, shorter in a test.</summary>
         internal int WaitMs
         {
             get { return _wait.Interval; }
@@ -212,13 +205,13 @@ namespace mbi.platform.window
         public string Note { get; private set; }
 
         /// <summary>Whether the row of the finding with that key goes somewhere: it has its chevron and its default action.</summary>
-        public bool GoesTo(string key) => _grid.Items.Any(i => string.Equals(i.Finding.Key, key, StringComparison.Ordinal) && i.CanGoTo);
+        public bool GoesTo(string key) => _grid.Items.Any(i => string.Equals(i.Finding.Key, key, StringComparison.Ordinal) && i.GoesTo);
 
         /// <summary>Chooses the row of the finding with that key, as a press does; false where no row shows it or it goes nowhere.</summary>
         public bool Choose(string key)
         {
-            FindingItem item = _grid.Items.FirstOrDefault(i => string.Equals(i.Finding.Key, key, StringComparison.Ordinal));
-            if (item == null || !item.CanGoTo) return false;
+            FindingRow item = _grid.Items.FirstOrDefault(i => string.Equals(i.Finding.Key, key, StringComparison.Ordinal));
+            if (item == null || !item.GoesTo) return false;
             OnChosen(item);
             return true;
         }
@@ -298,7 +291,7 @@ namespace mbi.platform.window
         private void OnChanged(object sender, FindingsChanged change)
         {
             if (IsDisposed) return;
-            if (!_checkingAgain && !_stale && !_noAnswer && !EmptyReworded() && Same(change)) return;
+            if (!_checkingAgain && !_stale && !_noAnswer && FindingRows.Same(change) && !EmptyRewordedNow()) return;
             if (Parent == null || !Visible)
             {
                 _stale = true;
@@ -307,15 +300,26 @@ namespace mbi.platform.window
             SafeFill();
         }
 
-        // The empty state's words now: the module's own for this set, else the ones its list always has (#1823).
-        private string EmptyWords()
-        {
-            string words = _options.EmptyText?.Invoke();
-            return string.IsNullOrWhiteSpace(words) ? _options.Words.Empty : words;
-        }
+        // Whether the empty state shown says something else than it would now, as when a table was read at last: the module's
+        // own words for this set, else the ones its list always has (#1823).
+        private bool EmptyReworded(FindingsShown shown) =>
+            ShowsEmpty && !string.Equals(StateWords, shown.Empty, StringComparison.Ordinal);
 
-        // Whether the empty state shown says something else than it would now, as when a table was read at last.
-        private bool EmptyReworded() => ShowsEmpty && !string.Equals(StateWords, EmptyWords(), StringComparison.Ordinal);
+        // The same on what the list would show now, worked out only while the empty state is shown: with rows shown, a run that
+        // changes nothing orders none of them again and asks the module for no place. A state that cannot be worked out is not the one shown: the list fills
+        // again, and the fill logs and says the throw (SafeFill), as it does for a set.
+        private bool EmptyRewordedNow()
+        {
+            if (!ShowsEmpty) return false;
+            try
+            {
+                return EmptyReworded(FindingsShown.Of(_findings.Current, _place, _options));
+            }
+            catch
+            {
+                return true;
+            }
+        }
 
         // Every fill goes through here: the first, a set's, a shown list's, and a theme's or a DPI's remake. A fill that
         // throws leaves the list stale, so the next set fills it again even where it changes nothing the rows show, as
@@ -358,25 +362,6 @@ namespace mbi.platform.window
             if (_stale && Parent != null && Visible && !IsDisposed) SafeFill();
         }
 
-        /// <summary>
-        /// Whether a run changed nothing a list shows: no finding came or went, each kept one has its kind, words and first
-        /// subject still, and the set is checked, or failed, as before.
-        /// </summary>
-        internal static bool Same(FindingsChanged change)
-        {
-            if (change == null || change.Added.Count > 0 || change.Removed.Count > 0) return false;
-            if ((change.Previous.InputFingerprint == null) != (change.Current.InputFingerprint == null)) return false;
-            if (change.Previous.ChecksFailed != change.Current.ChecksFailed) return false;
-            return change.Kept.All(k => k.Previous.Severity == k.Current.Severity
-                                        && string.Equals(k.Previous.Title, k.Current.Title, StringComparison.Ordinal)
-                                        && string.Equals(k.Previous.Detail, k.Current.Detail, StringComparison.Ordinal)
-                                        // What it blocks: a module may word a row's last lines by it (FindingsListOptions.LastLines).
-                                        && k.Previous.Blocks.SequenceEqual(k.Current.Blocks, StringComparer.Ordinal)
-                                        && FirstSubject(k.Previous).Equals(FirstSubject(k.Current)));
-        }
-
-        private static EntityRef FirstSubject(Finding finding) => finding.Subjects.Count > 0 ? finding.Subjects[0] : default(EntityRef);
-
         /// <summary>What the list says when a set could not be shown: what went wrong, then what comes next.</summary>
         internal const string NotUpdatedText = "The list couldn't be updated. It tries again after your next change to the tables.";
 
@@ -388,13 +373,6 @@ namespace mbi.platform.window
 
         /// <summary>The same, where the list holds one row (#1438 round 6, review B optional 5).</summary>
         internal const string NotSizedOneText = "The row couldn't be sized, so its words may be cut. It's sized again after your next change to the tables.";
-
-        /// <summary>
-        /// The skeleton's name while a check runs: the status item's words without their dots (RebarXIssuesTab's CheckingText).
-        /// While the tables were never read no check runs and nothing loads, so the list shows no skeleton at all, only its
-        /// words (#1438 round 6, review A should 2; #1599's shell read, -7976526504, part 2c).
-        /// </summary>
-        internal const string CheckingName = "Checking for issues";
 
         // A tick of the rows' measuring threw: logged and said, never lost, as a fill's throw is; the next set fills again
         // (round 4). The rows were updated before it, so it says only their heights (round 5, review B optional 4).
@@ -415,23 +393,21 @@ namespace mbi.platform.window
 
         private void Fill(bool remake = false)
         {
-            FindingSet set = _findings.Current;
-            bool checkedOnce = set.InputFingerprint != null;
-            // The tables were never read: no check has started, and the list says so at once (#1438 round 4).
-            bool unread = !checkedOnce && _options.TablesRead != null && !_options.TablesRead();
+            // What the list shows is worked out apart from the control (FindingsShown.Of); the rest lays it out.
+            FindingsShown shown = FindingsShown.Of(_findings.Current, _place, _options);
+            IReadOnlyList<FindingRow> items = shown.Rows;
+            bool unread = shown.IsUnread;
             // The note that the checks are taking long stays through a remake while they still have not answered (round 3).
-            bool slow = _noAnswer && !checkedOnce && !unread;
-            if (checkedOnce || unread != _unread) _waitNoteClosed = false;
+            bool slow = _noAnswer && shown.IsChecking;
             // The skeleton comes when the tables are read at last: the words that waited stood in its place, as nothing loaded
             // (#1438 round 6, review A should 2; #1599's shell read, part 2c).
             bool barsChange = unread != _unread;
+            // A check has ended, or the list stopped or began to wait for the tables: a note closed before was closed for
+            // another wait, and its closing ends (#1438 round 4).
+            if ((!shown.IsChecking && !unread) || barsChange) _waitNoteClosed = false;
             _unread = unread;
             _stale = false;
             _noAnswer = slow;
-            List<FindingItem> items = checkedOnce
-                ? Ordered(set).Select(f => new FindingItem(f, PlaceOf(f), CanGoTo(f), _options.LastLines?.Invoke(f))).ToList()
-                : new List<FindingItem>();
-            bool failed = checkedOnce && set.ChecksFailed;
             bool hadFocus = ContainsFocus;
             bool hadRows = _grid.Items.Count > 0;
             // A press of Check again is answered by the next set: the banner is made again, pressable, and said again.
@@ -442,22 +418,21 @@ namespace mbi.platform.window
             {
                 _grid.Show(items);
                 _grid.Visible = items.Count > 0;
-                string failedText = !failed ? null : items.Count > 0 ? _options.ChecksFailedText : _options.ChecksFailedNoneText;
                 // While the list waits: the note that the checks are taking long, over the skeleton, unless its × closed it
                 // (round 4).
                 string waiting = slow && !_waitNoteClosed ? _options.Words.NoAnswer : null;
                 if (waiting != null) PutFailed(waiting, remake, BannerKind.Info);
-                else PutFailed(failedText, remake || answered);
+                else PutFailed(shown.Failed, remake || answered);
                 // A note is about the set its press was made on.
                 Note = null;
                 PutNote();
                 // The tables never read: the module's words in the shared empty state, the list's only part, so nothing closes
-                // them and the tab is never blank (#1599's shell read at round 9, new finding 1).
-                Control state = unread ? Empty(_options.Words.Unread, "Issues.unread")
-                    : !checkedOnce ? (Control)NewSkeleton()
-                    : items.Count == 0 && !failed ? Empty(EmptyWords(), "Issues.empty")
-                    : null;
-                Replace(ref _state, state, remake || barsChange || EmptyReworded());
+                // them and the tab is never blank (#1599's shell read at round 9, new finding 1). The skeleton while the checks
+                // run; else the empty state where the list has words for one.
+                Control state = shown.IsChecking ? (Control)NewSkeleton()
+                    : shown.Empty == null ? null
+                    : Empty(shown.Empty, unread ? "Issues.unread" : "Issues.empty");
+                Replace(ref _state, state, remake || barsChange || EmptyReworded(shown));
             }
             finally
             {
@@ -474,8 +449,8 @@ namespace mbi.platform.window
             if (hadRows && ShowsEmpty && Visible) Announce(StateWords);
             // Before the first set the list waits for the checks' answer, once, from when the tables are read; a set ends the
             // wait (round 4). Check again starts none: its button waits, unpressable, for the set that answers it (round 3).
-            if (!checkedOnce && !unread && !slow && !_wait.Enabled) _wait.Start();
-            else if (checkedOnce || unread) _wait.Stop();
+            if (shown.IsChecking && !slow && !_wait.Enabled) _wait.Start();
+            else if (!shown.IsChecking) _wait.Stop();
         }
 
         // Tells UI Automation the words without moving the focus, as a banner does (BannerBar.Announce): Narrator reads a
@@ -633,24 +608,9 @@ namespace mbi.platform.window
         // The window's skeleton, as a page shows while it reads its data (PageArea's Skeleton: six bars, the coordinator's
         // ruling 6, #1644 -7973764542), named for the run under way; it pulses where Windows animates inside windows.
         private Skeleton NewSkeleton() =>
-            new Skeleton(_theme.Page, _dpi, CheckingName, _animates != null && _animates()) { Name = "Issues.skeleton" };
+            new Skeleton(_theme.Page, _dpi, FindingsShown.CheckingName, _animates != null && _animates()) { Name = "Issues.skeleton" };
 
         private EmptyState Empty(string words, string name) => new EmptyState(_theme, _theme.Page, words, null, null, null, _heading, _dpi) { Name = name, TabIndex = 3 };
-
-        private string PlaceOf(Finding finding)
-        {
-            string place = _place?.Invoke(finding);
-            return string.IsNullOrWhiteSpace(place) ? null : place;
-        }
-
-        private bool CanGoTo(Finding finding) => _options.CanGoTo == null || _options.CanGoTo(finding);
-
-        // Errors, then Warnings, then Info; each kind by its title, as Supabase sorts (localeCompare: the current culture).
-        private static IEnumerable<Finding> Ordered(FindingSet set) =>
-            set.Findings.OrderBy(f => Rank(f.Severity)).ThenBy(f => f.Title ?? string.Empty, StringComparer.CurrentCulture);
-
-        private static int Rank(Severity severity) =>
-            severity == Severity.Error ? 0 : severity == Severity.Warning ? 1 : severity == Severity.Info ? 2 : 3;
 
         // The banners one under another at the list's width, 8 apart as C's are (BannerStack), then the grid, or the empty
         // state or the skeleton, in what is left; the skeleton starts 16 under a banner, as a page's does (PageArea.Show;
@@ -684,7 +644,7 @@ namespace mbi.platform.window
             }
         }
 
-        private void OnChosen(FindingItem item) => Chosen?.Invoke(this, new FindingEventArgs(item.Finding));
+        private void OnChosen(FindingRow item) => Chosen?.Invoke(this, new FindingEventArgs(item.Finding));
 
         private void MakeFonts()
         {
@@ -718,21 +678,6 @@ namespace mbi.platform.window
         private static BannerKind KindOf(Severity severity) =>
             severity == Severity.Error ? BannerKind.StopsWork : severity == Severity.Warning ? BannerKind.Warning : BannerKind.Info;
 
-        /// <summary>The kind's word, for a row's accessible name: Error, Warning or Info.</summary>
-        internal static string WordOf(Severity severity) =>
-            severity == Severity.Error ? "Error" : severity == Severity.Warning ? "Warning" : "Info";
-
-        /// <summary>
-        /// A row's accessible name: its kind, then its title, as the sign is seen before the words; the title alone where it
-        /// already says its kind as a word, as the checks' own titles do ("Z-02 Error (type P4, role longitudinal)"), so a
-        /// screen reader does not say it twice (#1438 round 1).
-        /// </summary>
-        internal static string NameOf(Finding finding)
-        {
-            string kind = WordOf(finding.Severity), title = finding.Title ?? string.Empty;
-            return title.Split(' ', '(', ')', ',', ':', ';', '.').Contains(kind, StringComparer.Ordinal) ? title : kind + ": " + title;
-        }
-
         // The height of words at a width, with the list's flags.
         private int Measure(string text, Font font, int width) =>
             string.IsNullOrEmpty(text) || width <= 0 ? 0
@@ -762,9 +707,9 @@ namespace mbi.platform.window
             return PackColours.ContrastRatio(colour, _theme.Hover) >= need ? colour : _theme.HoverForeground;
         }
 
-        private int HeightOf(FindingItem item, int width)
+        private int HeightOf(FindingRow item, int width)
         {
-            int words = WordsWidth(width, item.CanGoTo);
+            int words = WordsWidth(width, item.GoesTo);
             int titleHeight = Measure(item.Finding.Title, _text, words);
             int box = LineBox(titleHeight);
             int h = Math.Max(box, (box - Math.Min(titleHeight, _text.Height)) / 2 + titleHeight);
@@ -797,7 +742,7 @@ namespace mbi.platform.window
         /// </summary>
         internal Color ChevronInk(bool hot) => Ink(_theme.IsContrast ? _theme.Foreground : _theme.InactiveForeground, hot, 3.0);
 
-        private void PaintRow(Graphics g, Rectangle bounds, FindingItem item, bool hot, bool focused, bool last)
+        private void PaintRow(Graphics g, Rectangle bounds, FindingRow item, bool hot, bool focused, bool last)
         {
             WindowTheme theme = _theme;
             // Supabase's text button: the hover takes accent and the foreground (hover:bg-accent, hover:text-foreground), and
@@ -805,7 +750,7 @@ namespace mbi.platform.window
             // lines under the title take concept v26's --fg3 (LinesInk).
             using (var fill = new SolidBrush(hot ? theme.Hover : theme.Background)) g.FillRectangle(fill, bounds);
             int padY = Px(PadY), padX = Px(PadX), sign = Px(Sign);
-            int left = bounds.Left + WordsLeft, words = WordsWidth(bounds.Width, item.CanGoTo);
+            int left = bounds.Left + WordsLeft, words = WordsWidth(bounds.Width, item.GoesTo);
             int titleHeight = Measure(item.Finding.Title, _text, words);
             int firstLine = Math.Min(titleHeight, _text.Height);
             int box = LineBox(titleHeight);
@@ -827,7 +772,7 @@ namespace mbi.platform.window
                                       !lastLine ? LinesInk(hot) : hot ? theme.HoverForeground : theme.Foreground, Words);
                 y += h;
             }
-            if (item.CanGoTo)
+            if (item.GoesTo)
                 g.DrawImage(Icon("chevron-right", ChevronInk(hot)), bounds.Right - padX - sign, bounds.Top + (bounds.Height - 1 - sign) / 2, sign, sign);
             // A line under each row but the last, as concept v26's table draws them (.ct td, v26.html:140; FR-B19).
             if (!last)
@@ -843,42 +788,6 @@ namespace mbi.platform.window
             }
         }
 
-        /// <summary>A finding as its row shows it: the finding, the line of where it is, and whether the row goes there.</summary>
-        internal sealed class FindingItem
-        {
-            internal FindingItem(Finding finding, string place, bool canGoTo, IReadOnlyList<string> lastLines = null)
-            {
-                Finding = finding;
-                Place = place;
-                CanGoTo = canGoTo;
-                Lines = new[] { finding.Detail, place }.Where(t => !string.IsNullOrWhiteSpace(t)).ToArray();
-                LastLines = (lastLines ?? new string[0]).Where(t => !string.IsNullOrWhiteSpace(t)).ToArray();
-            }
-
-            internal Finding Finding { get; }
-
-            internal string Place { get; }
-
-            internal bool CanGoTo { get; }
-
-            // The muted lines under the title: the finding's detail, then where it is.
-            internal IReadOnlyList<string> Lines { get; }
-
-            // The module's own lines under those, in the title's colour (FindingsListOptions.LastLines); none where it gives none.
-            internal IReadOnlyList<string> LastLines { get; }
-
-            // Every line under the title as a screen reader hears it: the last lines begin a sentence of their own.
-            internal string Spoken
-            {
-                get
-                {
-                    string under = string.Join(" ", Lines), last = string.Join(". ", LastLines);
-                    if (under.Length == 0 || last.Length == 0) return under + last;
-                    return (under.EndsWith(".", StringComparison.Ordinal) ? under : under + ".") + " " + last;
-                }
-            }
-        }
-
         /// <summary>
         /// The list itself: a DataGridView of one column that only shows, whose cells the list draws. Tab enters and leaves
         /// it as one stop (StandardTab); Up, Down, Page Up and Page Down move as the grid does, Home and
@@ -887,7 +796,7 @@ namespace mbi.platform.window
         internal sealed class FindingsGrid : DataGridView
         {
             private readonly FindingsList _list;
-            private IReadOnlyList<FindingItem> _items = new FindingItem[0];
+            private IReadOnlyList<FindingRow> _items = new FindingRow[0];
             private int _hot = -1;
             private int _ring = -1;
             private int _measuredWidth = -1;
@@ -933,7 +842,7 @@ namespace mbi.platform.window
                 ApplyTheme();
             }
 
-            internal IReadOnlyList<FindingItem> Items => _items;
+            internal IReadOnlyList<FindingRow> Items => _items;
 
             /// <summary>Whether a row is the last, which draws no line under it, as concept v26's table (FR-B19).</summary>
             internal bool IsLast(int row) => row == _items.Count - 1;
@@ -963,7 +872,7 @@ namespace mbi.platform.window
             /// </summary>
             internal bool RingOn(int row) => Focused && row == CurrentCellAddress.Y;
 
-            internal FindingItem ItemAt(int row) => row >= 0 && row < _items.Count ? _items[row] : null;
+            internal FindingRow ItemAt(int row) => row >= 0 && row < _items.Count ? _items[row] : null;
 
             internal void ApplyTheme()
             {
@@ -985,10 +894,10 @@ namespace mbi.platform.window
             /// each row touched lays the whole grid out again (#1438 round 4, cost; round 5, review B should 2). The focused row
             /// stays on its finding while the finding stays, else on the row in its place; the first row shown stays where it can.
             /// </summary>
-            internal void Show(IReadOnlyList<FindingItem> items)
+            internal void Show(IReadOnlyList<FindingRow> items)
             {
-                IReadOnlyList<FindingItem> before = _items;
-                IReadOnlyList<FindingItem> after = items ?? new FindingItem[0];
+                IReadOnlyList<FindingRow> before = _items;
+                IReadOnlyList<FindingRow> after = items ?? new FindingRow[0];
                 _hot = -1;
                 _ring = -1;
                 // The rows on screen are measured now, FewRows at most, so a set's rows come at their heights there; the rest
@@ -1032,7 +941,7 @@ namespace mbi.platform.window
             internal const int FewRows = 16;
 
             /// <summary>Measures a row's words at a width in place of the list's own, for a test.</summary>
-            internal Func<FindingItem, int, int> HeightOf;
+            internal Func<FindingRow, int, int> HeightOf;
 
             /// <summary>How many rows' words were measured, for a test.</summary>
             internal int Measures { get; private set; }
@@ -1072,7 +981,7 @@ namespace mbi.platform.window
             // the rows from there (round 6, review B optional 4; round 7, review B optional 3; round 8, review B should 1).
             // Where the focused row's ring is on screen and would fall below it, the view follows the ring (KeepRing), so the
             // measuring starts about a screen above it.
-            private int TopAfter(IReadOnlyList<FindingItem> after)
+            private int TopAfter(IReadOnlyList<FindingRow> after)
             {
                 Dictionary<string, int> at = KeysOf(after);
                 int top = Math.Max(0, PlaceAfter(_items, at, after.Count, FirstDisplayedScrollingRowIndex));
@@ -1119,7 +1028,7 @@ namespace mbi.platform.window
             // finding above it that stays, in before's order, so the rows the reader had passed stay above it and the rest below;
             // else the first row. Its index is kept only while the rows above it keep their count, so it marks no place (round 8,
             // review B should 1).
-            internal static int PlaceAfter(IReadOnlyList<FindingItem> before, IReadOnlyDictionary<string, int> afterAt, int count, int index)
+            internal static int PlaceAfter(IReadOnlyList<FindingRow> before, IReadOnlyDictionary<string, int> afterAt, int count, int index)
             {
                 if (index < 0 || count == 0) return -1;
                 for (int i = Math.Min(index, before.Count - 1); i >= 0; i--)
@@ -1131,7 +1040,7 @@ namespace mbi.platform.window
             }
 
             // Each finding's row, by its key.
-            private static Dictionary<string, int> KeysOf(IReadOnlyList<FindingItem> items)
+            private static Dictionary<string, int> KeysOf(IReadOnlyList<FindingRow> items)
             {
                 var at = new Dictionary<string, int>(items.Count, StringComparer.Ordinal);
                 for (int i = 0; i < items.Count; i++) at[items[i].Finding.Key] = i;
@@ -1143,7 +1052,7 @@ namespace mbi.platform.window
             // optional 3; round 8, review B should 1).
             private void KeepPlace(Action change)
             {
-                IReadOnlyList<FindingItem> before = _items;
+                IReadOnlyList<FindingRow> before = _items;
                 int currentAt = CurrentCellAddress.Y;
                 int topAt = FirstDisplayedScrollingRowIndex;
                 change();
@@ -1157,7 +1066,7 @@ namespace mbi.platform.window
 
             // Touches only the rows that came, went or changed their height, where the rows kept are in the same order and the
             // rows touched are few: whether it did.
-            private bool Update(IReadOnlyList<FindingItem> before, IReadOnlyList<FindingItem> after, int width)
+            private bool Update(IReadOnlyList<FindingRow> before, IReadOnlyList<FindingRow> after, int width)
             {
                 if (before.Count == 0 || after.Count == 0 || Rows.Count != before.Count || width != _measuredWidth) return false;
                 var afterAt = new Dictionary<string, int>(after.Count, StringComparer.Ordinal);
@@ -1166,7 +1075,7 @@ namespace mbi.platform.window
                 for (int i = 0; i < before.Count; i++) beforeAt[before[i].Finding.Key] = i;
                 if (afterAt.Count != after.Count || beforeAt.Count != before.Count) return false;
                 int touched = 0, last = -1;
-                foreach (FindingItem item in before)
+                foreach (FindingRow item in before)
                 {
                     int at;
                     if (!afterAt.TryGetValue(item.Finding.Key, out at)) touched++;
@@ -1219,7 +1128,7 @@ namespace mbi.platform.window
 
             // Makes the rows again: as many shared rows as items, each at its height at the rows' width where it is known; a row
             // not measured yet at the template's height, until the measuring reaches it. The grid lays itself out once.
-            private void Remake(IReadOnlyList<FindingItem> after, int width)
+            private void Remake(IReadOnlyList<FindingRow> after, int width)
             {
                 var given = new List<int>(after.Count);
                 for (int i = 0; i < after.Count; i++) given.Add(Known(after[i], width));
@@ -1249,7 +1158,7 @@ namespace mbi.platform.window
                 Math.Max(RowTemplate.MinimumHeight, row < _given.Count && _given[row] > 0 ? _given[row] : RowTemplate.Height);
 
             // A row's height at a width where it was measured there, else 0: nothing is measured here.
-            private int Known(FindingItem item, int width)
+            private int Known(FindingRow item, int width)
             {
                 int h;
                 return width > 0 && _heights.TryGetValue(HeightKey(item, width), out h) ? Math.Max(RowTemplate.MinimumHeight, h) : 0;
@@ -1257,7 +1166,7 @@ namespace mbi.platform.window
 
             // Measures the rows whose height at this width is not known, from the first row on screen on, until the slice's time
             // is spent or it has measured most, one row at least: whether every row's height is then known (round 5).
-            private bool MeasureSlice(IReadOnlyList<FindingItem> items, int width, int most = int.MaxValue, int from = -1)
+            private bool MeasureSlice(IReadOnlyList<FindingRow> items, int width, int most = int.MaxValue, int from = -1)
             {
                 // A slice that measures nothing says so, so the heights' tick comes and the timer stops: an empty list once
                 // ticked on, as the last count stood (round 6, review B optional 3).
@@ -1269,7 +1178,7 @@ namespace mbi.platform.window
                 bool known = true;
                 for (int n = 0; n < items.Count; n++)
                 {
-                    FindingItem item = items[(first + n) % items.Count];
+                    FindingRow item = items[(first + n) % items.Count];
                     string key = HeightKey(item, width);
                     if (_heights.ContainsKey(key)) continue;
                     if (measured > 0 && (measured >= most || System.Diagnostics.Stopwatch.GetTimestamp() - start >= budget))
@@ -1291,7 +1200,7 @@ namespace mbi.platform.window
             private void Settle(int width)
             {
                 var kept = new Dictionary<string, int>(_items.Count, StringComparer.Ordinal);
-                foreach (FindingItem item in _items)
+                foreach (FindingRow item in _items)
                 {
                     string key = HeightKey(item, width);
                     int h;
@@ -1386,8 +1295,8 @@ namespace mbi.platform.window
                 _list.RowsSized();
             }
 
-            private static string HeightKey(FindingItem item, int width) =>
-                width.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\u0001" + (item.CanGoTo ? "1" : "0") + "\u0001"
+            private static string HeightKey(FindingRow item, int width) =>
+                width.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\u0001" + (item.GoesTo ? "1" : "0") + "\u0001"
                 + item.Finding.Title + "\u0001" + string.Join("\u0002", item.Lines) + "\u0001" + string.Join("\u0002", item.LastLines);
 
             // The grid is still sizing its fill column when it says the width changed: a row's height set then throws
@@ -1514,14 +1423,14 @@ namespace mbi.platform.window
 
             private void ChooseCurrent()
             {
-                FindingItem item = ItemAt(CurrentCellAddress.Y);
-                if (item != null && item.CanGoTo) _list.OnChosen(item);
+                FindingRow item = ItemAt(CurrentCellAddress.Y);
+                if (item != null && item.GoesTo) _list.OnChosen(item);
             }
 
             internal void ChooseAt(int row)
             {
-                FindingItem item = ItemAt(row);
-                if (item != null && item.CanGoTo) _list.OnChosen(item);
+                FindingRow item = ItemAt(row);
+                if (item != null && item.GoesTo) _list.OnChosen(item);
             }
 
             protected override void OnCellMouseClick(DataGridViewCellMouseEventArgs e)
@@ -1551,7 +1460,7 @@ namespace mbi.platform.window
             // Only a row that goes somewhere is a button: it alone takes the hover and the hand.
             private void SetHot(int row)
             {
-                if (ItemAt(row)?.CanGoTo != true) row = -1;
+                if (ItemAt(row)?.GoesTo != true) row = -1;
                 if (row == _hot) return;
                 int old = _hot;
                 _hot = row;
@@ -1597,7 +1506,7 @@ namespace mbi.platform.window
                                           DataGridViewPaintParts paintParts)
             {
                 var grid = DataGridView as FindingsGrid;
-                FindingItem item = grid?.ItemAt(rowIndex);
+                FindingRow item = grid?.ItemAt(rowIndex);
                 if (item == null)
                 {
                     base.Paint(graphics, clipBounds, cellBounds, rowIndex, cellState, value, formattedValue, errorText, cellStyle,
@@ -1622,14 +1531,14 @@ namespace mbi.platform.window
 
                 private FindingsGrid Grid => Owner?.DataGridView as FindingsGrid;
 
-                private FindingItem Item => Grid?.ItemAt(Owner.RowIndex);
+                private FindingRow Item => Grid?.ItemAt(Owner.RowIndex);
 
                 public override string Name
                 {
                     get
                     {
-                        FindingItem item = Item;
-                        return item == null ? base.Name : NameOf(item.Finding);
+                        FindingRow item = Item;
+                        return item == null ? base.Name : item.Name;
                     }
                 }
 
@@ -1643,7 +1552,7 @@ namespace mbi.platform.window
                 {
                     get
                     {
-                        FindingItem item = Item;
+                        FindingRow item = Item;
                         return item == null ? base.Description : item.Spoken;
                     }
                 }
@@ -1652,8 +1561,8 @@ namespace mbi.platform.window
                 {
                     get
                     {
-                        FindingItem item = Item;
-                        return item == null ? base.DefaultAction : item.CanGoTo ? "Go to" : string.Empty;
+                        FindingRow item = Item;
+                        return item == null ? base.DefaultAction : item.GoesTo ? "Go to" : string.Empty;
                     }
                 }
 

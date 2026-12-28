@@ -107,7 +107,10 @@ namespace RebarX.Core.Tests
                     Check(Math.Abs(own.Last().At - z.To) < least || Toe("rings"), label + "to");
                     // A ring on the zone's own top can be the zone above's: the gap below it is still this zone's.
                     var levels = rings.Where(r => r.Placement.Row == z.Row || Math.Abs(r.At - z.From) < Tol).Select(r => r.At).ToList();
-                    Check(levels.Zip(levels.Skip(1), (a, b) => b - a).All(g => Math.Abs(g - z.Spacing) < Tol) ||
+                    var steps = levels.Zip(levels.Skip(1), (a, b) => b - a).ToList();
+                    // The owner's one exception (#2470): after a gap as typed, a shorter last gap only shows on the drawing.
+                    if (steps.Count > 1 && steps.Last() < z.Spacing) steps.RemoveAt(steps.Count - 1);
+                    Check(steps.All(g => Math.Abs(g - z.Spacing) < Tol) ||
                           On("Z-09", PileTables.Rings, z.Row, PileTables.Spacing), label + "spacing");
                     double lap = input.Preferences.LapRing;
                     Check(double.IsNaN(lap) || own.All(r => Math.Abs(r.Placement.Bar.B.Value - lap * z.Bar) < Tol) ||

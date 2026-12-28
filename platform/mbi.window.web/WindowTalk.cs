@@ -15,7 +15,8 @@ namespace mbi.window.web
     {
         // The rows over the side pane's drawing: the window's top row, the pane's tabs, 45, and its choices, 44, in pane.css. The page
         // fits the drawing again, so this need not be exact.
-        private const int RowsOverTheDrawing = WindowSizes.TopRowHeight + 45 + 44;
+        private const int DrawingTools = 44;
+        private const int RowsOverTheDrawing = WindowSizes.TopRowHeight + 45 + DrawingTools;
 
         private readonly Action<string> _send;
         private readonly Action<Action> _later;
@@ -23,7 +24,9 @@ namespace mbi.window.web
         private readonly WindowRegions _regions;
         private readonly SettingsView _settings;
         private readonly WindowFrame _frame;
-        private readonly PaneView _pane;
+        private readonly PageSelections _selections;
+        private readonly PaneView _pane, _page;
+        private bool _sizing;
         private readonly TablesView _tables;
         private int _height;
         private string _caption;
@@ -72,7 +75,12 @@ namespace mbi.window.web
             places = places ?? new FramePlaces();
             _frame = new WindowFrame(_send, _later, _regions, new FramePlaces(places.Top, places.Menu, () => _settings.Account(places.Account())));
             _tables = new TablesView(_frame, _send, _later, separators, clipboard);
-            _pane = new PaneView(_frame, _regions, new TrueTypeFont(font), _send, () => Math.Max(1, _height - RowsOverTheDrawing), _tables.SessionOf);
+            _selections = new PageSelections(_frame, _tables.SessionOf, _send);
+            var face = new TrueTypeFont(font);
+            _pane = new PaneView(_frame, _regions, face, _send, _selections, page: false, availableHeight: () => Math.Max(1, _height - RowsOverTheDrawing));
+            _page = new PaneView(_frame, _regions, face, _send, _selections, page: true,
+                availableHeight: () => Math.Max(1, _height - WindowSizes.TopRowHeight - WindowSizes.StatusLineHeight - DrawingTools));
+            _regions.Changed += Draw;
         }
 
         /// <summary>Adds an open project. The first one is shown.</summary>
@@ -108,7 +116,23 @@ namespace mbi.window.web
         {
             if (_disposed) return;
             _height = height;
-            _pane.Resize(width, moving);
+            Size(() => _regions.Resize(width), moving);
+        }
+
+        private void Size(Action change, bool moving)
+        {
+            _sizing = true;
+            try { change(); }
+            finally { _sizing = false; }
+            // The last moving width can be repeated without a Changed event.
+            if (!moving) Draw();
+        }
+
+        private void Draw()
+        {
+            if (_sizing) return;
+            _pane.Changed();
+            _page.Changed();
         }
 
         /// <summary>Office's or Windows' colours may have changed: sends the look alone, when it is another one.</summary>
@@ -143,12 +167,14 @@ namespace mbi.window.web
             if (message == null) throw new ArgumentNullException(nameof(message));
             if (_disposed) return;
             if (message.Name == WebMessages.Ready) Ready();
-            else if (message.Name == WebMessages.Drag) _pane.Drag(message);
+            else if (message.Name == WebMessages.Drag) Size(() => _regions.Drag(message), message.Text("state") == "moving");
             else
             {
+                if (message.Name == WebMessages.Select && _frame.BringUpToDate()) _selections.Select(message);
                 FrameAnswer answer = _frame.Receive(message);
                 if (answer == FrameAnswer.NotMine) answer = _settings.Receive(message);
                 if (answer == FrameAnswer.NotMine) answer = _pane.Receive(message);
+                if (answer == FrameAnswer.NotMine) answer = _page.Receive(message);
                 if (answer == FrameAnswer.NotMine) answer = _tables.Receive(message);
                 answer.Log(message, _log.Info);
             }
@@ -163,6 +189,7 @@ namespace mbi.window.web
             if (_caption != null) _send(_caption);
             _tables.Ready();
             _pane.Ready();
+            _page.Ready();
             _frame.Ready();
         }
 
@@ -172,7 +199,10 @@ namespace mbi.window.web
             if (_disposed) return;
             _disposed = true;
             _regions.Changed -= SendWidths;
+            _regions.Changed -= Draw;
             _pane.Dispose();
+            _page.Dispose();
+            _selections.Dispose();
             _tables.Dispose();
             _frame.Dispose();
         }

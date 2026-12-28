@@ -8,7 +8,7 @@ const paper = (size = '60 40', most = 20000, at = '0 -40') =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size}" data-most="${most}" data-at="${at}">
     <path d="M25 15h10v10H25Z" data-entity="a:1"/></svg>`;
 const part = (caption, height = 0, svg = paper()) => ({ caption, height, svg, hidden: '' });
-const draw = (page, ...parts) => page.say({ t: 'drawing', v: 1, parts });
+const draw = (page, ...parts) => page.say({ t: 'drawing', v: 1, room: 'side', parts });
 const drawings = page => [...page.document.querySelectorAll('.drawing > svg')];
 const widths = (page, width, expanded = false, left = false) => page.say({ t: 'widths', v: 1,
   sidebar: { width: expanded ? 1100 - width : 0, over: false, edge: null },
@@ -23,6 +23,15 @@ async function open() {
   page.say(pane);
   return page;
 }
+
+test('Page messages leave the side drawing alone', async () => {
+  const page = await open();
+  draw(page, part('One'));
+  const before = drawings(page)[0];
+  page.say({ ...pane, room: 'page', none: 'Empty' });
+  page.say({ t: 'drawing', v: 1, room: 'page', parts: [] });
+  equal(drawings(page)[0] === before, true);
+});
 
 test('A new paper keeps the scene point and scale', async () => {
   const page = await open();
@@ -68,7 +77,7 @@ test('One pick marks both parts and posts once', async () => {
   const { x, y } = new DOMPoint(30, 20).matrixTransform(drawings(page)[0].getScreenCTM());
   await drag([[x, y]]);
   equal(drawings(page).map(svg => svg.querySelectorAll('.ink path').length), [1, 1]);
-  equal(page.sent.filter(m => m.t === 'picked').map(m => m.entity), ['a:1']);
+  equal(page.sent.filter(m => m.t === 'picked').map(m => [m.room, m.entity]), [['side', 'a:1']]);
 });
 
 test('A blank press clears a pick in another part', async () => {
