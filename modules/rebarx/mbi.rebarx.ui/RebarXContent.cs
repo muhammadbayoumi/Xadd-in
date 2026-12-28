@@ -144,6 +144,7 @@ namespace mbi.rebarx.ui
         private string _stepPage;
         private string _answerPage;
         private PageBanner _undoAnswer;
+        private readonly PileTypesBody.CopyBanner _copyBanner = new PileTypesBody.CopyBanner();
         // The grid and the cell that had the keys last (FocusTable).
         private DataGridView _lastGrid;
         private DataGridViewCell _lastCell;
@@ -1138,7 +1139,8 @@ namespace mbi.rebarx.ui
             }
             if (part?.AfterDelete != null) afterDelete = deleted => PartOf(view, schema)?.AfterDelete?.Invoke(deleted);
             IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, fill, afterDelete,
-                part == null ? KeyFaults.Refused : part.RefusalWords);
+                part == null ? KeyFaults.Refused : part.RefusalWords,
+                part?.RowsBeside == null ? null : _copyBanner.Announcing(part, () => Content?.Page(PileTypesPage), () => _context?.Redraw()));
             _attached.Add(attached);
             view.Disposed += (s, e) =>
             {
@@ -1278,7 +1280,9 @@ namespace mbi.rebarx.ui
                 WindowPage shown = Content.Page(page.Id);
                 if (shown == null) continue;
                 ReadResult read = ReadOf(page.Tables[0].Schema);
-                shown.Count = read.Found ? read.Snapshot.Rows.Count : (int?)null;
+                int? count = read.Found ? read.Snapshot.Rows.Count : (int?)null;
+                if (page.Id == PileTypesPage) _copyBanner.Check(shown, ReadOf, shown.Count != count);
+                shown.Count = count;
             }
         }
 
@@ -1557,11 +1561,14 @@ namespace mbi.rebarx.ui
             if (id == PileTypesPage)
             {
                 LeadToCage(before);
+                var copied = before?.Banners.FirstOrDefault(b => b.Id == RebarXWords.CopiedZonesId);
+                if (copied != null) banners.Add(copied);
                 if (_leadsToCage != null) banners.Add(CageNext(_leadsToCage));
             }
             if (_noticePage == id) banners.Add(UndoNotice());
             if (_answerPage == id) banners.Add(_undoAnswer);
             foreach (PageBanner banner in banners.OrderBy(b => PlaceOn(before, b.Id))) page.Show(banner);
+            if (id == PileTypesPage) _copyBanner.Check(page, ReadOf);
             if (id == PileTypesPage && before == null) LeadToCage(page);
             if (id == CagePage) _typesWarned = banners.Any(b => b.Id == RebarXWords.TypesUnreadId);
             if (of.CountsRows)

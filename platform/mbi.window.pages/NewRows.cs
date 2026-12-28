@@ -4,6 +4,48 @@ using mbi.platform.editing;
 
 namespace mbi.platform.window
 {
+    /// <summary>A row begun with Add, as its first name goes to the project.</summary>
+    public sealed class RowCopied
+    {
+        internal RowCopied(RowSnapshot source, IReadOnlyDictionary<string, CellValue> values)
+        {
+            Source = source;
+            Values = values;
+        }
+
+        /// <summary>The source as read now, or null if it has left the table.</summary>
+        public RowSnapshot Source { get; }
+
+        /// <summary>The values being sent, including the new name.</summary>
+        public IReadOnlyDictionary<string, CellValue> Values { get; }
+
+        /// <summary>Raised only once the project has written the whole batch.</summary>
+        public event Action Written;
+
+        internal void TellWritten() => Written?.Invoke();
+    }
+
+    /// <summary>A row to insert in another table in the same step.</summary>
+    public sealed class RowBeside
+    {
+        /// <summary>Gives the destination and the values by header.</summary>
+        public RowBeside(string tableId, int position, IReadOnlyDictionary<string, CellValue> values)
+        {
+            TableId = tableId;
+            Position = position;
+            Values = values;
+        }
+
+        /// <summary>The destination table.</summary>
+        public string TableId { get; }
+
+        /// <summary>The position in the table before the batch.</summary>
+        public int Position { get; }
+
+        /// <summary>The values by header.</summary>
+        public IReadOnlyDictionary<string, CellValue> Values { get; }
+    }
+
     /// <summary>
     /// What a page's fill is asked with (<c>TableEdits.Attach</c>): the table as the service last read it, and the rows
     /// the window sent as <c>InsertRow</c> that the read does not hold yet.
