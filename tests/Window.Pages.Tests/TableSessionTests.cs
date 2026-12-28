@@ -532,6 +532,49 @@ namespace Window.Pages.Tests
         private static Desk TakingRows() => new Desk(part => part.WithWords(new TablePartWords("Add", "New", "Empty")).WithAddCopyingLast());
 
         [Fact]
+        public void Rows_beside_go_where_they_say_and_leave_in_one_undo()
+        {
+            var desk = new Desk(part => part.WithWords(new TablePartWords("Add", "New", "Empty")).WithAddCopyingLast()
+                .WithRowsBeside(copy => new[]
+                {
+                    new RowBeside(Caps, 0, new Dictionary<string, CellValue> { ["Cap"] = T("C0") }),
+                    new RowBeside(Caps, 1, new Dictionary<string, CellValue> { ["Cap"] = T("C2") }),
+                }));
+            desk.Type(1, desk.Session.Add(), Pile, "P3");
+            Assert.Equal(new[] { T("C0"), T("C1"), T("C2") }, desk.Edits.Current.Tables[Caps].Rows.Select(r => r["Cap"]));
+            desk.Edits.Undo();
+            Assert.Equal(T("C1"), Assert.Single(desk.Edits.Current.Tables[Caps].Rows)["Cap"]);
+            Assert.Equal(2, desk.Edits.Current.Tables[Piles].Rows.Count);
+        }
+
+        [Fact]
+        public void A_refused_name_brings_no_rows_beside_and_tells_nothing_written()
+        {
+            int calls = 0, written = 0;
+            var desk = new Desk(part => part.WithWords(new TablePartWords("Add", "New", "Empty")).WithAddCopyingLast()
+                .WithRowsBeside(copy =>
+                {
+                    calls++;
+                    copy.Written += () => written++;
+                    return new[] { new RowBeside(Caps, 1, new Dictionary<string, CellValue> { ["Cap"] = T("C2") }) };
+                }));
+            int id = desk.Session.Add();
+            desk.Type(1, id, Pile, "P1");
+            Assert.Equal((1, 0), (calls, written));
+            Assert.Single(desk.Edits.Current.Tables[Caps].Rows);
+            desk.Type(2, id, Pile, "P3");
+            Assert.Equal((2, 1), (calls, written));
+            Assert.Equal(2, desk.Edits.Current.Tables[Caps].Rows.Count);
+        }
+
+        [Fact]
+        public void The_rule_for_rows_beside_stays_on_the_next_copy_of_the_part()
+        {
+            Func<RowCopied, IReadOnlyList<RowBeside>> rule = copy => null;
+            Assert.Same(rule, new TablePart(Schema).WithRowsBeside(rule).WithFaultsInFindings().RowsBeside);
+        }
+
+        [Fact]
         public void A_blank_beside_a_refused_text_is_answered_and_the_table_is_still_read()
         {
             var desk = TakingRows();
@@ -705,6 +748,37 @@ namespace Window.Pages.Tests
             Assert.Contains("deleted", Assert.Single(desk.Type(3, -1, Length, "9")));
             Assert.Equal(calls, desk.Writes);
             Assert.Equal(new[] { 1, 2 }, desk.Session.Rows);
+        }
+
+        [Fact]
+        public void Rows_beside_wait_for_the_first_name_even_when_the_insert_is_busy()
+        {
+            int calls = 0, written = 0;
+            var desk = new Desk(part => part.WithWords(new TablePartWords("Add", "New", "Empty")).WithAddCopyingLast()
+                .WithRowsBeside(copy =>
+                {
+                    calls++;
+                    copy.Written += () => written++;
+                    Assert.Equal(T("P2"), copy.Source[Pile]);
+                    Assert.Equal(T("P3"), copy.Values[Pile]);
+                    return new[] { new RowBeside(Caps, 1, new Dictionary<string, CellValue> { ["Cap"] = T("C2") }) };
+                }));
+            int id = desk.Session.Add();
+            desk.Store.InsertsBeforeFail = 0;
+            desk.Type(1, id, Length, "9");
+            desk.Type(2, id, Pile, "P3");
+            desk.Edits.RetryPending();
+            Assert.Equal(0, calls);
+            desk.Store.InsertsBeforeFail = 0;
+            desk.Later.Dequeue()();
+            Assert.Equal((1, 0), (calls, written));
+            desk.Edits.RetryPending();
+            Assert.Equal((1, 1), (calls, written));
+            Assert.Equal(2, desk.Edits.Current.Tables[Caps].Rows.Count);
+            desk.Type(3, id, Pile, "P4");
+            desk.Type(4, -1, Pile, "P5");
+            Paste(desk, -2, Pile, "P6\nP7", 5);
+            Assert.Equal(1, calls);
         }
 
         [Fact]
