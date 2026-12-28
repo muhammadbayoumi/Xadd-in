@@ -13,6 +13,14 @@ namespace mbi.rebarx.ui
     /// </summary>
     internal static class RebarXWords
     {
+        internal const string CalculateAction = "rebarx.calculate";
+        internal const string Calculate = "Calculate";
+        internal const string InputsChanged = "Calculate \u00B7 inputs changed";
+        internal const string Calculated = "Bar schedule calculated";
+        internal const string OldSchedule = "The inputs changed since this schedule was calculated.";
+        internal const string NoSchedule = "No bar schedule yet.";
+        internal const string ScheduleDetail = "RebarX works it out from the pile types and their zones.";
+
         // By table id. Settings, one row shown as its record, has no Add (#1285 rule 8).
         private static readonly Dictionary<string, TablePartWords> Tables = new Dictionary<string, TablePartWords>(StringComparer.Ordinal)
         {

@@ -152,10 +152,10 @@ namespace RebarX.UI.Tests
                 if (choice == "cancel" || choice == "close")
                 {
                     Assert.Empty(Directory.GetFiles(actual));
-                    Assert.Empty(pages.Content.StatusItems);
+                    Assert.DoesNotContain(pages.Content.StatusItems, item => item.Id == "rebarx.saved");
                     return;
                 }
-                var saved = Assert.Single(pages.Content.StatusItems).Text;
+                var saved = Assert.Single(pages.Content.StatusItems, item => item.Id == "rebarx.saved").Text;
                 if (choice == "cad")
                 {
                     var drawings = Directory.GetFiles(actual, "*.dwg");

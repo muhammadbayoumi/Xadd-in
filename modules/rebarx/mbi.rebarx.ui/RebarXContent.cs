@@ -91,7 +91,7 @@ namespace mbi.rebarx.ui
 
         // Calculate, the one item of the tree's status line: the owner's place for it (#310 -7749859719). The id is its
         // button's too, since the item runs a press.
-        internal const string CalculateAction = "rebarx.calculate";
+        internal const string CalculateAction = RebarXWords.CalculateAction;
 
         // The first open's drop-down, Choose element ▾, with its one item, Pile (step 2e, #1221). The ids are the window core's
         // tests' and the gallery's (RebarXFirstVersionTests, WindowScenarios); the words are the concept's (v26,

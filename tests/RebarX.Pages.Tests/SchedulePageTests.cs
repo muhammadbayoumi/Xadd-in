@@ -1,0 +1,251 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading.Tasks;
+using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.platform.projects;
+using mbi.rebarx.project;
+using mbi.window.core;
+using mbi.window.pages;
+using Xunit;
+
+namespace RebarX.Pages.Tests
+{
+    public sealed partial class RebarXProductPagesTests
+    {
+        private sealed class Sha256 : IContentHasher
+        {
+            public string Sha256Hex(string text)
+            {
+                using var hash = SHA256.Create();
+                return string.Concat(hash.ComputeHash(Encoding.UTF8.GetBytes(text)).Select(b => b.ToString("x2")));
+            }
+        }
+
+        [Fact]
+        public void Schedule_ignores_a_party_address()
+        {
+            Open();
+            Assert.Equal(EditStatus.Written, _project.Edits.Submit(new EditBatch("Address").Set("Parties", Ref(_project.Edits.Current.Tables["Parties"].Rows.First()),
+                "Address", CellValue.FromText("Here"))).Status);
+            Assert.Empty(Schedule.Banners);
+            Assert.Equal(CurrentText, Calculate.Text);
+        }
+
+        [Fact]
+        public void Schedule_from_types_and_zones_entered_in_a_new_project()
+        {
+            Open();
+            var source = _project.Edits.Current.Tables;
+            _pages.Dispose();
+            Open(null);
+            foreach (var id in new[] { "PileTypes", "LongitudinalZones", "SpiralZones", "RingZones", "Piles" })
+            {
+                var table = source[id];
+                int index = 0;
+                foreach (var row in table.Rows)
+                    Write(new EditBatch("Add").InsertRow(id, index++, table.Headers.ToDictionary(h => h, h => row[h])));
+            }
+            Assert.True(Button(Assert.Single(Assert.IsType<StartBody>(_pages.Body("schedule")).Actions)).Press());
+            Assert.Equal(4, Schedule.Count);
+            Assert.Equal("P1-01", Blocks[1].Table.Rows.First()[1].Text);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Closing_on_schedule_status_stops_later_events(bool calculate)
+        {
+            Open();
+            _pages.Going += place => _events.Add(place.PageOrTabId);
+            _pages.StatusChanged += _pages.Dispose;
+            if (calculate) Assert.True(Calculate.Place.Press());
+            else Edit();
+            Assert.Equal(new[] { "count 4" }, _events);
+        }
+
+        private const string ChangedText = "Calculate · inputs changed";
+        private const string CurrentText = "Bar schedule calculated";
+        private readonly List<Exception> _errors = new List<Exception>();
+        private WindowPage Schedule => _pages.Content.Page("schedule");
+        private StatusItem Calculate => _pages.Content.StatusItems.First();
+        private IReadOnlyList<ResultBlock> Blocks => Assert.IsType<ResultsBody>(_pages.Body("schedule")).Blocks;
+        private static ButtonSlot Button(PageAction action)
+        {
+            Assert.Equal("Calculate", action.Label);
+            return new ButtonSlot(ButtonScope.PerProduct, action.Id, null, action.Action);
+        }
+
+        private void ChangeCount() => Assert.Equal(EditStatus.Written, _project.Edits.Submit(new EditBatch("Type")
+            .Set("LongitudinalZones", Ref(_project.Edits.Current.Tables["LongitudinalZones"].Rows.First()), "Count", CellValue.FromNumber(10))).Status);
+
+        private void DeleteFirst(string table) => Assert.Equal(EditStatus.Written, _project.Edits.Submit(
+            new EditBatch("Delete").DeleteRow(table, Ref(_project.Edits.Current.Tables[table].Rows.First()))).Status);
+
+        [Fact]
+        public void Schedule_keeps_the_four_blocks()
+        {
+            Open();
+            Assert.Equal(("Bar schedule", "Output", (int?)4), (Schedule.Title, Schedule.Section, Schedule.Count));
+            Assert.Null(Schedule.OpensWithTab);
+            Assert.Empty(Schedule.Banners);
+            Assert.Equal(("rebarx.calculate", CurrentText, StatusTone.Neutral), (Calculate.Id, Calculate.Text, Calculate.Tone));
+            var blocks = Blocks;
+            Assert.Equal(new[] { "Summary", "Bar bending schedule", "Mass by bar size", "Mass by pile type" }, blocks.Select(b => b.Title));
+            for (int i = 0; i < 4; i++) Assert.Same(_project.Results.Sheets.Sheets.Single().Blocks[i], blocks[i]);
+            Assert.Equal(new[] { "P1-01", "P1-02", "P1-03", "P1-04" }, blocks[1].Table.Rows.Select(r => r[1].Text));
+            Assert.Equal(new[] { 1849.6, 681.8, 40.7, 227.9 }, blocks[1].Table.Rows.Select(r => r.Last().Number));
+            Assert.Equal(new[] { ("H12", 722.5), ("H20", 227.9), ("H25", 1849.6) }, blocks[2].Table.Rows.Select(r => (r[0].Text, r[1].Number)));
+            Assert.Equal(2800, blocks[2].Table.TotalRow[1].Number);
+            var row = Assert.Single(blocks[3].Table.Rows);
+            Assert.Equal(("P1", 4d, 700d, 2800d), (row[0].Text, row[1].Number, row[2].Number, row[3].Number));
+        }
+
+        [Fact]
+        public void Schedule_of_three_types()
+        {
+            Open("12-three-types");
+            Assert.Equal(12, Schedule.Count);
+            Assert.Equal(6554.4, Blocks[2].Table.TotalRow[1].Number);
+            Assert.Equal(new[] { 2800d, 1908.1, 1846.3 }, Blocks[3].Table.Rows.Select(r => r[3].Number));
+        }
+
+        [Fact]
+        public void Schedule_keeps_explanations_when_no_bars_remain()
+        {
+            Open("18-all-in-metres");
+            Assert.Equal(1, Schedule.Count);
+            Assert.Equal("P1 is written without its spiral and rings: Z-02.", Blocks[0].Lines[1]);
+            Assert.Equal("Total written", Blocks[2].Table.TotalRow[0].Text);
+            Assert.Equal(189.6, Blocks[2].Table.TotalRow[1].Number);
+            Assert.Equal("Z-02", Blocks[3].Table.Rows.Single()[4].Text);
+            DeleteFirst("LongitudinalZones");
+            Assert.True(Calculate.Place.Press());
+            Assert.Equal(0, Schedule.Count);
+            Assert.Equal(new[] { "Summary", "Mass by pile type" }, Blocks.Select(b => b.Title));
+            Assert.Equal("P1 is not written: Z-02.", Blocks[0].Lines[1]);
+            var row = Blocks[1].Table.Rows.Single();
+            Assert.Equal(("P1", 4d, CellValue.Empty), (row[0].Text, row[1].Number, row[3]));
+        }
+
+        [Theory]
+        [InlineData("status")]
+        [InlineData("banner")]
+        [InlineData("save")]
+        public async Task Schedule_reopened_after_a_zone_edit(string source)
+        {
+            Open();
+            var old = Blocks;
+            var going = new List<string>();
+            _pages.Going += place => going.Add(place.PageOrTabId);
+            _pages.Body("cage");
+            ChangeCount();
+            Assert.Same(old[1], Blocks[1]);
+            Assert.DoesNotContain("schedule", _events);
+            Assert.Equal(ChangedText, Calculate.Text);
+            var warning = Assert.Single(Schedule.Banners);
+            Assert.Equal(("rebarx.schedule.old", BannerKind.Warning, true), (warning.Id, warning.Kind, warning.Stays));
+            Assert.Equal("The inputs changed since this schedule was calculated.", warning.Text);
+            if (source == "save") await _projects.SaveAsync(_project);
+            else Assert.True((source == "status" ? Calculate.Place : Button(Assert.Single(warning.Actions))).Press());
+            Assert.Equal(source == "status" ? new[] { "rebarx.drawing" } : Array.Empty<string>(), going);
+            Assert.Single(_events.Where(e => e == "schedule"));
+            Assert.Empty(Schedule.Banners);
+            Assert.Equal(CurrentText, Calculate.Text);
+            Assert.Equal(1541.3, Blocks[1].Table.Rows.First().Last().Number);
+            Assert.Equal(2491.7, Blocks[2].Table.TotalRow[1].Number);
+        }
+
+        [Fact]
+        public void Schedule_stays_old_until_both_changes_are_undone()
+        {
+            Open();
+            Edit();
+            Assert.Single(Schedule.Banners);
+            ChangeCount();
+            _project.Edits.Undo();
+            Assert.Single(Schedule.Banners);
+            Assert.Equal(ChangedText, Calculate.Text);
+            _project.Edits.Undo();
+            Assert.Empty(Schedule.Banners);
+            Assert.Equal(CurrentText, Calculate.Text);
+            Assert.DoesNotContain("schedule", _events);
+        }
+
+        [Fact]
+        public async Task Schedule_start_and_saved_empty_project()
+        {
+            Open(null);
+            Assert.Null(Schedule.Count);
+            Assert.Equal(ChangedText, Calculate.Text);
+            var start = Assert.IsType<StartBody>(_pages.Body("schedule"));
+            Assert.Equal("No bar schedule yet.", start.Title);
+            Assert.Equal("RebarX works it out from the pile types and their zones.", start.Text);
+            var button = Button(Assert.Single(start.Actions));
+            Assert.Equal("No pile types yet.", button.ReasonText);
+            Assert.False(Calculate.Place.Press());
+            await _projects.SaveAsAsync(_project, Path.Combine(_folder, "new.xlsx"), false);
+            Assert.Equal(0, Schedule.Count);
+            Assert.Empty(Schedule.Banners);
+            Assert.Equal(ChangedText, Calculate.Text);
+            Assert.False(button.Press());
+            var types = _project.Edits.Current.Tables["PileTypes"];
+            _project.Edits.Submit(new EditBatch("Add").InsertRow("PileTypes", 0,
+                new Dictionary<string, CellValue> { [types.Headers[0]] = CellValue.FromText("P1") }));
+            Assert.IsType<StartBody>(_pages.Body("schedule"));
+            Assert.Empty(Schedule.Banners);
+            _pages.Going += _ => _events.Add("went");
+            Assert.True(button.Press());
+            Assert.DoesNotContain("went", _events);
+            Assert.NotEmpty(Blocks);
+        }
+
+        [Fact]
+        public void Schedule_can_clear_the_last_type()
+        {
+            Open();
+            DeleteFirst("PileTypes");
+            Assert.Equal(4, Schedule.Count);
+            Assert.Single(Schedule.Banners);
+            Assert.True(Calculate.Place.Press());
+            Assert.Equal(0, Schedule.Count);
+            Assert.IsType<StartBody>(_pages.Body("schedule"));
+            Assert.Empty(Schedule.Banners);
+            Assert.False(Calculate.Place.Press());
+        }
+
+        [Fact]
+        public void Schedule_failure_keeps_results_and_success_clears_it()
+        {
+            Open();
+            _pages.Dispose();
+            var failure = new InvalidOperationException();
+            bool fail = true;
+            using var work = new RebarXProject(_project, this, () => fail ? throw failure : DateTimeOffset.Now);
+            _pages = _owner.CreatePages(_project, work);
+            _pages.Going += place => _events.Add(place.PageOrTabId);
+            var old = Blocks;
+            Assert.True(Calculate.Place.Press());
+            Assert.Equal("schedule", Assert.Single(_events));
+            Assert.Same(failure, Assert.Single(_errors));
+            Assert.Same(old[1], Blocks[1]);
+            var banner = Assert.Single(Schedule.Banners);
+            Assert.Equal(("rebarx.schedule.failed", BannerKind.Warning, false, OpenProject.NotWorkedOut),
+                (banner.Id, banner.Kind, banner.Stays, banner.Text));
+            fail = false;
+            Assert.True(Calculate.Place.Press());
+            Assert.Empty(Schedule.Banners);
+            _pages.StatusChanged += () => _events.Add("status");
+            _pages.BodyChanged += _events.Add;
+            _pages.Dispose();
+            _events.Clear();
+            work.Calculate();
+            Assert.False(Calculate.Place.Press());
+            Assert.Empty(_events);
+        }
+    }
+}

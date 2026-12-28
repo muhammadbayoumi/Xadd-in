@@ -34,7 +34,7 @@ namespace RebarX.Pages.Tests
         public RebarXProductPagesTests()
         {
             _owner = new RebarXPaged(this, SheetFontOfWindows.Read, _export);
-            _projects = new Projects(new[] { _owner.Product }, new ProjectFiles(), TextHasher.Instance, this, this, () => DateTimeOffset.Now, TimeSpan.Zero);
+            _projects = new Projects(new[] { _owner.Product }, new ProjectFiles(), new Sha256(), this, this, () => DateTimeOffset.Now, TimeSpan.Zero);
         }
 
         private void Open(string name = "01-simple-pile")
@@ -141,7 +141,8 @@ namespace RebarX.Pages.Tests
             Assert.Equal("P3", _export.Mark);
             Assert.Same(((RebarXProject)_project.Work).Read, _export.Written.Read);
             Assert.Same(((RebarXProductPages)_pages).Sheets, _export.Written);
-            Assert.Equal("Saved example.pdf.", Assert.Single(Assert.Single(changes).StatusItems).Text);
+            Assert.Equal(new[] { "rebarx.calculate", "rebarx.saved" }, Assert.Single(changes).StatusItems.Select(i => i.Id));
+            Assert.Equal("Saved example.pdf.", changes[0].StatusItems.Last().Text);
             if (close)
             {
                 _pages.Dispose();
@@ -149,7 +150,7 @@ namespace RebarX.Pages.Tests
             }
             _export.Expire();
             Assert.Equal(close ? 1 : 2, changes.Count);
-            if (!close) Assert.Empty(_pages.Content.StatusItems);
+            if (!close) Assert.Same(original.StatusItems.First(), Assert.Single(_pages.Content.StatusItems));
             Assert.All(changes, content => Assert.Same(original.Page("drawing"), content.Page("drawing")));
         }
 
@@ -361,7 +362,7 @@ namespace RebarX.Pages.Tests
             var pages = Assert.Single(group.Elements).Pages;
             var work = (RebarXProject)_project.Work;
             var offered = new ProductPage[] { new PileTypesPage(work), new CagePage(work, this, _ => { }), new PilesPage(work), new PileCapsPage() };
-            Assert.Equal(offered.Where(p => p.Offered).Select(p => p.Id).Concat(new[] { "drawing" }), pages.Select(p => p.Id));
+            Assert.Equal(offered.Where(p => p.Offered).Select(p => p.Id).Concat(new[] { "schedule", "drawing" }), pages.Select(p => p.Id));
             var types = pages.First();
             Assert.Equal(("pile-types", "Input", (int?)1, "rebarx.drawing"), (types.Id, types.Section, types.Count, types.OpensWithTab));
             var page = pages.Single(p => p.Id == "piles");
@@ -626,6 +627,6 @@ namespace RebarX.Pages.Tests
         public void Info(string message) { }
         private readonly List<string> _warnings = new List<string>();
         public void Warning(string message) => _warnings.Add(message);
-        public void Error(string message, Exception exception) { }
+        public void Error(string message, Exception exception) => _errors.Add(exception);
     }
 }
