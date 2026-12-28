@@ -10,7 +10,7 @@ namespace RebarX.UI.Tests
 {
     /// <summary>
     /// The title block's legal owner (#1557, the owner's answer D, -7971087046): one of the parties' roles, chosen in Settings,
-    /// the contractor when blank. Built hidden: no table and no section holds it until the sheets print it (#1557 part c).
+    /// the contractor when blank. Built hidden: no table and no section holds it until the choice is enabled (#1557 part c).
     /// Pure: the cells go through the platform's own reader, as a press reads them, and no window opens.
     /// </summary>
     public class LegalOwnerTests
@@ -84,13 +84,25 @@ namespace RebarX.UI.Tests
             PileInput input = PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.Parties, Sheet.Row("Owner", "The owner"))));
 
             Assert.Equal(PartyRole.Contractor, input.LegalOwner);
+            Assert.Equal("", input.LegalOwnerName);
             Assert.DoesNotContain(input.Parties, p => p.Role == input.LegalOwner);
             Assert.DoesNotContain(input.Tables.Values, t => t.Problems.Count > 0);
         }
 
+        /// <summary>The first matching party supplies the legal owner.</summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void FirstContractor(bool duplicate)
+        {
+            var rows = new List<object[]> { Sheet.Row("Owner", "Client"), Sheet.Row("Contractor", "First") };
+            if (duplicate) rows.Add(Sheet.Row("Contractor", "Second"));
+            Assert.Equal("First", PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.Parties, rows.ToArray()))).LegalOwnerName);
+        }
+
         /// <summary>Hidden until part c of #1557: no column, so no new workbook gets one and no older one is warned; and no row.</summary>
         [Fact]
-        public void It_is_hidden_until_the_sheets_print_it()
+        public void It_is_hidden_in_settings()
         {
             Assert.Equal(Header, RebarXSettings.LegalOwnerRow.Header);
             Assert.Null(RebarXTables.Settings.FindColumn(Header));

@@ -99,7 +99,7 @@ namespace RebarX.UI.Tests.Drawing
 
         private static double Room(double plan) => RebarXSheet2.BlocksColumn.Height - plan - 12 * SheetBlocks.GapMm
             - SheetBlockContent.LegendHeightMm(13)
-            - 6 * SheetBlockContent.PartyHeightMm() - SheetBlockContent.TitleBlockHeightMm()
+            - 6 * SheetBlockContent.PartyHeightMm() - SheetBlockContent.IsoTitleBlockHeightMm()
             - SheetBlockContent.ProjectHeightMm() - SheetBlockContent.RevisionsHeightMm(5, 0);
 
         private static int Capacity(int lines, double plan) => Enumerable.Range(0, 121).Last(n =>
@@ -110,6 +110,37 @@ namespace RebarX.UI.Tests.Drawing
         private static string[] Column(PlatformSheet sheet) => sheet.Viewports[0].Scene.Layers
             .Where(l => l.Id.StartsWith("block.") && l.Id != "block.title" && l.Id != "block.legend").SelectMany(l => l.Primitives)
             .OfType<Label>().Select(l => l.Text).ToArray();
+
+        /// <summary>All four sheets use the same five rows and the last revision's date and mark.</summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void IsoTitles(bool dated)
+        {
+            var revisions = dated ? new[] { new Revision(0, "A", "2026-12-01", "FIRST", "", "", ""),
+                new Revision(1, "B", "2026-12-02", "SECOND", "", "", "") } : Revisions;
+            var width = SheetFont.Width(Font);
+            var fit = RebarXListsSheet.Fit(Type, Notes(0), Notes(0), revisions, Docs(60), Plan, width);
+            var sheets = new[] {
+                RebarXSheet2.Of(Type, Title, fit.Notes, Parties, revisions, fit.References, Plan, 5, "v", width),
+                RebarXSheet3.Of(Type, Title, fit.Notes, Parties, revisions, fit.References, Plan, 5, "v", width),
+                RebarXScheduleSheet.Of(Type, Title, fit.Notes, Parties, revisions, fit.References, Plan, 5, "v", width),
+                RebarXListsSheet.Of(fit, Title, Parties, "v", width).Sheet };
+            string[] shows = { "ELEVATION", "SECTIONS, SPIRAL AND RING DETAILS", "BAR SCHEDULE AND SUMMARY", "NOTES AND REFERENCES" };
+            for (int i = 0; i < sheets.Length; i++)
+            {
+                var sheet = sheets[i];
+                var box = sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "sheet.blocks").Primitives.OfType<Polyline>().First().Bounds;
+                Assert.Equal(RebarXSheet2.BlocksColumn.MinY, box.MinY);
+                Assert.Equal(60, box.Height);
+                var expected = new[] { "LEGAL OWNER", "[Owner]", "DOCUMENT TYPE", "REINFORCEMENT SHOP DRAWING",
+                    "DRAWING TITLE", "PILE TYPE TP1", "4 PILES \u00B7 DIAMETER 1000 \u00B7 " + shows[i],
+                    "DRAWN", "AB", "REVIEWED", "CD", "APPROVED", "EF", "SCALE", "AS SHOWN", "SHEET SIZE", sheet.Size.Name,
+                    "UNITS", "mm / m", "SHEET", (i + 2) + " OF 5", "DRAWING NO.", "PRJ-RX-TP1-0" + (i + 2), "REV." };
+                Assert.Equal(expected.Concat(dated ? new[] { "B", "DATE", "2026-12-02" } : new[] { "DATE" }),
+                    RebarXScheduleSheetTests.Title(sheet));
+            }
+        }
 
         /// <summary>One extra document moves the full list to sheet 5. All four sheets keep the minimum capital height.</summary>
         [Fact]
@@ -144,10 +175,9 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Equal(FixedBlocks(sheets[0]), FixedBlocks(sheet));
                 Assert.Contains(Words(sheet), l => l.Text.Contains("DIAMETER 1000"));
             }
-            // #2589 removes the exception for the old title block.
             foreach (var sheet in sheets)
                 foreach (var view in sheet.Viewports)
-                    foreach (var layer in view.Scene.Layers.Where(l => l.Id != "block.title"))
+                    foreach (var layer in view.Scene.Layers)
                         foreach (var item in layer.Primitives)
                         {
                             IEnumerable<Primitive> parts = item is Dimension d ? d.Parts(view.Transform.View)
@@ -168,19 +198,20 @@ namespace RebarX.UI.Tests.Drawing
                 while (width(start) * 2.5 / Label.CapHeightPerEm < 1.2 * room) start += "X";
                 return start;
             }
-            string party = Wide("PARTY", 144), change = Wide("CHANGE", 71.5), type = Wide("TYPE", 91.5);
+            string party = Wide("PARTY", 144), change = Wide("CHANGE", 71.5), type = Wide("TYPE", 91.5), owner = Wide("OWNER", 72);
+            var title = new TitleBlock(owner, "[Project]", "[Client]", "AB", "CD", "EF", TitleBlock.DefaultStatus, "PRJ-RX", null);
             var parties = new[] { new Party(0, PartyRole.Contractor, party, null, null) };
             var revisions = new[] { new Revision(0, "A", "2026-12-28", change, "AB", "CD", "EF") };
             var docs = Enumerable.Range(1, 60).Select(i => new Reference(i, type, "D-" + i)).ToArray();
             var fit = RebarXListsSheet.Fit(Type, Notes(0), Notes(0), revisions, docs, Plan, width);
-            var full = RebarXListsSheet.Of(fit, Title, parties, "v", width).Sheet;
+            var full = RebarXListsSheet.Of(fit, title, parties, "v", width).Sheet;
             var sheets = new[] {
-                RebarXSheet2.Of(Type, Title, fit.Notes, parties, revisions, fit.References, Plan, fit.Sheets, "v", width),
-                RebarXSheet3.Of(Type, Title, fit.Notes, parties, revisions, fit.References, Plan, fit.Sheets, "v", width),
-                RebarXScheduleSheet.Of(Type, Title, fit.Notes, parties, revisions, fit.References, Plan, fit.Sheets, "v", width),
+                RebarXSheet2.Of(Type, title, fit.Notes, parties, revisions, fit.References, Plan, fit.Sheets, "v", width),
+                RebarXSheet3.Of(Type, title, fit.Notes, parties, revisions, fit.References, Plan, fit.Sheets, "v", width),
+                RebarXScheduleSheet.Of(Type, title, fit.Notes, parties, revisions, fit.References, Plan, fit.Sheets, "v", width),
                 full };
             foreach (var sheet in sheets)
-                foreach (var (text, room) in new[] { (party, 144.0), (change, 71.5), (type, 91.5) })
+                foreach (var (text, room) in new[] { (party, 144.0), (change, 71.5), (type, 91.5), (owner, 72) })
                 {
                     var labels = Words(sheet).Where(l => l.Text == text).ToArray();
                     Assert.NotEmpty(labels);
@@ -207,7 +238,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains(Words(two), l => l.Text == "2 OF 5");
             Assert.Contains(Words(three), l => l.Text == "3 OF 5");
             Assert.Contains(Words(extra), l => l.Text == "5 OF 5");
-            Assert.Contains(Words(extra), l => l.Text == "PILE TYPE TP1: NOTES AND REFERENCES");
+            Assert.Contains(Words(extra), l => l.Text == "PILE TYPE TP1");
             CheckText(extra);
         }
 

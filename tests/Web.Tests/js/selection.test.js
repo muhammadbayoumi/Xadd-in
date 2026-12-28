@@ -451,7 +451,7 @@ async function plan(message = tableOf(100)) {
   return { page, get, mark, go, scrolls };
 }
 
-test('A restored far column beside the plan scrolls into view once', async () => {
+test('A restored far column scrolls into view once', async () => {
   const { page, get, scrolls } = await plan({ ...tableOf(100, 20), cursor: { row: 1, column: 'C17' } });
   const card = get('.table-card'), cell = get('[data-cursor]'), left = card.scrollLeft;
   const visible = () => {
