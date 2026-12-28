@@ -206,6 +206,15 @@ test('Under 600 a pane open at start has the focus', async () => {
   check(tab);
 });
 
+test('A frame by itself takes no focus in the pane', async () => {
+  // A press on an empty place of the pane, to scroll it by the arrows: on the tabs they would open another tab.
+  const { page, get, check } = await open(599, 640, true, 'clay.light', true);
+  get(tab).blur();
+  check('body');
+  page.say({ ...full, status: [{ ...full.status[0], text: 'Checked' }] });
+  check('body');
+});
+
 // Enter on a status item that opens a tab, at 599 wide. between: what passes between the window's two answers, the widths that
 // open the pane over the page and the frame that draws its tabs. held: what has the focus when the frame comes.
 async function fromStatus(between, held) {
