@@ -41,7 +41,7 @@ namespace mbi.window.webview
         /// not saved there, but the dump of a crashed page can hold what the page showed.
         /// </summary>
         /// <param name="dataRoot">The folder.</param>
-        /// <param name="watch">Ends a browser that holds the thread as its window closes.</param>
+        /// <param name="watch">Ends a browser that holds the window's thread, while the window is open and as it closes.</param>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         public WebEngine(string dataRoot, IHoldWatch watch)
         {
@@ -49,7 +49,7 @@ namespace mbi.window.webview
             Watch = watch ?? throw new ArgumentNullException(nameof(watch));
         }
 
-        /// <summary>The host's watch over a closing.</summary>
+        /// <summary>The host's watch over the window's thread.</summary>
         internal IHoldWatch Watch { get; }
 
         /// <summary>The environment, made the first time and again after <see cref="Forget"/>.</summary>
