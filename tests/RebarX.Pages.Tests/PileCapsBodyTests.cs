@@ -9,7 +9,7 @@ namespace RebarX.Pages.Tests
     public sealed partial class RebarXProductPagesTests
     {
         [Fact]
-        public void Pile_caps_has_words_and_starts_blank()
+        public void Pile_caps_has_words_and_copies_on_add()
         {
             Open();
             var part = Assert.Single(PileCapsBody.Of(((RebarXProject)_project.Work).ReadOf).Tables);
@@ -18,7 +18,7 @@ namespace RebarX.Pages.Tests
             Assert.Null(part.WhyNoRows);
             Assert.Empty(part.Lists);
             Assert.Empty(part.Derived);
-            Assert.False(part.AddCopiesLast);
+            Assert.True(part.AddCopiesLast);
             Assert.NotNull(part.RefusalWords);
             Assert.True(part.FaultsInFindings);
             var missing = ReadResult.Fail(WriteOutcome.Missing, null);

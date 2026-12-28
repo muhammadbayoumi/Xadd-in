@@ -86,6 +86,12 @@ namespace mbi.window.webview
         /// </summary>
         internal Func<bool> PutOffClosing { get; set; }
 
+        /// <summary>
+        /// The window is about to be disposed, and its controls are there still. <c>Disposed</c> comes after they have gone. A listener guards
+        /// itself.
+        /// </summary>
+        internal event Action Leaving;
+
         /// <summary>Whether the browser has missed a turn and still has not answered.</summary>
         internal Func<bool> BrowserSilent { get; set; }
 
@@ -275,6 +281,13 @@ namespace mbi.window.webview
         /// System aware, and one browser can serve only windows of the same awareness (error 0x8007139F otherwise).
         /// </summary>
         internal DpiContext Block() => DpiContext.Enter(DpiAwareness.PerMonitorV2, _dpiApi);
+
+        /// <inheritdoc/>
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) Leaving?.Invoke();
+            base.Dispose(disposing);
+        }
 
         /// <inheritdoc/>
         protected override void OnHandleCreated(EventArgs e)

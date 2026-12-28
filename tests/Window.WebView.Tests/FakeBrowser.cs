@@ -40,6 +40,15 @@ namespace Window.WebView.Tests
 
         public void Ask() => Asked++;
 
+        /// <summary>It has hung since its last answer.</summary>
+        public bool HungSince { get; set; }
+
+        public void AskAnew()
+        {
+            Asked++;
+            if (HungSince) Answered = false;
+        }
+
         public bool Answered { get; set; } = true;
 
         public void TakeAsHung() => Did.Add("hung");
