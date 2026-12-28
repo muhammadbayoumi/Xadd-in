@@ -58,7 +58,7 @@
   background: var(--color-card);
 }
 
-/* The columns lack a little room. It comes from the cells, so that no scrollbar comes for it. */
+/* The columns lack room. The cells give up a little, so that no scrollbar comes for it, or more is in sight beside one. */
 .table-card[data-tight] { --cell: 6px; }
 
 .table-none,
@@ -102,12 +102,20 @@
   padding-right: var(--end);
 }
 
+.table-grid [data-side="right"][data-room]:not([data-choice]) {
+  --end: var(--cell);                        /* its sign stands before the number, 4 off */
+  --begin: calc(20px + var(--cell));
+  padding-left: var(--begin);
+}
+
+.table-grid [data-side="right"]:not([data-choice]) svg[data-sign] { left: 7px; right: auto; }
+
 .table-grid td[data-leading] { padding-left: calc(20px + var(--cell)); }
 .table-grid td[data-leading] svg[data-sign] { left: 7px; right: auto; }
 
-.table-grid [data-choice] { --end: calc(28px + var(--cell)); padding-right: var(--end); }
-.table-grid [data-choice][data-room] { --end: calc(48px + var(--cell)); }
-.table-grid [data-choice] svg[data-sign] { right: 36px; }
+.table-grid [data-choice] { --end: calc(23px + var(--cell)); padding-right: var(--end); }  /* the arrow is 28 wide, 3 in */
+.table-grid [data-choice][data-room] { --end: calc(43px + var(--cell)); }
+.table-grid [data-choice] svg[data-sign] { right: 31px; }
 
 .table-card .dropdown-chevron {
   position: absolute;
@@ -215,15 +223,20 @@
   text-align: left;
 }
 
+/* The arrow is in the cursor's cell alone. */
+.table-grid td[data-choice][data-cut="left"]:not([data-cursor], [data-room])::after { right: var(--cell); }
+
 .table-grid td[data-cut="right"]::after {
+  left: var(--begin, 0px);
   right: calc(var(--cut-right) + var(--cell));
   text-align: right;
 }
 
 /* The box of an open cell stands 3 inside it, and ends before a sign where it has no list. */
 .table-card > .table-editor[data-room] { --before: 20px; }
-.table-card > .table-editor:has(.dropdown-chevron) { --before: 0px; --end: calc(28px + var(--cell)); }
-.table-card > .table-editor[data-room]:has(.dropdown-chevron) { --end: calc(48px + var(--cell)); }
+.table-card > .table-editor:has(.dropdown-chevron) { --before: 0px; --end: calc(23px + var(--cell)); }
+.table-card > .table-editor[data-room]:has(.dropdown-chevron) { --end: calc(43px + var(--cell)); }
+.table-card > .table-editor[data-lead] { --lead: 20px; }
 
 .table-card > .table-editor[data-cut] > input,
 .table-card > .table-editor[data-cut] > input::selection {
@@ -240,7 +253,7 @@
 }
 
 .table-card > .table-editor[data-cut="left"]::after {
-  left: calc(var(--cut-left) + var(--cell) - 3px);
+  left: calc(var(--cut-left) + var(--cell) - 3px - var(--lead, 0px));
   right: calc(var(--end, var(--cell)) - 3px);
 }
 
@@ -454,12 +467,12 @@
 
 /* The label spans the sign and chevron so both belong to the popup anchor. Leave the sign visible underneath. */
 .table-card > .input.table-editor:has(.dropdown-chevron) {
-  padding-right: calc(var(--editor-end, var(--cell) - 3px) + 28px);
+  padding-right: calc(var(--editor-end, var(--cell) - 3px) + 23px);
   background: none;
 }
 
 .table-card > .input.table-editor[data-room]:has(.dropdown-chevron) {
-  padding-right: calc(var(--editor-end, var(--cell) - 3px) + 48px);
+  padding-right: calc(var(--editor-end, var(--cell) - 3px) + 43px);
 }
 
 .table-words {

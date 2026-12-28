@@ -221,7 +221,7 @@ test('A fault has one sign, and says why', async () => {
   page.say(changed({ cells: [{ row: 2, at: 1, text: '5', mark: 'warning', note: 'Warning: too short.\nWarning: too thin.' }] }));
   equal([said(), style(cell(2, 1).querySelector('svg')).color], [['warning', 'Warning: too short.\nWarning: too thin.', 'Warning: too short.\nWarning: too thin.', null], roles['warning-600']]);
   equal([style(cell(2, 2)).color, style(cell(3, 2)).color], [roles['warning-600'], roles.foreground]);
-  equal([place(cell(2, 1)).right - place(cell(2, 1).querySelector('svg')).right, place(cell(2, 1).querySelector('svg')).width], [8, 16]);
+  equal([place(cell(2, 1).querySelector('svg')).left - place(cell(2, 1)).left, place(cell(2, 1).querySelector('svg')).width], [7, 16]);
   // Each fault has its own shape: a triangle's path, and a circle with two lines.
   equal([...cell(2, 1).querySelector('svg').children].map((each) => each.localName).includes('circle'), false);
   equal(cell(2, 1).querySelector('svg').children.length > 1, true);
@@ -254,7 +254,8 @@ test('A sign has room of its own', async () => {
   const { page, head, place, cell, rows, style } = await openTables(tableOf(4, 14), { width: 600 });
   const before = place(head()[2]).width;
   page.say(changed({ cells: [{ row: 3, at: 2, text: '6.25', mark: 'error', note: 'Error.' }] }));
-  equal([place(head()[2]).width - before, [1, 3].map((id) => style(cell(id, 2)).paddingRight)], [20, ['28px', '28px']]);
+  // The title has room for the number and the sign before it, and the numbers stay in line.
+  equal([place(head()[2]).width - before, [1, 3].map((id) => [style(cell(id, 2)).paddingLeft, style(cell(id, 2)).paddingRight])], [0, [['26px', '6px'], ['26px', '6px']]]);
   // A table that takes no row has no line under its last one.
   const fixed = await openTables(tableOf(3, 3, { head: { newRow: undefined } }));
   equal([1, 2, 3].map((id) => fixed.style(fixed.cell(id, 0)).borderBottomWidth), ['1px', '1px', '0px']);
@@ -398,10 +399,10 @@ test('Cells give up a little room before a bar comes', async () => {
       const to = async (room) => { page.frameElement.style.width = `${room + 28 + card.offsetWidth - card.clientWidth}px`; await painted(page); await painted(page); await painted(page); };
       await painted(page);
       await painted(page);
-      // Where there is no room at all the columns keep their full sides, and that is what they need.
-      const needs = card.scrollWidth, sides = () => [cell(1, 2), cell(1, 1), all('th')[1], newRow().querySelector('.table-first')].map((each) => [style(each).paddingLeft, style(each).paddingRight]);
-      const full = [['8px', '8px'], ['8px', '36px'], ['8px', '28px'], ['8px', '8px']], less = [['6px', '6px'], ['6px', '34px'], ['6px', '26px'], ['6px', '6px']];
-      for (const [room, bar, wanted] of [[needs, false, full], [needs - 1, false, less], [needs - 36, false, less], [needs - 37, true, full], [needs, false, full]]) {
+      // Where they scroll, the cells have given up their room already.
+      const needs = card.scrollWidth + 36, sides = () => [cell(1, 2), cell(1, 1), all('th')[1], newRow().querySelector('.table-first')].map((each) => [style(each).paddingLeft, style(each).paddingRight]);
+      const full = [['8px', '8px'], ['8px', '31px'], ['8px', '28px'], ['8px', '8px']], less = [['6px', '6px'], ['6px', '29px'], ['6px', '26px'], ['6px', '6px']];
+      for (const [room, bar, wanted] of [[needs, false, full], [needs - 1, false, less], [needs - 36, false, less], [needs - 37, true, less], [needs, false, full]]) {
         await to(room);
         equal([room, card.clientWidth, bars(card)[1] > 0, sides()], [room, room, bar, wanted]);
         // No word is cut by it.
@@ -418,7 +419,7 @@ test('Text stays in line where cells give up room', async () => {
   const to = async (room) => { page.frameElement.style.width = `${room + 28 + card.offsetWidth - card.clientWidth}px`; await painted(page); await painted(page); await painted(page); };
   await painted(page);
   await painted(page);
-  const needs = card.scrollWidth, steps = [];
+  const needs = card.scrollWidth + 36, steps = [];
   let before;
   for (let room = needs + 4; room >= needs - 36; room--) {
     await to(room);
@@ -448,7 +449,8 @@ test('A longer name takes room at unchanged widths', async () => {
   const { page, card, cell, head, place, style } = await openTables(tableOf(1, 2, { name: () => m(5), text: () => m(25) }), { width: 300 });
   await painted(page);
   await painted(page);
-  page.frameElement.style.width = `${card.scrollWidth + 28 + 2}px`;
+  // The two columns have given up 4 each.
+  page.frameElement.style.width = `${card.scrollWidth + 8 + 28 + 2}px`;
   for (let i = 0; i < 3; i++) await painted(page);
   const widths = () => head().map((each) => place(each).width), before = widths();
   equal([card.hasAttribute('data-tight'), bars(card)], [false, [0, 0]]);
@@ -483,7 +485,7 @@ async function openPiles(count, width, height, theme) {
   const values = ['', 'P1', '512340.200', '2731118.450', '-12.75', '-120.50', '0.50', 'Yes', 'C-10'];
   const lists = { 1: ['P1', 'P2'], 7: ['Yes', 'No'], 8: ['C-10'] };
   const piles = await openTables(tableOf(count, 9, { name: (row) => `A-${row}`, text: (row, at) => (row === 3 && at === 4 ? '' : values[at]),
-    rows: { 2: { mark: 'warning', note: 'Warning.', more: [{ at: 4, mark: 'warning', note: 'Too high.' }] } },
+    rows: { 2: { more: [{ at: 4, mark: 'warning', note: 'Too high.' }] } },
     head: { numbered: true, deletes: true, keys: [0], newRow: 'New pile with a long name', columns: titles.map((title, at) => ({ title, side: words.includes(at) ? 'left' : 'right', ...(lists[at] && { list: lists[at] }) })) } }), { width, height, theme, dark: theme.endsWith('.dark') });
   if (width === 1100) piles.page.say({ t: 'widths', v: 1, sidebar: { width: 320, over: false, edge: null }, pane: { width: 332, expanded: false, left: false, edge: null } });
   await painted(piles.page);
@@ -504,7 +506,7 @@ async function openPiles(count, width, height, theme) {
       // The mark lies in what is in sight of its cell, clear of a sign, and shows wherever there is room for it.
       const cellAt = place(each), from = cellAt.left + parseFloat(mark.left), to = from + parseFloat(mark.width), icon = each.querySelector('svg[data-sign]');
       const room = Math.min(right, cellAt.right - parseFloat(style(each).paddingRight)) - Math.max(left, cellAt.left);
-      if (to > from && (from < left - 0.8 || to > right + 0.8 || (icon && place(icon).left < right && to > place(icon).left))) found.push(`the mark of ${text} lies at ${from} to ${to}`);
+      if (to > from && (from < left - 0.8 || to > right + 0.8 || (icon && place(icon).left < right && place(icon).right > left && to > place(icon).left && from < place(icon).right))) found.push(`the mark of ${text} lies at ${from} to ${to}`);
       if (mark.overflow !== 'clip' || mark.opacity !== '1' || (room > 26 && to - from < 10)) found.push(`the mark of ${text} is not seen in ${room}`);
     }
     return found;
@@ -522,7 +524,7 @@ test('No number is cut to another one', async () => {
     for (let left = 0; left <= most(); left += 9) {
       scroll(0, left);
       equal([at, card.scrollLeft, wrong()], [at, card.scrollLeft, []]);
-      marks += cell(1, 4).dataset.cut ? 1 : 0;
+      marks += [1, 2, 3, 4, 5, 6].filter((each) => cell(1, each).dataset.cut).length;
     }
     equal([at, marks > 0], [at, true]);
     // Pixel by pixel where values begin and end to be cut, and in jumps back.
@@ -569,22 +571,26 @@ test('The cursor on a cut number shows it whole', async () => {
 
 test('An open box shows no part of its number', async () => {
   const { page, cell, card, grid, wrong, scroll, style, place, bin } = await openPiles(4, 600, 400, 'clay.light');
+  // Narrow enough that the column can be scrolled under the first one.
+  page.frameElement.style.width = '450px';
+  await painted(page);
+  await painted(page);
   grid.focus();
   for (let at = 0; at < 4; at++) await press('ArrowRight');
   await press('F2');
   const box = card.querySelector('.table-editor'), input = box.querySelector('input'), hidden = () => style(input).color === 'rgba(0, 0, 0, 0)';
   equal([input.value, hidden(), style(box, '::after').content], ['-12.75', false, 'none']);
   // Under the first column, then under the trash.
-  for (const left of [place(cell(1, 4)).right - place(cell(1, 0)).right - 50, 0]) {
+  for (const left of [place(cell(1, 4)).right - place(cell(1, 0)).right - 34, 0]) {
     scroll(0, left);
-    if (!left) page.frameElement.style.width = `${600 - (bin().left - place(cell(1, 4)).right) - 50}px`;
+    if (!left) page.frameElement.style.width = `${450 - (bin().left - place(cell(1, 4)).right) - 30}px`;
     await painted(page);
     await painted(page);
     scroll(0, left);
     const mark = style(box, '::after'), from = place(box).left + parseFloat(mark.left);
     equal([left > 0, hidden(), mark.content.startsWith('"\u2026"'), from >= place(cell(1, 0)).right, from + parseFloat(mark.width) <= bin().left + 0.8, parseFloat(mark.width) >= 10, input.value], [left > 0, true, true, true, true, true, '-12.75']);
     // At the trash it ends as far from the edge as a value from its cell's.
-    if (!left) equal(Math.round(bin().left - from - parseFloat(mark.width)), 8);
+    if (!left) equal(Math.round(bin().left - from - parseFloat(mark.width)), 6);
   }
   // The next key brings the box into view, and its text with it.
   input.select();
@@ -592,23 +598,29 @@ test('An open box shows no part of its number', async () => {
   equal([hidden(), input.value, page.document.activeElement === input], [false, '9', true]);
   // Taken by a press elsewhere, its new value is measured at once: a short one can be whole where the old one was cut.
   const edge = place(cell(1, 4)).right - place(cell(1, 0)).right;
-  scroll(0, card.scrollLeft + edge - 48);
+  scroll(0, card.scrollLeft + edge - 30);
   page.document.dispatchEvent(new page.MouseEvent('mousedown', { bubbles: true }));
   equal([cell(1, 4).textContent, cell(1, 4).dataset.cut, wrong()], ['9', undefined, []]);
 });
 
 test('An open box shows a number that is whole', async () => {
+  // Only the first pixels of its column are away, then the number's first ones too. The mark keeps off the list's arrow.
+  const list = await openTables(tableOf(3, 14, { text: () => 'P1', head: { columns: [{}, { title: 'A long title of its own', side: 'left', list: ['P1'] }] } }), { width: 600 });
+  list.grid.focus();
+  await press('ArrowRight');
+  await press('F2');
+  const label = list.page.document.querySelector('.table-editor'), clear = () => list.style(label.querySelector('input')).color !== 'rgba(0, 0, 0, 0)';
+  list.scroll(0, 4);
+  equal([clear(), label.dataset.cut], [true, undefined]);
+  list.scroll(0, list.place(list.cell(1, 1)).width - 60);
+  const mark = list.style(label, '::after'), from = list.place(label).left + parseFloat(mark.left), to = from + parseFloat(mark.width);
+  equal([clear(), to - from >= 10, from >= list.place(list.cell(1, 0)).right, to <= list.place(label.querySelector('.dropdown-chevron')).left + 2], [false, true, true, true]);
+  await press('Escape');
   const { page, cell, card, grid, scroll, style, place } = await openPiles(4, 600, 400, 'clay.light');
   const box = () => card.querySelector('.table-editor'), hidden = () => style(box().querySelector('input')).color === 'rgba(0, 0, 0, 0)';
   grid.focus();
   await press('ArrowRight');
   await press('F2');
-  // Only the first pixels of its column are away, then the number's first ones too. The mark keeps off the list's arrow.
-  scroll(0, 4);
-  equal([hidden(), box().dataset.cut], [false, undefined]);
-  scroll(0, place(cell(1, 1)).width - 60);
-  const mark = style(box(), '::after'), from = place(box()).left + parseFloat(mark.left), to = from + parseFloat(mark.width);
-  equal([hidden(), to - from >= 10, from >= place(cell(1, 0)).right, to <= place(box().querySelector('.dropdown-chevron')).left], [true, true, true, true]);
   await press('Escape');
   // Text that comes with no key, as from the mouse's menu, is measured as it comes.
   for (let at = 1; at < 3; at++) await press('ArrowRight');
@@ -704,6 +716,50 @@ test('Long words of an empty table wrap in view', async () => {
     const box = now.getBoundingClientRect(), view = place(card);
     equal([at, 'narrower', box.left >= view.left, box.right <= view.left + 1 + card.clientWidth], [at, 'narrower', true, true]);
   }
+});
+
+test('Cut-off is whole at 1100 beside the plan', async () => {
+  for (const count of [4, 500]) for (const theme of ['clay.light', 'supabase.dark', 'contrast']) {
+    const { cell, bin, place, wrong } = await openPiles(count, 1100, 640, theme), at = [count, theme];
+    equal([at, cell(1, 4).dataset.cut, cell(2, 4).dataset.cut, place(cell(1, 4)).right <= bin().left + 0.5, wrong()], [at, undefined, undefined, true, []]);
+  }
+});
+
+test('A sign stands before a number and its box', async () => {
+  const wide = 'A title of some width', { page, cell, head, place, card } = await openTables(tableOf(3, 14, { rows: { 2: { more: [{ at: 1, mark: 'warning', note: 'Warning.' }] } }, head: { columns: [{}, { title: wide }] } }), { width: 600 });
+  const words = (each) => { const range = page.document.createRange(); range.selectNodeContents(each.firstElementChild); return range.getBoundingClientRect(); };
+  const icon = place(cell(2, 1).querySelector('svg')), one = words(cell(2, 1)), other = words(cell(3, 1));
+  equal([Math.round(icon.left - place(cell(2, 1)).left), icon.right + 4 <= one.left, Math.abs(one.right - other.right) < 0.5, Math.abs(words(head()[1]).right - one.right) < 0.5], [7, true, true, true]);
+  // The title is wide enough for both, so the sign takes no room of its own.
+  equal(place(head()[1]).width - Math.ceil(words(head()[1]).width) <= 18, true);
+  // Where the number is the wider one, the column has room for both.
+  const long = '-1234567890.125';
+  page.say(changed({ cells: [{ row: 2, at: 1, text: long.repeat(2), mark: 'warning', note: 'Warning.' }] }));
+  equal(place(cell(2, 1).querySelector('svg')).right + 3.5 <= words(cell(2, 1)).left, true);
+  await click(cell(2, 1));
+  await press('F2');
+  const box = place(page.document.querySelector('.table-editor'));
+  equal([box.left >= place(cell(2, 1).querySelector('svg')).right, Math.abs(box.right + 3 - place(cell(2, 1)).right) < 0.5, card.contains(page.document.activeElement)], [true, true, true]);
+  await press('Escape');
+  // A text that was refused stands at the left, and its sign at the right.
+  page.say(changed({ cells: [{ row: 2, at: 1, text: 'x', side: 'left', state: 'refused', reason: 'It needs a number.' }] }));
+  equal([place(cell(2, 1)).right - place(cell(2, 1).querySelector('svg')).right, words(cell(2, 1)).left - place(cell(2, 1)).left], [8, 6]);
+});
+
+test('A list takes room for its arrow beside its text', async () => {
+  const width = async (title, text, list, more = []) => {
+    const { head, cell, page, place } = await openTables(tableOf(2, 14, { text: () => text, rows: { 1: { more } }, head: { columns: [{}, { title, side: 'left', list }] } }), { width: 600 });
+    await click(cell(1, 1));
+    const range = page.document.createRange(), arrow = place(page.document.querySelector('.dropdown-chevron') ?? cell(1, 1));
+    range.selectNodeContents(cell(1, 1).firstElementChild);
+    return [place(head()[1]).width, !list || range.getBoundingClientRect().right <= arrow.left + 0.5, place(cell(1, 1)).right];
+  };
+  const title = 'A title of some width', [plain] = await width(title, 'P1');
+  equal((await width(title, 'P1', ['P1', 'P2'])).slice(0, 2), [plain, true]);
+  const [short, clear] = await width('T', 'P1 and more', ['P1 and more']), [bare] = await width('T', 'P1 and more');
+  equal([short - bare, clear], [23, true]);
+  const [signed, free] = await width('T', 'P1 and more', ['P1 and more'], [{ at: 1, mark: 'warning', note: 'Warning.' }]);
+  equal([signed - bare, free], [43, true]);
 });
 
 test('A narrower table takes the place of a scrolled one', async () => {

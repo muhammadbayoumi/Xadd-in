@@ -29,9 +29,11 @@ interface Send {
 const rowHeight = 34; // v26. Always the same, so a row stands at its number times this, and nothing is measured.
 const around = 8; // Rows kept in the page above and below those in view.
 const pad = 16; // A cell's two sides.
-const spare = 4; // What each cell gives up of them before a scrollbar comes across the bottom: table.css, data-tight.
+const spare = 4; // What each cell gives up of them where the columns lack room, for no scrollbar or for more in sight beside it: table.css, data-tight.
 const signRoom = 20; // The sign, and what is free before it.
-const arrowRoom = (column: Column) => choices(column) ? 28 : 0;
+const arrowRoom = (column: Column) => choices(column) ? 23 : 0; // Up to the arrow, which is 28 wide and stands 3 in from the cell's edge.
+// A number stands at the right, and its sign in the free room before it. Every other sign stands after its text.
+const signBefore = (column: Column, side: string = column.side) => side === 'right' && !choices(column);
 const leastWidth = 40;
 const leftWidth = 34; // The narrow column with the new row's star.
 const nameShare = 0.3; // Most of the width that the first column keeps while the others scroll: today's window (issue 1850).
@@ -114,6 +116,7 @@ export class Table {
   private readonly drawn = new Map<number, Line>();
   // The least width of each column, and whether one of its cells has a sign, which all of them then make room for.
   private least: number[] = [];
+  private titles: number[] = [];
   private signed: boolean[] = [];
   private numbered = false;
   private grid: HTMLTableElement | null = null;
@@ -516,7 +519,8 @@ export class Table {
     this.heads = head.columns.map((column, at) => {
       const cell = make('th', at === 0 ? 'table-first' : '', row);
       cell.dataset.side = column.side;
-      cell.toggleAttribute('data-choice', !!choices(column));
+      // Over a list at the left its title needs no room for the arrow.
+      cell.toggleAttribute('data-choice', !!choices(column) && column.side !== 'left');
       make('span', '', cell).textContent = column.title;
       if (column.mark) cell.append(sign(column.mark));
       say(cell, column.note ?? column.tip);
@@ -602,7 +606,8 @@ export class Table {
   // Every text counts, also of rows that are not in view, or a column would jump as they come.
   private measure() {
     this.widths.clear();
-    this.least = this.columns.map(({ title }) => Math.max(leastWidth, Math.ceil(this.widthOf(title, this.fonts.head)) + 1 + pad));
+    this.titles = this.columns.map(({ title }) => Math.max(leastWidth, Math.ceil(this.widthOf(title, this.fonts.head)) + 1 + pad));
+    this.least = this.columns.map(() => 0);
     this.signed = this.columns.map(({ mark }) => mark !== undefined);
     for (const row of this.rows.values()) {
       row.cells.forEach((cell, at) => this.widen(at, cell));
@@ -616,10 +621,16 @@ export class Table {
     if (faultOf(cell)) this.signed[at] = true;
   }
 
+  // The title takes no room for a sign or an arrow that only the cells have, where it and they stand at different sides.
+  private wide(at: number, text: number) {
+    const column = this.columns[at], room = (this.signed[at] ? signRoom : 0) + arrowRoom(column), title = this.titles[at];
+    return signBefore(column) || (column.side === 'left' && choices(column)) ? Math.max(title + (column.mark ? signRoom : 0), text + room) : Math.max(title, text) + room;
+  }
+
   private fit() {
     const left = this.numbered ? leftWidth : 0, room = this.card.clientWidth - left - this.actionWidth;
-    const least = this.least.map((width, at) => width + (this.signed[at] ? signRoom : 0) + arrowRoom(this.columns[at]));
-    const full = least.reduce((sum, width) => sum + width, 0), tight = full > room && full - spare * least.length <= room;
+    const least = this.least.map((width, at) => this.wide(at, width));
+    const full = least.reduce((sum, width) => sum + width, 0), tight = full > room;
     if (tight) least.forEach((width, at) => (least[at] = width - spare));
     const all = tight ? full - spare * least.length : full;
     // The first column stays while the others scroll, so it keeps to its share where they do.
@@ -646,7 +657,7 @@ export class Table {
     widths.forEach((width, index) => (this.cols[index].style.width = `${width}px`));
     this.grid!.style.width = `${widths.reduce((total, width) => total + width, 0)}px`;
     this.grid!.toggleAttribute('data-numbered', this.numbered);
-    this.heads.forEach((cell, at) => cell.toggleAttribute('data-room', this.signed[at]));
+    this.heads.forEach((cell, at) => cell.toggleAttribute('data-room', this.columns[at].side === 'right' && choices(this.columns[at]) ? this.signed[at] : !!this.columns[at].mark));
     const names = (widths[left ? 1 : 0] ?? 0) - pad - (this.signed[0] ? signRoom : 0) - arrowRoom(this.columns[0]);
     this.nameRoom = cut ? names : Infinity;
     this.title();
@@ -749,8 +760,8 @@ export class Table {
     // Words that no scroll shows whole are read by scrolling.
     if (!/\p{Nd}/u.test(text) || wide > right - left) return undefined;
     // A contrast theme draws a line at each cell's right.
-    const lined = document.documentElement.dataset.theme === 'contrast' ? 1 : 0, from = this.starts[at] + this.sides / 2, to = this.starts[at + 1] - lined - this.sides / 2 - (this.signed[at] ? signRoom : 0) - arrowRoom(this.columns[at]);
-    const side = cell.side ?? this.columns[at].side, begins = Math.max(from, side === 'right' ? to - wide : side === 'middle' ? (from + to - wide) / 2 : from);
+    const lined = document.documentElement.dataset.theme === 'contrast' ? 1 : 0, from = this.starts[at] + this.sides / 2, side = cell.side ?? this.columns[at].side;
+    const to = this.starts[at + 1] - lined - this.sides / 2 - (this.signed[at] && !signBefore(this.columns[at], side) ? signRoom : 0) - arrowRoom(this.columns[at]), begins = Math.max(from, side === 'right' ? to - wide : side === 'middle' ? (from + to - wide) / 2 : from);
     return begins < left - 0.5 ? 'left' : Math.min(to, begins + wide) > right + 0.5 ? 'right' : undefined;
   }
 
@@ -917,12 +928,14 @@ export class Table {
     if (!this.editor.spot) return;
     const { index, at, cursor } = this.picked, { label } = this.editor;
     const list = choices(this.columns[at]);
-    const leading = at === 0 && !!this.rows.get(cursor!.row)?.reason;
+    const side = this.rows.get(cursor!.row)?.cells[at].side ?? this.columns[at].side;
+    const leading = (at === 0 && !!this.rows.get(cursor!.row)?.reason) || (this.signed[at] && signBefore(this.columns[at], side));
     const trailing = this.signed[at] && !leading;
     label.toggleAttribute('data-room', trailing);
     const left = this.starts[at] + (leading ? signRoom : 0);
     const width = this.starts[at + 1] - left - (trailing && !list ? signRoom : 0);
-    label.dataset.side = this.rows.get(cursor!.row)?.cells[at].side ?? this.columns[at].side;
+    label.dataset.side = side;
+    label.toggleAttribute('data-lead', leading);
     label.toggleAttribute('data-first', at === 0);
     const before = label.style.cssText;
     label.style.top = `${(index + 1) * rowHeight + 3}px`;
