@@ -181,6 +181,56 @@ namespace Platform.Tests.Drawing
                 text => Text(text, P(0.05, 0), LabelAlignment.BottomCentre, 0));
         }
 
+        /// <summary>
+        /// A leader that comes down on its text ends over the capitals, not through them (#2520): over the baseline by the
+        /// letters' 12 px, the descent under it, 514 to the capitals' 1434 units, and the 2 px band.
+        /// </summary>
+        [Fact]
+        public void A_leader_from_above_ends_over_its_text()
+        {
+            double top = -0.5 + (12 * (1 + 514 / 1434.0) + 2) / 50;
+            Are(Parts(P(0, 0), P(0.1, 0), 0, View(50), textAt: P(0.05, -0.5)), Pile, IsLine, IsLine, IsLine,
+                line => Line(line, P(0.05, 0), P(0.05, top), 1),
+                text => Text(text, P(0.05, -0.5), LabelAlignment.BottomCentre, 0));
+
+            // Aslant, it keeps its direction.
+            Are(Parts(P(0, 0), P(0.1, 0), 0, View(50), textAt: P(0.55, -0.5)), Pile, IsLine, IsLine, IsLine,
+                line => Line(line, P(0.05, 0), P(0.05 - top, top), 1), IsText);
+
+            // With its text just under the line there is no room for one: it would run through the letters.
+            Are(Parts(P(0, 0), P(0.1, 0), 0, View(50), textAt: P(0.05, -0.1)), Pile, IsLine, IsLine, IsLine, IsText);
+
+            // Twice as tall as wide, the letters are half as high in the scene.
+            Are(Parts(P(0, 0), P(0.1, 0), 0, View(50, ve: 2), textAt: P(0.05, -0.5)), Pile, IsLine, IsLine, IsLine,
+                line => Line(line, P(0.05, 0), P(0.05, -0.5 + (top + 0.5) / 2), 1), IsText);
+        }
+
+        /// <summary>A break of 20 px in a line of 100 px leaves 40 px, 0.8 m, at each end, with the text centred between them (#2520).</summary>
+        [Fact]
+        public void A_break_leaves_the_line_in_two_pieces_with_the_text_between()
+        {
+            Are(Broken(P(2, 0), 20), Pile, line => Line(line, P(0, 0), P(0.8, 0), 1), line => Line(line, P(1.2, 0), P(2, 0), 1),
+                IsLine, IsLine, text => Text(text, P(1, 0), LabelAlignment.Centre, 0));
+            // Up a page the text turns with the line, and a break as long as the line leaves the ticks and the text.
+            Are(Broken(P(0, 2), 20), Pile, line => Line(line, P(0, 0), P(0, 0.8), 1), line => Line(line, P(0, 1.2), P(0, 2), 1),
+                IsLine, IsLine, text => Text(text, P(0, 1), LabelAlignment.Centre, Math.PI / 2));
+            // Twice as tall as wide, that line is 200 px long and its pieces 90 px.
+            Are(Broken(P(0, 2), 20, ve: 2), Pile, line => Line(line, P(0, 0), P(0, 0.9), 1), line => Line(line, P(0, 1.1), P(0, 2), 1),
+                IsLine, IsLine, IsText);
+            Are(Broken(P(2, 0), 100), Pile, IsLine, IsLine, text => Text(text, P(1, 0), LabelAlignment.Centre, 0));
+        }
+
+        private static IReadOnlyList<Primitive> Broken(Point2 to, double lineBreak, double ve = 1) =>
+            new Dimension(Pile, P(0, 0), to, 0, "2000", 12, SizeUnit.Device, null, Role, lineBreak: lineBreak).Parts(View(50, ve: ve));
+
+        [Fact]
+        public void A_break_is_refused_below_0_and_with_a_text_placed_away()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => Broken(P(2, 0), -1));
+            Assert.ThrowsAny<ArgumentException>(() => Broken(P(2, 0), double.NaN));
+            Assert.Throws<ArgumentException>(() => new Dimension(Pile, P(0, 0), P(2, 0), 0, "2000", 12, SizeUnit.Device, P(1, 1), Role, lineBreak: 5));
+        }
+
         [Fact]
         public void A_slanted_dimension_under_an_exaggeration_keeps_its_extension_lines_square_to_it_in_the_scene()
         {

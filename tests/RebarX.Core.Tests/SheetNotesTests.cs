@@ -40,6 +40,23 @@ namespace RebarX.Core.Tests
             return SheetNotes.Lines(Expect.Type(schedule, "P1"), input.Preferences, projectNotes ?? None);
         }
 
+        /// <summary>Levels from the cut-off (#1739) are said to be so under the units, where the piles' cut-offs differ and nowhere else.</summary>
+        [Theory]
+        [InlineData(VaryingLevels.FromCutOff, -3.0, true)]
+        [InlineData(VaryingLevels.FromCutOff, -2.5, false)]
+        [InlineData(VaryingLevels.CutOffAndToe, -3.0, false)]
+        [InlineData(VaryingLevels.HighestToLowest, -3.0, false)]
+        public void Levels_from_the_cut_off_are_noted(VaryingLevels way, double second, bool noted)
+        {
+            Input input = ExampleP1();
+            input.Piles = new List<PileRow> { new PileRow(0, "Q1", "P1", 0, 0, -2.5, -21), new PileRow(1, "Q2", "P1", 4, 0, second, -21.5) };
+            PileTypeSchedule type = Expect.Type(input.Build(), "P1").WithLevels(way);
+            IReadOnlyList<string> lines = SheetNotes.Lines(type, input.Preferences, None);
+            const string note = " LEVELS ARE FROM EACH PILE'S CUT-OFF, \u00B10.000: + ABOVE IT, \u2212 BELOW IT.";
+            Assert.Equal(noted, lines[1] == note);
+            Assert.Equal(noted ? 1 : 0, lines.Count(line => line == note));
+        }
+
         /// <summary>The schedule is the last numbered note, ahead of the user's lines.</summary>
         [Theory]
         [InlineData(3)]

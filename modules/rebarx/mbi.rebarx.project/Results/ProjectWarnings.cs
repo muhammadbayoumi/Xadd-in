@@ -52,9 +52,10 @@ namespace mbi.rebarx.ui.results
             PileTables.Types, PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings, PileTables.Piles,
         };
 
-        private ProjectWarnings(IReadOnlyList<TypeWarnings> types)
+        private ProjectWarnings(IReadOnlyList<TypeWarnings> types, int turnedOff)
         {
             Types = types;
+            TurnedOff = turnedOff;
             Errors = types.Sum(t => t.Findings.Count(f => f.Severity == Severity.Error));
             Warnings = types.Sum(t => t.Findings.Count(f => f.Severity == Severity.Warning));
             NotDrawn = types.Count(t => !t.Drawn);
@@ -65,6 +66,7 @@ namespace mbi.rebarx.ui.results
         /// <summary>The groups: the types not drawn, those with no sheet, the others in the schedule's order, then the project. None is empty, save a type not drawn or with no sheet.</summary>
         internal IReadOnlyList<TypeWarnings> Types { get; }
 
+        private int TurnedOff { get; }
         internal int Errors { get; }
         internal int Warnings { get; }
         internal int NotDrawn { get; }
@@ -77,7 +79,7 @@ namespace mbi.rebarx.ui.results
         private static bool IsOnNoCount(Finding finding) => finding.Severity == Severity.Info && finding.RuleId == PileRules.ValueImpossible;
 
         /// <summary>Whether there is nothing to say, so no page.</summary>
-        internal bool IsEmpty => Types.Count == 0;
+        internal bool IsEmpty => Types.Count == 0 && TurnedOff == 0;
 
         /// <summary>How many there are, such as "1 pile type not drawn, 2 errors, 3 warnings".</summary>
         internal string Count
@@ -88,7 +90,8 @@ namespace mbi.rebarx.ui.results
                 string notDrawn = NotDrawn == 0 ? "" : Counts.Of(NotDrawn, "pile type") + " not drawn";
                 string noSheet = NoSheet == 0 ? "" : Counts.Of(NoSheet, "pile type") + " with no sheet";
                 string noTotals = NoTotals == 0 ? "" : Counts.Of(NoTotals, "pile type") + " with no totals";
-                return string.Join(", ", new[] { notDrawn, noSheet, noTotals, counted }.Where(words => words.Length > 0));
+                string off = TurnedOff == 0 ? "" : Counts.Of(TurnedOff, "warning") + " turned off in Settings";
+                return string.Join(", ", new[] { notDrawn, noSheet, noTotals, counted, off }.Where(words => words.Length > 0));
             }
         }
 
@@ -161,7 +164,7 @@ namespace mbi.rebarx.ui.results
                     types.Add(new TypeWarnings(type.Mark, true, state, Ordered(ofType[type.Mark])));
             }
             if (ofProject.Count > 0) types.Add(new TypeWarnings(null, true, null, Ordered(ofProject)));
-            return new ProjectWarnings(types.AsReadOnly());
+            return new ProjectWarnings(types.AsReadOnly(), read.TurnedOff);
         }
 
         internal static string ListDetail(int documents, int totalDocuments, int notes, int totalNotes, int sheet,

@@ -143,13 +143,13 @@ on('frame', (next) => {
   tellRoom(next);
   // They are of the body: while the page reads its data they stay with it, under the same cover.
   if (next.page?.state !== 'loading') showChoices({ frame: next });
-  tellCard(next);
   document.title = document.querySelector('.top-title')?.textContent || 'Window';
   if (opening) openPage();
   // An expanded pane hides the page with the focus in it, and its tabs are drawn only with this frame. Until it next draws, Edge
   // still names the hidden element as the one with the focus: a focus there is one on nothing too.
   const active = document.activeElement;
   if ((active === document.body || active?.closest('.page')) && document.querySelector('.frame[data-expanded]')) openTab()?.focus();
+  tellCard(next);
 });
 
 // A sidebar that lies over the page closes by a press outside it and by Escape. It asks once until the widths come: a second

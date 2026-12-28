@@ -54,9 +54,10 @@ namespace mbi.rebarx.ui.drawing
             if (symbols.Length > 0) entries.Add(new SheetLegendEntry(symbols, "SHAPE DIMENSIONS (BS 8666), mm"));
             var mark = First(@"^\((\d+)");
             if (mark != null) entries.Add(new SheetLegendEntry(mark.Value + ")", "BAR MARK"));
-            if (type.CutOff.HasValue)
+            // Not where some of the figures are depths (#1739): each says so itself.
+            if (type.CutOff.HasValue || (ElevationScene.Way(type) ?? VaryingLevels.CutOffAndToe) != VaryingLevels.CutOffAndToe)
             {
-                var level = First(@"(?<![\w.])[\u2212-]?\d+\.\d{3}\b");
+                var level = First(@"(?<![\w.])[\u2212\u00B1+-]?\d+\.\d{3}\b");
                 if (level != null) entries.Add(new SheetLegendEntry(level.Value, "LEVEL, m", true));
             }
             entries.Add(new SheetLegendEntry("NTS", "NOT TO SCALE"));

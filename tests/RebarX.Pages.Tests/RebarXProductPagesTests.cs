@@ -278,8 +278,11 @@ namespace RebarX.Pages.Tests
             Open();
             ((RebarXProject)_project.Work).Core.Make = (_, _) => throw new InvalidOperationException();
             Edit();
-            Assert.Equal("Nothing to draw yet.", Plan.Shown.WhyNone);
-            Assert.Equal("Nothing to draw yet.", Drawing.Shown.WhyNone);
+            const string failure = "RebarX could not draw the pile types. The log has the cause.";
+            Assert.Equal(failure, Plan.Shown.WhyNone);
+            Assert.Equal(failure, Drawing.Shown.WhyNone);
+            Assert.Equal(failure, CageLine().Line.Last().Words);
+            Assert.Contains("RebarX could not work out the results (InvalidOperationException).", _warnings);
         }
 
         [Fact]
@@ -329,7 +332,8 @@ namespace RebarX.Pages.Tests
         public IDisposable After(TimeSpan delay, Action action) => null;
         public Task<T> Background<T>(Func<Task<T>> work) => work();
         public void Info(string message) { }
-        public void Warning(string message) { }
+        private readonly List<string> _warnings = new List<string>();
+        public void Warning(string message) => _warnings.Add(message);
         public void Error(string message, Exception exception) { }
     }
 }
