@@ -4,6 +4,7 @@ import { changesBody, showLine, shownProject } from '../frame/PageRoom';
 import type { Answer } from './messages';
 import { fits, isBeforeAdd, nextEdit, received } from './table/edits';
 import { Table } from './table/table';
+import { drawn, leaving, rowGo } from './rowPress';
 import { openMenu } from '../controls/menu.js';
 import { RowMenu } from './table/rows';
 import { ignoreSecondClick } from '../controls/held.js';
@@ -32,7 +33,8 @@ export const onStayed = (listener: (table: string) => void) => { hear = listener
 
 const editor = () => [...open.values()].find(table => table.editing);
 
-export const focusedTable = () => [...open.values()].find(table => table.focused);
+let last: Table | undefined;
+export const cursorTable = () => [...open.values()].find(table => table.focused) ?? editor() ?? last ?? open.values().next().value;
 
 export function confirmCell(event?: KeyboardEvent) {
   // Restored drafts can be open in more than one table while a button has focus.
@@ -64,7 +66,7 @@ holdBack(message => {
 
 on('go', (place) => {
   const target = tableOf(place.table);
-  if (!target || target.page !== place.page) return;
+  if (!target || target.page !== place.page) return rowGo(place);
   // The window answers in order, so while Add waits for its answer this one is older than the press: the cursor is where the user put it.
   // An undo has a second answer where Excel is long in reading, and that one can come after Add's.
   if ([...open.values()].some(table => table.adding) || isBeforeAdd(place.edit)) return;
@@ -75,7 +77,8 @@ on('go', (place) => {
   (typing ?? target).requestGo(() => {
     // Asked when the wait ends: who has typed a value since the undo has gone on, and the cursor stays with them.
     if (tableOf(place.table) !== target || [...open.values()].some(table => table.typedSince(place.edit))) return false;
-    target.go(place.row, place.column, place.stay);
+    if (rowGo(place)) drawn(target, place.table);
+    else target.go(place.row, place.column, place.stay);
     if (place.stay) hear(place.table);
     return true;
   }, place.stay, place.edit !== undefined);
@@ -152,13 +155,19 @@ function Place({ page, id }: { page: string; id: string }) {
         return true;
       },
       add: (row, edit) => post('add', { ...address, edit, row }),
-      select: (cell) => post('select', { ...address, ...cell }),
+      select: (cell) => {
+        if (cell.here || cell.went) last = table;
+        post('select', { ...address, ...cell });
+      },
       typed: (cell, text, edit, back) => post('typed', { ...address, ...cell, text, edit, back }),
       draft: (cell, text, open) => post('draft', { ...address, ...cell, text, open }),
       closed: cellClosed,
+      drawn: () => drawn(table, id),
     }, putListOnBox, rowMenu);
     open.set(id, table);
     return () => {
+      leaving(table);
+      if (last === table) last = undefined;
       table.close();
       open.delete(id);
     };

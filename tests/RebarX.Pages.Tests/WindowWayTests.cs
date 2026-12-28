@@ -48,8 +48,12 @@ namespace RebarX.Pages.Tests
             string button = own.Substring(own.LastIndexOf("\"press\":", StringComparison.Ordinal) + 8);
             Cage.Choice.Choose("P3");
             Say("\"t\":\"typed\"," + page + ",\"row\":" + row + ",\"column\":\"" + column + "\",\"edit\":1,\"text\":\"" + text + "\",\"back\":false");
-            Say("\"t\":\"press\",\"button\":" + button + ",\"confirmed\":false,\"rowKey\":true");
+            Say("\"t\":\"press\",\"button\":" + button + ",\"confirmed\":false,\"rowKey\":true,\"turn\":23");
             var messages = Run();
+            var reply = Assert.Single(messages.Where(m => m.StartsWith("{\"t\":\"go\"") || m.StartsWith("{\"t\":\"pressed\"")));
+            Assert.StartsWith(opens == null ? "{\"t\":\"pressed\"" : "{\"t\":\"go\"", reply);
+            Assert.Contains("\"turn\":23", reply);
+            if (opens != null) Assert.Contains(messages, m => m.Contains("\"rowTurn\":23"));
             var open = messages.LastOrDefault(m => m.StartsWith("{\"t\":\"frame\""));
             Assert.True(opens == null ? open?.Contains("\"page\":\"cage\",\"tab\"") != true : open.Contains("\"page\":\"cage\",\"tab\""), what + ": " + string.Join("\n", messages));
             Assert.Equal(opens ?? "P3", Cage.Choice.Chosen);
