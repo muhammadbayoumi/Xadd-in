@@ -83,6 +83,9 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal const string LegalOwner = "LegalOwner";
 
+        /// <summary>The rules the project turns off for reports.</summary>
+        internal const string WarningChoices = "WarningChoices";
+
         /// <summary>
         /// The Settings column the project's bar sizes are typed in, a list separated by commas (#1301, part a): each entry
         /// checked by <see cref="CheckBarSizes"/> against the core's range (<see cref="PileTables.MinBar"/> to
@@ -243,8 +246,8 @@ namespace mbi.rebarx.ui
 
         private static readonly Dictionary<string, Table> ByName = new Dictionary<string, Table>(StringComparer.Ordinal);
 
-        // The legal owner's column (LegalOwner), its choices the words the parties' Role cell offers. Last in Settings, so every
-        // column before it keeps its place. A word that is none of them is a Warning, and the sheets print no legal owner.
+        // The legal owner's column (LegalOwner), its choices the words the parties' Role cell offers.
+        // A word that is none of them is a Warning, and the sheets print no legal owner.
         private static readonly Column LegalOwnerColumn = Option<PartyRole>(LegalOwner, PartyRoleName, warnOnInvalidChoice: true);
 
         static RebarXTables()
@@ -348,6 +351,7 @@ namespace mbi.rebarx.ui
                 Number(PileTables.SpiralIntoCapLength, required: false),
                 Flag(PileTables.TransverseBelowHead, PilePreferences.DefaultTransverseBelowHead),
                 LegalOwnerColumn,
+                new Column(WarningChoices, new ColumnSpec(Words(WarningChoices), ColumnType.Text, required: false, quietWhenMissing: true)),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
