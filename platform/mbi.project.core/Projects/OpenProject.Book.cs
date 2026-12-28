@@ -65,6 +65,9 @@ namespace mbi.platform.projects
         // Which cells of its tables hold a formula.
         private Dictionary<string, FormulaCells> _bookFormulas = new Dictionary<string, FormulaCells>(StringComparer.Ordinal);
 
+        // The formulas of rows that a refused writing took out there and did not put back, by table.
+        private readonly Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> _onTheWay = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>>(StringComparer.Ordinal);
+
         // What was written since the last read. Each writing is looked at right after it, so something is here only where that look was refused.
         private readonly Dictionary<string, BookWriting> _unsure = new Dictionary<string, BookWriting>(StringComparer.Ordinal);
 
@@ -131,7 +134,7 @@ namespace mbi.platform.projects
             Dictionary<string, TableContent> held = known.Tables.ToDictionary(t => t.Key, t => t.Value, StringComparer.Ordinal);
             Dictionary<string, IReadOnlyDictionary<string, string>> names = NamesOf(known).ToDictionary(n => n.Key, n => n.Value, StringComparer.Ordinal);
             Dictionary<string, TableContent> mine = here.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal);
-            var worked = new WorkedOut();
+            var worked = new Dictionary<string, WorkedOut>(StringComparer.Ordinal);
             foreach (string tableId in tables.Keys)
             {
                 IReadOnlyList<BookWriting.Tie> ties = null;
@@ -148,15 +151,23 @@ namespace mbi.platform.projects
                     foreach (KeyValuePair<string, string> name in names[tableId].Where(n => !now.ContainsKey(n.Key) && isIn(tableId, n.Key) && !used.Contains(n.Value))) now.Add(name.Key, name.Value);
                     names[tableId] = now;
 
-                    // What was written is not what is here any more: the rows are told by their names.
-                    if (!ReferenceEquals(mine[tableId], _wrote.Tables[tableId])) ties = null;
+                    // Where the project was changed since, its rows are told by the names they have now.
+                    if (ties != null && !ReferenceEquals(mine[tableId], _wrote.Tables[tableId]))
+                    {
+                        Dictionary<string, int> places = WorkedOut.Once(KeysOf(tableId, mine[tableId]));
+                        ties = ties.Where(t => t.Name != null && since.ContainsKey(t.Name)).Select(t => new BookWriting.Tie { Known = t.Known, There = t.There, To = places.TryGetValue(since[t.Name], out int at) ? at : -1 }).ToList();
+                    }
                 }
-                if (formulas[tableId].HasAny) Settle(tableId, formulas[tableId], tables[tableId], held, mine, ties ?? Ties(tableId, held[tableId], mine[tableId], tables[tableId], names[tableId]), isWritten, worked);
+                WorkedOut one = WorkedOut.Of(Product.Format.Tables.First(t => t.TableId == tableId), t => KeysOf(tableId, t), formulas[tableId], held[tableId], mine[tableId], tables[tableId], names[tableId], ties, isWritten);
+                worked.Add(tableId, one);
+                held[tableId] = one.Known;
+                mine[tableId] = one.Here;
+                names[tableId] = one.Names;
             }
 
             // A table that went is remembered as it was, since nothing there says otherwise, and is told of once: one that was not there before is not gone.
             var there = new SaveSide(Product.Format.Tables.Where(s => tables.ContainsKey(s.TableId) || lackedThen.Contains(s.TableId))
-                .Select(s => tables.TryGetValue(s.TableId, out TableContent table) ? table : held[s.TableId]).ToList(), questions);
+                .Select(s => worked.TryGetValue(s.TableId, out WorkedOut table) ? table.There : held[s.TableId]).ToList(), questions);
             SaveJoin join = SaveJoin.Of(Product.Format, Hasher, new SaveSide(held.Values.ToList(), known.Questions), new SaveSide(mine.Values.ToList(), here.Questions), there, tableId => names[tableId]);
             Joined joined = join.Joined;
 
@@ -168,9 +179,12 @@ namespace mbi.platform.projects
             _bookFormulas = formulas;
             _unsure.Clear();
             lock (_gate) _wrote = null;
-            bool isNews = joined.Notes.Count + joined.Arrivals.Count + worked.Notes.Count + worked.Arrivals.Count > 0;
+            List<JoinNote> notes = joined.Notes.Concat(worked.Values.SelectMany(w => w.Notes)).ToList();
+            List<JoinArrival> arrivals = joined.Arrivals.Concat(worked.Where(w => w.Value.Came > 0).Select(w => new JoinArrival(w.Key, 0, 0, w.Value.Came)))
+                .GroupBy(a => a.TableId).Select(g => new JoinArrival(g.Key, g.Sum(a => a.Added), g.Sum(a => a.Deleted), g.Sum(a => a.Changed))).ToList();
+            bool isNews = notes.Count + arrivals.Count > 0;
             if (isNews || join.Side.Questions != here.Questions || !join.Side.Tables.All(t => HoldsTheSame(t, _now[t.TableId])))
-                PutIn(new Incoming(join.Side, Through(_kept, joined), new[] { joined }) { Book = book, BookNames = byThere, File = file });
+                PutIn(new Incoming(join.Side, Through(_kept, joined, worked), new[] { joined }) { Book = book, BookNames = byThere, File = file });
             else
             {
                 lock (_gate)
@@ -179,7 +193,7 @@ namespace mbi.platform.projects
                     if (file != null) CountDifferences();
                 }
             }
-            return !isNews ? null : new ProjectNews(joined.Notes.Concat(worked.Notes).ToList(), joined.Arrivals.Concat(worked.Arrivals).ToList());
+            return isNews ? new ProjectNews(notes, arrivals) : null;
         }
 
         // Under the lock: what the open workbook holds, and what the window calls its rows. fileNames: what it calls those of the file, where that changed.
@@ -216,65 +230,7 @@ namespace mbi.platform.projects
             _changed();
         }
 
-        // What formulas in the open workbook did to the project.
-        private sealed class WorkedOut
-        {
-            internal readonly List<JoinNote> Notes = new List<JoinNote>();
-            internal readonly List<JoinArrival> Arrivals = new List<JoinArrival>();
-        }
-
-        // The rows that are one row in all three, by a name that each has once. One that is gone here, or new there, has its place in the others.
-        private List<BookWriting.Tie> Ties(string tableId, TableContent known, TableContent here, TableContent there, IReadOnlyDictionary<string, string> names)
-        {
-            Dictionary<string, int> Places(TableContent table) => new QuestionTables(Product.Format, Hasher, new[] { table }).KeysOf(tableId).Select((key, row) => (Key: key, Row: row)).Where(k => k.Key.Length > 0)
-                .GroupBy(k => k.Key, TableReading.KeyComparer).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single().Row, TableReading.KeyComparer);
-            Dictionary<string, int> knownAt = Places(known), hereAt = Places(here);
-            return Places(there).Where(t => knownAt.ContainsKey(t.Key)).Select(t =>
-            {
-                string now;
-                int at;
-                return new BookWriting.Tie { There = t.Value, Known = knownAt[t.Key], To = names.TryGetValue(t.Key, out now) && hereAt.TryGetValue(now, out at) ? at : -1 };
-            }).ToList();
-        }
-
-        // A formula's value is worked out there. So it is no change of the user's, and comes in where the window holds what it held before. Where the window
-        // has something else, that can be what the formula will give once everything is written; where it is written, the formula has the last word, and the
-        // window says so. Cells of the user's own columns come with no word.
-        private void Settle(string tableId, FormulaCells formulas, TableContent there, IDictionary<string, TableContent> held, IDictionary<string, TableContent> mine, IReadOnlyList<BookWriting.Tie> ties, bool isWritten, WorkedOut worked)
-        {
-            TableSchema schema = Product.Format.Tables.First(t => t.TableId == tableId);
-            TableContent known = held[tableId], here = mine[tableId];
-            CellValue[][] knownRows = known.Rows.Select(r => r.ToArray()).ToArray(), hereRows = here.Rows.Select(r => r.ToArray()).ToArray();
-            string[] keys = new QuestionTables(Product.Format, Hasher, new[] { here }).KeysOf(tableId).ToArray();
-            var stands = new Dictionary<int, List<JoinCell>>();
-            int came = 0;
-            for (int c = 0; c < there.Headers.Count; c++)
-            {
-                int inKnown = BookWriting.ColumnIn(known, there, c), inHere = BookWriting.ColumnIn(here, there, c);
-                bool isOwn = schema.FindColumn(TableHeaders.Normalize(there.Headers[c])) == null;
-                foreach (BookWriting.Tie tie in ties.Where(t => formulas.Holds(t.There, c)))
-                {
-                    CellValue value = there.Rows[tie.There][c], was = inKnown < 0 ? CellValue.Empty : knownRows[tie.Known][inKnown];
-                    if (inKnown >= 0) knownRows[tie.Known][inKnown] = value;
-                    if (tie.To < 0 || inHere < 0) continue;
-                    CellValue mineNow = hereRows[tie.To][inHere];
-                    if (ProjectJoin.Alike(mineNow, value)) continue;
-                    if (!ProjectJoin.Alike(mineNow, was))
-                    {
-                        if (!isWritten || !formulas.Tells) continue;
-                        List<JoinCell> cells;
-                        if (!stands.TryGetValue(tie.To, out cells)) stands.Add(tie.To, cells = new List<JoinCell>());
-                        cells.Add(new JoinCell(tableId, keys[tie.To], there.Headers[c], mineNow, value, true, false, tie.To, c));
-                    }
-                    else if (!isOwn) came++;
-                    hereRows[tie.To][inHere] = value;
-                }
-            }
-            held[tableId] = new TableContent(tableId, known.ExcelName, known.HeaderRow, known.Headers, knownRows);
-            mine[tableId] = new TableContent(tableId, here.ExcelName, here.HeaderRow, here.Headers, hereRows);
-            worked.Notes.AddRange(stands.OrderBy(s => s.Key).Select(s => new JoinNote(JoinNoteKind.FormulaStands, tableId, keys[s.Key], s.Value)));
-            if (came > 0) worked.Arrivals.Add(new JoinArrival(tableId, 0, 0, came));
-        }
+        private IReadOnlyList<string> KeysOf(string tableId, TableContent table) => new QuestionTables(Product.Format, Hasher, new[] { table }).KeysOf(tableId).ToList();
 
         /// <summary>
         /// Whether two tables hold the same data, as the join and the writing see it: blank rows are none, and a number one bit off, as a formula gives it,
@@ -293,8 +249,9 @@ namespace mbi.platform.projects
             bySide.Where(r => !string.IsNullOrEmpty(r.Value.Now) && byNow.ContainsKey(r.Value.Now)).ToDictionary(r => r.Key, r => r.Value.Now, TableReading.KeyComparer);
 
         // The names of a version's rows after a join. A row of that version that was deleted here, and that the other program changed, is there again under
-        // its name there. One that only came there is no row of the version, though it may meet one of its name another time.
-        private IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Through(Kept version, Joined joined)
+        // its name there. One that only came there is no row of the version, though it may meet one of its name another time. worked: what formulas made of
+        // the project before the join, by table.
+        private IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Through(Kept version, Joined joined, IReadOnlyDictionary<string, WorkedOut> worked = null)
         {
             var had = new QuestionTables(Product.Format, Hasher, version.Tables.Values);
             return NamesOf(version).ToDictionary(t => t.Key, t =>
@@ -307,7 +264,9 @@ namespace mbi.platform.projects
                 foreach (KeyValuePair<string, string> name in t.Value)
                 {
                     JoinedRow row;
-                    if (byHere.TryGetValue(name.Value, out row) && IsOne(row) && used.Add(row)) now.Add(name.Key, row.Now);
+                    WorkedOut formulas = null;
+                    worked?.TryGetValue(t.Key, out formulas);
+                    if (byHere.TryGetValue(formulas != null && formulas.Renamed.TryGetValue(name.Value, out string given) ? given : name.Value, out row) && IsOne(row) && used.Add(row)) now.Add(name.Key, row.Now);
                 }
                 foreach (KeyValuePair<string, JoinedRow> row in back.Where(b => keys.Contains(b.Key) && !now.ContainsKey(b.Key) && IsOne(b.Value))) now.Add(row.Key, row.Value.Now);
                 return (IReadOnlyDictionary<string, string>)now;
@@ -351,24 +310,29 @@ namespace mbi.platform.projects
             bool hasLeft = false;
             foreach (TableSchema schema in Product.Format.Tables.Where(s => !_bookLacks.Contains(s.TableId)))
             {
-                var writing = new BookWriting(schema, _book.Tables[schema.TableId], _wrote.Tables[schema.TableId], _book.Names.All(schema.TableId), _bookFormulas[schema.TableId]);
+                _onTheWay.TryGetValue(schema.TableId, out IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> onTheWay);
+                var writing = new BookWriting(schema, _book.Tables[schema.TableId], _wrote.Tables[schema.TableId], _book.Names.All(schema.TableId), _bookFormulas[schema.TableId], onTheWay);
                 _unsure.Add(schema.TableId, writing);
-                WriteResult result = writing.Run(cells);
+                WriteResult result;
+                try { result = writing.Run(cells); }
+                finally { _onTheWay[schema.TableId] = writing.OnTheWay; }
                 if (!writing.HasCalled) _unsure.Remove(schema.TableId);
                 hasLeft |= writing.HasLeft;
                 if (result.Outcome == WriteOutcome.Written) continue;
                 stopped = new BookAnswer(result.Outcome, schema.TableId, result.Detail);
                 break;
             }
+
+            // A table that is gone there and holds something here is not written, and a formula can go by it.
+            TableSchema lost = Product.Format.Tables.FirstOrDefault(s => _bookLacks.Contains(s.TableId) && !_now[s.TableId].HoldsWhat(Product.Format.Starting(s)));
             BookAnswer look = new BookAnswer(null);
-            if (_unsure.Count > 0 || hasLeft) look = Look(cells, _book.Questions, stopped == null);
+            if (_unsure.Count > 0 || hasLeft) look = Look(cells, _book.Questions, stopped == null && lost == null);
             else lock (_gate) _wrote = null;
             ProjectNews news = look.News;
             if (stopped != null) return new BookAnswer(stopped.Outcome, stopped.TableId, stopped.Detail, news);
 
             // It is all written, and what it made of that is not known.
             if (look.Outcome != WriteOutcome.Written) return look;
-            TableSchema lost = Product.Format.Tables.FirstOrDefault(s => _bookLacks.Contains(s.TableId) && !_now[s.TableId].HoldsWhat(Product.Format.Starting(s)));
             return lost == null ? new BookAnswer(news) : new BookAnswer(WriteOutcome.Missing, lost.TableId, "The workbook has no table '" + lost.DefaultName + "' any more.", news) { IsRestThere = true };
         }
 
@@ -486,7 +450,8 @@ namespace mbi.platform.projects
                 if (!isRead || !hasBook)
                 {
                     taken.News = TakeIn(content.Tables.Where(t => !content.Missing.Contains(t.TableId)).ToDictionary(t => t.TableId, StringComparer.Ordinal), new HashSet<string>(content.Missing, StringComparer.Ordinal),
-                        Product.Format.Tables.ToDictionary(t => t.TableId, t => _bookFormulas.TryGetValue(t.TableId, out FormulaCells formulas) ? formulas.Untold() : FormulaCells.None, StringComparer.Ordinal), content.OpenQuestions, false, file);
+                        Product.Format.Tables.ToDictionary(t => t.TableId, t => hasBook && _bookFormulas.TryGetValue(t.TableId, out FormulaCells formulas)
+                            ? formulas.InFile(_book.Tables[t.TableId], content.Tables.First(f => f.TableId == t.TableId), table => KeysOf(t.TableId, table), t) : FormulaCells.None, StringComparer.Ordinal), content.OpenQuestions, false, file);
                 }
                 else
                 {
@@ -526,6 +491,7 @@ namespace mbi.platform.projects
             }
             _bookLacks.Clear();
             _bookFormulas.Clear();
+            _onTheWay.Clear();
             _unsure.Clear();
         }
     }

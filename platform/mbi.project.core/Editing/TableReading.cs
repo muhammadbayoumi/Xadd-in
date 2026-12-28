@@ -179,7 +179,7 @@ namespace mbi.platform.editing
                 }
 
                 int bodyRow = r;
-                bool[] formulas = raw.HasFormulas && raw.TellsFormulas ? Enumerable.Range(0, columnCount).Select(c => raw.HoldsFormula(bodyRow, c)).ToArray() : null;
+                string[] formulas = raw.HasFormulas && raw.TellsFormulas ? Enumerable.Range(0, columnCount).Select(c => raw.FormulaAt(bodyRow, c)).ToArray() : null;
                 rows.Add(new RowSnapshot(key, sheetRow, cells, sharedColumnOf, schema, formulas));
                 rowProblems.Add(found);
             }

@@ -9,14 +9,15 @@ namespace Platform.Tests.ProjectList
 {
     /// <summary>
     /// A workbook that answers as Excel's store does: a blank row is in no read and cannot be proved, so it cannot be deleted or written to; a call can
-    /// be refused after some of its rows or cells, since the store makes it of several; and a column can fill itself in a new row. Each row has a number
-    /// of its own that no value tells, as a row of a sheet has its height and its comments.
+    /// be refused after some of its rows or cells, since the store makes it of several; and a column can fill itself in a new row, before that takes its
+    /// values. Each row has a number of its own that no value tells, as a row of a sheet has its height and its comments.
     /// </summary>
     internal sealed class ExcelLike : ITableStore
     {
         private readonly InMemoryTableStore _store = new InMemoryTableStore(Sha256Hasher.Instance);
         private readonly Dictionary<string, List<int>> _rows = new Dictionary<string, List<int>>(StringComparer.Ordinal);
         private readonly Dictionary<string, TableSchema> _schemas;
+        private readonly Dictionary<string, int> _headerRow = new Dictionary<string, int>(StringComparer.Ordinal);
         private int _next;
 
         internal ExcelLike(ProjectFormat format, IEnumerable<TableContent> tables)
@@ -26,6 +27,7 @@ namespace Platform.Tests.ProjectList
             {
                 _store.Add(table.TableId, table.ExcelName, table.HeaderRow, table.Headers, table.Rows);
                 _rows.Add(table.TableId, table.Rows.Select(_ => ++_next).ToList());
+                _headerRow.Add(table.TableId, table.HeaderRow);
             }
         }
 
@@ -88,28 +90,50 @@ namespace Platform.Tests.ProjectList
             ReadResult read = _store.Read(schema);
             if (!read.Found) return read;
             TableSnapshot table = read.Snapshot;
-            bool Holds(RowSnapshot row, int column) => _formulas.Any(f => f.TableId == schema.TableId && TableHeaders.Comparer.Equals(f.Header, table.Headers[column]) && f.Row == NumberOf(schema.TableId, row));
-            bool any = Formula?.TableId == schema.TableId || table.Rows.Any(r => Enumerable.Range(0, table.Headers.Count).Any(c => Holds(r, c)));
-            if (!any) return read;
-            if (IsVague) return ReadResult.Of(new TableSnapshot(table.TableId, table.ExcelName, table.Headers, table.Rows, table.Problems, true, table.Fingerprint, table.HeaderRow, table.BodyRowCount));
             Dictionary<string, int> columns = Enumerable.Range(0, table.Headers.Count).GroupBy(c => table.Headers[c], TableHeaders.Comparer).ToDictionary(g => g.Key, g => g.First(), TableHeaders.Comparer);
-            List<RowSnapshot> rows = table.Rows.Select(r => new RowSnapshot(r.Key, r.SheetRow, Enumerable.Range(0, table.Headers.Count).Select(r.At).ToArray(), columns, schema, Enumerable.Range(0, table.Headers.Count).Select(c => Holds(r, c)).ToArray())).ToList();
+            string[] Texts(RowSnapshot row)
+            {
+                var texts = new string[table.Headers.Count];
+                Dictionary<string, string> held;
+                if (_formulas.TryGetValue((schema.TableId, NumberOf(schema.TableId, row)), out held)) foreach (KeyValuePair<string, string> f in held.Where(f => columns.ContainsKey(f.Key))) texts[columns[f.Key]] = f.Value;
+                return texts;
+            }
+            List<string[]> all = table.Rows.Select(Texts).ToList();
+            if (Formula?.TableId != schema.TableId && all.All(texts => texts.All(t => t == null))) return read;
+            if (IsVague) return ReadResult.Of(new TableSnapshot(table.TableId, table.ExcelName, table.Headers, table.Rows, table.Problems, true, table.Fingerprint, table.HeaderRow, table.BodyRowCount));
+            List<RowSnapshot> rows = table.Rows.Select((r, i) => new RowSnapshot(r.Key, r.SheetRow, Enumerable.Range(0, table.Headers.Count).Select(r.At).ToArray(), columns, schema, all[i])).ToList();
             return ReadResult.Of(new TableSnapshot(table.TableId, table.ExcelName, table.Headers, rows, table.Problems, true, table.Fingerprint, table.HeaderRow, table.BodyRowCount, true));
         }
 
         /// <summary>Whether it tells only that a formula is somewhere in a table, and not where.</summary>
         internal bool IsVague;
 
-        // The cells with a formula, each in its row, wherever that is by now.
-        private readonly List<(string TableId, int Row, string Header, Func<RowSnapshot, CellValue> Of)> _formulas = new List<(string, int, string, Func<RowSnapshot, CellValue>)>();
+        // The formula of each cell that has one, by the number of its row, wherever that is by now, and its header; and what each works out.
+        private readonly Dictionary<(string TableId, int Row), Dictionary<string, string>> _formulas = new Dictionary<(string, int), Dictionary<string, string>>();
+        private readonly Dictionary<string, Func<RowSnapshot, CellValue>> _works = new Dictionary<string, Func<RowSnapshot, CellValue>>(StringComparer.Ordinal);
 
-        private int NumberOf(string tableId, RowSnapshot row) => _rows[tableId][row.SheetRow - _store.Read(_schemas[tableId]).Snapshot.HeaderRow - 1];
+        private int NumberOf(string tableId, RowSnapshot row) => _rows[tableId][row.SheetRow - _headerRow[tableId] - 1];
+
+        private string New(Func<RowSnapshot, CellValue> of)
+        {
+            string text = "=F" + (_works.Count + 1);
+            _works.Add(text, of);
+            return text;
+        }
+
+        private void Puts(string tableId, int row, string header, string text)
+        {
+            Dictionary<string, string> held;
+            if (!_formulas.TryGetValue((tableId, row), out held)) _formulas.Add((tableId, row), held = new Dictionary<string, string>(TableHeaders.Comparer));
+            held[TableHeaders.Normalize(header)] = text;
+        }
+
+        private bool Drops(string tableId, int row, string header) => _formulas.TryGetValue((tableId, row), out Dictionary<string, string> held) && held.Remove(TableHeaders.Normalize(header));
 
         /// <summary>The user types a formula in a cell. Every formula is worked out again after each change.</summary>
         internal void Works(string tableId, string key, string header, Func<RowSnapshot, CellValue> of)
         {
-            RowSnapshot row = Rows(tableId).Single(r => r.Key == key);
-            _formulas.Add((tableId, NumberOf(tableId, row), header, of));
+            Puts(tableId, NumberOf(tableId, Rows(tableId).Single(r => r.Key == key)), header, New(of));
             WorkOut();
         }
 
@@ -117,11 +141,12 @@ namespace Platform.Tests.ProjectList
         private void WorkOut()
         {
             for (int i = 0; i < 2; i++)
-                foreach ((string TableId, int Row, string Header, Func<RowSnapshot, CellValue> Of) f in _formulas)
-                {
-                    RowSnapshot row = _store.Read(_schemas[f.TableId]).Found ? Rows(f.TableId).FirstOrDefault(r => NumberOf(f.TableId, r) == f.Row) : null;
-                    if (row != null) _store.SetCell(f.TableId, row.SheetRow, f.Header, f.Of(row));
-                }
+                foreach (string tableId in _formulas.Where(f => f.Value.Count > 0).Select(f => f.Key.TableId).Distinct().Where(id => _store.Read(_schemas[id]).Found).ToList())
+                    foreach (RowSnapshot row in Rows(tableId))
+                    {
+                        Dictionary<string, string> held;
+                        if (_formulas.TryGetValue((tableId, NumberOf(tableId, row)), out held)) foreach (KeyValuePair<string, string> f in held) _store.SetCell(tableId, row.SheetRow, f.Key, _works[f.Value](row));
+                    }
         }
 
         // Neither can be proved: a blank row, or one with another key.
@@ -131,11 +156,12 @@ namespace Platform.Tests.ProjectList
         {
             bool isRefused = IsRefused("write " + schema.TableId + " " + writes.Count);
             if (writes.Any(w => !IsThere(schema, w.Row))) return WriteResult.Fail(WriteOutcome.Moved, "The key is no longer on its row.");
+            if (writes.Any(w => w.IsHeld && _formulas.TryGetValue((schema.TableId, _rows[schema.TableId][w.Row.SheetRow - _headerRow[schema.TableId] - 1]), out Dictionary<string, string> held) && held.ContainsKey(TableHeaders.Normalize(w.Header))))
+                return WriteResult.Fail(WriteOutcome.Conflict, "It holds a formula by now.");
             CellWrite[] now = (isRefused ? writes.Take(Done) : writes).Select(w => new CellWrite(w.Row, w.Header, w.Expected, w.IsHeld ? w.Value : Typed(w.Value))).ToArray();
             foreach (CellWrite write in now)
             {
-                int number = _rows[schema.TableId][write.Row.SheetRow - _store.Read(schema).Snapshot.HeaderRow - 1];
-                WrittenOver += _formulas.RemoveAll(f => f.TableId == schema.TableId && f.Row == number && TableHeaders.Comparer.Equals(f.Header, write.Header));
+                if (Drops(schema.TableId, _rows[schema.TableId][write.Row.SheetRow - _headerRow[schema.TableId] - 1], write.Header)) WrittenOver++;
             }
             WriteResult result = now.Length == 0 ? WriteResult.Written : _store.Write(schema, now);
             return isRefused ? No() : Yes(schema, result);
@@ -148,8 +174,7 @@ namespace Platform.Tests.ProjectList
             foreach (IReadOnlyDictionary<string, CellValue> row in rows)
             {
                 if (left-- <= 0) break;
-                Dictionary<string, CellValue> cells = row.Take(left).ToDictionary(c => c.Key, c => c.Value);
-                Insert(schema, position++, new[] { cells });
+                Insert(schema, position++, new[] { new RowCells(row.Take(left).ToDictionary(c => c.Key, c => c.Value), new NamelessCell[0], null, (row as RowCells)?.LeavesFilled == true) });
                 left -= row.Count;
             }
             return No();
@@ -162,16 +187,23 @@ namespace Platform.Tests.ProjectList
         private WriteResult Insert(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows)
         {
             if (rows.Count == 0) return WriteResult.Written;
-            WriteResult result = _store.InsertRows(schema, position, rows);
+            string filled = Formula?.TableId == schema.TableId ? Formula.Value.Header : null;
+
+            // As the store does: Excel adds the row, and fills its column. Then the row takes its values, and those that move their formulas.
+            bool Leaves(IReadOnlyDictionary<string, CellValue> row) => filled != null && (row as RowCells)?.LeavesFilled == true;
+            WriteResult result = _store.InsertRows(schema, position, rows.Select(r => !Leaves(r) ? r : new RowCells(r.Where(v => !TableHeaders.Comparer.Equals(v.Key, filled)).ToDictionary(v => v.Key, v => v.Value), ((RowCells)r).Nameless)).ToList());
             if (result.Outcome != WriteOutcome.Written) return result;
             _rows[schema.TableId].InsertRange(position, rows.Select(_ => ++_next));
-            if (Formula == null || Formula.Value.TableId != schema.TableId) return result;
-            foreach (RowSnapshot row in Rows(schema.TableId).Where(r => result.Inserted.Any(n => n.SheetRow == r.SheetRow) && r[Formula.Value.Header].IsBlank).ToList())
+            for (int i = 0; i < rows.Count; i++)
             {
-                _store.SetCell(schema.TableId, row.SheetRow, Formula.Value.Header, Formula.Value.Of(row));
-                int number = NumberOf(schema.TableId, row);
-                CellValue filled = Rows(schema.TableId).Single(r => r.SheetRow == row.SheetRow)[Formula.Value.Header];
-                _formulas.Add((schema.TableId, number, Formula.Value.Header, WorksOut ? Formula.Value.Of : _ => filled));
+                int number = _rows[schema.TableId][position + i];
+                var held = rows[i] as RowCells;
+                foreach (KeyValuePair<string, string> formula in held?.Formulas ?? new Dictionary<string, string>()) Puts(schema.TableId, number, formula.Key, formula.Value);
+                RowSnapshot row = Rows(schema.TableId).FirstOrDefault(r => NumberOf(schema.TableId, r) == number);
+                if (filled == null || held?.Formulas != null || row == null || (!Leaves(rows[i]) && !row[filled].IsBlank)) continue;
+                CellValue gives = Formula.Value.Of(row);
+                Puts(schema.TableId, number, filled, New(WorksOut ? Formula.Value.Of : _ => gives));
+                _store.SetCell(schema.TableId, row.SheetRow, filled, gives);
             }
             return result;
         }
@@ -199,8 +231,7 @@ namespace Platform.Tests.ProjectList
         internal void Type(string tableId, int row, string header, CellValue value)
         {
             // What is typed goes over a formula, and what goes by the cell is worked out again.
-            int number = _rows[tableId][row];
-            _formulas.RemoveAll(f => f.TableId == tableId && f.Row == number && TableHeaders.Comparer.Equals(f.Header, header));
+            Drops(tableId, _rows[tableId][row], header);
             _store.SetCell(tableId, _store.Read(_schemas[tableId]).Snapshot.HeaderRow + 1 + row, header, value);
             WorkOut();
         }
@@ -209,7 +240,7 @@ namespace Platform.Tests.ProjectList
             Type(tableId, Rows(tableId).Single(r => r.Key == key).SheetRow - _store.Read(_schemas[tableId]).Snapshot.HeaderRow - 1, header, value is string text ? CellValue.FromText(text) : value == null ? CellValue.Empty : CellValue.FromNumber(Convert.ToDouble(value)));
 
         /// <summary>Whether a formula stands in a cell.</summary>
-        internal bool HasFormula(string tableId, string key, string header) => _formulas.Any(f => f.TableId == tableId && f.Row == NumberOf(tableId, Rows(tableId).Single(r => r.Key == key)) && f.Header == header);
+        internal bool HasFormula(string tableId, string key, string header) => _formulas.TryGetValue((tableId, NumberOf(tableId, Rows(tableId).Single(r => r.Key == key))), out Dictionary<string, string> held) && held.ContainsKey(header);
 
         internal void Adds(string tableId, int position, params (string Header, CellValue Value)[] cells) => Insert(_schemas[tableId], position, new[] { cells.ToDictionary(c => c.Header, c => c.Value) });
 
@@ -232,12 +263,25 @@ namespace Platform.Tests.ProjectList
 
         internal void Removes(string tableId) => _store.Remove(tableId);
 
-        internal void AddsColumn(string tableId, int at, string header)
+        internal void AddsColumn(string tableId, int at, string header) => Columns(tableId, all => all.Take(at).Concat(new[] { -1 }).Concat(all.Skip(at)), header);
+
+        internal void RemovesColumn(string tableId, string header) => Columns(tableId, all => all.Where(c => !TableHeaders.Comparer.Equals(_store.Read(_schemas[tableId]).Snapshot.Headers[c], header)), null);
+
+        internal void MovesColumn(string tableId, int from, int to) => Columns(tableId, all =>
+        {
+            List<int> left = all.Where(c => c != from).ToList();
+            left.Insert(to, from);
+            return left;
+        }, null);
+
+        // now: the columns by their places before, -1 for the new one.
+        private void Columns(string tableId, Func<IEnumerable<int>, IEnumerable<int>> now, string added)
         {
             TableContent table = OpenProject.ContentOf(_store.Read(_schemas[tableId]).Snapshot);
-            IEnumerable<T> With<T>(IEnumerable<T> all, T one) => all.Take(at).Concat(new[] { one }).Concat(all.Skip(at));
+            int[] columns = now(Enumerable.Range(0, table.Headers.Count).ToList()).ToArray();
             _store.Remove(tableId);
-            _store.Add(tableId, table.ExcelName, table.HeaderRow, With(table.Headers, header).ToList(), table.Rows.Select(r => With(r, CellValue.FromText(header + "!")).ToArray()).ToList());
+            _store.Add(tableId, table.ExcelName, table.HeaderRow, columns.Select(c => c < 0 ? added : table.Headers[c]).ToList(), table.Rows.Select(r => columns.Select(c => c < 0 ? CellValue.FromText(added + "!") : r[c]).ToArray()).ToList());
+            WorkOut();
         }
     }
 }

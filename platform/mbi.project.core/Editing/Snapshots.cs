@@ -12,9 +12,9 @@ namespace mbi.platform.editing
         private readonly CellValue[] _cells;
         private readonly IReadOnlyDictionary<string, int> _columnOf;
         private readonly TableSchema _schema;
-        private readonly bool[] _formulas;
+        private readonly string[] _formulas;
 
-        internal RowSnapshot(string key, int sheetRow, CellValue[] cells, IReadOnlyDictionary<string, int> columnOf, TableSchema schema, bool[] formulas = null)
+        internal RowSnapshot(string key, int sheetRow, CellValue[] cells, IReadOnlyDictionary<string, int> columnOf, TableSchema schema, string[] formulas = null)
         {
             _formulas = formulas;
             Key = key;
@@ -57,8 +57,11 @@ namespace mbi.platform.editing
         // The cell of a column by its place, for one no header leads to (RowCells); a blank row has none.
         internal CellValue At(int column) => column < _cells.Length ? _cells[column] : CellValue.Empty;
 
-        /// <summary>Whether a formula stands in the cell of a column, where the read tells (<see cref="TableSnapshot.TellsFormulas"/>).</summary>
-        internal bool HoldsFormula(int column) => _formulas != null && _formulas[column];
+        /// <summary>The formula in the cell of a column, relative to its row (R1C1), or null; where the read tells (<see cref="TableSnapshot.TellsFormulas"/>).</summary>
+        internal string FormulaAt(int column) => _formulas?[column];
+
+        /// <summary>Whether a formula stands in the cell of a column, by its place in the table. Not where the read does not tell.</summary>
+        public bool HoldsFormula(int column) => FormulaAt(column) != null;
     }
 
     /// <summary>One table as it was read, holding no COM object (design 3.6.1, 3.6.3).</summary>

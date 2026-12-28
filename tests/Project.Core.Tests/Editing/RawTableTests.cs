@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using mbi.platform.editing;
 using Xunit;
 using static Platform.Tests.Editing.Sheet;
@@ -60,14 +62,21 @@ namespace Platform.Tests.Editing
             Assert.Equal(0, new RawTable("Piles", 1, 2, Header, 0, null, "anything").RowCount);
         }
 
-        // Excel gives a cell's formula as its text, a value as its own text, and a text that begins with "=" (typed with an apostrophe) as that text.
+        // Excel gives a cell's formula as its text, a value as its own text, and a text that begins with "=" (typed with an apostrophe) as that text. A formula
+        // can give that very text, so such a cell is asked by itself.
         [Fact]
         public void A_cell_holds_a_formula_where_its_formula_is_not_its_own_text()
         {
-            object[,] values = Block(Row("P1", 2.0), Row("=1+1", 3.0)), formulas = Block(Row("P1", "=1+1"), Row("=1+1", "3"));
-            var raw = new RawTable("Piles", 3, 2, Header, 2, values, DBNull.Value, formulas);
+            object[,] values = Block(Row("P1", 2.0), Row("=1+1", 3.0), Row("=RC[1]", "=R1C1")), formulas = Block(Row("P1", "=1+1"), Row("=1+1", "3"), Row("=RC[1]", "=R1C1"));
+            var asked = new List<(int, int)>();
+            var raw = new RawTable("Piles", 3, 2, Header, 3, values, DBNull.Value, formulas, (row, column) =>
+            {
+                asked.Add((row, column));
+                return row == 2 && column == 1;
+            });
             Assert.True(raw.TellsFormulas);
-            Assert.Equal(new[] { false, true, false, false }, new[] { raw.HoldsFormula(0, 0), raw.HoldsFormula(0, 1), raw.HoldsFormula(1, 0), raw.HoldsFormula(1, 1) });
+            Assert.Equal(new[] { null, "=1+1", null, null, null, "=R1C1" }, Enumerable.Range(0, 6).Select(i => raw.FormulaAt(i / 2, i % 2)));
+            Assert.Equal(new[] { (1, 0), (2, 0), (2, 1) }, asked);
         }
 
         [Fact]
@@ -77,10 +86,10 @@ namespace Platform.Tests.Editing
 
             // One with none needs not be asked.
             var none = new RawTable("Piles", 3, 2, Header, 1, Block(Row("P1", 1.0)), false);
-            Assert.Equal((true, false), (none.TellsFormulas, none.HoldsFormula(0, 1)));
+            Assert.Equal((true, false), (none.TellsFormulas, none.FormulaAt(0, 1) != null));
 
             // One cell alone: Excel gives its formula bare.
-            Assert.True(new RawTable("Marks", 3, 1, "Mark", 1, "P1", true, "=A1").HoldsFormula(0, 0));
+            Assert.Equal("=A1", new RawTable("Marks", 3, 1, "Mark", 1, "P1", true, "=A1").FormulaAt(0, 0));
             Assert.Equal("bodyFormula", Assert.Throws<ArgumentException>(() => new RawTable("Piles", 3, 2, Header, 1, Block(Row("P1", 1.0)), true, "=A1")).ParamName);
         }
 

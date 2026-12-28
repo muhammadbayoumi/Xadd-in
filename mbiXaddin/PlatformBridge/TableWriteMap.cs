@@ -36,8 +36,10 @@ namespace mbiXaddin.PlatformBridge
     /// <summary>One row to add with <c>ListRows.Add</c>, in the order the plan lists them.</summary>
     internal sealed class TableRowInsert
     {
-        public TableRowInsert(int position, bool atEnd, IReadOnlyList<TableCellWrite> cells)
+        public TableRowInsert(int position, bool atEnd, IReadOnlyList<TableCellWrite> cells, bool keepsFormulas = false, IReadOnlyList<TableCellWrite> formulas = null)
         {
+            KeepsFormulas = keepsFormulas;
+            Formulas = formulas ?? new TableCellWrite[0];
             Position = position;
             AtEnd = atEnd;
             Cells = cells;
@@ -57,6 +59,12 @@ namespace mbiXaddin.PlatformBridge
         /// calculated column keeps its formula.
         /// </summary>
         public IReadOnlyList<TableCellWrite> Cells { get; }
+
+        /// <summary>Whether a cell that Excel filled with a formula as it added the row keeps that: see <see cref="RowCells.LeavesFilled"/>.</summary>
+        public bool KeepsFormulas { get; }
+
+        /// <summary>The formulas of a row that moves, each with <c>FormulaR1C1</c> as its value.</summary>
+        public IReadOnlyList<TableCellWrite> Formulas { get; }
     }
 
     /// <summary>
@@ -167,6 +175,11 @@ namespace mbiXaddin.PlatformBridge
                     return TableWritePlan.Refused(WriteResult.Fail(WriteOutcome.Conflict, "'" + write.Header + "' on row " +
                         Number(write.Row.SheetRow) + " no longer holds the value the window saw."));
                 }
+                if (write.IsHeld && row.HoldsFormula(column))
+                {
+                    // It came since the project looked, as from a macro. Its value can be the same.
+                    return TableWritePlan.Refused(WriteResult.Fail(WriteOutcome.Conflict, "'" + write.Header + "' on row " + Number(write.Row.SheetRow) + " holds a formula by now."));
+                }
                 cells.Add(new TableCellWrite(write.Row.SheetRow - table.HeaderRow, column + 1, Value2Of(write.Value, write.IsHeld, schema.FindColumn(write.Header))));
             }
             return TableWritePlan.ForCells(cells);
@@ -196,6 +209,10 @@ namespace mbiXaddin.PlatformBridge
                 IReadOnlyDictionary<string, CellValue> values = rows[i];
                 if (values == null) throw new ArgumentException("A row is missing.", nameof(rows));
 
+                // A row that moves stands as it stood, so what Excel filled in a blank cell of it goes.
+                var held = values as RowCells;
+                bool isMoved = held?.Formulas != null;
+
                 // The value each of the table's columns takes, the first column under a header winning, as a read matches them.
                 var kept = new Dictionary<string, CellValue>(StringComparer.OrdinalIgnoreCase);
                 var cells = new List<TableCellWrite>();
@@ -205,7 +222,7 @@ namespace mbiXaddin.PlatformBridge
                     int column = ColumnOf(table, value.Key);
                     if (column < 0 || kept.ContainsKey(table.Headers[column])) continue;
                     kept.Add(table.Headers[column], value.Value);
-                    if (!value.Value.IsBlank) cells.Add(new TableCellWrite(1, column + 1, Value2Of(value.Value, values is RowCells, schema.FindColumn(value.Key))));
+                    if (!value.Value.IsBlank || isMoved) cells.Add(new TableCellWrite(1, column + 1, Value2Of(value.Value, values is RowCells, schema.FindColumn(value.Key))));
                 }
 
                 foreach ((int column, CellValue value) in RowCells.NamelessOf(values, table.Headers))
@@ -213,7 +230,8 @@ namespace mbiXaddin.PlatformBridge
 
                 int at = position + i;
                 int sheetRow = table.HeaderRow + 1 + at;
-                inserts.Add(new TableRowInsert(at + 1, position == body, new ReadOnlyCollection<TableCellWrite>(cells)));
+                List<TableCellWrite> formulas = !isMoved ? null : held.Formulas.Select(f => (Column: ColumnOf(table, f.Key), Text: f.Value)).Where(f => f.Column >= 0).Select(f => new TableCellWrite(1, f.Column + 1, f.Text)).ToList();
+                inserts.Add(new TableRowInsert(at + 1, position == body, new ReadOnlyCollection<TableCellWrite>(cells), held != null && held.LeavesFilled, formulas));
                 inserted.Add(new RowRef(TableReading.KeyOf(schema, kept), sheetRow));
             }
             return TableWritePlan.ForInserts(inserts, inserted);
@@ -223,6 +241,11 @@ namespace mbiXaddin.PlatformBridge
         // as a date (#2010).
         private static object Value2Of(CellValue value, bool isHeld, ColumnSpec spec) =>
             isHeld && value.Kind == CellKind.Text && !value.IsBlank ? "'" + value.Text : ToValue2(value, spec);
+
+        /// <summary>What of a row's cells is written where Excel filled some with a formula as it added the row: those it left.</summary>
+        /// <param name="cells">The planned cells of the row.</param>
+        /// <param name="filled">Whether a column, counted from 0, has one.</param>
+        internal static IReadOnlyList<TableCellWrite> Beside(IReadOnlyList<TableCellWrite> cells, Func<int, bool> filled) => cells.Where(cell => !filled(cell.Column - 1)).ToList();
 
         /// <summary>Plans a delete of rows, all or none, the lowest first.</summary>
         internal static TableWritePlan Delete(ReadResult read, TableSchema schema, IReadOnlyList<RowRef> rows)

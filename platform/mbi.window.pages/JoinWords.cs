@@ -93,15 +93,17 @@ namespace mbi.window.pages
         })) + ".";
 
         // The two values as the column shows them, or with as many digits as it takes to tell them apart: 1.231 and 1.234, and not 1.23 twice.
-        private (string There, string Here) Both(TakenValue value)
+        private (string There, string Here) Both(TakenValue value) => Both(value.TableId, value.Header, value.There, value.Here);
+
+        private (string There, string Here) Both(string tableId, string header, CellValue one, CellValue other)
         {
-            string there = Value(value.TableId, value.Header, value.There), here = Value(value.TableId, value.Header, value.Here);
-            if (there == here && value.There.Kind == CellKind.Number && value.Here.Kind == CellKind.Number)
+            string there = Value(tableId, header, one), here = Value(tableId, header, other);
+            if (there == here && one.Kind == CellKind.Number && other.Kind == CellKind.Number)
             {
                 foreach (string digits in new[] { "G15", "G17" })
                 {
-                    there = value.There.Number.ToString(digits, CultureInfo.InvariantCulture);
-                    here = value.Here.Number.ToString(digits, CultureInfo.InvariantCulture);
+                    there = one.Number.ToString(digits, CultureInfo.InvariantCulture);
+                    here = other.Number.ToString(digits, CultureInfo.InvariantCulture);
                     if (there != here) break;
                 }
             }
@@ -164,12 +166,12 @@ namespace mbi.window.pages
                     return Upper(_there) + " has no " + All(notes.Select(n => Table(n.TableId)).Distinct().ToList()) + " any more, so " + (isOne ? "it is" : "they are") + " kept as here.";
                 case JoinNoteKind.FormulaStands:
                 {
-                    // There is no button to put the typed one back: the formula would replace it each time.
-                    List<JoinCell> cells = notes.SelectMany(n => n.Cells).ToList();
+                    // There is no button to put the typed one back: the formula would replace it each time. Of one cell the last is told.
+                    List<JoinCell> cells = notes.SelectMany(n => n.Cells).GroupBy(c => (c.TableId, c.Key, c.Header)).Select(g => g.Last()).ToList();
                     string Place(JoinCell cell) => Row(cell.TableId, cell.Key) + ", " + cell.Header;
-                    string Both(JoinCell cell) => Value(cell.TableId, cell.Header, cell.There) + " and not " + Value(cell.TableId, cell.Header, cell.Here);
-                    return cells.Count == 1 ? Place(cells[0]) + ": a formula in " + _there + " gives " + Both(cells[0]) + ". It was left as it is, and stands here too."
-                        : "Formulas in " + _there + " give " + Counts.Of(cells.Count, "value") + " other than here: " + Some(cells.Select(c => Place(c) + " " + Both(c)).ToList(), "; ") + ". They were left as they are, and stand here too.";
+                    string Told(JoinCell cell) => Both(cell.TableId, cell.Header, cell.There, cell.Here).There + " and not " + Both(cell.TableId, cell.Header, cell.There, cell.Here).Here;
+                    return cells.Count == 1 ? Place(cells[0]) + ": a formula in " + _there + " gives " + Told(cells[0]) + ". It was left as it is, and stands here too."
+                        : "Formulas in " + _there + " give " + Counts.Of(cells.Count, "value") + " other than here: " + Some(cells.Select(c => Place(c) + " " + Told(c)).ToList(), "; ") + ". They were left as they are, and stand here too.";
                 }
                 case JoinNoteKind.ColumnGone:
                     return Upper(_there) + " has no longer every column that you typed in. Not kept: " + Typed(notes.SelectMany(n => n.Cells), c => c.Here) + ".";

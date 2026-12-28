@@ -397,13 +397,16 @@ namespace Platform.Tests.ProjectList
 
         // ---- What Excel does by itself
 
-        [Fact]
-        public void A_formulas_value_that_is_one_bit_off_is_not_written_over()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_value_that_is_one_bit_off_is_not_written_over(bool isFormula)
         {
             Cell("piles", "K1", "Level", 1d / 3);
             Meets();
             Writes();
-            Cell("piles", "K1", "Level", BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(1d / 3) + 1));
+            if (isFormula) _excel.Works("piles", "K1", "Level", r => CellValue.FromNumber(BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(1d / 3) + 1)));
+            else Cell("piles", "K1", "Level", BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(1d / 3) + 1));
             _excel.Calls.Clear();
             Meets();
             Writes();
@@ -867,6 +870,301 @@ namespace Platform.Tests.ProjectList
             Writes();
             Assert.Equal(("K1 P1 -1 -2; K2 P1 -2 -4", "K1 P1 -1 -2; K2 P1 -2 -4"), (Here("piles"), Excel("piles")));
             Assert.Equal((true, true, 0), (_excel.HasFormula("piles", "K1", "Mine"), _excel.HasFormula("piles", "K2", "Mine"), _excel.WrittenOver));
+        }
+
+        // The user typed over one cell of a calculated column. Excel fills the pile that comes back all the same, before it takes its values.
+        [Fact]
+        public void A_formula_that_Excel_fills_in_a_new_row_is_not_written_over_where_another_row_has_none()
+        {
+            Calculated();
+            Cell("piles", "K2", "Mine", "typed");
+            Meets();
+            GoneHere("piles", 0);
+            Meets();
+            Writes();
+            _project.Edits.Undo();
+            Meets();
+            Writes();
+            Assert.Equal(("K1 P1 -1 -2; K2 P1 -2 typed", "K1 P1 -1 -2; K2 P1 -2 typed", true), (Here("piles"), Excel("piles"), _excel.HasFormula("piles", "K1", "Mine")));
+        }
+
+        private void Calculated()
+        {
+            WithNotes(Noted, Pile("K1", -1, "-2"), Pile("K2", -2, "-4"));
+            foreach (string key in new[] { "K1", "K2" }) _excel.Works("piles", key, "Mine", Twice);
+            _excel.Formula = ("piles", "Mine", Twice);
+            _excel.WorksOut = true;
+        }
+
+        // A pile that moves goes and comes again as it stood: with its own formulas, and with what the user typed over the column's. Refused between the two, it
+        // comes the next time so, also where the columns stand otherwise by then.
+        [Theory]
+        [InlineData(null, null)]
+        [InlineData("refused", null)]
+        [InlineData("throws", null)]
+        [InlineData(null, -7d)]
+        [InlineData(null, 0d)]
+        public void A_pile_that_moves_comes_as_it_stood(string stopped, double? typed)
+        {
+            WithNotes(Noted, Pile("K1", -1, "-2"), Pile("K2", -2, "-4"));
+            foreach (string key in new[] { "K1", "K2" }) _excel.Works("piles", key, "Mine", Twice);
+            foreach (string key in new[] { "K1", "K2" }) _excel.Works("piles", key, "Level", r => CellValue.FromNumber(-3));
+            _excel.Formula = ("piles", "Level", r => CellValue.FromNumber(-3));
+            if (typed != null) Cell("piles", "K1", "Level", typed == 0 ? null : (object)typed);
+            Meets();
+
+            // Deleted here, moved there, and brought back here at its old place.
+            GoneHere("piles", 0);
+            Meets();
+            _excel.Moves("piles", 0, 1);
+            Meets();
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Meets();
+            Assert.StartsWith("K1", Here("piles"));
+            Assert.StartsWith("K2", Excel("piles"));
+            if (stopped != null)
+            {
+                _excel.RefuseAt = 2;
+                if (stopped == "throws") _excel.Refusing = () => throw new InvalidOperationException("Gone.");
+                if (stopped == "throws") Assert.Throws<InvalidOperationException>(() => _project.WriteTo(_excel));
+                else Assert.Equal(WriteOutcome.Busy, _project.WriteTo(_excel).Outcome);
+                Assert.Single(_excel.Rows("piles"));
+                _excel.MovesColumn("piles", 3, 1);
+                Meets();
+            }
+            Assert.Null(_project.WriteTo(_excel).News);
+            if (stopped != null)
+            {
+                _excel.MovesColumn("piles", 1, 3);
+                Meets();
+            }
+            Assert.Equal("K1 P1 " + (typed == null ? "-3 -6" : typed == 0 ? "_ 0" : "-7 -14") + "; K2 P1 -3 -6", Excel("piles"));
+            Assert.Equal((Excel("piles"), true, typed == null, 0), (Here("piles"), _excel.HasFormula("piles", "K1", "Mine") && _excel.HasFormula("piles", "K2", "Mine"), _excel.HasFormula("piles", "K1", "Level"), _excel.WrittenOver));
+        }
+
+        // Excel's own formula names each pile, and K99 is typed here: it is one pile, and the window says what its name is there.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_new_pile_whose_mark_is_a_formula_there_is_one_pile(bool isBusyAfter)
+        {
+            _excel.Formula = ("piles", "Mark", r => CellValue.FromText("K4"));
+            Meets();
+            _project.Do(b => b.InsertRow("piles", 3, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K99"), ["Type"] = CellValue.FromText("P1"), ["Level"] = CellValue.FromNumber(-4) }));
+            BusyAfter(isBusyAfter, "piles");
+            ProjectNews news = _project.WriteTo(_excel).News;
+            if (isBusyAfter)
+            {
+                _excel.BusyTable = null;
+                _project.Set("piles", "K1", "Level", -9);
+                Meets();
+                news = _project.WriteTo(_excel).News;
+            }
+            JoinNote note = news.Notes.Single();
+            Assert.Equal((JoinNoteKind.FormulaStands, "K99", "Mark", "K99", "K4"), (note.Kind, note.Key, note.Cells.Single().Header, note.Cells.Single().Here.Text, note.Cells.Single().There.Text));
+            Assert.Equal((Excel("piles"), 4), (Here("piles"), _excel.Rows("piles").Count));
+            Assert.Contains("K4 P1 -4", Here("piles"));
+            _excel.Calls.Clear();
+            Assert.Null(_project.Meet(_excel, null).News);
+            Assert.Null(_project.WriteTo(_excel).News);
+            Assert.Empty(_excel.Calls);
+        }
+
+        // A pile's mark is worked out of its type, which is renamed here: the pile has another name there by then, and the file still the old one.
+        [Fact]
+        public void A_mark_that_goes_by_what_was_written_stays_the_piles()
+        {
+            _excel.Works("piles", "K3", "Mark", r => CellValue.FromText(r["Type"].Text == "P2" ? "K3" : "Q3"));
+            Meets();
+            _project.Rename("P2", "P9");
+            _project.Set("piles", "K3", "Type", "P9");
+            Assert.Empty(_project.WriteTo(_excel).News.Notes);
+            Assert.Equal(("K1 P1 -1; K2 P1 -2; Q3 P9 -3", "K1 P1 -1; K2 P1 -2; Q3 P9 -3"), (Here("piles"), Excel("piles")));
+
+            // The workbook is closed and not saved: the pile is the file's K3 still, and is saved as Q3 alone.
+            _project.BookClosed();
+            _excel = null;
+            Assert.Equal(ProjectState.UnsavedChanges, _project.State);
+            Assert.Equal(FileProblem.None, _rig.Projects.SaveAsync(_project).Result.Problem);
+            Assert.Equal("K1 P1 -1; K2 P1 -2; Q3 P9 -3", Rows(_rig.Files.Files[Rig.TowerA].Tables.First(t => t.TableId == "piles").Rows));
+        }
+
+        // K1 is deleted here, and the user puts a column of formulas beside the piles there. Nobody changed K1, so it does not come back.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_new_column_of_formulas_brings_no_deleted_pile_back(bool isTyped)
+        {
+            Meets();
+            GoneHere("piles", 0);
+            _excel.AddsColumn("piles", 1, "Mine");
+            foreach (string key in new[] { "K1", "K2", "K3" }) _excel.Works("piles", key, "Mine", Twice);
+            if (isTyped) Cell("piles", "K1", "Mine", "typed");
+            _project.Meet(_excel, null);
+            Writes();
+            Assert.Equal(isTyped, _excel.Rows("piles").Any(r => r.Key == "K1"));
+            Assert.Equal(new[] { "-4", "-6" }, _excel.Rows("piles").Where(r => r.Key != "K1").Select(r => r["Mine"].Text));
+            Assert.Equal(new[] { "-4", "-6" }, _project.Edits.Current.Tables["piles"].Rows.Where(r => r.Key != "K1").Select(r => r["Mine"].Text));
+        }
+
+        // The host tells only that a formula is somewhere: a pile that comes back brings no note either, since its cell can be filled there.
+        [Fact]
+        public void Where_nobody_can_tell_the_formulas_a_pile_that_comes_back_brings_no_note()
+        {
+            WithNotes(Noted, Pile("K1", -1, "North"), Pile("K2", -2, "South"));
+            _excel.IsVague = true;
+            _excel.Works("piles", "K2", "Level", r => CellValue.FromNumber(-2));
+            Meets();
+            GoneHere("piles", 0);
+            Meets();
+            Writes();
+            _project.Edits.Undo();
+            Meets();
+            Writes();
+            Assert.Equal(("K1 P1 -1 North; K2 P1 -2 South", "K1 P1 -1 _; K2 P1 -2 South"), (Here("piles"), Excel("piles")));
+        }
+
+        // Nor does the window say of a cell that it holds a formula, though all is written.
+        [Fact]
+        public void Where_nobody_can_tell_the_formulas_none_is_said_to_stand()
+        {
+            NoteFromAWorkbookThatWasClosed();
+            _excel.IsVague = true;
+            _excel.Works("piles", "K1", "Type", r => CellValue.FromText("P1"));
+            _project.Set("piles", "K1", "Level", -8);
+            Assert.Null(_project.Meet(_excel, null).News);
+            Assert.Null(_project.WriteTo(_excel).News);
+            Assert.Equal(("K1 P1 -8 South", "K1 P1 -8 North"), (Here("piles"), Excel("piles")));
+        }
+
+        // The user's own column: the project has South from a workbook that was closed unsaved, and the cell holds a formula by now.
+        [Fact]
+        public void A_formula_in_the_users_own_column_stands_and_is_told()
+        {
+            NoteFromAWorkbookThatWasClosed();
+            _excel.Works("piles", "K1", "Mine", r => CellValue.FromText("North"));
+            Assert.Null(_project.Meet(_excel, null).News);
+            Assert.Equal("K1 P1 -1 South", Here("piles"));
+            JoinNote note = _project.WriteTo(_excel).News.Notes.Single();
+            Assert.Equal((JoinNoteKind.FormulaStands, "Mine", "South", "North"), (note.Kind, note.Cells.Single().Header, note.Cells.Single().Here.Text, note.Cells.Single().There.Text));
+            Assert.Equal(("K1 P1 -1 North", "K1 P1 -1 North", 0, true), (Here("piles"), Excel("piles"), _excel.WrittenOver, _excel.HasFormula("piles", "K1", "Mine")));
+            Assert.Null(_project.Meet(_excel, null).News);
+            Assert.Null(_project.WriteTo(_excel).News);
+        }
+
+        // A macro puts a formula in K1's level between the look and the write. It gives what the cell held, so no value tells it.
+        [Fact]
+        public void A_formula_that_came_since_the_look_is_not_written_over()
+        {
+            Meets();
+            _project.Set("types", "P1", "Pitch", 160);
+            _project.Set("piles", "K1", "Level", -5);
+            _excel.Went = () =>
+            {
+                _excel.Went = () => { };
+                _excel.Works("piles", "K1", "Level", r => CellValue.FromNumber(-1));
+            };
+            Assert.Equal(WriteOutcome.Conflict, _project.WriteTo(_excel).Outcome);
+            Assert.Equal(("K1 P1 -5; K2 P1 -2; K3 P2 -3", 0), (Here("piles"), _excel.WrittenOver));
+            JoinNote note = _project.WriteTo(_excel).News.Notes.Single();
+            Assert.Equal((JoinNoteKind.FormulaStands, 0, true), (note.Kind, _excel.WrittenOver, _excel.HasFormula("piles", "K1", "Level")));
+            Assert.Equal(Excel("piles"), Here("piles"));
+        }
+
+        // K4 is added on both sides, and its level there goes by a pitch that is written next: it is waited for, as in any other row.
+        [Theory]
+        [InlineData(-5)]
+        [InlineData(-6)]
+        public void A_formula_in_a_pile_that_both_sides_added_is_waited_for(double typed)
+        {
+            Meets();
+            _excel.Adds("piles", 3, ("Mark", CellValue.FromText("K4")), ("Type", CellValue.FromText("P1")));
+            _excel.Works("piles", "K4", "Level", r => CellValue.FromNumber(_excel.Rows("types")[0]["Pitch"].Number == 160 ? -5 : -1));
+            _project.Do(b => b.InsertRow("piles", 3, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K4"), ["Type"] = CellValue.FromText("P1"), ["Level"] = CellValue.FromNumber(typed) }));
+            _project.Set("types", "P1", "Pitch", 160);
+            ProjectNews met = _project.Meet(_excel, null).News;
+            Assert.True(met == null || met.Notes.All(n => n.Kind != JoinNoteKind.CellsTaken), string.Join(", ", met?.Notes.Select(n => n.Kind) ?? new JoinNoteKind[0]));
+            Assert.Contains("K4 P1 " + typed, Here("piles"));
+            ProjectNews news = _project.WriteTo(_excel).News;
+            Assert.Equal(typed == -5 ? 0 : 1, news?.Notes.Count(n => n.Kind == JoinNoteKind.FormulaStands) ?? 0);
+            Assert.Equal((Excel("piles"), 0), (Here("piles"), _excel.WrittenOver));
+            Assert.Contains("K4 P1 -5", Here("piles"));
+        }
+
+        // Refused, a writing is no last word: the formula goes by what is not written yet. So too where a table is gone there.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_formula_is_waited_for_while_something_is_not_written(bool isGone)
+        {
+            _excel.Works("piles", "K1", "Level", r => CellValue.FromNumber(_excel.Rows("types")[0]["Pitch"].Number == 160 ? -5 : -1));
+            Meets();
+            _project.Set("types", "P1", "Pitch", 160);
+            _project.Set("piles", "K1", "Level", -5);
+            if (isGone)
+            {
+                _excel.Removes("zones");
+                _excel.Works("piles", "K1", "Level", r => CellValue.FromNumber(-1));
+                _project.Meet(_excel, null);
+            }
+            else _excel.RefuseAt = 1;
+            BookAnswer answer = _project.WriteTo(_excel);
+            Assert.Equal(isGone ? WriteOutcome.Missing : WriteOutcome.Busy, answer.Outcome);
+            Assert.Null(answer.News);
+            Assert.Contains("K1 P1 -5", Here("piles"));
+            if (isGone) return;
+            Assert.Null(_project.WriteTo(_excel).News);
+            Assert.Equal(("K1 P1 -5; K2 P1 -2; K3 P2 -3", Here("piles")), (Excel("piles"), Excel("piles")));
+        }
+
+        // While Excel was busy the user took a column out there, and the formula gave something else: it is waited for all the same.
+        [Fact]
+        public void A_formula_is_waited_for_after_a_column_went_in_a_refusal()
+        {
+            WithNotes(Noted, Pile("K1", -1, "10"), Pile("K2", -2, "20"));
+            _excel.Works("piles", "K1", "Level", r => CellValue.FromNumber(-50));
+            Meets();
+            _project.Set("piles", "K1", "Level", -5);
+            _project.Set("piles", "K2", "Level", -7);
+            _excel.RefuseAt = 1;
+            _excel.Done = 1;
+            BusyAfter(true, "piles");
+            Assert.Equal(WriteOutcome.Busy, _project.WriteTo(_excel).Outcome);
+            _excel.BusyTable = null;
+            _excel.RemovesColumn("piles", "Mine");
+            _excel.Works("piles", "K1", "Level", r => CellValue.FromNumber(-60));
+            Assert.DoesNotContain(_project.Meet(_excel, null).News?.Notes ?? new JoinNote[0], n => n.Kind == JoinNoteKind.CellsTaken);
+            Assert.Contains("K1 P1 -5", Here("piles"));
+            JoinNote note = _project.WriteTo(_excel).News.Notes.Single();
+            Assert.Equal((JoinNoteKind.FormulaStands, -5d, -60d), (note.Kind, note.Cells.Single().Here.Number, note.Cells.Single().There.Number));
+        }
+
+        // Excel saved the workbook, and cannot be looked at. A column was moved there, a formula gave something else, and K1 and K2 are deleted here.
+        // Nobody changed K1. The user did change K2.
+        [Fact]
+        public void The_file_of_a_save_that_was_not_looked_at_goes_by_its_formulas_too()
+        {
+            WithNotes(Noted, Pile("K1", -1, "a"), Pile("K2", -2, "b"), Pile("K3", -3, "c"));
+            double level = -1;
+            _excel.Works("piles", "K1", "Level", r => CellValue.FromNumber(level));
+            Meets();
+            GoneHere("piles", 0);
+            GoneHere("piles", 0);
+            level = -10;
+            Cell("piles", "K2", "Level", -20);
+            _excel.MovesColumn("piles", 3, 2);
+            Saves(false);
+            Assert.Equal(new[] { "K2", "K3" }, _project.Edits.Current.Tables["piles"].Rows.Select(r => r.Key).OrderBy(k => k));
+        }
+
+        [Fact]
+        public void A_change_and_a_formula_that_goes_by_it_come_as_one_table()
+        {
+            _excel.Works("piles", "K1", "Level", r => CellValue.FromNumber(r["Type"].Text == "P2" ? -8 : -1));
+            Meets();
+            Cell("piles", "K1", "Type", "P2");
+            ProjectNews news = _project.Meet(_excel, null).News;
+            Assert.Equal(("piles", 2), (news.Arrivals.Single().TableId, news.Arrivals.Single().Changed));
         }
 
         // ---- A refusal in the middle of one table: which call is refused, and what the user does before the next try
@@ -1347,6 +1645,7 @@ namespace Platform.Tests.ProjectList
                     _excel.WorksOut = true;
                 }
                 int next = 10;
+                var typedOver = new HashSet<string>();
                 for (int round = 0; round < 4; round++)
                 {
                     string Where() => $"Seed {seed}, round {round}";
@@ -1358,14 +1657,15 @@ namespace Platform.Tests.ProjectList
                         {
                             string[] there = NotesThere();
                             int[] filled = Enumerable.Range(0, there.Length).Where(r => _excel.IsFilled("piles", r)).ToArray();
-                            int row = filled.Length == 0 ? -1 : filled[random.Next(filled.Length)], kind = random.Next(7);
+                            int row = filled.Length == 0 ? -1 : filled[random.Next(filled.Length)], kind = random.Next(hasFormulas ? 8 : 7);
                             if (kind == 0 || row < 0) _excel.Adds("piles", random.Next(there.Length + 1), ("Mark", CellValue.FromText("K" + (seed % 3 == 0 ? random.Next(1, 4) : ++next))), ("Type", CellValue.FromText("P1")), ("Mine", CellValue.FromText("n" + ++next)));
                             else if (kind == 1) { gone.Add(there[row]); _excel.Deletes("piles", row); }
                             else if (kind == 2) _excel.Moves("piles", row, random.Next(there.Length));
                             else if (kind == 3) _excel.Type("types", random.Next(2), "Pitch", CellValue.FromNumber(random.Next(100, 110)));
                             else if (kind == 4) _excel.Adds("piles", random.Next(there.Length + 1));
                             else if (kind == 5) _excel.Type("zones", random.Next(3), "Length", CellValue.FromNumber(random.Next(1, 9)));
-                            else _excel.Type("piles", row, "Level", CellValue.FromNumber(-random.Next(1, 5)));
+                            else if (kind == 6) _excel.Type("piles", row, "Level", CellValue.FromNumber(-random.Next(1, 5)));
+                            else if (there[row].Length > 0) { typedOver.Add(there[row]); _excel.Type("piles", row, "Twice", CellValue.FromText("typed")); }
                         }
                     }
 
@@ -1426,6 +1726,7 @@ namespace Platform.Tests.ProjectList
                     foreach (string id in new[] { "types", "zones", "piles" }) Assert.True(Here(id) == Excel(id) && AreAlike(id), $"{Where()}, {id}:\n{Here(id)}\n{Excel(id)}");
                     string[] now = NotesThere();
                     Assert.True(_excel.WrittenOver == 0, Where() + ": a formula was written over.");
+                    if (hasFormulas) foreach (RowSnapshot pile in _excel.Rows("piles").Where(r => !typedOver.Contains(r["Mine"].ToString()))) Assert.True(_excel.HasFormula("piles", pile.Key, "Twice"), $"{Where()}: {pile.Key} lost its formula.");
 
                     // A name that is alone on both sides is one row, so one of two of a name takes the row of the other where that went since a refusal.
                     foreach ((int number, string note) in _excel.Numbers("piles").Zip(now, (n, note) => (n, note)).Where(_ => !wasRefused || seed % 3 != 0))

@@ -15,11 +15,26 @@ namespace mbi.platform.editing
 
         /// <summary>Joins a row's values with its nameless cells.</summary>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
-        public RowCells(IReadOnlyDictionary<string, CellValue> values, IReadOnlyList<NamelessCell> nameless)
+        /// <param name="values">The values by header.</param>
+        /// <param name="nameless">The cells no header leads to.</param>
+        /// <param name="formulas">The formulas of a row that moves, by header and relative to the row (R1C1), or null for a row that does not. A cell with one takes no value.</param>
+        /// <param name="leavesFilled">Whether a cell that the program fills with a formula as it adds the row keeps that.</param>
+        public RowCells(IReadOnlyDictionary<string, CellValue> values, IReadOnlyList<NamelessCell> nameless, IReadOnlyDictionary<string, string> formulas = null, bool leavesFilled = false)
         {
+            Formulas = formulas;
+            LeavesFilled = leavesFilled;
             _values = values ?? throw new ArgumentNullException(nameof(values));
             Nameless = nameless ?? throw new ArgumentNullException(nameof(nameless));
         }
+
+        /// <summary>Whether a cell that the program fills with a formula as it adds the row keeps that.</summary>
+        public bool LeavesFilled { get; }
+
+        /// <summary>
+        /// The formulas of a row that moves, by header and relative to the row (R1C1); null for a row that does not. Such a row is to stand as it stood: its
+        /// blank cells are given as blank ones, since the program can fill them.
+        /// </summary>
+        public IReadOnlyDictionary<string, string> Formulas { get; }
 
         /// <summary>The cells no header leads to, left to right.</summary>
         public IReadOnlyList<NamelessCell> Nameless { get; }

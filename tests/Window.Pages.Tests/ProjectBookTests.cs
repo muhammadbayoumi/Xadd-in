@@ -188,6 +188,12 @@ namespace Window.Pages.Tests
             _one.Project.Set("types", "P2", "Diameter", 710);
             Press(_one.OpenThere);
             Assert.Equal("Formulas in Excel give 2 values other than here: P1, Diameter 640 and not 700; P2, Diameter 650 and not 710. They were left as they are, and stand here too.", Says);
+
+            // P1's is told anew, and once: two values that would read alike, with every digit they need.
+            Book.Sheets.Works("types", "P1", "Diameter", r => CellValue.FromNumber(1d / 3));
+            _one.Project.Set("types", "P1", "Diameter", 0.3333333333334);
+            Press(_one.OpenThere);
+            Assert.StartsWith("Formulas in Excel give 2 values other than here: P1, Diameter 0.333333333333333 and not 0.3333333333334; P2, Diameter 650 and not 710.", Says);
         }
 
         [Fact]

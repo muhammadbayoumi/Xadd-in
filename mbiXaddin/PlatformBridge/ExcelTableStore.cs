@@ -161,7 +161,13 @@ namespace mbiXaddin.PlatformBridge
                     {
                         row = insert.AtEnd ? rows.Add(Type.Missing) : rows.Add(insert.Position);
                         range = row.Range;
-                        foreach (TableCellBlock block in TableWriteMap.Blocks(insert.Cells)) SetBlock(worksheet, range, block);
+
+                        // A calculated column has filled its cell by now. What the project held there does not go over that.
+                        Excel.Range added = range;
+                        Func<int, bool> filled = _ => false;
+                        if (insert.KeepsFormulas && !(range.HasFormula is bool any && !any)) filled = column => ExcelTables.HoldsFormula(added, 0, column);
+                        foreach (TableCellBlock block in TableWriteMap.Blocks(TableWriteMap.Beside(insert.Cells, filled))) SetBlock(worksheet, range, block);
+                        foreach (TableCellWrite formula in insert.Formulas) SetFormula(range, formula);
                     }
                     finally
                     {
@@ -220,6 +226,17 @@ namespace mbiXaddin.PlatformBridge
                 ComInterop.Release(last);
                 ComInterop.Release(first);
             }
+        }
+
+        private static void SetFormula(Excel.Range within, TableCellWrite formula)
+        {
+            Excel.Range target = null;
+            try
+            {
+                target = (Excel.Range)within.Cells[formula.BodyRow, formula.Column];
+                target.FormulaR1C1 = formula.Value2;
+            }
+            finally { ComInterop.Release(target); }
         }
 
         private static bool IsLocked(Excel.Range within, TableCellWrite cell)

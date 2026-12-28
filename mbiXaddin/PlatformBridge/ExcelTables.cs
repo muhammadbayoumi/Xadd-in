@@ -193,8 +193,14 @@ namespace mbiXaddin.PlatformBridge
                     hasFormula = body.HasFormula;
 
                     // Which cells hold one is asked only where some do.
-                    if (!(hasFormula is bool all) || all) bodyFormula = body.Formula;
+                    if (!(hasFormula is bool all) || all) bodyFormula = body.FormulaR1C1;
                 }
+            }
+
+                return new ExcelTableRead(
+                    ExcelTableReadStatus.Read,
+                    new RawTable(name, headerRow, columnCount, headerValue2, rowCount, bodyValue2, hasFormula, bodyFormula, (row, column) => HoldsFormula(body, row, column)),
+                    sheetName);
             }
             finally
             {
@@ -203,11 +209,18 @@ namespace mbiXaddin.PlatformBridge
                 ComInterop.Release(columns);
                 ComInterop.Release(header);
             }
+        }
 
-            return new ExcelTableRead(
-                ExcelTableReadStatus.Read,
-                new RawTable(name, headerRow, columnCount, headerValue2, rowCount, bodyValue2, hasFormula, bodyFormula),
-                sheetName);
+        // One cell of a table's body, or of a row of it: asked by itself where its formula reads as its value does.
+        internal static bool HoldsFormula(Excel.Range body, int row, int column)
+        {
+            Excel.Range cell = null;
+            try
+            {
+                cell = (Excel.Range)body.Cells[row + 1, column + 1];
+                return cell.HasFormula is bool holds && holds;
+            }
+            finally { ComInterop.Release(cell); }
         }
 
         /// <summary>
