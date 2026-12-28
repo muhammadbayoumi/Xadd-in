@@ -33,7 +33,7 @@ namespace Gallery.Tests
                 ExceptionDispatchInfo problem = null;
                 try
                 {
-                    using (var engine = new WebEngine(root))
+                    using (var engine = new WebEngine(root, HoldWatch.Instance))
                     {
                         Rectangle place;
                         // On a computer with a contrast theme no choice changes that.

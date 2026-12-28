@@ -57,7 +57,7 @@ namespace mbi.gallery
                 string problem = WebRuntime.Problem();
                 if (problem != null) throw new InvalidOperationException(problem);
                 var log = new FileLog(Path.Combine(root, "web.log"));
-                using (var engine = new WebEngine(Path.Combine(root, "WebView2")))
+                using (var engine = new WebEngine(Path.Combine(root, "WebView2"), HoldWatch.Instance))
                     Application.Run(open(engine, new ShellSettingsFile(root, log), log));
                 return 0;
             }
