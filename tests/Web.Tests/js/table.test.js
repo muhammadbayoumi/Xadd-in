@@ -413,6 +413,60 @@ test('No picture shows the columns of the size before', async () => {
   equal(seen, [0, 0, 0, 0]);
 });
 
+test('A smaller card keeps row one below the heading', async () => {
+  const { page, card, cell, head, place } = await openTables(tableOf(3, 6, { name: () => 'A long name for the first column' }), { width: 1100, height: 640 });
+  await painted(page);
+  // Cutting the name puts its words below the table before the surrounding layout gives it room again.
+  card.parentElement.style.height = '125px';
+  card.parentElement.style.width = '260px';
+  await painted(page);
+  await painted(page);
+  equal(card.clientHeight < 68, true);
+  card.parentElement.style.height = '230px';
+  await painted(page);
+  await painted(page);
+  equal([card.clientHeight >= 68, place(cell(1, 0)).top - place(head()[0]).bottom], [true, 0]);
+});
+
+test('A smaller card scrolls only to the cell edges', async () => {
+  const { page, card, grid, cell, covered, place, scroll } = await openTables(tableOf(500, 14), { width: 1100, height: 640 });
+  await painted(page);
+  const current = cell(10, 6);
+  await click(current);
+  await painted(page);
+  card.style.height = '220px';
+  card.style.width = '400px';
+  await painted(page);
+  await painted(page);
+  const edge = () => [place(current).bottom - place(card).top - card.clientTop - card.clientHeight,
+    place(current).right - place(card).left - card.clientLeft - card.clientWidth];
+  equal(edge(), [0, 0]);
+  equal([page.document.activeElement === grid, current.hasAttribute('data-cursor'), ...covered()], Array(6).fill(true));
+  scroll(3400, 480);
+  card.style.height = '180px';
+  card.style.width = '350px';
+  await painted(page);
+  await painted(page);
+  equal([card.scrollTop, card.scrollLeft, ...covered()], [3400, 480, true, true, true, true]);
+});
+
+test('A smaller card keeps the editor and its caret', async () => {
+  const { page, card, cell, place } = await openTables(tableOf(500, 14), { width: 1100, height: 640 });
+  await click(cell(10, 6));
+  await press('7');
+  await press('8');
+  await press('ArrowLeft');
+  const input = page.document.activeElement;
+  equal([input.value, input.selectionStart], ['78', 1]);
+  page.frameElement.style.height = '320px';
+  page.frameElement.style.width = '500px';
+  await painted(page);
+  await painted(page);
+  equal([page.document.activeElement === input, input.value, input.selectionStart, input.selectionEnd], [true, '78', 1, 1]);
+  equal([place(input).bottom <= place(card).top + card.clientTop + card.clientHeight,
+    place(input).right <= place(card).left + card.clientLeft + card.clientWidth], [true, true]);
+});
+
 test('A higher window shows more rows', async () => {
   const { page, covered } = await openTables(tableOf(500, 5), { width: 1100, height: 300 });
   await painted(page);
