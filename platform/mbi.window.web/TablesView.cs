@@ -275,6 +275,7 @@ namespace mbi.window.web
             EndTyping();
             if (open != null)
             {
+                foreach (Table table in open.Tables.Values) table.Session.SelectRow(0);
                 open.Moves = 0;
                 left.Add(open);
             }
@@ -318,6 +319,7 @@ namespace mbi.window.web
             foreach (KeyValuePair<string, Table> pair in place.Tables)
             {
                 pair.Value.InBody = ids.Contains(pair.Key);
+                if (!pair.Value.InBody || chosen) pair.Value.Session.SelectRow(0);
                 if (!pair.Value.InBody && typing == pair.Value) EndTyping();
                 // Each message names all the page's tables.
                 if (other && pair.Value.InBody) Anew(place, pair.Value);
@@ -551,6 +553,11 @@ namespace mbi.window.web
 
         private void Select(Table table, int row, bool here)
         {
+            // The typing banner only follows a first visit. Clear needs the cursor on every visit.
+            if (here)
+                foreach (Table other in open.Tables.Values)
+                    if (other != table) other.Session.SelectRow(0);
+            table.Session.SelectRow(here ? row : 0);
             if (!here)
             {
                 if (typing == table) EndTyping();
