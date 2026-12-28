@@ -319,5 +319,97 @@ namespace RebarX.Pages.Tests
             Assert.False(Calculate.Place.Press());
             Assert.Empty(_events);
         }
+
+        // The product of a project whose clock throws while a test says so: a save works its results out by it too.
+        private bool _clockFails;
+
+        private Projects ProjectsOf(mbi.platform.modules.IProduct product) =>
+            new Projects(new[] { product }, new mbi.project.file.ProjectFiles(), new Sha256(), this, this, () => DateTimeOffset.Now, TimeSpan.Zero);
+
+        private Projects OpenWithTheClock()
+        {
+            Open();
+            _pages.Dispose();
+            var projects = ProjectsOf(new RebarXProduct(() => _clockFails ? throw new InvalidOperationException() : DateTimeOffset.Now, RebarX.Tests.SheetFontOfWindows.Read));
+            _project = projects.OpenAsync(_project.Path).Result.Project;
+            _pages = _owner.CreatePages(_project, _project.Work);
+            return projects;
+        }
+
+        [Fact]
+        public async Task An_old_schedule_whose_calculation_failed_says_both_until_one_succeeds()
+        {
+            using var projects = OpenWithTheClock();
+            var old = Blocks;
+            void SaysBoth()
+            {
+                Assert.Equal(new[] { "rebarx.schedule.old", "rebarx.schedule.failed" }, Schedule.Banners.Select(b => b.Id));
+                Assert.Equal(ChangedText, Calculate.Text);
+                Assert.Same(old[1], Blocks[1]);
+            }
+            ChangeCount();
+            _clockFails = true;
+            Assert.True(Calculate.Place.Press());
+            SaysBoth();
+            Edit();
+            SaysBoth();
+            Assert.Equal(FileProblem.None, (await projects.SaveAsync(_project)).Problem);
+            SaysBoth();
+            _clockFails = false;
+            Assert.Equal(FileProblem.None, (await projects.SaveAsync(_project)).Problem);
+            Assert.Empty(Schedule.Banners);
+            Assert.Equal(CurrentText, Calculate.Text);
+            Assert.Equal(2491.7, Blocks[2].Table.TotalRow[1].Number);
+        }
+
+        // A save that joins another program's change works the schedule out in a project of its own, so only the edits tell of it.
+        [Fact]
+        public async Task Schedule_of_a_joined_save_comes_with_the_tables()
+        {
+            Open();
+            using var others = ProjectsOf(_owner.Product);
+            var (mine, my) = (_project, _pages);
+            _project = (await others.OpenAsync(mine.Path)).Project;
+            ChangeCount();
+            Assert.Equal(FileProblem.None, (await others.SaveAsync(_project)).Problem);
+            (_project, _pages) = (mine, my);
+            Edit();
+            Assert.Equal(FileProblem.None, (await _projects.SaveAsync(_project)).Problem);
+            _events.Clear();
+            Assert.NotNull(_project.TakeIn());
+            Assert.Single(_events, id => id == "schedule");
+            Assert.Empty(Schedule.Banners);
+            Assert.Equal(CurrentText, Calculate.Text);
+            Assert.Equal(2491.7, Blocks[2].Table.TotalRow[1].Number);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_failed_calculation_is_told_first_and_goes_nowhere_once_closed(bool close)
+        {
+            using var projects = OpenWithTheClock();
+            _pages.Going += place => _events.Add(place.PageOrTabId);
+            _pages.StatusChanged += () =>
+            {
+                _events.Add("banners " + Schedule.Banners.Count);
+                if (close) _pages.Dispose();
+            };
+            _clockFails = true;
+            Assert.True(Calculate.Place.Press());
+            Assert.Equal(close ? new[] { "banners 1" } : new[] { "banners 1", "schedule" }, _events);
+        }
+
+        [Fact]
+        public void An_edit_after_calculate_leaves_the_schedule_as_it_is()
+        {
+            Open();
+            ChangeCount();
+            Assert.True(Calculate.Place.Press());
+            Assert.Equal(4, Blocks.Count);
+            _events.Clear();
+            Edit();
+            Assert.DoesNotContain("schedule", _events);
+        }
     }
 }
