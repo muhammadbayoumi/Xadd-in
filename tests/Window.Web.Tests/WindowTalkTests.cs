@@ -107,7 +107,7 @@ namespace Window.Web.Tests
         {
             project = DuctX.Sample(this);
             ends.Add(project);
-            var pages = new Broken(new DuctX().CreatePages(project, project.Open));
+            var pages = new WithBody(new DuctX().CreatePages(project, project.Open), _ => throw new InvalidOperationException("No body."));
             ends.Add(pages);
             WindowTalk talk = Talk();
             var row = project.Edits.Current.Tables["ducts"].Rows[0];
@@ -123,16 +123,30 @@ namespace Window.Web.Tests
             Assert.Equal(CellValue.FromNumber(4200), project.Edits.Current.Tables["ducts"].Rows[0]["Length"]);
         }
 
-        private sealed class Broken : IProductPages
+        internal string[] Results(ResultsBody body = null)
+        {
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            IProductPages pages = new DuctX().CreatePages(project, project.Open);
+            ends.Add(pages);
+            var talk = Talk();
+            talk.Add(new FrameProject(project, body == null ? pages : new WithBody(pages, _ => body), Array.Empty<string>()));
+            Say(talk, "open", $",\"project\":\"{project.Key}\",\"page\":\"losses\",\"tab\":\"\"");
+            return Ready(talk, Run).Where(m => m.StartsWith("{\"t\":\"table\""))
+                .Select(m => m.Replace(WindowFrame.PlaceOf(project.Key, "losses"), "9:project-1losses")).ToArray();
+        }
+
+        private sealed class WithBody : IProductPages
         {
             private readonly IProductPages pages;
-            public Broken(IProductPages pages) => this.pages = pages;
+            private readonly Func<string, PageData> body;
+            public WithBody(IProductPages pages, Func<string, PageData> body) { this.pages = pages; this.body = body; }
             public WindowContent Content => pages.Content;
             public event Action ContentChanged { add => pages.ContentChanged += value; remove => pages.ContentChanged -= value; }
             public event Action StatusChanged { add => pages.StatusChanged += value; remove => pages.StatusChanged -= value; }
             public event Action<PagePlace> Going { add => pages.Going += value; remove => pages.Going -= value; }
             public event Action<string> BodyChanged { add => pages.BodyChanged += value; remove => pages.BodyChanged -= value; }
-            public PageData Body(string id) => throw new InvalidOperationException("No body.");
+            public PageData Body(string id) => body(id);
             public PagePlace PlaceOf(string tableId, RowSnapshot row) => pages.PlaceOf(tableId, row);
             void IProductPages.Typing(TypedRow row) { }
             public void Dispose() => pages.Dispose();
@@ -622,11 +636,13 @@ namespace Window.Web.Tests
             Ready(talk, Run);
             void Open(string page) => Say(talk, "open", @",""project"":""" + project.Key + @""",""page"":""" + page + @""",""tab"":""""");
             Open("losses");
+            Assert.Equal(new[] { "frame", "table" }, Kinds(Run()));
+            Open("settings");
             string[] all = Run();
             Assert.Equal(new[] { "frame", "words" }, Kinds(all));
             Assert.Equal(WebMessages.WordsText(""), all[1]);
             // Once: there is nothing left to take away.
-            Open("settings");
+            Open("start");
             Assert.Equal(new[] { "frame" }, Kinds(Run()));
             Open("ducts");
             Assert.Equal(new[] { "frame", "table", "table" }, Kinds(Run()));
@@ -641,6 +657,86 @@ namespace Window.Web.Tests
             Run();
             talk.Remove(project.Key);
             Assert.Equal(new[] { "frame", "words" }, Kinds(Run()));
+        }
+
+        [Fact]
+        public void Results_return_whole_after_a_visit_elsewhere_or_a_reload()
+        {
+            WindowTalk talk = Ducts(point: ",");
+            Ready(talk, Run);
+            string[] Open(string key, string page)
+            {
+                Say(talk, "open", $",\"project\":\"{key}\",\"page\":\"{page}\",\"tab\":\"\"");
+                return Run();
+            }
+            var first = Open(project.Key, "losses");
+            Assert.Contains("\"14,0\"", first.Last());
+            Assert.Equal(new[] { "frame", "table", "table" }, Kinds(Open(project.Key, "ducts")));
+            Assert.Equal(first.Last(), Open(project.Key, "losses").Last());
+            var again = Ready(talk, Run);
+            Assert.Equal(new[] { "theme", "widths", "frame", "table" }, Kinds(again));
+            Assert.Equal(first.Last(), again.Last());
+            var other = DuctX.Sample(this);
+            ends.Add(other);
+            var pages = new DuctX().CreatePages(other, other.Open);
+            ends.Add(pages);
+            talk.Add(new FrameProject(other, pages, Array.Empty<string>()));
+            Assert.Equal(first.Last().Replace(project.Key, other.Key), Open(other.Key, "losses").Last());
+        }
+
+        [Fact]
+        public void Results_take_only_selections_here_and_one_page_late()
+        {
+            WindowTalk talk = Ducts();
+            Ready(talk, Run);
+            void Open(string page) => Say(talk, "open", $",\"project\":\"{project.Key}\",\"page\":\"{page}\",\"tab\":\"\"");
+            Open("losses");
+            Run();
+            string cell = $",\"page\":\"{WindowFrame.PlaceOf(project.Key, "losses")}\",\"table\":\"DuctX_Losses\",\"row\":1,\"column\":\"Mark\"";
+            Say(talk, "select", cell);
+            Assert.Empty(Run());
+            Assert.Empty(infos);
+            var before = project.Edits.Current;
+            foreach (string edit in new[] { "typed", "paste", "delete" })
+                Say(talk, edit, cell + ",\"edit\":1");
+            Assert.Same(before, project.Edits.Current);
+            Assert.Equal(3, infos.Count);
+            Assert.All(infos, line => Assert.Contains("dropped", line));
+            Open("ducts");
+            Run();
+            Say(talk, "select", cell);
+            Assert.Equal(3, infos.Count);
+            Open("settings");
+            Run();
+            Say(talk, "select", cell);
+            Assert.Equal(4, infos.Count);
+        }
+
+        [Fact]
+        public void Results_refresh_only_when_changed_and_undo_returns_to_the_duct()
+        {
+            WindowTalk talk = Ducts();
+            Ready(talk, Run);
+            string ducts = WindowFrame.PlaceOf(project.Key, "ducts");
+            Say(talk, "typed", $",\"page\":\"{ducts}\",\"table\":\"ducts\",\"row\":1,\"column\":\"Length\",\"edit\":1,\"text\":\"4500\",\"back\":false");
+            Run();
+            Say(talk, "open", $",\"project\":\"{project.Key}\",\"page\":\"losses\",\"tab\":\"\"");
+            Run();
+            var reload = Ready(talk, Run);
+            Assert.Equal(new[] { "theme", "widths", "frame", "answer", "table" }, Kinds(reload));
+            Assert.Contains("\"edit\":1", reload[3]);
+            void Change(int index, double length)
+            {
+                var row = project.Edits.Current.Tables["ducts"].Rows[index];
+                project.Edits.Submit(new EditBatch("Length").Set("ducts", new RowRef(row.Key, row.SheetRow), "Length", CellValue.FromNumber(length)));
+            }
+            Change(0, 6000);
+            Assert.Contains("\"20.0\"", Assert.Single(Run()));
+            Change(1, 3200);
+            Assert.Empty(Run());
+            Say(talk, "undo", $",\"page\":\"{WindowFrame.PlaceOf(project.Key, "losses")}\",\"edit\":2");
+            Assert.Contains(Run(), m => m.Contains("\"t\":\"go\"") && m.Contains(ducts));
+            Assert.Equal(CellValue.FromNumber(3100), project.Edits.Current.Tables["ducts"].Rows[1]["Length"]);
         }
 
         [Fact]
