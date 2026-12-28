@@ -183,6 +183,10 @@ namespace Platform.Tests.ProjectList
         internal Exception Throws;
         internal int Keeps, Forgets;
 
+        /// <summary>How many copies were begun, written by now or not.</summary>
+        internal int Begun => Volatile.Read(ref _begun);
+        private int _begun;
+
         /// <summary>What the next calls wait for, such as a disk that is slow.</summary>
         internal Task Slow = Task.CompletedTask;
         private readonly HashSet<string> _owned = new HashSet<string>(StringComparer.Ordinal);
@@ -191,6 +195,7 @@ namespace Platform.Tests.ProjectList
 
         public async Task<string> KeepAsync(string id, RecoveryCopy copy)
         {
+            Interlocked.Increment(ref _begun);
             await Slow.ConfigureAwait(false);
             if (Throws != null) throw Throws;
             if (Refusal != null) return Refusal;
