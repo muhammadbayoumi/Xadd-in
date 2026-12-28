@@ -588,6 +588,25 @@ namespace Platform.Tests.Editing
             Assert.Equal(isUsersToo ? "a: b:25" : "a: b2:25", string.Join(" ", rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Name"] + ":" + r["Length"])));
         }
 
+        // As above, and before the next read the user put a row above it in Excel and numbered them all again: 2 is another row's number by now, whether or not
+        // the write brought a column.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void An_edit_after_a_write_that_brought_a_column_does_not_reach_the_row_that_has_its_number_now(bool hadColumn)
+        {
+            var rig = hadColumn ? new Rig(Row(1, "a", 5), Row(2, "b", 6), Row(3, "c", 7)) : new Rig(new[] { "No", "Name" }, new[] { N(1), T("a") }, new[] { N(2), T("b") }, new[] { N(3), T("c") });
+            RowRef a = Named(rig, "a"), b = Named(rig, "b");
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", a, "Length", N(25))).Status);
+            CellValue Was(double length) => hadColumn ? N(length) : None;
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Length" }, new[] { new[] { N(1), T("new"), None }, new[] { N(2), T("a"), N(25) }, new[] { N(3), T("b"), Was(6) }, new[] { N(4), T("c"), Was(7) } });
+
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("N").Set("items", b, "Name", T("b2"))).Status);
+            Assert.Equal("new a b c", string.Join(" ", rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Name"])));
+        }
+
         [Fact]
         public void Of_two_rows_that_hold_the_same_the_one_edited_is_followed()
         {

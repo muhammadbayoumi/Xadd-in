@@ -60,8 +60,8 @@ namespace mbi.platform.editing
         /// <summary>Whether a row of the read holds what the window left there: every cell as it was, but those the window wrote.</summary>
         private static bool AsLeft(TableSnapshot before, TableSnapshot now, int sheetRow, Unread written)
         {
-            // A column that came with what the window wrote stands behind the others, and holds that and nothing else.
-            if (before == null || !before.Headers.SequenceEqual(now.Headers.Take(before.Headers.Count), TableHeaders.Comparer)) return false;
+            // A column that came with what the window wrote holds that and nothing else.
+            if (before == null || !HasColumnsOf(before, now)) return false;
             int place = sheetRow - now.HeaderRow - 1;
             RowSnapshot was, held;
             return place >= 0 && place < written.From.Count && written.From[place] >= 0
@@ -69,6 +69,13 @@ namespace mbi.platform.editing
                    && RowIndex.Of(now).BySheetRow.TryGetValue(sheetRow, out held)
                    && Enumerable.Range(0, now.Headers.Count).All(c => held.At(c) == (written.Cells.TryGetValue(Unread.Cell(sheetRow, now.Headers[c]), out CellValue set) ? set : was.At(c)));
         }
+
+        /// <summary>
+        /// Whether a read has the columns of the one before, each in its place. More can stand behind them: the first value under a column that the table lacked
+        /// brings it there (#2643).
+        /// </summary>
+        private static bool HasColumnsOf(TableSnapshot before, TableSnapshot now) =>
+            before.Headers.SequenceEqual(now.Headers.Take(before.Headers.Count), TableHeaders.Comparer);
 
         /// <summary>Whether a row has a key, and no other row of the table has it too.</summary>
         private static bool OwnKey(TableSnapshot table, RowRef row) => row.Key.Length > 0 && !Shared(table, row.Key);
@@ -123,7 +130,7 @@ namespace mbi.platform.editing
         {
             List<RowSnapshot> were, are;
             if (!RowIndex.Of(before).ByKey.TryGetValue(key, out were) || !RowIndex.Of(now).ByKey.TryGetValue(key, out are)) return false;
-            if (!before.Headers.SequenceEqual(now.Headers, TableHeaders.Comparer)) return false;
+            if (!HasColumnsOf(before, now)) return false;
             if (_proofs.Before != before || _proofs.Now != now) _proofs = (before, now, Proofs(before, now).ToArray());
             RowSnapshot held = were[0], here = are[0];
             return _proofs.Columns.Any(columns =>
