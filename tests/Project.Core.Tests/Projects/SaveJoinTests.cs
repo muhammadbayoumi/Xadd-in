@@ -152,6 +152,28 @@ namespace Platform.Tests.ProjectList
             Assert.Equal((3d, _project.Edits.Current.Fingerprint), (PilesInResults(), _project.Results.InputFingerprint));
         }
 
+        // The project had none before, so nothing says by itself that this one is newer than what the save took.
+        [Fact]
+        public void The_first_schedule_of_a_project_stays_where_it_is_made_while_a_save_joins()
+        {
+            string path = Rig.TowerA.Replace("Tower A", "Tower B");
+            void File(string piles) => _rig.Files.Files[path] = ProjectFileRead.Of(Tables(piles: piles), new string[0], new UnreadCell[0], null, null, false);
+            File(Piles);
+            _product.Calculating = _ => "Not yet.";
+            _project = _rig.Opened(path);
+            Assert.Null(_project.Results);
+            _project.Set("types", "P1", "Pitch", 160);
+            File(Piles + "; K4 P2 -4");
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> save = Save();
+            _product.Calculating = null;
+            Assert.Null(_project.Work.Calculate());
+            ProjectFileResults made = _project.Results;
+            Release(save);
+            Assert.Equal((FileProblem.None, 4d), (save.Result.Problem, _rig.Files.Saves.Last().Content.Results.Sheets.Sheets.Single().Tables.Single().Rows.Single()[1].Number));
+            Assert.Same(made, _project.Results);
+        }
+
         // The same tables worked out again are no newer than what the save took: the joined schedule comes in, and is right once the tables are.
         [Fact]
         public void A_schedule_made_again_of_the_same_tables_gives_way_to_the_joined_one()
