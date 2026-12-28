@@ -129,6 +129,23 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
+        public void Opening_piles_marks_the_first_pile_without_changing_the_drawing()
+        {
+            Open("12-three-types");
+            Drawing.Choice.Choose("P3");
+            var channel = _pages.Content.Page("piles").Selection;
+            var row = Piles.Rows.First();
+            var cell = new PageSelection("Piles", row.Key, row.SheetRow, "Easting");
+            channel.Select(cell, SelectionSource.Opened);
+            Assert.EndsWith("/" + row.Key, Assert.Single(((DrawingBody)_pages.Body("rebarx.plan")).Marked).ToString());
+            Assert.Equal("P3", Drawing.Choice.Chosen);
+            Edit();
+            Assert.Equal("P3", Drawing.Choice.Chosen);
+            channel.Select(cell, SelectionSource.Page);
+            Assert.Equal("P1", Drawing.Choice.Chosen);
+        }
+
+        [Fact]
         public void Empty_project()
         {
             Open(null);

@@ -20,7 +20,7 @@ const fewer = 'Choose fewer rows: 10,000 at most at once.';
 interface Send {
   range(name: Operation, rows: number[], columns: string[]): boolean;
   delete(rows: number[]): boolean;
-  select(cell: Spot & { here: boolean }): void;
+  select(cell: Spot & { here: boolean; went?: boolean }): void;
   add(row: number, edit: number): void;
   draft(cell: Spot, text: string, open: boolean): void;
   typed(cell: Spot, text: string, edit: number, back: boolean): void;
@@ -317,7 +317,7 @@ export class Table {
   }
 
   /** Shows a whole table. It keeps where it is scrolled. */
-  show({ id, head, rows, last, lowest, draft }: BodyToPage['table']) {
+  show({ id, head, rows, last, lowest, draft, cursor }: BodyToPage['table']) {
     this.id = id;
     this.pressedBin = undefined;
     // The window passes the ids given out here where it shows another choice: a new row then says by its id which one it was begun in.
@@ -381,13 +381,14 @@ export class Table {
       return;
     }
     this.build(head);
-    this.picked.take(this.order, this.columns.map((column) => column.name), this.lineId);
+    this.picked.take(this.order, this.columns.map((column) => column.name), this.lineId, initial ? cursor : undefined);
     this.measure();
     this.space(0, 0);
     this.fit();
     this.card.scrollTop = scrollTop;
     this.card.scrollLeft = scrollLeft;
-    this.draw();
+    if (initial && cursor) this.reveal();
+    else this.draw();
     // Its own focus alone: a table never takes it from another part of the window.
     if (focused) this.grid!.focus({ preventScroll: true });
     if (!this.editing && this.deferred) this.finish();
@@ -848,13 +849,13 @@ export class Table {
     this.flush();
   }
 
-  private flush() {
+  private flush(went = false) {
     cancelAnimationFrame(this.telling);
     this.telling = 0;
     const now = this.picked.cursor ?? { row: 0, column: '' };
-    if (now.row === this.told?.row && now.column === this.told.column && this.here === this.told.here) return;
+    if (!went && now.row === this.told?.row && now.column === this.told.column && this.here === this.told.here) return;
     this.told = { ...now, here: this.here };
-    this.send.select(this.told);
+    this.send.select(went ? { ...this.told, went } : this.told);
   }
 
   /** Whether a row that Add made waits for the window's answer. */
@@ -902,7 +903,8 @@ export class Table {
     if (!this.grid || index < 0 || at < 0) return;
     this.picked.go(index, at);
     this.reveal();
-    if (!stay) this.focusCell();
+    if (stay) this.flush(true);
+    else this.focusCell();
   }
 
   private dismiss() {

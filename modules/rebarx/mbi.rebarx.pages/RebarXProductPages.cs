@@ -125,6 +125,7 @@ namespace mbi.rebarx.pages
                     return;
             }
 
+            if (_page.Selection.Source == SelectionSource.Opened) return;
             var type = row[RebarXTables.HeaderOf(cell.TableId, PileTables.Type)].ToString().Trim();
             if (type.Length == 0 || string.Equals(type, _rowType, StringComparison.OrdinalIgnoreCase)) return;
             var read = _work.Read;

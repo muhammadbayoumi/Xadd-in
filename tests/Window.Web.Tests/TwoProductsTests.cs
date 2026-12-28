@@ -73,12 +73,12 @@ namespace Window.Web.Tests
             }
 
             Say("\"t\":\"ready\",\"protocol\":1");
-            var initial = Step("ducts", "widths frame table table pane drawing");
+            var initial = Step("ducts", "widths frame table table pane drawing marked");
             Assert.Contains("project-3", initial[1]);
             Assert.Equal("layers-2", ducts.Glyph);
             Assert.Equal("gauge", pumps.Glyph);
             Open(west, "pumps");
-            var station = Step("pumps", "frame table pane drawing");
+            var station = Step("pumps", "frame table pane drawing marked");
             Assert.Contains("\"tab\":\"layout\"", station[0]);
             foreach (int i in new[] { 1, 2, 3 }) Assert.Contains("row:sizes/P-" + i, station[3]);
             west.Check();
@@ -100,9 +100,9 @@ namespace Window.Web.Tests
             Assert.Contains("P-3", list);
             Assert.DoesNotContain("P-2", list);
             Open(first, "fittings");
-            Assert.Contains("\"chosen\":\"D-01\"", Step("fittings", "frame table pane drawing")[0]);
+            Assert.Contains("\"chosen\":\"D-01\"", Step("fittings", "frame table pane drawing marked")[0]);
             Open(third, "ducts");
-            var other = Step("other", "frame table table drawing");
+            var other = Step("other", "frame table table drawing marked marked");
             foreach (int i in new[] { 1, 2 }) Assert.Contains("9:project-3ducts", other[i]);
 
             Assert.Contains("\"id\":\"add-fitting\",\"press\":12", other[0]);

@@ -20,6 +20,7 @@ namespace mbi.window.web
         private TableSession followed;
         private string page, table, column;
         private int row;
+        private SelectionSource source;
 
         /// <param name="frame">Tells which page is open.</param>
         /// <param name="sessionOf">The session of a table of the open page, or null. It is asked after whoever keeps them has heard the frame.</param>
@@ -42,21 +43,62 @@ namespace mbi.window.web
 
         private void Shown(FrameProject project, string id, PageData data)
         {
-            if (id != frame.PageId || !(data is TablesBody)) return;
+            if (id != frame.PageId || !(data is TablesBody body)) return;
             owner = project;
             page = id;
-            if (table == null) return;
-            Follow(sessionOf(table));
+            // Keep following the session across edits, even between deletion and the table's next report.
+            if (table != null && sessionOf(table) == followed && followed != null)
+            {
+                Publish();
+                return;
+            }
+
+            var channel = owner.Pages.Content.Page(page)?.Selection;
+            var saved = channel?.Current;
+            var session = saved == null ? null : sessionOf(saved.TableId);
+            row = TableMessages.VisibleRow(session, saved);
+            if (row != 0)
+            {
+                table = saved.TableId;
+                column = saved.Column;
+                source = channel.Source.Value;
+            }
+            else
+            {
+                table = column = null;
+                source = SelectionSource.Opened;
+                session = null;
+                foreach (var part in body.Tables)
+                {
+                    var candidate = sessionOf(part.Schema.TableId);
+                    if (candidate == null || part.WhyNoRows != null || candidate.Headers.Count == 0) continue;
+                    row = candidate.Rows.FirstOrDefault(r => candidate.SheetRowOf(r) > 0);
+                    if (row == 0) continue;
+                    session = candidate;
+                    table = part.Schema.TableId;
+                    column = session.Headers.First();
+                    break;
+                }
+            }
+            Follow(session);
             Publish();
         }
 
         internal void Select(PageMessage message)
         {
             if (owner == null || message.Text("page") != WindowFrame.PlaceOf(owner.Project.Key, page)) return;
-            table = message.Text("table");
-            row = message.Number("row");
-            column = message.Text("column");
-            Follow(sessionOf(table));
+            string name = message.Text("table");
+            bool chosen = (message.Has("here") && message.Flag("here")) || (message.Has("went") && message.Flag("went"));
+            if (!chosen && name != table) return;
+            var session = sessionOf(name);
+            if (session == null) return;
+            int line = message.Number("row");
+            string header = message.Text("column");
+            if (chosen || line != row || header != column) source = SelectionSource.Page;
+            table = name;
+            row = line;
+            column = header;
+            Follow(session);
             Publish();
         }
 
@@ -89,7 +131,7 @@ namespace mbi.window.web
                 var current = snapshot.Rows.FirstOrDefault(r => r.SheetRow == sheet);
                 if (current != null) selected = new PageSelection(table, current.Key, sheet, column);
             }
-            owner.Pages.Content.Page(page)?.Selection.Select(selected, SelectionSource.Page);
+            owner.Pages.Content.Page(page)?.Selection.Select(selected, source);
         }
 
         private void Going(FrameProject project, PagePlace place) => Go(project, place);

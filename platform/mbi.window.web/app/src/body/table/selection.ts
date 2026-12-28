@@ -71,7 +71,7 @@ export class Selection {
    * Takes the table as it is now. The rows that are gone leave the selection. Where the cursor's own row is gone, it goes to the
    * row that is new and stands in its place, else to the nearest of the rows before that is still there, the one below first.
    */
-  take(order: number[], names: string[], line: number) {
+  take(order: number[], names: string[], line: number, saved?: Cell) {
     const before = this.order, was = this.index;
     this.order = order;
     this.names = names;
@@ -83,7 +83,10 @@ export class Selection {
       this.columns.clear();
       return;
     }
-    if (!this.cursor) return this.go(0, 0);
+    if (!this.cursor) {
+      if (saved && order.includes(saved.row) && names.includes(saved.column)) return this.go(order.indexOf(saved.row), names.indexOf(saved.column));
+      return this.go(0, 0);
+    }
     const now = new Set(order), held = new Set(before);
     const there = ({ row, column }: Cell) => (row === this.line || now.has(row)) && names.includes(column);
     const column = names.includes(this.cursor.column) ? this.cursor.column : names[0];

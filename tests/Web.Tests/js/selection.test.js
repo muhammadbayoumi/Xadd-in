@@ -25,9 +25,45 @@ async function openTable({ count = 100, theme = 'clay.light', width = 800, messa
   };
   const selects = () => page.sent.filter(({ t }) => t === 'select').map(({ row, column }) => `${row}/${column}`);
   const frame = () => new Promise((resolve) => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
-  grid().focus();
+  if (!message.cursor) grid().focus();
   return { page, grid, card, all, place, style, at, picked, cell, whole, selects, frame };
 }
+
+test('Only a new table restores and reveals the cursor', async () => {
+  const message = { ...tableOf(100), cursor: { row: 96, column: 'C2' } };
+  const { page, grid, at, whole, frame } = await openTable({ message });
+  await frame();
+  equal([at(), whole(), page.document.activeElement === grid()], ['96/2', true, false]);
+  page.say({ ...message, cursor: { row: 1, column: 'C0' } });
+  equal(at(), '96/2');
+  page.say({ t: 'go', v: 1, page: 'made', table: 'made', row: 3, column: 'C1' });
+  equal(at(), '3/1');
+});
+
+test('Each stay reports the same cell once', async () => {
+  const { page, grid, frame } = await openTable();
+  grid().blur();
+  await frame();
+  const go = { t: 'go', v: 1, page: 'made', table: 'made', row: 1, column: 'C0', stay: true };
+  page.say(go);
+  page.say(go);
+  await frame();
+  equal(page.sent.filter(m => m.t === 'select' && m.went).map(m => [m.row, m.here]), [[1, false], [1, false]]);
+});
+
+test('Only the last waiting stay reports a move', async () => {
+  const { page, at, frame } = await openTable();
+  await press('F2');
+  const go = row => page.say({ t: 'go', v: 1, page: 'made', table: 'made', row, column: 'C2', edit: row, stay: true });
+  const moves = () => page.sent.filter(m => m.t === 'select' && m.went).map(m => m.row);
+  go(2);
+  go(3);
+  await frame();
+  equal([at(), moves()], ['1/0', []]);
+  await press('Escape');
+  await frame();
+  equal([at(), moves()], ['3/2', [3]]);
+});
 
 test('An undo waits for an untouched F2 cell', async () => {
   const { page, at, cell } = await openTable();
