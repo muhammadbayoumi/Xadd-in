@@ -781,8 +781,10 @@ namespace mbi.platform.window
         /// <exception cref="InvalidOperationException">The table is still being read, or cannot be changed now.</exception>
         public void AddRow()
         {
-            IReadOnlyDictionary<string, CellValue> values = AddedRow?.Invoke(_editor.LastValues());
+            TableEditorRow last = AddedRow == null ? null : _editor.LastRowWithValues();
+            IReadOnlyDictionary<string, CellValue> values = AddedRow?.Invoke(last?.Values);
             TableEditorRow row = _editor.InsertRow(values ?? new Dictionary<string, CellValue>(TableHeaders.Comparer), _editor.AddedRowPosition());
+            row.CopiedFrom = last;
             row.DraftChoice = _editor.DraftChoice;
             DataGridViewRow gridRow = _editor.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => r.Tag == row);
             DataGridViewColumn first = _editor.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible && !c.ReadOnly)

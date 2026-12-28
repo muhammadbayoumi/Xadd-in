@@ -676,7 +676,8 @@ namespace mbi.rebarx.ui
         private void Run(bool cad)
         {
             Exporting?.Invoke();
-            string saved = Exporter.Run(cad, Current(ReadsShown()), ChosenMark(), _context?.Workbook?.DisplayName, () => !_disposed);
+            string saved = Exporter.Run(cad, Current(ReadsShown()), ChosenMark(),
+                System.IO.Path.GetFileNameWithoutExtension(_context?.Workbook?.DisplayName), () => !_disposed);
             if (saved != null) ShowSaved(saved);
         }
 
