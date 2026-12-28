@@ -205,3 +205,23 @@ test('All fact fields are plain text', async () => {
   page.say({ ...facts, title: text, sections: [{ ...section, note: text, facts: [{ name: text, value: text, now: false }] }] });
   equal([panel(page).querySelector('img'), panel(page).textContent], [null, text.repeat(4)]);
 });
+
+test('A cut tab says its name to pointer and keys', async () => {
+  const page = await open(280), names = ['Drawing', 'Plan', 'Details', 'Help', 'Issues'];
+  page.say({ ...details, open: { ...details.open, tab: 'Drawing' }, tabs: names.map(title => ({ id: title, title })) });
+  const tabs = [...page.document.querySelectorAll('.pane [role=tab]')], cut = e => e.firstElementChild.scrollWidth > e.firstElementChild.clientWidth;
+  const said = tabs.filter(cut).map(e => e.textContent);
+  equal(said.includes('Details'), true);
+  const tip = () => page.document.querySelector('[role=tooltip]:popover-open')?.textContent ?? '';
+  for (const tab of tabs.filter(cut)) {
+    const box = tab.getBoundingClientRect();
+    await mouse('mouseMoved', box.x + box.width / 2, box.y + box.height / 2);
+    await until(() => tip().includes(tab.textContent));
+  }
+  await mouse('mouseMoved', 5, 600);
+  await until(() => tip() === '');
+  page.document.querySelector('.pane [aria-selected=true]').focus();
+  await press('End');
+  await until(() => page.document.activeElement === tabs[4]);
+  if (cut(tabs[4])) await until(() => tip().includes('Issues'));
+});
