@@ -100,7 +100,7 @@ namespace mbi.window.web
         /// <summary>What became of a change, by its number: every cell that changed, and the words of a refusal.</summary>
         public const string Answer = "answer";
 
-        /// <summary>Put the cursor on a row, a cell or the new-row line.</summary>
+        /// <summary>Put the cursor on a row, a cell or the new-row line, or give a table the keyboard alone.</summary>
         public const string Go = "go";
 
         /// <summary>What the side pane holds beside its drawing: choices, notes, or why there is none.</summary>

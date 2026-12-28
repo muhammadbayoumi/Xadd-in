@@ -682,8 +682,8 @@ namespace Window.Web.Tests
             Say(new JsonText().Add("t", name).Add("v", 1).Add("page", page).Add("table", "ducts")
                 .Add("edit", edit).Add("rows", rows).Add("columns", columns));
 
-        private FrameAnswer Step(string page, int edit = 2, string name = "undo") =>
-            Say(new JsonText().Add("t", name).Add("v", 1).Add("page", page).Add("edit", edit));
+        private FrameAnswer Step(string page, int edit = 2, string name = "undo", string project = null) =>
+            Say(new JsonText().Add("t", name).Add("v", 1).Add("page", page).Add("project", project ?? frame.ProjectKey ?? "").Add("edit", edit));
 
         private static string Answer(string page, int edit) =>
             new JsonText().Add("t", "answer").Add("v", 1).Add("edit", edit).Add("page", page).ToString();
@@ -1036,7 +1036,7 @@ namespace Window.Web.Tests
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public void An_absent_table_or_filtered_row_is_named(bool move)
+        public void An_absent_table_or_filtered_row_is_shown(bool move)
         {
             var project = Ducts("fittings");
             string page = At(project, "fittings");
@@ -1045,15 +1045,46 @@ namespace Window.Web.Tests
             if (move) frame.Open(project.Key, "ducts");
             else Choose(project, "D-02");
             Run();
-            if (move) Assert.Equal(FrameAnswer.Dropped, Step(page));
             Step(move ? At(project) : page);
-            Assert.Contains("The change was in Fittings, which this page does not show.", Assert.Single(Sent()));
+            CheckStep(page, 2, "fittings", "Kind");
+            Assert.Equal("D-01", ((TablesBody)frame.PageBody).Choice.Chosen);
+            Step(page, 3, "redo");
+            CheckStep(page, 3, "fittings", "Kind");
+        }
+
+        private void CheckStep(string page, int edit, string table, string column, int row = 1)
+        {
+            var messages = Sent();
+            Assert.True(messages.Length >= 2, string.Join(Environment.NewLine, messages));
+            Assert.Equal(Answer(page, edit), messages[messages.Length - 2]);
+            Assert.StartsWith("{\"t\":\"go\"", messages[messages.Length - 1]);
+            Assert.EndsWith("\"table\":\"" + table + "\",\"row\":" + (column == "" ? 0 : row) + ",\"column\":\"" + column + "\",\"edit\":" + edit + "}", messages[messages.Length - 1]);
+        }
+
+        [Fact]
+        public void Removing_and_returning_a_fitting_choose_the_duct_even_from_another_page()
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            Type(1, page, -1, "Kind", "Tee", "fittings");
+            Choose(project, "D-02");
+            frame.Open(project.Key, "ducts");
+            Run();
+            Step(At(project));
+            CheckStep(page, 2, "fittings", "");
+            Assert.Equal("D-01", ((TablesBody)frame.PageBody).Choice.Chosen);
+            Choose(project, "D-02");
+            Run();
+            Step(page, 3, "redo");
+            Assert.Equal("D-01", ((TablesBody)frame.PageBody).Choice.Chosen);
+            Assert.EndsWith("\"row\":" + view.SessionOf("fittings").Rows.Last() + ",\"column\":\"Kind\",\"edit\":3}", Sent().Last());
         }
 
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public void A_table_this_window_never_showed_is_named_by_its_schema(bool reopened)
+        public void A_table_this_window_never_showed_opens_for_undo(bool reopened)
         {
             // The undo list is the project's: a window before this one, or a fix, can have made the change.
             SampleProject project = Ducts(reopened ? "fittings" : null);
@@ -1078,7 +1109,7 @@ namespace Window.Web.Tests
                 Run();
                 Step(At(project));
             }
-            Assert.Contains("The change was in Fittings, which this page does not show.", Assert.Single(Sent()));
+            CheckStep(At(project, "fittings"), 2, "fittings", "Kind");
         }
 
         [Fact]
@@ -1196,9 +1227,14 @@ namespace Window.Web.Tests
             var two = Ducts("ducts");
             Run();
             Type(2, At(two), 1, "Length", "6");
-            Step(At(two), 3);
+            frame.Open(two.Key, "fittings");
+            Run();
+            Step(At(two, "fittings"), 3);
+            CheckStep(At(two), 3, "ducts", "Length");
             Assert.Equal(CellValue.FromNumber(5), Length(one, "D-01"));
             Assert.Equal(CellValue.FromNumber(4200), Length(two, "D-01"));
+            Step(At(two), 4, "redo");
+            CheckStep(At(two), 4, "ducts", "Length");
         }
 
         [Fact]
@@ -1208,7 +1244,8 @@ namespace Window.Web.Tests
             Type(1, At(gate), -1, "Mark", "D-03");
             Run();
             Step(At(gate));
-            Assert.Collection(Sent(), m => Assert.Contains("\"order\":[1,2]", m), m => Assert.Equal(Answer(At(gate), 2), m));
+            Assert.Collection(Sent(), m => Assert.Contains("\"order\":[1,2]", m), m => Assert.Equal(Answer(At(gate), 2), m),
+                m => Assert.EndsWith("\"table\":\"ducts\",\"row\":0,\"column\":\"\",\"edit\":2}", m));
         }
 
         [Fact]
@@ -1246,6 +1283,388 @@ namespace Window.Web.Tests
                 Assert.Contains(notice, messages[1]);
                 Assert.EndsWith("\"table\":\"fittings\",\"row\":2,\"column\":\"Duct\",\"edit\":3}", messages[2]);
             }
+        }
+
+        [Fact]
+        public void A_removed_row_of_another_choice_is_chosen_on_the_same_page()
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            Type(1, page, -1, "Kind", "Tee", "fittings");
+            Choose(project, "D-02");
+            Run();
+            Step(page);
+            CheckStep(page, 2, "fittings", "");
+            Assert.Equal("D-01", ((TablesBody)frame.PageBody).Choice.Chosen);
+        }
+
+        [Fact]
+        public void A_fitting_typed_before_the_undo_is_seen_belongs_to_the_duct_it_was_typed_for()
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            Type(1, page, 1, "Kind", "Tee", "fittings");
+            Choose(project, "D-02");
+            Run();
+            Step(page);
+            Assert.Contains(Sent(), text => text.StartsWith("{\"t\":\"table\"") && text.Contains("\"lowest\":-2000,"));
+            // The page had heard of the choice of D-02 as it gave out the first id, and of the undo as it gave out the second.
+            Type(3, page, -1001, "Kind", "Damper", "fittings");
+            Assert.Equal(CellValue.FromText("D-02"), project.Edits.Current.Tables["fittings"].Rows.Last()["Duct"]);
+            Type(4, page, -2001, "Kind", "Damper", "fittings");
+            Assert.Equal(CellValue.FromText("D-01"), project.Edits.Current.Tables["fittings"].Rows.Last()["Duct"]);
+        }
+
+        // The page shows D-01 and has heard of no choice yet, whether the window has shown them to it or not: its new row's id says so. The
+        // user's own choice counts where no undo came after it.
+        [Theory]
+        [InlineData("typed", "", false)]
+        [InlineData("typed", "", true)]
+        [InlineData("typed", "undo", false)]
+        [InlineData("typed", "undo", true)]
+        [InlineData("typed", "redo", false)]
+        [InlineData("typed", "redo", true)]
+        [InlineData("paste", "undo", false)]
+        [InlineData("paste", "undo", true)]
+        [InlineData("add", "undo", false)]
+        [InlineData("typed", "page", false)]
+        public void A_new_row_goes_to_the_duct_that_the_page_shows_or_the_user_chose_last(string how, string step, bool shown)
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            Type(1, page, 1, "Kind", "Tee", "fittings");
+            if (step == "redo") Step(page, 2);
+            Choose(project, "D-02");
+            if (step == "page") frame.Open(project.Key, "ducts");
+            if (shown) Run();
+            if (step != "") Assert.Equal(FrameAnswer.Done, Step(page, 3, step == "redo" ? step : "undo"));
+            if (step != "") Assert.Equal("D-01", ((TablesBody)frame.PageBody).Choice.Chosen);
+
+            int before = project.Edits.Current.Tables["fittings"].Rows.Count;
+            if (how == "add") Say(new JsonText().Add("t", "add").Add("v", 1).Add("page", page).Add("table", "fittings").Add("edit", 4).Add("row", -1));
+            if (how == "paste")
+            {
+                clipboard.Text = "Bend\nTee";
+                Say(new JsonText().Add("t", "paste").Add("v", 1).Add("page", page).Add("table", "fittings").Add("edit", 5).Add("rows", "-1").Add("columns", "4:Kind"));
+            }
+            else Type(5, page, -1, "Kind", "Damper", "fittings");
+            // With no undo it is as before: the choice counts once the window has shown it.
+            string duct = step == "" && shown ? "D-02" : "D-01";
+            var made = project.Edits.Current.Tables["fittings"].Rows.Skip(before).Select(r => r["Duct"]).ToArray();
+            Assert.Equal(Enumerable.Repeat(CellValue.FromText(duct), how == "paste" ? 2 : 1), made);
+        }
+
+        [Fact]
+        public void A_new_row_follows_the_new_name_of_its_duct()
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            Type(7, page, 1, "Kind", "Tee", "fittings");
+            var duct = project.Edits.Current.Tables["ducts"].Rows[0];
+            project.Edits.Submit(new EditBatch("Rename").Set("ducts", new RowRef(duct.Key, duct.SheetRow), "Mark", CellValue.FromText("D-1")));
+            Run();
+            Assert.Equal("D-1", ((TablesBody)frame.PageBody).Choice.Chosen);
+            Type(8, page, -1, "Kind", "Damper", "fittings");
+            Assert.Equal(CellValue.FromText("D-1"), project.Edits.Current.Tables["fittings"].Rows.Last()["Duct"]);
+            // Three undos: that fitting goes, the duct has its old name again on its own page, and the first fitting brings this one back.
+            Step(page, 9);
+            Step(page, 10);
+            Assert.Equal("ducts", frame.PageId);
+            Step(page, 11);
+            Assert.Equal("D-01", ((TablesBody)frame.PageBody).Choice.Chosen);
+            // Whatever ids the page has given out: a new name passes none.
+            Type(12, page, -1001, "Kind", "Damper", "fittings");
+            Assert.Equal(CellValue.FromText("D-01"), project.Edits.Current.Tables["fittings"].Rows.Last()["Duct"]);
+        }
+
+        // Both keys are sent while the page shows Fittings, whoever has left it and whether the window has shown the next page or not.
+        [Theory]
+        [InlineData("undo", false)]
+        [InlineData("undo", true)]
+        [InlineData("redo", false)]
+        [InlineData("redo", true)]
+        public void Two_quick_steps_are_both_taken_where_the_user_has_opened_another_page(string second, bool shown)
+        {
+            var project = Ducts();
+            Run();
+            Type(1, At(project), 2, "Length", "6");
+            Type(2, At(project), 2, "Length", "7");
+            frame.Open(project.Key, "fittings");
+            Run();
+            string page = At(project, "fittings");
+            Select(page, "fittings");
+            frame.Open(project.Key, "ducts");
+            if (shown) Run();
+            Assert.Equal(FrameAnswer.Done, Step(page, 3));
+            Assert.Equal(FrameAnswer.Done, Step(page, 4, second));
+            CheckStep(At(project), 4, "ducts", "Length", 2);
+            Assert.Equal(CellValue.FromNumber(second == "undo" ? 3100 : 7), Length(project, "D-02"));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_page_that_the_user_opens_between_two_steps_loses_nothing(bool shown)
+        {
+            var project = Ducts();
+            Run();
+            Type(1, At(project), 2, "Length", "6");
+            Type(2, At(project), 2, "Length", "7");
+            frame.Open(project.Key, "fittings");
+            Run();
+            string page = At(project, "fittings");
+            Select(page, "fittings");
+            Step(page, 3);
+            Assert.Equal("ducts", frame.PageId);
+            frame.Open(project.Key, "start");
+            if (shown) Run();
+            Assert.Equal(FrameAnswer.Done, Step(page, 4));
+            Assert.Equal(CellValue.FromNumber(3100), Length(project, "D-02"));
+            Assert.Equal("ducts", frame.PageId);
+            // Nor does a value that was typed there meanwhile.
+            Assert.Equal(FrameAnswer.Done, Type(5, page, 1, "Kind", "Tee", "fittings"));
+            Assert.Equal(CellValue.FromText("Tee"), project.Edits.Current.Tables["fittings"].Rows[0]["Kind"]);
+        }
+
+        // The page sends the second key before it hears that the first one opened another page.
+        [Theory]
+        [InlineData("undo", 3100)]
+        [InlineData("redo", 7)]
+        public void A_step_that_names_the_page_just_left_by_a_step_is_taken(string second, double length)
+        {
+            var project = Ducts();
+            Run();
+            Type(1, At(project), 1, "Length", "5");
+            Type(2, At(project), 2, "Length", "6");
+            Type(3, At(project), 2, "Length", "7");
+            frame.Open(project.Key, "fittings");
+            Run();
+            string page = At(project, "fittings");
+            Assert.Equal(FrameAnswer.Done, Step(page, 4));
+            Assert.Equal(CellValue.FromNumber(6), Length(project, "D-02"));
+            Assert.Equal(FrameAnswer.Done, Step(page, 5, second));
+            CheckStep(At(project), 5, "ducts", "Length", 2);
+            Assert.Equal(CellValue.FromNumber(length), Length(project, "D-02"));
+
+            // It names the open page now, so it names the one before no more.
+            Select(At(project), "ducts");
+            Assert.Equal(FrameAnswer.Dropped, Step(page, 6));
+        }
+
+        [Fact]
+        public void A_value_typed_on_a_page_that_two_steps_have_left_is_written()
+        {
+            var project = Ducts();
+            Run();
+            Type(1, At(project), 1, "Length", "5");
+            var row = project.Edits.Current.Tables["settings"].Rows.Single();
+            project.Edits.Submit(new EditBatch("Name").Set("settings", new RowRef(row.Key, row.SheetRow), "Project name", CellValue.FromText("Test")));
+            frame.Open(project.Key, "fittings");
+            Run();
+            string page = At(project, "fittings");
+            Step(page, 2);
+            Assert.Equal("settings", frame.PageId);
+            Step(page, 3);
+            Assert.Equal("ducts", frame.PageId);
+            Assert.Equal(FrameAnswer.Done, Type(4, page, 1, "Kind", "Tee", "fittings"));
+            Assert.Equal(CellValue.FromText("Tee"), project.Edits.Current.Tables["fittings"].Rows[0]["Kind"]);
+        }
+
+        [Fact]
+        public void An_undo_of_one_project_leaves_the_one_that_was_just_opened()
+        {
+            var one = Ducts();
+            Run();
+            Type(1, At(one), 1, "Length", "5");
+            frame.Open(one.Key, "fittings");
+            Run();
+            // Opened, and the frame has yet to say so.
+            var two = Ducts("ducts");
+            Step(At(one, "fittings"));
+            Assert.Contains(Sent(), text => text.StartsWith("{\"t\":\"answer\",\"v\":1,\"edit\":2,\"page\":\"" + At(one, "fittings") + "\""));
+            Assert.Equal(CellValue.FromNumber(4200), Length(one, "D-01"));
+            Run();
+            Assert.Equal(two.Key, frame.ProjectKey);
+            Assert.Equal("ducts", frame.PageId);
+            Assert.Equal(FrameAnswer.Dropped, Step(At(one, "fittings"), 3, "redo"));
+            Assert.Equal(CellValue.FromNumber(4200), Length(one, "D-01"));
+        }
+
+        [Fact]
+        public void An_undo_from_a_page_with_no_table_leaves_a_project_that_was_just_opened_alone()
+        {
+            var one = Ducts("start");
+            var two = Ducts("start");
+            Run();
+            var row = two.Edits.Current.Tables["ducts"].Rows[0];
+            two.Edits.Submit(new EditBatch("Fix").Set("ducts", new RowRef(row.Key, row.SheetRow), "Length", CellValue.FromNumber(5)));
+            Run();
+            // The page still shows the first one, and shows no table of it.
+            Assert.Equal(FrameAnswer.Dropped, Step("", 1, project: one.Key));
+            Assert.Equal(CellValue.FromNumber(5), Length(two, "D-01"));
+            Assert.Equal(FrameAnswer.Done, Step("", 2, project: two.Key));
+            Assert.Equal(CellValue.FromNumber(4200), Length(two, "D-01"));
+        }
+
+        [Fact]
+        public void A_page_loaded_again_hears_the_highest_number_also_where_it_shows_no_table()
+        {
+            var project = Ducts();
+            Run();
+            Type(7, At(project), 1, "Length", "5");
+            frame.Open(project.Key, "start");
+            Run();
+            view.Ready();
+            frame.Ready();
+            Assert.Contains(Answer("", 7), Run());
+            Assert.Equal(FrameAnswer.Done, Step("", 8));
+            CheckStep(At(project), 8, "ducts", "Length");
+        }
+
+        // Excel was busy: the choice, or the other page, was taken and has yet to be shown as the undo comes.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void An_undo_right_after_a_choice_shows_its_row(bool move)
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            Type(1, page, 1, "Kind", "Tee", "fittings");
+            if (move) frame.Open(project.Key, "ducts");
+            else Choose(project, "D-02");
+            Assert.Equal(FrameAnswer.Done, Step(page));
+            string[] messages = Run();
+            Assert.Equal("fittings", frame.PageId);
+            Assert.Equal("D-01", ((TablesBody)frame.PageBody).Choice.Chosen);
+            // Nothing of the choice comes after the place.
+            Assert.DoesNotContain(messages.SkipWhile(m => !m.StartsWith("{\"t\":\"go\"")), m => m.StartsWith("{\"t\":\"table\""));
+            Assert.Contains(messages, m => m.StartsWith("{\"t\":\"go\"") && m.EndsWith("\"row\":1,\"column\":\"Kind\",\"edit\":2}"));
+        }
+
+        [Fact]
+        public void An_undo_says_where_its_row_goes_only_with_a_later_read()
+        {
+            var gate = Open(new Gate());
+            Type(1, At(gate), -1, "Mark", "D-03");
+            Run();
+            gate.HideAfterWrite = true;
+            Step(At(gate));
+            string first = Assert.Single(Sent());
+            Assert.StartsWith("{\"t\":\"answer\"", first);
+            Assert.Contains("\"goes\":true", first);
+            gate.Hidden = false;
+            gate.Edits.Reload();
+            string[] read = Run();
+            Assert.Contains("\"order\":[1,2]", read[0]);
+            Assert.Equal(Answer(At(gate), 2), read[1]);
+        }
+
+        [Fact]
+        public void A_project_closed_by_the_page_that_the_undo_opens_gets_no_answer()
+        {
+            var project = Ducts();
+            Run();
+            Type(1, At(project), 1, "Length", "5");
+            frame.Open(project.Key, "fittings");
+            Run();
+            hears = text => { if (text.StartsWith("{\"t\":\"table\"")) view.Remove(project.Key); };
+            Step(At(project, "fittings"));
+            Assert.DoesNotContain(Sent(), text => text.StartsWith("{\"t\":\"answer\"") || text.StartsWith("{\"t\":\"go\""));
+        }
+
+        [Fact]
+        public void A_project_closed_as_it_is_asked_for_a_place_gets_no_answer()
+        {
+            var gate = Open(new Gate());
+            Type(1, At(gate), 1, "Length", "5");
+            frame.Open(gate.Key, "start");
+            Run();
+            gate.FindPlace = (_, _) => { view.Remove(gate.Key); return null; };
+            Step("");
+            Assert.Empty(Sent());
+        }
+
+        [Fact]
+        public void A_project_first_shown_on_a_page_with_no_table_can_undo()
+        {
+            var project = Ducts("settings");
+            Run();
+            var row = project.Edits.Current.Tables["ducts"].Rows[0];
+            project.Edits.Submit(new EditBatch("Fix").Set("ducts", new RowRef(row.Key, row.SheetRow), "Length", CellValue.FromNumber(5)));
+            Run();
+            Assert.Equal(FrameAnswer.Done, Step(""));
+            CheckStep(At(project), 2, "ducts", "Length");
+        }
+
+        [Fact]
+        public void The_product_gets_the_row_that_changed()
+        {
+            var gate = Open(new Gate());
+            RowSnapshot asked = null;
+            gate.FindPlace = (id, row) => { asked = row; return null; };
+            var row = gate.Edits.Current.Tables["settings"].Rows.Single();
+            gate.Edits.Submit(new EditBatch("Name").Set("settings", new RowRef(row.Key, row.SheetRow), "Project name", CellValue.FromText("Test")));
+            Run();
+            Step(At(gate));
+            Assert.Same(gate.Edits.Current.Tables["settings"].Rows.Single(), asked);
+        }
+
+        [Fact]
+        public void A_late_read_never_asks_for_another_page()
+        {
+            var gate = Open(new Gate());
+            Type(1, At(gate), 1, "Length", "5");
+            Run();
+            gate.HideAfterWrite = true;
+            Step(At(gate));
+            frame.Open(gate.Key, "start");
+            Run();
+            gate.FindPlace = (_, _) => throw new InvalidOperationException();
+            gate.Hidden = false;
+            gate.Edits.Reload();
+            Assert.Contains(Run(), m => m.Contains("The change was in Ducts"));
+            Assert.Equal("start", frame.PageId);
+        }
+
+        [Fact]
+        public void A_record_gets_no_go_and_only_names_a_change_when_already_open()
+        {
+            var project = Ducts();
+            Run();
+            var row = project.Edits.Current.Tables["settings"].Rows.Single();
+            project.Edits.Submit(new EditBatch("Name").Set("settings", new RowRef(row.Key, row.SheetRow), "Project name", CellValue.FromText("Test")));
+            Run();
+            Step(At(project));
+            Assert.Equal("settings", frame.PageId);
+            Assert.Equal(Answer(At(project, "settings"), 2), Sent().Last());
+            Step("", 3, "redo");
+            Assert.Contains("The change was in Settings", Assert.Single(Sent()));
+        }
+
+        [Fact]
+        public void The_formula_notice_follows_the_page_that_restores_the_row()
+        {
+            var gate = Open(new Gate());
+            gate.ChangeTo(new TablePart(DuctX.Fittings).WithWords(new TablePartWords("Add", "New", "Empty")));
+            Run();
+            gate.Formulas = true;
+            gate.Edits.Reload();
+            gate.Formulas = false;
+            Rows(At(gate), "1", "fittings");
+            frame.Open(gate.Key, "start");
+            Run();
+            gate.FindPlace = (id, row) => PagePlace.Of("ducts");
+            Step("", 3);
+            var messages = Sent();
+            Assert.Equal("ducts", frame.PageId);
+            Assert.Contains("without their formulas.", messages[messages.Length - 2]);
+            Assert.Contains(At(gate), messages[messages.Length - 2]);
+            Assert.StartsWith("{\"t\":\"go\"", messages.Last());
         }
 
         [Fact]
@@ -1329,7 +1748,11 @@ namespace Window.Web.Tests
             }
             public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) =>
                 Store.InsertRows(schema, position, rows);
-            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => Store.DeleteRows(schema, rows);
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows)
+            {
+                Hidden = HideAfterWrite;
+                return Store.DeleteRows(schema, rows);
+            }
 
             public string Key => "gate";
             public string Name => "Gate";
@@ -1348,6 +1771,8 @@ namespace Window.Web.Tests
             public event Action<PagePlace> Going { add { } remove { } }
             public event Action<string> BodyChanged;
             public readonly List<TypedRow> Typed = new();
+            public Func<string, RowSnapshot, PagePlace> FindPlace = (id, row) => null;
+            public PagePlace PlaceOf(string tableId, RowSnapshot row) => FindPlace(tableId, row);
             void IProductPages.Typing(TypedRow row) => Typed.Add(row);
             public void Dispose() { }
 

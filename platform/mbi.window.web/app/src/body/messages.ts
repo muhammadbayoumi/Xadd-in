@@ -13,8 +13,9 @@ export interface BodyToWindow {
   paste: CellSelection;
   fill: CellSelection;
   clear: CellSelection;
-  undo: { edit: number; page: string };
-  redo: { edit: number; page: string };
+  /** For undo and redo an empty page means the open page of that project, when the page shown has no tables. */
+  undo: { edit: number; page: string; project: string };
+  redo: { edit: number; page: string; project: string };
 }
 
 /** Comma-separated row ids. Each column name follows its UTF-16 length and a colon. */
@@ -29,6 +30,8 @@ export interface StepAnswer {
   page: string;
   state?: 'refused';
   says?: string;
+  /** Rows that it took out are still shown, and go with a later message. */
+  goes?: true;
 }
 
 /** A fault: its sign and its words. */
@@ -105,7 +108,7 @@ export interface BodyToPage {
     tables: string[];
     id: string;
     last: number;
-    /** New row ids continue below this number after a reload. */
+    /** New row ids continue below this number after a reload, and where the table shows another choice. */
     lowest: number;
     /** A cell that was open, with the text the window heard last. Also restored when the new-row line returns. */
     draft?: { row: number; at: number; text: string };
@@ -131,7 +134,7 @@ export interface BodyToPage {
     marks?: ({ row: number } & RowStatus)[];
     cells: ChangedCell[];
   };
-  /** Row 0 names the new-row line. With stay the keyboard is not moved: the row was picked on a drawing. */
-  /** With the number of the undo or redo that it answers. */
+  /** Row 0 names the new-row line, or with an empty column no cell: the table gets the keyboard alone. With stay the keyboard is not
+   * moved: the row was picked on a drawing. With edit, the number of the undo or redo that it answers, it waits for any open cell. */
   go: { page: string; table: string; row: number; column: string; stay?: boolean; edit?: number };
 }

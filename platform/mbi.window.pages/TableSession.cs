@@ -122,6 +122,9 @@ namespace mbi.window.pages
         private readonly List<Edit> _clears = new List<Edit>();
         private readonly HashSet<int> _gone = new HashSet<int>();
         private readonly Dictionary<int, TablePart> _drafts = new Dictionary<int, TablePart>();
+        // The parts of the choices before, oldest first, and whether the user made the next one. The page gives out no id above the number
+        // once it has seen the next one.
+        private readonly List<(int Above, TablePart Part, bool Own)> _replaced = new List<(int, TablePart, bool)>();
         private readonly Action<Action> _later;
         private int _posted;
         private readonly Func<string> _readOnlyReason;
@@ -266,9 +269,12 @@ namespace mbi.window.pages
         /// Takes what the product gives of the same table now, after <see cref="IProductPages.BodyChanged"/>. Rows keep their ids, and
         /// what was typed, waits or was refused stays. It is told at once, in one answer with no number (<see cref="TableAnswer.NewPart"/>).
         /// </summary>
+        /// <param name="part">The table as the product gives it.</param>
+        /// <param name="other">Whether it shows another choice. The page has yet to see it, and can be beginning a row in the one before.</param>
+        /// <param name="own">Whether the user made that choice, and so knows of it: such a row goes to it. Else it stays where it was begun.</param>
         /// <exception cref="ArgumentNullException"><paramref name="part"/> is null.</exception>
         /// <exception cref="ArgumentException">It is another table's.</exception>
-        public void Take(TablePart part)
+        public void Take(TablePart part, bool other = false, bool own = false)
         {
             if (part == null) throw new ArgumentNullException(nameof(part));
             if (part.Schema.TableId != Part.Schema.TableId) throw new ArgumentException("The part is of the table '" + part.Schema.TableId + "', and this is '" + Part.Schema.TableId + "'.", nameof(part));
@@ -276,10 +282,11 @@ namespace mbi.window.pages
             Headers = HeadersOf(part);
             // Other columns need their values. A table that waits to be read back is shown as it was written, and is read then.
             bool read = !part.Schema.Columns.Select(c => c.Header).SequenceEqual(Part.Schema.Columns.Select(c => c.Header), TableHeaders.Comparer) && !_edits.IsUnread(part.Schema.TableId);
-            bool other = part != Part;
+            bool anew = part != Part;
+            if (other) _replaced.Add((_numbers.PassRows(), Part, own));
             Part = part;
             if (read && !AwaitingRows()) Read();
-            TellChange(other);
+            TellChange(anew);
         }
 
         /// <summary>
@@ -301,7 +308,7 @@ namespace mbi.window.pages
             if (!_told.ContainsKey(row))
             {
                 if (row >= 0 || _gone.Contains(row) || _lines.Any(l => l.Id == row) || Part.Words == null) return;
-                if (!_drafts.ContainsKey(row)) _drafts.Add(row, Part);
+                if (!_drafts.ContainsKey(row)) _drafts.Add(row, PartOf(row));
             }
             _open = new OpenCell(row, column, text);
         }
@@ -651,6 +658,8 @@ namespace mbi.window.pages
             foreach (var values in plan.Inserted.Where(v => v.Values.Any(value => !value.IsBlank)))
             {
                 Line line = Begin(begin && now.Created.Count == 0 ? ids[0] : ++_lastId);
+                // Only the first one has the page's id, which says what part the paste was made in.
+                if (begin && now.Created.Count > 0) line.Began = now.Created[0].Began;
                 if (run.First == null) run.First = line;
                 foreach (var field in values) line.Row.Set(field.Key, field.Value);
                 now.Created.Add(line);
@@ -857,10 +866,14 @@ namespace mbi.window.pages
         /// <summary>Checks whether the project became writable or read-only.</summary>
         public void FollowReadOnly() => TellChange();
 
+        // The part that a new row belongs to: the one that the page showed as it gave out the id, or the user's own choice if that came last.
+        private TablePart PartOf(int id) => _replaced.Count == 0 || _replaced.Last().Own ? Part
+            : _replaced.Where(r => id < 0 && id > r.Above).Select(r => r.Part).FirstOrDefault() ?? Part;
+
         private Line Begin(int id)
         {
             var values = Part.Schema.Columns.ToDictionary(c => c.Header, c => CellValue.Empty, TableHeaders.Comparer);
-            var line = new Line(id, new TableEditorRow("", 0, values)) { Began = _drafts.TryGetValue(id, out TablePart part) ? part : Part };
+            var line = new Line(id, new TableEditorRow("", 0, values)) { Began = _drafts.TryGetValue(id, out TablePart part) ? part : PartOf(id) };
             _drafts.Remove(id);
             _lines.Add(line);
             return line;

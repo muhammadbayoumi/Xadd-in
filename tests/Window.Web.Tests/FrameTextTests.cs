@@ -7,6 +7,7 @@ using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Threading.Tasks;
 using System.Xml;
+using mbi.platform.editing;
 using System.Xml.Linq;
 using mbi.platform.validation;
 using mbi.samples;
@@ -38,6 +39,7 @@ namespace Window.Web.Tests
         public event Action<PagePlace> Going { add { } remove { } }
         public event Action<string> BodyChanged { add { } remove { } }
         public PageData Body(string id) => throw new InvalidOperationException();
+        public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
         void IProductPages.Typing(TypedRow row) { }
 
         private static XElement Read(string json)

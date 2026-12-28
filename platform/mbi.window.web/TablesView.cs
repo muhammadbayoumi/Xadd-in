@@ -46,6 +46,10 @@ namespace mbi.window.web
         private sealed class Place
         {
             public string Project, Name;
+            // How often the user has gone on to another page since it was open. A step moves the window and not the user.
+            public int Moves;
+            // The choice over its tables that was told last.
+            public string Chosen;
             public string[] Ids = new string[0];
             public readonly Dictionary<string, Table> Tables = new Dictionary<string, Table>();
         }
@@ -59,15 +63,19 @@ namespace mbi.window.web
         private readonly NumberFormatInfo separators;
         private readonly EditNumbers numbers = new EditNumbers();
         private readonly List<Place> places = new List<Place>();
-        // The page that is open, and the one before it while messages that name it can still come.
-        private Place open, left;
+        // The page that is open, and those before it that the browser may still show and name: it has named no later one yet.
+        private Place open;
+        private readonly List<Place> left = new List<Place>();
         private bool sweeping;
         // Whether the page has tables, which it keeps until it gets others or is told to take them away.
         private bool drawn;
+        // Whether a page that was loaded again has yet to hear the highest edit number, from which it counts on.
+        private bool uncounted;
         // The table that takes what the page sent, and what the others tell meanwhile: that goes after its answer.
         private Table taking;
         // Whether that is a paste, fill or clear for a table the page no longer shows.
         private bool late;
+        private int? answeringStep;
         private readonly HashSet<int> visited = new HashSet<int>();
         private Table typing;
         private int cursor, told;
@@ -106,7 +114,11 @@ namespace mbi.window.web
             // A row that is not shown can go and take the last typed text with it, and no session tells of it.
             LetGoOfKept();
             FollowReadOnly();
+            bool count = uncounted && numbers.Highest > 0;
+            uncounted = false;
+            // Its tables tell the number.
             if (frame.PageBody is TablesBody) return;
+            if (count) send(WebMessages.Message(WebMessages.Answer).Add("edit", numbers.Highest).Add("page", string.Empty).ToString());
             EndTyping();
             if (drawn) send(WebMessages.WordsText(string.Empty));
             drawn = false;
@@ -133,22 +145,48 @@ namespace mbi.window.web
         private void Turn(string project, string name)
         {
             EndTyping();
-            Place before = left;
-            left = open;
+            if (open != null)
+            {
+                open.Moves = 0;
+                left.Add(open);
+            }
             open = name == null ? null : places.Find(place => place.Name == name);
             if (name != null && open == null) places.Add(open = new Place { Project = project, Name = name });
-            if (before != open) LetGo(before);
+            left.Remove(open);
+            // A page with no table names none, so one that was left goes once the user has gone on twice.
+            if (!answeringStep.HasValue)
+            {
+                foreach (Place place in left) place.Moves++;
+                foreach (Place place in left.Where(place => place.Moves > 1).ToList())
+                {
+                    left.Remove(place);
+                    LetGo(place);
+                }
+            }
             foreach (Table table in open?.Tables.Values ?? Enumerable.Empty<Table>()) Anew(open, table);
+        }
+
+        private void LetGoOfLeft()
+        {
+            Place[] before = left.ToArray();
+            left.Clear();
+            foreach (Place place in before) LetGo(place);
         }
 
         private void Shown(FrameProject project, string id, PageData data)
         {
-            if (!(data is TablesBody body) || open?.Name != WindowFrame.PlaceOf(project.Project.Key, id)) return;
+            if (open?.Name != WindowFrame.PlaceOf(project.Project.Key, id)) return;
+            Follow(project);
+            if (!(data is TablesBody body)) return;
 
             Place place = open;
             string[] ids = body.Tables.Select(part => part.Schema.TableId).ToArray();
             bool other = !ids.SequenceEqual(place.Ids);
             place.Ids = ids;
+            // Where the chosen one has another name, the one before is not among the choices any more.
+            string was = place.Chosen;
+            place.Chosen = body.Choice?.Chosen;
+            bool chosen = was != place.Chosen && body.Choice?.Items.Any(item => item.Text == was) == true;
             foreach (KeyValuePair<string, Table> pair in place.Tables)
             {
                 pair.Value.InBody = ids.Contains(pair.Key);
@@ -156,17 +194,17 @@ namespace mbi.window.web
                 // Each message names all the page's tables.
                 if (other && pair.Value.InBody) Anew(place, pair.Value);
             }
-            Follow(project.Project);
             foreach (TablePart part in body.Tables)
             {
-                if (place.Tables.TryGetValue(part.Schema.TableId, out Table table)) table.Session.Take(part);
+                if (place.Tables.TryGetValue(part.Schema.TableId, out Table table)) table.Session.Take(part, chosen, !answeringStep.HasValue);
                 else table = Create(project, place, part);
                 if (table.Due) Send(table, table.Messages.Whole());
             }
         }
 
-        private void Follow(IProject project)
+        internal void Follow(FrameProject owner)
         {
+            IProject project = owner.Project;
             string key = project.Key;
             if (histories.ContainsKey(key)) return;
             var steps = new UndoSteps(project.Edits, numbers, () => project.ReadOnlyReason,
@@ -174,26 +212,33 @@ namespace mbi.window.web
             histories.Add(key, steps);
             steps.Answered += (sender, answer) =>
             {
-                if (open?.Project == key) Answer(project.Edits, answer);
+                if (open?.Project == key) Answer(owner, answer);
             };
         }
 
-        private void Answer(EditService edits, UndoAnswer answer)
+        private void Answer(FrameProject owner, UndoAnswer answer)
         {
-            Place place = open;
-            JsonText message = PageAnswer(answer.Number.Value, answer.Became);
+            EditService edits = owner.Project.Edits;
             string words = answer.Words;
             string go = null;
             if (answer.Place.HasValue && TableEntities.TryRead(answer.Place.Value, out string id, out string key, out string header))
             {
-                bool shown = open.Tables.TryGetValue(id, out Table table) && table.InBody;
-                if (shown && (key != null || header != null))
+                bool shown = Locate(id, key, header, answer, out go);
+                if (!shown && answeringStep == answer.Number)
                 {
-                    TableSession session = table.Session;
-                    int row = answer.Row != null ? session.RowId(answer.Row) :
-                        session.Part.Schema.KeyHeaders.Count == 0 ? session.Rows.FirstOrDefault() : 0;
-                    shown = row != 0;
-                    if (shown) go = table.Messages.Go(row, header, answer.Number);
+                    RowSnapshot row = answer.Removed;
+                    if (row == null && edits.Current.Tables.TryGetValue(id, out TableSnapshot table))
+                        row = answer.Row != null ? table.Rows.FirstOrDefault(r => r.SheetRow == answer.Row.SheetRow)
+                            : header != null && table.Rows.Count == 1 ? table.Rows[0] : null;
+                    Place before = open;
+                    PagePlace target = owner.Pages.PlaceOf(id, row);
+                    // Asked, the product can close the project.
+                    if (open?.Project != before.Project) return;
+                    if (target != null && frame.ProjectKey == before.Project && frame.Open(before.Project, target.PageOrTabId))
+                    {
+                        if (!frame.BringUpToDate() || open?.Project != before.Project) return;
+                        shown = Locate(id, key, header, answer, out go) || open != before;
+                    }
                 }
                 if (!shown)
                 {
@@ -202,10 +247,35 @@ namespace mbi.window.web
                     words = words == null ? elsewhere : words + " " + elsewhere;
                 }
             }
+            Place place = open;
+            JsonText message = PageAnswer(answer.Number.Value, answer.Became);
             if (words != null) message.Add("says", words);
+            // Its tables could not be read back, so the page shows those rows until they are.
+            if (answer.Gone.Count > 0) message.Add("goes", true);
             send(message.ToString());
             // Told of the answer, a listener can close the project.
             if (go != null && open == place) send(go);
+        }
+
+        private bool Locate(string id, string key, string header, UndoAnswer answer, out string go)
+        {
+            go = null;
+            if (!open.Tables.TryGetValue(id, out Table table) || !table.InBody) return false;
+            TableSession session = table.Session;
+            if (answer.Removed != null)
+            {
+                TablePart part = session.Part;
+                if (part.Shows != null && !part.Shows(part.Schema.Columns.ToDictionary(c => c.Header,
+                    c => answer.Removed[c.Header], StringComparer.OrdinalIgnoreCase))) return false;
+                go = table.Messages.Go(0, string.Empty, answer.Number);
+                return true;
+            }
+            if (key == null && header == null) return true;
+            int row = answer.Row != null ? session.RowId(answer.Row) :
+                session.Part.Schema.KeyHeaders.Count == 0 ? session.Rows.FirstOrDefault() : 0;
+            if (row == 0) return false;
+            go = table.Messages.Go(row, header, answer.Number);
+            return true;
         }
 
         // An answer for the page itself, whatever tables it shows.
@@ -229,7 +299,7 @@ namespace mbi.window.web
                 else if (late && taking == table && open != null && answer.Number.HasValue && answer.Became == CellState.Refused)
                     // Its cell is not on the page any more, and nothing was done: only the page can say so.
                     send(PageAnswer(answer.Number.Value, answer.Became).Add("says", answer.Reason).ToString());
-                else if (place != open && place != left) Sweep();
+                else if (place != open && !left.Contains(place)) Sweep();
             };
             place.Tables.Add(part.Schema.TableId, table);
             return table;
@@ -256,7 +326,6 @@ namespace mbi.window.web
         // Lets go of a page's sessions but those that hold something typed. Never inside their own event.
         private void LetGo(Place place)
         {
-            if (place == null) return;
             foreach (KeyValuePair<string, Table> pair in place.Tables.Where(pair => !pair.Value.Session.HoldsTyped).ToList())
             {
                 pair.Value.Session.Dispose();
@@ -279,7 +348,7 @@ namespace mbi.window.web
 
         private void LetGoOfKept()
         {
-            foreach (Place place in places.Where(place => place != open && place != left).ToList()) LetGo(place);
+            foreach (Place place in places.Where(place => place != open && !left.Contains(place)).ToList()) LetGo(place);
         }
 
         /// <summary>Takes what the page sends of its tables.</summary>
@@ -293,26 +362,31 @@ namespace mbi.window.web
                 message.Name != WebMessages.Add && message.Name != WebMessages.Delete) return FrameAnswer.NotMine;
 
             string name = message.Text("page");
-            if (open?.Name == name && left != null)
-            {
-                // The page has moved on, and its messages come in order: nothing that names the page before comes any more.
-                Place before = left;
-                left = null;
-                LetGo(before);
-            }
+            // The page has moved on, and its messages come in order: nothing that names a page before comes any more.
+            if (open?.Name == name) LetGoOfLeft();
             if (step)
             {
+                // Sent from a page of the project with no table, or from one that has been left and that the browser still showed.
+                if (open != null && (name.Length == 0 ? message.Text("project") == open.Project : left.Any(before => before.Project == open.Project && before.Name == name))) name = open.Name;
                 if (open?.Name != name || !histories.TryGetValue(open.Project, out UndoSteps steps)) return FrameAnswer.Dropped;
                 int edit = message.Number("edit");
+                string project = open.Project;
+                // A choice or a page that was taken just before and is yet to be shown would come over the place of this step.
+                if (frame.ProjectKey == project) frame.BringUpToDate();
                 // Told of a sign, a listener can close the project or the window: the lists change then, and the step does nothing.
-                foreach (Table each in places.Where(p => p.Project == open.Project).SelectMany(p => p.Tables.Values).ToList())
+                foreach (Table each in places.Where(p => p.Project == project).SelectMany(p => p.Tables.Values).ToList())
                     each.Session.ForgetRefusedBlock();
-                if (message.Name == WebMessages.Undo) steps.Undo(edit);
-                else steps.Redo(edit);
+                answeringStep = edit;
+                try
+                {
+                    if (message.Name == WebMessages.Undo) steps.Undo(edit);
+                    else steps.Redo(edit);
+                }
+                finally { answeringStep = null; }
                 CheckTyping();
                 return FrameAnswer.Done;
             }
-            Place place = open?.Name == name ? open : left?.Name == name ? left : null;
+            Place place = open?.Name == name ? open : left.Find(before => before.Name == name);
             if (place == null || !place.Tables.TryGetValue(message.Text("table"), out Table table)) return FrameAnswer.Dropped;
             // The page has yet to get this table whole, so it cannot have asked for this. One that left it had the rows and cells it
             // names: what was on its way then is done, as for a typed value.
@@ -411,10 +485,9 @@ namespace mbi.window.web
         internal void Ready()
         {
             drawn = false;
+            uncounted = true;
             // The page before the restart is gone, and all it sent has come by now.
-            Place before = left;
-            left = null;
-            LetGo(before);
+            LetGoOfLeft();
             foreach (Table table in open?.Tables.Values ?? Enumerable.Empty<Table>()) Anew(open, table);
         }
 
@@ -429,7 +502,7 @@ namespace mbi.window.web
             }
             foreach (Place place in places.Where(place => place.Project == project).ToList()) Close(place);
             if (open?.Project == project) open = null;
-            if (left?.Project == project) left = null;
+            left.RemoveAll(place => place.Project == project);
         }
 
         private void Close(Place place)
@@ -448,7 +521,8 @@ namespace mbi.window.web
             foreach (UndoSteps steps in histories.Values) steps.Dispose();
             histories.Clear();
             foreach (Place place in places.ToList()) Close(place);
-            open = left = null;
+            left.Clear();
+            open = null;
         }
     }
 }

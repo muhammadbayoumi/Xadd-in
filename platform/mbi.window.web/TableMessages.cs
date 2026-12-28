@@ -149,7 +149,7 @@ namespace mbi.window.web
             string name = header ?? Columns().FirstOrDefault(column => column.Kind == "typed")?.Name;
             if (name == null) return null;
             JsonText go = WebMessages.Message(WebMessages.Go).Add("page", _page).Add("table", Id).Add("row", row).Add("column", name);
-            // The undo it answers: the page leaves out one that was pressed before its last Add.
+            // The undo or redo it answers: it waits for a cell that is open, and the page leaves out one pressed before its last Add.
             return (edit.HasValue ? go.Add("edit", edit.Value) : go).ToString();
         }
 

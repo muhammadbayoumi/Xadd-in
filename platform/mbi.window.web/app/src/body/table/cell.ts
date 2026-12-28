@@ -24,7 +24,7 @@ export class Editor {
   readonly choice: Choice;
 
   constructor(card: HTMLElement, private readonly draft: (cell: Cell, text: string, open: boolean) => void, leave: () => void,
-    arrow: HTMLElement, put: PutList, take: () => void) {
+    arrow: HTMLElement, put: PutList, take: () => void, private readonly closed: () => void) {
     const { label, input } = this;
     label.className = 'input table-editor';
     label.hidden = true;
@@ -120,6 +120,7 @@ export class Editor {
     const text = !cancel && this.changed ? fromBox(this.input.value) : undefined;
     if (text === undefined && !back && this.sent !== undefined) this.draft({ row: 0, column: '' }, '', false);
     this.choice.set();
+    if (this.spot) this.closed();
     this.spot = undefined;
     this.composing = false;
     clearTimeout(this.timer);

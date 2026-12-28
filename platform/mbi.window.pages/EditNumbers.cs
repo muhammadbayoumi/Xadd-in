@@ -18,6 +18,12 @@ namespace mbi.window.pages
         /// <summary>Records a row named by the page, including a selection or draft.</summary>
         public void ReceiveRow(int row) => LowestRow = Math.Min(LowestRow, row);
 
+        /// <summary>
+        /// Goes below every id that the page can have given to a new row and not told yet, which are far fewer than these. Once it hears
+        /// of the number given back the page goes on below it, so an id above it is from before that.
+        /// </summary>
+        internal int PassRows() => LowestRow -= 1000;
+
         /// <summary>Takes the number of an edit that has come in. Nothing of the edit is written before that.</summary>
         /// <exception cref="ArgumentOutOfRangeException">The number is not above the highest one.</exception>
         internal void Receive(int number)
