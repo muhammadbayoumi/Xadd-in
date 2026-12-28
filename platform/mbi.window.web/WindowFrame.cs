@@ -26,6 +26,8 @@ namespace mbi.window.web
         private readonly Dictionary<string, (string Project, string Page)> destinations =
             new Dictionary<string, (string, string)>();
         private bool busy;
+        private readonly Queue<WindowQuestion> questions = new Queue<WindowQuestion>();
+        private WindowQuestion Question => questions.Count == 0 ? null : questions.Peek();
         private readonly List<FrameProject> projects = new List<FrameProject>();
         private readonly Dictionary<FrameProject, Action> detach = new Dictionary<FrameProject, Action>();
         private FrameProject current;
@@ -268,8 +270,23 @@ namespace mbi.window.web
             return FrameAnswer.Done;
         }
 
+        internal void Ask(WindowQuestion question)
+        {
+            if (disposed) return;
+            questions.Enqueue(question ?? throw new ArgumentNullException(nameof(question)));
+            if (questions.Count == 1) Changed();
+        }
+
         private FrameAnswer Press(int number, bool confirmed)
         {
+            // A dialog can turn the message loop inside a button job. The card has already closed on the page.
+            if (!disposed && !confirmed && Question != null && text.TakeAnswer(Question, number, out var answer))
+            {
+                var question = questions.Dequeue();
+                try { question.Answer(answer); }
+                finally { Changed(); }
+                return FrameAnswer.Done;
+            }
             if (disposed || busy)
             {
                 Changed();
@@ -420,7 +437,7 @@ namespace mbi.window.web
                 }
                 if (readTab && tabBody == null) staleTab = true;
 
-                string message = text.Write(projects, current, page, tab, pageBody, places, regions.SidebarOpen, move);
+                string message = text.Write(projects, current, page, tab, pageBody, places, regions.SidebarOpen, move, Question);
                 if (message != last)
                 {
                     send(message);
@@ -449,6 +466,7 @@ namespace mbi.window.web
             foreach (var stop in detach.Values) stop();
             detach.Clear();
             projects.Clear();
+            questions.Clear();
             current = null;
             pageBody = null;
             BodyShown = null;
