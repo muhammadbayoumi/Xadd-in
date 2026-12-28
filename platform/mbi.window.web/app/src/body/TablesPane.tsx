@@ -103,7 +103,10 @@ document.addEventListener('mousedown', ({ button: key, target }) => {
   pressed = part ? { part, seen: part.getBoundingClientRect() } : undefined;
 }, true);
 // Whoever moves the page themself while they hold the button has left what they pressed.
-for (const act of ['wheel', 'keydown']) document.addEventListener(act, () => { pressed = undefined; }, { capture: true, passive: true });
+document.addEventListener('wheel', () => { pressed = undefined; }, { capture: true, passive: true });
+document.addEventListener('keydown', ({ key }) => {
+  if (!['Shift', 'Control', 'Alt', 'Meta'].includes(key)) pressed = undefined;
+}, true);
 document.addEventListener('mouseup', ({ button: key, target, clientX, clientY, detail }) => {
   if (key !== 0 || !pressed) return;
   const { part, seen } = pressed, now = part.getBoundingClientRect();
@@ -111,8 +114,8 @@ document.addEventListener('mouseup', ({ button: key, target, clientX, clientY, d
   // A box can have come over the page since the press.
   if (!(target instanceof Element && target.closest('.tables'))) return;
   if (!part.isConnected || part.contains(target) || (now.top === seen.top && now.left === seen.left)) return;
-  if (clientX < seen.left || clientX >= seen.right || clientY < seen.top || clientY >= seen.bottom) return;
-  if (part.matches('button')) part.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+  const inside = clientX >= seen.left && clientX < seen.right && clientY >= seen.top && clientY < seen.bottom;
+  if (inside && part.matches('button')) part.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
   // The second press of a double one lands on what has come under the pointer.
   ignoreSecondClick(document);
 }, true);
