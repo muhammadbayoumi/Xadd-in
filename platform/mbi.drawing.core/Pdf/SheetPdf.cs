@@ -123,19 +123,11 @@ namespace mbi.platform.drawing.pdf
         /// </summary>
         /// <param name="scene">The scene.</param>
         /// <param name="paper">Where the scene falls, in millimetres; it draws y as many times x as the scene.</param>
-        /// <param name="font">The font the subset was cut from: its ascent and descent lay the text's lines out.</param>
-        /// <param name="subset">The subset of <see cref="TextOfScene"/>: its widths lay the text out.</param>
+        /// <param name="font">The screen font. FontMeasure reads the same rounded advances directly
+        /// without walking the scene twice and building an embedded font for each SVG.</param>
         /// <param name="page">The page drawn on.</param>
-        internal static void DrawScene(Scene scene, PaperTransform paper, TrueTypeFont font, FontSubset subset, IPaperPage page)
-            => new Writer(page, font, subset).DrawScene(scene, paper);
-
-        /// <summary>Every text <see cref="DrawScene"/> writes of a scene, as <see cref="TextOf"/> gives a sheet's.</summary>
-        internal static string TextOfScene(Scene scene, PaperTransform paper)
-        {
-            var writer = new Writer(new PdfContent(), null, null);
-            writer.DrawScene(scene, paper);
-            return writer.Texts.ToString();
-        }
+        internal static void DrawScene(Scene scene, PaperTransform paper, TrueTypeFont font, IPaperPage page)
+            => new Writer(page, font, null).DrawScene(scene, paper);
 
         // One sheet's writing, or one scene's: the content it writes to and the graphics state written so far, so that a
         // width, a dash or a gray level is written only when it changes. Without a font it only gathers the text.
@@ -257,6 +249,17 @@ namespace mbi.platform.drawing.pdf
             private void Lines(IReadOnlyList<Point2> points, bool closed, double mm, LineKind kind, string role,
                                PaperTransform paper, Bounds window)
             {
+                // A whole segment needs neither clipping nor a list of pieces.
+                if (!closed && points.Count == 2 && window.Contains(points[0]) && window.Contains(points[1]))
+                {
+                    if (points[0] == points[1]) return;
+                    Pen(mm, kind, role);
+                    Point2 a = paper.ToPaper(points[0]), b = paper.ToPaper(points[1]);
+                    content.MoveTo(a.X, a.Y);
+                    content.LineTo(b.X, b.Y);
+                    content.Stroke();
+                    return;
+                }
                 var pieces = new List<(List<Point2> Points, bool Closed)>();
                 foreach (IReadOnlyList<Point2> piece in Clipping.Polyline(points, closed, window))
                 {
@@ -469,6 +472,11 @@ namespace mbi.platform.drawing.pdf
                     return;
                 }
 
+                if (alone)
+                    foreach (string line in lines)
+                        for (int i = 0; i < line.Length; i++)
+                            if (char.IsSurrogatePair(line, i)) i++;
+                            else if (char.IsSurrogate(line[i])) throw new ArgumentException("The text has a lone surrogate.", nameof(text));
                 var box = new FontMeasure.Layout(lines, font, subset, em, alignment, offsetAcross, offsetUp);
                 double up = box.Up, pitch = box.Pitch, boxHeight = box.Height, top = box.Top;
                 double[] widths = box.Widths, starts = box.Starts;

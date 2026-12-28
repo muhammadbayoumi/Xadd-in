@@ -480,3 +480,52 @@ test('Move stays closed when its pane comes back', async () => {
     equal(isOpen(), false);
   }
 });
+
+test('Fit returns from later parts to the first', async () => {
+  const page = await open();
+  draw(page, part('First', 400), part('Next', 240), part('Last', 240));
+  const room = page.document.querySelector('.pane .drawings');
+  drawings(page)[0].parentElement.focus();
+  await press('+');
+  room.scrollTop = room.scrollHeight;
+  equal(room.scrollTop > 0, true);
+  page.document.querySelector('.pane-tools > button').click();
+  equal(room.scrollTop, 0);
+});
+
+test('A highlighted stroke stays behind fixed labels', async () => {
+  const page = await open();
+  const label = '<g data-anchor="30 15"><text x="30" y="15" font-size="3" textLength="2">A</text></g>';
+  draw(page, part('First', 300, paper().replace('</svg>', label + '</svg>')), part('Next', 240));
+  page.say({ t: 'marked', v: 1, room: 'side', entities: ['a:1'] });
+  const svg = drawings(page)[0];
+  equal(svg.querySelector('.ink').compareDocumentPosition(svg.querySelector('text')) & Node.DOCUMENT_POSITION_FOLLOWING,
+    Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
+test('Scrolling alone makes Fit available', async () => {
+  const page = await open();
+  draw(page, part('First', 400), part('Next', 240));
+  const room = page.document.querySelector('.pane .drawings');
+  const fit = page.document.querySelector('.pane-tools > button');
+  room.scrollTop = room.scrollHeight;
+  await until(() => fit.ariaDisabled !== 'true');
+  fit.click();
+  equal(room.scrollTop, 0);
+  await until(() => fit.ariaDisabled === 'true');
+  room.scrollTop = 100;
+  widths(page, 0);
+  widths(page, 332);
+  equal([room.scrollTop, fit.ariaDisabled !== 'true'], [100, true]);
+});
+
+test('Another tab keeps the place in a stack', async () => {
+  const page = await open();
+  draw(page, part('First', 400), part('Next', 240));
+  const room = page.document.querySelector('.pane .drawings');
+  const fit = page.document.querySelector('.pane-tools > button');
+  room.scrollTop = 100;
+  page.say({ ...frame, open: { ...frame.open, tab: 'issues' } });
+  page.say(frame);
+  equal([room.scrollTop, fit.ariaDisabled !== 'true'], [100, true]);
+});

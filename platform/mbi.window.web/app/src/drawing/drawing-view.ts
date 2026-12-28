@@ -345,7 +345,12 @@ export class DrawingView {
       this.marks = [mark(svg, selected, 'halo', gaps), mark(svg, selected, 'ink', gaps)];
       this.fixed = [...this.originals, ...this.marks.flatMap(fixedIn)];
       this.widen();
-      svg.append(...this.marks);
+      // In a short stack the halo of a stroke can reach the last digit of a fixed label.
+      const above = this.several && this.box.parentElement?.matches('.drawings > :first-child') &&
+        !this.box.closest('[data-expanded]') && selected.every(shape => shape.localName === 'path')
+        ? this.originals.find(each => each.words && each.group.parentNode === svg)?.group : null;
+      if (above) above.before(...this.marks);
+      else svg.append(...this.marks);
     }
     if ((changed || navigate) && notify) this.onPick(entity);
   }

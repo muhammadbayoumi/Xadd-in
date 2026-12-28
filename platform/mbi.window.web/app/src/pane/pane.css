@@ -26,7 +26,8 @@
 }
 
 .pane-notes { max-height: 60px; overflow: auto; padding: 0 8px; }
-.pane-none { margin: auto; text-align: center; }
+.pane-notes, .pane-none { overflow-wrap: anywhere; }
+.pane-none { margin: auto; text-align: center; overflow: auto; }
 .drawings { overflow: auto; background: var(--drawing-paper); }
 .drawing-column { display: contents; }
 .drawing-part { position: relative; flex: none; min-width: 0; }
@@ -91,6 +92,7 @@
 .pane-choice [role=option][data-tip]::before { content: "⚠"; }
 .pane-notes button {
   display: block;
+  text-align: start;
   max-width: 100%;
   padding: 0;
   border: 0;
