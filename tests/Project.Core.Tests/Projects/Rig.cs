@@ -117,6 +117,9 @@ namespace Platform.Tests.ProjectList
         internal readonly Dictionary<string, string> ProductOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         internal readonly List<(string Path, ProjectFileContent Content, FileVersion Version, bool Over)> Saves = new List<(string, ProjectFileContent, FileVersion, bool)>();
         internal readonly List<string> Openings = new List<string>();
+
+        /// <summary>The thread of the last opening.</summary>
+        internal int OpenedOn;
         internal readonly Queue<TaskCompletionSource<ProjectFileSaved>> HeldSaves = new Queue<TaskCompletionSource<ProjectFileSaved>>();
         internal TaskCompletionSource<bool> HeldOpening;
         internal bool Holds;
@@ -134,6 +137,7 @@ namespace Platform.Tests.ProjectList
         public async Task<ProjectFileOpened> OpenAsync(ProjectFormat format, string path)
         {
             Openings.Add(format.Product + " " + path);
+            OpenedOn = Thread.CurrentThread.ManagedThreadId;
             if (HeldOpening != null) await HeldOpening.Task.ConfigureAwait(false);
             if (Throws != null) throw Throws;
             if (OpeningProblem != FileProblem.None) return new ProjectFileOpened(OpeningProblem, "It cannot be read.", null);
@@ -286,7 +290,17 @@ namespace Platform.Tests.ProjectList
             public void Dispose() => Ends();
         }
 
-        public Task<T> Background<T>(Func<Task<T>> work) => work();
+        /// <summary>How much was handed to a background thread.</summary>
+        internal int Backgrounds;
+
+        public Task<T> Background<T>(Func<Task<T>> work)
+        {
+            Interlocked.Increment(ref Backgrounds);
+            return IsThreaded ? Task.Run(work) : work();
+        }
+
+        /// <summary>Whether that is another thread indeed.</summary>
+        internal bool IsThreaded;
 
         void IModuleLog.Info(string message) => Logged.Add(message);
         void IModuleLog.Warning(string message) => Logged.Add(message);

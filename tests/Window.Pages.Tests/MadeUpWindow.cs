@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using mbi.platform.projects;
 using mbi.window.core;
@@ -25,8 +26,11 @@ namespace Window.Pages.Tests
         internal OpenProject Typing, Shown;
         internal string CannotEnd;
         internal bool MayGo, IsSure = true;
-        internal int ShownProjects, Shows;
+        internal int ShownProjects, Shows, Minimized;
         internal Exception Throws;
+
+        /// <summary>The answer to the last question for a name, for a dialog that gives it though it failed.</summary>
+        internal Action<string, bool> Late;
         internal Action Ending = () => { };
 
         /// <summary>The question that no answer was given to yet.</summary>
@@ -34,21 +38,46 @@ namespace Window.Pages.Tests
 
         /// <summary>A page that takes its time to finish the typing.</summary>
         internal bool IsSlow;
-        internal Action EndsTyping;
+        private readonly List<Action> _ending = new List<Action>();
+
+        /// <summary>Every page that takes its time has finished its typing by now, each its own.</summary>
+        internal void EndsTyping()
+        {
+            List<Action> ending = _ending.ToList();
+            _ending.Clear();
+            foreach (Action ends in ending) ends();
+        }
 
         internal int Posts => Volatile.Read(ref _posts);
 
-        public bool IsTyping(OpenProject project) => project == Typing;
+        // Every member but Post is the window's own thread's.
+        private readonly int _thread = Environment.CurrentManagedThreadId;
+
+        private void OnThread() => Assert.Equal(_thread, Environment.CurrentManagedThreadId);
+
+        public bool IsTyping(OpenProject project)
+        {
+            OnThread();
+            return project == Typing;
+        }
 
         public void EndTyping(OpenProject project, Action<string> ended)
         {
-            if (CannotEnd == null) { Typing = null; Ending(); }
-            if (IsSlow) EndsTyping = () => ended(CannotEnd);
-            else ended(CannotEnd);
+            OnThread();
+            // Only what is typed in this project's pages.
+            void Ends()
+            {
+                bool isMine = project == Typing || Typing == null;
+                if (CannotEnd == null && isMine) { Typing = null; Ending(); }
+                ended(isMine ? CannotEnd : null);
+            }
+            if (IsSlow) _ending.Add(Ends);
+            else Ends();
         }
 
         public void AskWhere(OpenProject project, Action<string, bool> chosen)
         {
+            Late = chosen;
             if (Throws != null) throw Throws;
             AskedWhere.Add(project.Name);
             chosen(Chosen.Count == 0 ? Rig.Ramp : Chosen.Dequeue(), MayGo);
@@ -71,11 +100,18 @@ namespace Window.Pages.Tests
 
         public void Show(OpenProject project)
         {
+            OnThread();
             Shown = project;
             Shows++;
         }
 
         public void ShowProjects() => ShownProjects++;
+
+        public void Minimize()
+        {
+            OnThread();
+            Minimized++;
+        }
 
         public void Post(Action action)
         {

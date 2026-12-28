@@ -41,7 +41,7 @@ namespace mbi.rebarx.ui.drawing
         // for (RebarXSheet2.WidestMainBarsMm). This session's own.
         private const double WordsReachMm = 6, LapReachMm = 9.3, AfterLapMm = 1.5, BesideWordsMm = 6, AfterBarMm = 3.5;
 
-        // How far past WidestMainBarsMm the columns can go before the sheet is refused, mm: tried on 2,469 piles, the widest drawn was
+        // How far past WidestMainBarsMm the columns can go with the head's and the toe's details still side by side, mm: tried on 2,469 piles, the widest drawn was
         // 5.9 past it and the least refused 6.1 (#2177).
         private const double PastWidestMm = 6;
 
@@ -184,9 +184,13 @@ namespace mbi.rebarx.ui.drawing
         {
             IReadOnlyList<Column> columns = Columns(type);
             if (columns.Count == 0) return 0;
-            double right = columns.Max(column => column.X + (column.Laps.Count > 0 ? LapEdgeMm + column.ExtraMm : BarEdgeMm));
+            double right = Right(columns);
             return heading ? Math.Max(right, TitleWidthMm - TitleOffMm) : right;
         }
+
+        // How far right of the first column's line the columns reach, mm.
+        private static double Right(IReadOnlyList<Column> columns)
+            => columns.Max(column => column.X + (column.Laps.Count > 0 ? LapEdgeMm + column.ExtraMm : BarEdgeMm));
 
         // A stock bar in its column: left of the column's line or on it, and its words. Its ends are mm of paper under the cut-off.
         private sealed class Piece
@@ -292,9 +296,14 @@ namespace mbi.rebarx.ui.drawing
                     Space(columns, down, mark, BesideWordsMm);
                 }
             }
-            // Closer together; and over the frame's mark where the sheet would be refused for the room it takes.
+            // Closer together; and over the frame's mark where that alone keeps the head's and the toe's details side by side. Where even that
+            // does not, the toe's detail stands under the head's (#2483), and the words stay off the mark.
             if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm) Space(columns, down, mark, AfterLapMm);
-            if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm + PastWidestMm) Space(columns, down, double.NaN, AfterLapMm);
+            if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm + PastWidestMm)
+            {
+                Space(columns, down, double.NaN, AfterLapMm);
+                if (Right(columns) >= RebarXSheet2.WidestMainBarsMm + PastWidestMm) Space(columns, down, mark, AfterLapMm);
+            }
             return columns;
         }
 
