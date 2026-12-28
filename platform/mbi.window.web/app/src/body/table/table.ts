@@ -1342,8 +1342,8 @@ export class Table {
       return;
     }
     const ending = new AbortController(), view = this.card.ownerDocument.defaultView!;
-    const from = begun!;
-    let { clientX: x, clientY: y } = event, drags = false;
+    const from = begun!, { scrollTop, scrollLeft } = this.card;
+    let { clientX: x, clientY: y } = event, drags = false, turned = false;
     const follow = (move: MouseEvent) => {
       ({ clientX: x, clientY: y } = move);
       if (Math.max(Math.abs(x - event.clientX), Math.abs(y - event.clientY)) > still) {
@@ -1353,8 +1353,11 @@ export class Table {
       }
     };
     const step = () => {
-      // A press can move the rows under a pointer that stands still, by a row that it made in the table above.
-      if (!drags) return;
+      // The wheel turned in this press starts a drag under a still pointer too. No other scroll does: the view can still glide from
+      // a turn before the press, and a row that the press made in the table above moves the card.
+      if (!drags && (!turned || (this.card.scrollTop === scrollTop && this.card.scrollLeft === scrollLeft))) return;
+      drags = true;
+      opens = false;
       const { left, top } = this.card.getBoundingClientRect();
       const inside = x - left - this.card.clientLeft, along = inside < this.starts[this.fixed] ? inside : inside + this.card.scrollLeft;
       const to = Math.floor((y - top - this.card.clientTop - rowHeight + this.card.scrollTop) / rowHeight);
@@ -1372,6 +1375,7 @@ export class Table {
       ending.abort();
     };
     view.addEventListener('mousemove', follow, { signal: ending.signal });
+    view.addEventListener('wheel', () => { turned = true; }, { signal: ending.signal, passive: true });
     view.addEventListener('mouseup', (up) => {
       follow(up);
       step();

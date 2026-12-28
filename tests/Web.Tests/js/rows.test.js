@@ -483,6 +483,84 @@ test('A press on the lower Add outlives Shift', async () => {
   equal(sent('add').length, 1);
 });
 
+test('Page Down cancels a press on the lower Add', async () => {
+  const { under, sent } = await above(), { left, top } = under.querySelector('[data-kind=add]').getBoundingClientRect();
+  await mouse('mousePressed', left + 10, top + 10, { button: 'left', buttons: 1, clickCount: 1 });
+  await press('PageDown');
+  await mouse('mouseReleased', left + 10, top + 10, { button: 'left', clickCount: 1 });
+  equal(sent('add').length, 0);
+});
+
+test('The wheel grows a block under a still press', async () => {
+  const page = await openPage(800, 560), doc = page.document;
+  page.say(tableOf(200, 4));
+  await new Promise(resolve => page.requestAnimationFrame(resolve));
+  const card = doc.querySelector('.table-card'), picked = () => [...doc.querySelectorAll('td[data-picked]')].map(cell => Number(cell.parentElement.dataset.row));
+  const { left, top } = doc.querySelector('[data-row="7"] [data-at="1"]').getBoundingClientRect(), x = left + 20, y = top + 17;
+  await mouse('mouseMoved', x, y);
+  await mouse('mouseWheel', x, y, { deltaX: 0, deltaY: 204 });
+  await until(() => card.scrollTop === 204);
+  equal(picked(), []);
+  await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseWheel', x, y, { button: 'left', buttons: 1, deltaX: 0, deltaY: 102 });
+  await until(() => card.scrollTop === 306);
+  await until(() => picked().length === 4);
+  await mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 });
+  equal(picked(), [13, 14, 15, 16]);
+
+  // Let go outside the window on a second drag. The view must stop following the pointer.
+  await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseWheel', x, y, { button: 'left', buttons: 1, deltaX: 0, deltaY: 102 });
+  await until(() => picked().length === 4);
+  await mouse('mouseMoved', x, 580, { button: 'left', buttons: 1 });
+  await until(() => card.scrollTop > 408);
+  await mouse('mouseReleased', x, 580, { button: 'left', clickCount: 1 });
+  const end = card.scrollTop;
+  await new Promise(resolve => setTimeout(resolve, 150));
+  equal(card.scrollTop, end);
+});
+
+test('A wheel that ends before the press starts no block', async () => {
+  const page = await openPage(800, 560), doc = page.document;
+  page.say(tableOf(200, 4));
+  await new Promise(resolve => page.requestAnimationFrame(resolve));
+  const card = doc.querySelector('.table-card'), { left, top } = doc.querySelector('[data-row="7"] [data-at="1"]').getBoundingClientRect(), x = left + 20, y = top + 17;
+  await mouse('mouseMoved', x, y);
+  // The view still glides from the last turn of the wheel when the button goes down.
+  card.scrollTo({ top: 340, behavior: 'smooth' });
+  await until(() => card.scrollTop > 0);
+  let pressed;
+  doc.addEventListener('mousedown', ({ target }) => { pressed = Number(target.closest('tr').dataset.row); }, { capture: true, once: true });
+  await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+  await until(() => card.scrollTop === 340 || doc.querySelectorAll('td[data-picked]').length > 1);
+  await new Promise(resolve => setTimeout(resolve, 150));
+  await mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 });
+  await keys('7', 'Enter');
+  equal([doc.querySelectorAll('td[data-picked]').length, page.sent.filter(({ t }) => t === 'typed').map(({ row }) => row)], [0, [pressed]]);
+});
+
+test('A drag from a cell cut on any side takes more', async () => {
+  for (const [side, dx, dy] of [['left', -20, 0], ['right', 20, 0], ['top', 0, -14]]) {
+    const page = await openPage(800, 560), doc = page.document, drawn = () => new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+    page.say(tableOf(200, 30, { head: { deletes: true } }));
+    await drawn();
+    const card = doc.querySelector('.table-card'), cursor = () => doc.querySelector('td[data-cursor]');
+    const cell = (row, at) => doc.querySelector(`[data-row="${row}"] [data-at="${at}"]`).getBoundingClientRect(), bin = () => doc.querySelector('[data-row] .table-action').getBoundingClientRect();
+    if (side === 'left') card.scrollLeft = cell(8, 4).right - cell(8, 0).right - 16;
+    if (side === 'right') card.scrollLeft = cell(8, 14).left + 16 - bin().left;
+    if (side === 'top') card.scrollTop = 34 * 7 + 20;
+    await drawn();
+    // Pressed in the 14 to 16 px in sight, and dragged past their edge by less than what is hidden there.
+    const { left, right, top, bottom } = cell(8, side === 'left' ? 4 : side === 'right' ? 14 : 1);
+    const x = side === 'left' ? right - 10 : side === 'right' ? left + 10 : left + 20, y = side === 'top' ? bottom - 6 : top + 17;
+    equal([side, doc.elementFromPoint(x, y).closest('td').dataset.at], [side, side === 'left' ? '4' : side === 'right' ? '14' : '1']);
+    await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+    await mouse('mouseMoved', x + dx, y + dy, { button: 'left', buttons: 1 });
+    await until(() => side === 'top' ? Number(cursor().parentElement.dataset.row) < 8 : side === 'left' ? cursor().dataset.at === '0' : Number(cursor().dataset.at) > 14);
+    await mouse('mouseReleased', x + dx, y + dy, { button: 'left', clickCount: 1 });
+  }
+});
+
 test('A drag from under the head takes more rows', async () => {
   const page = await openPage(800, 560), doc = page.document;
   page.say(tableOf(200));
