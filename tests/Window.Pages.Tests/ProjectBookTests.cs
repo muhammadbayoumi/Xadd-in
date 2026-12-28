@@ -573,9 +573,11 @@ namespace Window.Pages.Tests
             Book.Sheets.Deletes("types", 0);
             Book.Sheets.Adds("types", 0, ("Type", CellValue.FromText("P9")), ("Diameter", CellValue.FromNumber(600)));
             Press(_one.Save);
+            Assert.Contains("with everything changed in it", Says);
             _one.Project.Keep(_one.Project.Questions.Single());
             Book.IsSilent = Book.SavesNothing = true;
             Press(_one.Save);
+            Assert.DoesNotContain("with everything changed in it", Says);
             Assert.Contains("Tower A was not saved. Excel did not say that it saved Tower A.xlsx", Says);
             Assert.StartsWith("Unsaved changes", _one.State.Text);
         }
