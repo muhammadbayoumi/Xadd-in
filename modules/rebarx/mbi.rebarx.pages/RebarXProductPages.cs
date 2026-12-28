@@ -117,7 +117,11 @@ namespace mbi.rebarx.pages
             {
                 var selection = _open?.Selection.Current;
                 var schema = selection == null ? RebarXPages.Of(_open?.Id)?.Tables[0].Schema : RebarXTables.Find(selection.TableId);
-                return RebarXHelp.Of(schema == null ? null : _parts.Of(schema, () => NumberFormatInfo.CurrentInfo), selection?.Column);
+                if (schema == null) return RebarXHelp.Of(null, null);
+                var table = selection == null ? null : _work.ReadOf(schema).Snapshot;
+                var row = HelpRow(table, selection);
+                if (row != null && CageZones.IsZoneTable(schema) && !_cage.IsChosenType(row["Type"])) row = null;
+                return RebarXHelp.Of(_parts.Of(schema, () => NumberFormatInfo.CurrentInfo), selection?.Column, table, row);
             }
             if (pageOrTabId == RebarXTabs.IssuesId)
             {
@@ -172,6 +176,7 @@ namespace mbi.rebarx.pages
             _cage.ChooseCageType(type);
             _followNextSelection |= fromCage;
             ChoiceChanged();
+            if (fromCage && _open?.Id == RebarXPages.CagePage) BodyChanged?.Invoke(RebarXTabs.HelpId);
         }
 
         private void ChoiceChanged()
@@ -246,6 +251,15 @@ namespace mbi.rebarx.pages
             _followNextSelection = false;
             _cage.ChooseCageType(type);
             _rowType = _cage.CageType;
+        }
+
+        // A unique key follows a moved row. A missing or repeated key also needs the sheet row.
+        private static RowSnapshot HelpRow(TableSnapshot table, PageSelection selection)
+        {
+            if (table == null) return null;
+            var matches = table.Rows.Where(r => r.Key == selection.Key).ToList();
+            if (matches.Count == 1 && selection.Key != null) return matches[0];
+            return matches.FirstOrDefault(r => r.SheetRow == selection.SheetRow);
         }
 
         // The tables whose rows name a pile type.

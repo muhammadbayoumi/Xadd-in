@@ -1,11 +1,14 @@
+using System;
 using System.Globalization;
 using System.Linq;
+using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.pages;
 using mbi.rebarx.project;
 using mbi.rebarx.ui;
+using mbi.rebarx.ui.drawing;
 using mbi.window.core;
 using mbi.window.pages;
 using Xunit;
@@ -14,6 +17,108 @@ namespace RebarX.Pages.Tests
 {
     public sealed partial class RebarXProductPagesTests
     {
+        private GuideSketch[] Guides(TableSchema schema, int index = 0)
+        {
+            string page = _pages.PlaceOf(schema.TableId, null).PageOrTabId;
+            _pages.Opened(page);
+            var row = index < 0 ? null : _project.Edits.Current.Tables[schema.TableId].Rows[index];
+            _pages.Content.Page(page).Selection.Select(new PageSelection(schema.TableId, row?.Key ?? "new", row?.SheetRow), SelectionSource.Page);
+            var sections = Help.Sections;
+            Assert.True(sections[0].Card);
+            Assert.Empty(sections[0].Sketches);
+            Assert.Equal("Every column", sections[1].Title);
+            return sections[1].Sketches.ToArray();
+        }
+
+        private static string[] Texts(params GuideSketch[] guides) => guides.SelectMany(g => g.Scene.Layers)
+            .SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
+
+        [Fact]
+        public void HelpGuide_piles_match_details()
+        {
+            Open("12-three-types");
+            var guides = Guides(RebarXTables.Piles, 4);
+            Assert.Equal(new[] { "Plan · P-05", "Section · P-05" }, guides.Select(g => g.Caption));
+            Assert.Equal(Details.Sections[0].Sketches.Select(g => g.Says), guides.Select(g => g.Says));
+        }
+
+        [Theory]
+        [InlineData("PileTypes", 2)]
+        [InlineData("Piles", 2)]
+        [InlineData("PileCaps", 1)]
+        [InlineData("LongitudinalZones", 2)]
+        [InlineData("SpiralZones", 1)]
+        [InlineData("RingZones", 1)]
+        public void HelpGuide_names_without_a_row_or_on_new(string table, int count)
+        {
+            Open("12-three-types");
+            var schema = RebarXTables.Find(table);
+            var none = RebarXHelp.Of(new TablePart(schema), null).Sections.Last().Sketches;
+            Assert.Equal(count, none.Count);
+            Assert.All(none, s => Assert.DoesNotContain("·", s.Caption));
+            Assert.Equal(none.Select(g => g.Says), Guides(schema, -1).Select(g => g.Says));
+            foreach (var column in schema.Columns.Where(c => !new[] { "Test pile", "On key plan" }.Contains(c.Header)))
+                if (column.Header != "Type" || schema == RebarXTables.Piles) Assert.Contains(column.Header, Texts(none.ToArray()));
+        }
+
+        [Fact]
+        public void HelpGuide_cage_choice_with_no_zone_clears_the_old_values()
+        {
+            Open("12-three-types");
+            var row = _project.Edits.Current.Tables["SpiralZones"].Rows.Last();
+            Write(new EditBatch("Delete").DeleteRow("SpiralZones", Ref(row)));
+            Assert.Contains("Pitch 150 mm", Texts(Guides(RebarXTables.SpiralZones)));
+            _events.Clear();
+            Cage.Choice.Choose("P3");
+            Assert.Contains("rebarx.help", _events);
+            var zone = Assert.Single(Help.Sections.Last().Sketches);
+            Assert.Equal("Spiral zones down the cage", zone.Caption);
+            Assert.Contains("Pitch", Texts(zone));
+        }
+
+        [Fact]
+        public void HelpGuide_eight_letter_marks_fit()
+        {
+            Open();
+            foreach (string column in new[] { "Pile", "Type", "Cap" })
+                Change("Piles", column, CellValue.FromText("WWWWWWWW"));
+            var labels = Texts(Guides(RebarXTables.Piles));
+            foreach (string column in new[] { "Pile", "Type", "Cap" })
+                Assert.Contains(column + " WWWWWWWW", labels);
+        }
+
+        public static System.Collections.Generic.IEnumerable<object[]> Workbooks() =>
+            typeof(RebarXProductPagesTests).Assembly.GetManifestResourceNames().Where(n => n.StartsWith("Cases/"))
+                .Select(n => new object[] { System.IO.Path.GetFileNameWithoutExtension(n) });
+
+        [Theory]
+        [MemberData(nameof(Workbooks))]
+        public void HelpGuide_labels_fit_every_row(string name)
+        {
+            Open(name);
+            var width = SheetFont.Width(SheetFont.Read(out _));
+            foreach (var schema in RebarXTables.All.Where(s => s == RebarXTables.PileTypes || s == RebarXTables.Piles ||
+                s == RebarXTables.PileCaps || CageZones.IsZoneTable(s)))
+            for (int i = 0; i < _project.Edits.Current.Tables[schema.TableId].Rows.Count; i++)
+            {
+                var guides = Guides(schema, i);
+                Assert.NotEmpty(guides);
+                foreach (var guide in guides)
+                {
+                    var labels = guide.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
+                    foreach (var a in labels)
+                    {
+                        Assert.DoesNotContain("…", a.Text);
+                        double end = a.Anchor.X + 12 * width(a.Text);
+                        Assert.InRange(end, a.Anchor.X, guide.Width);
+                        Assert.InRange(a.Anchor.Y, 7, guide.Height - 7);
+                        Assert.DoesNotContain(labels, b => a != b && Math.Abs(b.Anchor.Y - a.Anchor.Y) < 14 &&
+                            b.Anchor.X >= a.Anchor.X && b.Anchor.X <= end);
+                    }
+                }
+            }
+        }
+
         [Fact]
         public void Pile_details_follow_the_same_column_as_help()
         {

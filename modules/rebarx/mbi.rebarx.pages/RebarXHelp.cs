@@ -11,7 +11,7 @@ namespace mbi.rebarx.pages
 {
     internal static class RebarXHelp
     {
-        internal static FactSection EveryColumn(TablePart part, string header, out string selected)
+        internal static FactSection EveryColumn(TablePart part, string header, out string selected, GuideSketch[] sketches = null)
         {
             selected = null;
             var columns = new List<(string Header, string Words)>();
@@ -32,12 +32,12 @@ namespace mbi.rebarx.pages
             selected = columns[current].Header;
             var cells = new TableCells(part, NumberFormatInfo.InvariantInfo);
             var all = columns.Select((c, i) => new Fact(cells.HeaderText(c.Header), c.Words, i == current));
-            return new FactSection("Every column", all, look: FactsLook.Words);
+            return new FactSection("Every column", all, look: FactsLook.Words, sketches: sketches);
         }
 
-        internal static FactsBody Of(TablePart part, string header)
+        internal static FactsBody Of(TablePart part, string header, TableSnapshot table = null, RowSnapshot row = null)
         {
-            var all = EveryColumn(part, header, out var selected);
+            var all = EveryColumn(part, header, out var selected, Guides(part?.Schema, table, row));
             if (all == null)
                 return new FactsBody("Help", new FactSection[0],
                     "Open Pile types, Cage, Piles or Pile caps to read about its columns.", FactsLook.Words);
@@ -48,6 +48,17 @@ namespace mbi.rebarx.pages
             {
                 new FactSection(null, new[] { card }, card: true), all
             }, look: FactsLook.Words);
+        }
+
+        private static GuideSketch[] Guides(TableSchema schema, TableSnapshot table, RowSnapshot row)
+        {
+            if (schema == null) return null;
+            var numbers = NumberFormatInfo.CurrentInfo;
+            if (schema == RebarXTables.Piles) return PileGuide.Of(row, numbers, table?.Problems);
+            var guide = new GuideRow(schema.TableId, row, numbers, table?.Problems);
+            if (schema == RebarXTables.PileTypes) return PileTypeGuide.Of(guide);
+            if (schema == RebarXTables.PileCaps) return PileCapGuide.Of(guide);
+            return CageZones.IsZoneTable(schema) ? ZoneGuide.Of(schema, guide, table, row) : null;
         }
 
         // Some inputs are absent in release builds, so look up only the headers the part actually has.

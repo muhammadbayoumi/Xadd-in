@@ -16,45 +16,9 @@ namespace mbi.rebarx.pages
     {
         internal static GuideSketch[] Of(RowSnapshot row, NumberFormatInfo numbers, IReadOnlyList<TableProblem> problems)
         {
-            var font = SheetFont.Read(out _);
-            Func<string, double> width = font == null ? text => text.Length : SheetFont.Width(font);
-            ColumnSpec Column(string id) => RebarXTables.Spec(PileTables.Piles, id);
-            CellValue Cell(string id) => row == null ? CellValue.Empty : row[Column(id).Header];
-            double? Number(string id)
-            {
-                var cell = Cell(id);
-                return cell.Kind == CellKind.Number && !double.IsNaN(cell.Number) && !double.IsInfinity(cell.Number)
-                    ? cell.Number : (double?)null;
-            }
-
-            string Value(string id)
-            {
-                var cell = Cell(id);
-                var column = Column(id);
-                // The reader replaces a non-finite number with an empty cell and records why.
-                if (cell.IsBlank) return problems != null && problems.Any(p => p.Kind == TableProblemKind.UnsupportedValue
-                    && p.SheetRow == row.SheetRow && StringComparer.OrdinalIgnoreCase.Equals(p.Header, column.Header))
-                    ? RebarXResults.DashText : "";
-                if (column.Type == ColumnType.Number)
-                    return RebarXDetails.Format(Number(id), numbers, column.NumberFormat, " " + column.Unit);
-                return cell.Kind == CellKind.Text || Number(id).HasValue ? PileInput.Mark(cell) : RebarXResults.DashText;
-            }
-
-            string Name(string id, int room)
-            {
-                string value = Value(id);
-                return Fit(Column(id).Header + (value.Length == 0 ? "" : " " + value), room, width);
-            }
-
-            string mark = Value(PileTables.Pile);
-            GuideSketch Sketch(string title, List<Primitive> shapes)
-            {
-                string caption = Fit(title + (mark.Length == 0 ? "" : " · " + mark), 220, width);
-                string says = string.Join(", ", shapes.OfType<Label>().Select(l => l.Text));
-                var layer = new Layer(title, Light.Role, shapes, 0);
-                return new GuideSketch(caption, says, new Scene(default, new[] { layer }, 1, title), 248, 170);
-            }
-
+            var guide = new GuideRow(PileTables.Piles, row, numbers, problems);
+            string mark = guide.Value(PileTables.Pile);
+            double? Number(string id) => guide.Number(id);
             var plan = new List<Primitive>();
             Axis(plan, 10, 24, 10, 158);
             Axis(plan, 10, 24, 237, 24);
@@ -62,14 +26,14 @@ namespace mbi.rebarx.pages
             plan.Add(Text(225, 10, "E"));
             plan.Add(Line(10, 96, 144, 96, Dash));
             plan.Add(Line(144, 24, 144, 96, Dash));
-            plan.Add(new Arc(default, new Point2(144, 96), 16, 0, 2 * Math.PI, Strong));
+            plan.Add(Circle(144, 96, 16, Strong));
             // The name and the value stand apart: a grid coordinate of seven digits has no room beside its name.
-            plan.Add(Text(17, 107, Column(PileTables.Y).Header));
-            string north = Fit(Value(PileTables.Y), 108, width);
+            plan.Add(Text(17, 107, guide.Column(PileTables.Y).Header));
+            string north = guide.Fit(guide.Value(PileTables.Y), 108);
             if (north.Length > 0) plan.Add(Text(17, 84, north));
-            plan.Add(Text(80, 10, Name(PileTables.X, 138)));
-            plan.Add(Text(167, 106, Name(PileTables.Pile, 77)));
-            plan.Add(Text(167, 86, Name(PileTables.Type, 77)));
+            plan.Add(Text(80, 10, guide.Name(PileTables.X, 138)));
+            plan.Add(Text(108, 151, guide.Name(PileTables.Pile, 135)));
+            plan.Add(Text(108, 130, guide.Name(PileTables.Type, 135)));
 
             // Null is the datum. OrderByDescending is stable, including when a level is zero.
             var levels = new List<string> { null, PileTables.CutOff, PileTables.Toe };
@@ -82,16 +46,72 @@ namespace mbi.rebarx.pages
             foreach (var id in levels)
             {
                 bool datum = id == null;
-                Level(section, 5, Y(id), datum ? 238 : 160, datum ? "±0.00 datum" : Name(id, 118), datum ? Dash : Light);
+                Level(section, 5, Y(id), datum ? 238 : 160, datum ? "±0.00 datum" : guide.Name(id, 118), datum ? Dash : Light);
             }
             double head = Y(PileTables.CutOff);
             section.Add(Block(160, Y(PileTables.Toe), 182, head, Strong));
-            section.Add(Block(128, head, 214, head + 24, Dash));
-            section.Add(Text(136, head + 12, Name(PileTables.Cap, 71)));
-            return new[] { Sketch("Plan", plan), Sketch("Section", section) };
+            section.Add(Block(108, head, 244, head + 24, Dash));
+            section.Add(Text(114, head + 12, guide.Name(PileTables.Cap, 126)));
+            return new[] { guide.Sketch("Plan", plan, mark), guide.Sketch("Section", section, mark) };
+        }
+    }
+
+    internal sealed class GuideRow
+    {
+        private readonly string table;
+        private readonly RowSnapshot row;
+        private readonly NumberFormatInfo numbers;
+        private readonly IReadOnlyList<TableProblem> problems;
+        private readonly Func<string, double> width;
+
+        internal GuideRow(string table, RowSnapshot row, NumberFormatInfo numbers, IReadOnlyList<TableProblem> problems)
+        {
+            this.table = table;
+            this.row = row;
+            this.numbers = numbers;
+            this.problems = problems;
+            var font = SheetFont.Read(out _);
+            width = font == null ? text => text.Length : SheetFont.Width(font);
         }
 
-        private static string Fit(string text, int room, Func<string, double> width)
+        internal ColumnSpec Column(string id) => RebarXTables.Spec(table, id);
+        private CellValue Cell(string id) => row == null ? CellValue.Empty : row[Column(id).Header];
+
+        internal double? Number(string id)
+        {
+            var cell = Cell(id);
+            return cell.Kind == CellKind.Number && !double.IsNaN(cell.Number) && !double.IsInfinity(cell.Number)
+                ? cell.Number : (double?)null;
+        }
+
+        internal string Value(string id)
+        {
+            var cell = Cell(id);
+            var column = Column(id);
+            // The reader replaces a non-finite number with an empty cell and records why.
+            if (cell.IsBlank) return row != null && problems != null && problems.Any(p => p.Kind == TableProblemKind.UnsupportedValue
+                && p.SheetRow == row.SheetRow && StringComparer.OrdinalIgnoreCase.Equals(p.Header, column.Header))
+                ? RebarXResults.DashText : "";
+            if (column.Type == ColumnType.Number)
+                return RebarXDetails.Format(Number(id), numbers, column.NumberFormat, string.IsNullOrEmpty(column.Unit) ? "" : " " + column.Unit);
+            return cell.Kind == CellKind.Text || Number(id).HasValue ? PileInput.Mark(cell) : RebarXResults.DashText;
+        }
+
+        internal string Name(string id, int room = 150)
+        {
+            string value = Value(id);
+            return Fit(Column(id).Header + (value.Length == 0 ? "" : " " + value), room);
+        }
+
+        internal GuideSketch Sketch(string title, List<Primitive> shapes, string mark, int height = 170)
+        {
+            string caption = string.IsNullOrEmpty(mark) ? title : title + " · " + Fit(mark, 126);
+            string says = string.Join(", ", shapes.OfType<Label>().Select(l => l.Text));
+            var layer = new Layer(title, Light.Role, shapes, 0);
+            return new GuideSketch(caption, says, new Scene(default, new[] { layer }, 1, title), 248, height);
+        }
+
+        internal string Fit(string text, int room)
         {
             if (12 * width(text) <= room) return text;
             var elements = StringInfo.GetTextElementEnumerator(text);
@@ -117,6 +137,15 @@ namespace mbi.rebarx.pages
 
         internal static Polyline Line(double x, double y, double endX, double endY, StrokeStyle stroke) =>
             new Polyline(default, new[] { new Point2(x, y), new Point2(endX, endY) }, false, stroke);
+
+        internal static Arc Circle(double x, double y, double radius, StrokeStyle stroke) =>
+            new Arc(default, new Point2(x, y), radius, 0, 2 * Math.PI, stroke);
+
+        internal static void Dimension(List<Primitive> shapes, double x, double bottom, double top)
+        {
+            shapes.Add(Line(x, bottom, x, top, Light));
+            foreach (double y in new[] { bottom, top }) shapes.Add(Line(x - 6, y, x + 6, y, Light));
+        }
 
         internal static void Axis(List<Primitive> shapes, double x, double y, double endX, double endY)
         {
