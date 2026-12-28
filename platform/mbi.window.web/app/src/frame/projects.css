@@ -1,0 +1,39 @@
+/* In the room's flow below any banners, without the body that normally positions .tables. */
+.projects.tables {
+  position: static;
+}
+
+.projects .table-grid {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, max-content) minmax(4ch, 1fr) minmax(28px, max-content);
+}
+
+.projects :is(thead, tbody, tr) {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.projects .table-grid :is(th, td) {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.projects .table-grid thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.projects tbody tr {
+  scroll-margin-top: 34px;
+}
+
+.projects .table-grid td:last-child {
+  padding-right: 0;
+}
+
+.projects td .button {
+  margin-left: auto;
+}

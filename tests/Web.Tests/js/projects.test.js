@@ -1,0 +1,139 @@
+import { test, equal, press, click, mouse, until } from './run.js';
+import { openPage } from './page.js';
+import { full } from './frame.data.js';
+
+const names = ['Tower A (Zone 1)', 'Tower A (Zone 2)', 'Ramp'];
+const file = 'a'.repeat(175) + '.xlsx';
+const open = { ...full.top[1], label: 'Open…', key: 'Ctrl+O' };
+const add = { ...full.top[0], label: 'New project', press: 13 };
+const notice = 'Each project is saved as one .xlsx file. Anything else you add to that file is not kept.';
+
+function projects(titles = names) {
+  const frame = structuredClone(full);
+  frame.top[1] = { ...frame.top[1], label: 'Projects', current: true, press: 14 };
+  const rows = titles.map((title, at) => ({
+    id: String(at), show: 20 + at, cells: [title, 'Sample', at === 2 ? file : '', 'Not saved yet'],
+    close: { ...full.projects[0].menu[1].buttons[0], press: 30 + at },
+  }));
+  frame.projects = rows.map(({ id, cells }) => ({ ...full.projects[0], id, title: cells[0] }));
+  frame.page = { ...frame.page, title: 'Projects', main: null, more: [],
+    projects: rows.length ? { open, add, headers: ['Project', 'Product', 'File', 'State'], rows } : null,
+    start: rows.length ? null : { title: 'Start or open a project', text: null, notice, choice: null,
+      actions: [open, { ...add, emphasis: 'primary', key: null }] } };
+  return { ...frame, open: null, sidePane: null, tabs: [], status: [] };
+}
+
+async function show(frame = projects(), width = 1100) {
+  const page = await openPage(width, width === 600 ? 400 : 640);
+  const get = selector => page.document.querySelector(selector);
+  const all = selector => [...page.document.querySelectorAll(selector)];
+  const say = next => page.say(structuredClone(next));
+  say({ t: 'widths', v: 1, sidebar: { width: width === 600 ? 0 : 320, over: false, edge: { least: 200, most: 400 } },
+    pane: { width: 0, left: false, expanded: false, edge: null } });
+  say(frame);
+  page.sent.length = 0;
+  const presses = () => page.sent.splice(0).map(message => message.t === 'press' ? message.button : message.t);
+  const current = () => get('tr[data-current] td').textContent;
+  return { page, get, all, say, presses, current, active: () => page.document.activeElement };
+}
+
+test('Start shows the notice and both actions', async () => {
+  const { page, get, all } = await show(projects([]));
+  equal([page.document.title, get('.empty h2').textContent, get('.empty p').textContent], ['Projects', 'Start or open a project', notice]);
+  equal(all('.empty button').map(b => b.textContent), ['Open…', 'New project']);
+  equal(!!get('.empty [data-kind=main] svg'), true);
+});
+
+test('Open and New surround a single grid stop', async () => {
+  const { get, all, active, presses } = await show();
+  equal(all('.top-row button').filter(b => b.checkVisibility()).map(b => b.textContent), ['Open…']);
+  await click(get('.top-row [data-kind=plain]'));
+  equal(presses(), [10]);
+  get('.nav-foot').focus();
+  await press('Tab');
+  equal(active().matches('.edge'), true);
+  await press('Tab');
+  equal(active().textContent, 'New project');
+  equal(!!active().querySelector('svg'), true);
+  await press('Tab');
+  equal(active() === get('[role=grid][aria-label="Projects"]'), true);
+  equal(all('tbody button').map(b => b.tabIndex), [-1, -1, -1]);
+  equal(get('.page-body').hidden, true);
+});
+
+test('Four columns fit and the file tooltip is whole', async () => {
+  for (const width of [1100, 600]) {
+    const { get, all } = await show(projects(), width);
+    equal(all('th').map(cell => cell.textContent), ['Project', 'Product', 'File', 'State']);
+    equal(all('tbody tr').map(row => [row.cells.length, row.offsetHeight]), [[4, 34], [4, 34], [4, 34]]);
+    for (const box of all('.page, .table-card, tbody td:first-child span')) equal(box.scrollWidth <= box.clientWidth, true);
+    const cut = get('tbody tr:last-child td:nth-child(3) span');
+    equal(cut.scrollWidth > cut.clientWidth, true);
+    const { x, y } = cut.getBoundingClientRect();
+    await mouse('mouseMoved', x + 4, y + 4);
+    await until(() => get('.tip')?.textContent === file);
+  }
+});
+
+test('Row keys open once and keep the place on close', async () => {
+  const frame = projects(), { get, say, presses, current, active } = await show(frame);
+  get('[role=grid]').focus();
+  equal(current(), names[0]);
+  await press('End');
+  equal(current(), names[2]);
+  await press('ArrowUp');
+  equal(current(), names[1]);
+  await press('Home');
+  await press('ArrowDown');
+  await press('Enter', { times: 3 });
+  equal(presses(), [21]);
+  await press('Delete', { times: 3 });
+  equal(presses(), [31]);
+  frame.page.projects.rows.splice(1, 1);
+  say(frame);
+  equal(current(), names[2]);
+  frame.page.projects.rows.pop();
+  say(frame);
+  equal([current(), active() === get('[role=grid]')], [names[0], true]);
+  say(projects([]));
+  equal(active().textContent, 'New project');
+});
+
+test('Close names its project and never opens it', async () => {
+  const { get, presses, active } = await show();
+  const close = get('tbody tr:last-child button');
+  equal([close.ariaLabel, close.ariaDescription, close.offsetWidth], ['Close project', names[2], 28]);
+  await click(close);
+  equal([presses(), active() === get('[role=grid]')], [[32], true]);
+  await click(get('tbody td'));
+  equal(presses(), [20]);
+});
+
+test('Projects and project pages take their own keys', async () => {
+  const { page, say, presses } = await show();
+  const taken = [];
+  page.document.addEventListener('keydown', e => { if (e.key !== 'Control') taken.push(e.defaultPrevented); });
+  await press('Ctrl+n');
+  await press('Ctrl+o');
+  equal([presses(), taken.splice(0)], [[13, 10], [true, true]]);
+  await press('Ctrl+s');
+  equal(presses(), []);
+  taken.length = 0;
+  say({ ...full, keys: [open] });
+  for (const key of ['n', 'o', 's']) await press('Ctrl+' + key);
+  equal([presses(), taken], [[9, 10, 7], [true, true, true]]);
+});
+
+test('Projects stays folded and names remain text', async () => {
+  const name = '<img src=x onerror=alert(1)>';
+  const frame = projects([name]), { get, all, say } = await show(frame);
+  const marked = () => all('.navigation [aria-current=page]').map(row => row.textContent);
+  equal([marked(), get('[aria-expanded=true]'), get('tbody td').textContent], [['Projects'], null, name]);
+  equal([get('.nav-fold .fade').textContent, get('img')], [name, null]);
+  const { x, y } = get('tbody td').getBoundingClientRect();
+  await mouse('mouseMoved', x + 10, y + 10);
+  await until(() => get('.tip')?.textContent === name);
+  equal(get('img'), null);
+  say({ ...full, projects: frame.projects, open: { ...full.open, project: '0' } });
+  equal([marked(), get('.top-project').textContent, get('img')], [['Ducts2'], name, null]);
+});
