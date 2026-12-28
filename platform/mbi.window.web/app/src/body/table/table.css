@@ -9,6 +9,7 @@
   gap: 14px;
   padding: var(--room-top, 14px) 14px 14px;
   overflow: auto;
+  isolation: isolate;                        /* its headings and keys lie over its rows, not over the line above it */
 }
 
 .table {
