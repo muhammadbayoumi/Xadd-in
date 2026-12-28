@@ -725,6 +725,16 @@ test('Cut-off is whole at 1100 beside the plan', async () => {
   }
 });
 
+test('The mark keeps off a sign in a narrow strip', async () => {
+  const { page, cell, bin, place, wrong } = await openPiles(4, 600, 400, 'clay.light'), start = 600 - (bin().left - place(cell(2, 4)).left);
+  for (let seen = 46; seen >= 16; seen -= 3) {
+    page.frameElement.style.width = `${start + seen}px`;
+    await painted(page);
+    await painted(page);
+    equal([seen, Math.round(bin().left - place(cell(2, 4)).left), cell(2, 4).dataset.cut, wrong()], [seen, seen, 'right', []]);
+  }
+});
+
 test('A sign stands before a number and its box', async () => {
   const wide = 'A title of some width', { page, cell, head, place, card } = await openTables(tableOf(3, 14, { rows: { 2: { more: [{ at: 1, mark: 'warning', note: 'Warning.' }] } }, head: { columns: [{}, { title: wide }] } }), { width: 600 });
   const words = (each) => { const range = page.document.createRange(); range.selectNodeContents(each.firstElementChild); return range.getBoundingClientRect(); };
