@@ -392,8 +392,11 @@ export class Table {
     this.fit();
     this.card.scrollTop = scrollTop;
     this.card.scrollLeft = scrollLeft;
-    if (initial && cursor) this.reveal();
-    else this.draw();
+    if (initial && cursor) {
+      // The keys belong here too, where the page gives them by its own rule: frame/keyboard.ts reads this.
+      this.root.dataset.kept = '';
+      this.reveal();
+    } else this.draw();
     // Its own focus alone: a table never takes it from another part of the window.
     if (focused) this.grid!.focus({ preventScroll: true });
     if (!this.editing && this.deferred) this.finish();
