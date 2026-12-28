@@ -227,9 +227,14 @@
 .table-grid td[data-choice][data-cut="left"]:not([data-cursor], [data-room])::after { right: var(--cell); }
 
 .table-grid td[data-cut="right"]::after {
-  left: var(--begin, 0px);
   right: calc(var(--cut-right) + var(--cell));
   text-align: right;
+}
+
+/* Beside a sign that stands before the number there is less. */
+.table-grid td[data-side="right"][data-signed][data-cut="right"]:not([data-choice])::after {
+  left: 24px;
+  right: calc(var(--cut-right) + 1px);
 }
 
 /* The box of an open cell stands 3 inside it, and ends before a sign where it has no list. */

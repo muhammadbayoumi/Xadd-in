@@ -131,6 +131,7 @@ export class Table {
   private font = '';
   // How wide the first column is, and whether a name may have to be cut in it.
   private nameRoom = 0;
+  private titleRoom = 0;
   private fitted = '';
   private sides = pad;
   private readonly picked = new Selection();
@@ -623,8 +624,8 @@ export class Table {
 
   // The title takes no room for a sign or an arrow that only the cells have, where it and they stand at different sides.
   private wide(at: number, text: number) {
-    const column = this.columns[at], room = (this.signed[at] ? signRoom : 0) + arrowRoom(column), title = this.titles[at];
-    return signBefore(column) || (column.side === 'left' && choices(column)) ? Math.max(title + (column.mark ? signRoom : 0), text + room) : Math.max(title, text) + room;
+    const column = this.columns[at], body = text > pad + 1 ? text : leastWidth, room = (this.signed[at] ? signRoom : 0) + arrowRoom(column), title = this.titles[at];
+    return signBefore(column) || (column.side === 'left' && choices(column)) ? Math.max(title + (column.mark ? signRoom : 0), body + room) : Math.max(title, body) + room;
   }
 
   private fit() {
@@ -658,7 +659,8 @@ export class Table {
     this.grid!.style.width = `${widths.reduce((total, width) => total + width, 0)}px`;
     this.grid!.toggleAttribute('data-numbered', this.numbered);
     this.heads.forEach((cell, at) => cell.toggleAttribute('data-room', this.columns[at].side === 'right' && choices(this.columns[at]) ? this.signed[at] : !!this.columns[at].mark));
-    const names = (widths[left ? 1 : 0] ?? 0) - pad - (this.signed[0] ? signRoom : 0) - arrowRoom(this.columns[0]);
+    const first = (widths[left ? 1 : 0] ?? 0) - this.sides, names = first - (this.signed[0] ? signRoom : 0) - arrowRoom(this.columns[0]);
+    this.titleRoom = cut ? first - (this.heads[0]?.hasAttribute('data-room') ? signRoom : 0) - (this.heads[0]?.hasAttribute('data-choice') ? arrowRoom(this.columns[0]) : 0) : Infinity;
     this.nameRoom = cut ? names : Infinity;
     this.title();
     for (const [id, line] of this.drawn) this.write(line, this.rows.get(id)!);
@@ -668,7 +670,7 @@ export class Table {
   private title() {
     const [cell] = this.heads, [column] = this.columns;
     if (!cell) return;
-    const words = this.cut(column.title, this.fonts.head);
+    const words = this.cut(column.title, this.fonts.head, this.titleRoom);
     cell.firstElementChild!.textContent = words;
     say(cell, column.note ?? column.tip ?? (words === column.title ? undefined : column.title));
   }
@@ -678,15 +680,15 @@ export class Table {
   }
 
   // A name that is too long is cut in its middle and keeps its end, which is where names differ.
-  private cut(text: string, font: string): string {
-    if (this.widthOf(text, font) <= this.nameRoom) return text;
+  private cut(text: string, font: string, room = this.nameRoom): string {
+    if (this.widthOf(text, font) <= room) return text;
     // By what a reader sees as one letter, so that none is cut in two.
     const letters = [...new Intl.Segmenter().segment(text)].map(({ segment }) => segment);
     let best = '\u2026', low = 1, high = letters.length - 1;
     while (low <= high) {
       const keep = (low + high) >> 1, end = Math.min(tail, (keep + 1) >> 1);
       const candidate = `${letters.slice(0, keep - end).join('')}\u2026${letters.slice(letters.length - end).join('')}`;
-      if (this.widthOf(candidate, font) <= this.nameRoom) {
+      if (this.widthOf(candidate, font) <= room) {
         best = candidate;
         low = keep + 1;
       } else high = keep - 1;
@@ -757,8 +759,8 @@ export class Table {
 
   private cutAt(cell: Cell, at: number, left: number, right: number) {
     const text = this.shown(cell, at), wide = this.widthOf(text, this.kindOf(cell, at) === 'typed' ? this.fonts.typed : this.fonts.italic);
-    // Words that no scroll shows whole are read by scrolling.
-    if (!/\p{Nd}/u.test(text) || wide > right - left) return undefined;
+    // Words that no scroll shows whole are read by scrolling. A part of a number is another number, however wide it is.
+    if (!/\p{Nd}/u.test(text) || (wide > right - left && !/^[\p{Nd}\s.,+\-\u2212\u066b\u066c]+$/u.test(text))) return undefined;
     // A contrast theme draws a line at each cell's right.
     const lined = document.documentElement.dataset.theme === 'contrast' ? 1 : 0, from = this.starts[at] + this.sides / 2, side = cell.side ?? this.columns[at].side;
     const to = this.starts[at + 1] - lined - this.sides / 2 - (this.signed[at] && !signBefore(this.columns[at], side) ? signRoom : 0) - arrowRoom(this.columns[at]), begins = Math.max(from, side === 'right' ? to - wide : side === 'middle' ? (from + to - wide) / 2 : from);
@@ -1260,6 +1262,7 @@ export class Table {
         drawn?.remove();
         if (fault) place.append(sign(fault));
       }
+      place.toggleAttribute('data-signed', !!fault);
       set(place, 'aria-invalid', fault === 'error' ? 'true' : undefined);
       const notes = refused ? cell.reason : lines(at === 0 ? row.note : undefined, cell.note);
       say(place, notes ?? (kind === 'typed' ? undefined : lines(cell.says ?? this.columns[at].says)) ?? (words === whole ? undefined : whole));

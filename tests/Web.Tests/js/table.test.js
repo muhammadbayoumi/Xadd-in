@@ -505,9 +505,11 @@ async function openPiles(count, width, height, theme) {
       if (!marked) continue;
       // The mark lies in what is in sight of its cell, clear of a sign, and shows wherever there is room for it.
       const cellAt = place(each), from = cellAt.left + parseFloat(mark.left), to = from + parseFloat(mark.width), icon = each.querySelector('svg[data-sign]');
-      const room = Math.min(right, cellAt.right - parseFloat(style(each).paddingRight)) - Math.max(left, cellAt.left);
+      // A sign before the number leaves the mark what is after it: 10 of its own, and 1 at each side.
+      const before = icon && place(icon).left < cellAt.left + 20 && place(icon).right > left ? place(icon).right : 0;
+      const room = before ? right - before : Math.min(right, cellAt.right - parseFloat(style(each).paddingRight)) - Math.max(left, cellAt.left);
       if (to > from && (from < left - 0.8 || to > right + 0.8 || (icon && place(icon).left < right && place(icon).right > left && to > place(icon).left && from < place(icon).right))) found.push(`the mark of ${text} lies at ${from} to ${to}`);
-      if (mark.overflow !== 'clip' || mark.opacity !== '1' || (room > 26 && to - from < 10)) found.push(`the mark of ${text} is not seen in ${room}`);
+      if (mark.overflow !== 'clip' || mark.opacity !== '1' || (room > (before ? 12 : 26) && to - from < 10)) found.push(`the mark of ${text} is not seen in ${room}`);
     }
     return found;
   };
@@ -732,6 +734,41 @@ test('The mark keeps off a sign in a narrow strip', async () => {
     await painted(page);
     await painted(page);
     equal([seen, Math.round(bin().left - place(cell(2, 4)).left), cell(2, 4).dataset.cut, wrong()], [seen, seen, 'right', []]);
+  }
+});
+
+test('A number wider than the view has the mark too', async () => {
+  const long = '-1234567890.125'.repeat(4), { page, cell, scroll, card, place } = await openTables(tableOf(3, 4, { text: (row) => (row === 1 ? long : `${'words that go on '.repeat(6)}12`) }), { width: 420 });
+  for (const left of [0, 120, 260]) {
+    scroll(0, left);
+    equal([left, cell(1, 1).dataset.cut !== undefined, cell(2, 1).dataset.cut], [left, true, undefined]);
+  }
+  equal([place(cell(1, 1)).width > card.clientWidth, page.document.querySelectorAll('td[data-cut]').length > 0], [true, true]);
+});
+
+test('The first title pays for no arrow of its list', async () => {
+  const name = 'A name that is much too long for the first column of this table', pen = document.createElement('canvas').getContext('2d');
+  // As wide as fits the column, 0.3 of the card, by less than an arrow's room.
+  pen.font = '600 12px "Segoe UI"';
+  let title = 'A title';
+  while (pen.measureText(title + 'm').width < Math.floor(570 * 0.3) - 12 - 4) title += 'm';
+  const { page, head, cell, place } = await openTables(tableOf(3, 14, { name: () => name, head: { columns: [{ title, list: [name] }] } }), { width: 600 });
+  const range = page.document.createRange();
+  range.selectNodeContents(head()[0].firstElementChild);
+  equal([cell(1, 0).textContent.includes('\u2026'), head()[0].textContent], [true, title]);
+  equal(range.getBoundingClientRect().right <= place(head()[0]).right - 6 + 0.5, true);
+  // One that is longer than its column is cut, with what it is.
+  const long = await openTables(tableOf(3, 14, { name: () => name, head: { columns: [{ title: name, list: [name] }] } }), { width: 600 });
+  equal([long.head()[0].textContent.includes('\u2026'), long.head()[0].dataset.tip], [true, name]);
+});
+
+test('An empty list has room to type in', async () => {
+  for (const theme of ['clay.light', 'contrast']) {
+    const { page, grid } = await openTables(tableOf(0, 14, { head: { columns: [{}, { title: 'T', side: 'left', list: ['P1', 'P2'] }] } }), { width: 600, theme });
+    grid.focus();
+    await press('ArrowRight');
+    await press('F2');
+    equal([theme, page.document.activeElement.offsetWidth >= 20], [theme, true]);
   }
 });
 
