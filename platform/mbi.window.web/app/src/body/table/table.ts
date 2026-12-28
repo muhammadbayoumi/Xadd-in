@@ -30,6 +30,7 @@ interface Send {
 }
 
 const rowHeight = 34; // v26. Always the same, so a row stands at its number times this, and nothing is measured.
+const minimumView = 2 * rowHeight; // The heading and one whole row.
 const around = 8; // Rows kept in the page above and below those in view.
 const pad = 16; // A cell's two sides.
 const spare = 4; // What each cell gives up of them where the columns lack room, for no scrollbar or for more in sight beside it: table.css, data-tight.
@@ -443,6 +444,7 @@ export class Table {
     this.card.querySelector('.table-grid, .table-none')?.remove();
     this.grid = null;
     if (head.none !== undefined) {
+      this.card.style.minHeight = this.root.style.minHeight = '';
       this.card.prepend(make('p', 'table-none'));
       this.card.firstElementChild!.textContent = head.none;
       this.picked.take([], [], 0);
@@ -450,6 +452,7 @@ export class Table {
       this.moved();
       return;
     }
+    this.card.style.minHeight = `${minimumView}px`;
     this.build(head);
     this.picked.take(this.order, this.columns.map((column) => column.name), this.lineId, initial ? cursor : undefined);
     this.measure();
@@ -721,7 +724,21 @@ export class Table {
     return signBefore(column) || (column.side === 'left' && choices(column)) ? Math.max(title + (column.mark ? signRoom : 0), body + room) : Math.max(title, body) + room;
   }
 
+  // Raise the whole table's floor so the next table follows its words. Only the card's client area
+  // can give up space: its border and any horizontal scrollbar stay outside the two visible rows.
+  private roomForRow() {
+    if (!this.grid) return;
+    const last = this.words.hidden ? this.card : this.words;
+    const height = last.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top;
+    this.root.style.minHeight = `${height - this.card.clientHeight + minimumView}px`;
+  }
+
   private fit() {
+    this.fitColumns();
+    this.roomForRow();
+  }
+
+  private fitColumns() {
     const left = this.numbered ? leftWidth : 0, room = this.card.clientWidth - left - this.actionWidth;
     const least = this.least.map((width, at) => this.wide(at, width));
     const full = least.reduce((sum, width) => sum + width, 0), tight = full > room;
@@ -943,6 +960,7 @@ export class Table {
       this.words.replaceChildren(line);
     }
     this.words.hidden = !words;
+    this.roomForRow();
     if (seen && this.away() !== 0) {
       this.card.scrollTop += this.away();
       this.draw();

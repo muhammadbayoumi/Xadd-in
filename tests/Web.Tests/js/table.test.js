@@ -1,5 +1,5 @@
 import { say as draw } from './drawing.js';
-import { test, equal, until, browser, press, click } from './run.js';
+import { test, equal, until, browser, press, click, mouse } from './run.js';
 import { openPage } from './page.js';
 import { ducts, sizes, tableOf, changed } from './tables.js';
 import { steps } from './products.data.js';
@@ -326,6 +326,7 @@ test('A table that is not there says why, alone', async () => {
   const { page, all } = await openTables({ ...tableOf(0, 3, { head: { none: 'The table is not here.' } }) });
   const table = page.document.querySelector('.table');
   equal([table.textContent, all('th', table).length], ['Made upThe table is not here.', 0]);
+  equal(table.querySelector('.table-card').clientHeight, table.querySelector('.table-none').offsetHeight);
 });
 
 test('Inherited values are italic with an arrow', async () => {
@@ -413,6 +414,56 @@ test('No picture shows the columns of the size before', async () => {
   equal(seen, [0, 0, 0, 0]);
 });
 
+test('Two notices leave a heading and a whole row', async () => {
+  for (const [width, height] of [[1100, 640], [600, 400]]) {
+    const frame = structuredClone(steps.ducts.find(each => each.t === 'frame'));
+    frame.page.banners = ['Copy', 'Rows are old'].map((text, id) => ({ id: text, text, kind: id ? 'warning' : 'info', actions: [], close: null }));
+    const made = tableOf(20, 14, { head: { above: [{ title: 'Results', lines: ['Summary'] }], lines: ['First line', 'Second line'] } });
+    made.page = steps.ducts.find(each => each.t === 'table').page;
+    const { page, card, place, head, row, scroll, newRow } = await openTables([frame, made], { width, height });
+    await painted(page);
+    await painted(page);
+    const pane = card.closest('.tables');
+    equal(page.document.querySelectorAll('.banner').length, 2);
+    equal(place(row(1)).top, place(head()[0]).bottom);
+    equal(pane.scrollHeight > pane.clientHeight, width === 600);
+    if (width === 600) {
+      equal(card.scrollWidth > card.clientWidth, true);
+      equal(card.clientHeight, 68);
+      pane.scrollTop = 0;
+      await painted(page);
+      const wheel = () => mouse('mouseWheel', place(card).left + 20, place(card).top + 10, { deltaX: 0, deltaY: 34 });
+      await wheel();
+      await until(() => card.scrollTop > 0);
+      equal(pane.scrollTop, 0);
+      scroll(card.scrollHeight);
+      await painted(page);
+      await wheel();
+      await until(() => pane.scrollTop > 0);
+    } else {
+      const style = page.getComputedStyle(pane);
+      equal(card.parentElement.clientHeight, pane.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom));
+    }
+    scroll(card.scrollHeight);
+    equal(place(newRow()).bottom, place(card).top + card.clientTop + card.clientHeight);
+  }
+});
+
+test('Go and keys show the whole cell on a short page', async () => {
+  const tables = ['a', 'b', 'c'];
+  const results = tableOf(11, 12, { head: { add: undefined, newRow: undefined, readOnly: 'Calculated' }, rows: { 11: { total: true } } });
+  const { page, grids, place } = await openTables(tables.map(id => ({ ...results, id, tables })), { width: 600, height: 180 });
+  await painted(page);
+  const pane = grids()[0].closest('.tables');
+  page.say({ t: 'go', v: 1, page: 'made', table: 'c', row: 10, column: 'C1' });
+  for (const id of [10, 11]) {
+    if (id === 11) { pane.scrollTop = 0; await press('ArrowDown'); }
+    const cell = grids()[2].querySelector('[data-cursor]');
+    equal(place(cell).top >= place(grids()[2].querySelector('th')).bottom, true);
+    equal([cell.parentElement.dataset.row, place(cell).top >= place(pane).top, place(cell).bottom <= place(pane).bottom], [String(id), true, true]);
+  }
+});
+
 test('A smaller card keeps row one below the heading', async () => {
   const { page, card, cell, head, place } = await openTables(tableOf(30, 6, { name: () => 'A long name for the first column' }), { width: 1100, height: 640 });
   await painted(page);
@@ -422,11 +473,11 @@ test('A smaller card keeps row one below the heading', async () => {
     card.parentElement.style.height = low;
     await painted(page);
     await painted(page);
-    equal(card.clientHeight < 68, true);
+    equal(card.clientHeight, 68);
     card.parentElement.style.height = '230px';
     await painted(page);
     await painted(page);
-    equal([card.clientHeight >= 68, place(cell(1, 0)).top - place(head()[0]).bottom], [true, 0]);
+    equal([card.clientHeight > 68, place(cell(1, 0)).top - place(head()[0]).bottom], [true, 0]);
   }
 });
 
