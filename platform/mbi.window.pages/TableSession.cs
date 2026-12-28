@@ -91,6 +91,8 @@ namespace mbi.window.pages
             public int Id { get; }
             public TablePart Began;
             public bool Sent;
+            // Made by Add, so erasing what is in it does not take it away.
+            public bool Asked;
             public string Reason;
             public Edit Delete;
             public bool DeleteAfterInsert;
@@ -377,6 +379,14 @@ namespace mbi.window.pages
             string off = ReadOnlyWords ?? (begin ? AddReason : line == null ? RowGone : line.Delete != null ? _words.DeletingRowLocked : null);
             if (off != null || _cells.WorkedOut(column))
             {
+                // The user goes on in a row of Add before its answers come, and would not see a text of it go.
+                if (line != null && line.Delete == null && (line.Asked || line.State == RowState.New) && ReadOnlyWords != null && !_cells.WorkedOut(column) && !string.IsNullOrWhiteSpace(text))
+                {
+                    Typing lost = TypingOf(line, column);
+                    lost.Newest = number;
+                    lost.Refused = text;
+                    lost.Reason = off;
+                }
                 Tell(number, CellState.Refused, off ?? NothingTyped, line == null ? Nothing : new[] { (line, column) });
                 return;
             }
@@ -864,11 +874,35 @@ namespace mbi.window.pages
                 FollowReadOnly();
                 return 0;
             }
-            Line last = _lines.LastOrDefault(l => _told.ContainsKey(l.Id) && l.Row.Values.Values.Any(v => !v.IsBlank));
-            Line line = Begin(++_lastId);
-            foreach (var pair in Part.AddedRow(last?.Row.Values)) line.Row.Set(pair.Key, pair.Value);
+            int id = ++_lastId;
+            AddLine(id);
             TellChange();
-            return line.Id;
+            return id;
+        }
+
+        /// <summary>Adds the row that the page made at a press on Add, in the window alone. It is answered as an edit is, before this returns.</summary>
+        /// <param name="number">The edit's number, above every one before it.</param>
+        /// <param name="row">The page's own id for the row, below zero.</param>
+        /// <exception cref="ArgumentOutOfRangeException">The number is not above the highest one, or the id is not below zero. Nothing is added.</exception>
+        public void Add(int number, int row)
+        {
+            if (row >= 0) throw new ArgumentOutOfRangeException(nameof(row), row, "A row that the page makes has a number below zero.");
+            _numbers.Receive(number);
+            _numbers.ReceiveRow(row);
+            bool there = _lines.Any(l => l.Id == row);
+            string off = AddReason ?? (there || _gone.Contains(row) ? RowGone : null);
+            if (off == null) AddLine(row);
+            // What was typed in it is on its way, and makes no row of its own.
+            else if (!there) Retire(row);
+            Tell(number, off == null ? CellState.Written : CellState.Refused, off, Nothing);
+        }
+
+        private void AddLine(int id)
+        {
+            Line last = _lines.LastOrDefault(l => _told.ContainsKey(l.Id) && l.Row.Values.Values.Any(v => !v.IsBlank));
+            Line line = Begin(id);
+            line.Asked = true;
+            foreach (var pair in Part.AddedRow(last?.Row.Values)) line.Row.Set(pair.Key, pair.Value);
         }
 
         private static void SetLocal(Line line, string header, CellValue value)
@@ -881,6 +915,8 @@ namespace mbi.window.pages
 
         private bool DropEmpty(Line line)
         {
+            // The user asked for this one, and may stand in it. It goes when it is deleted, where the table has a way to.
+            if (line.Asked && Part.Schema.KeyHeaders.Count > 0) return false;
             if (line.State != RowState.New || line.Typed.Values.Any(c => c.Refused != null) || HoldsValue(line)) return false;
             _lines.Remove(line);
             return true;

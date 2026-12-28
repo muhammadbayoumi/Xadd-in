@@ -232,6 +232,109 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void Add_takes_over_the_row_that_the_page_made()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var session = page.Sessions[0];
+            session.Take(session.Part.WithAddCopyingLast());
+            var table = page.Tables[0];
+            table.Whole();
+            var texts = Listen(table, session);
+            PageMessage Add(int edit, int row) => PageMessage.Read("{\"t\":\"add\",\"v\":1,\"page\":\"ducts\",\"table\":\"ducts\",\"edit\":" + edit + ",\"row\":" + row + "}");
+            Assert.True(table.Take(Add(1, -4), out int added));
+            // The cursor is there already, so no go follows. The answer has the row's place and the last row's values.
+            Assert.Equal(0, added);
+            string answer = Assert.Single(texts);
+            Assert.StartsWith("{\"t\":\"answer\"", answer);
+            Assert.Contains("\"edit\":1", answer);
+            Assert.Contains("\"order\":[1,2,-4]", answer);
+            Assert.Equal(-4, session.LowestRow);
+            table.Take(Edit(2, -4, "D-77", "Mark"));
+            Assert.Equal(new[] { 1, 2, -4 }, session.Rows);
+            Assert.Throws<PageMessageException>(() => table.Take(Add(2, -5)));
+            Assert.Throws<PageMessageException>(() => table.Take(Add(3, 5)));
+            // A row that is there, or was deleted, is not made again.
+            texts.Clear();
+            table.Take(Add(3, -4));
+            Assert.Contains("\"state\":\"refused\"", Assert.Single(texts));
+            Assert.Equal(new[] { 1, 2, -4 }, session.Rows);
+            table.Take(Add(4, -5));
+            table.Take(PageMessage.Read("{\"t\":\"delete\",\"v\":1,\"page\":\"ducts\",\"table\":\"ducts\",\"edit\":5,\"rows\":\"-5\"}"));
+            table.Take(Add(6, -5));
+            Assert.Equal(new[] { 1, 2, -4 }, session.Rows);
+        }
+
+        [Fact]
+        public void The_row_of_Add_has_the_last_row_s_values_and_stays_when_its_first_text_is_erased()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var session = page.Sessions[0];
+            var table = page.Tables[0];
+            table.Whole();
+            var texts = Listen(table, session);
+            PageMessage Add(int edit, int row) => PageMessage.Read("{\"t\":\"add\",\"v\":1,\"page\":\"ducts\",\"table\":\"ducts\",\"edit\":" + edit + ",\"row\":" + row + "}");
+            table.Take(Add(1, -4));
+            // Erased before the answer: the user is in the next cell of this row already.
+            table.Take(Edit(2, -4, "", "Mark"));
+            Assert.Equal(new[] { 1, 2, -4 }, session.Rows);
+            table.Take(Edit(3, -4, "A", "Size"));
+            Assert.Equal(new[] { 1, 2, -4 }, session.Rows);
+            session.Take(session.Part.WithAddCopyingLast());
+            texts.Clear();
+            table.Take(Edit(4, -4, "4100", "Length"));
+            table.Take(Add(5, -6));
+            Assert.Contains("\"row\":-6,\"at\":2,\"text\":\"4100\"", texts.Last());
+        }
+
+        [Fact]
+        public void A_refused_Add_makes_no_row_later()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var session = page.Sessions[0];
+            var table = page.Tables[0];
+            table.Whole();
+            var texts = Listen(table, session);
+            page.Project.Edits.ReadOnly = true;
+            table.Take(PageMessage.Read("{\"t\":\"add\",\"v\":1,\"page\":\"ducts\",\"table\":\"ducts\",\"edit\":1,\"row\":-4}"));
+            // The whole table goes, since Add is off now, and it holds the edit's number and why.
+            Assert.Contains("\"last\":1", texts.Last());
+            Assert.Contains("\"addOff\":\"The project is read-only", texts.Last());
+            page.Project.Edits.ReadOnly = false;
+            table.Take(Edit(2, -4, "D-77", "Mark"));
+            Assert.Equal(new CellState?[] { CellState.Refused, CellState.Refused }, page.Told[0].Where(a => a.Number.HasValue).Select(a => a.Became));
+            Assert.Equal(new[] { 1, 2 }, session.Rows);
+        }
+
+        [Fact]
+        public void A_name_refused_in_the_row_of_Add_stays_in_its_cell()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var session = page.Sessions[0];
+            var table = page.Tables[0];
+            table.Whole();
+            var texts = Listen(table, session);
+            table.Take(PageMessage.Read("{\"t\":\"add\",\"v\":1,\"page\":\"ducts\",\"table\":\"ducts\",\"edit\":1,\"row\":-4}"));
+            page.Project.Edits.ReadOnly = true;
+            table.Take(Edit(2, -4, "D-77", "Mark"));
+            Assert.Contains("\"row\":-4", page.Cells(0) + texts.Last());
+            ShownCell cell = session.CellsOf(-4)[0];
+            Assert.Equal(("D-77", CellState.Refused), (cell.Text, cell.State));
+            Assert.StartsWith("The project is read-only", cell.Reason);
+            // Writable again, Escape gives the empty cell back, and the row takes a name.
+            page.Project.Edits.ReadOnly = false;
+            session.TakeBack(3, -4, "Mark");
+            Assert.Equal("", session.CellsOf(-4)[0].Text);
+            table.Take(Edit(4, -4, "D-78", "Mark"));
+            Assert.Equal("D-78", session.CellsOf(-4)[0].Text);
+            // The name is written now. What comes after it is kept as well.
+            page.Project.Edits.ReadOnly = true;
+            table.Take(Edit(5, -4, "4100"));
+            ShownCell length = session.CellsOf(-4).Single(c => c.Header == "Length");
+            Assert.Equal(("4100", CellState.Refused), (length.Text, length.State));
+            Assert.Equal(CellValue.Empty, page.Project.Edits.Current.Tables["ducts"].Rows.Last()["Length"]);
+        }
+
+        [Fact]
         public void A_mark_and_a_pending_delete_share_one_entry()
         {
             var found = new Findings();

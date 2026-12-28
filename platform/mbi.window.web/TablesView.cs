@@ -193,7 +193,7 @@ namespace mbi.window.web
                     int row = answer.Row != null ? session.RowId(answer.Row) :
                         session.Part.Schema.KeyHeaders.Count == 0 ? session.Rows.FirstOrDefault() : 0;
                     shown = row != 0;
-                    if (shown) go = table.Messages.Go(row, header);
+                    if (shown) go = table.Messages.Go(row, header, answer.Number);
                 }
                 if (!shown)
                 {
