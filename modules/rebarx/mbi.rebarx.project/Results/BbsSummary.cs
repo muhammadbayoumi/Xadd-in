@@ -31,13 +31,17 @@ namespace mbi.rebarx.ui.results
             if (bbs == null) throw new ArgumentNullException(nameof(bbs));
             if (bbs.Input == null) throw new ArgumentException("The summary needs the BBS of an input.", nameof(bbs));
             PileInput input = bbs.Input;
-            IReadOnlyList<Issue> issues = bbs.Schedule.Issues;
+            IReadOnlyList<Issue> issues = input.Warnings.Shown(bbs.Schedule.Issues).ToList();
 
             FindingCounts counts = BbsFindings.Count(input, issues);
             var lines = new List<string>
             {
                 string.Format(CultureInfo.InvariantCulture, "Errors {0} · Warnings {1} · Info {2}", counts.Errors, counts.Warnings, counts.Info),
             };
+            int turnedOff = input.Warnings.TurnedOff(bbs.Schedule.Issues);
+            if (turnedOff > 0)
+                lines.Add(turnedOff == 1 ? "1 warning is turned off in Settings."
+                                         : turnedOff.ToString(CultureInfo.InvariantCulture) + " warnings are turned off in Settings.");
             if (!bbs.IsPartial) lines.Add(Complete);
             foreach (BbsLeftOut left in bbs.LeftOut)
                 lines.Add(left.Mark + " is not written: " + string.Join(", ", left.RuleIds) + ".");

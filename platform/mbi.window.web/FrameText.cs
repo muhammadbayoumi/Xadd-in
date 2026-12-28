@@ -37,8 +37,24 @@ namespace mbi.window.web
         /// <summary>What the button did when it was written: a yes was given to that, and not to what its place holds now.</summary>
         internal ButtonAction Asked(int press) => actions.TryGetValue(press, out var action) ? action : null;
 
+        private static readonly CardAnswer[] Answers = { CardAnswer.Cancel, CardAnswer.Second, CardAnswer.Action };
+
+        internal bool TakeAnswer(WindowQuestion question, int number, out CardAnswer answer)
+        {
+            foreach (var choice in Answers)
+            {
+                if (!presses.TryGetValue((question, choice), out int press) || press != number) continue;
+                // Retire all three even if the callback immediately asks the very same object again.
+                foreach (var old in Answers) presses.Remove((question, old));
+                answer = choice;
+                return true;
+            }
+            answer = default;
+            return false;
+        }
+
         internal string Write(IReadOnlyList<FrameProject> projects, FrameProject open, string page, string tab, PageData body,
-            FramePlaces window = null, bool sidebarOpen = true, FrameButton[] move = null)
+            FramePlaces window = null, bool sidebarOpen = true, FrameButton[] move = null, WindowQuestion question = null)
         {
             var content = open?.Pages.Content;
             var current = page == null ? null : content?.Page(page);
@@ -60,6 +76,7 @@ namespace mbi.window.web
                 .Object("sidePane", content?.Tabs.Any(t => t.IsActive) == true
                     ? buttons.WriteButton(sidePane, "Side pane", () => sidePane) : null);
             if (tab != null && move != null) result.Add("move", buttons.Rows(move));
+            if (question != null) result.Add("ask", buttons.Question(question));
             string message = result.ToString();
             presses = buttons.Presses;
             places = buttons.Places;
@@ -179,12 +196,23 @@ namespace mbi.window.web
                     .Text("key", slot.Shortcut == null ? null : ShortcutText.Of(slot.Shortcut));
             }
 
-            private int Number(object key, Func<ButtonSlot> make)
+            internal JsonText Question(WindowQuestion question)
+            {
+                var answers = new List<JsonText>();
+                void Add(CardAnswer answer, string label) => answers.Add(new JsonText().Add("answer", Word(answer))
+                    .Add("press", Number((question, answer))).Add("label", label));
+                Add(CardAnswer.Cancel, question.Cancel);
+                if (question.Second != null) Add(CardAnswer.Second, question.Second);
+                Add(CardAnswer.Action, question.Action);
+                return new JsonText().Add("title", question.Title).Text("text", question.Text).Add("answers", answers);
+            }
+
+            private int Number(object key, Func<ButtonSlot> make = null)
             {
                 if (Presses.TryGetValue(key, out int press)) return press;
                 if (!previous.presses.TryGetValue(key, out press)) press = checked(++previous.last);
                 Presses.Add(key, press);
-                Places.Add(press, previous.Place(press) ?? make());
+                if (make != null) Places.Add(press, previous.Place(press) ?? make());
                 return press;
             }
 

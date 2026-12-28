@@ -22,6 +22,12 @@ export interface FrameButton {
   key: string | null;
 }
 
+export interface WindowQuestion {
+  title: string;
+  text: string | null;
+  answers: { answer: 'cancel' | 'second' | 'action'; press: number; label: string }[];
+}
+
 export interface FrameGroup {
   buttons: FrameButton[];
 }
@@ -117,6 +123,7 @@ export interface FrameToPage {
     sidebar: FrameButton;
     sidePane: FrameButton | null;
     move?: FrameButton[];
+    ask?: WindowQuestion;
   };
   widths: Widths;
   settings: { open: boolean; sections: SettingsSection[] };

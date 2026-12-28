@@ -5,6 +5,7 @@ using System.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.results;
 
 namespace mbi.rebarx.ui.drawing
 {
@@ -40,7 +41,8 @@ namespace mbi.rebarx.ui.drawing
             var heading = new RebarXSheet2.SheetTitle("BAR SCHEDULE AND SUMMARY", number);
             var paper = RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan,
                                            sheets, version, size, projectWidth, Array.Empty<Scene>());
-            var layers = paper.Layers.Concat(ScheduleScene.Layers(type, RebarXSheet3.Room)).ToList();
+            string pages = BarScheduleForm.References(type, titleBlock, revisions, number);
+            var layers = paper.Layers.Concat(ScheduleScene.Layers(type, RebarXSheet3.Room, pages, projectWidth)).ToList();
             var scene = new Scene(paper.LocalOrigin, layers, 1, version);
             return new Sheet(size, new[] { Viewport.PaperSpace(RebarXSheet2.PaperId, scene, size) });
         }
