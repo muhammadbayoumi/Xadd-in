@@ -31,7 +31,7 @@ namespace mbi.platform.drawing
         public static IReadOnlyList<string> OwnerOrder { get; } = Array.AsReadOnly(new[]
         {
             "title", "code", "contractor", "contractor-designer", "owner-consultant", "owner-designer", "pmo",
-            "project", "owner", "revisions", "references", "notes", "keyplan",
+            "project", "owner", "revisions", "references", "notes", "legend", "keyplan",
         });
 
         /// <summary>
