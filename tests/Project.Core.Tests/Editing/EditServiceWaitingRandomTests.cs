@@ -126,20 +126,20 @@ namespace Platform.Tests.Editing
         // one out with it. Excel refuses the read after it. Before the next one the user sorts the rows anyhow, puts one in or takes one out, and numbers them again;
         // changes a name or a length; fills the lengths that are blank; and puts a column of notes before them. The test knows which row is which. An edit then goes
         // to its own row, or to one that holds the very same, which nobody can tell from it, or is refused; and where the user moved nothing, and changed one row at
-        // the most, it is written.
+        // the most, it is written; but for a few in a table with formulas, where nobody knows what a formula gives since.
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
         public void An_edit_goes_over_nothing_that_another_twin_holds(bool hasColumn)
         {
-            int written = 0, refused = 0, still = 0;
+            int written = 0, refused = 0, still = 0, inVain = 0;
             for (int seed = 0; seed < 2000; seed++)
             {
                 var random = new Random(seed);
                 int count = random.Next(2, 6), next = 100;
-                bool hasFormulas = hasColumn && random.Next(3) == 0;
-                string[] headers = hasFormulas ? new[] { "No", "Name", "Length", "Sequence" } : hasColumn ? new[] { "No", "Name", "Length" } : new[] { "No", "Name" };
-                var rig = new Rig(headers, Enumerable.Range(1, count).Select(i => new[] { N(i), T(random.Next(4) == 0 ? "y" : random.Next(4) == 0 ? "n" + i : "x"), None, N(HeaderRow + i) }.Take(headers.Length).ToArray()).ToArray());
+                bool hasFormulas = hasColumn && random.Next(3) == 0, isTotal = random.Next(2) == 0;
+                string[] headers = hasFormulas ? new[] { "No", "Name", "Length", "Formula" } : hasColumn ? new[] { "No", "Name", "Length" } : new[] { "No", "Name" };
+                var rig = new Rig(headers, Enumerable.Range(1, count).Select(i => new[] { N(i), T(random.Next(4) == 0 ? "y" : random.Next(4) == 0 ? "n" + i : "x"), None, N(isTotal ? 0 : HeaderRow + i) }.Take(headers.Length).ToArray()).ToArray());
                 rig.Script.Formulas = hasFormulas;
                 List<RowRef> window = rig.Table.Rows.Select(r => new RowRef(r.Key, r.SheetRow)).ToList();
                 var batch = new EditBatch("First");
@@ -151,9 +151,17 @@ namespace Platform.Tests.Editing
                 rig.Script.ReadsRefusedAfterWrite = 1;
                 Assert.Equal(EditStatus.Written, rig.Service.Submit(batch).Status);
 
-                // As Excel fills the formula in the rows by itself.
-                void Run() { if (hasFormulas) foreach (RowSnapshot r in rig.Store.Read(Items()).Snapshot.Rows.ToList()) rig.Store.SetCell("items", r.SheetRow, "Sequence", N(r.SheetRow)); }
-                Run();
+                // As Excel gives the formula's numbers by itself: that of the row, or the lengths down to it.
+                void Calculate()
+                {
+                    double total = 0;
+                    foreach (RowSnapshot r in hasFormulas ? rig.Store.Read(Items()).Snapshot.Rows.ToList() : new List<RowSnapshot>())
+                    {
+                        total += r["Length"].IsBlank ? 0 : r["Length"].Number;
+                        rig.Store.SetCell("items", r.SheetRow, "Formula", N(isTotal ? total : r.SheetRow));
+                    }
+                }
+                Calculate();
 
                 // What each row holds as the window left it, by the row that it was in the window; 50 is the one that it put in, and -1 one of the user's.
                 List<(int Id, string Name, CellValue Length)> left = rig.Store.Read(Items()).Snapshot.Rows
@@ -192,7 +200,8 @@ namespace Platform.Tests.Editing
                     int No((int Id, string Name, CellValue Length) row, int i) => isMoved ? i + 1 : row.Id == 50 ? 50 : row.Id == numbered ? 60 + row.Id : row.Id + 1;
                     rig.Store.Remove("items");
                     rig.Store.Add("items", "Demo_Items", HeaderRow, hasFormulas ? headers : hasNotes ? new[] { "No", "Name", "Notes", "Length" } : new[] { "No", "Name", "Length" },
-                        sheet.Select((r, i) => hasFormulas ? new[] { N(No(r, i)), T(r.Name), r.Length, N(HeaderRow + 1 + i) } : hasNotes ? new[] { N(No(r, i)), T(r.Name), T("note " + i), r.Length } : new[] { N(No(r, i)), T(r.Name), r.Length }).ToArray());
+                        sheet.Select((r, i) => hasFormulas ? new[] { N(No(r, i)), T(r.Name), r.Length, N(0) } : hasNotes ? new[] { N(No(r, i)), T(r.Name), T("note " + i), r.Length } : new[] { N(No(r, i)), T(r.Name), r.Length }).ToArray());
+                    Calculate();
                 }
 
                 int meant = left[random.Next(left.Count)].Id;
@@ -208,7 +217,8 @@ namespace Platform.Tests.Editing
                 if (!isMoved && (meant != numbered || !isTouched && put < 0 && !hasFormulas) && filled.Union(new[] { changed }).Count(id => id != -2) < 2)
                 {
                     still++;
-                    Assert.True(ticket.Status == EditStatus.Written, story);
+                    Assert.True(ticket.Status == EditStatus.Written || hasFormulas, story);
+                    if (ticket.Status != EditStatus.Written) inVain++;
                 }
                 if (ticket.Status != EditStatus.Written)
                 {
@@ -229,7 +239,7 @@ namespace Platform.Tests.Editing
                 bool cannotTell = alike.Any(id => id < 0 || id == changed) && (!isKept || changed >= 0 || left.Any(r => filled.Contains(r.Id) && r.Name == own.Name && r.Length == own.Length)) || !isKept && alike.Any(filled.Contains);
                 Assert.True(isIt || cannotTell, story + " on " + at);
             }
-            Assert.True(written > 500 && refused > 500 && still > 300, written + " written, " + refused + " refused, " + still + " where nothing moved");
+            Assert.True(written > 500 && refused > 500 && still > 300 && inVain * 100 < still, written + " written, " + refused + " refused, " + still + " where nothing moved, " + inVain + " of them refused");
         }
     }
 }

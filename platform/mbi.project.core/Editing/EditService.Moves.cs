@@ -59,7 +59,13 @@ namespace mbi.platform.editing
             List<RowSnapshot> were, are;
             if (!RowIndex.Of(left.Table).ByKey.TryGetValue(key, out were) || !RowIndex.Of(now).ByKey.TryGetValue(key, out are) || !HasColumnsOf(before, now)) return false;
             if (_rest.Left != left.Table || _rest.Now != now)
-                _rest = (left.Table, now, Proofs(before, now, before.Headers.Count, left.Written).Where(columns => columns.Length > 0 || !now.HasFormulas).Select(columns => Rest(before, left, now, columns)).ToArray());
+            {
+                IEnumerable<int[]> proofs = Proofs(before, now, before.Headers.Count);
+
+                // What a formula gives since the write is in no table of the window's, and no text is a sum of what it wrote.
+                if (now.HasFormulas) proofs = proofs.Where(columns => columns.Length > 0).Concat(new[] { Texts(before, now) });
+                _rest = (left.Table, now, proofs.Select(columns => Rest(before, left, now, columns)).ToArray());
+            }
             RowSnapshot held = were[0], here = are[0];
             return _rest.By.Any(rest =>
             {
@@ -82,6 +88,14 @@ namespace mbi.platform.editing
             RowSnapshot[] Moved(TableSnapshot table, ILookup<CellValue, RowSnapshot> others) =>
                 table.Rows.Where(row => !others[row.At(keyColumns[0])].Any(other => all.All(c => row.At(c) == other.At(c)))).ToArray();
             return (columns, Moved(left.Table, nowBy), Moved(now, leftBy));
+        }
+
+        // The columns that hold texts and nothing else in both reads, but the keys.
+        private int[] Texts(TableSnapshot before, TableSnapshot now)
+        {
+            IReadOnlyList<string> keys = _schemaOf[before.TableId].KeyHeaders;
+            return Enumerable.Range(0, before.Headers.Count).Where(c => !keys.Contains(TableHeaders.Normalize(now.Headers[c]), TableHeaders.Comparer) &&
+                before.Rows.Concat(now.Rows).All(r => r.At(c).IsBlank || r.At(c).Kind == CellKind.Text)).ToArray();
         }
 
         // Those rows by each set of columns, so that they are looked for once for all the edits that wait.
@@ -121,7 +135,7 @@ namespace mbi.platform.editing
             }
 
             // A column that is new came with the write where it gave a value under it, since a blank one brings none (#2643). Others can stand between: those are the
-            // user's. One that was there is typed, whatever its numbers look like (Proofs).
+            // user's.
             bool IsWritten(string header)
             {
                 string name = TableHeaders.Normalize(header), cell = Unread.Cell(1, header).Header;
@@ -247,22 +261,20 @@ namespace mbi.platform.editing
         /// <param name="before">The read before.</param>
         /// <param name="now">The read of now.</param>
         /// <param name="columns">How many of the columns, from the first: those both have, or also those that came behind them since and were blank before.</param>
-        /// <param name="typed">Those known to hold no formula, since the window wrote in them between the two reads: they are in every answer.</param>
-        private IEnumerable<int[]> Proofs(TableSnapshot before, TableSnapshot now, int columns, int[] typed = null)
+        private IEnumerable<int[]> Proofs(TableSnapshot before, TableSnapshot now, int columns)
         {
             IReadOnlyList<string> keys = _schemaOf[before.TableId].KeyHeaders;
             int[] others = Enumerable.Range(0, columns).Where(c => !keys.Contains(TableHeaders.Normalize(now.Headers[c]), TableHeaders.Comparer)).ToArray();
             if (now.HasFormulas)
             {
-                int[] sure = others.Where(c => typed != null && typed.Contains(c)).ToArray(), asked = others.Except(sure).Where(c => !IsRunning(before, now, c)).ToArray();
-                others = asked.Concat(sure).ToArray();
+                others = others.Where(c => !IsRunning(before, now, c)).ToArray();
                 int went = System.Math.Max(0, before.Rows.Count - now.Rows.Count);
-                ILookup<bool, int> byPlace = asked.ToLookup(c => IsByPlace(before, now, c));
+                ILookup<bool, int> byPlace = others.ToLookup(c => IsByPlace(before, now, c));
                 Dictionary<int, int> gone = byPlace[false].ToDictionary(c => c, c => Gone(before, now, c) - went);
-                yield return gone.Where(g => g.Value <= 0).Select(g => g.Key).Concat(sure).ToArray();
+                yield return gone.Where(g => g.Value <= 0).Select(g => g.Key).ToArray();
                 bool stood = before.Rows.Count == now.Rows.Count &&
                              byPlace[true].Any(c => before.Rows.Select(r => r.At(c)).Where(v => v.Kind == CellKind.Text).Distinct().Skip(1).Any());
-                if (!stood) yield return gone.Where(g => g.Value <= 1).Select(g => g.Key).Concat(sure).ToArray();
+                if (!stood) yield return gone.Where(g => g.Value <= 1).Select(g => g.Key).ToArray();
             }
             yield return others;
         }
