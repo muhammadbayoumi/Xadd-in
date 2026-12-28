@@ -254,6 +254,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, the bar schedule's sheet names the A4 schedule to cut and bend from.
 - RebarX now uses the actual overlap where bundled bars change size to stagger their laps. This can clear a K-14 warning and change the number and weight of bars.
 - On RebarX's sheet 2, where two laps of the main bars are close together, each length now stands beside its own bracket.
+- RebarX now draws sheet 2 for piles where changes in the main bar count left too little room for the pile head. The head and toe details fit one above the other at the same scale.
 - RebarX now draws sheet 2 for small piles, 300 to 740 mm across, which it refused where a ring's lap was long for the ring.
 - On RebarX's sheet 2, the elevation now draws the bars of a bundle side by side, and names the bundle, such as 13×2H32.
 
