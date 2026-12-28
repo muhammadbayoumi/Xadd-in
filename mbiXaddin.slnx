@@ -32,6 +32,7 @@
   <Project Path="tests/RebarX.Project.Tests/RebarX.Project.Tests.csproj" />
   <Project Path="tests/RebarX.UI.Tests/RebarX.UI.Tests.csproj" />
   <Project Path="tests/StationX.Core.Tests/StationX.Core.Tests.csproj" />
+  <Project Path="tests/StationX.Pages.Tests/StationX.Pages.Tests.csproj" />
   <Project Path="tests/Sync.Tests/Sync.Tests.csproj" />
   <Project Path="tests/SyncDb.Tests/SyncDb.Tests.csproj" />
   <Project Path="tests/UI.Tests/UI.Tests.csproj" />

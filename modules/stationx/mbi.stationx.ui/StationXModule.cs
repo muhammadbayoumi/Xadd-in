@@ -7,6 +7,7 @@ using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbi.platform.validation;
 using mbi.window.core;
+using mbi.window.pages;
 
 namespace mbi.stationx.ui
 {
@@ -15,9 +16,10 @@ namespace mbi.stationx.ui
     /// <c>mbi.stationx.ui</c>, at the first press of StationX's button (design 2.2.2, 2.4.3). Its "open" command opens
     /// StationX's window for the press's workbook, or brings it to the front (design 3.2.2). The owner chose the window over
     /// M1's placeholder dialog on 2026-12-16 («Open its window (Recommended)», #643), so that dialog is never built. The
-    /// window's content stays empty until StationX's screens fill it. H1 task 8, #303.
+    /// workbook shell stays empty while the shared host is being migrated. The web window uses
+    /// <see cref="Product"/> and <see cref="CreatePages"/> for the independent StationX project.
     /// </summary>
-    public sealed class StationXModule : IModule
+    public sealed class StationXModule : IModule, IPagedProduct
     {
         /// <summary>The module's id, which the host's descriptor repeats (design 2.1; guard G6).</summary>
         public const string ModuleId = "stationx";
@@ -34,6 +36,19 @@ namespace mbi.stationx.ui
         private static readonly IShellContentFactory Window = new StationXWindow();
 
         private IModuleHost _host;
+        private readonly Lazy<StationProduct> _web = new Lazy<StationProduct>(() => new StationProduct());
+
+        /// <summary>StationX in the shared project window, independent of the active workbook.</summary>
+        public IProduct Product => _web.Value;
+
+        /// <summary>Creates the pages of this project only. The window disposes them on close.</summary>
+        public IProductPages CreatePages(IProject project, IProductProject open) => _web.Value.CreatePages(project, open);
+
+        /// <summary>Before writing from the preview, refuse a project whose layout we cannot edit.</summary>
+        public bool CanSave(IProductProject open) => open is StationProject station && station.Read.CanEdit;
+
+        /// <summary>The table is still entering a new row. Existing-cell drafts belong to the editor.</summary>
+        public bool IsTyping(IProductProject open) => open is StationProject station && station.Typing != null;
 
         /// <summary>Does no work, as the host requires of an entry type (design 2.2.2).</summary>
         public StationXModule()
@@ -83,8 +98,7 @@ namespace mbi.stationx.ui
         }
 
         /// <summary>
-        /// StationX's window content: no groups, no side-pane tabs, no status items and no bodies until StationX's screens
-        /// arrive. It holds nothing, so it has nothing to dispose.
+        /// Retain the original shell contract for the workbook entry point. All new pages use IPagedProduct.
         /// </summary>
         private sealed class StationXContent : IShellContent
         {
@@ -96,7 +110,7 @@ namespace mbi.stationx.ui
 
             public Control CreateTabBody(string tabId) => null;
 
-            // StationX has no checks of its own yet; SX-6 wires them (#138 -7836306178, call 2).
+            // The workbook shell has no project. The web window checks its own StationProject.
             public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation) => Task.FromResult(FindingSet.Empty);
 
             public void Dispose()

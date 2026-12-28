@@ -32,6 +32,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\platform\mbi.platform\mbi.platform.csproj" />
+    <ProjectReference Include="..\..\..\platform\mbi.window.pages\mbi.window.pages.csproj" />
     <ProjectReference Include="..\mbi.stationx.core\mbi.stationx.core.csproj" />
   </ItemGroup>
 

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Standalone developer host. It shares the gallery's Windows bindings and the add-in's web window. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <Version>$(addinVersion)</Version>
+    <ApplicationManifest>..\..\gallery\app.manifest</ApplicationManifest>
+    <PlatformTarget Condition="'$(Platform)' != 'x86'">x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <ProjectReference Include="..\..\..\modules\stationx\mbi.stationx.ui\mbi.stationx.ui.csproj" />
+    <ProjectReference Include="..\..\..\platform\mbi.project.file\mbi.project.file.csproj" />
+    <ProjectReference Include="..\..\..\platform\mbi.window.webview\mbi.window.webview.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\gallery\FileLog.cs" Link="Host\FileLog.cs" />
+    <Compile Include="..\..\..\mbiXaddin\Core\HashUtility.cs" Link="Host\HashUtility.cs" />
+    <Compile Include="..\..\..\mbiXaddin\PlatformBridge\NativeShellWindowApi.cs" Link="Host\NativeShellWindowApi.cs" />
+    <Compile Include="..\..\..\mbiXaddin\PlatformBridge\NativeKeyRoute.cs" Link="Host\NativeKeyRoute.cs" />
+    <Compile Include="..\..\..\mbiXaddin\PlatformBridge\NativeDpiApi.cs" Link="Host\NativeDpiApi.cs" />
+    <Compile Include="..\..\..\mbiXaddin\PlatformBridge\NativeWindowFrameApi.cs" Link="Host\NativeWindowFrameApi.cs" />
+    <Compile Include="..\..\..\mbiXaddin\PlatformBridge\HoldWatch.cs" Link="Host\HoldWatch.cs" />
+    <Compile Include="..\..\..\mbiXaddin\PlatformBridge\ValidationScheduler.cs" Link="Host\ValidationScheduler.cs" />
+  </ItemGroup>
+</Project>
