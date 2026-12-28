@@ -190,6 +190,9 @@ namespace Core.Tests
                 "The section 'Pack 1.0' has no 'Copyright:' line.");
             yield return Planted("with a licence cut short", Section("Pack 1.0", "Copyright (c) Planted") + InPack + InSource,
                 "The section 'Pack 1.0' does not hold the MIT License to its end.");
+            yield return Planted("with a licence cut short before a notice that ends as it does",
+                Section("Pack 1.0", "Copyright (c) Planted\n--- NOTICE.txt ---\n" + PlantedNotice) + InPack + InSource,
+                "The section 'Pack 1.0' does not hold the MIT License to its end.");
             yield return Planted("with a licence this test does not know", Section("Pack 1.0", licence: "Some License") + InPack + InSource,
                 "The section 'Pack 1.0' names no licence in LastWords.");
             yield return Planted("empty", "", "Pack 1.0 ships and has no section.", noticeLost);
@@ -305,7 +308,8 @@ namespace Core.Tests
                 string[] known = LastWords.Keys.Where(l => licence.Contains(l, StringComparison.Ordinal)).ToArray();
                 if (licence != "" && known.Length == 0)
                     problems.Add(its + "names no licence in LastWords.");
-                string body = Regex.Replace(section.Body, "\\s+", " ");
+                // The works in a package's own NOTICE.txt may end in the same words as the package's licence, which stands before it.
+                string body = Regex.Replace(section.Body.Split("\n--- NOTICE.txt ---\n")[0], "\\s+", " ");
                 problems.AddRange(known.Where(l => !body.Contains(LastWords[l], StringComparison.Ordinal)).Select(l => its + "does not hold the " + l + " to its end."));
             }
             return problems.ToArray();
