@@ -87,7 +87,8 @@ namespace Gallery.Tests
         [Theory]
         [InlineData("--capture")]
         [InlineData("--budget")]
-        public void A_gallery_capture_or_budget_on_the_interactive_desktop_exits_3_before_any_window(string command)
+        [InlineData("--web-start")]
+        public void A_script_on_the_interactive_desktop_exits_3_before_any_window(string command)
         {
             string folder = Path.Combine(Path.GetTempPath(), "mbi-guard-" + Guid.NewGuid().ToString("N"));
             string[] args = command == "--capture" ? new[] { command, folder } : new[] { command, "1", folder };
