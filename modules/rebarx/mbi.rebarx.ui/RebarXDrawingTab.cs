@@ -828,8 +828,9 @@ namespace mbi.rebarx.ui
             // Runs on the window's thread, by the owner's word on #1327 (architecture SHOULD-2, 2026-12-21: «Name the bound,
             // merge»). Its bound: four sheets at most, sheet 2, schedule and any sections and lists sheets; for each a PDF,
             // or a DWG and a DXF, of a few MB, written to the folder the user has just picked in the save dialog; the warnings page, a few
-            // pages of text (#1839); and for the PDFs the font read above once (Segoe UI, about 1 MB). The slowest measured, a 16-cut type's first CAD export of a
-            // session in a 32-bit process, took 0.85 s (#1597's performance review). The platform has no background runner
+            // pages of text (#1839); and for the PDFs the font read above once (Segoe UI, about 1 MB). The slowest measured, the CAD of a
+            // type with 18 zones and all four sheets, took 2.9 to 4.2 s the first time in a process and 0.6 to 1.0 s after it, of
+            // which the schedule's sheet is 0.1 to 0.2 s (#2577's review). The platform has no background runner
             // yet (design-shell §12); this write moves onto it with Calculate's when it comes.
             try
             {
