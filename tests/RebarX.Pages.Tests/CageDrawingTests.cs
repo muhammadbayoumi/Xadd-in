@@ -143,7 +143,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal(marks, Marks());
         }
 
-        private static RebarXSheets Sheets(params TableSnapshot[] tables)
+        private static RebarXSheets SheetsOf(params TableSnapshot[] tables)
         {
             var book = Example.Workbook(tables);
             return RebarXSheets.Of(RebarXRead.Of(RebarXTables.All.ToDictionary(s => s,
@@ -153,10 +153,10 @@ namespace RebarX.Pages.Tests
         [Fact]
         public void CageDrawing_duplicate_numbers_mark_separately_and_do_not_navigate()
         {
-            var s = Sheets(Read(RebarXTables.PileTypes, Row("P1", 1200, 75, 12000, 4)),
+            var s = SheetsOf(Read(RebarXTables.PileTypes, Row("P1", 1200, 75, 12000, 4)),
                 Read(RebarXTables.SpiralZones, Row("P1", 1, 6000, 10, 100), Row("P1", 1, 6000, 12, 200)));
             var rows = s.Read.Snapshot.Tables[PileTables.Spiral].Rows;
-            DrawingBody At(int i) => RebarXTabs.Drawing(s, "P1", null, _ => { }, _ => { },
+            DrawingBody At(int i) => RebarXTabs.Drawing(s, "P1", _ => { },
                 cage: new PageSelection(PileTables.Spiral, rows[i].Key, rows[i].SheetRow));
             Assert.NotEmpty(At(0).Marked);
             Assert.Empty(At(0).Marked.Intersect(At(1).Marked));
@@ -166,12 +166,12 @@ namespace RebarX.Pages.Tests
         [Fact]
         public void CageDrawing_a_zone_with_a_blank_bar_marks_nothing()
         {
-            var s = Sheets(Read(RebarXTables.PileTypes, Row("P1", 1200, 75, 12000, 4)),
+            var s = SheetsOf(Read(RebarXTables.PileTypes, Row("P1", 1200, 75, 12000, 4)),
                 Read(RebarXTables.SpiralZones, Row("P1", 1, 12000, null, 150)));
             Assert.True(s.Read.TryZone(PileTables.Spiral, 0, out _, out var zone));
             Assert.Null(zone.Marks);
             var row = s.Read.Snapshot.Tables[PileTables.Spiral].Rows[0];
-            Assert.Empty(RebarXTabs.Drawing(s, "P1", null, _ => { }, _ => { },
+            Assert.Empty(RebarXTabs.Drawing(s, "P1", _ => { },
                 cage: new PageSelection(PileTables.Spiral, row.Key, row.SheetRow)).Marked);
         }
     }

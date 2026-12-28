@@ -152,7 +152,7 @@ namespace mbiXaddin.PlatformBridge
                     RestoreDirectory = true,
                 })
                 {
-                    IWin32Window owner = Form.ActiveForm ?? DialogHelper.GetExcelOwner();
+                    IWin32Window owner = DialogHelper.GetDialogOwner();
                     DialogResult result = owner == null ? dialog.ShowDialog() : dialog.ShowDialog(owner);
                     return result == DialogResult.OK ? dialog.FileName : null;
                 }
