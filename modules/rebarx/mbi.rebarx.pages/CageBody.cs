@@ -9,6 +9,10 @@ using mbi.window.pages;
 
 namespace mbi.rebarx.pages
 {
+    /// <summary>
+    /// Cage's three zone tables as data (#2631), each showing the chosen type's zones alone (<see cref="CageZones"/>). Where a type is chosen, Type and No. are
+    /// the page's to fill; with none they stay the user's to type. A part holds the type chosen as it was made: ask again after another choice.
+    /// </summary>
     internal static class CageBody
     {
         internal static TablesBody Of(Func<TableSchema, ReadResult> read, RebarXResults results, CageZones cage,

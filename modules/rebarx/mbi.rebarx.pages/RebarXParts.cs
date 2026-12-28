@@ -6,6 +6,10 @@ using mbi.window.pages;
 
 namespace mbi.rebarx.pages
 {
+    /// <summary>
+    /// Each table's part of its page, for today's window and the web one (#2631), as the tables are read when it is asked for. The one place that says which
+    /// body a table has. Null for a table that is no list of the user's: Settings, the title block's three and the bar schedule.
+    /// </summary>
     internal sealed class RebarXParts
     {
         private readonly Func<TableSchema, ReadResult> _read;

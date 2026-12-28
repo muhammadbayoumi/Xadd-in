@@ -263,33 +263,24 @@ namespace mbi.window.pages
             => string.IsNullOrWhiteSpace(text) ? throw new ArgumentException("The words are missing.", name) : text;
     }
 
-    /// <summary>A table the product worked out, which takes no typing, such as a bar schedule or a list of projects.</summary>
+    /// <summary>The lines and tables of a calculation, in the order of its result sheet.</summary>
     public sealed class ResultsBody : PageData
     {
-        /// <summary>Creates the body of a page of results.</summary>
-        /// <param name="schema">The table's columns.</param>
-        /// <param name="table">Its rows, or null where there is none yet.</param>
-        /// <param name="emptyText">What the page says where <paramref name="table"/> is null or has no row.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="schema"/> is null.</exception>
-        /// <exception cref="ArgumentException"><paramref name="emptyText"/> is blank, or the rows are another table's.</exception>
-        public ResultsBody(TableSchema schema, TableSnapshot table, string emptyText)
+        /// <summary>Creates a page from the blocks of a result sheet.</summary>
+        /// <exception cref="ArgumentException">A block is missing, a table name repeats or the last block has no table.</exception>
+        public ResultsBody(IEnumerable<ResultBlock> blocks)
         {
-            Schema = schema ?? throw new ArgumentNullException(nameof(schema));
-            if (table != null && !string.Equals(table.TableId, schema.TableId, StringComparison.Ordinal))
-                throw new ArgumentException("The rows are another table's.", nameof(table));
-            if (string.IsNullOrWhiteSpace(emptyText)) throw new ArgumentException("The words are missing.", nameof(emptyText));
-            Table = table;
-            EmptyText = emptyText;
+            Blocks = Copy(blocks, nameof(blocks));
+            if (Blocks.Count == 0) throw new ArgumentException("Results need at least one block.", nameof(blocks));
+            if (Blocks.Last().Table == null) throw new ArgumentException("The last block needs a table.", nameof(blocks));
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (ResultBlock block in Blocks)
+                if (block.Table != null && !names.Add(block.Table.Name))
+                    throw new ArgumentException("A table name repeats.", nameof(blocks));
         }
 
-        /// <summary>The table's columns.</summary>
-        public TableSchema Schema { get; }
-
-        /// <summary>Its rows, or null where there is none yet.</summary>
-        public TableSnapshot Table { get; }
-
-        /// <summary>What the page says where there is no row.</summary>
-        public string EmptyText { get; }
+        /// <summary>The titles, lines and tables to show, including their totals.</summary>
+        public IReadOnlyList<ResultBlock> Blocks { get; }
     }
 
     /// <summary>The findings of the project's checks, each with its way to the cell it is about.</summary>

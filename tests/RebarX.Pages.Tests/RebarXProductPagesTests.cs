@@ -177,6 +177,18 @@ namespace RebarX.Pages.Tests
             Assert.Equal(expected, Drawing.Choice.Chosen);
         }
 
+        // Piles picks from the names of types and caps, so it is told again when one of them changes, and not for a zone.
+        [Theory]
+        [InlineData("PileTypes", "Diameter", true)]
+        [InlineData("PileCaps", "Thickness", true)]
+        [InlineData("RingZones", "Length", false)]
+        public void Piles_is_told_again_when_its_lists_can_have_changed(string table, string column, bool told)
+        {
+            Open();
+            Change(table, column, CellValue.FromNumber(1250));
+            Assert.Equal(told, _events.Contains("piles"));
+        }
+
         private PageSelection PileCell(string name)
         {
             var row = Piles.Rows.Single(r => r.Key == name);

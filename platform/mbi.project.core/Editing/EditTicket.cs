@@ -39,7 +39,7 @@ namespace mbi.platform.editing
         /// <summary>A row or a cell is no longer what the window saw: changed by hand, never overwritten.</summary>
         Conflict,
 
-        /// <summary>The table or a column is gone.</summary>
+        /// <summary>The table or a column is gone, or a column could not be added; <see cref="EditTicket.Detail"/> says which.</summary>
         Missing,
 
         /// <summary>Excel failed for another reason; <see cref="EditTicket.Detail"/> says what.</summary>

@@ -246,6 +246,7 @@ namespace Window.Web.Tests
             public IContentHasher Hasher => throw new NotSupportedException();
             public IFindingsView Findings => throw new NotSupportedException();
             public void Check() => throw new NotSupportedException();
+            public mbi.platform.projects.ProjectFileResults Results => throw new NotSupportedException();
             public ReadResult ReadResults(TableSchema schema) => throw new NotSupportedException();
             public ResultSheetsWrite WriteResults(ResultSheetSet results, string inputFingerprint) => throw new NotSupportedException();
         }

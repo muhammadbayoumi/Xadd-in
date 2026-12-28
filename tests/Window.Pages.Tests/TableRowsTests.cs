@@ -72,7 +72,7 @@ namespace Window.Pages.Tests
                 {
                     TableEditorRow row = match[i] ?? new TableEditorRow(r.Key, r.SheetRow, new Dictionary<string, CellValue>(StringComparer.OrdinalIgnoreCase));
                     foreach (ColumnSpec column in _schema.Columns)
-                        if (!Waits.Contains((row, column.Header))) row.Set(column.Header, r[column.Header]);
+                        if (!Waits.Contains((row, column.Header))) row.Set(column.Header, sheet.FindColumn(column.Header) == null ? CellValue.Empty : r[column.Header]);
                     row.Key = r.Key;
                     row.SheetRow = r.SheetRow;
                     row.ReadFrom(r, read.Headers);
@@ -309,6 +309,24 @@ namespace Window.Pages.Tests
             held.Waits.Add((first, "Zone"));
             held.Take(new object[] { null, "1", 5.0 }, new object[] { "P2", "1", 6.0 });
             Assert.Same(first, held.Rows[0]);
+        }
+
+        // The first value under a column that the table lacked brings the column (#2643). The user is on the row still, with or without a name.
+        [Fact]
+        public void A_row_is_the_same_once_its_value_brought_a_column_of_the_products()
+        {
+            TableSchema old = Schema(new[] { "Pile" }, "Pile", "Type", "Easting");
+            var held = new Held(Piles, old, new[] { new object[] { null, null, 1.0 }, new object[] { null, null, 2.0 } });
+            TableEditorRow[] were = held.Rows.ToArray();
+            were[1].Set("Length", CellValue.FromNumber(77));
+            held.Take(Piles, new[] { new object[] { null, null, 1.0, null }, new object[] { null, null, 2.0, 77.0 } });
+            Assert.Equal(were, held.Rows);
+
+            // Then its name is cleared, and nothing else.
+            held = new Held(Piles, old, new[] { new object[] { "A", null, 1.0 } });
+            were = held.Rows.ToArray();
+            held.Take(Piles, new[] { new object[] { null, null, 1.0, null } });
+            Assert.Equal(were, held.Rows);
         }
 
         [Fact]

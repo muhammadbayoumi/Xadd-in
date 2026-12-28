@@ -22,6 +22,8 @@ namespace mbi.rebarx.ui.results
         });
 
         internal string Project { get; }
+        /// <summary>The firm the form names at its top: the title block's legal owner. Empty until the project names one (#2592).</summary>
+        internal string Detailer { get; }
         internal string Member { get; }
         internal string DrawnBy { get; }
         internal string CheckedBy { get; }
@@ -68,6 +70,7 @@ namespace mbi.rebarx.ui.results
                                 int page, int count)
         {
             Project = title.Project;
+            Detailer = title.LegalOwner;
             Member = "PILE TYPE " + type.Mark;
             DrawnBy = title.DrawnBy;
             CheckedBy = title.CheckedBy;
