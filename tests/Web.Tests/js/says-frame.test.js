@@ -122,6 +122,46 @@ test('Window question takes one double click as one', async () => {
   equal(presses(), [[803, false]]);
 });
 
+test('A first frame with a question has its first stop', async () => {
+  const page = await openPage(1100, 640), active = () => page.document.activeElement;
+  page.say({ t: 'widths', v: 1, sidebar: { width: 0, over: false, edge: null }, pane: { width: 0, left: false, expanded: false, edge: null } });
+  page.say(structuredClone(made({ start: startWith({ actions: [button(31, 'Run')] }) }, { ask: save() })));
+  equal(active().textContent, 'Cancel');
+  await press('Escape');
+  equal(active().textContent, 'Run');
+});
+
+// The frame was written before the answer and comes after it. Another question comes as ever.
+test('Window question does not open again once answered', async () => {
+  const { say, get, presses } = await openSays();
+  const asking = made({}, { ask: save() });
+  say(asking);
+  await click(get('[data-answer=action]'));
+  say(asking);
+  equal([get('.card'), presses()], [null, [[803, false]]]);
+  say(made({}, { ask: save(804) }));
+  equal(get('.card').matches(':modal'), true);
+});
+
+test('Settings under a window question hears its answer', async () => {
+  const { say, get } = await openSays();
+  const settings = (open, title) => ({ t: 'settings', v: 1, open, sections: [{ id: 'look', title, glyph: 'check', note: null, rows: [] }] });
+  say(settings(true, 'Look'));
+  say(made({}, { ask: save() }));
+  say(settings(false, 'New words'));
+  await press('Escape');
+  equal([get('.settings').matches(':modal'), get('.settings').textContent.includes('New words')], [true, true]);
+});
+
+test('Window question takes the line over the page away', async () => {
+  const { find, say, words } = await openSays(actions(asks()));
+  await click(find('Delete zone'));
+  say(other());
+  equal(words(), [line]);
+  say({ ...other(), ask: save() });
+  equal(words(), []);
+});
+
 test('Window question scrolls twelve names', async () => {
   const text = Array.from({ length: 12 }, (_, i) => 'Tower ' + (i + 1)).join('\n');
   const { get, all, box } = await openSays(made({}, { ask: { ...save(), text } }), 600, 400);
