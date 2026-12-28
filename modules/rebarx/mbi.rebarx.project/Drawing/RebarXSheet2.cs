@@ -234,7 +234,7 @@ namespace mbi.rebarx.ui.drawing
         private const double HeadWidth = 177.88, HeadHeight = 114.25;
         private const double ToeWidth = 170.12, ToeHeight = 91.0, ToeGap = 6;
 
-        /// <summary>The widest the main bars can be, mm from their first column's line, with the toe's detail clear of the blocks column.</summary>
+        /// <summary>The widest the main bars can be, mm from their first column's line, with the toe's detail beside the head's and clear of the blocks column.</summary>
         internal static double WidestMainBarsMm => BlocksColumn.MinX - (HeadWidth + ToeGap + ToeWidth) - MiddleGap - ElevationWidth + ElevationLeft
                                                    - MainBarsGap - MainBarsLeft;
 
@@ -966,6 +966,7 @@ namespace mbi.rebarx.ui.drawing
             public List<double> Units;                                    // each unit's height down the column
             public double Stack;                                          // the middle column's height: the row and the units
             public bool OneColumn;                                        // whether the details stand in one column (#1670)
+            public bool Under;                                            // whether the toe's detail stands under the head's (#2483)
             public bool DetailsPass;                                      // whether that column is too short for them
             public Label SeeSections;                                     // the line that sends to the sections sheet, or null
             public Bounds SeeSectionsBox;                                 // its room, under the head and toe row
@@ -1005,10 +1006,16 @@ namespace mbi.rebarx.ui.drawing
                 {
                     string see = "SECTIONS " + cuts[0].Letter + " TO " + cuts[cuts.Count - 1].Letter + ": SEE SHEET "
                                  + RebarXSheet3.Number.ToString(CultureInfo.InvariantCulture);
-                    Layout alone = OffTheMark(type, inside, aside => Place(type, Array.Empty<SectionCut>(), Array.Empty<IReadOnlyList<DetailItem>>(), SectionRatio, inside, see, heading, aside: aside));
-                    string conflict = alone.Refusal(inside);
-                    if (conflict != null) throw NoFit(conflict);
-                    return Roomier(alone, type, inside, (head, aside) => Place(type, Array.Empty<SectionCut>(), Array.Empty<IReadOnlyList<DetailItem>>(), SectionRatio, inside, see, heading, aside: aside, head: head));
+                    string conflict = null;
+                    // The two details side by side, or where the main bars' columns leave no width for both, the toe's under the head's:
+                    // the sections are on their own sheet, so the column has the height (#2483).
+                    foreach (bool under in new[] { false, true })
+                    {
+                        Layout alone = OffTheMark(type, inside, aside => Place(type, Array.Empty<SectionCut>(), Array.Empty<IReadOnlyList<DetailItem>>(), SectionRatio, inside, see, heading, aside: aside, under: under));
+                        if ((conflict = alone.Refusal(inside)) == null)
+                            return Roomier(alone, type, inside, (head, aside) => Place(type, Array.Empty<SectionCut>(), Array.Empty<IReadOnlyList<DetailItem>>(), SectionRatio, inside, see, heading, aside: aside, head: head, under: under));
+                    }
+                    throw NoFit(conflict);
                 }
 
                 IReadOnlyList<IReadOnlyList<DetailItem>> details = Assign(cuts);
@@ -1091,7 +1098,7 @@ namespace mbi.rebarx.ui.drawing
                 // A broken shaft also has the UNREINFORCED dimension. Keep its measured width
                 // so that wrapping the steel callouts never pushes that dimension past the edge.
                 double reserved = PileBottom.Broken(type) ? step.ToeDetail.Width : ToeWidth;
-                double across = BlocksColumn.MinX - ToeGap - step.ToeDetail.MinX - reserved;
+                double across = BlocksColumn.MinX - ToeGap - step.ToeDetail.MinX - (step.Under ? HeadWidth : reserved);
                 double down = inside.Height - 2 * SheetFrame.CentringMarkReachMm - step.Stack;
                 foreach (var head in HeadDetailScene.Slots(type, HeadWidth, HeadHeight,
                                                           HeadWidth + Math.Max(0, across), HeadHeight + Math.Max(0, down)))
@@ -1146,12 +1153,14 @@ namespace mbi.rebarx.ui.drawing
             // details beside it or their box empty, all SectionUnits.GapMm apart and centred in the frame's height (s2:582-584).
             // With see, the row has no unit under it but that line, the views' title size (TitleMm), as far under it. Without heading,
             // the main bars' column keeps no room for the heading, which is then not drawn (#1707). The middle column stands aside mm further right.
+            // With under, the toe's detail stands under the head's, DetailsClearMm below it, and not beside it (#2483).
             // With oneColumn, the units keep their own height and the details stand in one column beside them (SectionUnits.OneColumn).
             private static Layout Place(PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, IReadOnlyList<IReadOnlyList<DetailItem>> details,
                                         double ratio, Bounds inside, string see = null, bool heading = true, double aside = 0, (double Width, double Height)? head = null,
-                                        bool oneColumn = false)
+                                        bool oneColumn = false, bool under = false)
             {
-                (double headWidth, double rowHeight) = head ?? (HeadWidth, HeadHeight);
+                (double headWidth, double headHeight) = head ?? (HeadWidth, HeadHeight);
+                double rowHeight = headHeight + (under ? DetailsClearMm + ToeHeight : 0);
                 double h = Size.Height;
                 double Up(double down) => h - down;                        // a builder's y, down from the top, as the sheet's
 
@@ -1178,8 +1187,8 @@ namespace mbi.rebarx.ui.drawing
                 // A wide pile's toe takes the free room up to the blocks, for a scale no smaller than the elevation's (#1893).
                 // With three lapped runs the toe crosses the blocks by 3.68 mm. Take that from the 6 mm
                 // gap beside the head, preserving the toe's width and scale. Wider rows still fail Check.
-                double toeLeft = middleX + headWidth + ToeGap;
-                if (toeLeft + ToeWidth > BlocksColumn.MinX && middleX + headWidth + ToeWidth < BlocksColumn.MinX)
+                double toeLeft = under ? middleX : middleX + headWidth + ToeGap;
+                if (!under && toeLeft + ToeWidth > BlocksColumn.MinX && middleX + headWidth + ToeWidth < BlocksColumn.MinX)
                     toeLeft = BlocksColumn.MinX - ToeWidth;
                 double toeWidth = ToeDetailScene.WidthOf(type, ToeWidth, ToeHeight, BlocksColumn.MinX - ToeGap - toeLeft);
 
@@ -1194,8 +1203,9 @@ namespace mbi.rebarx.ui.drawing
                     Sections = new SectionsLayout(ratio, 2),
                     Heading = heading,
                     OneColumn = oneColumn,
+                    Under = under,
                     Units = units,
-                    HeadDetail = new Bounds(middleX, Up(y + rowHeight), middleX + headWidth, Up(y)),
+                    HeadDetail = new Bounds(middleX, Up(y + headHeight), middleX + headWidth, Up(y)),
                     Stack = stack,
                     ToeDetail = new Bounds(toeLeft, Up(y + rowHeight), toeLeft + toeWidth, Up(y + rowHeight - ToeHeight)),
                     Slots = new List<SheetSlot>(),
@@ -1203,7 +1213,7 @@ namespace mbi.rebarx.ui.drawing
 
                 // Plan both details before checking the frame. The scale controls text, breaks,
                 // the boxes on the elevation and the transforms used by PDF and CAD.
-                (layout.HeadPlan, layout.ToePlan) = HeadDetailScene.Plans(type, headWidth, rowHeight)
+                (layout.HeadPlan, layout.ToePlan) = HeadDetailScene.Plans(type, headWidth, headHeight)
                     .Select(plan => (Head: plan, Toe: ToeDetailScene.PlanAt(type, toeWidth, ToeHeight, plan.Ratio)))
                     .First(pair => pair.Toe != null);
 
