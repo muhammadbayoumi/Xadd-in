@@ -566,8 +566,12 @@ def cuts(s, lap):
 def in_bundle(s, z, typed=False):
     """How much longer a zone's main lap is for its bundle (#1580): 1.2 for three bars where the lap is a blank's, one taken in
     a typed lap's place included (#1839), unless `typed` asks for the lap as typed."""
+    return 1.2 if bundle_of(z) == 3 and blank_main_lap(s, z["bar"], typed) else 1.0
+
+
+def blank_main_lap(s, bar, typed=False):
     lap = s["lapLongitudinal"]
-    return 1.2 if bundle_of(z) == 3 and (lap is None or not typed and not cuts(s, lap * z["bar"])) else 1.0
+    return lap is None or not typed and not cuts(s, lap * bar)
 
 
 def lap_findings(s, zones, role, mark, issues, level):
@@ -727,7 +731,7 @@ class MainLaps:
         for j, z in enumerate(zones):
             if in_bundle(s, z) == 1.0:
                 continue
-            lap, top, bottom = 1.2 * self(z["bar"]), z["from"], z["to"]
+            lap, top, bottom = self.zone(z), z["from"], z["to"]
             if j and zones[j - 1]["count"] < z["count"] and s.get("addedBarsStart") == "OneLapAbove":
                 top -= lap
             if j + 1 < len(zones) and zones[j + 1]["count"] < z["count"]:
@@ -744,20 +748,24 @@ class MainLaps:
         """The lap of a zone's own bars: where a bar is added there or stops there."""
         return self(z["bar"]) * in_bundle(self.s, z)
 
+    def beside_three(self, bar):
+        """Only a blank or replaced lap takes the extra 20 % (#2444)."""
+        return 1.2 * self(bar) if blank_main_lap(self.s, bar) else self(bar)
+
     def ending(self, bar, end):
         """The lap that ends at `end`: the longer one where it would stand in a bundle of three, in any part."""
-        longer = 1.2 * self(bar)
+        longer = self.beside_three(bar)
         return longer if any(end - longer < b - TOL and a < end - TOL for a, b in self.threes) else self(bar)
 
     def starting(self, bar, start):
         """The lap that starts at `start`, as ending."""
-        longer = 1.2 * self(bar)
+        longer = self.beside_three(bar)
         return longer if any(start < b - TOL and a < start + longer - TOL for a, b in self.threes) else self(bar)
 
     def on(self, bar, start, end):
         """The laps of a run from `start` to `end`: one length, or, where it passes bundles of three, a function of where
         the lap ends, with its two lengths and the longest."""
-        if not any(start < b - TOL and a < end - TOL for a, b in self.threes):
+        if not blank_main_lap(self.s, bar) or not any(start < b - TOL and a < end - TOL for a, b in self.threes):
             return self(bar)
         def lap(level):
             return self.ending(bar, level)
@@ -769,10 +777,11 @@ class MainLaps:
         def turned(level):          # the same laps in the pile turned over, where one ends at `level`
             return self.starting(bar, -level)
         lap.jumps = jumps
-        turned.jumps = lambda step: [found for a, b in self.threes for found in ((-a - step, 1.2 * self(bar)), (-b - self(bar), self(bar)))]
+        longer = self.beside_three(bar)
+        turned.jumps = lambda step: [found for a, b in self.threes for found in ((-a - step, longer), (-b - self(bar), self(bar)))]
         for each in (lap, turned):
-            each.lengths = (self(bar), 1.2 * self(bar))
-            each.longest = 1.2 * self(bar)
+            each.lengths = (self(bar), longer)
+            each.longest = longer
         lap.turned = turned
         return lap
 
@@ -1491,7 +1500,7 @@ def line_laps(zones, chains, s, stock, ends):
             if hi - lo <= TOL:
                 continue
             if bar is not None and all(abs(hi - lo - lap) > TOL for lap in
-                                       ([lap_of(bar), 1.2 * lap_of(bar)] if lap_of.threes else [lap_of(bar)])):
+                                       ([lap_of(bar), lap_of.beside_three(bar)] if lap_of.threes else [lap_of(bar)])):
                 bar = None
             at = (round(lo, 6), round(hi, 6), bar or 0.0)
             found[at] = found.get(at, 0) + 1
@@ -3743,6 +3752,24 @@ def warned_cases():
     yield dict(id="warned-lap-three", note="#1839: main laps of 480Ø, 12,000, on bundles of three: the blank's 60Ø and 20 % more, "
                "as a blank lap, 1,800 (#1580); K-10 has nothing to say.",
                input=warned_pile(cage=18000.0, count=24, bundle=3, laps=(480.0, 48.0, 48.0), stagger="OneLap"))
+    mixed = warned_pile(cage=18000, diameter=2000, count=36, bar=40, bundle=3, end=6000,
+                        laps=(150, 48, 48), stock=6000, stopping="OneLap")
+    mixed["longitudinal"].append({"type": "P1", "from": 6000, "to": 18000, "count": 12, "bar": 32})
+    yield dict(id="warned-typed-beside-threes", note="#2444: H40 in threes takes 2,880 in place of 6,000. "
+               "The H32 beside it keeps the typed 4,800.", input=mixed)
+    for name, note, diameter, stock, typed, options, zones in (
+            ("cut", "The H25 and the H32 past the threes keep their typed 3,750 and 4,800.", 2000, 6000, 150,
+             dict(stopping="OneLap"), ((6000, 36, 40, 3), (11200, 12, 25, 1), (15200, 12, 32, 1))),
+            ("size-change", "The H32 runs on past the H25 by its typed 4,800, beside the threes.", 2000, 6000, 150,
+             dict(past_size="Larger"), ((4000, 12, 32, 1), (9200, 12, 25, 1), (15200, 36, 40, 3))),
+            ("stagger", "The pairs of H12 are staggered by their typed 1,428.", 1500, 5000, 119,
+             dict(stopping="OneLap", stagger="OneLap", full="FromBottom", past_size="Smaller"), ((6200, 36, 12, 2), (9000, 12, 40, 3)))):
+        pile, top = warned_pile(cage=zones[-1][0], diameter=diameter, stock=stock, laps=(typed, 48, 48), **options), 0
+        pile["longitudinal"] = []
+        for end, count, bar, bundle in zones:
+            pile["longitudinal"].append({"type": "P1", "from": top, "to": end, "count": count, "bar": bar, "bundle": bundle})
+            top = end
+        yield dict(id="warned-typed-beside-threes-" + name, note="#2444: " + note, input=pile)
     short = warned_pile(cage=9000.0, bar=40.0, laps=(75.0, 48.0, 48.0), stock=3000.0, spacing=None)
     short["preferences"]["steelGrade"] = "B500B"
     yield dict(id="warned-lap-none-cuts", note="#1839: a 75Ø lap on H40, 3,000, with 3,000 stock bars, and the blank's 81Ø, 3,240: "
