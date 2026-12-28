@@ -105,7 +105,7 @@ export class Editor {
     }, 300);
   }
 
-  open(spot: Cell, name: string, decimal: boolean, wrong: boolean, value: string, select: boolean, restored?: string) {
+  prepare(spot: Cell, name: string, decimal: boolean, wrong: boolean, value: string, restored?: string) {
     const { input } = this;
     this.spot = spot;
     this.sent = restored;
@@ -116,6 +116,10 @@ export class Editor {
     else input.removeAttribute('aria-invalid');
     input.value = intoBox(restored ?? value);
     this.opened = input.value;
+  }
+
+  show(select: boolean) {
+    const { input } = this;
     this.label.hidden = false;
     if (!this.changed || document.activeElement === document.body) input.focus({ preventScroll: true });
     input.setSelectionRange(select ? 0 : input.value.length, input.value.length);

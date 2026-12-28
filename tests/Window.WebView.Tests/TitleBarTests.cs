@@ -366,7 +366,12 @@ namespace Window.WebView.Tests
             silent = false;
             _window.BrowserAsked();
             Assert.Equal(FormWindowState.Minimized, _window.WindowState);
+            // Windows waits for the browser as the window comes back, too.
+            silent = true;
             Send(0x0112, 0xF120);
+            Assert.Equal(FormWindowState.Minimized, _window.WindowState);
+            silent = false;
+            _window.BrowserAsked();
             Assert.Equal(FormWindowState.Normal, _window.WindowState);
             // Taken once.
             _window.BrowserAsked();

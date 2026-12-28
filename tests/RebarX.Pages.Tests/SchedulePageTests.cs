@@ -10,6 +10,7 @@ using mbi.platform.hosting;
 using mbi.platform.projects;
 using mbi.project.file;
 using mbi.rebarx.project;
+using mbi.rebarx.ui.results;
 using mbi.window.core;
 using mbi.window.pages;
 using Xunit;
@@ -175,6 +176,27 @@ namespace RebarX.Pages.Tests
             Assert.Equal(2800, blocks[2].Table.TotalRow[1].Number);
             var row = Assert.Single(blocks[3].Table.Rows);
             Assert.Equal(("P1", 4d, 700d, 2800d), (row[0].Text, row[1].Number, row[2].Number, row[3].Number));
+        }
+
+        [Theory]
+        [InlineData("01-simple-pile")]
+        [InlineData("11-four-sections")]
+        [InlineData("12-three-types")]
+        [InlineData("16-bundled-bars")]
+        [InlineData("18-all-in-metres")]
+        [InlineData("21-pairs-change-size")]
+        public void Schedule_mass_matches_the_drawn_sheet_for_all_piles(string name)
+        {
+            Open(name);
+            var types = ((RebarXProject)_project.Work).Read.Schedule.Types;
+            var rows = Blocks[3].Table.Rows;
+            Assert.NotEmpty(types);
+            Assert.Equal(types.Count, rows.Count);
+            foreach (var type in types)
+            {
+                var row = Assert.Single(rows, r => r[0].Text == type.Mark);
+                Assert.Equal(CellValue.FromNumber(BbsMasses.SummaryOf(type).Total.Kg), row[3]);
+            }
         }
 
         [Fact]

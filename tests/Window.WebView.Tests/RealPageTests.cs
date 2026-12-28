@@ -573,6 +573,32 @@ namespace Window.WebView.Tests
                         Assert.Equal(FormWindowState.Maximized, window.WindowState);
                         Assert.False(rescued());
                         Until(() => ready[0] == 2);
+        // The turns that a question missed are its own: one asked as the browser answers again is new, and no size may end the browser for it.
+        [RealBrowserFact]
+        public void A_browser_that_answered_again_does_not_count_as_one_that_hangs()
+        {
+            Run(() =>
+            {
+                // Its own turns come every 100 s, so the test gives them.
+                using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held, 3000000))
+                {
+                    Until(() => ready[0] == 1);
+                    using (Process browser = BrowserOf(window))
+                    {
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        try
+                        {
+                            for (int turn = 0; turn < 5; turn++) held().Ask();
+                            Assert.True(held().Hangs);
+                        }
+                        finally
+                        {
+                            NtResumeProcess(browser.Handle);
+                        }
+
+                        Until(() => held().Answered);
+                        held().AskAnew();
+                        Assert.False(held().Hangs);
                     }
                 }
             });

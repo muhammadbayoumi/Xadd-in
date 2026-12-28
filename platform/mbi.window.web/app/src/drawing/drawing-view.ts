@@ -88,7 +88,32 @@ function entityAt(svg: SVGSVGElement, point: DOMPoint): string {
   return entity;
 }
 
-function mark(svg: SVGSVGElement, selected: Shape[], layer: 'halo' | 'ink'): SVGElement {
+// The room of a stroke that lies across the page, to the nearest one that lies over or under it. The turns of a spiral meet at
+// their ends, so it is measured between their centres, the dashed returns among them. A spiral's last turn can be a short one.
+// Read the geometry together once, before either copy enters the drawing.
+function spacing(selected: Shape[]): Map<Shape, number> {
+  const lines: { shape: Shape, centre: number, left: number, right: number }[] = [];
+  const gaps = new Map<Shape, number>();
+  for (const shape of selected) {
+    if (!(shape instanceof SVGPathElement) || !shape.hasAttribute('stroke') || shape.closest('[data-anchor]')) continue;
+    const { x, y, width, height } = shape.getBBox();
+    if (width <= height) continue;
+    lines.push({ shape, centre: y + height / 2, left: x, right: x + width });
+  }
+  lines.sort((a, b) => a.centre - b.centre);
+  lines.forEach((line, i) => {
+    let over = i - 1;
+    while (over >= 0 && (lines[over]!.left >= line.right || line.left >= lines[over]!.right)) over--;
+    const above = lines[over];
+    if (!above) return;
+    const gap = line.centre - above.centre;
+    gaps.set(above.shape, Math.min(gaps.get(above.shape) ?? Infinity, gap));
+    gaps.set(line.shape, gap);
+  });
+  return gaps;
+}
+
+function mark(svg: SVGSVGElement, selected: Shape[], layer: 'halo' | 'ink', gaps: Map<Shape, number>): SVGElement {
   const group = document.createElementNS(svg.namespaceURI, 'g') as SVGGElement;
   group.setAttribute('class', 'mark ' + layer);
   // Share the copies of the enclosing groups, including their clipping paths.
@@ -108,6 +133,11 @@ function mark(svg: SVGSVGElement, selected: Shape[], layer: 'halo' | 'ink'): SVG
     copy.removeAttribute('data-entity');
     const style = getComputedStyle(shape);
     copy.style.setProperty('--own', style.stroke === 'none' ? '0px' : style.strokeWidth);
+    const gap = gaps.get(shape);
+    if (gap !== undefined) {
+      copy.classList.add('spaced');
+      copy.style.setProperty('--gap', `${gap}px`);
+    }
     if (style.fill !== 'none' && Number(style.fillOpacity) === 1) copy.classList.add('solid');
     copyGroup(shape.parentElement!).append(copy);
   }
@@ -311,7 +341,8 @@ export class DrawingView {
     this.draw();
     // Clone only after placement has restored the selected name and scaled its group.
     if (svg && selected.length) {
-      this.marks = [mark(svg, selected, 'halo'), mark(svg, selected, 'ink')];
+      const gaps = spacing(selected);
+      this.marks = [mark(svg, selected, 'halo', gaps), mark(svg, selected, 'ink', gaps)];
       this.fixed = [...this.originals, ...this.marks.flatMap(fixedIn)];
       this.widen();
       svg.append(...this.marks);
