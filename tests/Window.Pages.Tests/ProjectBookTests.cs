@@ -489,7 +489,8 @@ namespace Window.Pages.Tests
             Assert.Same(results, Book.Results);
             Assert.Equal((shown, minimized), (Book.Shown, _window.Minimized));
 
-            // Nothing is lost here, and what was typed there came in.
+            // Nothing is lost here, and what was typed there came in, and is told.
+            Assert.Contains("Read from Excel: 1 value changed in", Says);
             Assert.Contains("P2 700", Here);
             Assert.Contains("P1 650", Here);
             Assert.Equal("Unsaved changes", _one.State.Text);
