@@ -63,6 +63,7 @@ namespace Platform.Tests.ProjectList
             Assert.Equal((ProjectState.Saved, false), (_project.State, _project.HasUnsavedWork));
             _rig.Told = 0;
             Assert.Equal(" types +0 -0 ~1 piles +1 -0 ~0", Told(_project.TakeIn()));
+            Assert.Equal(_project.Edits.Current.Fingerprint, _project.Results.InputFingerprint);
             Assert.Equal((both, ProjectState.Saved, 1), (Window, _project.State, _rig.Told));
             Assert.Null(_project.TakeIn());
 
