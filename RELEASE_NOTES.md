@@ -88,6 +88,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, Z-02 now tells you when the clearance above the toe leaves no room for a spiral or a ring, even with the first level at the head.
 - RebarX no longer runs without end on some piles with very short stock bars, bundles of three and blank laps. It says that the lap is too long for the stock bar, and leaves the main bars out.
 - RebarX adjusts bundled bar cuts when the number of bars changes. If the final lap starts are still too close, a warning shows the measured and required spacing. The bars remain in the schedule and drawing.
+- In RebarX, when Excel is busy, Undo and Redo of several deleted rows now leave the table as it was. Before, the other rows kept their new numbers, and nothing could be undone or redone any more.
 
 - RebarX can resize BBS tables during Calculate even when a row change cuts through an array formula. It clears the whole blocking formula on the BBS sheet.
 - RebarX can calculate again after Excel expands the empty mass by pile type table when you type just below it.
