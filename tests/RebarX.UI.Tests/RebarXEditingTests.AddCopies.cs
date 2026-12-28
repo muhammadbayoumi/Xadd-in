@@ -213,6 +213,24 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void The_copy_banner_goes_with_a_Recognize_that_finds_no_such_type()
+        {
+            var store = new Store();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.PileTypesPage).Single();
+                var grid = Grid(view);
+                PressAdd(view, "Add pile type");
+                Type(grid, grid.RowCount - 2, "Type", "P2");
+                Application.DoEvents();
+                // Renamed in Excel, with no signal: only the new read shows it.
+                store.Tables.SetCell(PileTables.Types, Sheet.HeaderRow + 2, "Type", CellValue.FromText("P9"));
+                Press(RecognizeAgain(rig, RebarXContent.PileTypesPage));
+                Assert.DoesNotContain(rig.Content.Content.Page(RebarXContent.PileTypesPage).Banners, b => b.Text.Contains("starts with"));
+            });
+        }
+
+        [Fact]
         public void One_undo_takes_the_added_type_and_its_zones()
         {
             var store = new Store();
