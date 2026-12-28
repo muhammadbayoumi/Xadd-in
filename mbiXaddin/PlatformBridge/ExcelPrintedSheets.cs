@@ -110,64 +110,84 @@ namespace mbiXaddin.PlatformBridge
             finally { ComInterop.Release(item, names); }
         }
 
-        internal static ExcelResultSheetWritten Write(Excel.Workbook workbook, PrintedSheetPlan plan, out string left)
+        internal static bool IsProtected(Excel.Workbook workbook, string name)
         {
-            left = null;
-            bool create = plan.Action == PrintedSheetAction.Create;
             Excel.Worksheet sheet = null;
-            string old = null;
-            string addedName = plan.SheetName;
-            Exception pageError = null;
             try
             {
-                if (create)
-                {
-                    object active = workbook.ActiveSheet;
-                    try { sheet = WorksheetRenderer.AddSheetAtEnd(workbook, plan.SheetName); }
-                    finally
-                    {
-                        try { active?.GetType().InvokeMember("Activate", BindingFlags.InvokeMethod, null, active, null); }
-                        catch (Exception) { /* Excel may refuse activation. */ }
-                        finally { ComInterop.Release(active); }
-                    }
-                    addedName = sheet.Name;
-                    if (addedName != plan.SheetName) throw new InvalidOperationException("Could not name the printed sheet.");
-                }
-                else
-                {
-                    sheet = ExcelResultSheetReader.FindWorksheet(workbook, plan.SheetName);
-                    old = LocalMark(sheet, remove: true);
-                    if (old == null) throw new InvalidOperationException("The printed sheet mark is missing.");
-                    Excel.Range cells = null;
-                    try { cells = sheet.Cells; cells.UnMerge(); cells.Clear(); }
-                    finally { ComInterop.Release(cells); }
-                    try { sheet.ResetAllPageBreaks(); }
-                    catch (Exception ex) { pageError = ex; }
-                }
-
-                WriteForm(sheet, plan.Sheet);
-                try { Page(sheet, plan.Sheet); }
-                catch (Exception ex) { pageError = pageError ?? ex; }
-                SetMark(sheet, plan.Mark);
-                PrintedSheetMark.TryRead(plan.Mark, out _, out _, out string hash);
-                return new ExcelResultSheetWritten(plan.SheetName, create,
-                    !string.Equals(plan.SheetName, plan.Sheet.Name, StringComparison.OrdinalIgnoreCase), hash, null, null, pageError);
-            }
-            catch (Exception)
-            {
-                if (create && sheet != null)
-                {
-                    try { sheet.Delete(); }
-                    catch (Exception) { left = addedName; }
-                }
-                else if (PrintedSheetMark.TryRead(old, out string owner, out string name, out _))
-                {
-                    try { SetMark(sheet, PrintedSheetMark.Text(owner, name, new string('0', 64))); }
-                    catch (Exception) { /* Preserve the original write failure. */ }
-                }
-                throw;
+                sheet = ExcelResultSheetReader.FindWorksheet(workbook, name);
+                return sheet != null && (sheet.ProtectContents || sheet.ProtectDrawingObjects || sheet.ProtectScenarios);
             }
             finally { ComInterop.Release(sheet); }
+        }
+
+        internal sealed class Steps : IPrintedSteps
+        {
+            private readonly Excel.Workbook _workbook;
+            private readonly PrintedSheet _form;
+            private Excel.Worksheet _sheet;
+            private string _added;
+
+            internal Steps(Excel.Workbook workbook, PrintedSheet form)
+            {
+                _workbook = workbook;
+                _form = form;
+            }
+
+            void IPrintedSteps.Open(string name, bool create)
+            {
+                if (!create)
+                {
+                    _sheet = ExcelResultSheetReader.FindWorksheet(_workbook, name);
+                    if (_sheet == null) throw new InvalidOperationException("The printed sheet is missing.");
+                    return;
+                }
+
+                object active = _workbook.ActiveSheet;
+                try
+                {
+                    _sheet = WorksheetRenderer.AddSheetAtEnd(_workbook, name);
+                    _added = name;
+                }
+                finally
+                {
+                    try { active?.GetType().InvokeMember("Activate", BindingFlags.InvokeMethod, null, active, null); }
+                    catch (Exception) { /* Excel may refuse activation. */ }
+                    finally { ComInterop.Release(active); }
+                }
+                _added = _sheet.Name;
+                if (_added != name) throw new InvalidOperationException("Could not name the printed sheet.");
+            }
+
+            string IPrintedSteps.Added => _added;
+            string IPrintedSteps.RemoveMark() => LocalMark(_sheet, remove: true);
+
+            void IPrintedSteps.FilterOff()
+            {
+                if (_sheet.AutoFilterMode) _sheet.AutoFilterMode = false;
+            }
+
+            void IPrintedSteps.Clear()
+            {
+                Excel.Range cells = null;
+                try { cells = _sheet.Cells; cells.UnMerge(); cells.Clear(); }
+                finally { ComInterop.Release(cells); }
+            }
+
+            void IPrintedSteps.ResetBreaks() => _sheet.ResetAllPageBreaks();
+            void IPrintedSteps.Formats() => Formats(_sheet, _form);
+            void IPrintedSteps.Values(object[,] values) => With(_sheet, Area(_form), r => r.Value2 = values);
+            void IPrintedSteps.Sizes() => Sizes(_sheet, _form);
+            void IPrintedSteps.Merges() => Merges(_sheet, _form);
+            void IPrintedSteps.Looks() => Looks(_sheet, _form);
+            string IPrintedSteps.Address(SheetRange range) => Address(range);
+            void IPrintedSteps.Line(string address, PrintedSide side, PrintedBorder weight) =>
+                With(_sheet, address, r => Edge(r, side, weight));
+            void IPrintedSteps.Page() => Page(_sheet, _form);
+            void IPrintedSteps.Breaks() => Breaks(_sheet, _form);
+            void IPrintedSteps.SetMark(string mark) => SetMark(_sheet, mark);
+            void IPrintedSteps.Delete() => _sheet.Delete();
+            void IDisposable.Dispose() => ComInterop.Release(_sheet);
         }
 
         private static string Area(PrintedSheet form) =>
@@ -192,37 +212,43 @@ namespace mbiXaddin.PlatformBridge
         // Batch equal settings in multi-area ranges below Excel's 255-character address limit.
         private static void Batch(Excel.Worksheet sheet, IEnumerable<string> addresses, Action<Excel.Range> apply)
         {
-            string batch = "";
-            foreach (string address in addresses)
-            {
-                if (batch.Length + address.Length + 1 > 255)
-                {
-                    With(sheet, batch, apply);
-                    batch = "";
-                }
-                batch = batch.Length == 0 ? address : batch + "," + address;
-            }
-            if (batch.Length != 0) With(sheet, batch, apply);
+            foreach (string batch in PrintedWrite.Batch(addresses)) With(sheet, batch, apply);
         }
 
-        private static void WriteForm(Excel.Worksheet sheet, PrintedSheet form)
+        private static void Formats(Excel.Worksheet sheet, PrintedSheet form)
         {
             foreach (var group in form.Cells.GroupBy(c => c.Value.Kind == CellKind.Text ? ResultColumn.TextFormat : c.NumberFormat))
                 if (group.Key != null)
                     Batch(sheet, group.Select(c => Address(c.Range)), r => r.NumberFormat = group.Key);
-            With(sheet, Area(form), r => r.Value2 = form.Values());
+        }
 
-            // Match the core's whole-pixel rounding at 96 dpi and Calibri 11 column units.
-            foreach (var group in form.ColumnsMm.Select((mm, i) => new { Width = Math.Max(0, (Pixels(mm) - 5) / 7.0), Column = i + 1 })
-                                               .GroupBy(c => c.Width))
-                Batch(sheet, group.Select(c => ExportNaming.GetColumnLetter(c.Column) + "1"), r => r.ColumnWidth = group.Key);
-            foreach (var group in form.RowsMm.Select((mm, i) => new { Height = Math.Min(409.5, Pixels(mm) * 0.75), Row = i + 1 })
+        private static void Sizes(Excel.Worksheet sheet, PrintedSheet form)
+        {
+            foreach (var group in form.ColumnsMm.Select((mm, i) => new { Mm = mm, Address = ExportNaming.GetColumnLetter(i + 1) + "1" })
+                                               .GroupBy(c => PrintedSheet.RowPoints(c.Mm)))
+            {
+                double width = PrintedSheet.ColumnWidth(group.First().Mm);
+                var addresses = group.Select(c => c.Address);
+                Batch(sheet, addresses, r => r.ColumnWidth = width);
+                // Width is in points. Measure one column per size, never the sum of adjacent columns.
+                double actual = 0;
+                With(sheet, group.First().Address, r => actual = Convert.ToDouble(r.Width));
+                double? adjusted = PrintedWrite.Correction(width, group.Key, actual);
+                if (adjusted.HasValue) Batch(sheet, addresses, r => r.ColumnWidth = adjusted.Value);
+            }
+            foreach (var group in form.RowsMm.Select((mm, i) => new { Height = Math.Min(409.5, PrintedSheet.RowPoints(mm)), Row = i + 1 })
                                             .GroupBy(r => r.Height))
                 Batch(sheet, group.Select(row => "A" + row.Row), r => r.RowHeight = group.Key);
+        }
 
+        private static void Merges(Excel.Worksheet sheet, PrintedSheet form)
+        {
             foreach (PrintedCell cell in form.Cells.Where(c => !Single(c.Range)))
                 With(sheet, Address(cell.Range), r => r.Merge());
+        }
 
+        private static void Looks(Excel.Worksheet sheet, PrintedSheet form)
+        {
             foreach (var group in form.Cells.GroupBy(c => new { c.Points, c.Alignment, c.Wraps }))
                 Batch(sheet, group.Select(c => Address(c.Range)), r =>
                 {
@@ -235,41 +261,24 @@ namespace mbiXaddin.PlatformBridge
                     r.WrapText = group.Key.Wraps;
                     r.ShrinkToFit = !group.Key.Wraps;
                 });
-
-            foreach (PrintedCell cell in form.Cells)
-            {
-                if (cell.Left == PrintedBorder.None && cell.Right == PrintedBorder.None
-                    && cell.Top == PrintedBorder.None && cell.Bottom == PrintedBorder.None) continue;
-                With(sheet, Address(cell.Range), r =>
-                {
-                    Excel.Borders borders = null;
-                    try
-                    {
-                        borders = r.Borders;
-                        Edge(borders, Excel.XlBordersIndex.xlEdgeLeft, cell.Left);
-                        Edge(borders, Excel.XlBordersIndex.xlEdgeRight, cell.Right);
-                        Edge(borders, Excel.XlBordersIndex.xlEdgeTop, cell.Top);
-                        Edge(borders, Excel.XlBordersIndex.xlEdgeBottom, cell.Bottom);
-                    }
-                    finally { ComInterop.Release(borders); }
-                });
-            }
         }
 
-        private static double Pixels(double mm) => Math.Max(1, Math.Round(mm * 96 / 25.4, MidpointRounding.AwayFromZero));
-
-        private static void Edge(Excel.Borders borders, Excel.XlBordersIndex side, PrintedBorder style)
+        private static void Edge(Excel.Range range, PrintedSide side, PrintedBorder style)
         {
-            if (style == PrintedBorder.None) return;
+            Excel.XlBordersIndex index = side == PrintedSide.Left ? Excel.XlBordersIndex.xlEdgeLeft
+                : side == PrintedSide.Right ? Excel.XlBordersIndex.xlEdgeRight
+                : side == PrintedSide.Top ? Excel.XlBordersIndex.xlEdgeTop : Excel.XlBordersIndex.xlEdgeBottom;
+            Excel.Borders borders = null;
             Excel.Border edge = null;
             try
             {
-                edge = borders[side];
+                borders = range.Borders;
+                edge = borders[index];
                 edge.LineStyle = Excel.XlLineStyle.xlContinuous;
                 edge.Weight = style == PrintedBorder.Thin ? Excel.XlBorderWeight.xlThin : Excel.XlBorderWeight.xlMedium;
                 edge.Color = style == PrintedBorder.Thin ? 0x8C8C8C : 0;
             }
-            finally { ComInterop.Release(edge); }
+            finally { ComInterop.Release(edge, borders); }
         }
 
         private static void Page(Excel.Worksheet sheet, PrintedSheet form)
@@ -295,7 +304,10 @@ namespace mbiXaddin.PlatformBridge
                 finally { app.PrintCommunication = true; }
             }
             finally { ComInterop.Release(page, app); }
+        }
 
+        private static void Breaks(Excel.Worksheet sheet, PrintedSheet form)
+        {
             int row = 1;
             foreach (int rows in form.PageRows.Take(form.PageRows.Count - 1))
             {

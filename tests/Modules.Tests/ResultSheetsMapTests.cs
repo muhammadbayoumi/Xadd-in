@@ -97,6 +97,7 @@ namespace Modules.Tests
                 { ExcelResultWriteStatus.Written, (ResultSheetsWriteStatus.Written, ResultSheetsBlock.None) },
                 { ExcelResultWriteStatus.Refused, (ResultSheetsWriteStatus.Refused, ResultSheetsBlock.None) },
                 { ExcelResultWriteStatus.StructureProtected, (ResultSheetsWriteStatus.Blocked, ResultSheetsBlock.StructureProtected) },
+                { ExcelResultWriteStatus.SheetProtected, (ResultSheetsWriteStatus.Blocked, ResultSheetsBlock.SheetProtected) },
                 { ExcelResultWriteStatus.RowsDoNotFit, (ResultSheetsWriteStatus.Blocked, ResultSheetsBlock.RowsDoNotFit) },
                 { ExcelResultWriteStatus.HeaderRowHidden, (ResultSheetsWriteStatus.Blocked, ResultSheetsBlock.HeaderRowHidden) },
                 { ExcelResultWriteStatus.Failed, (ResultSheetsWriteStatus.Failed, ResultSheetsBlock.None) },

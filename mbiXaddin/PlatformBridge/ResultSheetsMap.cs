@@ -23,11 +23,13 @@ namespace mbiXaddin.PlatformBridge
             switch (result.Status)
             {
                 case ExcelResultWriteStatus.Written:
-                    return ResultSheetsWrite.Written(result.Sheets.Select(Sheet));
+                    return ResultSheetsWrite.Written(result.Sheets.Select(Sheet), result.DeletedSheets);
                 case ExcelResultWriteStatus.Refused:
                     return ResultSheetsWrite.Refused(result.SheetName, result.Plan.Refusal);
                 case ExcelResultWriteStatus.StructureProtected:
-                    return ResultSheetsWrite.Blocked(ResultSheetsBlock.StructureProtected, result.SheetName);
+                    return ResultSheetsWrite.Blocked(ResultSheetsBlock.StructureProtected, result.SheetName, deleting: result.Deleting);
+                case ExcelResultWriteStatus.SheetProtected:
+                    return ResultSheetsWrite.Blocked(ResultSheetsBlock.SheetProtected, result.SheetName);
                 case ExcelResultWriteStatus.RowsDoNotFit:
                     return ResultSheetsWrite.Blocked(ResultSheetsBlock.RowsDoNotFit, result.SheetName);
                 case ExcelResultWriteStatus.HeaderRowHidden:
@@ -36,7 +38,9 @@ namespace mbiXaddin.PlatformBridge
                     bool rewrite = result.PrintedRewrite || result.Plan?.CreatesSheet == false;
                     bool cutOff = rewrite && sheetStillThere(result.SheetName);
                     return ResultSheetsWrite.Failed(result.Sheets.Select(Sheet), result.SheetName, cutOff, result.LeftSheet, result.Error,
-                                                    cutOff ? result.Plan?.DroppedTables : null);
+                        cutOff ? result.Plan?.DroppedTables : null, result.DeletedSheets,
+                        result.Plan != null ? PrintedOperation.None : result.Deleting ? PrintedOperation.Delete :
+                        result.PrintedRewrite ? PrintedOperation.Rewrite : PrintedOperation.Create);
                 default:
                     throw new ArgumentOutOfRangeException(nameof(result), result.Status, "Not a status ResultSheetsMap knows.");
             }

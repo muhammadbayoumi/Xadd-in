@@ -77,11 +77,10 @@ namespace mbiXaddin.PlatformBridge
                     names.SheetNames.Concat(planned).ToArray(), hasher);
             }
 
-            string change = plans.Select(p => p.Value).FirstOrDefault(p => p.CreatesSheet)?.SheetName
-                ?? printed.FirstOrDefault(p => p.Action == PrintedSheetAction.Create)?.SheetName
-                ?? obsolete.FirstOrDefault();
-            if (change != null && WorksheetRenderer.IsStructureProtected(workbook))
-                return new ExcelResultWriteResult(ExcelResultWriteStatus.StructureProtected, sheetName: change);
+            var blocked = PrintedWrite.Check(plans.Select(p => p.Value).FirstOrDefault(p => p.CreatesSheet)?.SheetName,
+                printed, obsolete, () => WorksheetRenderer.IsStructureProtected(workbook),
+                name => ExcelPrintedSheets.IsProtected(workbook, name));
+            if (blocked != null) return blocked;
 
             var written = new List<ExcelResultSheetWritten>(plans.Count);
             Excel.Application app = null;
@@ -104,37 +103,10 @@ namespace mbiXaddin.PlatformBridge
                                                               error: ex, leftSheet: left);
                         }
                     }
-                    foreach (PrintedSheetPlan plan in printed)
-                    {
-                        if (plan.Action == PrintedSheetAction.Keep) continue;
-                        string left = null;
-                        try { written.Add(ExcelPrintedSheets.Write(workbook, plan, out left)); }
-                        catch (Exception ex)
-                        {
-                            // If naming and cleanup both failed, report the actual sheet Excel left behind.
-                            return new ExcelResultWriteResult(ExcelResultWriteStatus.Failed, written, left ?? plan.SheetName,
-                                error: ex, leftSheet: left, printedRewrite: plan.Action == PrintedSheetAction.Rewrite);
-                        }
-                    }
-                    foreach (string name in obsolete)
-                    {
-                        Excel.Worksheet sheet = null;
-                        try
-                        {
-                            sheet = ExcelResultSheetReader.FindWorksheet(workbook, name);
-                            sheet?.Delete();
-                        }
-                        catch (Exception ex)
-                        {
-                            return new ExcelResultWriteResult(ExcelResultWriteStatus.Failed, written, name, error: ex);
-                        }
-                        finally { ComInterop.Release(sheet); }
-                    }
+                    return PrintedWrite.Apply(printed, obsolete, written, form => new ExcelPrintedSheets.Steps(workbook, form));
                 }
             }
             finally { ComInterop.Release(app); }
-
-            return new ExcelResultWriteResult(ExcelResultWriteStatus.Written, written);
         }
 
         // Deletes a sheet this write added, alerts off in the fast-write scope; false when Excel would not (ExcelTableCreation's RollBack).
