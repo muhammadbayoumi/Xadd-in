@@ -112,7 +112,7 @@ namespace Window.WebView.Tests
 
         public bool IsWindow(IntPtr hwnd) => throw new NotSupportedException();
         public IntPtr Foreground() => throw new NotSupportedException();
-        public void Restore(IntPtr hwnd) => throw new NotSupportedException();
+        public void Restore(IntPtr hwnd) => ((System.Windows.Forms.Form)System.Windows.Forms.Control.FromHandle(hwnd)).WindowState = System.Windows.Forms.FormWindowState.Normal;
         public void Activate(IntPtr hwnd) => throw new NotSupportedException();
         public IDisposable RouteKeys(Control window) => throw new NotSupportedException();
     }

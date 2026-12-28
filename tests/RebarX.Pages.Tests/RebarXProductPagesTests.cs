@@ -55,6 +55,94 @@ namespace RebarX.Pages.Tests
         private DrawingBody Plan => Assert.IsType<DrawingBody>(_pages.Body("rebarx.plan"));
         private DrawingBody Drawing => Assert.IsType<DrawingBody>(_pages.Body("rebarx.drawing"));
 
+        private DrawingBody Sheets => Assert.IsType<DrawingBody>(_pages.Body("drawing"));
+
+        [Fact]
+        public void Drawing_opens_on_the_main_sheet_and_refreshes_after_an_edit()
+        {
+            Open();
+            var page = _pages.Content.Page("drawing");
+            Assert.NotNull(page);
+            Assert.Equal(("Drawing", "Output"), (page.Title, page.Section));
+            Assert.Null(page.Count);
+            Assert.Null(page.OpensWithTab);
+            Assert.Single(Drawing.Views);
+            Edit();
+            Assert.Single(Drawing.Views);
+            Assert.Equal(0, ((RebarXProductPages)_pages).Sheets.Made);
+            Assert.Equal(new[] { "Sheet 2", "Sheet 3" }, Sheets.Views.Select(v => v.Title));
+            Assert.Equal("Sheet 2", Sheets.Shown.Title);
+            Assert.Equal("P1", Sheets.Choice.Chosen);
+            var sheet = Sheets.Shown.Sheet;
+            Assert.NotNull(sheet);
+            Assert.Equal(2, ((RebarXProductPages)_pages).Sheets.Made);
+            Sheets.Show("Schedule");
+            Assert.Equal("Sheet 3", Sheets.Shown.Title);
+            Sheets.Show("Sheet 2");
+            Assert.Same(sheet, Sheets.Shown.Sheet);
+            Edit();
+            Assert.NotSame(sheet, Sheets.Shown.Sheet);
+        }
+
+        [Fact]
+        public void The_sections_sheet_is_a_press_away()
+        {
+            Open("11-four-sections");
+            Assert.Equal(new[] { "Sheet 2", "Sheet 3", "Sheet 4" }, Sheets.Views.Select(v => v.Title));
+            Assert.Equal("Schedule", Sheets.Views.Last().Id);
+            Sheets.Show(Sheets.Views[1].Id);
+            Assert.Equal("Sheet 3", Sheets.Shown.Title);
+            Assert.NotNull(Sheets.Shown.Sheet);
+            Assert.Equal("drawing", Assert.Single(_events));
+        }
+
+        [Fact]
+        public void Choosing_on_the_sheet_also_chooses_on_Cage_and_the_pane()
+        {
+            Open("12-three-types");
+            var first = Sheets.Shown.Sheet;
+            Assert.Equal(2, ((RebarXProductPages)_pages).Sheets.Made);
+            Sheets.Choice.Choose("P3");
+            Assert.Contains("drawing", _events);
+            Assert.Equal("P3", Cage.Choice.Chosen);
+            Assert.Equal("P3", Drawing.Choice.Chosen);
+            Assert.Equal("P3", Sheets.Choice.Chosen);
+            Sheets.Choice.Choose("P1");
+            Assert.Same(first, Sheets.Shown.Sheet);
+        }
+
+        [Fact]
+        public void Omitted_types_lead_to_rows_on_the_page_and_issues_in_the_pane()
+        {
+            Open("13-wrong-input");
+            var source = mbi.rebarx.ui.RebarXSheets.Of(((RebarXProject)_project.Work).Read);
+            Assert.Null(source.SheetOf("P1", out var why));
+            Assert.Equal(why, Sheets.Shown.WhyNone);
+            Change("PileTypes", "Diameter", CellValue.FromNumber(0));
+            var omitted = mbi.rebarx.ui.RebarXSheets.Of(((RebarXProject)_project.Work).Read).Drawings.LeftOut;
+            Assert.NotEmpty(omitted);
+            Assert.IsType<FindingsBody>(_pages.Body("rebarx.issues"));
+            foreach (var type in omitted)
+            {
+                var text = PileDrawingBodies.NotDrawnText(type);
+                var place = Sheets.Notes.Single(n => n.Text == text).GoTo();
+                Assert.Equal("pile-types", place.PageOrTabId);
+                Assert.Equal(TableEntities.Row("PileTypes", type.Mark), place.Entity);
+                if (PileDrawingBodies.HasIssues(type))
+                    Assert.Equal("rebarx.issues", Drawing.Notes.Single(n => n.Text == text).GoTo().PageOrTabId);
+            }
+        }
+
+        [Fact]
+        public void Diameter_100_gives_the_reason_in_place_of_the_sheet()
+        {
+            Open();
+            Change("PileTypes", "Diameter", CellValue.FromNumber(100));
+            Assert.Null(Sheets.Shown.Sheet);
+            Assert.False(string.IsNullOrEmpty(Sheets.Shown.WhyNone));
+            Assert.Contains("P1", Sheets.Shown.WhyNone);
+        }
+
         private PageSelection ZoneCell(string table, int index)
         {
             var row = _project.Edits.Current.Tables[table].Rows[index];
@@ -112,7 +200,7 @@ namespace RebarX.Pages.Tests
             var first = ZoneCell("SpiralZones", 0);
             var second = ZoneCell("SpiralZones", 1);
             var sheets = mbi.rebarx.ui.RebarXSheets.Of(((RebarXProject)_project.Work).Read, this);
-            DrawingBody At(PageSelection cell) => RebarXTabs.Drawing(sheets, "P1", null, _ => { }, _ => { }, cage: cell);
+            DrawingBody At(PageSelection cell) => RebarXTabs.Drawing(sheets, "P1", _ => { }, cage: cell);
             var before = At(first);
             var after = At(second);
             Assert.True(sheets.Read.TryZone(second.TableId, 1, out _, out var zone));
@@ -140,7 +228,7 @@ namespace RebarX.Pages.Tests
         {
             Open("06-two-ring-zones");
             var sheets = mbi.rebarx.ui.RebarXSheets.Of(((RebarXProject)_project.Work).Read, this);
-            var body = RebarXTabs.Drawing(sheets, "P1", null, _ => { }, _ => { }, cage: ZoneCell("RingZones", 1));
+            var body = RebarXTabs.Drawing(sheets, "P1", _ => { }, cage: ZoneCell("RingZones", 1));
             var ring = Assert.Single(body.Marked);
             Assert.Equal(new EntityRef(PileEntities.Bar, "P1-04"), ring);
             Assert.Equal(TableEntities.Row("RingZones", ZoneCell("RingZones", 0).Key), body.Picked(ring).Entity);
@@ -151,7 +239,7 @@ namespace RebarX.Pages.Tests
         {
             Open("03-fewer-bars-below");
             var sheets = mbi.rebarx.ui.RebarXSheets.Of(((RebarXProject)_project.Work).Read, this);
-            DrawingBody At(int index) => RebarXTabs.Drawing(sheets, "P1", null, _ => { }, _ => { }, cage: ZoneCell("LongitudinalZones", index));
+            DrawingBody At(int index) => RebarXTabs.Drawing(sheets, "P1", _ => { }, cage: ZoneCell("LongitudinalZones", index));
             var top = At(0);
             var bottom = At(1);
             Assert.Equal(2, top.Marked.Count);
@@ -375,12 +463,12 @@ namespace RebarX.Pages.Tests
             var pages = Assert.Single(group.Elements).Pages;
             var work = (RebarXProject)_project.Work;
             var offered = new ProductPage[] { new PileTypesPage(work), new CagePage(work, this, _ => { }), new PilesPage(work), new PileCapsPage() };
-            Assert.Equal(offered.Where(p => p.Offered).Select(p => p.Id), pages.Select(p => p.Id));
+            Assert.Equal(offered.Where(p => p.Offered).Select(p => p.Id).Concat(new[] { "drawing" }), pages.Select(p => p.Id));
             var types = pages.First();
             Assert.Equal(("pile-types", "Input", (int?)1, "rebarx.drawing"), (types.Id, types.Section, types.Count, types.OpensWithTab));
             var page = pages.Single(p => p.Id == "piles");
             Assert.Equal(("piles", "Input", (int?)4, "rebarx.plan"), (page.Id, page.Section, page.Count, page.OpensWithTab));
-            Assert.Equal(new[] { "Drawing", "Plan" }, _pages.Content.Tabs.Select(t => t.Title));
+            Assert.Equal(new[] { "Drawing", "Plan", "Issues" }, _pages.Content.Tabs.Select(t => t.Title));
             Assert.Single(Assert.IsType<TablesBody>(_pages.Body("piles")).Tables);
             Assert.Single(Plan.Shown.Parts);
             Assert.StartsWith("Elevation", Drawing.Shown.Parts.First().Caption);
@@ -408,7 +496,7 @@ namespace RebarX.Pages.Tests
             Open();
             var before = Plan.Shown.Parts.Single().Scene;
             Edit();
-            Assert.Equal(new[] { "count 4", "rebarx.plan", "rebarx.drawing", "pile-types", "cage" }, _events);
+            Assert.Equal(new[] { "count 4", "rebarx.plan", "rebarx.drawing", "drawing", "pile-types", "cage" }, _events);
             var moved = Plan.Shown.Parts.Single().Scene;
             Assert.NotSame(before, moved);
             Edit("Cut-off");
