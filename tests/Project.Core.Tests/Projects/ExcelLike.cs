@@ -42,6 +42,9 @@ namespace Platform.Tests.ProjectList
         /// <summary>How much of the refused call is done before it: rows that go, cells that are written, and for a row that comes the row, then each of its cells.</summary>
         internal int Done;
 
+        /// <summary>Whether the rows of a refused call go again, as the store takes them back where Excel lets it.</summary>
+        internal bool TakesBack;
+
         /// <summary>What happens there as a call is refused, such as a macro of the user's.</summary>
         internal Action Refusing = () => { };
 
@@ -78,8 +81,10 @@ namespace Platform.Tests.ProjectList
             return result;
         }
 
+        // What a refused call did is worked out too.
         private WriteResult No()
         {
+            WorkOut();
             Refusing();
             return WriteResult.Fail(Refusal, "Excel says no.");
         }
@@ -159,6 +164,19 @@ namespace Platform.Tests.ProjectList
         {
             if (!IsRefused("insert " + schema.TableId + " " + rows.Count)) return Yes(schema, Insert(schema, position, rows));
             int left = Done;
+            if (rows.Count > 1 && rows.All(r => (r as RowCells)?.LeavesFilled == true))
+            {
+                // They come in a few steps, blank, and take their cells then, one column of all of them after the other.
+                if (left == 0 || TakesBack) return No();
+                int came = left == 1 ? 1 + (rows.Count - 1) / 2 : rows.Count;
+                left--;
+                var come = Enumerable.Range(0, came).Select(_ => new Dictionary<string, CellValue>()).ToList();
+                foreach (string header in rows.SelectMany(r => r.Keys).Distinct().ToList())
+                    for (int r = 0; r < came; r++)
+                        if (rows[r].ContainsKey(header) && left-- > 0) come[r].Add(header, rows[r][header]);
+                Insert(schema, position, come.Select(cells => new RowCells(cells, new NamelessCell[0], true)).ToList());
+                return No();
+            }
             foreach (IReadOnlyDictionary<string, CellValue> row in rows)
             {
                 if (left-- <= 0) break;

@@ -213,13 +213,18 @@ namespace mbiXaddin.PlatformBridge
         // One cell of a table's body, or of a row of it: asked by itself where its formula reads as its value does.
         internal static bool HoldsFormula(Excel.Range body, int row, int column)
         {
-            Excel.Range cell = null;
+            Excel.Range cells = null, cell = null;
             try
             {
-                cell = (Excel.Range)body.Cells[row + 1, column + 1];
+                cells = body.Cells;
+                cell = (Excel.Range)cells[row + 1, column + 1];
                 return cell.HasFormula is bool holds && holds;
             }
-            finally { ComInterop.Release(cell); }
+            finally
+            {
+                ComInterop.Release(cell);
+                ComInterop.Release(cells);
+            }
         }
 
         /// <summary>

@@ -79,9 +79,18 @@ namespace mbiXaddin.Infrastructure.Engines
                 _prevEnableEvents = app.EnableEvents;
                 _prevDisplayAlerts = app.DisplayAlerts;
 
-                app.ScreenUpdating = false;
-                app.EnableEvents = false;
-                app.DisplayAlerts = false;
+                try
+                {
+                    app.ScreenUpdating = false;
+                    app.EnableEvents = false;
+                    app.DisplayAlerts = false;
+                }
+                catch
+                {
+                    // Excel took some of them and refused another: nobody holds this scope then, so it puts back what it took.
+                    Dispose();
+                    throw;
+                }
             }
 
             public void Dispose()
