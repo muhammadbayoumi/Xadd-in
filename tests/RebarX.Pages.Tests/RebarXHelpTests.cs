@@ -6,6 +6,7 @@ using mbi.rebarx.core;
 using mbi.rebarx.pages;
 using mbi.rebarx.project;
 using mbi.rebarx.ui;
+using mbi.window.core;
 using mbi.window.pages;
 using Xunit;
 
@@ -13,6 +14,30 @@ namespace RebarX.Pages.Tests
 {
     public sealed partial class RebarXProductPagesTests
     {
+        [Fact]
+        public void Pile_details_follow_the_same_column_as_help()
+        {
+            Open();
+            _pages.Opened("piles");
+            var cursor = _pages.Content.Page("piles").Selection;
+            var cell = PileCell("P-01");
+            string[] At(PageSelection selection)
+            {
+                _events.Clear();
+                cursor.Select(selection, SelectionSource.Page);
+                Assert.Contains("rebarx.details", _events);
+                var body = Details;
+                var words = body.Sections.Last();
+                Assert.Equal(FactsLook.Words, words.Look);
+                Assert.Equal("Every column", words.Title);
+                Assert.Equal(Help.Sections.Last().Facts.Select(f => (f.Name, f.Value, f.Current)),
+                    words.Facts.Select(f => (f.Name, f.Value, f.Current)));
+                Assert.StartsWith(selection.Column, words.Facts.Single(f => f.Current).Name);
+                return PileGuideTests.Labels(body).Select(l => l.Text).ToArray();
+            }
+            Assert.Equal(At(cell), At(new PageSelection(cell.TableId, cell.Key, cell.SheetRow, "Toe")));
+        }
+
         private RebarXParts HelpParts()
         {
             Open("12-three-types");

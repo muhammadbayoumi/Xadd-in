@@ -22,7 +22,7 @@ namespace RebarX.Pages.Tests
     {
         private static readonly NumberFormatInfo Numbers = NumberFormatInfo.InvariantInfo;
 
-        private static RebarXReads Case(int number, Action<RebarXReads, EditService> check = null)
+        internal static RebarXReads Case(int number, Action<RebarXReads, EditService> check = null)
         {
             string name = typeof(RebarXDetailsTests).Assembly.GetManifestResourceNames().Single(n => n.StartsWith($"Cases/{number:00}-"));
             string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".xlsx");
@@ -49,11 +49,14 @@ namespace RebarX.Pages.Tests
             var body = RebarXDetails.Of(read, schema == Piles ? "piles" : "cage",
                 new PageSelection(schema.TableId, row.Key, row.SheetRow), numbers ?? Numbers);
             Assert.Equal(FactsLook.Values, body.Look);
-            Assert.Single(body.Sections);
+            if (schema == Piles) Assert.Equal(3, body.Sections.Count);
+            else Assert.Empty(Assert.Single(body.Sections).Sketches);
             return body;
         }
 
-        private static string Values(FactsBody body) => string.Join("|", body.Sections.Single().Facts.Select(f => f.Value));
+        private static System.Collections.Generic.IReadOnlyList<Fact> NumbersOf(FactsBody body) => body.Sections[body.Sections.Count == 1 ? 0 : 1].Facts;
+
+        private static string Values(FactsBody body) => string.Join("|", NumbersOf(body).Select(f => f.Value));
 
         [Fact]
         public void Simple_pile_and_its_three_zones()
@@ -103,17 +106,17 @@ namespace RebarX.Pages.Tests
         public void Missing_and_invalid_inputs()
         {
             Assert.Equal("0–9 mm|–|–|–|–|–|–|–|–", Values(Show(Case(18).Current, SpiralZones)));
-            Assert.DoesNotContain(Show(Case(8).Current, Piles).Sections.Single().Facts, f => f.Name == "Pile cap");
+            Assert.DoesNotContain(NumbersOf(Show(Case(8).Current, Piles)), f => f.Name == "Pile cap");
             Assert.Contains("|-2.01 m|9091 mm|", Values(Show(Case(13).Current, Piles)));
             var reads = Case(1).Current.Reads.ToDictionary(p => p.Key, p => p.Value);
             reads[Piles] = ReadResult.Of(Sheet.Read(Piles, Sheet.Row("A", "P1", 10, 20, -2), Sheet.Row("B", "P9", 10, 20, -2, -11)));
             var read = RebarXRead.Of(reads, TextHasher.Instance);
-            Assert.DoesNotContain(Show(read, Piles).Sections.Single().Facts, f => new[] { "Toe", "Cage bottom", "Below the cage" }.Contains(f.Name));
+            Assert.DoesNotContain(NumbersOf(Show(read, Piles)), f => new[] { "Toe", "Cage bottom", "Below the cage" }.Contains(f.Name));
             Assert.Equal("P9|10.000 m|20.000 m|-2.00 m|-11.00 m", Values(Show(read, Piles, 1)));
         }
 
         // The simple pile with some tables typed anew, and one of its settings.
-        private static RebarXRead Typed(string setting, object choice, params (TableSchema Table, object[][] Rows)[] tables)
+        internal static RebarXRead Typed(string setting, object choice, params (TableSchema Table, object[][] Rows)[] tables)
         {
             var reads = Case(1).Current.Reads.ToDictionary(p => p.Key, p => p.Value);
             var row = reads[Settings].Snapshot.Rows[0];
@@ -129,7 +132,7 @@ namespace RebarX.Pages.Tests
             return RebarXRead.Of(reads, TextHasher.Instance);
         }
 
-        private static string Of(FactsBody body, string name) => body.Sections.Single().Facts.SingleOrDefault(f => f.Name == name)?.Value;
+        private static string Of(FactsBody body, string name) => NumbersOf(body).SingleOrDefault(f => f.Name == name)?.Value;
 
         [Fact]
         public void A_full_bar_is_one_with_another_after_it_in_its_cage()
@@ -174,7 +177,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal("PC9", Values(Show(read, Piles, 2)));
             Assert.Equal("Pile", Show(read, Piles, 4).Title);
             var bare = RebarXDetails.Of(read, "piles", new PageSelection(Piles.TableId, "C", read.Reads[Piles].Snapshot.Rows[3].SheetRow), Numbers);
-            Assert.Equal(("Pile C", "This pile has no numbers yet."), (bare.Title, bare.None));
+            Assert.Equal(("Pile C", "This pile has no numbers yet."), (bare.Title, bare.Sections[1].Note));
         }
 
         [Fact]
@@ -194,8 +197,8 @@ namespace RebarX.Pages.Tests
             var empty = RebarXDetails.Of(read, "cage", null, Numbers);
             Assert.Equal("Details", empty.Title);
             Assert.Equal("Select a zone to see its numbers here.", empty.None);
-            Assert.Equal("Select a pile to see its numbers here.", RebarXDetails.Of(read, "piles", gone, Numbers).None);
-            Assert.Equal("Select a pile to see its numbers here.", RebarXDetails.Of(read, "piles", new PageSelection(Piles.TableId, "new"), Numbers).None);
+            Assert.Equal("Select a pile to see its numbers here.", RebarXDetails.Of(read, "piles", gone, Numbers).Sections[0].Note);
+            Assert.Equal("Select a pile to see its numbers here.", RebarXDetails.Of(read, "piles", new PageSelection(Piles.TableId, "new"), Numbers).Sections[0].Note);
             Assert.Equal("Select a zone in Cage or a pile in Piles to see its numbers here.", RebarXDetails.Of(null, "settings", gone, Numbers).None);
         }
 

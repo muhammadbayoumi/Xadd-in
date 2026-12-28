@@ -5,6 +5,7 @@ using System.Linq;
 using mbi.platform.editing;
 using mbi.platform.window;
 using mbi.rebarx.core;
+using mbi.rebarx.pages;
 using mbi.rebarx.ui.drawing;
 using mbi.rebarx.ui.results;
 using mbi.window.core;
@@ -27,11 +28,12 @@ namespace mbi.rebarx.ui
                 {
                     var rows = Rows(read, RebarXTables.Find(table));
                     int i = IndexOf(rows, chosen);
-                    if (i >= 0) return cage ? Zone(read, table, i, rows[i], numbers) : Pile(read, rows[i], numbers);
+                    if (i >= 0) return cage ? Zone(read, table, i, rows[i], numbers) : Pile(read, rows[i], numbers, chosen.Column);
                 }
             }
+            if (piles) return Pile(read, null, numbers, chosen?.Column);
             return new FactsBody("Details", new FactSection[0], cage ? "Select a zone to see its numbers here."
-                : piles ? "Select a pile to see its numbers here." : "Select a zone in Cage or a pile in Piles to see its numbers here.");
+                : "Select a zone in Cage or a pile in Piles to see its numbers here.");
         }
 
         // After rows were added or removed above it, another row stands at the kept place until the window tells the right one (#2627).
@@ -45,7 +47,7 @@ namespace mbi.rebarx.ui
         private static IReadOnlyList<RowSnapshot> Rows(RebarXRead read, TableSchema schema) =>
             read.Reads.TryGetValue(schema, out var result) ? result.Snapshot?.Rows ?? new RowSnapshot[0] : new RowSnapshot[0];
 
-        private static string Format(double? value, NumberFormatInfo numbers, string format = TableNumbers.Whole, string unit = " mm") =>
+        internal static string Format(double? value, NumberFormatInfo numbers, string format = TableNumbers.Whole, string unit = " mm") =>
             value == null || double.IsNaN(value.Value) || double.IsInfinity(value.Value)
                 ? DashText : new TableCells(RebarXTables.Piles, numbers).Shown(CellValue.FromNumber(value.Value), format) + unit;
 
@@ -121,8 +123,14 @@ namespace mbi.rebarx.ui
             return new FactsBody(title, new[] { new FactSection(null, facts, note: note) });
         }
 
-        private static FactsBody Pile(RebarXRead read, RowSnapshot row, NumberFormatInfo numbers)
+        private static FactsBody Pile(RebarXRead read, RowSnapshot row, NumberFormatInfo numbers, string column)
         {
+            var problems = row == null ? null : read.Reads[RebarXTables.Piles].Snapshot.Problems;
+            var guide = new FactSection(null, sketches: PileGuide.Of(row, numbers, problems),
+                note: row == null ? "Select a pile to see its numbers here." : null);
+            var words = RebarXHelp.EveryColumn(new TablePart(RebarXTables.Piles), column, out _);
+            if (row == null) return new FactsBody("Details", new[] { guide, words });
+
             var facts = new List<Fact>();
             double? Add(RowSnapshot source, string header, string format = TableNumbers.Whole, string unit = " mm")
             {
@@ -148,10 +156,15 @@ namespace mbi.rebarx.ui
             var type = typeIndex < 0 ? null : types[typeIndex];
             Add(type, "Diameter");
             var length = Add(type, "Cage length");
-            Add(row, "Easting", "0.000", " m");
-            Add(row, "Northing", "0.000", " m");
-            var cut = Add(row, "Cut-off", "0.00", " m");
-            var toe = Add(row, "Toe", "0.00", " m");
+            double? Metres(string id)
+            {
+                var spec = RebarXTables.Spec(PileTables.Piles, id);
+                return Add(row, spec.Header, spec.NumberFormat, " " + spec.Unit);
+            }
+            Metres(PileTables.X);
+            Metres(PileTables.Y);
+            var cut = Metres(PileTables.CutOff);
+            var toe = Metres(PileTables.Toe);
             if (cut.HasValue && toe.HasValue && length > 0)
             {
                 var levels = PileLevels.Of(cut.Value, toe.Value, length.Value, 0, null);
@@ -172,8 +185,8 @@ namespace mbi.rebarx.ui
                 facts.Add(new Fact(MassPerPile, Format(kg, numbers, "0.0", " kg")));
             }
             string title = row["Pile"].IsBlank ? "Pile" : "Pile " + Typed(row["Pile"]);
-            return facts.Count == 0 ? new FactsBody(title, new FactSection[0], "This pile has no numbers yet.")
-                : new FactsBody(title, new[] { new FactSection(null, facts) });
+            var values = new FactSection(null, facts, note: facts.Count == 0 ? "This pile has no numbers yet." : null);
+            return new FactsBody(title, new[] { guide, values, words });
         }
     }
 }

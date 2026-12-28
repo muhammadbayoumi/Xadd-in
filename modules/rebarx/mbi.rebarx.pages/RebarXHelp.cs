@@ -11,8 +11,9 @@ namespace mbi.rebarx.pages
 {
     internal static class RebarXHelp
     {
-        internal static FactsBody Of(TablePart part, string header)
+        internal static FactSection EveryColumn(TablePart part, string header, out string selected)
         {
+            selected = null;
             var columns = new List<(string Header, string Words)>();
             if (part != null)
             {
@@ -25,20 +26,27 @@ namespace mbi.rebarx.pages
                 }
             }
 
-            if (columns.Count == 0)
+            if (columns.Count == 0) return null;
+            int current = columns.FindIndex(c => StringComparer.OrdinalIgnoreCase.Equals(c.Header, header));
+            if (current < 0) current = 0;
+            selected = columns[current].Header;
+            var cells = new TableCells(part, NumberFormatInfo.InvariantInfo);
+            var all = columns.Select((c, i) => new Fact(cells.HeaderText(c.Header), c.Words, i == current));
+            return new FactSection("Every column", all, look: FactsLook.Words);
+        }
+
+        internal static FactsBody Of(TablePart part, string header)
+        {
+            var all = EveryColumn(part, header, out var selected);
+            if (all == null)
                 return new FactsBody("Help", new FactSection[0],
                     "Open Pile types, Cage, Piles or Pile caps to read about its columns.", FactsLook.Words);
 
-            var cells = new TableCells(part, NumberFormatInfo.InvariantInfo);
-            int current = columns.FindIndex(c => StringComparer.OrdinalIgnoreCase.Equals(c.Header, header));
-            if (current < 0) current = 0;
-            var selected = columns[current];
-            var card = new Fact(cells.HeaderText(selected.Header), selected.Words);
-            var all = columns.Select((c, i) => new Fact(cells.HeaderText(c.Header), c.Words, i == current));
-            return new FactsBody("About · " + selected.Header, new[]
+            var current = all.Facts.Single(f => f.Current);
+            var card = new Fact(current.Name, current.Value);
+            return new FactsBody("About · " + selected, new[]
             {
-                new FactSection(null, new[] { card }, card: true),
-                new FactSection("Every column", all)
+                new FactSection(null, new[] { card }, card: true), all
             }, look: FactsLook.Words);
         }
 
