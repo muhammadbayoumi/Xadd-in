@@ -10,6 +10,7 @@ using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbiXaddin.Core.Logging;
+using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.Interop;
 using Excel = Microsoft.Office.Interop.Excel;
 
@@ -144,11 +145,22 @@ namespace mbiXaddin.PlatformBridge
             finally { ComInterop.Release(body); }
         }
 
-        // Adds each planned row with ListRows.Add, then writes its given cells. A row at the end is added without a position,
+        // Adds the rows of a project's open workbook in a few calls (RowsInOneCall); else each planned row with ListRows.Add, then writes its given cells. A row at the end is added without a position,
         // the call that fills a table's insert row when it has no data row (8cf0da8d).
         private static WriteResult ApplyInserts(Excel.Worksheet worksheet, Excel.ListObject listObject, TableWritePlan plan)
         {
             if (worksheet.ProtectContents) return TableWriteMap.Locked(worksheet.Name);
+            if (RowsInOneCall.IsFor(plan.Inserts))
+            {
+                // No macro of the workbook's sorts the table between two of these calls. The project looks at it again by itself then (OpenProject.WriteTo).
+                Excel.Application app = null;
+                try
+                {
+                    app = worksheet.Application;
+                    using (WorksheetRenderer.BeginFastWrite(app)) return RowsInOneCall.Put(new ExcelTableRows(worksheet, listObject), plan.Inserts) ?? WriteResult.WrittenRows(plan.Inserted);
+                }
+                finally { ComInterop.Release(app); }
+            }
             Excel.ListRows rows = null;
             try
             {
@@ -204,7 +216,7 @@ namespace mbiXaddin.PlatformBridge
         }
 
         // One Value2 write for a block of cells, its corners counted within the body or the inserted row.
-        private static void SetBlock(Excel.Worksheet worksheet, Excel.Range within, TableCellBlock block)
+        internal static void SetBlock(Excel.Worksheet worksheet, Excel.Range within, TableCellBlock block)
         {
             Excel.Range first = null, last = null, target = null;
             try
