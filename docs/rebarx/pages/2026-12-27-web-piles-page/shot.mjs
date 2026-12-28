@@ -2,14 +2,14 @@
 // each look and size in sheets/, and one close-up for each line of crops.json in crops/. It installs nothing. v26 takes its
 // typefaces from the network. The other two's own pictures are kept in <folder>/v26 and <folder>/frame, to measure a close-up on.
 // What a picture shows that the owner has not answered yet stands in its caption: waits below, and "waits" of a line of crops.json.
-// usage: node shot.mjs <capture folder> [piles|pile-types]
+// usage: node shot.mjs <capture folder> [piles|pile-types|schedule]
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-const pageName = process.argv[3] ?? 'piles', types = pageName === 'pile-types';
-if (!process.argv[2] || !['piles', 'pile-types'].includes(pageName)) throw new Error('Expected a capture folder and piles or pile-types');
+const pageName = process.argv[3] ?? 'piles', types = pageName === 'pile-types', schedule = pageName === 'schedule';
+if (!process.argv[2] || !['piles', 'pile-types', 'schedule'].includes(pageName)) throw new Error('Expected a capture folder and piles, pile-types or schedule');
 const here = import.meta.dirname, folder = resolve(process.argv[2]), temp = mkdtempSync(join(tmpdir(), 'piles-page-'));
 const concept = pathToFileURL(join(here, '..', '2026-12-16-piles-module-concept-v26', 'v26.html')).href;
 const drawn = pathToFileURL(join(here, '..', '..', '..', 'platform', 'pages', '2026-12-26-web-window-frame', 'index.html')).href;
@@ -19,7 +19,13 @@ const looks = ['clay-light', 'clay-dark', 'mint-light', 'mint-dark'], high = { 1
 
 // Our states that the other two have, and how each comes to them. v26's piles are words, so in no cell of it can a person type,
 // choose from a list, mark a range or open a menu: refused, list, range and row-menu have nothing beside them.
-const v26States = types ? {
+const calculate = "document.querySelector('#v16calc').click()";
+const v26States = schedule ? {
+  rest: calculate,
+  edit: '',
+  grid: calculate + "; document.querySelector('#v24bbs').scrollIntoView({block:'center'})",
+  mass: calculate + "; document.querySelector('#main').scrollTop = document.querySelector('#main').scrollHeight",
+} : types ? {
   rest: '',
   'new-row': "document.querySelector('#v16newtype').click()",
   end: "const card = document.querySelector('#main .tbl'); card.scrollLeft = card.scrollWidth",
@@ -62,7 +68,7 @@ const send = (method, params = {}) => new Promise((done, failed) => { waiting[++
 const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
 ({ sessionId: session } = await send('Target.attachToTarget', { targetId, flatten: true }));
 await send('Page.enable');
-if (types) {
+if (types || schedule) {
   await send('Network.enable');
   await send('Network.setBlockedURLs', { urls: ['http://*', 'https://*'] });
 }
@@ -100,21 +106,27 @@ for (const look of looks) for (const width of [1100, 600]) {
   const [pack, theme] = look.split('-'), scale = scaleOf(`rest-${look}-${width}`);
   // The concept: its window alone, and the review's numbers, which lie over Add pile, are hidden. It is never lower than 600.
   for (const [state, way] of Object.entries(v26States)) {
+    if (schedule && state === 'grid' && (look !== 'clay-light' || width !== 1100)) continue;
     if (types && state !== 'rest' && (look !== 'clay-light' || width !== 1100)) continue;
     if (state === 'sidebar-over' && width > 600) continue;    // where it has room it makes the sidebar narrower instead
     const height = Math.max(600, high[width]);
     await open(concept, width + 28, height + 90, scale, theme === 'dark');
-    await run(`document.head.insertAdjacentHTML('beforeend', '<style>.rvpin { display: none !important }</style>'); document.querySelector('#dLook [data-v="${pack}"]').click(); document.querySelector('#recog')?.click(); document.querySelector('#side [data-pg="${types ? 'types' : 'piles'}"]')?.click(); 1`);
+    await run(`document.head.insertAdjacentHTML('beforeend', '<style>.rvpin { display: none !important }</style>'); document.querySelector('#dLook [data-v="${pack}"]').click(); document.querySelector('#recog')?.click(); document.querySelector('#side [data-pg="${schedule ? 'schedule' : types ? 'types' : 'piles'}"]')?.click(); 1`);
     const page = await run(`document.querySelector('#main').innerText + ' | ' + document.querySelector('#side [aria-current="page"]')?.textContent + ' | ' + document.querySelector('#win').dataset.look`);
-    const marks = types ? ['P1', 'P2', 'P3', 'New pile type'] : ['A-01', 'A-02', 'A-03', 'B-01', 'B-02'];
-    must(!page.includes('No RebarX element in this workbook') && marks.every(mark => page.includes(mark)) && page.endsWith(`${types ? 'Pile types3' : 'Piles'} | ${pack}`), `Wrong v26 page in ${look} at ${width}: ${page}`);
+    const marks = schedule ? ['RebarX_BBS', 'RebarX_MassBySize', 'RebarX_MassByType'] : types ? ['P1', 'P2', 'P3', 'New pile type'] : ['A-01', 'A-02', 'A-03', 'B-01', 'B-02'];
+    must(!page.includes('No RebarX element in this workbook') && marks.every(mark => page.includes(mark)) && (schedule ? page.endsWith(' | ' + pack) : page.endsWith(`${types ? 'Pile types3' : 'Piles'} | ${pack}`)), `Wrong v26 page in ${look} at ${width}: ${page}`);
+    if (schedule) {
+      await run("if (document.querySelector('#win').dataset.pane === 'open') document.querySelector('#tPane').click(); 1");
+      await still();
+    }
     await run(`{ ${way} }; 1`);
-    if (!types) must(await run(`Promise.all(['600 15px Poppins', '14px Inter'].map((font) => document.fonts.load(font))).then((found) => found.every((faces) => faces.length > 0), () => false)`), 'The typefaces of v26 did not come. They are on the network.');
+    if (!types && !schedule) must(await run(`Promise.all(['600 15px Poppins', '14px Inter'].map((font) => document.fonts.load(font))).then((found) => found.every((faces) => faces.length > 0), () => false)`), 'The typefaces of v26 did not come. They are on the network.');
     await still();
     const box = await boxOf(`document.querySelector('#win')`);
     must(Math.round(box[2]) === width && Math.round(box[3]) === height, `v26's window is ${box[2]} × ${box[3]} and not ${width} × ${height}.`);
     keep('v26', `${state}-${look}-${width}`, await shoot(box));
   }
+  if (schedule) continue;
   // The frame: its page draws each picture again with its own code, one under the other, so none is made smaller.
   await open(drawn, 1240, 900, scale, theme === 'dark');
   await run(`document.head.insertAdjacentHTML('beforeend', '<style>.two { grid-template-columns: 1fr !important } .in { max-width: 1140px !important } * { animation: none !important; transition: none !important }</style>'); 1`);
@@ -142,10 +154,16 @@ async function draw(file, style, body) {
   await still();
   writeFileSync(file, await shoot(await boxOf('document.body')));
 }
-if (types) {
-  const out = join(here, '..', '2026-12-28-web-pile-types', 'sheets');
+if (types || schedule) {
+  const out = join(here, '..', schedule ? '2026-12-28-web-schedule' : '2026-12-28-web-pile-types', 'sheets');
   mkdirSync(out, { recursive: true });
-  const states = {
+  const states = schedule ? {
+    rest: ['rest', 'Bar schedule · up to date'],
+    edit: ['edit', 'After an edit · old rows and Calculate'],
+    partial: ['rest', 'Case 18 · spiral and rings omitted · v26 example alongside'],
+    start: ['rest', 'New project · v26 has only the example schedule'],
+    mass: ['mass', 'Mass by bar size and by pile type'],
+  } : {
     rest: ['rest', 'Pile types with Drawing open'],
     end: ['end', 'Scrolled to the last column'],
     refused: ['rest', 'Refused Diameter · v26 has no in-place editor'],
@@ -158,16 +176,27 @@ if (types) {
   };
   for (const look of looks) for (const width of [1100, 600]) {
     for (const [state, [reference, title]] of Object.entries(states)) {
-      if (state !== 'rest' && (look !== 'clay-light' || width !== 1100)) continue;
-      const key = `${look}-${width}`, file = state === 'rest' ? key : state;
+      if (!schedule && state !== 'rest' && (look !== 'clay-light' || width !== 1100)) continue;
+      const key = `${look}-${width}`, file = schedule ? state + '-' + key : state === 'rest' ? key : state;
       const panels = [[mine(`${state}-${key}`), `Build 18 · ${look.replace('mint', 'supabase')} · ${width} × ${high[width]}`],
         [theirs.v26[`${reference}-${key}`], `Concept v26 · ${look} · ${width} × ${Math.max(600, high[width])}`]];
-      if (state === 'rest') panels.push([theirs.frame['rest-' + key], 'Approved frame · shell only']);
+      if (!schedule && state === 'rest') panels.push([theirs.frame['rest-' + key], 'Approved frame · shell only']);
       await draw(join(out, file + '.png'), 'body { padding: 16px } main { display:flex; gap:16px } img { display:block; margin-top:8px } h1 { font-size:18px; margin:0 0 12px }',
         `<h1>${text(title)}</h1><main>${panels.map(([png, label]) => `<figure>${text(label)}${image(png, 'width=' + width)}</figure>`).join('')}</main>`);
     }
   }
-  console.log('8 Pile types sheets and 8 states drawn offline.');
+  if (schedule) {
+    const name = 'rest-clay-light-1100';
+    for (const [spot, top, height] of [['copy', 0, 45], ['stamp', 45, 350]]) {
+      await draw(join(out, spot + '.png'),
+        'body { padding: 12px } figure { overflow:hidden; height:' + height + 'px } img { display:block; margin-top:-' + top + 'px }',
+        [['Build 18', mine(name)], ['Concept v26', theirs.v26[name]]].map(([label, png]) =>
+          `<p>${label}</p><figure>${image(png, 'width=1100')}</figure>`).join(''));
+    }
+    await draw(join(out, 'grid.png'), 'body { display:flex; gap:12px; padding:12px } img { display:block }',
+      `<figure>Build 18 · case 01${image(mine(name), 'width=1100')}</figure><figure>Concept v26 · schedule scrolled into view${image(theirs.v26['grid-clay-light-1100'], 'width=1100')}</figure>`);
+  }
+  console.log(schedule ? '40 Bar schedule pairs and 3 details drawn offline.' : '8 Pile types sheets and 8 states drawn offline.');
   await stop();
 }
 for (const each of ['sheets', 'crops']) { rmSync(join(here, each), { recursive: true, force: true }); mkdirSync(join(here, each)); }
