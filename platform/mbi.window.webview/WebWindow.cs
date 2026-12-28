@@ -88,6 +88,14 @@ namespace mbi.window.webview
         /// <summary>Whether the user's close waits in sight for a decision about the projects.</summary>
         internal Func<bool> AsksBeforeClosing { get; set; }
 
+        /// <summary>In front of the others, also from the taskbar. Not one that is hidden, or that already goes.</summary>
+        internal void ComeInSight()
+        {
+            if (IsDisposed || !Visible || Opacity == 0) return;
+            if (WindowState == FormWindowState.Minimized) _api.Restore(Handle);
+            Activate();
+        }
+
         /// <summary>Continues the user's close once the projects have been dealt with.</summary>
         internal void CloseAsked()
         {

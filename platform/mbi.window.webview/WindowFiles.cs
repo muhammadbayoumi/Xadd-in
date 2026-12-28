@@ -38,6 +38,9 @@ namespace mbi.window.webview
         /// <inheritdoc/>
         public void Minimize() => _window.WindowState = FormWindowState.Minimized;
 
+        /// <inheritdoc/>
+        public void ComeInSight() => _window.ComeInSight();
+
         private string Ask(Func<FileDialog> make)
         {
             if (_window.IsDisposed) return null;

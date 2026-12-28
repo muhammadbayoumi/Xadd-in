@@ -73,6 +73,7 @@ namespace Window.Web.Tests
         }
         void IWindowHost.AskWhatToOpen(Action<string> chosen) { Assert.False(receiving); chosen(choice); }
         void IWindowHost.Minimize() => Assert.False(receiving);
+        void IWindowHost.ComeInSight() => Assert.False(receiving);
 
         private FrameProject Make(OpenProject project)
         {

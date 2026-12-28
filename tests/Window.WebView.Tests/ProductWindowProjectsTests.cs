@@ -35,6 +35,7 @@ namespace Window.WebView.Tests
         private FakeBrowser browser;
         private string choice;
         private int read, dialogs;
+        private Action during;
         private readonly List<string> found = new();
         private string Frame => browser.Did.LastOrDefault(m => m.StartsWith("{\"t\":\"frame\"")) ?? "";
         private bool Asking => Frame.Contains("\"ask\":");
@@ -287,6 +288,42 @@ namespace Window.WebView.Tests
             Assert.True(projects.All.Single().HasUnsavedWork);
         }
 
+        // The taskbar closes a window that is minimized, and nobody would see the question, or why it did not close.
+        [Fact]
+        public void A_minimized_window_comes_in_sight_with_the_question_and_with_a_save_that_failed()
+        {
+            Start();
+            Change();
+            Window.WindowState = FormWindowState.Minimized;
+            CloseByUser();
+            Wait(() => Asking);
+            Pump();
+            Assert.Equal(FormWindowState.Normal, Window.WindowState);
+            Window.WindowState = FormWindowState.Minimized;
+            CloseByUser();
+            Pump();
+            Assert.Equal(FormWindowState.Normal, Window.WindowState);
+            choice = Path.Combine(folder, "missing", "Tower A.xlsx");
+            during = () => Window.WindowState = FormWindowState.Minimized;
+            Press("action");
+            Wait(() => Frame.Contains("project.not-saved"));
+            Pump();
+            Assert.Equal(FormWindowState.Normal, Window.WindowState);
+        }
+
+        [Fact]
+        public void A_minimized_window_with_nothing_unsaved_closes_where_it_is()
+        {
+            Start();
+            var states = new List<FormWindowState>();
+            Window.WindowState = FormWindowState.Minimized;
+            Window.Resize += (_, _) => states.Add(Window.WindowState);
+            CloseByUser();
+            Pump();
+            Assert.True(Window.IsDisposed);
+            Assert.DoesNotContain(FormWindowState.Normal, states);
+        }
+
         // A fault as the question is prepared, each time: the user can still close, and the work comes back.
         [Fact]
         public void A_question_that_cannot_be_asked_does_not_keep_the_window_open()
@@ -335,9 +372,10 @@ namespace Window.WebView.Tests
             Assert.Equal(FileName, Assert.Single(found));
         }
 
-        void IWindowHost.AskWhere(string name, string path, Action<string, bool> chosen) { dialogs++; chosen(choice, false); }
+        void IWindowHost.AskWhere(string name, string path, Action<string, bool> chosen) { dialogs++; during?.Invoke(); chosen(choice, false); }
         void IWindowHost.AskWhatToOpen(Action<string> chosen) { dialogs++; chosen(null); }
         void IWindowHost.Minimize() => Window.WindowState = FormWindowState.Minimized;
+        void IWindowHost.ComeInSight() => Window.ComeInSight();
         public string Name => "Sheets";
         public IOpenBook Find(string path) { found.Add(path); return null; }
         public IReadOnlyList<IOpenBook> All(out bool isWhole) { isWhole = true; return Array.Empty<IOpenBook>(); }

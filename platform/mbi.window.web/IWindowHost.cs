@@ -14,5 +14,10 @@ namespace mbi.window.web
 
         /// <summary>Minimizes the window.</summary>
         void Minimize();
+
+        /// <summary>
+        /// The page asks the user something about closing. The window can be minimized then, or behind another: the taskbar closes it there too.
+        /// </summary>
+        void ComeInSight();
     }
 }

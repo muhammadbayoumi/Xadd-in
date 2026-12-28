@@ -165,7 +165,8 @@ namespace mbi.window.webview
             {
                 asking = Window.BrowserSilent?.Invoke() != true && _talk.CloseAll(close =>
                 {
-                    if (close) Window.Post(() => ModuleGuard.Run(_log, "Closing the window", Window.CloseAsked));
+                    // Not closed: something in the window says why, or still asks.
+                    Window.Post(() => ModuleGuard.Run(_log, "Closing the window", close ? (Action)Window.CloseAsked : Window.ComeInSight));
                 });
             });
             return asking;
