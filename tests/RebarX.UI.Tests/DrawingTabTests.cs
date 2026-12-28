@@ -461,8 +461,7 @@ namespace RebarX.UI.Tests
                 Assert.Empty(context.Warnings);
                 Assert.Equal(new[] { "P1" }, picker.Items.Cast<string>());
                 Assert.True(sections.IsDisposed);
-                Assert.Equal((false, true), (Views(body)[0].Checked, Views(body)[1].Checked));
-                Assert.Equal(2, Views(body).Length);
+                Assert.Equal(new[] { false, true, false }, Views(body).Select(view => view.Checked));
             }
         });
 
@@ -505,7 +504,7 @@ namespace RebarX.UI.Tests
                 Assert.Empty(context.Warnings);
                 Assert.Equal(new[] { "P1", "P2" }, picker.Items.Cast<string>());
                 Assert.Same(sections, Views(body)[2]);
-                Assert.Equal(new[] { false, false, true }, Views(body).Select(view => view.Checked));
+                Assert.Equal(new[] { false, false, true, false }, Views(body).Select(view => view.Checked));
                 AssertSame(Sheet3OfP2(changed), Sheet3Shown(body));
             }
         });
@@ -537,7 +536,7 @@ namespace RebarX.UI.Tests
                 Assert.Empty(context.Warnings);
                 Assert.Equal(new[] { "P1", "P2" }, picker.Items.Cast<string>());
                 Assert.Same(sections, Views(body)[2]);
-                Assert.Equal(new[] { false, false, true }, Views(body).Select(view => view.Checked));
+                Assert.Equal(new[] { false, false, true, false }, Views(body).Select(view => view.Checked));
                 AssertSame(Sheet3OfP2(changed), Sheet3Shown(body));
             }
         });

@@ -281,6 +281,37 @@ namespace RebarX.UI.Tests
             Assert.Null(noSheet);
         }
 
+        /// <summary>One extra line moves the last fitting project notes to a complete lists sheet.</summary>
+        [Fact]
+        public void ScheduleNoteUsesOneLine()
+        {
+            var original = Of(References(0));
+            var type = original.Schedule.Types.Single();
+            int own = SheetNotes.Lines(type, original.Schedule.Preferences, Array.Empty<string>()).Count;
+            int count = 0;
+            while (true)
+            {
+                mbi.rebarx.ui.drawing.RebarXSheet2.Column(own + 1 + count + 1, original.Revisions, 0, original.Schedule.KeyPlan(type), out double over);
+                if (over > 0) break;
+                count++;
+            }
+            var notes = Enumerable.Range(1, count).Select(i => "Note " + i).ToArray();
+            var sheets = Of(References(0), Example.Settings(Example.SettingsRow().Concat(new object[]
+            {
+                "Bridge", null, null, null, string.Join("\n", notes)
+            }).ToArray()));
+            string[] Lines(PlatformSheet page) => page.Viewports[0].Scene.Layers.Single(l => l.Id == "block.notes")
+                .Primitives.OfType<mbi.platform.drawing.Label>().Select(l => l.Text).ToArray();
+            var printed = Lines(sheets.SheetOf("P1", out _));
+            Assert.Contains("BAR SCHEDULE: SEE SHEET 3.", printed);
+            Assert.Equal(printed, Lines(sheets.ScheduleSheetOf("P1", out _)));
+            Assert.Equal("Sheet 4", sheets.ListsSheetView("P1"));
+            var extra = sheets.ListsSheetOf("P1", out _);
+            var all = extra.Viewports.SelectMany(v => v.Scene.Layers).SelectMany(l => l.Primitives)
+                .OfType<mbi.platform.drawing.Label>().Select(l => l.Text.Trim()).ToArray();
+            Assert.All(notes, note => Assert.Contains(note, all));
+        }
+
         /// <summary>Overflowing documents have a continuation and a single warning.</summary>
         [Theory]
         [InlineData(200, false)]
@@ -324,8 +355,8 @@ namespace RebarX.UI.Tests
             string detail = Assert.Single(sheets.ListWarnings).Value.Detail;
             Assert.EndsWith(end, detail);
             PileTypeSchedule type = sheets.Schedule.Types.Single();
-            var own = SheetNotes.Lines(type, sheets.Schedule.Preferences, new string[0]);
-            var fit = mbi.rebarx.ui.drawing.RebarXListsSheet.Fit(type, SheetNotes.Lines(type, sheets.Schedule.Preferences, sheets.Notes), own,
+            var own = SheetNotes.Lines(type, sheets.Schedule.Preferences, new string[0], 3);
+            var fit = mbi.rebarx.ui.drawing.RebarXListsSheet.Fit(type, SheetNotes.Lines(type, sheets.Schedule.Preferences, sheets.Notes, 3), own,
                                            sheets.Revisions, sheets.References, sheets.Schedule.KeyPlan(type));
             int left = mbi.rebarx.ui.drawing.RebarXListsSheet.Of(fit, sheets.Title, sheets.Parties, sheets.Version).UnprintedNotes;
             Assert.InRange(left, 1, typed - 1);
