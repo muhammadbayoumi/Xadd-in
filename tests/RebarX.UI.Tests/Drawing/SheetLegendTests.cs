@@ -29,6 +29,7 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData("B = 5 A = 6 B = 7", "A, B", "SHAPE DIMENSIONS (BS 8666), mm")]
         [InlineData("(01) 12 H25", "(01)", "BAR MARK")]
         [InlineData("CAP TOP 0.425", "0.425", "LEVEL, m")]
+        [InlineData("TOE \u221221.500", "\u221221.500", "LEVEL, m")]
         public void FromView(string text, string symbol, string meaning)
         {
             var none = Array.Empty<string>();
@@ -36,6 +37,16 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(meaning, entry.Meaning);
             Assert.Equal(meaning == "LEVEL, m", entry.Level);
             Assert.DoesNotContain(SheetLegend.Of(Type, new[] { View("OTHER") }, none), e => e.Symbol == symbol);
+        }
+
+        /// <summary>The end of a decimal is not a number of bars, and brackets inside a text are not a bar mark.</summary>
+        [Theory]
+        [InlineData("1.25 H25")]
+        [InlineData("SECTION (2)")]
+        public void NotASymbol(string text)
+        {
+            var entries = SheetLegend.Of(Type, new[] { View(text) }, Array.Empty<string>());
+            Assert.Equal(new[] { "NTS", "REV", "CHK", "APP", "NO." }, entries.Select(e => e.Symbol));
         }
 
         /// <summary>Continuation lines do not count toward the steel note number.</summary>
