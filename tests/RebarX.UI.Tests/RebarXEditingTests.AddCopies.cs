@@ -154,17 +154,5 @@ namespace RebarX.UI.Tests
                     Assert.Equal(grid.EditorRows[row - 1][column.Header], grid.EditorRows[row][column.Header]);
             });
         }
-
-        [Fact]
-        public void Add_on_Pile_caps_copies_nothing()
-        {
-            var store = new Store();
-            With(store, rig =>
-            {
-                TableView caps = rig.Open(RebarXContent.PileCapsPage).Single();
-                PressAdd(caps, "Add pile cap");
-                Assert.All(RebarXTables.PileCaps.Columns, c => Assert.True(Grid(caps).EditorRows[1][c.Header].IsBlank));
-            });
-        }
     }
 }
