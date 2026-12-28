@@ -305,7 +305,7 @@ namespace mbi.rebarx.pages
             BodyChanged?.Invoke(RebarXTabs.PlanId);
             BodyChanged?.Invoke(RebarXTabs.DrawingId);
             BodyChanged?.Invoke(RebarXPages.DrawingPage);
-            BodyChanged?.Invoke(RebarXTabs.DetailsId);
+            RefreshFacts();
             foreach (var page in _inputs)
                 if (page.Follows(change)) BodyChanged?.Invoke(page.Id);
         }

@@ -321,7 +321,7 @@ namespace RebarX.Pages.Tests
             Open();
             var before = Plan.Shown.Parts.Single().Scene;
             Edit();
-            Assert.Equal(new[] { "count 4", "rebarx.plan", "rebarx.drawing", "drawing", "rebarx.details", "pile-types", "cage" }, _events);
+            Assert.Equal(new[] { "count 4", "rebarx.plan", "rebarx.drawing", "drawing", "rebarx.details", "rebarx.help", "pile-types", "cage" }, _events);
             var moved = Plan.Shown.Parts.Single().Scene;
             Assert.NotSame(before, moved);
             Edit("Cut-off");

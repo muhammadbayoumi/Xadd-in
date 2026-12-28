@@ -14,6 +14,7 @@
 .facts h3, .facts figcaption { margin: 14px 0 4px; font-size: 12px; font-weight: 600; color: var(--color-muted-foreground); }
 .facts .guides { display: flex; flex-wrap: wrap; column-gap: 14px; }
 .facts[data-tight] .guides { justify-content: center; }
+.facts .guides + dl { margin-top: 12px; }
 .facts figure { margin: 0; flex: none; pointer-events: none; user-select: none; }
 .facts svg { display: block; font-kerning: none; font-variant-ligatures: none; }
 .facts dl, .facts dd { margin: 0; }
