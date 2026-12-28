@@ -752,6 +752,9 @@ namespace Window.Pages.Tests
             _window.Run();
             Assert.Contains("P1 800", Here);
             Assert.StartsWith("Saved", _one.State.Text);
+
+            // The file settled what the busy Excel had left open.
+            Assert.Equal("Read from Excel: 1 value changed in Types.", Says);
         }
 
         [Fact]
@@ -1032,6 +1035,37 @@ namespace Window.Pages.Tests
             _rig.Files.HeldOpening.SetResult(true);
             Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return _rig.Projects.All.Count == 0; }, TimeSpan.FromSeconds(20)));
             Assert.Equal((3, "P1 900; P2 700"), (Book.Saves, File()));
+        }
+
+        // Two saves there, each read in its time, and a closing: it waits until the second is read too, and has nothing to ask then.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_closing_waits_until_nothing_runs_and_stops_where_one_of_them_failed(bool isRead)
+        {
+            Press(_one.OpenThere);
+            var first = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            var second = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            _rig.Files.HeldOpening = first;
+            Book.Sheets.Type("types", "P1", "Diameter", 800);
+            Book.Save();
+            Book.Sheets.Type("types", "P1", "Diameter", 900);
+            Book.Save();
+            _places.Later = (time, action) => { };
+            Assert.True(new ButtonSlot(ButtonScope.PerProduct, "a", null, _one.Close.Action).Press());
+            int openings = _rig.Files.Openings.Count;
+            _rig.Files.HeldOpening = second;
+            first.SetResult(true);
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return _rig.Files.Openings.Count > openings; }, TimeSpan.FromSeconds(20)));
+            _window.Run();
+            Assert.Equal((0, 1), (_window.Asked.Count, _rig.Projects.All.Count));
+            if (!isRead) _rig.Files.OpeningProblem = FileProblem.Held;
+            second.SetResult(true);
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return isRead ? _rig.Projects.All.Count == 0 : Says.Contains("could not be read"); }, TimeSpan.FromSeconds(20)));
+            _window.Run();
+
+            // One that failed is shown, and nothing is asked over it.
+            Assert.Equal((0, isRead ? 0 : 1), (_window.Asked.Count, _rig.Projects.All.Count));
         }
 
         // The question names Tower A. Before it is answered, Ramp gets something from Excel: Don't save lets go of Tower A's changes, and Ramp is asked about.
