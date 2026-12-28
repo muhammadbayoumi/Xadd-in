@@ -10,6 +10,15 @@ namespace Window.WebView.Tests
     internal sealed class FakeFrame : IWindowFrameApi
     {
         public bool Maximized;
+        public bool TakesIdentity = true;
+        public readonly List<string> Identities = new List<string>();
+
+        public bool SetTaskbarIdentity(IntPtr hwnd, string id)
+        {
+            Identities.Add(id);
+            return TakesIdentity;
+        }
+
         public readonly List<int> Commands = new List<int>();
         public readonly List<IntPtr> Leaves = new List<IntPtr>();
         public readonly List<(IntPtr Window, int Message, int Hit)> Passed = new List<(IntPtr, int, int)>();

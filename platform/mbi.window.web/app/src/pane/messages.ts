@@ -18,6 +18,19 @@ export interface Choice {
 }
 
 export interface PaneToPage {
+  facts: {
+    project: string;
+    tab: string;
+    title: string;
+    none: string | null;
+    words: boolean;
+    sections: {
+      title: string | null;
+      card: boolean;
+      note: string | null;
+      facts: { name: string; value: string; now: boolean }[];
+    }[];
+  };
   findings: {
     project: string;
     tab: string;
