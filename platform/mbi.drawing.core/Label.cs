@@ -3,6 +3,19 @@ using System.Linq;
 
 namespace mbi.platform.drawing
 {
+    /// <summary>How a label participates in an annotation fit.</summary>
+    public enum AnnotationKind
+    {
+        /// <summary>A figure or callout that must remain visible.</summary>
+        Required,
+        /// <summary>The heading that wraps to the available width.</summary>
+        Title,
+        /// <summary>The explanation that gives way first.</summary>
+        Note,
+        /// <summary>A mark that can move away from other labels.</summary>
+        Mark
+    }
+
     /// <summary>Which point of a label's box sits on its anchor, read along the label's own direction.</summary>
     public enum LabelAlignment
     {
@@ -43,6 +56,22 @@ namespace mbi.platform.drawing
     public sealed class Label : Primitive
     {
         private readonly double reach;
+
+        /// <summary>The label's role when arranging annotations independently of its colour and alignment.</summary>
+        public AnnotationKind Annotation { get; private set; }
+
+        internal Point2? LeaderFrom { get; private set; }
+        internal Primitive Leader { get; private set; }
+
+        /// <summary>Returns a copy with a layout role, a point to connect when displaced and any leader to replace.</summary>
+        public Label WithAnnotation(AnnotationKind kind, Point2? from = null, Primitive leader = null)
+        {
+            var copy = (Label)MemberwiseClone();
+            copy.Annotation = kind;
+            copy.LeaderFrom = from;
+            copy.Leader = leader;
+            return copy;
+        }
 
         /// <summary>
         /// Where a label's box sits from its anchor, as fractions of the box's width and height along the label's own
