@@ -1,14 +1,15 @@
-# 15-even-rings: printed by RebarX at `cc6346ac`
+# 15-even-rings: printed by RebarX at `01db725c`
 
 **Against expected.json: matches**
 
 ## Sheets
 
 - P1 - Sheet 2: [PDF](<P1 - Sheet 2.pdf>), [PNG](<P1 - Sheet 2.png>)
+- P1 - Sheet 3: [PDF](<P1 - Sheet 3.pdf>), [PNG](<P1 - Sheet 3.png>)
 
 ## RebarX's findings
 
-None.
+- Warning Z-09: P1's rings are 1,785 mm apart from 0 to 9,000 mm. You entered 2,000 mm. Settings spreads them evenly, with a ring at both ends of the zone. Choose From top to keep 2,000 mm.
 
 ## Bar bending schedule
 

@@ -113,7 +113,7 @@ namespace RebarX.UI.Tests
                 Assert.Contains("*.pdf", filter);
 
                 string path = Path.Combine(_folder, fileName);
-                Assert.Equal(new[] { path, Path.Combine(_folder, "Tower A - Warnings.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
+                Assert.Equal(new[] { path, Path.Combine(_folder, "Tower A - P1 - Sheet 3.pdf"), Path.Combine(_folder, "Tower A - Warnings.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
                 using (PdfDocument pdf = PdfDocument.Open(File.ReadAllBytes(path)))
                 {
                     Assert.Equal(1, pdf.NumberOfPages);
@@ -159,7 +159,7 @@ namespace RebarX.UI.Tests
                 Assert.Contains("*.pdf", filter);
 
                 string path = Path.Combine(_folder, fileName);
-                Assert.Equal(new[] { path, Path.Combine(_folder, "Tower A - Warnings.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
+                Assert.Equal(new[] { path, Path.Combine(_folder, "Tower A - P1 - Sheet 3.pdf"), Path.Combine(_folder, "Tower A - Warnings.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
                 using (PdfDocument pdf = PdfDocument.Open(File.ReadAllBytes(path)))
                 {
                     Assert.Equal(1, pdf.NumberOfPages);
@@ -196,6 +196,7 @@ namespace RebarX.UI.Tests
                 Assert.Contains(Squeezed("8. WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER."
                                          + " 9. RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S."
                                          + " 10. CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm."
+                                         + " 11. BAR SCHEDULE: SEE SHEET 3."
                                          + " PROJECT NOTES: " + Typed[4] + " " + Typed[5]), text);
                 Assert.Empty(context.Errors);
             }
@@ -217,7 +218,7 @@ namespace RebarX.UI.Tests
                 Assert.Contains("*.pdf", filter);
 
                 string path = Path.Combine(_folder, fileName);
-                Assert.Equal(new[] { path, Path.Combine(_folder, "Tower A - Warnings.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
+                Assert.Equal(new[] { path, Path.Combine(_folder, "Tower A - P1 - Sheet 3.pdf"), Path.Combine(_folder, "Tower A - Warnings.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
                 using (PdfDocument pdf = PdfDocument.Open(File.ReadAllBytes(path)))
                 {
                     Assert.Equal(1, pdf.NumberOfPages);
@@ -245,7 +246,7 @@ namespace RebarX.UI.Tests
             {
                 Assert.True(Slot(Export(content)).Press());
                 Assert.Equal("Bridge - P1 - Sheet 2.pdf", Assert.Single(context.Asked).FileName);
-                Assert.Equal(new[] { Path.Combine(_folder, "Bridge - P1 - Sheet 2.pdf"), Path.Combine(_folder, "Bridge - Warnings.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
+                Assert.Equal(new[] { Path.Combine(_folder, "Bridge - P1 - Sheet 2.pdf"), Path.Combine(_folder, "Bridge - P1 - Sheet 3.pdf"), Path.Combine(_folder, "Bridge - Warnings.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
             }
         }
 
@@ -265,20 +266,23 @@ namespace RebarX.UI.Tests
 
                 Assert.Empty(context.Errors);
                 // The three drawings and the ring warning, with no temporary file or backup beside them.
-                Assert.Equal(new[] { dwg, dxf, pdf, Path.Combine(_folder, "Bridge - Warnings.pdf") }.OrderBy(p => p), Directory.GetFiles(_folder).OrderBy(p => p));
+                Assert.Equal(new[] { dwg, dxf, pdf, dwg.Replace("Sheet 2", "Sheet 3"), dxf.Replace("Sheet 2", "Sheet 3"), pdf.Replace("Sheet 2", "Sheet 3"), Path.Combine(_folder, "Bridge - Warnings.pdf") }.OrderBy(p => p), Directory.GetFiles(_folder).OrderBy(p => p));
                 using (PdfDocument document = PdfDocument.Open(File.ReadAllBytes(pdf))) Assert.Equal(1, document.NumberOfPages);
                 Assert.NotEmpty(DwgReader.Read(dwg, null).Entities);
                 Assert.NotEmpty(DxfReader.Read(dxf, null).Entities);
             }
         }
 
-        [Fact]
-        public void ExportCad_DxfLocked_KeepsTheEarlierPair()
+        /// <summary>Locking either DXF restores any earlier files and leaves no new ones.</summary>
+        [Theory]
+        [InlineData(2)]
+        [InlineData(3)]
+        public void ExportCad_DxfLocked_KeepsTheEarlierPair(int lockedSheet)
         {
             // #1315 rule 4: a failed export leaves the folder as it was. The DXF is open in a CAD program; the DWG is moved
             // first, and is put back when the DXF cannot be replaced.
             string dwg = Path.Combine(_folder, "Bridge - P1 - Sheet 2.dwg");
-            string dxf = Path.Combine(_folder, "Bridge - P1 - Sheet 2.dxf");
+            string dxf = Path.Combine(_folder, $"Bridge - P1 - Sheet {lockedSheet}.dxf");
             File.WriteAllText(dwg, "earlier dwg");
             File.WriteAllText(dxf, "earlier dxf");
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
@@ -353,22 +357,22 @@ namespace RebarX.UI.Tests
                 ComboBox picker = body.Controls.OfType<ComboBox>().Single();
                 Assert.Equal(new[] { "P1", "P5" }, picker.Items.Cast<string>());
                 Control views = body.Controls.Cast<Control>().Single(c => c.AccessibleName == "View");
-                Assert.Equal(new[] { "Elevation and sections", "Sheet 2" }, views.Controls.OfType<RadioButton>().Select(c => c.Text));
+                Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3" }, views.Controls.OfType<RadioButton>().Select(c => c.Text));
 
                 picker.SelectedIndex = 1;
                 RadioButton[] choices = views.Controls.OfType<RadioButton>().ToArray();
-                Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3" }, choices.Select(c => c.Text));
+                Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3", "Sheet 4" }, choices.Select(c => c.Text));
                 choices[2].Checked = true;
-                Assert.Equal(new[] { false, false, true }, choices.Select(c => c.Checked));
+                Assert.Equal(new[] { false, false, true, false }, choices.Select(c => c.Checked));
                 DrawingCanvas sheet = body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 3, P5");
                 Assert.Contains("PILE TYPE P5: SECTIONS", Texts(sheet.Scene));
                 Assert.Contains("3 OF 4", Texts(sheet.Scene));
 
-                // The export writes both sheets: sheet 2 where the user chose, sheet 3 beside it.
+                // The sections and schedule are beside the chosen file.
                 Assert.True(Slot(Export(content)).Press());
                 Assert.Equal("Bridge - P5 - Sheet 2.pdf", Assert.Single(context.Asked).FileName);
                 string two = Path.Combine(_folder, "Bridge - P5 - Sheet 2.pdf"), three = Path.Combine(_folder, "Bridge - P5 - Sheet 3.pdf");
-                Assert.Equal(new[] { two, three, Path.Combine(_folder, "Bridge - Warnings.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
+                Assert.Equal(new[] { two, three, Path.Combine(_folder, "Bridge - P5 - Sheet 4.pdf"), Path.Combine(_folder, "Bridge - Warnings.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
                 Assert.Contains(Squeezed("SECTIONS A TO D: SEE SHEET 3"), PdfText(two));
                 Assert.Contains(Squeezed("2 OF 4"), PdfText(two));
                 Assert.Contains(Squeezed("PILE TYPE P5: SECTIONS"), PdfText(three));
@@ -377,7 +381,7 @@ namespace RebarX.UI.Tests
                 // Its CAD: a DWG and a DXF of each sheet.
                 Assert.True(Slot(Export(content).Alternatives.Single()).Press());
                 Assert.Empty(context.Errors);
-                Assert.Equal(7, Directory.GetFiles(_folder).Length);
+                Assert.Equal(10, Directory.GetFiles(_folder).Length);
                 Assert.True(File.Exists(Path.Combine(_folder, "Bridge - P5 - Sheet 3.dwg")));
                 Assert.True(File.Exists(Path.Combine(_folder, "Bridge - P5 - Sheet 3.dxf")));
                 // Each sheet's CAD holds that sheet: sheet 2 its number and the line that sends the reader on, sheet 3 its own
@@ -390,13 +394,14 @@ namespace RebarX.UI.Tests
                     Assert.Contains("SECTIONS A TO D: SEE SHEET 3", second);
                     Assert.DoesNotContain("3 OF 4", second);
                     Assert.Contains("3 OF 4", third);
+                    Assert.Contains("4 OF 4", CadTexts(Path.Combine(_folder, "Bridge - P5 - Sheet 4" + kind)));
                     Assert.DoesNotContain("2 OF 4", third);
                 }
 
                 // Back to P1, which has no sections sheet: its view goes, and Sheet 2 is shown in its place.
                 picker.SelectedIndex = 0;
                 choices = views.Controls.OfType<RadioButton>().ToArray();
-                Assert.Equal(new[] { "Elevation and sections", "Sheet 2" }, choices.Select(c => c.Text));
+                Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3" }, choices.Select(c => c.Text));
                 Assert.True(choices[1].Checked);
                 Assert.Single(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Sheet 2, P1");
             }
@@ -413,11 +418,11 @@ namespace RebarX.UI.Tests
                 ComboBox picker = body.Controls.OfType<ComboBox>().Single();
                 picker.SelectedItem = "P5";
                 Choices(body)[0].Checked = true;
-                Assert.Equal(new[] { true, false, false }, Choices(body).Select(c => c.Checked));
+                Assert.Equal(new[] { true, false, false, false }, Choices(body).Select(c => c.Checked));
 
                 picker.SelectedItem = "P1";
-                Assert.Equal(new[] { "Elevation and sections", "Sheet 2" }, Choices(body).Select(c => c.Text));
-                Assert.Equal(new[] { true, false }, Choices(body).Select(c => c.Checked));
+                Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3" }, Choices(body).Select(c => c.Text));
+                Assert.Equal(new[] { true, false, false }, Choices(body).Select(c => c.Checked));
                 Assert.Contains(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Elevation, P1");
             }
         }
@@ -600,11 +605,62 @@ namespace RebarX.UI.Tests
                 Assert.NotNull(body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 5, P5").Scene);
                 Choices(body)[2].Checked = true;
                 Assert.NotNull(body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 3, P5").Scene);
-                Choices(body)[3].Checked = true;
+                Choices(body).Last().Checked = true;
                 picker.SelectedItem = "P1";
                 Assert.Equal("Sheet 4", Choices(body).Single(c => c.Checked).Text);
                 picker.SelectedItem = "P2";
                 Assert.Equal("Sheet 2", Choices(body).Single(c => c.Checked).Text);
+            }
+        }
+
+        /// <summary>Sections take Sheet 3 while the selected schedule stays visible.</summary>
+        [Fact]
+        public void ScheduleFollowsTheType()
+        {
+            using var content = Content(new Context(), FourCuts());
+            using var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId));
+            Choices(body).Last().Checked = true;
+            body.Controls.OfType<ComboBox>().Single().SelectedItem = "P5";
+            Assert.Equal("Sheet 4", Choices(body).Single(c => c.Checked).Text);
+            var canvas = body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 4, P5");
+            Assert.Contains("PILE TYPE P5: BAR SCHEDULE", Texts(canvas.Scene));
+
+            // The body asked for again shows the first type, P1, on its own schedule.
+            using var again = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId));
+            Assert.Equal(new[] { false, false, true }, Choices(again).Select(c => c.Checked));
+            Assert.Single(again.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Sheet 3, P1");
+            // Another view chosen leaves the schedule's.
+            Choices(again)[1].Checked = true;
+            Assert.Equal(new[] { false, true, false }, Choices(again).Select(c => c.Checked));
+        }
+
+        /// <summary>The actual case workbooks export all numbered views.</summary>
+        [Theory]
+        [InlineData(1, false, "23")]
+        [InlineData(1, true, "23")]
+        [InlineData(11, false, "234")]
+        [InlineData(11, true, "234")]
+        public async System.Threading.Tasks.Task ScheduleFiles(int number, bool cad, string numbers)
+        {
+            var reader = Reader.Example();
+            reader.Add((await Drawing.SheetTextFitTests.Book(number)).Tables.Values);
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using var content = Content(context, reader);
+            using var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId));
+            Assert.Equal(new[] { "Elevation and sections" }.Concat(numbers.Select(n => "Sheet " + n)), Choices(body).Select(c => c.Text));
+            Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press());
+            Assert.Empty(context.Errors);
+            string first = Assert.Single(context.Asked).FileName;
+            foreach (string ext in cad ? new[] { ".dwg", ".dxf" } : new[] { ".pdf" })
+            {
+                var files = Directory.GetFiles(_folder, "* - Sheet *" + ext).OrderBy(p => p).ToArray();
+                Assert.Equal(numbers.Select(n => Path.Combine(_folder, Path.ChangeExtension(first.Replace("Sheet 2", "Sheet " + n), ext))), files);
+                foreach (string path in files)
+                {
+                    string note = "BAR SCHEDULE: SEE SHEET " + numbers.Last() + ".";
+                    if (cad) Assert.Contains(note, CadTexts(path));
+                    else Assert.Contains(Squeezed(note), PdfText(path));
+                }
             }
         }
 
@@ -642,12 +698,13 @@ namespace RebarX.UI.Tests
 
         /// <summary>Each numbered view has its own export, with a single warnings page.</summary>
         [Theory]
-        [InlineData(true, true, false, "235")]
-        [InlineData(true, true, true, "235")]
-        [InlineData(false, true, false, "24")]
-        [InlineData(false, true, true, "24")]
-        [InlineData(true, false, false, "23")]
-        [InlineData(true, false, true, "23")]
+        [InlineData(true, true, false, "2345")]
+        [InlineData(true, true, true, "2345")]
+        [InlineData(false, true, false, "234")]
+        [InlineData(false, true, true, "234")]
+        [InlineData(true, false, false, "234")]
+        [InlineData(true, false, true, "234")]
+        [InlineData(false, false, false, "23")]
         public void CaseViewsAndFiles(bool paired, bool lists, bool cad, string numbers)
         {
             Reader reader = Reader.Example();
@@ -665,15 +722,16 @@ namespace RebarX.UI.Tests
             Assert.Equal(files.OrderBy(f => f), Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(f => f));
             string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
             Assert.Equal(lists, text.Contains(Squeezed("P1's lists are longer than the space beside its drawings.")));
+            // The page names every sheet the export wrote.
+            Assert.Contains(Squeezed("Sheets " + string.Join(", ", numbers.Take(numbers.Length - 1)) + " and " + numbers.Last()), text);
             if (lists)
             {
                 var read = RebarXRead.Of(RebarXTables.All.ToDictionary(s => s, reader.Read), TextHasher.Instance);
                 var type = read.Schedule.Types.Single();
-                var fit = RebarXListsSheet.Fit(type, SheetNotes.Lines(type, read.Schedule.Preferences, read.Input.ProjectNotes),
-                    SheetNotes.Lines(type, read.Schedule.Preferences, Array.Empty<string>()), read.Input.Revisions,
+                var fit = RebarXListsSheet.Fit(type, SheetNotes.Lines(type, read.Schedule.Preferences, read.Input.ProjectNotes, RebarXScheduleSheet.NumberOf(type)),
+                    SheetNotes.Lines(type, read.Schedule.Preferences, Array.Empty<string>(), RebarXScheduleSheet.NumberOf(type)), read.Input.Revisions,
                     read.Input.References, read.Schedule.KeyPlan(type));
                 Assert.Contains(Squeezed(fit.DocumentsLeft + " of 38 documents don't fit there. The whole list is on Sheet " + fit.Sheets + "."), text);
-                Assert.Contains(Squeezed(paired ? "Sheets 2, 3 and 5" : "Sheets 2 and 4"), text);
                 if (!cad) Assert.Contains("GA-38", PdfText(Path.Combine(_folder, "Bridge - P1 - Sheet " + numbers.Last() + ".pdf")));
             }
         }
@@ -997,7 +1055,7 @@ namespace RebarX.UI.Tests
                 {
                     string shown = p5First ? "P5" : "P1";
                     Assert.Equal(shown, again.Controls.OfType<ComboBox>().Single().SelectedItem);
-                    Assert.Equal(p5First ? new[] { false, false, true } : new[] { false, true }, Choices(again).Select(c => c.Checked));
+                    Assert.Equal(p5First ? new[] { false, false, true, false } : new[] { false, true, false }, Choices(again).Select(c => c.Checked));
                     Assert.Single(again.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == (p5First ? "Sheet 3, P5" : "Sheet 2, P1"));
                 }
             }
@@ -1021,7 +1079,7 @@ namespace RebarX.UI.Tests
             {
                 ComboBox picker = body.Controls.OfType<ComboBox>().Single();
                 Assert.Equal(new[] { "P1", "P2", "P3" }, picker.Items.Cast<string>());
-                body.Controls.Cast<Control>().Single(c => c.AccessibleName == "View").Controls.OfType<RadioButton>().Last().Checked = true;
+                Choices(body)[1].Checked = true;
                 Assert.Single(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Sheet 2, P1");
 
                 picker.SelectedIndex = 1;
@@ -1098,7 +1156,7 @@ namespace RebarX.UI.Tests
             {
                 ComboBox picker = body.Controls.OfType<ComboBox>().Single();
                 Assert.Equal(new[] { "P1", "P4" }, picker.Items.Cast<string>());
-                body.Controls.Cast<Control>().Single(c => c.AccessibleName == "View").Controls.OfType<RadioButton>().Last().Checked = true;
+                Choices(body)[1].Checked = true;
                 // P1's details fit: its sheet is drawn with them, and nothing is said.
                 Assert.Single(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Sheet 2, P1");
                 Assert.Empty(context.Warnings);
@@ -1164,7 +1222,7 @@ namespace RebarX.UI.Tests
 
                 string dwg = Path.Combine(_folder, fileName);
                 string dxf = Path.Combine(_folder, "Tower A - P1 - Sheet 2.dxf");
-                Assert.Equal(new[] { dwg, dxf, Path.Combine(_folder, "Tower A - Warnings.pdf") }.OrderBy(p => p), Directory.GetFiles(_folder).OrderBy(p => p));
+                Assert.Equal(new[] { dwg, dxf, dwg.Replace("Sheet 2", "Sheet 3"), dxf.Replace("Sheet 2", "Sheet 3"), Path.Combine(_folder, "Tower A - Warnings.pdf") }.OrderBy(p => p), Directory.GetFiles(_folder).OrderBy(p => p));
                 CadDocument fromDwg = DwgReader.Read(dwg, null);
                 CadDocument fromDxf = DxfReader.Read(dxf, null);
                 Assert.NotEmpty(fromDwg.Entities);
@@ -1254,7 +1312,7 @@ namespace RebarX.UI.Tests
                 Assert.Single(context.Asked);
                 string page = Path.Combine(_folder, "Bridge - Warnings.pdf");
                 string[] sheets = cad ? new[] { "Bridge - P1 - Sheet 2.dwg", "Bridge - P1 - Sheet 2.dxf" } : new[] { "Bridge - P1 - Sheet 2.pdf" };
-                Assert.Equal(sheets.Concat(new[] { "Bridge - Warnings.pdf" }).OrderBy(n => n), Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(n => n));
+                Assert.Equal(sheets.Concat(sheets.Select(s => s.Replace("Sheet 2", "Sheet 3"))).Append("Bridge - Warnings.pdf").OrderBy(n => n), Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(n => n));
 
                 string text;
                 using (PdfDocument pdf = PdfDocument.Open(File.ReadAllBytes(page)))
@@ -1370,7 +1428,7 @@ namespace RebarX.UI.Tests
                 Slot(Export(content)).Press();
 
                 Assert.Empty(context.Errors);
-                Assert.Equal(new[] { "s.pdf", "Warnings.pdf" }, Directory.GetFiles(deep).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
+                Assert.Equal(new[] { "s - Sheet 3.pdf", "s.pdf", "Warnings.pdf" }, Directory.GetFiles(deep).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
             }
         }
 
@@ -1522,12 +1580,12 @@ namespace RebarX.UI.Tests
             {
                 Control views = body.Controls.Cast<Control>().Single(c => c.AccessibleName == "View");
                 RadioButton[] choices = views.Controls.OfType<RadioButton>().ToArray();
-                Assert.Equal(new[] { "Elevation and sections", "Sheet 2" }, choices.Select(c => c.Text));
-                Assert.Equal(new[] { true, false }, choices.Select(c => c.Checked));
+                Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3" }, choices.Select(c => c.Text));
+                Assert.Equal(new[] { true, false, false }, choices.Select(c => c.Checked));
                 Assert.DoesNotContain(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Sheet 2, P1");
 
                 choices[1].Checked = true;
-                Assert.Equal(new[] { false, true }, choices.Select(c => c.Checked));
+                Assert.Equal(new[] { false, true, false }, choices.Select(c => c.Checked));
 
                 DrawingCanvas sheet = body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 2, P1");
                 Scene expected = SheetScene.Of(ExpectedSheet());
@@ -1538,7 +1596,7 @@ namespace RebarX.UI.Tests
                 // Back to the other view: the elevation still shows the type. (A control of a body never shown reads Visible
                 // false whatever it was set to, so which canvases show is left to the owner's check in Excel.)
                 choices[0].Checked = true;
-                Assert.Equal(new[] { true, false }, choices.Select(c => c.Checked));
+                Assert.Equal(new[] { true, false, false }, choices.Select(c => c.Checked));
                 Assert.NotNull(body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Elevation, P1").Scene);
             }
         }
@@ -1553,7 +1611,7 @@ namespace RebarX.UI.Tests
             PileSchedule schedule = PileSchedule.Build(input.Project);
             PileTypeSchedule type = schedule.Types.Single();
             var title = new TitleBlock("", "", "", "", "", "", TitleBlock.DefaultStatus, "", null);
-            return RebarXSheet2.Of(type, title, SheetNotes.Lines(type, input.Project.Preferences, input.ProjectNotes), input.Parties, input.Revisions, input.References, schedule.KeyPlan(type), 3,
+            return RebarXSheet2.Of(type, title, SheetNotes.Lines(type, input.Project.Preferences, input.ProjectNotes, 3), input.Parties, input.Revisions, input.References, schedule.KeyPlan(type), 3,
                                    workbook.Fingerprint);
         }
 

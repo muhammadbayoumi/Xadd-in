@@ -116,7 +116,7 @@ internal static class Program
             string name = type.Mark + " - Sheet " + number;
             try
             {
-                notes = notes ?? SheetNotes.Lines(type, schedule.Preferences, input.ProjectNotes);
+                notes = notes ?? SheetNotes.Lines(type, schedule.Preferences, input.ProjectNotes, RebarXScheduleSheet.NumberOf(type));
                 Sheet sheet = make();
                 File.WriteAllBytes(Path.Combine(outDir, name + ".pdf"), SheetPdf.Write(sheet, font));
                 File.WriteAllText(Path.Combine(outDir, name + ".svg"), SheetSvg.Write(sheet, font, "sheet"));

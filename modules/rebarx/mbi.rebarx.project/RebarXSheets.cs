@@ -299,8 +299,9 @@ namespace mbi.rebarx.ui
         {
             if (!_fits.TryGetValue(type, out var fit))
             {
-                var own = SheetNotes.Lines(type, Schedule.Preferences, Array.Empty<string>());
-                var notes = Notes.Count == 0 ? own : SheetNotes.Lines(type, Schedule.Preferences, Notes);
+                int scheduleSheet = RebarXScheduleSheet.NumberOf(type);
+                var own = SheetNotes.Lines(type, Schedule.Preferences, Array.Empty<string>(), scheduleSheet);
+                var notes = Notes.Count == 0 ? own : SheetNotes.Lines(type, Schedule.Preferences, Notes, scheduleSheet);
                 fit = RebarXListsSheet.Fit(type, notes, own, Revisions, References, Schedule.KeyPlan(type));
                 _fits.Add(type, fit);
             }

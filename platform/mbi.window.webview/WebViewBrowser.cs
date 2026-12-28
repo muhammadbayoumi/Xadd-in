@@ -57,6 +57,7 @@ namespace mbi.window.webview
                 using (_window.Block()) made = _view.EnsureCoreWebView2Async(environment);
                 await made;
                 Hold(_view.CoreWebView2.BrowserProcessId);
+                _engine.Opened(_view.CoreWebView2.BrowserProcessId);
             }
             catch (Exception problem)
             {

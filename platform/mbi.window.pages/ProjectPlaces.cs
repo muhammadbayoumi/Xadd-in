@@ -21,6 +21,7 @@ namespace mbi.window.pages
 
         private readonly Projects _projects;
         private readonly IProjectWindow _window;
+        private readonly ISpreadsheet _program;
         private readonly List<ProjectActions> _all = new List<ProjectActions>();
 
         // The files on their way in that take long, and why the last one was not opened.
@@ -42,15 +43,24 @@ namespace mbi.window.pages
         }
 
         /// <summary>Follows the projects of a list from now on.</summary>
-        /// <exception cref="ArgumentNullException">An argument is null.</exception>
-        public ProjectPlaces(Projects projects, IProjectWindow window)
+        /// <param name="projects">The list.</param>
+        /// <param name="window">The window.</param>
+        /// <param name="program">The spreadsheet program that the host runs in, or null.</param>
+        /// <exception cref="ArgumentNullException">An argument but the last is null.</exception>
+        public ProjectPlaces(Projects projects, IProjectWindow window, ISpreadsheet program = null)
         {
+            _program = program;
             _projects = projects ?? throw new ArgumentNullException(nameof(projects));
             _window = window ?? throw new ArgumentNullException(nameof(window));
             _start = Make(ButtonEmphasis.Primary, null);
             New = Make(ButtonEmphasis.Secondary, new ButtonShortcut(ConsoleKey.N, ConsoleModifiers.Control));
             Open = new PageAction("projects.open", "Open…", null, new ButtonAction(AskAndOpen, shortcut: new ButtonShortcut(ConsoleKey.O, ConsoleModifiers.Control)));
             _projects.Changed += OnChanged;
+            if (_program != null)
+            {
+                _program.Saved += OnSavedThere;
+                _program.Closed += OnClosedThere;
+            }
             Follow();
         }
 
@@ -158,6 +168,9 @@ namespace mbi.window.pages
                 _banners.Add(new PageBanner(id, WhyNot(opened, path), BannerKind.Warning));
             }
             Front(opened.Project);
+
+            // Its workbook can be open already, with more in it than the file.
+            if (opened.Project != null) Of(opened.Project)?.ComeBack();
             Tell();
         }
 
@@ -188,6 +201,26 @@ namespace mbi.window.pages
         {
             Follow();
             return _all.FirstOrDefault(a => a.Project == project);
+        }
+
+        /// <summary>
+        /// The window came back in front, whichever way: what the open workbooks of its projects hold by now comes in, saved there or not. While the
+        /// spreadsheet program is busy, a banner says so, with a button to read again.
+        /// </summary>
+        public void ComeBack()
+        {
+            Follow();
+            foreach (ProjectActions one in All) one.ComeBack();
+        }
+
+        private void OnSavedThere(IOpenBook book)
+        {
+            foreach (ProjectActions one in All) one.SavedThere(book);
+        }
+
+        private void OnClosedThere(IOpenBook book)
+        {
+            foreach (ProjectActions one in All) one.ClosedThere(book);
         }
 
         /// <summary>A project came or went, or something of one changed: its name, its state, its banners, or whether a button can act.</summary>
@@ -230,11 +263,15 @@ namespace mbi.window.pages
 
             // Those of which a save failed since this closing began to wait: also while its question stands.
             var failed = new List<ProjectActions>();
+
+            // What each had told as this closing began. What comes since, by a save, from an open workbook or while the question stands, is seen first.
+            var told = new Dictionary<ProjectActions, int>();
             Step(WaitForSaves);
 
             void WaitForSaves()
             {
                 which = projects().Select(Of).Where(a => a != null).ToList();
+                foreach (ProjectActions one in which.Where(a => !told.ContainsKey(a))) told.Add(one, one.CountTold);
                 bool isOver = false;
                 int left = which.Count;
                 failed.Clear();
@@ -259,9 +296,10 @@ namespace mbi.window.pages
             void Ask()
             {
                 // One can fail while the typing is finished, too.
-                if (failed.Count > 0)
+                ProjectActions stops = failed.Concat(which.Where(a => a.CountTold != told[a])).FirstOrDefault();
+                if (stops != null)
                 {
-                    Stop(failed[0]);
+                    Stop(stops);
                     return;
                 }
                 List<ProjectActions> unsaved = which.Where(a => a.Project.HasUnsavedWork || a.IsWriting).ToList();
@@ -278,7 +316,13 @@ namespace mbi.window.pages
                     isAnswered = true;
                     mine.IsAsking = false;
                     if (answer == ClosingAnswer.Cancel) End(false);
-                    else if (answer == ClosingAnswer.DontSave) CloseThem();
+                    else if (answer == ClosingAnswer.DontSave)
+                    {
+                        // What came meanwhile, as from an open workbook, can have made another one unsaved, or replaced what was typed in it: nobody let go of
+                        // that.
+                        if (which.Any(a => (a.Project.HasUnsavedWork || a.IsWriting || a.CountTold != told[a]) && !unsaved.Contains(a))) WaitForSaves();
+                        else CloseThem();
+                    }
                     else if (failed.Count > 0) Stop(failed[0]);
                     else Each(unsaved, Save, WaitForSaves);   // Something may be typed meanwhile.
                 }));
@@ -345,6 +389,11 @@ namespace mbi.window.pages
             _isDisposed = true;
             _closing = null;
             _projects.Changed -= OnChanged;
+            if (_program != null)
+            {
+                _program.Saved -= OnSavedThere;
+                _program.Closed -= OnClosedThere;
+            }
             foreach (ProjectActions one in _all) one.Gone();
             _all.Clear();
         }
@@ -369,7 +418,7 @@ namespace mbi.window.pages
                 gone.Gone();
             }
             foreach (OpenProject project in now.Where(p => _all.All(a => a.Project != p)))
-                _all.Add(new ProjectActions(_projects, project, _window, ended => Close(new[] { project }, ended), Tell));
+                _all.Add(new ProjectActions(_projects, project, _window, _program, ended => Close(new[] { project }, ended), Tell));
         }
 
         private void Tell()

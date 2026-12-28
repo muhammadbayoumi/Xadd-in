@@ -1,4 +1,4 @@
-# 21-pairs-change-size: printed by RebarX at `cc6346ac`
+# 21-pairs-change-size: printed by RebarX at `01db725c`
 
 **Against expected.json: matches**
 
@@ -6,12 +6,14 @@
 
 - TP1 - Sheet 2: [PDF](<TP1 - Sheet 2.pdf>), [PNG](<TP1 - Sheet 2.png>)
 - TP1 - Sheet 3: [PDF](<TP1 - Sheet 3.pdf>), [PNG](<TP1 - Sheet 3.png>)
+- TP1 - Sheet 4: [PDF](<TP1 - Sheet 4.pdf>), [PNG](<TP1 - Sheet 4.png>)
 
 ## RebarX's findings
 
 - Warning Z-03: TP1's main bars change size at 20,900 mm, where they are in bundles. RebarX kept both sizes and lapped the bars at the change. The laps can crowd the bundles. Check Bar size and Bars per bundle in Longitudinal zones.
 - Warning S-01: TP1's main bars are 49.7 mm apart at the lap from 8,900 to 10,300 mm, under the least, 80 mm. Two cages meet there, so both bars of each bundle lap at one place, which its own warning explains. The bars are made as typed, but concrete may not flow between them. Correct Bars per bundle, Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.
 - Warning S-01: TP1's main bars are 49.7 mm apart at the lap from 19,500 to 22,300 mm, under the least, 80 mm. Two cages meet there, so both bars of each bundle lap at one place, which its own warning explains. The bars are made as typed, but concrete may not flow between them. Correct Bars per bundle, Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.
+- Warning Z-09: TP1's last two rings are 825 mm apart from 0 to 24,900 mm. You entered 2,000 mm. Settings puts a ring at the bottom of each zone. Choose From top to leave it out.
 - Warning K-14: TP1's bundle lap starts are 0 mm apart. The selected stagger requires at least 1,820 mm. Check the TP1-03 bars at 20,900 and 20,900 mm from cut-off. Review the cuts or stock length. This warning alone does not prevent scheduling or drawing.
 - Info K-04: Bar TP1-02 adds only 1,400 mm: 1,400 of its 2,800 mm is lap. The H32 bars run 24,000 mm with 12,000 mm stock bars. To cut them as two bars, raise their lap with the H25 bars by 1,400 mm, so that it runs from 19,500 to 20,900 mm (−319.2 kg a pile). With this change the cages are 12,000, 12,000 and 5,400 mm long.
 - Info K-11: TP1 is made in 3 cages, 12,000, 12,000 and 5,400 mm long. With no usable Maximum lifted cage length in Settings, a cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral. If the crane lifts a longer or a shorter one, type its length there.

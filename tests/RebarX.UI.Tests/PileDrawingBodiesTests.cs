@@ -73,6 +73,27 @@ namespace RebarX.UI.Tests
                 s => ReadResult.Of(book.Tables[s.TableId])), TextHasher.Instance));
         }
 
+        /// <summary>The selected schedule follows the type even when sections take its old number.</summary>
+        [Fact]
+        public async System.Threading.Tasks.Task ScheduleFollowsTheType()
+        {
+            var simple = Sheets((await Drawing.SheetTextFitTests.Book(1)).Tables.Values.ToArray());
+            var trial = Sheets((await Drawing.SheetTextFitTests.Book(11)).Tables.Values.ToArray());
+            var body = RebarXTabs.Drawing(simple, "P1", null, _ => { }, _ => { });
+            Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3" }, body.Views.Select(v => v.Title));
+            body = RebarXTabs.Drawing(simple, "P1", body.Views.Last().Id, _ => { }, _ => { });
+            Assert.Same(simple.ScheduleSheetOf("P1", out _), body.Shown.Sheet);
+            body = RebarXTabs.Drawing(trial, "P1", body.Shown.Id, _ => { }, _ => { });
+            Assert.Equal("Sheet 4", body.Shown.Title);
+            Assert.Same(trial.ScheduleSheetOf("P1", out _), body.Shown.Sheet);
+
+            // P2 has no cage yet, so no schedule: Sheet 2 says why.
+            var noCage = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P2", 1200, 75, 18000, 4)));
+            body = RebarXTabs.Drawing(noCage, "P2", body.Shown.Id, _ => { }, _ => { });
+            Assert.Equal(new[] { "Elevation and sections", "Sheet 2" }, body.Views.Select(v => v.Title));
+            Assert.Equal("Sheet 2", body.Shown.Title);
+        }
+
         /// <summary>The web window follows the lists view between types and falls back to Sheet 2.</summary>
         [Fact]
         public void ListsViewFollowsTheAvailableSheets()
@@ -80,16 +101,16 @@ namespace RebarX.UI.Tests
             var simple = Sheets(ExportTests.CaseTables(false, true));
             var trial = Sheets(ExportTests.CaseTables(true, true));
             var body = RebarXTabs.Drawing(simple, "P1", "Sheet 4", _ => { }, _ => { });
-            Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 4" }, body.Views.Select(v => v.Title));
+            Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3", "Sheet 4" }, body.Views.Select(v => v.Title));
             string simpleViewId = body.Shown.Id;
             Assert.Same(simple.ListsSheetOf("P1", out _), body.Shown.Sheet);
             body = RebarXTabs.Drawing(trial, "P1", body.Shown.Id, _ => { }, _ => { });
-            Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3", "Sheet 5" }, body.Views.Select(v => v.Title));
+            Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3", "Sheet 4", "Sheet 5" }, body.Views.Select(v => v.Title));
             Assert.Equal("Sheet 5", body.Shown.Title);
             Assert.Equal(simpleViewId, body.Shown.Id);
             Assert.Same(trial.ListsSheetOf("P1", out _), body.Shown.Sheet);
             body = RebarXTabs.Drawing(Sheets(ExportTests.CaseTables(true, false)), "P1", body.Shown.Id, _ => { }, _ => { });
-            Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3" }, body.Views.Select(v => v.Title));
+            Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3", "Sheet 4" }, body.Views.Select(v => v.Title));
             Assert.Equal("Sheet 2", body.Shown.Title);
         }
 
@@ -103,7 +124,7 @@ namespace RebarX.UI.Tests
             Assert.Equal("Pile type", body.Choice.Label);
             Assert.Equal("P1", Assert.Single(body.Choice.Items).Text);
             Assert.Equal("P1", body.Choice.Chosen);
-            Assert.Equal(new[] { "Elevation and sections", "Sheet 2" }, body.Views.Select(v => v.Title));
+            Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3" }, body.Views.Select(v => v.Title));
             Assert.Null(body.Picked);
             Assert.False(body.Views[1].IsMade);
             var parts = body.Shown.Parts;
@@ -131,7 +152,7 @@ namespace RebarX.UI.Tests
             var sheets = Sheets(Sheet.Read(RebarXTables.SpiralZones,
                 Sheet.Row("P1", 1, 3000, 12, 100), Sheet.Row("P1", 2, 12000, 12, 150), Sheet.Row("P1", 3, 3000, 12, 100)));
             var body = RebarXTabs.Drawing(sheets, "P1", null, _ => { }, _ => { });
-            Assert.Equal(3, body.Views.Count);
+            Assert.Equal(4, body.Views.Count);
             Assert.False(body.Views[2].IsMade);
             body = RebarXTabs.Drawing(sheets, "P1", body.Views[2].Id, _ => { }, _ => { });
             Assert.Single(body.Views, v => v.IsMade);

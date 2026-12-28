@@ -33,7 +33,7 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
-        private static async Task<WorkbookSnapshot> Book(int number)
+        internal static async Task<WorkbookSnapshot> Book(int number)
         {
             var reader = new NoHost();
             var path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../docs/rebarx/cases"));
@@ -95,7 +95,7 @@ namespace RebarX.UI.Tests.Drawing
         public async Task Pages()
         {
             var failures = new List<string>();
-            int drawings = 0, sections = 0, lists = 0;
+            int drawings = 0, sections = 0, schedules = 0, lists = 0;
             void Project(string source, WorkbookSnapshot book)
             {
                 var sheets = RebarXSheets.Of(RebarXRead.Of(RebarXTables.All.ToDictionary(t => t,
@@ -119,6 +119,8 @@ namespace RebarX.UI.Tests.Drawing
                         Check(name + "sheet 3", sheets.SectionsSheetOf(mark, out _), failures);
                         sections++;
                     }
+                    Check(name + sheets.ScheduleSheetView(mark), sheets.ScheduleSheetOf(mark, out _), failures);
+                    schedules++;
                     if (sheets.NeedsListsSheet(mark))
                     {
                         Check(name + sheets.ListsSheetView(mark), sheets.ListsSheetOf(mark, out _), failures);
@@ -132,6 +134,7 @@ namespace RebarX.UI.Tests.Drawing
             // None of the cases overflows the references column. Exercise the real continuation on the capped example.
             Project("Lists", Example.Workbook(Sheet.Read(RebarXTables.References,
                 Enumerable.Range(1, 50).Select(i => Sheet.Row("GENERAL ARRANGEMENT", "GA-" + i)).ToArray())));
+            Assert.Equal(drawings, schedules);
             Assert.Equal((32, 4, 1), (drawings, sections, lists));
             Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
         }

@@ -18,9 +18,9 @@ The rings are as few as keep the spacing at 2,000 or less: from 75 to 9,000, 8,9
 
 [before/](before/) was printed on 2026-12-23 with the product code of main `57431699`, and [now/](now/) after #1561's first piece, which moved the first ring and the first turn to 75 mm below the head.
 
-RebarX gives this schedule exactly, with no finding. The elevation draws the rings 1,785 apart. In [before/](before/) they are labelled @2000, the spacing typed (#1746). That is fixed: they are «(04) · 6 H20 @1785».
+RebarX gives this schedule exactly, with one Warning: the rings are 1,785 apart, not 2,000 (Z-09, #2532). The elevation draws the rings 1,785 apart. In [before/](before/) they are labelled @2000, the spacing typed (#1746). That is fixed: they are «(04) · 6 H20 @1785».
 
-The problems that case 01's sheet has are here too: #1557 · #1560.
+The problem that case 01's sheet has is here too: #1560.
 
 ## Clauses that fail
 

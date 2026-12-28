@@ -35,6 +35,7 @@
     <Compile Include="..\Project.Core.Tests\Editing\InMemoryTableStore.cs" Link="Shared\InMemoryTableStore.cs" />
     <!-- The list of projects with made-up files: what a window offers for a project is held to the real list. -->
     <Compile Include="..\Project.Core.Tests\Projects\Rig.cs" Link="Shared\Rig.cs" />
+    <Compile Include="..\Project.Core.Tests\Projects\ExcelLike.cs" Link="Shared\ExcelLike.cs" />
     <Compile Include="..\Project.Core.Tests\Editing\Fixtures.cs" Link="Shared\Fixtures.cs" />
     <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="Shared\HashUtility.cs" />
   </ItemGroup>

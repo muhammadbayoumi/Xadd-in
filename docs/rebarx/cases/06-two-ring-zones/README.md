@@ -18,9 +18,9 @@
 
 [before/](before/) was printed on 2026-12-23 with the product code of main `57431699`, and [now/](now/) after #1561's first piece, which moved the first ring and the first turn to 75 mm below the head.
 
-RebarX gives this schedule exactly, with no finding. All seven rings share mark 04. The elevation names four at 1,000 in the upper zone and three at 2,000 in the lower zone.
+RebarX gives this schedule exactly, with one Warning: the upper zone's last two rings are 925 apart, not 1,000 (Z-09, #2532). All seven rings share mark 04. The elevation names four at 1,000 in the upper zone and three at 2,000 in the lower zone.
 
-The problems that case 01's sheet has are here too: #1557 · #1560.
+The problem that case 01's sheet has is here too: #1560.
 
 ## Clauses that fail
 

@@ -187,7 +187,7 @@ namespace RebarX.UI.Tests.Drawing
             }
 
             // Sheet 2 draws the sections, so its title block still names them.
-            Assert.Contains("24 PILES \u00B7 DIA. 1500 \u00B7 CAGE 18000 \u00B7 ELEVATION, SECTIONS AND BAR SCHEDULE", TitleBlockTexts(sheet));
+            Assert.Contains("24 PILES \u00B7 DIA. 1500 \u00B7 CAGE 18000 \u00B7 ELEVATION AND SECTIONS", TitleBlockTexts(sheet));
         }
 
         [Fact]
@@ -707,7 +707,7 @@ namespace RebarX.UI.Tests.Drawing
 
             string[] texts = TitleBlockTexts(sheet);
             Assert.Contains("PILE TYPE P1: REINFORCEMENT DETAILS", texts);
-            Assert.Contains("24 PILES \u00B7 DIA. 1200 \u00B7 CAGE 18000 \u00B7 ELEVATION AND BAR SCHEDULE", texts);
+            Assert.Contains("24 PILES \u00B7 DIA. 1200 \u00B7 CAGE 18000 \u00B7 ELEVATION", texts);
             Assert.Contains("PRJ-RX-P1-02", texts);
             Assert.Contains("2 OF 4", texts);
 
