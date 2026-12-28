@@ -529,8 +529,8 @@ namespace mbi.platform.projects
                     _kept.Steps = steps;
                     _kept.Wrote = join?.Joined;
 
-                    // Of the joined project, in place of those it was taken with. Any that were made since are newer (#2801), and none are no better than those.
-                    if (_kept.HasCome && content.Results != null && _results == saving.Stood) _results = content.Results;
+                    // A joined project's, in place of those that this was taken with. Any that were made since are newer (#2801), and none are no better than those.
+                    if (content.Results != null && _results == saving.Stood) _results = content.Results;
                     _path = saving.Path;
                     _name = FilePaths.NameOf(_path);
                     _savedAt = _clock();
