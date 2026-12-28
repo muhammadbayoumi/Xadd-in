@@ -120,6 +120,17 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
+        public void CageDrawing_picking_a_bar_of_the_cursors_own_zone_gives_all_its_marks_back()
+        {
+            using var talk = CageDrawing("06-two-ring-zones");
+            Show(talk, "cage");
+            Cell(talk, "RingZones", 1);
+            var marks = Marks();
+            Pick(talk, "bar:P1-04");
+            Assert.Equal(marks, Marks());
+        }
+
+        [Fact]
         public void CageDrawing_picking_a_ring_repeats_the_same_marks_on_arrival()
         {
             using var talk = CageDrawing("06-two-ring-zones");
