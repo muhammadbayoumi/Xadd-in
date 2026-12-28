@@ -138,13 +138,10 @@ namespace mbi.rebarx.ui.drawing
             SheetSize size = RebarXSheet2.Size;
             SectionsLayout sections = Layout(type);
             var heading = new RebarXSheet2.SheetTitle("PILE TYPE " + type.Mark + ": SECTIONS", Shows(sections), Number);
-            var viewports = new List<Viewport>
-            {
-                Viewport.PaperSpace(RebarXSheet2.PaperId,
-                                    RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size, projectWidth),
-                                    size),
-            };
-            viewports.AddRange(sections.Viewports(type, version));
+            var viewports = sections.Viewports(type, version).ToList();
+            var paper = RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan,
+                                          sheets, version, size, projectWidth, viewports.Select(v => v.Scene));
+            viewports.Insert(0, Viewport.PaperSpace(RebarXSheet2.PaperId, paper, size));
             return new Sheet(size, viewports);
         }
 

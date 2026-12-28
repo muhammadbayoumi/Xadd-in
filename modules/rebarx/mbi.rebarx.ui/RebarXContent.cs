@@ -268,7 +268,7 @@ namespace mbi.rebarx.ui
                 }
                 _typedWait = scheduler;
                 if (_validator != null)
-                    _issues = new RebarXIssuesTab(_context, _findings, SectionOf, TitleOf, RebarXPages.CaptionOf, GoTo, _validator.Start, _cage.CageHasNoType, _edits, NotRead);
+                    _issues = new RebarXIssuesTab(_context, _findings, GoTo, _validator.Start, _cage.CageHasNoType, _edits, NotRead);
                 if (_issues != null) _drawing.ShowWhatStops = _issues.ShowWhatStops;
                 _drawing.Exporting = EndTypedRow;
             }
@@ -307,13 +307,6 @@ namespace mbi.rebarx.ui
             if (zones != null && _cage.CageHasNoType()) return TableGoTo.NotThisTable;
             TableView view = _views.FirstOrDefault(v => string.Equals(v.Schema.TableId, tableId, StringComparison.Ordinal)).View;
             return view == null ? TableGoTo.NotThisTable : view.GoTo(entity, at);
-        }
-
-        /// <summary>Whether an Issues row can go to an entity: it names a table a page shows (<see cref="GoTo"/>).</summary>
-        internal static bool CanGoTo(EntityRef entity)
-        {
-            string tableId, key, header;
-            return TableEntities.TryRead(entity, out tableId, out key, out header) && SectionOf(tableId) != null;
         }
 
         private void ShowTypeOf(TableSchema zones, string key, string header, RowRef at)

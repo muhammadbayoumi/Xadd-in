@@ -82,6 +82,9 @@ namespace mbi.platform.editing
 
         /// <summary>Anything else; the detail says what.</summary>
         Failed,
+
+        /// <summary>A workbook's file cannot be saved to: it is read-only.</summary>
+        ReadOnly,
     }
 
     /// <summary>The end of a write, insert or delete.</summary>
@@ -99,10 +102,13 @@ namespace mbi.platform.editing
         /// <summary>A call that wrote what it was given.</summary>
         public static WriteResult Written { get; } = new WriteResult(WriteOutcome.Written, null, NoRows);
 
+        /// <summary>A call that ended as one that wrote, where the program did not say that it did: another look tells.</summary>
+        public static WriteResult WrittenUnseen { get; } = new WriteResult(WriteOutcome.Written, "The program did not say that it did it.", NoRows);
+
         /// <summary>How the call ended.</summary>
         public WriteOutcome Outcome { get; }
 
-        /// <summary>A sentence for the log; <c>null</c> when written.</summary>
+        /// <summary>A sentence for the log; <c>null</c> when written, but <see cref="WrittenUnseen"/>.</summary>
         public string Detail { get; }
 
         /// <summary>The rows an insert added, in order; empty for any other call.</summary>

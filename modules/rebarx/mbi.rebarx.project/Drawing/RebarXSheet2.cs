@@ -262,6 +262,7 @@ namespace mbi.rebarx.ui.drawing
             ["revisions"] = "REVISIONS",
             ["references"] = "REFERENCE DRAWINGS AND DOCUMENTS",
             ["notes"] = "NOTES",
+            ["legend"] = "LEGEND",
             ["keyplan"] = "KEY PLAN (NTS)",
         };
 
@@ -514,11 +515,7 @@ namespace mbi.rebarx.ui.drawing
             // The title block names what the sheet shows: its sections, unless they are on the type's sections sheet (#1521).
             var title = new SheetTitle("PILE TYPE " + type.Mark + ": REINFORCEMENT DETAILS",
                                        layout.Sections.Units.Count > 0 ? "ELEVATION AND SECTIONS" : "ELEVATION", 2);
-            Scene paper = Paper(type, title, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size, projectWidth);
-            if (layout.SeeSections != null)
-                paper = new Scene(paper.LocalOrigin, paper.Layers.Concat(new[] { new Layer(SeeSectionsId, SheetRoles.Text, new Primitive[] { layout.SeeSections }, 0) }).ToList(),
-                                  paper.VerticalExaggeration, paper.Version);
-            var viewports = new List<Viewport> { Viewport.PaperSpace(PaperId, paper, size) };
+            var viewports = new List<Viewport>();
 
             // The cap reaches no further from the pile's axis than the elevation's box lets it on its nearer side (#1329's
             // break-line answer): that room on paper, in the model's millimetres at the type's scale across.
@@ -549,6 +546,12 @@ namespace mbi.rebarx.ui.drawing
             // Each section at the column's scale, and its details beside it at the same scale (#1521), as the sections sheet
             // draws them.
             viewports.AddRange(layout.Sections.Viewports(type, version));
+            Scene paper = Paper(type, title, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size, projectWidth,
+                                viewports.Select(v => v.Scene));
+            if (layout.SeeSections != null)
+                paper = new Scene(paper.LocalOrigin, paper.Layers.Concat(new[] { new Layer(SeeSectionsId, SheetRoles.Text, new Primitive[] { layout.SeeSections }, 0) }).ToList(),
+                                  paper.VerticalExaggeration, paper.Version);
+            viewports.Insert(0, Viewport.PaperSpace(PaperId, paper, size));
             return new Sheet(size, viewports);
         }
 
@@ -777,9 +780,11 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal static Scene Paper(PileTypeSchedule type, SheetTitle heading, TitleBlock titleBlock, IReadOnlyList<string> notes,
                                     IReadOnlyList<Party> parties, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
-                                    IReadOnlyList<KeyPlanPile> keyPlan, int sheets, string version, SheetSize size, Func<string, double> projectWidth)
+                                    IReadOnlyList<KeyPlanPile> keyPlan, int sheets, string version, SheetSize size, Func<string, double> projectWidth,
+                                    IEnumerable<Scene> views)
         {
-            var blocks = Column(notes.Count, revisions, references.Count, keyPlan, out double over);
+            var legend = SheetLegend.Of(type, views, notes);
+            var blocks = Column(notes.Count, revisions, references.Count, keyPlan, out double over, legend.Count);
             if (over > 0) throw ListsTooLong(over);
             IReadOnlyList<(SheetBlock Block, Bounds Box)> boxes = SheetBlocks.Stack(BlocksColumn, blocks, SheetBlocks.GapMm);
 
@@ -791,14 +796,15 @@ namespace mbi.rebarx.ui.drawing
             };
             foreach ((SheetBlock block, Bounds box) in boxes)
             {
-                IReadOnlyList<Primitive> content = Content(block.Id, box, type, heading, titleBlock, notes, parties, revisions, references, keyPlan, sheets, projectWidth);
+                IReadOnlyList<Primitive> content = block.Id == "legend" ? SheetBlockContent.Legend(box, legend)
+                    : Content(block.Id, box, type, heading, titleBlock, notes, parties, revisions, references, keyPlan, sheets, projectWidth);
                 if (content.Count > 0) layers.Add(new Layer("block." + block.Id, SheetRoles.Text, content, 0));
             }
             return new Scene(new Point2(0, 0), layers, 1, version);
         }
 
         internal static IReadOnlyList<SheetBlock> Column(int notes, IReadOnlyList<Revision> revisions, int references,
-                                                       IReadOnlyList<KeyPlanPile> keyPlan, out double over)
+                                                       IReadOnlyList<KeyPlanPile> keyPlan, out double over, int entries = SheetLegend.Most)
         {
             var blocks = new List<SheetBlock>();
             foreach (string id in SheetBlocks.OwnerOrder)
@@ -806,7 +812,7 @@ namespace mbi.rebarx.ui.drawing
                 // The code block is optional (the owner's item 6, #1106 -7891703007): left out, as no field of it is read yet.
                 if (id == "code") continue;
                 Labels.TryGetValue(id, out string label);
-                blocks.Add(id == "keyplan" ? SheetBlock.Filling(id, label) : new SheetBlock(id, label, Height(id, notes, revisions, references)));
+                blocks.Add(id == "keyplan" ? SheetBlock.Filling(id, label) : new SheetBlock(id, label, Height(id, notes, revisions, references, entries)));
             }
             // The key plan takes what the others leave: with piles to show, no less than the room it needs (#1786).
             double plan = keyPlan != null && keyPlan.Count > 0 ? KeyPlanLeastMm(keyPlan) : SheetBlocks.LabelBandMm;
@@ -831,7 +837,7 @@ namespace mbi.rebarx.ui.drawing
         private const string ListsOverKey = "rebarx.lists-over";
 
         // Each block's height from its content (SheetBlockContent's heights, the example's).
-        private static double Height(string id, int notes, IReadOnlyList<Revision> revisions, int references)
+        private static double Height(string id, int notes, IReadOnlyList<Revision> revisions, int references, int entries)
         {
             switch (id)
             {
@@ -839,6 +845,7 @@ namespace mbi.rebarx.ui.drawing
                 case "project": return SheetBlockContent.ProjectHeightMm();
                 case "revisions": return SheetBlockContent.RevisionsHeightMm(RevisionRows, Shown(revisions).Count);
                 case "references": return SheetBlockContent.ReferencesHeightMm(references);
+                case "legend": return SheetBlockContent.LegendHeightMm(entries);
                 case "notes": return SheetBlockContent.NotesHeightMm(notes);
                 default: return SheetBlockContent.PartyHeightMm();
             }
@@ -855,7 +862,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 case "title":
                     // blk:223-224: the title and the line under it, without a pile count where the one typed can't be used (#1839).
-                    string subtitle = (type.PilesKnown() ? PileCount(type.Piles) + " · " : "") + "DIA. " + Whole(type.Row.Diameter)
+                    string subtitle = (type.PilesKnown() ? PileCount(type.Piles) + " · " : "") + "DIAMETER " + Whole(type.Row.Diameter)
                                       + " · CAGE " + Whole(type.Row.CageLength) + " · " + heading.Shows;
                     return SheetBlockContent.TitleBlock(box, heading.Title, subtitle,
                                                         titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy, IssueDate(revisions),

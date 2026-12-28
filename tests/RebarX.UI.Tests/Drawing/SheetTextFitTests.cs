@@ -96,6 +96,22 @@ namespace RebarX.UI.Tests.Drawing
         {
             var failures = new List<string>();
             int drawings = 0, sections = 0, schedules = 0, lists = 0;
+            void CheckSheet(string name, PlatformSheet page)
+            {
+                Check(name, page, failures);
+                var paper = page.Viewports[0].Scene;
+                var texts = page.Viewports.Skip(1).SelectMany(v => v.Scene.Layers)
+                    .Concat(paper.Layers.Where(l => l.Id == "block.notes"))
+                    .SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
+                var labels = paper.Layers.Single(l => l.Id == "block.legend").Primitives.OfType<Label>().ToArray();
+                foreach (var symbol in labels.Where((_, i) => i % 2 == 0).TakeWhile(l => l.Text != "NTS"))
+                    foreach (string part in symbol.Text.Split(new[] { ", " }, StringSplitOptions.None))
+                    {
+                        string token = part.Length == 1 && char.IsLetter(part[0]) ? part + " = " : part.TrimEnd(')');
+                        Assert.Contains(texts, text => text.Contains(token));
+                    }
+            }
+
             void Project(string source, WorkbookSnapshot book)
             {
                 var sheets = RebarXSheets.Of(RebarXRead.Of(RebarXTables.All.ToDictionary(t => t,
@@ -112,18 +128,18 @@ namespace RebarX.UI.Tests.Drawing
                         continue;
                     }
                     Assert.True(two != null, name + why);
-                    Check(name + "sheet 2", two, failures);
+                    CheckSheet(name + "sheet 2", two);
                     drawings++;
                     if (sheets.NeedsSectionsSheet(mark))
                     {
-                        Check(name + "sheet 3", sheets.SectionsSheetOf(mark, out _), failures);
+                        CheckSheet(name + "sheet 3", sheets.SectionsSheetOf(mark, out _));
                         sections++;
                     }
-                    Check(name + sheets.ScheduleSheetView(mark), sheets.ScheduleSheetOf(mark, out _), failures);
+                    CheckSheet(name + sheets.ScheduleSheetView(mark), sheets.ScheduleSheetOf(mark, out _));
                     schedules++;
                     if (sheets.NeedsListsSheet(mark))
                     {
-                        Check(name + sheets.ListsSheetView(mark), sheets.ListsSheetOf(mark, out _), failures);
+                        CheckSheet(name + sheets.ListsSheetView(mark), sheets.ListsSheetOf(mark, out _));
                         lists++;
                     }
                 }

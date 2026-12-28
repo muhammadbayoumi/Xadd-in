@@ -548,7 +548,7 @@ namespace RebarX.UI.Tests
             Assert.Contains("Either length could be wrong. Check Cage length in Pile types and Length in ", finding.Detail);
             Assert.Equal(Severity.Warning, finding.Severity);
             // The words do not name the rule, so the Issues list's place line does.
-            Assert.Equal("Z-01", RebarXIssuesTab.RuleShown(finding));
+            Assert.Equal("Z-01", RebarXIssues.RuleShown(finding));
         }
 
         [Fact]

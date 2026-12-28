@@ -8,14 +8,6 @@ using NamedTable = mbi.platform.editing.WorkbookTable;
 
 namespace mbi.project.file
 {
-    /// <summary>The names of a project's own marks in its file, which are custom properties of the workbook.</summary>
-    internal static class ProjectFileMarks
-    {
-        internal static string Version(ProjectFormat format) => format.Product + ".FileFormat";
-
-        internal static string Questions(ProjectFormat format) => format.Product + ".OpenQuestions";
-    }
-
     /// <summary>
     /// Writes a project's .xlsx file whole, with no Excel: the project's tables, each on its sheet as a new table is laid out in a workbook
     /// today, then its result sheets as today's writer lays them out (#1956, section 4.2 of its design). Nothing else a file held is kept.

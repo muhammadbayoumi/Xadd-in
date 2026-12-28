@@ -39,7 +39,7 @@ namespace mbi.rebarx.ui.drawing
             var size = RebarXSheet2.Size;
             var heading = new RebarXSheet2.SheetTitle("PILE TYPE " + type.Mark + ": BAR SCHEDULE", "BAR SCHEDULE AND SUMMARY", number);
             var paper = RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan,
-                                           sheets, version, size, projectWidth);
+                                           sheets, version, size, projectWidth, Array.Empty<Scene>());
             var layers = paper.Layers.Concat(ScheduleScene.Layers(type, RebarXSheet3.Room)).ToList();
             var scene = new Scene(paper.LocalOrigin, layers, 1, version);
             return new Sheet(size, new[] { Viewport.PaperSpace(RebarXSheet2.PaperId, scene, size) });

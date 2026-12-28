@@ -245,6 +245,51 @@ namespace mbi.platform.modules
             return moduleName + " couldn't finish the results";
         }
 
+        /// <summary>
+        /// Why the results are not in the workbook, and what helps, for a window that saves the workbook all the same (#1956, section 4.3); null where they are.
+        /// What an agreement would lift is told too, though that window gives every one.
+        /// </summary>
+        public static string WhyNot(ResultSheetsWrite write)
+        {
+            if (write == null) throw new ArgumentNullException(nameof(write));
+            string sheet = write.SheetName == null ? null : "The sheet " + write.SheetName;
+            switch (write.Status)
+            {
+                case ResultSheetsWriteStatus.Written:
+                    return null;
+                case ResultSheetsWriteStatus.Failed:
+                    return sheet + " could not be finished, so it may hold only part of the results. The reason is in the Log Viewer.";
+                case ResultSheetsWriteStatus.Refused:
+                    switch (write.Refusal.Kind)
+                    {
+                        case ResultSheetRefusalKind.UserTableAmongResults:
+                            return sheet + " has a table of yours where the results go. Move it to another sheet.";
+                        case ResultSheetRefusalKind.NameTaken:
+                            return "A name in the workbook is one that " + write.SheetName + " needs for its table. Rename it.";
+                        case ResultSheetRefusalKind.NoFreeName:
+                            return "Too many sheets are called " + write.SheetName + ". Delete some of them.";
+                        default:
+                            return sheet + " or its tables were changed by hand. Delete that sheet, and it is made anew.";
+                    }
+                default:
+                    switch (write.Block)
+                    {
+                        case ResultSheetsBlock.WorkbookClosed:
+                            return "The workbook is closed.";
+                        case ResultSheetsBlock.ProtectedView:
+                            return "The workbook is open in Protected View. Enable editing there.";
+                        case ResultSheetsBlock.SharedWorkbook:
+                            return "The workbook is shared, and a shared one takes no tables. Stop sharing it.";
+                        case ResultSheetsBlock.StructureProtected:
+                            return "The workbook's structure is protected, so " + write.SheetName + " can't be added. Unprotect it.";
+                        case ResultSheetsBlock.RowsDoNotFit:
+                            return sheet + " has no room for all of the results. Delete what stands under them.";
+                        default:
+                            return sheet + " has a table whose header row is hidden. Show it.";
+                    }
+            }
+        }
+
         /// <summary>The body after a write cut off midway on <paramref name="sheetName"/> (<see cref="ResultSheetsWrite.CutOffSheet"/>).</summary>
         public static string CutOffBody(string moduleName, string sheetName)
         {

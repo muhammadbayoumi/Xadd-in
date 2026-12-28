@@ -186,9 +186,9 @@ namespace RebarX.UI.Tests
         [InlineData(PileTables.Rings, false, "Rings not checked")]
         [InlineData(PileTables.Rings, true, "Rings not checked")]
         [InlineData("RebarX_Parties", true, "Parties not checked")]
-        [InlineData("RebarX_Parties", false, RebarXIssuesTab.NoErrorsText)]
-        [InlineData("RebarX_Revisions", false, RebarXIssuesTab.NoErrorsText)]
-        [InlineData("RebarX_References", false, RebarXIssuesTab.NoErrorsText)]
+        [InlineData("RebarX_Parties", false, RebarXIssues.NoErrorsText)]
+        [InlineData("RebarX_Revisions", false, RebarXIssues.NoErrorsText)]
+        [InlineData("RebarX_References", false, RebarXIssues.NoErrorsText)]
         public void Issues_WithNothingFound_TheStatusItemNamesATableTheChecksRanWithout(string table, bool refused, string words)
         {
             var clock = new FakeScheduler();
@@ -202,7 +202,7 @@ namespace RebarX.UI.Tests
             {
                 rig.Context.RunPosted();
                 StatusItem item = rig.Content.Content.StatusItems.Single(i => i.Id == RebarXIssuesTab.TabId);
-                Assert.Equal((words, words == RebarXIssuesTab.NoErrorsText ? StatusTone.Success : StatusTone.Neutral), (item.Text, item.Tone));
+                Assert.Equal((words, words == RebarXIssues.NoErrorsText ? StatusTone.Success : StatusTone.Neutral), (item.Text, item.Tone));
             }, make: WithScheduler(store, clock));
         }
 
@@ -215,8 +215,7 @@ namespace RebarX.UI.Tests
             bool cageShowsTypes = false;
             With(new Store(), rig =>
             {
-                using (var tab = new RebarXIssuesTab(rig.Context, findings, RebarXContent.SectionOf, page => page == RebarXContent.CagePage ? "Cage" : "Pile caps",
-                                                     table => table == PileTables.Rings ? "Rings" : null, entity => TableGoTo.Shown, null, () => cageShowsTypes, null,
+                using (var tab = new RebarXIssuesTab(rig.Context, findings, entity => TableGoTo.Shown, null, () => cageShowsTypes, null,
                                                      () => missing.Select(s => s.TableId).ToList()))
                 {
                     var list = (FindingsList)tab.CreateBody();
@@ -279,7 +278,7 @@ namespace RebarX.UI.Tests
             {
                 StatusItem item = Assert.Single(rig.Content.Content.StatusItems, i => i.Id == RebarXIssuesTab.TabId);
                 Assert.True(item.Opens);
-                Assert.Equal(RebarXIssuesTab.CheckingText, item.Text);
+                Assert.Equal(RebarXIssues.CheckingText, item.Text);
                 rig.Context.RunPosted();
                 int before = rig.Context.Redraws;
                 string words = item.Text;
@@ -346,7 +345,7 @@ namespace RebarX.UI.Tests
                 rig.Context.RunPosted();
                 FindingsList list = Issues(rig);
                 Assert.True(list.ShowsChecksFailed);
-                Button again = Descendants(list).OfType<Button>().Single(b => b.Text == RebarXIssuesTab.CheckAgainText);
+                Button again = Descendants(list).OfType<Button>().Single(b => b.Text == RebarXIssues.CheckAgainText);
                 int started = clock.Started;
                 clock.Fails = false;
 
@@ -367,8 +366,7 @@ namespace RebarX.UI.Tests
             {
                 var edits = new EditService(RebarXTables.All, refusing, TextHasher.Instance);
                 edits.Reload();
-                using (var tab = new RebarXIssuesTab(rig.Context, new NoFindings(), RebarXContent.SectionOf, page => page, tableId => null,
-                                                     entity => TableGoTo.Shown, null, null, edits))
+                using (var tab = new RebarXIssuesTab(rig.Context, new NoFindings(), entity => TableGoTo.Shown, null, null, edits))
                 {
                     var list = (FindingsList)tab.CreateBody();
                     rig.Form.Controls.Add(list);
