@@ -13,6 +13,18 @@ type Frame = FrameToPage['frame'];
 type PageBanner = NonNullable<Frame['page']>['banners'][number];
 type Start = NonNullable<Frame['page']>['start'];
 
+// The last frame that came.
+let told: Frame | null = null;
+
+// What stands in the room: the page, its choice, and whether something covers its body.
+const bodyOf = (frame: Frame | null) => JSON.stringify([frame?.open?.project, frame?.open?.page, frame?.page?.choice?.chosen, frame?.page?.state, !frame?.page?.start]);
+
+/** Whether that frame changes more than what stands round the body. */
+export const changesBody = (frame: Frame) => bodyOf(frame) !== bodyOf(told);
+
+/** The project that the page shows, or an empty text. */
+export const shownProject = () => told?.open?.project ?? '';
+
 // Two projects of one product have the same ids.
 const pageOf = ({ open }: Frame) => (open === null ? null : JSON.stringify([open.project, open.page]));
 
@@ -204,6 +216,7 @@ function fill(page: string | null, start: Start, loading: boolean) {
 
 // A new frame. The new banners of a page that is open already are said; those that a page opens with are not.
 export function tellRoom(frame: Frame) {
+  told = frame;
   const page = pageOf(frame), before = stacked, opened = page !== before.page, banners = frame.page?.banners ?? [];
   fill(page, frame.page?.start ?? null, frame.page?.start === null && frame.page.state === 'loading');
   stack({ page, banners, ...(opened && { line: null }) });

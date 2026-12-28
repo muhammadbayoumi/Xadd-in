@@ -44,12 +44,18 @@ export function putChoiceOn(host, row, button, list, choose) {
     button.hidden = !crowded;
     if (focused) (crowded ? button : options[selected] ?? options[0])?.focus();
   }
-  const size = new ResizeObserver(fit);
+  // The list is higher than the row, and the browser reports an error where a box changes its own size while it is being told.
+  let next = 0;
+  const size = new ResizeObserver(() => {
+    cancelAnimationFrame(next);
+    next = requestAnimationFrame(fit);
+  });
   size.observe(host);
   size.observe(row);
   fit();
   return () => {
     size.disconnect();
+    cancelAnimationFrame(next);
     errors.disconnect();
     detach();
     undo();

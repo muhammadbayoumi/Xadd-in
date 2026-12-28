@@ -52,6 +52,12 @@ namespace mbi.rebarx.ui.drawing
         private const double CoarsestCallOutRoom = 38;
 
         /// <summary>
+        /// The most a unit grows, mm of paper, where its names stand on the section and the sheet has the width (#2604): to the room
+        /// they have at 1:25.
+        /// </summary>
+        internal const double MostWider = CoarsestCallOutRoom - CallOutRoom;
+
+        /// <summary>
         /// The scales the sections and their details are tried at, as 1:this, finest first: 1:10, else 1:20 (#1521, the
         /// coordinator's ruling on its Q2), else 1:25 (the owner's choice A on #1670). Sheet 2's middle column and the sections sheet both step down them.
         /// </summary>
@@ -234,6 +240,19 @@ namespace mbi.rebarx.ui.drawing
         internal IEnumerable<SheetSlot> Slots()
             => _units.Where(u => u.Details.Count == 0 && u.DetailsBox != null).Select(u => new SheetSlot(RebarXSheet2.DetailsSlotId(u.Cut), u.DetailsBox.Value));
 
+        /// <summary>Whether a bar's name stands on its section, with the units as wide as their scale has them (#2604).</summary>
+        internal bool NamesCover(PileTypeSchedule type) => _units.Any(u => SectionScene.NamesCover(type, u.Cut, Ratio));
+
+        /// <summary>The same sections in one column with every unit <paramref name="wider"/> mm wider, and the details that much further right.</summary>
+        internal SectionsLayout Wider(double wider)
+        {
+            var layout = new SectionsLayout(Ratio, Sheet);
+            foreach (Unit u in _units)
+                layout.Add(u.Cut, new Bounds(u.Section.MinX, u.Section.MinY, u.Section.MaxX + wider, u.Section.MaxY), u.Details,
+                           u.DetailsBox is Bounds box ? new Bounds(box.MinX + wider, box.MinY, box.MaxX + wider, box.MaxY) : (Bounds?)null);
+            return layout;
+        }
+
         /// <summary>
         /// The viewports: each section, drawn by <see cref="SectionScene"/> with its axis at its unit's place, and after it its
         /// details, drawn by <see cref="DetailsScene"/> at the same scale. Each holds its drawing (<see cref="RebarXSheet2.Holding"/>).
@@ -243,7 +262,8 @@ namespace mbi.rebarx.ui.drawing
         {
             foreach (Unit u in _units)
             {
-                yield return RebarXSheet2.Holding(new Viewport(RebarXSheet2.SectionId(u.Cut), SectionScene.OnSheet(type, u.Cut, Ratio, version),
+                double wider = u.Section.Width - SectionUnits.Width(type, Ratio);
+                yield return RebarXSheet2.Holding(new Viewport(RebarXSheet2.SectionId(u.Cut), SectionScene.OnSheet(type, u.Cut, Ratio, version, wider),
                                                                RebarXSheet2.Placed(u.Section, Ratio, 1, SectionUnits.Axis(u.Section, type, Ratio))),
                                                   Sheet);
                 if (u.Details.Count == 0) continue;

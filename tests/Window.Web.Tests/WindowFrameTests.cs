@@ -305,6 +305,7 @@ namespace Window.Web.Tests
         public event Action<string> BodyChanged { add { } remove { } }
         private int reads;
         public PageData Body(string id) { reads++; return new StartBody("Now shown"); }
+        public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
         void IProductPages.Typing(TypedRow row) { }
 
         [Fact]

@@ -869,7 +869,7 @@ namespace mbi.rebarx.core
             BundleLapShort(type, longZones);
 
             // Laps a run cannot be cut with, and bundles whose laps cannot be staggered, before the bars are laid.
-            LapCheck(type, BarRole.Longitudinal, longZones);
+            var replacement = LapCheck(type, BarRole.Longitudinal, longZones);
             LapCheck(type, BarRole.Spiral, spiralZones);
             _level = new HashSet<double>(UnstaggeredZones(longZones).Select(z => z.Bar));
 
@@ -1026,6 +1026,7 @@ namespace mbi.rebarx.core
             {
                 Dictionary<Group, List<BarPlacement>> barsOf = BarsOf(bars, placements);
                 cageLines = CageLines(arrangement, barsOf, runs);
+                if (replacement.HasValue) ReportReplacedLaps(replacement.Value, cageLines);
                 CheckBundleStagger(type, longZones, cageLines, arrangement.Cages);
                 if (double.IsNaN(_preferences.Projection)) ProjectionNotice(type, cageLines, cap);
                 else BarsPastCap(type, cageLines, cap);
@@ -1306,7 +1307,7 @@ namespace mbi.rebarx.core
         /// <see cref="PilePreferences.LeastLeftOfStock"/> mm, the blank cell's lap is used (data: used).
         /// If that too leaves too little stock, the bars are left out.
         /// </summary>
-        private void LapCheck(TypeState type, BarRole role, List<PileZoneRow> zones)
+        private (int index, double bar, double used, Dictionary<double, double> others)? LapCheck(TypeState type, BarRole role, List<PileZoneRow> zones)
         {
             Lap lap = _laps[role];
             Func<PileZoneRow, double> typed = z => _preferences.LapLength(role, z.Bar)
@@ -1315,7 +1316,7 @@ namespace mbi.rebarx.core
             if (over.Count == 0)
             {
                 if (role == BarRole.Longitudinal) BundleLapCheck(type, zones, lap);
-                return;
+                return null;
             }
             var cells = new List<SourceRef> { Cell(PileTables.Settings, 0, lap.Column), Cell(PileTables.Settings, 0, PileTables.StockLength) };
             cells.AddRange(over.Select(z => Cell(z.Table, z.Row, PileTables.Bar)));
@@ -1326,14 +1327,52 @@ namespace mbi.rebarx.core
                 IssueText.Pair("stock", _preferences.StockLength),
             };
             bool cut = over.All(z => Cuts(ZoneLap(role, z)));
-            if (cut && ZoneLap(role, worst) < typed(worst)) data.Add(IssueText.Pair(UsablePreferences.UsedKey, ZoneLap(role, worst)));
+            double used = ZoneLap(role, worst);
+            bool replaced = cut && used < typed(worst);
+            if (replaced) data.Add(IssueText.Pair(UsablePreferences.UsedKey, used));
             bool main = role == BarRole.Longitudinal;
             // Report the lost stagger on this K-01, even when another zone has the longest lap.
             if (cut && main && UnstaggeredZones(zones).Count > 0) data.Add(IssueText.Pair("level", "true"));
             Add(PileRules.LapTooLong, IssueSeverity.Warning, cells, cut ? null : main ? ArrangementKeys(type) : Keys(type.Mark, role), data);
-            if (cut) return;
-            if (main) StopArrangement(type);
-            else type.Blocked.Add(role);
+            if (main && replaced)
+            {
+                var others = over.Where(z => z.Bar != worst.Bar && ZoneLap(role, z) < typed(z))
+                                 .GroupBy(z => z.Bar).ToDictionary(g => g.Key, g => g.Max(typed));
+                return (_issues.Count - 1, worst.Bar, used, others);
+            }
+            if (!cut)
+            {
+                if (main) StopArrangement(type);
+                else type.Blocked.Add(role);
+            }
+            return null;
+        }
+
+        // A lap can lie wholly outside the zone that supplied the title. Read every finished lap of the size.
+        private void ReportReplacedLaps((int index, double bar, double used, Dictionary<double, double> others) replacement,
+            List<CageLine> lines)
+        {
+            var laps = lines.SelectMany(line => line.Laps).ToLookup(l => l.Bar);
+            var longer = laps[replacement.bar].FirstOrDefault(l => l.Length > replacement.used + Tol && BesideThree(l.From, l.To));
+            // Where the named zone is itself in threes, used is the longer lap: the bar's other laps are shorter.
+            var shorter = laps[replacement.bar].FirstOrDefault(l => l.Length < replacement.used - Tol);
+            var others = new List<string>();
+            foreach (var other in replacement.others.OrderByDescending(pair => pair.Key))
+            {
+                if (!laps.Contains(other.Key)) continue;
+                double shortest = laps[other.Key].Min(l => l.Length);
+                double longest = laps[other.Key].Max(l => l.Length);
+                string row = IssueText.Number(other.Key) + "," + IssueText.Number(other.Value) + "," + IssueText.Number(shortest);
+                if (longest > shortest + Tol) row += "," + IssueText.Number(longest);
+                others.Add(row);
+            }
+            if (longer == null && shorter == null && others.Count == 0) return;
+            Issue warning = _issues[replacement.index];
+            var data = warning.Data.ToList();
+            if (longer != null) data.Add(IssueText.Pair("beside", longer.Length));
+            if (shorter != null) data.Add(IssueText.Pair("away", shorter.Length));
+            if (others.Count > 0) data.Add(IssueText.Pair("others", string.Join(";", others)));
+            _issues[replacement.index] = new Issue(warning.RuleId, warning.Severity, warning.Cells, warning.Blocks, data);
         }
 
         /// <summary>
@@ -1430,9 +1469,8 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// Where three bars stand together, top and bottom, where the longitudinal lap is blank (#1580): each zone with three to
-        /// a bundle, with the lap above it that its third bars start by and what they run on past it. No such place where the
-        /// lap is typed: it never changes.
+        /// Where three bars stand together, including their starts above the zone and run-on past it.
+        /// Even where they keep a typed lap, another bar beside them may take a longer blank lap (#2573).
         /// </summary>
         private List<KeyValuePair<double, double>> BundlesOfThree(List<PileZoneRow> zones)
         {
@@ -1440,7 +1478,7 @@ namespace mbi.rebarx.core
             for (int j = 0; j < zones.Count; j++)
             {
                 var zone = (LongitudinalZoneRow)zones[j];
-                if (BundleFactor(zone.BarsPerBundle, zone.Bar) == 1) continue;
+                if (zone.BarsPerBundle != 3) continue;
                 double top = zone.From, bottom = zone.To;
                 if (j > 0 && ((LongitudinalZoneRow)zones[j - 1]).Count < zone.Count && _preferences.AddedBarsStart == AddedBarsStart.OneLapAbove)
                     top -= ZoneLap(BarRole.Longitudinal, zone);

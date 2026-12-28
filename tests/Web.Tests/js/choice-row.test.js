@@ -101,6 +101,26 @@ test('Twenty ducts use one dropdown', async () => {
   equal(drop.parentElement.offsetHeight, drop.offsetHeight);
 });
 
+test('Row or list by the width leaves no error', async () => {
+  const { page } = await open(), seen = [];
+  page.addEventListener('error', event => { seen.push(event.message); event.preventDefault(); });
+  const picture = () => new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+  const widths = (width, expanded) => page.say({ t: 'widths', v: 1, sidebar: { width: 320, over: false, edge: null },
+    pane: { width, left: false, expanded, edge: null } });
+  // RebarX's four, which have no room beside each other in the narrow pane.
+  const titles = ['Elevation and sections', 'Sheet 2', 'Sheet 3', 'Sheet 4'];
+  widths(332, false);
+  page.say({ ...pane, view: '0', views: titles.map((title, i) => ({ id: String(i), title })) });
+  const drop = page.document.querySelector('.pane [aria-label=View].dropdown');
+  await until(() => drop.checkVisibility());
+  for (const wide of [true, false, true, false]) {
+    widths(wide ? 780 : 332, wide);
+    await picture();
+    await picture();
+    equal([wide, drop.checkVisibility(), seen], [wide, !wide, []]);
+  }
+});
+
 test('The row stays above scrolling tables or goes', async () => {
   const { page, show, find } = await open();
   page.say({ ...tableOf(100), page: 'fittings' });

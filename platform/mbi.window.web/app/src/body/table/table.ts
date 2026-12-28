@@ -24,6 +24,8 @@ interface Send {
   add(row: number, edit: number): void;
   draft(cell: Spot, text: string, open: boolean): void;
   typed(cell: Spot, text: string, edit: number, back: boolean): void;
+  /** A cell that was open is not any more. What it took is sent after this. */
+  closed(): void;
 }
 
 const rowHeight = 34; // v26. Always the same, so a row stands at its number times this, and nothing is measured.
@@ -149,6 +151,7 @@ export class Table {
   private told?: Spot & { here: boolean };
   private here = false;
   private lineId = 0;
+  private oldLine = 0;
   private readOnly?: string;
   private deferred?: () => void;
   private suspended?: BodyToPage['table']['draft'];
@@ -201,7 +204,7 @@ export class Table {
     this.editor = new Editor(this.card, (cell, text, open) => {
       this.flush();
       send.draft(cell, text, open);
-    }, () => this.finish(), arrow, put, () => this.finish(false, true));
+    }, () => this.finish(), arrow, put, () => this.finish(false, true), send.closed);
     const options = { signal: this.events.signal, capture: true };
     document.addEventListener('keydown', () => this.dismiss(), options);
     document.addEventListener('mousedown', (event) => {
@@ -322,7 +325,9 @@ export class Table {
   show({ id, head, rows, last, lowest, draft }: BodyToPage['table']) {
     this.id = id;
     this.pressedBin = undefined;
-    received(last, lowest);
+    // The window passes the ids given out here where it shows another choice: a new row then says by its id which one it was begun in.
+    if (received(last, lowest)) this.oldLine = this.lineId;
+    if (this.editor.spot?.row !== this.lineId) this.renewLine();
     // A row that it does not hold was refused, and it says why nothing can be added.
     const held = new Set(rows.map((row) => row.id));
     for (const done of this.pending.held(last)) this.explain(done, held.has(done.row) ? undefined : head.addOff);
@@ -393,6 +398,14 @@ export class Table {
     if (!this.editing && this.deferred) this.finish();
     else if (!this.editing && restore) this.restoreDraft(restore);
     this.moved();
+  }
+
+  // The new-row line takes a new id where its own is from another choice.
+  private renewLine() {
+    if (!this.lineId || this.lineId !== this.oldLine) return;
+    const here = this.picked.cursor?.row === this.lineId;
+    this.lineId = nextLine();
+    if (here) this.picked.renewLine(this.lineId);
   }
 
   private restoreDraft(draft: NonNullable<BodyToPage['table']['draft']>) {
@@ -861,7 +874,18 @@ export class Table {
   /** Whether a row that Add made waits for the window's answer. */
   get adding() { return this.pending.adding(); }
 
+  /** Whether a value was typed here after that edit was asked for. */
+  typedSince(edit?: number) { return this.pending.typedSince(edit); }
+
   get editing() { return !!this.editor.spot; }
+
+  /** Whether that message would take away the row of the cell that is open. */
+  losesCell(message: BodyToPage['table' | 'rows' | 'answer']) {
+    const { spot } = this.editor;
+    if (!spot || message.id !== this.id) return false;
+    const rows = 'tables' in message ? message.rows.map(row => row.id) : message.order;
+    return !!rows && spot.row !== this.lineId && !this.local.has(spot.row) && !rows.includes(spot.row);
+  }
 
   get focused() { return this.here; }
 
@@ -873,8 +897,8 @@ export class Table {
 
   cancelGo() { this.deferred = undefined; }
 
-  requestGo(move: () => void, stay = false) {
-    if (this.editor.spot && this.editor.busy) this.deferred = move;
+  requestGo(move: () => void, stay = false, step = false) {
+    if (this.editor.spot && (step || this.editor.busy)) this.deferred = move;
     else {
       this.finish(false, !stay);
       move();
@@ -883,6 +907,10 @@ export class Table {
 
   /** Puts the cursor on a cell, and the keyboard with it unless that is to stay where it is. */
   go(row: number, column: string, stay = false) {
+    if (!column) {
+      if (this.grid) this.reveal();
+      return this.focusCell();
+    }
     const index = this.lineId && (!row || row === this.lineId) ? this.order.length : this.order.indexOf(row);
     const at = this.columns.findIndex(c => c.name === column);
     if (!this.grid || index < 0 || at < 0) return;
@@ -968,6 +996,7 @@ export class Table {
     this.placeArrow(this.grid?.querySelector('[data-cursor]') ?? null);
     if (focus && active) this.grid?.focus({ preventScroll: true });
     if (!back && text === undefined) {
+      if (creating) this.renewLine();
       if (this.local.has(row) && !this.pending.waiting(row)) {
         this.reconcile(this.keep(this.sessionOrder()), [], []);
       }

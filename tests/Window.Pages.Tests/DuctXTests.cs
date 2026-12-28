@@ -170,6 +170,18 @@ namespace Window.Pages.Tests
 
         private TablesBody FittingsOf() => (TablesBody)_pages.Body(DuctX.FittingsPage);
 
+        [Fact]
+        public void The_place_of_a_fitting_selects_its_duct_before_returning()
+        {
+            FittingsOf().Choice.Choose("D-02");
+            var row = _project.Edits.Current.Tables["fittings"].Rows[0];
+            Assert.Equal("fittings", _pages.PlaceOf("fittings", row).PageOrTabId);
+            Assert.Equal("D-01", FittingsOf().Choice.Chosen);
+            Assert.Equal("ducts", _pages.PlaceOf("sizes", null).PageOrTabId);
+            Assert.Equal("settings", _pages.PlaceOf("settings", null).PageOrTabId);
+            Assert.Null(_pages.PlaceOf("unknown", null));
+        }
+
         private static string[] Shown(TablesBody body, IEnumerable<RowSnapshot> rows)
             => rows.Where(r => body.Tables[0].Shows(body.Tables[0].Schema.Columns.ToDictionary(c => c.Header, c => r[c.Header]))).Select(r => r["Kind"].Text).ToArray();
 

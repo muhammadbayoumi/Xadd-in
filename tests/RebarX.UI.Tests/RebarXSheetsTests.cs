@@ -5,6 +5,7 @@ using mbi.platform.editing;
 using mbi.platform.modules;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbi.rebarx.ui.drawing;
 using Xunit;
 // Here Sheet is the fixture that reads a table, so a sheet of the drawing has its full name.
 using PlatformSheet = mbi.platform.drawing.Sheet;
@@ -281,13 +282,62 @@ namespace RebarX.UI.Tests
             Assert.Null(noSheet);
         }
 
+        private static readonly string LongNote = string.Join(" ", Enumerable.Repeat("Check the pile number against the layout.", 5));
+        private static TableSnapshot LongSettings() => Example.Settings(Example.SettingsRow().Concat(new object[]
+            { "Bridge", null, null, null, LongNote }).ToArray());
+
+        /// <summary>The complete project note prints within the frame.</summary>
+        [Fact]
+        public void LongProjectNote()
+        {
+            var view = Of(LongSettings()).SheetOf("P1", out _).Viewports[0];
+            var lines = view.Scene.Layers.Single(l => l.Id == "block.notes").Primitives.OfType<mbi.platform.drawing.Label>()
+                .SkipWhile(l => l.Text != "PROJECT NOTES:").Skip(1).ToArray();
+            Assert.True(lines.Length > 1);
+            Assert.Equal(LongNote, string.Join(" ", lines.Select(l => l.Text)));
+            Assert.All(lines, l => Assert.True(Drawing.RebarXSheet2Tests.OnPaper(view, l, SheetFont.Read(out _)).MaxX
+                <= RebarXSheet2.BlocksColumn.MaxX - 1.5));
+        }
+
+        /// <summary>Without the font the original line survives and one warning explains both fallbacks.</summary>
+        [Fact]
+        public void MissingNoteFont()
+        {
+            // The host registers the font once. Hold its lock while simulating an unreadable file.
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+            var file = typeof(SheetFont).GetField("_file", flags);
+            var font = typeof(SheetFont).GetField("_font", flags);
+            lock (typeof(SheetFont).GetField("Gate", flags).GetValue(null))
+            {
+                var original = file.GetValue(null);
+                var cached = font.GetValue(null);
+                try
+                {
+                    file.SetValue(null, new Func<byte[]>(() => throw new System.IO.IOException()));
+                    font.SetValue(null, null);
+                    var log = new Log();
+                    var page = Of(log, LongSettings()).SheetOf("P1", out _);
+                    Assert.Contains(page.Viewports[0].Scene.Layers.Single(l => l.Id == "block.notes").Primitives
+                        .OfType<mbi.platform.drawing.Label>(), l => l.Text == LongNote);
+                    Assert.EndsWith("The project name prints on one line, and long notes are not wrapped.", Assert.Single(log.Warnings));
+                }
+                finally
+                {
+                    file.SetValue(null, original);
+                    font.SetValue(null, cached);
+                }
+            }
+        }
+
         /// <summary>One extra line moves the last fitting project notes to a complete lists sheet.</summary>
         [Fact]
         public void ScheduleNoteUsesOneLine()
         {
             var original = Of(References(0));
             var type = original.Schedule.Types.Single();
-            int own = SheetNotes.Lines(type, original.Schedule.Preferences, Array.Empty<string>()).Count;
+            var lines = SheetNotes.Lines(type, original.Schedule.Preferences, Array.Empty<string>());
+            int own = RebarXListsSheet.Fit(type, lines, lines, original.Revisions, original.References,
+                original.Schedule.KeyPlan(type), SheetFont.Width(SheetFont.Read(out _))).Notes.Count;
             int count = 0;
             while (true)
             {
@@ -357,7 +407,7 @@ namespace RebarX.UI.Tests
             PileTypeSchedule type = sheets.Schedule.Types.Single();
             var own = SheetNotes.Lines(type, sheets.Schedule.Preferences, new string[0], 3);
             var fit = mbi.rebarx.ui.drawing.RebarXListsSheet.Fit(type, SheetNotes.Lines(type, sheets.Schedule.Preferences, sheets.Notes, 3), own,
-                                           sheets.Revisions, sheets.References, sheets.Schedule.KeyPlan(type));
+                                           sheets.Revisions, sheets.References, sheets.Schedule.KeyPlan(type), SheetFont.Width(SheetFont.Read(out _)));
             int left = mbi.rebarx.ui.drawing.RebarXListsSheet.Of(fit, sheets.Title, sheets.Parties, sheets.Version).UnprintedNotes;
             Assert.InRange(left, 1, typed - 1);
             Assert.Contains(left + " project notes are on no sheet", detail);
