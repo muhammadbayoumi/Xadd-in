@@ -30,7 +30,8 @@ namespace RebarX.UI.Tests
 {
     /// <summary>
     /// RebarX's export of sheet 2 (#1315, #1106 T6d): the split «Export PDF ▾ Export CAD (DWG + DXF)» on the pages that open
-    /// with the Drawing tab, the files it writes where the save dialog says, and the Drawing tab's Sheet view. No window is
+    /// with the Drawing tab, the files it writes where the save dialog says, and the Drawing tab's Sheet view. The export itself
+    /// is <see cref="RebarXExport"/>'s (#2507), which the tab asks; these go through the window, as the user does. No window is
     /// shown and no dialog opens: the test's own dialogs answer the save dialog with a path in a temporary folder.
     /// </summary>
     public class ExportTests : IDisposable
@@ -314,7 +315,7 @@ namespace RebarX.UI.Tests
                 new KeyValuePair<string, Action<Stream>>(second, stream => stream.WriteByte(2)),
             };
 
-            Assert.ThrowsAny<IOException>(() => RebarXDrawingTab.WriteAll(targets));
+            Assert.ThrowsAny<IOException>(() => RebarXExport.WriteAll(targets));
 
             Assert.Empty(Directory.GetFiles(_folder));
             Assert.Equal(new[] { second }, Directory.GetDirectories(_folder));
@@ -1065,8 +1066,8 @@ namespace RebarX.UI.Tests
         public void SectionsSheetPath_IsBesideTheChosenFile()
         {
             Assert.Equal(Path.Combine(_folder, "Bridge - P5 - Sheet 3.pdf"),
-                         RebarXDrawingTab.SectionsSheetPath(Path.Combine(_folder, "Bridge - P5 - Sheet 2.pdf")));
-            Assert.Equal(Path.Combine(_folder, "mine - Sheet 3.dwg"), RebarXDrawingTab.SectionsSheetPath(Path.Combine(_folder, "mine.dwg")));
+                         RebarXExport.SectionsSheetPath(Path.Combine(_folder, "Bridge - P5 - Sheet 2.pdf")));
+            Assert.Equal(Path.Combine(_folder, "mine - Sheet 3.dwg"), RebarXExport.SectionsSheetPath(Path.Combine(_folder, "mine.dwg")));
         }
 
         [Fact]
