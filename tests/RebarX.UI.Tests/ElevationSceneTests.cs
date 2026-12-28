@@ -1,12 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Xml;
 using mbi.platform;
 using mbi.platform.drawing;
+using mbi.platform.drawing.pdf;
 using mbi.rebarx.core;
+using mbi.rebarx.pages;
 using mbi.rebarx.ui.drawing;
 using Platform.Tests.Drawing;
 using Xunit;
@@ -19,6 +22,145 @@ namespace RebarX.UI.Tests
     /// </summary>
     public class ElevationSceneTests
     {
+        /// <summary>Measure the same device text the elevation canvas draws, including both ends of every cut.</summary>
+        [Theory]
+        [InlineData(2, false)]
+        [InlineData(27, false)]
+        [InlineData(50, false)]
+        [InlineData(2, true)]
+        [InlineData(27, true)]
+        [InlineData(50, true)]
+        public void Window_elevation_keeps_the_whole_title_and_separates_the_labels(int count, bool web)
+        {
+            string mark = count == 2 ? "P1" : count == 27 ? "P4-NORTH-ABUTMENT-TEMPORARY" : new string('W', count);
+            var pile = One(Schedule(new PileTypeRow(0, mark, 600, 75, 40000, 2), mark,
+                new[] { new LongitudinalZoneRow(0, mark, 0, 1000, 8, 16), new LongitudinalZoneRow(1, mark, 1000, 40000, 8, 20) },
+                new[] { new SpiralZoneRow(0, mark, 0, 40000, 10, 150) },
+                new[] { new RingZoneRow(0, mark, 0, 40000, 20, 2000) }, toe: -42.575));
+            Scene source = ElevationScene.Draw(pile, "test");
+            var part = PileDrawingBodies.Elevation(new PileTypeDrawing(mark, source, Array.Empty<PileSectionDrawing>()));
+            Assert.Contains(mark, part.Caption);
+            Label[] original = Labels(source, "annotation");
+            string title = original.Single(l => l.Text.StartsWith(mark, StringComparison.Ordinal)).Text;
+            var errors = new List<string>();
+            using var renderer = new SceneRenderer(DrawingPalettes.From(Oxygen.Tokens.PackRegistry.ClayLight));
+            TextMeasure measure = web
+                ? FontMeasure.Of(new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"))))
+                : renderer.Measure;
+            foreach (int width in new[] { 345, 405 })
+            foreach (int height in new[] { 300, 393, 560, 700, 900 })
+            {
+                var size = new System.Drawing.Size(width, height);
+                var (scene, view) = part.Layout(part.Scene, size, 96, LabelledFit.MostDipPerMetre, measure, null);
+                double arrangedScale = view.Scale;
+                // The browser fits the arranged SVG once more, keeping device text at its original size.
+                if (web) view = LabelledFit.Of(scene, size, 96, LabelledFit.MostDipPerMetre, measure);
+
+                Label[] labels = Labels(scene, "annotation");
+                var boxes = new List<(string Text, System.Drawing.RectangleF Box)>();
+                foreach (Label label in labels)
+                {
+                    var p = view.ToDevice(label.Anchor);
+                    var s = measure(label, view.DeviceLength(label.Em, label.Unit));
+                    var offset = label.BoxCorner(s.Width, s.Height, 1);
+                    var box = new System.Drawing.RectangleF(p.X + (float)offset.Item1, p.Y + (float)offset.Item2, s.Width, s.Height);
+                    if (box.Left < 0 || box.Right > width || box.Top < 0 || box.Bottom > height)
+                        errors.Add($"{width}x{height} clipped {label.Text} {box}");
+                    foreach (var other in boxes.Where(b => b.Box.IntersectsWith(box)))
+                        errors.Add($"{width}x{height} {other.Text} / {label.Text}");
+                    boxes.Add((label.Text, box));
+                }
+                Label heading = labels.Single(l => l.Annotation == AnnotationKind.Title);
+                Assert.Equal(title, heading.Text.Replace("\n", ""));
+                foreach (Label required in original.Where(l => l.Annotation == AnnotationKind.Required))
+                    Assert.Contains(labels, l => l.Text == required.Text);
+                Assert.Equal(2, labels.Count(l => l.Text == "A"));
+                Assert.Equal(original.Single(l => l.Annotation == AnnotationKind.Title).Em, heading.Em);
+                if (count == 50)
+                {
+                    Assert.Contains("\n", heading.Text);
+                    Assert.True(boxes.Single(b => b.Text == heading.Text).Box.Bottom < view.ToDevice(new Point2(0, 0)).Y);
+                }
+                if (height == 900)
+                {
+                    Assert.Contains(labels, l => l.Text.StartsWith("drawn "));
+                    var cage = LabelledFit.Of(source, size, 96, LabelledFit.MostDipPerMetre,
+                        (l, em) => l.Text == title ? new System.Drawing.SizeF(0, measure(l, em).Height) : measure(l, em));
+                    Assert.True(arrangedScale >= cage.Scale - 0.001, $"{width}x{height} {arrangedScale} < {cage.Scale}");
+                    if (web)
+                    {
+                        var withoutWidth = LabelledFit.Of(scene, size, 96, LabelledFit.MostDipPerMetre,
+                            (l, em) => l == heading ? new System.Drawing.SizeF(0, measure(l, em).Height) : measure(l, em));
+                        Assert.True(view.Scale >= withoutWidth.Scale - 0.001);
+                    }
+                }
+            }
+            Assert.Empty(errors);
+        }
+
+        /// <summary>
+        /// Levels and letters a few hundred millimetres apart move for each other, and each column still reads from the top down:
+        /// the levels, the letters beside them, and the letters on the right, which have to move only in a low pane.
+        /// </summary>
+        [Theory]
+        [InlineData(20000, 10000, 500, false)]
+        [InlineData(30000, 15000, 300, true)]
+        [InlineData(40000, 1000, 0, true)]   // #1554's, 600 wide: only its bars change, a metre under the head
+        public void Window_elevation_keeps_the_order_of_close_levels_and_letters(int cage, int change, int apart, bool cap)
+        {
+            bool slim = apart == 0;
+            LongitudinalZoneRow Bars(int row, int from, int to, int count, int size) => new LongitudinalZoneRow(row, "P1", from, to, count, size);
+            SpiralZoneRow Spiral(int row, int from, int to, int size, int pitch) => new SpiralZoneRow(row, "P1", from, to, size, pitch);
+            RingZoneRow Rings(int row, int from, int to, int size, int spacing) => new RingZoneRow(row, "P1", from, to, size, spacing);
+            int spirals = change + apart, rings = spirals + apart;
+            // The laps' lengths stay blank: the cage's joints then make a cut on each side of a change.
+            var pile = Assert.Single(PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 100, addedBarsStart: AddedBarsStart.OneLapAbove, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", slim ? 600 : 1000, 100, cage, 1) },
+                slim ? new[] { Bars(0, 0, change, 8, 16), Bars(1, change, cage, 8, 20) } : new[] { Bars(0, 0, change, 16, 25), Bars(1, change, cage, 8, 25) },
+                slim ? new[] { Spiral(0, 0, cage, 10, 150) } : new[] { Spiral(0, 0, spirals, 12, 100), Spiral(1, spirals, cage, 12, 200) },
+                slim ? new[] { Rings(0, 0, cage, 20, 2000) } : new[] { Rings(0, 0, rings, 20, 2000), Rings(1, rings, cage, 16, 3000) },
+                new[] { new PileRow(0, "P-01", "P1", 1000, 2000, -2, -2.1 - cage / 1000.0, cap: cap ? "PC1" : null) },
+                cap ? new[] { new PileCapRow(0, "PC1", 1500) } : null)).Types);
+            Scene source = ElevationScene.Draw(pile, "test");
+            using var renderer = new SceneRenderer(DrawingPalettes.From(Oxygen.Tokens.PackRegistry.ClayLight));
+            TextMeasure web = FontMeasure.Of(new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"))));
+            var columns = new (string Name, Func<Label, bool> Holds)[]
+            {
+                ("levels", l => l.Annotation == AnnotationKind.Required && l.Alignment == LabelAlignment.MiddleRight && char.IsDigit(l.Text[0])),
+                ("left letters", l => l.Annotation == AnnotationKind.Mark && l.Alignment == LabelAlignment.MiddleRight),
+                ("right letters", l => l.Annotation == AnnotationKind.Mark && l.Alignment == LabelAlignment.MiddleLeft)
+            };
+            var errors = new List<string>();
+            foreach (int height in new[] { 480, 360 })
+            foreach (int width in new[] { 332, 345, 405 })
+            foreach (TextMeasure measure in new[] { renderer.Measure, web })
+            {
+                var (scene, _) = ElevationScene.WindowLayout(source, new System.Drawing.Size(width, height), 96, LabelledFit.MostDipPerMetre, measure, null);
+                foreach (var (name, holds) in columns)
+                {
+                    string Read(Scene of) => string.Join(" ", Labels(of, "annotation").Where(holds).OrderByDescending(l => l.Anchor.Y).Select(l => l.Text));
+                    Assert.Contains(" ", Read(source));
+                    if (Read(scene) != Read(source)) errors.Add($"{width}x{height} {name}: {Read(scene)}");
+                }
+            }
+            Assert.True(errors.Count == 0, string.Join("\n", errors));
+        }
+
+        /// <summary>A large, clear elevation must keep its original fit and all of its primitives.</summary>
+        [Fact]
+        public void Window_elevation_leaves_a_clear_drawing_unchanged()
+        {
+            Scene source = ElevationScene.Draw(Uniform(), "clear");
+            using var renderer = new SceneRenderer(DrawingPalettes.From(Oxygen.Tokens.PackRegistry.ClayLight));
+            var size = new System.Drawing.Size(800, 1000);
+            var fit = LabelledFit.Of(source, size, 96, LabelledFit.MostDipPerMetre, renderer.Measure);
+            var (scene, view) = ElevationScene.WindowLayout(source, size, 96, LabelledFit.MostDipPerMetre, renderer.Measure, null);
+            Assert.Same(source, scene);
+            Assert.Equal(fit.Scale, view.Scale);
+            Assert.Equal(fit.WorldCentre, view.WorldCentre);
+        }
+
         private const string Bar1 = "drawing.bar.1";
         private const string Bar2 = "drawing.bar.2";
         private const string Bar3 = "drawing.bar.3";

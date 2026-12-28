@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { on, post, protocol } from '../host';
 import { showLine } from '../frame/PageRoom';
 import type { Answer } from './messages';
-import { fits, nextEdit } from './table/edits';
+import { fits, isBeforeAdd, nextEdit } from './table/edits';
 import { Table } from './table/table';
 import { openMenu } from '../controls/menu.js';
 import { RowMenu } from './table/rows';
@@ -32,13 +32,16 @@ export const onStayed = (listener: (table: string) => void) => { hear = listener
 on('go', (place) => {
   const target = tableOf(place.table);
   if (!target || target.page !== place.page) return;
+  // The window answers in order, so while Add waits for its answer this one is older than the press: the cursor is where the user put it.
+  // An undo has a second answer where Excel is long in reading, and that one can come after Add's.
+  if ([...open.values()].some(table => table.adding) || isBeforeAdd(place.edit)) return;
   for (const table of open.values()) table.cancelGo();
   const editor = [...open.values()].find(table => table.editing);
   (editor ?? target).requestGo(() => {
     if (tableOf(place.table) !== target) return;
     target.go(place.row, place.column, place.stay);
     if (place.stay) hear(place.table);
-  }, place.stay, place.step);
+  }, place.stay, place.edit !== undefined);
 });
 
 on('answer', (answer: Answer) => {
@@ -78,7 +81,7 @@ function Place({ page, id }: { page: string; id: string }) {
         post('delete', { ...address, edit: nextEdit(), rows: fields.rows });
         return true;
       },
-      add: () => post('add', address),
+      add: (row, edit) => post('add', { ...address, edit, row }),
       select: (cell) => post('select', { ...address, ...cell }),
       typed: (cell, text, edit, back) => post('typed', { ...address, ...cell, text, edit, back }),
       draft: (cell, text, open) => post('draft', { ...address, ...cell, text, open }),

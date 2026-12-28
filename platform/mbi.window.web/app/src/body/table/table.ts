@@ -13,13 +13,15 @@ import { nameBin, Problems, rowWords } from './rows';
 import type { Head, RowMenu } from './rows';
 
 type Operation = 'paste' | 'fill' | 'clear';
+const added = 'New, not saved yet'; // As the window says it: TableEditorWords.AddedRow.
+const early = 'The new row is still being added. Copy it again in a moment.';
 const fewer = 'Choose fewer rows: 10,000 at most at once.';
 
 interface Send {
   range(name: Operation, rows: number[], columns: string[]): boolean;
   delete(rows: number[]): boolean;
   select(cell: Spot & { here: boolean }): void;
-  add(): void;
+  add(row: number, edit: number): void;
   draft(cell: Spot, text: string, open: boolean): void;
   typed(cell: Spot, text: string, edit: number, back: boolean): void;
 }
@@ -136,6 +138,8 @@ export class Table {
   private newRow: HTMLTableRowElement | null = null;
   // Where each column begins, and where the last one ends.
   private starts: number[] = [0];
+  // The columns that what stays at the sides covers in part.
+  private covered: number[] = [];
   // What the window was told last, and whether it is told with the next picture.
   private told?: Spot & { here: boolean };
   private here = false;
@@ -156,6 +160,7 @@ export class Table {
   private readonly status: HTMLElement;
   private readonly events = new AbortController();
   private reason = '';
+  private gone = '';
   private first = true;
   private typed: number[] = [];
 
@@ -169,7 +174,7 @@ export class Table {
       if (this.add.hasAttribute('aria-disabled')) return;
       this.finish();
       this.flush();
-      this.send.add();
+      this.addRow();
     });
     this.card = make('div', 'table-card', root);
     this.words = make('div', 'table-words', root);
@@ -218,6 +223,7 @@ export class Table {
     this.card.addEventListener('keydown', (event) => this.press(event));
     this.card.addEventListener('mousedown', (event) => this.point(event));
     this.card.addEventListener('scroll', () => this.draw());
+    this.card.addEventListener('input', () => this.cover());
     // The pane has the window's size, and nothing here changes it: what follows from it is done at once, so no picture shows the
     // columns of before. The card's own size also follows from what is done here, by a scrollbar or the words under it. The browser
     // reports it as an error when that changes again while it is being told, so what follows from the card waits for the next picture.
@@ -265,9 +271,25 @@ export class Table {
     if (!add.isConnected) this.caption.append(add);
   }
 
-  private explain({ row, text }: { row: number; text: string }, reason?: string) {
+  // The row is here at once, as one typed on the new-row line is, so the keys that come before the window's answer are its own. The
+  // window can be long in answering, while Excel calculates. It takes the row over with its answer, and says what it copied into it.
+  private addRow() {
+    const row = nextLine(), edit = nextEdit();
+    this.local.set(row, []);
+    this.rows.set(row, { cells: this.columns.map(() => ({ text: '' })), state: 'new', says: added });
+    this.order = [...this.order, row];
+    this.picked.take(this.order, this.columns.map((column) => column.name), this.lineId);
+    this.count();
+    this.pending.added(row, edit);
+    this.send.add(row, edit);
+    if (this.typed.length) this.picked.go(this.order.length - 1, this.typed[0]);
+    this.reveal();
+    this.focusCell();
+  }
+
+  private explain({ row, text, cell }: { row: number; text: string; cell?: string }, reason?: string) {
     if (reason) this.local.get(row)?.push(lines(text, reason)!);
-    else if (!text.trim()) this.local.get(row)?.push('The first value was blank, so no row was added.');
+    else if (cell !== undefined && !text.trim()) this.local.get(row)?.push('The first value was blank, so no row was added.');
   }
 
   private sessionOrder() {
@@ -282,7 +304,8 @@ export class Table {
       else if (this.pending.waiting(id) || (this.editor.spot?.row === id && this.editor.busy)) kept.push(id);
       else {
         this.local.delete(id);
-        if (reasons.length) this.reason = reasons.join('\n');
+        // Every row that goes says so, until the next key or press.
+        if (reasons.length) this.reason = this.gone = lines(this.gone, ...reasons)!;
       }
     }
     return kept;
@@ -293,7 +316,9 @@ export class Table {
     this.id = id;
     this.pressedBin = undefined;
     received(last, lowest);
-    for (const done of this.pending.held(last)) this.explain(done);
+    // A row that it does not hold was refused, and it says why nothing can be added.
+    const held = new Set(rows.map((row) => row.id));
+    for (const done of this.pending.held(last)) this.explain(done, held.has(done.row) ? undefined : head.addOff);
     const initial = this.first;
     this.first = false;
     const editing = this.editor.spot, adds = head.newRow !== undefined && head.none === undefined;
@@ -334,9 +359,10 @@ export class Table {
     }));
     for (const id of this.local.keys()) {
       const cells = this.columns.map(({ name }) => oldRows.get(id)?.cells[previous.findIndex(c => c.name === name)] ?? { text: '' });
-      this.rows.set(id, { cells });
+      this.rows.set(id, { ...oldRows.get(id), cells });
     }
     this.drawn.clear();
+    this.covered = [];
     this.card.querySelector('.table-grid, .table-none')?.remove();
     this.grid = null;
     if (head.none !== undefined) {
@@ -379,7 +405,10 @@ export class Table {
   /** Takes the cells, the marks and the rows that changed. */
   change(message: BodyToPage['rows'] | BodyToPage['answer']) {
     // Only where rows can have moved: the press itself takes the text of an open cell, and that answer comes before the release.
-    if (message.order) this.pressedBin = undefined;
+    // Add's own answer moves none where the row stands where the page put it.
+    const stays = 'edit' in message && this.pending.isAdd(message.edit) && !!message.order
+      && [...message.order, ...this.order.filter((id) => this.local.has(id) && !message.order!.includes(id))].join() === this.order.join();
+    if (message.order && !stays) this.pressedBin = undefined;
     const { marks = [], cells } = message;
     if (this.editor.spot && marks.some(m => m.row === this.editor.spot?.row && m.state === 'deleting')) this.finish(false, true);
     let order = message.order;
@@ -463,6 +492,8 @@ export class Table {
       event.preventDefault();
       if (!event.clipboardData) return;
       const { rows, columns } = this.picked.selected(), whole = this.picked.wholeRows;
+      // What Add copied into it is not here yet.
+      if (rows.some((row) => this.pending.adding(row))) return this.notice(early);
       copy(event.clipboardData, this.id, whole, rows, whole ? this.head.copied ?? [] : columns,
         this.columns.map(column => column.name), (row, at) => {
           const cell = this.rows.get(row)!.cells[at];
@@ -687,7 +718,37 @@ export class Table {
     });
     this.space(first, last);
     this.mark();
+    this.cover();
     this.position();
+  }
+
+  // What stays at the sides, or the card's edge, covers a part of a column. A value with a digit would then read as another one, -12.75 as
+  // -12.7, and a cell with nothing as one with no value: it shows a mark in its place until all of it is in sight (issue 2533).
+  private cover() {
+    const { scrollLeft, clientWidth } = this.card, { starts, grid } = this, left = scrollLeft + starts[1], right = scrollLeft + clientWidth - this.actionWidth;
+    grid!.toggleAttribute('data-under', starts.at(-1)! - right >= 1);
+    const now = this.columns.map((_, at) => at).filter((at) => at > 0 && starts[at] < right && starts[at + 1] > left && (starts[at] < left || starts[at + 1] > right));
+    for (const at of now) {
+      if (starts[at] < left) this.card.style.setProperty('--cut-left', `${left - starts[at]}px`);
+      if (starts[at + 1] > right) this.card.style.setProperty('--cut-right', `${starts[at + 1] - right}px`);
+    }
+    for (const at of new Set([...this.covered, ...now])) {
+      for (const [id, { cells }] of this.drawn) set(cells[at], 'data-cut', now.includes(at) ? this.cutAt(this.rows.get(id)!.cells[at], at, left, right) : undefined);
+    }
+    this.covered = now;
+    // An open box as its cell. The next key brings it into view.
+    const { spot, label, text } = this.editor, at = this.picked.at;
+    set(label, 'data-cut', spot && now.includes(at) ? this.cutAt({ text, side: this.rows.get(spot.row)?.cells[at].side, kind: 'typed' }, at, left, right) : undefined);
+  }
+
+  private cutAt(cell: Cell, at: number, left: number, right: number) {
+    const text = this.shown(cell, at), wide = this.widthOf(text, this.kindOf(cell, at) === 'typed' ? this.fonts.typed : this.fonts.italic);
+    // Words that no scroll shows whole are read by scrolling.
+    if (!/\p{Nd}/u.test(text) || wide > right - left) return undefined;
+    // A contrast theme draws a line at each cell's right.
+    const lined = document.documentElement.dataset.theme === 'contrast' ? 1 : 0, from = this.starts[at] + this.sides / 2, to = this.starts[at + 1] - lined - this.sides / 2 - (this.signed[at] ? signRoom : 0) - arrowRoom(this.columns[at]);
+    const side = cell.side ?? this.columns[at].side, begins = Math.max(from, side === 'right' ? to - wide : side === 'middle' ? (from + to - wide) / 2 : from);
+    return begins < left - 0.5 ? 'left' : Math.min(to, begins + wide) > right + 0.5 ? 'right' : undefined;
   }
 
   // ---- The cursor and the selection ----
@@ -717,8 +778,9 @@ export class Table {
     if (this.newRow) {
       put(this.newRow, this.lineId, true, true);
       // Its words go while the ring is on a cell they run over.
-      const words = this.newRow.querySelector('b')!, over = cursor?.row === this.lineId && this.starts[this.picked.at] < this.starts[0] + this.sides + this.widthOf(words.textContent!, this.fonts.typed);
-      this.newRow.toggleAttribute('data-over', over);
+      const words = this.newRow.querySelector('b')!, end = this.starts[0] + this.sides + this.widthOf(words.textContent!, this.fonts.typed);
+      this.newRow.toggleAttribute('data-over', cursor?.row === this.lineId && this.starts[this.picked.at] < end);
+      this.newRow.toggleAttribute('data-long', end > this.starts[1]);
     }
     const there = cursor !== null && (cursor.row === this.lineId ? this.newRow !== null : this.drawn.has(cursor.row)) && index >= 0;
     const cell = there ? this.grid?.querySelector('[data-cursor]') : null;
@@ -779,6 +841,9 @@ export class Table {
     this.send.select(this.told);
   }
 
+  /** Whether a row that Add made waits for the window's answer. */
+  get adding() { return this.pending.adding(); }
+
   get editing() { return !!this.editor.spot; }
 
   get focused() { return this.here; }
@@ -811,6 +876,7 @@ export class Table {
   }
 
   private dismiss() {
+    this.gone = '';
     if (!this.reason) return;
     this.error = false;
     this.reason = '';
@@ -840,6 +906,7 @@ export class Table {
     this.reveal();
     this.editor.open(cursor, row ? `${column.title}, ${row.cells[0].text}` : column.title, column.side === 'right',
       faultOf(cell) === 'error', cell.open ?? cell.text, select, restored);
+    this.cover();
     this.position();
   }
 
@@ -903,6 +970,7 @@ export class Table {
     this.fit();
     const line = this.drawn.get(row);
     if (line) this.write(line, data);
+    this.cover();
     this.speak();
     if (creating) this.draw();
     this.send.typed(spot, text ?? '', edit, back);

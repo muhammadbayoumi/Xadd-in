@@ -53,7 +53,15 @@ namespace mbi.window.web
 
             if (message.Name == WebMessages.Add)
             {
-                added = _session.Add();
+                // An older page makes no row, and the cursor is sent to this one.
+                if (!message.Has("row")) added = _session.Add();
+                else
+                {
+                    int number = message.Number("edit"), made = message.Number("row");
+                    if (made >= 0) throw new PageMessageException("A row that the page makes has a number below zero.");
+                    if (number <= _session.HighestEdit) throw new PageMessageException("An edit needs a new number.");
+                    _session.Add(number, made);
+                }
                 return true;
             }
             if (message.Name == WebMessages.Delete || IsBlock(message.Name))
@@ -136,13 +144,13 @@ namespace mbi.window.web
             return new CopiedText(text, xml, failed, false);
         }
 
-        internal string Go(int row, string header = null, bool step = false)
+        internal string Go(int row, string header = null, int? edit = null)
         {
             string name = header ?? Columns().FirstOrDefault(column => column.Kind == "typed")?.Name;
             if (name == null) return null;
-            JsonText message = WebMessages.Message(WebMessages.Go).Add("page", _page);
-            if (step) message.Add("step", true);
-            return message.Add("table", Id).Add("row", row).Add("column", name).ToString();
+            JsonText go = WebMessages.Message(WebMessages.Go).Add("page", _page).Add("table", Id).Add("row", row).Add("column", name);
+            // The undo or redo it answers: it waits for a cell that is open, and the page leaves out one pressed before its last Add.
+            return (edit.HasValue ? go.Add("edit", edit.Value) : go).ToString();
         }
 
         /// <summary>The messages for one session answer, in the order the page needs them.</summary>

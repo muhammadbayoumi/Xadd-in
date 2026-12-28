@@ -7,7 +7,7 @@ export interface BodyToWindow {
   draft: { page: string; table: string; row: number; column: string; text: string; open: boolean };
   /** A text that was taken, with the page's number for it. `back`: a refused text is taken back, and the cell has the project's value again. */
   typed: { edit: number; page: string; table: string; row: number; column: string; text: string; back: boolean };
-  add: { page: string; table: string };
+  add: { page: string; table: string; edit: number; row: number };
   /** Comma-separated row ids. */
   delete: { edit: number; page: string; table: string; rows: string };
   paste: CellSelection;
@@ -132,7 +132,7 @@ export interface BodyToPage {
     marks?: ({ row: number } & RowStatus)[];
     cells: ChangedCell[];
   };
-  /** Row 0 names the new-row line, or just focuses the table with an empty column.
-   * A step waits for any open editor. A drawing pick (stay) leaves the keyboard on the drawing. */
-  go: { page: string; table: string; row: number; column: string; stay?: boolean; step?: boolean };
+  /** Row 0 names the new-row line, or with an empty column no cell: the table gets the keyboard alone. With stay the keyboard is not
+   * moved: the row was picked on a drawing. With edit, the number of the undo or redo that it answers, it waits for any open cell. */
+  go: { page: string; table: string; row: number; column: string; stay?: boolean; edit?: number };
 }

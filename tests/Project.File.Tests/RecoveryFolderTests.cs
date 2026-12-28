@@ -61,7 +61,7 @@ namespace Project.File.Tests
                 ["piles"] = new Dictionary<string, string> { ["P1"] = "P9", ["P2\u001F1"] = "P2\u001F2" }, ["settings"] = new Dictionary<string, string>(),
             };
             var version = new DiskVersion("abc", read) { Tried = "def" };
-            await Kept(Program(), "a", new RecoveryCopy("DuctX", "Tower A", @"C:\Jobs\برج أ.xlsx", Now, new ProjectFileContent(tables, null, "{now}", true), version, names));
+            await Kept(Program(), "a", new RecoveryCopy("DuctX", "Tower A", @"C:\Jobs\برج أ.xlsx", Now, new ProjectFileContent(tables, null, "{now}", true), version, names, true));
             _made[0].Dispose();
 
             RecoveryCopy back = (await Program().TakeOverAsync()).Single().Value;
@@ -75,6 +75,7 @@ namespace Project.File.Tests
                 was.Content.Unread.Select(u => u.TableId + " " + u.Header + " " + u.SheetRow + " " + u.Reason).Single(), was.Content.ReadOnlyReason, was.Content.OpenQuestions, was.Content.Date1904));
             Assert.Equal("P9", back.Names["piles"]["p1"]);
             Assert.Equal((2, 0), (back.Names["piles"].Count, back.Names["settings"].Count));
+            Assert.True(back.IsFileOther);
 
             void Same(IReadOnlyList<TableContent> these, IReadOnlyList<TableContent> those)
             {

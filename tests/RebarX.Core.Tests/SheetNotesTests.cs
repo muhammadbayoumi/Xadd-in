@@ -177,7 +177,7 @@ namespace RebarX.Core.Tests
             Assert.Equal(new[]
             {
                 "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE.",
-                "THIS SCHEDULE COMPLIES WITH BS 8666:2005.",
+                "SHAPE CODES AND STEEL NOTATION TO BS 8666:2005.",
                 "H: STEEL GRADE B500A, B500B OR B500C TO BS 4449.",
                 "COVER TO THE SPIRAL: 75 mm.",
                 "LAPS: LONGITUDINAL 60d = 1500 mm (H25), SPIRAL 60d = 720 mm (H12),",
@@ -206,7 +206,7 @@ namespace RebarX.Core.Tests
             Assert.Equal(new[]
             {
                 "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE.",
-                "THIS SCHEDULE COMPLIES WITH BS 8666:2020.",
+                "SHAPE CODES AND STEEL NOTATION TO BS 8666:2020.",
                 "H: STEEL GRADE B500A, B500B OR B500C TO BS 4449 UP TO 12 mm,",
                 " B500B OR B500C ABOVE 12 mm.",
                 "COVER TO THE SPIRAL: 75 mm.",
@@ -330,6 +330,20 @@ namespace RebarX.Core.Tests
             Assert.Equal(new[] { "LAPS: LONGITUDINAL 60d = 1500 mm (H25), SPIRAL 60d = 720 mm (H12)." }, Laps(notes));
             Assert.DoesNotContain(notes, l => l.Contains("RING"));
             Assert.Equal(10, notes.Count);
+        }
+
+        /// <summary>Note 2 names the shape and steel reference for either rounding setting.</summary>
+        [Theory]
+        [InlineData(BarShapeReference.Bs8666Of2005, true, "BS 8666:2005")]
+        [InlineData(BarShapeReference.Bs8666Of2005, false, "BS 8666:2005")]
+        [InlineData(BarShapeReference.Bs8666Of2020, true, "BS 8666:2020")]
+        [InlineData(BarShapeReference.Bs8666Of2020, false, "BS 8666:2020")]
+        public void Note_two_names_the_reference_without_claiming_compliance(BarShapeReference shapes, bool roundAsCode, string edition)
+        {
+            IReadOnlyList<string> notes = Notes(ExampleP1(Input.With(shapes: shapes, roundAsCode: roundAsCode)));
+
+            Assert.Equal("SHAPE CODES AND STEEL NOTATION TO " + edition + ".", notes[1]);
+            Assert.DoesNotContain(notes, line => line.Contains("COMPLIES"));
         }
 
         [Fact]

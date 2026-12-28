@@ -33,7 +33,7 @@ test('An undo waits for an untouched F2 cell', async () => {
   const { page, at, cell } = await openTable();
   await click(cell(1, 2));
   await press('F2');
-  page.say({ t: 'go', v: 1, page: 'made', table: 'made', row: 3, column: 'C2', step: true });
+  page.say({ t: 'go', v: 1, page: 'made', table: 'made', row: 3, column: 'C2', edit: 1 });
   equal([!!page.document.querySelector('.table-editor:not([hidden])'), at()], [true, '1/2']);
   await press('Escape');
   equal(at(), '3/2');
@@ -43,7 +43,7 @@ test('A removed row restores focus and keeps the cursor', async () => {
   const { page, grid, at, cell } = await openTable();
   await click(cell(3, 2));
   grid().blur();
-  page.say({ t: 'go', v: 1, page: 'made', table: 'made', row: 0, column: '', step: true });
+  page.say({ t: 'go', v: 1, page: 'made', table: 'made', row: 0, column: '', edit: 1 });
   equal([page.document.activeElement === grid(), at()], [true, '3/2']);
 });
 

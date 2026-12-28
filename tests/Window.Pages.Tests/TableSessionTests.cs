@@ -661,7 +661,8 @@ namespace Window.Pages.Tests
             Assert.Equal("4.Length=12.0<12>", desk.Cell(4, Length));
             Assert.Equal("4.Pile=", desk.Cell(4, Pile));
             desk.Clear(1, (4, Length));
-            Assert.Equal(new[] { 1, 2, 3 }, desk.Session.Rows);
+            // The user asked for the row and can stand in it: it goes when it is deleted.
+            Assert.Equal(new[] { 1, 2, 3, 4 }, desk.Session.Rows);
             Assert.Equal(0, desk.Writes);
             desk.Type(2, 3, Pile, "P3");
             Assert.Equal((1, T("P3"), N(12)), (desk.Writes, desk.Held(Pile, 2), desk.Held(Length, 2)));

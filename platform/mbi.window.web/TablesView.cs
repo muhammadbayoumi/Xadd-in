@@ -228,14 +228,14 @@ namespace mbi.window.web
                 TablePart part = session.Part;
                 if (part.Shows != null && !part.Shows(part.Schema.Columns.ToDictionary(c => c.Header,
                     c => answer.Removed[c.Header], StringComparer.OrdinalIgnoreCase))) return false;
-                go = table.Messages.Go(0, string.Empty, step: true);
+                go = table.Messages.Go(0, string.Empty, answer.Number);
                 return true;
             }
             if (key == null && header == null) return true;
             int row = answer.Row != null ? session.RowId(answer.Row) :
                 session.Part.Schema.KeyHeaders.Count == 0 ? session.Rows.FirstOrDefault() : 0;
             if (row == 0) return false;
-            go = table.Messages.Go(row, header, step: true);
+            go = table.Messages.Go(row, header, answer.Number);
             return true;
         }
 
