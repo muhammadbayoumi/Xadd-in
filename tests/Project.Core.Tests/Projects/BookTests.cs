@@ -1287,7 +1287,7 @@ namespace Platform.Tests.ProjectList
                     BookAnswer written = WritesAll();
                     _excel.BusyTable = null;
                     BusyAfter(false, null);
-                    Assert.True(written.Outcome == WriteOutcome.Written, $"{Where()}: {written.Outcome} {written.Table} {written.Detail}");
+                    Assert.True(written.Outcome == WriteOutcome.Written, $"{Where()}: {written.Outcome} {written.TableId} {written.Detail}");
                     foreach (string id in new[] { "types", "zones", "piles" }) Assert.True(Here(id) == Excel(id) && AreAlike(id), $"{Where()}, {id}:\n{Here(id)}\n{Excel(id)}");
                     string[] now = NotesThere();
 

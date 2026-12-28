@@ -263,7 +263,10 @@ namespace Window.Pages.Tests
             _excel.Opens(Rig.Ramp).Sheets.Type("types", "P1", "Diameter", 800);
             _window.ToOpen.Enqueue(Rig.Ramp);
             Press(_places.Open);
-            _one = _places.Of(_rig.Projects.All.Single(p => p.Path == Rig.Ramp));
+
+            // Another thread ends the opening.
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return _window.Shown?.Path == Rig.Ramp; }, TimeSpan.FromSeconds(20)));
+            _one = _places.Of(_window.Shown);
             Assert.Contains("P1 800", Here);
         }
 
