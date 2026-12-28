@@ -119,6 +119,19 @@ namespace RebarX.UI.Tests
             Assert.Null(RebarXSheets.Of(read));
         }
 
+        /// <summary>The owner cell stays labelled even without a contractor.</summary>
+        [Theory]
+        [InlineData("Contractor", "Builder")]
+        [InlineData("Owner", "")]
+        public void LegalOwnerCell(string role, string expected)
+        {
+            var sheets = Of(Sheet.Read(RebarXTables.Parties, Sheet.Row(role, "Builder")));
+            Assert.Equal(expected, sheets.Title.LegalOwner);
+            var title = Drawing.RebarXScheduleSheetTests.Title(sheets.SheetOf("P1", out _));
+            Assert.Contains("LEGAL OWNER", title);
+            Assert.Equal(expected != "", title.Contains("Builder"));
+        }
+
         [Fact]
         public void Of_GivesTheSchedulesDrawings_AndSettingsValues()
         {

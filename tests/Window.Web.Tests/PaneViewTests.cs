@@ -178,9 +178,22 @@ namespace Window.Web.Tests
             frame.Add(new FrameProject(project, body == null ? ducts : this, Array.Empty<string>()));
             frame.ShowTab("drawing");
             Flush();
-            Assert.Equal(2, sent.Count);
+            Assert.Equal(body == null ? 3 : 2, sent.Count);
             Assert.StartsWith("{\"t\":\"pane\"", sent[0]);
             Assert.StartsWith("{\"t\":\"drawing\"", sent[1]);
+            if (body == null) Assert.Equal(FirstMark, sent[2]);
+        }
+
+        private const string FirstMark = """{"t":"marked","v":1,"entities":["row:ducts/D-01"]}""";
+
+        private string Redrawn()
+        {
+            Assert.Equal(2, sent.Count);
+            Assert.StartsWith("{\"t\":\"drawing\"", sent[0]);
+            Assert.Equal(FirstMark, sent[1]);
+            string drawing = sent[0];
+            sent.Clear();
+            return drawing;
         }
 
         private FrameAnswer Choose(string what, string value, string tab = "drawing", string key = null) =>
@@ -199,12 +212,14 @@ namespace Window.Web.Tests
             var batch = new EditBatch("Length").Set("ducts", new RowRef(row.Key, row.SheetRow), "Length", CellValue.FromNumber(5600));
             Assert.Equal(EditStatus.Written, project.Edits.Submit(batch).Status);
             Flush();
-            Assert.StartsWith("{\"t\":\"drawing\"", Assert.Single(sent));
+            string edited = Redrawn();
             pane.Ready();
             frame.Ready();
             Flush();
             Assert.Equal(3, sent.Count);
-            Assert.Equal(sent[0], sent[2]);
+            Assert.StartsWith("{\"t\":\"pane\"", sent[0]);
+            Assert.Equal(edited, sent[1]);
+            Assert.Equal(FirstMark, sent[2]);
         }
 
         [Fact]
@@ -217,17 +232,20 @@ namespace Window.Web.Tests
             Drag("moving", 500);
             Assert.Empty(sent);
             Drag("done", 500);
-            Assert.Contains("viewBox=\\\"0 0 123.825 ", Assert.Single(sent));
+            Assert.Contains("viewBox=\\\"0 0 123.825 ", Redrawn());
             Drag("restored", 0);
-            Assert.Equal(first, sent[1]);
+            Assert.Equal(first, Redrawn());
             regions.Change(s => s.ToggleExpand());
-            Assert.Equal(3, sent.Count);
+            Redrawn();
             regions.Change(s => s.ToggleExpand());
-            Assert.Equal(first, sent[3]);
+            Assert.Equal(first, Redrawn());
             Assert.Equal(FrameAnswer.Done, Choose("view", "sheet"));
             Flush();
-            Assert.DoesNotContain("data-at", sent.Last());
-            Assert.Contains("viewBox=\\\"0 0 297 210", sent.Last());
+            Assert.Equal(3, sent.Count);
+            Assert.StartsWith("{\"t\":\"pane\"", sent[0]);
+            Assert.DoesNotContain("data-at", sent[1]);
+            Assert.Contains("viewBox=\\\"0 0 297 210", sent[1]);
+            Assert.Equal(FirstMark, sent[2]);
             sent.Clear();
             regions.Change(s => s.ToggleExpand());
             Assert.Empty(sent);
@@ -323,6 +341,7 @@ namespace Window.Web.Tests
             Assert.True(frame.Open(next.Key, "ducts"));
             Assert.Throws<InvalidOperationException>(Flush);
             Assert.Equal(FrameAnswer.Dropped, Choose("view", "sheet"));
+            Assert.Equal(3, sent.Count);
         }
 
         [Fact]

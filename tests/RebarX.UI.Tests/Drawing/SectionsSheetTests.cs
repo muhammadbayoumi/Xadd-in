@@ -226,7 +226,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(details[0].Paper.Height > sections[0].Paper.Height);
 
             // Sheet 2 draws the sections, so its title block still names them.
-            Assert.Contains("24 PILES \u00B7 DIAMETER 1500 \u00B7 CAGE 18000 \u00B7 ELEVATION AND SECTIONS", TitleBlockTexts(sheet));
+            Assert.Contains("24 PILES \u00B7 DIAMETER 1500 \u00B7 ELEVATION AND SECTIONS", TitleBlockTexts(sheet));
         }
 
         [Fact]
@@ -707,8 +707,8 @@ namespace RebarX.UI.Tests.Drawing
             Assert.DoesNotContain(Sheet2(RebarXSheet2Tests.P1(), 3).Viewports[0].Scene.Layers, l => l.Id == RebarXSheet2.SeeSectionsId);
 
             string[] texts = TitleBlockTexts(sheet);
-            Assert.Contains("PILE TYPE P1: REINFORCEMENT DETAILS", texts);
-            Assert.Contains("24 PILES \u00B7 DIAMETER 1200 \u00B7 CAGE 18000 \u00B7 ELEVATION", texts);
+            Assert.Contains("PILE TYPE P1", texts);
+            Assert.Contains("24 PILES \u00B7 DIAMETER 1200 \u00B7 ELEVATION", texts);
             Assert.Contains("PRJ-RX-P1-02", texts);
             Assert.Contains("2 OF 4", texts);
 
@@ -804,7 +804,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             // The shared spiral appears at both B and C with its original mark.
             PlatformSheet sheet = Sheet3(Four(1200, Array.Empty<RingZoneRow>()));
-            Assert.Contains("24 PILES \u00B7 DIAMETER 1200 \u00B7 CAGE 18000 \u00B7 SECTIONS AND SPIRAL DETAILS", TitleBlockTexts(sheet));
+            Assert.Contains("24 PILES \u00B7 DIAMETER 1200 \u00B7 SECTIONS AND SPIRAL DETAILS", TitleBlockTexts(sheet));
             var rows = Named(sheet, "details-");
             Assert.Equal(new[] { "details-A", "details-B", "details-C", "details-D" }, rows.Select(v => v.Id));
             Assert.All(rows, row => Assert.StartsWith("SPIRAL ", Assert.Single(DetailTitles(row))));
@@ -1271,12 +1271,12 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void Sheet3_TitleBlock_NamesTheSectionsSheet_AndTheBlocksStandAsOnSheet2()
         {
-            // The owner's (b): «PILE TYPE <mark>: SECTIONS», the type's sheet 3, its drawing number made for sheet 3.
+            // The title names the type. The subtitle and drawing number identify sheet 3.
             PileTypeSchedule type = Four(1200);
             PlatformSheet three = Sheet3(type), two = Sheet2(type, 4);
             string[] texts = TitleBlockTexts(three);
-            Assert.Contains("PILE TYPE P1: SECTIONS", texts);
-            Assert.Contains("24 PILES \u00B7 DIAMETER 1200 \u00B7 CAGE 18000 \u00B7 SECTIONS, SPIRAL AND RING DETAILS", texts);
+            Assert.Contains("PILE TYPE P1", texts);
+            Assert.Contains("24 PILES \u00B7 DIAMETER 1200 \u00B7 SECTIONS, SPIRAL AND RING DETAILS", texts);
             Assert.Contains("PRJ-RX-P1-03", texts);
             Assert.Contains("3 OF 4", texts);
 

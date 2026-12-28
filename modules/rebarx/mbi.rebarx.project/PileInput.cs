@@ -84,9 +84,12 @@ namespace mbi.rebarx.ui
         /// The role of the party the title block names as the drawing's legal owner (#1557): the one chosen in Settings, the
         /// contractor when the cell is blank, and null when it holds none of the six (<see cref="LegalOwnerOf"/>). The role is
         /// kept when <see cref="Parties"/> has no row of it: the sheet then prints no name and says nothing, as an empty party
-        /// block does. Always the contractor until Settings holds the column (#1557 part c); no sheet reads it yet.
+        /// block does. Always the contractor until Settings holds the column (#1557 part c).
         /// </summary>
         public PartyRole? LegalOwner { get; }
+
+        /// <summary>The first party in the legal owner's role, or a blank title-block cell when absent.</summary>
+        public string LegalOwnerName => Parties.FirstOrDefault(p => p.Role == LegalOwner)?.Name ?? "";
 
         /// <summary>
         /// The revisions (#1264), the oldest first (<see cref="Revision.CompareRevs"/>). A row whose Rev or Description is

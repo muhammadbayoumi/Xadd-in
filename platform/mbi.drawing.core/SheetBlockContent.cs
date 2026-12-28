@@ -54,7 +54,6 @@ namespace mbi.platform.drawing
         private const double RevisionRowMm = 6, RevisionMm = 12, DateMm = 20, PersonMm = 15;
         private const double ReferenceRowMm = 5.5, ReferenceTypeShare = 0.62;
         private const double NotePitchMm = 4.4, NoteTextMm = ValueCapMm / Label.CapHeightPerEm, NoteNumberInsetMm = 3, NoteTextInsetMm = 9;
-        private const double CellLabelMm = 1.7, CellValueMm = 2.6;
 
         private static readonly StrokeStyle Rule = new StrokeStyle(SheetRoles.TableRule, LineKind.Solid, 0.25, SizeUnit.Paper);
 
@@ -376,50 +375,6 @@ namespace mbi.platform.drawing
             return primitives.AsReadOnly();
         }
 
-        // ---- title block -------------------------------------------------------------------------------------
-
-        /// <summary>The title block's height: its three rows, 16, 10 and 14 mm.</summary>
-        public static double TitleBlockHeightMm() => 16 + 10 + 14;
-
-        /// <summary>
-        /// The title block, from the box's top, with no block label: DRAWING (the title at 3.6 mm and the subtitle at 2.1)
-        /// in a 16 mm row; DRAWN, REVIEWED, APPROVED and DATE a quarter each in a 10 mm row; DRAWING NUMBER on half at
-        /// 4.2 mm, SCALE and SHEET a quarter each at 3 mm, in a 14 mm row. Each cell has its name small and gray at its
-        /// top left and its value centred, 2.4 mm above the row's foot; rules part the rows and cells.
-        /// </summary>
-        /// <exception cref="ArgumentException">The box is empty or lower than <see cref="TitleBlockHeightMm"/>.</exception>
-        public static IReadOnlyList<Primitive> TitleBlock(Bounds box, string title, string subtitle, string drawn, string reviewed,
-                                                          string approved, string date, string number, string scale, string sheet)
-        {
-            Fits(box, TitleBlockHeightMm());
-            double left = box.MinX, top = box.MaxY, q = box.Width / 4;
-            double second = top - 16, third = second - 10, foot = third - 14;
-            var primitives = new List<Primitive>
-            {
-                Segment(left, second, box.MaxX, second),
-                Segment(left, third, box.MaxX, third),
-                Segment(left + q, second, left + q, third),
-                Segment(left + 2 * q, second, left + 2 * q, third),
-                Segment(left + 3 * q, second, left + 3 * q, third),
-                Segment(left + 2 * q, third, left + 2 * q, foot),
-                Segment(left + 3 * q, third, left + 3 * q, foot),
-            };
-
-            CellName(primitives, left, top, "DRAWING");
-            AddText(primitives, box.Centre.X, top - 8.6, title, 3.6, LabelAlignment.BottomCentre, SheetRoles.Text);
-            AddText(primitives, box.Centre.X, top - 13.4, subtitle, 2.1, LabelAlignment.BottomCentre, SheetRoles.Text);
-
-            Cell(primitives, left, second, q, 10, "DRAWN", drawn, CellValueMm);
-            Cell(primitives, left + q, second, q, 10, "REVIEWED", reviewed, CellValueMm);
-            Cell(primitives, left + 2 * q, second, q, 10, "APPROVED", approved, CellValueMm);
-            Cell(primitives, left + 3 * q, second, q, 10, "DATE", date, CellValueMm);
-
-            Cell(primitives, left, third, 2 * q, 14, "DRAWING NUMBER", number, 4.2);
-            Cell(primitives, left + 2 * q, third, q, 14, "SCALE", scale, 3);
-            Cell(primitives, left + 3 * q, third, q, 14, "SHEET", sheet, 3);
-            return primitives.AsReadOnly();
-        }
-
         // ---- title block, five rows (#1557) ------------------------------------------------------------------
 
 
@@ -436,42 +391,42 @@ namespace mbi.platform.drawing
         /// DRAWING NO. on a half, REV. on an eighth and DATE on the rest, 14 mm.
         /// Each cell has its name small and gray at its top left and its value centred near its foot. The capitals are
         /// 1.8 mm high in the names and the supplementary title, 2.5 in the values, and 3.5 in the title, the drawing
-        /// number and the revision (#1469). As in <see cref="TitleBlock"/>, a blank value leaves its cell empty, and a
-        /// text too long for its cell is drawn whole.
+        /// number and the revision (#1469). Blank values leave their cells empty. With widths, values shrink on their baseline
+        /// and only a legal owner still too wide is shortened with an ellipsis.
         /// </summary>
         /// <exception cref="ArgumentException">The box is empty or lower than <see cref="IsoTitleBlockHeightMm"/>.</exception>
         public static IReadOnlyList<Primitive> IsoTitleBlock(Bounds box, string legalOwner, string documentType, string title,
                                                              string supplementaryTitle, string drawn, string reviewed, string approved,
                                                              string scale, string sheetSize, string units, string sheet,
-                                                             string number, string revision, string date)
+                                                             string number, string revision, string date, Func<string, double> widthAtOne = null)
         {
             Fits(box, IsoTitleBlockHeightMm());
             var primitives = new List<Primitive>();
             double titles = box.MaxY - 10, people = titles - 16, technical = people - 10, identity = technical - 10;
 
-            IsoRow(primitives, box, box.MaxY, 10, 2, ("LEGAL OWNER", legalOwner, 1.0 / 2, ValueCapMm), ("DOCUMENT TYPE", documentType, 1.0 / 2, ValueCapMm));
+            IsoRow(primitives, box, widthAtOne, box.MaxY, 10, 2, ("LEGAL OWNER", legalOwner, 1.0 / 2, ValueCapMm), ("DOCUMENT TYPE", documentType, 1.0 / 2, ValueCapMm));
 
             primitives.Add(Segment(box.MinX, titles, box.MaxX, titles));
             IsoName(primitives, box.MinX, titles, "DRAWING TITLE");
-            CapText(primitives, box.Centre.X, titles - 9.7, title, TitleCapMm);
-            CapText(primitives, box.Centre.X, titles - 13.4, supplementaryTitle, SecondLineCapMm);
+            CapText(primitives, box.Centre.X, titles - 9.7, title, TitleCapMm, box.Width, widthAtOne);
+            CapText(primitives, box.Centre.X, titles - 13.4, supplementaryTitle, SecondLineCapMm, box.Width, widthAtOne);
 
             primitives.Add(Segment(box.MinX, people, box.MaxX, people));
-            IsoRow(primitives, box, people, 10, 2, ("DRAWN", drawn, 1.0 / 3, ValueCapMm), ("REVIEWED", reviewed, 1.0 / 3, ValueCapMm),
+            IsoRow(primitives, box, widthAtOne, people, 10, 2, ("DRAWN", drawn, 1.0 / 3, ValueCapMm), ("REVIEWED", reviewed, 1.0 / 3, ValueCapMm),
                    ("APPROVED", approved, 1.0 / 3, ValueCapMm));
 
             primitives.Add(Segment(box.MinX, technical, box.MaxX, technical));
-            IsoRow(primitives, box, technical, 10, 2, ("SCALE", scale, 1.0 / 4, ValueCapMm), ("SHEET SIZE", sheetSize, 1.0 / 4, ValueCapMm),
+            IsoRow(primitives, box, widthAtOne, technical, 10, 2, ("SCALE", scale, 1.0 / 4, ValueCapMm), ("SHEET SIZE", sheetSize, 1.0 / 4, ValueCapMm),
                    ("UNITS", units, 1.0 / 4, ValueCapMm), ("SHEET", sheet, 1.0 / 4, ValueCapMm));
 
             primitives.Add(Segment(box.MinX, identity, box.MaxX, identity));
-            IsoRow(primitives, box, identity, 14, 3.5, ("DRAWING NO.", number, 1.0 / 2, NumberCapMm), ("REV.", revision, 1.0 / 8, NumberCapMm),
+            IsoRow(primitives, box, widthAtOne, identity, 14, 3.5, ("DRAWING NO.", number, 1.0 / 2, NumberCapMm), ("REV.", revision, 1.0 / 8, NumberCapMm),
                    ("DATE", date, 3.0 / 8, ValueCapMm));
             return primitives.AsReadOnly();
         }
 
         // One row's cells, a rule between each two, their values on one baseline this far above the row's foot.
-        private static void IsoRow(List<Primitive> primitives, Bounds box, double top, double height, double baseline,
+        private static void IsoRow(List<Primitive> primitives, Bounds box, Func<string, double> widthAtOne, double top, double height, double baseline,
                                    params (string Name, string Value, double Share, double Cap)[] cells)
         {
             double x = box.MinX;
@@ -480,7 +435,8 @@ namespace mbi.platform.drawing
                 double width = box.Width * cells[i].Share;
                 if (i > 0) primitives.Add(Segment(x, top, x, top - height));
                 IsoName(primitives, x, top, cells[i].Name);
-                CapText(primitives, x + width / 2, top - height + baseline, cells[i].Value, cells[i].Cap);
+                CapText(primitives, x + width / 2, top - height + baseline, cells[i].Value, cells[i].Cap,
+                        width, widthAtOne, cells[i].Name == "LEGAL OWNER");
                 x += width;
             }
         }
@@ -490,9 +446,28 @@ namespace mbi.platform.drawing
             => AddText(primitives, x + SheetBlocks.LabelInsetMm, top - 0.6, name, NameCapMm / Label.CapHeightPerEm, LabelAlignment.TopLeft, SheetRoles.BlockLabel);
 
         // A centred text by its baseline and its capitals' height.
-        private static void CapText(List<Primitive> primitives, double x, double baseline, string text, double cap)
+        private static void CapText(List<Primitive> primitives, double x, double baseline, string text, double cap,
+                                    double width, Func<string, double> widthAtOne, bool shorten = false)
         {
+            if (string.IsNullOrWhiteSpace(text)) return;
             double em = cap / Label.CapHeightPerEm;
+            if (widthAtOne != null)
+            {
+                double room = width - 2 * SheetBlocks.LabelInsetMm;
+                (text, em) = FitLine(text, cap, room, widthAtOne);
+                if (shorten && widthAtOne(text) * em > room)
+                {
+                    int low = 0, high = text.Length;
+                    while (high - low > 1)
+                    {
+                        int mid = (low + high) / 2;
+                        if (widthAtOne(text.Substring(0, mid) + "\u2026") * em <= room) low = mid;
+                        else high = mid;
+                    }
+                    if (low > 0 && char.IsHighSurrogate(text[low - 1])) low--;
+                    text = text.Substring(0, low) + "\u2026";
+                }
+            }
             AddText(primitives, x, baseline - Label.DescentPerEm * em, text, em, LabelAlignment.BottomCentre, SheetRoles.Text);
         }
 
@@ -506,20 +481,17 @@ namespace mbi.platform.drawing
                                                           height, box.Height), nameof(box));
         }
 
-        private static void Cell(List<Primitive> primitives, double x, double top, double width, double height, string name, string value, double size)
-        {
-            CellName(primitives, x, top, name);
-            AddText(primitives, x + width / 2, top - height + 2.4, value, size, LabelAlignment.BottomCentre, SheetRoles.Text);
-        }
-
-        private static void CellName(List<Primitive> primitives, double x, double top, string name)
-            => AddText(primitives, x + SheetBlocks.LabelInsetMm, top - 1, name, CellLabelMm, LabelAlignment.TopLeft, SheetRoles.BlockLabel);
-
         // Keep the whole field, even when the smallest ISO size still overflows.
         private static void SingleLine(List<Primitive> primitives, Point2 anchor, string text, double cap, double room,
                                        Func<string, double> widthAtOne, LabelAlignment alignment = LabelAlignment.BottomCentre)
         {
             if (string.IsNullOrWhiteSpace(text)) return;
+            var line = FitLine(text, cap, room, widthAtOne);
+            AddText(primitives, anchor.X, anchor.Y, line.Text, line.Em, alignment, SheetRoles.Text);
+        }
+
+        private static (string Text, double Em) FitLine(string text, double cap, double room, Func<string, double> widthAtOne)
+        {
             text = text.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ');
             double em = cap / Label.CapHeightPerEm;
             if (widthAtOne != null)
@@ -528,7 +500,7 @@ namespace mbi.platform.drawing
                 double width = widthAtOne(text);
                 em = NameFit.Of(text, room, cap, em, NameCapMm / Label.CapHeightPerEm, 1, 1, _ => width).Em;
             }
-            AddText(primitives, anchor.X, anchor.Y, text, em, alignment, SheetRoles.Text);
+            return (text, em);
         }
 
         private static void AddText(List<Primitive> primitives, double x, double y, string text, double em, LabelAlignment alignment, string role)

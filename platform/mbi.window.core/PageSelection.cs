@@ -103,6 +103,9 @@ namespace mbi.window.core
 
         /// <summary>Excel's selection, mapped through the snapshot by SH-4.</summary>
         Excel,
+
+        /// <summary>The first visible project cell when a page opens without a usable selection.</summary>
+        Opened,
     }
 
     /// <summary>A change of a page's selection: the new selection, or null where it was cleared, and where it came from.</summary>
@@ -124,7 +127,7 @@ namespace mbi.window.core
 
     /// <summary>
     /// A page's one selection, shared by the page, the side pane and Excel (W-S6 part 4, #900). Each sends what its user
-    /// selected; each listens to <see cref="Changed"/> and shows what the others sent. A repeat of
+    /// selected; each listens to <see cref="Changed"/> and shows what the others sent. Except for the first choice of the opening cell, a repeat of
     /// <see cref="Current"/> is dropped, so a selection shown elsewhere and sent back is no change, and nothing loops. A
     /// selection sent from inside <see cref="Changed"/> (Excel's SelectionChange answering at once) is raised after the
     /// change being raised, so every listener's last change is <see cref="Current"/>. Set and read on the window's UI
@@ -141,17 +144,17 @@ namespace mbi.window.core
         /// <summary>Where <see cref="Current"/> came from, or null before the first change.</summary>
         public SelectionSource? Source { get; private set; }
 
-        /// <summary>Raised after the selection changed, never for a repeat.</summary>
+        /// <summary>Raised after the selection changed, including the first choice of the opening cell.</summary>
         public event EventHandler<SelectionChangedEventArgs> Changed;
 
         /// <summary>Selects <paramref name="selection"/>, or clears the selection where it is null.</summary>
-        /// <returns>True where the selection changed; false for a repeat of <see cref="Current"/>, which is dropped.</returns>
+        /// <returns>True where the selection changed, including a choice of the opening cell.</returns>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="from"/> is not a source.</exception>
         public bool Select(PageSelection selection, SelectionSource from)
         {
-            if (from != SelectionSource.Page && from != SelectionSource.Pane && from != SelectionSource.Excel)
-                throw new ArgumentOutOfRangeException(nameof(from), from, "A selection comes from the page, the pane or Excel.");
-            if (Equals(selection, Current))
+            if (from != SelectionSource.Page && from != SelectionSource.Pane && from != SelectionSource.Excel && from != SelectionSource.Opened)
+                throw new ArgumentOutOfRangeException(nameof(from), from, "Unknown selection source.");
+            if (Equals(selection, Current) && (selection == null || Source != SelectionSource.Opened || from == SelectionSource.Opened))
                 return false;
             Current = selection;
             Source = from;
