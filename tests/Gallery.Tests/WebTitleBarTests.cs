@@ -85,8 +85,7 @@ namespace Gallery.Tests
                             }
                         }
 
-                        Until(() => Script(window, "!!document.querySelector('.tables table')") == "true");
-                        Press();
+                        // It answers again: the press that waited is done.
                         Until(() => window.WindowState == state);
                         Assert.Empty(log.Lines);
                     }

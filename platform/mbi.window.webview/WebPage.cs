@@ -61,6 +61,7 @@ namespace mbi.window.webview
                 // As long as there is a page, also once it is shown: a browser that hangs later has to be known when the window
                 // closes, or closing it holds Excel's thread. Only a page that is not ready yet can be given up.
                 _browser?.Ask();
+                _window.BrowserAsked();
                 if (!_ready && ++_waited >= Turns) StopWaiting();
             });
             _leaving.Tick += (s, e) => ModuleGuard.Run(_log, "Closing the page", Leave);

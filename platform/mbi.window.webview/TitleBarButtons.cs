@@ -43,6 +43,8 @@ namespace mbi.window.webview
         // The button under the pointer, and the one that was pressed and not released yet.
         private int _over = None;
         private int _pressed = None;
+        // The command of a press that came while the browser was silent; 0 for none.
+        private int _kept;
 
         /// <summary>Makes the control; <see cref="Fit"/> gives it its place.</summary>
         /// <param name="window">The window whose buttons these are.</param>
@@ -181,10 +183,26 @@ namespace mbi.window.webview
 
         private void Press(int button)
         {
-            // Windows waits for the browser during a size change. Close has its own wait (WebWindow.PutOffClosing).
-            if (button != Close && _window is WebWindow web && web.BrowserSilent?.Invoke() == true) return;
-            _api.SystemCommand(_window.Handle,
-                button == Minimize ? SC_MINIMIZE : button == Close ? SC_CLOSE : _api.IsMaximized(_window.Handle) ? SC_RESTORE : SC_MAXIMIZE);
+            int command = button == Minimize ? SC_MINIMIZE : button == Close ? SC_CLOSE : _api.IsMaximized(_window.Handle) ? SC_RESTORE : SC_MAXIMIZE;
+            // Windows waits for the browser during a size change, so the press waits instead, and the last one counts. Close has its own
+            // wait (WebWindow.PutOffClosing).
+            bool waits = button != Close && Silent;
+            _kept = waits ? command : 0;
+            if (!waits) _api.SystemCommand(_window.Handle, command);
+        }
+
+        private bool Silent => _window is WebWindow web && web.BrowserSilent?.Invoke() == true;
+
+        /// <summary>
+        /// Does the press that was kept, where the browser answers again. A browser that is ended takes its press with it: this control
+        /// goes with the title bar.
+        /// </summary>
+        internal void TakeKept()
+        {
+            if (_kept == 0 || Silent) return;
+            int command = _kept;
+            _kept = 0;
+            _api.SystemCommand(_window.Handle, command);
         }
 
         /// <inheritdoc/>
