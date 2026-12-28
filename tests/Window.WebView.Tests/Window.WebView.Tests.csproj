@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\platform\mbi.window.webview\mbi.window.webview.csproj" />
+    <ProjectReference Include="..\..\platform\mbi.project.file\mbi.project.file.csproj" />
     <Reference Include="System.Windows.Forms" />
   </ItemGroup>
 

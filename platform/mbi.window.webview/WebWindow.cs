@@ -52,6 +52,10 @@ namespace mbi.window.webview
         private bool _willDraw;
         private bool _active;
 
+        private IWindowFrameApi _taskbar;
+        private string _taskbarId;
+        private bool _taskbarWarned;
+
         private WebWindow(IShellWindowApi api, IDpiApi dpiApi, IModuleLog log, string title)
         {
             _api = api;
@@ -80,6 +84,31 @@ namespace mbi.window.webview
         /// the work area of the screen the window is on holds.
         /// </summary>
         public Size MinimumPixels { get; private set; }
+
+        /// <summary>Whether the user's close waits in sight for a decision about the projects.</summary>
+        internal Func<bool> AsksBeforeClosing { get; set; }
+
+        /// <summary>In front of the others, also from the taskbar. Not one that is hidden, or that already goes.</summary>
+        internal void ComeInSight()
+        {
+            if (IsDisposed || !Visible || Opacity == 0) return;
+            if (WindowState == FormWindowState.Minimized) _api.Restore(Handle);
+            Activate();
+        }
+
+        /// <summary>Continues the user's close once the projects have been dealt with.</summary>
+        internal void CloseAsked()
+        {
+            if (!WaitForPage()) Close();
+        }
+
+        private bool WaitForPage()
+        {
+            if (PutOffClosing?.Invoke() != true) return false;
+            // Not Hide: it tells the browser's control, which waits for the browser, and one that hangs never answers.
+            Opacity = 0;
+            return true;
+        }
 
         /// <summary>
         /// Asked when the user closes the window. Where it says yes the window is only made invisible, and whoever said so closes it soon.
@@ -289,10 +318,36 @@ namespace mbi.window.webview
             base.Dispose(disposing);
         }
 
+        internal void TakeTaskbarIdentity(IWindowFrameApi api, string id)
+        {
+            _taskbar = api;
+            _taskbarId = id;
+            SetTaskbarIdentity(id);
+        }
+
+        private void SetTaskbarIdentity(string id)
+        {
+            if (_taskbar == null) return;
+            ModuleGuard.Run(_log, "Setting the window's taskbar button", () =>
+            {
+                if (_taskbar.SetTaskbarIdentity(Handle, id) || _taskbarWarned) return;
+                _taskbarWarned = true;
+                _log.Warning("Windows did not give the window a taskbar button of its own.");
+            });
+        }
+
+        /// <inheritdoc/>
+        protected override void OnHandleDestroyed(EventArgs e)
+        {
+            SetTaskbarIdentity(null);
+            base.OnHandleDestroyed(e);
+        }
+
         /// <inheritdoc/>
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
+            SetTaskbarIdentity(_taskbarId);
             TakeDpi(_api.DpiOf(Handle));
             // A handle made again gets WinForms' own icons after this.
             if (_mark != null) Post(_mark.Draw);
@@ -329,9 +384,8 @@ namespace mbi.window.webview
             switch (m.Msg)
             {
                 // The user's own close. A program's Close() does not come this way, and is never put off.
-                case WM_SYSCOMMAND when ((long)m.WParam & 0xFFF0) == SC_CLOSE && PutOffClosing != null && PutOffClosing():
-                    // Not Hide: it tells the browser's control, which waits for the browser, and one that hangs never answers.
-                    Opacity = 0;
+                case WM_SYSCOMMAND when ((long)m.WParam & 0xFFF0) == SC_CLOSE:
+                    if (AsksBeforeClosing?.Invoke() != true && !WaitForPage()) break;
                     m.Result = IntPtr.Zero;
                     return;
 

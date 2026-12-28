@@ -208,7 +208,7 @@ namespace Window.Web.Tests
                 .Select(m => m.Replace(WindowFrame.PlaceOf(project.Key, "losses"), "9:project-1losses")).ToArray();
         }
 
-        private sealed class WithBody : IProductPages
+        internal sealed class WithBody : IProductPages
         {
             private readonly IProductPages pages;
             private readonly Func<string, PageData> body;
@@ -220,6 +220,7 @@ namespace Window.Web.Tests
             public event Action<string> BodyChanged { add => pages.BodyChanged += value; remove => pages.BodyChanged -= value; }
             public PageData Body(string id) => body(id);
             public PagePlace PlaceOf(string tableId, RowSnapshot row) => pages.PlaceOf(tableId, row);
+            void IProductPages.Opened(string pageId) { }
             void IProductPages.Typing(TypedRow row) { }
             public void Dispose() => pages.Dispose();
         }
@@ -786,6 +787,7 @@ namespace Window.Web.Tests
             public event Action<string> BodyChanged { add { } remove { } }
             public PageData Body(string id) => id == "tab" ? (PageData)Drawing : Fails ? throw new InvalidOperationException("No body.") : Page ?? new StartBody("Now");
             public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
+            void IProductPages.Opened(string pageId) { }
             void IProductPages.Typing(TypedRow row) { }
             public void Dispose() { }
         }

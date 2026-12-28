@@ -59,14 +59,19 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal("BUNDLES \u00D7 BARS IN EACH, STEEL (NOTE 3), SIZE mm", entries[1].Meaning);
         }
 
-        /// <summary>Different cut-offs give depths, not levels.</summary>
-        [Fact]
-        public void Depth()
+        /// <summary>Different cut-offs give levels, but not where the user chose depths (#1739).</summary>
+        [Theory]
+        [InlineData(VaryingLevels.HighestToLowest, "0.425", true)]
+        [InlineData(VaryingLevels.CutOffAndToe, "0.425", false)]
+        [InlineData(VaryingLevels.FromCutOff, "+0.425", true)]
+        [InlineData(VaryingLevels.FromCutOff, "\u00B10.000", true)]
+        public void Different_cut_offs(VaryingLevels way, string text, bool level)
         {
             var type = RebarXSheet2Tests.Schedule(new[] { new PileRow(0, "A", "P1", 0, 0, -2, -20),
-                new PileRow(1, "B", "P1", 3, 0, -3, -21) }).Types.Single();
+                new PileRow(1, "B", "P1", 3, 0, -3, -21) }).Types.Single().WithLevels(way);
             Assert.Null(type.CutOff);
-            Assert.DoesNotContain(SheetLegend.Of(type, new[] { View("0.425") }, Array.Empty<string>()), e => e.Level);
+            Assert.Equal(level ? new[] { text } : new string[0],
+                SheetLegend.Of(type, new[] { View(text) }, Array.Empty<string>()).Where(e => e.Level).Select(e => e.Symbol));
         }
 
         /// <summary>The schedule and lists explain only the notes and common blocks.</summary>

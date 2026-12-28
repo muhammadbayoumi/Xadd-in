@@ -113,7 +113,8 @@ namespace mbi.rebarx.core
     {
         internal CheckedInputs(double? cslTubeDiameter, double? cslAboveCutOff, int? spacerFewest, double? spacerSpacing,
                                double? overCasting, double? positionTolerance, double? verticalityTolerance,
-                               TestPileTitle? testPileTitle, SettingOutPiles? settingOutPiles, CoordinateGrid? coordinateGrid)
+                               TestPileTitle? testPileTitle, SettingOutPiles? settingOutPiles, CoordinateGrid? coordinateGrid,
+                               ZoneLengths? zoneLengths, VaryingLevels? varyingLevels)
         {
             CslTubeDiameter = cslTubeDiameter;
             CslAboveCutOff = cslAboveCutOff;
@@ -125,6 +126,8 @@ namespace mbi.rebarx.core
             TestPileTitle = testPileTitle;
             SettingOutPiles = settingOutPiles;
             CoordinateGrid = coordinateGrid;
+            ZoneLengths = zoneLengths;
+            VaryingLevels = varyingLevels;
         }
 
         /// <summary>The CSL tubes' outside diameter, mm; null when refused.</summary>
@@ -156,6 +159,12 @@ namespace mbi.rebarx.core
 
         /// <summary>The grid the setting-out table's E and N are on; null when refused.</summary>
         public CoordinateGrid? CoordinateGrid { get; }
+
+        /// <summary>Where a zone's length stands on the drawing; null when refused.</summary>
+        public ZoneLengths? ZoneLengths { get; }
+
+        /// <summary>How levels are written where the piles' cut-offs differ (#1739).</summary>
+        public VaryingLevels? VaryingLevels { get; }
     }
 
     /// <summary>One pile on a type's key plan (<see cref="PileSchedule.KeyPlan"/>).</summary>

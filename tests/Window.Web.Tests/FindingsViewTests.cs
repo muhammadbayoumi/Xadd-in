@@ -184,6 +184,109 @@ namespace Window.Web.Tests
             Edit(new EditBatch("Size").Set("ducts", Row("D-02"), "Size", CellValue.FromText("A")));
             project.Check();
             Assert.Contains("\"at\":null", sent.Last());
+            // An issue that is gone opens its tab, and says nothing that the page does not know.
+            int before = sent.Count;
+            Going(place);
+            Flush();
+            Assert.Equal("issues", frame.TabId);
+            Assert.Equal(before, sent.Count);
+        }
+
+        private static Finding About(string rule, EntityRef subject) =>
+            new(rule, Severity.Error, rule, null, "ducts", new[] { subject }, null, null);
+
+        private IProductPages Listing(IProductPages pages, FindingsBody list) =>
+            new WindowTalkTests.WithBody(pages, id => id == "issues" ? list : pages.Body(id));
+
+        [Fact]
+        public void A_row_the_page_does_not_show_is_said_until_a_press_reaches_one()
+        {
+            var checks = new Checks(project);
+            using var pages = new DuctX().CreatePages(checks, project.Open);
+            using var view = new FindingsView(frame, selections, sent.Add, later.Enqueue);
+            var list = (FindingsBody)pages.Body("issues");
+            Issues(checks, Listing(pages, new FindingsBody(list.Place, f => PagePlace.Of("fittings", f.Subjects[0]), (_, ended) => ended.ToString(), list.Options)));
+            var last = project.Edits.Current.Tables["fittings"].Rows[1];
+            Edit(new EditBatch("Duct").Set("fittings", new RowRef(last.Key, last.SheetRow), "Duct", CellValue.FromText("D-02")));
+            sent.Clear();
+            var fittings = project.Edits.Current.Tables["fittings"].Rows;
+            var other = fittings[1];
+            checks.Tell(About("a", TableEntities.Row("fittings", other.Key)), About("b", TableEntities.Row("fittings", fittings[0].Key)));
+            Assert.Equal(FrameAnswer.Done, PressIssue(view, "finding", "1"));
+            Assert.Contains("\"note\":\"Hidden\"", sent.Last());
+            Assert.Equal(FrameAnswer.Done, PressIssue(view, "finding", "2"));
+            Assert.Contains(sent, m => m.StartsWith("{\"t\":\"go\""));
+            Assert.Contains("\"note\":null", sent.Last());
+        }
+
+        [Fact]
+        public void A_product_that_fails_holds_back_neither_the_other_listeners_nor_the_next_press()
+        {
+            var checks = new Checks(project);
+            using var pages = new DuctX().CreatePages(checks, project.Open);
+            using var view = new FindingsView(frame, selections, sent.Add, later.Enqueue);
+            bool broken = false;
+            T Or<T>(T value) => broken ? throw new InvalidOperationException("Product") : value;
+            Issues(checks, Listing(pages, new FindingsBody(_ => Or("Here"), _ => null, (_, _) => Or("Lost"),
+                new FindingsListOptions(_ => true, "Failed.", "None.", () => Or(0)))));
+            void Fails() => Assert.Equal("Product", Assert.Throws<InvalidOperationException>(Flush).Message);
+            var subject = TableEntities.Column("ducts", "Size");
+            checks.Tell(About("a", subject));
+            Assert.Equal(FrameAnswer.Done, PressIssue(view, "finding", "1"));
+            Assert.Contains("\"note\":\"Lost\"", sent.Last());
+            int heard = 0;
+            checks.Changed += (_, _) => heard++;
+            broken = true;
+            checks.Tell(About("b", subject));
+            Assert.Equal(1, heard);
+            Fails();
+            // The list is still the one the page has.
+            Assert.Equal(FrameAnswer.Done, PressIssue(view, "finding", "1"));
+            Fails();
+            broken = false;
+            checks.Tell();
+            Assert.Contains("\"text\":\"None.\"", sent.Last());
+            broken = true;
+            Assert.Throws<InvalidOperationException>(() => PressIssue(view, "again"));
+            Assert.Contains("\"off\":null", sent.Last());
+            broken = false;
+            Assert.Equal(FrameAnswer.Done, PressIssue(view, "again"));
+        }
+
+        [Fact]
+        public void A_tab_opened_again_has_new_numbers_a_free_button_and_no_old_request()
+        {
+            var checks = new Checks(project);
+            using var pages = new DuctX().CreatePages(checks, project.Open);
+            var view = new FindingsView(frame, selections, sent.Add, later.Enqueue);
+            Issues(checks, pages);
+            var finding = About("a", TableEntities.Column("ducts", "Size"));
+            checks.Tell(finding);
+            Assert.Contains("\"id\":1", sent.Last());
+            void Again(Action away)
+            {
+                away();
+                frame.ShowPane(false);
+                Flush();
+                sent.Clear();
+                frame.ShowTab("issues");
+                Flush();
+            }
+            Again(() => { });
+            Assert.Contains("\"id\":2", Assert.Single(sent));
+            Assert.Equal(FrameAnswer.Dropped, PressIssue(view, "finding", "1"));
+            frame.ShowPane(false);
+            Flush();
+            Again(() => selections.Go(new FrameProject(checks, pages, Array.Empty<string>()), PagePlace.Of("issues", finding)));
+            Assert.Contains("\"at\":null", Assert.Single(sent));
+            checks.Tell();
+            Assert.Equal(FrameAnswer.Done, PressIssue(view, "again"));
+            Again(() => { });
+            Assert.Contains("\"off\":null", Assert.Single(sent));
+            view.Dispose();
+            sent.Clear();
+            checks.Tell(finding);
+            Assert.Empty(sent);
         }
     }
 }

@@ -65,6 +65,7 @@ namespace Window.Web.Tests
         }
 
         public PagePlace PlaceOf(string tableId, RowSnapshot row) => ducts.PlaceOf(tableId, row);
+        void IProductPages.Opened(string pageId) { }
         void IProductPages.Typing(TypedRow row) { }
 
         private void Flush() { while (later.Count > 0) later.Dequeue()(); }

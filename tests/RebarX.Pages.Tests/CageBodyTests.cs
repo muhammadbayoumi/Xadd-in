@@ -5,6 +5,7 @@ using mbi.rebarx.pages;
 using mbi.rebarx.project;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.results;
+using mbi.window.pages;
 using Xunit;
 using static RebarX.UI.Tests.Sheet;
 
@@ -50,11 +51,39 @@ namespace RebarX.Pages.Tests
                 Assert.Equal(new[] { "Type", "No." }, part.Filled);
                 Assert.NotNull(part.NewRow);
                 Assert.NotNull(part.AfterDelete);
-                Assert.False(part.AddCopiesLast);
+                Assert.True(part.AddCopiesLast);
                 Assert.True(part.FaultsInFindings);
                 Assert.NotNull(part.RefusalWords);
                 foreach (var row in work.ReadOf(schema).Snapshot.Rows)
                     Assert.Equal(row["Type"].ToString() == "P2", part.Shows(schema.Columns.ToDictionary(c => c.Header, c => row[c.Header])));
+            }
+        }
+
+        [Theory]
+        [InlineData("13-wrong-input")]
+        [InlineData("16-bundled-bars")]
+        [InlineData("19-zones-too-short")]
+        [InlineData("21-pairs-change-size")]
+        public void The_two_windows_give_the_same_zone_results(string name)
+        {
+            Open(name);
+            var work = (RebarXProject)_project.Work;
+            var zones = new CageZones(work.ReadOf);
+            var parts = new RebarXParts(work.ReadOf, new RebarXResults(work.Core), zones);
+            foreach (var type in zones.CageTypes())
+            {
+                zones.ChooseCageType(type);
+                Cage.Choice.Choose(type);
+                foreach (var part in Cage.Tables)
+                {
+                    var today = parts.Of(part.Schema, () => NumberFormatInfo.CurrentInfo);
+                    using var expected = new TableSession(_project.Edits, today, new EditNumbers(), NumberFormatInfo.CurrentInfo);
+                    using var actual = new TableSession(_project.Edits, part, new EditNumbers(), NumberFormatInfo.CurrentInfo);
+                    Assert.Equal(expected.Rows, actual.Rows);
+                    foreach (var id in expected.Rows)
+                    foreach (var column in today.Derived)
+                        Assert.Equal(Cell(expected, column.Header, id).Text, Cell(actual, column.Header, id).Text);
+                }
             }
         }
 
@@ -74,6 +103,7 @@ namespace RebarX.Pages.Tests
             foreach (var part in parts)
             {
                 Assert.Equal(RebarXWords.Of(part.Schema.TableId).Empty, part.Words.Empty);
+                Assert.False(part.WriteCopy);
                 Assert.Empty(part.Filled);
                 Assert.Null(part.NewRow);
                 Assert.Null(part.AfterDelete);

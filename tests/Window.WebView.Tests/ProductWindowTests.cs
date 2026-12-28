@@ -149,6 +149,14 @@ namespace Window.WebView.Tests
             Assert.Empty(_log.Errors);
         }
 
+        [Fact]
+        public void The_hidden_window_already_has_its_taskbar_identity()
+        {
+            Make();
+            Assert.False(_shown.Visible);
+            Assert.Equal("mbi.window", Assert.Single(_frame.Identities));
+        }
+
         private void InFront(ProductWindow window)
         {
             SendMessage(window.Window.Handle, 0x0006, IntPtr.Zero, null);
@@ -560,6 +568,7 @@ namespace Window.WebView.Tests
             public event Action<string> BodyChanged { add => _pages.BodyChanged += value; remove => _pages.BodyChanged -= value; }
             public PageData Body(string id) => Fails ? throw new InvalidOperationException("No body.") : _pages.Body(id);
             public PagePlace PlaceOf(string tableId, RowSnapshot row) => _pages.PlaceOf(tableId, row);
+            void IProductPages.Opened(string pageId) { }
             void IProductPages.Typing(TypedRow row) { }
             public void Dispose() => _pages.Dispose();
         }

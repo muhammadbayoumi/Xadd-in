@@ -6,20 +6,24 @@ import { settings } from './settings.data.js';
 import { ducts, sizes, tableOf } from './tables.js';
 import { say as draw, SHEET } from './drawing.js';
 
-const grid = '[role=grid]', current = '.side [aria-current=page]', first = '.top-side button';
+const grid = '[role=grid]', current = '.side [aria-current=page]', first = '.top-side button', tab = '.pane [role=tab][aria-selected=true]';
 const words = { t: 'words', v: 1, text: 'Done' };
 const loading = { ...full, page: { ...full.page, state: 'loading' } };
 const question = { ...full, page: { ...full.page, main: { ...full.page.main, confirm: { title: 'Continue?', text: null, label: 'Continue' } } } };
 
-async function open(width = 1100, height = 640, tables = true, id = 'clay.light') {
+// atStart: the window opens with "Side pane at start" on, so the pane is open when the first frame comes.
+async function open(width = 1100, height = 640, tables = true, id = 'clay.light', atStart = false) {
   await browser('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const page = await openPage(width, height), doc = page.document;
   const get = selector => doc.querySelector(selector), all = selector => [...doc.querySelectorAll(selector)];
   const active = () => doc.activeElement;
   const check = selector => equal(active().matches(selector) ? selector : active().outerHTML.slice(0, 120), selector);
-  const widths = (side = width === 1100 ? 260 : 0, right = width === 1100 ? 332 : 0, left = false) =>
+  // Under 600 logical pixels an open side pane has the page's room by itself: the window says it is expanded, as wide as the
+  // window, with no edge to drag.
+  const alone = atStart && width < 600;
+  const widths = (side = width === 1100 ? 260 : 0, right = width === 1100 ? 332 : alone ? width : 0, left = false, expanded = alone) =>
     page.say({ t: 'widths', v: 1, sidebar: { width: side, over: width < 1100, edge: side && width === 1100 ? { least: 216, most: 420 } : null },
-      pane: { width: right, expanded: false, left, edge: right ? { least: 332, most: 460 } : null } });
+      pane: { width: right, expanded, left, edge: right && !expanded ? { least: 332, most: 460 } : null } });
   page.say({ t: 'theme', v: 1, id, dark: id.endsWith('.dark'), contrast: id === 'contrast',
     values: { '--color-ring': 'rgb(23, 81, 195)', '--drawing-focus': 'rgb(23, 81, 195)', '--color-border': 'rgb(4, 4, 4)' } });
   widths();
@@ -194,6 +198,67 @@ test('A lost pane stop falls back to the tab or top', async () => {
   widths(260, 0);
   await Promise.resolve();
   check(first);
+});
+
+test('Under 600 a pane open at start has the focus', async () => {
+  // As "Side pane at start" has the window: the pane is open when the first frame comes.
+  const { check } = await open(599, 640, true, 'clay.light', true);
+  check(tab);
+});
+
+test('A frame by itself takes no focus in the pane', async () => {
+  // A press on an empty place of the pane, to scroll it by the arrows: on the tabs they would open another tab.
+  const { page, get, check } = await open(599, 640, true, 'clay.light', true);
+  get(tab).blur();
+  check('body');
+  page.say({ ...full, status: [{ ...full.status[0], text: 'Checked' }] });
+  check('body');
+});
+
+// Enter on a status item that opens a tab, at 599 wide. between: what passes between the window's two answers, the widths that
+// open the pane over the page and the frame that draws its tabs. held: what has the focus when the frame comes.
+async function fromStatus(between, held) {
+  const frame = await open(599, 640, false), { page, get, check, widths } = frame;
+  // As the window has it while the pane is closed: no tab is open, so the pane draws no tabs.
+  const issues = [{ ...full.status[0], opensTab: 'issues' }];
+  page.say({ ...full, open: { ...full.open, tab: null }, status: issues });
+  get('button.status-item').focus();
+  await press('Enter');
+  equal(page.sent.at(-1), { t: 'open', v: 1, project: 'project-1', page: '', tab: 'issues' });
+  widths(0, 599, false, true);
+  await between(page);
+  check(held);
+  page.say({ ...full, open: { ...full.open, tab: 'issues' }, status: issues });
+  return frame;
+}
+
+test('Under 600 a status item gives the pane the focus', async () => {
+  // The frame comes in the window's next turn: the page is hidden, and the browser has not drawn yet.
+  const { check } = await fromStatus(() => Promise.resolve(), 'button.status-item');
+  check(tab);
+});
+
+test('The same when the frame comes after a drawing', async () => {
+  // Drawn away, the item no longer has the focus: the browser leaves it on the document.
+  const drawn = page => new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+  const { check } = await fromStatus(drawn, 'body');
+  check(tab);
+});
+
+test('At 1100 a pane at start leaves focus on the page', async () => {
+  const { check } = await open(1100, 640, true, 'clay.light', true);
+  check(grid);
+});
+
+test('Under 600 the pane button keeps the focus', async () => {
+  const { page, get, check, widths } = await open(599, 640, false);
+  get('.top [aria-label="Side pane"]').focus();
+  await press('Enter');
+  equal(page.sent.at(-1), { t: 'press', v: 1, button: full.sidePane.press, confirmed: false });
+  widths(0, 599, false, true);
+  await Promise.resolve();
+  page.say(full);
+  check('.top [aria-label="Side pane"]');
 });
 
 test('From nowhere F6 skips handles and empty regions', async () => {
