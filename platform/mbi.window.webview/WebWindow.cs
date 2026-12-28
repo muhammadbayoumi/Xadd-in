@@ -85,6 +85,23 @@ namespace mbi.window.webview
         /// </summary>
         public Size MinimumPixels { get; private set; }
 
+        /// <summary>Whether the user's close waits in sight for a decision about the projects.</summary>
+        internal Func<bool> AsksBeforeClosing { get; set; }
+
+        /// <summary>Continues the user's close once the projects have been dealt with.</summary>
+        internal void CloseAsked()
+        {
+            if (!WaitForPage()) Close();
+        }
+
+        private bool WaitForPage()
+        {
+            if (PutOffClosing?.Invoke() != true) return false;
+            // Not Hide: it tells the browser's control, which waits for the browser, and one that hangs never answers.
+            Opacity = 0;
+            return true;
+        }
+
         /// <summary>
         /// Asked when the user closes the window. Where it says yes the window is only made invisible, and whoever said so closes it soon.
         /// </summary>
@@ -359,9 +376,8 @@ namespace mbi.window.webview
             switch (m.Msg)
             {
                 // The user's own close. A program's Close() does not come this way, and is never put off.
-                case WM_SYSCOMMAND when ((long)m.WParam & 0xFFF0) == SC_CLOSE && PutOffClosing != null && PutOffClosing():
-                    // Not Hide: it tells the browser's control, which waits for the browser, and one that hangs never answers.
-                    Opacity = 0;
+                case WM_SYSCOMMAND when ((long)m.WParam & 0xFFF0) == SC_CLOSE:
+                    if (AsksBeforeClosing?.Invoke() != true && !WaitForPage()) break;
                     m.Result = IntPtr.Zero;
                     return;
 
