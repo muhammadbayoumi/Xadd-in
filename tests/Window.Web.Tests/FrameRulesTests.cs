@@ -238,6 +238,7 @@ namespace Window.Web.Tests
 
             public void Dispose() => Disposed = true;
             public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
+            public void Opened(string pageId) { }
             public void Typing(TypedRow row) { }
             public string Key { get; }
             public string Name => Key;

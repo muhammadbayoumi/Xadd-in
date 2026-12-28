@@ -478,7 +478,10 @@ namespace Window.Web.Tests
             sent.Clear();
             pane.Receive(PageMessage.Read("{\"t\":\"picked\",\"v\":1,\"room\":\"side\",\"project\":\"" + project.Key + "\",\"tab\":\"drawing\",\"entity\":\"row:ducts/D-01\"}"));
             Flush();
-            Assert.Contains("\"page\":\"" + WindowFrame.PlaceOf(project.Key, "ducts") + "\",\"table\":\"ducts\",\"row\":1,\"column\":\"Length\",\"stay\":true", Assert.Single(sent));
+            // The cursor is on that row already, so its mark comes back at once.
+            Assert.Equal(2, sent.Count);
+            Assert.Contains("\"entities\":[\"row:ducts/D-01\"]", sent[0]);
+            Assert.Contains("\"page\":\"" + WindowFrame.PlaceOf(project.Key, "ducts") + "\",\"table\":\"ducts\",\"row\":1,\"column\":\"Length\",\"stay\":true", sent[1]);
         }
     }
 }

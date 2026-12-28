@@ -129,6 +129,9 @@ on('widths', ({ sidebar, pane }) => {
   if (had && sidebar.width === 0) toggle()?.focus();
 });
 
+// Whether the pane lay over the page, with its tabs drawn, at the last frame.
+let covered = false;
+
 // The one handler of the frame: it hands it to each part that draws from it.
 on('frame', (next) => {
   const opening = frame === null;
@@ -145,6 +148,12 @@ on('frame', (next) => {
   if (next.page?.state !== 'loading') showChoices({ frame: next });
   document.title = document.querySelector('.top-title')?.textContent || 'Window';
   if (opening) openPage();
+  // An expanded pane hides the page with the focus in it, and its tabs are drawn only with this frame. Until it next draws, Edge
+  // still names the hidden element as the one with the focus: a focus there is one on nothing too.
+  // Once, as the pane comes over the page: a later frame would take the arrows from a user who scrolls the pane, and open another tab.
+  const active = document.activeElement, tab = document.querySelector('.frame[data-expanded]') ? openTab() : null;
+  if (tab && !covered && (active === document.body || active?.closest('.page'))) tab.focus();
+  covered = !!tab;
   tellCard(next);
 });
 

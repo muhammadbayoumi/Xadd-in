@@ -19,6 +19,33 @@ namespace RebarX.UI.Tests
     public class PileDrawingBodiesTests
     {
         [Fact]
+        public async System.Threading.Tasks.Task The_second_spiral_is_marked_in_the_elevation()
+        {
+            var sheets = Sheets((await Drawing.SheetTextFitTests.Book(5)).Tables.Values.ToArray());
+            var row = sheets.Read.Snapshot.Tables[PileTables.Spiral].Rows[1];
+            var cell = new PageSelection(PileTables.Spiral, row.Key, row.SheetRow, "Pitch");
+            var body = RebarXTabs.Drawing(sheets, "P1", null, _ => { }, _ => { }, cage: cell);
+            var part = body.Shown.Parts.First();
+            var shapes = part.Scene.Layers.SelectMany(l => l.Primitives).Where(p => body.Marked.Contains(p.Entity));
+            Assert.NotEmpty(shapes);
+            Assert.Equal(TableEntities.Row(PileTables.Spiral, row.Key), body.Picked(shapes.First().Entity).Entity);
+            Assert.Contains(body.Shown.Parts.Skip(1).SelectMany(p => p.Scene.Layers).SelectMany(l => l.Primitives),
+                p => body.Marked.Contains(p.Entity));
+        }
+
+        [Fact]
+        public void A_zone_above_the_first_turn_marks_nothing()
+        {
+            var sheets = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 12000, 4)),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 60, 10, 50), Sheet.Row("P1", 2, 11940, 10, 150)));
+            var rows = sheets.Read.Snapshot.Tables[PileTables.Spiral].Rows;
+            DrawingBody At(int index) => RebarXTabs.Drawing(sheets, "P1", null, _ => { }, _ => { },
+                cage: new PageSelection(PileTables.Spiral, rows[index].Key, rows[index].SheetRow));
+            Assert.Empty(At(0).Marked);
+            Assert.NotEmpty(At(1).Marked);
+        }
+
+        [Fact]
         public void The_plan_and_drawing_follow_rows_until_a_manual_choice_of_the_same_type()
         {
             var services = new NoHost();
@@ -207,6 +234,9 @@ namespace RebarX.UI.Tests
         {
             var sheets = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, null, 4)));
             var body = RebarXTabs.Drawing(sheets, null, null, _ => { }, _ => { });
+            var cage = RebarXTabs.Drawing(sheets, "P1", null, _ => { }, _ => { }, cage: new PageSelection(PileTables.Spiral, null, 1));
+            Assert.Empty(cage.Marked);
+            Assert.Null(cage.Picked);
             Assert.Equal("P1", body.Choice.Chosen);
             Assert.Equal(Assert.Single(body.Notes).Text, Assert.Single(body.Views).WhyNone);
             Assert.Equal("Not drawn: P1 (needs a valid Diameter, Cover and Cage length)", Assert.Single(body.Notes).Text);

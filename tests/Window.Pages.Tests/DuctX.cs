@@ -279,6 +279,7 @@ namespace mbi.samples
                 }
             }
 
+            public void Opened(string pageId) { }
             public void Typing(TypedRow row)
             {
                 _open.Typed = row;

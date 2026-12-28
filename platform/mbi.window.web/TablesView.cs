@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.modules;
@@ -66,6 +67,10 @@ namespace mbi.window.web
         // The page that is open, and those before it that the browser may still show and name: it has named no later one yet.
         private Place open;
         private readonly List<Place> left = new List<Place>();
+        private readonly Dictionary<int, (string Project, Action<string> Ended)> finishing =
+            new Dictionary<int, (string, Action<string>)>();
+        private int turn;
+        private bool reload, disposed, wasTyping;
         private bool sweeping;
         // Whether the page has tables, which it keeps until it gets others or is told to take them away.
         private bool drawn;
@@ -102,6 +107,84 @@ namespace mbi.window.web
         /// <summary>How many tables have a session.</summary>
         internal int Sessions => places.Sum(place => place.Tables.Count);
 
+        private IEnumerable<TableSession> SessionsOf(string project) => places.Where(p => p.Project == project)
+            .SelectMany(p => p.Tables.Values).Select(t => t.Session);
+
+        /// <summary>Whether any page of this project holds user input outside its tables.</summary>
+        internal bool IsTyping(string project) => SessionsOf(project).Any(session => session.IsTyping);
+
+        /// <summary>The open project began or stopped holding input outside its tables.</summary>
+        internal event Action TypingChanged;
+
+        private void TellTyping()
+        {
+            if (disposed || taking != null || TypingChanged == null) return;
+            bool now = IsTyping(frame.ProjectKey);
+            if (wasTyping == now) return;
+            wasTyping = now;
+            TypingChanged();
+        }
+
+        private string Reason(string project)
+        {
+            foreach (TableSession session in SessionsOf(project))
+            {
+                string reason = session.WhyNotFinished;
+                if (reason != null) return session.Part.Schema.Layout.SheetName + ": " + reason;
+            }
+            return null;
+        }
+
+        /// <summary>Finish the cell before checking all pages of the project for unfinished input.</summary>
+        internal void Finish(string project, Action<string> ended)
+        {
+            if (disposed) return;
+            if (!(open?.Project == project && open.Ids.Length > 0) && !left.Any(p => p.Project == project && p.Ids.Length > 0))
+            {
+                ended(Reason(project));
+                return;
+            }
+            finishing.Add(++turn, (project, ended));
+            if (!reload) Ask(turn);
+        }
+
+        private void Ask(int number) => send(WebMessages.Message(WebMessages.Finish).Add("turn", number).ToString());
+
+        private FrameAnswer Finished(int number)
+        {
+            if (!finishing.TryGetValue(number, out var pending)) return FrameAnswer.Dropped;
+            finishing.Remove(number);
+            pending.Ended(Reason(pending.Project));
+            return FrameAnswer.Done;
+        }
+
+        private void ResumeFinishing()
+        {
+            if (!reload) return;
+            reload = false;
+            FinishPending(finishing.Keys, true);
+        }
+
+        // A callback can remove another turn, close the window or throw. Give every remaining turn its answer.
+        private void FinishPending(IEnumerable<int> turns, bool restarting)
+        {
+            ExceptionDispatchInfo first = null;
+            foreach (int number in turns.ToArray())
+            {
+                if (!finishing.TryGetValue(number, out var pending)) continue;
+                try
+                {
+                    if (restarting && open?.Project == pending.Project && drawn) Ask(number);
+                    else Finished(number);
+                }
+                catch (Exception problem)
+                {
+                    if (first == null) first = ExceptionDispatchInfo.Capture(problem);
+                }
+            }
+            if (first != null) later(first.Throw);
+        }
+
         /// <summary>The session of a table that the open page shows, or null.</summary>
         internal TableSession SessionOf(string table) =>
             table != null && open != null && open.Tables.TryGetValue(table, out Table shown) && shown.InBody ? shown.Session : null;
@@ -114,6 +197,7 @@ namespace mbi.window.web
             // A row that is not shown can go and take the last typed text with it, and no session tells of it.
             LetGoOfKept();
             FollowReadOnly();
+            TellTyping();
             bool count = uncounted && numbers.Highest > 0;
             uncounted = false;
             // Its tables tell the number.
@@ -122,6 +206,7 @@ namespace mbi.window.web
             EndTyping();
             if (drawn && !(frame.PageBody is ResultsBody)) send(WebMessages.WordsText(string.Empty));
             drawn = false;
+            ResumeFinishing();
             if (open == null) return;
             // The page shows no table now: none of them speaks until a body has them again, and then they go whole.
             open.Ids = new string[0];
@@ -200,6 +285,7 @@ namespace mbi.window.web
                 else table = Create(project, place, part);
                 if (table.Due) Send(table, table.Messages.Whole());
             }
+            ResumeFinishing();
         }
 
         internal void Follow(FrameProject owner)
@@ -362,6 +448,7 @@ namespace mbi.window.web
         internal FrameAnswer Receive(PageMessage message)
         {
             Refused = false;
+            if (message.Name == WebMessages.Finished) return Finished(message.Number("turn"));
             bool cursor = message.Name == WebMessages.Select;
             bool step = message.Name == WebMessages.Undo || message.Name == WebMessages.Redo;
             bool block = TableMessages.IsBlock(message.Name);
@@ -441,11 +528,13 @@ namespace mbi.window.web
         // During Receive the check follows the answer. A retry or reload has no Receive to return to.
         private void CheckLater(Table table)
         {
+            TellTyping();
             if (typing == table && taking == null) later(CheckTyping);
         }
 
         private void CheckTyping()
         {
+            TellTyping();
             if (typing == null) return;
             TableSession session = typing.Session;
             if (!session.States.ContainsKey(cursor))
@@ -491,6 +580,7 @@ namespace mbi.window.web
         /// <summary>The page was loaded again and has no table: each goes whole at its next body, or before it with an answer.</summary>
         internal void Ready()
         {
+            reload = true;
             drawn = false;
             uncounted = true;
             // The page before the restart is gone, and all it sent has come by now.
@@ -510,6 +600,8 @@ namespace mbi.window.web
             foreach (Place place in places.Where(place => place.Project == project).ToList()) Close(place);
             if (open?.Project == project) open = null;
             left.RemoveAll(place => place.Project == project);
+            FinishPending(finishing.Where(pair => pair.Value.Project == project).Select(pair => pair.Key), false);
+            TellTyping();
         }
 
         private void Close(Place place)
@@ -521,6 +613,9 @@ namespace mbi.window.web
         /// <summary>Lets go of every session. An edit that waits is still written, and nothing is told of it.</summary>
         public void Dispose()
         {
+            disposed = true;
+            finishing.Clear();
+            TypingChanged = null;
             frame.Pressing -= EndTyping;
             EndTyping();
             frame.Settled -= Settled;
