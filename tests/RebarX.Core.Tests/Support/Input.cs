@@ -104,14 +104,13 @@ namespace RebarX.Core.Tests.Support
         }
 
         /// <summary>
-        /// No issue other than those of <paramref name="rules"/> and the ring gaps checked against the positions in ZonesAgree.
+        /// No issue other than those of <paramref name="rules"/>.
         /// The detailing checks, D-01 to D-08 (#1522), are set aside: the
         /// piles of the other rules are drawn small or thin on purpose, and DetailingRulesTests and the vectors hold the checks.
         /// </summary>
         public static void Only(PileSchedule schedule, params string[] rules)
         {
-            var other = schedule.Issues.Where(i => !rules.Contains(i.RuleId) && i.RuleId != PileRules.RingGapsDiffer
-                                                   && !i.RuleId.StartsWith("D-", StringComparison.Ordinal)).ToList();
+            var other = schedule.Issues.Where(i => !rules.Contains(i.RuleId) && !i.RuleId.StartsWith("D-", StringComparison.Ordinal)).ToList();
             Assert.True(other.Count == 0, "Unexpected issues: " + Describe(schedule));
         }
 
@@ -226,13 +225,15 @@ namespace RebarX.Core.Tests.Support
                                              : zone.Turns.Value == 0 && zone.SpiralLength.Value == 0 && zone.Marks.Count == 0),
                             where + ": turns " + zone.Turns + ", length " + zone.SpiralLength + ".");
             }
-            // Check Z-09 independently, including the usual shortened last gap of the test pile.
+            // Check Z-09 independently: a gap wider than typed, or no gap as typed. A shorter last gap alone stays silent (#2470).
             var changed = new List<int>();
             foreach (var zone in type.RingZones)
             {
                 var levels = type.Rings.Where(r => !r.Placement.InCap && (r.Placement.Row == zone.Row || Math.Abs(r.At - zone.From) <= BarCutting.Tolerance))
                     .Select(r => r.At).OrderBy(at => at).ToList();
-                if (levels.Zip(levels.Skip(1), (a, b) => b - a).Any(g => Math.Abs(g - zone.Spacing) > BarCutting.Tolerance))
+                var steps = levels.Zip(levels.Skip(1), (a, b) => b - a).ToList();
+                if (steps.Any(g => g > zone.Spacing + BarCutting.Tolerance)
+                    || steps.Count > 0 && steps.All(g => Math.Abs(g - zone.Spacing) > BarCutting.Tolerance))
                     changed.Add(zone.Row);
             }
             var gaps = schedule.Issues.Where(i => i.RuleId == PileRules.RingGapsDiffer && i.Data["type"] == type.Mark).ToList();
