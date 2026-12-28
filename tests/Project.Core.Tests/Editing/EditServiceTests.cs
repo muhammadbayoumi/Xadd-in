@@ -717,6 +717,23 @@ namespace Platform.Tests.Editing
             Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", three, "Length", N(25))).Status);
         }
 
+        // The write also put a row in, which is one of those that can stand under another number by now.
+        [Fact]
+        public void A_row_that_the_write_put_in_is_told_from_the_others_too()
+        {
+            var rig = new Rig(Row(1, "x", 5), Row(2, "x", 10), Row(3, "z", 30));
+            RowRef two = rig.At(HeaderRow + 2);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("One").Set("items", rig.At(HeaderRow + 1), "Length", N(10)).DeleteRow("items", rig.At(HeaderRow + 3))
+                .InsertRow("items", 3, new Dictionary<string, CellValue> { ["No"] = N(4), ["Name"] = T("x"), ["Length"] = N(15) })).Status);
+            Assert.Equal(new[] { "1 x 10", "2 x 10", "4 x 15" }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["No"] + " " + r["Name"] + " " + r["Length"]));
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, Headers, new[] { Row(1, "x", 10), Row(2, "x", 15) });
+
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", two, "Length", N(25))).Status);
+            Assert.Equal(new[] { N(10), N(15) }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
+        }
+
         // The user changed the other twin in Excel, and swapped nothing: each number is its own row's still.
         [Fact]
         public void Twins_of_which_the_user_changed_one_stay_themselves()

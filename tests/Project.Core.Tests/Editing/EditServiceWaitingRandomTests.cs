@@ -122,7 +122,8 @@ namespace Platform.Tests.Editing
             Assert.True(wrong.Count == 0 && older == 0, counts + "\n" + wrong.OrderBy(w => w.Length).FirstOrDefault() + "\n-----\n" + kept.OrderBy(w => w.Length).FirstOrDefault());
         }
 
-        // Rows that hold the same but for their number (#2688). The window writes into some, Excel refuses the read after it, and before the next one the user
+        // Rows that hold the same but for their number (#2688). The window writes into some, and puts a row in or takes one out with it. Excel refuses the read
+        // after it, and before the next one the user
         // sorts the rows anyhow, puts one in or takes one out, and numbers them again. The test knows which row is which. An edit then goes to its own row, or
         // to one that holds the very same, which nobody can tell from it, or is refused; and where the user did nothing, it is written.
         [Theory]
@@ -147,10 +148,15 @@ namespace Platform.Tests.Editing
                     batch.Set("items", window[row], "Length", N(++next));
                     sheet[row] = (row, sheet[row].Name, N(next));
                 }
+                int gone = random.Next(3) == 0 ? random.Next(count) : -1, put = random.Next(3) == 0 ? random.Next(count + 1) : -1;
+                if (gone >= 0 && batch.Sets.All(set => set.Row.SheetRow != window[gone].SheetRow)) batch.DeleteRow("items", window[gone]);
+                else gone = -1;
+                if (put >= 0) batch.InsertRow("items", put, new Dictionary<string, CellValue> { ["No"] = N(50), ["Name"] = T("x"), ["Length"] = random.Next(2) == 0 ? N(++next) : None });
                 rig.Script.ReadsRefusedAfterWrite = 1;
                 Assert.Equal(EditStatus.Written, rig.Service.Submit(batch).Status);
 
                 // As the window left them.
+                sheet = rig.Store.Read(Items()).Snapshot.Rows.Select(r => (r["No"].Number == 50 ? 50 : (int)r["No"].Number - 1, r["Name"].Text, r["Length"])).ToList();
                 List<(int Id, string Name, CellValue Length)> left = sheet.ToList();
                 bool isTouched = random.Next(4) > 0;
                 if (isTouched)
@@ -163,14 +169,22 @@ namespace Platform.Tests.Editing
                     rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Length" }, sheet.Select((r, i) => new[] { N(i + 1), T(r.Name), r.Length }).ToArray());
                 }
 
-                int meant = random.Next(count);
+                int meant = left[random.Next(left.Count)].Id;
+                if (meant == 50) continue;
+                (int Id, string Name, CellValue Length) own = left.Single(r => r.Id == meant);
+                string before = string.Join("; ", rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["No"] + " " + r["Name"] + " " + r["Length"]));
                 EditTicket ticket = rig.Service.Submit(new EditBatch("Second").Set("items", window[meant], "Length", N(999)));
                 string story = "Seed " + seed + ", row " + meant + ": " + string.Join("; ", sheet.Select(r => r.Id + " " + r.Name + " " + r.Length)) + " -> " + ticket.Status;
                 Assert.True(isTouched || ticket.Status == EditStatus.Written, story);
-                if (ticket.Status != EditStatus.Written) { refused++; continue; }
+                if (ticket.Status != EditStatus.Written)
+                {
+                    refused++;
+                    Assert.True(ticket.Status == EditStatus.Refused && before == string.Join("; ", rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["No"] + " " + r["Name"] + " " + r["Length"])), story);
+                    continue;
+                }
                 written++;
                 int at = rig.Store.Read(Items()).Snapshot.Rows.ToList().FindIndex(r => r["Length"] == N(999));
-                Assert.True(sheet[at].Name == left[meant].Name && sheet[at].Length == left[meant].Length, story + " on " + at);
+                Assert.True(sheet[at].Name == own.Name && sheet[at].Length == own.Length, story + " on " + at);
             }
             Assert.True(written > 150 && refused > 150, written + " written, " + refused + " refused");
         }

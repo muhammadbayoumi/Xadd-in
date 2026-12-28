@@ -49,7 +49,7 @@ namespace mbi.platform.editing
 
         /// <summary>
         /// The table of before a write of the window's, with that write in it: what it holds if nobody else touched it. Rows that are alike before can be told by
-        /// it (#2688). The rows that the write inserted are left out: they were in no read, and no edit names one yet.
+        /// it (#2688), and so can those that the write put in.
         /// </summary>
         private TableSnapshot LeftBy(TableSnapshot before, TableSnapshot now, Unread written)
         {
@@ -61,14 +61,20 @@ namespace mbi.platform.editing
             var rows = new List<RowSnapshot>();
             for (int place = 0; place < written.From.Count; place++)
             {
-                RowSnapshot was;
-                if (written.From[place] < 0 || !RowIndex.Of(before).BySheetRow.TryGetValue(before.HeaderRow + 1 + written.From[place], out was)) continue;
+                RowSnapshot was = null;
+                (string Key, IReadOnlyDictionary<string, CellValue> Values)? came = written.Came[place];
+                if (came == null && !RowIndex.Of(before).BySheetRow.TryGetValue(before.HeaderRow + 1 + written.From[place], out was)) continue;
                 int sheetRow = now.HeaderRow + 1 + place;
                 CellValue[] cells = now.Headers.Select((header, c) =>
-                    columnOf[TableHeaders.Normalize(header)] == c && written.Cells.TryGetValue(Unread.Cell(sheetRow, header), out CellValue set) ? set : was.At(c)).ToArray();
+                {
+                    CellValue set;
+                    if (columnOf[TableHeaders.Normalize(header)] == c && written.Cells.TryGetValue(Unread.Cell(sheetRow, header), out set)) return set;
+                    if (was != null) return was.At(c);
+                    return columnOf[TableHeaders.Normalize(header)] == c && came.Value.Values.TryGetValue(TableHeaders.Normalize(header), out set) ? set : CellValue.Empty;
+                }).ToArray();
 
                 // Under the name from before: a row whose name the write changed is not asked for by it (KeyTells).
-                rows.Add(new RowSnapshot(was.Key, sheetRow, cells, columnOf, schema));
+                rows.Add(new RowSnapshot(was?.Key ?? came.Value.Key, sheetRow, cells, columnOf, schema));
             }
             var left = new TableSnapshot(before.TableId, before.ExcelName, before.Headers, rows, before.Problems, before.HasFormulas, before.Fingerprint, now.HeaderRow, written.From.Count, before.Formulas);
             _left = (before, now, written, left);
