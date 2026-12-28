@@ -30,7 +30,7 @@ namespace mbi.window.webview
         private const int WM_SETICON = 0x0080;
         private const int WM_SYSCOMMAND = 0x0112;
         private const int WM_DPICHANGED = 0x02E0;
-        private const int SC_CLOSE = 0xF060;
+        private const int SC_CLOSE = 0xF060, SC_MINIMIZE = 0xF020, SC_MAXIMIZE = 0xF030, SC_RESTORE = 0xF120;
 
         private readonly IShellWindowApi _api;
         private readonly IDpiApi _dpiApi;
@@ -48,6 +48,8 @@ namespace mbi.window.webview
         // Windows' calls for the title bar while the page draws it, and the buttons over its drawing; null while Windows has its own.
         private IWindowFrameApi _drawn;
         private TitleBarButtons _buttons;
+        // Windows' command for the new size that waits; 0 for none.
+        private int _size;
         // Whether its page draws the title bar once it is there.
         private bool _willDraw;
         private bool _active;
@@ -124,8 +126,20 @@ namespace mbi.window.webview
         /// <summary>Whether the browser has missed a turn and still has not answered.</summary>
         internal Func<bool> BrowserSilent { get; set; }
 
-        /// <summary>The browser was asked again: a press on the title bar that waited for it is done, if it answers.</summary>
-        internal void BrowserAsked() => _buttons?.TakeKept();
+        /// <summary>
+        /// Whether a new size waits for a silent browser: minimized, maximized or restored, by a button of ours, the taskbar or a double click.
+        /// Windows tells the browser of it and waits, and Excel's thread with it.
+        /// </summary>
+        internal bool WaitsForBrowser => _size != 0;
+
+        /// <summary>The browser was asked again, or has gone: the last new size that waited for it is taken, unless it is silent still.</summary>
+        internal void BrowserAsked()
+        {
+            if (_size == 0 || IsDisposed || BrowserSilent?.Invoke() == true) return;
+            Message command = Message.Create(Handle, WM_SYSCOMMAND, (IntPtr)_size, IntPtr.Zero);
+            _size = 0;
+            WndProc(ref command);
+        }
 
         /// <summary>
         /// The window has another DPI and its new bounds, or it read another text size of Windows as it became the active one.
@@ -378,6 +392,8 @@ namespace mbi.window.webview
             DpiTaken?.Invoke();
         }
 
+        private static bool IsSize(int command) => command == SC_MINIMIZE || command == SC_MAXIMIZE || command == SC_RESTORE;
+
         /// <inheritdoc/>
         protected override void WndProc(ref Message m)
         {
@@ -385,7 +401,16 @@ namespace mbi.window.webview
             {
                 // The user's own close. A program's Close() does not come this way, and is never put off.
                 case WM_SYSCOMMAND when ((long)m.WParam & 0xFFF0) == SC_CLOSE:
+                    _size = 0;
                     if (AsksBeforeClosing?.Invoke() != true && !WaitForPage()) break;
+                    m.Result = IntPtr.Zero;
+                    return;
+
+                // The last one counts, also over one that waits still and is older.
+                case WM_SYSCOMMAND when IsSize((int)((long)m.WParam & 0xFFF0)):
+                    bool waits = BrowserSilent?.Invoke() == true;
+                    _size = waits ? (int)((long)m.WParam & 0xFFF0) : 0;
+                    if (!waits) break;
                     m.Result = IntPtr.Zero;
                     return;
 

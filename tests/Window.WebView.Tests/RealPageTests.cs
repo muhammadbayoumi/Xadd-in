@@ -476,6 +476,66 @@ namespace Window.WebView.Tests
             });
         }
 
+        // As the taskbar minimizes it, once the hang is known: the thread is never held, the browser is ended, and the page comes back (#2556).
+        [RealBrowserFact]
+        public void A_new_size_ends_a_browser_that_hangs_and_holds_nobody()
+        {
+            Run(() =>
+            {
+                using (WebWindow window = Waiting(out int[] ready, out _, 30000))
+                {
+                    Until(() => ready[0] == 1);
+                    using (Process browser = BrowserOf(window))
+                    using (Rescue(browser, out Func<bool> rescued))
+                    {
+                        Held(() => false, 1500);
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        Assert.InRange(Held(() => false, 3200), 0, 500);
+                        var clock = Stopwatch.StartNew();
+                        SendMessage(window.Handle, 0x0112, new IntPtr(0xF020), IntPtr.Zero);
+                        Assert.InRange(clock.ElapsedMilliseconds, 0, 500);
+                        Assert.Equal(FormWindowState.Normal, window.WindowState);
+                        Assert.InRange(Held(() => window.WindowState == FormWindowState.Minimized, 10000), 0, 1500);
+                        Assert.Equal(FormWindowState.Minimized, window.WindowState);
+                        Assert.InRange(clock.ElapsedMilliseconds, 0, 6000);
+                        Assert.False(rescued());
+                        Until(() => ready[0] == 2);
+                    }
+                }
+            });
+        }
+
+        // The turns that a question missed are its own: one asked as the browser answers again is new, and no size may end the browser for it.
+        [RealBrowserFact]
+        public void A_browser_that_answered_again_does_not_count_as_one_that_hangs()
+        {
+            Run(() =>
+            {
+                // Its own turns come every 100 s, so the test gives them.
+                using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held, 3000000))
+                {
+                    Until(() => ready[0] == 1);
+                    using (Process browser = BrowserOf(window))
+                    {
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        try
+                        {
+                            for (int turn = 0; turn < 5; turn++) held().Ask();
+                            Assert.True(held().Hangs);
+                        }
+                        finally
+                        {
+                            NtResumeProcess(browser.Handle);
+                        }
+
+                        Until(() => held().Answered);
+                        held().AskAnew();
+                        Assert.False(held().Hangs);
+                    }
+                }
+            });
+        }
+
         // All windows of an engine share a browser, and any of them can hear of its end first.
         [RealBrowserFact]
         public void The_folder_of_a_browser_that_was_ended_is_not_used_again_whoever_tells_it()
