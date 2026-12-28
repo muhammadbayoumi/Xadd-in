@@ -61,7 +61,7 @@ namespace Window.Pages.Tests
         }
 
         [Theory]
-        [InlineData(5)]
+        [InlineData(2)]
         [InlineData(-1)]
         public void Chosen_must_be_in_range(int answer) =>
             Assert.Throws<InvalidOperationException>(() => ListOf(chosen: (c, id) => answer).Chosen(Cell, "A"));
@@ -95,6 +95,8 @@ namespace Window.Pages.Tests
             Assert.Throws<ArgumentException>(() => ListOf(Array.Empty<RecordChoice>()));
             Assert.Throws<ArgumentException>(() => ListOf(new[] { Start, Sound("A", "Other") }));
             Assert.Throws<ArgumentException>(() => ListOf(new[] { Start, Sound("C", "timers"), End }));
+            Assert.Equal(2, ListOf(new[] { Start, Sound("C", "timers") }).Items.Count);
+            Assert.Equal("", new RecordChoices("Sounds", Words, new[] { Start }, (c, id) => 0, (c, id, i) => "", c => null).Line(Cell));
         }
 
         [Theory]
