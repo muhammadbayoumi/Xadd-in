@@ -944,6 +944,21 @@ namespace Platform.Tests.Drawing
             Assert.Equal("FIRST SECOND", Fit()[0].Text);
         }
 
+        /// <summary>A shortened owner keeps whole characters: a pair of surrogates is never cut in two.</summary>
+        [Theory]
+        [InlineData("")]
+        [InlineData("A")]
+        public void IsoTitleBlock_ShortensBetweenCharacters(string first)
+        {
+            string name = first + string.Concat(Enumerable.Repeat(char.ConvertFromUtf32(0x20BB7), 60));
+            string owner = Labels(SheetBlockContent.IsoTitleBlock(IsoBox, name, "", "", "", "", "", "", "", "", "", "", "", "", "",
+                text => 0.5 * text.Length)).Single(l => !IsName(l)).Text;
+            Assert.EndsWith("\u2026", owner);
+            string kept = owner.Substring(0, owner.Length - 1);
+            Assert.StartsWith(kept, name);
+            Assert.False(char.IsHighSurrogate(kept[kept.Length - 1]));
+        }
+
         [Fact]
         public void IsoTitleBlock_FiveRows_AddUpTo60()
         {
