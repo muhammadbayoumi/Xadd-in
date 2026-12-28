@@ -59,6 +59,8 @@ namespace mbi.window.webview
         /// <param name="process">Its process id.</param>
         internal void Opened(uint process)
         {
+            // Another window on the same browser.
+            if (_browser != null && !HasEnded(_browser)) return;
             _browser?.Dispose();
             _browser = null;
             try
@@ -116,7 +118,7 @@ namespace mbi.window.webview
         // The folders whose browser has ended, or all of them.
         private static void LetGo(bool ended)
         {
-            foreach (KeyValuePair<BrowserFolder, Process> one in Ending.Where(one => !ended || one.Value.HasExited).ToList())
+            foreach (KeyValuePair<BrowserFolder, Process> one in Ending.Where(one => !ended || HasEnded(one.Value)).ToList())
             {
                 Ending.Remove(one);
                 one.Key.Dispose();
@@ -127,7 +129,7 @@ namespace mbi.window.webview
         /// <summary>Lets the data folder go, for the next window or program: at once, or when its browser has ended.</summary>
         public void Dispose()
         {
-            if (_folder != null && _browser?.HasExited == false) Ending.Add(new KeyValuePair<BrowserFolder, Process>(_folder, _browser));
+            if (_folder != null && _browser != null && !HasEnded(_browser)) Ending.Add(new KeyValuePair<BrowserFolder, Process>(_folder, _browser));
             else
             {
                 _folder?.Dispose();
@@ -136,6 +138,20 @@ namespace mbi.window.webview
 
             _folder = null;
             _browser = null;
+            _environment = null;
+        }
+
+        // A process that cannot be asked is taken to have ended: a window waits then, as it always did, and none is kept from opening.
+        private static bool HasEnded(Process browser)
+        {
+            try
+            {
+                return browser.HasExited;
+            }
+            catch (Exception problem) when (problem is InvalidOperationException || problem is Win32Exception)
+            {
+                return true;
+            }
         }
     }
 }

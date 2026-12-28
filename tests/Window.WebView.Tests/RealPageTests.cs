@@ -403,7 +403,6 @@ namespace Window.WebView.Tests
 
                 Again();
                 using (var third = new Shown(this)) Assert.Equal("1", Folder(third));
-                _engine.Dispose();
                 Assert.Empty(_log.Warnings.Concat(_log.Errors));
             });
         }
@@ -439,7 +438,10 @@ namespace Window.WebView.Tests
             {
                 try
                 {
-                    using (_engine = new WebEngine(root)) body();
+                    _engine = new WebEngine(root);
+                    // The one that is held then: a test can have made another.
+                    try { body(); }
+                    finally { _engine.Dispose(); }
                 }
                 catch (Exception caught)
                 {
