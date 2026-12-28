@@ -1026,7 +1026,7 @@ namespace mbi.rebarx.core
             {
                 Dictionary<Group, List<BarPlacement>> barsOf = BarsOf(bars, placements);
                 cageLines = CageLines(arrangement, barsOf, runs);
-                if (replacement.HasValue) ReportLongerLap(replacement.Value, cageLines);
+                if (replacement.HasValue) ReportReplacedLaps(replacement.Value, cageLines);
                 CheckBundleStagger(type, longZones, cageLines, arrangement.Cages);
                 if (double.IsNaN(_preferences.Projection)) ProjectionNotice(type, cageLines, cap);
                 else BarsPastCap(type, cageLines, cap);
@@ -1307,7 +1307,7 @@ namespace mbi.rebarx.core
         /// <see cref="PilePreferences.LeastLeftOfStock"/> mm, the blank cell's lap is used (data: used).
         /// If that too leaves too little stock, the bars are left out.
         /// </summary>
-        private (int index, PileZoneRow zone, double used)? LapCheck(TypeState type, BarRole role, List<PileZoneRow> zones)
+        private (int index, double bar, double used, Dictionary<double, double> others)? LapCheck(TypeState type, BarRole role, List<PileZoneRow> zones)
         {
             Lap lap = _laps[role];
             Func<PileZoneRow, double> typed = z => _preferences.LapLength(role, z.Bar)
@@ -1334,7 +1334,12 @@ namespace mbi.rebarx.core
             // Report the lost stagger on this K-01, even when another zone has the longest lap.
             if (cut && main && UnstaggeredZones(zones).Count > 0) data.Add(IssueText.Pair("level", "true"));
             Add(PileRules.LapTooLong, IssueSeverity.Warning, cells, cut ? null : main ? ArrangementKeys(type) : Keys(type.Mark, role), data);
-            if (main && replaced) return (_issues.Count - 1, worst, used);
+            if (main && replaced)
+            {
+                var others = over.Where(z => z.Bar != worst.Bar && ZoneLap(role, z) < typed(z))
+                                 .GroupBy(z => z.Bar).ToDictionary(g => g.Key, g => g.Max(typed));
+                return (_issues.Count - 1, worst.Bar, used, others);
+            }
             if (!cut)
             {
                 if (main) StopArrangement(type);
@@ -1343,17 +1348,30 @@ namespace mbi.rebarx.core
             return null;
         }
 
-        // Only the finished lines tell us whether the bar named by K-01 actually takes a longer lap (#2573).
-        private void ReportLongerLap((int index, PileZoneRow zone, double used) replacement, List<CageLine> lines)
+        // A lap can lie wholly outside the zone that supplied the title. Read every finished lap of the size.
+        private void ReportReplacedLaps((int index, double bar, double used, Dictionary<double, double> others) replacement,
+            List<CageLine> lines)
         {
-            // A size-change lap may start or end exactly at this zone's boundary.
-            PileZoneRow zone = replacement.zone;
-            var lap = lines.SelectMany(line => line.Laps).FirstOrDefault(l => l.Bar == zone.Bar
-                && l.From <= zone.To + Tol && l.To >= zone.From - Tol
-                && l.Length > replacement.used + Tol && BesideThree(l.From, l.To));
-            if (lap == null) return;
+            var laps = lines.SelectMany(line => line.Laps).ToLookup(l => l.Bar);
+            var longer = laps[replacement.bar].FirstOrDefault(l => l.Length > replacement.used + Tol && BesideThree(l.From, l.To));
+            // Where the named zone is itself in threes, used is the longer lap: the bar's other laps are shorter.
+            var shorter = laps[replacement.bar].FirstOrDefault(l => l.Length < replacement.used - Tol);
+            var others = new List<string>();
+            foreach (var other in replacement.others.OrderByDescending(pair => pair.Key))
+            {
+                if (!laps.Contains(other.Key)) continue;
+                double shortest = laps[other.Key].Min(l => l.Length);
+                double longest = laps[other.Key].Max(l => l.Length);
+                string row = IssueText.Number(other.Key) + "," + IssueText.Number(other.Value) + "," + IssueText.Number(shortest);
+                if (longest > shortest + Tol) row += "," + IssueText.Number(longest);
+                others.Add(row);
+            }
+            if (longer == null && shorter == null && others.Count == 0) return;
             Issue warning = _issues[replacement.index];
-            var data = warning.Data.Concat(new[] { IssueText.Pair("beside", lap.Length) });
+            var data = warning.Data.ToList();
+            if (longer != null) data.Add(IssueText.Pair("beside", longer.Length));
+            if (shorter != null) data.Add(IssueText.Pair("away", shorter.Length));
+            if (others.Count > 0) data.Add(IssueText.Pair("others", string.Join(";", others)));
             _issues[replacement.index] = new Issue(warning.RuleId, warning.Severity, warning.Cells, warning.Blocks, data);
         }
 

@@ -52,7 +52,7 @@ namespace mbi.rebarx.ui.results
             => Bars[role == BarRole.Longitudinal ? OutputKind.LongitudinalBars : role == BarRole.Spiral ? OutputKind.SpiralBars : OutputKind.RingBars];
 
         /// <summary>The issue's title and line; false for a rule with no words here, or a form of one.</summary>
-        internal static bool TryWord(Issue issue, IssueWords.Reader data, out string title, out string detail)
+        internal static bool TryWord(Issue issue, IssueWords.Reader data, BarShapeReference reference, out string title, out string detail)
         {
             title = null;
             detail = null;
@@ -132,7 +132,7 @@ namespace mbi.rebarx.ui.results
                            + " mm from cut-off. Review the cuts or stock length. This warning alone does not prevent scheduling or drawing.";
                     return true;
                 case PileRules.LapTooLong:
-                    LapTooLong(issue, data, out title, out detail);
+                    LapTooLong(issue, data, reference, out title, out detail);
                     return true;
                 case PileRules.LapTooShort:
                     title = data.Text("type") + "'s " + Lap(data.Text("role")) + " is " + data.Mm("lap") + " mm, shorter than the least, "
@@ -270,7 +270,7 @@ namespace mbi.rebarx.ui.results
         }
 
         // K-01: a lap of half a stock bar or more. It is used as typed while it can be cut, and else a blank lap's is.
-        private static void LapTooLong(Issue issue, IssueWords.Reader data, out string title, out string detail)
+        private static void LapTooLong(Issue issue, IssueWords.Reader data, BarShapeReference reference, out string title, out string detail)
         {
             string type = data.Text("type"), lap = data.Mm("lap") + " mm", stock = data.Mm("stock") + " mm stock bar";
             if (data.Has("bundle"))
@@ -289,7 +289,8 @@ namespace mbi.rebarx.ui.results
             {
                 title += ", too long for a " + stock + "; " + data.Mm(Used) + " mm is used.";
                 string beside = data.Has("beside") ? " Beside bundles of three it is 20 % longer, " + data.Mm("beside") + " mm." : "";
-                detail = rule + ", so the lap of a blank cell is used." + beside + level + " Correct " + LapOf(data.Text("role")) + ".";
+                string away = data.Has("away") ? " Away from bundles of three it is " + data.Mm("away") + " mm." : "";
+                detail = rule + ", so the lap of a blank cell is used." + beside + away + OtherLaps(data, reference) + level + " Correct " + LapOf(data.Text("role")) + ".";
             }
             else if (issue.Blocks.Count > 0)
             {
@@ -302,6 +303,26 @@ namespace mbi.rebarx.ui.results
                 detail = "That lap is used, but the laps take much of the steel." + level
                        + " Correct " + LapOf(data.Text("role")) + ", or " + LongerStock + ".";
             }
+        }
+
+        private static string OtherLaps(IssueWords.Reader data, BarShapeReference reference)
+        {
+            if (!data.Has("others")) return "";
+            var words = new System.Text.StringBuilder();
+            foreach (string row in data.Text("others").Split(';'))
+            {
+                double[] values = row.Split(',').Select(data.ParseNumber).ToArray();
+                if (values.Length < 3 || values.Length > 4 || data.Failed)
+                {
+                    data.Fail();
+                    return "";
+                }
+                words.Append(" " + BarShapes.TypeAndSize(values[0], reference) + "'s lap of " + IssueWords.Reader.Millimetres(values[1])
+                    + " mm is too long too; " + IssueWords.Reader.Millimetres(values[2]) + " mm is used");
+                if (values.Length == 4) words.Append(", and " + IssueWords.Reader.Millimetres(values[3]) + " mm beside bundles of three");
+                words.Append(".");
+            }
+            return words.ToString();
         }
 
         // V-01: a value that cannot be used, in the words of its column.

@@ -76,6 +76,15 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
+        public void Only_a_table_of_a_page_of_this_window_has_a_place()
+        {
+            Open();
+            Assert.Equal("piles", _pages.PlaceOf("Piles", Piles.Rows.First()).PageOrTabId);
+            foreach (var schema in mbi.rebarx.ui.RebarXTables.All.Where(s => s.TableId != "Piles")) Assert.Null(_pages.PlaceOf(schema.TableId, null));
+            Assert.Null(_pages.PlaceOf("unknown", null));
+        }
+
+        [Fact]
         public void Only_a_move_replaces_the_plan()
         {
             Open();

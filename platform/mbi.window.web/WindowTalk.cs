@@ -82,6 +82,7 @@ namespace mbi.window.web
         {
             if (_disposed) return;
             _frame.Add(project);
+            _tables.Follow(project);
             // Not before there is a project: with no tab to show the frame closes the pane.
             if (!_openPane) return;
             _openPane = false;

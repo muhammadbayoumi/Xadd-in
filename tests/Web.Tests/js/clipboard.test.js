@@ -1,6 +1,8 @@
-import { test, equal, press, click, clipboardText, setClipboard, mouse } from './run.js';
-import { openPage } from './page.js';
+import { test, equal, until, press, click, clipboardText, setClipboard, mouse } from './run.js';
+import { openPage, expectFailures } from './page.js';
 import { ducts, sizes, tableOf, changed } from './tables.js';
+import { full } from './frame.data.js';
+import { settings } from './settings.data.js';
 
 async function start(data = ducts) {
   const page = await openPage(1100, 640);
@@ -249,9 +251,16 @@ test('Undo and redo follow page focus and layout', async () => {
   equal(edits(p).map(m => [m.t, m.edit, m.page]), ['undo', 'undo', 'redo', 'redo', 'undo'].map((t, i) => [t, 10 + i, 'ducts']));
 });
 
-test('No undo without tables or in boxes or menus', async () => {
+test('Undo and redo without tables address the open page', async () => {
   const p = await openPage(800, 560);
-  await press('Ctrl+z');
+  await keys('Ctrl+z', 'Ctrl+y');
+  equal(edits(p).map(m => [m.t, m.page]), [['undo', ''], ['redo', '']]);
+  p.say(step(1, { says: 'No rows left.' }));
+  equal(p.document.body.textContent.includes('No rows left.'), true);
+});
+
+test('No undo in boxes or menus', async () => {
+  const p = await openPage(800, 560);
   p.say(data());
   get(p, 'table').focus();
   await keys('F2', 'Ctrl+z', 'Escape', 'ArrowRight', 'F4', 'Ctrl+z', 'Escape');
@@ -296,6 +305,331 @@ test('Undo restores text and goes to the old cell', async () => {
   p.say({ ...go(900, 'C2'), table: 'made', page: 'made' });
   const rect = get(p, '[data-cursor]').getBoundingClientRect();
   equal([edits(p).map(m => m.t), current(p), rect.top > 0 && rect.bottom <= p.innerHeight], [['undo'], 'Old', true]);
+});
+
+test('Without tables an undo names the project shown', async () => {
+  const p = await openPage(1100, 640);
+  p.say(structuredClone(full));
+  await press('Ctrl+z');
+  equal(edits(p).map(m => [m.t, m.page, m.project]), [['undo', '', full.open.project]]);
+});
+
+test('A page loaded again counts on without a table', async () => {
+  const p = await openPage(1100, 640);
+  p.say(structuredClone(full));
+  p.say(step(7, { page: '' }));
+  await press('Ctrl+z');
+  equal([edits(p).map(m => m.edit), !!get(p, '.banner')], [[8], false]);
+});
+
+test('Without tables a box keeps its own undo', async () => {
+  const p = await openPage(800, 560), input = p.document.createElement('input');
+  p.document.body.append(input);
+  input.focus();
+  await keys('x', 'Ctrl+z');
+  equal([input.value, edits(p)], ['', []]);
+});
+
+const widths = { t: 'widths', v: 1, sidebar: { width: 260, over: false, edge: null }, pane: { width: 0, left: false, expanded: false, edge: null } };
+
+test('Without tables a menu keeps Ctrl+Z', async () => {
+  const p = await openPage(1100, 640);
+  p.say(widths);
+  p.say(structuredClone(full));
+  const button = get(p, '.nav-foot');
+  button.focus();
+  await click(button);
+  equal(!!get(p, '[role="menu"]:popover-open'), true);
+  await press('Ctrl+z');
+  equal([!!get(p, '[role="menu"]:popover-open'), edits(p)], [true, []]);
+});
+
+test('No undo under Settings or a question', async () => {
+  const asks = structuredClone(full);
+  Object.assign(asks.page.main, { on: true, why: null, confirm: { title: 'Go?', text: null, label: 'Go' } });
+  for (const tables of [true, false]) {
+    const p = await openPage(1100, 640), open = () => p.document.querySelectorAll('dialog[open]').length;
+    p.say(widths);
+    p.say(asks);
+    if (tables) p.say(ducts);
+    p.say({ ...settings, open: true });
+    equal([tables, open()], [tables, 1]);
+    await keys('Ctrl+z', 'Ctrl+y', 'Escape');
+    equal([tables, open()], [tables, 0]);
+    await click([...p.document.querySelectorAll('button')].find(each => each.textContent === asks.page.main.label));
+    equal([tables, open()], [tables, 1]);
+    await keys('Ctrl+z', 'Ctrl+y', 'Escape');
+    equal([tables, open(), edits(p)], [tables, 0, []]);
+    await press('Ctrl+z');
+    equal([tables, edits(p).map(m => m.t)], [tables, ['undo']]);
+  }
+});
+
+const typed = p => p.sent.filter(m => m.t === 'typed').map(m => [m.page, m.table, m.row, m.column, m.text]);
+const box = p => get(p, '.table-editor:not([hidden]) input')?.value;
+const place = p => { const cell = get(p, '[data-cursor]'); return [cell.closest('.table').querySelector('.table-caption').firstChild.data, cell.parentElement.dataset.row, cell.dataset.at]; };
+
+// The user goes on typing at once, and the answer to the undo, which took a row out, comes after each of the keys in turn.
+async function rowGone(table) {
+  const p = await start({ ...ducts, rows: [...ducts.rows, { id: 3, texts: ['D-03', '', '', ''] }] }), names = ['P', '1', 'Tab', 'B', 'Tab', '9', 'Enter'];
+  p.say({ ...sizes, rows: [1, 2, 3].map(id => ({ id, texts: ['S' + id, '600'] })) });
+  for (let at = 1; at <= names.length; at++) {
+    await click(get(p, '[data-row="2"] [data-at="2"]'));
+    await click(get(p, '[data-row="1"] [data-at="0"]'));
+    p.sent.length = 0;
+    await press('Ctrl+z');
+    const { edit } = edits(p)[0];
+    await keys(...names.slice(0, at));
+    p.say(changed({ id: table, order: [1, 2] }));
+    p.say(step(edit));
+    p.say({ ...go(0, ''), table, edit });
+    await keys(...names.slice(at));
+    equal([at, typed(p)], [at, [['ducts', 'ducts', 1, 'Mark', 'P1'], ['ducts', 'ducts', 1, 'Size', 'B'], ['ducts', 'ducts', 1, 'Length', '9']]]);
+  }
+}
+
+test('An undo that takes a row out swallows no key', () => rowGone('ducts'));
+
+test('Nor does one with its row in another table', () => rowGone('sizes'));
+
+test('An undo with no cell gives its table the keyboard', async () => {
+  const p = await openPage(600, 400), second = () => p.document.querySelectorAll('table')[1];
+  p.say({ ...ducts, rows: Array.from({ length: 12 }, (_, at) => ({ id: at + 1, texts: ['D-' + at, '', '', ''] })) });
+  p.say(sizes);
+  get(p, 'table').focus();
+  p.say({ ...go(0, ''), table: 'sizes', edit: 1 });
+  const cell = second().querySelector('[data-cursor]').getBoundingClientRect(), view = get(p, '.tables').getBoundingClientRect();
+  equal([p.document.activeElement === second(), cell.top >= view.top, cell.bottom <= view.bottom], [true, true, true]);
+});
+
+test('An undo from before Add leaves the keyboard there', async () => {
+  const p = await start();
+  await press('Ctrl+z');
+  await click(get(p, '[data-kind=add]'));
+  p.say(answer(2, { order: [1, 2, edits(p)[1].row] }));
+  p.say({ ...go(0, ''), table: 'sizes', edit: 1 });
+  equal(p.document.activeElement === get(p, 'table'), true);
+  // Nor is its cell gone to where the undo opened another page.
+  p.say(tableOf(50));
+  p.say({ ...go(40, 'C2'), table: 'made', page: 'made', edit: 1 });
+  equal(place(p), ['Made up', '1', '0']);
+});
+
+test('An undo lands on the page that it opens', async () => {
+  const p = await start();
+  await press('Ctrl+z');
+  p.say(tableOf(50));
+  p.say(step(1, { page: 'made', says: 'Back without formulas.' }));
+  p.say({ ...go(40, 'C2'), table: 'made', page: 'made', edit: 1 });
+  equal([p.document.querySelectorAll('table').length, place(p), p.document.activeElement.tagName, words(p)], [1, ['Made up', '40', '2'], 'TABLE', 'Back without formulas.']);
+  await press('Ctrl+y');
+  equal([edits(p).at(-1).t, edits(p).at(-1).page], ['redo', 'made']);
+});
+
+test('The page of an undo waits for the open cell', async () => {
+  const p = await start(), shown = () => [get(p, '.side [aria-current=page]').textContent, p.document.querySelectorAll('table').length, box(p)];
+  p.say(widths);
+  p.say({ ...structuredClone(full), open: { ...full.open, page: 'ducts' } });
+  get(p, 'table').focus();
+  const [before] = shown();
+  await keys('Ctrl+z', '5');
+  p.say({ ...structuredClone(full), open: { ...full.open, page: 'fittings' } });
+  p.say(tableOf(50));
+  p.say(step(1, { page: 'made', says: 'Back without formulas.' }));
+  p.say({ ...go(40, 'C2'), table: 'made', page: 'made', edit: 1 });
+  // The look and a card that was asked for do not wait, nor the title bar.
+  p.say({ t: 'theme', v: 1, id: 'contrast', dark: false, contrast: true, values: {} });
+  p.say({ t: 'caption', v: 1, over: '', held: false, active: false, maximized: true });
+  p.say({ ...widths, sidebar: { ...widths.sidebar, width: 300 } });
+  equal([p.document.documentElement.dataset.theme, get(p, '.side').offsetWidth, ...shown()], ['contrast', 300, before, 2, '5']);
+  await keys('0', '0');
+  equal(shown(), [before, 2, '500']);
+  await press('Enter');
+  equal(typed(p), [['ducts', 'ducts', 1, 'Mark', '500']]);
+  await until(() => p.document.querySelectorAll('table').length === 1);
+  equal([shown()[0] === before, place(p), p.document.activeElement.tagName, words(p)], [false, ['Made up', '40', '2'], 'TABLE', 'Back without formulas.']);
+  await keys('7', 'Enter');
+  equal(typed(p).at(-1), ['made', 'made', 40, 'C2', '7']);
+});
+
+test('It waits for the next cell of a quick hand too', async () => {
+  const p = await start(), later = [];
+  await keys('Ctrl+z', '5');
+  p.say(tableOf(50));
+  // The next key comes before the next picture.
+  p.requestAnimationFrame = done => later.push(done);
+  const picture = () => { for (const done of later.splice(0)) done(); };
+  await keys('Tab', 'B');
+  picture();
+  equal([p.document.querySelectorAll('table').length, box(p)], [2, 'B']);
+  await press('Tab');
+  picture();
+  equal([p.document.querySelectorAll('table').length, typed(p).map(each => each[4])], [1, ['5', 'B']]);
+});
+
+test('Its page waits for a card over the cell too', async () => {
+  const p = await start();
+  await keys('Ctrl+z', '5');
+  p.say(tableOf(50));
+  // The card takes the keyboard, so the cell takes its text.
+  p.say({ ...settings, open: true });
+  equal([p.document.querySelectorAll('dialog[open]').length, typed(p)], [1, [['ducts', 'ducts', 1, 'Mark', '5']]]);
+  await until(() => p.document.querySelectorAll('table').length === 1);
+});
+
+test('Its choice and a row that goes wait for the cell', async () => {
+  const p = await start(tableOf(5)), rows = () => [...p.document.querySelectorAll('tr[data-row]')].map(row => Number(row.dataset.row));
+  const other = { ...tableOf(2), rows: [11, 12].map(id => ({ id, texts: ['M' + id, '1', '2', '3'] })) };
+  for (const [message, left] of [[changed({ order: [1, 2, 4, 5] }), [1, 2, 4, 5]], [other, [11, 12]]]) {
+    await click(get(p, '[data-row="1"] [data-at="0"]'));
+    p.say(tableOf(5));
+    await click(get(p, '[data-row="3"] [data-at="1"]'));
+    p.sent.length = 0;
+    await keys('Ctrl+z', '5');
+    p.say(message);
+    p.say(step(edits(p)[0].edit, { page: 'made' }));
+    equal([rows(), box(p)], [[1, 2, 3, 4, 5], '5']);
+    await keys('0', '0', 'Enter');
+    equal(typed(p), [['made', 'made', 3, 'C1', '500']]);
+    await until(() => rows().length === left.length);
+    equal(rows(), left);
+  }
+});
+
+test('A new row says which choice it was begun in', async () => {
+  const p = await start(tableOf(3)), onLine = () => get(p, '.table-new [data-cursor]')?.dataset.at;
+  // The cursor stands on the new-row line as the undo makes another choice, and then a cell of it is open.
+  for (const [lowest, ...text] of [[-1000], [-2000, '5', 'Enter']]) {
+    p.say(tableOf(3));
+    await click(get(p, '[data-row="1"] [data-at="1"]'));
+    await click(get(p, '.table-new [data-at="1"]'));
+    p.sent.length = 0;
+    await keys('Ctrl+z', ...text.slice(0, 1));
+    p.say({ ...full, page: { ...full.page, choice: { label: 'Of', chosen: String(lowest), items: [], line: [] } } });
+    p.say({ ...tableOf(2), lowest });
+    p.say(step(edits(p)[0].edit, { page: 'made' }));
+    await keys(...text.slice(1));
+    await until(() => get(p, '[data-row="3"]') === null);
+    equal([lowest, onLine()], [lowest, '1']);
+    await keys('6', 'Enter');
+    const rows = p.sent.filter(m => m.t === 'typed').map(m => [m.text, m.row > lowest]);
+    equal(rows, [...(text.length ? [['5', true]] : []), ['6', false]]);
+  }
+});
+
+test('A new-row cell left empty takes a new id too', async () => {
+  // The user's own choice, which comes under a cell of the line that is open and is then left with nothing in it.
+  const p = await start(tableOf(3));
+  await click(get(p, '.table-new [data-at="1"]'));
+  await press('5');
+  p.say({ ...tableOf(2), lowest: -1000 });
+  equal(box(p), '5');
+  await press('Escape');
+  equal(get(p, '.table-new [data-cursor]').dataset.at, '1');
+  await keys('6', 'Enter');
+  equal(typed(p).map(([, , row, , text]) => [row < -1000, text]), [[true, '6']]);
+});
+
+test('A value shows at once under an open cell', async () => {
+  const p = await start();
+  await click(get(p, '[data-row="2"] [data-at="0"]'));
+  await keys('Ctrl+z', '5');
+  p.say(changed({ id: 'ducts', cells: [{ row: 1, at: 2, text: '77' }] }));
+  p.say(step(1, { says: 'Back without formulas.' }));
+  equal([get(p, '[data-row="1"] [data-at="2"]').textContent, words(p), box(p)], ['77', 'Back without formulas.', '5']);
+});
+
+test('An undo with no answer holds no later page back', async () => {
+  const p = await start();
+  await press('Ctrl+z');
+  await keys('5', 'Enter');
+  p.say(answer(2));
+  await press('6');
+  p.say(tableOf(50));
+  equal([p.document.querySelectorAll('table').length, box(p)], [1, undefined]);
+});
+
+test('A row that a late read takes out waits too', async () => {
+  const p = await start(tableOf(5)), rows = () => [...p.document.querySelectorAll('tr[data-row]')].map(row => Number(row.dataset.row));
+  await press('Ctrl+z');
+  p.say(step(1, { page: 'made', says: 'The change is saved.', goes: true }));
+  await click(get(p, '[data-row="3"] [data-at="1"]'));
+  await keys('F2', '5');
+  p.say(changed({ order: [1, 2, 4, 5] }));
+  p.say(step(1, { page: 'made' }));
+  equal([rows(), box(p)], [[1, 2, 3, 4, 5], '3.255']);
+  await press('Enter');
+  equal(typed(p), [['made', 'made', 3, 'C1', '3.255']]);
+  await until(() => rows().length === 4);
+  // The read is done, so a row that goes by itself takes its cell with it, as before.
+  await click(get(p, '[data-row="2"] [data-at="1"]'));
+  await press('F2');
+  p.say(changed({ order: [1, 4, 5] }));
+  equal([rows(), box(p)], [[1, 4, 5], undefined]);
+});
+
+test('A late read holds back no page that the user opens', async () => {
+  const p = await start();
+  await press('Ctrl+z');
+  p.say(step(1, { says: 'The change is saved.', goes: true }));
+  await press('5');
+  p.say(tableOf(50));
+  equal([p.document.querySelectorAll('table').length, box(p)], [1, undefined]);
+});
+
+test('A lost answer holds nothing of the same page back', async () => {
+  const p = await start(), said = () => get(p, '.page').textContent.includes('Checked');
+  p.say(widths);
+  p.say(structuredClone(full));
+  get(p, 'table').focus();
+  await keys('Ctrl+z', '5');
+  const next = structuredClone(full);
+  next.status = [{ id: 'checks', text: 'Checked', tone: 'neutral', opensPage: null, opensTab: null, action: null }];
+  p.say(next);
+  p.say(changed({ id: 'ducts', cells: [{ row: 2, at: 2, text: '77' }] }));
+  equal([said(), get(p, '[data-row="2"] [data-at="2"]').textContent, box(p)], [true, '77', '5']);
+  // Another choice changes what the cell stands in, so it waits.
+  const items = ['One', 'Two'].map(text => ({ text, error: null })), choices = () => p.document.querySelectorAll('.page [role=radio]').length;
+  p.say({ ...next, page: { ...next.page, choice: { label: 'Of', chosen: 'Two', items, line: [] } } });
+  equal(choices(), 0);
+  await press('Escape');
+  await until(() => choices() === 2);
+});
+
+test('No undo of one project holds back another one', async () => {
+  // Its last answer never comes where another project is open, nor any answer to a step that is dropped as that one opens.
+  for (const first of [{ goes: true }, null]) {
+    const p = await start(tableOf(5)), rows = () => [...p.document.querySelectorAll('tr[data-row]')].map(row => Number(row.dataset.row));
+    p.say(structuredClone(full));
+    get(p, 'table').focus();
+    await press('Ctrl+z');
+    if (first) p.say(step(1, { page: 'made', says: 'The change is saved.', ...first }));
+    p.say({ ...structuredClone(full), open: { ...full.open, project: 'another' } });
+    p.say({ ...tableOf(5), page: 'other' });
+    await click(get(p, '[data-row="3"] [data-at="1"]'));
+    await press('F2');
+    p.say(changed({ order: [1, 2, 4, 5] }));
+    equal([!!first, rows(), box(p)], [!!first, [1, 2, 4, 5], undefined]);
+    // Nor once the first one is back.
+    p.say(structuredClone(full));
+    p.say(tableOf(5));
+    await click(get(p, '[data-row="3"] [data-at="1"]'));
+    await press('F2');
+    p.say(changed({ order: [1, 2, 4, 5] }));
+    equal([!!first, rows(), box(p)], [!!first, [1, 2, 4, 5], undefined]);
+  }
+});
+
+test('One that waited and fails keeps no other back', async () => {
+  const p = await start();
+  expectFailures(p);
+  await keys('Ctrl+z', '5');
+  for (const message of [{ t: 'frame', v: 1, open: { project: 'one', page: 'two' } }, { t: 'nothing', v: 1 }, tableOf(50)]) p.say(message);
+  equal(box(p), '5');
+  await press('Escape');
+  await until(() => p.document.querySelectorAll('table').length === 1);
+  const failed = p.sent.filter(m => m.t === 'failed').map(m => m.text.includes("'nothing'"));
+  equal([failed[0], failed.at(-1)], [false, true]);
 });
 
 test('Read only permits copy and undo', async () => {

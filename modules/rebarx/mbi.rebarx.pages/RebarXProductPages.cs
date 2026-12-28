@@ -60,6 +60,13 @@ namespace mbi.rebarx.pages
         /// <inheritdoc/>
         public WindowContent Content { get; }
 
+        /// <summary>The table's section when this window has its page.</summary>
+        public PagePlace PlaceOf(string tableId, RowSnapshot row)
+        {
+            string id = RebarXPages.SectionOf(tableId);
+            return id == null || Content.Page(id) == null ? null : PagePlace.Of(id);
+        }
+
         /// <inheritdoc/>
         public event Action ContentChanged { add { } remove { } }
 

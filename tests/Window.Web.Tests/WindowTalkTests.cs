@@ -81,6 +81,63 @@ namespace Window.Web.Tests
             return run();
         }
 
+        [Fact]
+        public void Empty_fittings_can_undo_the_deletion_of_all_ducts()
+        {
+            WindowTalk talk = Ducts();
+            var batch = new EditBatch("Delete");
+            foreach (var row in project.Edits.Current.Tables["ducts"].Rows)
+                batch.DeleteRow("ducts", new RowRef(row.Key, row.SheetRow));
+            project.Edits.Submit(batch);
+            Say(talk, "open", @",""project"":""" + project.Key + @""",""page"":""fittings"",""tab"":""""");
+            var empty = Ready(talk, Run);
+            Assert.DoesNotContain("table", Kinds(empty));
+            Assert.Contains(empty, m => m.Contains("No ducts yet."));
+            Say(talk, "undo", @",""page"":"""",""project"":""" + project.Key + @""",""edit"":1");
+            var messages = Run();
+            var kinds = Kinds(messages);
+            Assert.True(Array.IndexOf(kinds, "frame") >= 0 && Array.IndexOf(kinds, "frame") < Array.IndexOf(kinds, "answer"));
+            Assert.True(Array.IndexOf(kinds, "answer") < Array.IndexOf(kinds, "go"));
+            Assert.Contains("\"page\":\"" + WindowFrame.PlaceOf(project.Key, "ducts") + "\"", messages.Single(m => m.StartsWith("{\"t\":\"answer\"")));
+            Assert.Contains("\"table\":\"ducts\"", messages.Single(m => m.StartsWith("{\"t\":\"go\"")));
+        }
+
+        [Fact]
+        public void An_undo_works_where_the_body_of_the_open_page_failed()
+        {
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            var pages = new Broken(new DuctX().CreatePages(project, project.Open));
+            ends.Add(pages);
+            WindowTalk talk = Talk();
+            var row = project.Edits.Current.Tables["ducts"].Rows[0];
+            project.Edits.Submit(new EditBatch("Fix").Set("ducts", new RowRef(row.Key, row.SheetRow), "Length", CellValue.FromNumber(5)));
+            talk.Add(new FrameProject(project, pages, Array.Empty<string>()));
+            Say(talk, "ready", @",""protocol"":1");
+            while (later.Count > 0)
+            {
+                try { later.Dequeue()(); }
+                catch (InvalidOperationException) { }
+            }
+            Say(talk, "undo", @",""page"":"""",""project"":""" + project.Key + @""",""edit"":1");
+            Assert.Equal(CellValue.FromNumber(4200), project.Edits.Current.Tables["ducts"].Rows[0]["Length"]);
+        }
+
+        private sealed class Broken : IProductPages
+        {
+            private readonly IProductPages pages;
+            public Broken(IProductPages pages) => this.pages = pages;
+            public WindowContent Content => pages.Content;
+            public event Action ContentChanged { add => pages.ContentChanged += value; remove => pages.ContentChanged -= value; }
+            public event Action StatusChanged { add => pages.StatusChanged += value; remove => pages.StatusChanged -= value; }
+            public event Action<PagePlace> Going { add => pages.Going += value; remove => pages.Going -= value; }
+            public event Action<string> BodyChanged { add => pages.BodyChanged += value; remove => pages.BodyChanged -= value; }
+            public PageData Body(string id) => throw new InvalidOperationException("No body.");
+            public PagePlace PlaceOf(string tableId, RowSnapshot row) => pages.PlaceOf(tableId, row);
+            void IProductPages.Typing(TypedRow row) { }
+            public void Dispose() => pages.Dispose();
+        }
+
         private static int Button(string frame, string label)
         {
             int at = frame.IndexOf(@",""label"":""" + label + @"""", StringComparison.Ordinal);
@@ -412,6 +469,7 @@ namespace Window.Web.Tests
             public event Action<PagePlace> Going { add { } remove { } }
             public event Action<string> BodyChanged { add { } remove { } }
             public PageData Body(string id) => id == "tab" ? (PageData)Drawing : Fails ? throw new InvalidOperationException("No body.") : new StartBody("Now");
+            public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
             void IProductPages.Typing(TypedRow row) { }
             public void Dispose() { }
         }

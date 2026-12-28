@@ -61,6 +61,7 @@ namespace Window.Web.Tests
             return drawing ?? throw new InvalidOperationException("No drawing");
         }
 
+        public PagePlace PlaceOf(string tableId, RowSnapshot row) => ducts.PlaceOf(tableId, row);
         void IProductPages.Typing(TypedRow row) { }
 
         private void Flush() { while (later.Count > 0) later.Dequeue()(); }

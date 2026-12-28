@@ -7,10 +7,13 @@ let lastAdd = 0;
 
 export const nextLine = () => --lowest;
 
-/** The window has received an edit of this number: a page that starts anew goes on after it. */
+/** The window has received an edit of this number: a page that starts anew goes on after it. Gives whether the window has gone below
+ * every row id that was given out here: those of new rows go on from there. */
 export const received = (number: number, row = 0) => {
+  const passed = row < lowest;
   last = Math.max(last, number);
   lowest = Math.min(lowest, row);
+  return passed;
 };
 
 /** The next edit's number: one row of them for all the tables of the page. */
@@ -36,13 +39,17 @@ export class Unanswered {
   // Keep the text here too. A row can leave the grid and return before its answer.
   private readonly newest = new Map<string, Edit>();
   private readonly pending = new Map<number, Edit>();
+  private lastTyped = 0;
 
   /** A cell has a new edit, and what comes for an older one is no longer its own. */
   sent(row: number, column: string, edit: number, text: string) {
     const sent = { row, cell: place(row, column), text };
+    this.lastTyped = edit;
     this.pending.set(edit, sent);
     this.newest.set(sent.cell, sent);
   }
+
+  typedSince(edit?: number) { return edit !== undefined && edit < this.lastTyped; }
 
   /** A row that Add made, which waits for its answer as a value does. */
   added(row: number, edit: number) {

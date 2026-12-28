@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef } from 'react';
-import { on, post, protocol } from '../host';
+import { cellClosed, holdBack, on, post, protocol } from '../host';
+import { changesBody, showLine, shownProject } from '../frame/PageRoom';
 import type { Answer } from './messages';
-import { fits, isBeforeAdd, nextEdit } from './table/edits';
+import { fits, isBeforeAdd, nextEdit, received } from './table/edits';
 import { Table } from './table/table';
 import { openMenu } from '../controls/menu.js';
 import { RowMenu } from './table/rows';
@@ -28,6 +29,24 @@ let hear: (table: string) => void = () => {};
 /** Tells one listener of each table whose cursor went where a press on a drawing asked. */
 export const onStayed = (listener: (table: string) => void) => { hear = listener; };
 
+const editor = () => [...open.values()].find(table => table.editing);
+
+// The last undo or redo with no answer yet: 0 for none. What it does to the page can take away a cell that the user opened since, and
+// then it waits for that cell.
+let step = 0;
+// The one whose rows go later, once Excel can be read: 0 for none.
+let late = 0;
+// The project of both. Its last answers do not come while another one is open.
+let project = '';
+holdBack(message => {
+  if (project !== shownProject()) step = late = 0;
+  const typing = (step > 0 || late > 0) && editor();
+  if (!typing) return false;
+  // Another page and another choice begin with one of these, and never come late.
+  if ((message.t === 'frame' && changesBody(message)) || message.t === 'words' || (message.t === 'table' && message.page !== typing.page)) return step > 0;
+  return (message.t === 'table' || message.t === 'rows' || message.t === 'answer') && typing.losesCell(message);
+}, () => editor() !== undefined);
+
 on('go', (place) => {
   const target = tableOf(place.table);
   if (!target || target.page !== place.page) return;
@@ -35,17 +54,26 @@ on('go', (place) => {
   // An undo has a second answer where Excel is long in reading, and that one can come after Add's.
   if ([...open.values()].some(table => table.adding) || isBeforeAdd(place.edit)) return;
   for (const table of open.values()) table.cancelGo();
-  const editor = [...open.values()].find(table => table.editing);
-  (editor ?? target).requestGo(() => {
+  const typing = editor();
+  // With no cell to go to it only gives the keyboard, and who has typed since the undo has it already.
+  if (!place.column && (typing || [...open.values()].some(table => table.typedSince(place.edit)))) return;
+  (typing ?? target).requestGo(() => {
     if (tableOf(place.table) !== target) return;
     target.go(place.row, place.column, place.stay);
     if (place.stay) hear(place.table);
-  }, place.stay);
+  }, place.stay, place.edit !== undefined);
 });
 
 on('answer', (answer: Answer) => {
+  // A page that was loaded again and shows no table hears the highest number so.
+  received(answer.edit);
+  // The window takes them in their order, so a later one's answer says that nothing more comes for this one.
+  if (answer.edit >= step) step = 0;
+  if ('goes' in answer) late = answer.edit;
+  else if (answer.edit === late) late = 0;
   if ('id' in answer) return tableOf(answer.id)?.change(answer);
   if (!answer.says || (answer.state && answer.state !== 'refused')) return;
+  if (!open.size) return showLine(answer.says);
   const tables = [...open.values()].filter(table => table.page === answer.page);
   (tables.find(table => table.focused) ?? tables[0])?.notice(answer.says, answer.state === 'refused');
 });
@@ -54,12 +82,13 @@ document.addEventListener('keydown', event => {
   const { ctrlKey, shiftKey, keyCode, target } = event;
   if (!ctrlKey || event.altKey || event.metaKey || event.isComposing || event.defaultPrevented) return;
   if (keyCode !== 90 && (keyCode !== 89 || shiftKey)) return;
-  const tables = [...open.values()];
-  if (!tables.length || tables.some(table => table.editing)) return;
+  if (editor()) return;
   if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, [role="textbox"]'))) return;
-  if (document.querySelector('[role="menu"]:popover-open, :popover-open [role="listbox"]')) return;
+  if (document.querySelector('[role="menu"]:popover-open, :popover-open [role="listbox"], dialog[open]')) return;
   event.preventDefault();
-  post(keyCode === 89 || shiftKey ? 'redo' : 'undo', { page: tables[0].page, edit: nextEdit() });
+  project = shownProject();
+  step = nextEdit();
+  post(keyCode === 89 || shiftKey ? 'redo' : 'undo', { page: [...open.values()][0]?.page ?? '', project, edit: step });
 });
 
 function Place({ page, id }: { page: string; id: string }) {
@@ -83,6 +112,7 @@ function Place({ page, id }: { page: string; id: string }) {
       select: (cell) => post('select', { ...address, ...cell }),
       typed: (cell, text, edit, back) => post('typed', { ...address, ...cell, text, edit, back }),
       draft: (cell, text, open) => post('draft', { ...address, ...cell, text, open }),
+      closed: cellClosed,
     }, putListOnBox, rowMenu);
     open.set(id, table);
     return () => {
