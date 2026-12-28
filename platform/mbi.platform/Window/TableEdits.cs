@@ -178,6 +178,11 @@ namespace mbi.platform.window
 
         void ITableStepsOwner.InsertRefused(TableEditorRow row, string words)
         {
+            if (row.ImmediateCopy)
+            {
+                _editor.RefuseCopy(row, words);
+                return;
+            }
             _editor.SetRowPending(row, RowPending.None);
             string header = row.Values.Where(v => !v.Value.IsBlank).Select(v => v.Key).FirstOrDefault();
             if (header != null) _editor.ShowConflict(row, header, row[header], words);

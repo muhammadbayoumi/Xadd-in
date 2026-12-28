@@ -22,6 +22,12 @@ namespace mbi.rebarx.ui
     /// </summary>
     internal static class RebarXSettings
     {
+        internal static IReadOnlyList<string> NotShown { get; } = Array.AsReadOnly(new[]
+        {
+            RebarXTables.LegalOwnerSpec.Header, // The title block's owner belongs to the new Settings page (#1948).
+            RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.WarningChoices), // The Warnings topic edits individual rules (#2633).
+        });
+
         // The three sections' headings and the lines under them, in sentence case (#1022 -7883720469): the owner's line, then
         // the part of ACI 315R-18 the section comes from. The third cites no standard: it is the sheet's own.
         internal const string DesignTitle = "Design and code";
@@ -188,6 +194,7 @@ namespace mbi.rebarx.ui
             new RecordSection(SheetTitle, SheetLine, Shown(
                 Row(PileTables.KeyPlanPiles),
                 Row(PileTables.ShowLapSections, "Show the tightest gap where spacing fails or the bar count changes within a lap."),
+                Row(PileTables.ZoneLengths),
                 // What the sheet prints of #1132's, after Key plan piles and, as it, with no Source. The section's line stays as
                 // it is until the sheet prints them.
                 Row(PileTables.TestPileTitle),

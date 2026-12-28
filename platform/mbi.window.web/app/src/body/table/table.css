@@ -36,6 +36,23 @@
   font-weight: 600;
 }
 
+.table-lines {
+  flex: none;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  color: var(--color-muted-foreground);
+  font-size: 12.5px;
+  line-height: 16px;
+  max-height: 5lh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+@media (height < 500px) {
+  .table-lines { max-height: 2lh; }
+}
+
 .table-caption:has(.button) {
   display: flex;
   align-items: center;
@@ -131,14 +148,18 @@
   overflow: clip;
 }
 
+.table-grid th,
+.table-grid [data-total] > td {
+  background-image: linear-gradient(light-dark(var(--color-muted), var(--color-background)), light-dark(var(--color-muted), var(--color-background)));
+  font-weight: 600;
+}
+
 .table-grid th {
   position: sticky;
   top: 0;
   z-index: 2;
-  background-image: linear-gradient(light-dark(var(--color-muted), var(--color-background)), light-dark(var(--color-muted), var(--color-background)));
   color: var(--color-muted-foreground);
   font-size: 12px;
-  font-weight: 600;
   line-height: 16px;
   box-shadow: 0 1px var(--color-border), 0 1px var(--color-card);  /* on the card, or the lines of two that lie over each other add up */
 }
@@ -147,6 +168,10 @@
   isolation: isolate;
   border-bottom: 1px solid var(--color-border);
 }
+
+/* The total takes the line from the row above, even when that row has scrolled away. */
+.table-grid tr:has(+ [data-total]) > td { border-bottom: 0; }
+.table-grid [data-total] > td { border-top: 1px solid var(--color-border); }
 
 .table-grid tr:last-child > td,
 .table-grid tr:has(+ .table-empty[hidden]) > td,
@@ -172,35 +197,31 @@
   border: 0;
 }
 
-/* The first column stays while the others scroll, and the narrow one before it. */
-.table-grid :is(.table-left, .table-first) {
+/* The leading keys stay while the others scroll, and the narrow column before them. */
+.table-grid :is(.table-left, .table-key) {
   position: sticky;
   left: 0;
   z-index: 1;
 }
 
-.table-grid[data-numbered] .table-first {
-  left: 34px;
-}
-
-.table-grid th:is(.table-left, .table-first) {
+.table-grid th:is(.table-left, .table-key) {
   z-index: 3;
 }
 
-.table-grid .table-first::after {
+.table-grid .table-edge::after {
   content: "";
   position: absolute;
   inset: 0 0 0 auto;
   width: 1px;
 }
 
-.table-grid[data-sideways] .table-first::after,
+.table-grid[data-sideways] .table-edge::after,
 .table-grid[data-under] .table-action::after {
   background: var(--color-border);
 }
 
 /* The new row's words run on over it. */
-.table-grid .table-new[data-long] > .table-first::after {
+.table-grid .table-new[data-long] > .table-edge::after {
   background: none;
 }
 
@@ -215,27 +236,32 @@
   inset: 0;
   overflow: clip;
   line-height: 33px;                         /* the row less its line */
+  clip-path: inset(0 clamp(0px, (var(--mark) - 0.2px - 100%) * 999, 100%) 0 0);   /* whole, or not at all */
 }
 
 .table-grid td[data-cut="left"]::after {
-  left: calc(var(--cut-left) + var(--cell));
-  right: var(--end, var(--cell));
+  /* In a narrow strip the mark takes the free room beside it first. */
+  left: calc(var(--cut-left) + clamp(0px, 100% - var(--cut-left) - var(--end, var(--cell)) - var(--mark), var(--cell)));
+  right: min(var(--end, var(--cell)), max(0px, 100% - var(--cut-left) - var(--mark)));
   text-align: left;
 }
 
 /* The arrow is in the cursor's cell alone. */
-.table-grid td[data-choice][data-cut="left"]:not([data-cursor], [data-room])::after { right: var(--cell); }
+.table-grid td[data-choice][data-cut="left"]:not([data-cursor], [data-room])::after { --end: var(--cell); }
 
 .table-grid td[data-cut="right"]::after {
-  right: calc(var(--cut-right) + var(--cell));
+  right: calc(var(--cut-right) + clamp(0px, 100% - var(--cut-right) - var(--mark), var(--cell)));
   text-align: right;
 }
 
 /* Beside a sign that stands before the number there is less. */
-.table-grid td[data-side="right"][data-signed][data-cut="right"]:not([data-choice])::after {
+.table-grid td[data-side="right"][data-signed][data-cut="right"]:not([data-choice], [data-signless])::after {
   left: 24px;
   right: calc(var(--cut-right) + 1px);
 }
+
+/* A sign that is not whole in sight, or leaves the mark no room, gives way to it. */
+.table-grid td[data-signless] svg[data-sign] { visibility: hidden; }
 
 /* The box of an open cell stands 3 inside it, and ends before a sign where it has no list. */
 .table-card > .table-editor[data-room] { --before: 20px; }
@@ -285,7 +311,11 @@
   overflow: visible;
 }
 
-.table-new > td:not(.table-left, .table-first) {
+.table-grid .table-new > .table-first:not(.table-edge) {
+  z-index: 2;
+}
+
+.table-new > td:not(.table-left, .table-key) {
   background: none;
 }
 
@@ -449,8 +479,9 @@
   display: none;
 }
 
+/* Over the new row's first cell, and under the head. */
 .table-editor[data-first] {
-  z-index: 1;
+  z-index: 2;
 }
 
 .table-card:has(.table-editor:not([hidden])) td[data-cursor] > span {

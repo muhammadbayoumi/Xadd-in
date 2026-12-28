@@ -25,8 +25,9 @@ namespace mbi.rebarx.pages
         }
 
         internal static DrawingBody Drawing(RebarXSheets sheets, string mark, string view, Action<string> choose,
-                                            Action<string> show, Func<string, PagePlace> issues = null, PageSelection cage = null)
-            => PileDrawingBodies.Drawing(sheets, mark, view, choose, show, issues, cage);
+                                            Action<string> show, Func<string, PagePlace> issues = null, string whyNone = null,
+                                            PageSelection cage = null)
+            => PileDrawingBodies.Drawing(sheets, mark, view, choose, show, issues, whyNone, cage);
 
         internal static DrawingBody Plan(PileDrawingBodies bodies, PileInput input, string version)
             => bodies.Plan(input, version);

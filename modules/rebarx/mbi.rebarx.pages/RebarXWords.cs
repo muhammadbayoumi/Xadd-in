@@ -51,15 +51,25 @@ namespace mbi.rebarx.ui
             return tableId != null && Tables.TryGetValue(tableId, out words) ? words : null;
         }
 
-        /// <summary>
-        /// Why a table shows no rows: the words under its headers when the read found no table. A refused read says only
-        /// that, since the window no longer has to be closed to read again: Recognize again, in each page's ⋯ More, reads
-        /// again (#992).
-        /// </summary>
-        internal static string Unread(TableSchema schema, ReadResult read) =>
-            read.Outcome == WriteOutcome.Missing
-                ? "The table " + schema.DefaultName + " is not in this workbook."
-                : "The table " + schema.DefaultName + " could not be read (" + read.Outcome + ").";
+        /// <summary>Why a table shows no rows, in the words of its page.</summary>
+        internal static string Unread(TableSchema schema, ReadResult read)
+        {
+            if (read.Outcome == WriteOutcome.Missing)
+                return "The table " + schema.DefaultName + " is not in this workbook.";
+            string busy = read.Outcome == WriteOutcome.Busy ? " while Excel was busy" : "";
+            return RebarXTables.Words(schema.TableId) + " could not be read" + busy + ". Choose Recognize again.";
+        }
+
+        /// <summary>Why the drawings failed. A missing table alone does not stop the drawing.</summary>
+        internal static string Unread(Func<TableSchema, ReadResult> readOf)
+        {
+            foreach (TableSchema schema in RebarXTables.All)
+            {
+                ReadResult read = readOf(schema);
+                if (!read.Found && read.Outcome != WriteOutcome.Missing) return Unread(schema, read);
+            }
+            return "RebarX could not draw the pile types. The log has the cause.";
+        }
 
         /// <summary>The banner after the window's first write in a workbook (Q3), its words and its one action.</summary>
         internal const string UndoNoticeId = "rebarx.undo-notice";

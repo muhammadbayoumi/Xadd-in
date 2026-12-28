@@ -73,6 +73,9 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal bool Complete { get; }
 
+        /// <summary>Distinct rules that would have shown a Warning in this schedule.</summary>
+        internal int TurnedOff => Input.Warnings.TurnedOff(Schedule.Issues);
+
         /// <summary>The tables as read.</summary>
         internal IReadOnlyDictionary<TableSchema, ReadResult> Reads { get; }
 
@@ -171,9 +174,10 @@ namespace mbi.rebarx.ui
                 Math.Max(p.From, zone.From) < Math.Min(p.To, zone.To)).Select(p => p.Mark).Distinct();
         }
 
-        internal RowSnapshot FirstZoneOf(string typeMark, string bar, out string table)
+        internal RowSnapshot FirstZoneOf(string bar, out string typeMark, out string table)
         {
-            var type = Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, typeMark));
+            var type = Schedule.Types.FirstOrDefault(t => t.Bars.Any(b => b.Mark == bar));
+            typeMark = type?.Mark;
             var zone = type?.Zones.OrderBy(z => z.From).FirstOrDefault(z => z.Row >= 0 && ZoneMarks(type, z).Contains(bar));
             table = zone?.Table;
             return zone == null ? null : Snapshot.Tables[table].Rows[zone.Row];

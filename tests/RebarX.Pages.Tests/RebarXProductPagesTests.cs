@@ -62,6 +62,46 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
+        public void Moving_on_Cage_and_leaving_it_updates_only_the_drawing()
+        {
+            Open("05-two-spiral-pitches");
+            var channel = _pages.Content.Page("cage").Selection;
+            channel.Select(ZoneCell("SpiralZones", 0), SelectionSource.Page);
+            var first = Drawing;
+            _events.Clear();
+            channel.Select(ZoneCell("SpiralZones", 1), SelectionSource.Page);
+            Assert.Equal("rebarx.drawing", Assert.Single(_events));
+            Assert.NotEmpty(Drawing.Marked);
+            Assert.NotEqual(first.Marked.ToArray(), Drawing.Marked.ToArray());
+            Assert.Same(first.Shown.Parts.First().Scene, Drawing.Shown.Parts.First().Scene);
+            _events.Clear();
+            SelectType("P1");
+            Assert.Equal("rebarx.drawing", Assert.Single(_events));
+            Assert.Empty(Drawing.Marked);
+            Assert.Null(Drawing.Picked);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Picking_a_bar_after_a_type_change_shows_its_type_before_returning_the_zone(bool previousBody)
+        {
+            Open("12-three-types");
+            var cell = ZoneCell("LongitudinalZones", 0);
+            _pages.Content.Page("cage").Selection.Select(cell, SelectionSource.Page);
+            var first = Drawing;
+            var bar = Assert.Single(first.Marked);
+            Cage.Choice.Choose("P2");
+            Assert.Empty(Drawing.Marked);
+            _events.Clear();
+            var place = (previousBody ? first : Drawing).Picked(bar);
+            Assert.Equal("P1", Cage.Choice.Chosen);
+            Assert.Equal("P1", Drawing.Choice.Chosen);
+            Assert.Equal(new[] { "cage", "rebarx.drawing" }, _events);
+            Assert.Equal(TableEntities.Row(cell.TableId, cell.Key), place.Entity);
+        }
+
+        [Fact]
         public void A_spiral_press_returns_the_zone_row_and_leaves_the_column_to_the_window()
         {
             Open("05-two-spiral-pitches");
@@ -131,7 +171,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal(("RebarX", "rebarx"), (group.Title, group.Glyph));
             var pages = Assert.Single(group.Elements).Pages;
             var work = (RebarXProject)_project.Work;
-            var offered = new ProductPage[] { new PileTypesPage(work), new CagePage(), new PilesPage(work), new PileCapsPage() };
+            var offered = new ProductPage[] { new PileTypesPage(work), new CagePage(work, this, _ => { }), new PilesPage(work), new PileCapsPage() };
             Assert.Equal(offered.Where(p => p.Offered).Select(p => p.Id), pages.Select(p => p.Id));
             var types = pages.First();
             Assert.Equal(("pile-types", "Input", (int?)1, "rebarx.drawing"), (types.Id, types.Section, types.Count, types.OpensWithTab));
@@ -165,7 +205,7 @@ namespace RebarX.Pages.Tests
             Open();
             var before = Plan.Shown.Parts.Single().Scene;
             Edit();
-            Assert.Equal(new[] { "count 4", "rebarx.plan", "rebarx.drawing", "pile-types" }, _events);
+            Assert.Equal(new[] { "count 4", "rebarx.plan", "rebarx.drawing", "pile-types", "cage" }, _events);
             var moved = Plan.Shown.Parts.Single().Scene;
             Assert.NotSame(before, moved);
             Edit("Cut-off");
@@ -198,7 +238,7 @@ namespace RebarX.Pages.Tests
             Open("12-three-types");
             Assert.Equal("P1", Drawing.Choice.Chosen);
             Drawing.Choice.Choose("P3");
-            Assert.Equal("rebarx.drawing", Assert.Single(_events));
+            Assert.Equal(new[] { "cage", "rebarx.drawing" }, _events);
             Edit();
             Assert.Equal("P3", Drawing.Choice.Chosen);
         }
@@ -341,8 +381,11 @@ namespace RebarX.Pages.Tests
             Open();
             ((RebarXProject)_project.Work).Core.Make = (_, _) => throw new InvalidOperationException();
             Edit();
-            Assert.Equal("Nothing to draw yet.", Plan.Shown.WhyNone);
-            Assert.Equal("Nothing to draw yet.", Drawing.Shown.WhyNone);
+            const string failure = "RebarX could not draw the pile types. The log has the cause.";
+            Assert.Equal(failure, Plan.Shown.WhyNone);
+            Assert.Equal(failure, Drawing.Shown.WhyNone);
+            Assert.Equal(failure, CageLine().Line.Last().Words);
+            Assert.Contains("RebarX could not work out the results (InvalidOperationException).", _warnings);
         }
 
         [Fact]
@@ -392,7 +435,8 @@ namespace RebarX.Pages.Tests
         public IDisposable After(TimeSpan delay, Action action) => null;
         public Task<T> Background<T>(Func<Task<T>> work) => work();
         public void Info(string message) { }
-        public void Warning(string message) { }
+        private readonly List<string> _warnings = new List<string>();
+        public void Warning(string message) => _warnings.Add(message);
         public void Error(string message, Exception exception) { }
     }
 }

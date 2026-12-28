@@ -64,7 +64,7 @@ namespace RebarX.UI.Tests
                 PageBanner warning = Assert.Single(CagePage(rig).Banners);
                 Assert.Equal(TypesUnreadId, warning.Id);
                 Assert.Equal(BannerKind.Warning, warning.Kind);
-                Assert.Equal("The table " + RebarXTables.PileTypes.DefaultName + " could not be read (Busy).", warning.Text);
+                Assert.Equal("Pile types could not be read while Excel was busy. Choose Recognize again.", warning.Text);
 
                 store.Counted.Refused.Clear();
                 Press(RecognizeAgain(rig, RebarXContent.CagePage));
@@ -378,7 +378,7 @@ namespace RebarX.UI.Tests
                 With(store, rig =>
                 {
                     rig.Open(RebarXContent.CagePage);
-                    Assert.Equal("The table " + RebarXTables.PileTypes.DefaultName + " could not be read (Busy).",
+                    Assert.Equal("Pile types could not be read while Excel was busy. Choose Recognize again.",
                                  Assert.Single(CagePage(rig).Banners).Text);
                     if (closed) Assert.True(CagePage(rig).Close(TypesUnreadId));
 

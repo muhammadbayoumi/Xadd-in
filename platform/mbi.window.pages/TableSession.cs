@@ -234,7 +234,7 @@ namespace mbi.window.pages
         public IReadOnlyList<TableProblem> Problems => _toldAbove;
 
         /// <summary>The cell the user is typing in, as <see cref="Draft"/> told it last; null for none, or where the table shows no such cell to type in.</summary>
-        public OpenCell Open => _open != null && !_edits.ReadOnly && (_told.ContainsKey(_open.Row) || (_drafts.ContainsKey(_open.Row) && AddReason == null)) && Headers.Contains(_open.Header) && !_cells.WorkedOut(_open.Header) ? _open : null;
+        public OpenCell Open => _open != null && !_edits.ReadOnly && (_told.ContainsKey(_open.Row) || (_drafts.TryGetValue(_open.Row, out var draft) && SameChoice(draft, Part) && AddReason == null)) && Headers.Contains(_open.Header) && !_cells.WorkedOut(_open.Header) ? _open : null;
 
         /// <summary>
         /// Whether something the user typed is here alone: a cell that waits, one that was refused, or the one they are typing in, in a
@@ -870,6 +870,13 @@ namespace mbi.window.pages
         private TablePart PartOf(int id) => _replaced.Count == 0 || _replaced.Last().Own ? Part
             : _replaced.Where(r => id < 0 && id > r.Above).Select(r => r.Part).FirstOrDefault() ?? Part;
 
+        private static bool SameChoice(TablePart began, TablePart part) =>
+            string.Equals(began.DraftChoice, part.DraftChoice, StringComparison.OrdinalIgnoreCase);
+
+        private static bool ShownIn(Line line, TablePart part) => line.Row.IsNew
+            ? SameChoice(line.Began, part)
+            : part.Shows == null || part.Shows(ProjectsOwn(line));
+
         private Line Begin(int id)
         {
             var values = Part.Schema.Columns.ToDictionary(c => c.Header, c => CellValue.Empty, TableHeaders.Comparer);
@@ -879,7 +886,7 @@ namespace mbi.window.pages
             return line;
         }
 
-        /// <summary>Adds a row in the window alone. Returns its id, or zero when Add is off.</summary>
+        /// <summary>Adds a row, writing a copy immediately when requested. Returns its id, or zero when Add is off.</summary>
         public int Add()
         {
             if (AddReason != null)
@@ -888,12 +895,11 @@ namespace mbi.window.pages
                 return 0;
             }
             int id = ++_lastId;
-            AddLine(id);
-            TellChange();
-            return id;
+            if (!AddLine(id, 0)) TellChange();
+            return _lines.Any(l => l.Id == id) ? id : 0;
         }
 
-        /// <summary>Adds the row that the page made at a press on Add, in the window alone. It is answered as an edit is, before this returns.</summary>
+        /// <summary>Adds the row that the page made at a press on Add. A copied row can be sent as one edit.</summary>
         /// <param name="number">The edit's number, above every one before it.</param>
         /// <param name="row">The page's own id for the row, below zero.</param>
         /// <exception cref="ArgumentOutOfRangeException">The number is not above the highest one, or the id is not below zero. Nothing is added.</exception>
@@ -904,18 +910,27 @@ namespace mbi.window.pages
             _numbers.ReceiveRow(row);
             bool there = _lines.Any(l => l.Id == row);
             string off = AddReason ?? (there || _gone.Contains(row) ? RowGone : null);
-            if (off == null) AddLine(row);
+            if (off == null)
+            {
+                if (AddLine(row, number)) return;
+            }
             // What was typed in it is on its way, and makes no row of its own.
             else if (!there) Retire(row);
             Tell(number, off == null ? CellState.Written : CellState.Refused, off, Nothing);
         }
 
-        private void AddLine(int id)
+        // True when the insert owns the answer to Add.
+        private bool AddLine(int id, int number)
         {
-            Line last = _lines.LastOrDefault(l => _told.ContainsKey(l.Id) && l.Row.Values.Values.Any(v => !v.IsBlank));
             Line line = Begin(id);
+            var part = line.Began;
+            Line last = _lines.LastOrDefault(l => l.Row.Values.Values.Any(v => !v.IsBlank) && ShownIn(l, part));
             line.Asked = true;
-            foreach (var pair in Part.AddedRow(last?.Row.Values)) line.Row.Set(pair.Key, pair.Value);
+            foreach (var pair in part.AddedRow(last?.Row.Values)) line.Row.Set(pair.Key, pair.Value);
+            if (!part.WriteCopy || !HoldsValue(line)) return false;
+            line.Row.ImmediateCopy = true;
+            Insert(number, new[] { line }, null, null);
+            return true;
         }
 
         private static void SetLocal(Line line, string header, CellValue value)
@@ -1251,7 +1266,7 @@ namespace mbi.window.pages
                 {
                     line.Row.Pending = line.Delete == null ? RowPending.None : RowPending.Deleted;
                     if (!line.Row.IsNew) continue;
-                    if (line.Delete != null)
+                    if (line.Delete != null || line.Row.ImmediateCopy)
                     {
                         _lines.Remove(line);
                         Retire(line.Id);
@@ -1387,7 +1402,7 @@ namespace mbi.window.pages
         /// <summary>What is not as it was told last. It counts as told from now on.</summary>
         private News Changes()
         {
-            List<Line> shown = Part.Shows == null ? _lines : _lines.Where(line => line.Row.IsNew || Part.Shows(ProjectsOwn(line))).ToList();
+            List<Line> shown = _lines.Where(line => ShownIn(line, Part)).ToList();
             List<TableEditorRow> rows = shown.Select(line => line.Row).ToList();
             // A table whose rows' faults come with the project's findings says each of them once (#1887).
             TableMarks read = TableMarks.Problems(rows, Headers, Part.FaultsInFindings && _findings != null ? _problems.Where(p => p.Key == null) : _problems, _words);
@@ -1501,10 +1516,41 @@ namespace mbi.window.pages
 
         // ---- What the project holds ----
 
+        private void FollowDrafts(ModelChange change)
+        {
+            string table = Part.ChoiceTable;
+            if (table == null || !change.Tables.Contains(table) || _edits.IsUnread(table) ||
+                !_edits.Current.Tables.TryGetValue(table, out var choices)) return;
+
+            TablePart Follow(TablePart began)
+            {
+                string name = began.DraftChoice;
+                if (name == null) return began;
+                name = TablePart.FollowChoice(name, change, choices);
+                if (name == null) return null;
+                return name == began.DraftChoice ? began : began.ForChoice(name);
+            }
+
+            foreach (var line in _lines.Where(l => l.State == RowState.New).ToList())
+            {
+                line.Began = Follow(line.Began);
+                if (line.Began != null) continue;
+                _lines.Remove(line);
+                Retire(line.Id);
+            }
+            foreach (var id in _drafts.Keys.ToList())
+            {
+                var part = Follow(_drafts[id]);
+                if (part == null) Retire(id);
+                else _drafts[id] = part;
+            }
+        }
+
         private void OnModelChanged(object sender, ModelChange change)
         {
             // The service holds the tables as they are after the last of its changes. So the rows are followed through all of them
             // before the table is taken: a name in it may be explained only by the last one.
+            FollowDrafts(change);
             Rekey(change.Rekeyed);
             _touched |= change.Tables.Contains(Part.Schema.TableId);
             if (!change.IsLast) return;

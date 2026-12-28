@@ -169,8 +169,8 @@ namespace mbi.cad
             private readonly CadDocument document = CadFormat.NewDocument();
             private readonly Dictionary<string, Layer> layers = new Dictionary<string, Layer>(StringComparer.OrdinalIgnoreCase);
             private readonly Dictionary<LineKind, LineType> lineTypes = new Dictionary<LineKind, LineType>();
-            private readonly Dictionary<(double Height, DimensionTextSide Side), DimensionStyle> dimensionStyles
-                = new Dictionary<(double Height, DimensionTextSide Side), DimensionStyle>();
+            private readonly Dictionary<(double Height, DimensionTextSide Side, bool Inside), DimensionStyle> dimensionStyles
+                = new Dictionary<(double Height, DimensionTextSide Side, bool Inside), DimensionStyle>();
             private readonly DrawingPalette colours = PrintPalette.Colours();
             private readonly TextStyle textStyle;
             private readonly string coordinateSystem;
@@ -558,7 +558,7 @@ namespace mbi.cad
                 {
                     DefinitionPoint = new XYZ(to.X + nx * offset, to.Y + ny * offset, 0),
                     Text = MTextValue(dimension.Text),
-                    Style = DimensionStyleOf(height, dimension.TextSide),
+                    Style = DimensionStyleOf(height, dimension.TextSide, dimension.LineBreak > 0),
                 };
                 Add(cad, layer, null, LineKind.Solid);
                 IReadOnlyList<Primitive> parts = dimension.Parts(paper.View);
@@ -575,6 +575,7 @@ namespace mbi.cad
                 cad.IsTextUserDefinedLocation = true;
                 cad.TextMiddlePoint = XYZ(dimension.TextAt.HasValue
                     ? paper.ToPaper(dimension.TextAt.Value)
+                    : dimension.LineBreak > 0 ? LettersCentre((Label)parts[parts.Count - 1], paper)
                     : LettersMiddle((Label)parts[parts.Count - 1], dimension.TextSide != DimensionTextSide.Below, paper));
                 Picture(cad, parts, layer, paper, dimension.TextAt.HasValue);
             }
@@ -586,6 +587,11 @@ namespace mbi.cad
                 double letters = LettersUp(up ? LabelAlignment.BottomCentre : LabelAlignment.TopCentre) * height / Label.CapHeightPerEm;
                 return Up(paper.ToPaper(text.Anchor), letters + (up ? height : -height) / 2, paper.ToPaperAngle(text.Angle));
             }
+
+            // The same for a text centred on its anchor, as it stands in a break of its line.
+            private static Point2 LettersCentre(Label text, PaperTransform paper)
+                => Up(paper.ToPaper(text.Anchor), LettersUp(LabelAlignment.Centre) * paper.PaperLength(text.Size, text.Unit) / Label.CapHeightPerEm,
+                      paper.ToPaperAngle(text.Angle));
 
             // An arc's two ends as a CAD arc takes them, counter-clockwise from the smaller: a negative sweep starts
             // where it ends.
@@ -698,21 +704,21 @@ namespace mbi.cad
             }
 
             // One dimension style a text height and a text side (#1328 part a1), "RX-DIM-" and the height in millimetres, and
-            // "-BELOW" for text that stands below its line: the text above or below the line as it reads, ticks, not arrows,
+            // "-BELOW" for text that stands below its line, "-INSIDE" for text in a break of it (#2520): the text above or below the line as it reads, ticks, not arrows,
             // and DimensionLayout's gap and overshoot, in the Segoe UI text style. CAD's above and below are in the text's
             // reading frame, as DimensionTextSide's are, so the style keeps the side when a CAD program recomputes a dimension
             // whose two points are written the other way round. The stored picture is the drawing core's own parts
             // (Picture), so it keeps that side too.
-            private DimensionStyle DimensionStyleOf(double height, DimensionTextSide side)
+            private DimensionStyle DimensionStyleOf(double height, DimensionTextSide side, bool inside = false)
             {
                 double key = Math.Round(height, 3);
-                if (dimensionStyles.TryGetValue((key, side), out DimensionStyle style)) return style;
+                if (dimensionStyles.TryGetValue((key, side, inside), out DimensionStyle style)) return style;
                 bool below = side == DimensionTextSide.Below;
-                style = new DimensionStyle("RX-DIM-" + key.ToString("0.###", CultureInfo.InvariantCulture) + (below ? "-BELOW" : ""))
+                style = new DimensionStyle("RX-DIM-" + key.ToString("0.###", CultureInfo.InvariantCulture) + (inside ? "-INSIDE" : below ? "-BELOW" : ""))
                 {
                     TextHeight = key,
                     Style = textStyle,
-                    TextVerticalAlignment = below ? DimensionTextVerticalAlignment.Below : DimensionTextVerticalAlignment.Above,
+                    TextVerticalAlignment = inside ? DimensionTextVerticalAlignment.Centered : below ? DimensionTextVerticalAlignment.Below : DimensionTextVerticalAlignment.Above,
                     TickSize = DimensionLayout.TickDip * MmPerDip,
                     ExtensionLineOffset = DimensionLayout.GapDip * MmPerDip,
                     ExtensionLineExtension = DimensionLayout.OvershootDip * MmPerDip,
@@ -721,7 +727,7 @@ namespace mbi.cad
                     ExtensionLineWeight = Nearest(PrintPalette.ThinMm),
                 };
                 document.DimensionStyles.Add(style);
-                dimensionStyles.Add((key, side), style);
+                dimensionStyles.Add((key, side, inside), style);
                 return style;
             }
 

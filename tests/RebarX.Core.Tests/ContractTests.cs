@@ -94,6 +94,7 @@ namespace RebarX.Core.Tests
                 { "TestPileTitle", "TestPileTitle" },
                 { "SettingOutPiles", "SettingOutPiles" },
                 { "CoordinateGrid", "CoordinateGrid" },
+                { "ZoneLengths", "ZoneLengths" },
                 { "CslTubes", "CslTubes" },
                 { "TestPile", "TestPile" },
                 { "Platform", "Platform" },
@@ -214,6 +215,7 @@ namespace RebarX.Core.Tests
                 { "SpiralAtCageJoint", "Lap=0, ClosingTurns=1, LapAndClosingTurns=2" },
                 { "FullStockBars", "FromTop=0, FromBottom=1" },
                 { "DetailingReference", "Aci318Of2025=0" },
+                { "ZoneLengths", "BesideTheLine=0, InTheLine=1" },
             };
 
             List<ParameterInfo> options = typeof(PilePreferences).GetConstructors().Single().GetParameters()

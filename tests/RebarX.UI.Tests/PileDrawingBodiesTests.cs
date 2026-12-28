@@ -222,6 +222,14 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void The_drawing_shows_the_reason_it_was_not_made()
+        {
+            const string reason = "Spiral zones could not be read. Choose Recognize again.";
+            var body = RebarXTabs.Drawing(null, null, null, null, null, whyNone: reason);
+            Assert.Equal(reason, body.Shown.WhyNone);
+        }
+
+        [Fact]
         public void Nothing_drawn_keeps_the_reasons()
         {
             var sheets = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, null, 4)));
@@ -229,9 +237,22 @@ namespace RebarX.UI.Tests
             var cage = RebarXTabs.Drawing(sheets, "P1", null, _ => { }, _ => { }, cage: new PageSelection(PileTables.Spiral, null, 1));
             Assert.Empty(cage.Marked);
             Assert.Null(cage.Picked);
-            Assert.Null(body.Choice);
-            Assert.Equal("Nothing to draw yet.", Assert.Single(body.Views).WhyNone);
+            Assert.Equal("P1", body.Choice.Chosen);
+            Assert.Equal(Assert.Single(body.Notes).Text, Assert.Single(body.Views).WhyNone);
             Assert.Equal("Not drawn: P1 (needs a valid Diameter, Cover and Cage length)", Assert.Single(body.Notes).Text);
+        }
+
+        [Fact]
+        public void An_omitted_choice_never_shows_another_elevation()
+        {
+            var sheets = Sheets(Sheet.Read(RebarXTables.PileTypes, Example.Rows()[PileTables.Types][0],
+                Sheet.Row("P3", 1200, 75, null, 4)));
+            var body = RebarXTabs.Drawing(sheets, "P3", null, _ => { }, _ => { });
+            Assert.Equal(new[] { "P1", "P3" }, body.Choice.Items.Select(i => i.Text));
+            Assert.Equal("P3", body.Choice.Chosen);
+            Assert.NotNull(body.Choice.Items.Last().Error);
+            Assert.Empty(body.Shown.Parts);
+            Assert.Equal("Not drawn: P3 (needs a valid Diameter, Cover and Cage length)", body.Shown.WhyNone);
         }
 
         private readonly PileDrawingBodies _bodies = new PileDrawingBodies();
