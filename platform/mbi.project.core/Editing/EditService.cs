@@ -740,12 +740,13 @@ namespace mbi.platform.editing
             // Written at once, in this one table, with nothing of it written before: what it writes here can be taken back.
             bool canTakeBack = work.AtOnce && work.Tables.Count == 1 && !work.PartlyWritten;
             // Restore the deleted rows before changing the numbers below them. An immediate undo never queues a remainder.
-            bool restoreFirst = canTakeBack && deletes.Count == 0 && sets.Count > 0 && work.Inserts.Count > 0;
+            bool restoreFirst = canTakeBack && deletes.Count == 0 && work.Inserts.Count > 0;
             if (end == null && sets.Count > 0 && !restoreFirst) WriteSets();
             if (end == null && deletes.Count > 0 && !work.Batch.DeletesFirst) WriteDeletes();
             List<PlannedRow> tracked = Tracked();
             if (restoreFirst) tracked.AddRange(sets);
 
+            IGrouping<int, PlannedInsert> refused = null;
             // Lowest rows first, so a position above is not moved by an insert below it.
             foreach (IGrouping<int, PlannedInsert> group in work.Inserts.Where(i => i.Source.TableId == tableId)
                                                                        .GroupBy(i => i.Position - i.OwnDeletesAbove)
@@ -753,7 +754,11 @@ namespace mbi.platform.editing
             {
                 if (end != null) break;
                 WriteResult result = _store.InsertRows(schema, group.Key, group.Select(i => i.Source.Values).ToList());
-                if (result.Outcome != WriteOutcome.Written) end = Stop(work, result);
+                if (result.Outcome != WriteOutcome.Written)
+                {
+                    end = Stop(work, result);
+                    refused = group;
+                }
                 else
                 {
                     work.Inserts.RemoveAll(group.Contains);
@@ -782,12 +787,16 @@ namespace mbi.platform.editing
                 }
             }
 
-            if (restoreFirst && end == null) WriteSets();
+            if (restoreFirst && end == null && sets.Count > 0) WriteSets();
             // Only claim that nothing changed if every row this run put back is out again, and nothing but them was written.
             if (restoreFirst && end != null && step.Inserted.Count > 0 && RowsOut()) return AsBefore();
             // A redo of a deletion writes the numbers, then deletes: refused the delete, the numbers go back. An undo that sets cells
             // before it deletes, as one of a paste that added a row, keeps its way (#2467 rows 1 and 2).
-            if (work.Kind == StepKind.Redo && canTakeBack && end != null && deletes.Count > 0 && step.Sets.Count > 0 && NumbersBack()) return AsBefore();
+            if (work.Kind == StepKind.Redo && canTakeBack && end != null && deletes.Count > 0 && step.Deleted.Count == 0 && step.Sets.Count > 0 && NumbersBack())
+                return AsBefore();
+            // Nor claim it where Excel took some rows of the call that it refused: it takes them one by one (#2467 row 3).
+            bool took = canTakeBack && end != null && !wrote && Took();
+            if (took && end.Status == EditStatus.Refused) end = EditTicket.Refused(work.Batch, end.Refusal, end.Detail, true);
 
             // Read the table again when anything was written, or when a refusal says it is not what the window saw.
             if (wrote)
@@ -805,7 +814,7 @@ namespace mbi.platform.editing
                     _unread[tableId] = new Unread(changes, expected, step, table.BodyRowCount, sets.Select(s => s.Source));
                 }
             }
-            else if (end != null && end.Status == EditStatus.Refused)
+            else if (end != null && (took || end.Status == EditStatus.Refused))
             {
                 ReadAgain(schema, ChangeOrigin.Reload);
             }
@@ -828,7 +837,7 @@ namespace mbi.platform.editing
 
             // The store proves a row by its key alone, which another row can have, or none. So the table is read first: each row this run
             // put back stands where it was put, with all it was given, no other row came or went, and no number was written before
-            // Excel refused the rest. The rows go out together, all or none.
+            // Excel refused the rest. The rows go out by one call. Excel can refuse that one too, with some of them out: what is left is told as written then.
             bool RowsOut()
             {
                 // Where each was put: a read since then can have followed it to another row of the same key.
@@ -838,6 +847,23 @@ namespace mbi.platform.editing
                        && back.All(r => Holds(now, r.Row, r.Group.Values[r.Index], true))
                        && !sets.Any(s => s.Value != s.Expected && RowAt(now, s.Row.SheetRow)[s.Header] == s.Value)
                        && _store.DeleteRows(schema, back.Select(r => r.Row).ToList()).Outcome == WriteOutcome.Written;
+            }
+
+            // The rows of a refused call that Excel took, kept as written. Rows came in where the call put its own, with every other row where that leaves it; or rows
+            // that the call deletes are gone.
+            bool Took()
+            {
+                TableSnapshot now = _store.Read(schema).Snapshot;
+                if (now == null || now.HeaderRow != table.HeaderRow) return false;
+                int more = now.BodyRowCount - table.BodyRowCount;
+                if (more < 0) work.WrittenParts.AddRange(deletes.Where(d => Find(now, d.Row, true) == null).Select(d => d.Source));
+                else if (more > 0 && refused != null && more <= refused.Count())
+                {
+                    int first = table.HeaderRow + 1 + refused.Key;
+                    if (table.Rows.All(r => TableReading.KeyComparer.Equals(RowAt(now, r.SheetRow < first ? r.SheetRow : r.SheetRow + more).Key, r.Key)))
+                        work.WrittenParts.AddRange(refused.Take(more).Select(i => i.Source));
+                }
+                return work.PartlyWritten = work.WrittenParts.Count > 0;
             }
 
             // The numbers were written before Excel refused the delete. They go back by one write, each cell proved to hold what this

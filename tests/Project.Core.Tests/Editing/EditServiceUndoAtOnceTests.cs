@@ -33,15 +33,27 @@ namespace Platform.Tests.Editing
 
         public EditServiceUndoAtOnceTests() => Start(Deleted, 2);
 
-        /// <summary>Starts from the sheet where the rows with these numbers were deleted in one gesture, the others numbered
-        /// again.</summary>
-        private void Start(string left, params double[] gone)
+        private void StartUndeleted()
         {
             _sheet = new InMemoryTableStore(TextHasher.Instance);
             _sheet.Add("items", "Demo_Items", 3, new[] { "No", "Name", "Length" }, new[] { Row(1, "a", 10), Row(2, "b", 20), Row(3, "c", 30), Row(4, "d", 40) });
             _store = new Between(_sheet);
             _edits = new EditService(new[] { Schema }, _store, TextHasher.Instance);
             _edits.Reload();
+        }
+
+        /// <summary>Starts from the sheet where these rows were deleted in one gesture, and no other took another number.</summary>
+        private void StartUnnumbered(params double[] gone)
+        {
+            StartUndeleted();
+            _edits.Submit(gone.Aggregate(new EditBatch("Delete") { DeletesFirst = true }, (batch, no) => batch.DeleteRow("items", At(no))));
+        }
+
+        /// <summary>Starts from the sheet where the rows with these numbers were deleted in one gesture, the others numbered
+        /// again.</summary>
+        private void Start(string left, params double[] gone)
+        {
+            StartUndeleted();
             var delete = new EditBatch("Delete") { DeletesFirst = true };
             double no = 0;
             for (double had = 1; had <= 4; had++)
@@ -100,6 +112,31 @@ namespace Platform.Tests.Editing
             Assert.Equal(Before, Sheet());
             Assert.Equal(EditStatus.Written, _edits.StepAtOnce(false).Status);
             Assert.Equal(Apart, Sheet());
+        }
+
+        [Theory]
+        [InlineData(WriteOutcome.Busy, EditStatus.Waiting)]
+        [InlineData(WriteOutcome.Locked, EditStatus.Waiting)]
+        [InlineData(WriteOutcome.Conflict, EditStatus.Refused)]
+        [InlineData(WriteOutcome.Moved, EditStatus.Refused)]
+        [InlineData(WriteOutcome.Failed, EditStatus.Refused)]
+        public void Two_rows_that_give_no_row_another_number_go_out_again_too(WriteOutcome outcome, EditStatus status)
+        {
+            // As in a table that is keyed by names: nothing but the two rows comes back.
+            const string left = "1a:10 3c:30";
+            StartUnnumbered(2, 4);
+            for (int time = 0; time < 3; time++)
+            {
+                _store.OnInsert = rows => rows[0]["No"] == N(2) ? WriteResult.Fail(outcome, "As asked.") : null;
+                EditTicket ticket = _edits.StepAtOnce(true);
+                Assert.Equal((status, false, left, left), (ticket.Status, ticket.PartlyWritten, Sheet(), Shown()));
+                Assert.Equal((true, false), (_edits.CanUndo, _edits.CanRedo));
+            }
+            _store.OnInsert = null;
+            Assert.Equal(EditStatus.Written, _edits.StepAtOnce(true).Status);
+            Assert.Equal(Before, Sheet());
+            Assert.Equal(EditStatus.Written, _edits.StepAtOnce(false).Status);
+            Assert.Equal(left, Sheet());
         }
 
         [Theory]
@@ -204,6 +241,82 @@ namespace Platform.Tests.Editing
             Assert.Equal((left, left), (Sheet(), Shown()));
             Assert.All(ticket.Batch.Sets, set => Assert.Equal(PartOutcome.Written, ticket.OutcomeOf(set)));
             Assert.Equal((false, false), (_edits.CanUndo, _edits.CanRedo));
+        }
+
+        /// <summary>Excel adds the rows of one call one by one, and can refuse the second: then one is back, and nobody says that nothing was undone.</summary>
+        [Theory]
+        [InlineData(WriteOutcome.Busy, true, false)]
+        [InlineData(WriteOutcome.Busy, false, false)]
+        [InlineData(WriteOutcome.Busy, true, true)]
+        [InlineData(WriteOutcome.Failed, true, false)]
+        [InlineData(WriteOutcome.Failed, false, true)]
+        public void A_row_that_came_back_in_a_refused_call_is_told_as_written(WriteOutcome outcome, bool hasNumbers, bool isBlank)
+        {
+            if (hasNumbers) Start(Together, 2, 3);
+            else StartUnnumbered(2, 3);
+            _store.OnInsert = rows =>
+            {
+                _sheet.InsertRows(Schema, 1, new[] { isBlank ? new Dictionary<string, CellValue>() : rows[0] });
+                return WriteResult.Fail(outcome, "As asked.");
+            };
+
+            EditTicket ticket = _edits.StepAtOnce(true);
+
+            Assert.Equal(3, _sheet.Read(Schema).Snapshot.BodyRowCount);
+            Assert.Equal((Sheet(), outcome == WriteOutcome.Failed), (Shown(), ticket.PartlyWritten));
+            Assert.Equal(new[] { PartOutcome.Written, ticket.Status == EditStatus.Waiting ? PartOutcome.Waiting : PartOutcome.Refused }, ticket.Batch.Inserts.Select(ticket.OutcomeOf));
+            Assert.Equal((false, false), (_edits.CanUndo, _edits.CanRedo));
+        }
+
+        [Theory]
+        [InlineData(WriteOutcome.Busy)]
+        [InlineData(WriteOutcome.Failed)]
+        public void A_row_that_went_in_a_refused_call_is_told_as_written(WriteOutcome outcome)
+        {
+            StartUnnumbered(2, 4);
+            Assert.Equal(EditStatus.Written, _edits.StepAtOnce(true).Status);
+
+            EditTicket ticket = Redo(() => _sheet.DeleteRows(Schema, new[] { At(4) }), outcome);
+
+            Assert.Equal(("1a:10 2b:20 3c:30", "1a:10 2b:20 3c:30", outcome == WriteOutcome.Failed), (Sheet(), Shown(), ticket.PartlyWritten));
+            Assert.Equal(1, ticket.Batch.Deletes.Count(d => ticket.OutcomeOf(d) == PartOutcome.Written));
+            Assert.Equal((false, false), (_edits.CanUndo, _edits.CanRedo));
+        }
+
+        /// <summary>A row of the user's own is no row of the call's: the step stays in its list.</summary>
+        [Theory]
+        [InlineData(0)]
+        [InlineData(2)]
+        public void A_row_that_the_user_added_meanwhile_is_not_told_as_written(int position)
+        {
+            Start(Together, 2, 3);
+            _store.OnInsert = rows =>
+            {
+                _sheet.InsertRows(Schema, position, new[] { new Dictionary<string, CellValue> { ["Length"] = N(5) } });
+                return WriteResult.Fail(WriteOutcome.Busy, "As asked.");
+            };
+
+            EditTicket ticket = _edits.StepAtOnce(true);
+
+            Assert.All(ticket.Batch.Inserts, insert => Assert.Equal(PartOutcome.Waiting, ticket.OutcomeOf(insert)));
+            Assert.Equal((true, false), (_edits.CanUndo, _edits.CanRedo));
+        }
+
+        /// <summary>Where the delete went through and a later row was refused, a number put back would hide what is gone.</summary>
+        [Fact]
+        public void A_redo_that_deleted_a_row_writes_no_numbers_back()
+        {
+            var x = new Dictionary<string, CellValue> { ["No"] = N(11), ["Name"] = CellValue.FromText("x"), ["Length"] = N(1) };
+            var y = new Dictionary<string, CellValue> { ["No"] = N(12), ["Name"] = CellValue.FromText("y"), ["Length"] = N(2) };
+            _edits.Submit(new EditBatch("All").DeleteRow("items", At(2)).Set("items", At(3), "Length", N(555)).InsertRow("items", 1, x).InsertRow("items", 3, y));
+            Assert.Equal(EditStatus.Written, _edits.StepAtOnce(true).Status);
+            _store.OnInsert = rows => rows[0]["No"] == N(11) ? WriteResult.Fail(WriteOutcome.Busy, "As asked.") : null;
+
+            EditTicket ticket = _edits.StepAtOnce(false);
+
+            Assert.Equal((Sheet(), false, false), (Shown(), _edits.CanUndo, _edits.CanRedo));
+            Assert.Equal(PartOutcome.Written, ticket.OutcomeOf(ticket.Batch.Deletes[0]));
+            Assert.Contains(":555", Sheet());
         }
 
         [Fact]
