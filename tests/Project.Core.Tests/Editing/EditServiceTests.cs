@@ -640,6 +640,34 @@ namespace Platform.Tests.Editing
             Assert.Equal(new[] { None, N(10), None, None }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
         }
 
+        // The user also put a column of notes behind it. No row holds in all its columns what one held before, and the columns from before tell all the same.
+        [Fact]
+        public void Rows_that_were_numbered_again_are_noticed_beside_the_users_notes_too()
+        {
+            var rig = new Rig(new[] { "No", "Name" }, new[] { N(1), T("a") }, new[] { N(2), T("b") });
+            RowRef one = rig.At(HeaderRow + 1), two = rig.At(HeaderRow + 2);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", one, "Length", N(10))).Status);
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Length", "Mine" }, new[] { new[] { N(1), T("new"), None, T("n") }, new[] { N(2), T("a"), N(10), T("m") }, new[] { N(3), T("b"), None, T("o") } });
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("N").Set("items", two, "Name", T("b2"))).Status);
+        }
+
+        // The row was deleted in Excel while its edit waited, and its number and name stand on another row, with a note that it never had: that is another one.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void An_edit_that_waits_goes_to_no_other_row_of_its_number_with_something_in_a_later_column(bool hasNote)
+        {
+            var rig = new Rig(new[] { "No", "Name" }, new[] { N(1), T("a") }, new[] { N(2), T("b") });
+            rig.Store.FailNext(WriteOutcome.Busy);
+            Assert.Equal(EditStatus.Waiting, rig.Service.Submit(new EditBatch("L").Set("items", rig.At(HeaderRow + 2), "Length", N(25))).Status);
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Length", "Mine" }, new[] { new[] { N(2), T("b"), None, hasNote ? T("o") : None }, new[] { N(1), T("a"), None, None } });
+            rig.Service.RetryPending();
+            Assert.Equal(hasNote ? EditStatus.Refused : EditStatus.Written, rig.Ended.Single().Status);
+        }
+
         // Nobody numbered anything again: a note beside each row is no sign of it, and the edit is written.
         [Fact]
         public void Notes_that_came_beside_the_rows_are_no_new_numbers()

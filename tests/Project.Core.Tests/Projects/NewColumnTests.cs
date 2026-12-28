@@ -103,6 +103,17 @@ namespace Platform.Tests.ProjectList
             Assert.Equal("Type,Diameter: P1 600; P5 710", Saved());
         }
 
+        // One that is typed under that name, and has a value in the column, is a new type: the one that went had none.
+        [Fact]
+        public void A_new_type_with_the_name_of_a_renamed_one_that_went_is_a_new_one()
+        {
+            _project.Rename("P2", "P5");
+            _project.Delete("P5");
+            _project.Do(b => b.InsertRow("types", 1, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("P5"), ["Diameter"] = CellValue.FromNumber(700), ["Pitch"] = CellValue.FromNumber(250) }));
+            Saves(Types("P1 600; P2 710"));
+            Assert.Equal("Type,Diameter,Pitch: P1 600 _; P2 710 _; P5 700 250", Saved());
+        }
+
         // ---- Two versions
 
         [Fact]
