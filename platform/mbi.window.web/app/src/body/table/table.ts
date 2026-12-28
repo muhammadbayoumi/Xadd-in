@@ -279,8 +279,6 @@ export class Table {
     // A name can be cut now, or no longer.
     this.speak();
     this.keepInView(rowSeen, columnSeen);
-    this.viewHeight = this.card.clientHeight;
-    this.viewWidth = this.card.clientWidth;
     this.draw();
     this.send.drawn();
   }
@@ -1265,6 +1263,9 @@ export class Table {
   }
 
   private keepInView(vertical: boolean, horizontal: boolean) {
+    // The first size can change before the browser tells of it. A hidden card has none.
+    this.viewHeight = this.card.clientHeight || this.viewHeight;
+    this.viewWidth = this.card.clientWidth || this.viewWidth;
     if (this.picked.index < 0) return;
     const down = vertical && this.away(), across = horizontal && this.sideways();
     if (down) this.card.scrollTop += down;

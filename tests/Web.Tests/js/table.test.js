@@ -417,15 +417,17 @@ test('A smaller card keeps row one below the heading', async () => {
   const { page, card, cell, head, place } = await openTables(tableOf(30, 6, { name: () => 'A long name for the first column' }), { width: 1100, height: 640 });
   await painted(page);
   // Cutting the name puts its words below the table before the surrounding layout gives it room again.
-  card.parentElement.style.height = '125px';
   card.parentElement.style.width = '260px';
-  await painted(page);
-  await painted(page);
-  equal(card.clientHeight < 68, true);
-  card.parentElement.style.height = '230px';
-  await painted(page);
-  await painted(page);
-  equal([card.clientHeight >= 68, place(cell(1, 0)).top - place(head()[0]).bottom], [true, 0]);
+  for (const low of ['125px', '110px']) {
+    card.parentElement.style.height = low;
+    await painted(page);
+    await painted(page);
+    equal(card.clientHeight < 68, true);
+    card.parentElement.style.height = '230px';
+    await painted(page);
+    await painted(page);
+    equal([card.clientHeight >= 68, place(cell(1, 0)).top - place(head()[0]).bottom], [true, 0]);
+  }
 });
 
 test('A smaller card scrolls only to the cell edges', async () => {
@@ -448,6 +450,17 @@ test('A smaller card scrolls only to the cell edges', async () => {
   await painted(page);
   await painted(page);
   equal([card.scrollTop, card.scrollLeft, ...covered()], [3400, 480, true, true, true, true]);
+});
+
+test('A smaller card before its first size keeps its row', async () => {
+  const { page, card, cell, head, place } = await openTables({ ...tableOf(500, 14), cursor: { row: 40, column: 'C9' } }, { width: 1100, height: 640 });
+  page.frameElement.style.height = '320px';
+  page.frameElement.style.width = '700px';
+  await painted(page);
+  await painted(page);
+  const { top, bottom, right } = place(cell(40, 9));
+  equal([top >= place(head()[0]).bottom, bottom - place(card).top - card.clientTop - card.clientHeight,
+    right <= place(card).left + card.clientLeft + card.clientWidth], [true, 0, true]);
 });
 
 test('A hidden card is back with its row in sight', async () => {
