@@ -42,7 +42,7 @@ namespace mbi.platform.projects
         /// <param name="here">What the project holds.</param>
         /// <param name="there">What the workbook holds.</param>
         /// <param name="names">The rows of <paramref name="known"/> by their names: their names here.</param>
-        /// <param name="written">The rows as the last writing tells them, where it was not looked at yet; or null.</param>
+        /// <param name="written">The rows as the last writing tells them, where it was not looked at yet; else none.</param>
         /// <param name="isWritten">Whether all that the project has was written just now.</param>
         internal static WorkedOut Of(TableSchema schema, Func<TableContent, IReadOnlyList<string>> keysOf, FormulaCells formulas, TableContent known, TableContent here, TableContent there,
                                      IReadOnlyDictionary<string, string> names, IReadOnlyList<BookWriting.Tie> written, bool isWritten)
@@ -101,7 +101,7 @@ namespace mbi.platform.projects
         // project (To), and one that both sides added none in what is known.
         private static List<BookWriting.Tie> Ties(Dictionary<string, int> known, Dictionary<string, int> here, Dictionary<string, int> there, IReadOnlyDictionary<string, string> names, IReadOnlyList<BookWriting.Tie> written)
         {
-            List<BookWriting.Tie> ties = (written ?? new BookWriting.Tie[0]).ToList();
+            List<BookWriting.Tie> ties = written.ToList();
             HashSet<int> tied = new HashSet<int>(ties.Select(t => t.There)), tiedKnown = new HashSet<int>(ties.Select(t => t.Known)), tiedHere = new HashSet<int>(ties.Select(t => t.To));
             var named = new HashSet<string>(names.Values, TableReading.KeyComparer);
             foreach (KeyValuePair<string, int> row in there.Where(r => !tied.Contains(r.Value)))

@@ -364,7 +364,7 @@ namespace mbi.platform.projects
         /// <param name="now">The table as it was read since.</param>
         /// <param name="formulas">Which of its cells hold a formula: what that gives tells no row from another.</param>
         /// <param name="names">The rows that were one row of the project's as it was written, by their name there: their name then.</param>
-        /// <param name="ties">The rows that are in the workbook; null where a column is gone, so that no row can be told this way.</param>
+        /// <param name="ties">The rows that are in the workbook; none where a column is gone, so that no row can be told this way.</param>
         internal TableContent After(TableContent now, FormulaCells formulas, out IReadOnlyDictionary<string, string> names, out IReadOnlyList<Tie> ties)
         {
             // Its columns as they were: the user can have put others in, or moved them. Where one is gone, nothing is told by a row.
@@ -373,7 +373,6 @@ namespace mbi.platform.projects
             if (isOne) now = Content(now.Rows.Select(row => places.Select(c => row[c]).ToArray()));
             Dictionary<Row, int> found = isOne ? Find(now, (r, c) => formulas.Holds(r, places[c])) : new Dictionary<Row, int>();
             var known = new List<(CellValue[] Cells, int To)>();
-            var named = new List<(CellValue[] Cells, int To)>();
             var all = new List<Tie>();
             string[] here = Here();
             foreach (Row row in _rows)
@@ -385,14 +384,13 @@ namespace mbi.platform.projects
                 CellValue[] cells = row.Stage != Stage.Unsure ? row.Known : there >= 0 ? Reached(row, now.Rows[there]) : row.Meant == null && isOne ? null : row.Was;
                 if (cells == null) continue;
                 if (there >= 0) all.Add(new Tie { Known = known.Count, To = row.To, There = there, Name = row.To < 0 ? null : here[row.To] });
-                named.Add((cells, row.To));
 
                 // What fills itself in a new row was there before our value, which was left out.
                 if (there >= 0 && row.Was == null) cells = cells.Select((cell, c) => formulas.Holds(there, places[c]) ? CellValue.Empty : cell).ToArray();
                 known.Add((cells, row.To));
             }
-            names = Names(named);
-            ties = isOne ? all : null;
+            names = Names(known);
+            ties = all;
             return Content(known.Select(k => k.Cells));
         }
 

@@ -134,7 +134,7 @@ namespace mbi.platform.projects
             var worked = new Dictionary<string, WorkedOut>(StringComparer.Ordinal);
             foreach (string tableId in tables.Keys)
             {
-                IReadOnlyList<BookWriting.Tie> ties = null;
+                IReadOnlyList<BookWriting.Tie> ties = new BookWriting.Tie[0];
                 BookWriting writing;
                 if (_unsure.TryGetValue(tableId, out writing))
                 {
@@ -149,7 +149,7 @@ namespace mbi.platform.projects
                     names[tableId] = now;
 
                     // Where the project was changed since, its rows are told by the names they have now.
-                    if (ties != null && !ReferenceEquals(mine[tableId], _wrote.Tables[tableId]))
+                    if (!ReferenceEquals(mine[tableId], _wrote.Tables[tableId]))
                     {
                         Dictionary<string, int> places = WorkedOut.Once(KeysOf(tableId, mine[tableId]));
                         ties = ties.Where(t => t.Name != null && since.ContainsKey(t.Name)).Select(t => new BookWriting.Tie { Known = t.Known, There = t.There, To = places.TryGetValue(since[t.Name], out int at) ? at : -1 }).ToList();
