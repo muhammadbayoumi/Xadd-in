@@ -1,5 +1,6 @@
 #if DEBUG
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -130,6 +131,24 @@ namespace Gallery.Tests
                     Press(second, "blank.xlsx", "xl/worksheets/sheet2.xml", "<t>P1</t>", "<t/>");
                     Assert.Equal(1, sources);
                     Assert.Same(window, Assert.Single(Application.OpenForms.OfType<WebWindow>()));
+
+                    // The X while the browser hangs, and the button again while that window still waits, unseen: it goes, and another opens
+                    // (#2258). Its browser is ended for it, and does not hold Excel until the watch over the closing has to end it.
+                    using (Process browser = Process.GetProcessById((int)Core(window).BrowserProcessId))
+                    {
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        SendMessage(window.Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
+                        Assert.Equal(0, window.Opacity);
+                        Assert.False(window.IsDisposed);
+                        Press(first, "again.xlsx", "xl/worksheets/sheet2.xml", "<t>P1</t>", "<t/>");
+                        Assert.True(window.IsDisposed);
+                        Assert.True(browser.WaitForExit(30000));
+                    }
+                    Assert.Contains("The page's browser does not answer and is ended.", services.Log.Lines);
+                    Assert.DoesNotContain("The page's browser held the closing and was ended.", services.Log.Lines);
+                    window = Assert.Single(Application.OpenForms.OfType<WebWindow>());
+                    Until(() => window.Opacity > 0 && Core(window) != null);
+                    Press(second, "blank.xlsx", "xl/worksheets/sheet2.xml", "<t>P1</t>", "<t/>");
                     window.Close();
                     Until(() => first.WindowState == FormWindowState.Normal && second.WindowState == FormWindowState.Normal);
                 }
@@ -145,6 +164,9 @@ namespace Gallery.Tests
                 }
             }, TimeSpan.FromSeconds(300));
         }
+
+        [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+        [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);
     }
 }
 #endif
