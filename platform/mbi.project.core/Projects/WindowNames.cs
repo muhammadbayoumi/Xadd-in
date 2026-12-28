@@ -28,9 +28,17 @@ namespace mbi.platform.projects
         /// <summary>Begins at a version that is known already: with what its rows are called in the tables as they are.</summary>
         /// <param name="now">The tables.</param>
         /// <param name="names">For each table, the rows of the version that are in it: the version's name, and today's (<see cref="SaveJoin.NamesSince"/>).</param>
-        internal WindowNames(WorkbookSnapshot now, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names)
+        /// <param name="older">The record of the version until now, or null. It knows the rows that went, which an Undo can bring back.</param>
+        /// <param name="isThere">Whether the version has a row of a name: the table, and the name. Null where it has all that the older record knows.</param>
+        internal WindowNames(WorkbookSnapshot now, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names, WindowNames older = null, Func<string, string, bool> isThere = null)
         {
             _tables = now.Tables.ToDictionary(t => t.Key, t => new Names(t.Value, names[t.Key]), StringComparer.Ordinal);
+            if (older == null) return;
+            foreach (KeyValuePair<string, Names> table in _tables)
+            {
+                Names was;
+                if (older._tables.TryGetValue(table.Key, out was)) table.Value.Remember(was, name => isThere == null || isThere(table.Key, name));
+            }
         }
 
         /// <summary>The rows of a table that the window renamed and that are still there: the version's name, and today's.</summary>
@@ -106,6 +114,17 @@ namespace mbi.platform.projects
 
             /// <summary>The names given in the change that is taken in.</summary>
             internal HashSet<string> Given { get; } = new HashSet<string>(TableReading.KeyComparer);
+
+            // The rows that went by an older record, but those that are in the tables again or that the version has no more.
+            internal void Remember(Names older, Func<string, bool> isThere)
+            {
+                var known = new HashSet<string>(Then.Values, TableReading.KeyComparer);
+                foreach (KeyValuePair<string, List<Gone>> gone in older._gone)
+                {
+                    List<Gone> still = gone.Value.Where(g => !known.Contains(g.Then) && isThere(g.Then)).ToList();
+                    if (still.Count > 0) _gone.Add(gone.Key, still);
+                }
+            }
 
             internal void Lose(string name)
             {

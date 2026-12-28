@@ -542,6 +542,19 @@ namespace Project.File.Tests
 
         // ---- another program at the same moment
 
+        // A formula with no saved value is #N/A in the tables, as the error is that stood there. The save does not go over it.
+        [Fact]
+        public void A_formula_with_no_saved_value_is_not_the_error_that_was_there()
+        {
+            var (disk, store, _) = Opened();
+            disk.Files[Path1] = new Book().Length("<c r=\"B5\" t=\"e\"><v>#N/A</v></c>").Save().ToArray();
+            FileVersion version = Open(store, Path1).Version;
+            byte[] theirs = disk.Files[Path1] = new Book().Length("<c r=\"B5\"><f>NA()</f></c>").Save().ToArray();
+
+            Assert.Equal(FileProblem.Changed, Save(store, Path1, Content("mine"), version).Problem);
+            Assert.Same(theirs, disk.Files.Single().Value);
+        }
+
         // While the save waits for the program that holds the file, that program saves it.
         [Fact]
         public void What_another_program_saves_while_the_save_waits_for_it_is_kept()

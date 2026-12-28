@@ -167,7 +167,7 @@ namespace mbiXaddin.PlatformBridge
                     return TableWritePlan.Refused(WriteResult.Fail(WriteOutcome.Conflict, "'" + write.Header + "' on row " +
                         Number(write.Row.SheetRow) + " no longer holds the value the window saw."));
                 }
-                cells.Add(new TableCellWrite(write.Row.SheetRow - table.HeaderRow, column + 1, ToValue2(write.Value, schema.FindColumn(write.Header))));
+                cells.Add(new TableCellWrite(write.Row.SheetRow - table.HeaderRow, column + 1, Value2Of(write.Value, write.IsHeld, schema.FindColumn(write.Header))));
             }
             return TableWritePlan.ForCells(cells);
         }
@@ -205,11 +205,11 @@ namespace mbiXaddin.PlatformBridge
                     int column = ColumnOf(table, value.Key);
                     if (column < 0 || kept.ContainsKey(table.Headers[column])) continue;
                     kept.Add(table.Headers[column], value.Value);
-                    if (!value.Value.IsBlank) cells.Add(new TableCellWrite(1, column + 1, Inserted(values, value.Value, schema.FindColumn(value.Key))));
+                    if (!value.Value.IsBlank) cells.Add(new TableCellWrite(1, column + 1, Value2Of(value.Value, values is RowCells, schema.FindColumn(value.Key))));
                 }
 
                 foreach ((int column, CellValue value) in RowCells.NamelessOf(values, table.Headers))
-                    cells.Add(new TableCellWrite(1, column + 1, Inserted(values, value, null)));
+                    cells.Add(new TableCellWrite(1, column + 1, Value2Of(value, true, null)));
 
                 int at = position + i;
                 int sheetRow = table.HeaderRow + 1 + at;
@@ -219,9 +219,10 @@ namespace mbiXaddin.PlatformBridge
             return TableWritePlan.ForInserts(inserts, inserted);
         }
 
-        // A deleted row coming back has each text written as the text it was, in any column: Excel would read a 1-01 as a date (#2010).
-        private static object Inserted(IReadOnlyDictionary<string, CellValue> row, CellValue value, ColumnSpec spec) =>
-            row is RowCells && value.Kind == CellKind.Text && !value.IsBlank ? "'" + value.Text : ToValue2(value, spec);
+        // What a cell held, such as a deleted row's that comes back, has each text written as the text it was, in any column: Excel would read a 1-01
+        // as a date (#2010).
+        private static object Value2Of(CellValue value, bool isHeld, ColumnSpec spec) =>
+            isHeld && value.Kind == CellKind.Text && !value.IsBlank ? "'" + value.Text : ToValue2(value, spec);
 
         /// <summary>Plans a delete of rows, all or none, the lowest first.</summary>
         internal static TableWritePlan Delete(ReadResult read, TableSchema schema, IReadOnlyList<RowRef> rows)
