@@ -31,6 +31,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, text or an Excel error in a Settings cell that needs a number, such as a lap or the embedment, now says what RebarX used in its place and why. Before, it said only that the cell was wrong.
 - The window no longer opens maximized after you closed it at its normal size. This happened when you had maximized it, minimized it, brought it back and then restored it down.
 - In RebarX, a long pile whose number of main bars changes many times now gets its sheet 2. Before, the sheet was refused because the pile toe detail had no room beside the pile head detail; it now stands under it, at the same scale.
+- In RebarX, more wide piles with many sections now get their sections sheet. Before, the sheet was refused as too wide, or printed without a spiral or ring detail, because it kept room for details beside sections that have none.
 - In RebarX, an Arabic note with ≥ or ≤ now prints the sign facing the right way on the sheet. Before, an Arabic note that asked for a cover of at least 75 mm printed as if it said at most 75 mm.
 - RebarX now warns whenever a spiral's pitch is rounded, a short spiral zone is left out, or the last ring and turn stop above the pile's toe.
 - RebarX's drawings write the same spiral pitch everywhere: the one that is made.
@@ -96,6 +97,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX tables, scrolling over a closed list now scrolls the table and keeps the cell's value, even after you close the list with Escape.
 - In RebarX Settings, enter a number for **Bar projection** and choose **d** (bar diameters) or **mm** (fixed length) beside it. The projection starts at the pile cut-off and excludes the pile embedment. A warning explains when text in the worksheet gives zero projection. Earlier workbooks keep **d**. Add the **Bar projection unit** column to the **RebarX_Settings** table to enable the choice.
 - In RebarX Settings, Tab and Shift+Tab move between editable values and units. Open a list such as Bar shape reference with F4, Alt+Down or its arrow.
+- In RebarX, when a typed lap is too long for the stock bar, the lap used in its place is now 20 % longer beside bundles of three even when the bundles keep their typed lap. The warning gives both lengths.
 - RebarX keeps the main bar, spiral and ring lengths you enter when they differ from the cage length. A warning shows the difference and flags steel past the pile toe. Changes in bundle size or layout also give a warning and keep the bars in the schedule and drawing.
 
 - RebarX's Settings now have a Steel grade and a Concrete grade. A lap you leave blank follows both, and the Source beside it says which lap that is. A new project starts with B500B, so its blank laps are longer than before: an H25 laps 2,025 mm, not 1,500.
@@ -126,6 +128,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - RebarX now gives identical bars in a pile one bar mark, with their counts added, so each bar is cut and bundled once.
 - In RebarX, where two spiral zones of a pile meet, the schedule now includes the lap between them. Before, the two spirals met with no lap, so a little steel was missing. With the same bar, the lower zone's spiral starts early and runs one spiral lap beside the one above, measured along the bar. Where the bar size changes, the lap follows Settings' Bar past size change, as the main bars do: by default the larger bar runs on. Bar lengths, weights and the Cage page's Turns and Spiral length change for piles with more than one spiral zone. The sheets do not draw this lap yet.
 - In RebarX's window, Ctrl+Z takes back your last change and Ctrl+Y brings it back, and the window shows you where it was. If you type over a formula in the window, Ctrl+Z brings back its value, not the formula.
+- On RebarX sheets, a long note now goes on to a next line instead of running past the frame.
 - A long project name now prints whole on RebarX's sheets, on up to three lines and then smaller. Before, it ran past the sheet's edge and was cut.
 - RebarX now warns you in Settings if the project name still prints past its block after fitting it on up to three lines in smaller type. You can still print the sheets.
 - If a row's name reappears elsewhere with different details while Excel is busy, the window now explains why it skipped the waiting edit.
@@ -224,6 +227,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX's sheet 2, the ring detail now names every ring mark of one bar size, each with its own count, A and length.
 - On RebarX's sheet 2, the dot of each callout on the elevation now stands clear of the rings, the spiral and the laps, so it points at its own bar only.
 - In RebarX, if Excel refuses to put a deleted zone back, the other zones keep their numbers. A late read after Undo keeps your typing in the right pile, leaves removed zones off the page and shows the formula notice alongside the refusal.
+- RebarX now uses the actual overlap where bundled bars change size to stagger their laps. This can clear a K-14 warning and change the number and weight of bars.
 - On RebarX's sheet 2, where two laps of the main bars are close together, each length now stands beside its own bracket.
 - RebarX now draws sheet 2 for small piles, 300 to 740 mm across, which it refused where a ring's lap was long for the ring.
 - On RebarX's sheet 2, the elevation now draws the bars of a bundle side by side, and names the bundle, such as 13×2H32.

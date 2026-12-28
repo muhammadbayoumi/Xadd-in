@@ -9,7 +9,7 @@ using mbi.rebarx.core;
 namespace mbi.rebarx.ui.drawing
 {
     /// <summary>The lists shared by the drawing sheets and their full copy on the last sheet (#2403).</summary>
-    internal sealed class RebarXListsSheet
+    public sealed class RebarXListsSheet
     {
         private PileTypeSchedule type;
         private IReadOnlyList<string> allNotes;
@@ -20,16 +20,34 @@ namespace mbi.rebarx.ui.drawing
 
         private RebarXListsSheet() { }
 
-        internal IReadOnlyList<string> Notes { get; private set; }
+        /// <summary>The lines of notes that go on the drawing sheets.</summary>
+        public IReadOnlyList<string> Notes { get; private set; }
         internal IReadOnlyList<Reference> References { get; private set; }
         internal int DocumentsLeft { get; private set; }
         internal int ProjectNotesLeft { get; private set; }
         internal int Sheets { get; private set; }
 
+        /// <summary>Fits the lists for a drawing composed with the given font.</summary>
+        public static RebarXListsSheet Fit(PileTypeSchedule type, PileSchedule schedule, PileInput input, mbi.platform.drawing.pdf.TrueTypeFont font)
+        {
+            int number = RebarXScheduleSheet.NumberOf(type);
+            var own = SheetNotes.Lines(type, schedule.Preferences, Array.Empty<string>(), number);
+            var notes = SheetNotes.Lines(type, schedule.Preferences, input.ProjectNotes, number);
+            return Fit(type, notes, own, input.Revisions, input.References, schedule.KeyPlan(type), SheetFont.Width(font));
+        }
+
         internal static RebarXListsSheet Fit(PileTypeSchedule type, IReadOnlyList<string> notes, IReadOnlyList<string> own,
                                               IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
-                                              IReadOnlyList<KeyPlanPile> keyPlan)
+                                              IReadOnlyList<KeyPlanPile> keyPlan, Func<string, double> widthAtOne = null)
         {
+            if (widthAtOne != null)
+            {
+                int heading = own.Count;
+                own = Wrap(own, 0, "", widthAtOne);
+                notes = notes.Count == heading ? own : own.Concat(new[] { notes[heading] })
+                    .Concat(Wrap(notes, heading + 1, " ", widthAtOne)).ToArray();
+            }
+
             bool Fits(int lines, int rows)
             {
                 RebarXSheet2.Column(lines, revisions, rows, keyPlan, out double over);
@@ -59,6 +77,21 @@ namespace mbi.rebarx.ui.drawing
             if (fit.starts.Length > 0 && !Fits(notes.Count, fit.References.Count))
                 (fit.Notes, fit.ProjectNotesLeft) = fit.CutNotes(n => Fits(n, fit.References.Count), see);
             return fit;
+        }
+
+        private static IReadOnlyList<string> Wrap(IReadOnlyList<string> lines, int start, string prefix, Func<string, double> widthAtOne)
+        {
+            var result = new List<string>();
+            string continuation = prefix + " ";
+            for (int i = start; i < lines.Count;)
+            {
+                string note = lines[i++].TrimStart(' ');
+                while (i < lines.Count && lines[i].StartsWith(continuation, StringComparison.Ordinal))
+                    note += " " + lines[i++].TrimStart(' ');
+                var wrapped = SheetBlockContent.NoteLines(note, RebarXSheet2.ColumnWidthMm, widthAtOne);
+                result.AddRange(wrapped.Select((s, n) => (n == 0 ? prefix : continuation) + s));
+            }
+            return result;
         }
 
         /// <summary>The notes whose lines fit, then a line that counts the project notes left out and says what to do.</summary>

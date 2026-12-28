@@ -1417,6 +1417,62 @@ namespace RebarX.UI.Tests.Drawing
                                       Enumerable.Range(0, 6).Select(i => new LongitudinalZoneRow(i, "P1", i * 5000, (i + 1) * 5000, 20 - 2 * i, 32)).ToArray(),
                                       new[] { Spiral(0, 0, 30000, 150) }, cap, below: 100);
 
+        // A 30 m pile whose main bars go down by two at each of the counts, with one spiral.
+        internal static PileTypeSchedule Counts(int counts, double diameter)
+            => RebarXSheet2Tests.Type(diameter, 30000,
+                                      Enumerable.Range(0, counts).Select(i => new LongitudinalZoneRow(i, "P1", i * 30000.0 / counts, (i + 1) * 30000.0 / counts, 32 - 2 * i, 32)).ToArray(),
+                                      new[] { Spiral(0, 0, 30000, 150) }, below: 100);
+
+        // A column of sections with no detail beside it keeps no width for one where the sheet would else be refused (#2575).
+        [Theory]
+        [InlineData(9, 2200.0)]
+        [InlineData(9, 2600.0)]
+        [InlineData(12, 2200.0)]
+        [InlineData(12, 2600.0)]
+        public void A_column_without_details_gives_its_width_back(int counts, double diameter)
+        {
+            PileTypeSchedule type = Counts(counts, diameter);
+            SectionsLayout laid = RebarXSheet3.Layout(type);
+            Assert.Equal(25, laid.Ratio);
+            Assert.Equal(PileSections.CutsOf(type).Count, laid.Units.Count);
+            Assert.Null(RebarXSheet2.DetailsWarning(type));          // no detail is left out for it
+            var columns = laid.Units.GroupBy(u => u.Section.MinX).OrderBy(c => c.Key).ToList();
+            var bare = columns.Where(c => c.All(u => u.Details.Count == 0)).ToList();
+            Assert.NotEmpty(bare);
+            Assert.All(bare.SelectMany(c => c), u => Assert.Null(u.DetailsBox));
+            Assert.All(columns.Except(bare).SelectMany(c => c), u => Assert.NotNull(u.DetailsBox));
+            double Right(IEnumerable<SectionsLayout.Unit> column) => column.Max(u => Math.Max(u.Section.MaxX, u.DetailsBox?.MaxX ?? 0));
+            for (int i = 1; i < columns.Count; i++)
+                Assert.Equal(SectionUnits.DetailsGapMm, columns[i].Key - Right(columns[i - 1]), 6);
+            // The group stands in the room's middle.
+            Assert.Equal(columns[0].Key - RebarXSheet3.Room.MinX, RebarXSheet3.Room.MaxX - Right(columns.Last()), 6);
+            Assert.True(columns[0].Key >= RebarXSheet3.Room.MinX);
+            // Every name stands right of the bar it points to, so none covers it.
+            var leaders = laid.Viewports(type, "v1").SelectMany(v => v.Scene.Layers).Where(l => l.Id == "callouts").SelectMany(l => l.Primitives).OfType<Polyline>().ToList();
+            Assert.NotEmpty(leaders);
+            Assert.All(leaders, l => Assert.True(l.Points[0].X < l.Points[1].X));
+        }
+
+        // It is tried before a detail is left out: this pile's sheet was printed without its spiral.
+        [Fact]
+        public void A_column_without_details_gives_its_width_back_before_a_detail_is_left_out()
+        {
+            PileTypeSchedule type = RebarXSheet2Tests.Type(2750, 30000,
+                Enumerable.Range(0, 8).Select(i => new LongitudinalZoneRow(i, "P1", i * 3750, (i + 1) * 3750, 32 - 2 * i, 32)).ToArray(),
+                new[] { Spiral(0, 0, 30000, 2000) }, below: 100, rings: new RingZoneRow[0]);
+            Assert.Null(RebarXSheet2.DetailsWarning(type));
+            Assert.Equal(DetailKind.Spiral, Assert.Single(RebarXSheet3.Layout(type).Units.SelectMany(u => u.Details)).Kind);
+        }
+
+        // A sheet with the width keeps every column's details box, as it printed before.
+        [Fact]
+        public void A_column_without_details_keeps_its_width_where_the_sheet_has_it()
+        {
+            SectionsLayout laid = RebarXSheet3.Layout(Counts(5, 2200));
+            Assert.Equal(20, laid.Ratio);
+            Assert.All(laid.Units, u => Assert.NotNull(u.DetailsBox));
+        }
+
         // Where the main bars' columns leave no width for both details, the toe's stands under the head's at the head's scale: the
         // sections are on sheet 3, so the column has the height (#2483).
         [Theory]

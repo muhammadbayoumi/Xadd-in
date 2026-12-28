@@ -150,7 +150,14 @@ namespace RebarX.Core.Tests
                 { "bundle-from-the-top-beside-a-size-lap", 249 },
                 { "bundle-beside-a-bar-that-comes-back", 256 },     // #1716: the third bars now continue
                 { "bundle-beside-a-bar-back-after-a-gap", 254 },     // with a gap between its runs there is no lap
-                { "bundle-comes-back-beside-itself", 360 },     // K-14 for the two different bars that return together
+                { "bundle-joint-typed", 405 },
+                { "bundle-joint-blank", 404 },
+                { "bundle-joint-return", 313 },
+                { "bundle-joint-bottom", 378 },
+                { "bundle-joint-short", 394 },
+                { "bundle-joint-sum", 236 },
+                { "bundle-joint-tie", 324 },
+                { "bundle-comes-back-beside-itself", 338 },     // K-14 for the two different bars that return together
                 { "bundle-first-bar-all-lap", 282 },     // no first bar shorter than its lap
                 { "bundle-grid-first-bar-one-lap-long", 255 },     // nor one just a lap long on the grid
                 { "bundle-comes-back-lower", 235 },
@@ -270,6 +277,14 @@ namespace RebarX.Core.Tests
                 { "warned-cage-in-metres", 45 },
                 { "warned-cage-75", 65 },
                 { "warned-lap-three", 241 },
+                { "warned-replaced-singles", 203 },
+                { "warned-replaced-threes", 231 },
+                { "warned-replaced-other-bar", 218 },
+                { "warned-replaced-zone-below", 149 },
+                { "warned-replaced-zone-above", 173 },
+                { "warned-replaced-zone-end", 172 },
+                { "warned-replaced-zone-start", 171 },
+                { "warned-replaced-blank", 173 },
                 { "warned-typed-beside-threes", 203 },
                 { "warned-typed-beside-threes-cut", 238 },
                 { "warned-typed-beside-threes-size-change", 242 },
