@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { onStayed, tableOf } from '../body/TablesPane';
-import { Choice } from '../ChoiceRow';
+import { Choice, ChoiceRow } from '../ChoiceRow';
 import { DrawingPane } from '../DrawingPane';
 import type { DrawingView } from '../drawing/drawing-view';
 import { on, post } from '../host';
@@ -8,16 +8,24 @@ import type { ToPage } from '../host';
 
 type Pane = ToPage['pane'];
 
-export function Drawings({ pane, parts, project, identity, visible }: {
-  pane: Pane | null; parts: ToPage['drawing']['parts']; project?: string; identity: string; visible: boolean;
+const active = new Map<Pane['room'], Set<DrawingView>>();
+on('marked', ({ room, entities }) => {
+  for (const view of active.get(room ?? 'side') ?? []) view.marked(entities);
+});
+
+export function Drawings({ pane, parts, open, visible }: {
+  pane: Pane | null; parts: ToPage['drawing']['parts']; open?: ToPage['frame']['open']; visible: boolean;
 }) {
+  const room = pane?.room ?? 'side', page = room === 'page';
+  const identity = JSON.stringify([pane?.tab, pane?.view, pane?.choice?.chosen, pane && parts.map(part => part.caption)]);
+  const project = open?.project, id = page ? open?.page : undefined;
   // A status or widths refresh must not detach the controls and dismiss an open list.
   const choose = useMemo(() => {
     const send = (what: string) => (value: string) => {
-      if (project && pane) post('choose', { project, tab: pane.tab, what, value });
+      if (project && pane) post('choose', { project, ...(id && { page: id }), tab: pane.tab, what, value });
     };
-    return { view: send('view'), note: send('note') };
-  }, [project, pane]);
+    return { choice: send('choice'), view: send('view'), note: send('note') };
+  }, [project, pane, id]);
   const [fitted, setFitted] = useState(true);
   const several = parts.length > 1;
   const group = useMemo(() => {
@@ -38,7 +46,7 @@ export function Drawings({ pane, parts, project, identity, visible }: {
         target = '';
         waiting = false;
         for (const view of views) view.highlight(entity);
-        post('picked', { room: 'side', entity });
+        post('picked', { room, entity });
       },
       fit(view: DrawingView, atFit: boolean) {
         if (atFit) moved.delete(view);
@@ -46,18 +54,24 @@ export function Drawings({ pane, parts, project, identity, visible }: {
         setFitted(!moved.size);
       },
     };
-  }, [several]);
+  }, [several, room]);
 
   useLayoutEffect(() => {
-    on('marked', ({ room, entities }) => {
-      if (room === 'page') return;
-      for (const view of group.views) view.marked(entities);
-    });
-    onStayed(group.went);
-  }, [group]);
+    active.set(room, group.views);
+    if (!page) onStayed(group.went);
+    return () => { active.delete(room); };
+  }, [group, room, page]);
 
   const drawings = parts.map((part, i) => <DrawingPane key={i} {...part} group={group} visible={visible} />);
+  const content = pane?.none != null ? <div className="pane-none">{pane.none}</div> :
+      <div className="drawings" key={identity} data-several={several || undefined} onDoubleClick={group.enter}
+        onKeyDown={event => { if (event.key === 'Enter') group.enter(); }}>
+        {drawings[0]}
+        {several && <div className="drawing-column">{drawings.slice(1)}</div>}
+      </div>;
   return <>
+    {page && content}
+    {pane?.choice && <ChoiceRow choice={pane.choice} choose={choose.choice} wait={page} />}
     {pane && <div className="pane-tools">
       {pane.views.length > 1 && <Choice label="View" chosen={pane.view}
         items={pane.views.map(({ id, title }) => ({ id, text: title }))} choose={choose.view} />}
@@ -69,11 +83,6 @@ export function Drawings({ pane, parts, project, identity, visible }: {
         ? <button className="fade" key={i} dir="auto" onClick={() => choose.note(text)}>{text}</button>
         : <div key={i} className="fade" dir="auto">{text}</div>)}
     </div>}
-    {pane?.none != null ? <div className="pane-none">{pane.none}</div> :
-      <div className="drawings" key={identity} data-several={several || undefined} onDoubleClick={group.enter}
-        onKeyDown={event => { if (event.key === 'Enter') group.enter(); }}>
-        {drawings[0]}
-        {several && <div className="drawing-column">{drawings.slice(1)}</div>}
-      </div>}
+    {!page && content}
   </>;
 }
