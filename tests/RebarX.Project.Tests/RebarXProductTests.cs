@@ -281,8 +281,7 @@ namespace RebarX.Project.Tests
             OpenProject project = Open(Simple);
             WorkbookSnapshot given = project.Edits.Current;
             AddPile(project);
-            // The pile's last ring gap, which the bottom ring shortens, is all there is to say of it (#2470).
-            Assert.Equal(new[] { PileRules.RingGapsDiffer }, (await project.Work.ValidateAsync(given, default)).Findings.Select(f => f.RuleId));
+            Assert.Empty((await project.Work.ValidateAsync(given, default)).Findings);
             Assert.Contains((await project.Work.ValidateAsync(project.Edits.Current, default)).Findings, f => f.RuleId != PileRules.RingGapsDiffer);
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => project.Work.ValidateAsync(given, new CancellationToken(true)));
         }

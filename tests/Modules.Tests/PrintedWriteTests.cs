@@ -258,6 +258,15 @@ namespace Modules.Tests
             }
         }
 
+        /// <summary>One that never comes out as meant, as where a sheet's columns are held, does not keep Excel busy for good.</summary>
+        [Fact]
+        public void A_width_that_never_fits_is_given_up()
+        {
+            int times = 0;
+            PrintedWrite.FitWidth(5, 30, _ => ++times > 9 ? 30 : 60);
+            Assert.Equal(4, times);
+        }
+
         /// <summary>One that Excel cannot measure is set once.</summary>
         [Fact]
         public void A_width_that_is_not_told_is_left()

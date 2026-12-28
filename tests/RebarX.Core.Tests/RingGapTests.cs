@@ -1,0 +1,150 @@
+using System.Linq;
+using mbi.rebarx.core;
+using RebarX.Core.Tests.Support;
+using Xunit;
+
+namespace RebarX.Core.Tests
+{
+    /// <summary>
+    /// Z-09 (#2470): the owner's choice of 2026-12-28. It warns where a gap between rings is wider than the Spacing typed, or where all of a
+    /// zone's gaps changed. Each case that stays silent has a test by its name. The pile: an 18 m cage, its first ring 75 mm down.
+    /// </summary>
+    public class RingGapTests
+    {
+        private const RingDistribution Bottom = RingDistribution.FromTopWithBottomRing, Even = RingDistribution.EvenWithBothEnds, Top = RingDistribution.FromTop;
+
+        // ---- Silent ----
+
+        [Fact]
+        public void Silent_a_shorter_last_gap_above_the_bottom_ring()
+        {
+            PileSchedule schedule = Build(Bottom, (0, 18000, 2000));
+            Expect.Only(schedule);
+            Assert.Equal(new[] { 2000.0, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 1925 }, Gaps(schedule));
+        }
+
+        [Fact]
+        public void Silent_a_shorter_last_gap_in_each_of_several_zones()
+        {
+            PileSchedule schedule = Build(Bottom, (0, 9000, 2000), (9000, 18000, 2500));
+            Expect.Only(schedule);
+            Assert.Equal(new[] { 2000.0, 2000, 2000, 2000, 925, 2500, 2500, 2500, 1500 }, Gaps(schedule));
+        }
+
+        [Fact]
+        public void Silent_from_top_alone_which_leaves_the_bottom_of_the_zone_without_a_ring()
+        {
+            PileSchedule schedule = Build(Top, (0, 18000, 2000));
+            Expect.Only(schedule);
+            Assert.Equal(16075.0, Levels(schedule).Last());         // 1,925 above the bottom
+        }
+
+        [Fact]
+        public void Silent_a_shorter_gap_from_a_zone_from_top_to_the_next()
+        {
+            PileSchedule schedule = Build(Top, (0, 9000, 2000), (9000, 18000, 3000));
+            Expect.Only(schedule);
+            Assert.Equal(new[] { 2000.0, 2000, 2000, 2000, 925, 3000, 3000, 3000 }, Gaps(schedule));
+        }
+
+        [Fact]
+        public void Silent_even_rings_where_the_spacing_divides_the_zone()
+        {
+            PileSchedule schedule = Build(Even, (0, 18000, 3585));
+            Expect.Only(schedule);
+            Assert.Equal(new[] { 3585.0, 3585, 3585, 3585, 3585 }, Gaps(schedule));
+        }
+
+        [Fact]
+        public void Silent_a_zone_with_one_ring_and_no_gap()
+        {
+            PileSchedule schedule = Build(Top, (0, 1500, 2000), (1500, 18000, 2000));
+            Expect.Only(schedule);
+            Assert.Equal(1425.0, Gaps(schedule).First());           // from the one ring to the next zone's first
+        }
+
+        [Fact]
+        public void Silent_a_last_gap_cut_short_at_the_toe_which_Z_06_tells()
+        {
+            Input input = Of(Bottom, (0, 18000, 2000));
+            input.Piles[0] = new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -20.5);
+            input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -20.5);
+            input.Preferences = new PilePreferences(18000, 40, 60, 40, 100, maxLiftedCageLength: Input.AnyCage);
+            PileSchedule schedule = input.Build();
+            Expect.Only(schedule, PileRules.TransverseAboveToe);
+            Assert.Equal(1850.0, Gaps(schedule).Last());
+        }
+
+        // ---- Told ----
+
+        [Fact]
+        public void Told_even_rings_since_every_gap_changes()
+        {
+            PileSchedule schedule = Build(Even, (0, 18000, 2000));
+            Told(schedule, (0, 1991.667));
+            Assert.All(Gaps(schedule), gap => Assert.Equal(1991.667, gap, 3));
+        }
+
+        [Fact]
+        public void Told_only_the_zones_whose_every_gap_changed()
+        {
+            Told(Build(Even, (0, 9000, 2000), (9000, 18000, 1500)), (0, 1785));
+            Told(Build(Bottom, (0, 9000, 2000), (9000, 10000, 2000), (10000, 18000, 2500)), (1, 1000));
+        }
+
+        /// <summary>Its one gap is all it has, so the whole zone changed.</summary>
+        [Theory]
+        [InlineData(RingDistribution.FromTopWithBottomRing)]
+        [InlineData(RingDistribution.EvenWithBothEnds)]
+        public void Told_a_zone_shorter_than_its_spacing(RingDistribution option)
+            => Told(Build(option, (0, 1575, 2000), (1575, 18000, 3285)), (0, 1500));
+
+        /// <summary>No option leaves a gap wider than the Spacing, so Z-09's other cause has no case today: Expect.ZonesAgree holds it on every pile.</summary>
+        [Fact]
+        public void No_option_leaves_a_gap_wider_than_typed()
+        {
+            foreach (RingDistribution option in new[] { Bottom, Even, Top })
+                for (double joint = 100; joint < 18000; joint += 700)
+                {
+                    PileSchedule schedule = Build(option, (0, joint, 2000), (joint, 18000, 3000));
+                    double[] at = Levels(schedule);
+                    for (int i = 1; i < at.Length; i++)
+                        Assert.True(at[i] - at[i - 1] <= (at[i - 1] < joint - 0.001 ? 2000 : 3000) + 0.001, option + " " + joint + ": " + at[i - 1] + " to " + at[i]);
+                }
+        }
+
+        private static Input Of(RingDistribution option, params (double From, double To, double Spacing)[] zones)
+        {
+            var input = new Input { Preferences = Input.With(stock: 18000, rings: option) };
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 18000, 2);
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 18000, 16, 20);
+            input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 18000, 10, 150);
+            input.Rings.Clear();
+            for (int i = 0; i < zones.Length; i++)
+                input.Rings.Add(new RingZoneRow(i, "P1", zones[i].From, zones[i].To, 16, zones[i].Spacing));
+            input.Piles[0] = new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -20.575);
+            input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -20.575);
+            return input;
+        }
+
+        private static PileSchedule Build(RingDistribution option, params (double From, double To, double Spacing)[] zones) => Of(option, zones).Build();
+
+        private static double[] Levels(PileSchedule schedule) => Expect.Type(schedule, "P1").Rings.Select(r => r.At).OrderBy(at => at).ToArray();
+
+        private static double[] Gaps(PileSchedule schedule)
+        {
+            double[] at = Levels(schedule);
+            return at.Skip(1).Select((level, i) => System.Math.Round(level - at[i], 6)).ToArray();
+        }
+
+        // The zones Z-09 names, each a row and the gap made; no other finding.
+        private static void Told(PileSchedule schedule, params (int Row, double Gap)[] zones)
+        {
+            Expect.Only(schedule, PileRules.RingGapsDiffer);
+            Issue issue = Expect.Single(schedule, PileRules.RingGapsDiffer);
+            Assert.Equal(zones.Select(z => z.Row), issue.Cells.Select(c => c.Row));
+            for (int i = 0; i < zones.Length; i++)
+                Assert.Equal(zones[i].Gap, double.Parse(issue.Data["used" + (i + 1)], System.Globalization.CultureInfo.InvariantCulture), 3);
+        }
+    }
+}
