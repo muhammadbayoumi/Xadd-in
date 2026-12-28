@@ -187,7 +187,7 @@ namespace RebarX.UI.Tests.Drawing
             }
 
             // Sheet 2 draws the sections, so its title block still names them.
-            Assert.Contains("24 PILES \u00B7 DIA. 1500 \u00B7 CAGE 18000 \u00B7 ELEVATION AND SECTIONS", TitleBlockTexts(sheet));
+            Assert.Contains("24 PILES \u00B7 DIAMETER 1500 \u00B7 CAGE 18000 \u00B7 ELEVATION AND SECTIONS", TitleBlockTexts(sheet));
         }
 
         [Fact]
@@ -707,7 +707,7 @@ namespace RebarX.UI.Tests.Drawing
 
             string[] texts = TitleBlockTexts(sheet);
             Assert.Contains("PILE TYPE P1: REINFORCEMENT DETAILS", texts);
-            Assert.Contains("24 PILES \u00B7 DIA. 1200 \u00B7 CAGE 18000 \u00B7 ELEVATION", texts);
+            Assert.Contains("24 PILES \u00B7 DIAMETER 1200 \u00B7 CAGE 18000 \u00B7 ELEVATION", texts);
             Assert.Contains("PRJ-RX-P1-02", texts);
             Assert.Contains("2 OF 4", texts);
 
@@ -836,7 +836,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             // Four's zones with no ring zone: C shows no detail, and keeps its details box empty, a slot.
             PlatformSheet sheet = Sheet3(Four(1200, Array.Empty<RingZoneRow>()));
-            Assert.Contains("24 PILES \u00B7 DIA. 1200 \u00B7 CAGE 18000 \u00B7 SECTIONS AND SPIRAL DETAILS", TitleBlockTexts(sheet));
+            Assert.Contains("24 PILES \u00B7 DIAMETER 1200 \u00B7 CAGE 18000 \u00B7 SECTIONS AND SPIRAL DETAILS", TitleBlockTexts(sheet));
             Assert.Equal(new[] { "details-A", "details-B", "details-D" }, Named(sheet, "details-").Select(v => v.Id));
         }
 
@@ -1307,17 +1307,12 @@ namespace RebarX.UI.Tests.Drawing
             PlatformSheet three = Sheet3(type), two = Sheet2(type, 4);
             string[] texts = TitleBlockTexts(three);
             Assert.Contains("PILE TYPE P1: SECTIONS", texts);
-            Assert.Contains("24 PILES \u00B7 DIA. 1200 \u00B7 CAGE 18000 \u00B7 SECTIONS, SPIRAL AND RING DETAILS", texts);
+            Assert.Contains("24 PILES \u00B7 DIAMETER 1200 \u00B7 CAGE 18000 \u00B7 SECTIONS, SPIRAL AND RING DETAILS", texts);
             Assert.Contains("PRJ-RX-P1-03", texts);
             Assert.Contains("3 OF 4", texts);
 
-            // The paper space is sheet 2's but for the title block and the line that sends the reader here: the frame, its grid
-            // and every block in the same place, holding the same (the owner on #660: the notes in the same place on every sheet).
-            Scene paper3 = three.Viewports[0].Scene, paper2 = two.Viewports[0].Scene;
-            Assert.Equal(paper2.Layers.Select(l => l.Id).Where(id => id != RebarXSheet2.SeeSectionsId), paper3.Layers.Select(l => l.Id));
-            foreach (Layer layer in paper2.Layers.Where(l => l.Id != "block.title" && l.Id != RebarXSheet2.SeeSectionsId))
-                Assert.Equal(layer.Primitives.Select(p => (p.Bounds, (p as Label)?.Text)),
-                             paper3.Layers.Single(l => l.Id == layer.Id).Primitives.Select(p => (p.Bounds, (p as Label)?.Text)));
+            // The notes stay fixed (#660). The legend takes its height from this sheet's entries.
+            RebarXScheduleSheetTests.SamePaper(two.Viewports[0], three.Viewports[0]);
         }
 
         [Fact]

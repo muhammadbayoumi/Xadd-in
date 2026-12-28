@@ -133,7 +133,7 @@ namespace mbi.rebarx.ui.drawing
             var size = RebarXSheet2.Size;
             var heading = new RebarXSheet2.SheetTitle("PILE TYPE " + fit.type.Mark + ": NOTES AND REFERENCES", "NOTES AND REFERENCES", fit.Sheets);
             var paper = RebarXSheet2.Paper(fit.type, heading, titleBlock, fit.Notes, parties, fit.revisions, fit.References,
-                                           fit.keyPlan, fit.Sheets, version, size, projectWidth);
+                                           fit.keyPlan, fit.Sheets, version, size, projectWidth, Array.Empty<Scene>());
             var layers = paper.Layers.ToList();
             var boxes = new List<(SheetBlock, Bounds)>();
             Bounds room = RebarXSheet3.Room;

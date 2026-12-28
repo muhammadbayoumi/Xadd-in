@@ -97,7 +97,8 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(string.Join(" ", notes.Select(s => s.Trim())), string.Join(" ", printed.Select(l => l.Text)));
         }
 
-        private static double Room(double plan) => RebarXSheet2.BlocksColumn.Height - plan - 11 * SheetBlocks.GapMm
+        private static double Room(double plan) => RebarXSheet2.BlocksColumn.Height - plan - 12 * SheetBlocks.GapMm
+            - SheetBlockContent.LegendHeightMm(13)
             - 6 * SheetBlockContent.PartyHeightMm() - SheetBlockContent.TitleBlockHeightMm()
             - SheetBlockContent.ProjectHeightMm() - SheetBlockContent.RevisionsHeightMm(5, 0);
 
@@ -107,7 +108,7 @@ namespace RebarX.UI.Tests.Drawing
         private static IEnumerable<Label> Words(PlatformSheet sheet) => sheet.Viewports[0].Scene.Layers
             .Where(l => l.Id != "sheet.grid").SelectMany(l => l.Primitives).OfType<Label>();
         private static string[] Column(PlatformSheet sheet) => sheet.Viewports[0].Scene.Layers
-            .Where(l => l.Id.StartsWith("block.") && l.Id != "block.title").SelectMany(l => l.Primitives)
+            .Where(l => l.Id.StartsWith("block.") && l.Id != "block.title" && l.Id != "block.legend").SelectMany(l => l.Primitives)
             .OfType<Label>().Select(l => l.Text).ToArray();
 
         /// <summary>One extra document moves the full list to sheet 5. All four sheets keep the minimum capital height.</summary>
@@ -130,6 +131,19 @@ namespace RebarX.UI.Tests.Drawing
                 RebarXSheet3.Of(Type, Title, fit.Notes, Parties, Revisions, fit.References, Plan, 5, "v", width),
                 RebarXScheduleSheet.Of(Type, Title, fit.Notes, Parties, Revisions, fit.References, Plan, 5, "v", width),
                 lists };
+            var common = new[] { "NTS", "REV", "CHK", "APP", "NO." };
+            string[] Symbols(PlatformSheet sheet) => sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "block.legend")
+                .Primitives.OfType<Label>().Where((_, i) => i % 2 == 0).Select(l => l.Text).ToArray();
+            Assert.Equal(new[] { "26 H32", "13\u00D72H32", "@", "43.75d", "L", "(01)", "0.425" }.Concat(common), Symbols(sheets[0]));
+            Assert.Equal(new[] { "52 H32", "13\u00D72H32", "@", "50d", "L", "A", "(01)" }.Concat(common), Symbols(sheets[1]));
+            foreach (var sheet in sheets.Skip(2)) Assert.Equal(new[] { "43.75d" }.Concat(common), Symbols(sheet));
+            Bounds[] FixedBlocks(PlatformSheet sheet) => sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "sheet.blocks")
+                .Primitives.OfType<Polyline>().Take(11).Select(p => p.Bounds).ToArray();
+            foreach (var sheet in sheets)
+            {
+                Assert.Equal(FixedBlocks(sheets[0]), FixedBlocks(sheet));
+                Assert.Contains(Words(sheet), l => l.Text.Contains("DIAMETER 1000"));
+            }
             // #2589 removes the exception for the old title block.
             foreach (var sheet in sheets)
                 foreach (var view in sheet.Viewports)

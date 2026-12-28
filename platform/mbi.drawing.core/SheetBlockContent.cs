@@ -294,7 +294,7 @@ namespace mbi.platform.drawing
             if (lines == null) throw new ArgumentNullException(nameof(lines));
             Fits(box, NotesHeightMm(lines.Count));
             var primitives = new List<Primitive>();
-            double y = box.MaxY - Band - 4;
+            double y = FirstNoteBaseline(box);
             int number = 0;
             foreach (string line in lines)
             {
@@ -308,6 +308,35 @@ namespace mbi.platform.drawing
                     }
                     AddText(primitives, box.MinX + NoteTextInsetMm, y, line.Trim(), NoteTextMm, LabelAlignment.BottomLeft, SheetRoles.Text);
                 }
+                y -= NotePitchMm;
+            }
+            return primitives.AsReadOnly();
+        }
+
+        private static double FirstNoteBaseline(Bounds box) => box.MaxY - Band - 4;
+
+        /// <summary>The legend uses the same line spacing and margins as the notes.</summary>
+        public static double LegendHeightMm(int entries)
+        {
+            if (entries < 1) throw new ArgumentOutOfRangeException(nameof(entries));
+            return NotesHeightMm(entries);
+        }
+
+        /// <summary>Draws the symbols and their meanings below the legend band.</summary>
+        public static IReadOnlyList<Primitive> Legend(Bounds box, IReadOnlyList<SheetLegendEntry> entries)
+        {
+            if (entries == null) throw new ArgumentNullException(nameof(entries));
+            Fits(box, LegendHeightMm(entries.Count));
+            var primitives = new List<Primitive>();
+            double x = box.MinX, y = FirstNoteBaseline(box);
+            foreach (var entry in entries)
+            {
+                if (entry.Level)
+                    primitives.Add(new Polyline(default(EntityRef), new[] { new Point2(x + 4.1, y),
+                        new Point2(x + NoteNumberInsetMm, y + 2), new Point2(x + 5.2, y + 2) }, true, Rule));
+                AddText(primitives, x + (entry.Level ? 7 : NoteNumberInsetMm), y, entry.Symbol,
+                        NoteTextMm, LabelAlignment.BottomLeft, SheetRoles.Text);
+                AddText(primitives, x + 26, y, entry.Meaning, NoteTextMm, LabelAlignment.BottomLeft, SheetRoles.Text);
                 y -= NotePitchMm;
             }
             return primitives.AsReadOnly();

@@ -192,7 +192,7 @@ namespace Platform.Tests.Drawing
         public void OwnerOrder_BottomToTop()
         {
             Assert.Equal(new[] { "title", "code", "contractor", "contractor-designer", "owner-consultant", "owner-designer", "pmo",
-                                 "project", "owner", "revisions", "references", "notes", "keyplan" },
+                                 "project", "owner", "revisions", "references", "notes", "legend", "keyplan" },
                          SheetBlocks.OwnerOrder);
         }
 
@@ -378,6 +378,49 @@ namespace Platform.Tests.Drawing
             Assert.Equal(new Bounds(570, 100, 831, 148), Lines(drawn).Single(p => p.Closed).Bounds);
             Assert.Equal(145, Text(drawn, "ISSUE 6").Anchor.Y, Digits);
             Assert.Throws<ArgumentException>(() => SheetBlockContent.Revisions(Bottom(Box, 30), Revisions(7), RevisionColumns.All, 3));
+        }
+
+        /// <summary>Both columns require visible text.</summary>
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void LegendText(string blank)
+        {
+            Assert.ThrowsAny<ArgumentException>(() => new SheetLegendEntry(blank, "NUMBER"));
+            Assert.ThrowsAny<ArgumentException>(() => new SheetLegendEntry("NO.", blank));
+        }
+
+        /// <summary>The legend shares the notes' baselines and type size.</summary>
+        [Fact]
+        public void Legend()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => SheetBlockContent.LegendHeightMm(0));
+            foreach (var (count, height) in new[] { (1, 11.4), (2, 15.8), (12, 59.8), (13, 64.2) })
+                Assert.Equal(height, SheetBlockContent.LegendHeightMm(count), 8);
+            var entries = Enumerable.Range(1, 5).Select(i => new SheetLegendEntry("S" + i, "M" + i, i == 3)).ToArray();
+            var box = Bottom(Box, SheetBlockContent.LegendHeightMm(entries.Length));
+            Assert.Throws<ArgumentException>(() => SheetBlockContent.Legend(Bottom(Box, box.Height - 0.1), entries));
+            var drawn = SheetBlockContent.Legend(box, entries);
+            var notes = SheetBlockContent.Notes(box, entries.Select(e => e.Meaning).ToArray());
+            Assert.Equal(10, Labels(drawn).Count());
+            foreach (var entry in entries)
+            {
+                var note = Text(notes, entry.Meaning);
+                foreach (var label in new[] { Text(drawn, entry.Symbol), Text(drawn, entry.Meaning) })
+                {
+                    double inset = label.Text == entry.Meaning ? 26 : entry.Level ? 7 : 3;
+                    Assert.Equal(new Point2(box.MinX + inset, note.Anchor.Y), label.Anchor);
+                    Assert.Equal(note.Em, label.Em);
+                    Assert.Equal(LabelAlignment.BottomLeft, label.Alignment);
+                    Assert.Equal(SheetRoles.Text, label.Role);
+                }
+            }
+            var triangle = Assert.Single(Lines(drawn));
+            Assert.True(triangle.Closed);
+            Assert.Equal(SheetRoles.TableRule, triangle.Stroke.Role);
+            double x = box.MinX, y = Text(drawn, "S3").Anchor.Y;
+            Assert.Equal(new[] { new Point2(x + 4.1, y), new Point2(x + 3, y + 2), new Point2(x + 5.2, y + 2) }, triangle.Points);
         }
 
         // ---- references, notes, party, title block, code --------------------------------------------------------
