@@ -303,8 +303,42 @@ namespace Window.Web.Tests
         public event Action StatusChanged;
         public event Action<PagePlace> Going { add { } remove { } }
         public event Action<string> BodyChanged { add { } remove { } }
+        void IProductPages.Opened(string pageId) => order.Add("opened " + pageId);
+
+        [Fact]
+        public void Only_showing_a_different_project_or_page_calls_Opened_before_both_bodies()
+        {
+            Content = pages.Content;
+            using var other = new WindowFrameTests { Content = Content };
+            using var frame = new WindowFrame(sent.Add, later.Enqueue, regions);
+            void Check(WindowFrameTests owner, params string[] expected)
+            {
+                while (later.Count > 0) later.Dequeue()();
+                Assert.Equal(expected, owner.order);
+                owner.order.Clear();
+            }
+
+            frame.Add(new FrameProject(project, this, Array.Empty<string>()));
+            frame.ShowPane(true);
+            Check(this, "opened ducts", "ducts", "drawing");
+            frame.Add(new FrameProject(other.project, other, Array.Empty<string>()));
+            Check(other);
+            frame.Open(other.project.Key, "ducts");
+            Check(other, "opened ducts", "ducts", "drawing");
+            frame.Ready();
+            Check(other, "ducts", "drawing");
+            frame.Open(other.project.Key, "fittings");
+            Check(other, "opened fittings", "fittings");
+            frame.Open(other.project.Key, "ducts");
+            Check(other, "opened ducts", "ducts");
+            frame.Remove(other.project.Key);
+            Check(this, "opened ducts", "ducts", "drawing");
+            frame.Remove(project.Key);
+            Check(this);
+            Assert.Empty(other.order);
+        }
         private int reads;
-        public PageData Body(string id) { reads++; return new StartBody("Now shown"); }
+        public PageData Body(string id) { reads++; order.Add(id); return new StartBody("Now shown"); }
         public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
         void IProductPages.Typing(TypedRow row) { }
 

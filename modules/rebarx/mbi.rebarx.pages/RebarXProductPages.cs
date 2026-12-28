@@ -107,7 +107,8 @@ namespace mbi.rebarx.pages
             Prepare(read);
             return RebarXTabs.Drawing(_sheets, _cage.CageType, _view, type => Choose(type),
                 view => { _view = view; BodyChanged?.Invoke(RebarXTabs.DrawingId); },
-                whyNone: _sheets == null ? RebarXWords.Unread(_work.ReadOf) : null);
+                whyNone: _sheets == null ? RebarXWords.Unread(_work.ReadOf) : null,
+                cage: OnCage ? Content.Page(RebarXPages.CagePage).Selection.Current : null, onCage: OnCage);
         }
 
         private void Choose(string type, bool fromCage = false)
@@ -124,6 +125,16 @@ namespace mbi.rebarx.pages
             BodyChanged?.Invoke(RebarXTabs.DrawingId);
         }
 
+        private string _opened;
+        private bool OnCage => _opened == RebarXPages.CagePage;
+
+        public void Opened(string pageId)
+        {
+            bool wasOnCage = OnCage;
+            _opened = pageId;
+            if (wasOnCage != OnCage) BodyChanged?.Invoke(RebarXTabs.DrawingId);
+        }
+
         private void Selected(object sender, SelectionChangedEventArgs args)
         {
             var before = _bodies.Selected;
@@ -132,6 +143,7 @@ namespace mbi.rebarx.pages
             Follow(selected: true);
             if (!before.Equals(_bodies.Selected)) BodyChanged?.Invoke(RebarXTabs.PlanId);
             if (_cage.CageType != choice) ChoiceChanged();
+            else if (OnCage && sender == Content.Page(RebarXPages.CagePage).Selection) BodyChanged?.Invoke(RebarXTabs.DrawingId);
         }
 
         private void Follow(bool selected = false)
