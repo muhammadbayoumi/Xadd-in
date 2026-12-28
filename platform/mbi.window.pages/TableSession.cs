@@ -401,7 +401,12 @@ namespace mbi.window.pages
             if (line.Row.IsNew && Refusal(line) == null) line.Reason = null;
             DropEmpty(line);
             Tell(edit, CellState.Written, null, new[] { (line, column) });
+            // What was refused is gone, and nobody would send the rest of the row.
+            if (ReadOnlyWords == null && IsReady(line)) Insert(0, new[] { line }, null, null);
         }
+
+        // A new row that is on its way nowhere, with a value of the user's and no refused text.
+        private bool IsReady(Line line) => _lines.Contains(line) && line.State == RowState.New && Unwritten(line) && Refusal(line) == null;
 
         /// <summary>
         /// Takes the text the user typed in a cell. Its answer is told before this returns; one that waits is told again when it has
@@ -669,7 +674,8 @@ namespace mbi.window.pages
                 cell.Refused = cell.Reason = null;
             }
             // A value that waits is taken over, though it is the same: its own edit can still be refused, or gives way to this one.
-            var same = plan.Covered.Where(at => taken.Contains(TypingOf(lines[at.Row], at.Header)) && !plan.Edits.Any(e => e.Row == at.Row && e.Header == at.Header))
+            // In a new row it is the user's from now on, though Add had copied the same.
+            var same = plan.Covered.Where(at => (taken.Contains(TypingOf(lines[at.Row], at.Header)) || lines[at.Row].State == RowState.New) && !plan.Edits.Any(e => e.Row == at.Row && e.Header == at.Header))
                 .Select(at => new CellEditedEventArgs(at.Row, at.Header, at.Row[at.Header], at.Row[at.Header]));
             foreach (var change in plan.Edits.Concat(same.ToList()))
             {
@@ -864,8 +870,7 @@ namespace mbi.window.pages
         private void SendClear(Edit edit)
         {
             foreach (Line line in edit.Local.Select(c => c.Line).Distinct())
-                if (line.State == RowState.New && Unwritten(line) && Refusal(line) == null)
-                    edit.Inserts.Add(line);
+                if (IsReady(line)) edit.Inserts.Add(line);
             if (edit.Inserts.Count > 0) Send(0, edit, "Clear");
             else if (edit.Parts.Count > 0) Send(0, edit, edit.Parts.Count == 1 ? "Edit " + edit.Parts[0].Header : "Clear");
             else
@@ -1327,7 +1332,8 @@ namespace mbi.window.pages
                 }
                 TakeKeptRead();
                 if (edit.Local.Count > 0 && edit.Paste == null) EndCells(edit, words, ticket, step);
-                if (edit.Paste == null) Tell(edit.Numbers[0], words == null ? CellState.Written : CellState.Refused, words, CellsOf(edit));
+                if (edit.Paste == null)
+                    foreach (int number in edit.Numbers) Tell(number, words == null ? CellState.Written : CellState.Refused, words, CellsOf(edit));
                 foreach (Line line in edit.Inserts) FollowInsert(line);
                 foreach (Edit clear in _clears.Where(c => c.Parts.All(p => p.Line.State != RowState.Adding)).ToList())
                 {
