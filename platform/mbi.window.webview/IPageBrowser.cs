@@ -47,6 +47,9 @@ namespace mbi.window.webview
         /// <summary>Whether the last question to the page was answered; true where none was asked.</summary>
         bool PageAnswered { get; }
 
+        /// <summary>Whether it has missed five turns, and still has not answered.</summary>
+        bool Hangs { get; }
+
         /// <summary>The browser was waited for long enough: disposing it ends its process first, unless it answers by then.</summary>
         void TakeAsHung();
 
