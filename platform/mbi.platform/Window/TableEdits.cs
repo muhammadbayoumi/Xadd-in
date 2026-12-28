@@ -39,13 +39,14 @@ namespace mbi.platform.window
         private bool _detached;
 
         private TableEdits(TableView view, EditService edits, string tableId, Func<NewRowRead, NewRowFill> fill,
-                           Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete, Func<EditTicket, TableSnapshot, string> refusalWords)
+                           Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete, Func<EditTicket, TableSnapshot, string> refusalWords,
+                           Func<RowCopied, IReadOnlyList<RowBeside>> rowsBeside)
         {
             _view = view;
             _editor = view.Editor;
             _edits = edits;
             _tableId = tableId;
-            _steps = new TableSteps(edits, _editor.Schema, this, refusalWords, SendSoon, fill, afterDelete);
+            _steps = new TableSteps(edits, _editor.Schema, this, refusalWords, SendSoon, fill, afterDelete, rowsBeside);
             _editor.CellEdited += OnCellEdited;
             _editor.EditsCommitted += OnEditsCommitted;
             _editor.DeleteRequested += OnDeleteRequested;
@@ -83,6 +84,7 @@ namespace mbi.platform.window
         /// Gives the cells the page sets on the rows left as the user deletes rows (<see cref="RowsDeleted"/>), such as a zone's
         /// number: sent with the delete as one step, so one undo brings both back (#1769). <c>null</c> sets nothing.
         /// </param>
+        /// <param name="rowsBeside">Other rows inserted with a copy's first name.</param>
         /// <param name="refusalWords">
         /// Gives the words a refused edit shows, from its ticket and the table as the service last read it, so a page can say
         /// it in its own terms (#1897). <c>null</c>, or a <c>null</c> it gives, shows the service's words.
@@ -91,14 +93,15 @@ namespace mbi.platform.window
         /// <exception cref="ArgumentException">The view shows another table.</exception>
         public static IDisposable Attach(TableView view, EditService edits, string tableId, Func<NewRowRead, NewRowFill> fill = null,
                                          Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete = null,
-                                         Func<EditTicket, TableSnapshot, string> refusalWords = null)
+                                         Func<EditTicket, TableSnapshot, string> refusalWords = null,
+                                         Func<RowCopied, IReadOnlyList<RowBeside>> rowsBeside = null)
         {
             if (view == null) throw new ArgumentNullException(nameof(view));
             if (edits == null) throw new ArgumentNullException(nameof(edits));
             if (tableId == null) throw new ArgumentNullException(nameof(tableId));
             if (!string.Equals(view.Editor.Schema.TableId, tableId, StringComparison.Ordinal))
                 throw new ArgumentException("The view shows '" + view.Editor.Schema.TableId + "', not '" + tableId + "'.", nameof(tableId));
-            return new TableEdits(view, edits, tableId, fill, afterDelete, refusalWords);
+            return new TableEdits(view, edits, tableId, fill, afterDelete, refusalWords, rowsBeside);
         }
 
         /// <summary>Detaches: the table sends nothing more, and a rebind already posted binds nothing.</summary>
@@ -132,7 +135,7 @@ namespace mbi.platform.window
 
         private void OnEditsCommitted(object sender, EditsCommittedEventArgs e)
         {
-            var step = new TableStep(e.Name);
+            var step = new TableStep(e.Name) { IsBlockEdit = true };
             foreach (CellEditedEventArgs edit in e.Edits) _steps.Add(step, edit);
             foreach (TableEditorRow row in e.Inserted) _steps.Insert(step, row);
             _steps.Send(step);

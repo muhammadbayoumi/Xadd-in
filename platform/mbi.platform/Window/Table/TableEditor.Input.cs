@@ -111,10 +111,10 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// The values of the last row shown that holds any, one the window added and Excel does not hold yet included; null for none.
+        /// The last row shown that holds a value, one the window added and Excel does not hold yet included; null for none.
         /// The «*» row is blank, so it is never the last.
         /// </summary>
-        internal IReadOnlyDictionary<string, CellValue> LastValues() => _rows.LastOrDefault(row => row.Values.Values.Any(value => !value.IsBlank))?.Values;
+        internal TableEditorRow LastRowWithValues() => _rows.LastOrDefault(row => row.Values.Values.Any(value => !value.IsBlank));
 
         /// <summary>
         /// Writes into a row the window added the values a page gives it (<see cref="TableEdits.Attach"/>): into the row and its

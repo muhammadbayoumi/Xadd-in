@@ -684,6 +684,37 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
+        public void Rows_beside_wait_for_the_first_name_even_when_the_insert_is_busy()
+        {
+            int calls = 0, written = 0;
+            var desk = new Desk(part => part.WithWords(new TablePartWords("Add", "New", "Empty")).WithAddCopyingLast()
+                .WithRowsBeside(copy =>
+                {
+                    calls++;
+                    copy.Written += () => written++;
+                    Assert.Equal(T("P2"), copy.Source[Pile]);
+                    Assert.Equal(T("P3"), copy.Values[Pile]);
+                    return new[] { new RowBeside(Caps, 1, new Dictionary<string, CellValue> { ["Cap"] = T("C2") }) };
+                }));
+            int id = desk.Session.Add();
+            desk.Store.InsertsBeforeFail = 0;
+            desk.Type(1, id, Length, "9");
+            desk.Type(2, id, Pile, "P3");
+            desk.Edits.RetryPending();
+            Assert.Equal(0, calls);
+            desk.Store.InsertsBeforeFail = 0;
+            desk.Later.Dequeue()();
+            Assert.Equal((1, 0), (calls, written));
+            desk.Edits.RetryPending();
+            Assert.Equal((1, 1), (calls, written));
+            Assert.Equal(2, desk.Edits.Current.Tables[Caps].Rows.Count);
+            desk.Type(3, id, Pile, "P4");
+            desk.Type(4, -1, Pile, "P5");
+            Paste(desk, -2, Pile, "P6\nP7", 5);
+            Assert.Equal(1, calls);
+        }
+
+        [Fact]
         public void A_busy_insert_keeps_only_the_newest_length_for_the_later_turn()
         {
             var desk = TakingRows();

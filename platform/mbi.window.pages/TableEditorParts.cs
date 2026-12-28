@@ -314,6 +314,9 @@ namespace mbi.platform.window
         /// <summary>Where the project holds an added row while the rest of its step waits, or null.</summary>
         internal RowRef Placed { get; set; }
 
+        // Keep the row itself so that a rename or deletion before the first name is seen.
+        internal TableEditorRow CopiedFrom { get; set; }
+
         /// <summary>The columns of that read.</summary>
         internal IReadOnlyList<string> ReadHeaders { get; private set; }
 

@@ -156,6 +156,123 @@ namespace RebarX.Pages.Tests
             Assert.Equal("1 error", Cell(session, "Checks", -1).Text);
         }
 
+        private static readonly string[] ZoneIds = { "LongitudinalZones", "SpiralZones", "RingZones" };
+
+        private RowSnapshot[] ZonesFor(string table, string name) =>
+            _project.Edits.Current.Tables[table].Rows.Where(row => row["Type"].Text == name).ToArray();
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Naming_an_added_type_copies_all_three_sets_of_zones_in_one_step(bool diameterFirst)
+        {
+            Open("12-three-types");
+            using var session = Session();
+            int id = session.Add();
+            if (diameterFirst) session.Type(1, id, "Diameter", "1300");
+            session.Type(2, id, "Type", "P4");
+            Assert.Equal(4, _project.Edits.Current.Tables["PileTypes"].Rows.Count);
+            foreach (var part in Cage.Tables)
+            {
+                var source = ZonesFor(part.Schema.TableId, "P3");
+                var copy = ZonesFor(part.Schema.TableId, "P4");
+                Assert.NotEmpty(source);
+                Assert.Equal(source.Length, copy.Length);
+                foreach (var column in part.Schema.Columns.Where(c => c.Header != "Type"))
+                    Assert.Equal(source.Select(r => r[column.Header]), copy.Select(r => r[column.Header]));
+            }
+            Assert.Equal(diameterFirst ? "1300" : "1500", Cell(session, "Diameter", id).Opens);
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.All(ZoneIds, table => Assert.Empty(ZonesFor(table, "P4")));
+            Assert.Equal(diameterFirst ? 4 : 3, _project.Edits.Current.Tables["PileTypes"].Rows.Count);
+            if (diameterFirst) Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.Equal(3, _project.Edits.Current.Tables["PileTypes"].Rows.Count);
+            if (diameterFirst) _project.Edits.Redo();
+            Assert.Equal(EditStatus.Written, _project.Edits.Redo().Status);
+            Assert.All(ZoneIds, table => Assert.NotEmpty(ZonesFor(table, "P4")));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Zones_are_read_at_naming_even_if_the_last_one_was_deleted(bool all)
+        {
+            Open("12-three-types");
+            using var session = Session();
+            int id = session.Add();
+            var batch = new EditBatch("Delete zones");
+            foreach (string table in ZoneIds)
+            foreach (var row in ZonesFor(table, "P3").Reverse().Take(all ? int.MaxValue : table == "RingZones" ? 1 : 0))
+                batch.DeleteRow(table, Ref(row));
+            Write(batch);
+            session.Type(1, id, "Type", "P4");
+            foreach (string table in ZoneIds)
+                Assert.Equal(ZonesFor(table, "P3").Length, ZonesFor(table, "P4").Length);
+            Assert.Equal(all, !_pages.Content.Page("pile-types").Banners.Any());
+        }
+
+        [Theory]
+        [InlineData("delete")]
+        [InlineData("rename")]
+        [InlineData("orphan")]
+        [InlineData("duplicate")]
+        [InlineData("empty line")]
+        public void Zones_are_left_alone_when_there_is_no_copy_to_make(string how)
+        {
+            Open("12-three-types");
+            using var session = Session();
+            if (how == "orphan") session.Delete(1, new[] { session.Rows.Last() });
+            int source = session.Rows.Last();
+            int id = how == "empty line" ? -1 : session.Add();
+            if (how == "delete") session.Delete(2, new[] { source });
+            if (how == "rename") session.Type(2, source, "Type", "P9");
+            var counts = ZoneIds.Select(t => _project.Edits.Current.Tables[t].Rows.Count).ToArray();
+            session.Type(3, id, "Type", how == "duplicate" ? "p3" : how == "orphan" ? "P3" : "P4");
+            Assert.Equal(counts, ZoneIds.Select(t => _project.Edits.Current.Tables[t].Rows.Count));
+            Assert.Empty(_pages.Content.Page("pile-types").Banners);
+            if (how == "duplicate")
+            {
+                Assert.NotEmpty(session.States[id].Reason);
+                Assert.Equal("1500", Cell(session, "Diameter", id).Opens);
+                Assert.Equal(3, _project.Edits.Current.Tables["PileTypes"].Rows.Count);
+                session.Type(4, id, "Type", "P4");
+                Assert.All(ZoneIds, table => Assert.NotEmpty(ZonesFor(table, "P4")));
+            }
+            else Assert.Equal(how == "orphan" ? "P3" : "P4", _project.Edits.Current.Tables["PileTypes"].Rows.Last().Key);
+        }
+
+        [Fact]
+        public void The_new_schedule_has_its_own_marks_and_one_extra_warning_for_count()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            int id = session.Add();
+            session.Type(1, id, "Type", "P4");
+            _pages.Typing(null);
+            var schedule = ((RebarXProject)_project.Work).Read.Schedule;
+            var source = schedule.Types.Single(t => t.Mark == "P3");
+            var copy = schedule.Types.Single(t => t.Mark == "P4");
+            Assert.NotEmpty(source.Bars);
+            Assert.Equal(source.Bars.Select(b => b.Mark.Replace("P3", "P4")), copy.Bars.Select(b => b.Mark));
+            Assert.Empty(Cell(session, "Pile count", id).Text);
+            var warning = Assert.Single(schedule.Issues);
+            Assert.Equal(mbi.rebarx.core.IssueSeverity.Warning, warning.Severity);
+            var cell = Assert.Single(warning.Cells);
+            Assert.Equal((copy.Row.Row, mbi.rebarx.core.PileTables.PileCount), (cell.Row, cell.Column));
+        }
+
+        [Fact]
+        public void Pasting_five_types_into_an_added_row_copies_no_zones()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            session.Paste(1, new[] { session.Add() }, new[] { "Type" }, new CopiedText("P4\nP5\nP6\nP7\nP8", null, false, false));
+            Assert.Equal(8, _project.Edits.Current.Tables["PileTypes"].Rows.Count);
+            foreach (string table in ZoneIds)
+                Assert.All(_project.Edits.Current.Tables[table].Rows, r => Assert.Contains(r["Type"].Text, new[] { "P1", "P2", "P3" }));
+            Assert.Empty(_pages.Content.Page("pile-types").Banners);
+        }
+
         [Fact]
         public void Add_copies_only_stored_values_except_the_key()
         {

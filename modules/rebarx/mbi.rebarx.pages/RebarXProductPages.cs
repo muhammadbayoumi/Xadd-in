@@ -96,6 +96,12 @@ namespace mbi.rebarx.pages
         public PageData Body(string pageOrTabId)
         {
             var input = _inputs.FirstOrDefault(page => page.Id == pageOrTabId);
+            if (input is PileTypesPage)
+            {
+                var part = ((TablesBody)input.Body()).Tables[0];
+                return new TablesBody(part.WithRowsBeside(PileTypesBody.Announcing(part,
+                    () => Content.Page(pageOrTabId), () => StatusChanged?.Invoke())));
+            }
             if (input != null) return input.Body();
             if (pageOrTabId != RebarXTabs.PlanId && pageOrTabId != RebarXTabs.DrawingId)
                 throw new ArgumentException("Unknown RebarX page or tab.", nameof(pageOrTabId));
@@ -176,7 +182,10 @@ namespace mbi.rebarx.pages
             {
                 if (page.Id == RebarXPages.CagePage) page.State = _cage.CageHasNoType() ? PageState.Empty : PageState.Content;
                 var definition = RebarXPages.Of(page.Id);
-                if (definition.CountsRows) page.Count = _work.ReadOf(definition.Tables[0].Schema).Snapshot?.Rows.Count;
+                if (!definition.CountsRows) continue;
+                int? count = _work.ReadOf(definition.Tables[0].Schema).Snapshot?.Rows.Count;
+                if (page.Id == RebarXPages.PileTypesPage && page.Count != count) page.Close(RebarXWords.CopiedZonesId);
+                page.Count = count;
             }
         }
 

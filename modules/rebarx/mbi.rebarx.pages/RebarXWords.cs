@@ -88,6 +88,11 @@ namespace mbi.rebarx.ui
 
         internal const string CageEmptyActionId = "rebarx.cage.add-type";
 
+        internal const string CopiedZonesId = "rebarx.copied-zones";
+
+        internal static string CopiedZones(string name, string source) =>
+            name + " starts with " + source + "'s bars and zones. Change them in Cage.";
+
         /// <summary>Pile types' banner once its first type is whole, which leads on to that type's bars in Cage (#1885).</summary>
         internal const string CageNextId = "rebarx.cage-next";
 

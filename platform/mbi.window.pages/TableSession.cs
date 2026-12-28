@@ -187,7 +187,8 @@ namespace mbi.window.pages
             _cells = new TableCells(part, separators);
             Headers = HeadersOf(part);
             _steps = new TableSteps(edits, part.Schema, this, (ticket, table) => Part.RefusalWords?.Invoke(ticket, table),
-                                    post, read => _filling.NewRow?.Invoke(read), deleted => Part.AfterDelete?.Invoke(deleted));
+                                    post, read => _filling.NewRow?.Invoke(read), deleted => Part.AfterDelete?.Invoke(deleted),
+                                    copy => Part.RowsBeside?.Invoke(copy));
             Read();
             Changes();
             _edits.ModelChanged += OnModelChanged;
@@ -918,6 +919,7 @@ namespace mbi.window.pages
             Line last = _lines.LastOrDefault(l => _told.ContainsKey(l.Id) && l.Row.Values.Values.Any(v => !v.IsBlank));
             Line line = Begin(id);
             line.Asked = true;
+            if (Part.AddCopiesLast && Part.RowsBeside != null) line.Row.CopiedFrom = last?.Row;
             foreach (var pair in Part.AddedRow(last?.Row.Values)) line.Row.Set(pair.Key, pair.Value);
         }
 
@@ -1125,7 +1127,7 @@ namespace mbi.window.pages
         private void Send(int number, Edit edit, string name)
         {
             if (number != 0) edit.Numbers.Add(number);
-            var step = new TableStep(name);
+            var step = new TableStep(name) { IsBlockEdit = edit.Paste != null };
             _sent.Add(step, edit);
             _sending = true;
             try

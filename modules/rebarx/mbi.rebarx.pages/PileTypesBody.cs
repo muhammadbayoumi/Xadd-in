@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
 using mbi.platform.editing;
+using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbi.window.core;
 using mbi.rebarx.ui.results;
 using mbi.window.pages;
 
@@ -23,7 +26,30 @@ namespace mbi.rebarx.pages
                 .WithDerived(results.TypeColumns(types))
                 .WithRefusalWords(KeyFaults.Refused)
                 .WithFaultsInFindings()
-                .WithAddCopyingLast());
+                .WithAddCopyingLast()
+                .WithRowsBeside(copy => CageZones.CopyZones(read, Source(copy), Name(copy))));
+        }
+
+        private static readonly string Type = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
+        private static string Source(RowCopied copy) => copy.Source == null ? null : PileInput.MarkOf(copy.Source[Type]);
+        private static string Name(RowCopied copy) => PileInput.MarkOf(copy.Values[Type]);
+
+        internal static Func<RowCopied, IReadOnlyList<RowBeside>> Announcing(TablePart part, Func<WindowPage> page, Action redraw)
+        {
+            return copy =>
+            {
+                var rows = part.RowsBeside(copy);
+                string words = rows.Count == 0 ? null : RebarXWords.CopiedZones(Name(copy), Source(copy));
+                copy.Written += () =>
+                {
+                    var types = page();
+                    if (types == null) return;
+                    if (words != null) types.Show(new PageBanner(RebarXWords.CopiedZonesId, words, BannerKind.Info));
+                    else if (!types.Close(RebarXWords.CopiedZonesId)) return;
+                    redraw();
+                };
+                return rows;
+            };
         }
     }
 }

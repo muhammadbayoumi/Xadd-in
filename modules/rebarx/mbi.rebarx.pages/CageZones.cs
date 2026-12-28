@@ -138,6 +138,35 @@ namespace mbi.rebarx.pages
             new PickList(RebarXTables.HeaderOf(schema.TableId, PileTables.Bar),
                          sizes.Select(size => size.ToString(TableNumbers.General, numbers)), v => v + " is not one of Settings' Bar sizes.");
 
+        // Read all three tables at naming. A single orphan under the new name owns the whole cage.
+        internal static IReadOnlyList<RowBeside> CopyZones(Func<TableSchema, ReadResult> read, string from, string to)
+        {
+            var rows = new List<RowBeside>();
+            if (string.IsNullOrEmpty(from) || string.IsNullOrEmpty(to)) return rows;
+            foreach (var schema in RebarXTables.All.Where(IsZoneTable))
+            {
+                var found = read(schema);
+                if (!found.Found) return Array.Empty<RowBeside>();
+                var table = found.Snapshot;
+                string type = RebarXTables.HeaderOf(schema.TableId, PileTables.Type);
+                if (table.Rows.Any(row => Matches(row[type], to))) return Array.Empty<RowBeside>();
+                foreach (var row in table.Rows.Where(r => Matches(r[type], from)))
+                {
+                    var values = new Dictionary<string, CellValue>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var column in schema.Columns)
+                    {
+                        string header = column.Header;
+                        var value = row[header];
+                        if (!value.IsBlank && TableReading.CheckCell(schema, header, value, row.Key, row.SheetRow) == null)
+                            values[header] = value;
+                    }
+                    values[type] = CellValue.FromText(to);
+                    rows.Add(new RowBeside(schema.TableId, table.BodyRowCount, values));
+                }
+            }
+            return rows;
+        }
+
         internal bool Fills(TableSchema schema) => _cageType != null && IsZoneTable(schema);
 
         // A TablePart captures its choice when made. A persistent view passes the current choice when it sends the row.

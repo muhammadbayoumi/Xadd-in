@@ -30,6 +30,7 @@ namespace mbi.window.pages
             NewRow = from.NewRow;
             Filled = from.Filled;
             AfterDelete = from.AfterDelete;
+            RowsBeside = from.RowsBeside;
             RefusalWords = from.RefusalWords;
             FaultsInFindings = from.FaultsInFindings;
             AddCopiesLast = from.AddCopiesLast;
@@ -154,6 +155,12 @@ namespace mbi.window.pages
             p.NewRow = newRow;
             p.Filled = PageData.Copy(PageData.Copy(filled, nameof(filled)).Select(header => p.Need(header, nameof(filled))), nameof(filled));
         });
+
+        /// <summary>Rows to insert with the first name of a row copied by Add, or null.</summary>
+        public Func<RowCopied, IReadOnlyList<RowBeside>> RowsBeside { get; private set; }
+
+        /// <summary>The same part, inserting other tables' rows when a copy gets its name.</summary>
+        public TablePart WithRowsBeside(Func<RowCopied, IReadOnlyList<RowBeside>> rowsBeside) => With(p => p.RowsBeside = rowsBeside);
 
         /// <summary>The same part, setting cells on the rows a delete leaves.</summary>
         public TablePart WithAfterDelete(Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete) => With(p => p.AfterDelete = afterDelete);

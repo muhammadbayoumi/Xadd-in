@@ -156,6 +156,60 @@ namespace RebarX.UI.Tests
             });
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Add_type_writes_zones_and_tells_where_they_came_from(bool diameterFirst)
+        {
+            var store = new Store();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.PileTypesPage).Single();
+                var grid = Grid(view);
+                int row = grid.RowCount - 1;
+                PressAdd(view, "Add pile type");
+                if (diameterFirst)
+                {
+                    Type(grid, row, "Diameter", "1300");
+                    Application.DoEvents();
+                }
+                Type(grid, row, "Type", "P2");
+                Application.DoEvents();
+                foreach (var schema in RebarXTables.All.Where(s => s.TableId.EndsWith("Zones")))
+                {
+                    var rows = store.Tables.Read(schema).Snapshot.Rows;
+                    Assert.Contains(rows, r => r["Type"].Text == "P2");
+                    Assert.Equal(rows.Count(r => r["Type"].Text == "P1"), rows.Count(r => r["Type"].Text == "P2"));
+                }
+                Assert.Contains(rig.Content.Content.Page(RebarXContent.PileTypesPage).Banners,
+                    b => b.Text == "P2 starts with P1's bars and zones. Change them in Cage.");
+                Type(grid, grid.RowCount - 1, "Type", "P3");
+                Application.DoEvents();
+                Assert.DoesNotContain(rig.Content.Content.Page(RebarXContent.PileTypesPage).Banners,
+                    b => b.Text.Contains("starts with"));
+            });
+        }
+
+        [Fact]
+        public void Add_leaves_a_refused_spiral_length_blank()
+        {
+            var example = Example.Rows();
+            example[PileTables.Spiral][0][2] = "abc";
+            var store = new Store(example);
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.PileTypesPage).Single();
+                var grid = Grid(view);
+                int row = grid.RowCount - 1;
+                PressAdd(view, "Add pile type");
+                Type(grid, row, "Type", "P2");
+                var rows = store.Tables.Read(RebarXTables.SpiralZones).Snapshot.Rows;
+                Assert.Equal(4, rows.Count);
+                Assert.True(rows[2]["Length"].IsBlank);
+                Assert.Equal(rows[1]["Length"], rows[3]["Length"]);
+            });
+        }
+
         [Fact]
         public void Add_copies_the_last_type_but_not_its_name()
         {

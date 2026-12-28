@@ -1113,7 +1113,8 @@ namespace mbi.rebarx.ui
             }
             if (part?.AfterDelete != null) afterDelete = deleted => PartOf(view, schema)?.AfterDelete?.Invoke(deleted);
             IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, fill, afterDelete,
-                part == null ? KeyFaults.Refused : part.RefusalWords);
+                part == null ? KeyFaults.Refused : part.RefusalWords,
+                part?.RowsBeside == null ? null : PileTypesBody.Announcing(part, () => Content?.Page(PileTypesPage), () => _context?.Redraw()));
             _attached.Add(attached);
             view.Disposed += (s, e) =>
             {
@@ -1250,7 +1251,9 @@ namespace mbi.rebarx.ui
                 WindowPage shown = Content.Page(page.Id);
                 if (shown == null) continue;
                 ReadResult read = ReadOf(page.Tables[0].Schema);
-                shown.Count = read.Found ? read.Snapshot.Rows.Count : (int?)null;
+                int? count = read.Found ? read.Snapshot.Rows.Count : (int?)null;
+                if (page.Id == PileTypesPage && shown.Count != count) shown.Close(RebarXWords.CopiedZonesId);
+                shown.Count = count;
             }
         }
 
@@ -1529,6 +1532,8 @@ namespace mbi.rebarx.ui
             if (id == PileTypesPage)
             {
                 LeadToCage(before);
+                var copied = before?.Banners.FirstOrDefault(b => b.Id == RebarXWords.CopiedZonesId);
+                if (copied != null) banners.Add(copied);
                 if (_leadsToCage != null) banners.Add(CageNext(_leadsToCage));
             }
             if (_noticePage == id) banners.Add(UndoNotice());
