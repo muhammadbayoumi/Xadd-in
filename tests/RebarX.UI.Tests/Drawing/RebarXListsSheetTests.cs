@@ -37,6 +37,66 @@ namespace RebarX.UI.Tests.Drawing
             Enumerable.Range(1, count).Select(i => "PROJECT NOTE " + i).ToArray());
         private static Reference[] Docs(int count) => Enumerable.Range(1, count).Select(i => new Reference(i, "LAYOUT", "D-" + i)).ToArray();
 
+        private static readonly string LongNote = string.Join(" ", Enumerable.Repeat("CHECK THE PILE MARK AGAINST THE LAYOUT.", 5));
+
+        /// <summary>Wrapping keeps the numbers beside the same notes and project continuations unnumbered.</summary>
+        [Fact]
+        public void MeasuredNotes()
+        {
+            var own = Notes(0);
+            var notes = own.Concat(new[] { " PROJECT NOTES:", " FIRST", "  " + LongNote }).ToArray();
+            Assert.Same(notes, RebarXListsSheet.Fit(Type, notes, own, Revisions, Docs(0), Plan, null).Notes);
+            var lines = RebarXListsSheet.Fit(Type, notes, own, Revisions, Docs(0), Plan, SheetFont.Width(Font)).Notes;
+            Label[] Printed(IReadOnlyList<string> text) => SheetBlockContent.Notes(
+                new Bounds(0, 0, RebarXSheet2.ColumnWidthMm, SheetBlockContent.NotesHeightMm(text.Count)), text).OfType<Label>().ToArray();
+            var labels = Printed(lines);
+            Assert.All(labels, l => Assert.True(l.Anchor.X + SheetFont.Width(Font)(l.Text) * l.Em <= RebarXSheet2.ColumnWidthMm - 1.5, l.Text));
+            string[] Numbers(Label[] all) => all.Where(l => l.Anchor.X == 3)
+                .Select(l => l.Text + all.Single(t => t.Anchor.Y == l.Anchor.Y && t != l).Text.Split(' ')[0]).ToArray();
+            Assert.Equal(Numbers(Printed(own)), Numbers(labels));
+            var project = lines.SkipWhile(s => s != " PROJECT NOTES:").Skip(1).ToArray();
+            Assert.True(project.Length > 1);
+            Assert.StartsWith(" FIRST CHECK", project[0]);
+            Assert.All(project.Skip(1), s => Assert.StartsWith("  ", s));
+            Assert.Equal("FIRST " + LongNote, string.Join(" ", project.Select(s => s.Trim())));
+        }
+
+        /// <summary>RebarX's own notes lose their fixed breaks and wrap by width, with or without the project's.</summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void OwnNotesWrap(bool project)
+        {
+            var own = new[] { "FIRST", " GOES ON.", LongNote };
+            var notes = project ? own.Concat(new[] { " PROJECT NOTES:", " LAST" }).ToArray() : own;
+            var lines = RebarXListsSheet.Fit(Type, notes, own, Revisions, Docs(0), Plan, SheetFont.Width(Font)).Notes;
+            Assert.Equal("FIRST GOES ON.", lines[0]);
+            var wrapped = lines.Skip(1).TakeWhile(s => s != " PROJECT NOTES:").ToArray();
+            Assert.True(wrapped.Length > 1);
+            Assert.All(wrapped.Skip(1), s => Assert.StartsWith(" ", s));
+            Assert.Equal(LongNote, string.Join(" ", wrapped.Select(s => s.Trim())));
+            Assert.Equal(project ? new[] { " PROJECT NOTES:", " LAST" } : new string[0], lines.Skip(1 + wrapped.Length));
+        }
+
+        /// <summary>The pointer counts whole notes and the full list preserves every word across columns.</summary>
+        [Fact]
+        public void WrappedLists()
+        {
+            var project = Enumerable.Range(1, 40).Select(i => "MARK" + i + " " + LongNote).ToArray();
+            var notes = SheetNotes.Lines(Type, Trial.Preferences, project);
+            var fit = RebarXListsSheet.Fit(Type, notes, Notes(0), Revisions, Docs(0), Plan, SheetFont.Width(Font));
+            int left = fit.ProjectNotesLeft;
+            Assert.InRange(left, 2, project.Length - 1);
+            Assert.Equal(" AND " + left + " MORE PROJECT NOTES: SEE SHEET 5.", fit.Notes.Last());
+            Assert.Equal(string.Join(" ", project.Take(project.Length - left)),
+                string.Join(" ", fit.Notes.Take(fit.Notes.Count - 1).SkipWhile(s => s != " PROJECT NOTES:").Skip(1).Select(s => s.Trim())));
+            var extra = RebarXListsSheet.Of(fit, Title, Parties, "v");
+            Assert.Equal(0, extra.UnprintedNotes);
+            var printed = extra.Sheet.Viewports[0].Scene.Layers.Where(l => l.Id.StartsWith("lists.notes."))
+                .SelectMany(l => l.Primitives).OfType<Label>().Where(l => !int.TryParse(l.Text.TrimEnd('.'), out _));
+            Assert.Equal(string.Join(" ", notes.Select(s => s.Trim())), string.Join(" ", printed.Select(l => l.Text)));
+        }
+
         private static double Room(double plan) => RebarXSheet2.BlocksColumn.Height - plan - 11 * SheetBlocks.GapMm
             - 6 * SheetBlockContent.PartyHeightMm() - SheetBlockContent.TitleBlockHeightMm()
             - SheetBlockContent.ProjectHeightMm() - SheetBlockContent.RevisionsHeightMm(5, 0);
