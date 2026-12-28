@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.IO;
+using System.Threading.Tasks;
 using mbi.platform;
 using mbi.platform.projects;
 using mbi.platform.validation;
@@ -130,6 +131,129 @@ namespace RebarX.UI.Tests
                 Assert.Equal(500, opened.SpiralIntoCapLength);
             }
             finally { Directory.Delete(folder, true); }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Section_settings_survive_saving_and_switching_profiles(bool legacy)
+        {
+            var host = new NoHost();
+            var product = new RebarXProduct(() => DateTimeOffset.Now, SheetFontFile.Read);
+            using var projects = new Projects(new[] { product }, new ProjectFiles(), TextHasher.Instance, host, host, () => DateTimeOffset.Now, TimeSpan.Zero);
+            string folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+            try
+            {
+                string sourceFile = Path.Combine(folder, "older.xlsx");
+                if (legacy)
+                {
+                    using (var source = GetType().Assembly.GetManifestResourceStream("Cases/01-simple-pile.xlsx"))
+                    using (var target = File.Create(sourceFile)) source.CopyTo(target);
+                    var original = (await projects.OpenAsync(sourceFile)).Project;
+                    Assert.Equal(SectionProfile.Standard, PileInput.Read(original.Edits.Current).Project.Preferences.Sections.Profile);
+                    var tables = original.FileAsOpened.Tables.ToArray();
+                    projects.Close(original);
+                    // Existing tables keep their physical columns. Simulate the user appending just the 17 new headers in Excel.
+                    int index = Array.FindIndex(tables, t => t.TableId == PileTables.Settings);
+                    TableContent old = tables[index];
+                    string[] added = RebarXTables.Settings.Columns.Select(c => c.Header).SkipWhile(h => h != "Section profile").ToArray();
+                    Assert.Equal(17, added.Length);
+                    Assert.Empty(added.Intersect(old.Headers));
+                    tables[index] = new TableContent(old.TableId, old.ExcelName, old.HeaderRow, old.Headers.Concat(added).ToArray(),
+                        old.Rows.Select(r => r.Concat(Enumerable.Repeat(CellValue.Empty, added.Length)).ToArray()).ToArray());
+                    sourceFile = Path.Combine(folder, "extended.xlsx");
+                    File.WriteAllBytes(sourceFile, ProjectFileWriter.Write(product.Format, new ProjectFileContent(tables)));
+                }
+                var project = legacy ? (await projects.OpenAsync(sourceFile)).Project : projects.New(product);
+                var row = project.Edits.Current.Tables[PileTables.Settings].Rows.Single();
+                var at = new RowRef(row.Key, row.SheetRow);
+                if (!legacy) Assert.Equal("Standard", row["Section profile"].Text);
+                Assert.Equal(SectionProfile.Standard, PileInput.Read(project.Edits.Current).Project.Preferences.Sections.Profile);
+                Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Choose custom annotations")
+                    .Set(PileTables.Settings, at, "Section profile", CellValue.FromText("Custom"))
+                    .Set(PileTables.Settings, at, "Section cover", CellValue.FromBoolean(false))
+                    .Set(PileTables.Settings, at, "Main bar leader", CellValue.FromBoolean(true))).Status);
+                Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Show standard annotations")
+                    .Set(PileTables.Settings, at, "Section profile", CellValue.FromText("Standard"))).Status);
+                string saved = Path.Combine(folder, "saved.xlsx");
+                Assert.Equal(FileProblem.None, (await projects.SaveAsAsync(project, saved, false)).Problem);
+                projects.Close(project);
+                var reopened = (await projects.OpenAsync(saved)).Project;
+                SectionOptions Settings() => PileInput.Read(reopened.Edits.Current).Project.Preferences.Sections;
+                Assert.True(Settings().Cover);
+                Assert.False(Settings().MainLeader);
+                row = reopened.Edits.Current.Tables[PileTables.Settings].Rows.Single();
+                Assert.Equal(EditStatus.Written, reopened.Edits.Submit(new EditBatch("Restore custom annotations")
+                    .Set(PileTables.Settings, new RowRef(row.Key, row.SheetRow), "Section profile", CellValue.FromText("Custom"))).Status);
+                Assert.False(Settings().Cover);
+                Assert.True(Settings().MainLeader);
+            }
+            finally { Directory.Delete(folder, true); }
+        }
+
+        [Theory]
+        [InlineData(null, SectionProfile.Standard, true, false)]
+        [InlineData("bad", SectionProfile.Standard, true, false)]
+        [InlineData("Standard", SectionProfile.Standard, true, false)]
+        [InlineData("Minimal", SectionProfile.Minimal, false, false)]
+        [InlineData("Detailed", SectionProfile.Detailed, true, true)]
+        [InlineData("Custom", SectionProfile.Custom, true, false)]
+        public void Section_profile_defaults_reach_the_drawing_without_changing_the_bars(string choice, SectionProfile profile, bool counts, bool leaders)
+        {
+            object[] values = Example.Rows()[PileTables.Settings][0];
+            Array.Resize(ref values, RebarXTables.Settings.Columns.Count);
+            values[RebarXTables.Settings.Columns.Select(c => c.Header).ToList().IndexOf("Section profile")] = choice;
+            var input = PileInput.Read(Example.Workbook(Example.Settings(values)));
+            var schedule = PileSchedule.Build(input.Project);
+            Assert.Equal(Example.ModelKgTotal, schedule.KgTotal, 6);
+            var options = input.Project.Preferences.Sections;
+            Assert.NotEmpty(schedule.Types);
+            Assert.All(schedule.Types, t => Assert.Same(options, t.Sections));
+            Assert.Equal(profile, options.Profile);
+            Assert.Equal(counts, options.Counts);
+            Assert.All(new[] { options.MainLeader, options.SpiralLeader, options.RingLeader }, flag => Assert.Equal(leaders, flag));
+            Assert.All(new[] { options.PileDiameter, options.Cover, options.SpiralDetail, options.SpiralDiameter, options.Pitch,
+                options.Stock, options.Lap, options.Cuts, options.EndTurns, options.RingDetail, options.RingDimensions, options.RingText },
+                flag => Assert.True(flag));
+        }
+
+        [Fact]
+        public void Each_custom_setting_controls_its_own_part_of_the_section()
+        {
+            var keys = new Dictionary<string, Func<SectionOptions, bool>>
+            {
+                ["Section diameter"] = s => s.PileDiameter,
+                ["Section cover"] = s => s.Cover,
+                ["Bar counts at centre"] = s => s.Counts,
+                ["Main bar leader"] = s => s.MainLeader,
+                ["Spiral leader"] = s => s.SpiralLeader,
+                ["Ring leader"] = s => s.RingLeader,
+                ["Spiral detail"] = s => s.SpiralDetail,
+                ["Spiral outside diameter"] = s => s.SpiralDiameter,
+                ["Pitch and axial rise"] = s => s.Pitch,
+                ["Stock length and turns"] = s => s.Stock,
+                ["Spiral lap on detail"] = s => s.Lap,
+                ["Cuts per cage"] = s => s.Cuts,
+                ["End turns on detail"] = s => s.EndTurns,
+                ["Ring detail"] = s => s.RingDetail,
+                ["Ring diameter and lap length"] = s => s.RingDimensions,
+                ["Ring count and length"] = s => s.RingText,
+            };
+            foreach (var key in keys)
+            {
+                var values = keys.ToDictionary(k => k.Key, k => (object)true);
+                values["Section profile"] = "Custom";
+                values[key.Key] = false;
+                var options = ReadSettings(values).Sections;
+                Assert.Equal(SectionProfile.Custom, options.Profile);
+                Assert.False(key.Value(options), key.Key);
+                if (key.Key == "Spiral detail")
+                    Assert.False(options.SpiralDiameter || options.Pitch || options.Stock || options.Lap || options.Cuts || options.EndTurns);
+                else if (key.Key == "Ring detail")
+                    Assert.False(options.RingDimensions || options.RingText);
+                else
+                    Assert.All(keys.Where(pair => pair.Key != key.Key), other => Assert.True(other.Value(options), other.Key));
+            }
         }
 
         // The 16 headers the switch covers, written here and not taken from the code under test.

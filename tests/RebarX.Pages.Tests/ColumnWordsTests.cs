@@ -40,6 +40,11 @@ namespace RebarX.Pages.Tests
                 "Stagger of the laps in a bundle", "Test pile title", "Setting-out piles", "Coordinate grid",
                 "Bar projection unit", "Show lap sections", "Spiral at a cage joint", "Full stock bars", "Detailing reference",
                 "Spiral into the pile cap", "Spiral and rings 75 mm from head",
+                "Section profile",
+                "Section diameter", "Section cover", "Bar counts at centre", "Main bar leader",
+                "Spiral leader", "Ring leader", "Spiral detail", "Spiral outside diameter",
+                "Pitch and axial rise", "Stock length and turns", "Spiral lap on detail", "Cuts per cage",
+                "End turns on detail", "Ring detail", "Ring diameter and lap length", "Ring count and length",
             };
             expected.AddRange(choices.Select(header => (PileTables.Settings, header, "Left blank, so RebarX takes this choice.")));
             Assert.Equal(expected, ColumnWords.Columns());

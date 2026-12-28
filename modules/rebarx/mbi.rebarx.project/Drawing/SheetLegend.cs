@@ -15,7 +15,8 @@ namespace mbi.rebarx.ui.drawing
 
         internal static IReadOnlyList<SheetLegendEntry> Of(PileTypeSchedule type, IEnumerable<Scene> views, IReadOnlyList<string> notes)
         {
-            var texts = views.SelectMany(v => v.Layers).SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToList();
+            var texts = views.SelectMany(v => v.Layers).SelectMany(l => l.Primitives)
+                .Select(p => p is Label label ? label.Text : (p as Dimension)?.Text).Where(text => text != null).ToList();
             var entries = new List<SheetLegendEntry>();
             const RegexOptions options = RegexOptions.CultureInvariant;
             Match First(string pattern, IEnumerable<string> source = null)
@@ -42,7 +43,7 @@ namespace mbi.rebarx.ui.drawing
             }
 
             Bars(@"(?<![\w.])\d+ [A-Z]\d+\b", "BARS: NUMBER, STEEL");
-            Bars(@"\d+\u00D7\d+[A-Z]\d+\b", "BUNDLES \u00D7 BARS IN EACH, STEEL");
+            Bars(@"\d+ ?\u00D7 ?\d+[A-Z]\d+\b", "BUNDLES \u00D7 BARS IN EACH, STEEL");
             if (First("@") != null) entries.Add(new SheetLegendEntry("@", "SPACING OR PITCH, CENTRES, mm"));
             var lap = First(@"(\d+(?:\.\d+)?)d\b", texts.Concat(notes.Where(n => n != null)));
             if (lap != null) entries.Add(new SheetLegendEntry(lap.Value, lap.Groups[1].Value + " \u00D7 NOMINAL BAR SIZE d (BS 8666)"));

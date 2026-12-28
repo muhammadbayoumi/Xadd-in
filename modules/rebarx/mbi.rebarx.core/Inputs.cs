@@ -96,6 +96,41 @@ namespace mbi.rebarx.core
         /// <summary>Whether to show additional cross-sections at critical laps.</summary>
         public const string ShowLapSections = "ShowLapSections";
 
+        /// <summary>Profile for section annotations and the adjacent details.</summary>
+        public const string SectionProfile = "SectionProfile";
+        /// <summary>Custom profile switch for section diameter.</summary>
+        public const string SectionPileDiameter = "SectionPileDiameter";
+        /// <summary>Custom profile switch for section cover.</summary>
+        public const string SectionCover = "SectionCover";
+        /// <summary>Custom profile switch for bar counts at centre.</summary>
+        public const string SectionCounts = "SectionCounts";
+        /// <summary>Custom profile switch for main bar leader.</summary>
+        public const string SectionMainLeader = "SectionMainLeader";
+        /// <summary>Custom profile switch for spiral leader.</summary>
+        public const string SectionSpiralLeader = "SectionSpiralLeader";
+        /// <summary>Custom profile switch for ring leader.</summary>
+        public const string SectionRingLeader = "SectionRingLeader";
+        /// <summary>Custom profile switch for spiral detail.</summary>
+        public const string SectionSpiralDetail = "SectionSpiralDetail";
+        /// <summary>Custom profile switch for spiral outside diameter.</summary>
+        public const string SectionSpiralDiameter = "SectionSpiralDiameter";
+        /// <summary>Custom profile switch for pitch and axial rise.</summary>
+        public const string SectionPitch = "SectionPitch";
+        /// <summary>Custom profile switch for stock length and turns.</summary>
+        public const string SectionStock = "SectionStock";
+        /// <summary>Custom profile switch for spiral lap on detail.</summary>
+        public const string SectionLap = "SectionLap";
+        /// <summary>Custom profile switch for cuts per cage.</summary>
+        public const string SectionCuts = "SectionCuts";
+        /// <summary>Custom profile switch for end turns on detail.</summary>
+        public const string SectionEndTurns = "SectionEndTurns";
+        /// <summary>Custom profile switch for ring detail.</summary>
+        public const string SectionRingDetail = "SectionRingDetail";
+        /// <summary>Custom profile switch for ring diameter and lap.</summary>
+        public const string SectionRingDimensions = "SectionRingDimensions";
+        /// <summary>Custom profile switch for ring count and length.</summary>
+        public const string SectionRingText = "SectionRingText";
+
         /// <summary>Column: which bar runs on past a change of bar size (<see cref="BarPastSizeChange"/>).</summary>
         public const string BarPastSizeChange = "BarPastSizeChange";
 
@@ -820,6 +855,7 @@ namespace mbi.rebarx.core
         /// <param name="transverseBelowHead">Start the spiral and rings below the pile head. Null denotes an invalid cell.</param>
         /// <param name="spiralIntoCap">Continue the head spiral and rings above cut-off as loose bars.</param>
         /// <param name="spiralIntoCapLength">Their height in mm, or NaN to stop 75 mm below the shortest projection.</param>
+        /// <param name="sections">The section drawing options, or Standard when omitted.</param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, BarPastSizeChange barPastSizeChange = BarPastSizeChange.Larger,
                                AddedBarsStart addedBarsStart = AddedBarsStart.AtZoneTop,
@@ -849,7 +885,7 @@ namespace mbi.rebarx.core
                                FullStockBars fullStockBars = FullStockBars.FromTop,
                                DetailingReference detailingReference = DetailingReference.Aci318Of2025,
                                bool spiralIntoCap = false, double spiralIntoCapLength = double.NaN,
-                               bool? transverseBelowHead = DefaultTransverseBelowHead)
+                               bool? transverseBelowHead = DefaultTransverseBelowHead, SectionOptions sections = null)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -858,6 +894,7 @@ namespace mbi.rebarx.core
             MinClearSpacing = minClearSpacing;
             MaxAggregateSize = maxAggregateSize;
             ShowLapSections = showLapSections;
+            Sections = sections ?? SectionOptions.Standard;
             BarPastSizeChange = barPastSizeChange;
             AddedBarsStart = addedBarsStart;
             LapClearSpacing = lapClearSpacing;
@@ -929,6 +966,9 @@ namespace mbi.rebarx.core
 
         /// <summary>Whether to show additional sections at critical laps.</summary>
         public bool ShowLapSections { get; }
+
+        /// <summary>Visibility of section annotations and adjacent bar details.</summary>
+        public SectionOptions Sections { get; }
 
         // #1222, #1692. EN 1536 7.5.2.6–7: the 80 mm allowance applies along the lap only.
         // The project treats 100 as the default. Any other specified minimum holds everywhere.

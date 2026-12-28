@@ -1150,9 +1150,16 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpiralAtCageJoint),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.FullStockBars),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.DetailingReference),
-                                        "Spiral into the pile cap", "Spiral height in the pile cap", "Spiral and rings 75 mm from head" },
+                                        "Spiral into the pile cap", "Spiral height in the pile cap", "Spiral and rings 75 mm from head",
+                                        "Section profile",
+                                        "Section diameter", "Section cover", "Bar counts at centre", "Main bar leader",
+                                        "Spiral leader", "Ring leader", "Spiral detail", "Spiral outside diameter",
+                                        "Pitch and axial rise", "Stock length and turns", "Spiral lap on detail", "Cuts per cage",
+                                        "End turns on detail", "Ring detail", "Ring diameter and lap length", "Ring count and length",
+                                      },
                          headers.Skip(embedment + 1));
-            Assert.Equal(35, settings.Problems.Count);
+            Assert.Equal(52, settings.Problems.Count);
+            Assert.Equal(SectionProfile.Standard, input.Project.Preferences.Sections.Profile);
             Assert.True(input.Project.Preferences.TransverseBelowHead);
             Assert.False(input.Project.Preferences.SpiralIntoCap);
             Assert.True(double.IsNaN(input.Project.Preferences.SpiralIntoCapLength));

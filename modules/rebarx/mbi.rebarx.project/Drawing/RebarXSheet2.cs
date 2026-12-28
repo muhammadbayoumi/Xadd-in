@@ -13,16 +13,12 @@ namespace mbi.rebarx.ui.drawing
     /// frame 10 mm in, the main bars in the left band, the elevation beside them, the sections in the middle column, and the
     /// blocks in a 150 mm column at the right, as the owner agreed it on #1230. The main bars are a viewport of their own
     /// (<see cref="MainBarsSlot"/>, drawn by <see cref="MainBarsScene"/>: #1314 part a, sheet 2 rev 7), no longer a reserved
-    /// slot. Beside each section that shows a spiral zone first or takes a ring zone (<see cref="Assign"/>), its spiral and
-    /// ring details are a viewport too, at the section's scale (<see cref="DetailsScene"/>, #1373, #1521); a section's unit
-    /// grows to hold them. The places that are still open are reserved (<see cref="Slots"/>): the details slot of a section
-    /// with no detail. Nothing is drawn in them. The top row holds the details of the pile's head and toe (<see cref="HeadDetailScene"/>, #1359;
+    /// slot. Every cut can have its own spiral and ring developments at the same scale
+    /// (<see cref="Assign"/>). The top row holds the details of the head and toe (<see cref="HeadDetailScene"/>,
     /// <see cref="ToeDetailScene"/>, #1411).
     /// <para>
-    /// The sections' scale is the largest that fits the middle column (#1521, the owner's choice A): 1:10 with their
-    /// details; 1:10 without them, as #1406 keeps a sheet that printed; then 1:20 with the details at 1:20; then 1:20 without
-    /// them; then 1:25 the same way (#1670). At each scale the details stand in one column beside the sections before they are
-    /// left out (the owner's second choice A on #1670). A type that fits none is refused. A type with more than <see cref="MostSections"/> cuts has its sections and
+    /// The sections use the finest scale in <see cref="SectionUnits.Scales"/> that fits their complete rows.
+    /// If none fits, try the sections alone and report any omitted details. More than <see cref="MostSections"/> cuts go with
     /// their details on its sections sheet instead (<see cref="RebarXSheet3"/>, #1521 (c) and (d)): the middle column keeps the
     /// head/toe row alone.
     /// </para>
@@ -350,7 +346,7 @@ namespace mbi.rebarx.ui.drawing
             if (!own && DetailsLeftOut(type) != null)
                 return sheet + " omits the spiral and ring details because they do not fit beside the other drawings on this sheet.";
 
-            List<PileZoneRow> assigned = Assign(PileSections.CutsOf(type)).SelectMany(items => items).Select(i => i.Zone).ToList();
+            List<PileZoneRow> assigned = Assign(PileSections.CutsOf(type), type).SelectMany(items => items).Select(i => i.Zone).Distinct().ToList();
             var drawn = own ? new HashSet<PileZoneRow>(RebarXSheet3.Layout(type).Units.SelectMany(u => u.Details).Select(i => i.Zone)) : new HashSet<PileZoneRow>(assigned);
             string Name(PileZoneRow zone) => zone is RingZoneRow ? "the " + BarLabels.Bar(zone.Bar, type.ShapeReference) + " rings"
                 : string.Format(CultureInfo.InvariantCulture, "the spiral from {0:0.##} to {1:0.##} mm", zone.From, zone.To);
@@ -360,7 +356,7 @@ namespace mbi.rebarx.ui.drawing
             List<PileZoneRow> noRoom = assigned.Where(z => !drawn.Contains(z)).ToList();
             if (noRoom.Count > 0)
                 said.Add(sheet + " omits the details of " + All(noRoom) + " because they do not fit beside the sections.");
-            List<SpiralZoneRow> alike = type.SpiralZones.Where(z => PileSections.SpiralBars(type, z).Any() && !assigned.Any(a => a is SpiralZoneRow && a.From == z.From && a.To == z.To)).ToList();
+            List<SpiralZoneRow> alike = type.SpiralZones.Where(z => type.Sections.SpiralDetail && PileSections.SpiralBars(type, z).Any() && !assigned.Any(a => a is SpiralZoneRow && a.From == z.From && a.To == z.To)).ToList();
             if (alike.Count > 0)
                 said.Add(sheet + " has no detail of " + All(alike) + ": the bar and pitch are the same as in the zone beside it, whose section and detail stand for both.");
             return said.Count == 0 ? null : string.Join(" ", said);
@@ -583,60 +579,43 @@ namespace mbi.rebarx.ui.drawing
 
         private static StrokeStyle Light(StrokeStyle stroke) => new StrokeStyle(stroke.Role, stroke.Kind, HelixMm, SizeUnit.Paper);
 
-        /// <summary>The details with every spiral's helix drawn in so many half turns (<see cref="DetailItem.HalfTurnSteps"/>).</summary>
-        internal static IReadOnlyList<IReadOnlyList<DetailItem>> With(IReadOnlyList<IReadOnlyList<DetailItem>> details, int halves)
-            => details.Select(items => (IReadOnlyList<DetailItem>)items.Select(i => i.With(halves)).ToList()).ToList();
-
-        /// <summary>
-        /// Which details stand beside which section (s2:791-811, assign()): each spiral zone beside the first cut it shows in,
-        /// then one ring detail for each ring bar size, in the cuts' order, beside the first cut that holds no detail yet, or
-        /// the last cut when every cut has one. A spiral zone is told by its start and end. A ring's detail carries the first
-        /// zone of its size a cut shows, and names every ring mark of that size (#1744), whichever zone holds it.
-        /// </summary>
-        /// <param name="cuts">The type's cuts, in order down the cage (<see cref="PileSections.CutsOf"/>).</param>
-        /// <returns>One list a cut, in the cuts' order: its details, top first; empty for a cut with none.</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="cuts"/> is null.</exception>
-        internal static IReadOnlyList<IReadOnlyList<DetailItem>> Assign(IReadOnlyList<SectionCut> cuts)
+        // A detail belongs to the cut it describes, even if another row uses the same mark.
+        // The schedule still counts each physical piece only once.
+        internal static IReadOnlyList<IReadOnlyList<DetailItem>> Assign(IReadOnlyList<SectionCut> cuts, PileTypeSchedule type = null)
         {
             if (cuts == null) throw new ArgumentNullException(nameof(cuts));
-            var rows = cuts.Select(_ => new List<DetailItem>()).ToList();
-            var spirals = new HashSet<(double, double)>();
-            for (int i = 0; i < cuts.Count; i++)
+            NoNullItem(cuts, nameof(cuts));
+            var options = type?.Sections ?? SectionOptions.Standard;
+            // If a cage has no representative cut, give the first cut the zone totals so
+            // the closing turns and the cut lengths of that cage still appear on the sheet.
+            var totals = new HashSet<SectionCut>();
+            if (options.SpiralDetail)
+                foreach (var group in cuts.Where(c => c.Spiral != null).GroupBy(c => c.Spiral))
+                {
+                    var first = group.First();
+                    if (group.Count() == 1) totals.Add(first);
+                    else if (type != null)
+                    {
+                        var ends = PileSections.SpiralBars(type, group.Key).Where(b => !b.InCap).Select(b => b.To).Distinct().ToArray();
+                        int Stretch(SectionCut cut)
+                        {
+                            int index = Array.FindIndex(ends, end => cut.At <= end);
+                            return index < 0 ? ends.Length - 1 : index;
+                        }
+                        if (ends.Length > 1 && group.Select(Stretch).Distinct().Count() < ends.Length)
+                            totals.Add(first);
+                    }
+                }
+            return cuts.Select(cut =>
             {
-                SpiralZoneRow zone = cuts[i].Spiral;
-                if (zone != null && spirals.Add((zone.From, zone.To))) rows[i].Add(new DetailItem(DetailKind.Spiral, zone, cuts[i].At));
-            }
-
-            var seen = new HashSet<double>();
-            var rings = new List<(RingZoneRow Zone, double At)>();
-            foreach (SectionCut cut in cuts)
-                if (cut.Ring != null && seen.Add(cut.Ring.Bar)) rings.Add((cut.Ring, cut.At));
-            foreach ((RingZoneRow zone, double first) in rings)
-            {
-                int free = rows.FindIndex(r => r.Count == 0);
-                if (free < 0) free = cuts.Count - 1;
-                RingZoneRow there = cuts[free].Ring;
-                double at = there != null && there.From == zone.From && there.To == zone.To ? cuts[free].At : first;
-                rows[free].Add(new DetailItem(DetailKind.Ring, zone, at));
-            }
-            return rows.Select(r => (IReadOnlyList<DetailItem>)r.AsReadOnly()).ToList().AsReadOnly();
+                var row = new List<DetailItem>(2);
+                if (options.SpiralDetail && cut.Spiral != null)
+                    row.Add(new DetailItem(DetailKind.Spiral, cut.Spiral, cut.At, zoneTotal: totals.Contains(cut)));
+                if (options.RingDetail && cut.Ring != null)
+                    row.Add(new DetailItem(DetailKind.Ring, cut.Ring, cut.At, beside: row.Count != 0));
+                return (IReadOnlyList<DetailItem>)row.AsReadOnly();
+            }).ToList().AsReadOnly();
         }
-
-        /// <summary>
-        /// The details with each ring detail beside the cut whose unit it makes grow least, the first of equals: for a column too
-        /// short for them as <see cref="Assign"/> places them.
-        /// </summary>
-        internal static IReadOnlyList<IReadOnlyList<DetailItem>> RingsWithMostRoom(PileTypeSchedule type, IReadOnlyList<IReadOnlyList<DetailItem>> details, double ratio)
-        {
-            List<List<DetailItem>> rows = details.Select(items => items.Where(i => i.Kind == DetailKind.Spiral).ToList()).ToList();
-            foreach (DetailItem ring in details.SelectMany(items => items).Where(i => i.Kind == DetailKind.Ring))
-                rows.OrderBy(row => SectionUnits.HeightWith(type, row.Concat(new[] { ring }).ToList(), ratio) - SectionUnits.HeightWith(type, row, ratio)).First().Add(ring);
-            return rows.Select(r => (IReadOnlyList<DetailItem>)r.AsReadOnly()).ToList().AsReadOnly();
-        }
-
-        /// <summary>The details with every ring's in the column right of its section's spirals (<see cref="DetailItem.Beside"/>).</summary>
-        internal static IReadOnlyList<IReadOnlyList<DetailItem>> RingsToTheRight(IReadOnlyList<IReadOnlyList<DetailItem>> details)
-            => details.Select(items => (IReadOnlyList<DetailItem>)items.Select(i => i.Kind == DetailKind.Ring ? i.ToTheRight() : i).ToList()).ToList();
 
         // Refuses a list of the blocks that holds a null item, naming the list, as the platform's own checks name theirs.
         internal static void NoNullItem<T>(IReadOnlyList<T> items, string name) where T : class
@@ -969,20 +948,12 @@ namespace mbi.rebarx.ui.drawing
             public List<SheetSlot> Slots;
             public List<double> Units;                                    // each unit's height down the column
             public double Stack;                                          // the middle column's height: the row and the units
-            public bool OneColumn;                                        // whether the details stand in one column (#1670)
             public bool Under;                                            // whether the toe's detail stands under the head's (#2483)
-            public bool DetailsPass;                                      // whether that column is too short for them
             public Label SeeSections;                                     // the line that sends to the sections sheet, or null
             public Bounds SeeSectionsBox;                                 // its room, under the head and toe row
 
-            // The middle column's ladder (#1521, the owner's choice A, «الاختيار A الموصى به»): the sections with their details
-            // beside them at 1:10, the spirals in fewer turns where that makes them fit, then the rings beside the sections with
-            // the most room (#1976), then the rings right of their spirals (#2081), then all the details in one column (#1670); else the sections at 1:10 without the details (#1406, so no sheet that printed is taken
-            // away); else both at 1:20; else the sections at 1:20 without the details; else the same at 1:25 (#1670). The first that fits is the sheet's, and
-            // a type none fits is refused, the last step saying why. Each step checks its boxes as well as its height (Refusal):
-            // a step can fit the column's height and still pass a box, and then the next step is tried. So Slots and
-            // DetailsLeftOut refuse a type no step fits, as Of does. A type of more than MostSections cuts has every section on
-            // its sections sheet (the answers (c) and (d)): its middle column holds the head and toe row alone.
+            // Check the height and the frame at each common scale. More than MostSections
+            // cuts go on the dedicated sections sheet, leaving the head and toe here.
             public static Layout Of(PileTypeSchedule type) => NamesOut(type, Chosen(type));
 
             // Where a bar's name stands on its section, the names move out by what the sheet has left up to the blocks, and the
@@ -1017,8 +988,7 @@ namespace mbi.rebarx.ui.drawing
                     Layout named = Fit(type, true);
                     return named.Sections.Ratio > bare.Sections.Ratio || named.HeadPlan.Ratio > bare.HeadPlan.Ratio
                         || named.ToePlan.Ratio > bare.ToePlan.Ratio
-                        || named.DetailsLeftOut != null && bare.DetailsLeftOut == null
-                        || named.OneColumn && !bare.OneColumn && bare.DetailsLeftOut == null ? bare : named;       // each detail beside its own section first
+                        || named.DetailsLeftOut != null && bare.DetailsLeftOut == null ? bare : named;
                 }
                 catch (InvalidOperationException ex) when (IsNoFit(ex)) { return bare; }
             }
@@ -1043,73 +1013,28 @@ namespace mbi.rebarx.ui.drawing
                     throw NoFit(conflict);
                 }
 
-                IReadOnlyList<IReadOnlyList<DetailItem>> details = Assign(cuts);
-                IReadOnlyList<IReadOnlyList<DetailItem>> none = cuts.Select(_ => (IReadOnlyList<DetailItem>)Array.Empty<DetailItem>()).ToList();
+                var details = Assign(cuts, type);
                 string refusal = null;
-                foreach (double ratio in SectionUnits.Ratios)
+                // Keep the cut and both developments together. Change scale before considering
+                // a sheet without details, never shorten a bar or move a ring to another cut.
+                foreach (double ratio in SectionUnits.Scales(details))
                 {
-                    // Every detail in one column beside the sections, which keep their height (#1670); null where they do not fit it.
-                    Layout Stacked()
+                    Layout full = OffTheMark(type, inside, aside => Place(type, cuts, details, ratio, inside, heading: heading, aside: aside));
+                    if ((refusal = full.Refusal(inside)) == null)
+                        return Roomier(full, type, inside, (head, aside) => Place(type, cuts, details, ratio, inside, heading: heading, aside: aside, head: head));
+                }
+
+                if (details.Any(items => items.Count > 0))
+                {
+                    var none = cuts.Select(_ => (IReadOnlyList<DetailItem>)Array.Empty<DetailItem>()).ToList();
+                    foreach (double ratio in SectionUnits.Ratios)
                     {
-                        foreach (int halves in DetailItem.HalfTurnSteps)
-                        {
-                            var stacked = With(details, halves);
-                            Layout one = OffTheMark(type, inside, aside => Place(type, cuts, stacked, ratio, inside, heading: heading, aside: aside, oneColumn: true));
-                            if (one.Refusal(inside) == null)
-                                return Roomier(one, type, inside, (head, aside) => Place(type, cuts, stacked, ratio, inside, heading: heading, aside: aside, head: head, oneColumn: true));
-                        }
-                        return null;
+                        Layout without = OffTheMark(type, inside, aside => Place(type, cuts, none, ratio, inside, heading: heading, aside: aside));
+                        if ((refusal = without.Refusal(inside)) != null) continue;
+                        without = Roomier(without, type, inside, (head, aside) => Place(type, cuts, none, ratio, inside, heading: heading, aside: aside, head: head));
+                        without.DetailsLeftOut = "The spiral and ring details do not fit the middle column at any section scale. Sheet 2 is drawn without them.";
+                        return without;
                     }
-
-                    // First at 1:25, which no sheet had before: it keeps the last detail's words above the frame's centring mark.
-                    bool coarsest = ratio == CoarsestSectionRatio && details.Any(items => items.Count > 0);
-                    Layout column = coarsest ? Stacked() : null;
-                    if (column != null) return column;
-
-                    Layout with = null;
-                    // The spirals' three turns, or fewer where the column is short of room for them (#1374): before any detail is left out.
-                    foreach (int halves in DetailItem.HalfTurnSteps)
-                    {
-                        var reduced = With(details, halves);
-                        with = OffTheMark(type, inside, aside => Place(type, cuts, reduced, ratio, inside, heading: heading, aside: aside));
-                        if ((refusal = with.Refusal(inside)) == null)
-                            return Roomier(with, type, inside, (head, aside) => Place(type, cuts, reduced, ratio, inside, heading: heading, aside: aside, head: head));
-                    }
-                    if (details.All(items => items.Count == 0)) continue;
-
-                    // A ring beside the last cut can stand under its tallest spiral: the rings beside the cuts with the most room
-                    // for them, before any detail is left out (#1976).
-                    foreach (int halves in DetailItem.HalfTurnSteps)
-                    {
-                        var moved = RingsWithMostRoom(type, With(details, halves), ratio);
-                        Layout spread = OffTheMark(type, inside, aside => Place(type, cuts, moved, ratio, inside, heading: heading, aside: aside));
-                        if (spread.Refusal(inside) == null)
-                            return Roomier(spread, type, inside, (head, aside) => Place(type, cuts, moved, ratio, inside, heading: heading, aside: aside, head: head));
-                    }
-
-                    // The rings right of their spirals, up to the blocks column, before any detail is left out (#2081).
-                    foreach (int halves in DetailItem.HalfTurnSteps)
-                    {
-                        var right = RingsWithMostRoom(type, RingsToTheRight(With(details, halves)), ratio);
-                        Layout wide = OffTheMark(type, inside, aside => Place(type, cuts, right, ratio, inside, heading: heading, aside: aside));
-                        if (wide.Refusal(inside) == null)
-                            return Roomier(wide, type, inside, (head, aside) => Place(type, cuts, right, ratio, inside, heading: heading, aside: aside, head: head));
-                    }
-
-                    // One column at the finer scales, before any detail is left out (#1670).
-                    column = coarsest ? null : Stacked();
-                    if (column != null) return column;
-
-                    // The details make the column overflow: the sections at this scale with each details box reserved and
-                    // empty, and the reason kept: their height one under another, as there is no room to the right either.
-                    Layout without = OffTheMark(type, inside, aside => Place(type, cuts, none, ratio, inside, heading: heading, aside: aside));
-                    if ((refusal = without.Refusal(inside)) != null) continue;
-                    string left = string.Format(CultureInfo.InvariantCulture,
-                        "The spiral and ring details do not fit the middle column{0} ({1:0.##} of {2:0.##} mm); sheet 2 is drawn without them.",
-                        At(ratio), with.Stack, inside.Height);
-                    without = Roomier(without, type, inside, (head, aside) => Place(type, cuts, none, ratio, inside, heading: heading, aside: aside, head: head));
-                    without.DetailsLeftOut = left;
-                    return without;
                 }
                 throw NoFit(refusal);
             }
@@ -1179,10 +1104,9 @@ namespace mbi.rebarx.ui.drawing
             // With see, the row has no unit under it but that line, the views' title size (TitleMm), as far under it. Without heading,
             // the main bars' column keeps no room for the heading, which is then not drawn (#1707). The middle column stands aside mm further right.
             // With under, the toe's detail stands under the head's, DetailsClearMm below it, and not beside it (#2483).
-            // With oneColumn, the units keep their own height and the details stand in one column beside them (SectionUnits.OneColumn).
             private static Layout Place(PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, IReadOnlyList<IReadOnlyList<DetailItem>> details,
                                         double ratio, Bounds inside, string see = null, bool heading = true, double aside = 0, (double Width, double Height)? head = null,
-                                        bool oneColumn = false, bool under = false)
+                                        bool under = false)
             {
                 (double headWidth, double headHeight) = head ?? (HeadWidth, HeadHeight);
                 double rowHeight = headHeight + (under ? DetailsClearMm + ToeHeight : 0);
@@ -1199,9 +1123,8 @@ namespace mbi.rebarx.ui.drawing
                 double elevationX = Math.Max(MainBarsRight(type, false), mainBarsRight + needed - left) + MainBarsGap - ElevationLeft;
                 double middleX = elevationX + ElevationWidth + MiddleGap + aside;
 
-                // Each unit holds its section at its top, and beside it its details (#1373), which make it grow where they need
-                // more room (the owner's answer 2 on #1373).
-                List<double> units = details.Select(items => oneColumn ? SectionUnits.Height(type, ratio) : SectionUnits.HeightWith(type, items, ratio)).ToList();
+                // Each row expands above and below the common axis to fit its labels.
+                List<double> units = details.Select(items => SectionUnits.HeightWith(type, items, ratio)).ToList();
                 double stack = rowHeight + units.Sum(u => SectionUnits.GapMm + u) + (see == null ? 0 : SectionUnits.GapMm + TitleMm);
                 // The names of the head's and the toe's details stand clear of the title under them where the column keeps 10 mm free at
                 // each end, as the frame's centring marks reach so far: the session's own.
@@ -1227,7 +1150,6 @@ namespace mbi.rebarx.ui.drawing
                     CutOff = new Point2(elevationX + ElevationAxis, Up(Margin + AboveCutOffMm(type))),
                     Sections = new SectionsLayout(ratio, 2),
                     Heading = heading,
-                    OneColumn = oneColumn,
                     Under = under,
                     Units = units,
                     HeadDetail = new Bounds(middleX, Up(y + headHeight), middleX + headWidth, Up(y)),
@@ -1245,15 +1167,13 @@ namespace mbi.rebarx.ui.drawing
                 double unitWidth = SectionUnits.Width(type, ratio), unitHeight = SectionUnits.Height(type, ratio);
                 double detailsX = middleX + unitWidth + SectionUnits.DetailsGapMm;
                 y += rowHeight + clear;
-                IReadOnlyList<(double Top, double Bottom)?> column = oneColumn ? SectionUnits.OneColumn(type, details, ratio, y + SectionUnits.GapMm) : null;
-                layout.DetailsPass = oneColumn && column == null;
                 for (int i = 0; i < cuts.Count; i++)
                 {
                     y += SectionUnits.GapMm;
-                    (double Top, double Bottom)? place = column == null ? (y, y + units[i]) : column[i];
-                    layout.Sections.Add(cuts[i], new Bounds(middleX, Up(y + unitHeight), middleX + unitWidth, Up(y)), details[i],
-                                        place == null ? (Bounds?)null
-                                            : new Bounds(detailsX, Up(place.Value.Bottom), detailsX + SectionUnits.DetailsWidth(type, ratio, details[i]), Up(place.Value.Top)));
+                    double start = y + SectionUnits.Offset(type, details[i], ratio);
+                    layout.Sections.Add(cuts[i], new Bounds(middleX, Up(start + unitHeight), middleX + unitWidth, Up(start)), details[i],
+                                        details[i].Count == 0 ? (Bounds?)null
+                                            : new Bounds(detailsX, Up(y + units[i]), detailsX + SectionUnits.DetailsWidth(type, ratio, details[i]), Up(y)));
                     y += units[i];
                 }
                 layout.Slots.AddRange(layout.Sections.Slots());
@@ -1276,7 +1196,7 @@ namespace mbi.rebarx.ui.drawing
                     return string.Format(CultureInfo.InvariantCulture,
                         "The box \"{0}\" and {1} sections{2}, {3} mm tall, need {4:0.##} mm down the middle column and the frame's drawing area has {5:0.##} mm: the pile type does not fit sheet 2.",
                         HeadDetailSlot, Units.Count, At(Sections.Ratio), Heights(Units), Stack, inside.Height);
-                return DetailsPass ? "The spiral and ring details do not fit one column." : Conflict(Boxes(), inside);
+                return Conflict(Boxes(), inside);
             }
 
             // The scale in a message where it is not the sections' first one: "" at 1:10, " at 1:20" at 1:20.

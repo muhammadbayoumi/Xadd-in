@@ -163,7 +163,7 @@ namespace mbi.rebarx.ui.drawing
                 if (PileScenes.Refusal(type) != null) continue;
                 var sections = new List<PileSectionDrawing>();
                 foreach (SectionCut cut in PileSections.CutsOf(type))
-                    sections.Add(new PileSectionDrawing(cut, SectionScene.Draw(type, cut, version)));
+                    sections.Add(new PileSectionDrawing(cut, SectionScene.Preview(type, cut, version)));
                 types.Add(new PileTypeDrawing(type.Mark, ElevationScene.Draw(type, version), sections));
             }
             return new PileDrawings(types, new List<PileLeftOut>(LeftOutOf(schedule)));

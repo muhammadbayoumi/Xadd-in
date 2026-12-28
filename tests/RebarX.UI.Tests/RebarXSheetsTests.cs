@@ -78,12 +78,26 @@ namespace RebarX.UI.Tests
         private static TableSnapshot References(int count)
             => Sheet.Read(RebarXTables.References, Enumerable.Range(1, count).Select(i => Sheet.Row("GENERAL ARRANGEMENT", "GA-" + i)).ToArray());
 
-        // WithP5's tables at 3500 mm, with two more types typed: P2 has no zone yet, and P4 has no cage length, so the drawings
-        // leave it out. P5's sheet 2 fits at 3500 mm, and its sheet 3 does not.
+        internal const int CrowdedDiameter = 4200;
+
+        // Eighteen distinct sections still overflow sheet 3 even at the smallest available scale.
+        // Sheet 2 has room for the elevation and its head and toe details.
+        internal static TableSnapshot ManySpiralZones() =>
+            Sheet.Read(RebarXTables.SpiralZones, Example.Rows()[PileTables.Spiral].Concat(Enumerable.Range(1, 18)
+                .Select(i => Sheet.Row("P5", i, 1000, 12, i % 2 == 0 ? 100 : 150))).ToArray());
+
+        private static TableSnapshot[] CrowdedP5()
+        {
+            var tables = WithP5(CrowdedDiameter);
+            tables[2] = ManySpiralZones();
+            return tables;
+        }
+
+        // Two more types typed: P2 has no zone yet, and P4 has no cage length, so the drawings leave it out.
         private static TableSnapshot[] FourTypes()
         {
-            TableSnapshot[] tables = WithP5(3500);
-            tables[0] = Types(P1, Sheet.Row("P2", 1200, 75, 18000, 4), Sheet.Row("P4", 1200, 75, null, 4), Sheet.Row("P5", 3500, 75, 18000, 1));
+            TableSnapshot[] tables = CrowdedP5();
+            tables[0] = Types(P1, Sheet.Row("P2", 1200, 75, 18000, 4), Sheet.Row("P4", 1200, 75, null, 4), Sheet.Row("P5", CrowdedDiameter, 75, 18000, 1));
             return tables;
         }
 
@@ -417,7 +431,7 @@ namespace RebarX.UI.Tests
         public void SheetOf_ATypeThatDoesNotFit_SaysSo_AndLogsTheRow_Once()
         {
             var log = new Log();
-            RebarXSheets sheets = Of(log, Types(Sheet.Row("P1", 3100, 75, 18000, 24)));
+            RebarXSheets sheets = Of(log, Types(Sheet.Row("P1", 5600, 75, 18000, 24)));
 
             Assert.Null(sheets.SheetOf("P1", out string noSheet));
             Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", noSheet);
@@ -446,10 +460,39 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Wide_sections_and_their_details_fit_at_a_smaller_scale()
+        {
+            var sheets = Of(Types(Sheet.Row("P1", 3100, 75, 18000, 24)));
+            Check(sheets.SheetOf("P1", out string reason), 3);
+            Assert.Null(reason);
+            Assert.Empty(sheets.DetailsWarnings);
+            sheets = Of(WithP5(3500));
+            Assert.NotNull(sheets.SheetOf("P5", out reason));
+            Assert.Null(reason);
+            Check(sheets.SectionsSheetOf("P5", out reason), 4);
+            Assert.Null(reason);
+            Assert.Empty(sheets.DetailsWarnings);
+
+            void Check(PlatformSheet sheet, int count)
+            {
+                Assert.NotNull(sheet);
+                var cuts = sheet.Viewports.Where(v => v.Id.StartsWith("section-", StringComparison.Ordinal)).ToList();
+                Assert.Equal(count, cuts.Count);
+                foreach (var cut in cuts)
+                {
+                    var detail = sheet.Find(cut.Id.Replace("section-", "details-"));
+                    Assert.NotNull(detail);
+                    Assert.Equal(cut.Transform.Ratio, detail.Transform.Ratio);
+                    Assert.Contains(Math.Round(cut.Transform.Ratio, 6), new[] { 30.0, 40.0, 50.0 });
+                }
+            }
+        }
+
+        [Fact]
         public void SectionsSheetOf_ATypeThatDoesNotFit_SaysSoOfSheet3Alone()
         {
             var log = new Log();
-            RebarXSheets sheets = Of(log, WithP5(3500));
+            RebarXSheets sheets = Of(log, CrowdedP5());
 
             Assert.NotNull(sheets.SheetOf("P5", out string noSheet));
             Assert.Null(noSheet);

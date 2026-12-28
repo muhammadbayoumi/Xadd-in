@@ -36,6 +36,23 @@ namespace RebarX.Core.Tests
                 { "MinClearSpacing", "MinClearSpacing" },
                 { "MaxAggregateSize", "MaxAggregateSize" },
                 { "ShowLapSections", "ShowLapSections" },
+                { "SectionProfile", "SectionProfile" },
+                { "SectionPileDiameter", "SectionPileDiameter" },
+                { "SectionCover", "SectionCover" },
+                { "SectionCounts", "SectionCounts" },
+                { "SectionMainLeader", "SectionMainLeader" },
+                { "SectionSpiralLeader", "SectionSpiralLeader" },
+                { "SectionRingLeader", "SectionRingLeader" },
+                { "SectionSpiralDetail", "SectionSpiralDetail" },
+                { "SectionSpiralDiameter", "SectionSpiralDiameter" },
+                { "SectionPitch", "SectionPitch" },
+                { "SectionStock", "SectionStock" },
+                { "SectionLap", "SectionLap" },
+                { "SectionCuts", "SectionCuts" },
+                { "SectionEndTurns", "SectionEndTurns" },
+                { "SectionRingDetail", "SectionRingDetail" },
+                { "SectionRingDimensions", "SectionRingDimensions" },
+                { "SectionRingText", "SectionRingText" },
                 { "BarPastSizeChange", "BarPastSizeChange" },
                 { "AddedBarsStart", "AddedBarsStart" },
                 { "BarsPastZoneChange", "BarsPastZoneChange" },
@@ -227,6 +244,7 @@ namespace RebarX.Core.Tests
 
             // The options of a table's row, not of Settings: a blank cell takes No, 0.
             Assert.Equal("No=0, Yes=1", Choices(typeof(TestPile)));
+            Assert.Equal("Standard=0, Minimal=1, Detailed=2, Custom=3", Choices(typeof(SectionProfile)));
         }
 
         /// <summary>A class's public string constants, by name.</summary>

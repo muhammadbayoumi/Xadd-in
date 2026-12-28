@@ -61,7 +61,7 @@ namespace RebarX.UI.Tests
                                                double minimum = 100, bool show = true)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 40, minimum, addedBarsStart: start, projection: 40, showLapSections: show),
+                new PilePreferences(12000, 60, 60, 40, minimum, addedBarsStart: start, projection: 40, showLapSections: show, sections: new SectionOptions(SectionProfile.Detailed)),
                 new[] { new PileTypeRow(0, "P1", 1000, 100, 18000, 1) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 10, 32), new LongitudinalZoneRow(1, "P1", 10000, 18000, 14, 32) },
                 spiralChange > 0 ? new[] { new SpiralZoneRow(0, "P1", 0, spiralChange, 16, 150),
@@ -137,7 +137,7 @@ namespace RebarX.UI.Tests
 
         private static PileTypeSchedule RiseThenFall(double stop)
         {
-            return PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 60, 40, 100, projection: 40),
+            return PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 60, 40, 100, projection: 40, sections: new SectionOptions(SectionProfile.Detailed)),
                 new[] { new PileTypeRow(0, "P1", 1000, 100, 18000, 1) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 10, 32), new LongitudinalZoneRow(1, "P1", 10000, stop, 14, 32),
                         new LongitudinalZoneRow(2, "P1", stop, 18000, 10, 32) },
@@ -175,7 +175,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Close_lap_and_ordinary_letters_stay_legible_on_the_right_of_the_elevation()
         {
-            var type = PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 60, 40, 100, projection: 40),
+            var type = PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 60, 40, 100, projection: 40, sections: new SectionOptions(SectionProfile.Detailed)),
                 new[] { new PileTypeRow(0, "P1", 1000, 100, 18000, 1) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10710, 10, 32), new LongitudinalZoneRow(1, "P1", 10710, 18000, 14, 32) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 10800, 16, 150), new SpiralZoneRow(1, "P1", 10800, 18000, 16, 125) },
@@ -332,15 +332,19 @@ namespace RebarX.UI.Tests
             (PileTypeSchedule type, IReadOnlyList<SectionCut> cuts) = Case(number);
             Scene sheet = SectionScene.OnSheet(type, cuts.Single(c => c.Letter == letter), 10, "v1");
 
-            Assert.Equal(middle == null ? Array.Empty<string>() : new[] { middle }, Texts(sheet, "bar.bundles"));
-            Assert.Equal(atLap ? new[] { "AT LAP" } : Array.Empty<string>(), Under(sheet).Select(l => l.Text));
-            Assert.Equal(names.Split('|'), Texts(sheet, "callouts").OrderBy(t => t, StringComparer.Ordinal));
+            string count = middle == null ? (letter == "A" ? "12 H25" : "12 H20")
+                : middle.Replace("×", " × ").Replace("13H", "13 H");
+            Assert.Equal(atLap ? new[] { count, "+ " + count } : new[] { count }, Texts(sheet, "bar.bundles"));
+            Assert.Empty(Under(sheet));
+            var labels = Texts(sheet, "callouts").Where(n => !n.StartsWith("LAST ", StringComparison.Ordinal))
+                .Select(n => n.Split(new[] { "H20 @" }, StringSplitOptions.None).Length == 2 ? n.Substring(0, n.LastIndexOf(" @", StringComparison.Ordinal)) : n);
+            Assert.Equal(names.Split('|'), labels.OrderBy(t => t, StringComparer.Ordinal));
             Assert.Equal(bars, MainBars(sheet).Length);
             if (atLap)
             {
-                // The row stands where a bundle's marks do: a row under the name, centred on the pile.
-                Label row = Assert.Single(Under(sheet));
-                Assert.Equal((new Point2(0, -DetailParts.RowMm * 0.010), RebarXSheet2.TextMm, LabelAlignment.Centre), (row.Anchor, row.Size, row.Alignment));
+                var rows = sheet.Layers.Single(l => l.Id == "bar.bundles").Primitives.OfType<Label>().ToArray();
+                Assert.Equal(DetailParts.RowMm * 0.010, rows[0].Anchor.Y - rows[1].Anchor.Y, 8);
+                Assert.All(rows, row => Assert.Equal(LabelAlignment.Centre, row.Alignment));
             }
         }
 
@@ -378,10 +382,10 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "NO MAIN BARS" }, Texts(sheet, "bar.bundles"));
             Assert.Empty(MainBars(sheet));
             string[] drawn = sheet.Layers.Where(l => l.Id == "spiral" || l.Id == "ring").Select(l => l.Id).ToArray();
-            Label[] names = Layer(sheet, "callouts").Primitives.OfType<Label>().ToArray();
+            Label[] names = Layer(sheet, "callouts").Primitives.OfType<Label>().Where(l => !l.Text.StartsWith("LAST ", StringComparison.Ordinal)).ToArray();
             Assert.Equal(circles.Split('|'), drawn);
             Assert.Equal(drawn.Select(id => Circle(sheet, id).Entity.Key), names.Select(l => l.Entity.Key));
-            Assert.Equal(drawn.Select(id => id == "spiral" ? "H12 @150" : "H20"), names.Select(l => l.Text.Substring(7)));
+            Assert.Equal(drawn.Select(id => id == "spiral" ? "H12 @150" : "H20 @925"), names.Select(l => l.Text.Substring(7)));
             Assert.All(names, l => Assert.StartsWith("(" + BarLabels.Number(l.Entity.Key) + ") \u00B7 ", l.Text));
 
             Marker[] dots = Layer(sheet, "callouts").Primitives.OfType<Marker>().ToArray();
@@ -409,46 +413,60 @@ namespace RebarX.UI.Tests
             Assert.All(Places(type, cut.At), place => Assert.Equal(2, place.Count));      // one pair at each place: no lap
 
             Scene sheet = SectionScene.OnSheet(type, cut, 10, "v1");
-            Assert.Equal(new[] { "12\u00D72H25" }, Texts(sheet, "bar.bundles"));
+            Assert.Equal(new[] { "12 × 2H25" }, Texts(sheet, "bar.bundles"));
             Assert.Equal(new[] { "(01) + (02)" }, Under(sheet).Select(l => l.Text));
         }
 
         /// <summary>A lap of single bars has no bundle annotation.</summary>
         [Fact]
-        public void A_lap_of_single_bars_says_nothing_in_the_middle_as_before()
+        public void A_stock_lap_of_single_bars_counts_both_groups()
         {
             (PileTypeSchedule type, IReadOnlyList<SectionCut> cuts) = StockLap();
             Scene sheet = SectionScene.OnSheet(type, At(cuts, 1, "B", 11400), 10, "v1");
 
             Assert.Equal(32, MainBars(sheet).Length);      // two bars of each line, in the lap
-            Assert.Empty(Texts(sheet, "bar.bundles"));
+            Assert.Equal(new[] { "16 H20", "+ 16 H20" }, Texts(sheet, "bar.bundles"));
             Assert.Empty(Under(sheet));
         }
 
         /// <summary>The room for a second row depends on the printed scale.</summary>
         [Theory]
-        [InlineData(5, true)]
-        [InlineData(10, false)]
-        [InlineData(20, false)]
-        public void A_small_pile_keeps_the_bundles_name_alone_where_the_lap_row_would_not_stand_clear(double ratio, bool written)
+        [InlineData(5)]
+        [InlineData(10)]
+        [InlineData(20)]
+        public void A_small_pile_keeps_both_counts_clear_of_the_bars(double ratio)
         {
-            // The lettering stays the same size on paper. The ring clears it at 1:5, but shrinks by half at 1:10 and again at 1:20.
+            // At a coarse scale there is no room for both rows inside the ring.
             PileTypeSchedule type = SmallPile();
             SectionCut cut = Assert.Single(PileSections.CutsOf(type), c => c.AtLap);
             Assert.Equal(5, Places(type, cut.At).Count);
             Assert.All(Places(type, cut.At), place => Assert.Equal(4, place.Count));      // both bars of every pair lap level there
 
             Scene sheet = SectionScene.OnSheet(type, cut, ratio, "v1");
-            Assert.Equal(new[] { "5\u00D72H12" }, Texts(sheet, "bar.bundles"));
-            Assert.Equal(written ? new[] { "AT LAP" } : Array.Empty<string>(), Under(sheet).Select(l => l.Text));
+            Assert.Equal(new[] { "5 × 2H12", "+ 5 × 2H12" }, Texts(sheet, "bar.bundles"));
+            var rows = Layer(sheet, "bar.bundles").Primitives.OfType<Label>();
+            Assert.All(rows, label => Assert.True(ratio == 5 ? label.Anchor.X == 0 : label.Anchor.X > 0.2));
+            Assert.Empty(Under(sheet));
             Assert.Empty(Texts(sheet, "bundle.marks"));
+        }
+
+        [Fact]
+        public void CustomTransverseLeadersLeaveRoomForBothCountsOnASmallSection()
+        {
+            var type = SmallPile(new SectionOptions(SectionProfile.Custom, spiralLeader: true, ringLeader: true));
+            var cut = PileSections.CutsOf(type).Single(c => c.AtLap);
+            var scene = SectionScene.OnSheet(type, cut, 20, "v1");
+            var counts = Layer(scene, "bar.bundles").Primitives.OfType<Label>().ToList();
+            Assert.Equal(2, counts.Count);
+            Assert.NotEmpty(Texts(scene, "callouts"));
+            Assert.All(counts, l => Assert.True(l.Anchor.X / .020 - DetailParts.Width(l.Text) / 2 > SectionUnits.NamesRight(type, 20)));
         }
 
         /// <summary>Existing single-bar sections keep one callout per mark and leaders between bars.</summary>
         [Fact]
         public void A_section_with_its_main_bars_outside_a_lap_of_bundles_keeps_its_texts()
         {
-            // Every section of the single-bar piles drawn above: no middle text and no row under it, every bar it draws named once, and the
+            // Each longitudinal bar belongs to one count row. In Detailed every mark has a leader, and the
             // spiral's and the ring's names each between two main bars, not at the 24 places a section with no bar takes.
             var piles = new[] { Uniform().Type, StockLap().Type, SizeChange().Type, SizeChange(8000).Type, ThreeBars().Type, RisingCount().Types.Single(),
                                 RisingCount(10720).Types.Single(), RisingCount(9000, AddedBarsStart.AtZoneTop).Types.Single(), RiseThenFall(14000), RiseThenFall(17600) };
@@ -457,16 +475,18 @@ namespace RebarX.UI.Tests
                 {
                     Scene sheet = SectionScene.OnSheet(type, cut, 10, "v1");
                     Assert.NotEmpty(MainBars(sheet));
-                    Assert.Empty(Texts(sheet, "bar.bundles"));
+                    var counts = Texts(sheet, "bar.bundles");
+                    Assert.Equal(MainBars(sheet).Length, counts.Sum(c => int.Parse(c.TrimStart('+', ' ').Split(' ')[0])));
                     Assert.Empty(Under(sheet));
-                    var labels = Layer(sheet, "callouts").Primitives.OfType<Label>().ToDictionary(l => l.Entity.Key, l => l.Text);
+                    var labels = Layer(sheet, "callouts").Primitives.OfType<Label>().Where(l => !l.Text.StartsWith("LAST ", StringComparison.Ordinal))
+                        .ToDictionary(l => l.Entity.Key, l => l.Text);
                     Assert.Equal(Drawn(sheet), labels.Keys.OrderBy(k => k, StringComparer.Ordinal));
                     foreach (string mark in labels.Keys)
                     {
                         var bar = type.Bars.Single(b => b.Mark == mark);
                         int count = MainBars(sheet).Count(b => b.Entity.Key == mark);
                         Assert.Equal(BarLabels.Of(new[] { mark }, count == 0 ? (int?)null : count, bar.Bar, type.ShapeReference,
-                                                  bar.Role == BarRole.Spiral ? cut.Spiral?.Pitch : null, null), labels[mark]);
+                                                  bar.Role == BarRole.Spiral ? cut.Spiral?.Pitch : null, null), labels[mark].Split(new[] { " @" }, StringSplitOptions.None).Length == 2 && bar.Role == BarRole.Ring ? labels[mark].Split(new[] { " @" }, StringSplitOptions.None)[0] : labels[mark]);
                     }
 
                     double[] around = MainBars(sheet).Select(b => Math.Atan2(b.Point.Y, b.Point.X) + (b.Point.Y < 0 ? 2 * Math.PI : 0)).OrderBy(a => a).ToArray();
@@ -869,8 +889,8 @@ namespace RebarX.UI.Tests
                                           : number == 21 ? new[] { new LongitudinalZoneRow(0, mark, 0, 20900, 26, 32, 2), new LongitudinalZoneRow(1, mark, 20900, length, 26, 25, 2) }
                                                          : new[] { new LongitudinalZoneRow(0, mark, 0, 5000, 12, 25), new LongitudinalZoneRow(1, mark, 5000, 8000, 12, 20) };
             var project = new PileProject(
-                proof ? new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100)
-                      : new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                proof ? new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, sections: new SectionOptions(SectionProfile.Detailed))
+                      : new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100, sections: new SectionOptions(SectionProfile.Detailed)),
                 new[] { new PileTypeRow(0, mark, proof ? 1000 : 1200, 100, length, 1) }, bars,
                 proof ? new[] { new SpiralZoneRow(0, mark, 0, 20900, 16, 150), new SpiralZoneRow(1, mark, 20900, length, 12, 150) }
                       : new[] { new SpiralZoneRow(0, mark, 0, length, 12, 150) },
@@ -887,7 +907,7 @@ namespace RebarX.UI.Tests
         /// </summary>
         private static PileTypeSchedule Short(double bundle = double.NaN, bool main = true, bool spiral = true, bool ring = true)
         {
-            return PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+            return PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100, sections: new SectionOptions(SectionProfile.Detailed)),
                 new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
                 main ? new[] { new LongitudinalZoneRow(0, "P1", 0, 8000, 12, 25, bundle) } : Array.Empty<LongitudinalZoneRow>(),
                 spiral ? new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) } : Array.Empty<SpiralZoneRow>(),
@@ -910,8 +930,8 @@ namespace RebarX.UI.Tests
         /// A 400 mm pile: five bundles of two H12 over a 14 m cage, made in two cages, 12,000 and 3,200, so both bars of every pair lap level at
         /// their joint, four at each place, where the lap fails the spacing check and a section is cut on purpose.
         /// </summary>
-        private static PileTypeSchedule SmallPile() => PileSchedule.Build(new PileProject(
-            new PilePreferences(12000, 60, 48, 48, 100, cover: 75, projection: 40, embedment: 75, bottomCover: 100),
+        private static PileTypeSchedule SmallPile(SectionOptions sections = null) => PileSchedule.Build(new PileProject(
+            new PilePreferences(12000, 60, 48, 48, 100, cover: 75, projection: 40, embedment: 75, bottomCover: 100, sections: sections),
             new[] { new PileTypeRow(0, "P1", 400, 75, 14000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 14000, 10, 12, 2) },
             new[] { new SpiralZoneRow(0, "P1", 0, 14000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 14000, 20, 2000) }, Array.Empty<PileRow>(), null)).Types.Single();
 
@@ -923,7 +943,7 @@ namespace RebarX.UI.Tests
                                              RingZoneRow[] rings, double toe = -14.575)
         {
             var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, addedBarsStart: AddedBarsStart.OneLapAbove,
-                                                             maxLiftedCageLength: Example.AnyCage), new[] { type }, longitudinal, spiral, rings,
+                                                             maxLiftedCageLength: Example.AnyCage, sections: new SectionOptions(SectionProfile.Detailed)), new[] { type }, longitudinal, spiral, rings,
                                           new[] { new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, toe), new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, toe) });
             return PileSchedule.Build(project);
         }

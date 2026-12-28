@@ -124,7 +124,7 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(1000.0, 12000.0, 1900.0, 300.0, 25.0, 0.0, 0.0, 20.0)]      // the callouts under a deep soffit pass the slot's first size
         [InlineData(1200.0, 12000.0, 1500.0, 300.0, 40.0, 0.0, 0.0, 20.0)]      // 1600 mm of projection over the same soffit
         [InlineData(2000.0, 18000.0, 4550.0, 100.0, 25.0, 0.0, 0.0, 20.0)]      // the thickest cap, 227 mm tall
-        [InlineData(1200.0, 12000.0, 1500.0, 100.0, 25.0, 200.0, 300.0, 25.0)]  // four callouts, beside a first run of 300 mm
+        [InlineData(1200.0, 12000.0, 1500.0, 100.0, 25.0, 200.0, 300.0, 20.0)]  // four callouts, beside a first run of 300 mm
         [InlineData(1500.0, 12000.0, null, 0.0, 50.0, 0.0, 0.0, 20.0)]          // on the elevation, the name over 2000 mm of projection
         public void A_sheet_that_printed_without_the_detail_prints_with_it(double diameter, double cage, double? cap, double embedment, double bar,
                                                                            double spiral, double first, double ratio)
@@ -462,8 +462,15 @@ namespace RebarX.UI.Tests.Drawing
             // What the other tests do not state in numbers: the concrete's outline and break lines, the bars down to the
             // pile's break, each callout's dot on its steel and its leader, the level lines and the cap's words.
             // Where the bars pass a thin cap on a narrow pile, the cap's words stand beside them.
+            // The fixtures depict the original 177.88 × 114.25 mm head slot. The full sheet
+            // can now reserve more room for an end turn note when the section layout changes.
             void Picture(string name, PileTypeSchedule type, string caption)
-                => PictureCheck.WriteOrCompare(name, SvgPicture.Draw(Detail(type).Scene, 400, caption));
+            {
+                var plan = HeadDetailScene.PlanOf(type, 177.88, 114.25);
+                Near(20, plan.Ratio);
+                var scene = HeadDetailScene.Draw(type, plan, "v1");
+                PictureCheck.WriteOrCompare(name, SvgPicture.Draw(scene, 400, caption));
+            }
             Picture("rebarx-head-detail-cap", Pile(), "The pile head of a 1200 mm pile under a 1500 mm cap");
             Picture("rebarx-head-detail-thin-cap", Pile(600, 600), "The pile head of a 600 mm pile under a 600 mm cap");
         }
@@ -590,7 +597,9 @@ namespace RebarX.UI.Tests.Drawing
             // turns, 48 mm apart where an H12 is (#1892), then the turns at a 100 mm pitch.
             Polyline[] spiral = Drawn<Polyline>(detail, "head.spiral").ToArray();
             Polyline[] front = spiral.Where(h => h.Stroke.Kind == LineKind.Solid).ToArray(), back = spiral.Where(h => h.Stroke.Kind == LineKind.Dashed).ToArray();
-            Assert.Equal(5, front.Length);                  // the pile is drawn 453 mm down
+            Assert.Equal(6, front.Length);                  // the extra turn note extends the visible depth
+            Assert.Contains("+1.5 TURNS", Texts(detail));
+            Near(-0.597, spiral.Min(line => line.Bounds.MinY));
             Assert.All(front, h => Near(0.6, h.Stroke.Width));
             Assert.All(back, h => Near(0.42, h.Stroke.Width));
             Near(-0.075, front.Max(h => h.Bounds.MaxY));

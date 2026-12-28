@@ -16,13 +16,13 @@ namespace RebarX.UI.Tests.Drawing
     /// <summary>Sheet 2 with the loose spiral and rings of the workbook cases.</summary>
     public class CapTiesSceneTests
     {
-        private static PlatformSheet Sheet(int number, double height = double.NaN, bool on = true)
+        private static PlatformSheet Sheet(int number, double height = double.NaN, bool on = true, SectionOptions sections = null)
         {
             bool pairs = number == 16;
             double length = pairs ? 24900 : number == 24 ? 27400 : 9000;
             var preferences = new PilePreferences(12000, pairs ? 43.75 : 60, pairs ? 50 : 48, 48, pairs ? 80 : 100,
                 projection: pairs ? 53.125 : 40, embedment: 75, bottomCover: 100, spiralIntoCap: on, spiralIntoCapLength: height,
-                maxLiftedCageLength: number == 24 ? 24000 : double.NaN);
+                maxLiftedCageLength: number == 24 ? 24000 : double.NaN, sections: sections);
             var project = new PileProject(preferences, new[] { new PileTypeRow(0, "P1", pairs ? 1000 : 1200, 100, length, 1) },
                 pairs ? new[] { new LongitudinalZoneRow(0, "P1", 0, 20900, 26, 32, 2), new LongitudinalZoneRow(1, "P1", 20900, length, 13, 32) }
                 : number == 24 ? new[] { new LongitudinalZoneRow(0, "P1", 0, 20500, 24, 25, 2), new LongitudinalZoneRow(1, "P1", 20500, 21900, 12, 25),
@@ -81,10 +81,13 @@ namespace RebarX.UI.Tests.Drawing
 
         /// <summary>Measure both upright labels with the sheet font.</summary>
         [Theory]
-        [InlineData(1, 20), InlineData(16, 30)]
-        public void Heights_are_clear(int number, double scale)
+        [InlineData(1, 20, true)]
+        [InlineData(16, 30, false)]
+        [InlineData(16, 20, true)]
+        public void Heights_are_clear(int number, double scale, bool details)
         {
-            var head = Sheet(number).Find(RebarXSheet2.HeadDetailSlot);
+            var sections = details ? null : new SectionOptions(SectionProfile.Custom, spiralDetail: false, ringDetail: false);
+            var head = Sheet(number, sections: sections).Find(RebarXSheet2.HeadDetailSlot);
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             var dims = Items<Dimension>(head).Where(d => d.To.Y == 0 && d.From.Y > 0).OrderBy(d => d.Offset).ToArray();
             Assert.Equal(2, dims.Length);

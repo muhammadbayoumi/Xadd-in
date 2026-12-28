@@ -9,7 +9,7 @@ using mbi.rebarx.core;
 namespace mbi.rebarx.ui
 {
     /// <summary>
-    /// RebarX's Settings page as a record in three sections, grouped by who decides each value (#1291 Q4, the owner's «By who
+    /// RebarX's Settings page as a record grouped by who decides each value (#1291 Q4, the owner's «By who
     /// decides (Recommended)», -7904100550). ACI 315R-18 has a part for the engineer, who sets the cover, the laps and what
     /// detailing needs (Part A), and a part for the detailer, the placing drawings and the bar list (Part B). So Design and code
     /// is the engineer's, Detailing and fabrication is the detailer's and the supplier's, and Drawing sheet is what every sheet
@@ -22,7 +22,7 @@ namespace mbi.rebarx.ui
     /// </summary>
     internal static class RebarXSettings
     {
-        // The three sections' headings and the lines under them, in sentence case (#1022 -7883720469): the owner's line, then
+        // The original headings and the lines under them, in sentence case (#1022 -7883720469): the owner's line, then
         // the part of ACI 315R-18 the section comes from. The third cites no standard: it is the sheet's own.
         internal const string DesignTitle = "Design and code";
         internal const string DesignSource = "ACI 315R-18, Part A";
@@ -120,8 +120,8 @@ namespace mbi.rebarx.ui
         internal static RecordRow LegalOwnerRow { get; } = RecordRow.Column(RebarXTables.LegalOwnerSpec.Header, null);
 
         /// <summary>
-        /// The three sections, by who decides, in ACI 315R-18's order (#1291 Q4, option A): the engineer's, then the detailer's
-        /// and the supplier's, then the drawing sheet's. Every column of Settings is one section's row alone, and each row keeps
+        /// The first three groups retain their order (#1291 Q4, option A). Pile sections follows the sheet settings.
+        /// Every column of Settings is one section's row alone, and each row keeps
         /// the Source it had: the grouping moves no value. A Source that holds only while the value is the default says so
         /// ("Default: …"). The rest are blank until #296 writes the window's words (#1022, D1).
         /// No internal code reaches a user: an issue number or a rule's id is never a user's word (#1022, B1 and -7883720469).
@@ -206,6 +206,8 @@ namespace mbi.rebarx.ui
                 Row(RebarXTables.CheckedBy),
                 Row(RebarXTables.ApprovedBy),
                 Row(RebarXTables.Notes))),
+            new RecordSection("Pile sections", "Choose Custom to use the switches below. The other profiles keep your choices for later.",
+                new[] { Row(PileTables.SectionProfile) }.Concat(SectionSwitch.All.Select(s => Row(s.Key))).ToArray()),
         };
 
         // Who decides a value, and what a blank one takes (#1132).

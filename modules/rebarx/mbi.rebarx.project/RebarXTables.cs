@@ -348,7 +348,9 @@ namespace mbi.rebarx.ui
                 Flag(PileTables.SpiralIntoCap, false),
                 Number(PileTables.SpiralIntoCapLength, required: false),
                 Flag(PileTables.TransverseBelowHead, PilePreferences.DefaultTransverseBelowHead),
-            });
+                // Append drawing preferences so older workbooks retain every existing position.
+                Option<SectionProfile>(PileTables.SectionProfile, warnOnInvalidChoice: true),
+            }.Concat(SectionSwitch.All.Select(s => Flag(s.Key, s.Start, s.Header))).ToArray());
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
                                               + Header(PileTables.Cover) + " or " + Header(PileTables.BottomCover) + " takes the one in Settings; a blank " + Header(PileTables.PileCount)
@@ -708,8 +710,8 @@ namespace mbi.rebarx.ui
         /// A TRUE or FALSE column (#1556), optional: creation writes <paramref name="start"/>, and a blank cell takes it too
         /// (<see cref="PileInput"/>), so a blank is no finding.
         /// </summary>
-        private static Column Flag(string core, bool start)
-            => new Column(core, new ColumnSpec(Header(core), ColumnType.Boolean, required: false), CellValue.FromBoolean(start));
+        private static Column Flag(string core, bool start, string header = null)
+            => new Column(core, new ColumnSpec(header ?? Header(core), ColumnType.Boolean, required: false), CellValue.FromBoolean(start));
 
         /// <summary>
         /// An option: its header the core's name in words, its choices the core's names of its values in words, in the

@@ -38,7 +38,7 @@ namespace RebarX.UI.Tests.Drawing
 
         private static Layer LayerOf(Scene scene, string id) => Assert.Single(scene.Layers, l => l.Id == id);
 
-        /// <summary>All three cages contribute to one line for each mark.</summary>
+        /// <summary>Each cut reports only its own cage's pieces, even if a stock mark repeats.</summary>
         [Fact]
         public void Shared_spiral_over_three_cages()
         {
@@ -50,56 +50,82 @@ namespace RebarX.UI.Tests.Drawing
                 new RingZoneRow[0], new PileRow[0])).Types.Single();
             var cuts = type.Placements.Where(p => p.Role == BarRole.Spiral).ToList();
             Assert.Equal(3, cuts.Select(p => p.From).Distinct().Count());
-            var labels = LayerOf(DetailsScene.Draw(type, new[] { Spiral(type, 0) }, Ratio, "v1"), "details.texts")
-                .Primitives.Cast<Label>().Select(l => l.Text).ToArray();
-            Assert.Equal("SPIRAL 03\u201306   1:10", labels[0]);
-            Assert.Equal(4, labels.Count(l => l.Contains("L =")));
-            Assert.Contains("(03) \u00B7 " + cuts.Where(p => p.Bar.Length == 12000).Sum(p => p.PerPile)
-                            + " H12 \u00B7 L = 12000", labels);
+            int cage = 0;
+            foreach (var group in cuts.GroupBy(p => p.From))
+            {
+                var item = new DetailItem(DetailKind.Spiral, type.SpiralZones[0], group.Key + 100);
+                var labels = LayerOf(DetailsScene.Draw(type, new[] { item }, Ratio, "v1"), "details.texts")
+                    .Primitives.Cast<Label>().Select(l => l.Text).ToArray();
+                Assert.Contains("CAGE 0" + ++cage, labels);
+                Assert.Equal(group.Select(p => BarLabels.Of(p.Mark, p.PerPile + " H12", p.Bar.Length)), labels.Where(l => l.Contains("L =")));
+                Assert.Equal(cage == 1, labels.Any(l => l.Contains("AT TOP")));
+                Assert.Equal(cage == 3, labels.Any(l => l.Contains("AT TOE")));
+            }
+        }
+
+        [Fact]
+        public void Custom_can_hide_all_dimensions_and_notes_without_changing_the_scheduled_bars()
+        {
+            PileTypeSchedule Make(SectionOptions options) => PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 50, 48, 100, projection: 40, bottomCover: 75, sections: options),
+                new[] { new PileTypeRow(0, "P1", 1000, 100, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 16, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) }, new PileRow[0])).Types.Single();
+            Scene Cut(PileTypeSchedule type) => DetailsScene.Draw(type,
+                RebarXSheet2.Assign(PileSections.CutsOf(type), type).First(), Ratio, "v1");
+            var standard = Make(SectionOptions.Standard);
+            var simple = Make(new SectionOptions(SectionProfile.Custom, spiralDiameter: false, pitch: false,
+                stock: false, lap: false, cuts: false, endTurns: false, ringDimensions: false, ringText: false));
+            Assert.Equal(standard.Bars.Select(b => (b.Mark, b.Length, b.PerPile)), simple.Bars.Select(b => (b.Mark, b.Length, b.PerPile)));
+            var view = Cut(simple);
+            Assert.Empty(LayerOf(view, "details.dims").Primitives);
+            Assert.Equal(new[] { "SPIRAL", "RING" }, LayerOf(view, "details.texts").Primitives.Cast<Label>().Select(l => l.Text.Split(' ')[0]));
+            var full = Cut(standard);
+            var labels = LayerOf(full, "details.texts").Primitives.Cast<Label>().Select(l => l.Text).ToArray();
+            Assert.Contains("LAP 800 mm (50d)", labels);
+            Assert.Contains("116.71° · 48.63 mm AXIAL", labels);
+            Assert.Contains("4.8631 TURNS · Ø784 CL", labels);
+            var bare = LayerOf(view, "details").Primitives.OfType<Polyline>().ToArray();
+            var pieces = LayerOf(full, "details").Primitives.OfType<Polyline>().ToArray();
+            Assert.Equal(bare.Length + 1, pieces.Length);
+            for (int i = 0; i < bare.Length; i++)
+            {
+                Near(pieces[i].Bounds.Height, bare[i].Bounds.Height);
+                Near(pieces[i].Bounds.Width, bare[i].Bounds.Width);
+            }
         }
 
         [Fact]
         public void A_spiral_detail_is_its_zones_true_helix()
         {
-            // P1's first spiral zone: A = 1050, B = 100, 12 mm bars. Its helix is w = 105 mm wide, and three turns of p = 10 mm
-            // tall under its body's top, 9 mm under the detail's (s2:713) and 5.5 under the splice's row (#1777).
-            PileTypeSchedule type = RebarXSheet2Tests.P1();
-            Scene scene = DetailsScene.Draw(type, new[] { Spiral(type, 0) }, Ratio, "v1");
-            // The bars' layer takes the spiral's role, which names its CAD layer (SheetCad.LayerName).
+            var type = RebarXSheet2Tests.P1();
+            var bar = type.Placements.First(b => b.Role == BarRole.Spiral).Bar;
+            var scene = DetailsScene.Draw(type, new[] { Spiral(type, 0) }, Ratio, "v1");
             Assert.Equal(PileRoles.Spiral, LayerOf(scene, "details").Role);
-            Polyline[] halves = LayerOf(scene, "details").Primitives.Cast<Polyline>().ToArray();
-            Assert.Equal(7, halves.Length);         // the last is the splice's second piece
-            halves = halves.Take(6).ToArray();
-
-            Polyline[] front = halves.Where(h => h.Stroke.Kind == LineKind.Solid).ToArray();
-            Polyline[] back = halves.Where(h => h.Stroke.Kind == LineKind.Dashed).ToArray();
-            Assert.Equal(3, front.Length);
-            Assert.Equal(3, back.Length);
-            Assert.All(front, h => Near(1.2, h.Stroke.Width));                  // the bar's 12 mm at 1:10
-            Assert.All(back, h => Near(0.7 * 1.2, h.Stroke.Width));             // s2:406
-            Assert.All(halves, h => Assert.Equal(SizeUnit.Paper, h.Stroke.Unit));
-            Assert.All(halves, h => Assert.Equal(PileRoles.Spiral, h.Stroke.Role));
-            Assert.All(halves, h => Assert.Equal(new EntityRef(PileEntities.Bar, "P1-04"), h.Entity));
-
-            // The helix of Helix.Of(0.6, 105.6, -14.5, 10, 3) in mm, taken to metres.
-            (IReadOnlyList<Point2[]> f, IReadOnlyList<Point2[]> b) = Helix.Of(0.6, 105.6, -14.5, 10, 3);
-            for (int k = 0; k < 3; k++)
+            Polyline[] pieces = LayerOf(scene, "details").Primitives.Cast<Polyline>().ToArray();
+            // One extra front segment for the lap. A partial turn at either end is retained.
+            var helix = pieces.Take(pieces.Length - 1).ToArray();
+            double centre = (helix.Max(l => l.Bounds.MaxX) + helix.Min(l => l.Bounds.MinX)) / 2;
+            double lap = type.Zones.First(z => z.Table == PileTables.Spiral).SpiralLap.Value;
+            double start = helix[0].Points[0].Y;
+            double turn = Math.Sqrt(Math.Pow(Math.PI * (1050 - 12), 2) + 100 * 100);
+            foreach (var edge in helix)
             {
-                Assert.Equal(f[k].Select(p => new Point2(p.X * Mm, p.Y * Mm)), front[k].Points);
-                Assert.Equal(b[k].Select(p => new Point2(p.X * Mm, p.Y * Mm)), back[k].Points);
+                bool front = edge.Stroke.Kind == LineKind.Solid;
+                Near(front ? 1.2 : 1.2 * 0.7, edge.Stroke.Width);
+                Assert.Equal(SizeUnit.Paper, edge.Stroke.Unit);
+                Assert.Equal(PileRoles.Spiral, edge.Stroke.Role);
+                Assert.Equal(new EntityRef(PileEntities.Bar, bar.Mark), edge.Entity);
+                foreach (var point in edge.Points)
+                {
+                    double along = (start - point.Y) * 1000 / 100 * turn;
+                    double angle = (along - bar.Length + lap / 2) * 2 * Math.PI / turn;
+                    Near(centre + (1050 - 12) / 2000.0 * Math.Sin(angle), point.X);
+                    if (Math.Abs(Math.Cos(angle)) > 1e-8) Assert.Equal(front, Math.Cos(angle) > 0);
+                }
             }
-            Bounds helix = halves.Aggregate(Bounds.Empty, (all, h) => all.Union(h.Bounds));
-            Near(0.6 * Mm, helix.MinX);
-            Near(105.6 * Mm, helix.MaxX);
-            Near(-14.5 * Mm, helix.MaxY);
-            Near(-(14.5 + 3 * 10) * Mm, helix.MinY);
-
-            // s2:715: the two faint lines at its edges, 1 mm past its top and its foot.
-            Polyline[] faint = LayerOf(scene, "details.dims").Primitives.OfType<Polyline>().Where(l => l.Stroke.Kind == LineKind.Dashed).ToArray();
-            Assert.Equal(2, faint.Length);
-            Assert.All(faint, l => Assert.Equal(new StrokeStyle(PileRoles.Annotation, LineKind.Dashed, 0.18, SizeUnit.Paper), l.Stroke));
-            Assert.Equal(new[] { new Point2(0.6 * Mm, -13.5 * Mm), new Point2(0.6 * Mm, -45.5 * Mm) }, faint[0].Points);
-            Assert.Equal(new[] { new Point2(105.6 * Mm, -13.5 * Mm), new Point2(105.6 * Mm, -45.5 * Mm) }, faint[1].Points);
+            Near(bar.C.Value * 100 / 1000, start - helix.Last().Points.Last().Y);
         }
 
         [Fact]
@@ -108,24 +134,19 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = RebarXSheet2Tests.P1();
             Scene scene = DetailsScene.Draw(type, new[] { Spiral(type, 0) }, Ratio, "v1");
             Dimension[] dims = LayerOf(scene, "details.dims").Primitives.OfType<Dimension>().ToArray();
-            Assert.Equal(2, dims.Length);
-
-            // s2:722-724: A across the foot, its line 7 mm under it: a negative offset, the left of a line drawn left to right
-            // being up.
-            Dimension a = dims[0];
-            At(0.6 * Mm, -44.5 * Mm, a.From);
-            At(105.6 * Mm, -44.5 * Mm, a.To);
-            Near(-7 * Mm, a.Offset);
-            Assert.Equal("A = 1050", a.Text);
+            Assert.Equal(3, dims.Length);
+            Dimension a = dims.Single(d => d.Text == "A = 1050");
+            Near(1.05, a.To.X - a.From.X);
+            Near(a.To.Y, a.From.Y);
             Assert.Equal(DimensionTextSide.Above, a.TextSide);
-
-            // s2:725-729: B over two successive turns on the right edge, its line 2.5 mm right of it, its text on the far side.
-            Dimension b = dims[1];
-            At(105.6 * Mm, -19.5 * Mm, b.From);
-            At(105.6 * Mm, -29.5 * Mm, b.To);
+            Dimension b = dims.Single(d => d.Text == "B = 100");
+            Near(a.To.X, b.From.X);
+            Near(0.1, b.From.Y - b.To.Y);
             Near(2.5 * Mm, b.Offset);
-            Assert.Equal("B = 100", b.Text);
             Assert.Equal(DimensionTextSide.Below, b.TextSide);
+            Dimension rise = dims.Single(d => d.Text.EndsWith("RISE", StringComparison.Ordinal));
+            Near(a.From.X, rise.From.X);
+            Near(type.Placements.First(p => p.Role == BarRole.Spiral).Bar.C.Value * 0.1, rise.From.Y - rise.To.Y);
 
             Assert.All(dims, d =>
             {
@@ -228,7 +249,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal("A = 976", a.Text);
         }
 
-        /// <summary>A pile of two cages has three spiral marks (#1222): the title names them as a range, and a label each stays below.</summary>
+        /// <summary>A zone split at a joint names only the cut's own spiral.</summary>
         [Fact]
         public void The_spiral_details_title_stays_short_in_a_pile_of_two_cages()
         {
@@ -241,11 +262,10 @@ namespace RebarX.UI.Tests.Drawing
             {
                 string[] texts = LayerOf(DetailsScene.Draw(type, new[] { Spiral(type, 0) }, ratio, "v1"), "details.texts").Primitives.Cast<Label>()
                                      .Select(l => l.Text).ToArray();
-                Assert.Equal($"SPIRAL 03\u201305   1:{ratio}", texts[0]);
-                string[] notes = texts.Skip(5).ToArray();
-                Assert.Equal("(03, 04) \u00B7 +1.5 TURNS AT TOP (03, 05) \u00B7 +1.5 TURNS AT TOE", string.Join(" ", notes));
-                Assert.All(notes, line => Assert.True(DetailParts.Width(line) <= SectionUnits.DetailsWidth(type, ratio), line));
-                if (ratio == 20) Assert.Contains("AT TOP", notes);
+                Assert.Equal($"SPIRAL 03, 04   1:{ratio}", texts[0]);
+                Assert.Contains("CAGE 01", texts);
+                Assert.EndsWith("+1.5 TURNS AT TOP", string.Join(" ", texts));
+                Assert.DoesNotContain(texts, line => line.Contains("TOE"));
             }
             // A box narrower than the marks with their count, as a small pile's with many cages: the marks take a line of their own.
             BarPlacement[] bars = type.Zones.First(z => z.Table == PileTables.Spiral).Placements.ToArray();
@@ -259,15 +279,14 @@ namespace RebarX.UI.Tests.Drawing
         {
             PileTypeSchedule type = RebarXSheet2Tests.P1();
             Label[] spiral = LayerOf(DetailsScene.Draw(type, new[] { Spiral(type, 0) }, Ratio, "v1"), "details.texts").Primitives.Cast<Label>().ToArray();
-            Assert.Equal(new[] { "SPIRAL 04, 05   1:10", "LAP", "(04) \u00B7 8 H12 \u00B7 L = 12000", "(05) \u00B7 1 H12 \u00B7 L = 10083", "+1.5 TURNS AT TOP" },
-                         spiral.Select(l => l.Text.StartsWith("LAP ", StringComparison.Ordinal) ? "LAP" : l.Text));
-            spiral = spiral.Where(l => !l.Text.StartsWith("LAP ", StringComparison.Ordinal)).ToArray();         // its own test: ASplice
-            // s2:730-732: the first label 9.5 mm under A's line, the next 5.2 mm under it, each at x = 0.
+            Assert.Equal("SPIRAL 04, 05   1:10", spiral[0].Text);
+            Assert.Contains(spiral, l => l.Text.Contains("3.6782 TURNS · Ø1038 CL"));
+            Assert.Contains(spiral, l => l.Text == "(04) · 8 H12 · L = 12000");
+            Assert.Contains(spiral, l => l.Text == "(05) · 1 H12 · L = 10083" && l.Entity.Equals(new EntityRef(PileEntities.Bar, "P1-05")));
+            Assert.Equal("+1.5 TURNS AT TOP", spiral.Last().Text);
+            spiral = spiral.Where(l => !l.Text.StartsWith("LAP ", StringComparison.Ordinal)).ToArray();
             At(0, -4.5 * Mm, spiral[0].Anchor);
-            At(0, -(44.5 + 7 + 9.5) * Mm, spiral[1].Anchor);
-            At(0, -(44.5 + 7 + 9.5 + 5.2) * Mm, spiral[2].Anchor);
-            At(0, -(44.5 + 7 + 9.5 + 2 * 5.2) * Mm, spiral[3].Anchor);
-            Assert.Equal(new EntityRef(PileEntities.Bar, "P1-05"), spiral[2].Entity);
+            for (int i = 2; i < spiral.Length; i++) Near(5.2 * Mm, spiral[i - 1].Anchor.Y - spiral[i].Anchor.Y);
 
             Label[] ring = LayerOf(DetailsScene.Draw(type, new[] { Ring(type, 9000) }, Ratio, "v1"), "details.texts").Primitives.Cast<Label>().ToArray();
             Assert.Equal(new[] { "RING 08   1:10", "(08) \u00B7 10 H20 \u00B7 L = 4204" }, ring.Select(l => l.Text));
@@ -327,19 +346,13 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void Height_is_the_drawn_scenes_height_on_paper()
         {
-            // The answer 2 on #1373: Height gives the details' total height from the formulas Draw uses (s2:738, s2:776). Holding
-            // measures the drawing without its texts; the texts' anchors lie inside it too, and Height ends where s2 ends each
-            // detail: 3.2 mm under the spiral's last label's line (5.2 - 2, s2:732, s2:738), 1.5 mm under the ring's (s2:776).
             PileTypeSchedule type = RebarXSheet2Tests.P1();
-            IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
+            // Measure the actual labels of both standalone views.
+            var single = new[] { Spiral(type, 0) };
+            var ringOnly = new[] { Ring(type, 9000) };
+            Near(Drawn(DetailsScene.Draw(type, single, Ratio, "v1")) + 3.2, DetailsScene.Height(type, single, Ratio));
+            Near(Drawn(DetailsScene.Draw(type, ringOnly, Ratio, "v1")) + 1.5, DetailsScene.Height(type, ringOnly, Ratio));
 
-            // P1's details, one a cut.
-            IReadOnlyList<IReadOnlyList<DetailItem>> details = RebarXSheet2.Assign(cuts);
-            Near(9 + 5.5 + 30 + 7 + 9.5 + 3 * 5.2 - 2, DetailsScene.Height(type, details[0], Ratio));
-            Near(Drawn(DetailsScene.Draw(type, details[0], Ratio, "v1")) + 3.2, DetailsScene.Height(type, details[0], Ratio));
-            Near(Drawn(DetailsScene.Draw(type, details[2], Ratio, "v1")) + 1.5, DetailsScene.Height(type, details[2], Ratio));
-
-            // A cut holding both a spiral and a ring: the two and the 6 mm between them.
             var both = new[] { Spiral(type, 0), Ring(type, 9000) };
             double spiral = DetailsScene.Height(type, new[] { both[0] }, Ratio), ring = DetailsScene.Height(type, new[] { both[1] }, Ratio);
             Near(spiral + 6 + ring, DetailsScene.Height(type, both, Ratio));
@@ -358,45 +371,24 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void At_1_to_20_the_bars_are_drawn_at_1_to_20_and_the_texts_keep_their_paper_sizes()
         {
-            // #1521: the details take the scale of the sections they stand beside (the owner, «التفاصيل يجب ان تكون بنفس
-            // scale»). At 1:20, P1's first spiral zone (A = 1050, B = 100) is a helix 52.5 mm wide, its turns 5 mm apart and
-            // its 12 mm bar 0.6 mm wide. What is not to scale keeps its paper millimetres: the title 4.5 mm under the top, the
-            // body 9 mm and the splice's row 5.5, A's line 7 mm under the foot, the labels 9.5 and 5.2 mm apart, and every text's size. So no label
-            // overlaps another, as they did where the page placed the 1:10 drawing at 1:20. The title prints 1:20.
             const double Coarser = RebarXSheet2.CoarserSectionRatio, Mm20 = Coarser / 1000;
             PileTypeSchedule type = RebarXSheet2Tests.P1();
             Scene spiral = DetailsScene.Draw(type, new[] { Spiral(type, 0) }, Coarser, "v1");
-            Polyline[] halves = LayerOf(spiral, "details").Primitives.Cast<Polyline>().Take(6).ToArray();
-            Polyline[] front = halves.Where(h => h.Stroke.Kind == LineKind.Solid).ToArray();
-            Polyline[] back = halves.Where(h => h.Stroke.Kind == LineKind.Dashed).ToArray();
-            Assert.All(front, h => Near(0.6, h.Stroke.Width));
-            Assert.All(back, h => Near(0.7 * 0.6, h.Stroke.Width));
-            (IReadOnlyList<Point2[]> f, IReadOnlyList<Point2[]> b) = Helix.Of(0.3, 52.8, -14.5, 5, 3);
-            for (int k = 0; k < 3; k++)
-            {
-                Assert.Equal(f[k].Select(p => new Point2(p.X * Mm20, p.Y * Mm20)), front[k].Points);
-                Assert.Equal(b[k].Select(p => new Point2(p.X * Mm20, p.Y * Mm20)), back[k].Points);
-            }
-
-            Dimension[] dims = LayerOf(spiral, "details.dims").Primitives.OfType<Dimension>().ToArray();
-            At(0.3 * Mm20, -29.5 * Mm20, dims[0].From);
-            At(52.8 * Mm20, -29.5 * Mm20, dims[0].To);
-            Near(-7 * Mm20, dims[0].Offset);
-            Assert.Equal("A = 1050", dims[0].Text);
-            At(52.8 * Mm20, -17 * Mm20, dims[1].From);
-            At(52.8 * Mm20, -22 * Mm20, dims[1].To);
-            Near(2.5 * Mm20, dims[1].Offset);
-            Assert.All(dims, d => Near(3.5, d.Size));
-
+            Polyline[] pieces = LayerOf(spiral, "details").Primitives.Cast<Polyline>().ToArray();
+            Assert.All(pieces.Take(pieces.Length - 1), l => Near(l.Stroke.Kind == LineKind.Solid ? 0.6 : 0.7 * 0.6, l.Stroke.Width));
+            Near(0.55 * 0.6, pieces.Last().Stroke.Width);
+            Near(1.038, pieces.Max(p => p.Bounds.MaxX) - pieces.Min(p => p.Bounds.MinX));
+            Dimension diameter = Assert.Single(LayerOf(spiral, "details.dims").Primitives.OfType<Dimension>(), d => d.Text == "A = 1050");
+            Near(52.5 * Mm20, diameter.To.X - diameter.From.X);
+            Near(3.5, diameter.Size);
             Label[] texts = LayerOf(spiral, "details.texts").Primitives.Cast<Label>().ToArray();
-            Assert.Equal(new[] { "SPIRAL 04, 05   1:20", "LAP 720 mm (60d)", "(04) \u00B7 8 H12 \u00B7 L = 12000", "(05) \u00B7 1 H12 \u00B7 L = 10083", "+1.5 TURNS AT TOP" },
-                         texts.Select(l => l.Text));
+            Assert.Equal("SPIRAL 04, 05   1:20", texts[0].Text);
+            Assert.Contains(texts, l => l.Text == "LAP 720 mm (60d)");
+            Assert.Contains(texts, l => l.Text == "B = 100");
             At(0, -4.5 * Mm20, texts[0].Anchor);
-            At(0, -(29.5 + 7 + 9.5) * Mm20, texts[2].Anchor);
-            At(0, -(29.5 + 7 + 9.5 + 5.2) * Mm20, texts[3].Anchor);
             Near(5, texts[0].Size);
             Assert.All(texts.Skip(1), l => Near(3.5, l.Size));
-            Near(9 + 5.5 + 15 + 7 + 9.5 + 3 * 5.2 - 2, DetailsScene.Height(type, new[] { Spiral(type, 0) }, Coarser));
+            Near(-texts.Last().Anchor.Y / Mm20 + 3.2, DetailsScene.Height(type, new[] { Spiral(type, 0) }, Coarser));
 
             // The ring, 09 (A = 976): r = 24.4 mm, the lap 1 mm inside it and its text 9 mm outside, the label as far under
             // its foot as the lap's dimension needs: (24.4 + 10.6) sin 71.92 - 24.4 = 8.872 mm (#1745). Its weight is a line weight, the same at any scale.
@@ -478,33 +470,26 @@ namespace RebarX.UI.Tests.Drawing
         [Theory]
         [InlineData(5000.0)]
         [InlineData(15000.0)]
-        public void A_ring_detail_draws_its_widest_ring_and_a_line_for_each_mark(double at)
+        public void A_ring_detail_uses_the_mark_at_the_cut_when_diameters_change(double at)
         {
-            // The owner's «A تفصيلة واحدة» (#1744): the main bars change size within one ring zone, so there are two 20 mm ring
-            // marks, each its own A, and one detail names both, whichever cut it stands beside.
             PileTypeSchedule type = TwoSizes();
             ScheduleBar[] rings = RingBars(type);
             Assert.Equal(2, rings.Length);
             Assert.NotEqual(rings[0].A, rings[1].A);
-            ScheduleBar widest = rings.OrderBy(b => b.A).Last();
-
+            ScheduleBar selected = at < 10000 ? rings[0] : rings[1];
             Scene scene = DetailsScene.Draw(type, new[] { Ring(type, at) }, Ratio, "v1");
             Arc ring = LayerOf(scene, "details").Primitives.Cast<Arc>().First();
-            Assert.Equal(new EntityRef(PileEntities.Bar, widest.Mark), ring.Entity);
-            Near(widest.A.Value / 20 * Mm, ring.Radius);
-            Assert.Equal("RING " + BarLabels.Number(rings[0].Mark) + ", " + BarLabels.Number(rings[1].Mark) + "   1:10",
-                         LayerOf(scene, "details.texts").Primitives.Cast<Label>().First().Text);
-            Assert.Equal("A", Assert.Single(LayerOf(scene, "details.dims").Primitives.OfType<Dimension>()).Text);
-
-            Label[] lines = Lines(scene);
-            Assert.Equal(rings.Select(b => "(" + BarLabels.Number(b.Mark) + ") \u00B7 " + b.PerPile + " H20 \u00B7 A = " + Count(b.A.Value)
-                                           + " \u00B7 L = " + Count(b.Length)), lines.Select(l => l.Text));
-            Assert.Equal(rings.Select(b => new EntityRef(PileEntities.Bar, b.Mark)), lines.Select(l => l.Entity));
-            Near(5 * Mm, lines[0].Anchor.Y - lines[1].Anchor.Y);
+            Assert.Equal(new EntityRef(PileEntities.Bar, selected.Mark), ring.Entity);
+            Near(selected.A.Value / 20 * Mm, ring.Radius);
+            Assert.Equal("RING " + BarLabels.Number(selected.Mark) + "   1:10", LayerOf(scene, "details.texts").Primitives.Cast<Label>().First().Text);
+            Assert.Equal("A = " + Count(selected.A.Value), Assert.Single(LayerOf(scene, "details.dims").Primitives.OfType<Dimension>()).Text);
+            Label line = Assert.Single(Lines(scene));
+            Assert.Equal(BarLabels.Of(selected.Mark, selected.PerPile + " H20", selected.Length), line.Text);
+            Assert.Equal(ring.Entity, line.Entity);
         }
 
         [Fact]
-        public void Two_ring_zones_of_one_mark_share_a_detail_that_writes_their_A_once()
+        public void Two_ring_zones_of_one_mark_repeat_the_same_schedule_quantity()
         {
             PileTypeSchedule type = TwoAlike();
             ScheduleBar[] rings = RingBars(type);
@@ -512,49 +497,46 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(2, type.Placements.Count(p => p.Bar == ring));
             Assert.Equal(2, PileSections.CutsOf(type).Select(c => c.Ring.From).Distinct().Count());
 
-            Scene scene = DetailsScene.Draw(type, new[] { Assert.Single(RingItems(type)) }, Ratio, "v1");
-            Assert.Equal("A = " + Count(rings[0].A.Value), Assert.Single(LayerOf(scene, "details.dims").Primitives.OfType<Dimension>()).Text);
-            Assert.Equal(rings.Select(b => "(" + BarLabels.Number(b.Mark) + ") \u00B7 " + b.PerPile + " H20 \u00B7 L = " + Count(b.Length)),
-                         Lines(scene).Select(l => l.Text));
+            var items = RingItems(type);
+            Assert.Equal(2, items.Length);
+            foreach (var item in items)
+            {
+                Scene scene = DetailsScene.Draw(type, new[] { item }, Ratio, "v1");
+                Assert.Equal("A = " + Count(ring.A.Value), Assert.Single(LayerOf(scene, "details.dims").Primitives.OfType<Dimension>()).Text);
+                Assert.Equal(BarLabels.Of(ring.Mark, ring.PerPile + " H20", ring.Length), Assert.Single(Lines(scene)).Text);
+            }
         }
 
         [Fact]
-        public void Three_ring_marks_take_three_lines_and_the_next_detail_stands_clear()
+        public void Three_ring_marks_follow_their_three_sections()
         {
             PileTypeSchedule type = ThreeSizes();
             Assert.Equal(3, RingBars(type).Length);
-            DetailItem ring = Ring(type, 5000);
-            Scene scene = DetailsScene.Draw(type, new[] { ring }, Ratio, "v1");
-            // The widest is neither the first mark nor the last.
-            Assert.Equal(new EntityRef(PileEntities.Bar, RingBars(type)[1].Mark), LayerOf(scene, "details").Primitives.Cast<Arc>().First().Entity);
-            Assert.Equal(RingBars(type).Max(b => b.A), RingBars(type)[1].A);
-            Label[] lines = Lines(scene);
-            Assert.Equal(3, lines.Length);
-            Near(5 * Mm, lines[0].Anchor.Y - lines[1].Anchor.Y);
-            Near(5 * Mm, lines[1].Anchor.Y - lines[2].Anchor.Y);
-            Near(-lines[0].Anchor.Y / Mm + 1.5 + 10, DetailsScene.Height(type, new[] { ring }, Ratio));
-
-            Label[] both = LayerOf(DetailsScene.Draw(type, new[] { ring, Spiral(type, 0) }, Ratio, "v1"), "details.texts").Primitives.Cast<Label>().ToArray();
-            Label next = both.Single(l => l.Text.StartsWith("SPIRAL", StringComparison.Ordinal));
-            // The title's capitals, 5 mm over its foot, stand under the last line.
-            Assert.True(next.Anchor.Y + 5 * Mm < lines[2].Anchor.Y, "the next title runs into the last line");
+            var items = RingItems(type);
+            Assert.Equal(3, items.Length);
+            for (int i = 0; i < items.Length; i++)
+            {
+                var scene = DetailsScene.Draw(type, new[] { items[i] }, Ratio, "v1");
+                var mark = RingBars(type)[i];
+                var line = Assert.Single(Lines(scene));
+                Assert.Equal(new EntityRef(PileEntities.Bar, mark.Mark), line.Entity);
+                Near(-line.Anchor.Y / Mm + 1.5, DetailsScene.Height(type, new[] { items[i] }, Ratio));
+            }
         }
 
         [Fact]
         public void The_ring_lines_end_inside_the_details_box()
         {
-            // At 1:20 the box, A / 20 + 20 mm, is narrower than two marks' lines with their A: the PDF cut the last digit of L.
+            // A three-digit count must not push the last digit of the length outside the viewport.
             PileTypeSchedule type = RebarXSheet2Tests.Type(1250, 40000,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 16, 32), new LongitudinalZoneRow(1, "P1", 20000, 40000, 16, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 10000, 12, 100), new SpiralZoneRow(1, "P1", 10000, 40000, 12, 150) },
-                // A three-digit count keeps the ungrouped ring line wider than the spiral heading.
+
                 rings: new[] { new RingZoneRow(0, "P1", 0, 40000, 20, 150) });
             Label[] lines = Lines(DetailsScene.Draw(type, new[] { Ring(type, 5000) }, 20, "v1"));
-            Assert.Equal(2, lines.Length);
-            double widest = lines.Max(l => Printed(l)), a = type.Bars.Where(b => b.Role != BarRole.Longitudinal).Max(b => b.A.Value);
-            Assert.True(widest > a / 20 + 20, "the lines fit the box the bars alone take");
-            // No wider than it needs: 2 mm more at most, as sheet 3 refuses a pile for a box too wide.
-            Assert.InRange(SectionUnits.DetailsWidth(type, 20), widest, widest + 2);
+            var label = Assert.Single(lines);
+            Assert.True(Printed(label) <= SectionUnits.DetailsWidth(type, 20));
+            double a = type.Bars.Where(b => b.Role != BarRole.Longitudinal).Max(b => b.A.Value);
             // At 1:10 the bars are wider than the lines, and the box is as it was.
             Near(a / 10 + 20, SectionUnits.DetailsWidth(type, 10));
         }
@@ -625,16 +607,12 @@ namespace RebarX.UI.Tests.Drawing
             Dimension[] dims = LayerOf(scene, "details.dims").Primitives.OfType<Dimension>().ToArray();
             Dimension a = dims.Single(d => d.Text.StartsWith("A = ", StringComparison.Ordinal)), b = dims.Single(d => d.Text.StartsWith("B = ", StringComparison.Ordinal));
             double left = a.From.X, right = a.To.X, middle = (left + right) / 2;
-            Assert.True(left > 0);
             Polyline[] helix = LayerOf(scene, "details").Primitives.Cast<Polyline>().ToArray();
-            Near(left, helix[0].Bounds.MinX);
-            Near(right, helix[0].Bounds.MaxX);
-            Near(middle, helix.Last().Points[6].X);                         // the splice's second piece
+            Near(left + 0.006, helix.Min(p => p.Bounds.MinX));
+            Near(right - 0.006, helix.Max(p => p.Bounds.MaxX));
             Near(right, b.From.X);
-            Polyline[] lines = LayerOf(scene, "details.dims").Primitives.OfType<Polyline>().ToArray();
-            Near(left, lines[0].Points[0].X);                               // the faint lines at its edges
-            Near(right, lines[1].Points[0].X);
-            Near(middle, lines.Last().Points[0].X);                         // the lap words' leader
+            var leader = Assert.Single(LayerOf(scene, "details.dims").Primitives.OfType<Polyline>());
+            Near(middle, leader.Points[0].X);
         }
 
         [Fact]
@@ -701,7 +679,7 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void A_ring_titles_marks_out_of_a_row_end_inside_the_details_box()
+        public void A_ring_title_identifies_only_its_own_mark_at_changes_of_size()
         {
             // Zones of 20, 16 and 20 mm rings over five bar sizes: the 20 mm marks are not in a row, so the title writes them out.
             double[] bars = { 40, 32, 25, 20, 16 };
@@ -709,18 +687,17 @@ namespace RebarX.UI.Tests.Drawing
                 bars.Select((bar, i) => new LongitudinalZoneRow(i, "P1", i * 6000, (i + 1) * 6000, 10, bar)).ToArray(),
                 new[] { new SpiralZoneRow(0, "P1", 0, 30000, 16, 150) }, null,
                 new[] { new RingZoneRow(0, "P1", 0, 10000, 20, 500), new RingZoneRow(1, "P1", 10000, 20000, 16, 500), new RingZoneRow(2, "P1", 20000, 30000, 20, 500) });
-            Label title = LayerOf(DetailsScene.Draw(type, new[] { Ring(type, 5000) }, 20, "v1"), "details.texts").Primitives.Cast<Label>().First();
-            Assert.Contains(", ", title.Text);
-            double width = Printed(title);
-            Assert.True(width > type.Bars.Where(b => b.Role != BarRole.Longitudinal).Max(b => b.A.Value) / 20 + 20, title.Text + " fits the box the bars alone take");
-            Assert.InRange(SectionUnits.DetailsWidth(type, 20), width, width + 5);
+            foreach (var item in RingItems(type))
+            {
+                Label title = LayerOf(DetailsScene.Draw(type, new[] { item }, 20, "v1"), "details.texts").Primitives.Cast<Label>().First();
+                Assert.DoesNotContain(", ", title.Text);
+                Assert.True(Printed(title) <= SectionUnits.DetailsWidth(type, 20));
+            }
         }
 
         [Fact]
-        public void A_ring_too_tall_for_the_last_section_goes_beside_the_one_with_the_most_room()
+        public void A_ring_is_repeated_even_beside_the_tallest_spiral()
         {
-            // The last spiral, @200, is the tallest: with the ring's two lines under it the column passed the sheet, and every
-            // detail was left out.
             var project = new PileProject(
                 new PilePreferences(12000, 60, 60, 48, 100, cover: 100, bottomCover: 100, maxLiftedCageLength: Example.AnyCage),
                 new[] { new PileTypeRow(0, "P1", 1000, 100, 9000, 1) },
@@ -734,8 +711,8 @@ namespace RebarX.UI.Tests.Drawing
             string[] Titles(string letter) => LayerOf(sheet.Viewports.Single(v => v.Id == "details-" + letter).Scene, "details.texts").Primitives.Cast<Label>()
                 .Select(l => l.Text).Where(t => t.StartsWith("SPIRAL", StringComparison.Ordinal) || t.StartsWith("RING", StringComparison.Ordinal)).Select(t => t.Split(' ')[0]).ToArray();
             Assert.Equal(new[] { "SPIRAL", "RING" }, Titles("A"));
-            Assert.Equal(new[] { "SPIRAL" }, Titles("B"));
-            Assert.Equal(new[] { "SPIRAL" }, Titles("C"));
+            Assert.Equal(new[] { "SPIRAL", "RING" }, Titles("B"));
+            Assert.Equal(new[] { "SPIRAL", "RING" }, Titles("C"));
         }
 
         // #2081's pile: three spirals equally tall, so that a ring with three marks finds no room under any of them.
@@ -752,39 +729,41 @@ namespace RebarX.UI.Tests.Drawing
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public void A_ring_with_no_room_under_a_spiral_stands_right_of_it(bool cap)
+        public void Each_ring_stands_right_of_its_own_spiral_at_the_same_level(bool cap)
         {
             PileTypeSchedule type = ShortColumn(cap);
             Assert.Null(RebarXSheet2.DetailsLeftOut(type));
             EndsInItsBoxes(type, cap ? "with a cap" : "without a cap");
             Viewport[] details = PileBottomTests.Sheet(type).Viewports.Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal)).ToArray();
             Assert.Equal(3, details.Length);
-            Viewport both = Assert.Single(details, v => LayerOf(v.Scene, "details").Primitives.OfType<Arc>().Any());
-            Label[] titles = LayerOf(both.Scene, "details.texts").Primitives.Cast<Label>().Where(l => l.Text.EndsWith("   1:10", StringComparison.Ordinal)).ToArray();
-            Assert.Equal(new[] { "SPIRAL", "RING" }, titles.Select(t => t.Text.Split(' ')[0]));
-
-            // Level with the spiral's title, a details' box and 6 mm right of it; the sections' other boxes are one wide.
-            double one = SectionUnits.DetailsWidth(type, 10);
-            Near(titles[0].Anchor.Y, titles[1].Anchor.Y);
-            Near((one + 6) * Mm, titles[1].Anchor.X - titles[0].Anchor.X);
-            Near(2 * one + 6, both.Paper.Width);
-            Assert.All(details.Where(v => v != both), v => Near(one, v.Paper.Width));
-            // The spirals keep their three turns: six half turns and the splice.
-            Assert.All(details, v => Assert.Equal(7, LayerOf(v.Scene, "details").Primitives.OfType<Polyline>().Count()));
-            // Everything of the ring is in its own column.
-            Assert.All(LayerOf(both.Scene, "details").Primitives.OfType<Arc>(), arc => Assert.True(arc.Bounds.MinX >= (one + 6) * Mm - Tolerance));
-            Assert.Equal(3, LayerOf(both.Scene, "details.texts").Primitives.Cast<Label>().Count(l => l.Text.Contains(" H20 ")));
+            foreach (var both in details)
+            {
+                var texts = LayerOf(both.Scene, "details.texts").Primitives.Cast<Label>().ToArray();
+                var titles = texts.Where(l => l.Text.StartsWith("SPIRAL", StringComparison.Ordinal) || l.Text.StartsWith("RING", StringComparison.Ordinal)).ToArray();
+                Assert.Equal(new[] { "SPIRAL", "RING" }, titles.Select(t => t.Text.Split(' ')[0]));
+                double ratio = double.Parse(titles[0].Text.Split(':').Last(), System.Globalization.CultureInfo.InvariantCulture);
+                double mm = ratio / 1000, one = SectionUnits.DetailsWidth(type, ratio);
+                Near((one + 6) * mm, titles[1].Anchor.X - titles[0].Anchor.X);
+                Near(2 * one + 6, both.Paper.Width);
+                var steel = LayerOf(both.Scene, "details").Primitives;
+                var spiral = steel.OfType<Polyline>();
+                var ring = steel.OfType<Arc>().First();
+                Near(ring.Centre.Y, (spiral.Min(l => l.Bounds.MinY) + spiral.Max(l => l.Bounds.MaxY)) / 2);
+                Assert.True(ring.Bounds.MinX >= (one + 6) * mm - Tolerance);
+                Assert.Single(texts, l => l.Text.Contains(" H20 "));
+            }
         }
 
         [Fact]
-        public void Details_in_two_columns_are_as_tall_as_the_taller()
+        public void Details_in_two_columns_reserve_the_larger_extents_above_and_below_the_common_axis()
         {
             PileTypeSchedule type = ShortColumn(true);
             DetailItem spiral = Spiral(type, 0), ring = Ring(type, 1500);
             double s = DetailsScene.Height(type, new[] { spiral }, 10), r = DetailsScene.Height(type, new[] { ring }, 10);
             Near(s + 6 + r, DetailsScene.Height(type, new[] { spiral, ring }, 10));
-            Near(Math.Max(s, r), DetailsScene.Height(type, new[] { spiral, ring.ToTheRight() }, 10));
-            Assert.True(ring.ToTheRight().With(3).Beside);
+            double a = DetailsScene.CentreFromTop(type, new[] { spiral }, 10), b = DetailsScene.CentreFromTop(type, new[] { ring }, 10);
+            Near(Math.Max(a, b) + Math.Max(s - a, r - b), DetailsScene.Height(type, new[] { spiral, ring.ToTheRight() }, 10));
+            Assert.True(ring.ToTheRight().Beside);
             // With no detail to stand beside, it stands as it did, in a box one wide.
             Near(r, DetailsScene.Height(type, new[] { ring.ToTheRight() }, 10));
             Near(SectionUnits.DetailsWidth(type, 10), SectionUnits.DetailsWidth(type, 10, new[] { ring.ToTheRight() }));
@@ -806,7 +785,7 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void Every_ring_mark_stands_in_one_detail_of_the_types_sheets()
+        public void Each_cut_has_its_ring_without_changing_the_number_of_marks_in_the_schedule()
         {
             Assert.True(RebarXSheet3.Needed(FourCuts()));
             foreach (PileTypeSchedule type in new[] { TwoSizes(), TwoAlike(), ThreeSizes(), TwoRingBars(), FourCuts() })
@@ -818,7 +797,8 @@ namespace RebarX.UI.Tests.Drawing
                 string[] lines = sheet.Viewports.Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal))
                     .SelectMany(v => LayerOf(v.Scene, "details.texts").Primitives.Cast<Label>()).Select(l => l.Text).ToArray();
                 foreach (ScheduleBar ring in RingBars(type))
-                    Assert.Single(lines, l => l.StartsWith("(" + BarLabels.Number(ring.Mark) + ") ", StringComparison.Ordinal));
+                    Assert.Contains(lines, l => l.StartsWith("(" + BarLabels.Number(ring.Mark) + ") ", StringComparison.Ordinal));
+                Assert.Equal(RingItems(type).Length, lines.Count(l => l.StartsWith("RING ", StringComparison.Ordinal)));
             }
         }
     }

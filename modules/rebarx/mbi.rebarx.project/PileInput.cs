@@ -219,7 +219,8 @@ namespace mbi.rebarx.ui
                     maxLiftedCageLength: Number(setting(PileTables.MaxLiftedCageLength)),
                     spiralAtCageJoint: Option<SpiralAtCageJoint>(PileTables.SpiralAtCageJoint, setting),
                     fullStockBars: Option<FullStockBars>(PileTables.FullStockBars, setting),
-                    detailingReference: Option<DetailingReference>(PileTables.DetailingReference, setting)),
+                    detailingReference: Option<DetailingReference>(PileTables.DetailingReference, setting),
+                    sections: ReadSections(setting)),
                 Map(tables, PileTables.Types, (i, cell) => new PileTypeRow(i, Mark(cell(PileTables.Type)), Number(cell(PileTables.Diameter)),
                     Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)),
                     Optional(cell(PileTables.BottomCover)), Optional(cell(PileTables.CslTubes)),
@@ -533,6 +534,23 @@ namespace mbi.rebarx.ui
 
         private static T Option<T>(string column, Func<string, CellValue> setting) where T : struct, Enum
             => Option<T>(PileTables.Settings, column, setting);
+
+        private static SectionOptions ReadSections(Func<string, CellValue> setting)
+        {
+            SectionProfile profile = Option<SectionProfile>(PileTables.SectionProfile, setting);
+            if (profile != SectionProfile.Custom) return new SectionOptions(profile);
+
+            bool Read(SectionSwitch item) => Flag(item.Key, setting, item.Start) ?? item.Start;
+            return new SectionOptions(profile,
+                    pileDiameter: Read(SectionSwitch.PileDiameter), cover: Read(SectionSwitch.Cover),
+                    counts: Read(SectionSwitch.Counts), mainLeader: Read(SectionSwitch.MainLeader),
+                    spiralLeader: Read(SectionSwitch.SpiralLeader), ringLeader: Read(SectionSwitch.RingLeader),
+                    spiralDetail: Read(SectionSwitch.SpiralDetail), spiralDiameter: Read(SectionSwitch.SpiralDiameter),
+                    pitch: Read(SectionSwitch.Pitch), stock: Read(SectionSwitch.Stock),
+                    lap: Read(SectionSwitch.Lap), cuts: Read(SectionSwitch.Cuts),
+                    endTurns: Read(SectionSwitch.EndTurns), ringDetail: Read(SectionSwitch.RingDetail),
+                    ringDimensions: Read(SectionSwitch.RingDimensions), ringText: Read(SectionSwitch.RingText));
+        }
 
         /// <summary>
         /// A TRUE or FALSE cell of Settings (#1556): as typed, and a blank as <paramref name="blank"/>, what creation writes.

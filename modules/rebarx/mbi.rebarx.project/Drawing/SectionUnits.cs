@@ -63,6 +63,11 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal static readonly IReadOnlyList<double> Ratios = new[] { RebarXSheet2.SectionRatio, RebarXSheet2.CoarserSectionRatio, RebarXSheet2.CoarsestSectionRatio };
 
+        // Real stock spirals cannot be shortened to fit. Try additional common scales only
+        // for a row with steel to detail. The section and both developments share one scale.
+        internal static IEnumerable<double> Scales(IReadOnlyList<IReadOnlyList<DetailItem>> details)
+            => details.Any(row => row.Count > 0) ? Ratios.Concat(new[] { 30.0, 40.0, 50.0 }) : Ratios;
+
         /// <summary>A scale as the sheets write it, "1:20", in a detail's title or a refusal's words.</summary>
         internal static string Scale(double ratio) => "1:" + ratio.ToString("g", CultureInfo.InvariantCulture);
 
@@ -81,15 +86,18 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>A section's unit's width, mm of paper, at 1:<paramref name="ratio"/>.</summary>
         internal static double Width(PileTypeSchedule type, double ratio)
+            => NamedWidth(type, ratio) + SectionScene.CountMargin(type, ratio);
+
+        private static double NamedWidth(PileTypeSchedule type, double ratio)
         {
             double body = 2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead;
-            if (ratio == RebarXSheet2.CoarsestSectionRatio) return body + CoarsestCallOutRoom;
+            if (ratio >= RebarXSheet2.CoarsestSectionRatio) return body + CoarsestCallOutRoom;
             return body + (ratio == RebarXSheet2.SectionRatio ? Math.Max(CallOutRoom, Math.Min(41.25, 167.04 - body)) : CallOutRoom);
         }
 
         // The right edge of the names, from the axis, allowing for the cover figure on the left.
         internal static double NamesRight(PileTypeSchedule type, double ratio)
-            => Width(type, ratio) - 2 * Edge - Left(type) - Radius(type, ratio);
+            => NamedWidth(type, ratio) - 2 * Edge - Left(type) - Radius(type, ratio);
 
         /// <summary>A section's unit's height, mm of paper, at 1:<paramref name="ratio"/>, before its details make it grow.</summary>
         internal static double Height(PileTypeSchedule type, double ratio)
@@ -136,55 +144,24 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <exception cref="InvalidOperationException">A detail's zone has no bar to draw, as <see cref="DetailsScene.Height"/> refuses it.</exception>
         internal static double HeightWith(PileTypeSchedule type, IReadOnlyList<DetailItem> details, double ratio)
-            => details.Count == 0 ? Height(type, ratio) : Math.Max(Height(type, ratio), DetailsHeight(type, details, ratio));
-
-        // The height some details need with their 3 mm above and below.
-        private static double DetailsHeight(PileTypeSchedule type, IReadOnlyList<DetailItem> details, double ratio)
-            => DetailsScene.Height(type, details, ratio) + 2 * DetailsRoom;
-
-        /// <summary>
-        /// The details of every section in one column beside them (#1670), where the units keep their own height: each cut's box as
-        /// near its section's middle as the others let it, in the cuts' order, and none for a cut without details. The places run
-        /// down the sheet from its top, mm of paper. Null where the boxes together are taller than their room.
-        /// </summary>
-        /// <param name="type">The pile type's schedule.</param>
-        /// <param name="details">Each cut's details.</param>
-        /// <param name="ratio">The scale, as 1:this.</param>
-        /// <param name="top">Where the first unit starts.</param>
-        internal static IReadOnlyList<(double Top, double Bottom)?> OneColumn(PileTypeSchedule type, IReadOnlyList<IReadOnlyList<DetailItem>> details,
-                                                                              double ratio, double top)
         {
-            double unit = Height(type, ratio), bottom = top + details.Count * (unit + GapMm) - GapMm;
-            double[] tall = details.Select(items => items.Count == 0 ? 0 : DetailsHeight(type, items, ratio)).ToArray();
-            // The last line ends above the frame's bottom centring mark where the column has the room (#1670), and never under the last section.
-            double overMark = RebarXSheet2.Size.Height - SheetFrame.DefaultMarginMm - SheetFrame.CentringMarkReachMm - CentringMarks.ClearMm + DetailsRoom;
-            if (tall.Sum() > bottom - top + 1e-6) return null;
-            if (tall.Sum() <= overMark - top) bottom = Math.Min(bottom, overMark);
-
-            var places = new (double Top, double Bottom)?[details.Count];
-            double next = top;
-            for (int i = 0; i < tall.Length; i++)
-            {
-                if (tall[i] == 0) continue;
-                double at = Math.Max(next, top + i * (unit + GapMm) + (unit - tall[i]) / 2);
-                places[i] = (at, next = at + tall[i]);
-            }
-            for (int i = tall.Length - 1; i >= 0; i--)
-            {
-                if (places[i] == null) continue;
-                double at = Math.Min(places[i].Value.Top, bottom - tall[i]);
-                places[i] = (at, at + tall[i]);
-                bottom = at;
-            }
-            return places;
+            double height = Height(type, ratio);
+            if (details.Count == 0) return height;
+            double axis = Edge + Top + Radius(type, ratio);
+            double centre = DetailsScene.CentreFromTop(type, details, ratio);
+            return Math.Max(axis, centre + DetailsRoom)
+                 + Math.Max(height - axis, DetailsScene.Height(type, details, ratio) - centre + DetailsRoom);
         }
 
-        /// <summary>
-        /// The point the details' scene's origin falls on in their box: the box's left, the details centred in its height, as
-        /// s2:855 centres them.
-        /// </summary>
+        // Align the steel itself. Captions above and below need not occupy the same height.
+        internal static double Offset(PileTypeSchedule type, IReadOnlyList<DetailItem> details, double ratio)
+            => details.Count == 0 ? 0 : Math.Max(0, DetailsScene.CentreFromTop(type, details, ratio) + DetailsRoom - Edge - Top - Radius(type, ratio));
+
         internal static Point2 DetailsOrigin(Bounds box, PileTypeSchedule type, IReadOnlyList<DetailItem> details, double ratio)
-            => new Point2(box.MinX, box.MaxY - (box.Height - DetailsScene.Height(type, details, ratio)) / 2);
+        {
+            double above = Edge + Top + Radius(type, ratio) - DetailsScene.CentreFromTop(type, details, ratio);
+            return new Point2(box.MinX, box.MaxY - Math.Max(DetailsRoom, above));
+        }
 
         // The room left of the circle, mm of paper: rev 7's, or more where the cover's figure is longer than that and the edge
         // hold (112.5 lost its first digit at the edge, #1877's gate). The more comes out of the call-outs' room on the right,

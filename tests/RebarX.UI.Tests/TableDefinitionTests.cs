@@ -111,6 +111,23 @@ namespace RebarX.UI.Tests
                     "Spiral into the pile cap | Boolean | optional | ",
                     "Spiral height in the pile cap | Number | optional | mm",
                     "Spiral and rings 75 mm from head | Boolean | optional | ",
+                    "Section profile | Choice | optional |  | Standard; Minimal; Detailed; Custom",
+                    "Section diameter | Boolean | optional | ",
+                    "Section cover | Boolean | optional | ",
+                    "Bar counts at centre | Boolean | optional | ",
+                    "Main bar leader | Boolean | optional | ",
+                    "Spiral leader | Boolean | optional | ",
+                    "Ring leader | Boolean | optional | ",
+                    "Spiral detail | Boolean | optional | ",
+                    "Spiral outside diameter | Boolean | optional | ",
+                    "Pitch and axial rise | Boolean | optional | ",
+                    "Stock length and turns | Boolean | optional | ",
+                    "Spiral lap on detail | Boolean | optional | ",
+                    "Cuts per cage | Boolean | optional | ",
+                    "End turns on detail | Boolean | optional | ",
+                    "Ring detail | Boolean | optional | ",
+                    "Ring diameter and lap length | Boolean | optional | ",
+                    "Ring count and length | Boolean | optional | ",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -374,6 +391,12 @@ namespace RebarX.UI.Tests
                 CellValue.FromText("Lap"), CellValue.FromText("From top"),     // the spiral at a joint between cages
                 CellValue.FromText("ACI 318-25"),   // the code a cage is checked against (#1522)
                 CellValue.FromBoolean(false), CellValue.Empty, CellValue.FromBoolean(true),
+                CellValue.FromText("Standard"),
+                CellValue.FromBoolean(true), CellValue.FromBoolean(true), CellValue.FromBoolean(true),
+                CellValue.FromBoolean(false), CellValue.FromBoolean(false), CellValue.FromBoolean(false),
+                CellValue.FromBoolean(true), CellValue.FromBoolean(true), CellValue.FromBoolean(true),
+                CellValue.FromBoolean(true), CellValue.FromBoolean(true), CellValue.FromBoolean(true),
+                CellValue.FromBoolean(true), CellValue.FromBoolean(true), CellValue.FromBoolean(true), CellValue.FromBoolean(true),
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

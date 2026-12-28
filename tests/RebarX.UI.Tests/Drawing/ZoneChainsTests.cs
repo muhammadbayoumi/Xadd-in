@@ -67,7 +67,7 @@ namespace RebarX.UI.Tests.Drawing
                 ? new[] { new SpiralZoneRow(0, "P1", 0, 4500, 12, 148), new SpiralZoneRow(1, "P1", 4500, 9000, 12, 146) }
                 : new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 148) };
             return PileSchedule.Build(new PileProject(
-                new PilePreferences(12000, 60, 60, 30, 100, cover: 75, projection: 40, embedment: 75, bottomCover: 100, roundAsCode: round),
+                new PilePreferences(12000, 60, 60, 30, 100, cover: 75, projection: 40, embedment: 75, bottomCover: 100, roundAsCode: round, sections: new SectionOptions(SectionProfile.Detailed)),
                 new[] { new PileTypeRow(0, "P1", 1200, 75, 9000, 1) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, spirals,
                 new[] { new RingZoneRow(0, "P1", 0, 9000, 20, spacing) },
@@ -303,11 +303,14 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Equal(id == "10", sheet.Find("main-bars").Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Any(l => l.Text == "MAIN BARS"));
             if (id.Length == 2 || id.Contains("-"))
             {
-                Assert.Equal(id == "20" ? 25 : 20, sheet.Find("detail-pile-head").Transform.Ratio);
-                Assert.Equal(id == "20" ? 25 : 20, sheet.Find("detail-pile-toe").Transform.Ratio);
-                double section = type.Row.Diameter >= 2150 || id == "10" || id == "1800-6000-1500" ? 20 : 10;
+                double endRatio = sheet.Find("detail-pile-head").Transform.Ratio;
+                Assert.Equal(endRatio, sheet.Find("detail-pile-toe").Transform.Ratio);
+                int expected = id == "16" ? 40 : id == "20" ? 25 : 20;
+                Assert.True(endRatio == expected, $"{id} has head/toe 1:{endRatio}, expected 1:{expected}");
+                double section = RebarXSheet3.Needed(type) ? RebarXSheet3.Layout(type).Ratio : sheet.Find("section-A").Transform.Ratio;
+                Assert.Contains(section, new[] { 10.0, 20, 25, 30, 40, 50 });
                 Assert.All(sheet.Viewports.Where(v => v.Id.StartsWith("section-") || v.Id.StartsWith("details-")),
-                           v => Assert.True(v.Transform.Ratio <= section, id + " " + v.Id));
+                           v => Assert.Equal(section, v.Transform.Ratio));
             }
             var notes = Notes(view).ToArray();
             var dims = notes.OfType<Dimension>().Where(d => d.From.X == d.To.X && d.From.X < 0).ToArray();

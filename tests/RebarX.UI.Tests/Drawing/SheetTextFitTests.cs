@@ -102,7 +102,8 @@ namespace RebarX.UI.Tests.Drawing
                 var paper = page.Viewports[0].Scene;
                 var texts = page.Viewports.Skip(1).SelectMany(v => v.Scene.Layers)
                     .Concat(paper.Layers.Where(l => l.Id == "block.notes"))
-                    .SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
+                    .SelectMany(l => l.Primitives).Select(p => p is Label label ? label.Text : (p as Dimension)?.Text)
+                    .Where(text => text != null).ToArray();
                 var labels = paper.Layers.Single(l => l.Id == "block.legend").Primitives.OfType<Label>().ToArray();
                 foreach (var symbol in labels.Where((_, i) => i % 2 == 0).TakeWhile(l => l.Text != "NTS"))
                     foreach (string part in symbol.Text.Split(new[] { ", " }, StringSplitOptions.None))
