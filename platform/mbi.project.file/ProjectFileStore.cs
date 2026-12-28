@@ -234,9 +234,13 @@ namespace mbi.project.file
             else old.Known = old.Hash;
         }
 
-        // Excel writes other bytes each time, also when nothing was changed. What counts is what they hold.
+        // Excel writes other bytes each time, also when nothing was changed. What counts is what they hold. A cell that could not be read is #N/A in the
+        // tables, as an error of the user's is: a formula with no saved value is not that.
         private static bool IsSame(ProjectFileRead read, ProjectFileRead known) =>
-            read.Outcome == FileOutcome.Read && read.OpenQuestions == known.OpenQuestions && read.Date1904 == known.Date1904 && read.Tables.Zip(known.Tables, (a, b) => a.HoldsWhat(b)).All(same => same);
+            read.Outcome == FileOutcome.Read && read.OpenQuestions == known.OpenQuestions && read.Date1904 == known.Date1904 && read.Tables.Zip(known.Tables, (a, b) => a.HoldsWhat(b)).All(same => same) &&
+            new HashSet<(string, string, int, UnreadReason)>(read.Unread.Select(Place)).SetEquals(known.Unread.Select(Place));
+
+        private static (string, string, int, UnreadReason) Place(UnreadCell cell) => (cell.TableId, cell.Header, cell.SheetRow, cell.Reason);
 
         private const string UnderAnotherName = " Save the project under another name.";
 

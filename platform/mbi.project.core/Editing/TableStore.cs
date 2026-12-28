@@ -26,8 +26,14 @@ namespace mbi.platform.editing
     public sealed class CellWrite
     {
         /// <summary>Creates a cell write.</summary>
-        public CellWrite(RowRef row, string header, CellValue expected, CellValue value)
+        /// <param name="row">The row, as the snapshot saw it.</param>
+        /// <param name="header">The column's header.</param>
+        /// <param name="expected">The value the snapshot saw in the cell.</param>
+        /// <param name="value">The value to write.</param>
+        /// <param name="isHeld">Whether the value is one that a cell held, and not what somebody typed: <see cref="IsHeld"/>.</param>
+        public CellWrite(RowRef row, string header, CellValue expected, CellValue value, bool isHeld = false)
         {
+            IsHeld = isHeld;
             Row = row ?? throw new ArgumentNullException(nameof(row));
             Header = header ?? throw new ArgumentNullException(nameof(header));
             Expected = expected;
@@ -45,6 +51,9 @@ namespace mbi.platform.editing
 
         /// <summary>The value to write.</summary>
         public CellValue Value { get; }
+
+        /// <summary>Whether a text is written as the text it is in any column, as a deleted row's that comes back is: a spreadsheet program would read 007 as 7.</summary>
+        public bool IsHeld { get; }
     }
 
     /// <summary>How a store call ended (design 3.6.1, 3.6.4).</summary>
