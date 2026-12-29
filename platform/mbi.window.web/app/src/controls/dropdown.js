@@ -21,7 +21,8 @@ const low = (text) => text.toLocaleLowerCase();
  *   <span dir="auto">
  * @param {HTMLElement} popup an empty <div class="list">, named as the button
  * @param {object} options
- * @param {() => { texts: string[], value: string }} options.read
+ * @param {() => { texts: string[], value: string, colours?: (string | undefined)[] }} options.read colours: for each text the name
+ *   of a CSS variable, whose colour stands as a patch before it
  * @param {(text: string, index: number) => void} options.choose
  * @param {{ search: string, none: string, left: (count: number) => string }} options.words the search box's example, what it says
  *   when nothing is left, and what a screen reader hears of the rows that are left
@@ -58,7 +59,7 @@ export function putDropDownOn(button, popup, { read, choose, words }) {
     const now = read();
     texts = now.texts;
     value = texts.indexOf(now.value);
-    list.fill(texts, value);
+    list.fill(texts, value, now.colours);
     const long = texts.length > SEEN;
     box.hidden = !long;
     note.hidden = !long;
