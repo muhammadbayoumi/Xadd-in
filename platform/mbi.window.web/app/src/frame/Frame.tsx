@@ -133,7 +133,7 @@ on('widths', ({ sidebar, pane }) => {
     if (!document.activeElement?.closest('.side, .top')) returnTo.focus();
     returnTo = null;
   }
-  showSidebar(sidebar.width > 0);
+  showSidebar(sidebar.width > 0, closeOver);
   showTop({ widths });
   // The browser leaves the focus on nothing when the sidebar goes with it.
   if (had && sidebar.width === 0) toggle()?.focus();

@@ -1,0 +1,136 @@
+import { click, equal, press, test, type } from './run.js';
+import { openPage } from './page.js';
+import { frame } from './topics.data.js';
+import { inputs, searchable, editing, locked, unread, choices } from './record.data.js';
+
+async function start(width = 600, data = searchable, table = inputs) {
+  const page = await openPage(width, 400);
+  const get = selector => page.document.querySelector(selector);
+  const all = selector => [...page.document.querySelectorAll(selector)];
+  const size = (width, over = false, pane = 0) => page.say({ t: 'widths', v: 1,
+    sidebar: { width, over, edge: null }, pane: { width: pane, expanded: false, left: false, edge: null } });
+  size(width >= 1100 ? 320 : 0);
+  for (const message of [frame, data, table]) page.say(message);
+  return { page, get, all, size, find: () => get('.topic-row input'), list: () => get('.topic-row .dropdown') };
+}
+
+test('Back and overlay topic selection', async () => {
+  const { get, all, size, page } = await start();
+  const back = get('.topic-row button');
+  equal([back.ariaLabel, back.dataset.tip, back.offsetWidth, back.offsetHeight], ['Back to RebarX', 'Back to RebarX', 32, 32]);
+  await click(back);
+  equal([get('.sidebar nav').ariaLabel, get('.topic-row').textContent], ['Pages', 'Settings']);
+  await click(get('.topic-row button'));
+  size(320, true);
+  await click(all('.topics button')[1]);
+  equal(page.sent.filter(m => m.t === 'press').map(m => m.button), [frame.sidebar.press, frame.sidebar.press]);
+  size(0);
+  equal(get('.record h2').textContent, 'Spacing');
+});
+
+test('Middle width changes while typing', async () => {
+  const { get, page, size } = await start(1400);
+  equal(get('.topic-row'), null);
+  const field = get('.record input');
+  field.select();
+  await type('123');
+  size(0);
+  equal(get('.topic-row').offsetHeight, 45);
+  for (const width of [1100, 600, 1100]) {
+    page.frameElement.style.width = width + 'px';
+    size(width === 600 ? 0 : 320);
+    equal([page.document.activeElement === field, field.value], [true, '123']);
+  }
+  size(0, false, 730);
+  const row = get('.topic-row'), style = page.getComputedStyle(row);
+  equal([style.columnGap, style.paddingLeft, row.scrollWidth <= row.clientWidth], ['4px', '6px', true]);
+});
+
+test('Search and Changed share matching topics', async () => {
+  const { find, list, get, all, size } = await start();
+  await click(get('.record header [aria-pressed]'));
+  equal(list().textContent, 'Matching topics');
+  find().focus();
+  await type('air');
+  size(320);
+  equal(get('.sidebar input').value, 'air');
+  size(0);
+  await click(list());
+  equal(all('[role=option]').map(o => o.textContent.includes(' · 1')), [true, true]);
+  await press('Escape');
+  find().focus();
+  await type('x');
+  equal(list().textContent, 'No results');
+  await click(get('.empty button'));
+  equal([find().value, list().textContent], ['', 'Loads · 1']);
+});
+
+test('Grouped topics open at the top', async () => {
+  const data = structuredClone(choices);
+  data.topics[0].fault = 'warning';
+  const { get, list, all } = await start(440, data);
+  get('.record').scrollTop = 90;
+  await click(list());
+  const first = all('[role=option]')[0];
+  equal(['Group', 'Loads · 1', '⚠'].every(text => first.textContent.includes(text)), true);
+  await click(first);
+  equal([get('.record h2').textContent, get('.record').scrollTop], ['Loads', 0]);
+});
+
+test('Short windows leave room for the pinned drawing', async () => {
+  for (const width of [600, 1100]) {
+    const { get } = await start(width);
+    const row = get('.record tbody tr').getBoundingClientRect();
+    equal([get('.record header').offsetHeight, row.height, row.bottom + 98 <= get('.record').getBoundingClientRect().bottom], [34, 44, true]);
+  }
+});
+
+test('Locked values keep units and keyboard navigation', async () => {
+  const { get, all, page } = await start(600, editing, locked);
+  equal(get('.record-lock').textContent, locked.head.readOnly);
+  equal(get('tbody :is(input, textarea, button)'), null);
+  equal(all('tbody td:first-of-type').map(td => td.textContent), ['50 mm', 'On', '9 mm', 'On', 'Tie', 'Notes']);
+  get('tr[aria-current=true]').focus();
+  await press('ArrowDown');
+  equal(page.document.activeElement.querySelector('th').textContent, 'Fixed');
+  page.say(inputs);
+  equal(!!get('tbody input'), true);
+});
+
+test('Locked choices have filters without Reset or Clear', async () => {
+  const { get, all, find } = await start(600, choices, locked);
+  equal(all('.choice .record-value').map(td => td.textContent), ['On', 'Medium', 'Always on']);
+  await click(get('.record header [aria-pressed]'));
+  equal(all('th[scope=row]').length, 2);
+  equal(get('tbody :is(input, button)'), null);
+  find().focus();
+  await type('speed');
+  equal(all('th[scope=row]').length, 1);
+});
+
+test('Unread keeps the topic for recovery', async () => {
+  const { page, get } = await start();
+  page.say({ t: 'topic', v: 1, page: inputs.page, topic: 'b' });
+  page.say(unread);
+  equal([get('.empty')?.textContent, get('.sidebar nav').ariaLabel], [unread.head.none, 'Pages']);
+  equal(get('.topics, .topic-row, .record'), null);
+  page.say(inputs);
+  equal([get('.record h2').textContent, !!get('.topics')], ['Spacing', true]);
+});
+
+test('A short narrow view fits the first warning', async () => {
+  const data = structuredClone(choices), warnings = data.topics[1].choices;
+  warnings.note = 'Errors, table checks and export omissions always show. These choices only affect what you see.';
+  warnings.items[0] = { ...warnings.items[2], title: 'Unusable value', id: 'V-01',
+    words: 'A value is missing, outside its range or does not fit the others. A default may be used.' };
+  const { get } = await start(440, data);
+  equal(get('.record').scrollTop, 0);
+  equal(get('.choice').getBoundingClientRect().bottom <= get('.record').getBoundingClientRect().bottom, true);
+});
+
+test('A locked search result is reachable by Tab', async () => {
+  const { get, find } = await start(600, searchable, locked);
+  find().focus();
+  await type('gap');
+  equal(get('tbody tr[aria-current]').tabIndex, 0);
+});

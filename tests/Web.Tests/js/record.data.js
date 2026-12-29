@@ -63,3 +63,8 @@ export const choices = { ...settings, opening: 'b', topics: [
     ],
   } },
 ] };
+
+export const locked = { ...inputs, head: { ...inputs.head, readOnly: 'The project is locked.' },
+  rows: [{ id: 7, texts: ['50', '9', 'TRUE', 'Tie', 'Notes', 'mm'] }] };
+export const unread = { ...inputs, rows: [], head: { columns: [],
+  none: 'Settings are unavailable. The file is missing. Restore the file.' } };

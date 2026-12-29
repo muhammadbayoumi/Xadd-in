@@ -6,11 +6,12 @@ import { choose, leaveRow, recordCell, take } from './record';
 import { ChoiceRow } from './ChoiceRows';
 import type { results, Row } from './filter';
 
-type Props = { rows: Row[]; choices?: RecordChoices; groups?: ReturnType<typeof results>; cells: Map<string, More & { text: string }>; chosen?: string };
+type Props = { rows: Row[]; choices?: RecordChoices; groups?: ReturnType<typeof results>; cells: Map<string, More & { text: string }>; chosen?: string; locked: boolean };
 const words = (text?: string) => text === 'TRUE' ? 'On' : text === 'FALSE' ? 'Off' : text;
 
-export function RecordRows({ rows, groups, cells, chosen, choices }: Props) {
+export function RecordRows({ rows, groups, cells, chosen, choices, locked }: Props) {
   const prefix = useId();
+  if (locked && !rows.some(row => row.id === chosen)) chosen = rows[0].id;
   const titles = new Map(groups?.map(group => [group.rows[0], group.title]));
   const mixed = choices && groups?.some(group => !group.choices);
   const heads = choices && !mixed ? [choices.name, choices.value, choices.usual] :
@@ -28,11 +29,11 @@ export function RecordRows({ rows, groups, cells, chosen, choices }: Props) {
       };
       const previous = rows[i - 1];
       if (row.control === 'choice') return <ChoiceRow key={JSON.stringify([row.topic, row.id])} row={row}
-        current={row.id === chosen} move={move} title={groups ? titles.get(row) :
+        locked={locked} current={row.id === chosen} move={move} title={groups ? titles.get(row) :
           previous?.control === 'choice' && previous.item.group === row.item.group ? undefined : row.item.group} />;
       const cell = cells.get(row.column ?? ''), unit = cells.get(row.unitColumn ?? '');
       const suffix = unit?.text ?? row.unit;
-      const editable = row.control !== 'words' && row.column;
+      const editable = !locked && row.control !== 'words' && row.column;
       const fields = editable ? [recordCell(editable), recordCell(row.unitColumn ?? '')] : [cell, unit];
       const blank = prefix + i;
       // The value and its unit can each have a fault: one line each, linked to its own control.
