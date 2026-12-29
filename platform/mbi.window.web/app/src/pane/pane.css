@@ -92,17 +92,14 @@
 }
 .pane-choice .dropdown { width: 100%; }
 .pane-choice [role=option][data-tip]::before { content: "⚠"; }
-.pane-none a, .pane-notes button {
-  color: var(--color-brand-link);
-  text-decoration: underline;
-  cursor: pointer;
-}
-.pane-notes button {
-  display: block;
-  text-align: start;
+.pane-none button, .pane-notes button {
   max-width: 100%;
   padding: 0;
   border: 0;
   background: transparent;
   font: inherit;
+  color: var(--color-brand-link);
+  text-decoration: underline;
+  cursor: pointer;
 }
+.pane-notes button { display: block; text-align: start; }

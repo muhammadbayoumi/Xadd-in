@@ -117,14 +117,14 @@ test('Twenty types fold and notes scroll after two', async () => {
   equal([list.scrollHeight > list.clientHeight, get('main .drawing').clientHeight >= 200], [true, true]);
 });
 
-test('One central link takes click Enter and Space', async () => {
+test('The reason in the middle takes click and keys', async () => {
   const { page, get } = await open(1100, 640, 300);
   const text = 'A reason', notes = [{ text, go: true }, { text: 'Count', go: true }];
   page.say({ ...body, none: text, notes });
   page.say({ ...pane, none: text, notes });
   equal(get('main .pane-notes').innerText, 'Count');
   equal(get('.pane .pane-notes button').textContent, text);
-  const link = get('main .pane-none a[href]');
+  const link = get('main .pane-none button');
   equal([link.textContent, link.tabIndex], [text, 0]);
   const box = link.getBoundingClientRect(), area = get('main .drawing-body').getBoundingClientRect();
   near(box.left + box.right, area.left + area.right);

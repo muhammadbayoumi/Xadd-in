@@ -107,17 +107,11 @@ export function Drawings({ pane, parts, open, visible, normal }: {
   }, [group, room, page]);
 
   const drawings = parts.map((part, i) => <DrawingPane key={i} {...part} group={group} visible={visible} />);
-  // A page note that explains the empty view is the view's link. Side notes keep their own targets.
+  // A page note that explains the empty view is pressed in its middle. Side notes keep their own targets.
   const reason = page && pane?.none != null ? pane.notes.find(note => note.go && note.text === pane.none) : undefined;
   const notes = pane?.notes.filter(note => note !== reason);
   const content = pane?.none != null ? <div className="pane-none">{reason
-    ? <a href="#" dir="auto" onClick={event => { event.preventDefault(); choose.note(reason.text); }}
-        onKeyDown={event => {
-          if (event.key === ' ') {
-            event.preventDefault();
-            if (!event.repeat) event.currentTarget.click();
-          }
-        }}>{reason.text}</a>
+    ? <button dir="auto" onClick={() => choose.note(reason.text)}>{reason.text}</button>
     : pane.none}</div> :
       <div className="drawings" ref={stack} key={identity} data-several={several || undefined} onDoubleClick={group.enter}
         onScrollCapture={readScroll}
