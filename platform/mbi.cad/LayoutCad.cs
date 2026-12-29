@@ -24,6 +24,13 @@ namespace mbi.cad
         // The frame's name is also its block's name in the drawing. These a file name allows and a CAD name does not.
         private static readonly char[] BlockNameRefuses = { ',', ';', '=', '`' };
 
+        private static readonly HashSet<string> DeviceNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "CON", "PRN", "AUX", "NUL",
+            "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+            "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+        };
+
         /// <summary>
         /// Writes a DWG. Supply a base name and stream per used SheetSize.Name. Save each frame beside
         /// the drawing as Name.dwg (for example, "Frame A1" becomes ".\Frame A1.dwg").
@@ -67,10 +74,10 @@ namespace mbi.cad
                         throw new ArgumentException("Missing frame output for " + size.Name, nameof(frames));
                     string name = frame.Name;
                     if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-                        name.IndexOfAny(BlockNameRefuses) >= 0 ||
+                        name.IndexOfAny(BlockNameRefuses) >= 0 || DeviceNames.Contains(name.Split('.')[0].TrimEnd(' ')) ||
                         name != name.Trim() || name.EndsWith(".", StringComparison.Ordinal) ||
                         name.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) || !names.Add(name))
-                        throw new ArgumentException("Each size needs a unique frame base name without a path, .dwg or any of , ; = `.", nameof(frames));
+                        throw new ArgumentException("Each size needs a unique frame base name without a path, .dwg or any of , ; = `. Windows device names are reserved.", nameof(frames));
                     CheckOutput(frame.Output, outputs);
                     references.Add(size.Name, new BlockRecord(name, @".\" + name + ".dwg"));
                     var writer = new SheetCad.Writer(null, plan.Set.Print);
@@ -96,8 +103,15 @@ namespace mbi.cad
             {
                 foreach (var file in files)
                 {
-                    file.Output.SetLength(0);
-                    file.Output.Position = 0;
+                    try
+                    {
+                        file.Output.SetLength(0);
+                        file.Output.Position = 0;
+                    }
+                    catch (Exception)
+                    {
+                        // Try the remaining outputs and preserve the original write failure.
+                    }
                 }
                 throw;
             }
