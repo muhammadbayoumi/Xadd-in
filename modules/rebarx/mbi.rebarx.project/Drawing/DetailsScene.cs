@@ -83,8 +83,8 @@ namespace mbi.rebarx.ui.drawing
     }
 
     /// <summary>
-    /// The spiral and ring details beside a pile type's sections (#1373, part b of #1314, #1106 T5b part 2), at their
-    /// sections' scale (#1521, the owner's answer: «التفاصيل يجب ان تكون بنفس scale»), as the owner's reference page draws
+    /// The spiral and ring details beside a pile type's sections (#1373, part b of #1314, #1106 T5b part 2), at the
+    /// type's detail scale (#2575), as the owner's reference page draws
     /// them at 1:10: docs/rebarx/pages/2026-12-21-sheet-2-content/build.py, cited as "s2" (rev 7), spiral_detail() at
     /// s2:707-738 and ring_detail() at s2:741-776. Where the sheet has room, spirals and rings stand in separate columns
     /// centred on the section axis. Within a column the details stand 6 mm of paper apart (s2:855-858).
@@ -133,11 +133,11 @@ namespace mbi.rebarx.ui.drawing
         private static readonly Point2 Origin = new Point2(0, 0);
 
         /// <summary>
-        /// Draws a section's details, one under the other in each column (<see cref="Columns"/>), at the scale of the section they stand beside.
+        /// Draws a section's details, one under the other in each column (<see cref="Columns"/>), at the type's detail scale.
         /// </summary>
         /// <param name="type">The pile type's schedule: its spiral and ring bars.</param>
         /// <param name="items">The details, in their order down: one or more.</param>
-        /// <param name="ratio">The scale, as 1:this: the section's (<see cref="RebarXSheet2.SectionRatio"/>, or 1:20 where the sections step down to it).</param>
+        /// <param name="ratio">The detail scale as 1:this.</param>
         /// <param name="version">The fingerprint of the inputs, kept as the scene's version.</param>
         /// <param name="row">Centre each column on the section axis at y = 0. Otherwise start at y = 0.</param>
         /// <returns>
@@ -300,7 +300,8 @@ namespace mbi.rebarx.ui.drawing
             double a = bars[0].Bar.A.Value, b = bars[0].Bar.B.Value, d = bars[0].Bar.Bar;
             double w = a / paper.Ratio, p = b / paper.Ratio;                                // mm of paper
             // Use the spare room beside the helix for its half stroke, without widening the column.
-            double left = Math.Max(SpiralShift(bars[0], paper.Ratio), Math.Max(d / paper.Ratio, FaintMm) / 2);
+            double width = Math.Max(PrintPalette.ThinMm, d / paper.Ratio);
+            double left = Math.Max(SpiralShift(bars[0], paper.Ratio), width / 2);
             double right = left + w, middle = left + w / 2;
             double bodyTop = top - BodyTopMm - Splice(scheduled, bars[0], paper.Ratio), foot = bodyTop - item.HalfTurns * p / 2;
             var entity = new EntityRef(PileEntities.Bar, bars[0].Mark);
@@ -317,13 +318,12 @@ namespace mbi.rebarx.ui.drawing
 
             // s2:716, decision 1: the true helix, its front halves solid at the bar's width at the scale, its back halves dashed.
             (IReadOnlyList<Point2[]> front, IReadOnlyList<Point2[]> back) = Helix.Of(left, right, bodyTop, p, (item.HalfTurns + 1) / 2);
-            double width = d / paper.Ratio;
             foreach (Point2[] half in front)
                 lines.Add(new Polyline(entity, half.Select(q => paper.P(q.X, q.Y)).ToArray(), false,
                                        new StrokeStyle(PileRoles.Spiral, LineKind.Solid, width, SizeUnit.Paper)));
             foreach (Point2[] half in back.Take(item.HalfTurns / 2))
                 lines.Add(new Polyline(entity, half.Select(q => paper.P(q.X, q.Y)).ToArray(), false,
-                                       new StrokeStyle(PileRoles.Spiral, LineKind.Dashed, width * Helix.BackShare, SizeUnit.Paper)));
+                                       new StrokeStyle(PileRoles.Spiral, LineKind.Dashed, Math.Max(PrintPalette.ThinMm, width * Helix.BackShare), SizeUnit.Paper)));
 
             if (scheduled.SpiralLap.HasValue)
             {

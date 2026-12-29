@@ -448,7 +448,7 @@ namespace RebarX.UI.Tests.Drawing
 
             // The main bars are no longer a slot (#1314 part a): they are drawn, in the viewport of the same id, whose box
             // Sheet2_MainBars_RunZeroStandsAt26mm checks. Nor are P1's three details slots (#1373): each holds a detail, drawn
-            // in the viewport of its id, whose box Sheet2_Details_StandInTheirSlots_At1To10 checks.
+            // in the viewport of its id, whose box Sheet2_Details_StandInTheirSlots_At1To20 checks.
             Assert.Empty(slots);
             // Nor is the pile head's detail (#1359): its viewport stands where s2:585 nests the cap section, 177.88 by 114.25 (its viewBox) at (279.48, 11.5) down.
             Box(279.48, A1Height - 11.5 - 114.25, 279.48 + 177.88, A1Height - 11.5, RebarXSheet2.Of(type, Title, Notes, 3, "v1").Find("detail-pile-head").Paper);
@@ -552,24 +552,21 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void Sheet2_Details_StandInTheirSlots_At1To10()
         {
-            // s2:593 and s2:606: each section's details 6 mm right of the widest unit (xd = 452.52), as wide as the largest A
-            // at 1:10 and 20 mm (the spirals' 1050), level with its unit; s2:855: the details' top-left at the box's left,
-            // centred in its height.
+            // The sections keep their original levels. The adjacent details use the head scale.
             PileTypeSchedule type = P1();
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
-            IReadOnlyList<IReadOnlyList<DetailItem>> details = RebarXSheet2.Assign(cuts);
             double[] tops = { 127.75, 280.0, 432.25 };
             for (int i = 0; i < 3; i++)
             {
                 Viewport viewport = sheet.Find(RebarXSheet2.DetailsSlotId(cuts[i]));
                 Assert.NotNull(viewport);
-                Near(10, viewport.Transform.Ratio);
+                Near(20, viewport.Transform.Ratio);
                 Near(1, viewport.Scene.VerticalExaggeration);
-                Box(452.52, A1Height - tops[i] - 150.25, 452.52 + 105 + 20, A1Height - tops[i], viewport.Paper);
+                Box(452.52, A1Height - tops[i] - 150.25, 452.52 + SectionUnits.DetailsWidth(type, 20), A1Height - tops[i], viewport.Paper);
                 Point2 origin = viewport.Transform.ToPaper(new Point2(0, 0));
                 Level(452.52, origin.X);
-                Level(A1Height - tops[i] - (150.25 - DetailsScene.Height(type, details[i], RebarXSheet2.SectionRatio)) / 2, origin.Y);
+                Level(A1Height - tops[i] - 73, origin.Y);
                 Assert.True(viewport.Paper.Inflate(1e-6, 1e-6).Contains(OnPaper(viewport, viewport.Scene.Layers.SelectMany(l => l.Primitives))));
             }
 
@@ -598,7 +595,7 @@ namespace RebarX.UI.Tests.Drawing
             Near(150.25, section.Paper.Height);
             Near(height + 6, details.Paper.Height);
             Near(section.Paper.MaxY, details.Paper.MaxY);
-            Level(details.Paper.MaxY - 3, details.Transform.ToPaper(new Point2(0, 0)).Y);
+            Level(section.Transform.ToPaper(new Point2(0, 0)).Y, details.Transform.ToPaper(new Point2(0, 0)).Y);
             Assert.DoesNotContain(RebarXSheet2.Slots(type), s => s.Id.StartsWith("details-", StringComparison.Ordinal));
         }
 

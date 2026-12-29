@@ -11,7 +11,7 @@ namespace mbi.rebarx.ui.drawing
     /// <summary>
     /// A pile type's sections sheet (#1521): its sheet 3, titled "PILE TYPE &lt;mark&gt;", made whenever the type has
     /// more than <see cref="RebarXSheet2.MostSections"/> cuts. Every section of the type is drawn here and none on sheet 2, each
-    /// with its spiral and ring details beside it at the same scale. These are the owner's answers on #1521 (2026-12-22,
+    /// with its spiral and ring details beside it at the type's detail scale. These are the owner's answers on #1521 (2026-12-22,
     /// -7961376045): (a) «بجانب قطاعاتها 1:10», (b) «اللوحة 3 من 4», (c) «لا، كلها على لوحة القطاعات» and (d) «دائمًا عند
     /// أكثر من 3». The bar schedule's own sheet (#788) comes after it.
     /// <para>
@@ -136,7 +136,7 @@ namespace mbi.rebarx.ui.drawing
             if (!Needed(type)) throw new ArgumentException(NoSectionsSheet, nameof(type));
 
             SheetSize size = RebarXSheet2.Size;
-            SectionsLayout sections = Layout(type);
+            SectionsLayout sections = RebarXSheet2.Layout.CommonDetails(type, Layout(type));
             var heading = new RebarXSheet2.SheetTitle(Shows(sections), Number);
             var viewports = sections.Viewports(type, version).ToList();
             var paper = RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan,

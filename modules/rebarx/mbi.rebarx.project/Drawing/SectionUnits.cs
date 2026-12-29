@@ -220,8 +220,7 @@ namespace mbi.rebarx.ui.drawing
 
     /// <summary>
     /// A pile type's sections laid out on a sheet at one scale (#1521): in the cuts' order, each cut's unit and its details'
-    /// box, with the details drawn there, none where they are left out (#1406) or the cut has none. The sections and their
-    /// details are drawn at the same scale, the owner's answer on #1521: «التفاصيل يجب ان تكون بنفس scale».
+    /// box, with the details drawn there, none where they are left out (#1406) or the cut has none. The details can use a coarser scale without moving the cuts.
     /// </summary>
     internal sealed class SectionsLayout
     {
@@ -231,12 +230,37 @@ namespace mbi.rebarx.ui.drawing
         internal SectionsLayout(double ratio, int sheet, bool row = false)
         {
             Ratio = ratio;
+            DetailRatio = ratio;
             Sheet = sheet;
             Row = row;
         }
 
-        /// <summary>The scale the sections and their details are drawn at, as 1:this.</summary>
+        /// <summary>The scale the sections are drawn at, as 1:this.</summary>
         internal double Ratio { get; }
+
+        private double DetailRatio { get; set; }
+
+        // Keep the original rows and columns. Widths include the unscaled words, even
+        // where they need more than the bar and its margin. Check the whole group at once.
+        internal SectionsLayout AtDetailScale(PileTypeSchedule type, double ratio)
+        {
+            var layout = new SectionsLayout(Ratio, Sheet, Row) { DetailRatio = ratio };
+            double width = SectionUnits.DetailsWidth(type, ratio);
+            foreach (Unit u in _units)
+            {
+                Bounds? place = u.DetailsBox;
+                if (u.Details.Count != 0)
+                {
+                    Bounds box = place.Value;
+                    if (DetailsScene.Height(type, u.Details, ratio) > box.Height + 1e-6) return null;
+                    place = new Bounds(box.MinX, box.MinY, box.MinX + SectionUnits.DetailsWidth(width, u.Details), box.MaxY);
+                }
+                layout.Add(u.Cut, u.Section, u.Details, place);
+            }
+            var boxes = layout.Drawn().Concat(layout.Slots().Select(s => (s.Id, s.Paper))).ToList();
+            boxes.Add((RebarXSheet2.BlocksBoxId, RebarXSheet2.BlocksColumn));
+            return RebarXSheet2.Conflict(boxes, RebarXSheet2.Inside) == null ? layout : null;
+        }
 
         /// <summary>The number of the type's sheet the sections are on: 2, or the sections sheet's 3.</summary>
         internal int Sheet { get; }
@@ -281,7 +305,7 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The viewports: each section, drawn by <see cref="SectionScene"/> with its axis at its unit's place, and after it its
-        /// details, drawn by <see cref="DetailsScene"/> at the same scale. Each holds its drawing (<see cref="RebarXSheet2.Holding"/>).
+        /// details, drawn by <see cref="DetailsScene"/> at the detail scale. Each holds its drawing (<see cref="RebarXSheet2.Holding"/>).
         /// </summary>
         /// <exception cref="InvalidOperationException">A drawing passes its box, or a detail's zone has no bar to draw.</exception>
         internal IEnumerable<Viewport> Viewports(PileTypeSchedule type, string version)
@@ -294,10 +318,16 @@ namespace mbi.rebarx.ui.drawing
                                                   Sheet);
                 if (u.Details.Count == 0) continue;
                 Bounds box = u.DetailsBox.Value;
-                Point2 origin = Row ? new Point2(box.MinX, SectionUnits.Axis(u.Section, type, Ratio).Y)
-                                    : SectionUnits.DetailsOrigin(box, type, u.Details, Ratio);
-                yield return RebarXSheet2.Holding(new Viewport(RebarXSheet2.DetailsSlotId(u.Cut), DetailsScene.Draw(type, u.Details, Ratio, version, Row),
-                                                               RebarXSheet2.Placed(box, Ratio, 1, origin)),
+                double axis = SectionUnits.Axis(u.Section, type, Ratio).Y;
+                // A tall stack can occupy more than one section's height. Keep it centred
+                // in its allotted space if centring on the axis would cross the next row.
+                bool centred = Row || (DetailRatio != Ratio && DetailsScene.Columns(u.Details)
+                    .Select(c => DetailsScene.Extents(type, c, DetailRatio))
+                    .All(e => axis + e.Above <= box.MaxY && axis - e.Below >= box.MinY));
+                Point2 origin = centred ? new Point2(box.MinX, axis)
+                                         : SectionUnits.DetailsOrigin(box, type, u.Details, DetailRatio);
+                yield return RebarXSheet2.Holding(new Viewport(RebarXSheet2.DetailsSlotId(u.Cut), DetailsScene.Draw(type, u.Details, DetailRatio, version, centred),
+                                                               RebarXSheet2.Placed(box, DetailRatio, 1, origin)),
                                                   Sheet);
             }
         }

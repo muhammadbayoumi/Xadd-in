@@ -93,13 +93,13 @@ namespace mbi.rebarx.ui.drawing
         internal const double TitleMm = 5, TextMm = 3.5;
 
         /// <summary>
-        /// The sections' scale where they do not fit their room at 1:10, their details' too: 1:20 (#1521, the owner's
+        /// The sections' scale where they do not fit their room at 1:10: 1:20 (#1521, the owner's
         /// choice A, «الاختيار A الموصى به»), the next of ISO 5455's series as #736 cites it for the key plan.
         /// </summary>
         public const double CoarserSectionRatio = 20;
 
         /// <summary>
-        /// The sections' scale where they do not fit their room at 1:20 either, their details' too: 1:25, the owner's choice A on
+        /// The sections' scale where they do not fit their room at 1:20 either: 1:25, the owner's choice A on
         /// #1670 (2026-12-27, «موافق على الاتنين»), so that piles up to 3000 mm are drawn. ISO 5455 does not list it, and its
         /// 5.1 lets a scale between the listed ones where those do not serve; the pile head's and toe's details already take it.
         /// </summary>
@@ -514,6 +514,7 @@ namespace mbi.rebarx.ui.drawing
 
             SheetSize size = Size;
             Layout layout = Layout.Of(type);
+            layout.Sections = Layout.CommonDetails(type, layout.Sections, layout);
             Check(layout.Boxes(), Inside);
 
             // The title block names what the sheet shows: its sections, unless they are on the type's sections sheet (#1521).
@@ -563,8 +564,7 @@ namespace mbi.rebarx.ui.drawing
                                                   Placed(layout.ToeDetail, toe.Ratio, 1, ToeDetailScene.Origin(type, layout.ToeDetail, toe)))));
             }
 
-            // Each section at the column's scale, and its details beside it at the same scale (#1521), as the sections sheet
-            // draws them.
+            // Section positions come from the original column, independently of the detail scale.
             viewports.AddRange(layout.Sections.Viewports(type, version));
             Scene paper = Paper(type, title, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size, projectWidth,
                                 viewports.Select(v => v.Scene));
@@ -1007,6 +1007,38 @@ namespace mbi.rebarx.ui.drawing
             public bool DetailsPass;                                      // whether that column is too short for them
             public Label SeeSections;                                     // the line that sends to the sections sheet, or null
             public Bounds SeeSectionsBox;                                 // its room, under the head and toe row
+
+            // Start with the two independently fitted layouts. Only the finer details change.
+            // A refusal on the other sheet must not prevent this sheet from printing.
+            internal static SectionsLayout CommonDetails(PileTypeSchedule type, SectionsLayout original, Layout two = null)
+            {
+                double sections;
+                try
+                {
+                    if (two == null) two = Of(type);
+                    if (two.HeadPlan == null) return original;
+                    sections = original.Sheet == 2 && RebarXSheet3.Needed(type)
+                        ? RebarXSheet3.SectionRatioOf(type) : original.Ratio;
+                }
+                catch (InvalidOperationException ex) when (IsNoFit(ex)) { return original; }
+
+                double ratio = Math.Max(two.HeadPlan.Ratio, sections);
+                if (ratio > sections && original.Units.Count > 0)
+                    return original.AtDetailScale(type, ratio) ?? original;
+
+                if (original.Sheet == 2 && ratio > two.HeadPlan.Ratio)
+                {
+                    var head = HeadDetailScene.Plans(type, two.HeadDetail.Width, two.HeadDetail.Height, narrow: two.Refit)
+                                              .FirstOrDefault(p => p.Ratio == ratio);
+                    var toe = ToeDetailScene.PlanAt(type, two.ToeDetail.Width, two.ToeDetail.Height, ratio);
+                    if (head != null && toe != null)
+                    {
+                        two.HeadPlan = head;
+                        two.ToePlan = toe;
+                    }
+                }
+                return original;
+            }
 
             // The middle column's ladder (#1521, the owner's choice A, «الاختيار A الموصى به»): the sections with their details
             // beside them at 1:10, the spirals in fewer turns where that makes them fit, then the rings beside the sections with

@@ -760,21 +760,21 @@ namespace RebarX.UI.Tests.Drawing
             Viewport[] details = PileBottomTests.Sheet(type).Viewports.Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal)).ToArray();
             Assert.Equal(3, details.Length);
             Viewport both = Assert.Single(details, v => LayerOf(v.Scene, "details").Primitives.OfType<Arc>().Any());
-            Label[] titles = LayerOf(both.Scene, "details.texts").Primitives.Cast<Label>().Where(l => l.Text.EndsWith("   1:10", StringComparison.Ordinal)).ToArray();
+            Label[] titles = LayerOf(both.Scene, "details.texts").Primitives.Cast<Label>().Where(l => l.Text.EndsWith("   1:20", StringComparison.Ordinal)).ToArray();
             Assert.Equal(new[] { "SPIRAL", "RING" }, titles.Select(t => t.Text.Split(' ')[0]));
 
             // The ring's centre is level with the helix. The titles keep their distance from each drawing.
-            double one = SectionUnits.DetailsWidth(type, 10);
+            double one = SectionUnits.DetailsWidth(type, 20), mm = 2 * Mm; // One scale with the pile head and toe (#2575).
             var bars = LayerOf(both.Scene, "details").Primitives;
             var turns = bars.OfType<Polyline>().Take(6);
             Near((turns.Min(p => p.Bounds.MinY) + turns.Max(p => p.Bounds.MaxY)) / 2, bars.OfType<Arc>().First().Centre.Y);
-            Near((one + 6) * Mm, titles[1].Anchor.X - titles[0].Anchor.X);
+            Near((one + 6) * mm, titles[1].Anchor.X - titles[0].Anchor.X);
             Near(2 * one + 6, both.Paper.Width);
             Assert.All(details.Where(v => v != both), v => Near(one, v.Paper.Width));
             // The spirals keep their three turns: six half turns and the splice.
             Assert.All(details, v => Assert.Equal(7, LayerOf(v.Scene, "details").Primitives.OfType<Polyline>().Count()));
             // Everything of the ring is in its own column.
-            Assert.All(LayerOf(both.Scene, "details").Primitives.OfType<Arc>(), arc => Assert.True(arc.Bounds.MinX >= (one + 6) * Mm - Tolerance));
+            Assert.All(LayerOf(both.Scene, "details").Primitives.OfType<Arc>(), arc => Assert.True(arc.Bounds.MinX >= (one + 6) * mm - Tolerance));
             Assert.Equal(3, LayerOf(both.Scene, "details.texts").Primitives.Cast<Label>().Count(l => l.Text.Contains(" H20 ")));
         }
 
