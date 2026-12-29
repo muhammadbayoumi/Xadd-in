@@ -178,15 +178,17 @@ host adapter takes their place and reads the same `LayoutPlan`.
 net48 and net8.0. `mbi.cad` builds for net48 only. That does not matter inside AutoCAD, but a .NET 8 host without AutoCAD would need it to
 build for both; the pinned library has a net8.0 build.
 
-## 5. Tasks for builders (not filed)
+## 5. Tasks for builders
+
+Filed as issues under #2769. They start after the window has moved, the owner's word of 28 December: «بعد النافذة».
 
 In order; 1 to 4 are platform, 5 and 6 are RebarX. Each merges by itself, and nothing changes for users before 6.
 
-**1. A set of sheets, as data.** Files: new `ModelDrawing.cs`, `SheetView.cs`, `SheetPage.cs`, `SheetSet.cs` and `LayoutPlan.cs` in `platform/mbi.drawing.core`, tests in `tests/Platform.Tests`.
+**1. A set of sheets, as data.** Files: new `ModelDrawing.cs`, `SheetView.cs`, `SheetPage.cs`, `SheetSet.cs` and `LayoutPlan.cs` in `platform/mbi.drawing.core`, tests in `tests/Drawing.Core.Tests`.
 - Cases: no pages; two tabs with one name; a name AutoCAD refuses (`<>/\":;?*|=`) or over 255 characters; pages of different sizes; no frame; one drawing seen by two views; a non-whole scale (1:20.94); exaggeration 0.4, 2 and 10; a turn other than 0.
 - Checks: each bad set is refused with a reason; a turn is refused with a reason until a writer draws it; placed drawings never overlap; dimension factors are `1 / exaggeration` upright and 1 level; no product is named; the dependency tests pass unchanged.
 
-**2. The product gives its prefix and line weights.** Files: `platform/mbi.cad/SheetCad.cs`, `PrintPalette.cs`, `Pdf/SheetPdf.cs`, their tests, and RebarX's calls.
+**2. The product gives its prefix and line weights.** Files: `platform/mbi.cad/SheetCad.cs`, `PrintPalette.cs` and `Pdf/SheetPdf.cs` in `platform/mbi.drawing.core`, their tests (`tests/Platform.Tests/Cad`, `tests/Drawing.Core.Tests`), and RebarX's calls.
 - Cases: RebarX's own values; a made-up product's; a role with no weight.
 - Checks: RebarX's DWG, DXF and PDF do not change; the made-up product's files hold no `RX-`; its thick roles print thick in all three.
 
@@ -205,7 +207,7 @@ In order; 1 to 4 are platform, 5 and 6 are RebarX. Each merges by itself, and no
 **6. The export writes them.** Files: `modules/rebarx/mbi.rebarx.ui/RebarXExport.cs`, the Settings page and where its choices are kept, `ExportTests.cs`, `RELEASE_NOTES.md`. Needs #2770's folder and shared `WriteAll` first.
 - Setting: **one drawing for each pile type** (default) or **one drawing for the project**. A project saved without the setting takes the default.
 - Cases: each setting with xref and with complete; one type and three; the open type or all; the setting changed after an export; two types whose sheets would get the same tab name; the frame already there; a file open in AutoCAD.
-- Checks: on the three-type sample the default writes 4 files and the project choice 2, the frame included; the project's drawing always holds every type, even when only the open type is exported, so no sheet is lost from it (this study's recommendation); files of the other setting are left where they are, and the message names them (also this study's); all files are written or none; the frame is written with the drawings that read it; DXF is always complete (this study's recommendation, since other programs read it); case 16's plots match today's within 0.5 mm.
+- Checks: on the three-type sample the default writes 4 files and the project choice 2, the frame included; the project's drawing always holds every type, even when only the open type is exported, so no sheet is lost from it; files of the other setting are never deleted, and the message names them; all files are written or none; the frame is written with the drawings that read it; DXF is always complete (this study's recommendation, since other programs read it); case 16's plots match today's within 0.5 mm.
 
 StationX's export is a task of its own later. It repeats none of 1 to 4.
 
