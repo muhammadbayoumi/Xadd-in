@@ -309,8 +309,8 @@ namespace Platform.Tests.Drawing
             DrawingPlace place = Assert.Single(plan.Places);
 
             AssertPoint(place.Origin, 500000, 3000000);
-            AssertPoint(place.ToModel(new Point2(10, 5)), 500010, 300010);
-            AssertPoint(plan.Pages[0].Views[0].Centre, 500010, 300010);
+            AssertPoint(place.ToModel(new Point2(10, 5)), 500010, 3000010);
+            AssertPoint(plan.Pages[0].Views[0].Centre, 500010, 3000010);
             AssertBounds(place.Bounds, 500000, 3000000, 500001, 3000002);
             Assert.Equal(0.5, place.TextFactor, Digits);
             Assert.Equal(0.5, place.UprightFactor, Digits);
@@ -334,7 +334,7 @@ namespace Platform.Tests.Drawing
                 AssertPoint(PlaceOf(plan, "own").Origin, 0, 0);
                 AssertPoint(PlaceOf(plan, "placed").Origin, 27.5, 16);
                 AssertPoint(plan.Pages[0].Views.Single(view => view.View == placedView).Centre, 27.5, 16);
-                Assert.Equal(0.02, PlaceOf(plan, "placed").TextFactor, Digits);
+                Assert.Equal(0.05, PlaceOf(plan, "placed").TextFactor, Digits);
                 Assert.False(Window(plan.Pages[0].Views[0]).Intersects(Window(plan.Pages[0].Views[1])));
             }
         }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
 using Xunit;
@@ -233,7 +234,7 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void A_page_may_have_no_scene_of_its_own_and_no_view()
         {
-            SheetPage page = SheetSetSamples.Page("s3", "Sheet 3", SheetSize.A3);
+            SheetPage page = new SheetPage("s3", "Sheet 3", SheetSize.A3, null, new SheetView[0]);
 
             Assert.Null(page.Paper);
             Assert.Empty(page.Views);
@@ -262,7 +263,7 @@ namespace Platform.Tests.Drawing
         }
 
         [Theory]
-        [InlineData(421, 80, 640, 560)]     // past the right edge
+        [InlineData(421, 80, 842, 560)]     // past the right edge
         [InlineData(20, 80, 420, 595)]     // past the top edge
         [InlineData(-1, 80, 200, 560)]     // past the left edge
         [InlineData(20, -0.5, 420, 200)]   // past the bottom edge
