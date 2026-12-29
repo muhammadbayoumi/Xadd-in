@@ -6,7 +6,7 @@
   border: 0;
 }
 
-.pane-content:not([hidden]), .drawings, .drawing-first, .drawing-column {
+.pane-content:not([hidden]), .drawings, .drawings > .drawing-first, .drawing-column, .drawing-left {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -29,8 +29,22 @@
 .pane-notes, .pane-none { overflow-wrap: anywhere; }
 .pane-none { margin: auto; text-align: center; overflow: auto; }
 .drawings { overflow: auto; background: var(--drawing-paper); }
-.drawing-first, .drawing-column { display: contents; }
+.drawings > .drawing-first, .drawing-column, .drawing-left { display: contents; }
 .drawing-part { position: relative; flex: none; min-width: 0; }
+/* The paper already includes its margins. Give fixed.ts its 16 px outside the paper. */
+.drawing-part[data-print] { overflow: clip; }
+.drawing-part[data-print] > .drawing { inset: -16px; }
+.drawing-part.pane-none { display: grid; place-items: center; margin: 0; }
+.drawing-jumps { flex: none; padding: 0 8px 8px; }
+.drawing-jumps .button[role=radio] {
+  max-width: 160px;
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding-inline: 7px;
+}
+.drawings[data-grouped], .drawings[data-grouped] > * { overflow-anchor: none; }
 
 /* data-several and no :has(), which styles every shape again for each node that comes or goes in a drawing. */
 @container (min-width: 700px) {

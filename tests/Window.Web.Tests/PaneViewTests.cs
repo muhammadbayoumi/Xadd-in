@@ -85,6 +85,31 @@ namespace Window.Web.Tests
             Assert.Contains("\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"stay\":false", sent.Last());
         }
 
+        [Fact]
+        public void The_named_part_takes_the_height_and_the_print_keeps_its_paper()
+        {
+            room = 222;
+            var source = Elevation("Tall");
+            var paper = new Viewport("paper", source.Scene, new PaperTransform(new Bounds(0, 0, 178, 114), 2, 1, new Point2(0, -22)));
+            var print = new DrawingPart("Print", paper, "a", "Paper");
+            var main = new DrawingPart("Tall", source.Scene, 300, layout: source.Layout, group: "b", groupTitle: "Elevation");
+            var words = new DrawingPart("End", "No detail", "c", "Detail", secondColumn: true);
+            var view = DrawingView.Of("v", "View", new[] { print, main, words });
+            Open(new DrawingBody(new[] { view }, "v", firstGroup: "b", mainPart: main));
+            Assert.Contains("\"firstGroup\":\"b\"", sent[0]);
+            Assert.Contains("\"groupTitle\":\"Paper\"", sent[1]);
+            Assert.Contains("\"ratio\":\"178 / 114\"", sent[1]);
+            Assert.Contains("\"height\":222,", sent[1]);
+            Assert.Contains("\"main\":true", sent[1]);
+            Assert.Contains("\"words\":\"No detail\"", sent[1]);
+            Assert.Contains("\"secondColumn\":true", sent[1]);
+            sent.Clear();
+            drawing = new DrawingBody(new[] { view }, "v", firstGroup: "b", mainPart: main, range: new Bounds(0, -1, 1, 0));
+            BodyChanged?.Invoke("drawing");
+            Flush();
+            Assert.Contains("\"band\":", Assert.Single(sent));
+        }
+
         private static DrawingPart Elevation(string name)
         {
             var entity = new EntityRef("row", "1");
