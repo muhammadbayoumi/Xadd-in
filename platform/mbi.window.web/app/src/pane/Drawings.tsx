@@ -9,8 +9,8 @@ import type { ToPage } from '../host';
 type Pane = ToPage['pane'];
 
 const active = new Map<Pane['room'], Set<DrawingView>>();
-on('marked', ({ room, entities }) => {
-  for (const view of active.get(room ?? 'side') ?? []) view.marked(entities);
+on('marked', ({ room, entities, band }) => {
+  for (const view of active.get(room ?? 'side') ?? []) view.marked(entities, band);
 });
 
 export function Drawings({ pane, parts, open, visible, normal }: {

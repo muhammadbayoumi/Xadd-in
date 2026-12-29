@@ -493,6 +493,31 @@ test('Fit returns from later parts to the first', async () => {
   equal(room.scrollTop, 0);
 });
 
+test('A range brings only the first part into sight', async () => {
+  const page = await open();
+  draw(page, part('First', 400), part('Next', 600));
+  const room = page.document.querySelector('.pane .drawings');
+  room.scrollTop = room.scrollHeight;
+  const [first, next] = drawings(page);
+  const band = { x: '25', y: '15', width: '10', height: '10' };
+  page.say({ t: 'marked', v: 1, room: 'side', entities: ['a:1'], band });
+  const check = () => {
+    const rect = first.querySelector('.band').getBoundingClientRect();
+    const line = first.querySelector('path').getBoundingClientRect();
+    for (const side of ['top', 'bottom', 'left', 'right']) near(rect[side], line[side]);
+    equal(rect.top >= room.getBoundingClientRect().top && rect.bottom <= room.getBoundingClientRect().bottom, true);
+  };
+  check();
+  equal([next.querySelectorAll('.band').length, next.querySelectorAll('.ink').length], [0, 1]);
+  widths(page, 600, true);
+  first.parentElement.focus();
+  await press('+');
+  await press('Home');
+  check();
+  page.say({ t: 'marked', v: 1, room: 'side', entities: ['a:1'] });
+  equal([first.querySelectorAll('.band').length, first.querySelectorAll('.ink').length], [0, 1]);
+});
+
 test('A highlighted stroke stays behind fixed labels', async () => {
   const page = await open();
   const label = '<g data-anchor="30 15"><text x="30" y="15" font-size="3" textLength="2">A</text></g>';

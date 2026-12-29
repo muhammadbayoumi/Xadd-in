@@ -55,6 +55,33 @@ namespace RebarX.Pages.Tests
         private void Pick(WindowTalk talk, string key) =>
             Send(talk, "picked", $",\"room\":\"side\",\"project\":\"{_project.Key}\",\"page\":\"\",\"tab\":\"rebarx.drawing\",\"entity\":\"{key}\"");
 
+        [Theory]
+        [InlineData("LongitudinalZones", 1, 0, 9)]
+        [InlineData("SpiralZones", 1, 0, 3)]
+        [InlineData("SpiralZones", 2, 3, 9)]
+        [InlineData("RingZones", 1, 0, 9)]
+        public void CageDrawing_band_follows_the_zone(string table, int row, double from, double to)
+        {
+            using var talk = CageDrawing();
+            Show(talk, "cage");
+            Cell(talk, table, row);
+            var range = Drawing.Range.Value;
+            Assert.Equal(-0.6, range.MinX);
+            Assert.Equal(0.6, range.MaxX);
+            Assert.Equal(-from, range.MaxY);
+            Assert.Equal(-to, range.MinY);
+            if (row != 2) return;
+            Assert.Contains("\"band\"", Marks());
+            Send(talk, "setting", ""","id":"zone","value":"bars" """);
+            Assert.DoesNotContain("\"band\"", Marks());
+            Send(talk, "setting", ""","id":"zone","value":"band" """);
+            Assert.Contains("\"band\"", Marks());
+            Change("SpiralZones", "Length", CellValue.FromNumber(2500));
+            while (_later.Count > 0) _later.Dequeue()();
+            Assert.Equal(-2.5, Drawing.Range.Value.MaxY);
+            Assert.Equal(-8.5, Drawing.Range.Value.MinY);
+        }
+
         private string Marks() => Assert.Single(_sent, m => m.StartsWith("{\"t\":\"marked\""));
 
         [Fact]
@@ -172,16 +199,18 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
-        public void CageDrawing_picking_a_ring_repeats_the_same_marks_on_arrival()
+        public void CageDrawing_picking_a_ring_moves_the_band_even_when_the_marks_match()
         {
             using var talk = CageDrawing("06-two-ring-zones");
             Show(talk, "cage");
             Cell(talk, "RingZones", 2);
             var marks = Marks();
+            var bars = Drawing.Marked.ToArray();
             Pick(talk, "bar:P1-04");
             Assert.Contains(_sent, m => m.Contains("\"table\":\"RingZones\",\"row\":1"));
             Cell(talk, "RingZones", 1);
-            Assert.Equal(marks, Marks());
+            Assert.Equal(bars, Drawing.Marked);
+            Assert.NotEqual(marks, Marks());
         }
 
         private static RebarXSheets SheetsOf(params TableSnapshot[] tables)
@@ -202,6 +231,18 @@ namespace RebarX.Pages.Tests
             Assert.NotEmpty(At(0).Marked);
             Assert.Empty(At(0).Marked.Intersect(At(1).Marked));
             Assert.Null(At(1).Picked(At(1).Marked.Last()));
+        }
+
+        [Fact]
+        public void CageDrawing_clips_at_the_foot_and_omits_a_zone_below_it()
+        {
+            var s = SheetsOf(Read(RebarXTables.PileTypes, Row("P1", 1200, 75, 12000, 4)),
+                Read(RebarXTables.SpiralZones, Row("P1", 1, 13000, 10, 100), Row("P1", 2, 1000, 12, 200)));
+            var rows = s.Read.Snapshot.Tables[PileTables.Spiral].Rows;
+            DrawingBody At(int i) => RebarXTabs.Drawing(s, "P1", _ => { },
+                cage: new PageSelection(PileTables.Spiral, rows[i].Key, rows[i].SheetRow));
+            Assert.Equal(-12, At(0).Range.Value.MinY);
+            Assert.Null(At(1).Range);
         }
 
         [Fact]

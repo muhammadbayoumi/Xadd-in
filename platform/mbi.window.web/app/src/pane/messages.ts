@@ -1,3 +1,5 @@
+import type { Band } from '../drawing/drawing-view';
+
 // The fields of the side pane, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
 // the window refuses a list, an object, and a message over 100,000 characters. A name whose task has not come has no field yet.
 type Room = 'side' | 'page';
@@ -61,5 +63,5 @@ export interface PaneToPage {
     notes: { text: string; go: boolean }[];
     none: string | null;
   };
-  marked: { room: Room; entities: string[] };
+  marked: { room: Room; entities: string[]; band?: Band };
 }
