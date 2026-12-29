@@ -26,6 +26,7 @@ namespace mbi.window.pages
         {
             Schema = from.Schema;
             Caption = from.Caption;
+            Kinds = from.Kinds;
             About = from.About;
             WhyNoRows = from.WhyNoRows;
             Words = from.Words;
@@ -53,6 +54,9 @@ namespace mbi.window.pages
 
         /// <summary>The words over the table where a page has several, or null.</summary>
         public string Caption { get; private set; }
+
+        /// <summary>Whether the Add line explains typed, inherited and derived values.</summary>
+        public bool Kinds { get; private set; }
 
         /// <summary>The id of the tab that explains the columns, or null.</summary>
         public string About { get; private set; }
@@ -139,6 +143,9 @@ namespace mbi.window.pages
 
         /// <summary>The same part with words over the table.</summary>
         public TablePart WithCaption(string caption) => With(p => p.Caption = caption);
+
+        /// <summary>The same part with a key to the kinds of values.</summary>
+        public TablePart WithKinds() => With(p => p.Kinds = true);
 
         /// <summary>The same part with a tab that explains its columns.</summary>
         /// <exception cref="ArgumentException">The tab id is blank.</exception>
