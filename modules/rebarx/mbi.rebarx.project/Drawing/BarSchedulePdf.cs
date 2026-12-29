@@ -25,10 +25,11 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="title">The project's title block.</param>
         /// <param name="revisions">The type's revisions, the newest last.</param>
         /// <param name="font">The font, Segoe UI.</param>
+        /// <param name="issues">The issues kept, which give each line its Rev (#1652); null for none.</param>
         /// <returns>The PDF's bytes; null where the type has no bar, as it has no page.</returns>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         public static byte[] Write(PileTypeSchedule type, PilePreferences preferences, TitleBlock title,
-                                   IReadOnlyList<Revision> revisions, TrueTypeFont font)
+                                   IReadOnlyList<Revision> revisions, TrueTypeFont font, ScheduleIssues issues = null)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (preferences == null) throw new ArgumentNullException(nameof(preferences));
@@ -37,7 +38,7 @@ namespace mbi.rebarx.ui.drawing
             if (font == null) throw new ArgumentNullException(nameof(font));
             if (type.Bars.Count == 0) return null;
             IReadOnlyList<BarScheduleForm> forms =
-                BarScheduleForm.Of(type, preferences, title, revisions, RebarXScheduleSheet.NumberOf(type));
+                BarScheduleForm.Of(type, preferences, title, revisions, RebarXScheduleSheet.NumberOf(type), issues);
             var pages = new Pages(font);
             foreach (BarScheduleForm form in forms) pages.Add(form);
             return pages.ToBytes();

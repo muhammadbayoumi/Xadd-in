@@ -15,6 +15,7 @@ using mbi.rebarx.pages;
 using mbi.rebarx.project;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.drawing;
+using mbi.rebarx.ui.results;
 using mbi.window.core;
 using UglyToad.PdfPig;
 using Xunit;
@@ -65,6 +66,29 @@ namespace RebarX.UI.Tests
             }
             Assert.NotEmpty(Directory.GetFiles(_folder, "*.pdf"));
             Assert.NotEmpty(Directory.GetFiles(_folder, "*.dxf").Concat(Directory.GetFiles(_folder, "*.dwg")));
+        }
+
+        /// <summary>The bar schedule's PDF is given the issues the workbook keeps, whose Revs its lines print (#1652).</summary>
+        [Fact]
+        public void TheBarSchedulesPdfPrintsTheKeptRevs()
+        {
+            WorkbookSnapshot book = Example.Workbook(Example.SettingsWithStock(9000),
+                Sheet.Read(RebarXTables.Revisions, Sheet.Row("0", "2026-01-01", "Issue"), Sheet.Row("1", "2026-01-02", "Issue")));
+            var lines = PileSchedule.Build(PileInput.Read(Example.Workbook()).Project).Types.SelectMany(BarScheduleForm.LinesOf);
+            var kept = ScheduleIssues.None.With(new ScheduleIssue("0", lines));
+            TableSchema schema = IssuedLinesTable.Schema;
+            TableSnapshot table = Sheet.Read(schema, IssuedLinesTable.Rows(kept).Select(row => schema.Columns.Select(c =>
+                row[c.Header].Kind == CellKind.Number ? row[c.Header].Number : (object)PileInput.Text(row[c.Header])).ToArray()).ToArray());
+            var sheets = RebarXSheets.Of(RebarXRead.Of(RebarXTables.All.ToDictionary(s => s, s => ReadResult.Of(book.Tables[s.TableId]))
+                .Concat(new[] { new KeyValuePair<TableSchema, ReadResult>(schema, ReadResult.Of(table)) }).ToDictionary(p => p.Key, p => p.Value), TextHasher.Instance));
+
+            Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge", () => true));
+            Assert.Empty(_dialogs.Errors);
+            var schedule = sheets.Read.Schedule;
+            byte[] Pdf(ScheduleIssues issues) => BarSchedulePdf.Write(schedule.Types.Single(), schedule.Preferences, sheets.Title, sheets.Revisions, SheetFont.Read(out _), issues);
+            byte[] saved = File.ReadAllBytes(Assert.Single(Directory.GetFiles(_folder, "*Bar schedule.pdf")));
+            Assert.Equal(Pdf(kept), saved);
+            Assert.NotEqual(Pdf(null), saved);
         }
 
         /// <summary>A dot in a project's name ends no file name: "Pier 1.1" and "Pier 1.2" would both write the warnings of "Pier 1".</summary>
