@@ -156,7 +156,7 @@ namespace mbi.rebarx.ui.drawing
                     double wide = _width(figure);
                     bool level = !Fits(figure);
                     // Consecutive short zones can put the centres less than one capital apart.
-                    double size = level ? 2.5 : Height;
+                    double size = level ? RebarXSheet2.UnderDimensionMm : Height;
                     if (level)
                     {
                         lastLevel = Math.Max(Math.Max(mid, lastLevel + 3.2), upright + 1 + levelRise);
@@ -171,7 +171,8 @@ namespace mbi.rebarx.ui.drawing
                     if (!level) upright = mid + wide / 2;
                     foreach (string words in new[] { kind + " " + steel, steel })
                     {
-                        double half = _width(words) / 2;
+                        const double note = RebarXSheet2.UnderDimensionMm;
+                        double half = _width(words) * note / Height / 2;
                         if (2 * half > to - from - 2) continue;
                         var own = new[] { mid, soffitAt + 1 + half, soffitAt - 1 - half };
                         var places = own.Concat(figures.Select(b => b.Top - 1 - half).OrderByDescending(y => y).Where(y => y < mid))
@@ -183,9 +184,9 @@ namespace mbi.rebarx.ui.drawing
                         if (!at.HasValue && !_compact) at = own.Where(y => Free(y, half) && figures.All(b => !b.Level ||
                             y + half <= b.Top - gap || y - half >= b.Bottom + gap)).Select(y => (double?)y).FirstOrDefault();
                         if (!at.HasValue) continue;
-                        notes.Add(new Label(pile, P(x - 2.6, at.Value), words, Height, SizeUnit.Paper, LabelAlignment.Centre,
+                        notes.Add(new Label(pile, P(x - 2.6, at.Value), words, note, SizeUnit.Paper, LabelAlignment.Centre,
                             Math.PI / 2, PileRoles.Annotation));
-                        ink.Add((x - 2.6 - Height * (Label.AscentPerEm + Label.DescentPerEm) / Label.CapHeightPerEm / 2, at.Value - half, at.Value + half));
+                        ink.Add((x - 2.6 - note * (Label.AscentPerEm + Label.DescentPerEm) / Label.CapHeightPerEm / 2, at.Value - half, at.Value + half));
                         break;
                     }
                 }

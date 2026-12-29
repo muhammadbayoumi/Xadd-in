@@ -55,7 +55,7 @@ namespace mbi.rebarx.ui.drawing
         private const double BarWidthMm = 0.7, BracketWidthMm = 0.3;
 
         // s2:113, TH and TT (sheet 2's), and s2:658, :671: a bar's words and a lap's length, the title, and the scale's note.
-        private const double TextMm = RebarXSheet2.TextMm, TitleMm = RebarXSheet2.TitleMm, SmallMm = 2.5;
+        private const double TextMm = RebarXSheet2.TextMm, TitleMm = RebarXSheet2.TitleMm, SmallMm = RebarXSheet2.UnderDimensionMm;
 
         // s2:669: the words' bottom 1.2 mm left of the bar's line.
         private const double WordsOffMm = 1.2;

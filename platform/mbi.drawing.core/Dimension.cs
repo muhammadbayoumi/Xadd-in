@@ -39,12 +39,13 @@ namespace mbi.platform.drawing
         /// <param name="role">The colour role of every part.</param>
         /// <param name="textSide">The side of the line the text stands on, up or down as the text reads. It is not used when <paramref name="textAt"/> is given.</param>
         /// <param name="halo">Whether the text is drawn over a halo in the paper's colour, which hides what is under it. False for a text on a filled area with no line under it.</param>
+        /// <param name="textGap">Minimum clearance for the dimension figure.</param>
         /// <param name="lineBreak">The length left out of the line round its middle for the text, in <paramref name="unit"/>; 0 for a whole line with the text beside it.</param>
         /// <exception cref="ArgumentException">The two points are the same, or so close that the dimension line has no two ends, or the text or the role is null, empty or white space.</exception>
         /// <exception cref="ArgumentOutOfRangeException">A coordinate of a point passes <see cref="Scene.MostCoordinate"/>, the offset is not finite or passes <see cref="Scene.MostCoordinate"/>, the size is out of range, or the unit or the text side is undefined.</exception>
         public Dimension(EntityRef entity, Point2 from, Point2 to, double offset, string text, double size, SizeUnit unit,
                          Point2? textAt, string role, DimensionTextSide textSide = DimensionTextSide.Above,
-                         bool halo = true, double lineBreak = 0)
+                         bool halo = true, double lineBreak = 0, double textGap = 0)
             : base(entity, WorldBounds(from, to, offset, text, size, unit, textAt, role))
         {
             From = from;
@@ -60,6 +61,8 @@ namespace mbi.platform.drawing
             if (Require.Finite(lineBreak, nameof(lineBreak)) < 0) throw new ArgumentOutOfRangeException(nameof(lineBreak), lineBreak, "A break has a length of 0 or more.");
             if (lineBreak > 0 && textAt.HasValue) throw new ArgumentException("A text in a break of the line stands on the line's middle.", nameof(textAt));
             LineBreak = lineBreak;
+            if (Require.Finite(textGap, nameof(textGap)) < 0) throw new ArgumentOutOfRangeException(nameof(textGap));
+            TextGap = textGap;
         }
 
         /// <summary>The first of the two points the distance lies between.</summary>
@@ -101,6 +104,9 @@ namespace mbi.platform.drawing
         /// </summary>
         public double LineBreak { get; }
 
+        /// <summary>Minimum space between the figure and the line in the text's units, for figures extending past ticks.</summary>
+        public double TextGap { get; }
+
         /// <summary>The colour role of every part.</summary>
         public string Role { get; }
 
@@ -134,7 +140,7 @@ namespace mbi.platform.drawing
             double reach = DimensionLayout.OvershootDip * view.Dpi / 96 / Math.Min(view.Scale, view.ScaleUp);
             double far = Math.Max(Math.Max(Far(From), Far(To)), Math.Max(Far(ends.A), Far(ends.B)));
             if (far + reach > Scene.MostCoordinate) return new Primitive[0];
-            return DimensionLayout.Parts(Entity, From, To, Offset, Text, Size, Unit, TextAt, TextSide, Role, view, Halo, LineBreak);
+            return DimensionLayout.Parts(Entity, From, To, Offset, Text, Size, Unit, TextAt, TextSide, Role, view, Halo, LineBreak, TextGap);
         }
 
         private static double Far(Point2 point) => Math.Max(Math.Abs(point.X), Math.Abs(point.Y));

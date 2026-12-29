@@ -326,11 +326,12 @@ namespace RebarX.UI.Tests.Drawing
             double lap = zone.SpiralLap.Value, radius = (bar.A.Value - bar.Bar) / 2;
             double length = Math.Sqrt(Math.Pow(2 * Math.PI * radius, 2) + 150 * 150);
             Polyline[] lines = Details(type, 0, "details").Cast<Polyline>().ToArray();
-            Polyline splice = lines.Last();
-            Assert.Equal(2 * radius * Math.Sin(Math.PI * lap / length) / 1000, splice.Bounds.Width, 6);
+            int index = lines.TakeWhile((p, i) => i == 0 || lines[i - 1].Points.Last() == p.Points.First()).Count();
+            Polyline splice = lines[index];
             Assert.Equal((LineKind.Solid, 1.2), (splice.Stroke.Kind, Math.Round(splice.Stroke.Width, 9)));
-            Assert.Equal(lines[lines.Length - 2].Points.Last().X, splice.Points.Last().X, 9);
-            Assert.Equal(lap / length * 0.15, splice.Bounds.Height, 9);
+            Assert.Equal(2 * radius * Math.Sin(Math.PI * lap / length) / 1000,
+                lines[index - 1].Points.Last().X - splice.Points.First().X, 6);
+            Assert.Equal(400.0 / 360 * 0.15, splice.Points.First().Y - lines.Last().Points.Last().Y, 9);
             Label words = Details(type, 0, "details.texts").Cast<Label>().Single(l => l.Text.StartsWith("LAP", StringComparison.Ordinal));
             Assert.Equal($"LAP {lap:0} mm ({lap / 12:0.##}d)", words.Text);
             Assert.True(words.Anchor.Y < splice.Bounds.MinY);
@@ -350,7 +351,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(bottom - words.Anchor.Y > 0.0525);
             Label title = Details(type, 0, "details.texts").Cast<Label>().Single(l => l.Text.StartsWith("SPIRAL"));
             Assert.True(words.Anchor.Y - title.Anchor.Y >= 0.0525, "the title keeps its distance");
-            Polyline leader = Details(type, 0, "details.dims").OfType<Polyline>().Single(l => l.Stroke.Kind == LineKind.Solid);
+            Polyline leader = Details(type, 0, "details.dims").OfType<Polyline>().Last(l => l.Points.Count == 2);
             Assert.True(leader.Points[0].Y > leader.Points[1].Y);
         }
 
@@ -470,7 +471,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Null(RebarXSheet2.DetailsLeftOut(type));
             var layout = RebarXSheet3.Needed(type) ? RebarXSheet3.Layout(type) : RebarXSheet2.Layout.Of(type).Sections;
             var views = layout.Viewports(type, "test").Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal)).ToArray();
-            Assert.Equal(2, views.SelectMany(v => v.Scene.Layers.Single(l => l.Id == "details").Primitives.OfType<Polyline>()).Select(l => l.Entity).Distinct().Count());
+            Assert.Equal(2, views.SelectMany(v => v.Scene.Layers.Single(l => l.Id == "details").Primitives.OfType<Polyline>()).Where(l => l.Stroke.Role == PileRoles.Spiral).Select(l => l.Entity).Distinct().Count());
             Assert.All(views, v => Assert.Equal(10, v.Transform.Ratio));
         }
     }

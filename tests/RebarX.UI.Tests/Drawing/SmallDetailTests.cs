@@ -142,9 +142,11 @@ namespace RebarX.UI.Tests.Drawing
         {
             var type = Pile(diameter, 75, 12);
             var scene = DetailsScene.Draw(type, new[] { new DetailItem(DetailKind.Ring, type.RingZones[0], 5000) }, ratio, "v1");
-            var arcs = scene.Layers.SelectMany(l => l.Primitives).OfType<Arc>().ToArray();
-            Assert.Equal(2, arcs.Length);
-            Assert.True(arcs[1].Radius > 0 && arcs[1].Radius < arcs[0].Radius);
+            var lap = Assert.Single(scene.Layers.SelectMany(l => l.Primitives).OfType<ArcDimension>());
+            var path = Assert.Single(scene.Layers.First().Primitives.OfType<Polyline>());
+            Assert.False(path.Closed);
+            Assert.True(path.Points.First().Y > lap.Centre.Y);
+            Assert.True(path.Points.Last().Y < lap.Centre.Y);
         }
 
         /// <summary>The note reserves its printed width, within two percent.</summary>

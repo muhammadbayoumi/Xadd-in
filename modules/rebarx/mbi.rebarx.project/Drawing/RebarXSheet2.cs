@@ -92,6 +92,7 @@ namespace mbi.rebarx.ui.drawing
         /// 3.5 and 5 mm», step 2's Q1). All views on the elevation sheet use these text sizes.
         /// </summary>
         internal const double TitleMm = 5, TextMm = 3.5;
+        internal const double UnderDimensionMm = TextMm * 5 / 7;
 
         /// <summary>
         /// The sections' scale where they do not fit their room at 1:10, their details' too: 1:20 (#1521, the owner's
@@ -626,7 +627,7 @@ namespace mbi.rebarx.ui.drawing
                     }
                 }
             }
-            return rows.Select(r => (IReadOnlyList<DetailItem>)r.OrderBy(i => i.Kind).ToArray()).ToArray();
+            return rows.Select(r => (IReadOnlyList<DetailItem>)r.OrderBy(i => type == null ? 0 : i.Cage(type)).ThenBy(i => i.Kind).ToArray()).ToArray();
         }
 
         // Try each cage separately before combining identical details.
@@ -1067,13 +1068,12 @@ namespace mbi.rebarx.ui.drawing
                 var cuts = step.Sections.Units.Select(u => u.Cut).ToArray();
                 var rows = step.Sections.Units.Select(u => u.Details).ToArray();
                 var alternatives = BesideSteps(rows);
-                bool CanSpan(IReadOnlyList<DetailItem> row) => row.Count == 2 && row[0].Kind == DetailKind.Spiral &&
-                    row[1].Kind == DetailKind.Ring && DetailsScene.Geometry(type, row[0]).A / step.Sections.Ratio >= 35;
-                // Spanning only some rows can displace both winding notes when the cap
-                // has its own spiral. Keep the paired layout for those heads.
-                if (rows.All(CanSpan) || rows.Any(CanSpan) && !type.Placements.Any(p => p.InCap && p.Role == BarRole.Spiral))
-                    alternatives = alternatives.Concat(new[] { rows.Select(r => CanSpan(r)
-                        ? r.Select(i => i.TopLine()).ToArray() : r).ToArray() });
+                bool CanCompact(IReadOnlyList<DetailItem> row) => row.Count >= 2 && row[0].Kind == DetailKind.Spiral &&
+                    row.Any(i => i.Kind == DetailKind.Ring) && DetailsScene.Geometry(type, row[0]).A / step.Sections.Ratio >= 35;
+                // Try tighter gaps in paired details before reducing the head scale.
+                if (rows.All(CanCompact) || rows.Any(CanCompact) && !type.Placements.Any(p => p.InCap && p.Role == BarRole.Spiral))
+                    alternatives = alternatives.Concat(new[] { rows.Select(r => CanCompact(r)
+                        ? r.Select(i => i.CompactPair()).ToArray() : r).ToArray() });
                 foreach (var items in alternatives)
                 {
                     Layout At((double Width, double Height) head, double aside)
@@ -1081,7 +1081,7 @@ namespace mbi.rebarx.ui.drawing
                     Layout candidate = OffTheMark(type, Inside, aside => At((HeadWidth, HeadHeight), aside));
                     if (candidate.Refusal(Inside) != null) continue;
                     candidate = Roomier(candidate, type, Inside, At, useMargins: true);
-                    candidate = NamesOut(type, items.Any(r => r.Any(i => i.Across)) ? candidate : RowAt(type, candidate) ?? candidate).LargerPair(type);
+                    candidate = NamesOut(type, items.Any(r => r.Any(i => i.Compact)) ? candidate : RowAt(type, candidate) ?? candidate).LargerPair(type);
                     if (candidate.HeadPlan.Ratio < best.HeadPlan.Ratio
                         || candidate.HeadPlan.Ratio == best.HeadPlan.Ratio && candidate.HeadPlan.Turns && !best.HeadPlan.Turns)
                         best = candidate;
@@ -1100,10 +1100,10 @@ namespace mbi.rebarx.ui.drawing
                 if (cages.Length < 2) return null;
                 double ratio = original.Sections.Ratio;
                 var first = single ? cages[0].Take(1).ToArray() : cages[0].ToArray();
-                var top = RingsToTheRight(new IReadOnlyList<DetailItem>[] { first });
-                var rows = cages.SelectMany(g => g).Except(first).GroupBy(i => i.Kind).Select(g => g.ToArray()).ToArray();
+                var top = RingsToTheRight(new IReadOnlyList<DetailItem>[] { first.Select(i => i.CompactPair()).ToArray() });
+                var rows = cages.SelectMany(g => g).Except(first).Select(i => i.CompactPair()).GroupBy(i => i.Kind).Select(g => g.ToArray()).ToArray();
                 double width = SectionUnits.DetailsWidth(type, ratio);
-                double[] heights = rows.Select(r => r.Max(i => DetailsScene.Height(type, new[] { i }, ratio)) + 6).ToArray();
+                double[] heights = rows.Select(r => r.Max(i => DetailsScene.Height(type, new[] { i }, ratio)) + 3.5).ToArray();
                 double extra = heights.Sum(h => h + SectionUnits.GapMm);
                 Layout At((double Width, double Height) head, double aside)
                 {
@@ -1125,7 +1125,7 @@ namespace mbi.rebarx.ui.drawing
                 }
                 var candidate = OffTheMark(type, Inside, aside => At((HeadWidth, HeadHeight), aside));
                 if (candidate.Refusal(Inside) != null) return null;
-                candidate = NamesOut(type, Roomier(candidate, type, Inside, At)).LargerPair(type);
+                candidate = NamesOut(type, Roomier(candidate, type, Inside, At, useMargins: true)).LargerPair(type);
                 return candidate.HeadPlan.Ratio <= original.HeadPlan.Ratio && candidate.ToePlan.Ratio <= original.ToePlan.Ratio ? candidate : null;
             }
 
@@ -1584,7 +1584,10 @@ namespace mbi.rebarx.ui.drawing
                 (layout.HeadPlan, layout.ToePlan) = PileEnds.Plans(type, headWidth, headHeight, toeWidth);
 
                 double unitWidth = SectionUnits.Width(type, ratio), unitHeight = SectionUnits.Height(type, ratio);
-                double detailsX = middleX + unitWidth + SectionUnits.DetailsGapMm;
+                // Give back the gap next to the section before dropping a column or the heading.
+                double widest = details.Select(items => SectionUnits.DetailsWidth(type, ratio, items)).DefaultIfEmpty(0).Max();
+                double gap = Math.Max(0.5, Math.Min(SectionUnits.DetailsGapMm, BlocksColumn.MinX - middleX - unitWidth - widest));
+                double detailsX = middleX + unitWidth + gap;
                 y += rowHeight + clear;
                 IReadOnlyList<(double Top, double Bottom)?> column = oneColumn ? SectionUnits.OneColumn(type, details, ratio, y + SectionUnits.GapMm) : null;
                 layout.DetailsPass = oneColumn && column == null;

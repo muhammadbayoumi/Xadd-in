@@ -23,6 +23,126 @@ namespace RebarX.UI.Tests.Drawing
     /// </summary>
     public class SectionsSheetTests
     {
+        [Theory]
+        [InlineData("order")]
+        [InlineData("width")]
+        [InlineData("size")]
+        [InlineData("overlap")]
+        [InlineData("ring")]
+        public async System.Threading.Tasks.Task Approved_details(string check)
+        {
+            var errors = new List<string>();
+            var font = SheetFont.Read(out _);
+            void Inspect(string name, PileTypeSchedule type)
+            {
+                var previous = new Dictionary<string, int>();
+                foreach (var layout in Layouts(type))
+                {
+                    var titles = new List<(double X, double Y, string Text)>();
+                    foreach (var view in layout.Viewports(type, "test").Where(v => v.Id.StartsWith("details-") || v.Id.StartsWith("cage-")))
+                    {
+                        var parts = view.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
+                        var labels = parts.OfType<Label>().ToArray();
+                        var dimensions = parts.OfType<Dimension>().ToArray();
+                        double width = SectionUnits.DetailsWidth(type, layout.Ratio);
+                        if (check == "overlap") SheetTextFitTests.CheckRow(name, view, errors);
+                        if (check == "size")
+                        {
+                            foreach (var d in dimensions.Where(d => d.Text.StartsWith("A = ") || d.Text.EndsWith(" RISE")))
+                            {
+                                bool rise = d.Text.EndsWith(" RISE");
+                                var notes = labels.Where(l => l.Entity.Key == d.Entity.Key && (rise
+                                    ? Math.Abs(l.Anchor.Y - (d.From.Y + d.To.Y) / 2) < 1e-6 &&
+                                      (l.Text.EndsWith(" mm BAR") || l.Text.EndsWith(" TURNS"))
+                                    : Math.Abs(l.Anchor.X - (d.From.X + d.To.X) / 2) < 1e-6 &&
+                                      Math.Abs(l.Anchor.Y - d.From.Y - d.Offset) < 10 * layout.Ratio / 1000 &&
+                                      (l.Text.StartsWith("CENTRELINE") || l.Text.StartsWith("= ")))).ToArray();
+                                string whole = string.Join(" ", notes.Select(l => l.Text));
+                                double length = (rise ? d.From.Y - d.To.Y : d.To.X - d.From.X) * 1000 / layout.Ratio;
+                                Assert.NotEmpty(notes);
+                                Near(3.5, d.Size);
+                                Assert.Equal(SheetFont.PrintedMm(whole) * 5 / 7 + 1 <= length ? 1 : 2, notes.Length);
+                                Assert.All(notes, l => Near(d.Size * 5 / 7, l.Size));
+                            }
+                        }
+                        foreach (var label in labels)
+                        {
+                            var box = FontMeasure.OnPaper(label, view.Transform, font, fromCapitals: true);
+                            if (label.Text.Contains(" · CAGE "))
+                                titles.Add((box.MinX, box.MinY, label.Text));
+                            if (check == "width" && type.Bars.Any(b => b.Role == BarRole.Spiral && b.Mark == label.Entity.Key))
+                            {
+                                // The whole ink box, including ANGLE and the scheduled cuts.
+                                if (box.MinX < view.Paper.MinX - Tolerance || box.MaxX > view.Paper.MinX + width + Tolerance)
+                                    errors.Add(name + " outside spiral column: " + label.Text);
+                            }
+                            if (check != "width" || !(label.Text.EndsWith(" mm BAR") || label.Text.EndsWith(" TURNS"))) continue;
+                            if (label.Angle != Math.PI / 2 || box.MinX < view.Paper.MinX || box.MaxX > view.Paper.MinX + width ||
+                                !dimensions.Any(d => d.Text.EndsWith(" RISE") && d.Entity.Key == label.Entity.Key &&
+                                    d.From.X + d.Offset < label.Anchor.X && label.Anchor.X < dimensions.First(a => a.Text.StartsWith("A = ") && a.Entity.Key == label.Entity.Key).From.X &&
+                                    Math.Abs(label.Anchor.Y - (d.From.Y + d.To.Y) / 2) < 1e-6))
+                                errors.Add(name + " " + label.Text);
+                        }
+                        if (check == "ring")
+                        foreach (var arc in parts.OfType<ArcDimension>())
+                        {
+                            var bar = type.Bars.Single(b => b.Mark == arc.Entity.Key);
+                            Near(bar.B.Value, arc.SweepAngle * (bar.A.Value - bar.Bar) / 2);
+                            var path = parts.OfType<Polyline>().FirstOrDefault(p => p.Entity.Key == bar.Mark && p.Stroke.Role == PileRoles.Ring);
+                            Assert.NotNull(path);
+                            Near(Math.Max(0.6, bar.Bar / layout.Ratio), path.Stroke.Width);
+                            Assert.Contains(labels, l => l.Entity.Key == bar.Mark && l.Text.StartsWith("CENTRELINE"));
+                        }
+                    }
+                    if (check != "order") continue;
+                    Assert.DoesNotContain(layout.AllDetails, i => i.Shared != null);
+                    Assert.Equal(layout.AllDetails.Count(), titles.Count);
+                    foreach (var title in titles.OrderByDescending(t => Math.Round(t.Y, 4)).ThenBy(t => t.X))
+                    {
+                        string kind = title.Text.Split(' ')[0];
+                        int cage = int.Parse(title.Text.Substring(title.Text.Length - 2));
+                        if (previous.TryGetValue(kind, out int last) && cage < last) errors.Add(name + " " + title.Text);
+                        previous[kind] = cage;
+                    }
+                }
+            }
+            Inspect("four", FourCages());
+            Inspect("800", TallStock());
+            for (int n = 1; n <= 27; n++)
+            foreach (var type in PileSchedule.Build(mbi.rebarx.ui.PileInput.Read(await SheetTextFitTests.Book(n)).Project).Types)
+                Inspect(n + "-" + type.Mark, type);
+            Assert.True(errors.Count == 0, string.Join("\n", errors));
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(2)]
+        [InlineData(3)]
+        public void Approved_continuation(int count)
+        {
+            for (int depth = 150; depth <= 1800; depth += 25)
+            {
+                var type = RebarXSheet2Tests.Type(1200, 9000, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
+                    new[] { Spiral(0, 0, 3000, 150), Spiral(1, 3000, 3000 + depth, 150), Spiral(2, 3000 + depth, 9000, 150) });
+                var zone = type.SpiralZones[1];
+                var bars = PileSections.SpiralBars(type, zone).SelectMany(p => Enumerable.Repeat(p.Bar, p.PerPile)).OrderByDescending(b => b.Length).ToArray();
+                if (bars.Length != count) continue;
+                double turn = Math.Sqrt(Math.Pow(Math.PI * (bars[0].A.Value - bars[0].Bar), 2) + 150 * 150);
+                if (count == 2 && bars[1].Length >= turn) continue;
+                var scene = DetailsScene.Draw(type, new[] { new DetailItem(DetailKind.Spiral, zone, zone.From) }, 10, "test");
+                var paths = scene.Layers.First().Primitives.Cast<Polyline>().ToArray();
+                int first = paths.TakeWhile((p, i) => i == 0 || p.Points.First() == paths[i - 1].Points.Last()).Count();
+                var next = paths.Skip(first).ToArray();
+                Assert.Equal(count == 1, next.Length == 0);
+                var marks = scene.Layers[1].Primitives.OfType<Polyline>().Where(p => p.Points.Count > 2);
+                Assert.Equal(count == 3 ? 1 : 0, marks.Count());
+                if (count > 1)
+                    Near(Math.Min(turn * 400 / 360, bars[1].Length), (next.First().Points.First().Y - next.Last().Points.Last().Y) * 1000 * turn / 150);
+                return;
+            }
+            Assert.Fail("Missing fixture");
+        }
+
         [Fact]
         public async System.Threading.Tasks.Task Stock_turns_on_the_sheet_match_the_printed_count()
         {
@@ -43,7 +163,7 @@ namespace RebarX.UI.Tests.Drawing
                     var lines = view.Scene.Layers.Single(l => l.Id == "details").Primitives.OfType<Polyline>()
                         .Where(p => p.Stroke.Role == PileRoles.Spiral).ToArray();
                     int start = 0;
-                    foreach (var label in view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.Contains(" TURNS PER ")))
+                    foreach (var label in view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.Contains(" TURNS PER ") || l.Text.EndsWith(" TURNS")))
                     {
                         // Read the continuous stock path. The next bar's lap is a separate path.
                         double Rise()
@@ -63,13 +183,19 @@ namespace RebarX.UI.Tests.Drawing
                         Assert.Equal(label.Text.Split(' ')[0], (rise / bar.B.Value).ToString("0.0000", CultureInfo.InvariantCulture));
                         if (name != "stock" && name != "shared" && rise / layout.Ratio > tallest)
                             (tallest, tallestCase) = (rise / layout.Ratio, name);
-                        if (DetailsScene.Geometry(type, items[drawn++]).Lap > 0) Rise();
+                        if (DetailsScene.Geometry(type, items[drawn++]).Lap > 0)
+                        {
+                            Rise();
+                            // A gap in the hidden half lets the leader through.
+                            if (start < lines.Length && lines[start - 1].Stroke.Kind == LineKind.Dashed &&
+                                lines[start].Stroke.Kind == LineKind.Dashed && lines[start].Entity.Equals(lines[start - 1].Entity)) Rise();
+                        }
                     }
                     Assert.Equal(lines.Length, start);
                 }
                 Assert.Equal(items.Length, drawn);
                 if (name == "stock" || name == "shared") Assert.All(layouts, l => Near(10, l.Ratio));
-                if (name == "01" || name == "09" || name.StartsWith("12-") || name == "16" || name == "stock" || name == "shared")
+                if (name != "13" && name != "18")
                     WriteGallery(name, type);
             }
             Check("stock", TallStock());
@@ -269,7 +395,7 @@ namespace RebarX.UI.Tests.Drawing
             Near(15, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio);
             var failures = new List<string>();
             SheetTextFitTests.Check("Four cages", sheet, failures);
-            Assert.Empty(failures);
+            Assert.True(failures.Count == 0, string.Join("\n", failures));
         }
 
         [Fact]
@@ -352,11 +478,13 @@ namespace RebarX.UI.Tests.Drawing
                     Check("turns", bar.Length / length, rise / pitch);
                     for (int i = 1; i + 2 < main.Length; i++)
                         Check("pitch", pitch, 1000 * (main[i].Points.First().Y - main[i + 2].Points.First().Y));
-                    double lapRise = next.Length == 0 ? 0 : 1000 * (next.First().Points.First().Y - next.Last().Points.Last().Y);
-                    Check("lap", lap, lapRise * length / pitch);
+                    double lapRise = lap * pitch / length;
                     if (next.Length > 0)
                     {
-                        double offset = 1000 * (points.Last().Y - next.Last().Points.Last().Y);
+                        double extent = 1000 * (next.First().Points.First().Y - next.Last().Points.Last().Y);
+                        double nextLength = cuts.First(p => p.Bar != bar || p.PerPile > 1).Bar.Length;
+                        Check("continuation", Math.Min(nextLength, Math.Max(lap, length * 400 / 360)), extent * length / pitch);
+                        double offset = 1000 * (points.Last().Y - next.First().Points.First().Y) + lapRise;
                         offset -= 0.4 * 10; // Remove the paper gap before checking physical contact.
                         double Distance(double angle) => Math.Sqrt(Math.Pow(centre * Math.Sin(angle / 2), 2)
                             + Math.Pow(offset - pitch * angle / (2 * Math.PI), 2));
@@ -375,7 +503,7 @@ namespace RebarX.UI.Tests.Drawing
                     Check("A", bar.A.Value, (a.To.X - a.From.X) * 1000);
                     foreach (var piece in new[] { main, next }.Where(p => p.Length != 0))
                     {
-                        double end = piece.Last().Points.Last().Y;
+                        double end = piece == next ? next.First().Points.First().Y - lapRise / 1000 : points.Last().Y;
                         foreach (var segment in piece)
                         foreach (var point in segment.Points)
                         {
@@ -403,8 +531,8 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(captions, p => Near(captions[0].Y, p.Y));
             CheckScales(details, 10);
             var bars = details.Scene.Layers.Single(l => l.Id == "details").Primitives;
-            var ring = bars.OfType<Arc>().First();
-            var turns = bars.OfType<Polyline>().ToArray();
+            var ring = details.Scene.Layers.SelectMany(l => l.Primitives).OfType<ArcDimension>().First();
+            var turns = bars.OfType<Polyline>().Where(p => p.Stroke.Role == PileRoles.Spiral).ToArray();
             Assert.True(ring.Bounds.MinX > turns.Max(p => p.Bounds.MaxX));
             double axis = sheet.Find("section-A").Transform.ToPaper(new Point2(0, 0)).Y;
             Near(axis, details.Transform.ToPaper(ring.Centre).Y);
@@ -624,7 +752,7 @@ namespace RebarX.UI.Tests.Drawing
             for (int i = 0; i < sections.Length; i++)
             {
                 Near(sections[i].Paper.MaxX + 6, details[i].Paper.MinX);
-                Near(181, details[i].Paper.Width);
+                Near(SectionUnits.DetailsWidth(type, 20) + 6 + DetailsScene.Widths(type, 20).Ring, details[i].Paper.Width);
                 Assert.True(details[i].Paper.Height >= 105.25);
                 if (i > 0) Near(details[i - 1].Paper.MinY - 2, details[i].Paper.MaxY);
             }
@@ -1066,7 +1194,7 @@ namespace RebarX.UI.Tests.Drawing
         // near them as they can stand. The sections keep the scale and the places they had without them.
         [Theory]
         [InlineData(1200.0, null, 10.0, true, 254.68)]
-        [InlineData(1200.0, 1500.0, 10.0, true, 283.60926)]
+        [InlineData(1200.0, 1500.0, 10.0, true, 242.62)]
         [InlineData(2400.0, null, 20.0, false, 254.68)]
         [InlineData(2400.0, 1500.0, 20.0, true, 254.68)]
         public void Sheet2_DetailsThatFitOnlyInOneColumn_StandInIt_AndTheSectionsStay(double diameter, double? cap, double ratio, bool heading, double left)
@@ -1083,7 +1211,7 @@ namespace RebarX.UI.Tests.Drawing
             PlatformSheet sheet = Sheet2(type, 3);
             Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
             Assert.All(sections.Concat(details), v => Near(ratio, v.Transform.Ratio));
-            Assert.Equal(4, details.SelectMany(DetailTitles).Count());          // three spiral zones and the ring
+            Assert.Equal(diameter == 1200 ? 6 : 4, details.SelectMany(DetailTitles).Count()); // Separate cage drawings where they fit.
 
             // The places and the heading main printed these piles with on 2026-12-27, without their details (5078ebbc).
             Assert.Equal(3, sections.Length);
@@ -1207,12 +1335,11 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(sections.Concat(details), v => Near(10, v.Transform.Ratio));
             Assert.All(details, v => CheckScales(v, 10));
 
-            Near(44.46, sections[0].Paper.MinX);
-            Near(681 - 34.46, details.Last().Paper.MaxX);
+            Near(sections[0].Paper.MinX - 10, 681 - details.Last().Paper.MaxX);
             for (int i = 0; i < 4; i++)
             {
                 Near(167.04, sections[i].Paper.Width);
-                Near(125, details[i].Paper.Width);
+                Near(SectionUnits.DetailsWidth(type, 10), details[i].Paper.Width);
                 Near(sections[i].Paper.MaxX + 6, details[i].Paper.MinX);
                 Near(sections[i].Paper.MinY, details[i].Paper.MinY);
                 Assert.Equal(2, DetailTitles(details[i]).Count());
@@ -1244,7 +1371,7 @@ namespace RebarX.UI.Tests.Drawing
             IReadOnlyList<IReadOnlyList<DetailItem>> assigned = RebarXSheet2.Assign(PileSections.CutsOf(type));
             Assert.Equal(new[] { 2, 2, 2, 2 }, assigned.Select(items => items.Count));
             double grown = SectionUnits.HeightWith(type, assigned[3], 10);
-            Assert.Equal(252.849, grown, 3);
+            Assert.Equal(249.346, grown, 3);
 
             PlatformSheet sheet = Sheet3(type);
             Near(10, RebarXSheet3.SectionRatioOf(type));
@@ -1263,7 +1390,7 @@ namespace RebarX.UI.Tests.Drawing
             // A full 12 m bar at 300 mm pitch makes B taller than its pile circle.
             PileTypeSchedule type = RebarXSheet2Tests.Type(800, 18000, TwoRuns(),
                 new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 300), Spiral(2, 15000, 18000, 100) });
-            Assert.Equal(247.85, SectionUnits.HeightWith(type, RebarXSheet2.Assign(PileSections.CutsOf(type))[1].Take(1).ToArray(), 10), 3);
+            Assert.Equal(258.625, SectionUnits.HeightWith(type, RebarXSheet2.Assign(PileSections.CutsOf(type))[1].Take(1).ToArray(), 10), 3);
             PlatformSheet sheet = Sheet3(type);
             Near(10, RebarXSheet3.SectionRatioOf(type));
             Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
@@ -1729,7 +1856,7 @@ namespace RebarX.UI.Tests.Drawing
             IReadOnlyList<IReadOnlyList<DetailItem>> assigned = RebarXSheet2.Assign(PileSections.CutsOf(type));
             Assert.Equal(5, assigned.Count);
             double turns = grown == 0 ? 5.2 : 0;
-            Assert.Equal(247.85 + turns, SectionUnits.HeightWith(type, assigned[grown].Take(1).ToArray(), 10), 3);
+            Assert.Equal(258.625 + turns, SectionUnits.HeightWith(type, assigned[grown].Take(1).ToArray(), 10), 3);
 
             PlatformSheet sheet = Sheet3(type);
             Near(10, RebarXSheet3.SectionRatioOf(type));
@@ -1773,7 +1900,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(8, details.SelectMany(DetailTitles).Count());
             Assert.All(sections.Concat(details), v => Near(20, v.Transform.Ratio));
             Assert.All(details, v => CheckScales(v, 20));
-            Assert.All(sections, v => Near(10 + (671 - 309.04) / 2, v.Paper.MinX));
+            Assert.All(sections, v => Near(681 - details.Max(d => d.Paper.MaxX), v.Paper.MinX - 10));
             for (int i = 1; i < details.Length; i++) Near(details[i - 1].Paper.MinY - 2, details[i].Paper.MaxY);
         }
 

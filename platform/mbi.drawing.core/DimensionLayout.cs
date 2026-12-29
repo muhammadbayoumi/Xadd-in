@@ -81,7 +81,7 @@ namespace mbi.platform.drawing
         internal static IReadOnlyList<Primitive> Parts(EntityRef entity, Point2 from, Point2 to, double offset,
                                                         string text, double size, SizeUnit unit, Point2? textAt,
                                                         DimensionTextSide side, string role, ViewTransform view, bool halo = true,
-                                                        double lineBreak = 0)
+                                                        double lineBreak = 0, double textGap = 0)
         {
             (Point2 A, Point2 B) ends = Ends(from, to, offset);
             Point2 a = ends.A, b = ends.B;
@@ -152,7 +152,8 @@ namespace mbi.platform.drawing
                 // line and top centre for text below it.
                 bool below = side == DimensionTextSide.Below;
                 double lift = (below ? -1 : 1) * (turned ? -1 : 1);
-                (double X, double Y) stand = ToWorld(view, lift * vx * Px(view, Label.HaloDip), lift * vy * Px(view, Label.HaloDip));
+                double gap = Math.Max(Px(view, Label.HaloDip), view.PixelsOf(textGap, unit));
+                (double X, double Y) stand = ToWorld(view, lift * vx * gap, lift * vy * gap);
                 parts.Add(new Label(entity, Moved(mid, stand), text, size, unit,
                                     below ? LabelAlignment.TopCentre : LabelAlignment.BottomCentre, angle, role, halo));
             }

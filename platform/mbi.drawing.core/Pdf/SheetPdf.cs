@@ -245,18 +245,18 @@ namespace mbi.platform.drawing.pdf
 
             // A polyline cut to the viewport, stroked as one path at its stroke's printed width and colour.
             private void Lines(IReadOnlyList<Point2> points, bool closed, StrokeStyle stroke, PaperTransform paper, Bounds window)
-                => Lines(points, closed, print.PrintedMm(stroke, paper), stroke.Kind, stroke.Role, paper, window);
+                => Lines(points, closed, print.PrintedMm(stroke, paper), stroke.Kind, stroke.Role, paper, window, stroke.FlatEnds);
 
             // A polyline cut to the viewport, stroked as one path: a subpath a piece, closed where the viewport holds a
             // closed one whole.
             private void Lines(IReadOnlyList<Point2> points, bool closed, double mm, LineKind kind, string role,
-                               PaperTransform paper, Bounds window)
+                               PaperTransform paper, Bounds window, bool flatEnds = false)
             {
                 // A whole segment needs neither clipping nor a list of pieces.
                 if (!closed && points.Count == 2 && window.Contains(points[0]) && window.Contains(points[1]))
                 {
                     if (points[0] == points[1]) return;
-                    Pen(mm, kind, role);
+                    Pen(mm, kind, role, flatEnds);
                     Point2 a = paper.ToPaper(points[0]), b = paper.ToPaper(points[1]);
                     content.MoveTo(a.X, a.Y);
                     content.LineTo(b.X, b.Y);
@@ -274,7 +274,7 @@ namespace mbi.platform.drawing.pdf
                 }
 
                 if (pieces.Count == 0) return;
-                Pen(mm, kind, role);
+                Pen(mm, kind, role, flatEnds);
                 foreach ((List<Point2> Points, bool Closed) piece in pieces) Trace(piece.Points.Select(paper.ToPaper).ToList(), piece.Closed);
                 content.Stroke();
             }
@@ -564,7 +564,7 @@ namespace mbi.platform.drawing.pdf
             }
 
             // The stroke's width, dash, caps and gray, each written when it changes, and its role, every time.
-            private void Pen(double mm, LineKind kind, string role)
+            private void Pen(double mm, LineKind kind, string role, bool flatEnds = false)
             {
                 if (!(mm == width))
                 {
@@ -582,7 +582,7 @@ namespace mbi.platform.drawing.pdf
                 // A dashed line's dashes end square, so they are LinePattern's lengths at any width. Round caps would
                 // lengthen each dash by the line's width and close its gaps: a spiral's back half in a detail, at the
                 // bar's width, would print solid from 1.06 mm wide (#1518). A solid line keeps its round ends.
-                bool square = kind != LineKind.Solid;
+                bool square = flatEnds || kind != LineKind.Solid;
                 if (square != butt)
                 {
                     if (square) content.ButtCaps();

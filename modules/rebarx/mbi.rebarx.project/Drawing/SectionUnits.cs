@@ -136,17 +136,18 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal static double DetailsWidth(PileTypeSchedule type, double ratio)
         {
-            (double body, double words) = DetailsScene.Widths(type, ratio);
+            (double body, double words, _) = DetailsScene.Widths(type, ratio);
             return Math.Max(body + DetailsMore, words);
         }
 
-        /// <summary>The box's width for one section's details: twice as wide, with a gap between, where they stand in two columns (#2081).</summary>
+        /// <summary>The box's width for one section's details: allow for the ring and a gap where they stand in two columns (#2081).</summary>
         internal static double DetailsWidth(PileTypeSchedule type, double ratio, IReadOnlyList<DetailItem> details)
-            => DetailsWidth(DetailsWidth(type, ratio), details);
-        internal static double DetailsWidth(double one, IReadOnlyList<DetailItem> details)
         {
+            double one = DetailsWidth(type, ratio);
             double notes = details.Any(i => i.SideNotes) ? DetailsGapMm + Math.Max(90, one) : 0;
-            return (DetailsScene.Columns(details).Count > 1 ? 2 * one + DetailsGapMm : one) + notes;
+            if (DetailsScene.Columns(details).Count < 2) return one + notes;
+            double right = details.Any(i => i.Shared != null) ? one : DetailsScene.Widths(type, ratio).Ring;
+            return one + notes + DetailsGapMm + right;
         }
 
         /// <summary>
@@ -181,7 +182,7 @@ namespace mbi.rebarx.ui.drawing
 
         // The height some details need with their 3 mm above and below.
         private static double DetailsHeight(PileTypeSchedule type, IReadOnlyList<DetailItem> details, double ratio)
-            => DetailsScene.Height(type, details, ratio) + (details.Any(i => i.Across) ? 4 : 2 * DetailsRoom);
+            => DetailsScene.Height(type, details, ratio) + (details.Any(i => i.Compact) ? 4 : 2 * DetailsRoom);
 
         /// <summary>
         /// The details of every section in one column beside them (#1670), where the units keep their own height: each cut's box as
@@ -200,6 +201,28 @@ namespace mbi.rebarx.ui.drawing
             // The last line ends above the frame's bottom centring mark where the column has the room (#1670), and never under the last section.
             double overMark = RebarXSheet2.Size.Height - SheetFrame.DefaultMarginMm - SheetFrame.CentringMarkReachMm - CentringMarks.ClearMm + DetailsRoom - ScaleDescent;
             if (tall.Sum() > bottom - top + 1e-6) return null;
+            // Align the captions if a taller detail can borrow the unused space
+            // above it without displacing the preceding drawing.
+            if (tall.All(h => h > 0))
+            {
+                var aligned = new (double Top, double Bottom)?[details.Count];
+                double edge = top;
+                for (int i = 0; i < tall.Length; i++)
+                {
+                    double foot = top + i * (unit + GapMm) + unit;
+                    double start = foot - tall[i];
+                    if (start < edge)
+                    {
+                        // Split the shortage equally between adjacent blank margins.
+                        if (i == 0 || edge - start > DetailsRoom) break;
+                        start = (edge + start) / 2;
+                        aligned[i - 1] = (aligned[i - 1].Value.Top, start);
+                    }
+                    aligned[i] = (start, foot);
+                    edge = foot;
+                }
+                if (aligned.Last().HasValue) return aligned;
+            }
             if (tall.Sum() <= overMark - top) bottom = Math.Min(bottom, overMark);
 
             var places = new (double Top, double Bottom)?[details.Count];
@@ -223,8 +246,14 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// Place the last scale's baseline the same distance from the bottom as the section's.
         /// </summary>
-        internal static Point2 DetailsOrigin(Bounds box, PileTypeSchedule type, IReadOnlyList<DetailItem> details, double ratio)
-            => new Point2(box.MinX, box.MinY + Edge - ScaleDescent + DetailsScene.Height(type, details, ratio));
+        internal static Point2 DetailsOrigin(Bounds box, PileTypeSchedule type, IReadOnlyList<DetailItem> details, double ratio, double? sectionBottom = null)
+        {
+            // A shared margin changes the clip only. Keep the caption level with its section.
+            double bottom = sectionBottom.HasValue && box.MinY > sectionBottom.Value &&
+                            box.MinY - sectionBottom.Value <= DetailsRoom / 2 && box.Height < DetailsHeight(type, details, ratio)
+                ? sectionBottom.Value : box.MinY;
+            return new Point2(box.MinX, bottom + Edge - ScaleDescent + DetailsScene.Height(type, details, ratio));
+        }
 
         // The room left of the circle, mm of paper: rev 7's, or more where the cover's figure is longer than that and the edge
         // hold (112.5 lost its first digit at the edge, #1877's gate). The more comes out of the call-outs' room on the right,
@@ -324,12 +353,8 @@ namespace mbi.rebarx.ui.drawing
                 if (u.Details.Count == 0) continue;
                 Bounds box = u.DetailsBox.Value;
                 Point2 origin = Row ? new Point2(box.MinX, SectionUnits.Axis(u.Section, type, Ratio).Y)
-                                    : SectionUnits.DetailsOrigin(box, type, u.Details, Ratio);
-                double mark = RebarXSheet2.Size.Width / 2;
-                double topLimit = box.MinX <= mark + CentringMarks.ClearMm && box.MaxX >= mark - CentringMarks.ClearMm
-                    ? RebarXSheet2.Inside.MaxY - SheetFrame.CentringMarkReachMm - CentringMarks.ClearMm - origin.Y
-                    : double.PositiveInfinity;
-                var scene = DetailsScene.Draw(type, u.Details, Ratio, version, Row, topLimit);
+                                    : SectionUnits.DetailsOrigin(box, type, u.Details, Ratio, u.Section.MinY);
+                var scene = DetailsScene.Draw(type, u.Details, Ratio, version, Row);
                 yield return RebarXSheet2.Holding(new Viewport(RebarXSheet2.DetailsSlotId(u.Cut), scene,
                                                                RebarXSheet2.Placed(box, Ratio, 1, origin)),
                                                   Sheet);

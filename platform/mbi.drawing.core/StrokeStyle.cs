@@ -46,16 +46,21 @@ namespace mbi.platform.drawing
         /// <param name="role">The colour role, such as "drawing.structure".</param>
         /// <param name="kind">Solid, dashed or dash-dot.</param>
         /// <param name="width">The width, over 0 and at most <see cref="Scene.MostSize"/>, in <paramref name="unit"/>.</param>
+        /// <param name="flatEnds">Whether to end a solid stroke square at the last point.</param>
         /// <param name="unit">The unit of <paramref name="width"/>.</param>
         /// <exception cref="System.ArgumentException">The role is null, empty or white space.</exception>
         /// <exception cref="System.ArgumentOutOfRangeException">The width is not a finite number over 0 and at most <see cref="Scene.MostSize"/>, or an enum value is undefined.</exception>
-        public StrokeStyle(string role, LineKind kind, double width, SizeUnit unit)
+        public StrokeStyle(string role, LineKind kind, double width, SizeUnit unit, bool flatEnds = false)
         {
+            FlatEnds = flatEnds;
             Role = Require.Text(role, nameof(role));
             Kind = Require.Defined(kind, nameof(kind));
             Width = Require.Size(width, nameof(width));
             Unit = Require.Defined(unit, nameof(unit));
         }
+
+        /// <summary>Terminate an open path exactly at its end planes.</summary>
+        public bool FlatEnds { get; }
 
         /// <summary>The colour role.</summary>
         public string Role { get; }

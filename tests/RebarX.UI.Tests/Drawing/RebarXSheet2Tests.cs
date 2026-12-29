@@ -621,24 +621,24 @@ namespace RebarX.UI.Tests.Drawing
         internal static RingZoneRow[] ThreeRingSizes() => new[] { new RingZoneRow(0, "P1", 0, 3000, 16, 2000), new RingZoneRow(1, "P1", 3000, 15000, 20, 2000), new RingZoneRow(2, "P1", 15000, 18000, 25, 2000) };
 
         [Fact]
-        public void Overflow_moves_the_whole_group_to_the_sections_sheet()
+        public void Three_ring_sizes_fit_beside_their_sections()
         {
             PileTypeSchedule type = Type(1200, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 15000, 12, 150),
                         new SpiralZoneRow(2, "P1", 15000, 18000, 12, 100) }, null, ThreeRingSizes());
             Assert.Equal(3, PileSections.CutsOf(type).Count);
 
-            Assert.True(RebarXSheet3.Needed(type));
+            Assert.False(RebarXSheet3.Needed(type));
             Assert.Null(RebarXSheet2.DetailsLeftOut(type));
+            var layout = RebarXSheet2.Layout.Of(type).Sections;
+            Near(10, layout.Ratio);
+            Assert.Equal(6, layout.AllDetails.Count());
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
-            Assert.DoesNotContain(sheet.Viewports, v => v.Id.StartsWith("details-", StringComparison.Ordinal));
-            // No RING detail gives the rings' bar and spacing here, so the elevation's callout does: b3 lists every ring zone on
-            // every sheet, this one included (the coordinator's ruling on #1328, -7958417386).
+            Assert.Equal(3, sheet.Viewports.Count(v => v.Id.StartsWith("details-", StringComparison.Ordinal)));
             string[] callouts = sheet.Find(RebarXSheet2.ElevationId).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
             foreach (string ring in new[] { " 3 H16 @2000,", " 6 H20 @2000", " 2 H25 @925" }) Assert.Single(callouts, t => t.Contains(ring));
             Assert.Empty(RebarXSheet2.Slots(type).Where(s => s.Id.StartsWith("details-")));
-            Assert.Equal(6, RebarXSheet3.Pages(type).Sum(p => p.AllDetails.Count()));
-            Assert.All(RebarXSheet3.Pages(type), p => Near(10, p.Ratio));
+
 
             // A type whose details fit keeps them, and nothing is left out.
             Assert.Null(RebarXSheet2.DetailsLeftOut(P1()));
@@ -705,7 +705,7 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.NotNull(viewport);
                 Near(10, viewport.Transform.Ratio);
                 Near(1, viewport.Scene.VerticalExaggeration);
-                Box(452.52, A1Height - tops[i] - 150.25, 452.52 + 105 + 20, A1Height - tops[i], viewport.Paper);
+                Box(452.52, A1Height - tops[i] - 150.25, 452.52 + SectionUnits.DetailsWidth(type, 10), A1Height - tops[i], viewport.Paper);
                 Point2 origin = viewport.Transform.ToPaper(new Point2(0, 0));
                 Level(452.52, origin.X);
                 Level(layout.Row ? SectionUnits.Axis(layout.Units[i].Section, type, layout.Ratio).Y
@@ -723,22 +723,22 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void Sheet2_OneSectionType_HoldsItsSpiralAndRingDetailsInOneTallerUnit()
+        public void Sheet2_OneSectionType_HoldsItsSpiralAndRingDetailsSideBySide()
         {
-            // The owner's answer 2 on #1373: a type of one section keeps its elevation sheet; its unit grows to hold both its details,
-            // the scale baselines 3 mm above the bottom, while its section's box stays 150.25 mm tall.
             PileTypeSchedule type = Type(1200, 12000, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 20, 25) },
                                          new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 100) });
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
             Viewport section = sheet.Find("section-A");
             Viewport details = sheet.Find("details-A");
-            double height = DetailsScene.Height(type, RebarXSheet2.Assign(PileSections.CutsOf(type))[0], RebarXSheet2.SectionRatio);
+            var items = RebarXSheet2.Layout.Of(type).Sections.AllDetails.ToArray();
+            Assert.Equal(2, items.Length);
+            double height = DetailsScene.Height(type, items, RebarXSheet2.SectionRatio);
 
-            Assert.True(height + 6 > 150.25, height + " mm");
+            Assert.True(height + 6 <= 150.25, height + " mm");
             Near(150.25, section.Paper.Height);
-            Near(height + 6, details.Paper.Height);
+            Near(150.25, details.Paper.Height);
             Near(section.Paper.MinY, details.Paper.MinY);
-            Level(details.Paper.MaxY - 3 - SectionUnits.ScaleDescent, details.Transform.ToPaper(new Point2(0, 0)).Y);
+            Level(SectionUnits.Axis(section.Paper, type, RebarXSheet2.SectionRatio).Y, details.Transform.ToPaper(new Point2(0, 0)).Y);
             Assert.DoesNotContain(RebarXSheet2.Slots(type), s => s.Id.StartsWith("details-", StringComparison.Ordinal));
         }
 

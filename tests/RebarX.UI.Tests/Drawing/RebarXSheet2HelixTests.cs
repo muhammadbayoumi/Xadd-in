@@ -32,10 +32,10 @@ namespace RebarX.UI.Tests.Drawing
 
         private static readonly IReadOnlyList<string> Notes = new[] { "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE." };
 
-        // The print settings before #2890, independent of the product's current choices.
+        // Independent specification of the two roles drawn at scale.
         private static PlatformSheet Original(PlatformSheet sheet) => new PlatformSheet(sheet.Size, sheet.Viewports,
             new PrintPalette("RX-", new[] { "drawing.bar", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3",
-                "drawing.bar.4", "drawing.ring", "drawing.spiral" }, new[] { "drawing.spiral" }));
+                "drawing.bar.4", "drawing.ring", "drawing.spiral" }, new[] { "drawing.spiral", "drawing.ring" }));
 
         private static CadDocument Read(string format, PlatformSheet sheet)
         {
@@ -203,7 +203,7 @@ namespace RebarX.UI.Tests.Drawing
             double[] widths = content.Split('\n').Where(line => line.EndsWith(" w", StringComparison.Ordinal))
                 .Select(line => double.Parse(line.Substring(0, line.Length - 2), CultureInfo.InvariantCulture))
                 .Distinct().OrderBy(w => w).ToArray();
-            Assert.Equal(new[] { PrintPalette.ThinMm, RebarXSheet2.HelixMm, 0.42, PrintPalette.ThickMm, 0.6, 0.84, 1.2 }, widths);
+            Assert.Equal(new[] { PrintPalette.ThinMm, RebarXSheet2.HelixMm, 0.42, PrintPalette.ThickMm, 0.6, 0.84, 1, 1.2, 2 }, widths);
         }
 
         [Theory]
@@ -230,7 +230,8 @@ namespace RebarX.UI.Tests.Drawing
             // The details' helix: an H12 at 1:10, 1.2 mm in front and 0.84 behind, the nearest standard lineweights 1.20 and 0.80.
             List<LwPolyline> details = read.Entities.Where(e => e.Layer.Name == "RX-drawing.spiral-details")
                 .OfType<LwPolyline>().ToList();
-            Assert.Equal(new[] { LineWeightType.W80, LineWeightType.W120 }, details.Select(line => line.LineWeight).Distinct().OrderBy(w => (short)w));
+            Assert.Contains(read.Entities.OfType<LwPolyline>(), line => Math.Abs(line.ConstantWidth - 2) < 1e-6);
+            Assert.Equal(new[] { LineWeightType.W80, LineWeightType.W120 }, details.Where(line => line.ConstantWidth == 0).Select(line => line.LineWeight).Distinct().OrderBy(w => (short)w));
         }
     }
 }

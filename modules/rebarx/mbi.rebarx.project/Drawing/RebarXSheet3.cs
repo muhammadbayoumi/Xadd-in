@@ -263,12 +263,24 @@ namespace mbi.rebarx.ui.drawing
             }
 
             double unitWidth = SectionUnits.Width(type, ratio) + wider, unitHeight = SectionUnits.Height(type, ratio);
-            double one = SectionUnits.DetailsWidth(type, ratio);
-            double[] widthsOfDetails = details.Select(items => SectionUnits.DetailsWidth(one, items)).ToArray();
+            // An empty slot has no RISE or pitch figures. Keep its original allowance
+            // when probing which scale can carry the sections across several pages.
+            double empty = DetailsScene.Widths(type, ratio).Body + 20;
+            double[] widthsOfDetails = details.Select(items => items.Count == 0 ? empty : SectionUnits.DetailsWidth(type, ratio, items)).ToArray();
             double stack = columns.Max(column => column.Sum(i => heights[i]) + (column.Count - 1) * SectionUnits.GapMm);
             bool Bare(List<int> column) => narrow && column.All(i => details[i].Count == 0);
             double[] widths = columns.Select(column => Bare(column) ? unitWidth : unitWidth + SectionUnits.DetailsGapMm + column.Max(i => widthsOfDetails[i])).ToArray();
             double width = widths.Sum() + (columns.Count - 1) * SectionUnits.DetailsGapMm;
+            double gap = SectionUnits.DetailsGapMm;
+            if (width > room.Width && details.Any(r => r.Count != 0))
+            {
+                int gaps = columns.Count - 1 + columns.Count(c => !Bare(c));
+                double trim = Math.Min(gap - 1, (width - room.Width) / gaps);
+                gap -= trim;
+                width -= trim * gaps;
+                for (int m = 0; m < columns.Count; m++)
+                    if (!Bare(columns[m])) widths[m] -= trim;
+            }
             double left = room.MinX + (room.Width - width) / 2, top = room.MaxY - (room.Height - stack) / 2;
 
             SectionsLayout Laid(double x0)
@@ -278,7 +290,7 @@ namespace mbi.rebarx.ui.drawing
                 for (int m = 0; m < columns.Count; m++)
                 {
                     double y = top;
-                    double detailsX = x + unitWidth + SectionUnits.DetailsGapMm;
+                    double detailsX = x + unitWidth + gap;
                     foreach (int i in columns[m])
                     {
                         double sectionTop = y - sizes[i].Drop;
@@ -286,7 +298,7 @@ namespace mbi.rebarx.ui.drawing
                                  details[i], Bare(columns[m]) ? (Bounds?)null : new Bounds(detailsX, y - heights[i], detailsX + widthsOfDetails[i], y));
                         y -= heights[i] + SectionUnits.GapMm;
                     }
-                    x += widths[m] + SectionUnits.DetailsGapMm;
+                    x += widths[m] + gap;
                 }
                 return laid;
             }
