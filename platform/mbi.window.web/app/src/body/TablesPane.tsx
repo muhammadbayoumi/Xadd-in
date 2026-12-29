@@ -4,7 +4,7 @@ import { changesBody, showLine, shownProject } from '../frame/PageRoom';
 import type { Answer } from './messages';
 import { fits, isBeforeAdd, nextEdit, received } from './table/edits';
 import { Table } from './table/table';
-import { recordCells, recordGo } from './record/record';
+import { changedDraft, confirmRecord, record, recordCells, recordGo } from './record/record';
 import { drawn, dropKeys, leaving, rowGo } from './rowPress';
 import { openMenu } from '../controls/menu.js';
 import { RowMenu } from './table/rows';
@@ -41,7 +41,7 @@ export function confirmCell(event?: KeyboardEvent) {
   // Restored drafts can be open in more than one table while a button has focus.
   const editing = [...open.values()].filter(table => table.editing);
   for (const table of editing) table.confirmCell(event);
-  return editing.length > 0;
+  return confirmRecord() || editing.length > 0;
 }
 
 on('finish', ({ turn }) => {
@@ -106,12 +106,13 @@ document.addEventListener('keydown', event => {
   if (!ctrlKey || event.altKey || event.metaKey || event.isComposing || event.defaultPrevented) return;
   if (keyCode !== 90 && (keyCode !== 89 || shiftKey)) return;
   if (editor()) return;
-  if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, [role="textbox"]'))) return;
+  if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, [role="textbox"]')) &&
+      (!target.closest('.record .input') || changedDraft())) return;
   if (document.querySelector('[role="menu"]:popover-open, :popover-open [role="listbox"], dialog[open]')) return;
   event.preventDefault();
   project = shownProject();
   step = nextEdit();
-  post(keyCode === 89 || shiftKey ? 'redo' : 'undo', { page: [...open.values()][0]?.page ?? '', project, edit: step });
+  post(keyCode === 89 || shiftKey ? 'redo' : 'undo', { page: [...open.values()][0]?.page ?? record()?.record.page ?? '', project, edit: step });
 });
 
 // A press takes the text of an open cell, and the row that it makes moves what stands below. The browser then finds another element at
