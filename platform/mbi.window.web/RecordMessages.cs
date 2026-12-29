@@ -92,7 +92,7 @@ namespace mbi.window.web
                 if (choices == null) return json.Add("rows", cells.Lines(topic, value).Select(Row));
 
                 var words = choices.Words;
-                return json.Add("choices", new JsonText().Add("name", words.Name).Add("value", words.Value)
+                return json.Add("choices", new JsonText().Add("column", choices.Header).Add("name", words.Name).Add("value", words.Value)
                     .Add("usual", words.Usual).Add("one", words.One).Add("all", words.All).Add("note", words.Note)
                     .Add("line", choices.Line(value(choices.Header))).Add("items", cells.Choices(topic, value).Select(Item)));
             }

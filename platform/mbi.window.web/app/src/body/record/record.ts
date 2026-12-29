@@ -37,10 +37,10 @@ function show(next: State | null) {
   for (const listener of listeners) listener();
 }
 
-function tell(row: Row, here: boolean, column = row.column) {
+function tell(row: Row, here: boolean, column = row.column, fault = false) {
   const { record, data } = current!;
-  const field = column ?? (row.control === 'choice' ? '' : row.id);
-  post('select', { page: record.page, table: record.id, row: data!.row, column: field, here });
+  const field = column ?? (row.control === 'choice' ? record.topics.find(t => t.id === row.topic)?.choices?.column : row.id);
+  post('select', { page: record.page, table: record.id, row: data!.row, column: field ?? '', here, fault: fault || undefined });
 }
 
 /** Another page is open: its next record opens the topic that the window names. */
@@ -183,11 +183,11 @@ export function focusControl(element: HTMLElement) {
   finally { moving = false; }
 }
 
-export function choose(row: Row, focus = true, column = row.column) {
+export function choose(row: Row, focus = true, column = row.column, fault = false) {
   if (!current?.data || moving) return;
   show({ ...current, chosen: row.id, column, focus: current.focus + Number(focus),
     held: current.changed ? new Set(current.held).add(row.id) : undefined });
-  tell(row, true, column);
+  tell(row, true, column, fault);
 }
 
 /** The keyboard goes to the row that is chosen. */
@@ -272,10 +272,13 @@ export function recordGo(place: ToPage['go']) {
   if (edit !== undefined && (changedDraft() || pending.typedSince(edit) || [...switches.values()].some(s => s.edit > edit))) return true;
   if (place.column) {
     const { record: { topics }, turned } = current;
-    // All the lines of a topic of choices share one column, so the record says which of them it is.
-    const topic = topics.find(t => t.rows?.some(matches(place.column))) ?? topics.find(t => t.id === turned?.topic);
-    const row = topic?.rows?.find(matches(place.column)) ?? (topic && rowsOf(topic).find(r => r.id === turned?.id));
-    if (!topic || !row) return true;
+    // Only undo knows which individual switch changed. An issue addresses the choices column.
+    const topic = topics.find(t => t.rows?.some(matches(place.column)) || t.choices?.column === place.column)
+      ?? (edit !== undefined && topics.find(t => t.id === turned?.topic && !t.choices?.column));
+    if (!topic) return true;
+    const row = topic.choices ? rowsOf(topic).find(r => edit === undefined || turned?.topic !== topic.id || r.id === turned.id)
+      : topic.rows?.find(matches(place.column));
+    if (!row) return true;
     open(topic.id, row.id);
     if (row.control === 'choice' && current.group !== row.item.group) current = { ...current, group: undefined };
     choose(row, true, place.column);

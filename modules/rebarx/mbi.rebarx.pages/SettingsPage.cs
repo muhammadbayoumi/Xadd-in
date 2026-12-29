@@ -24,7 +24,7 @@ namespace mbi.rebarx.pages
                 .WithWords(RebarXWords.Of(schema.TableId))
                 .WithNoRows(read.Found ? null : RebarXWords.Unread(schema, read))
                 .WithFaultsInFindings();
-            return new RecordBody(table, RebarXSettingsTopics.Of(), "cover", RebarXTabs.IssuesId);
+            return new RecordBody(table, RebarXSettingsTopics.Of(), "cover", RebarXTabs.IssuesId, onlyRecordTabs: true);
         }
 
         internal FactsBody Help(string header)

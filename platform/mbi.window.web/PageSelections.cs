@@ -122,6 +122,15 @@ namespace mbi.window.web
             column = header;
             Follow(session);
             Publish();
+            if (message.Has("fault") && message.Flag("fault") && frame.PageBody is RecordBody record &&
+                record.FaultsTab != null && owner.Pages.Content.Page(page)?.Selection.Current?.Column == column)
+            {
+                // A note can combine several findings. Use the first one for this column in the list's own order.
+                var match = FindingRows.Ordered(owner.Project.Findings.Current).FirstOrDefault(f =>
+                    f.Severity != Severity.Info && TableEntities.TryRead(f.Subjects.FirstOrDefault(), out var id, out _, out var field)
+                    && id == table && field != null && record.Table.Schema.FindColumn(field)?.Header == column);
+                if (match != null) AtFinding?.Invoke(owner, match);
+            }
         }
 
         private void Follow(TableSession session)

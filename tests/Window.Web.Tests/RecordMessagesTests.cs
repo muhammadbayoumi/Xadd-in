@@ -218,6 +218,28 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void The_fault_opens_the_matching_finding_even_after_a_different_error()
+        {
+            using var selection = new PageSelections(frame, view.SessionOf, sent.Add);
+            Finding selected = null;
+            selection.AtFinding += (_, f) => selected = f;
+            var body = Body();
+            var (project, _) = OpenSettings(new RecordBody(body.Table, body.Topics, body.Opening, "issues"),
+                CellValue.FromText("Test"), CellValue.FromNumber(1));
+            Finding Mark(string header) => new("Rule", Severity.Error, header, null, null,
+                new[] { TableEntities.Cell("settings", "", header) }, null, null);
+            var target = Mark("Project name");
+            project.Tell(Mark("Air density"), target);
+            void Press(bool fault) => selection.Select(PageMessage.Read(WebMessages.Message("select")
+                .Add("page", WindowFrame.PlaceOf(project.Key, "settings")).Add("table", "settings")
+                .Add("row", 1).Add("column", "Project name").Add("here", true).Add("fault", fault).ToString()));
+            Press(false);
+            Assert.Null(selected);
+            Press(true);
+            Assert.Same(target, selected);
+        }
+
+        [Fact]
         public void A_fixed_setting_reaches_Help_by_its_own_id_only()
         {
             using var selection = new PageSelections(frame, view.SessionOf, sent.Add);
@@ -497,7 +519,7 @@ namespace Window.Web.Tests
                 """;
             string choices = $$$"""
                 {"id":"b","group":"G","title":"Pick","icon":{{{icon}}},"own":0,"choices":{
-                "name":"N","value":"V","usual":"U","one":"One","all":"All","note":"Note","line":"Level 3 ducts","items":[
+                "column":"Project name","name":"N","value":"V","usual":"U","one":"One","all":"All","note":"Note","line":"Level 3 ducts","items":[
                 {"id":"i","group":"g","title":"T","words":"W","note":"Hint","options":["A","B"],"chosen":0,"usual":0},
                 {"id":"f","group":"g","title":"F","words":"Words","options":[],"chosen":-1,"usual":-1,"always":"Yes"}]}}
                 """;

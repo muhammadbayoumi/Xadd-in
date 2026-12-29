@@ -46,11 +46,14 @@ export interface PaneToPage {
       last: string[];
       spoken: string;
       go: boolean;
+      action?: string;
+      place?: string;
     }[];
     failed: { text: string; again: string | null; off: string | null } | null;
     checking: { name: string; slow: string; after: number } | null;
     empty: string | null;
     note: string | null;
+    notice?: string;
     at: number | null;
   };
   drawing: { room: Room; parts: { caption: string; svg: string; height: number; hidden: string }[] };

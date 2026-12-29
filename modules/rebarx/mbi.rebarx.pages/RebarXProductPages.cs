@@ -155,7 +155,8 @@ namespace mbi.rebarx.pages
                     _project.Edits.Current.Tables.TryGetValue(table, out var snapshot);
                     var place = PlaceOf(table, snapshot?.Rows.FirstOrDefault(row => TableReading.KeyComparer.Equals(row.Key, key)));
                     return place == null ? null : PagePlace.Of(place.PageOrTabId, subject);
-                }, (finding, result) => _issues.WordsOf(result, finding), _issues.Options(_project.Check, _log));
+                }, (finding, result) => _issues.WordsOf(result, finding), _issues.Options(_project.Check, _log),
+                    () => RebarXIssues.WarningNote(_work.Read), RebarXIssues.SettingAction);
             }
             var input = _inputs.FirstOrDefault(page => page.Id == pageOrTabId);
             if (input is PileTypesPage)
@@ -216,7 +217,7 @@ namespace mbi.rebarx.pages
         private IEnumerable<StatusItem> Items(string saved)
         {
             yield return _schedule.Item;
-            yield return _issueCount;
+            if (ShowIssues) yield return _issueCount;
             if (saved != null) yield return new StatusItem("rebarx.saved", saved);
         }
 
@@ -296,6 +297,7 @@ namespace mbi.rebarx.pages
             var page = Content.Page(pageId);
             bool isOther = page != _open;
             _open = page;
+            if (isOther) UpdateIssuesTab();
             if (isOther) RefreshFacts();
             // The page Drawing has no cells: its sheet marks what was chosen on the page before it.
             if (pageId == RebarXPages.DrawingPage) return;
@@ -323,7 +325,24 @@ namespace mbi.rebarx.pages
             BodyChanged?.Invoke(RebarXTabs.HelpId);
         }
 
-        private void FindingsChanged(object sender, FindingsChanged change) => CountIssues();
+        private void FindingsChanged(object sender, FindingsChanged change)
+        {
+            CountIssues();
+            UpdateIssuesTab();
+        }
+
+        private bool ShowIssues => _open?.Id != _settings.Id || _project.Findings.Current.ChecksFailed ||
+            _project.Findings.Current.InputFingerprint == null || _project.Findings.Current.Findings.Count > 0;
+
+        private void UpdateIssuesTab()
+        {
+            bool show = ShowIssues;
+            if (show == (Content.Tab(RebarXTabs.IssuesId) != null)) return;
+            var tabs = RebarXTabs.All.Where(t => show || t.Id != RebarXTabs.IssuesId)
+                .Select(t => new SideTab(t.Id, t.Title));
+            Content = new WindowContent(Content.Groups, tabs, Items(Content.Status("rebarx.saved")?.Text));
+            ContentChanged?.Invoke();
+        }
 
         private void CountIssues()
         {
@@ -414,6 +433,7 @@ namespace mbi.rebarx.pages
         {
             if (_cage.KeepCageType(change.Rekeyed)) _followNextSelection = true;
             Count(change.IsWritten);
+            if (change.Tables.Contains(RebarXTables.Settings.TableId)) BodyChanged?.Invoke(RebarXTabs.IssuesId);
             Follow();
             StatusChanged?.Invoke();
             if (_disposed) return;
