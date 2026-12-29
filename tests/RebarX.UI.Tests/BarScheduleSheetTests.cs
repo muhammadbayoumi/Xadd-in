@@ -51,7 +51,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(BarScheduleForm.Columns.Select(c => c.Header), Enumerable.Range(1, 17).Select(j => Shown(cells[(8, j)])));
                 foreach (string line in page.StatusLegend.Concat(page.Notes).Append(page.Conformity).Append(page.Page).Append(page.Reference))
                     Assert.Contains(line, sheet.Cells.Select(Shown));
-                if (name == "11-four-sections") Assert.Equal("P1-04 01", Shown(cells[(2, 15)]));
+                if (name == "11-four-sections") Assert.Equal("P1-03 01", Shown(cells[(2, 15)]));
                 if (name == "01-simple-pile")
                     Assert.Equal(("P1-01", "00", 1849.6), (cells[(9, 2)].Value.Text, cells[(9, 8)].Value.Text, cells[(9, 16)].Value.Number));
             }

@@ -78,12 +78,12 @@ namespace RebarX.UI.Tests
             => Assert.Equal("P1 is counted from its typed Pile count, 24. | No pile in Piles is of type P1.",
                             Of(PileRules.CountedAsTyped, Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.575))));
 
-        /// <summary>One line for a type: it names the piles and the blank column, and what sheet 2 shows in their place.</summary>
+        /// <summary>One line for a type: it names the piles and the blank column, and what the elevation sheet shows in their place.</summary>
         [Fact]
         public void Missing_levels_explain_the_omitted_toe()
         {
             object[] P(string mark, object cutOff, object toe) => Sheet.Row(mark, "P1", 1003, 2000, cutOff, toe);
-            const string Rule = "Sheet 2 writes a toe and draws the shaft below the cage only where every pile of a type has both levels. For P1 it draws no more than"
+            const string Rule = "The elevation sheet writes a toe and draws the shaft below the cage only where every pile of a type has both levels. For P1 it draws no more than"
                                 + " the bottom cover there.";
             const string Foot = " Enter ";
             Assert.Equal("1 of P1's 2 piles, A2, has no Toe level. | " + Rule + Foot + "Toe in Piles.",

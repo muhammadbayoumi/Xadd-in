@@ -15,7 +15,7 @@ namespace RebarX.UI.Tests
     /// <summary>
     /// What one read of the tables gives RebarX's sheets, as <see cref="RebarXSheets"/> holds it: where Of gives none (#1982),
     /// what it keeps of the read, the type drawn first, and whether a type has a sections sheet. It holds too the cases of the
-    /// sheets the class makes (#1983): a pile type's sheet 2 and its sections sheet, the reason kept with the last one of each
+    /// sheets the class makes (#1983): a pile type's elevation sheet and its sections sheet, the reason kept with the last one of each
     /// where there is none, and the drawn types with a sheet missing. Each reads the example workbook with the tables its input
     /// puts in place of the example's own. No window is made.
     /// </summary>
@@ -37,6 +37,92 @@ namespace RebarX.UI.Tests
         private static TableSnapshot Types(params object[][] rows) => Sheet.Read(RebarXTables.PileTypes, rows);
 
         private static readonly object[] P1 = Example.Rows()[PileTables.Types][0];
+
+        /// <summary>The middle continuation counts before the next type.</summary>
+        [Fact]
+        public void ProjectNumbersWithLists()
+        {
+            var sheets = Of(Copies(3).Append(References(200)).ToArray());
+            Assert.Contains("SEE SHEET 6", Words(sheets.SheetOf("P2", out _)));
+            Assert.Contains("6 OF 9", Words(sheets.ListsSheetOf("P2", out _)));
+            Assert.Contains("7 OF 9", Words(sheets.SheetOf("P3", out _)));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void FailedFitLeavesOtherTypesNumbered(bool argument)
+        {
+            var read = Read(null, Copies(3));
+            read.NumberSheets((type, schedule, input, width, first, digits) =>
+            {
+                if (type.Mark != "P2")
+                    return RebarXListsSheet.ForProject(type, schedule, input, width, first, digits);
+                if (argument) throw new ArgumentException("private note");
+                throw new InvalidOperationException("private note");
+            });
+            var log = new Log();
+            var sheets = RebarXSheets.Of(read, log);
+            Assert.Equal(4, read.Numbers.Total);
+            Assert.Contains("1 OF 4", Words(sheets.SheetOf("P1", out _)));
+            Assert.Contains("2 OF 4", Words(sheets.ScheduleSheetOf("P1", out _)));
+            Assert.Null(sheets.SheetOf("P2", out var reason));
+            Assert.Equal("P2 has no elevation sheet: RebarX couldn't draw it.", reason);
+            Assert.DoesNotContain("private note", Assert.Single(log.Warnings));
+            Assert.Null(sheets.ScheduleSheetView("P2"));
+            Assert.Null(sheets.ListsSheetView("P2"));
+            Assert.Null(sheets.ScheduleSheetOf("P2", out var scheduleReason));
+            Assert.Equal(reason, scheduleReason);
+            Assert.Contains("3 OF 4", Words(sheets.SheetOf("P3", out _)));
+            Assert.Contains("4 OF 4", Words(sheets.ScheduleSheetOf("P3", out _)));
+            Assert.Equal(reason, Assert.Single(sheets.NoSheets()).Value);
+        }
+
+        internal static TableSnapshot[] Copies(int count)
+        {
+            var rows = Example.Rows();
+            TableSnapshot Repeat(TableSchema schema, string key) => Sheet.Read(schema,
+                Enumerable.Range(1, count).SelectMany(i => rows[key].Select(row =>
+                    new object[] { "P" + i }.Concat(row.Skip(1)).ToArray())).ToArray());
+            return new[] { Repeat(RebarXTables.PileTypes, PileTables.Types),
+                Repeat(RebarXTables.LongitudinalZones, PileTables.Longitudinal),
+                Repeat(RebarXTables.SpiralZones, PileTables.Spiral), Repeat(RebarXTables.RingZones, PileTables.Rings) };
+        }
+
+        private static string Words(PlatformSheet page) => string.Join(" ", page.Viewports.SelectMany(v => v.Scene.Layers)
+            .SelectMany(l => l.Primitives).OfType<mbi.platform.drawing.Label>().Select(l => l.Text));
+
+        /// <summary>Both title blocks and the notes follow the schedule, even when P2 is opened first.</summary>
+        [Fact]
+        public void ProjectNumbersAcrossTypes()
+        {
+            var sheets = Of(Copies(2));
+            foreach (int i in new[] { 2, 1 })
+            {
+                string mark = "P" + i;
+                string elevation = Words(sheets.SheetOf(mark, out _));
+                Assert.Contains((2 * i - 1) + " OF 4", elevation);
+                Assert.Contains("BAR SCHEDULE: SEE SHEET " + (2 * i), elevation);
+                Assert.Contains(2 * i + " OF 4", Words(sheets.ScheduleSheetOf(mark, out _)));
+                Assert.Equal("Sheet " + (2 * i), sheets.ScheduleSheetView(mark));
+                if (i == 2) Assert.DoesNotContain("SHEET 2", elevation.ToUpperInvariant());
+            }
+        }
+
+        /// <summary>Sections take a number before the schedule. A missing cage and a stopped drawing take none.</summary>
+        [Fact]
+        public void ProjectNumbersWithSections()
+        {
+            var tables = WithP5(1200);
+            tables[0] = Types(Sheet.Row("P5", 1200, 75, 18000, 1), Sheet.Row("P2", 1200, 75, 18000, 4),
+                Sheet.Row("P4", 1200, 75, null, 4), P1);
+            var sheets = Of(tables);
+            string words = Words(sheets.SheetOf("P5", out _));
+            Assert.Contains("SEE SHEET 2", words);
+            Assert.Contains("SEE SHEET 3", words);
+            Assert.Contains("2 OF 5", Words(sheets.SectionsSheetOf("P5", out _)));
+            Assert.Contains("4 OF 5", Words(sheets.SheetOf("P1", out _)));
+        }
 
         // The example's tables with a second type, P5, after P1's rows in each: its cage has three spiral zones, so four cuts
         // and a sections sheet (#1521), where P1 has three cuts and none.
@@ -81,7 +167,7 @@ namespace RebarX.UI.Tests
             => Sheet.Read(RebarXTables.References, Enumerable.Range(1, count).Select(i => Sheet.Row("GENERAL ARRANGEMENT", "GA-" + i)).ToArray());
 
         // WithP5's tables at 3500 mm, with two more types typed: P2 has no zone yet, and P4 has no cage length, so the drawings
-        // leave it out. P5's sheet 2 fits at 3500 mm, and its sheet 3 does not.
+        // leave it out. P5's elevation sheet fits at 3500 mm, and its sections sheet does not.
         private static TableSnapshot[] FourTypes()
         {
             TableSnapshot[] tables = WithP5(3500);
@@ -230,6 +316,9 @@ namespace RebarX.UI.Tests
             var sheets = Of(tables);
             Assert.Equal("P5", Assert.Single(sheets.Drawings.LeftOut).Mark);
             Assert.NotEmpty(sheets.Schedule.Types.Single(t => t.Mark == "P5").Zones);
+            Assert.Null(sheets.SheetOf("P5", out var refusal));
+            Assert.Equal("needs a valid Diameter, Cover and Cage length", refusal);
+            Assert.Equal(Assert.Single(sheets.Drawings.LeftOut).Why, refusal);
             Assert.Null(sheets.ScheduleSheetView("P5"));
             Assert.Null(sheets.ScheduleSheetOf("P5", out var why));
             Assert.Null(why);
@@ -284,7 +373,7 @@ namespace RebarX.UI.Tests
         {
             var log = new Log();
             RebarXSheets sheets = Of(log, Types(P1, Sheet.Row("P2", 1200, 75, 18000, 4)));
-            const string words = "P2 has no Sheet 2: its cage isn't entered yet. Type its zones in Cage first.";
+            const string words = "P2 has no elevation sheet: its cage isn't entered yet. Type its zones in Cage first.";
             Assert.Null(sheets.ScheduleSheetView("P2"));
 
             Assert.Null(sheets.SheetOf("P2", out string noSheet));
@@ -368,9 +457,9 @@ namespace RebarX.UI.Tests
             string[] Lines(PlatformSheet page) => page.Viewports[0].Scene.Layers.Single(l => l.Id == "block.notes")
                 .Primitives.OfType<mbi.platform.drawing.Label>().Select(l => l.Text).ToArray();
             var printed = Lines(sheets.SheetOf("P1", out _));
-            Assert.Contains("BAR SCHEDULE: SEE SHEET 3.", printed);
+            Assert.Contains("BAR SCHEDULE: SEE SHEET 2.", printed);
             Assert.Equal(printed, Lines(sheets.ScheduleSheetOf("P1", out _)));
-            Assert.Equal("Sheet 4", sheets.ListsSheetView("P1"));
+            Assert.Equal("Sheet 3", sheets.ListsSheetView("P1"));
             var extra = sheets.ListsSheetOf("P1", out _);
             var all = extra.Viewports.SelectMany(v => v.Scene.Layers).SelectMany(l => l.Primitives)
                 .OfType<mbi.platform.drawing.Label>().Select(l => l.Text.Trim()).ToArray();
@@ -390,13 +479,13 @@ namespace RebarX.UI.Tests
             var extra = sheets.ListsSheetOf("P1", out why);
             Assert.Null(why);
             Assert.NotNull(extra);
-            Assert.Contains("3 OF 4", Drawing.RebarXScheduleSheetTests.Title(sheets.ScheduleSheetOf("P1", out _)));
-            Assert.Contains("4 OF 4", Drawing.RebarXScheduleSheetTests.Title(extra));
+            Assert.Contains("2 OF 3", Drawing.RebarXScheduleSheetTests.Title(sheets.ScheduleSheetOf("P1", out _)));
+            Assert.Contains("3 OF 3", Drawing.RebarXScheduleSheetTests.Title(extra));
             Assert.Same(extra, sheets.ListsSheetOf("P1", out _));
             Assert.Empty(sheets.NoSheets());
             string detail = Assert.Single(sheets.ListWarnings).Value.Detail;
             if (omitted) Assert.EndsWith("documents are on no sheet. Shorten the References table.", detail);
-            else Assert.EndsWith("The whole list is on Sheet 4.", detail);
+            else Assert.EndsWith("The whole list is on Sheet 3.", detail);
             Assert.False(sheets.NeedsListsSheet(null));
             Assert.False(sheets.NeedsListsSheet("missing"));
             Assert.Null(Of().ListsSheetOf("P1", out why));
@@ -435,13 +524,13 @@ namespace RebarX.UI.Tests
             RebarXSheets sheets = Of(log, Types(Sheet.Row("P1", 3100, 75, 18000, 24)));
 
             Assert.Null(sheets.SheetOf("P1", out string noSheet));
-            Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", noSheet);
+            Assert.Equal("P1 has no Sheet 1: its drawings don't fit on the sheet.", noSheet);
             Assert.Null(sheets.SheetOf("P1", out noSheet));
-            Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", noSheet);
+            Assert.Equal("P1 has no Sheet 1: its drawings don't fit on the sheet.", noSheet);
 
             // The refusal is logged once, in all, and names the row alone.
             string warning = Assert.Single(log.Warnings);
-            Assert.StartsWith("RebarX has no sheet 2 for Pile types, row 1 (", warning);
+            Assert.StartsWith("RebarX has no sheet 1 for Pile types, row 1 (", warning);
         }
 
         [Fact]
@@ -469,12 +558,12 @@ namespace RebarX.UI.Tests
             Assert.NotNull(sheets.SheetOf("P5", out string noSheet));
             Assert.Null(noSheet);
             Assert.Null(sheets.SectionsSheetOf("P5", out noSheet));
-            Assert.Equal("P5 has no Sheet 3: its drawings don't fit on the sheet.", noSheet);
+            Assert.Equal("P5 has no Sheet 4: its drawings don't fit on the sheet.", noSheet);
             Assert.Null(sheets.SectionsSheetOf("P5", out noSheet));
-            Assert.Equal("P5 has no Sheet 3: its drawings don't fit on the sheet.", noSheet);
+            Assert.Equal("P5 has no Sheet 4: its drawings don't fit on the sheet.", noSheet);
 
             string warning = Assert.Single(log.Warnings);
-            Assert.StartsWith("RebarX has no sheet 3 for Pile types, row 2 (", warning);
+            Assert.StartsWith("RebarX has no sheet 4 for Pile types, row 2 (", warning);
         }
 
         [Fact]
@@ -483,7 +572,7 @@ namespace RebarX.UI.Tests
             var log = new Log();
             RebarXSheets sheets = Of(log, FourTypes());
 
-            // The sheet 2 of P1 is made and kept; P5's sheet 3 is refused once.
+            // The elevation sheet of P1 is made and kept; P5's sections sheet is refused once.
             PlatformSheet kept = sheets.SheetOf("P1", out string noSheet);
             Assert.NotNull(kept);
             Assert.Null(noSheet);
@@ -494,8 +583,8 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[] { "P4" }, sheets.Drawings.LeftOut.Select(t => t.Mark));
             Assert.Equal(new[] { "P2", "P5" }, none.Keys.OrderBy(key => key, StringComparer.Ordinal));
-            Assert.Equal("P2 has no Sheet 2: its cage isn't entered yet. Type its zones in Cage first.", none["P2"]);
-            Assert.Equal("P5 has no Sheet 3: its drawings don't fit on the sheet.", none["P5"]);
+            Assert.Equal("P2 has no elevation sheet: its cage isn't entered yet. Type its zones in Cage first.", none["P2"]);
+            Assert.Equal("P5 has no Sheet 4: its drawings don't fit on the sheet.", none["P5"]);
 
             // The scan keeps P1's sheet and P5's refusal, including the warning already logged.
             Assert.Same(none, sheets.NoSheets());
@@ -562,7 +651,7 @@ namespace RebarX.UI.Tests
         }
 
         // Findings never stop the drawing (#1839): where a wide pile's short cage has no room for the way Settings asks, its
-        // sheet 2 comes with the default's levels and says why (#1739).
+        // The elevation sheet comes with the default's levels and says why (#1739).
         [Theory]
         [InlineData("From highest to lowest", 2000, false)]
         [InlineData("Above or below the cut-off", 2000, false)]
@@ -577,9 +666,9 @@ namespace RebarX.UI.Tests
             Assert.Null(noSheet);
             string[] words = sheet.Viewports.SelectMany(v => v.Scene.Layers).SelectMany(l => l.Primitives).OfType<mbi.platform.drawing.Label>().Select(l => l.Text).ToArray();
             string told = string.Join(" ", sheets.ScaleWarnings.Values);
-            Assert.Equal(falls, told.StartsWith("Sheet 2 shows each level from highest to lowest, not the way Settings asks under Levels where cut-offs differ. "
+            Assert.Equal(falls, told.StartsWith("Sheet 1 shows each level from highest to lowest, not the way Settings asks under Levels where cut-offs differ. "
                                                 + "The sheet has no room for that way with this pile diameter and cage length.", StringComparison.Ordinal));
-            Assert.Equal(falls, log.Warnings.Any(w => w.StartsWith("Pile types, row 1, Diameter. Sheet 2 shows each level", StringComparison.Ordinal)));
+            Assert.Equal(falls, log.Warnings.Any(w => w.StartsWith("Pile types, row 1, Diameter. Sheet 1 shows each level", StringComparison.Ordinal)));
             // The cap's top: -0.500 at the highest pile and -1.500 at the lowest.
             bool two = words.Contains("\u22120.500") && words.Contains("TO \u22121.500");
             Assert.Equal(falls || way == "From highest to lowest", two);
