@@ -167,6 +167,41 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
+        public void Paste_over_the_new_row_line_keeps_its_id_and_appends_the_rest()
+        {
+            var d = TakingRows();
+            d.Session.Paste(1, new[] { 2, -1 }, new[] { Pile }, new CopiedText("A\nB\nC", null, false, false));
+            Assert.Equal(new[] { 1, 2, -1, 3 }, d.Session.Rows);
+            Assert.Equal(new[] { T("A"), T("B"), T("C") }, Enumerable.Range(1, 3).Select(i => d.Held(Pile, i)));
+        }
+
+        [Fact]
+        public void Paste_over_the_new_row_line_leaves_an_open_draft_to_finish()
+        {
+            var d = TakingRows();
+            d.Session.Draft(-1, Pile, "P");
+            d.Session.Paste(1, new[] { 2, -1 }, new[] { Pile }, new CopiedText("A\nB", null, false, false));
+            Assert.Equal(CellState.Refused, d.Told.Last().Became);
+            Assert.Equal(d.Session.WhyNotFinished, d.Told.Last().Reason);
+            Assert.Equal("-1.Pile=P", d.Open);
+            Assert.Equal(0, d.Writes);
+        }
+
+        [Theory]
+        [InlineData(true, "The page changed before the paste arrived, so nothing was pasted. Paste it again.")]
+        [InlineData(false, "The page changed before the fill arrived, so nothing was filled. Fill it again.")]
+        public void A_saved_row_outside_the_choice_refuses_the_block_as_late(bool paste, string reason)
+        {
+            var d = TakingRows();
+            d.Session.Take(d.Part.Showing(row => row[Pile] == T("P2"), "P2"));
+            if (paste) Paste(d, 1, Length, "5");
+            else d.Session.Fill(1, new[] { 1 }, new[] { Length });
+            Assert.Equal(CellState.Refused, d.Told.Last().Became);
+            Assert.Equal(reason, d.Told.Last().Reason);
+            Assert.Equal(0, d.Writes);
+        }
+
+        [Fact]
         public void A_session_that_ended_tells_nothing_of_a_refused_paste()
         {
             Desk d = TakingRows();
