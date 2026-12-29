@@ -60,7 +60,11 @@ test('It opens on its first section, over the window', async () => {
   equal([active().textContent, get('.settings h3').textContent], ['Appearance', 'Appearance']);
   // Written last, for Tab, and drawn first.
   equal([box('.settings > header'), box('.settings-sections'), box('.settings-rows')], [[38, 33, 1024, 45], [38, 78, 212, 529], [250, 78, 812, 529]]);
-  equal(rows(), [['Look', 'The colours of the window.', 'mbi'], ['Theme', 'The same as Office, until you choose.', 'Same as Office']]);
+  equal(rows(), [['Look', 'The colours of the window.', 'mbi'], ['Theme']]);
+  const group = get('.settings [role=radiogroup]');
+  equal(page.document.getElementById(group.getAttribute('aria-labelledby')).textContent, 'Theme');
+  equal([...group.children].map(item => [item.ariaLabel, item.ariaChecked, item.tabIndex, !!item.querySelector('svg > *')]),
+    [['Same as Office', 'true', 0, true], ['Light', 'false', -1, true], ['Dark', 'false', -1, true]]);
 });
 
 test('A section shows its rows and keeps the focus', async () => {
@@ -378,21 +382,53 @@ test('An open list keeps the choices it opened with', async () => {
   equal([look.textContent, active() === look, find('Same as Office').isConnected], ['Clay', true, true]);
 });
 
-test('All looks keep fields and arrows aligned', async () => {
+test('Theme buttons follow the saved selection', async () => {
+  const { get, find, sent, say, active } = await openSettings();
+  const selected = () => get('.settings [role=radio][aria-checked=true]').value;
+  await click(find('Same as Office'));
+  equal(sent(), []);
+  await click(find('Dark'));
+  equal([sent(), selected(), active().value], [[setting('theme', 'dark')], 'system', 'dark']);
+  say(false, { theme: { value: 'dark' } });
+  equal([selected(), active().value, get('.settings .list:popover-open')], ['dark', 'dark', null]);
+  await press(' ');
+  equal(sent(), []);
+  for (const [key, value] of [['ArrowRight', 'system'], ['ArrowDown', 'light'], ['End', 'dark'], ['ArrowLeft', 'light'], ['Home', 'system']]) {
+    await press(key);
+    equal([sent(), active().value], [[setting('theme', value)], value]);
+    say(false, { theme: { value } });
+    equal([selected(), active().tabIndex], [value, 0]);
+  }
+  await press('Tab');
+  equal(active() === find('Close'), true);
+});
+
+test('Missing icons fall back to the text list', async () => {
+  const { page, get, find, sent } = await openSettings();
+  const next = copy(settings);
+  next.sections[0].rows[1].choices[0].glyph = 'unknown';
+  page.say({ ...next, open: false });
+  equal(get('.settings [role=radiogroup]'), null);
+  await click(find('Same as Office'));
+  await press('ArrowDown');
+  await press('Enter');
+  equal(sent(), [setting('theme', 'light')]);
+});
+
+test('All looks align the field and theme buttons', async () => {
   for (const width of [600, 1100]) {
-    const { box, all, theme, say } = await openSettings(width);
-    const fields = all('.settings-row > .dropdown');
-    const shape = field => {
-      const [left, , w, h] = box(field);
-      return [left, w, h, box(field.querySelector('svg'))[0]];
-    };
-    const first = shape(fields[0]);
-    equal(first.slice(1, 3), [180, 28]);
+    const { box, get, all, theme, say } = await openSettings(width);
+    const field = get('.settings-row > .dropdown');
+    const [left, , w, h] = box(field);
+    equal([w, h], [180, 28]);
     for (const [id, look] of [['clay', 'clay'], ['supabase', 'mint'], ['mbi', 'mbi']]) {
       for (const mode of ['light', 'dark']) {
         theme(id + '.' + mode, { '--color-border': 'rgb(4, 4, 4)' });
         say(false, { look: { value: look }, theme: { value: mode } });
-        equal(fields.map(shape), [first, first]);
+        const [x, , size, height] = box('.settings [role=radiogroup]');
+        equal([box(field)[0], x + size, size, height], [left, left + w, 87, 30]);
+        equal(all('.settings [role=radio]').map(item => box(item).slice(2)), [[29, 30], [29, 30], [29, 30]]);
+        equal(get('.settings [role=radio][aria-checked=true]').value, mode);
       }
     }
   }

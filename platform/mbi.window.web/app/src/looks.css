@@ -31,8 +31,12 @@
   color: var(--color-brand-default);
 }
 
+:root[data-theme^="mbi."] {
+  --settings-field: var(--color-field);
+}
+
 :root[data-theme^="mbi."] .settings-row > .dropdown:not(:hover, [aria-expanded="true"]) {
-  background: var(--color-field);
+  background: var(--settings-field);
 }
 
 /* On Clay and Mint the field colour nearly disappears on the settings card. Use a tinted

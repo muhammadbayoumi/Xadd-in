@@ -17,6 +17,8 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In the new window, choose Same as Office, Light or Dark directly from the three Theme buttons in Settings under Appearance.
+- Open in Excel and Save now use icons in the top bar. Point to either icon for its name. Both commands still appear by name in the menu when space is tight.
 - The new window defaults to **mbi** and follows Office's light or dark mode. Your saved look is kept, and Clay and Mint remain available in Settings. Project names and tabs stay easier to read in narrow windows. Use Ctrl+B for navigation, Ctrl+\ for the side pane, and Alt+Left or Alt+Right for page history.
 
 - In a workbook made by an earlier version, a value or a unit that came with a later version can now be typed: its column is added as the table's last one, the first time you use it. Before, the edit was refused, or you had to add the column in Excel yourself.

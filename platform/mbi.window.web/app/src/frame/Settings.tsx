@@ -1,8 +1,10 @@
 import { useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 import { putDropDownOn } from '../controls/dropdown.js';
+import { smallControls } from '../controls/small-controls.js';
 import { ignoreHeldKey, ignoreSecondClick } from '../controls/held.js';
 import { on, post } from '../host';
 import { Icon } from '../Icon';
+import { shapes } from '../lucide';
 import { place } from '../place';
 import type { SettingsRow, SettingsSection } from './messages';
 import { focusRoom } from './PageRoom';
@@ -48,10 +50,42 @@ function List({ row, said }: { row: SettingsRow; said: Said }) {
   </>;
 }
 
+function IconChoices({ row, said }: { row: SettingsRow; said: Said }) {
+  const group = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const host = group.current!;
+    const undo = smallControls(host);
+    const changed = (event: Event) => {
+      if (!(event.target instanceof HTMLButtonElement)) return;
+      // The shared control moves focus immediately. Keep the mark on the saved choice until the window answers.
+      for (const item of host.querySelectorAll('button')) {
+        item.ariaChecked = String(item.value === row.value);
+        item.tabIndex = item.value === row.value ? 0 : -1;
+      }
+      choose(row, event.target.value);
+    };
+    host.addEventListener('change', changed);
+    return () => {
+      host.removeEventListener('change', changed);
+      undo();
+    };
+  }, [row]);
+  return <div className="choice" role="radiogroup" ref={group} {...said}>
+    {row.choices.map(({ value, text, glyph }) =>
+      <button key={value} className="button" data-kind="icon" role="radio" value={value} aria-label={text}
+        aria-checked={value === row.value} tabIndex={value === row.value ? 0 : -1}>
+        <Icon name={glyph!} />
+      </button>)}
+  </div>;
+}
+
 function Control({ row, said }: { row: SettingsRow; said: Said }) {
   const own = useId();
   switch (row.kind) {
     case 'list':
+      if (row.choices.length > 0 && row.choices.every(c => c.glyph && Object.hasOwn(shapes, c.glyph))) {
+        return <IconChoices row={row} said={said} />;
+      }
       return <List row={row} said={said} />;
     case 'switch':
       // It turns when the window says so.

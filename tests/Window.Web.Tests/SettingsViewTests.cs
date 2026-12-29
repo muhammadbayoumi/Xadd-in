@@ -105,7 +105,7 @@ namespace Window.Web.Tests
             Assert.Equal(Ids, rows.Select(r => Of(r, "id")));
             Assert.Equal(new[] {
                 "Look | The colours of the window. | list | mbi | clay Clay, mint Mint, mbi mbi",
-                "Theme | The same as Office, until you choose. | list | system | system Same as Office, light Light, dark Dark",
+                "Theme |  | list | system | system Same as Office, light Light, dark Dark",
                 "Side pane | The side of the page it stands on. | list | right | left Left, right Right",
                 "Sidebar at start | Shows the sidebar when the window opens. | switch | true | ",
                 "Side pane at start | Opens the side pane when the window opens. | switch | false | ",
@@ -113,6 +113,8 @@ namespace Window.Web.Tests
                 "Sample product |  | words | Version 1.2.3 | "
             }, rows.Select(r => string.Join(" | ", new[] { "title", "help", "kind", "value" }.Select(n => Of(r, n))
                 .Concat(new[] { string.Join(", ", r.Element("choices").Elements().Select(c => Of(c, "value") + " " + Of(c, "text"))) }))));
+            Assert.Equal(new[] { "monitor", "sun", "moon" }, rows[1].Element("choices").Elements().Select(c => Of(c, "glyph")));
+            Assert.Equal("null", (string)rows[1].Element("help").Attribute("type"));
             Assert.Equal("null", (string)rows.Last().Element("help").Attribute("type"));
             Assert.Empty(kept);
         }

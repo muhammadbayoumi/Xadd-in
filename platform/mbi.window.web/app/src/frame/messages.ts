@@ -90,7 +90,8 @@ export interface SettingsRow {
   help: string | null;
   kind: 'list' | 'switch' | 'button' | 'words';
   value: string;
-  choices: { value: string; text: string }[];
+  // A list with icons for all choices can show them side by side.
+  choices: { value: string; text: string; glyph?: string }[];
 }
 
 // The note is shown only while a Windows contrast theme is on.

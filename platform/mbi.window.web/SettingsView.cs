@@ -136,7 +136,8 @@ namespace mbi.window.web
         {
             Section("appearance", "Appearance", "palette", "A Windows contrast theme is on, so its colours are used.",
                 List("look", "Look", "The colours of the window.", Looks, settings.Look),
-                List("theme", "Theme", "The same as Office, until you choose.", Themes, settings.Theme)),
+                List("theme", "Theme", null, Themes, settings.Theme,
+                    mode => mode == WindowThemeChoice.System ? "monitor" : mode == WindowThemeChoice.Light ? "sun" : "moon")),
             Section("window", "Window", "app-window", null,
                 List("pane-side", "Side pane", "The side of the page it stands on.", Sides, regions.PaneOnLeft),
                 OnOff("sidebar-at-start", "Sidebar at start", "Shows the sidebar when the window opens.", settings.SidebarAtStart),
@@ -149,8 +150,10 @@ namespace mbi.window.web
         private static JsonText Section(string id, string title, string glyph, string note, params JsonText[] rows) => new JsonText()
             .Add("id", id).Add("title", title).Add("glyph", glyph).Text("note", note).Add("rows", rows);
 
-        private static JsonText List<T>(string id, string title, string help, (T Is, string Value, string Text)[] choices, T now) =>
-            Row(id, title, help, "list", choices.Single(choice => choice.Is.Equals(now)).Value, Choices(choices));
+        // An older page still shows the text list when it does not know the optional icons.
+        private static JsonText List<T>(string id, string title, string help, (T Is, string Value, string Text)[] choices, T now,
+            Func<T, string> glyph = null) =>
+            Row(id, title, help, "list", choices.Single(choice => choice.Is.Equals(now)).Value, Choices(choices, glyph));
 
         private static JsonText OnOff(string id, string title, string help, bool now) =>
             Row(id, title, help, "switch", now ? "true" : "false");
@@ -159,7 +162,11 @@ namespace mbi.window.web
             new JsonText().Add("id", id).Add("title", title).Text("help", help).Add("kind", kind).Add("value", value)
                 .Add("choices", choices);
 
-        private static JsonText[] Choices<T>((T Is, string Value, string Text)[] choices) =>
-            choices.Select(choice => new JsonText().Add("value", choice.Value).Add("text", choice.Text)).ToArray();
+        private static JsonText[] Choices<T>((T Is, string Value, string Text)[] choices, Func<T, string> glyph = null) =>
+            choices.Select(choice =>
+            {
+                var item = new JsonText().Add("value", choice.Value).Add("text", choice.Text);
+                return glyph == null ? item : item.Add("glyph", glyph(choice.Is));
+            }).ToArray();
     }
 }

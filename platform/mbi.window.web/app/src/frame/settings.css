@@ -109,6 +109,44 @@
   min-width: min(180px, 100%);
 }
 
+.settings-row > .choice {
+  display: inline-flex;
+  border-radius: var(--button-corner);
+  background: var(--settings-field, var(--color-tertiary));
+}
+
+.settings-row > .choice > .button {
+  width: 29px;
+  height: 30px;
+}
+
+.settings-row > .choice svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 2.2;
+}
+
+.settings-row > .choice > .button[aria-checked="true"] {
+  background: var(--color-tertiary);
+  color: var(--button-on-accent, var(--color-foreground));
+  outline-color: var(--button-on-accent, var(--color-ring));
+  outline-offset: var(--button-on-accent-ring, -2px);
+}
+
+:root[data-theme$=".light"] .settings-row > .choice > .button[aria-checked="true"] {
+  background: var(--color-card);
+  box-shadow: 0 1px 3px var(--color-border);
+}
+
+:root[data-theme="contrast"] .settings-row > .choice {
+  background: Canvas;
+  outline: 1px solid CanvasText;
+}
+
+:root[data-theme="contrast"] .settings-row > .choice > .button[aria-checked="true"] {
+  box-shadow: inset 0 0 0 1px HighlightText;
+}
+
 /* As a card's answers: words wider than the row take more lines. */
 .settings-row > .button:not(.dropdown) {
   --button-height: auto;
