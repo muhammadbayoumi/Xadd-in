@@ -1,0 +1,208 @@
+{
+  "1271": [
+    {
+      "point": "SheetScene and SheetPdf each walk a sheet with their own switch, clipping, culling and arc branch",
+      "verdict": "small",
+      "why": "SheetScene.Of still walks a sheet with its own copy of the switch, culling, line pieces and arc branch of SheetPdf's writer. The PDF and the SVG share one walk; only the native drawing tab draws the scene, so the two walks can still drift.",
+      "file": "platform/mbi.drawing.core/SheetScene.cs",
+      "line": 67,
+      "quote": "foreach (Primitive primitive in layer.Primitives) Shape(primitive, paper, window, drawn);"
+    },
+    {
+      "point": "SheetScene reads SheetPdf.ChordToleranceMm, so the core namespace depends on the PDF namespace",
+      "verdict": "small",
+      "why": "SheetScene still reads the PDF writer's constant at its arc branch, and its file still uses the PDF namespace. Both live in one assembly now, but the core namespace still leans on the PDF one, as the point says.",
+      "file": "platform/mbi.drawing.core/SheetScene.cs",
+      "line": 159,
+      "quote": "paper.View, window, SheetPdf.ChordToleranceMm);"
+    }
+  ],
+  "1520": [
+    {
+      "point": "Sheet 2's elevation name stands on the pile's axis, not where the reference sheet centres it",
+      "verdict": "unclear",
+      "why": "The name still stands on the pile's axis, and the test and the comments now say so. Whether that choice was put to the owner on #1361, the issue that asked for the name, is on that issue's page, which the code cannot show; the owner's answer would tell.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/ElevationScene.cs",
+      "line": 747,
+      "quote": "Place(0, Math.Max(toe, length + PileBottom.SteelBelowCage(type))"
+    },
+    {
+      "point": "A spiral stretch shorter than half its pitch is skipped, and no named test holds that the drawing does not throw",
+      "verdict": "done",
+      "why": "The skip is gone. The winding is now listed once by SpiralWinding, and a stretch too short for a whole half turn is drawn to its scheduled end by Helix.LastPart instead of being dropped. A named test builds a stretch of 50 mm at a pitch of 150.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/SpiralWinding.cs",
+      "line": 77,
+      "quote": "Point2[] last = Helix.LastPart(radius, at, end, bar.Bar.B.Value, front);"
+    },
+    {
+      "point": "The sheet test's PdfBox restates the PDF's text box instead of using it",
+      "verdict": "done",
+      "why": "PdfBox is gone. The test measures the name's box with FontMeasure.OnPaper, and the PDF's own Words lays its lines out with the same FontMeasure.Layout, so a change in how the PDF sets text moves both.",
+      "file": "tests/RebarX.UI.Tests/Drawing/RebarXSheet2Tests.cs",
+      "line": 348,
+      "quote": "Bounds box = FontMeasure.OnPaper(name, elevation.Transform, font);"
+    }
+  ],
+  "1581": [
+    {
+      "point": "The spiral callout's loop calls Halves at every step, so its cost grows with the square of the half turns",
+      "verdict": "done",
+      "why": "The quadratic loop is gone. The winding reads the count of half turns once, at the top of SpiralWinding.Of, and Halves itself is now one rounded multiplication with no loop in it.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/SpiralWinding.cs",
+      "line": 52,
+      "quote": "int top = Halves(stretch.UpperTurns), toe = Halves(stretch.LowerTurns);"
+    },
+    {
+      "point": "The elevation's callouts skip a schedule state they cannot handle without a word",
+      "verdict": "small",
+      "why": "Half is gone: a lap's callout now reads the core's own lap and its words, so no look-up can fail. The other skip is still there in a new shape: a drawn bar whose mark is no longitudinal bar of the type is passed over with no word.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/ElevationScene.cs",
+      "line": 861,
+      "quote": "if (!type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark)) continue;"
+    },
+    {
+      "point": "The callout fallback's default depth can never be used, and reads as if a callout could land on a cut",
+      "verdict": "small",
+      "why": "The fallback still ends in DefaultIfEmpty with a depth the clear test has already refused. One candidate always keeps every cut's distance, so the default is never used, and a later change that emptied the set would draw on a cut unreported.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/ElevationScene.cs",
+      "line": 1206,
+      "quote": "DefaultIfEmpty(Math.Max(preferred, low)).First();"
+    },
+    {
+      "point": "Placed's summary says the fallback's leader slopes, and nothing reports a callout past the cage's foot",
+      "verdict": "small",
+      "why": "The summary now says the fallback keeps every rule but the foot, but still says its leader slopes. The code draws it level whenever the fallback's depth lies inside a place for the dot, and nothing reports a callout past the foot.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/ElevationScene.cs",
+      "line": 1078,
+      "quote": "into the band, then runs level, as step 2 draws a leader"
+    },
+    {
+      "point": "The spiral loop counts the half turns again at every step",
+      "verdict": "done",
+      "why": "The loop no longer counts. The elevation now walks the halves that SpiralWinding lists, where the count is read once, so each stretch is wound in one pass however many half turns it has.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/ElevationScene.cs",
+      "line": 590,
+      "quote": "foreach (SpiralHalf half in Winding(type, stretch, exaggeration))"
+    },
+    {
+      "point": "The name low says the opposite of what the variable holds",
+      "verdict": "small",
+      "why": "The variable still keeps the name low while its own comment calls it the highest a callout's first line may stand, and the top of the level search is built from it beside the bottom.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/ElevationScene.cs",
+      "line": 1104,
+      "quote": "the highest a callout's first line may stand, under the one before it"
+    },
+    {
+      "point": "Three summaries were left out of date by the callouts: Draw, the paperRatio parameter and ThreeDecimals",
+      "verdict": "small",
+      "why": "The texts' summary now names the callouts. The paperRatio parameter still names only the elevation's name as what differs on paper, and ThreeDecimals still opens with a cap's level, though laps' and stretches' levels are written through it.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/ElevationScene.cs",
+      "line": 1674,
+      "quote": "level in metres to three decimals, with a point in every culture"
+    },
+    {
+      "point": "A ring zone the core gives no ring is named nowhere on sheet 2",
+      "verdict": "elsewhere",
+      "why": "The issue's comment closes this point by that issue: a callout names bars, so such a zone gets none, and the designer is to be told by a warning in the Issues pane instead.",
+      "issue": 1594
+    },
+    {
+      "point": "A sloped callout leader can cross a cut mark, against the ruling that no leader may",
+      "verdict": "elsewhere",
+      "why": "The text gives this case to b4, a later batch of the sheet 2 work that issue tracks, and asks that the case be handed to it. The issue's own text names no other number for it.",
+      "issue": 1328
+    },
+    {
+      "point": "At a size change a lap's length is counted in the smaller bar's diameters",
+      "verdict": "done",
+      "why": "The core now sizes a lap between two runs by the larger of the two bars, and the callout reads that lap's own bar. So the H25 to H20 lap of 1,500 mm reads LAP 1500 mm (60d), the typed factor, not 75 diameters of the smaller bar.",
+      "file": "modules/rebarx/mbi.rebarx.core/PileScheduleBuilder.cs",
+      "line": 2204,
+      "quote": "line.LapBar = Math.Max(above.Bar, zone.Bar);"
+    },
+    {
+      "point": "The limit that keeps a callout's last line above the cage's foot is untested",
+      "verdict": "done",
+      "why": "A theory now draws the elevation for nine cases, each with a size change 0.5 to 2 m above the foot, which makes a lap callout, and checks that no callout stands under the cage's foot and that no two callouts' lines meet. That is the fixture the point asked for.",
+      "file": "tests/RebarX.UI.Tests/Drawing/RebarXSheet2Tests.cs",
+      "line": 1183,
+      "quote": "Assert.All(callouts, l => Assert.True(l.Anchor.Y * 1000 >= -cage - 1"
+    }
+  ],
+  "2003": [
+    {
+      "point": "No PDF test holds that a text takes its own role's gray, not the ink's",
+      "verdict": "small",
+      "why": "No test writes a label in a role that prints gray: the page's recorder only sees texts filled at gray 0 or 1. So a break that gives every text the ink's gray, which prints the small block names black, fails nothing.",
+      "file": "platform/mbi.drawing.core/Pdf/SheetPdf.cs",
+      "line": 604,
+      "quote": "double gray = Gray(role == null ? colours.Background : colours.Of(role));"
+    },
+    {
+      "point": "No PDF test holds that a blank line is skipped and a Windows line break breaks the line only once",
+      "verdict": "small",
+      "why": "Half is held now: the line split moved into FontMeasure.Lines, and a test checks that a CR LF makes two lines of the height of one. The blank line a PDF skips before writing a text is still held by no test that writes one to a page.",
+      "file": "platform/mbi.drawing.core/Pdf/SheetPdf.cs",
+      "line": 502,
+      "quote": "if (string.IsNullOrWhiteSpace(lines[i])) continue;"
+    },
+    {
+      "point": "No PDF test holds that a whole arc keeps its dash",
+      "verdict": "small",
+      "why": "The only dashed shape the PDF tests write is a straight line, and the whole arc they write is solid. An arc that lost its dash, so that a dashed arc printed solid, would still pass every test.",
+      "file": "platform/mbi.drawing.core/Pdf/SheetPdf.cs",
+      "line": 290,
+      "quote": "Pen(mm, arc.Stroke.Kind, role);"
+    },
+    {
+      "point": "IPaperPage's summary says only a page with colours gets the entity and roles, and does not say a page starts with round caps",
+      "verdict": "small",
+      "why": "Both are still so. The summary says a page that has colours is given too what the shapes stand for, though every page is given them; and nothing in it says a page starts with round caps and joins, which the walk counts on.",
+      "file": "platform/mbi.drawing.core/Pdf/IPaperPage.cs",
+      "line": 8,
+      "quote": "A page that has colours is given too what the shapes stand for"
+    }
+  ],
+  "2043": [
+    {
+      "point": "A sign Segoe UI has no letter for looks right in the window and prints as an empty box; nothing tells the user",
+      "verdict": "user",
+      "why": "The subset still lists the code points the font lacks and nothing reads the list or warns. A user who types such a sign in a name or a note sees it right in the window, which borrows from another font, and gets an empty box on the printed sheet.",
+      "file": "platform/mbi.drawing.core/Pdf/FontSubset.cs",
+      "line": 124,
+      "quote": "public IReadOnlyList<int> Missing => _missing;"
+    },
+    {
+      "point": "A key made of two columns is not read back from the SVG's data-entity",
+      "verdict": "small",
+      "why": "A key of two columns is still joined with U+001F, which the SVG's escape turns into U+FFFD, so the page could not match such a shape with its row. The issue says no shape drawn has such a key, so no user meets it.",
+      "file": "platform/mbi.drawing.core/Svg/SheetSvg.cs",
+      "line": 257,
+      "quote": ".Append(Escape(entity.ToString()))"
+    },
+    {
+      "point": "Half of a surrogate pair in a typed text stops the drawing and the PDF",
+      "verdict": "user",
+      "why": "Only the warnings page and the bar schedule clean a typed text. A sheet's texts go to the font's subset as the cell holds them, and the subset refuses a lone surrogate, which LEFT can leave in a cell: the export stops with its message and the window's drawing is refused too.",
+      "file": "platform/mbi.drawing.core/Pdf/FontSubset.cs",
+      "line": 81,
+      "quote": "The text has a lone surrogate at index"
+    },
+    {
+      "point": "A colour role with an ampersand, a quote or a space would break the SVG or its colour",
+      "verdict": "small",
+      "why": "A role is still put into a CSS variable as it is, with only its full stops changed, so a role with an ampersand, a quote or a space would break the drawing. Roles are constants in the code, so no user meets it.",
+      "file": "platform/mbi.drawing.core/Svg/SheetSvg.cs",
+      "line": 65,
+      "quote": "public static string VariableOf(string role)"
+    },
+    {
+      "point": "Held by no test: other paper sizes, two lines of one drawing, a name with an ampersand on a line, a text with no entity, a greater-than sign",
+      "verdict": "small",
+      "why": "Some are held now: a RebarX test writes an A1 row, and a text carries a name with an ampersand. Still held by nothing are a greater-than sign written as an entity, a text with no entity, and such a name on a line.",
+      "file": "platform/mbi.drawing.core/Svg/SheetSvg.cs",
+      "line": 308,
+      "quote": "escaped.Append("
+    }
+  ]
+}
