@@ -173,6 +173,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - RebarX's sheet note on laps now gives only the main bar laps that the pile has. Where the bars change size it says that the lap is the larger bar's. Before, it also gave the smaller bar's own lap, which was shorter than the one drawn.
 - On RebarX sheet 2, a lap where only some of the bars lap now says how many, such as 13 OF 26 BARS, and each cage names all of its main bars.
 - On RebarX sheet 2, where a lap falls in the pile toe detail, the detail now draws the near half of the cage, so that only lapped bars stand side by side.
+- RebarX drawing numbers now use the project sheet number and latest revision, such as 01-A, and leave out the pile type.
 - RebarX sheet warnings in the log now give the row in Pile types instead of the pile type’s name.
 - On RebarX sheet 2, where the main bars run past the cage or stop short of its bottom, the elevation and the pile toe detail now give the level where they end, such as BOTTOM −12.000.
 - On RebarX's elevation sheet, the pile head and toe details now print larger than the elevation wherever there is room, both at one scale.
