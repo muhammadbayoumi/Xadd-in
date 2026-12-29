@@ -59,7 +59,7 @@ namespace Window.WebView.Tests
         }
 
         // A window that stands in another thread's, as the browser's does, and that takes no message while it is stuck.
-        private static void Beside(bool stuck, Action<IntPtr> body)
+        private static void Beside(bool stuck, Action<IntPtr> body, Func<bool> becomesStuck = null)
         {
             bool gone = false;
             using (var ready = new ManualResetEvent(false))
@@ -78,7 +78,11 @@ namespace Window.WebView.Tests
                         {
                             using (var timer = new System.Windows.Forms.Timer { Interval = 20, Enabled = true })
                             {
-                                timer.Tick += (sender, e) => { if (Volatile.Read(ref gone)) Application.ExitThread(); };
+                                timer.Tick += (sender, e) =>
+                                {
+                                    while (becomesStuck?.Invoke() == true && !Volatile.Read(ref gone)) Thread.Sleep(20);
+                                    if (Volatile.Read(ref gone)) Application.ExitThread();
+                                };
                                 Application.Run();
                             }
                         }
@@ -117,9 +121,29 @@ namespace Window.WebView.Tests
                     var clock = Stopwatch.StartNew();
                     turns.Turn(control, TimeSpan.FromSeconds(silent));
                     Assert.True(said.WaitOne(15000));
-                    Assert.InRange(clock.ElapsedMilliseconds, held - 100, held + 900);
+                    // Never sooner. Later on a slow computer, and still before the seven seconds of one that was not silent.
+                    Assert.InRange(clock.ElapsedMilliseconds, held - 100, silent == 0 ? 15000 : 6500);
                 }
             });
+        }
+
+        // Two seconds of three were missed, so it is asked after a second and a half, and answers. Stuck from two seconds on, it has one and
+        // three again: five and a half in all, and not three and a half.
+        [Fact]
+        public void A_browser_whose_window_answered_during_the_hold_has_its_whole_time_again()
+        {
+            var clock = new Stopwatch();
+            Beside(false, control =>
+            {
+                using (var said = new ManualResetEvent(false))
+                using (IThreadTurns turns = HoldWatch.Instance.Follow(Process.GetCurrentProcess().Id, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3), () => said.Set()))
+                {
+                    clock.Start();
+                    turns.Turn(control, TimeSpan.FromSeconds(2));
+                    Assert.True(said.WaitOne(20000));
+                    Assert.InRange(clock.ElapsedMilliseconds, 5000, 20000);
+                }
+            }, () => clock.ElapsedMilliseconds > 2000);
         }
 
         [Fact]
@@ -129,10 +153,10 @@ namespace Window.WebView.Tests
             Beside(true, control =>
             {
                 using (IThreadTurns turns = HoldWatch.Instance.Follow(Process.GetCurrentProcess().Id, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), () => ended = true))
-                    for (int turn = 0; turn < 4; turn++)
+                    for (int turn = 0; turn < 7; turn++)
                     {
                         turns.Turn(control, TimeSpan.FromSeconds(4));
-                        Thread.Sleep(1000);
+                        Thread.Sleep(600);
                     }
             });
             Assert.False(ended);

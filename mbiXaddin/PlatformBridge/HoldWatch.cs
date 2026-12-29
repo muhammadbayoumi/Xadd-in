@@ -88,7 +88,13 @@ namespace mbiXaddin.PlatformBridge
                     }
 
                     // Outside the lock: the thread may have its turn, or end the watch, while the browser is asked.
-                    if (Answers(control, ask)) continue;
+                    if (Answers(control, ask))
+                    {
+                        // What it had missed is over, and the thread that stands still cannot say so.
+                        lock (_gate) if (_turns == seen) _silent = TimeSpan.Zero;
+                        continue;
+                    }
+
                     lock (_gate)
                     {
                         if (_ended) return;

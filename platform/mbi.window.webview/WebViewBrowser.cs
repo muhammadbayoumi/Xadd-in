@@ -98,8 +98,7 @@ namespace mbi.window.webview
             }
 
             _silent++;
-            // The turns come a second apart, and the one that asks owes nothing yet.
-            _turns.Turn(_view.Handle, TimeSpan.FromSeconds(_silent - 1));
+            TellWatch();
             if (_question == null) Question();
         }
 
@@ -108,10 +107,14 @@ namespace mbi.window.webview
             if (_process == null) return;
             // It answered, and nobody has looked yet: the turns it had missed are not this question's.
             if (Answered) _silent = 0;
+            TellWatch();
             // Nobody waits for the older one any more; its error is read all the same, as in Ask.
             _question?.ContinueWith(old => _ = old.Exception, TaskContinuationOptions.ExecuteSynchronously);
             Question();
         }
+
+        // The turns come a second apart, and the one that asks is owed nothing yet.
+        private void TellWatch() => _turns.Turn(_view.Handle, TimeSpan.FromSeconds(Math.Max(0, _silent - 1)));
 
         private void Question() => _question = _view.CoreWebView2.CallDevToolsProtocolMethodAsync("Browser.getVersion", "{}");
 
