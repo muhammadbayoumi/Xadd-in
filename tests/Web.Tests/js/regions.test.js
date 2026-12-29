@@ -168,7 +168,7 @@ test('Another page keeps the pane only where the user is', async () => {
   equal(await asked(), [false]);
 });
 
-test('A press says which side is in use, and an edge does not', async () => {
+test('A press says which side is in use, an edge not', async () => {
   const { page, get, say, edge } = await openRegions();
   say();
   page.say(frame);
@@ -181,6 +181,8 @@ test('A press says which side is in use, and an edge does not', async () => {
     await press('Ctrl+B');
     return page.sent.filter(m => m.t === 'press').map(m => m.paneActive ?? false)[0];
   };
+  // Until then the page may still put the focus in its table.
+  get('[role=grid]').focus();
   const seen = [];
   for (const element of [get('.pane .drawing'), get('[role=grid]'), edge('pane'), get('.pane .drawing'), edge('sidebar')]) seen.push(await after(element));
   equal(seen, [true, false, false, true, true]);
