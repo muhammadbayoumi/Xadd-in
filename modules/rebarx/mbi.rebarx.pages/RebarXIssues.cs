@@ -7,8 +7,10 @@ using mbi.platform.modules;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
+using mbi.rebarx.pages;
 using mbi.rebarx.ui.results;
 using mbi.window.core;
+using mbi.window.pages;
 
 namespace mbi.rebarx.ui
 {
@@ -206,6 +208,36 @@ namespace mbi.rebarx.ui
                    && RebarXSections.SectionOf(tableId) is string page && _hasPage(page);
         }
 
+        // The topics are fixed for the build. A unit shares its setting's topic but has its own column.
+        private static readonly Lazy<IReadOnlyList<RecordTopic>> Topics =
+            new Lazy<IReadOnlyList<RecordTopic>>(RebarXSettingsTopics.Of);
+
+        private static (RecordTopic Topic, string Column) Setting(string header)
+        {
+            string column = header == null ? null : RebarXTables.Settings.FindColumn(header)?.Header;
+            if (column == null) return default;
+            var topic = Topics.Value.FirstOrDefault(t => t.Choices?.Header == column ||
+                t.Settings.Any(s => s.Row.Header == column || s.Row.UnitHeader == column));
+            return topic == null ? default : (topic, column);
+        }
+
+        internal static PagePlace SettingDestination(Finding finding)
+        {
+            if (!TableEntities.TryRead(finding.Subjects.FirstOrDefault(), out var table, out _, out var header)
+                || table != RebarXTables.Settings.TableId) return null;
+            var setting = Setting(header);
+            return setting.Column == null ? PagePlace.Of(RebarXPages.SettingsPage)
+                : PagePlace.Of(RebarXPages.SettingsPage, TableEntities.Column(table, setting.Column));
+        }
+
+        internal static string WarningNote(RebarXRead read)
+        {
+            int count = read?.TurnedOff ?? 0;
+            if (count == 0) return null;
+            return count == 1 ? "1 warning is turned off in Settings."
+                : FormattableString.Invariant($"{count} warnings are turned off in Settings.");
+        }
+
         /// <summary>
         /// A row's line of where its finding is: its rule where the title does not begin with it, then its first subject's
         /// page, the table where the page holds several, the row as a person reads its key, and the column; each part the
@@ -220,6 +252,14 @@ namespace mbi.rebarx.ui
             if (finding.Subjects.Count > 0 && TableEntities.TryRead(finding.Subjects[0], out tableId, out key, out header))
             {
                 string page = RebarXSections.SectionOf(tableId);
+                if (tableId == RebarXTables.Settings.TableId)
+                {
+                    var setting = Setting(header);
+                    string title = RebarXPages.Of(RebarXPages.SettingsPage).Title;
+                    if (setting.Topic == null) return title;
+                    string place = title + " · " + setting.Topic.Title;
+                    return setting.Topic.Choices == null ? place + " · " + setting.Column : place;
+                }
                 if (page != null) parts.Add(RebarXPages.Of(page)?.Title);
                 parts.Add(RebarXPages.CaptionOf(tableId));
                 if (!string.IsNullOrWhiteSpace(key)) parts.Add(TableReading.DisplayKey(key));

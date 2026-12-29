@@ -149,6 +149,7 @@ export interface BodyToPage {
     page: string; id: string;
     of: { project: string; page: string };
     opening: string; undo: boolean; redo: boolean; topics: RecordTopic[];
+    faultsTab?: string;
   };
   finish: { turn: number };
   /** A whole table of a page, whose tables stand in the order of `tables`. `last` is the highest edit number the window received. */

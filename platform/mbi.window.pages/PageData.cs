@@ -191,9 +191,10 @@ namespace mbi.window.pages
         /// <param name="table">The table whose one row it is, with its lists and what a blank cell shows.</param>
         /// <param name="topics">The topics in display order, grouped together.</param>
         /// <param name="opening">The id of the topic shown first.</param>
+        /// <param name="faultsTab">The tab a row's finding opens, or null for plain text.</param>
         /// <exception cref="ArgumentNullException"><paramref name="table"/> is null.</exception>
         /// <exception cref="ArgumentException">Topics are missing, repeat an id, split a group, name an unknown column or omit the opening topic.</exception>
-        public RecordBody(TablePart table, IEnumerable<RecordTopic> topics, string opening)
+        public RecordBody(TablePart table, IEnumerable<RecordTopic> topics, string opening, string faultsTab = null)
         {
             Table = table ?? throw new ArgumentNullException(nameof(table));
             Topics = Copy(topics, nameof(topics));
@@ -217,6 +218,7 @@ namespace mbi.window.pages
             }
             if (!ids.Contains(opening)) throw new ArgumentException("The opening topic must be in the record.", nameof(opening));
             Opening = opening;
+            FaultsTab = faultsTab;
         }
 
         /// <summary>The table whose one row it is.</summary>
@@ -227,6 +229,9 @@ namespace mbi.window.pages
 
         /// <summary>The id of the topic shown first.</summary>
         public string Opening { get; }
+
+        /// <summary>The id of the tab that lists the record's findings, or null.</summary>
+        public string FaultsTab { get; }
     }
 
     /// <summary>Drawings the user looks at and picks from: scenes, sheets, or both, each one view of the page.</summary>

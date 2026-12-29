@@ -97,9 +97,11 @@ namespace mbi.window.web
                     .Add("line", choices.Line(value(choices.Header))).Add("items", cells.Choices(topic, value).Select(Item)));
             }
 
-            return WebMessages.Message(WebMessages.Record).Add("page", page).Add("id", id)
+            var record = WebMessages.Message(WebMessages.Record).Add("page", page).Add("id", id)
                 .Add("of", new JsonText().Add("project", project).Add("page", pageId)).Add("opening", opening)
-                .Add("undo", Edits.CanUndo).Add("redo", Edits.CanRedo).Add("topics", body.Topics.Select(Topic)).ToString();
+                .Add("undo", Edits.CanUndo).Add("redo", Edits.CanRedo).Add("topics", body.Topics.Select(Topic));
+            if (body.FaultsTab != null) record.Add("faultsTab", body.FaultsTab);
+            return record.ToString();
         }
 
         private static JsonText Row(RecordLine line)
