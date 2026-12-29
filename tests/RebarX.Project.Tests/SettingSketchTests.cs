@@ -78,6 +78,10 @@ namespace RebarX.Project.Tests
             var marked = Shapes<Polyline>(sketch).Where(Marked).ToList();
             Assert.Equal(x == 0 ? 8 : 5, marked.Count);
             Assert.All(marked, l => Assert.Equal(x == 0 ? 272 : x, l.Bounds.Centre.X));
+            if (x == 0) return;
+            // Both go to the pile's top, at 65: the embedment up from the cap's bottom, and the projection down from the bars' ends.
+            var span = marked.Single(l => l.Bounds.Width == 0);
+            Assert.Equal(x == 129 ? (65, 81) : (13, 65), (sketch.Height - span.Bounds.MaxY + 6, sketch.Height - span.Bounds.MinY - 6));
         }
 
         [Fact]
