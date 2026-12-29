@@ -556,6 +556,7 @@ test('Fit resets the stack and both expanded columns', async () => {
   const fit = page.document.querySelector('.pane-tools > button');
   for (const width of [600, 780]) {
     widths(page, width, true);
+    await drawn(page);
     const sections = width === 600 ? room : column;
     sections.scrollTop = 100;
     equal(sections.scrollTop, 100);
@@ -582,6 +583,59 @@ test('Fit resets the stack and both expanded columns', async () => {
   column.scrollTop = 100;
   fit.click();
   equal([left.scrollTop, column.scrollTop], [0, 0]);
+});
+
+test('The section being read stays in either column', async () => {
+  const page = await open();
+  const show = height => draw(page, part('Elevation', height), ...['A', 'B', 'C', 'D'].map(caption => part(caption, 400)));
+  show(400);
+  const room = page.document.querySelector('.pane .drawings'), column = room.querySelector('.drawing-column');
+  const fit = page.document.querySelector('.pane-tools > button');
+  const to = async (width, expanded) => {
+    widths(page, width, expanded);
+    await drawn(page);
+    await drawn(page);
+  };
+  const top = at => Math.round(room.querySelectorAll('.drawing-part')[at].getBoundingClientRect().top - room.getBoundingClientRect().top);
+  room.scrollTop = 1210; // Ten pixels into section C.
+  await drawn(page);
+  equal(top(3), -10);
+  await to(780, true);
+  equal([top(0), top(3)], [0, -10]);
+  await to(332);
+  equal(top(3), -10);
+  // What the user scrolls to beside the elevation counts from then on, also while the pane is closed.
+  await to(780, true);
+  column.scrollTop = 405;
+  await drawn(page);
+  await to(0);
+  await to(600, true);
+  equal(top(2), -5);
+  await to(780, true);
+  column.scrollTop = 0;
+  await drawn(page);
+  await to(332);
+  equal([top(0), fit.ariaDisabled], [0, 'true']);
+  room.scrollTop = 100;
+  await drawn(page);
+  await to(780, true);
+  equal([top(0), top(1), fit.ariaDisabled], [0, 0, 'true']);
+  await to(332);
+  equal([top(0), fit.ariaDisabled !== 'true'], [-100, true]);
+  // The place counts from the sections, whatever height the elevation gets.
+  room.scrollTop = 0;
+  await drawn(page);
+  show(600);
+  await to(780, true);
+  await to(332);
+  equal(top(0), 0);
+  room.scrollTop = 1010;
+  await drawn(page);
+  show(400);
+  await drawn(page);
+  const seen = top(2);
+  await to(780, true);
+  equal([seen, top(2)], [-10, -10]);
 });
 
 test('Another tab keeps the place in a stack', async () => {
