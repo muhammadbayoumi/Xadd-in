@@ -155,6 +155,8 @@
   font-weight: 600;
 }
 
+.table-grid th[data-about] { cursor: help; }
+
 .table-grid th {
   position: sticky;
   top: 0;

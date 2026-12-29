@@ -72,7 +72,7 @@ namespace RebarX.Pages.Tests
             _pages.Content.Page("cage").Selection.Select(cell, SelectionSource.Page);
             _events.Clear();
             _pages.Opened("drawing");
-            Assert.Empty(_events);
+            Assert.Equal(new[] { "rebarx.details", "rebarx.help" }, _events);
             Assert.NotEmpty(Sheets.Marked);
             Assert.Equal(Drawing.Marked, Sheets.Marked);
             var place = Sheets.Picked(Sheets.Marked.First());

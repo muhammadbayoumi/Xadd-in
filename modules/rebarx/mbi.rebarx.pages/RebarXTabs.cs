@@ -14,9 +14,13 @@ namespace mbi.rebarx.pages
         internal const string DrawingTitle = "Drawing";
         internal const string PlanId = "rebarx.plan";
         internal const string PlanTitle = "Plan";
+        internal const string DetailsId = "rebarx.details";
+        internal const string HelpId = "rebarx.help";
+        internal const string IssuesTitle = "Issues";
 
         internal static readonly IReadOnlyList<(string Id, string Title)> All =
-            Array.AsReadOnly(new[] { (DrawingId, DrawingTitle), (PlanId, PlanTitle), (IssuesId, "Issues") });
+            Array.AsReadOnly(new[] { (DrawingId, DrawingTitle), (PlanId, PlanTitle),
+                (DetailsId, "Details"), (HelpId, "Help"), (IssuesId, IssuesTitle) });
 
         internal static string OpensWith(string page, string chosen = null)
         {

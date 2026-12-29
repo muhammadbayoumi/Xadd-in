@@ -107,6 +107,9 @@ namespace mbi.platform.editing
         /// </summary>
         internal bool DeletesFirst { get; set; }
 
+        // Cell sets in other tables must succeed together with this table's edit.
+        internal string PrimaryTable { get; set; }
+
         /// <summary>Whether the batch changes nothing.</summary>
         public bool IsEmpty => _sets.Count == 0 && _inserts.Count == 0 && _deletes.Count == 0;
 
