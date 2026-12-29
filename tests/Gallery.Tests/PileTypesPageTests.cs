@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -92,6 +94,28 @@ namespace Gallery.Tests
             }
             Assert.All(samples, ms => Assert.True(ms >= 0 && ms < 50, $"{ms} ms"));
         });
+
+        [RealBrowserTheory]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
+        public void Removed_type_warns_at_the_bin(string look) => Run(Tower, p =>
+        {
+            Open(p);
+            p.Click("document.querySelectorAll('tr[data-row] .table-action button')[1]");
+            Until(() => Types(p).Rows.Count == 2);
+            Until(() => p.Is("document.body.innerText.includes('P2 is removed. 2 piles in Piles still use it. Give them another type.')"));
+            string folder = Environment.GetEnvironmentVariable("MBI_WRITE_PICTURES");
+            if (!string.IsNullOrEmpty(folder))
+            {
+                // CapturePreview includes the display scale. Keep the page's logical size for review.
+                using var stream = new MemoryStream(p.Picture());
+                using var capture = new Bitmap(stream);
+                using var picture = new Bitmap(capture, 1100, 640);
+                picture.Save(Path.Combine(Directory.CreateDirectory(folder).FullName, look + ".png"), ImageFormat.Png);
+            }
+            p.Click("document.querySelector('.banner-actions button')");
+            Until(() => p.Is("document.querySelector('tr[data-current]')?.textContent.includes('A-03')"));
+        }, look);
 
         [RealBrowserTheory]
         [InlineData("01-simple-pile.xlsx", "P1")]

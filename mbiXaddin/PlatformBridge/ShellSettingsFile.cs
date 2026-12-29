@@ -38,6 +38,7 @@ namespace mbiXaddin.PlatformBridge
         internal const string FileName = "window.json";
         private const string PlacementsName = "placements";
         private const string WindowSettingsName = "windowSettings";
+        private const string ColouredBarsName = "colouredBars";
         private const string LookName = "look";
         private const string ThemeName = "theme";
         private const string BannersName = "banners";
@@ -116,6 +117,7 @@ namespace mbiXaddin.PlatformBridge
                 if (now == had) return false;
                 root[WindowSettingsName] = new JObject
                 {
+                    [ColouredBarsName] = now.ColouredBars,
                     [LookName] = now.Look.ToString(),
                     [ThemeName] = now.Theme.ToString(),
                     [BannersName] = now.Banners.ToString(),
@@ -218,7 +220,8 @@ namespace mbiXaddin.PlatformBridge
                 EnumOf(entry, BannersName, install.Banners),
                 BoolOf(entry, SidebarAtStartName, install.SidebarAtStart),
                 BoolOf(entry, SidePaneAtStartName, install.SidePaneAtStart),
-                EnumOf(entry, CollapseName, install.Collapse));
+                EnumOf(entry, CollapseName, install.Collapse),
+                BoolOf(entry, ColouredBarsName, install.ColouredBars));
         }
 
         // The parts a file's object holds, or null with no entry. A width that is missing, not a whole number or under 1 is

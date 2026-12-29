@@ -52,7 +52,7 @@ namespace mbi.rebarx.ui
         private readonly IReadOnlyDictionary<string, int[]> _before;
 
         private PileInput(PileProject project, IReadOnlyList<string> projectNotes, IReadOnlyList<Party> parties,
-                          PartyRole? legalOwner, WarningChoices warnings, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
+                          PartyRole? legalOwner, WarningChoices warnings, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, ScheduleIssues issues,
                           IReadOnlyDictionary<string, TableSnapshot> tables, IReadOnlyDictionary<string, int[]> before)
         {
             Project = project;
@@ -62,6 +62,7 @@ namespace mbi.rebarx.ui
             Warnings = warnings;
             Revisions = revisions;
             References = references;
+            Issues = issues;
             _tables = tables;
             _before = before;
         }
@@ -107,6 +108,9 @@ namespace mbi.rebarx.ui
         /// Document no. is blank is left out. None without the table.
         /// </summary>
         public IReadOnlyList<Reference> References { get; }
+
+        /// <summary>The issues of the bar schedule the workbook keeps (<see cref="IssuedLinesTable"/>, #1652). None without the table.</summary>
+        internal ScheduleIssues Issues { get; }
 
         /// <summary>
         /// A text column of the Settings row, such as the project's name or who drew the sheet (<see cref="RebarXTables.ProjectName"/>,
@@ -279,7 +283,8 @@ namespace mbi.rebarx.ui
                 return type.Length == 0 || document.Length == 0 ? null : new Reference(i, type, document);
             }, (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Document, b.Document));
 
-            return new PileInput(project, notes, parties, legalOwner, warnings, revisions, references, tables, before);
+            return new PileInput(project, notes, parties, legalOwner, warnings, revisions, references,
+                                 IssuedLinesTable.Read(RowsOf(tables, IssuedLinesTable.Schema.TableId)), tables, before);
         }
 
         /// <summary>

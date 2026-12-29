@@ -36,7 +36,8 @@ namespace mbi.rebarx.pages
                 .WithLists(cage.BarSizes(schema, numbers()))
                 .Showing(values => chosen == null || PileMarks.Comparer.Equals(PileInput.MarkOf(values[type]), chosen), chosen)
                 .WithAddCopyingLast(writeCopy: chosen != null)
-                .FollowingChoices(PileTables.Types, name => Part(schema, read, results, cage, numbers, name))
+                .FollowingChoices(PileTables.Types, name => Part(schema, read, results, cage, numbers, name),
+                    values => cage.CanChoose(PileInput.MarkOf(values[type])))
                 .WithRefusalWords(KeyFaults.Refused)
                 .WithFaultsInFindings();
 
