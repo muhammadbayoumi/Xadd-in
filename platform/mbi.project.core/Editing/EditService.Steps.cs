@@ -21,15 +21,13 @@ namespace mbi.platform.editing
         }
 
         /// <summary>
-        /// Tells the steps that rows of a table have names by now which were other rows' here, or nobody's, as a join with another program's
-        /// work leaves them (#2415). A step finds its rows by name, so one that has such a name is refused from here on, as over any other
-        /// change: it would write in that other row.
+        /// Tells the steps which names in a table can be another row's by now, as a join with another program's work leaves them (#2415). A step
+        /// finds its rows by name, so one that has such a name is refused from here on, as over any other change: it could write in that other row.
         /// </summary>
         internal void NamesAnother(string tableId, ICollection<string> names)
         {
-            // A row a step inserted has to hold every cell of it besides (Holds), so it needs no more.
             foreach (TableStep part in _undo.Concat(_redo).SelectMany(s => s.Tables).Where(t => t.TableId == tableId))
-                if (part.Sets.Select(s => s.Row.Row.Key).Any(names.Contains)) part.IsOfAnother = true;
+                if (part.Sets.Select(s => s.Row.Row.Key).Concat(part.Inserted.SelectMany(g => g.Keys)).Any(names.Contains)) part.IsOfAnother = true;
         }
 
         /// <summary>One gesture to undo or redo: what its batch wrote in each table.</summary>
@@ -104,7 +102,7 @@ namespace mbi.platform.editing
             /// <summary>The rows inserted, by group, at the group's body position in the table after the deletes.</summary>
             public List<StepGroup> Inserted { get; } = new List<StepGroup>();
 
-            /// <summary>Whether a name it has for a row is another row's by now (<see cref="NamesAnother"/>).</summary>
+            /// <summary>Whether a name it has for a row can be another row's by now (<see cref="NamesAnother"/>).</summary>
             public bool IsOfAnother { get; set; }
 
             /// <summary>The body's row count once the batch was written.</summary>

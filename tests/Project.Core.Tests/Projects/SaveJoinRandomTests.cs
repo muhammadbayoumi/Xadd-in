@@ -104,13 +104,13 @@ namespace Platform.Tests.ProjectList
                 void Dies()
                 {
                     // One time in two all is still and one edit follows, so that a copy is asked for after a save and after a join too (#2481).
-                    if (random.Next(2) == 0)
+                    bool isStill = random.Next(2) == 0;
+                    if (isStill)
                     {
                         Settle();
                         TakeIn();
                         if (!ReferenceEquals(agreed, File().Tables)) agreed = File().Tables;
                         Types();
-                        settled++;
                     }
                     deaths++;
                     bool isKept = random.Next(3) > 0;
@@ -127,6 +127,7 @@ namespace Platform.Tests.ProjectList
                     Assert.Equal(copy != null, project != null);
                     if (isKept && isTakenIn) Assert.True(isUnsaved == (copy != null), "Unsaved work and its copy: " + isUnsaved + ", " + (copy != null) + ". " + story);
                     if (project != null) back++;
+                    if (isStill && isKept && copy != null) settled++;
                     project = project ?? rig.Opened();
                     agreed = copy != null ? copy.Version.Content.Tables : File().Tables;
                     story += "--- died" + (isKept ? ", its copy up to date" : "") + "\n" + Joins.Text(Window());
@@ -224,7 +225,7 @@ namespace Platform.Tests.ProjectList
                 List<double> lost = typed.Except(Values(File().Tables)).Except(told).ToList();
                 Assert.True(lost.Count == 0, "Typed, and neither kept nor told: " + string.Join(", ", lost) + ". " + story);
             }
-            Assert.True(joined > Seeds / 2 && overlapping > Seeds / 10 && late > 0 && clear > 0 && calm > Seeds && (!mayDie || (deaths > Seeds && back > Seeds / 2 && settled > Seeds / 2)), joined + " joined, " + overlapping + " overlapping, " + late + " taken in late, " + clear + " to follow every row in, " + calm + " times all still, " + deaths + " deaths, " + settled + " of them after all was still, " + back + " brought back: too few to tell.");
+            Assert.True(joined > Seeds / 2 && overlapping > Seeds / 10 && late > 0 && clear > 0 && calm > Seeds && (!mayDie || (deaths > Seeds && back > Seeds / 2 && settled > Seeds / 2)), joined + " joined, " + overlapping + " overlapping, " + late + " taken in late, " + clear + " to follow every row in, " + calm + " times all still, " + deaths + " deaths, " + settled + " of them after all was still and with their last edit kept, " + back + " brought back: too few to tell.");
         }
 
         internal static bool Same(IReadOnlyList<TableContent> a, IReadOnlyList<TableContent> b) => a.Zip(b, (x, y) => x.HoldsWhat(y)).All(same => same);

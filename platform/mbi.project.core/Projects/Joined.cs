@@ -207,12 +207,19 @@ namespace mbi.platform.projects
         internal IReadOnlyDictionary<string, JoinedRow> By(string tableId, Func<JoinedRow, string> name) => Rows[tableId].Where(r => !string.IsNullOrEmpty(name(r)))
             .GroupBy(name, TableReading.KeyComparer).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single(), TableReading.KeyComparer);
 
-        /// <summary>The names in a table that no row had in this window, or another row than the one that has it now.</summary>
-        internal HashSet<string> Others(string tableId)
+        /// <summary>
+        /// The names in a table that do not tell the row they told in this window before: a name counts only where one row had it, one row has it
+        /// now, and they are one. Of a table that holds what it held, a name that several rows have still counts.
+        /// </summary>
+        /// <param name="tableId">The table.</param>
+        /// <param name="had">The names its rows had in this window.</param>
+        /// <param name="isSame">Whether the table holds what it held.</param>
+        /// <param name="renamed">Where a workbook's formulas gave rows new names before the join: each name before, and the one the join knew.</param>
+        internal HashSet<string> Others(string tableId, IReadOnlyList<string> had, bool isSame, IReadOnlyDictionary<string, string> renamed)
         {
-            var others = new HashSet<string>(Rows[tableId].Select(r => r.Now).Where(n => !string.IsNullOrEmpty(n)), TableReading.KeyComparer);
-            others.ExceptWith(Rows[tableId].Where(r => TableReading.KeyComparer.Equals(r.Now, r.Here)).Select(r => r.Now));
-            return others;
+            bool Stood(JoinedRow row) => TableReading.KeyComparer.Equals(row.Now, row.Here) && (renamed.Count == 0 || (renamed.TryGetValue(row.Now, out string given) && TableReading.KeyComparer.Equals(given, row.Now)));
+            ILookup<string, string> then = had.ToLookup(n => n, TableReading.KeyComparer);
+            return new HashSet<string>(Rows[tableId].GroupBy(r => r.Now, TableReading.KeyComparer).Where(g => !(g.Any(Stood) && (isSame || (g.Count() == 1 && then[g.Key].Count() == 1)))).Select(g => g.Key), TableReading.KeyComparer);
         }
 
         /// <summary>What the user is told, in the tables' order.</summary>

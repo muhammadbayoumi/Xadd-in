@@ -1012,6 +1012,26 @@ namespace Platform.Tests.ProjectList
             Assert.Equal((Piles + "; K4 _ _; K5 _ -5", Piles + "; K4 _ _; K5 _ -5"), (Here("piles"), Excel("piles")));
         }
 
+        // Excel's formulas give the first of the new piles another mark, and the last the mark the first had here: a step on the first is not the last's.
+        // With isTwice, a third new pile gets the first one's new mark too.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Undo_never_writes_in_a_row_that_a_formula_gave_its_rows_mark(bool isTwice)
+        {
+            string after = Piles + (isTwice ? "; K4 P2 _; K4 P1 _; K5 P2 -5" : "; K4 P2 _; K5 P2 -5");
+            _excel.Formula = ("piles", "Mark", r => CellValue.FromText(r["Level"].Equals(CellValue.FromNumber(-5)) ? "K5" : "K4"));
+            Meets();
+            _project.Do(b => b.InsertRow("piles", 3, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K5"), ["Type"] = CellValue.FromText("P1") }));
+            if (isTwice) _project.Do(b => b.InsertRow("piles", 4, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K6"), ["Type"] = CellValue.FromText("P1") }));
+            _project.Do(b => b.InsertRow("piles", isTwice ? 5 : 4, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K99"), ["Type"] = CellValue.FromText("P2"), ["Level"] = CellValue.FromNumber(-5) }));
+            _project.Do(b => b.Set("piles", new RowRef("K5", _project.Edits.Current.Tables["piles"].Rows[3].SheetRow), "Type", CellValue.FromText("P2")));
+            _project.WriteTo(_excel);
+            Assert.Equal(after, Here("piles"));
+            Assert.Equal(EditRefusal.Conflict, _project.Edits.Undo().Refusal);
+            Assert.Equal(after, Here("piles"));
+        }
+
         // The formula gives no mark before the pile has a type, and K99 is all that was typed. It is not lost without a word.
         [Fact]
         public void A_mark_that_a_formula_leaves_blank_is_told()

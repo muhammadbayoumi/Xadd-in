@@ -647,8 +647,9 @@ namespace mbi.platform.projects
             _incoming = incoming;
             SaveSide side = incoming.Side;
             TableContent[] others = side.Tables.Where(t => !ReferenceEquals(t, _now[t.TableId])).ToArray();
+            foreach (TableContent table in side.Tables)
+                Edits.NamesAnother(table.TableId, incoming.Join.Joined.Others(table.TableId, KeysOf(table.TableId, _now[table.TableId]), HoldsTheSame(table, _now[table.TableId]), incoming.RenamedOf(table.TableId)));
             _tables.Put(others);
-            foreach (string tableId in incoming.Join.Joined.Rows.Keys) Edits.NamesAnother(tableId, incoming.Join.Joined.Others(tableId));
             foreach (TableContent table in others) Edits.MarkChanged(ChangeOrigin.Manual, table.TableId);
             try
             {
@@ -823,6 +824,11 @@ namespace mbi.platform.projects
             internal SaveJoin Join { get; }
 
             internal SaveSide Side => Join.Side;
+
+            /// <summary>What the workbook's formulas made of the tables before the join; null for a save.</summary>
+            internal IReadOnlyDictionary<string, WorkedOut> Worked { get; set; }
+
+            internal IReadOnlyDictionary<string, string> RenamedOf(string tableId) => Worked != null && Worked.TryGetValue(tableId, out WorkedOut table) ? table.Renamed : new Dictionary<string, string>();
 
             // What the rows of the file are called now.
             internal IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Names { get; }
