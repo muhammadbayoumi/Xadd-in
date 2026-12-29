@@ -419,3 +419,22 @@ test('Missing icons fall back to the text list', async () => {
   await press('Enter');
   equal(sent(), [setting('theme', 'light')]);
 });
+
+test('A choice is one track with a plate as high', async () => {
+  const { page, get, all, theme, box } = await openSettings();
+  const values = { '--color-tertiary': 'rgb(1, 1, 1)', '--color-secondary': 'rgb(2, 2, 2)', '--color-muted': 'rgb(3, 3, 3)', '--color-border': 'rgb(4, 4, 4)' };
+  const [x, y, width, height] = box('.choice'), buttons = all('.choice > button');
+  equal([width, height, buttons.map(box)], [96, 32, [0, 1, 2].map((at) => [x + at * 32, y, 32, 32])]);
+  equal(all('.choice svg').map((each) => box(each).slice(2)), [[20, 20], [20, 20], [20, 20]]);
+  const look = (each) => { const { backgroundColor, borderColor, boxShadow } = page.getComputedStyle(each); return [backgroundColor, borderColor, boxShadow]; };
+  const clear = 'rgba(0, 0, 0, 0)', chosen = get('.choice > [aria-checked="true"]'), other = get('.choice > [aria-checked="false"]');
+  for (const [id, track, plate] of [['clay.light', 1, 2], ['supabase.light', 1, 2], ['clay.dark', 3, 1], ['supabase.dark', 3, 1]]) {
+    theme(id, values);
+    await until(() => look(chosen)[0] === `rgb(${plate}, ${plate}, ${plate})`);
+    equal([look(get('.choice'))[0], look(chosen).slice(1), look(other)], [`rgb(${track}, ${track}, ${track})`, ['rgb(4, 4, 4)', 'none'], [clear, clear, 'none']]);
+  }
+  // Windows' own pair marks the choice there, and the track has an edge.
+  theme('contrast', { ...values, '--color-foreground': 'CanvasText' });
+  await until(() => look(chosen)[0] === 'rgb(1, 1, 1)');
+  equal([look(get('.choice'))[0], page.getComputedStyle(get('.choice')).outlineColor, look(other)[0]], ['rgb(3, 3, 3)', 'rgb(4, 4, 4)', clear]);
+});
