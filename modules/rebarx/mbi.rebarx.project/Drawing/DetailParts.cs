@@ -116,9 +116,9 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>The side cover, from the pile's face at (-face, y) in to the spiral, its figure left of the pile over a line (s2:444-446).</summary>
-        internal static IEnumerable<Primitive> SideCover(EntityRef pile, Paper paper, double face, double y, double cover)
+        internal static IEnumerable<Primitive> SideCover(EntityRef pile, Paper paper, double face, double y, double cover, double offset = 2)
         {
-            double start = -face - 2, end = start - Width(Length(cover)), middle = (start + end) / 2;
+            double start = -face - offset, end = start - Width(Length(cover)), middle = (start + end) / 2;
             yield return new Dimension(pile, paper.P(-face, y), paper.P(-face + cover / paper.Ratio, y), 0, Length(cover), TextMm, SizeUnit.Paper,
                                        paper.P(middle, y), PileRoles.Annotation, DimensionTextSide.Above, false);
             yield return new Polyline(pile, new[] { paper.P(middle, y), paper.P(end, y) }, false, Leader);
@@ -369,7 +369,8 @@ namespace mbi.rebarx.ui.drawing
                                            false, new StrokeStyle(PileRoles.Ring, LineKind.Solid, ring.Bar / paper.Ratio, SizeUnit.Paper)));
                 string words = BarLabels.Of(new[] { placed.Mark }, placed.Rings.Length, zone.Bar, type.ShapeReference, null, null);
                 if (placed.First != null) words += " @" + placed.First;
-                if (gaps && placed.Last != null && rings.Count >= 2 && rings.Last().At == placed.Rings.Last().At)
+                if (gaps && placed.Last != null && (rings.Last().At == placed.Rings.Last().At ||
+                    zone.To < type.Row.CageLength && rings.First().At == placed.Rings.First().At))
                     words += "\nLAST " + placed.Last;
                 callouts.Add(new DetailCallout(new EntityRef(PileEntities.Bar, placed.Mark), words,
                                                rings[0].Diameter / 2 / paper.Ratio, new[] { (-rings[0].At / paper.Ratio, -rings[0].At / paper.Ratio) }));
@@ -460,7 +461,7 @@ namespace mbi.rebarx.ui.drawing
         internal DetailCallout Fit(double width)
         {
             if (Width <= width) return this;
-            // A spiral's extra turns go under it first; then the marks stand over the size.
+            // Keep the closing turns with the mark when the pitch needs its own line.
             DetailCallout under = TurnsUnder(width);
             if (under != this) return under.Fit(width);
             const string separator = " \u00B7 ";
@@ -469,11 +470,21 @@ namespace mbi.rebarx.ui.drawing
             return new DetailCallout(Entity, Words.Substring(0, i) + "\n" + Words.Substring(i + separator.Length), X, Places);
         }
 
-        /// <summary>With a spiral's extra turns under its size where the two are wider than <paramref name="width"/> together.</summary>
+        /// <summary>Prefer the mark and turns on one line even when the whole callout cannot fit.</summary>
         internal DetailCallout TurnsUnder(double width)
         {
             int turns = Width <= width ? -1 : Words.IndexOf(" +", StringComparison.Ordinal);
-            return turns < 0 ? this : new DetailCallout(Entity, Words.Substring(0, turns) + "\n" + Words.Substring(turns + 1), X, Places);
+            if (turns < 0) return this;
+            const string separator = " \u00B7 ";
+            int size = Words.IndexOf(separator, StringComparison.Ordinal);
+            if (size > 0 && size < turns)
+            {
+                string first = Words.Substring(0, size) + Words.Substring(turns);
+                string second = Words.Substring(size + separator.Length, turns - size - separator.Length);
+                var stacked = new DetailCallout(Entity, first + "\n" + second, X, Places);
+                if (stacked.Width <= width) return stacked;
+            }
+            return new DetailCallout(Entity, Words.Substring(0, turns) + "\n" + Words.Substring(turns + 1), X, Places);
         }
 
         internal double X { get; }

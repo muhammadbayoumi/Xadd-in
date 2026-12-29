@@ -27,11 +27,12 @@ namespace RebarX.UI.Tests.Drawing
         {
             var sheet = PileBottomTests.Sheet(Type().WithLevels(way));
             string elevation = Words(sheet.Find("elevation")), head = Words(sheet.Find("detail-pile-head"));
-            foreach (string level in new[] { capTop, cutOff, soffit })
-            {
-                Assert.Contains(level, elevation);
-                Assert.Contains(level, head);
-            }
+            Assert.Contains(capTop, elevation);
+            Assert.Contains(capTop, head);
+            Assert.Contains(cutOff, head);
+            Assert.Contains(soffit, elevation);
+            Assert.DoesNotContain(soffit, head);
+            Assert.DoesNotContain(cutOff, elevation);
             Assert.Contains(toe, elevation);
             Assert.Contains(toe, Words(sheet.Find("detail-pile-toe")));
         }
@@ -49,8 +50,7 @@ namespace RebarX.UI.Tests.Drawing
         public void The_cage_s_bottom_keeps_both_lines_on_a_wide_pile(VaryingLevels way, string bottom)
         {
             PileTypeSchedule type = Type(-3, new double?[] { 4000, 4000 }, 1800, cap: null).WithLevels(way);
-            var view = PileBottomTests.Sheet(type).Find("elevation");
-            Assert.Contains("CAGE", view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text));
+            var view = PileBottomTests.Sheet(type).Find("detail-pile-toe");
             Assert.Contains(bottom, Words(view));
             foreach (ZoneLengths lengths in Enum.GetValues(typeof(ZoneLengths))) ZoneChainsTests.Check(type, "ways " + way, lengths);
         }
@@ -76,7 +76,7 @@ namespace RebarX.UI.Tests.Drawing
         public void A_missing_toe_keeps_the_way(VaryingLevels way, string cutOff, string soffit)
         {
             string words = Words(PileBottomTests.Sheet(Type(below: new double?[] { 100, null }).WithLevels(way)).Find("elevation"));
-            Assert.Contains(cutOff, words);
+            Assert.Contains(cutOff, Words(PileBottomTests.Sheet(Type(below: new double?[] { 100, null }).WithLevels(way)).Find("detail-pile-head")));
             Assert.Contains(soffit, words);
             Assert.DoesNotContain("TOE \u2212", words);
         }
@@ -92,9 +92,11 @@ namespace RebarX.UI.Tests.Drawing
             string shared = Words(one.Find("elevation"));
             Assert.Contains("TOE \u221211.100", shared);
             Assert.Contains("TOE \u221211.100", Words(one.Find("detail-pile-toe")));
-            Assert.Contains("CAP TOP \u22120.575 CUT-OFF \u22122.000", shared);
-            string missing = Words(PileBottomTests.Sheet(Type(double.NaN).WithLevels(way)).Find("elevation"));
-            Assert.Contains("CUT-OFF 0.000", missing);
+            Assert.Contains("CAP TOP −0.575", shared);
+            Assert.Contains("CUT-OFF −2.000", Words(one.Find("detail-pile-head")));
+            var noLevel = PileBottomTests.Sheet(Type(double.NaN).WithLevels(way));
+            string missing = Words(noLevel.Find("elevation"));
+            Assert.Contains("CUT-OFF 0.000", Words(noLevel.Find("detail-pile-head")));
             Assert.Contains("SOFFIT 0.075", missing);
         }
 

@@ -750,8 +750,8 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData("From highest to lowest", 2000, false)]
         [InlineData("Above or below the cut-off", 2000, false)]
-        [InlineData("Levels at cut-off and toe only", 2000, true)]
-        [InlineData("Levels at cut-off and toe only", 3000, true)]
+        [InlineData("Levels at cut-off and toe only", 2000, false)]
+        [InlineData("Levels at cut-off and toe only", 3000, false)]
         [InlineData("Levels at cut-off and toe only", 1200, false)]
         public void SheetOf_WithNoRoomForTheChosenLevels_WritesTheDefaultsAndSaysWhy(string way, int diameter, bool falls)
         {
@@ -765,7 +765,7 @@ namespace RebarX.UI.Tests
                                                 + "The sheet has no room for that way with this pile diameter and cage length.", StringComparison.Ordinal));
             Assert.Equal(falls, log.Warnings.Any(w => w.StartsWith("Pile types, row 1, Diameter. Sheet 1 shows each level", StringComparison.Ordinal)));
             // The cap's top: -0.500 at the highest pile and -1.500 at the lowest.
-            bool two = words.Contains("\u22120.500") && words.Contains("TO \u22121.500");
+            bool two = words.Contains("CAP TOP −0.500\nTO −1.500");
             Assert.Equal(falls || way == "From highest to lowest", two);
         }
 

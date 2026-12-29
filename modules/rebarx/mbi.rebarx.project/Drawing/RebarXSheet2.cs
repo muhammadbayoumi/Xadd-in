@@ -1044,8 +1044,11 @@ namespace mbi.rebarx.ui.drawing
             private Layout LargerPair(PileTypeSchedule type)
             {
                 double elevation = ElevationRatioOf(type);
-                if (HeadPlan == null || HeadPlan.Ratio < elevation - 1e-9) return this;
+                if (HeadPlan == null) return this;
                 double larger = DetailParts.Ratios.Last(r => r < elevation - 1e-9);
+                // At the chosen ratio spare height can restore stop levels even if enlargement is unnecessary.
+                if (HeadPlan.Ratio < elevation - 1e-9)
+                    return !ToePlan.Stops && type.Laps.Count > 0 ? PairAt(type, HeadPlan.Ratio, false) ?? this : this;
                 foreach (double ratio in new[] { larger, elevation })
                 {
                     if (ratio >= HeadPlan.Ratio - 1e-9) break;
@@ -1078,7 +1081,7 @@ namespace mbi.rebarx.ui.drawing
                     if (head == null) continue;
                     double height = Math.Max(Math.Min(HeadDetail.Height, available), HeadDetailScene.Height(type, head));
                     double limit = under ? room - height - DetailsClearMm : room;
-                    foreach (double tall in new[] { Math.Min(toeHeight, limit), limit }.Distinct())
+                    foreach (double tall in new[] { Math.Min(toeHeight + (ToePlan.Stops ? 0 : 2 * DetailParts.RowMm), limit), Math.Min(toeHeight, limit), limit }.Distinct())
                     {
                         var toe = ToeDetailScene.PlanAt(type, right - toeLeft, tall, ratio, ToePlan.Cage);
                         if (toe == null || !ToeDetailScene.KeepsNotes(type, ToePlan, toe)) continue;

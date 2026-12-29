@@ -638,7 +638,8 @@ namespace StationX.Core.Tests
                                      new[] { "setting", Start[3].Name }, GoTo));
         }
 
-        // C-05: a formula in a cell StationX reads. Its value is read as any cell's is, and no other issue is hidden.
+        // C-05: a formula in a cell StationX reads while formula values may be stale. Its value is read as any cell's is,
+        // and no other issue is hidden.
 
         [Fact]
         public void A_formula_in_a_value_cell_is_C05_whose_fix_writes_the_number_and_every_value_is_read()
@@ -666,6 +667,24 @@ namespace StationX.Core.Tests
                  ConvertToValues((Cell(0, SettingHeader), Texts[0].Name), (Cell(0, ValueHeader), TextValues[0]),
                                  (Cell(1, SettingHeader), Texts[1].Name), (Cell(1, ValueHeader), TextValues[1])));
             AssertEverything(outcome, Settings.IndexOf(Start[0]));
+        }
+
+        [Fact]
+        public void Formulas_whose_values_are_not_stale_are_no_C05_and_change_nothing_else()
+        {
+            object[][] rows = Changed(Texts[0], Ref);
+            InputTable sheet = Sheet(T1.Name, Headers, rows, (Settings.IndexOf(Texts[0]), ValueHeader),
+                                     (Settings.IndexOf(Start[0]), ValueHeader));
+
+            ReadOutcome stale = Read(true, sheet);
+            ReadOutcome current = Read(false, sheet);
+
+            Assert.Equal(new[] { "C-05", "C-03" }, stale.Issues.Select(issue => issue.RuleId));
+            // Only C-05 is gone: an error value is still C-03, and the other formula's value is read the same.
+            Only(current, "C-03", IssueSeverity.Error, ValueCell(Texts[0]), Nothing,
+                 new[] { "code", "-2146826265" }, GoTo);
+            Assert.Equal(StartValues[0], stale.Input.RoadStart.Station);
+            Assert.Equal(StartValues[0], current.Input.RoadStart.Station);
         }
 
         [Fact]
@@ -883,8 +902,8 @@ namespace StationX.Core.Tests
                          new[]
                          {
                              Assert.Throws<ArgumentNullException>(
-                                 () => ProjectReader.Read(null, TableFrame.Default)).ParamName,
-                             Assert.Throws<ArgumentNullException>(() => ProjectReader.Read(empty, null)).ParamName,
+                                 () => ProjectReader.Read(null, TableFrame.Default, false)).ParamName,
+                             Assert.Throws<ArgumentNullException>(() => ProjectReader.Read(empty, null, false)).ParamName,
                          });
         }
 
@@ -1042,9 +1061,18 @@ namespace StationX.Core.Tests
         /// </summary>
         private static ReadOutcome Read(params InputTable[] workbook)
         {
+            return Read(true, workbook);
+        }
+
+        /// <summary>
+        /// The same, saying whether formula values may be stale: true is Excel in manual calculation, where a formula is
+        /// C-05, and every case but one reads so.
+        /// </summary>
+        private static ReadOutcome Read(bool formulaValuesMayBeStale, params InputTable[] workbook)
+        {
             var tables = workbook.Concat(new[] { OneStraight() })
                                  .ToDictionary(table => table.Name, table => table, StringComparer.Ordinal);
-            return ProjectReader.Read(tables, TableFrame.Default);
+            return ProjectReader.Read(tables, TableFrame.Default, formulaValuesMayBeStale);
         }
 
         /// <summary>One cell of T1: its row, and the column as the layout spells its header.</summary>

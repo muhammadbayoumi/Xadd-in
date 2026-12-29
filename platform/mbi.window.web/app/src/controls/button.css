@@ -174,6 +174,12 @@
   opacity: var(--button-main-pressed-share, var(--button-main-hover-share, .9));
 }
 
+/* Fluent's subtle button while pressed: its fill at two thirds of the pointer's, and quieter words. */
+.button:is([data-kind="icon"], [data-kind="plain"]):where(:not([role], [aria-disabled="true"])):active:is(:hover, :focus-visible) {
+  background: var(--window-pressed);
+  color: var(--button-on-accent, var(--color-muted-foreground));
+}
+
 /* Off comes last, so that no pointer, press or kind lights it up. A main button that is off is a page's button that is off. */
 .button[aria-disabled="true"],
 .button[aria-disabled="true"]:hover {

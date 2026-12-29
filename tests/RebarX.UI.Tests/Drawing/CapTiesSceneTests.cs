@@ -53,10 +53,10 @@ namespace RebarX.UI.Tests.Drawing
             var head = Sheet(number, height).Find(RebarXSheet2.HeadDetailSlot);
             var labels = Items<Label>(head).OrderByDescending(l => l.Anchor.Y).Select(l => l.Text).ToArray();
             Assert.Equal(number == 16
-                ? new[] { "(11) \u00B7 1 H20", "(09, 10) \u00B7 H16 @150", "(08) \u00B7 6 H20 @2000", "(03, 04) \u00B7 H16 @150", "(01) \u00B7 26 H32" }
-                : new[] { "(07) \u00B7 1 H20", "(05, 06) \u00B7 H12 @150", "(04) \u00B7 6 H20 @2000", "(02, 03) \u00B7 H12 @150", "(01) \u00B7 12 H25" },
+                ? new[] { "(11) \u00B7 1 H20", "(09) \u00B7 H16 @150 +1.5 TURNS", "(08) \u00B7 6 H20 @2000", "(03) \u00B7 H16 @150 +1.5 TURNS", "(01) \u00B7 26 H32" }
+                : new[] { "(07) \u00B7 1 H20", "(05) \u00B7 H12 @150 +1.5 TURNS", "(04) \u00B7 6 H20 @2000", "(02) \u00B7 H12 @150 +1.5 TURNS", "(01) \u00B7 12 H25" },
                 labels.Where(s => s.StartsWith("(")));
-            Assert.Equal(2, labels.Count(s => s == "+1.5 TURNS"));
+            Assert.Equal(2, labels.Count(s => s.EndsWith(" +1.5 TURNS")));
             Assert.Equal(new[] { number == 16 ? "1700" : "1000", expected, "75" },
                 Items<Dimension>(head).Where(d => d.Entity.Kind == PileEntities.Bar).OrderByDescending(d => d.From.Y).Select(d => d.Text));
             foreach (string layer in new[] { "head.spiral", "head.ring" })
@@ -98,7 +98,7 @@ namespace RebarX.UI.Tests.Drawing
 
         /// <summary>Measure both upright labels with the sheet font.</summary>
         [Theory]
-        [InlineData(1, 15), InlineData(16, 30)]
+        [InlineData(1, 15), InlineData(16, 25)]
         public void Heights_are_clear(int number, double scale)
         {
             var head = Sheet(number).Find(RebarXSheet2.HeadDetailSlot);
@@ -181,7 +181,7 @@ namespace RebarX.UI.Tests.Drawing
             var sheet = Sheet(1, on: false);
             var head = sheet.Find(RebarXSheet2.HeadDetailSlot);
             Assert.Equal(3, Items<Marker>(head).Count());
-            Assert.Equal(new[] { "1500", "1000", "75" }, Items<Dimension>(head).Select(d => d.Text));
+            Assert.Equal(new[] { "1500", "1000", "75", "75", "100" }, Items<Dimension>(head).Select(d => d.Text));
             // Nothing stands over the bars' tops or between them: no turn or ring is drawn above the cut-off anywhere.
             foreach (var view in new[] { head, sheet.Find(RebarXSheet2.ElevationId) })
                 Assert.DoesNotContain(view.Scene.Layers.Where(l => l.Id.EndsWith("spiral") || l.Id.EndsWith("ring")).SelectMany(l => l.Primitives).OfType<Polyline>(),

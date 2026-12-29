@@ -328,9 +328,7 @@ namespace mbi.rebarx.ui.drawing
             double spiralRow = first - DetailParts.RowMm * callouts.Where(c => !ringMarks.Contains(c.Entity.Key) && !spiralMarks.Contains(c.Entity.Key)).Sum(Lines);
             int Order(DetailCallout c) => !ringMarks.Contains(c.Entity.Key) ? spiralMarks.Contains(c.Entity.Key) ? 3 : 1
                                           : c.Places[0].High > between ? 0 : c.Places[0].High > spiralRow - DetailParts.RowMm / 2 ? 2 : 4;
-            IReadOnlyList<DetailCallout> inOrder = DetailParts.InMarkOrder(type, callouts, face + CalloutOutMm, first);
-            notes.AddRange(inOrder != null ? DetailParts.Callouts(paper, face + CalloutOutMm, first, inOrder)
-                : plan.Ordered
+            notes.AddRange(plan.Ordered
                 ? DetailParts.OrderedCallouts(paper, face, face + CalloutOutMm, first, first - cage - Rows(type, plan, levels, callouts), callouts.OrderBy(Order),
                                               levels.Count > 0 ? DetailParts.LevelsTop(levels) : double.NegativeInfinity)
                 : DetailParts.Callouts(paper, face + CalloutOutMm, first, callouts.OrderBy(Order)));
@@ -586,7 +584,9 @@ namespace mbi.rebarx.ui.drawing
         {
             var levels = new List<LevelText>();
             double cage = -type.Row.CageLength / plan.Ratio;
-            if (type.CutOff.HasValue) levels.Add(new LevelText("CAGE BOTTOM" + (plan.TwoLines ? "\n" : " ") + ElevationScene.Level(type, type.Row.CageLength), cage));
+            if (type.CutOff.HasValue || PileBottom.Broken(type))
+                levels.Add(new LevelText("CAGE BOTTOM" + (plan.TwoLines ? "\n" : " ")
+                    + string.Join("\n", ElevationScene.LevelLines(type, type.Row.CageLength)), cage));
             if (type.Toe != null && plan.Shaft > 0)
             {
                 var (high, low) = ElevationScene.ToeLevels(type).Value;

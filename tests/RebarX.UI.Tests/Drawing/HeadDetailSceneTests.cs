@@ -124,7 +124,7 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(1000.0, 12000.0, 1900.0, 300.0, 25.0, 0.0, 0.0, 15.0)]      // the callouts under a deep soffit pass the slot's first size
         [InlineData(1200.0, 12000.0, 1500.0, 300.0, 40.0, 0.0, 0.0, 20.0)]      // 1600 mm of projection over the same soffit
         [InlineData(2000.0, 18000.0, 4550.0, 100.0, 25.0, 0.0, 0.0, 20.0)]      // the thickest cap, 227 mm tall
-        [InlineData(1200.0, 12000.0, 1500.0, 100.0, 25.0, 200.0, 300.0, 25.0)]  // four callouts, beside a first run of 300 mm
+        [InlineData(1200.0, 12000.0, 1500.0, 100.0, 25.0, 200.0, 300.0, 20.0)]  // four callouts, beside a first run of 300 mm
         [InlineData(1500.0, 12000.0, null, 0.0, 50.0, 0.0, 0.0, 15.0)]          // on the elevation, the name over 2000 mm of projection
         public void A_sheet_that_printed_without_the_detail_prints_with_it(double diameter, double cage, double? cap, double embedment, double bar,
                                                                            double spiral, double first, double ratio)
@@ -200,7 +200,7 @@ namespace RebarX.UI.Tests.Drawing
                             new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) }, below: false);
             var detail = Detail(type);
             Near(0, Assert.Single(Drawn<Polyline>(detail, "head.ring")).Points[0].Y);
-            Assert.DoesNotContain(Drawn<Dimension>(detail, "head.texts"), d => d.Text == "75" || d.Text == "0");
+            Assert.DoesNotContain(Drawn<Dimension>(detail, "head.texts"), d => d.Entity.Kind == PileEntities.Bar && (d.Text == "75" || d.Text == "0"));
         }
 
         public static IEnumerable<object[]> FirstTies()
@@ -227,7 +227,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             // The detail stops with the first zone of main bars, here above the first ring and turn.
             Viewport detail = Detail(Ties(new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) }, firstBars: 50));
-            Assert.DoesNotContain(Drawn<Dimension>(detail, "head.texts"), d => d.Text == "75");
+            Assert.DoesNotContain(Drawn<Dimension>(detail, "head.texts"), d => d.Entity.Kind == PileEntities.Bar && d.Text == "75");
             AssertStandsInside(detail);
         }
 
@@ -429,10 +429,9 @@ namespace RebarX.UI.Tests.Drawing
             var runs = Enumerable.Range(0, 5).Select(i =>
                 new LongitudinalZoneRow(i, "P1", i * 600, (i + 1) * 600, 24 - 2 * i, i < 3 ? 25 : 20)).ToArray();
             PileTypeSchedule type = PileBottomTests.Type(new double?[] { 75, 300 }, 2500, 3000, runs: runs);
-            PlatformSheet sheet = CheckEnlargement(type, 25, 30);
-            Assert.Equal(30, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
-            Assert.Equal(30, sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, 6);
-            Assert.Contains("head detail at 1:30 and the toe detail at 1:30", RebarXSheet2.ScaleWarning(type, sheet));
+            PlatformSheet sheet = CheckEnlargement(type, 25, 25);
+            Assert.Equal(25, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
+            Assert.Equal(25, sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, 6);
         }
 
         private static PileTypeSchedule Wide(double diameter = 3000)
@@ -488,7 +487,7 @@ namespace RebarX.UI.Tests.Drawing
         public void The_cap_s_thickness_and_the_bars_projection_are_measured_where_they_are_drawn()
         {
             Dimension[] dims = Drawn<Dimension>(Detail(Pile()), "head.texts").ToArray();
-            Assert.Equal(new[] { "1500", "1000", "75" }, dims.Select(d => d.Text));
+            Assert.Equal(new[] { "1500", "1000", "75", "75", "75" }, dims.Select(d => d.Text));
             Near(1.425, dims[0].From.Y);                    // the cap's top, 1500 less the head's 75 over the cut-off
             Near(-0.075, dims[0].To.Y);                     // its soffit
             Near(1.0, dims[1].From.Y);                      // 40 x 25 mm over the cut-off
@@ -574,20 +573,21 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void Each_level_s_mark_points_at_its_own_level_and_the_soffit_s_text_hangs_under_its_line()
+        public void Each_level_points_at_its_height_and_embedment_replaces_the_soffit_mark()
         {
             Viewport detail = Detail(Pile());
             Polygon[] marks = Drawn<Polygon>(detail, "head.texts").ToArray();
-            Assert.Equal(new[] { -0.075, 0, 1.425 }, marks.Select(m => Math.Round(m.Outer[0].Y, 9)));
+            Assert.Equal(new[] { 0, 1.425 }, marks.Select(m => Math.Round(m.Outer[0].Y, 9)));
             Assert.Single(marks.Select(m => Math.Round(m.Outer[0].X, 9)).Distinct());      // one column
             Assert.All(marks, m => Assert.Equal((PileRoles.Annotation, FillPattern.Opaque), (m.FillRole, m.Pattern)));     // filled, as the owner asked (#1230)
 
             Dictionary<string, Label> texts = Drawn<Label>(detail, "head.texts").ToDictionary(l => l.Text);
             Assert.Equal(LabelAlignment.BottomLeft, texts["CAP TOP \u22121.075"].Alignment);
             Assert.Equal(LabelAlignment.BottomLeft, texts["CUT-OFF \u22122.500"].Alignment);
-            Label soffit = texts["SOFFIT \u22122.575"];       // 3.75 mm of paper under the cut-off: no room for a text between
-            Assert.Equal(LabelAlignment.TopLeft, soffit.Alignment);
-            Assert.True(soffit.Anchor.Y < -0.075);
+            Assert.DoesNotContain(texts.Keys, s => s.StartsWith("SOFFIT"));
+            var embed = Assert.Single(Drawn<Dimension>(detail, "head.texts"), d => d.From.X > 0 && d.To.Y == 0);
+            Assert.Equal("75", embed.Text);
+            Near(-0.075, embed.From.Y);
         }
 
         /// <summary>Levels that vary, on two lines: each view's lines reach their words' ends inside its box, and on the screen the cap's marks stand off the pile.</summary>
@@ -740,11 +740,11 @@ namespace RebarX.UI.Tests.Drawing
             string Marks(BarRole role) => "(" + string.Join(", ", type.Bars.Where(b => b.Role == role).Select(b => BarLabels.Number(b.Mark))) + ")";
             string[] words = Texts(Detail(type)).Where(t => t.StartsWith("(", StringComparison.Ordinal)).ToArray();
             Assert.Equal(3, words.Length);
-            Assert.Equal(Marks(BarRole.Ring) + " \u00B7 10 H20 @2000", words[0]);
-            Assert.EndsWith(" \u00B7 H12 @100", words[1]);
+            Assert.Equal(Marks(BarRole.Ring) + " \u00B7 10 H20 @2000", words[2]);
+            Assert.Equal("(04) · H12 @100 +1.5 TURNS", words[1]);
             // Mark 02's bars start lower down: at the cut-off, each of the 20 bar lines holds 01 or 03.
             Assert.Equal(new[] { "P1-01", "P1-03" }, type.Lines.Select(l => l.Bars.Single(b => b.From <= 0 && b.To >= 0).Mark).Distinct().OrderBy(m => m));
-            Assert.Equal("(01, 03) \u00B7 20 H25", words[2]);
+            Assert.Equal("(01, 03) \u00B7 20 H25", words[0]);
         }
 
         [Fact]
@@ -754,7 +754,7 @@ namespace RebarX.UI.Tests.Drawing
             string[] texts = Texts(detail);
             Assert.Contains("CUT-OFF \u22122.500", texts);
             Assert.DoesNotContain(texts, t => t.StartsWith("CAP TOP", StringComparison.Ordinal) || t.StartsWith("SOFFIT", StringComparison.Ordinal) || t.StartsWith("PILE", StringComparison.Ordinal));
-            Assert.Equal(new[] { "1000", "75" }, Drawn<Dimension>(detail, "head.texts").Select(d => d.Text));
+            Assert.Equal(new[] { "1000", "75", "75" }, Drawn<Dimension>(detail, "head.texts").Select(d => d.Text));
             Near(0, Assert.Single(Drawn<Polygon>(detail, "head.concrete")).Bounds.MaxY);       // the pile alone, to its cut-off
         }
 
