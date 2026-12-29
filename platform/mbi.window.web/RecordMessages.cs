@@ -32,9 +32,11 @@ namespace mbi.window.web
 
         internal EditService Edits { get; }
 
-        internal string Whole()
+        internal string TableId => body.Table.Schema.TableId;
+
+        internal string Whole(string opening)
         {
-            string id = body.Table.Schema.TableId;
+            string id = TableId;
             int row = session.Rows.FirstOrDefault();
             var shown = session.CellsOf(row).ToDictionary(c => c.Header, StringComparer.OrdinalIgnoreCase);
             int sheet = session.SheetRowOf(row);
@@ -70,7 +72,7 @@ namespace mbi.window.web
             }
 
             return WebMessages.Message(WebMessages.Record).Add("page", page).Add("id", id)
-                .Add("of", new JsonText().Add("project", project).Add("page", pageId)).Add("opening", body.Opening)
+                .Add("of", new JsonText().Add("project", project).Add("page", pageId)).Add("opening", opening)
                 .Add("undo", Edits.CanUndo).Add("redo", Edits.CanRedo).Add("topics", body.Topics.Select(Topic)).ToString();
         }
 

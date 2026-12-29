@@ -62,6 +62,36 @@ namespace Window.Web.Tests
             Assert.Throws<ArgumentNullException>(() => new WindowFrame(sent.Add, later.Enqueue, null));
 
         [Fact]
+        public void Reading_parts_adds_no_visit_and_missing_parts_leave_both_buttons_off()
+        {
+            using var frame = Start(false);
+            string place = WindowFrame.PlaceOf(project.Key, "ducts");
+            frame.TakeParts(place, new[] { "a", "b" }, "a");
+            frame.Changed();
+            Assert.Null(Run());
+            Assert.False(frame.OpenPart("missing"));
+            Assert.True(frame.OpenPart("b"));
+            Assert.DoesNotContain("No page before this one", Run("frame"));
+            frame.TakeParts(place, new[] { "a" }, "a");
+            string message = Run("frame");
+            Assert.Contains("No page before this one", message);
+            Assert.Contains("No page after this one", message);
+            Assert.False(frame.OpenPart("b"));
+        }
+
+        [Fact]
+        public void Opening_a_part_closes_the_sidebar_over_the_page()
+        {
+            using var frame = Start(false);
+            regions.Resize(600);
+            regions.Change(s => s.ToggleSidebar());
+            Assert.True(regions.SidebarOpen);
+            frame.TakeParts(WindowFrame.PlaceOf(project.Key, "ducts"), new[] { "a", "b" }, "a");
+            Assert.True(frame.OpenPart("b"));
+            Assert.False(regions.SidebarOpen);
+        }
+
+        [Fact]
         public void Only_visibility_changes_queue_a_frame()
         {
             using var frame = Start(false);

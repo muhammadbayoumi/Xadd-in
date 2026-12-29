@@ -106,6 +106,7 @@ namespace mbi.window.web
             frame.Pressing += EndTyping;
             frame.Settled += Settled;
             frame.BodyShown += Shown;
+            frame.PartShown += ShowTopic;
         }
 
         /// <summary>How many tables have a session.</summary>
@@ -317,6 +318,9 @@ namespace mbi.window.web
         private void Shown(FrameProject project, string id, PageData data)
         {
             if (open?.Name != WindowFrame.PlaceOf(project.Project.Key, id)) return;
+            if (data is RecordBody recordBody)
+                frame.TakeParts(open.Name, recordBody.Topics.Select(t => t.Id).ToArray(), recordBody.Opening);
+            else frame.TakeParts(open.Name, Array.Empty<string>(), null);
             Follow(project);
             var parts = PartsOf(data);
             if (parts == null) return;
@@ -485,9 +489,12 @@ namespace mbi.window.web
             });
         }
 
+        private void ShowTopic(string page, string topic) =>
+            send(WebMessages.Message(WebMessages.Topic).Add("page", page).Add("topic", topic).ToString());
+
         private void SendRecord()
         {
-            string text = record.Whole();
+            string text = record.Whole(frame.PartOf(open.Name));
             if (text == lastRecord) return;
             lastRecord = text;
             Deliver(recordTable, text);
@@ -549,6 +556,10 @@ namespace mbi.window.web
         internal FrameAnswer Receive(PageMessage message)
         {
             if (message.Name == WebMessages.Finished) return Finished(message.Number("turn"));
+            if (message.Name == WebMessages.Topic)
+                return frame.BringUpToDate() && !frame.PageDue && record != null && open.Name == message.Text("page") &&
+                    record.TableId == message.Text("table") && frame.OpenPart(message.Text("topic"))
+                    ? FrameAnswer.Done : FrameAnswer.Dropped;
             bool cursor = message.Name == WebMessages.Select;
             bool step = message.Name == WebMessages.Undo || message.Name == WebMessages.Redo;
             bool block = TableMessages.IsBlock(message.Name);
@@ -739,6 +750,7 @@ namespace mbi.window.web
             EndTyping();
             frame.Settled -= Settled;
             frame.BodyShown -= Shown;
+            frame.PartShown -= ShowTopic;
             foreach (UndoSteps steps in histories.Values) steps.Dispose();
             histories.Clear();
             foreach (Place place in places.ToList()) Close(place);
