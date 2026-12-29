@@ -433,15 +433,16 @@
   visibility: hidden;
 }
 
-.table:is(:only-child, :focus-within) .table-grid tr[data-current] > td:not(.table-left) {
+/* The row's shade and marker start at its left edge, including the optional row selector. */
+.table:is(:only-child, :focus-within) .table-grid tr[data-current] > td {
   background-image: linear-gradient(var(--color-tertiary), var(--color-tertiary));
 }
 
-.table:is(:only-child, :focus-within) .table-grid tr[data-current]:not([data-fault]) > td:not(.table-left, [data-picked]:not([data-cursor])):is([data-kind="inherited"], .table-new > *) {
+.table:is(:only-child, :focus-within) .table-grid tr[data-current]:not([data-fault]) > td:not([data-picked]:not([data-cursor])):is([data-kind="inherited"], .table-new > *) {
   color: var(--color-muted-foreground);
 }
 
-.table:is(:only-child, :focus-within) .table-grid tr[data-current]:not([data-fault]) > td[data-at="0"] {
+.table:is(:only-child, :focus-within) .table-grid tr[data-current]:not([data-fault]) > td:first-child {
   --edge: inset 3px 0 var(--color-brand-link);
 }
 
