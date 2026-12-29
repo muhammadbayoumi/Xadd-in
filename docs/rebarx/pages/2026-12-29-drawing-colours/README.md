@@ -6,7 +6,7 @@ Open [index.html](index.html). It shows three options beside today, in the four 
 
 ## The owner's answer, 2026-12-29
 
-None of the three: bars grey now, what is selected in the theme's colour, and a choice of colours in Settings (word for word on #2899). [grey.py](builder/grey.py) draws it: [Clay light](sheets/grey-clay-light.png), [Clay dark](sheets/grey-clay-dark.png), [Mint light](sheets/grey-mint-light.png), [Mint dark](sheets/grey-mint-dark.png). Each shows two ways to show the selected zone.
+None of the three: bars grey now, what is selected in the theme's colour, and a choice of colours in Settings (word for word on #2899). [grey.py](builder/grey.py) draws it: [Clay light](sheets/grey-clay-light.png), [Clay dark](sheets/grey-clay-dark.png), [Mint light](sheets/grey-mint-light.png), [Mint dark](sheets/grey-mint-dark.png). Each shows two ways to show the selected zone. Asked which is the default, the owner chose the first, against the light band they had chosen on #2898 while the bars were coloured: «الأسياخ تتلوّن», the zone's bars take the theme's colour. The band stays a choice in Settings.
 
 | Picture | What it shows |
 |---|---|
