@@ -1,4 +1,4 @@
-# 19-zones-too-short: printed by RebarX at `01db725c`
+# 19-zones-too-short: printed by RebarX at `d49ab880`
 
 **Against expected.json: matches**
 
@@ -9,7 +9,6 @@
 
 ## RebarX's findings
 
-- Warning Z-09: P1's last two rings are 925 mm apart from 0 to 9,000 mm. You entered 2,000 mm. Settings puts a ring at the bottom of each zone. Choose From top to leave it out.
 - Warning Z-01: Longitudinal zones cover 8 m of the 9 m cage. RebarX kept the zone lengths as entered, ending 1,000 mm short of the cage bottom. Either length could be wrong. Check Cage length in Pile types and Length in Longitudinal zones.
 
 ## Bar bending schedule

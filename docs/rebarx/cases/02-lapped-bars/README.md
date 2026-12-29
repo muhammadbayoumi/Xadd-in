@@ -29,8 +29,6 @@ RebarX gives this schedule exactly, with two notices: K-06 says where the two ba
 
 Mark 03 covers all 33 full spiral bars. The upper cage has 6 rings and the lower cage has «(06) · 4 H20 @2000, LAST 1925, TOP −14.075» (#2275).
 
-The problem that case 01's sheet has is here too: #1560.
-
 ## Clauses that fail
 
 - **At most half of the splices at one level (GEC 10 6.5, a recommendation): 100 %.** This is RebarX's own rule, not the input's: it laps every bar line at one level. It is in #1522's list.

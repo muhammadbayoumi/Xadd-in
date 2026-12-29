@@ -24,6 +24,20 @@ namespace mbi.samples
     /// </summary>
     public sealed class DuctX : IPagedProduct, IProduct
     {
+        public static GuideSketch SizeGuide()
+        {
+            const string role = "drawing.structure";
+            var edge = new StrokeStyle(role, LineKind.Solid, 1.5, SizeUnit.World);
+            var shapes = new Primitive[]
+            {
+                new Polyline(default, new[] { new Point2(33, 22), new Point2(177, 22), new Point2(177, 92), new Point2(33, 92) }, true, edge),
+                new Label(default, new Point2(105, 106), "Width", 13 * Label.CapHeightPerEm, SizeUnit.Device, LabelAlignment.Centre, 0, role),
+                new Label(default, new Point2(207, 57), "Height", 13 * Label.CapHeightPerEm, SizeUnit.Device, LabelAlignment.Centre, 0, role)
+            };
+            var scene = new Scene(default, new[] { new Layer("size", role, shapes, 0) }, 1, "size");
+            return new GuideSketch("Duct section", "Width across the top, Height along the right side.", scene, 240, 128);
+        }
+
         public const string DuctsPage = "ducts", FittingsPage = "fittings", SettingsPage = "settings", LossesPage = "losses", StartPage = "start";
         public const string DrawingTab = "drawing", IssuesTab = "issues", LossesItem = "losses-state";
 
@@ -255,8 +269,7 @@ namespace mbi.samples
                         return new TablesBody(
                             new RowChoice("Duct", RowsOf(Ducts).Where(d => d.Key.Length > 0).Select(d => new ChoiceRowItem(d.Key, d["Size"].IsBlank ? "Duct " + d.Key + " has no size." : null)),
                                           _duct, Choose, About(_duct)),
-                            new TablePart(Fittings).WithWords(new TablePartWords("Add fitting", "New fitting", "No fittings on this duct."))
-                                .Showing(row => IsOf(row["Duct"], duct)).WithNewRow(read => NextFitting(read, duct), "Duct", "No.").WithAfterDelete(Renumbered));
+                            FittingsOf(duct));
                     case SettingsPage:
                         return new RecordBody(
                             new TablePart(Settings).WithFallbacks(new[] { new BlankFallback("Air density", row => CellValue.FromNumber(1.2), "The usual density.") }),
@@ -279,6 +292,7 @@ namespace mbi.samples
                 }
             }
 
+            public void Opened(string pageId) { }
             public void Typing(TypedRow row)
             {
                 _open.Typed = row;
@@ -296,6 +310,11 @@ namespace mbi.samples
                 if (!row["Length"].IsBlank) yield return new ChoiceRowRun(string.Empty, row["Length"].Number.ToString(TableNumbers.Whole, CultureInfo.CurrentCulture) + " mm");
                 yield return new ChoiceRowRun(string.Empty, RowsOf(Fittings).Count(f => IsOf(f["Duct"], duct)) + " fittings", FallbackKind.Derived, "The rows of Fittings that name the duct.");
             }
+
+            private TablePart FittingsOf(string duct) =>
+                new TablePart(Fittings).WithWords(new TablePartWords("Add fitting", "New fitting", "No fittings on this duct."))
+                    .Showing(row => IsOf(row["Duct"], duct), duct).FollowingChoices(Ducts.TableId, FittingsOf)
+                    .WithNewRow(read => NextFitting(read, duct), "Duct", "No.").WithAfterDelete(Renumbered);
 
             // A new fitting is the chosen duct's, numbered after its last, those on their way to Excel counted too.
             private static NewRowFill NextFitting(NewRowRead read, string duct)

@@ -55,6 +55,8 @@ namespace Window.Web.Tests
         private sealed class Idle : IDisposable { public void Dispose() { } }
         public Task<T> Background<T>(Func<Task<T>> work) => work();
         bool IProjectWindow.IsTyping(OpenProject project) => problem != null;
+        private OpenProject visited;
+        void IProjectWindow.GoToTyping(OpenProject project) => visited = project;
         void IProjectWindow.EndTyping(OpenProject project, Action<string> ended) => ended(problem);
         void IProjectWindow.AskWhere(OpenProject project, Action<string, bool> chosen) => chosen(FileName, false);
         void IProjectWindow.AskWhatToOpen(Action<string> chosen) => chosen(FileName);
@@ -186,6 +188,7 @@ namespace Window.Web.Tests
             public event Action<string> BodyChanged { add { } remove { } }
             public PageData Body(string id) => new StartBody("Local");
             public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
+            public void Opened(string pageId) { }
             public void Typing(TypedRow row) { }
             public void Dispose() { }
         }
@@ -246,6 +249,8 @@ namespace Window.Web.Tests
             problem = "Missing value";
             Press(Button("project.save"));
             Wait(problem);
+            Press(Button("project.go-to-typing"));
+            Assert.Same(projects.All.Single(), visited);
             var close = Number("\"close\":");
             pages.Single().Content.Page("settings").Show(new PageBanner("local", "Local"));
             frame.Open(frame.ProjectKey, "settings");
@@ -351,6 +356,7 @@ namespace Window.Web.Tests
             public event Action<string> BodyChanged { add { } remove { } }
             public PageData Body(string id) => new StartBody("Local");
             public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
+            public void Opened(string pageId) { }
             public void Typing(TypedRow row) { }
             public void Dispose() { }
         }
@@ -435,6 +441,7 @@ namespace Window.Web.Tests
             public WriteResult ReadQuestions(out string questions) => throw new NotSupportedException();
             public WriteResult WriteQuestions(string questions) => throw new NotSupportedException();
             public string WriteResults(ProjectFileResults results) => throw new NotSupportedException();
+            public WriteResult CanSave() => throw new NotSupportedException();
             public WriteResult Save() => throw new NotSupportedException();
             public void Show() => throw new NotSupportedException();
         }

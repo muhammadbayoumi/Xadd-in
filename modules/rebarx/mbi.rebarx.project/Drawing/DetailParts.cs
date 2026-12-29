@@ -127,6 +127,59 @@ namespace mbi.rebarx.ui.drawing
             }
         }
 
+        // A tall stack may show several more bar ends. Order their rows by the actual
+        // dots, leaving enough rows under each for the remainder. All slopes start at
+        // the face and end at the same bend, so they keep that order across the gap. A dot
+        // lower than under, the top of a level's words beside the face, has its leader rise
+        // over them inside the pile first.
+        internal static IEnumerable<Primitive> OrderedCallouts(Paper paper, double face, double text, double first,
+                                                               double spare, IEnumerable<DetailCallout> callouts,
+                                                               double under = double.NegativeInfinity)
+        {
+            double row = first;
+            var dots = new List<(DetailCallout Name, double At)>();
+            foreach (var name in callouts)
+            {
+                double at = name.Places.Select(p => Math.Min(Math.Max(row, p.Low), p.High))
+                                .OrderByDescending(y => dots.All(d => Math.Abs(d.At - y) >= DotMm))
+                                .ThenBy(y => Math.Abs(y - row)).First();
+                dots.Add((name, at));
+                row -= name.Words.Split('\n').Length * RowMm;
+            }
+            row = first;
+            // A dot that the raised leaders would pass rises with them, so that none crosses it at the face.
+            var levels = dots.Select(d => d.At).Distinct().OrderBy(at => at).ToList();
+            int below = levels.Count(at => at < under);
+            while (below > 0 && below < levels.Count && levels[below] < under + 0.5 * below + 0.3) below++;
+            double raised = below == 0 ? double.NegativeInfinity : levels[below - 1];
+            double rise = dots.Where(d => d.At <= raised).Select(d => d.Name.X).DefaultIfEmpty().Max();
+            foreach (var level in dots.GroupBy(d => d.At).OrderByDescending(g => g.Key))
+            {
+                double dot = level.Key;
+                double drop = Math.Min(spare, Math.Max(0, row - dot));
+                row -= drop;
+                spare -= drop;
+                var left = level.OrderBy(d => d.Name.X).First().Name;
+                yield return new Marker(left.Entity, paper.P(left.X, dot), MarkerKind.Dot, DotMm, SizeUnit.Paper, PileRoles.Annotation);
+                yield return new Polyline(left.Entity, dot <= raised
+                    ? new[] { paper.P(left.X, dot), paper.P(rise, dot), paper.P(face, under + 0.5 * below--), paper.P(text - Bend, row), paper.P(text - LeaderShort, row) }.Distinct().ToArray()
+                    : dot == row
+                    ? new[] { paper.P(left.X, dot), paper.P(text - LeaderShort, row) }
+                    : new[] { paper.P(left.X, dot), paper.P(face, dot), paper.P(text - Bend, row), paper.P(text - LeaderShort, row) }, false, Leader);
+                foreach (var item in level)
+                {
+                    var name = item.Name;
+                    if (name.X > left.X)
+                        yield return new Marker(name.Entity, paper.P(name.X, dot), MarkerKind.Dot, DotMm, SizeUnit.Paper, PileRoles.Annotation);
+                    foreach (string line in name.Words.Split('\n'))
+                    {
+                        yield return new Label(name.Entity, paper.P(text, row), line, TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation);
+                        row -= RowMm;
+                    }
+                }
+            }
+        }
+
         /// <summary>
         /// The spiral's stretches between two depths, mm, as true helixes about x = 0 with the cut-off at y = 0
         /// (<see cref="Helix"/>): each half turn that ends inside, its front at the bar's width at the scale and its back
@@ -165,12 +218,12 @@ namespace mbi.rebarx.ui.drawing
             return (lines, callouts);
         }
 
-        // A boundary ring belongs to the zone that placed it (#1532, #1459).
+        // A boundary ring belongs to the zone that placed it (#1532, #1459). The rings hold the one in the pile cap; the gaps are the pile's (#2858).
         internal static (IReadOnlyList<string> Marks, CageRing[] Rings, string First, string Last) RingZone(PileTypeSchedule type, RingZoneRow zone)
         {
             CageZone made = type.Zones.First(z => z.Table == PileTables.Rings && z.Row == zone.Row);
             CageRing[] rings = made.Placements == null ? Array.Empty<CageRing>() : type.Rings.Where(r => made.Placements.Contains(r.Placement)).ToArray();
-            var gaps = BarLabels.RingGaps(rings.Select(r => r.At).ToArray(), zone.Spacing);
+            var gaps = BarLabels.RingGaps(rings.Where(r => !r.Placement.InCap).Select(r => r.At).ToArray(), zone.Spacing);
             return (made.Marks, rings, gaps.First, gaps.Last);
         }
 

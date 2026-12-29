@@ -14,7 +14,7 @@ type Shape = SVGPathElement | SVGTextElement;
 const shapes = (svg: SVGSVGElement) => svg.querySelectorAll<Shape>('path[data-entity], text[data-entity]');
 
 // Check the whole drawing while it is still in a detached XML document.
-function read(text: string): SVGSVGElement {
+export function read(text: string): SVGSVGElement {
   const svg = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
   if (!(svg instanceof SVGSVGElement)) throw new Error('The drawing is not an <svg>.');
   const allowed = ['svg', 'g', 'clipPath', 'path', 'text'];
@@ -88,7 +88,32 @@ function entityAt(svg: SVGSVGElement, point: DOMPoint): string {
   return entity;
 }
 
-function mark(svg: SVGSVGElement, selected: Shape[], layer: 'halo' | 'ink'): SVGElement {
+// The room of a stroke that lies across the page, to the nearest one that lies over or under it. The turns of a spiral meet at
+// their ends, so it is measured between their centres, the dashed returns among them. A spiral's last turn can be a short one.
+// Read the geometry together once, before either copy enters the drawing.
+function spacing(selected: Shape[]): Map<Shape, number> {
+  const lines: { shape: Shape, centre: number, left: number, right: number }[] = [];
+  const gaps = new Map<Shape, number>();
+  for (const shape of selected) {
+    if (!(shape instanceof SVGPathElement) || !shape.hasAttribute('stroke') || shape.closest('[data-anchor]')) continue;
+    const { x, y, width, height } = shape.getBBox();
+    if (width <= height) continue;
+    lines.push({ shape, centre: y + height / 2, left: x, right: x + width });
+  }
+  lines.sort((a, b) => a.centre - b.centre);
+  lines.forEach((line, i) => {
+    let over = i - 1;
+    while (over >= 0 && (lines[over]!.left >= line.right || line.left >= lines[over]!.right)) over--;
+    const above = lines[over];
+    if (!above) return;
+    const gap = line.centre - above.centre;
+    gaps.set(above.shape, Math.min(gaps.get(above.shape) ?? Infinity, gap));
+    gaps.set(line.shape, gap);
+  });
+  return gaps;
+}
+
+function mark(svg: SVGSVGElement, selected: Shape[], layer: 'halo' | 'ink', gaps: Map<Shape, number>): SVGElement {
   const group = document.createElementNS(svg.namespaceURI, 'g') as SVGGElement;
   group.setAttribute('class', 'mark ' + layer);
   // Share the copies of the enclosing groups, including their clipping paths.
@@ -108,6 +133,11 @@ function mark(svg: SVGSVGElement, selected: Shape[], layer: 'halo' | 'ink'): SVG
     copy.removeAttribute('data-entity');
     const style = getComputedStyle(shape);
     copy.style.setProperty('--own', style.stroke === 'none' ? '0px' : style.strokeWidth);
+    const gap = gaps.get(shape);
+    if (gap !== undefined) {
+      copy.classList.add('spaced');
+      copy.style.setProperty('--gap', `${gap}px`);
+    }
     if (style.fill !== 'none' && Number(style.fillOpacity) === 1) copy.classList.add('solid');
     copyGroup(shape.parentElement!).append(copy);
   }
@@ -275,14 +305,18 @@ export class DrawingView {
   }
 
   marked(entities: string[]) {
+    // The user is looking at what they pressed: the drawing stays under the pointer.
+    const pressed = !this.fromWindow && !!this.picked && entities.includes(this.picked);
     this.asked = this.waits && entities;
     this.pick(entities[0] ?? '', true, false, entities);
     this.fromWindow = !!this.picked;
-    if (!this.place || !this.marks.length) return;
+    if (pressed || !this.place || !this.marks.length) return;
     const box = this.box.getBoundingClientRect(), ink = this.marks[1].getBoundingClientRect();
-    const shift = (low: number, high: number) => low < 0 ? low - 16 : high > 0 ? high + 16 : 0;
-    const dx = shift(ink.left - box.left, ink.right - box.right);
-    const dy = shift(ink.top - box.top, ink.bottom - box.bottom);
+    // Marks larger than the view move it only where none of them is in it.
+    const shift = (low: number, high: number, size: number, room: number) =>
+      size > room && low < room && high > -room ? 0 : low < 0 ? low - 16 : high > 0 ? high + 16 : 0;
+    const dx = shift(ink.left - box.left, ink.right - box.right, ink.width, box.width);
+    const dy = shift(ink.top - box.top, ink.bottom - box.bottom, ink.height, box.height);
     if (dx || dy) this.pan(dx, dy);
   }
 
@@ -307,10 +341,15 @@ export class DrawingView {
     this.draw();
     // Clone only after placement has restored the selected name and scaled its group.
     if (svg && selected.length) {
-      this.marks = [mark(svg, selected, 'halo'), mark(svg, selected, 'ink')];
+      const gaps = spacing(selected);
+      this.marks = [mark(svg, selected, 'halo', gaps), mark(svg, selected, 'ink', gaps)];
       this.fixed = [...this.originals, ...this.marks.flatMap(fixedIn)];
       this.widen();
-      svg.append(...this.marks);
+      // In a short stack the halo of a stroke can reach the last digit of a fixed label.
+      const above = this.several && this.box.closest('.drawing-first') && selected.every(shape => shape.localName === 'path')
+        ? this.originals.find(each => each.words && each.group.parentNode === svg)?.group : null;
+      if (above) above.before(...this.marks);
+      else svg.append(...this.marks);
     }
     if ((changed || navigate) && notify) this.onPick(entity);
   }

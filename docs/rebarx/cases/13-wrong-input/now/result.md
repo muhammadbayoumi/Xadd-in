@@ -1,4 +1,4 @@
-# 13-wrong-input: printed by RebarX at `01db725c`
+# 13-wrong-input: printed by RebarX at `d49ab880`
 
 **Against expected.json: matches**
 
@@ -10,7 +10,6 @@
 ## RebarX's findings
 
 - Warning V-06: P1's cage is 9 mm long, shorter than the pile is wide, 1,200 mm. It looks typed in metres. Bar lengths follow the zones. Type it in mm: Cage length in Pile types.
-- Warning Z-09: P1's last two rings are 925 mm apart from 0 to 9,000 mm. You entered 2,000 mm. Settings puts a ring at the bottom of each zone. Choose From top to leave it out.
 - Warning Z-01: P1's longitudinal, spiral and ring zones add up to 9,000 mm, but its cage is 9 mm long. RebarX kept the zone lengths as entered, ending 8,991 mm past the cage bottom. Either length could be wrong. Check Cage length in Pile types and Length in Longitudinal zones, Spiral zones and Ring zones.
 
 ## Bar bending schedule

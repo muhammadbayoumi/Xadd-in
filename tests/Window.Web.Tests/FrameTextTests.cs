@@ -40,6 +40,7 @@ namespace Window.Web.Tests
         public event Action<string> BodyChanged { add { } remove { } }
         public PageData Body(string id) => throw new InvalidOperationException();
         public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
+        void IProductPages.Opened(string pageId) { }
         void IProductPages.Typing(TypedRow row) { }
 
         private static XElement Read(string json)

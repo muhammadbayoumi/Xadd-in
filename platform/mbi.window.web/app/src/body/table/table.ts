@@ -1,6 +1,6 @@
 // One table on the page, with no React: the header, the rows in view and the look of the new-row line. It keeps what the window
 // sent, and works out only where things stand. Text goes in as text.
-import type { BodyToPage, Column, RowStatus, More } from '../messages';
+import { openTab, type BodyToPage, type Column, type RowStatus, type More } from '../messages';
 import { shapes } from '../../lucide';
 import { Selection } from './selection';
 import { copy, copiedColumns } from './clipboard';
@@ -26,9 +26,11 @@ interface Send {
   typed(cell: Spot, text: string, edit: number, back: boolean): void;
   /** A cell that was open is not any more. What it took is sent after this. */
   closed(): void;
+  drawn(): void;
 }
 
 const rowHeight = 34; // v26. Always the same, so a row stands at its number times this, and nothing is measured.
+const minimumView = 2 * rowHeight; // The heading and one whole row.
 const around = 8; // Rows kept in the page above and below those in view.
 const pad = 16; // A cell's two sides.
 const spare = 4; // What each cell gives up of them where the columns lack room, for no scrollbar or for more in sight beside it: table.css, data-tight.
@@ -117,7 +119,12 @@ function make<Tag extends keyof HTMLElementTagNameMap>(tag: Tag, name: string, p
   return element;
 }
 
+const sizeOf = ({ clientWidth, clientHeight }: HTMLElement) => `${clientWidth} ${clientHeight}`;
+
 export class Table {
+  // Several cards share one page scroll. On a new size only the last cell brought into view moves it, if it was in sight before. The
+  // browser scrolls by itself too when a card has a new height, so the places after it do not tell what was in sight.
+  private static readonly pages = new WeakMap<HTMLElement, { card: HTMLElement; seen: boolean; size: string }>();
   private head!: Head;
   private readonly problems: Problems;
   private pressedBin?: HTMLButtonElement;
@@ -128,6 +135,10 @@ export class Table {
   private readonly card: HTMLElement;
   private readonly sizes: ResizeObserver;
   private sizing = 0;
+  private viewHeight = 0;
+  private viewWidth = 0;
+  // The cursor went to a cell while something hid the page: a press on the expanded drawing. The cell comes into view with the page.
+  private owed = false;
   private readonly pen = document.createElement('canvas').getContext('2d')!;
   private readonly widths = new Map<string, number>();
   private columns: Column[] = [];
@@ -250,12 +261,16 @@ export class Table {
     });
     this.card.addEventListener('keydown', (event) => this.press(event));
     this.card.addEventListener('mousedown', (event) => this.point(event));
-    this.card.addEventListener('scroll', () => this.draw());
+    this.card.addEventListener('scroll', () => {
+      this.draw();
+      this.look();
+    });
     this.card.addEventListener('input', () => this.cover());
     // The pane has the window's size, and nothing here changes it: what follows from it is done at once, so no picture shows the
     // columns of before. The card's own size also follows from what is done here, by a scrollbar or the words under it. The browser
     // reports it as an error when that changes again while it is being told, so what follows from the card waits for the next picture.
     const pane = root.parentElement!;
+    pane.addEventListener('scroll', () => this.look(), { signal: this.events.signal });
     this.sizes = new ResizeObserver((changes) => {
       if (changes.some(({ target }) => target === pane)) return this.sized();
       cancelAnimationFrame(this.sizing);
@@ -267,11 +282,20 @@ export class Table {
 
   private sized() {
     this.listStops();
-    if (!this.grid) return;
+    // While a pane over the whole window hides the card, it has no size. What was in sight before counts when it is back.
+    if (!this.grid || !this.card.clientHeight) return;
+    // The box already has its new size. Use the previous size and column widths with the user's latest scroll.
+    const rowSeen = this.owed || this.away(this.viewHeight) === 0;
+    const page = Table.pages.get(this.root.parentElement!), current = page?.card === this.card, seen = current && page.seen;
+    const columnSeen = this.owed || Math.abs(this.sideways(this.viewWidth)) < 1;
+    this.owed = false;
     this.fit();
-    this.draw();
     // A name can be cut now, or no longer.
     this.speak();
+    this.keepInView(rowSeen, columnSeen);
+    this.draw();
+    if (current) this.keepOnPage(seen);
+    this.send.drawn();
   }
 
   close() {
@@ -401,7 +425,8 @@ export class Table {
     } else if (editing && (head.none !== undefined || rows.some(row => row.id === editing.row && row.state === 'deleting') || (editing.row !== this.lineId && !order.includes(editing.row)) ||
       !head.columns.some(({ name }) => name === editing.column))) this.finish(false, true);
     if (initial && !adds && draft && draft.row < 0 && !order.includes(draft.row)) this.suspended = draft;
-    const restore = adds && this.suspended ? this.suspended : initial ? draft : undefined;
+    const returning = draft && !editing && held.has(draft.row) && !this.order.includes(draft.row);
+    const restore = adds && this.suspended ? this.suspended : initial || returning ? draft : undefined;
     const creation = restore && restore.row < 0 && !order.includes(restore.row);
     this.lineId = adds ? (creation ? restore.row : this.lineId || nextLine()) : 0;
     this.readOnly = head.readOnly;
@@ -433,6 +458,7 @@ export class Table {
     this.card.querySelector('.table-grid, .table-none')?.remove();
     this.grid = null;
     if (head.none !== undefined) {
+      this.card.style.minHeight = this.root.style.minHeight = '';
       this.card.prepend(make('p', 'table-none'));
       this.card.firstElementChild!.textContent = head.none;
       this.picked.take([], [], 0);
@@ -440,6 +466,7 @@ export class Table {
       this.moved();
       return;
     }
+    this.card.style.minHeight = `${minimumView}px`;
     this.build(head);
     this.picked.take(this.order, this.columns.map((column) => column.name), this.lineId, initial ? cursor : undefined);
     this.measure();
@@ -457,6 +484,7 @@ export class Table {
     if (!this.editing && this.deferred) this.finish();
     else if (!this.editing && restore) this.restoreDraft(restore);
     this.moved();
+    this.send.drawn();
   }
 
   // The new-row line takes a new id where its own is from another choice.
@@ -556,6 +584,7 @@ export class Table {
     }
     this.draw();
     this.moved();
+    this.send.drawn();
   }
 
   // ---- What stands always ----
@@ -601,7 +630,24 @@ export class Table {
       make('span', '', cell).textContent = column.title;
       if (column.mark) cell.append(sign(column.mark));
       say(cell, column.note ?? column.tip);
+      if (head.about) cell.dataset.about = '';
       return cell;
+    });
+    row.addEventListener('mousedown', event => {
+      if (event.button !== 0) return;
+      // Default focus would report the old column, even on a heading with no action.
+      event.preventDefault();
+      const cell = event.target instanceof Element && event.target.closest('th');
+      if (!head.about || !cell) return;
+      const at = this.heads.indexOf(cell);
+      if (at < 0) return;
+      if (this.picked.cursor) {
+        this.picked.go(this.picked.index, at);
+        this.focusCell();
+        this.reveal();
+        this.flush();
+      }
+      openTab(head.about);
     });
     if (head.deletes) make('th', 'table-action', row).setAttribute('aria-hidden', 'true');
     this.body = make('tbody', '', grid);
@@ -709,7 +755,21 @@ export class Table {
     return signBefore(column) || (column.side === 'left' && choices(column)) ? Math.max(title + (column.mark ? signRoom : 0), body + room) : Math.max(title, body) + room;
   }
 
+  // Raise the whole table's floor so the next table follows its words. Only the card's client area
+  // can give up space: its border and any horizontal scrollbar stay outside the two visible rows.
+  private roomForRow() {
+    if (!this.grid) return;
+    const last = this.words.hidden ? this.card : this.words;
+    const height = last.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top;
+    this.root.style.minHeight = `${height - this.card.clientHeight + minimumView}px`;
+  }
+
   private fit() {
+    this.fitColumns();
+    this.roomForRow();
+  }
+
+  private fitColumns() {
     const left = this.numbered ? leftWidth : 0, room = this.card.clientWidth - left - this.actionWidth;
     const least = this.least.map((width, at) => this.wide(at, width));
     const full = least.reduce((sum, width) => sum + width, 0), tight = full > room;
@@ -931,6 +991,7 @@ export class Table {
       this.words.replaceChildren(line);
     }
     this.words.hidden = !words;
+    this.roomForRow();
     if (seen && this.away() !== 0) {
       this.card.scrollTop += this.away();
       this.draw();
@@ -938,8 +999,9 @@ export class Table {
   }
 
   /** How far the view has to go down, or up below 0, to show the current row whole. */
-  private away() {
-    const top = this.picked.index * rowHeight - this.card.scrollTop, room = this.card.clientHeight - 2 * rowHeight;
+  private away(height = this.card.clientHeight) {
+    // When even one row cannot fit, leave its top below the heading.
+    const top = this.picked.index * rowHeight - this.card.scrollTop, room = Math.max(0, height - 2 * rowHeight);
     const down = top < 0 ? top : Math.max(0, top - room);
     // On a screen of 125 % the browser rounds where it is scrolled to a part of a pixel.
     return this.picked.index < 0 || Math.abs(down) < 1 ? 0 : down;
@@ -978,6 +1040,36 @@ export class Table {
 
   get editing() { return !!this.editor.spot; }
 
+  /** Confirm the value without moving off the row the page action will use. */
+  confirmCell(event?: KeyboardEvent) {
+    if (event) this.editor.leaves(event);
+    this.finish(false, true);
+  }
+
+  tellCursor() {
+    this.flush();
+    return this.picked.cursor;
+  }
+
+  atCell(row: number, column: string) {
+    const spot = this.picked.cursor;
+    return spot && spot.row === (row || this.lineId) && spot.column === column &&
+      this.grid?.querySelector('[data-cursor]')?.checkVisibility() &&
+      (this.grid === document.activeElement || this.editor.label.contains(document.activeElement));
+  }
+
+  replay(key: KeyboardEvent | string) {
+    if (!this.here || !this.grid?.querySelector('[data-cursor]')) return;
+    if (typeof key === 'string') {
+      if (!this.editing) this.open(true);
+      this.editor.insert(key);
+      return;
+    }
+    this.dismiss();
+    this.press(key);
+    if (!key.defaultPrevented && this.editing) this.editor.replay(key);
+  }
+
   /** Whether that message would take away the row of the cell that is open. */
   losesCell(message: BodyToPage['table' | 'rows' | 'answer']) {
     const { spot } = this.editor;
@@ -987,6 +1079,9 @@ export class Table {
   }
 
   get focused() { return this.here; }
+  get connected() { return this.root.isConnected; }
+  /** Whether it was filled, and has no cell in that column to give. */
+  lacks(column: string) { return this.columns.length > 0 && !(this.grid && this.columns.some(({ name }) => name === column)); }
 
   notice(text: string, error = false) {
     this.error = error;
@@ -1050,10 +1145,12 @@ export class Table {
     }
     const row = this.rows.get(cursor.row), cell = row?.cells[at] ?? { text: '' }, column = this.columns[at];
     this.reveal();
-    this.editor.open(cursor, row ? `${column.title}, ${row.cells[0].text}` : column.title, column.side === 'right',
-      faultOf(cell) === 'error', cell.open ?? cell.text, select, restored);
-    this.cover();
+    this.editor.prepare(cursor, row ? `${column.title}, ${row.cells[0].text}` : column.title, column.side === 'right',
+      faultOf(cell) === 'error', cell.open ?? cell.text, restored);
+    // Without a position the box stands below the grid and a temporary scrollbar changes what cover sees.
     this.position();
+    this.editor.show(select);
+    this.cover();
   }
 
   private position() {
@@ -1208,27 +1305,61 @@ export class Table {
     this.reveal();
   }
 
+  private sideways(width = this.card.clientWidth) {
+    const at = this.picked.at;
+    if (at < this.fixed) return 0;
+    const left = this.starts[at] - this.card.scrollLeft - this.starts[this.fixed];
+    const right = this.starts[at + 1] - this.card.scrollLeft - width + this.actionWidth;
+    // If the two ends cannot fit together, show the end where the value stands.
+    if (right > left) {
+      const side = this.rows.get(this.picked.cursor!.row)?.cells[at].side ?? this.columns[at].side;
+      if (side === 'right') return right;
+    }
+    return Math.min(left, Math.max(0, right));
+  }
+
+  private keepInView(vertical: boolean, horizontal: boolean) {
+    // The first size can change before the browser tells of it.
+    this.viewHeight = this.card.clientHeight;
+    this.viewWidth = this.card.clientWidth;
+    if (this.picked.index < 0) return;
+    const down = vertical && this.away(), across = horizontal && this.sideways();
+    if (down) this.card.scrollTop += down;
+    if (across) this.card.scrollLeft += across;
+  }
+
   /** Brings the current cell into view, whole and by the least move, and draws: the browser would tell of the scroll later. */
   private reveal() {
+    this.owed = !this.card.clientHeight;
     // First the words, since the card has the room that they leave.
     this.speak();
-    const { index, at } = this.picked, { card } = this;
-    if (index >= 0) {
-      const down = this.away();
-      if (down !== 0) card.scrollTop += down;
-      const stays = this.starts[this.fixed], from = this.starts[at], to = this.starts[at + 1], along = card.scrollLeft;
-      if (at >= this.fixed && from - along < stays) card.scrollLeft = from - stays;
-      else if (at >= this.fixed && to - along > card.clientWidth - this.actionWidth) card.scrollLeft = Math.min(from - stays, to - card.clientWidth + this.actionWidth);
-    }
+    this.keepInView(true, true);
     this.draw();
-    const cell = this.grid!.querySelector('[data-cursor]'), body = this.root.parentElement!;
-    // Of several tables of a page each is as high as its rows, and the page scrolls.
-    if (cell && body.scrollHeight > body.clientHeight) {
+    this.keepOnPage(true);
+    this.moved();
+  }
+
+  private keepOnPage(keep: boolean) {
+    const body = this.root.parentElement!, cell = this.grid!.querySelector('[data-cursor]');
+    if (keep && cell) {
       const { top, bottom } = cell.getBoundingClientRect(), view = body.getBoundingClientRect();
       if (top < view.top) body.scrollTop -= view.top - top;
       else if (bottom > view.bottom) body.scrollTop += bottom - view.bottom;
     }
-    this.moved();
+    Table.pages.set(body, { card: this.card, seen: keep || this.inSight(), size: sizeOf(body) });
+  }
+
+  private inSight() {
+    const cell = this.grid?.querySelector('[data-cursor]');
+    if (!cell || this.away() !== 0) return false;
+    const { top, bottom } = cell.getBoundingClientRect(), view = this.root.parentElement!.getBoundingClientRect();
+    return top > view.top - 1 && bottom < view.bottom + 1;
+  }
+
+  // The user scrolled, or the browser did. A new size that sized() has not heard of yet is no scroll of the user's.
+  private look() {
+    const body = this.root.parentElement!, page = Table.pages.get(body);
+    if (page?.card === this.card && page.size === sizeOf(body)) page.seen = this.inSight();
   }
 
   focusCell() {
@@ -1293,7 +1424,11 @@ export class Table {
     this.grid.focus({ preventScroll: true });
     const index = row === this.newRow ? this.order.length : Number(row!.getAttribute('aria-rowindex')) - 2, whole = cell.dataset.at === undefined;
     if (whole) this.picked.whole(index, event.shiftKey);
-    else this.picked.go(index, Number(cell.dataset.at), event.shiftKey);
+    else {
+      const at = Number(cell.dataset.at);
+      const start = row === this.newRow && this.typed.length && !this.typed.includes(at) ? this.typed[0] : at;
+      this.picked.go(index, start, event.shiftKey);
+    }
     this.reveal();
     this.stopDrag();
     // The new-row line begins no range.
@@ -1302,8 +1437,8 @@ export class Table {
       return;
     }
     const ending = new AbortController(), view = this.card.ownerDocument.defaultView!;
-    const from = begun!;
-    let { clientX: x, clientY: y } = event, drags = false;
+    const from = begun!, { scrollTop, scrollLeft } = this.card;
+    let { clientX: x, clientY: y } = event, drags = false, turned = false;
     const follow = (move: MouseEvent) => {
       ({ clientX: x, clientY: y } = move);
       if (Math.max(Math.abs(x - event.clientX), Math.abs(y - event.clientY)) > still) {
@@ -1313,8 +1448,11 @@ export class Table {
       }
     };
     const step = () => {
-      // A press can move the rows under a pointer that stands still, by a row that it made in the table above.
-      if (!drags) return;
+      // The wheel turned in this press starts a drag under a still pointer too. No other scroll does: the view can still glide from
+      // a turn before the press, and a row that the press made in the table above moves the card.
+      if (!drags && (!turned || (this.card.scrollTop === scrollTop && this.card.scrollLeft === scrollLeft))) return;
+      drags = true;
+      opens = false;
       const { left, top } = this.card.getBoundingClientRect();
       const inside = x - left - this.card.clientLeft, along = inside < this.starts[this.fixed] ? inside : inside + this.card.scrollLeft;
       const to = Math.floor((y - top - this.card.clientTop - rowHeight + this.card.scrollTop) / rowHeight);
@@ -1332,6 +1470,7 @@ export class Table {
       ending.abort();
     };
     view.addEventListener('mousemove', follow, { signal: ending.signal });
+    view.addEventListener('wheel', () => { turned = true; }, { signal: ending.signal, passive: true });
     view.addEventListener('mouseup', (up) => {
       follow(up);
       step();

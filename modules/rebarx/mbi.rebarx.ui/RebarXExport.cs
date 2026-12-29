@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using mbi.cad;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
 using mbi.platform.modules;
+using mbi.platform.validation;
 using mbi.rebarx.core;
 using mbi.rebarx.pages;
 using mbi.rebarx.ui.drawing;
@@ -49,17 +51,82 @@ namespace mbi.rebarx.ui
 
         private readonly IDialogs _dialogs;
         private readonly IModuleLog _log;
+        private readonly Func<IValidationScheduler> _background;
+        private static readonly CadWarmup SharedWarmup = new CadWarmup(WarmCad);
+        private readonly CadWarmup _warmup;
+
+        /// <summary>
+        /// Loads the CAD library before the first export needs it (#2583): one attempt in a process, on the host's background, since a module queues no work of
+        /// its own (guard G13). Where the host gives none, and where the attempt fails, the export loads the library itself, as it did before.
+        /// Nobody waits for it: a press that comes while it runs uses the library beside it. What ACadSharp 3.8.67 shares between threads is made by .NET's own
+        /// locks, or is a concurrent map; the one flag that is neither belongs to the writer of R2007 files, which is not used here.
+        /// </summary>
+        internal sealed class CadWarmup
+        {
+            private readonly Action _warm;
+            private readonly object _gate = new object();
+            private Task _attempt;
+
+            internal CadWarmup(Action warm) => _warm = warm;
+
+            internal Task Start(IValidationScheduler background)
+            {
+                lock (_gate)
+                {
+                    if (_attempt != null || background == null) return _attempt ?? Task.CompletedTask;
+                    try
+                    {
+                        _attempt = background.Background(() =>
+                        {
+                            // The method that names mbi.cad is compiled at this call, so inside the try too.
+                            try { _warm(); }
+                            catch (Exception) { } // The real write still tries and reports its own errors.
+                            return Task.FromResult(true);
+                        });
+                    }
+                    catch (Exception)
+                    {
+                        // It could not be started.
+                        _attempt = Task.CompletedTask;
+                    }
+                    return _attempt;
+                }
+            }
+        }
+
+        /// <summary>The native window shows Drawing: the CAD library can be loaded meanwhile.</summary>
+        /// <param name="background">The host's background; null for none.</param>
+        internal static void DrawingShown(IValidationScheduler background) => SharedWarmup.Start(background);
+
+        private static void WarmCad()
+        {
+            var blank = new Sheet(SheetSize.A4, Array.Empty<Viewport>());
+            using (var dwg = new MemoryStream())
+            using (var dxf = new MemoryStream())
+                SheetCad.WriteDwgWithDxf(dwg, blank)(dxf);
+        }
 
         /// <param name="dialogs">The host dialogs, or null when there is no one to ask where to save.</param>
         /// <param name="log">Where a failure is written, with the exception's type and never its message, which may hold a path; null leaves it unwritten.</param>
-        internal RebarXExport(IDialogs dialogs, IModuleLog log)
+        /// <param name="background">Gives the host's background, asked for as Drawing is shown; null, or a null one, where the host has none.</param>
+        /// <param name="warmup">The shared CAD warmup unless a test supplies its own.</param>
+        internal RebarXExport(IDialogs dialogs, IModuleLog log, Func<IValidationScheduler> background = null, CadWarmup warmup = null)
         {
+            _background = background;
             _dialogs = dialogs;
             _log = log;
+            _warmup = warmup ?? SharedWarmup;
         }
 
         /// <summary>The export writes all of a type's sheets together: this is the split's condition.</summary>
         public bool Can(RebarXSheets sheets, string mark)
+        {
+            // The web page calls Can only when showing Drawing. Native button queries also run at startup, and call CanExport.
+            _warmup.Start(_background?.Invoke());
+            return CanExport(sheets, mark);
+        }
+
+        internal static bool CanExport(RebarXSheets sheets, string mark)
         {
             return sheets?.SheetOf(mark, out _) != null
                 && (!sheets.NeedsSectionsSheet(mark) || sheets.SectionsSheetOf(mark, out _) != null)
@@ -135,9 +202,14 @@ namespace mbi.rebarx.ui
                 foreach (KeyValuePair<string, Sheet> one in files)
                 {
                     Sheet drawn = one.Value;
-                    targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => SheetCad.WriteDwg(stream, drawn)));
-                    // The DXF beside the DWG, with the same name.
-                    targets.Add(new KeyValuePair<string, Action<Stream>>(Path.ChangeExtension(one.Key, ".dxf"), stream => SheetCad.WriteDxf(stream, drawn)));
+                    // WriteAll opens these in order. Release each document before starting the next sheet.
+                    Action<Stream> dxf = null;
+                    targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => dxf = SheetCad.WriteDwgWithDxf(stream, drawn)));
+                    targets.Add(new KeyValuePair<string, Action<Stream>>(Path.ChangeExtension(one.Key, ".dxf"), stream =>
+                    {
+                        dxf(stream);
+                        dxf = null;
+                    }));
                 }
             }
             else
@@ -180,7 +252,7 @@ namespace mbi.rebarx.ui
             // schedule PDF for a PDF export with bars; the warnings page, a few pages of text (#1839); and for the PDFs
             // the font read above once (Segoe UI, about 1 MB). The slowest measured, the CAD of a
             // type with 18 zones and all four sheets, took 2.9 to 4.2 s the first time in a process and 0.6 to 1.0 s after it, of
-            // which the schedule's sheet is 0.1 to 0.2 s (#2577's review). The platform has no background runner
+            // which the schedule's sheet is 0.1 to 0.2 s (#2577's review); the first is about halved once Drawing has been shown for a second (#2583). The platform has no background runner
             // yet (design-shell §12); this write moves onto it with Calculate's when it comes.
             try
             {
@@ -359,13 +431,12 @@ namespace mbi.rebarx.ui
             return FileName((name == null ? "" : name + " - ") + mark + SheetFileSuffix + "2");
         }
 
-        // The project's name typed in Settings, or else the one the window gives for what it opened, today's the workbook's
-        // without its extension; null for neither.
+        // The project's name typed in Settings, or else the one the window gives for what it opened; null for neither.
         private static string ProjectName(RebarXSheets sheets, string projectName)
         {
             string name = sheets?.Name;
             if (string.IsNullOrWhiteSpace(name))
-                name = string.IsNullOrWhiteSpace(projectName) ? null : Path.GetFileNameWithoutExtension(projectName.Trim());
+                name = projectName;
             return string.IsNullOrWhiteSpace(name) ? null : name.Trim();
         }
 

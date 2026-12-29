@@ -18,6 +18,42 @@ namespace Window.Pages.Tests
         private static readonly TablePart Ducts = new TablePart(DuctX.Ducts), Sizes = new TablePart(DuctX.Sizes);
 
         [Fact]
+        public void A_guide_needs_two_names_and_room_for_its_scene()
+        {
+            var scene = DuctX.SizeGuide().Scene;
+            Assert.Throws<ArgumentException>(() => new GuideSketch(" ", "Read", scene, 240, 128));
+            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", null, scene, 240, 128));
+            Assert.Throws<ArgumentNullException>(() => new GuideSketch("Size", "Read", null, 240, 128));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new GuideSketch("Size", "Read", scene, 281, 128));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new GuideSketch("Size", "Read", scene, 280, 0));
+            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", scene, 206, 128));
+            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", scene, 280, 105));
+            Assert.Equal(280, new GuideSketch("Size", "Read", scene, 280, 128).Width);
+            Scene Point(double x, double y, double up = 1) => new Scene(default, new[] { new Layer("at", "at",
+                new Primitive[] { new Label(default, new Point2(x, y), "A", 9, SizeUnit.Device, LabelAlignment.Centre, 0, "drawing.structure") }, 0) }, up, "at");
+            Assert.Equal(128, new GuideSketch("Size", "Read", Point(0, 0), 240, 128).Height);
+            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", Point(-1, 0), 240, 128));
+            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", Point(0, -1), 240, 128));
+            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", Point(0, 0, 2), 240, 128));
+        }
+
+        [Fact]
+        public void A_section_can_hold_just_a_guide_or_a_note()
+        {
+            var guides = new[] { DuctX.SizeGuide() };
+            var section = new FactSection(null, sketches: guides, look: FactsLook.Words);
+            guides[0] = null;
+            Assert.Equal("Duct section", Assert.Single(section.Sketches).Caption);
+            Assert.Empty(section.Facts);
+            Assert.Equal(FactsLook.Words, section.Look);
+            var note = new FactSection(null, note: "Choose a row.");
+            Assert.Empty(note.Sketches);
+            Assert.Null(note.Look);
+            Assert.Throws<ArgumentException>(() => new FactSection(null, sketches: guides));
+            Assert.Throws<ArgumentException>(() => new FactSection(null, note: " "));
+        }
+
+        [Fact]
         public void The_kinds_are_these_seven_and_no_other_assembly_adds_one()
         {
             Type[] kinds = typeof(PageData).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(PageData))).ToArray();

@@ -316,6 +316,7 @@ namespace Platform.Tests.Drawing.Svg
             Assert.Equal("paper", Assert.Throws<ArgumentNullException>(() => SceneSvg.Write(scene, null, SegoeUI)).ParamName);
             Assert.Equal("font", Assert.Throws<ArgumentNullException>(() => SceneSvg.Write(scene, Pane, null)).ParamName);
             Assert.Equal("paper", Assert.Throws<ArgumentException>(() => SceneSvg.Write(SceneOf(0.5, Line(1)), Pane, SegoeUI)).ParamName);
+            Assert.Equal("text", Assert.Throws<ArgumentException>(() => Svg(TheLabel("A\ud800", 11, SizeUnit.Device))).ParamName);
         }
     }
 }

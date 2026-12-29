@@ -232,17 +232,17 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(6, dims.Count(d => d.Text.StartsWith("H12 @100 \u00B7 ")));
         }
 
-        private static PileTypeSchedule Example(int diameter, int cage, int[] ends, int main = 0, bool cap = false, int rings = 0, double embedment = 150)
+        private static PileTypeSchedule Example(int diameter, int cage, int[] ends, int main = 0, bool cap = false, int rings = 0, double embedment = 150, int thickness = 500, int secondPitch = 100)
         {
             var project = new PileProject(new PilePreferences(12000, 60, 60, 30, 100, cover: 75, projection: 40,
                 embedment: embedment, bottomCover: 100, ringDistribution: RingDistribution.FromTop),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 1) },
                 main == 0 ? new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, 25) }
                           : new[] { new LongitudinalZoneRow(0, "P1", 0, main, 12, 25), new LongitudinalZoneRow(1, "P1", main, cage, 6, 25) },
-                ends.Select((end, i) => new SpiralZoneRow(i, "P1", i == 0 ? 0 : ends[i - 1], end, 12, 100)).ToArray(),
+                ends.Select((end, i) => new SpiralZoneRow(i, "P1", i == 0 ? 0 : ends[i - 1], end, 12, i == 1 ? secondPitch : 100)).ToArray(),
                 new[] { new RingZoneRow(0, "P1", 0, rings == 0 ? cage : rings, 20, 2000) },
                 new[] { new PileRow(0, "A", "P1", 1000, 2000, -2, -2.1 - cage / 1000.0, cap: cap ? "C" : null) },
-                cap ? new[] { new PileCapRow(0, "C", 500) } : null);
+                cap ? new[] { new PileCapRow(0, "C", thickness) } : null);
             return PileSchedule.Build(project).Types.Single();
         }
 
@@ -264,6 +264,8 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData("300")]
         [InlineData("short")]
         [InlineData("soffit")]
+        [InlineData("soffit A")]
+        [InlineData("soffit B")]
         [InlineData("pushed")]
         [InlineData("short after a figure")]
         [InlineData("short after joined")]
@@ -283,6 +285,8 @@ namespace RebarX.UI.Tests.Drawing
                 // A flat length right under an upright one.
                 "short after a figure" => Example(1200, 18000, new[] { 400, 450, 18000 }),
                 "short after joined" => Example(1200, 18000, new[] { 1500, 1550, 18000 }),
+                "soffit A" => Example(600, 9000, new[] { 300, 600, 9000 }, cap: true, embedment: 100, thickness: 3500, secondPitch: 150),
+                "soffit B" => Example(600, 30000, new[] { 100, 800, 30000 }, cap: true, embedment: 300, thickness: 3500, secondPitch: 150),
                 "pushed" => Example(600, 30000, new[] { 100, 800, 30000 }, cap: true, embedment: 100),
                 "rings" => Example(1200, 9000, new[] { 9000 }, rings: 11900),
                 "unknown" => PileBottomTests.Type(new double?[] { null }),
@@ -426,6 +430,14 @@ namespace RebarX.UI.Tests.Drawing
             if (type.Cap != null)
                 rules.Add(Bounds.Of(view.Scene.Layers.Single(l => l.Id == "cap").Primitives.OfType<Polyline>()
                     .Where(l => l.Points.Count == 2).Last().Points.Select(view.Transform.ToPaper)));
+            if (id == "soffit A" || id == "soffit B")
+            {
+                var letter = Assert.Single(notes.OfType<Label>(), l => l.Anchor.X < 0 && l.Text == id.Last().ToString());
+                var box = RebarXSheet2Tests.OnPaper(view, letter, Font);
+                double soffit = rules.Last().MinY;
+                Assert.Equal(view.Transform.ToPaper(new Point2(0, -type.Cap.Embedment / 1000)).Y, soffit, 6);
+                Assert.True(box.MaxY <= soffit - 1 || box.MinY + Label.DescentPerEm * letter.Em >= soffit + 1, id);
+            }
             // The lines out to the dimension lines, which stop short of the words.
             rules.AddRange(notes.OfType<Polyline>().Where(l => l.Points.Count == 2 && l.Points[0].Y == l.Points[1].Y && l.Points[0].X < 0 && l.Points[1].X < 0)
                 .Select(l => Bounds.Of(l.Points.Select(view.Transform.ToPaper))));
@@ -446,16 +458,16 @@ namespace RebarX.UI.Tests.Drawing
                 boxes.Add((label.Text, box));
             }
             foreach (var layer in view.Scene.Layers.Where(l => l.Id == "section-cut" || l.Id.StartsWith("detail-box.")))
-                foreach (var line in layer.Primitives.OfType<Polyline>().Where(l => l.Closed || l.Bounds.MaxX < 0))
+                foreach (var line in layer.Primitives.OfType<Polyline>().Where(l => l.Closed || l.Stroke.Kind == LineKind.Dashed || l.Bounds.MaxX < 0))
                 {
                     var points = line.Points.Select(view.Transform.ToPaper).ToArray();
-                    if (!line.Closed) boxes.Add((layer.Id, Bounds.Of(points)));
+                    if (!line.Closed && line.Stroke.Kind != LineKind.Dashed) boxes.Add((layer.Id, Bounds.Of(points)));
                     else
                     {
                         // Follow the printed dashes continuously round the detail box.
                         var pattern = LinePattern.Dip(line.Stroke.Kind);
                         double dash = pattern[0] * 25.4 / 96, period = dash + pattern[1] * 25.4 / 96, start = 0;
-                        for (int j = 0; j < points.Length; j++)
+                        for (int j = 0; j < points.Length - (line.Closed ? 0 : 1); j++)
                         {
                             Point2 a = points[j], b = points[(j + 1) % points.Length];
                             double dx = b.X - a.X, dy = b.Y - a.Y, span = Math.Sqrt(dx * dx + dy * dy);

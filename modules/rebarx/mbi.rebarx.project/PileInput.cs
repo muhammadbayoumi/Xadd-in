@@ -177,6 +177,8 @@ namespace mbi.rebarx.ui
             RowSnapshot settingsRow = RowsOf(tables, PileTables.Settings).FirstOrDefault();
             Func<string, CellValue> setting = column => settingsRow == null ? CellValue.Empty : Cell(settingsRow, PileTables.Settings, column);
 
+            // A workbook without the optional column reads the same as a blank cell.
+            WarningChoices warnings = WarningChoices.Of(setting(RebarXTables.WarningChoices));
             var before = new Dictionary<string, int[]>(StringComparer.Ordinal);
             var project = new PileProject(
                 new PilePreferences(
@@ -229,7 +231,8 @@ namespace mbi.rebarx.ui
                     fullStockBars: Option<FullStockBars>(PileTables.FullStockBars, setting),
                     detailingReference: Option<DetailingReference>(PileTables.DetailingReference, setting),
                     zoneLengths: Option<ZoneLengths>(PileTables.ZoneLengths, setting),
-                    varyingLevels: Option<VaryingLevels>(PileTables.VaryingLevels, setting)),
+                    varyingLevels: Option<VaryingLevels>(PileTables.VaryingLevels, setting),
+                    everyRingGap: warnings.IsOn(PileRules.RingGapsDiffer) && warnings.IsOn(PileRules.LastRingGapDiffers)),
                 Map(tables, PileTables.Types, (i, cell) => new PileTypeRow(i, Mark(cell(PileTables.Type)), Number(cell(PileTables.Diameter)),
                     Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)),
                     Optional(cell(PileTables.BottomCover)), Optional(cell(PileTables.CslTubes)),
@@ -261,8 +264,6 @@ namespace mbi.rebarx.ui
                     ? null
                     : new Party(i, (PartyRole)role.Value, name, Text(cell(PileTables.ArabicName)), Text(cell(PileTables.Address)));
             }, (a, b) => a.Role.CompareTo(b.Role));
-            // A workbook without the optional column reads the same as a blank cell.
-            WarningChoices warnings = WarningChoices.Of(setting(RebarXTables.WarningChoices));
             PartyRole? legalOwner = LegalOwnerOf(setting(RebarXTables.LegalOwner));
             IReadOnlyList<Revision> revisions = SheetRows(tables, PileTables.Revisions, (i, cell) =>
             {
@@ -511,7 +512,7 @@ namespace mbi.rebarx.ui
         // A name as Excel shows it. A number, from a table made before the names were Text or pasted into one, reads in Excel's
         // 15 digits where they are that number exactly, so the type 1.1 is the "1.1" the window writes (#1768). The platform's
         // key of it stays in 17 digits (the owner's answer on #314), and nothing here compares the two.
-        private static string Mark(CellValue cell)
+        internal static string Mark(CellValue cell)
         {
             if (cell.Kind == CellKind.Error) return string.Empty;
             if (cell.Kind != CellKind.Number) return cell.ToString();

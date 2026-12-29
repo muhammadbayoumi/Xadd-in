@@ -332,6 +332,29 @@ namespace Gallery.Tests
             Until(() => page.Is("document.querySelector('.pane [aria-selected=true]')?.textContent === 'Plan' && !!document.querySelector('.drawing path[data-entity]')"));
         }
 
+        [RealBrowserTheory]
+        [InlineData("clay.light")]
+        [InlineData("supabase.light")]
+        public void Shrinking_keeps_the_first_type_in_sight(string look) => Run(Tower, page =>
+        {
+            page.Click("[...document.querySelectorAll('.nav-row')].find(e => e.querySelector('.fade')?.textContent === 'Pile types')");
+            Until(() => page.Is("document.querySelector('.page').textContent.includes('Diameter')"));
+            if (page.Is(Tab + ".length === 0")) page.Click(PaneButton);
+            Until(() => page.Is(Tab + ".some(t=>t.textContent === 'Drawing')"));
+            page.Click(Tab + ".find(t=>t.textContent === 'Drawing')");
+            Until(() => page.Is("document.querySelector('.pane').textContent.includes('Elevation, P1')"));
+            const string visible = @"(() => {
+                const cell = document.querySelector('.table-grid [data-cursor]'), card = cell.closest('.table-card');
+                const row = cell.closest('tr'), r = row.getBoundingClientRect();
+                return row.querySelector('[data-at]').textContent === 'P1' &&
+                    r.top >= card.querySelector('th').getBoundingClientRect().bottom - 1 &&
+                    r.bottom <= card.getBoundingClientRect().top + card.clientTop + card.clientHeight + 1;
+            })()";
+            Assert.True(page.Is(visible));
+            page.Size(600, 400);
+            Assert.True(page.Is(visible));
+        }, look);
+
         [RealBrowserFact]
         public void The_drawing_follows() => Run(Tower, page =>
         {

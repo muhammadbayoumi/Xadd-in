@@ -209,10 +209,15 @@ namespace mbi.window.pages
             if (_projects.All.Contains(file.Project)) _window.Show(file.Project);
         }
 
-        /// <summary>The project is closed: whoever waits for a save of it hears that there is none.</summary>
+        /// <summary>The project is closed, or its window is: whoever waits for a save of it hears that there is none.</summary>
         internal void Gone()
         {
             _isGone = true;
+
+            // The project can live on without its window (a page that hung). Nobody hears of the workbook then, so the next window meets it anew: what it holds by that
+            // time is no change of the user's by itself.
+            if (_book != null) Project.BookClosed();
+            _book = null;
             List<Job> jobs = new[] { _job }.Where(j => j != null).Concat(_signals).Concat(_next).ToList();
             List<Waiter> quiet = _quiet.ToList();
             _job = null;
@@ -246,7 +251,12 @@ namespace mbi.window.pages
         internal void EndTyping(Action<bool> ended) => _window.EndTyping(Project, reason =>
         {
             _banners.RemoveAll(b => b.Id == TypingId);
-            if (reason != null) _banners.Add(new PageBanner(TypingId, reason, BannerKind.Warning));
+            if (reason != null)
+            {
+                var go = new PageAction("project.go-to-typing", "Go to cell", null,
+                    new ButtonAction(() => _window.GoToTyping(Project), () => !_isGone));
+                _banners.Add(new PageBanner(TypingId, reason, BannerKind.Warning, new[] { go }));
+            }
             ended(reason == null);
         });
 
@@ -340,6 +350,7 @@ namespace mbi.window.pages
             var banner = new PageBanner(NotSavedId, reason, BannerKind.Warning, actions);
             _banners.Add(banner);
             _refusal = isThere ? banner : null;
+            ShowWhy(job);
             End(job, false);
         }
 
@@ -360,9 +371,19 @@ namespace mbi.window.pages
         // Finishes what is being typed, and then takes the next step of a job.
         private void Typed(Job job, Action step) => EndTyping(isEnded => Step(job, () =>
         {
-            if (!isEnded) End(job, false);
+            if (!isEnded)
+            {
+                ShowWhy(job);
+                End(job, false);
+            }
             else if (!GivesWay(job, again => Typed(again, step))) step();
         }));
+
+        // A project can be saved while another is in front, and the reason is on its own page.
+        private void ShowWhy(Job job)
+        {
+            if (job.IsAsked && _projects.All.Contains(Project)) _window.Show(Project);
+        }
 
         // Whether the spreadsheet program told something while a job waited for a page or the user. That has its turn first: the workbook can be closed by
         // now, or another file's. The job begins anew after it, since something can be typed again by then.

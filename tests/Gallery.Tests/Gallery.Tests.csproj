@@ -26,7 +26,8 @@
 
   <ItemGroup>
     <Compile Include="..\..\mbiXaddin\PlatformBridge\WebWindowRun.cs" Link="WebWindowRun.cs" />
-    <EmbeddedResource Include="..\Project.File.Tests\Cases\01-simple-pile.xlsx" LogicalName="Cases/01-simple-pile.xlsx" />
+    <EmbeddedResource Include="..\Project.File.Tests\Cases\01-simple-pile.xlsx;..\Project.File.Tests\Cases\12-three-types.xlsx;..\Project.File.Tests\Cases\03-fewer-bars-below.xlsx;..\Project.File.Tests\Cases\05-two-spiral-pitches.xlsx;..\Project.File.Tests\Cases\06-two-ring-zones.xlsx" LogicalName="Cases/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\Project.File.Tests\Cases\11-four-sections.xlsx;..\Project.File.Tests\Cases\16-bundled-bars.xlsx;..\Project.File.Tests\Cases\18-all-in-metres.xlsx;..\Project.File.Tests\Cases\21-pairs-change-size.xlsx" LogicalName="Cases/%(Filename)%(Extension)" />
     <ProjectReference Include="..\..\tools\gallery\mbi.gallery.csproj" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />

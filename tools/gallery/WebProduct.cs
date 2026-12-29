@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using mbi.platform;
 using mbi.platform.designsystem;
 using mbi.platform.hosting;
 using mbi.platform.modules;
@@ -17,6 +18,7 @@ using mbi.window.core;
 using mbi.window.pages;
 using mbi.window.web;
 using mbi.window.webview;
+using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.PlatformBridge;
 using Microsoft.Win32;
 using Oxygen.Tokens;
@@ -26,14 +28,96 @@ namespace mbi.gallery
     /// <summary>The web window with the samples or a saved RebarX workbook.</summary>
     internal static class WebProduct
     {
-        internal static IPagedProduct RebarX(IModuleLog log) => new RebarXPaged(log, SheetFontFile.Read);
+        internal static IPagedProduct RebarX(IModuleLog log) => new RebarXPaged(log, SheetFontFile.Read, new RebarXExport(new ExportDialogs(), log, () => Scheduler(log)));
 
-        internal static Projects ProjectsFor(IPagedProduct owner, IModuleLog log) =>
+        private sealed class ExportDialogs : IDialogs
+        {
+            /// <inheritdoc/>
+            public string SaveFile(string title, string fileName, string filter)
+            {
+                using (var dialog = new SaveFileDialog
+                {
+                    Title = title, FileName = fileName, Filter = filter, RestoreDirectory = true,
+                    OverwritePrompt = true, AddExtension = true
+                })
+                    return dialog.ShowDialog(Form.ActiveForm) == DialogResult.OK ? dialog.FileName : null;
+            }
+
+            /// <inheritdoc/>
+            public void Error(string title, string message)
+            {
+                using (var dialog = new ModernDialog(message, title, MessageBoxIcon.Error, MessageBoxButtons.OK,
+                    MessageBoxDefaultButton.Button1, ModernDialog.IsArabic(message) || ModernDialog.IsArabic(title)))
+                    dialog.ShowDialog(Form.ActiveForm);
+            }
+
+            void IDialogs.Inform(string title, string message) => throw new NotSupportedException();
+            void IDialogs.Warn(string title, string message) => throw new NotSupportedException();
+            void IDialogs.Success(string title, string message) => throw new NotSupportedException();
+            bool IDialogs.Confirm(string title, string message, string label) => throw new NotSupportedException();
+            bool IDialogs.Confirm(string title, string message, string label, ButtonEmphasis emphasis) => throw new NotSupportedException();
+        }
+
+        internal static Projects ProjectsFor(IPagedProduct owner, IModuleLog log, IRecoveryCopies copies = null) =>
             new Projects(new[] { owner.Product }, new ProjectFiles(), TableEditorSamples.Hasher.Instance,
-                Scheduler(log), log, () => DateTimeOffset.Now, ShellContextValidation.Debounce);
+                Scheduler(log), log, () => DateTimeOffset.Now, ShellContextValidation.Debounce, copies);
+
+        /// <summary>Opens the workbook that the command names, with its unsaved work of last time, before there is a window.</summary>
+        /// <exception cref="InvalidOperationException">It cannot be opened: words for the person.</exception>
+        internal static OpenProject OpenFile(Projects projects, string file)
+        {
+            // The unsaved work of last time comes first: with its file open already it would stay away. All of it runs on the thread pool, so this thread may wait.
+            projects.BringBackAsync().GetAwaiter().GetResult();
+            var opened = projects.OpenAsync(Path.GetFullPath(file)).GetAwaiter().GetResult();
+            return opened.Project ?? throw new InvalidOperationException(opened.Reason);
+        }
+
+        /// <summary>The window has closed: the copies of what is unsaved are brought up to date, for five seconds at most. The last whole one counts, also where that was not enough.</summary>
+        internal static void End(Projects projects)
+        {
+            try { projects.KeepUnsavedAsync().Wait(TimeSpan.FromSeconds(5)); }
+            finally { projects.Dispose(); }
+        }
+
+        /// <summary>Opens the window on the real projects of a list. The caller ends the list, once the window has closed.</summary>
+        /// <param name="first">The project of <see cref="OpenFile"/>, which shows first; null for none.</param>
+        /// <param name="host">Asks for the names of files; null for Windows' own dialogs.</param>
+        internal static ProductWindow OpenProjects(string look, WebEngine engine, IShellSettingsStore store, IModuleLog log,
+                                                   IPagedProduct owner, Projects projects, OpenProject first = null, IWindowHost host = null)
+        {
+            var shown = MakeWindow(look, engine, store, log, owner);
+            shown.Follow(new WindowProjects(projects, open =>
+            {
+                var project = new WindowProject(open, (Validator)open.Findings, shown.Window, log);
+                var pages = owner.CreatePages(project, open.Work);
+                return new FrameProject(project, pages, LucideIcons.ShapesOf(owner.Product.Glyph), ended: () =>
+                {
+                    try { pages.Dispose(); }
+                    finally { project.Dispose(); }
+                });
+            }), host);
+            if (first != null) shown.Show(first.Key);
+            shown.Open();
+            return shown;
+        }
 
         private static ValidationScheduler Scheduler(IModuleLog log) =>
             new ValidationScheduler(fault => log.Error("Checking the project failed.", fault));
+
+        private static ProductWindow MakeWindow(string look, WebEngine engine, IShellSettingsStore store, IModuleLog log, IPagedProduct product)
+        {
+            Pack pack = PackRegistry.All.FirstOrDefault(p => p.Id == look);
+            if (look != null && pack == null) throw new ArgumentException("There is no look " + look + ".");
+            var signals = new ThemeSignalSource(ReadUserValue, () => SystemInformation.HighContrast, (message, problem) => log.Warning(message));
+            byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
+            IShellWindowApi api = NativeShellWindowApi.Instance;
+            var places = new FramePlaces(account: () => Sample);
+            var shown = new ProductWindow(api, NativeDpiApi.Instance, NativeWindowFrameApi.Instance, engine, store, log, product.Product.Name, api.Foreground(), WebRun.PlaceId,
+                                          settings => pack != null ? WindowTheme.From(pack) : signals.ThemeFor(settings), product.Product.Name, typeof(WebProduct).Assembly.GetName().Version.ToString(),
+                                          NumberFormatInfo.CurrentInfo, font, places);
+            shown.Window.ShowMark(product.Product.Glyph);
+            return shown;
+        }
 
         /// <summary>Opens a copy, or both samples with DuctX first.</summary>
         /// <param name="look">A pack's id, which the window keeps whatever is chosen in Settings; null for the user's choice and Office's colours.</param>
@@ -46,19 +130,9 @@ namespace mbi.gallery
         internal static ProductWindow Open(string look, WebEngine engine, IShellSettingsStore store, IModuleLog log,
                                            IPagedProduct owner = null, OpenProject copy = null)
         {
-            Pack pack = PackRegistry.All.FirstOrDefault(p => p.Id == look);
-            if (look != null && pack == null) throw new ArgumentException("There is no look " + look + ".");
-            var signals = new ThemeSignalSource(ReadUserValue, () => SystemInformation.HighContrast, (message, problem) => log.Warning(message));
-
             var product = owner ?? new DuctX();
-            byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
-            IShellWindowApi api = NativeShellWindowApi.Instance;
-            var places = new FramePlaces(account: () => Sample);
-            var shown = new ProductWindow(api, NativeDpiApi.Instance, NativeWindowFrameApi.Instance, engine, store, log, product.Product.Name, api.Foreground(), WebRun.PlaceId,
-                                          settings => pack != null ? WindowTheme.From(pack) : signals.ThemeFor(settings), product.Product.Name, typeof(WebProduct).Assembly.GetName().Version.ToString(),
-                                          NumberFormatInfo.CurrentInfo, font, places);
+            var shown = MakeWindow(look, engine, store, log, product);
             WebWindow window = shown.Window;
-            window.ShowMark(product.Product.Glyph);
             void Add(IPagedProduct sampleOwner, SampleProject sample)
             {
                 var project = new WindowProject(sample, (Validator)sample.Findings, window, log);

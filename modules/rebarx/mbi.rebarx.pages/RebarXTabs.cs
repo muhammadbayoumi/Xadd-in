@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using mbi.rebarx.ui;
+using mbi.window.core;
 using mbi.window.pages;
 
 namespace mbi.rebarx.pages
@@ -8,13 +9,18 @@ namespace mbi.rebarx.pages
     /// <summary>The side tabs in window order. The caller owns the choices and the project's drawings.</summary>
     internal static class RebarXTabs
     {
+        internal const string IssuesId = "rebarx.issues";
         internal const string DrawingId = "rebarx.drawing";
         internal const string DrawingTitle = "Drawing";
         internal const string PlanId = "rebarx.plan";
         internal const string PlanTitle = "Plan";
+        internal const string DetailsId = "rebarx.details";
+        internal const string HelpId = "rebarx.help";
+        internal const string IssuesTitle = "Issues";
 
         internal static readonly IReadOnlyList<(string Id, string Title)> All =
-            Array.AsReadOnly(new[] { (DrawingId, DrawingTitle), (PlanId, PlanTitle) });
+            Array.AsReadOnly(new[] { (DrawingId, DrawingTitle), (PlanId, PlanTitle),
+                (DetailsId, "Details"), (HelpId, "Help"), (IssuesId, IssuesTitle) });
 
         internal static string OpensWith(string page, string chosen = null)
         {
@@ -23,9 +29,10 @@ namespace mbi.rebarx.pages
             return page == RebarXPages.PilesPage ? PlanId : DrawingId;
         }
 
-        internal static DrawingBody Drawing(RebarXSheets sheets, string mark, string view, Action<string> choose,
-                                            Action<string> show, Func<string, PagePlace> issues = null, string whyNone = null)
-            => PileDrawingBodies.Drawing(sheets, mark, view, choose, show, issues, whyNone);
+        internal static DrawingBody Drawing(RebarXSheets sheets, string mark, Action<string> choose,
+                                            Func<string, PagePlace> issues = null, string whyNone = null,
+                                            PageSelection cage = null, bool onCage = false)
+            => PileDrawingBodies.Working(sheets, mark, choose, issues, whyNone, cage, onCage || cage != null);
 
         internal static DrawingBody Plan(PileDrawingBodies bodies, PileInput input, string version)
             => bodies.Plan(input, version);

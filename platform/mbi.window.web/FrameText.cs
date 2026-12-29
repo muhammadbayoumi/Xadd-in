@@ -70,7 +70,7 @@ namespace mbi.window.web
         }
 
         internal string Write(IReadOnlyList<FrameProject> projects, FrameProject open, string page, string tab, PageData body,
-            FramePlaces window = null, bool sidebarOpen = true, FrameButton[] move = null, WindowQuestion question = null)
+            FramePlaces window = null, bool sidebarOpen = true, FrameButton[] move = null, WindowQuestion question = null, int? rowTurn = null)
         {
             var content = open?.Pages.Content;
             var current = page == null ? null : content?.Page(page);
@@ -111,6 +111,7 @@ namespace mbi.window.web
                     ? buttons.WriteButton(sidePane, "Side pane", () => sidePane) : null);
             if (tab != null && move != null) result.Add("move", buttons.Rows(move));
             if (question != null) result.Add("ask", buttons.Question(question));
+            if (rowTurn > 0) result.Add("rowTurn", rowTurn.Value);
             if (followed != null && current != null) result.Add("keys", buttons.Actions(new[] { followed.Open }));
             if (openLines != null) result.Add("openLines", new JsonText().Add("number", answer).Add("buttons", buttons.Actions(openLines)));
             string message = result.ToString();

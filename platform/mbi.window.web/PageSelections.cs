@@ -85,6 +85,10 @@ namespace mbi.window.web
             Publish();
         }
 
+        // A new row has a session id even before it has a place in the project.
+        internal bool RowBlocked => followed != null && followed.CellsOf(row).Any(cell =>
+            cell.State == CellState.Refused || cell.State == CellState.Waiting);
+
         internal void Select(PageMessage message)
         {
             if (owner == null || message.Text("page") != WindowFrame.PlaceOf(owner.Project.Key, page)) return;
@@ -139,6 +143,11 @@ namespace mbi.window.web
 
         internal event Action<FrameProject, Finding> AtFinding;
 
+        // Whether the cursor of the open page stands in the row of this place.
+        internal bool IsAt(FrameProject project, PagePlace place) =>
+            project == owner && page == place.PageOrTabId && owner.Pages.Content.Page(page)?.Selection.Current is PageSelection cell &&
+            cell.Key != null && TableEntities.Row(cell.TableId, cell.Key).Equals(place.Entity);
+
         internal TableGoTo Go(FrameProject project, PagePlace place, bool stay = false)
         {
             if (place == null || frame.ProjectKey != project.Project.Key) return TableGoTo.NotThisTable;
@@ -183,8 +192,10 @@ namespace mbi.window.web
         }
 
         private void Send(string name, int line, string header, bool stay) =>
-            send(WebMessages.Message(WebMessages.Go).Add("page", WindowFrame.PlaceOf(owner.Project.Key, page)).Add("table", name).Add("row", line)
-                .Add("column", header).Add("stay", stay).ToString());
+            send(frame.AnswerWithGo(GoMessage(WindowFrame.PlaceOf(owner.Project.Key, page), name, line, header, stay)));
+
+        internal static JsonText GoMessage(string place, string name, int line, string header, bool stay) =>
+            WebMessages.Message(WebMessages.Go).Add("page", place).Add("table", name).Add("row", line).Add("column", header).Add("stay", stay);
 
         private void Clear()
         {

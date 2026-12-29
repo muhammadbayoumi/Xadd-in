@@ -1,4 +1,4 @@
-# 24-pairs-singles-pairs: printed by RebarX at `01db725c`
+# 24-pairs-singles-pairs: printed by RebarX at `d49ab880`
 
 **Against expected.json: matches**
 
@@ -10,7 +10,6 @@
 ## RebarX's findings
 
 - Warning Z-04: P1 has 24 main bars from 20,500 to 21,900 mm. You entered 12. The returning bars continue through this zone because their ends would be less than one lap apart. The schedule and drawing use the actual count. Your entries are unchanged.
-- Warning Z-09: P1's last two rings are 1,325 mm apart from 0 to 27,400 mm. You entered 2,000 mm. Settings puts a ring at the bottom of each zone. Choose From top to leave it out.
 - Info K-06: Bars P1-01 and P1-02 lap from 9,500 to 11,000 mm. The H25 bars run 20,550 mm with 12,000 mm stock bars. Bars P1-02 and P1-01 lap from 7,550 to 9,050 mm. The H25 bars run 20,550 mm with 12,000 mm stock bars.
 - Warning K-15: P1's bundled bars lap at one place where two cages meet, from 18,050 to 19,550 mm. Each cage is made alone, so both bars of a bundle end level at its joint. The codes ask that laps in a bundle do not overlap (ACI 318-25 25.6.1.7), or stand 1.3 laps apart (EN 1992-1-1 8.9.3(3)). Correct Bars per bundle in Longitudinal zones, or for fewer joints Maximum lifted cage length in Settings.
 - Warning D-04: P1's spiral is a 12 mm bar, under the smallest, 13 mm. It is made as typed. ACI 318-25, 25.7.2.2 asks for this size round main bars that are large or bundled. The pile's own clause, 13.4.4.1.1(e), asks for 10 mm. Correct Bar in Spiral zones.

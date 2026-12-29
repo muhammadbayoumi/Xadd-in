@@ -326,6 +326,7 @@
     <Compile Include="Core\Licensing\LicensePlan.cs" />
     <Compile Include="Infrastructure\UI\FileListDialog.cs" />
     <Compile Include="Infrastructure\UI\DialogHelper.cs" />
+    <Compile Include="Infrastructure\UI\DialogOwner.cs" />
     <Compile Include="Infrastructure\UI\ConfirmChain.cs" />
     <Compile Include="Infrastructure\UI\NativeConfirm.cs" />
     <Compile Include="Infrastructure\UI\DialogTheme.cs" />
@@ -678,10 +679,6 @@
     </Reference>
     <Compile Include="PlatformBridge\HoldWatch.cs" />
     <Compile Include="PlatformBridge\WebWindowRun.cs" />
-    <!-- The gallery's own copy of a workbook, which its tests hold. -->
-    <Compile Include="..\tools\gallery\ProjectCopy.cs">
-      <Link>PlatformBridge\Shared\ProjectCopy.cs</Link>
-    </Compile>
     <Content Include="..\packages\Microsoft.Web.WebView2.1.0.3537.50\runtimes\win-x64\native\WebView2Loader.dll">
       <Link>runtimes\win-x64\native\WebView2Loader.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

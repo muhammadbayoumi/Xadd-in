@@ -31,7 +31,11 @@ namespace mbi.window.web
         private readonly List<FrameProject> projects = new List<FrameProject>();
         private readonly Dictionary<FrameProject, Action> detach = new Dictionary<FrameProject, Action>();
         private FrameProject current;
+        private (FrameProject Project, string Page) opened;
         private PagePlace destination;
+        private (int Button, int Turn)? waiting, going;
+
+        private int requests;
         private string page, tab, chosen, last;
         private PageData pageBody;
         private bool sidebarOpen, stalePage, staleTab, pending, disposed;
@@ -244,6 +248,10 @@ namespace mbi.window.web
             void Requested(PagePlace place)
             {
                 if (current != project || place == null) return;
+                // The last request wins. An earlier press no longer has a destination.
+                if (waiting.HasValue) Pressed(waiting.Value);
+                waiting = null;
+                requests++;
                 destination = place;
                 Changed();
             }
@@ -300,6 +308,33 @@ namespace mbi.window.web
             if (disposed) return;
             questions.Enqueue(question ?? throw new ArgumentNullException(nameof(question)));
             if (questions.Count == 1) Changed();
+        }
+
+        // Only a destination requested during this action can answer it. It is read on the posted turn.
+        internal FrameAnswer PressRow(PageMessage message, bool blocked)
+        {
+            var press = (Button: message.Number("button"), Turn: message.Has("turn") ? message.Number("turn") : 0);
+            int before = requests;
+            try { return blocked ? FrameAnswer.Done : Press(press.Button, message.Flag("confirmed")); }
+            finally
+            {
+                if (requests != before && destination != null) waiting = press;
+                else Pressed(press);
+            }
+        }
+
+        private void Pressed((int Button, int Turn) press)
+        {
+            var reply = WebMessages.Message(WebMessages.Pressed).Add("button", press.Button);
+            if (press.Turn != 0) reply.Add("turn", press.Turn);
+            send(reply.ToString());
+        }
+
+        internal string AnswerWithGo(JsonText go)
+        {
+            if (going?.Turn > 0) go.Add("turn", going.Value.Turn);
+            going = null;
+            return go.ToString();
         }
 
         private FrameAnswer Press(int number, bool confirmed)
@@ -386,9 +421,23 @@ namespace mbi.window.web
             {
                 // Only the posted turn can take the last request. A synchronous refresh may still be inside the edit.
                 // Nor may a turn inside a button that still runs, as under a dialog: the button's end asks for another.
-                var place = busy ? null : destination;
-                if (!busy) destination = null;
-                if (!disposed && place != null) Going?.Invoke(current, place);
+                if (!busy)
+                {
+                    var place = destination;
+                    destination = null;
+                    going = waiting;
+                    waiting = null;
+                    try
+                    {
+                        if (!disposed && place != null) Going?.Invoke(current, place);
+                    }
+                    finally
+                    {
+                        var unanswered = going;
+                        going = null;
+                        if (unanswered.HasValue) Pressed(unanswered.Value);
+                    }
+                }
                 Refresh();
             });
         }
@@ -435,6 +484,12 @@ namespace mbi.window.web
             if (disposed) return;
 
             var shown = Resolve();
+            if (opened != (current, page))
+            {
+                opened = (current, page);
+                if (shown != null) current.Pages.Opened(page);
+                if (disposed || opened != (current, page)) return;
+            }
             Visit();
             bool content = shown?.State == PageState.Content;
             bool readPage = content && (stalePage || pageBody == null);
@@ -476,7 +531,7 @@ namespace mbi.window.web
                 }
                 if (readTab && tabBody == null) staleTab = true;
 
-                string message = text.Write(projects, current, page, tab, pageBody, places, regions.SidebarOpen, move, Question);
+                string message = text.Write(projects, current, page, tab, pageBody, places, regions.SidebarOpen, move, Question, going?.Turn);
                 if (message != last)
                 {
                     send(message);
@@ -508,6 +563,7 @@ namespace mbi.window.web
             projects.Clear();
             questions.Clear();
             current = null;
+            opened = default;
             pageBody = null;
             BodyShown = null;
             Pressing = null;

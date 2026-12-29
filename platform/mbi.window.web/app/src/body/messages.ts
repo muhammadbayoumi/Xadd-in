@@ -1,6 +1,15 @@
+import { post } from '../host';
+import { shownProject } from '../frame/PageRoom';
+
+/** Open a side tab without changing the page. */
+export function openTab(tab: string) {
+  post('open', { project: shownProject(), page: '', tab });
+}
+
 // The fields of the page in the middle, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
 // the window refuses a list, an object, and a message over 100,000 characters. A name whose task has not come has no field yet.
 export interface BodyToWindow {
+  finished: { turn: number };
   /** Where the cursor is: the page as `table` gave it, the table, the row (negative on the new-row line) and the column's name, empty when there is no cell. */
   select: { page: string; table: string; row: number; column: string; here: boolean; went?: boolean };
   /** The text of a cell that is still open. `open` false: it was closed and nothing was taken, and the other fields say nothing. */
@@ -93,6 +102,8 @@ export interface TableHead {
   copied: string[];
   extra?: Record<number, string[]>;
   caption?: string;
+  /** The tab that explains the columns. */
+  about?: string;
   /** Why there is no such table: then it shows nothing else. */
   none?: string;
   /** The next four are there only in a table that takes rows. */
@@ -105,6 +116,7 @@ export interface TableHead {
 }
 
 export interface BodyToPage {
+  finish: { turn: number };
   /** A whole table of a page, whose tables stand in the order of `tables`. `last` is the highest edit number the window received. */
   table: {
     page: string;
@@ -141,5 +153,5 @@ export interface BodyToPage {
   };
   /** Row 0 names the new-row line, or with an empty column no cell: the table gets the keyboard alone. With stay the keyboard is not
    * moved: the row was picked on a drawing. With edit, the number of the undo or redo that it answers, it waits for any open cell. */
-  go: { page: string; table: string; row: number; column: string; stay?: boolean; edit?: number };
+  go: { page: string; table: string; row: number; column: string; stay?: boolean; edit?: number; turn?: number };
 }

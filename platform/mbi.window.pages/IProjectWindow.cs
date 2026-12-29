@@ -19,6 +19,9 @@ namespace mbi.window.pages
         /// <param name="ended">Null once nothing is open any more, or why the row could not be finished, in words for the user.</param>
         void EndTyping(OpenProject project, Action<string> ended);
 
+        /// <summary>Opens the first unfinished cell of the project, if one remains.</summary>
+        void GoToTyping(OpenProject project);
+
         /// <summary>
         /// Asks for a name and a place for the project's file, with its name and folder of now to begin with. Windows' own dialog asks
         /// before a file that is there may go.

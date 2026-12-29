@@ -34,6 +34,7 @@ namespace Window.Web.Tests
         private readonly List<string> framed = new();
         private static readonly TrueTypeFont Font = new(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
         private DrawingBody drawing;
+        private int room = 600;
 
         public PaneViewTests()
         {
@@ -42,7 +43,7 @@ namespace Window.Web.Tests
             frame = new WindowFrame(framed.Add, later.Enqueue, regions);
             tables = new TablesView(frame, tabled.Add, later.Enqueue, NumberFormatInfo.InvariantInfo);
             selections = new PageSelections(frame, tables.SessionOf, sent.Add);
-            pane = new PaneView(frame, regions, Font, sent.Add, selections, false, () => 600);
+            pane = new PaneView(frame, regions, Font, sent.Add, selections, false, () => room);
             regions.Changed += pane.Changed;
         }
 
@@ -65,6 +66,7 @@ namespace Window.Web.Tests
         }
 
         public PagePlace PlaceOf(string tableId, RowSnapshot row) => ducts.PlaceOf(tableId, row);
+        void IProductPages.Opened(string pageId) { }
         void IProductPages.Typing(TypedRow row) { }
 
         private void Flush() { while (later.Count > 0) later.Dequeue()(); }
@@ -150,6 +152,77 @@ namespace Window.Web.Tests
             else Drag("done", width);
             Assert.Equal(width, regions.SidePaneWidth);
             Assert.Equal(oneLine, sent.Last().Contains(">" + part.Caption + "<"));
+        }
+
+        [Theory]
+        [InlineData(600, 1)]
+        [InlineData(793, 27)] // Like 222 to 415. The first pixel after a probe is clear.
+        [InlineData(856, 40)] // Last full interval, including all seven intermediate pixels.
+        [InlineData(858, 35)] // No smaller height works.
+        public void A_short_stack_limits_arrangements_and_keeps_every_label(int clearAt, int limit)
+        {
+            var label = Elevation("Name").Scene.Layers.Single().Primitives.OfType<Label>().First();
+            var whole = new Scene(default, new[] { new Layer("words", "drawing.structure", new[] { label }, 1) }, 1, "v");
+            var empty = new Scene(default, Array.Empty<Layer>(), 1, "v");
+            int calls = 0;
+            AnnotationLayout arrange = (scene, size, dpi, most, measure, zoom) =>
+            {
+                calls++;
+                return (size.Height < clearAt ? empty : scene, LabelledFit.Of(scene, size, dpi, most, measure));
+            };
+            var parts = new[] { new DrawingPart("First", whole, 858, layout: arrange), new DrawingPart("Next", empty, 240) };
+            Open(new DrawingBody(new[] { DrawingView.Of("v", "View", parts) }, "v"));
+            Assert.InRange(calls, 1, limit);
+            Assert.Contains("\"height\":" + clearAt, sent.Last());
+            Assert.Contains(">A<", sent.Last());
+        }
+
+        [Theory]
+        [InlineData(600)]
+        [InlineData(780)]
+        public void Expanded_elevation_fits_once_per_size(int width)
+        {
+            int calls = 0;
+            var scene = new Scene(default, Array.Empty<Layer>(), 1, "v");
+            AnnotationLayout arrange = (all, size, dpi, most, measure, zoom) =>
+            {
+                calls++;
+                return (all, LabelledFit.Of(all, size, dpi, most, measure));
+            };
+            var parts = new[] { new DrawingPart("First", scene, 480, layout: arrange), new DrawingPart("Next", scene, 240) };
+            Open(new DrawingBody(new[] { DrawingView.Of("v", "View", parts) }, "v"));
+            regions.Change(s => s.ToggleExpand());
+            regions.Resize(320 + width);
+            calls = 0;
+            room = 222;
+            pane.Changed();
+            pane.Changed();
+            Assert.Equal(1, calls);
+            Assert.Contains("\"height\":222,", sent.Last());
+        }
+
+        /// <summary>Beside the page, the first of several drawings takes the height there is, less the choice row and the notes.</summary>
+        [Theory]
+        [InlineData(false, false, 300)]
+        [InlineData(true, false, 256)]
+        [InlineData(false, true, 240)]
+        [InlineData(true, true, 196)]
+        public void The_first_drawing_of_a_stack_follows_the_height_there_is(bool choice, bool notes, int height)
+        {
+            var scene = new Scene(default, Array.Empty<Layer>(), 1, "v");
+            AnnotationLayout stays = (all, size, dpi, most, measure, zoom) => (all, LabelledFit.Of(all, size, dpi, most, measure));
+            var parts = new[] { new DrawingPart("First", scene, 480, layout: stays), new DrawingPart("Next", scene, 90) };
+            room = 300;
+            Open(new DrawingBody(new[] { DrawingView.Of("v", "View", parts) }, "v",
+                choice: choice ? new RowChoice("Type", new[] { new ChoiceRowItem("A") }, "A", _ => { }) : null,
+                notes: notes ? new[] { new BodyNote("Not drawn: B") } : null));
+            Assert.Contains("\"height\":" + height + ",", sent.Last());
+            Assert.Contains("\"height\":90,", sent.Last());
+
+            sent.Clear();
+            room = 400;
+            pane.Changed();
+            Assert.Contains("\"height\":" + (height + 100) + ",", Assert.Single(sent));
         }
 
         /// <summary>The page gets a drawing again when only its layout, its scene or its size is another.</summary>

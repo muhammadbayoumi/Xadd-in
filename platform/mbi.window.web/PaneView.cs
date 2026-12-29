@@ -101,7 +101,17 @@ namespace mbi.window.web
             // pane.css divides an expanded drawing between its first part and the remaining column.
             if (!page && regions.Expanded && across >= 700 && view.Parts.Count > 1 && view.Parts.Any(p => p.Layout != null))
                 across /= 2;
-            int left = view.Parts.Any(part => part.Height == 0) ? availableHeight() : 0;
+            // The annotated first part uses the available height both above and beside the others.
+            var first = !page && view.Parts.Count > 1 ? view.Parts[0] : null;
+            int target = 0;
+            if (first?.Layout != null && first.Height > 0)
+            {
+                // The choice row adds its own padding and control above the tools. Reserve the
+                // scrollable notes' full allowance, since their wrapping depends on the browser.
+                int room = availableHeight() - (body.Choice == null ? 0 : 44) - (body.Notes.Count == 0 ? 0 : 60);
+                target = Math.Min(first.Height, Math.Max(1, room));
+            }
+            int left = view.Parts.Any(part => part.Height == 0) ? availableHeight() : target;
             if (written != null && writtenFor == (project, tab) && width == across && high == left && written.Sheet == view.Sheet &&
                 written.Parts.Count == view.Parts.Count &&
                 written.Parts.Zip(view.Parts, Same).All(same => same))
@@ -119,9 +129,10 @@ namespace mbi.window.web
             }
             foreach (var part in view.Parts)
             {
-                int height = part.Height == 0 ? left : part.Height;
-                var (scene, paper) = SceneSvg.Fit(part.Scene, across, height, measure, part.Layout);
-                parts.Add(WebMessages.Part(part.Caption, SceneSvg.Write(scene, paper, font), part.Height, part.Hidden));
+                int height = parts.Count == 0 && target > 0 ? target : part.Height;
+                var (scene, paper) = height < part.Height ? ShortFit.Of(part.Scene, across, ref height, part.Height, measure, font, part.Layout)
+                    : SceneSvg.Fit(part.Scene, across, height == 0 ? left : height, measure, part.Layout);
+                parts.Add(WebMessages.Part(part.Caption, SceneSvg.Write(scene, paper, font), height, part.Hidden));
                 Remember(scene, next);
             }
             send(WebMessages.DrawingText(Room, parts));
@@ -168,10 +179,18 @@ namespace mbi.window.web
             if (!choose)
             {
                 string key = message.Text("entity");
-                if (key.Length == 0) return FrameAnswer.Done;
-                if (body.Picked == null || entities == null || !entities.TryGetValue(key, out var entity)) return FrameAnswer.Dropped;
+                // The page cleared its marks on the press. A move will publish the destination's marks.
+                marks = Array.Empty<string>();
+                if (key.Length == 0 || body.Picked == null || entities == null || !entities.TryGetValue(key, out var entity))
+                {
+                    Mark(false);
+                    return key.Length == 0 || body.Picked == null ? FrameAnswer.Done : FrameAnswer.Dropped;
+                }
                 // The side pane's drawing keeps the keyboard. The page's own is gone when the tables open.
-                selections.Go(project, body.Picked(entity), stay: !page);
+                var place = body.Picked(entity);
+                // Where the cursor stands there already it does not move, and nothing else would send them.
+                if (place == null || selections.IsAt(project, place)) Mark(false);
+                if (place != null) selections.Go(project, place, stay: !page);
                 return FrameAnswer.Done;
             }
 

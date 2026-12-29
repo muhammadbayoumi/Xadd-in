@@ -357,7 +357,7 @@ namespace Window.Pages.Tests
             Save();
             _window.CannotEnd = "The new pile type has no name.";
             Press("Use 1200");
-            Assert.Equal(("The new pile type has no name. / P2, Diameter: 900 from the file replaced 1200 typed here. [Use 1200]", "P1 600 75; P2 900 75; P3 700 75"), (Says, Rows("types")));
+            Assert.Equal(("The new pile type has no name. [Go to cell] / P2, Diameter: 900 from the file replaced 1200 typed here. [Use 1200]", "P1 600 75; P2 900 75; P3 700 75"), (Says, Rows("types")));
         }
 
         [Fact]

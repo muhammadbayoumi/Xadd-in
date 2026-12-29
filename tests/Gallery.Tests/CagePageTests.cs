@@ -1,0 +1,432 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using mbi.platform.editing;
+using Xunit;
+using Xunit.Abstractions;
+using static Gallery.Tests.PilesPage;
+using static Gallery.Tests.WebRunTests;
+
+namespace Gallery.Tests
+{
+    [Collection(RealBrowserTests.Name)]
+    public class CagePageTests
+    {
+        private readonly ITestOutputHelper output;
+        public CagePageTests(ITestOutputHelper output) => this.output = output;
+        private static readonly string[] Zones = { "LongitudinalZones", "SpiralZones", "RingZones" };
+        private static string Nav(string name) => $"[...document.querySelectorAll('.nav-row[data-level=\"3\"]')].find(e=>e.querySelector('.fade')?.textContent==='{name}')";
+        private static string Table(int i) => $"document.querySelectorAll('.page .tables > div')[{i}]";
+        private static string Cell(int i, int at) => Table(i) + $".querySelector('tr[data-row] [data-at=\"{at}\"]')";
+        private const string Pane = "document.querySelector('.top [aria-label=\"Side pane\"]')";
+        private const string Add = ".querySelector('[data-kind=add]')";
+
+        [RealBrowserTheory]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
+        [InlineData("supabase.light")]
+        [InlineData("supabase.dark")]
+        public void Dense_marks(string theme) => Run(Tower, p =>
+        {
+            Open(p);
+            p.Click(Pane);
+            Until(() => p.Is("!!document.querySelector('.drawing .mark.ink path')"));
+            p.Size(1100, 640);
+            void Focus(string target, string zone)
+            {
+                p.Read(target + ".scrollIntoView({block:'center',inline:'nearest'})");
+                p.Paint();
+                p.Click(target);
+                p.Paint();
+                Assert.True(p.Is(target + ".hasAttribute('data-cursor')"));
+                string folder = Environment.GetEnvironmentVariable("MBI_WRITE_PICTURES");
+                if (folder != null && (theme == "clay.light" || theme == "supabase.dark"))
+                    File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(folder).FullName,
+                        theme.Replace("supabase", "mint") + "-" + zone + ".png"), p.Picture());
+            }
+            Focus(Table(0) + ".querySelectorAll('tr[data-row]')[1].querySelector('[data-at=\"2\"]')", "long");
+            Focus(Cell(1, 2), "spiral");
+            string colour = p.Read("getComputedStyle(document.querySelector('.mark.ink path')).stroke");
+            foreach (string role in new[] { "spiral", "ring", "bar-1" })
+                Assert.NotEqual(colour, p.Read($"getComputedStyle(document.querySelector('path[data-entity][stroke*=\"--drawing-{role}\"]')).stroke"));
+            // Skip the tighter end turns. Each turn is a solid path and a dashed return.
+            const string Measure = @"(() => {
+                const paths = document.querySelectorAll('.mark.ink path');
+                const width = e => parseFloat(getComputedStyle(e).strokeWidth)*e.getScreenCTM().a;
+                const top = i => paths[i].getBoundingClientRect().top;
+                return [top(6)-top(4),paths[4].getScreenCTM().a*Number(paths[4].getAttribute('stroke-width')),
+                    width(paths[4]),width(document.querySelectorAll('.mark.halo path')[4]),
+                    width(paths[5]),width(document.querySelectorAll('.mark.halo path')[5])];
+            })()";
+            var fit = p.Read<double[]>(Measure);
+            p.Read("document.querySelector('.mark.ink').closest('svg').parentElement.dispatchEvent(new KeyboardEvent('keydown',{key:'+',bubbles:true}))");
+            var zoom = p.Read<double[]>(Measure);
+            Assert.True(zoom[0] > fit[0]);
+            foreach (var widths in new[] { fit, zoom })
+            {
+                output.WriteLine(string.Join(" ", widths));
+                Assert.Equal(widths[1], widths[2], 2);
+                Assert.Equal(0, widths[3]);
+                Assert.Equal(0, widths[5]);
+                Assert.True(widths[2] + widths[4] < widths[0]);
+            }
+        }, theme);
+
+        [RealBrowserTheory]
+        [InlineData(Tower, "clay.light")]
+        [InlineData(Tower, "supabase.dark")]
+        [InlineData("03-fewer-bars-below.xlsx", "clay.light")]
+        [InlineData("03-fewer-bars-below.xlsx", "supabase.dark")]
+        [InlineData("16-bundled-bars.xlsx", "clay.light")]
+        [InlineData("16-bundled-bars.xlsx", "supabase.dark")]
+        [InlineData(Tower, "clay.light", 400)]
+        [InlineData(Tower, "supabase.dark", 400)]
+        [InlineData(Tower, "clay.light", 640)]
+        [InlineData(Tower, "supabase.dark", 640)]
+        [InlineData("16-bundled-bars.xlsx", "clay.light", 400)]
+        [InlineData("16-bundled-bars.xlsx", "supabase.dark", 400)]
+        [InlineData("16-bundled-bars.xlsx", "clay.light", 640)]
+        [InlineData("16-bundled-bars.xlsx", "supabase.dark", 640)]
+        public void Drawing_room(string name, string theme, int expanded = 0) => Run(name, p =>
+        {
+            Open(p);
+            p.Click(Pane);
+            Until(() => p.Is("!!document.querySelector('.pane .drawing svg text')"));
+            if (expanded != 0)
+            {
+                p.Click("document.querySelector('.pane [aria-label=Move]')");
+                Until(() => p.Is("!!document.querySelector('.menu:popover-open')"));
+                p.Click("document.querySelector('.pane [role=menuitemcheckbox]')");
+                Until(() => p.Is("!!document.querySelector('.frame[data-expanded]')"));
+            }
+            foreach (int height in expanded == 0 ? new[] { 400, 640 } : new[] { expanded })
+            {
+                p.Size(height == 400 ? 600 : 1100, height);
+                string id = name == Tower ? "18" : name.Substring(0, 2);
+                SaveDrawing(p, theme, expanded == 0 ? id : "expanded-" + id, height);
+                var report = p.Read(@"(() => {
+                    const room = document.querySelector('.pane .drawings'), box = room.querySelector('.drawing');
+                    const r = box.getBoundingClientRect();
+                    const labels = [...box.querySelectorAll('text')].filter(t => !t.closest('.mark'));
+                    const problems = [];
+                    for (const [i,t] of labels.entries()) {
+                        const b = t.getBoundingClientRect();
+                        if (!b.height || b.top < r.top || b.bottom > r.bottom || b.left < r.left || b.right > r.right)
+                            problems.push(t.textContent);
+                        for (const u of labels.slice(0,i)) {
+                            const a = u.getBoundingClientRect();
+                            if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)
+                                problems.push(t.textContent + '/' + u.textContent);
+                        }
+                    }
+                    const sizes = labels.map(t => parseFloat(getComputedStyle(t).fontSize) * t.getScreenCTM().a);
+                    return [room.clientHeight,box.clientHeight,labels.length,problems,Math.min(...sizes),room.scrollTop];
+                })()");
+                output.WriteLine(height + " " + report);
+                var values = Newtonsoft.Json.Linq.JArray.Parse(report);
+                Assert.Equal(name == Tower ? 19 : name.StartsWith("03") ? 14 : 18, (int)values[2]);
+                Assert.Empty(values[3]);
+                Assert.Equal(11, (double)values[4], 1);
+                Assert.Equal(0, (int)values[5]);
+                // The two capped drawings need room for the levels beside the upright strokes.
+                if (height == 400 && name != Tower)
+                    Assert.InRange((int)values[1], (int)values[0] + 1, name.StartsWith("03") ? 446 : 415);
+                else Assert.Equal((int)values[0], (int)values[1]);
+                if (expanded != 0) CheckScroll(p, height == 640, name == Tower);
+            }
+        }, theme);
+
+        private void CheckScroll(PilesPage p, bool wide, bool tower)
+        {
+            const string Room = "document.querySelector('.pane .drawings')";
+            const string Fit = "document.querySelector('.pane .pane-tools > button')";
+            const string Whole = @"((room) => {
+                const r = room.getBoundingClientRect(), b = room.querySelector('.drawing').getBoundingClientRect();
+                return b.top >= r.top && b.bottom <= r.bottom;
+            })(" + Room + ")";
+            if (tower)
+            {
+                Assert.True(p.Is(Whole));
+                Assert.True(p.Is(Room + ".querySelector('.drawing-column').lastElementChild.textContent.includes('Section D, P1')"));
+            }
+            if (!wide && !tower)
+            {
+                p.Read(Room + ".scrollTop = " + Room + ".querySelector('.drawing').clientHeight - " + Room + ".clientHeight");
+                Assert.True(p.Is(Room + ".querySelector('.drawing').getBoundingClientRect().bottom <= " +
+                    Room + ".getBoundingClientRect().bottom + 1"));
+            }
+            string scroller = wide ? Room + ".querySelector('.drawing-column')" : Room;
+            p.Read($"({scroller}).scrollTop = {scroller}.scrollHeight");
+            p.Paint();
+            Assert.True(p.Is(scroller + ".scrollTop > 0"));
+            double bottom = p.Read<double>(Room + ".querySelector('.drawing-column').lastElementChild.getBoundingClientRect().bottom - " +
+                Room + ".getBoundingClientRect().bottom");
+            output.WriteLine("Last section bottom relative to room: " + bottom);
+            Assert.InRange(bottom, -1, 1);
+            if (wide && tower) Assert.True(p.Is(Whole));
+            Until(() => p.Is(Fit + ".ariaDisabled !== 'true'"));
+            p.Click(Fit);
+            Until(() => p.Is(scroller + ".scrollTop === 0 && " + Fit + ".ariaDisabled === 'true'"));
+        }
+
+        [RealBrowserTheory]
+        [InlineData("clay.light")]
+        [InlineData("supabase.dark")]
+        public void Drawing_room_sheet(string theme) => Run("01-simple-pile.xlsx", p =>
+        {
+            Open(p);
+            p.Click(Pane);
+            Until(() => p.Is("!!document.querySelector('.pane .drawing svg text')"));
+            p.Click(Nav("Drawing"));
+            Until(() => p.Is("!!document.querySelector('.page .drawing svg')"));
+            foreach (int height in new[] { 640, 400 })
+            {
+                p.Size(height == 400 ? 600 : 1100, height);
+                SaveDrawing(p, theme, "sheet", height);
+                Assert.Equal("The export adds a page with the project's warnings.",
+                    p.Read<string>("document.querySelector('.page .pane-notes').innerText"));
+                Assert.True(p.Is(@"(() => {
+                    const n = document.querySelector('.page .pane-notes'), d = document.querySelector('.page .drawing');
+                    return n.scrollHeight <= n.clientHeight && n.firstChild.scrollWidth <= n.firstChild.clientWidth &&
+                        d.clientHeight >= 99 && d.getBoundingClientRect().top >= n.getBoundingClientRect().bottom &&
+                        document.querySelector('.pane').clientWidth > 0;
+                })()"));
+            }
+        }, theme);
+
+        private static void SaveDrawing(PilesPage p, string theme, string id, int height)
+        {
+            string folder = Environment.GetEnvironmentVariable("MBI_WRITE_PICTURES");
+            if (folder != null)
+                File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(folder).FullName,
+                    theme.Replace("supabase", "mint") + "-" + id + "-" + height + ".png"), p.Picture());
+        }
+
+        private static void Open(PilesPage p)
+        {
+            p.Click(Nav("Cage"));
+            Until(() => p.Is("document.querySelectorAll('.page table').length===3"));
+        }
+
+#if !DEBUG
+        [RealBrowserFact]
+        public void Entry_and_copy() => Run(null, p =>
+        {
+            int actions = 0;
+            void Click(string target)
+            {
+                p.Read(target + ".scrollIntoView({block:'nearest'})");
+                p.Click(target);
+                actions++;
+                p.Paint();
+            }
+            void Type(string fields)
+            {
+                p.Press(fields.Select(c => c == ' ' ? "Tab" : c.ToString()).Append("Enter").ToArray());
+                actions += fields.Length + 1;
+                p.Paint();
+            }
+            Click(Nav("Pile types"));
+            Click("document" + Add);
+            Type("P1 1200  9000");
+            Click("document.querySelector('.banner-actions button')");
+            var values = new[] { "9000 12 25", "9000 12 150", "9000 20 2000" };
+            for (int i = 0; i < 3; i++)
+            {
+                Click(Table(i) + Add);
+                Type(values[i]);
+            }
+            int first = actions;
+            Click(Nav("Piles"));
+            foreach (string fields in new[] { "P-01 P1 1000 2000 -2 -11.1", "P-02  1003.6", "P-03  1000 2003.6", "P-04  1003.6" })
+            {
+                Click("document" + Add);
+                Type(fields);
+            }
+            Assert.Equal(4, p.Piles.Rows.Count);
+            for (int i = 0; i < 4; i++)
+            {
+                var r = p.Piles.Rows[i];
+                Assert.Equal(($"P-0{i+1}", "P1", i % 2 == 0 ? 1000 : 1003.6, i < 2 ? 2000 : 2003.6, -2d, -11.1),
+                    (r["Pile"].Text, r["Type"].Text, r["Easting"].Number, r["Northing"].Number, r["Cut-off"].Number, r["Toe"].Number));
+                Assert.True(r["Cap"].IsBlank && r["On key plan"].IsBlank);
+            }
+            Click("document.querySelector('button.status-item[data-tip^=Calculate]')");
+            Until(() => p.Is("document.querySelector('.status').textContent.includes('Bar schedule calculated')"));
+            output.WriteLine($"First {first}, through Calculate {actions}");
+            Assert.True(actions <= 175);
+            actions = 0;
+            Click(Nav("Pile types"));
+            Click("document" + Add);
+            p.Press("P", "2", "Ctrl+Enter");
+            actions += 3;
+            Until(() => p.Is("document.querySelector('.page .choice [aria-checked=true]')?.value==='P2'"));
+            Click(Cell(0, 4));
+            Type("10");
+            output.WriteLine($"Second {actions}");
+            Assert.True(actions * 3 < first);
+            var tables = p.Project.Edits.Current.Tables;
+            Assert.Equal(new[] { "P1", "P2" }, tables["PileTypes"].Rows.Select(r => r["Type"].Text));
+            Assert.All(tables["PileTypes"].Rows, r => Assert.Equal((1200d, 9000d), (r["Diameter"].Number, r["Cage length"].Number)));
+            for (int i = 0; i < 3; i++)
+            {
+                var rows = tables[Zones[i]].Rows;
+                Assert.Equal(new[] { "P1", "P2" }, rows.Select(r => r["Type"].Text));
+                Assert.Equal(new[] { values[i], i == 0 ? "9000 10 25" : values[i] },
+                    rows.Select(r => string.Join(" ", tables[Zones[i]].Headers.Skip(2).Take(3).Select(h => r[h]))));
+            }
+        });
+#endif
+
+        [RealBrowserTheory]
+        [InlineData("03-fewer-bars-below", "P1")]
+        [InlineData("06-two-ring-zones", "P1")]
+        [InlineData("16-bundled-bars", "TP1")]
+        public void Sheet(string name, string mark) => Run(name + ".xlsx", p =>
+        {
+            Open(p);
+            p.Click(Pane);
+            Until(() => p.Is($"document.querySelector('.pane').innerText.includes('Elevation, {mark}')"));
+            string[] Labels(string area) => p.Read<string[]>($"[...document.querySelectorAll('.{area} .drawing svg text')].map(t=>t.textContent)");
+            var pane = Labels("pane");
+            p.Click(Nav("Drawing"));
+            Until(() => p.Is($"document.querySelector('.page').textContent.includes('ELEVATION {mark} · NTS')"));
+            var sheet = Labels("page");
+            var elevation = sheet.SkipWhile(t => !t.StartsWith("CAP TOP")).TakeWhile(t => !t.StartsWith("ELEVATION ")).ToArray();
+            output.WriteLine(string.Join("|", pane));
+            output.WriteLine(string.Join("|", elevation));
+            Assert.Contains(elevation[0] == "CAP TOP" ? "CAP TOP " + elevation[1] : elevation[0], pane);
+            Assert.Contains(sheet.First(t => t.StartsWith("SOFFIT ")), pane);
+            Assert.Equal(elevation.Where(t => t.Length == 1), pane.Where(t => t.Length == 1));
+            bool bundled = mark == "TP1", rings = name.StartsWith("06");
+            Assert.Equal((bundled ? "0.00 20.90 24.90" : rings ? "0.00 3.00 9.00" : "0.00 5.00 9.00").Split(' '),
+                pane.Where(t => char.IsDigit(t[0]) && t.Contains(".")));
+            Assert.Contains(mark + " · rings " + (rings ? "H20 @ 1.00 m, " : "") + "H20 @ 2.00 m", pane);
+            var zones = elevation.Where(t => t.StartsWith("SPIRAL ") || t.StartsWith("LONGITUDINAL ")).ToArray();
+            Assert.Equal(bundled ? new[] { "SPIRAL H16 @150 · 20900", "SPIRAL H12 @150 · 4000",
+                    "LONGITUDINAL 13×2H32 · 20900", "LONGITUDINAL 13 H32 · 4000" } :
+                rings ? new[] { "SPIRAL H12 @150 · 9000", "LONGITUDINAL 12 H25 · 9000" } :
+                new[] { "SPIRAL H12 @150 · 9000", "LONGITUDINAL 12 H25 · 5000", "LONGITUDINAL 6 H25 · 4000" }, zones);
+            foreach (var label in zones)
+                Assert.Contains(label.Split('·')[0].Substring(label.IndexOf(' ') + 1).Trim().Replace(" @", "@"), pane);
+            Assert.Equal(rings ? new[] { "RING H20 @1000 · 3000", "RING H20 @2000 · 6000" } :
+                new[] { "RING H20 @2000 · " + (bundled ? "24900" : "9000") }, elevation.Where(t => t.StartsWith("RING ")));
+        });
+
+        [RealBrowserFact]
+        public void Sixty_types() => Run("01-simple-pile.xlsx", p =>
+        {
+            var batch = new EditBatch("Four zones of each kind");
+            foreach (string id in Zones.Prepend("PileTypes"))
+            {
+                var table = p.Project.Edits.Current.Tables[id];
+                var row = Assert.Single(table.Rows);
+                batch.DeleteRow(id, new RowRef(row.Key, row.SheetRow));
+                for (int i = 1; i <= 60; i++)
+                    for (int j = 1; j <= (id == "PileTypes" ? 1 : 4); j++)
+                        batch.InsertRow(id, table.BodyRowCount, table.Headers.ToDictionary(h => h,
+                            h => h == "Type" ? CellValue.FromText("P" + i) : h == "No." ? CellValue.FromNumber(j) :
+                            h == "Length" ? CellValue.FromNumber(2250) : row[h]));
+            }
+            Assert.Equal(EditStatus.Written, p.Project.Edits.Submit(batch).Status);
+            Open(p);
+            Until(() => !p.Checking);
+            Assert.Equal(60, p.Project.Edits.Current.Tables["PileTypes"].Rows.Count);
+            Assert.All(Zones, id => Assert.Equal(240, p.Project.Edits.Current.Tables[id].Rows.Count));
+            Assert.Equal(12, p.Read<int>("document.querySelectorAll('.page tr[data-row]').length"));
+            var samples = new List<double>();
+            for (int i = 1; i <= 3; i++)
+            {
+                p.Click(Cell(0, 4));
+                foreach (string key in new[] { "1", (2 + i * 2).ToString(), "Tab", "Enter" })
+                {
+                    p.Read(@"window.ms=null; addEventListener('keydown', e => requestAnimationFrame(() => {
+                        const {port1,port2}=new MessageChannel();
+                        port1.onmessage=()=>{port1.close(); window.ms=performance.now()-e.timeStamp};
+                        port2.postMessage(null);
+                    }), {capture:true,once:true})");
+                    p.Press(key);
+                    Until(() => p.Is("window.ms !== null"));
+                    samples.Add(p.Read<double>("window.ms"));
+                }
+                output.WriteLine(string.Join(" ", samples.Skip((i - 1) * 4).Select(t => t.ToString("F1"))));
+                Assert.Equal(12 + 2 * i, p.Project.Edits.Current.Tables[Zones[0]].Rows.First(r => r["Type"].Text == "P1" && r["No."].Number == 1)["Count"].Number);
+            }
+            Assert.All(samples, ms => Assert.True(ms >= 0 && ms < 50, $"{ms} ms"));
+        });
+
+        [RealBrowserTheory]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
+        [InlineData("mint.light")]
+        [InlineData("mint.dark")]
+        public void Pictures(string look)
+        {
+            var theme = look.Replace("mint.", "supabase.");
+            foreach (int width in new[] { 1100, 600 })
+            {
+                void See(PilesPage p, string state)
+                {
+                    var png = p.Picture();
+                    var folder = Environment.GetEnvironmentVariable("MBI_WRITE_PICTURES");
+                    if (!string.IsNullOrEmpty(folder))
+                        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(folder).FullName, $"{state}-{look.Replace('.', '-')}-{width}.png"), png);
+                }
+                Run(null, p =>
+                {
+                    p.Click(Nav("Cage"));
+                    Until(() => p.Is("document.body.innerText.includes('Cage holds the bars')"));
+                    p.Size(width, width == 600 ? 400 : 640);
+                    See(p, "start");
+                }, theme);
+                Run(Tower, p =>
+                {
+                    void Focus(string target)
+                    {
+                        p.Read(target + ".scrollIntoView({block:'center',inline:'nearest'})");
+                        p.Read(target + ".closest('.table-card').scrollTop=0");
+                        p.Paint();
+                        p.Click(target);
+                    }
+                    Open(p);
+                    p.Click(Pane);
+                    Until(() => p.Is("!!document.querySelector('.drawing .mark.ink path')"));
+                    p.Size(width, width == 600 ? 400 : 640);
+                    See(p, "rest");
+                    Focus(Cell(1, 2));
+                    p.Paint();
+                    Assert.True(p.Is(Cell(1, 2) + ".hasAttribute('data-cursor')"));
+                    Assert.True(p.Is("document.querySelectorAll('.mark.ink path').length>0"));
+                    See(p, "zone");
+                    p.Click(Pane);
+                    Focus(Cell(0, 5));
+                    p.Press("F4");
+                    p.Paint();
+                    Until(() => p.Is("!!document.querySelector('.list:popover-open')"));
+                    See(p, "list");
+                    p.Press("Escape", "Escape");
+                    Focus(Cell(0, 2));
+                    p.Press("a", "Enter", "ArrowUp");
+                    Until(() => p.Is("!!document.querySelector('[data-state=refused]')"));
+                    See(p, "refused");
+                    p.Press("1", "0", "0", "0", "0", "Enter");
+                    Focus(Cell(1, 5));
+                    p.Press("1", "4", "8", "Enter", "ArrowUp");
+                    Until(() => !p.Checking && p.Is("[...document.querySelectorAll('td[data-signed]')].some(c=>c.textContent==='148' && c.dataset.tip.includes('145 mm') && c.querySelector('[data-sign=warning]'))"));
+                    See(p, "pitch");
+                    if (width == 600)
+                    {
+                        p.Read($"{{const card={Table(1)}.querySelector('.table-card');card.scrollLeft=card.scrollWidth}}");
+                        Assert.True(p.Is(Table(1) + ".querySelector('.table-card').scrollLeft>0"));
+                        See(p, "end");
+                    }
+                    Focus(Cell(2, 2));
+                    Focus(Table(2) + ".querySelector('tr[data-row] .table-action button')");
+                    Until(() => p.Is("!" + Table(2) + ".querySelector('tr[data-row]')"));
+                    See(p, "rings");
+                }, theme);
+            }
+        }
+    }
+}

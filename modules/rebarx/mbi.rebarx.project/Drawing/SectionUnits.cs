@@ -131,10 +131,10 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>The box's width for one section's details: twice as wide, with a gap between, where they stand in two columns (#2081).</summary>
         internal static double DetailsWidth(PileTypeSchedule type, double ratio, IReadOnlyList<DetailItem> details)
-        {
-            double one = DetailsWidth(type, ratio);
-            return DetailsScene.Columns(details).Count > 1 ? 2 * one + DetailsGapMm : one;
-        }
+            => DetailsWidth(DetailsWidth(type, ratio), details);
+
+        internal static double DetailsWidth(double one, IReadOnlyList<DetailItem> details)
+            => DetailsScene.Columns(details).Count > 1 ? 2 * one + DetailsGapMm : one;
 
         /// <summary>
         /// A unit's height with its details beside it, at 1:<paramref name="ratio"/>: the section's own, or its details' with
@@ -143,6 +143,22 @@ namespace mbi.rebarx.ui.drawing
         /// <exception cref="InvalidOperationException">A detail's zone has no bar to draw, as <see cref="DetailsScene.Height"/> refuses it.</exception>
         internal static double HeightWith(PileTypeSchedule type, IReadOnlyList<DetailItem> details, double ratio)
             => details.Count == 0 ? Height(type, ratio) : Math.Max(Height(type, ratio), DetailsHeight(type, details, ratio));
+
+        // A row grows on either side of the common axis as needed. Drop the section by
+        // the extra room above it, keeping its own box and the detail margins intact.
+        internal static (double Height, double Drop) Measure(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio, bool row)
+        {
+            if (!row || items.Count == 0) return (HeightWith(type, items, ratio), 0);
+            double axis = Edge + Top + Radius(type, ratio);
+            double above = axis, below = Height(type, ratio) - axis;
+            foreach (var column in DetailsScene.Columns(items))
+            {
+                var extent = DetailsScene.Extents(type, column, ratio);
+                above = Math.Max(above, extent.Above + DetailsRoom);
+                below = Math.Max(below, extent.Below + DetailsRoom);
+            }
+            return (above + below, above - axis);
+        }
 
         // The height some details need with their 3 mm above and below.
         private static double DetailsHeight(PileTypeSchedule type, IReadOnlyList<DetailItem> details, double ratio)
@@ -212,10 +228,11 @@ namespace mbi.rebarx.ui.drawing
         private readonly List<Unit> _units = new List<Unit>();
 
         /// <summary>Starts an empty layout at 1:<paramref name="ratio"/>, on the type's sheet of the number given.</summary>
-        internal SectionsLayout(double ratio, int sheet)
+        internal SectionsLayout(double ratio, int sheet, bool row = false)
         {
             Ratio = ratio;
             Sheet = sheet;
+            Row = row;
         }
 
         /// <summary>The scale the sections and their details are drawn at, as 1:this.</summary>
@@ -223,6 +240,9 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>The number of the type's sheet the sections are on: 2, or the sections sheet's 3.</summary>
         internal int Sheet { get; }
+
+        /// <summary>Whether every detail column is centred on its section axis.</summary>
+        internal bool Row { get; }
 
         /// <summary>Each cut's place, in the cuts' order.</summary>
         internal IReadOnlyList<Unit> Units => _units;
@@ -252,7 +272,7 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The same sections in one column with every unit <paramref name="wider"/> mm wider, and the details that much further right.</summary>
         internal SectionsLayout Wider(double wider)
         {
-            var layout = new SectionsLayout(Ratio, Sheet);
+            var layout = new SectionsLayout(Ratio, Sheet, Row);
             foreach (Unit u in _units)
                 layout.Add(u.Cut, new Bounds(u.Section.MinX, u.Section.MinY, u.Section.MaxX + wider, u.Section.MaxY), u.Details,
                            u.DetailsBox is Bounds box ? new Bounds(box.MinX + wider, box.MinY, box.MaxX + wider, box.MaxY) : (Bounds?)null);
@@ -273,9 +293,11 @@ namespace mbi.rebarx.ui.drawing
                                                                RebarXSheet2.Placed(u.Section, Ratio, 1, SectionUnits.Axis(u.Section, type, Ratio))),
                                                   Sheet);
                 if (u.Details.Count == 0) continue;
-                yield return RebarXSheet2.Holding(new Viewport(RebarXSheet2.DetailsSlotId(u.Cut), DetailsScene.Draw(type, u.Details, Ratio, version),
-                                                               RebarXSheet2.Placed(u.DetailsBox.Value, Ratio, 1,
-                                                                                   SectionUnits.DetailsOrigin(u.DetailsBox.Value, type, u.Details, Ratio))),
+                Bounds box = u.DetailsBox.Value;
+                Point2 origin = Row ? new Point2(box.MinX, SectionUnits.Axis(u.Section, type, Ratio).Y)
+                                    : SectionUnits.DetailsOrigin(box, type, u.Details, Ratio);
+                yield return RebarXSheet2.Holding(new Viewport(RebarXSheet2.DetailsSlotId(u.Cut), DetailsScene.Draw(type, u.Details, Ratio, version, Row),
+                                                               RebarXSheet2.Placed(box, Ratio, 1, origin)),
                                                   Sheet);
             }
         }

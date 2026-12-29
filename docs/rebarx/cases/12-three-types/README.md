@@ -18,11 +18,9 @@
 
 [before/](before/) was printed on 2026-12-23 with the product code of main `57431699`, and [now/](now/) after #1561's first piece, which moved the first ring and the first turn to 75 mm below the head.
 
-RebarX gives this schedule exactly, with one Warning for each type: its last two rings are 925 apart, not 2,000 (Z-09, #2532). Marks start again at 01 in each type, each sheet has its own number, and each key plan shows its own piles: P-01 to P-04, P-05 to P-08, and P-09 and P-10.
+RebarX gives this schedule exactly, with no finding. Marks start again at 01 in each type, each sheet has its own number, and each key plan shows its own piles: P-01 to P-04, P-05 to P-08, and P-09 and P-10.
 
 In [before/](before/) the lap's dimension of P2's ring runs through the title and the label (#1745). That is fixed, and the print of 2026-12-27 shows it clear of both.
-
-The problem that case 01's sheet has is here too: #1560.
 
 ## Clauses that fail
 

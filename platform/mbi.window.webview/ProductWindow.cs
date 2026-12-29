@@ -20,6 +20,7 @@ namespace mbi.window.webview
     {
         private readonly WebPage _page;
         private readonly WindowTalk _talk;
+        private readonly IModuleLog _log;
 
         /// <summary>Makes the window in its place, still hidden.</summary>
         /// <param name="api">The host's window calls.</param>
@@ -50,6 +51,7 @@ namespace mbi.window.webview
                                IntPtr near, string oldModule, Func<WindowSettings, WindowTheme> theme, string product, string version, NumberFormatInfo separators,
                                byte[] font, FramePlaces places = null, IWindowClipboard clipboard = null)
         {
+            _log = log;
             if (store == null) throw new ArgumentNullException(nameof(store));
             if (frameApi == null) throw new ArgumentNullException(nameof(frameApi));
             WindowPlacementRecord saved;
@@ -133,7 +135,14 @@ namespace mbi.window.webview
                 if (place != null) store.WriteWindowPlacement(place);
             });
             // Office tells nobody that its colours have changed; the user changes them in Office and comes back here (#717).
-            Window.Activated += (s, e) => later(_talk.LookAgain);
+            Window.Activated += (s, e) =>
+            {
+                later(_talk.LookAgain);
+                later(_talk.ComeBack);
+            };
+            Window.AsksBeforeClosing = AskBeforeClosing;
+            // Cancelled, or a save failed: the window stays, also where the page hangs just after, and whichever closing had asked.
+            _talk.ClosingEnded += _page.WaitNoMore;
             // Windows' contrast theme, and its light or dark. The event is the whole program's and can come on another thread.
             UserPreferenceChangedEventHandler changed = (s, e) => later(_talk.LookAgain);
             SystemEvents.UserPreferenceChanged += changed;
@@ -144,6 +153,42 @@ namespace mbi.window.webview
 
         /// <summary>The window. A project's findings are told on its thread by a <see cref="WindowProject"/> made with it.</summary>
         public WebWindow Window { get; }
+
+        /// <summary>Follows the host's projects, using this window's file dialogs unless the host supplies its own.</summary>
+        public void Follow(WindowProjects projects, IWindowHost host = null) =>
+            _talk.Follow(projects, host ?? new WindowFiles(Window, _log));
+
+        /// <summary>
+        /// Says that the product's button was pressed in the spreadsheet program: the project of the workbook in front there is shown, or why it cannot be, or what the
+        /// window showed last. Nothing where the window follows no list. Who heard the press brings the window to the front.
+        /// </summary>
+        public void Pressed() => _talk.Pressed();
+
+        // Without a responsive, ready page, leave the projects open for recovery, as at the program's end.
+        private bool AskBeforeClosing()
+        {
+            // Also where the question fails: the user could never close the window otherwise.
+            bool asking = false;
+            ModuleGuard.Run(_log, "Asking before closing the window", () =>
+            {
+                asking = Window.BrowserSilent?.Invoke() != true && _talk.CloseAll(close =>
+                {
+                    // Not closed: something in the window says why, or still asks.
+                    Window.Post(() => ModuleGuard.Run(_log, "Closing the window", close ? (Action)Window.CloseAsked : Window.ComeInSight));
+                });
+                // The page has to draw the question, and to finish what is typed. One that hangs does neither, while its browser answers.
+                if (asking) _page.WhenSilent(CloseUnasked);
+            });
+            return asking;
+        }
+
+        // As where there is no page: the projects stay in the list, and their work comes back.
+        private void CloseUnasked()
+        {
+            Window.CloseAsked();
+            // Last: a log that throws must not keep the window open.
+            _log.Warning("The page does not answer. The window closes without its question.");
+        }
 
         /// <summary>Shows the window and opens its page, once.</summary>
         /// <exception cref="InvalidOperationException">It was opened before.</exception>

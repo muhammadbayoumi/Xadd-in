@@ -20,6 +20,47 @@ async function open() {
   return { page, show, find, items };
 }
 
+test('A choice value wraps with its unit', async () => {
+  const { find } = await open();
+  const line = find('.choice-line'), value = line.querySelectorAll('[data-kind]')[1];
+  const range = line.ownerDocument.createRange();
+  range.selectNodeContents(value);
+  line.style.width = (value.getBoundingClientRect().right - line.getBoundingClientRect().left - 10) + 'px';
+  equal([value.textContent, range.getClientRects().length], ['4200 mm', 1]);
+});
+
+test('A choice line gains an edge only on scroll', async () => {
+  const { page, find } = await open();
+  for (const id of ['one', 'two']) page.say({ ...tableOf(100), page: 'fittings', tables: ['one', 'two'], id });
+  const tables = find('.tables');
+  for (const token of ['--color-card', '--color-border']) find('.page-body').style.setProperty(token, 'currentColor');
+  const shadow = () => page.getComputedStyle(find('.choice-row')).boxShadow;
+  const heading = page.getComputedStyle(find('th')).boxShadow;
+  equal(heading !== 'none', true);
+  equal(shadow(), 'none');
+  tables.scrollTop = 50;
+  await until(() => tables.scrollTop > 0);
+  await until(() => shadow() === heading);
+  tables.scrollTop = 0;
+  await until(() => shadow() === 'none');
+});
+
+test('A choice line stays over what scrolls', async () => {
+  const { page, find } = await open();
+  for (const id of ['one', 'two']) page.say({ ...tableOf(100), page: 'fittings', tables: ['one', 'two'], id });
+  const row = find('.choice-row'), tables = find('.tables'), key = find('td[data-at="0"]');
+  // The edge itself takes no point. So the row reaches a little over the tables, and what lies on top there is asked for.
+  row.style.marginBottom = '-4px';
+  const { left } = key.getBoundingClientRect(), y = row.getBoundingClientRect().bottom - 2;
+  // A heading passes under the edge first, then the rows with their key.
+  const top = find('th').getBoundingClientRect().bottom - tables.getBoundingClientRect().top;
+  for (const down of [top - 10, top + 100]) {
+    tables.scrollTop = down;
+    await until(() => tables.hasAttribute('data-scrolled'));
+    equal([down, ...[left + 10, left + 200].map(x => row.contains(page.document.elementFromPoint(x, y)))], [down, true, true]);
+  }
+});
+
 test('Ducts show one fault and four parts', async () => {
   const { page, find, items } = await open();
   equal(items().map(item => item.textContent), ['D-01', 'D-02', 'D-03']);

@@ -133,7 +133,11 @@ namespace Window.Pages.Tests
             _window.Typing = one.Project;
             _window.CannotEnd = "The new pile type has no name.";
             Press(one.Save);
-            Assert.Equal(("The new pile type has no name.", 0), (Says(one), _rig.Files.Saves.Count));
+            Assert.Equal(("The new pile type has no name. [Go to cell]", 0), (Says(one), _rig.Files.Saves.Count));
+            var go = Assert.Single(one.Banners.Single().Actions);
+            Assert.Equal("project.go-to-typing", go.Id);
+            Press(go);
+            Assert.Same(one.Project, _window.Visited);
 
             _window.CannotEnd = null;
             Press(one.Save);
@@ -445,7 +449,7 @@ namespace Window.Pages.Tests
             _window.CannotEnd = "The new pile type has no name.";
             Close(one);
             Assert.False(_closed);
-            Assert.Equal("The new pile type has no name.", Says(one));
+            Assert.Equal("The new pile type has no name. [Go to cell]", Says(one));
             Assert.Empty(_window.Asked);
         }
 
@@ -729,6 +733,26 @@ namespace Window.Pages.Tests
             Assert.Same(two, _places.All.Single());
             Assert.Equal(ButtonState.Inactive, Slot(one.Close).State);
             Assert.Equal("The project is closed.", Slot(one.SaveAs).ReasonText);
+        }
+
+        // A page that hung closes its window with no question, also while a save runs. The project hears its end all the same, and the next window says how it stands.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_save_that_outlives_its_window_is_as_it_ended_in_the_next_one(bool fails)
+        {
+            ProjectActions one = Changed();
+            _rig.Files.Holds = true;
+            Press(one.Save);
+            _places.Dispose();
+            Release(fails ? Refusal(FileProblem.Held) : null, 1);
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => one.Project.HasUnsavedWork == fails && one.Project.State == (fails ? ProjectState.UnsavedChanges : ProjectState.Saved), 5000));
+            using (var next = new ProjectPlaces(_rig.Projects, _window))
+            {
+                ProjectActions again = next.All.Single();
+                Assert.Same(one.Project, again.Project);
+                Assert.StartsWith(fails ? "Unsaved changes" : "Saved", again.State.Text);
+            }
         }
 
         [Fact]

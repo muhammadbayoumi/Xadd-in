@@ -163,6 +163,7 @@ namespace mbi.samples
             }
 
             public PagePlace PlaceOf(string tableId, RowSnapshot row) => tableId == Sizes.TableId ? PagePlace.Of("pumps") : null;
+            public void Opened(string pageId) { }
             public void Typing(TypedRow row) { }
             public void Dispose() => project.Edits.ModelChanged -= Changed;
         }

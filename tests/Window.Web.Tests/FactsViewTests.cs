@@ -28,7 +28,8 @@ namespace Window.Web.Tests
             project = DuctX.Sample(this);
             pages = new DuctX().CreatePages(project, project.Open);
             frame = new WindowFrame(_ => { }, later.Enqueue, new WindowRegions(1600, true, KeptParts.Install, _ => { }));
-            view = new FactsView(frame, sent.Add);
+            view = new FactsView(frame, sent.Add, new mbi.platform.drawing.pdf.TrueTypeFont(
+                File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"))));
             frame.Add(new FrameProject(project, this, Array.Empty<string>()));
         }
 
@@ -39,6 +40,7 @@ namespace Window.Web.Tests
         public event Action<string> BodyChanged;
         public PageData Body(string id) => id == "drawing" ? body : id == "issues" && list != null ? list : pages.Body(id);
         public PagePlace PlaceOf(string tableId, RowSnapshot row) => pages.PlaceOf(tableId, row);
+        void IProductPages.Opened(string pageId) { }
         void IProductPages.Typing(TypedRow row) { }
         public IDisposable After(TimeSpan delay, Action action) => new Idle();
         private sealed class Idle : IDisposable { public void Dispose() { } }
@@ -76,8 +78,25 @@ namespace Window.Web.Tests
             Change(new FactsBody("Help", new[] { new FactSection(null, new[] { new Fact("Type", "Choose a type.") }) }, look: FactsLook.Words));
             string words = Assert.Single(Read());
             var fixture = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "../../../../Web.Tests/js/facts.data.js"));
-            Assert.Equal(fixture, new[] { "export const values = " + values.Replace(project.Key, "ductx") + ";",
+            Assert.Equal(new[] { fixture[0], fixture[1] }, new[] { "export const values = " + values.Replace(project.Key, "ductx") + ";",
                 "export const words = " + words.Replace(project.Key, "ductx") + ";" });
+        }
+
+        [Fact]
+        public void A_guide_and_an_override_travel_with_their_section()
+        {
+            FactsBody Guide() => new("Sizes", new[] {
+                new FactSection(null, sketches: new[] { DuctX.SizeGuide() }, look: FactsLook.Values),
+                new FactSection(null, new[] { new Fact("Width", "Across the opening.") })
+            }, look: FactsLook.Words);
+            body = Guide();
+            frame.ShowTab("drawing");
+            string message = Assert.Single(Read());
+            Change(Guide());
+            Assert.Empty(Read());
+            Assert.Contains("viewBox=\\\"0 0 63.5 33.867", message);
+            Assert.Equal(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "../../../../Web.Tests/js/facts.data.js"))[2],
+                "export const guide = " + message.Replace(project.Key, "ductx") + ";");
         }
 
         [Fact]

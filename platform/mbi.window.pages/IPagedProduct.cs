@@ -37,6 +37,9 @@ namespace mbi.window.pages
         /// </summary>
         WindowContent Content { get; }
 
+        /// <summary>The frame is showing this project's page, before reading either body. Its cursor may be unchanged.</summary>
+        void Opened(string pageId);
+
         /// <summary>
         /// <see cref="Content"/> is another one, such as when a page comes or goes: the window draws its frame and navigation again.
         /// It asks for the shown page's body once the change has ended, not inside this event: until <see cref="BodyChanged"/>

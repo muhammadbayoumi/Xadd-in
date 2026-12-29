@@ -22,6 +22,125 @@ namespace RebarX.UI.Tests
     /// </summary>
     public class ElevationSceneTests
     {
+        /// <summary>The two pairs in #2886 used to put the outer H32 beyond the section letters.</summary>
+        [Fact]
+        public void Crowded_pairs_stay_inside_the_spiral()
+        {
+            var pile = CrowdedPile(1200, true, true, new[]
+            {
+                new LongitudinalZoneRow(0, "P1", 0, 10000, 18, 32, 2),
+                new LongitudinalZoneRow(1, "P1", 10000, 13000, 22, 16, 2)
+            });
+            CheckTracks(pile);
+            var right = MainLines(BundlePaper(pile)).Where(l => l.Points[0].X > 0).ToArray();
+            Assert.Equal(58, right.Length);
+            Assert.Equal(0.466, right.Max(l => l.Points[0].X), 9);
+            Assert.All(right.GroupBy(l => l.Points[0].X), group => Assert.Single(group.Select(l => l.Entity.Key).Distinct()));
+        }
+
+        /// <summary>Enough room for every track. The H16 tracks close evenly and print with white space between them.</summary>
+        [Fact]
+        public void Crowded_tracks_close_evenly_before_sharing()
+        {
+            var pile = CrowdedPile(1091, true, true, new[]
+            {
+                new LongitudinalZoneRow(0, "P1", 0, 3000, 14, 32, 2),
+                new LongitudinalZoneRow(1, "P1", 3000, 7000, 22, 16, 2)
+            });
+            CheckTracks(pile);
+            var right = MainLines(BundlePaper(pile)).Where(l => l.Points[0].X > 0)
+                .OrderByDescending(l => l.Points[0].X).ToArray();
+            Assert.Equal(16, right.Length);
+            var gaps = right.Zip(right.Skip(1), (a, b) => 1000 * (a.Points[0].X - b.Points[0].X)).ToArray();
+            Assert.True(gaps.Min() / RebarXSheet2.ElevationRatioOf(pile) > PrintPalette.ThickMm);
+            Assert.InRange(gaps[4], 16.001, 31.999);
+            foreach (int i in new[] { 5, 6, 7, 8, 12, 13, 14 }) Assert.Equal(gaps[4], gaps[i], 9);
+        }
+
+        /// <summary>Exercise both cage boundaries, with singles, pairs and triples on short and long piles.</summary>
+        [Fact]
+        public void Crowded_patterns_keep_their_runs_and_dots()
+        {
+            var random = new Random(2886);
+            for (int zones = 2; zones <= 9; zones++)
+            {
+                CheckTracks(RandomPile(random, zones, zones == 2 ? 600 : random.Next(600, 2501), true, zones % 2 == 0));
+                CheckTracks(RandomPile(random, zones, zones == 9 ? 2500 : random.Next(600, 2501), false, zones % 2 != 0));
+            }
+        }
+
+        private static PileTypeSchedule RandomPile(Random random, int zones, int diameter, bool cap, bool spiral)
+        {
+            for (int attempt = 0; attempt < 100; attempt++)
+            {
+                var rows = new List<LongitudinalZoneRow>();
+                int start = 0;
+                for (int i = 0; i < zones; i++)
+                {
+                    int end = start + random.Next(3, 12) * 1000;
+                    int bundle = random.Next(1, 4);
+                    int count = random.Next(6, 13) * bundle;
+                    int size = new[] { 16, 20, 25, 32 }[random.Next(4)];
+                    rows.Add(new LongitudinalZoneRow(i, "P1", start, end, count, size, bundle));
+                    start = end;
+                }
+                var pile = CrowdedPile(diameter, cap, spiral, rows.ToArray());
+                if (!pile.DrawingStops) return pile;
+            }
+            throw new InvalidOperationException("No drawable sample.");
+        }
+
+        private static PileTypeSchedule CrowdedPile(int diameter, bool cap, bool spiral, LongitudinalZoneRow[] rows)
+        {
+            double cage = rows.Last().To;
+            return PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 50, 48, 80, cover: 100, projection: 60, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", diameter, 100, cage, 1) }, rows,
+                spiral ? new[] { new SpiralZoneRow(0, "P1", 0, cage, 18, 150) } : Array.Empty<SpiralZoneRow>(),
+                new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
+                new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -2 - (cage + 100) / 1000, cap: cap ? "PC1" : null) },
+                cap ? new[] { new PileCapRow(0, "PC1", 1500) } : null)).Types.Single();
+        }
+
+        private static Polyline[] MainLines(Scene scene) => scene.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal))
+            .SelectMany(l => l.Primitives.Cast<Polyline>()).ToArray();
+
+        private static double Inside(PileTypeSchedule type) => type.Bars.Any(b => b.Role == BarRole.Spiral)
+            ? type.SpiralInsideDiameter.Value : type.Rings.Min(r => r.Diameter - r.Bar);
+
+        private static void CheckTracks(PileTypeSchedule type)
+        {
+            var sizes = type.Bars.Where(b => b.Role == BarRole.Longitudinal).ToDictionary(b => b.Mark, b => b.Bar);
+            Assert.NotEmpty(sizes);
+            double radius = Inside(type) / 2;
+            string[] Sections() => PileSections.CutsOf(type).Select(c => SvgPicture.Draw(SectionScene.Draw(type, c, "v1"), 1000, c.Letter)).ToArray();
+            var schedule = type.Bars.Select(b => (b.Mark, b.Bar, b.Length, b.Total)).ToArray();
+            var sections = Sections();
+            var paper = BundlePaper(type);
+            var bars = MainLines(paper);
+            var right = bars.Where(b => b.Points[0].X > 0).ToArray();
+            var left = bars.Where(b => b.Points[0].X < 0).ToArray();
+            Assert.Equal(right.Length * 2, bars.Length);
+            Assert.Equal(right.Select(l => (l.Entity.Key, l.Points[0].X, l.Points[0].Y, l.Points[1].Y)),
+                         left.Select(l => (l.Entity.Key, -l.Points[0].X, l.Points[0].Y, l.Points[1].Y)));
+            foreach (var line in right)
+            {
+                double x = line.Points[0].X * 1000, half = sizes[line.Entity.Key] / 2;
+                Assert.InRange(x, half - 1e-6, radius - half + 1e-6);
+                Assert.Equal(line.Points[0].X, line.Points[1].X);
+            }
+            var runs = type.Lines.SelectMany(l => l.Bars).Select(b => (b.Mark, b.From, b.To)).Distinct();
+            foreach (var run in runs)
+                Assert.Contains(right, l => l.Entity.Key == run.Mark && Math.Abs(l.Points[0].Y * 1000 + run.From) < 1e-6
+                    && Math.Abs(l.Points[1].Y * 1000 + run.To) < 1e-6);
+            foreach (var call in Callouts(paper).Where(c => sizes.ContainsKey(c.Dot.Entity.Key)))
+                Assert.Contains(right, l => l.Entity.Key == call.Dot.Entity.Key && l.Points[0].X == call.Dot.Point.X
+                    && l.Points[0].Y >= call.Dot.Point.Y && call.Dot.Point.Y >= l.Points[1].Y);
+            Assert.Equal(bars.SelectMany(l => l.Points), MainLines(ElevationScene.Draw(type, "v1")).SelectMany(l => l.Points));
+            Assert.Equal(schedule, type.Bars.Select(b => (b.Mark, b.Bar, b.Length, b.Total)));
+            Assert.Equal(sections, Sections());
+        }
+
         /// <summary>Measure the same device text the elevation canvas draws, including both ends of every cut.</summary>
         [Theory]
         [InlineData(2, false)]
@@ -1036,8 +1155,8 @@ namespace RebarX.UI.Tests
             // 14 to 17: each longitudinal zone's bars, then each spiral stretch's pitch, 30 px outside the right face; a
             // spiral's 14 px below the middle of its stretch, the first of which starts at 75 mm (#1561).
             double beside = 0.6 + 30 * across;
-            AssertLabel(Assert.IsType<Label>(annotation[14]), beside, -5.5, "20H25", LabelAlignment.MiddleLeft);
-            AssertLabel(Assert.IsType<Label>(annotation[15]), beside, -14.5, "10H25", LabelAlignment.MiddleLeft);
+            AssertLabel(Assert.IsType<Label>(annotation[14]), beside, -5.5, "20 H25", LabelAlignment.MiddleLeft);
+            AssertLabel(Assert.IsType<Label>(annotation[15]), beside, -14.5, "10 H25", LabelAlignment.MiddleLeft);
             AssertLabel(Assert.IsType<Label>(annotation[16]), beside, -1.5375 - 14 * down, "H12@100", LabelAlignment.MiddleLeft);
             AssertLabel(Assert.IsType<Label>(annotation[17]), beside, -10.5 - 14 * down, "H12@150", LabelAlignment.MiddleLeft);
 
@@ -1104,7 +1223,7 @@ namespace RebarX.UI.Tests
             try
             {
                 Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");
-                Assert.Equal(new[] { "0.00", "1.61", "12.00", "A", "A", "B", "B", "16H20", "H10@128.8", "H10@150",
+                Assert.Equal(new[] { "0.00", "1.61", "12.00", "A", "A", "B", "B", "16 H20", "H10@128.8", "H10@150",
                                      "P1 \u00B7 rings H16 @ 2.50 m", "drawn 4\u00D7 as tall as wide \u00B7 vertical 0.33" },
                     Labels(ElevationScene.Draw(type, "v1"), "annotation").Select(text => text.Text));
             }
@@ -1236,7 +1355,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { 1.425, 0, -18.0 }, new[] { 1, 4, 7 }.Select(i => Math.Round(((Polyline)named[i]).Points[0].Y, 6)));
             Assert.Equal("SOFFIT \u22122.575", ((Label)named[56]).Text);
             Assert.All(named.OfType<Label>(), l => Assert.Equal(SizeUnit.Paper, l.Unit));
-            Assert.Equal(new[] { "20H25", "10H25", "H12@100", "H12@150" }, shown.Skip(14).Take(4).Cast<Label>().Select(l => l.Text));
+            Assert.Equal(new[] { "20 H25", "10 H25", "H12@100", "H12@150" }, shown.Skip(14).Take(4).Cast<Label>().Select(l => l.Text));
             Assert.Equal(8, named.OfType<Marker>().Count());
             Assert.Equal(5, named.OfType<Dimension>().Count(d => d.From.X == d.To.X));
             foreach (Label cap in shown.Skip(20).OfType<Label>())
@@ -1331,8 +1450,8 @@ namespace RebarX.UI.Tests
             // On the screen the zones' short texts stay, and no callout is drawn.
             IReadOnlyList<Primitive> shown = Layer(ElevationScene.Draw(type, "v1", exaggeration), "annotation").Primitives;
             Assert.Empty(shown.OfType<Marker>());
-            Assert.Equal(new[] { "20H25", "10H25", "H12@100", "H12@150" },
-                         shown.OfType<Label>().Select(l => l.Text).Where(t => t.Contains("H") && !t.Contains(" ")));
+            Assert.Equal(new[] { "20 H25", "10 H25", "H12@100", "H12@150" },
+                         shown.OfType<Label>().Where(l => l.Anchor.X > 0 && l.Text.Contains("H")).Select(l => l.Text));
         }
 
         // #2070, A to F. A and B differ only in where the cage is lifted.

@@ -6,6 +6,7 @@ using System.Globalization;
 using mbi.platform;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.projects;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbiXaddin.Core;
@@ -25,6 +26,8 @@ namespace mbiXaddin.PlatformBridge
         private readonly ILoggerService _logger;
         private readonly IDialogs _dialogs = new ModuleHostAdapter.ModuleDialogsAdapter();
         private readonly Func<AddinSnapshot> _state;
+        private readonly Func<Excel.Application> _application;
+        private ExcelWorkbookSignals _signals;
 
         /// <param name="logger">The host's logger; null logs nothing.</param>
         /// <param name="application">Excel's application object, the add-in's own, never released here.</param>
@@ -34,6 +37,7 @@ namespace mbiXaddin.PlatformBridge
             if (application == null) throw new ArgumentNullException(nameof(application));
             _state = state ?? throw new ArgumentNullException(nameof(state));
             _logger = logger;
+            _application = application;
             TableNumbers = new TableNumberFormat(() =>
             {
                 Excel.Application app = application();
@@ -58,6 +62,26 @@ namespace mbiXaddin.PlatformBridge
 
         /// <summary>The anchor source itself, for the press's <c>ForActiveWorkbook</c> (task 8).</summary>
         public ExcelAnchorSource ExcelAnchors { get; }
+
+        /// <summary>
+        /// Excel's workbooks as a product's window works with them (#2681). Each window has its own and disposes it. All of them hear Excel through the one object of the
+        /// application, made with the first of them. Excel's thread only.
+        /// </summary>
+        /// <param name="format">The product's file, whose marks a workbook has.</param>
+        /// <param name="store">Reads and writes the workbooks' tables.</param>
+        /// <param name="results">Writes their result sheets.</param>
+        internal ExcelBooks BooksOf(ProjectFormat format, IWorkbookTableStore store, IResultSheets results)
+        {
+            if (_signals == null) _signals = new ExcelWorkbookSignals(_application(), ExcelAnchors, _logger);
+            return new ExcelBooks(_application(), ExcelAnchors, _signals, store, results, format, _logger);
+        }
+
+        /// <summary>Hears Excel no more: at its end, after the windows and before the held workbooks are let go.</summary>
+        internal void EndSignals()
+        {
+            _signals?.Dispose();
+            _signals = null;
+        }
 
         /// <inheritdoc/>
         public IContentHasher Hasher { get; } = new HashUtilityHasher();

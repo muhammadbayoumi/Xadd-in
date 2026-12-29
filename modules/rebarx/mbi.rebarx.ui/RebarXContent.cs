@@ -91,7 +91,7 @@ namespace mbi.rebarx.ui
 
         // Calculate, the one item of the tree's status line: the owner's place for it (#310 -7749859719). The id is its
         // button's too, since the item runs a press.
-        internal const string CalculateAction = "rebarx.calculate";
+        internal const string CalculateAction = RebarXWords.CalculateAction;
 
         // The first open's drop-down, Choose element ▾, with its one item, Pile (step 2e, #1221). The ids are the window core's
         // tests' and the gallery's (RebarXFirstVersionTests, WindowScenarios); the words are the concept's (v26,
@@ -144,6 +144,7 @@ namespace mbi.rebarx.ui
         private string _stepPage;
         private string _answerPage;
         private PageBanner _undoAnswer;
+        private readonly PileTypesBody.CopyBanner _copyBanner = new PileTypesBody.CopyBanner();
         // The grid and the cell that had the keys last (FocusTable).
         private DataGridView _lastGrid;
         private DataGridViewCell _lastCell;
@@ -1064,7 +1065,7 @@ namespace mbi.rebarx.ui
                 };
                 // The chosen type's zones alone (#1299 part b), before the first read is bound. Kept with its table while shown,
                 // so a change of type filters it again (ShowChosenType).
-                view.ShowOnly(part.Shows);
+                view.ShowOnly(part.Shows, CageType);
                 _zoneViews.Add((view, schema));
                 view.Disposed += (s, e) => _zoneViews.RemoveAll(kept => ReferenceEquals(kept.View, view));
             }
@@ -1100,7 +1101,11 @@ namespace mbi.rebarx.ui
                 if (words != null) view.SetEmpty(words.Empty, null, null);
             }
             else view.SetEmpty(part == null ? Unread(schema, read) : part.WhyNoRows, null, null);
-            if (part != null) view.AddedRow = part.AddedRow;
+            if (part != null)
+            {
+                view.AddedRow = part.AddedRow;
+                view.WriteCopy = part.WriteCopy;
+            }
             FollowKeys(view);
             if (takesData) Attach(view, schema, part);
             return view;
@@ -1134,7 +1139,8 @@ namespace mbi.rebarx.ui
             }
             if (part?.AfterDelete != null) afterDelete = deleted => PartOf(view, schema)?.AfterDelete?.Invoke(deleted);
             IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, fill, afterDelete,
-                part == null ? KeyFaults.Refused : part.RefusalWords);
+                part == null ? KeyFaults.Refused : part.RefusalWords,
+                part?.RowsBeside == null ? null : _copyBanner.Announcing(part, () => Content?.Page(PileTypesPage), () => _context?.Redraw()));
             _attached.Add(attached);
             view.Disposed += (s, e) =>
             {
@@ -1187,6 +1193,9 @@ namespace mbi.rebarx.ui
             // its row of types, and what its zone tables fill in by themselves, come and go with it.
             if (typesChanged)
             {
+                var types = ReadOf(RebarXTables.PileTypes);
+                if (types.Found)
+                    foreach (var zone in _zoneViews) zone.View.FollowDraftChoices(change, types.Snapshot);
                 if (_cage.KeepCageType(change.Rekeyed)) ShowChosenType();
                 if ((CageType == null) != choseNone) RefillCageSoon();
                 SetCageState(Content?.Page(CagePage));
@@ -1271,7 +1280,9 @@ namespace mbi.rebarx.ui
                 WindowPage shown = Content.Page(page.Id);
                 if (shown == null) continue;
                 ReadResult read = ReadOf(page.Tables[0].Schema);
-                shown.Count = read.Found ? read.Snapshot.Rows.Count : (int?)null;
+                int? count = read.Found ? read.Snapshot.Rows.Count : (int?)null;
+                if (page.Id == PileTypesPage) _copyBanner.Check(shown, ReadOf, shown.Count != count);
+                shown.Count = count;
             }
         }
 
@@ -1404,7 +1415,7 @@ namespace mbi.rebarx.ui
             foreach ((TableView view, TableSchema zones) in _zoneViews.ToList())
             {
                 var part = PartOf(view, zones);
-                view.ShowOnly(part.Shows);
+                view.ShowOnly(part.Shows, CageType);
                 if (ReadOf(zones).Found) view.SetEmpty(part.Words.Empty, null, null);
             }
         }
@@ -1550,11 +1561,14 @@ namespace mbi.rebarx.ui
             if (id == PileTypesPage)
             {
                 LeadToCage(before);
+                var copied = before?.Banners.FirstOrDefault(b => b.Id == RebarXWords.CopiedZonesId);
+                if (copied != null) banners.Add(copied);
                 if (_leadsToCage != null) banners.Add(CageNext(_leadsToCage));
             }
             if (_noticePage == id) banners.Add(UndoNotice());
             if (_answerPage == id) banners.Add(_undoAnswer);
             foreach (PageBanner banner in banners.OrderBy(b => PlaceOn(before, b.Id))) page.Show(banner);
+            if (id == PileTypesPage) _copyBanner.Check(page, ReadOf);
             if (id == PileTypesPage && before == null) LeadToCage(page);
             if (id == CagePage) _typesWarned = banners.Any(b => b.Id == RebarXWords.TypesUnreadId);
             if (of.CountsRows)

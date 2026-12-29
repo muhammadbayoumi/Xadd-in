@@ -18,11 +18,11 @@ declare global {
 export const protocol = 1;
 export const toWindow = [
   'ready', 'failed', 'picked', 'press', 'open', 'drag', 'setting', 'select', 'draft',
-  'typed', 'add', 'delete', 'paste', 'fill', 'clear', 'undo', 'redo', 'choose',
+  'typed', 'add', 'delete', 'paste', 'fill', 'clear', 'undo', 'redo', 'choose', 'finished',
 ] as const;
 export const toPage = [
   'theme', 'drawing', 'words', 'frame', 'widths', 'settings', 'table', 'rows', 'answer',
-  'go', 'pane', 'marked', 'caption', 'findings', 'facts',
+  'go', 'pane', 'marked', 'caption', 'finish', 'findings', 'facts', 'pressed',
 ] as const;
 // Each lane writes the fields of its own messages in its own folder.
 export interface ToWindow extends FrameToWindow, BodyToWindow, PaneToWindow {
@@ -51,7 +51,8 @@ let listening = false;
 // What waits for the user to leave a cell, in its order: the page hears it then, as if the window had been later.
 const held: Message[] = [];
 // The look, the window's own buttons, the regions' places and a card that was asked for take nothing from an open cell.
-const passing = ['theme', 'caption', 'widths', 'settings'];
+// Finish itself closes the cell that holds the queue.
+const passing = ['theme', 'caption', 'widths', 'settings', 'finish'];
 let mustWait: (message: Message) => boolean = () => false;
 let typing = () => false;
 

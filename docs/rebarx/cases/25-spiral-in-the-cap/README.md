@@ -17,8 +17,10 @@ Everything of case 01 stays as it is: P1-01 to P1-04. In the cap there is more:
 
 ## What the print shows
 
-RebarX gives this schedule exactly, with one Warning: the last two rings are 925 apart, not 2,000 (Z-09, #2532).
+RebarX gives this schedule exactly, with no finding.
 
 - The bars in the cap have marks of their own, 05 to 07. Two of them are the same bars as 02 and 04. They stay apart, and come last, so that the option renumbers none of the cage's bars (#2358).
 - The pile head's detail draws them, gives their height, 925, inside the bars' 1000, and names them: «(05, 06) · H12 @150 +1.5 TURNS» and «(07) · 1 H20».
 - The spiral's detail says that both spirals have 1.5 more turns at each end: they do not lap at the cut-off.
+
+**Fixed since the first print:** beside the pile the rings read «@1000», as the ring in the cap was counted (#2858), and the toe detail's dashed frame ran through «Ø1200» (#2859).

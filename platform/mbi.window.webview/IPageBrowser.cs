@@ -38,6 +38,23 @@ namespace mbi.window.webview
         /// <summary>Whether the last question was answered; true where none was asked, as before the browser has opened.</summary>
         bool Answered { get; }
 
+        /// <summary>
+        /// Asks the page itself whether its script still runs. The browser answers for itself alone: it does so too while a script of the page
+        /// never ends. It never waits for the answer.
+        /// </summary>
+        void AskPage();
+
+        /// <summary>Whether the last question to the page was answered; true where none was asked.</summary>
+        bool PageAnswered { get; }
+
+        /// <summary>
+        /// Whether its process has ended. <see cref="Ended"/> tells that too, but on a busy computer WebView2 raises it as late as a minute after.
+        /// </summary>
+        bool HasGone { get; }
+
+        /// <summary>Whether it has missed five turns, and still has not answered.</summary>
+        bool Hangs { get; }
+
         /// <summary>The browser was waited for long enough: disposing it ends its process first, unless it answers by then.</summary>
         void TakeAsHung();
 

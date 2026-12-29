@@ -87,7 +87,8 @@ namespace mbi.platform.drawing.svg
             var visible = paper.VisibleWorld(0);
             var at = new Point2(visible.MinX, -visible.MaxY * paper.VerticalExaggeration);
             var page = new SheetSvg.Page(paper.Paper, null, LabelledFit.MostDipPerMetre / paper.Scale, at);
-            SheetPdf.DrawScene(scene, paper, font, FontSubset.Of(font, SheetPdf.TextOfScene(scene, paper)), page);
+            FontSubset.CheckLicence(font);
+            SheetPdf.DrawScene(scene, paper, font, page);
             return page.Finish();
         }
     }

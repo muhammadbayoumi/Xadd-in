@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.modules;
+using mbi.platform.projects;
 using mbi.platform.window;
 using mbi.window.pages;
 
@@ -66,6 +68,10 @@ namespace mbi.window.web
         // The page that is open, and those before it that the browser may still show and name: it has named no later one yet.
         private Place open;
         private readonly List<Place> left = new List<Place>();
+        private readonly Dictionary<int, (string Project, Action<string> Ended)> finishing =
+            new Dictionary<int, (string, Action<string>)>();
+        private int turn;
+        private bool reload, disposed, wasTyping;
         private bool sweeping;
         // Whether the page has tables, which it keeps until it gets others or is told to take them away.
         private bool drawn;
@@ -73,7 +79,7 @@ namespace mbi.window.web
         private bool uncounted;
         // The table that takes what the page sent, and what the others tell meanwhile: that goes after its answer.
         private Table taking;
-        // Whether that is a paste, fill or clear for a table the page no longer shows.
+        // A block or typed value whose refusal needs a page answer because its table is gone.
         private bool late;
         private int? answeringStep;
         private readonly HashSet<int> visited = new HashSet<int>();
@@ -102,6 +108,126 @@ namespace mbi.window.web
         /// <summary>How many tables have a session.</summary>
         internal int Sessions => places.Sum(place => place.Tables.Count);
 
+        private IEnumerable<TableSession> SessionsOf(string project) => places.Where(p => p.Project == project)
+            .SelectMany(p => p.Tables.Values).Select(t => t.Session);
+
+        /// <summary>Whether any page of this project holds user input outside its tables.</summary>
+        internal bool IsTyping(string project) => SessionsOf(project).Any(session => session.IsTyping);
+
+        /// <summary>The open project began or stopped holding input outside its tables.</summary>
+        internal event Action TypingChanged;
+
+        private void TellTyping()
+        {
+            if (disposed || taking != null || TypingChanged == null) return;
+            bool now = IsTyping(frame.ProjectKey);
+            if (wasTyping == now) return;
+            wasTyping = now;
+            TypingChanged();
+        }
+
+        private string Reason(string project)
+        {
+            foreach (TableSession session in SessionsOf(project))
+            {
+                string reason = session.WhyNotFinished;
+                if (reason != null) return session.Part.Schema.Layout.SheetName + ": " + reason;
+            }
+            return null;
+        }
+
+        internal bool GoToTyping(OpenProject project)
+        {
+            if (disposed) return false;
+            foreach (Place place in places.Where(p => p.Project == project.Key))
+                foreach (Table table in place.Tables.Values)
+                {
+                    var cell = table.Session.Unfinished;
+                    if (cell.HasValue) return Reveal(project, place, table, cell.Value.Row, cell.Value.Header);
+                }
+            return false;
+        }
+
+        private bool Reveal(OpenProject project, Place place, Table table, int row, string header)
+        {
+            TableSession session = table.Session;
+            string id = session.Part.Schema.TableId;
+            if (!frame.Open(project.Key, place.PageId) || !frame.BringUpToDate() || open != place) return false;
+            bool Visible() => SessionOf(id) == session && (session.Rows.Contains(row) || session.Open?.Row == row);
+            if (!Visible())
+            {
+                int sheet = session.SheetRowOf(row);
+                if (sheet != 0)
+                {
+                    if (!project.Edits.Current.Tables.TryGetValue(id, out TableSnapshot snapshot)) return false;
+                    var saved = snapshot.Rows.FirstOrDefault(r => r.SheetRow == sheet);
+                    if (saved == null) return false;
+                    table.Pages.PlaceOf(id, saved);
+                }
+                else
+                {
+                    var choice = (frame.PageBody as TablesBody)?.Choice;
+                    string began = session.DraftChoiceOf(row);
+                    var item = choice?.Items.FirstOrDefault(i => string.Equals(i.Text, began, StringComparison.OrdinalIgnoreCase));
+                    if (item == null) return false;
+                    choice.Choose(item.Text);
+                }
+                if (!frame.BringUpToDate() || open != place || !Visible()) return false;
+            }
+            send(PageSelections.GoMessage(place.Name, id, row, header, false).ToString());
+            return true;
+        }
+
+        /// <summary>Finish the cell before checking all pages of the project for unfinished input.</summary>
+        internal void Finish(string project, Action<string> ended)
+        {
+            if (disposed) return;
+            if (!(open?.Project == project && open.Ids.Length > 0) && !left.Any(p => p.Project == project && p.Ids.Length > 0))
+            {
+                ended(Reason(project));
+                return;
+            }
+            finishing.Add(++turn, (project, ended));
+            if (!reload) Ask(turn);
+        }
+
+        private void Ask(int number) => send(WebMessages.Message(WebMessages.Finish).Add("turn", number).ToString());
+
+        private FrameAnswer Finished(int number)
+        {
+            if (!finishing.TryGetValue(number, out var pending)) return FrameAnswer.Dropped;
+            finishing.Remove(number);
+            pending.Ended(Reason(pending.Project));
+            return FrameAnswer.Done;
+        }
+
+        private void ResumeFinishing()
+        {
+            if (!reload) return;
+            reload = false;
+            FinishPending(finishing.Keys, true);
+        }
+
+        // A callback can remove another turn, close the window or throw. Give every remaining turn its answer.
+        private void FinishPending(IEnumerable<int> turns, bool restarting)
+        {
+            ExceptionDispatchInfo first = null;
+            foreach (int number in turns.ToArray())
+            {
+                if (!finishing.TryGetValue(number, out var pending)) continue;
+                try
+                {
+                    if (restarting && open?.Project == pending.Project && drawn) Ask(number);
+                    else Finished(number);
+                }
+                catch (Exception problem)
+                {
+                    if (first == null) first = ExceptionDispatchInfo.Capture(problem);
+                }
+            }
+            if (first != null) later(first.Throw);
+        }
+
         /// <summary>The session of a table that the open page shows, or null.</summary>
         internal TableSession SessionOf(string table) =>
             table != null && open != null && open.Tables.TryGetValue(table, out Table shown) && shown.InBody ? shown.Session : null;
@@ -114,6 +240,7 @@ namespace mbi.window.web
             // A row that is not shown can go and take the last typed text with it, and no session tells of it.
             LetGoOfKept();
             FollowReadOnly();
+            TellTyping();
             bool count = uncounted && numbers.Highest > 0;
             uncounted = false;
             // Its tables tell the number.
@@ -122,6 +249,7 @@ namespace mbi.window.web
             EndTyping();
             if (drawn && !(frame.PageBody is ResultsBody)) send(WebMessages.WordsText(string.Empty));
             drawn = false;
+            ResumeFinishing();
             if (open == null) return;
             // The page shows no table now: none of them speaks until a body has them again, and then they go whole.
             open.Ids = new string[0];
@@ -147,6 +275,7 @@ namespace mbi.window.web
             EndTyping();
             if (open != null)
             {
+                foreach (Table table in open.Tables.Values) table.Session.SelectRow(0);
                 open.Moves = 0;
                 left.Add(open);
             }
@@ -190,6 +319,7 @@ namespace mbi.window.web
             foreach (KeyValuePair<string, Table> pair in place.Tables)
             {
                 pair.Value.InBody = ids.Contains(pair.Key);
+                if (!pair.Value.InBody || chosen) pair.Value.Session.SelectRow(0);
                 if (!pair.Value.InBody && typing == pair.Value) EndTyping();
                 // Each message names all the page's tables.
                 if (other && pair.Value.InBody) Anew(place, pair.Value);
@@ -200,6 +330,7 @@ namespace mbi.window.web
                 else table = Create(project, place, part);
                 if (table.Due) Send(table, table.Messages.Whole());
             }
+            ResumeFinishing();
         }
 
         internal void Follow(FrameProject owner)
@@ -358,6 +489,7 @@ namespace mbi.window.web
         /// <exception cref="PageMessageException">A field is missing or invalid, or the table has no such column.</exception>
         internal FrameAnswer Receive(PageMessage message)
         {
+            if (message.Name == WebMessages.Finished) return Finished(message.Number("turn"));
             bool cursor = message.Name == WebMessages.Select;
             bool step = message.Name == WebMessages.Undo || message.Name == WebMessages.Redo;
             bool block = TableMessages.IsBlock(message.Name);
@@ -365,6 +497,14 @@ namespace mbi.window.web
                 message.Name != WebMessages.Add && message.Name != WebMessages.Delete) return FrameAnswer.NotMine;
 
             string name = message.Text("page");
+            // A choice takes effect before its tables arrive. Refresh before the session captures the
+            // choice for a new row. Rows already begun keep their own part and saved rows keep their id:
+            // a block that begins in one belongs to its choice, with the rows that it adds.
+            if (open?.Name == name && frame.ProjectKey == open.Project && frame.PageId == open.PageId &&
+                (message.Name == WebMessages.Add ||
+                 (message.Name == WebMessages.Paste || message.Name == WebMessages.Fill) && message.Has("rows") && message.Text("rows").StartsWith("-", StringComparison.Ordinal) ||
+                 (message.Name == WebMessages.Typed || message.Name == WebMessages.Draft) && message.Number("row") < 0))
+                frame.BringUpToDate();
             // The page has moved on, and its messages come in order: nothing that names a page before comes any more.
             if (open?.Name == name) LetGoOfLeft();
             if (step)
@@ -375,7 +515,9 @@ namespace mbi.window.web
                 int edit = message.Number("edit");
                 string project = open.Project;
                 // A choice or a page that was taken just before and is yet to be shown would come over the place of this step.
-                if (frame.ProjectKey == project) frame.BringUpToDate();
+                if (frame.ProjectKey != project) return FrameAnswer.Dropped;
+                frame.BringUpToDate();
+                if (frame.ProjectKey != project || open?.Project != project) return FrameAnswer.Dropped;
                 // Told of a sign, a listener can close the project or the window: the lists change then, and the step does nothing.
                 foreach (Table each in places.Where(p => p.Project == project).SelectMany(p => p.Tables.Values).ToList())
                     each.Session.ForgetRefusedBlock();
@@ -407,7 +549,8 @@ namespace mbi.window.web
             }
 
             // A value is taken also while a job runs, unlike a press: it would be lost.
-            late = block && (place != open || !table.InBody);
+            late = block && (place != open || !table.InBody) ||
+                message.Name == WebMessages.Typed && place == open && !table.InBody;
             if (!Take(table, message, out int added)) return FrameAnswer.Dropped;
             if (added != 0 && place == open && table.InBody)
             {
@@ -421,6 +564,11 @@ namespace mbi.window.web
 
         private void Select(Table table, int row, bool here)
         {
+            // The typing banner only follows a first visit. Clear needs the cursor on every visit.
+            if (here)
+                foreach (Table other in open.Tables.Values)
+                    if (other != table) other.Session.SelectRow(0);
+            table.Session.SelectRow(here ? row : 0);
             if (!here)
             {
                 if (typing == table) EndTyping();
@@ -437,11 +585,13 @@ namespace mbi.window.web
         // During Receive the check follows the answer. A retry or reload has no Receive to return to.
         private void CheckLater(Table table)
         {
+            TellTyping();
             if (typing == table && taking == null) later(CheckTyping);
         }
 
         private void CheckTyping()
         {
+            TellTyping();
             if (typing == null) return;
             TableSession session = typing.Session;
             if (!session.States.ContainsKey(cursor))
@@ -487,6 +637,7 @@ namespace mbi.window.web
         /// <summary>The page was loaded again and has no table: each goes whole at its next body, or before it with an answer.</summary>
         internal void Ready()
         {
+            reload = true;
             drawn = false;
             uncounted = true;
             // The page before the restart is gone, and all it sent has come by now.
@@ -506,6 +657,8 @@ namespace mbi.window.web
             foreach (Place place in places.Where(place => place.Project == project).ToList()) Close(place);
             if (open?.Project == project) open = null;
             left.RemoveAll(place => place.Project == project);
+            FinishPending(finishing.Where(pair => pair.Value.Project == project).Select(pair => pair.Key), false);
+            TellTyping();
         }
 
         private void Close(Place place)
@@ -517,6 +670,9 @@ namespace mbi.window.web
         /// <summary>Lets go of every session. An edit that waits is still written, and nothing is told of it.</summary>
         public void Dispose()
         {
+            disposed = true;
+            finishing.Clear();
+            TypingChanged = null;
             frame.Pressing -= EndTyping;
             EndTyping();
             frame.Settled -= Settled;
