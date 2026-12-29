@@ -1,0 +1,184 @@
+{
+  "422": [
+    {
+      "point": "Name the entity kinds once, beside PileRoles, instead of three bare strings in SectionScene",
+      "verdict": "elsewhere",
+      "why": "The issue's comment moves item 1 to #439's task. Today's code already has it: PileEntities.Type and PileEntities.Bar, in modules/rebarx/mbi.rebarx.project/Drawing/PileEntities.cs, are what SectionScene builds its entity refs from.",
+      "issue": 439
+    },
+    {
+      "point": "The section draws the spiral on a centre line it works out itself, apart from the core's",
+      "verdict": "done",
+      "why": "SectionScene no longer works the radius out itself: it reads PileScenes.SpiralRadius, the one place for both views, which takes the centre diameter from the core's BarCutting.HelixCentreDiameter.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/PileScenes.cs",
+      "line": 26,
+      "quote": "return BarCutting.HelixCentreDiameter(type.SpiralInsideDiameter.Value, spiral.Bar.Bar) / 2;"
+    },
+    {
+      "point": "The ring that serves a cut is chosen in the drawing by a rule the core does not publish",
+      "verdict": "small",
+      "why": "The core still publishes no ring for a level. SectionScene.InnermostRing still restates the rule itself: of the ring marks that hold the cut it takes the one whose rings have the smallest diameter. No user meets it.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/SectionScene.cs",
+      "line": 374,
+      "quote": ".OrderBy(bar => type.Rings.First(ring => ring.Placement == bar).Diameter)"
+    },
+    {
+      "point": "No test asserts that a section scene's origin is the pile's axis, at (0, 0)",
+      "verdict": "native",
+      "why": "The test still asserts the exaggeration and the version only. The origin is held by the picture, the dots and circles at their places about (0, 0); the assert the issue asks for, on scene.LocalOrigin, is not there.",
+      "file": "tests/RebarX.UI.Tests/SectionSceneTests.cs",
+      "line": 32,
+      "quote": "Assert.Equal(1, scene.VerticalExaggeration);",
+      "web": "none"
+    },
+    {
+      "point": "InnermostRing's summary says the core counts the ring it picks, which no rule of the core says",
+      "verdict": "small",
+      "why": "The summary still calls the smallest ring the one the core counts on that level (Profile.Pieces). The core's Pieces still splits a ring zone by the main bar sizes alone and says nothing where two ring zones meet at a cut.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/SectionScene.cs",
+      "line": 368,
+      "quote": "inside the larger bar, the one the core counts on that level (Profile.Pieces)."
+    },
+    {
+      "point": "Draw looks the ring up twice: InnermostRing, then the same ring's CageRing by FirstOrDefault",
+      "verdict": "small",
+      "why": "Draw still calls InnermostRing, which keeps only the bars that have a ring placed, and then looks that ring up again with FirstOrDefault and checks it for null. Nothing is shared, and no user meets it.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/SectionScene.cs",
+      "line": 75,
+      "quote": "CageRing placed = ring == null ? null : type.Rings.FirstOrDefault(r => r.Placement == ring);"
+    }
+  ],
+  "465": [
+    {
+      "point": "One predicate says whether a pile type can be drawn, shared by both scenes and PileDrawings",
+      "verdict": "done",
+      "why": "PileScenes.Drawable is that one rule. SectionScene guards with it, ElevationScene refuses by PileScenes.Refusal, which asks it, and PileDrawings skips a type by the same Refusal.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/PileScenes.cs",
+      "line": 37,
+      "quote": "internal static bool Drawable(PileTypeSchedule type)"
+    },
+    {
+      "point": "The elevation's track overlap compares exactly, with neither the core's lap tolerance nor a cited line",
+      "verdict": "small",
+      "why": "Overlaps still compares From and To exactly: its summary names the core's lap rule in words only, with no cited line and no tolerance. Bundles, above it, compares with a Slack of its own, 1e-6. The issue calls it moot at whole-mm levels; no user meets it.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/ElevationScene.cs",
+      "line": 565,
+      "quote": "return one.From < other.To && other.From < one.To;"
+    },
+    {
+      "point": "Metres and the bar.N layer loop are still copied from scene to scene, now in a third scene",
+      "verdict": "small",
+      "why": "The issue said to share them once a third scene arrived. MainBarsScene has arrived and carries its own Metres beside the elevation's and the section's, and the loop that names the bar.N layers is still written out in the elevation and the section.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/MainBarsScene.cs",
+      "line": 536,
+      "quote": "private static double Metres(double millimetres)"
+    },
+    {
+      "point": "No test holds the refusal of a pile type that has no spiral inside diameter",
+      "verdict": "done",
+      "why": "A type whose diameter is not a number gets no inside diameter, and a test now asserts the drawings leave it out for want of its size. The core's DrawingStops counts a null inside diameter itself, so no scene reads .Value on such a type.",
+      "file": "tests/RebarX.UI.Tests/PileDrawingsTests.cs",
+      "line": 106,
+      "quote": "Assert.Equal(PileLeftOutReason.SizeMissing, left.Reason);"
+    },
+    {
+      "point": "Tracks is quadratic in a pattern's bars: each bar scans all the bars before it for each track",
+      "verdict": "small",
+      "why": "Tracks still finds each bar's track with a while loop that scans every earlier bar for each track tried, so it stays quadratic in the bars times the tracks. It is cheap at real sizes, and no user meets it.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/ElevationScene.cs",
+      "line": 555,
+      "quote": "while (Enumerable.Range(0, j).Any(i => tracks[i] == track && Overlaps(bars[j], bars[i]))) track++;"
+    },
+    {
+      "point": "The lap test's name says the rule is read from the overlap, which its one input cannot show",
+      "verdict": "native",
+      "why": "The test still has the one input where the one-sided rule also passes, 5020 being under 6300, and its name and comment still claim the overlap decides. The touching bars in the test above it separate touching from overlapping, not the one-sided rule from the two-sided.",
+      "file": "tests/RebarX.UI.Tests/ElevationSceneTests.cs",
+      "line": 883,
+      "quote": "public void A_lap_is_read_from_the_bars_overlap_not_their_order_in_the_line()",
+      "web": "none"
+    },
+    {
+      "point": "BarRolesBySize has no test of its own, and only the section's tests hold the fourth role's cap",
+      "verdict": "small",
+      "why": "No test names BarRolesBySize: the scenes hold it, and the elevation's test compares its roles with PileRoles.Bar, which shares Sizes and Role with it. A test with literals now holds the cap for Bar too, still in the section's class alone.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/PileRoles.cs",
+      "line": 63,
+      "quote": "internal static IReadOnlyDictionary<double, string> BarRolesBySize(PileTypeSchedule type)"
+    }
+  ],
+  "477": [
+    {
+      "point": "The elevation's summaries cite R2e alone and leave out the spiral, the cuts and the texts",
+      "verdict": "done",
+      "why": "The class summary, Draw's summary and the test class's now say parts R2e and R2f1, and the class summary lists the spiral, the section cuts and the texts.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/ElevationScene.cs",
+      "line": 13,
+      "quote": "R2f1): the concrete, the longitudinal bars, the laps, the rings and the spiral, each where the core stands it, with"
+    },
+    {
+      "point": "No test has two ring zones, so the title's separator between them is held by no test",
+      "verdict": "done",
+      "why": "The_title_lists_each_ring_zone draws a type with two ring zones, T16 at 2.00 m and T12 at 3.00 m, and asserts the whole title with its comma, so a separator changed to a bare comma fails it.",
+      "file": "tests/RebarX.UI.Tests/ElevationSceneTests.cs",
+      "line": 1207,
+      "quote": "rings H16 @ 2.00 m, H12 @ 3.00 m"
+    },
+    {
+      "point": "SpiralStretches is quadratic in spiral zone rows",
+      "verdict": "done",
+      "why": "SpiralStretches moved to PileScenes and no longer keeps a list to search with Any: it groups each zone's placements by their start in one pass, linear in the rows.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/PileScenes.cs",
+      "line": 61,
+      "quote": ".SelectMany(zone => zone.Placements.GroupBy(bar => bar.From))"
+    },
+    {
+      "point": "PileSections.Cuts is quadratic in zone rows",
+      "verdict": "small",
+      "why": "PlanCuts still asks ZoneAt for every level, and ZoneAt walks the zone list from its start, so the cuts stay quadratic in zone rows. The issue keeps this as a note for later: about 200 ms at 4,000 rows, far past a real project.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/PileSections.cs",
+      "line": 233,
+      "quote": "if (zone.From <= at && at < zone.To) return zone;"
+    },
+    {
+      "point": "The spiral's centre line is worked out again in the drawing instead of read from the core",
+      "verdict": "done",
+      "why": "The core now exposes the helix's centre diameter, BarCutting.HelixCentreDiameter, and PileScenes.SpiralRadius reads it instead of adding the bar to the inside diameter itself.",
+      "file": "modules/rebarx/mbi.rebarx.core/Results.cs",
+      "line": 251,
+      "quote": "public static double HelixCentreDiameter(double insideDiameter, double bar)"
+    },
+    {
+      "point": "A spiral stretch shorter than half its pitch draws no turn, and a stretch leaves half a pitch undrawn",
+      "verdict": "done",
+      "why": "Each stretch now ends with a part of a half turn cut to its scheduled end: after the last whole half, SpiralWinding adds Helix.LastPart down to the end, and a stretch with no whole half gets that part alone.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/SpiralWinding.cs",
+      "line": 77,
+      "quote": "Point2[] last = Helix.LastPart(radius, at, end, bar.Bar.B.Value, front);"
+    },
+    {
+      "point": "The helix restarts on its front at each stretch, so it jumps across the pile after an odd count of half turns",
+      "verdict": "unclear",
+      "why": "Each stretch still starts with a front half turn of its own, and a test pins it, so after an odd count the spiral ends at one face and starts again at the other. The issue leaves this to the owner's choice; that answer would tell.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/SpiralWinding.cs",
+      "line": 59,
+      "quote": "bool front = halves.Count % 2 == 0;"
+    },
+    {
+      "point": "PileSections.Levels' docs: the returns line has no full stop, and 'short of its bottom' reads badly",
+      "verdict": "done",
+      "why": "The summary now says where each zone ends short of the cage's bottom, and the returns line ends with a full stop: empty when no level is kept.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/PileSections.cs",
+      "line": 171,
+      "quote": "cage, and where each zone ends short of the cage's bottom; two ends within the core's tolerance"
+    },
+    {
+      "point": "The comment of the levels test gives Z-01 as the reason two zone ends lie a hair apart",
+      "verdict": "done",
+      "why": "The comment now says the ends of two kinds of zone are not checked against each other, so they can lie a hair apart, which is the reason the issue asked for.",
+      "file": "tests/RebarX.UI.Tests/ElevationSceneTests.cs",
+      "line": 1173,
+      "quote": "// The ends of two kinds of zone are not checked against each other, so they can lie a hair apart: the"
+    }
+  ]
+}
