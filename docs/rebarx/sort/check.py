@@ -17,8 +17,7 @@ GOES = re.compile(
     r"^(platform/mbi\.platform/(Window|Drawing)/|platform/mbi\.platform/Hosting/Shell(Host|View|Window)\.cs"
     r"|modules/rebarx/mbi\.rebarx\.ui/(RebarXContent|RebarXDrawingTab|RebarXIssuesTab|Settings/JointChoice)\.cs"
     r"|tools/gallery/(Canvas\w*|RebarXScenarios|TableEditor\w*|TableViewScenarios|WindowScenarios|ScenarioHost|Native)\.cs"
-    r"|mbiXaddin/PlatformBridge/NativeControlThemeApi\.cs"
-    r"|tests/(Platform\.Tests/(Window|Drawing|Hosting)|RebarX\.UI\.Tests|Gallery\.Tests)/)")
+    r"|mbiXaddin/PlatformBridge/NativeControlThemeApi\.cs)")
 STAYS = re.compile(
     r"^platform/mbi\.platform/Window/(AlertCard|CardAnswers|LucideIcons|IWindowFrameApi|ThemeSignalSource|WindowTheme"
     r"|Table/ExcelClipboard|Table/TableNumberFormat)\.cs")
@@ -84,7 +83,7 @@ def check(batch):
             if verdict == "native":
                 path = p.get("file") or ""
                 if not GOES.match(path) or STAYS.match(path):
-                    wrong.append(f"{at}: {path} does not go with the native window")
+                    wrong.append(f"{at}: {path} does not go with the native window" + ("; for a test, give the line of the code it tests" if path.startswith("tests/") else ""))
                 web = p.get("web")
                 if web != "none":
                     wrong += proof(f"{at}, web", *(web.get(k) for k in ("file", "line", "quote"))) if isinstance(web, dict) else [f"{at}: 'web' is a file, a line and a quote, or \"none\""]
