@@ -1,0 +1,196 @@
+{
+  "1219": [
+    {
+      "point": "No test holds the System.Buffers, System.Numerics.Vectors and System.Runtime.CompilerServices.Unsafe redirects",
+      "verdict": "small",
+      "why": "AddInBindingTests now walks every redirect in the add-in's app.config and holds its newVersion to the shipped reference's version, so a wrong one is caught. But deleting one of these three blocks still fails nothing, as the loop sees only the blocks that remain.",
+      "file": "mbiXaddin/app.config",
+      "line": 10,
+      "quote": "<assemblyIdentity name=\"System.Buffers\" publicKeyToken=\"cc7b13ffcd2ddd51\""
+    },
+    {
+      "point": "No test pins that mbi.cad is the only row allowed to reference ACadSharp",
+      "verdict": "small",
+      "why": "The table gives the CadLibrary column to mbi.cad's row alone today, but no test says so: adding it to another row's list would fail nothing, and that assembly could then reference ACadSharp unchecked.",
+      "file": "tests/Modules.Tests/DependencyRuleTests.cs",
+      "line": 71,
+      "quote": "[\"mbi.cad\"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.DrawingCore, Column.CadLibrary }"
+    }
+  ],
+  "1234": [
+    {
+      "point": "ToPaperAngle's check of the angle it is given has no test",
+      "verdict": "small",
+      "why": "The check is still there, but the only tests of ToPaperAngle pass a quarter turn and minus a half turn: none passes NaN or an angle past the limit, so removing the check would fail no test.",
+      "file": "platform/mbi.drawing.core/PaperTransform.cs",
+      "line": 124,
+      "quote": "Math.Sin(Require.Angle(worldAngle, nameof(worldAngle)))"
+    },
+    {
+      "point": "A paper viewport more than 2147483647 mm wide is refused under the name device, which the constructor's doc does not list",
+      "verdict": "small",
+      "why": "The constructor still casts the viewport's size to int unchecked, so a huge viewport reaches ViewTransform turned negative and is refused under device. The doc lists only paper, the scale and the exaggeration, and no sheet comes near that width.",
+      "file": "platform/mbi.drawing.core/PaperTransform.cs",
+      "line": 32,
+      "quote": "new Size((int)Math.Ceiling(paper.Width), (int)Math.Ceiling(paper.Height))"
+    }
+  ],
+  "1259": [
+    {
+      "point": "SheetPdf's MmPerDip constant restates PaperTransform.PaperLength(x, SizeUnit.Device)",
+      "verdict": "small",
+      "why": "The constant is still the file's own, built from 25.4 / 96, and its comment does not say it is PaperLength's. The CAD writer keeps a second copy of it. Same value, and two sources.",
+      "file": "platform/mbi.drawing.core/Pdf/SheetPdf.cs",
+      "line": 45,
+      "quote": "private const double MmPerDip = PaperTransform.MillimetresPerInch / 96;"
+    },
+    {
+      "point": "Pen and Ink write !(a == b) where a != b says the same",
+      "verdict": "small",
+      "why": "The three places now use one idiom, so the file no longer mixes two, but the form itself is still there: the line's width, the stroke's gray and the fill's gray are each compared as !(x == y). No behaviour changes.",
+      "file": "platform/mbi.drawing.core/Pdf/SheetPdf.cs",
+      "line": 591,
+      "quote": "if (!(gray == strokeGray))"
+    },
+    {
+      "point": "Measure drops silently a dimension part that is neither a Label, a Polyline nor an Arc",
+      "verdict": "small",
+      "why": "Measure now draws an Arc too, but still has no else branch: a part of another kind that Parts may return later would be left out of the PDF with no error, where Shape, Mark and Sign throw.",
+      "file": "platform/mbi.drawing.core/Pdf/SheetPdf.cs",
+      "line": 366,
+      "quote": "else if (part is Arc arc)"
+    },
+    {
+      "point": "Two size rules are recomputed beside their owners: the marker's radius and a DIP in millimetres",
+      "verdict": "small",
+      "why": "Mark still halves paper.PaperLength(marker.Size, marker.Unit) itself, where Marker.Radius(view) gives the same, and the halo, the dash and a dimension's margin still use the file's own MmPerDip. Same numbers, two sources each.",
+      "file": "platform/mbi.drawing.core/Pdf/SheetPdf.cs",
+      "line": 387,
+      "quote": "double r = paper.PaperLength(marker.Size, marker.Unit) / 2;"
+    },
+    {
+      "point": "Two branches of the PDF writer had no test: a whole circle under an exaggeration, and a two-line label centred or right-aligned",
+      "verdict": "done",
+      "why": "One test now draws a full circle at an exaggeration of 2, whole inside the viewport, and holds one subpath closed by h without its first point again. A theory of TopCentre and TopRight holds each line's x for two lines of unequal widths, at line 685.",
+      "file": "tests/Drawing.Core.Tests/Pdf/SheetPdfTests.cs",
+      "line": 301,
+      "quote": "Assert.Equal(chords.Count - 2, Count(content,"
+    },
+    {
+      "point": "TextOf runs the whole geometry pass and builds a content stream that it throws away",
+      "verdict": "small",
+      "why": "TextOf still makes a Writer on a real PdfContent, and only Words stops at a null font: Lines, Curve, Area, Mark and Measure write operators into a content nobody reads. The issue measured this at about a third of an export's time, too little for a user to meet.",
+      "file": "platform/mbi.drawing.core/Pdf/SheetPdf.cs",
+      "line": 57,
+      "quote": "var writer = new Writer(new PdfContent(), null, null);"
+    },
+    {
+      "point": "RebarX fills its concrete with drawing.concrete and not the concrete area role, so the pile body prints as a gray tint",
+      "verdict": "user",
+      "why": "A user who exports a sheet as PDF gets the pile body washed 35 % black: the print palette still makes only drawing.concrete.area white, and RebarX's elevation, sections and details fill with drawing.concrete. The owner's word would say if that is wanted.",
+      "file": "platform/mbi.drawing.core/PrintPalette.cs",
+      "line": 88,
+      "quote": "roles[DrawingRoles.ConcreteArea] = white;"
+    },
+    {
+      "point": "Three tests in SheetPdfTests are not separated from the next test by a blank line",
+      "verdict": "small",
+      "why": "Two of the three still have no blank line before the next test, at lines 306 and 709: after the whole-circle test and after the lone-carriage-return test. The clipped-viewport test now has one.",
+      "file": "tests/Drawing.Core.Tests/Pdf/SheetPdfTests.cs",
+      "line": 307,
+      "quote": "public void A_solid_fill_is_its_colour_at_the_fill_opacity_and_the_concrete"
+    }
+  ],
+  "1336": [
+    {
+      "point": "The font file's name is a second copy of mbi.cad's public constant",
+      "verdict": "small",
+      "why": "The tab's own constant is gone, but its literal lives on: SheetFontFile.Path still names segoeui.ttf itself and not SheetCad.FontFile, so the PDF's font and the CAD's text style can still be told two names.",
+      "file": "modules/rebarx/mbi.rebarx.ui/SheetFontFile.cs",
+      "line": 12,
+      "quote": "Environment.SpecialFolder.Fonts), \"segoeui.ttf\")"
+    },
+    {
+      "point": "The export lives inside the WinForms tab class",
+      "verdict": "done",
+      "why": "The export is now its own class, RebarXExport, beside the tab, with no window or control of its own, and the tab only asks it. Its writer WriteAll and the whole export are tested without a tab, in RebarXExportTests and ExportTests.",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXExport.cs",
+      "line": 34,
+      "quote": "internal sealed class RebarXExport : ISheetExport"
+    },
+    {
+      "point": "Export CAD replaces an existing DXF of the same name without any question",
+      "verdict": "user",
+      "why": "The save dialog still asks only about the DWG's name the user chose, and the DXF beside it is then written over like any other file: a user who had a DXF of that name in that folder loses it without a word.",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXExport.cs",
+      "line": 208,
+      "quote": "Path.ChangeExtension(one.Key, \".dxf\"), stream =>"
+    },
+    {
+      "point": "ChosenMark's comment names two cases, and the code has a third",
+      "verdict": "native",
+      "why": "The comment is as it was, and a tab whose type picker is disposed still falls to the first type drawn, so the export then writes that type and not the one last shown. Only the native tab has a picker; the web page takes the type from its data.",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXDrawingTab.cs",
+      "line": 652,
+      "quote": "_picker != null && !_picker.IsDisposed ? _picker.SelectedItem as string : null",
+      "web": {
+        "file": "modules/rebarx/mbi.rebarx.pages/RebarXProductPages.cs",
+        "line": 174,
+        "quote": "string mark = _cage.CageType;"
+      }
+    },
+    {
+      "point": "The DXF beside the DWG silently replaces an existing DXF",
+      "verdict": "user",
+      "why": "Still so: the host's dialog asks before it replaces the one path the user chose, and WriteAll then replaces every file beside it, the DXF among them, with no word to the user.",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXExport.cs",
+      "line": 325,
+      "quote": "File.Replace(temps[i], name, backup);"
+    },
+    {
+      "point": "A folder-gone error names the temporary file, not the user's file",
+      "verdict": "user",
+      "why": "A user who exports into a folder deleted meanwhile gets an error naming a file like ~Bridge - P1 - Sheet 2.pdf.1a2b3c4d.tmp, never chosen: each file is still opened under that temporary name and the message is shown as it is. The test holds only that it says gone.",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXExport.cs",
+      "line": 264,
+      "quote": "dialogs.Error(title, ex.Message);"
+    },
+    {
+      "point": "The export's font error has no test",
+      "verdict": "small",
+      "why": "The error that names Segoe UI and its path is reached by no test. The font is read through SheetFont, whose reader is set once by the first host in a process and whose font is then kept, so a test has no seam to make the read fail.",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXExport.cs",
+      "line": 196,
+      "quote": "dialogs.Error(title, \"RebarX could not read the font \" + FontName"
+    },
+    {
+      "point": "Two default file name cases have no test: a name a file cannot hold, and no project or workbook name",
+      "verdict": "small",
+      "why": "A slash in a project's name is tested now, and becomes an underscore. But no test exports with neither a project name nor a workbook name, so a file name starting with a space, a dash and a space would still pass.",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXExport.cs",
+      "line": 431,
+      "quote": "return FileName((name == null ? \"\" : name + \" - \") + mark + SheetFileSuffix + \"2\");"
+    },
+    {
+      "point": "No test holds that the Saved status item goes after a few seconds, or that the sheet view stays across a Recognize",
+      "verdict": "native",
+      "why": "The refill tests now hold that Sheet 2 stays chosen across a Recognize. The native tab's four seconds and the item's going are held by no test; the web page's test holds both, the 4000 ms and the going.",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXDrawingTab.cs",
+      "line": 692,
+      "quote": "_savedTimer = Exporter.After(SavedShownMs, () =>",
+      "web": {
+        "file": "tests/RebarX.Pages.Tests/RebarXProductPagesTests.cs",
+        "line": 90,
+        "quote": "Assert.Equal(4000, milliseconds);"
+      }
+    },
+    {
+      "point": "An xUnit analyzer warning in ExportTests: Assert.Empty was used to check that no value exists",
+      "verdict": "done",
+      "why": "The line that filtered the canvases and asserted the rest empty is gone: the same check is now Assert.DoesNotContain, and no Assert.Empty left in the file filters what it checks.",
+      "file": "tests/RebarX.UI.Tests/ExportTests.cs",
+      "line": 1673,
+      "quote": "Assert.DoesNotContain(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName"
+    }
+  ]
+}
