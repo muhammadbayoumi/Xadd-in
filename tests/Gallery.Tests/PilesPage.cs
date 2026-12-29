@@ -196,8 +196,8 @@ namespace Gallery.Tests
         internal byte[] Picture()
         {
             Mouse("document.querySelector('.top-drag')", false, "none", "mouseMoved");
-            // A blinking caret would make two pictures of one page.
-            Read("{ const still = new CSSStyleSheet(); still.replaceSync('input { caret-animation: manual }'); document.adoptedStyleSheets = [still]; }");
+            // A blinking caret would make two pictures of one page. The page's own sheets stay: one holds the drawing's colours.
+            Read("if (!window.still) { window.still = new CSSStyleSheet(); still.replaceSync('input { caret-animation: manual }'); document.adoptedStyleSheets.push(still); }");
             // The faded end of a name is an animation too, by its scrolling and not by the clock: it is there always, and still.
             Until(() => !Checking && Is("document.fonts.status === 'loaded' && document.getAnimations().every(a => a.timeline !== document.timeline)"));
             byte[] before, now = null;

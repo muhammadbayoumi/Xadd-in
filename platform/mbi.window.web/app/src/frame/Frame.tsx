@@ -146,7 +146,10 @@ let covered = false;
 on('frame', (next) => {
   rowFrame(next, changesBody(next));
   const opening = frame === null;
-  if (frame?.open?.project !== next.open?.project || frame?.open?.page !== next.open?.page) rememberPane();
+  // The user may be in the pane still, and no new focus says so.
+  if (frame?.open?.project !== next.open?.project || frame?.open?.page !== next.open?.page) {
+    rememberPane(document.activeElement?.closest('.pane') ? next.sidebar : undefined);
+  }
   frame = next;
   tellSidebar(next);
   const inPane = document.activeElement?.closest('.pane-content');

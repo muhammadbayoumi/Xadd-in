@@ -19,7 +19,9 @@ namespace Platform.Tests.DesignSystem
     /// </summary>
     public class PackVariablesTests
     {
-        public static IEnumerable<object[]> Packs() => PackRegistry.All.Select(pack => new object[] { pack.Id });
+        private static readonly Pack[] Looks = PackRegistry.All.Concat(new[] { MbiPacks.Light, MbiPacks.Dark }).ToArray();
+
+        public static IEnumerable<object[]> Packs() => Looks.Select(pack => new object[] { pack.Id });
 
         // The eleven the issue names, each as a pack's id, a variable and its text.
         public static readonly TheoryData<string, string, string> Known = new TheoryData<string, string, string>
@@ -30,10 +32,10 @@ namespace Platform.Tests.DesignSystem
             { "clay.light", "--color-border-control-hover", "#73726c" },
             { "clay.light", "--color-brand-600", "#141413" },
             { "clay.dark", "--color-tertiary", "#faf9f51c" },
-            { "clay.light", "--drawing-bar-1", "#b4441b" },
+            { "clay.light", "--drawing-bar-1", "#3d3d3a" },
             { "clay.light", "--drawing-section-cut", "#111820" },
             { "clay.light", "--drawing-concrete-area", "#938e81" },
-            { "clay.light", "--drawing-ring", "#0e7c86" },
+            { "clay.light", "--drawing-ring", "#73726c" },
             { "clay.light", "--drawing-focus", "#595856" },
         };
 
@@ -48,7 +50,7 @@ namespace Platform.Tests.DesignSystem
             { "LinkText", "brand-link brand-default brand-600" },
         };
 
-        private static Pack PackOf(string id) => PackRegistry.All.Single(pack => pack.Id == id);
+        private static Pack PackOf(string id) => Looks.Single(pack => pack.Id == id);
 
         // Rule 4's dictionary, made from any palette: each role by its name, and the palette's own four.
         private static Dictionary<string, string> Drawing(DrawingPalette palette)
@@ -140,6 +142,18 @@ namespace Platform.Tests.DesignSystem
                 .ToDictionary(pair => pair.Key, pair => pair.Value);
 
             Assert.Equal(Drawing(DrawingPalettes.From(PackOf(id))).OrderBy(pair => pair.Key, StringComparer.Ordinal), given.OrderBy(pair => pair.Key, StringComparer.Ordinal));
+        }
+
+        [Theory]
+        [InlineData("clay")]
+        [InlineData("supabase")]
+        [InlineData("mbi")]
+        public void Drawing_page_has_light_steel_and_concrete_even_in_dark(string look)
+        {
+            var dark = PackVariables.Of(PackOf(look + ".dark"));
+            var light = PackVariables.Of(PackOf(look + ".light"));
+            foreach (string role in DrawingPalettes.Roles)
+                Assert.Equal(light["--" + role.Replace('.', '-')], dark["--" + role.Replace("drawing.", "sheet.").Replace('.', '-')]);
         }
 
         [Fact]

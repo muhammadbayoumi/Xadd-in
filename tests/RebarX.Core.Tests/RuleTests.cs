@@ -527,6 +527,20 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void A_type_without_a_mark_is_left_out_so_the_schedule_is_not_complete()
+        {
+            var input = new Input();
+            input.Types.Add(new PileTypeRow(1, " ", 1200, 75, 12000, 3));
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.TypeWithoutMark);
+            Expect.Cell(issue.Cells.Single(), PileTables.Types, 1, PileTables.Type);
+            Expect.Only(schedule, PileRules.TypeWithoutMark);
+            Assert.False(schedule.IsComplete);
+        }
+
+        [Fact]
         public void A_pile_without_a_mark_or_a_type_belongs_to_no_type()
         {
             var input = new Input();

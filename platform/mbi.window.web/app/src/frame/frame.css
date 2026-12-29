@@ -379,6 +379,7 @@ button.status-item:hover {
 }
 
 @container status (max-width: 403px) {
+  /* At 600 wide beside an open pane, 5px and the usual gap cut a module's words. */
   button.status-item {
     --status-pad: 3px;
     gap: 3px;

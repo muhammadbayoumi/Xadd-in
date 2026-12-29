@@ -261,6 +261,19 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
+        public void A_concrete_fill_is_recessed_on_the_dark_canvas_but_its_edge_stays_light()
+        {
+            var palette = DrawingPalettes.From(Oxygen.Tokens.PackRegistry.ClayDark);
+            var outer = new[] { new Point2(-30, -30), new Point2(30, -30), new Point2(30, 30), new Point2(-30, 30) };
+            var area = new Polygon(P1, outer, null, "drawing.concrete",
+                new StrokeStyle("drawing.concrete", LineKind.Solid, 3, SizeUnit.Device));
+            using var renderer = new SceneRenderer(palette);
+            using var picture = Draw(Scene(area), View(100, 100, 0, 0, 1), renderer);
+            AssertColour(Color.FromArgb(25, 25, 23), picture.GetPixel(50, 50));
+            AssertColour(palette.Of("drawing.concrete"), picture.GetPixel(50, 20));
+        }
+
+        [Fact]
         public void An_area_with_a_stroke_and_no_fill_draws_only_its_edge()
         {
             var outer = new[] { new Point2(-30, -30), new Point2(30, -30), new Point2(30, 30), new Point2(-30, 30) };

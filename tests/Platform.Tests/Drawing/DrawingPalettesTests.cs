@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Linq;
+using mbi.platform.designsystem;
 using mbi.platform.drawing;
 using Oxygen.Tokens;
 using Xunit;
@@ -58,11 +59,15 @@ namespace Platform.Tests.Drawing
         }
 
         [Theory]
-        [InlineData("light")]
-        [InlineData("dark")]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
+        [InlineData("supabase.light")]
+        [InlineData("supabase.dark")]
+        [InlineData("mbi.light")]
+        [InlineData("mbi.dark")]
         public void Every_line_role_holds_the_3_10_margin_on_the_paper(string theme)
         {
-            DrawingPalette palette = theme == "light" ? Light : Dark;
+            DrawingPalette palette = DrawingPalettes.From(PackOf(theme));
             foreach (string role in LineRoles)
             {
                 double ratio = Ratio(palette.Of(role), palette.Background);
@@ -71,18 +76,11 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
-        public void Dark_roles_are_the_owners_margin_values()
+        public void Dark_roles_keep_the_margins_with_grey_steel_from_2899()
         {
-            // #623 Q2: each dark role lightened, hue kept, to the least value at 3.10:1 on #262624.
+            AssertSteel(Dark, 0xC2C0B6, 0x9C9A92, 0x737169);
             Assert.Equal(0x256EDC, Rgb(Dark.Of("drawing.alignment")));
             Assert.Equal(0x256EDC, Rgb(Dark.Of("drawing.lap")));
-            Assert.Equal(0xC34A1D, Rgb(Dark.Of("drawing.bar")));
-            Assert.Equal(0xC34A1D, Rgb(Dark.Of("drawing.bar.1")));
-            Assert.Equal(0x218151, Rgb(Dark.Of("drawing.bar.2")));
-            Assert.Equal(0x885CBF, Rgb(Dark.Of("drawing.bar.3")));
-            Assert.Equal(0x9C6600, Rgb(Dark.Of("drawing.bar.4")));
-            Assert.Equal(0x0E7D87, Rgb(Dark.Of("drawing.ring")));
-            Assert.Equal(0xD91B66, Rgb(Dark.Of("drawing.spiral")));
             Assert.Equal(0xFAF9F5, Rgb(Dark.Of("drawing.section-cut")));
             Assert.Equal(0xFAF9F5, Rgb(Dark.Of("drawing.annotation")));
             Assert.Equal(0xFAF9F5, Rgb(Dark.Of("drawing.structure")));
@@ -90,44 +88,71 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
-        public void Light_roles_are_the_test_palettes_of_457()
+        public void Light_roles_keep_457_with_grey_steel_from_2899()
         {
-            // Stage 3 (-7769594435): light keeps #457's test palette; concrete alone moved (stage 6, answer 1).
+            AssertSteel(Light, 0x3D3D3A, 0x73726C, 0x76756F);
             Assert.Equal(0x1F5FBF, Rgb(Light.Of("drawing.alignment")));
             Assert.Equal(0x1F5FBF, Rgb(Light.Of("drawing.lap")));
             Assert.Equal(0x2B2B2B, Rgb(Light.Of("drawing.annotation")));
             Assert.Equal(0x2B2B2B, Rgb(Light.Of("drawing.structure")));
-            Assert.Equal(0xB4441B, Rgb(Light.Of("drawing.bar")));
-            Assert.Equal(0xB4441B, Rgb(Light.Of("drawing.bar.1")));
-            Assert.Equal(0x1F7A4D, Rgb(Light.Of("drawing.bar.2")));
-            Assert.Equal(0x6B3FA0, Rgb(Light.Of("drawing.bar.3")));
-            Assert.Equal(0x8A5A00, Rgb(Light.Of("drawing.bar.4")));
-            Assert.Equal(0x0E7C86, Rgb(Light.Of("drawing.ring")));
             Assert.Equal(0x111820, Rgb(Light.Of("drawing.section-cut")));
-            Assert.Equal(0xC2185B, Rgb(Light.Of("drawing.spiral")));
         }
 
         [Fact]
-        public void The_dark_concrete_area_is_recessed_to_191917_and_every_line_on_it_holds_3_60()
+        public void The_dark_concrete_area_is_recessed_to_191917()
         {
             // Stage 6, answer 2: the area is drawn at Polygon.FillOpacity over the paper and comes out #191917.
             Color area = Over(Dark.Background, Color.FromArgb((int)Math.Round(255 * Polygon.FillOpacity), Dark.Of(DrawingPalettes.ConcreteArea)));
             Assert.Equal(0x191917, Rgb(area));
-            foreach (string role in LineRoles)
-            {
-                double ratio = Ratio(Dark.Of(role), area);
-                Assert.True(ratio >= 3.60, $"dark {role} on the area: {ratio:0.00}");
-            }
+        }
+
+        private static void AssertSteel(DrawingPalette palette, int bar, int ring, int spiral)
+        {
+            foreach (string role in LineRoles.Where(r => r.StartsWith("drawing.bar", StringComparison.Ordinal)))
+                Assert.Equal(bar, Rgb(palette.Of(role)));
+            Assert.Equal(ring, Rgb(palette.Of("drawing.ring")));
+            Assert.Equal(spiral, Rgb(palette.Of("drawing.spiral")));
         }
 
         [Fact]
-        public void The_light_concrete_area_keeps_every_line_on_it_at_3_to_1()
+        public void Mint_steel_uses_the_greys_from_2899()
         {
-            Color area = Over(Light.Background, Color.FromArgb((int)Math.Round(255 * Polygon.FillOpacity), Light.Of(DrawingPalettes.ConcreteArea)));
-            foreach (string role in LineRoles.Where(r => r != "drawing.concrete"))
+            AssertSteel(DrawingPalettes.From(PackRegistry.SupabaseLight), 0x464646, 0x696969, 0x767676);
+            AssertSteel(DrawingPalettes.From(PackRegistry.SupabaseDark), 0xBCBDBC, 0x989A99, 0x696B6A);
+        }
+
+        [Fact]
+        public void Mbi_steel_has_greys_of_its_own()
+        {
+            AssertSteel(DrawingPalettes.From(MbiPacks.Light), 0x636363, 0x6F6F6F, 0x7A7A7A);
+            AssertSteel(DrawingPalettes.From(MbiPacks.Dark), 0xAEAEAE, 0xA1A1A1, 0x6C6C6C);
+        }
+
+        private static Pack PackOf(string id) => PackRegistry.All.Concat(new[] { MbiPacks.Light, MbiPacks.Dark }).Single(p => p.Id == id);
+
+        [Theory]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
+        [InlineData("supabase.light")]
+        [InlineData("supabase.dark")]
+        [InlineData("mbi.light")]
+        [InlineData("mbi.dark")]
+        public void Lines_hold_on_concrete_and_steel_holds_on_the_band(string id)
+        {
+            Pack pack = PackOf(id);
+            bool dark = pack.Appearance == "dark";
+            DrawingPalette palette = DrawingPalettes.From(pack);
+            Color concrete = palette.Of(DrawingPalettes.ConcreteArea);
+            Color area = Over(palette.Background, Color.FromArgb((int)Math.Round(255 * Polygon.FillOpacity), concrete));
+            Color ground = Over(area, Color.FromArgb((int)Math.Round(255 * (dark ? .65 : .85)), dark ? concrete : palette.Background));
+            Color band = Over(ground, Color.FromArgb((int)Math.Round(255 * .15), palette.Selection));
+            foreach (string role in LineRoles)
             {
-                double ratio = Ratio(Light.Of(role), area);
-                Assert.True(ratio >= 3.0, $"light {role} on the area: {ratio:0.00}");
+                Color line = palette.Of(role);
+                if (dark || role != "drawing.concrete")
+                    Assert.True(Ratio(line, area) >= (dark ? 3.60 : 3), $"{id} {role} on concrete: {Ratio(line, area)}");
+                if (role.StartsWith("drawing.bar", StringComparison.Ordinal) || role == "drawing.ring" || role == "drawing.spiral")
+                    Assert.True(Ratio(line, band) >= 3.10, $"{id} {role} on band: {Ratio(line, band)}");
             }
         }
 

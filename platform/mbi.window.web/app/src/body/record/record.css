@@ -1,0 +1,99 @@
+.record {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  container: record / inline-size;
+  overflow-wrap: anywhere;
+  padding-bottom: 26px;
+}
+
+.record header, .record table {
+  margin-inline: 20px;
+}
+
+.record header {
+  display: flex;
+  align-items: center;
+  min-height: 64px;
+  background: var(--color-background);
+}
+
+.record[data-pinned] header, .record thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.record h2 {
+  font-size: 22px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.record table, .record thead, .record tbody {
+  display: block;
+  text-align: start;
+}
+
+.record thead {
+  top: var(--pinned);
+  background: var(--color-background);
+}
+
+.record tr {
+  display: grid;
+  grid-template-columns: 1fr 1.22fr .81fr;
+  align-items: center;
+  column-gap: 15px;
+  padding: 11px 12px;
+  box-sizing: border-box;
+  border-top: 1px solid var(--color-border);
+}
+
+.record th, .record td { padding: 0; font: inherit; text-align: start; }
+.record thead tr { padding-block: 8px; }
+.record thead, .record .record-blank, .record td span {
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+}
+
+.record thead th, .record [aria-current=true] th, .record strong { font-weight: 600; }
+.record strong { display: none; }
+.record tbody tr { cursor: pointer; }
+.record tr[tabindex] { min-height: 61px; position: relative; }
+.record tr:focus-visible { outline: 2px solid var(--color-ring); outline-offset: -2px; }
+.record [aria-current=true] { box-shadow: inset 3px 0 var(--color-brand-link); }
+.record [aria-current=true]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--color-primary);
+  opacity: .07;
+  pointer-events: none;
+}
+
+.record .record-note { border: 0; padding-top: 0; font-size: 13px; }
+.record-note td { display: flex; grid-column: 1 / -1; gap: 10px; }
+.record-note svg { width: 1em; height: 1em; flex: none; }
+
+@container record (max-width: 610px) {
+  .record header, .record table { margin-inline: 12px; }
+  .record tr { column-gap: 10px; font-size: 13px; }
+}
+
+@container record (max-width: 460px) {
+  .record h2 { font-size: 18px; }
+  .record tr { grid-template-columns: 42% 1fr; }
+  .record thead th:last-child { display: none; }
+  .record th[scope=row] { grid-row: span 2; }
+  .record .record-blank { grid-column: 2; font-size: 12px; line-height: 16px; }
+  .record strong { display: inline; }
+}
+
+/* Stack when two labels and their padding no longer fit side by side. */
+@container record (width < calc(32ch + 58px)) {
+  .record thead { display: none; }
+  .record tr { grid-template-columns: 1fr; }
+  .record th[scope=row] { grid-row: auto; }
+  .record .record-blank { grid-column: 1; }
+}

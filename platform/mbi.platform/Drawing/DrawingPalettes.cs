@@ -10,7 +10,7 @@ namespace mbi.platform.drawing
     /// The palettes the canvas draws in (#149, C2). The paper, the ink, the selection and the focus ring are the pack's
     /// own roles (Oxygen, oxygen.json): <c>background</c>, <c>foreground</c>, <c>brand-link</c> and <c>ring</c>. The
     /// drawing roles are a gap no design system fills (Supabase and Claude draw no engineering drawings; #149
-    /// -7769047417, stage 2 row 5); their values are the owner's: the test palette of #457 in light, lightened in dark
+    /// -7769047417, stage 2 row 5); their values are the owner's: grey steel (#2899), other roles from #457 in light, lightened in dark
     /// (stage 3, #149 -7769594435), every role held to 3.10:1 on the paper (#623 Q2, #149 -7799822625), light concrete
     /// #938E81 and the dark concrete area recessed to #191917 (stage 6, #149 -7834551849). A Windows contrast theme takes
     /// Windows' own colours, as the window does (<c>WindowTheme.Contrast</c>; the profile keeps contrast themes native).
@@ -31,17 +31,10 @@ namespace mbi.platform.drawing
         {
             ["drawing.alignment"] = 0x1F5FBF,
             ["drawing.annotation"] = 0x2B2B2B,
-            ["drawing.bar"] = 0xB4441B,
-            ["drawing.bar.1"] = 0xB4441B,
-            ["drawing.bar.2"] = 0x1F7A4D,
-            ["drawing.bar.3"] = 0x6B3FA0,
-            ["drawing.bar.4"] = 0x8A5A00,
             ["drawing.concrete"] = 0x938E81,
             [ConcreteArea] = 0x938E81,
             ["drawing.lap"] = 0x1F5FBF,
-            ["drawing.ring"] = 0x0E7C86,
             ["drawing.section-cut"] = 0x111820,
-            ["drawing.spiral"] = 0xC2185B,
             ["drawing.structure"] = 0x2B2B2B,
         };
 
@@ -51,17 +44,12 @@ namespace mbi.platform.drawing
         private static readonly IReadOnlyDictionary<string, int> DarkRoles = new Dictionary<string, int>
         {
             ["drawing.alignment"] = 0x256EDC,
-            ["drawing.bar"] = 0xC34A1D,
-            ["drawing.bar.1"] = 0xC34A1D,
-            ["drawing.bar.2"] = 0x218151,
-            ["drawing.bar.3"] = 0x885CBF,
-            ["drawing.bar.4"] = 0x9C6600,
             ["drawing.concrete"] = 0xA8A398,
             [ConcreteArea] = 0x000000,
             ["drawing.lap"] = 0x256EDC,
-            ["drawing.ring"] = 0x0E7D87,
-            ["drawing.spiral"] = 0xD91B66,
         };
+
+        private static readonly string[] BarRoles = { "drawing.bar", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3", "drawing.bar.4" };
 
         // The roles dark draws in the pack's foreground (stage 3: "#FAF9F5 for section-cut, annotation and structure").
         private static readonly string[] DarkInkRoles = { "drawing.annotation", "drawing.section-cut", "drawing.structure" };
@@ -83,8 +71,23 @@ namespace mbi.platform.drawing
                 Color ink = PackColours.Over(paper, t.Foreground);
                 foreach (string role in DarkInkRoles) roles[role] = ink;
             }
+            // #2899: width and label tell the bar sizes apart. Selection keeps the pack's brand link.
+            Color bar = PackColours.Over(paper, t.MutedForeground);
+            foreach (string role in BarRoles) roles[role] = bar;
+            roles["drawing.ring"] = PackColours.Over(paper, t.TertiaryForeground);
+            // No token gives the faintest grey that holds 3.10:1 on paper and band, and 3.60:1 on dark concrete.
+            roles["drawing.spiral"] = Color.FromArgb(unchecked((int)0xFF000000) | Spiral(pack));
             roles[Link] = PackColours.Over(paper, t.BrandLink);
             return new DrawingPalette(paper, PackColours.Over(paper, t.Foreground), PackColours.Over(paper, t.BrandLink), PackColours.Over(paper, t.Ring), roles);
+        }
+
+        private static int Spiral(Pack pack)
+        {
+            if (pack.Id == PackRegistry.SupabaseLight.Id) return 0x767676;
+            if (pack.Id == PackRegistry.SupabaseDark.Id) return 0x696B6A;
+            if (pack.Id == MbiPacks.Light.Id) return 0x7A7A7A;
+            if (pack.Id == MbiPacks.Dark.Id) return 0x6C6C6C;
+            return PackColours.IsDark(pack) ? 0x737169 : 0x76756F;
         }
 
         /// <summary>

@@ -590,7 +590,7 @@ namespace mbi.window.web
                 }
                 if (readTab && tabBody == null) staleTab = true;
                 if (readTab || tab == null)
-                    drawingShown = tabBody is DrawingBody drawing && drawing.Shown.Parts.Count > 0;
+                    drawingShown = tabBody is DrawingBody drawing && (drawing.Shown.Parts.Count > 0 || drawing.Shown.Sheet != null);
 
                 string message = text.Write(projects, current, page, tab, pageBody, places, regions.SidebarOpen, move, Question, going?.Turn);
                 if (message != last)

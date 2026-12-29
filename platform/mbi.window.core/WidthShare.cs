@@ -218,10 +218,10 @@ namespace mbi.window.core
 
         /// <summary>
         /// The side pane's width as the user left it, for <see cref="WithDraggedEdges"/> the next time, or null where it is
-        /// the opening one, and in today's window. A drag of either edge or a double click changes it, never the window's
-        /// own width.
+        /// the opening one and they never dragged it there, and in today's window. A drag of either edge or a double click
+        /// changes it, never the window's own width.
         /// </summary>
-        public int? KeptSidePaneWidth => _edgesDragged && _sidePaneWidth != WindowSizes.DraggedSidePaneNarrowest ? _sidePaneWidth : (int?)null;
+        public int? KeptSidePaneWidth => _edgesDragged && (_paneDragged || _sidePaneWidth != WindowSizes.DraggedSidePaneNarrowest) ? _sidePaneWidth : (int?)null;
 
         /// <summary>The Activity panel's width as drawn, or 0 while it is closed or hidden.</summary>
         public int ActivityPanelWidth => ActivityPanel();

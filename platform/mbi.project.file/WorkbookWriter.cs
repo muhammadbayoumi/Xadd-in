@@ -437,7 +437,7 @@ namespace mbi.project.file
             if (printed != null)
             {
                 Element(x, "pageMargins", "left", Number(printed.LeftMm / 25.4), "right", "0", "top", Number(printed.TopMm / 25.4), "bottom", "0", "header", "0", "footer", "0");
-                Element(x, "pageSetup", "paperSize", "9", "orientation", "portrait", "scale", "100");
+                Element(x, "pageSetup", "paperSize", "9", "orientation", "portrait", "scale", Text(printed.PrintPercent));
                 int count = printed.PageRows.Count - 1;
                 if (count > 0)
                 {
