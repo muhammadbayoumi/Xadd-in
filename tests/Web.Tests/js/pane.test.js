@@ -518,6 +518,19 @@ test('A range brings only the first part into sight', async () => {
   equal([first.querySelectorAll('.band').length, first.querySelectorAll('.ink').length], [0, 1]);
 });
 
+test('A range taller than the pane leaves its top shown', async () => {
+  const page = await open();
+  draw(page, part('First', 2000, paper('60 400')), part('Next', 2000));
+  const room = page.document.querySelector('.pane .drawings');
+  const say = () => page.say({ t: 'marked', v: 1, room: 'side', entities: ['a:1'], band: { x: '0', y: '0', width: '60', height: '400' } });
+  say();
+  equal(drawings(page)[0].querySelector('.band').getBoundingClientRect().height > room.clientHeight, true);
+  equal(room.scrollTop, 0);
+  room.scrollTop = room.scrollHeight;
+  say();
+  equal(drawings(page)[0].querySelector('.band').getBoundingClientRect().bottom > room.getBoundingClientRect().top, true);
+});
+
 test('A new last label stands over the range', async () => {
   const page = await open();
   const at = words => paper().replace('<path', '<path fill-opacity="0.2" d="M0 0h60v40H0Z"/><path')

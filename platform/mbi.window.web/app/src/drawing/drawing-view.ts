@@ -322,11 +322,13 @@ export class DrawingView {
     this.fromWindow = !!this.picked;
     if (pressed || !this.marks.length) return;
     // A later part can have scrolled the first one away even at Fit.
-    if (band) {
-      const stack = this.box.closest('.drawings')?.getBoundingClientRect();
+    const stack = band && this.box.closest('.drawings')?.getBoundingClientRect();
+    if (stack) {
       const area = this.marks[0].getBoundingClientRect();
-      if (stack && (area.top < stack.top || area.bottom > stack.bottom))
-        this.marks[0].scrollIntoView({ block: 'center', inline: 'nearest' });
+      // One taller than the pane moves it only where none of it is in sight, or the page would open below the drawing's top.
+      const out = area.height > stack.height ? area.bottom <= stack.top || area.top >= stack.bottom
+        : area.top < stack.top || area.bottom > stack.bottom;
+      if (out) this.marks[0].scrollIntoView({ block: 'center', inline: 'nearest' });
     }
     if (!this.place) return;
     const box = this.box.getBoundingClientRect(), ink = this.marks.at(-1)!.getBoundingClientRect();
