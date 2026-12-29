@@ -104,6 +104,9 @@ namespace mbi.excelrun
             Thread.Sleep(10);
         }
 
+        // No page is shown here, so no table is the one in front of the user.
+        string IProjectWindow.CurrentTableName(OpenProject project) => null;
+
         bool IProjectWindow.IsTyping(OpenProject project) => false;
         void IProjectWindow.EndTyping(OpenProject project, Action<string> ended) => ended(null);
         void IProjectWindow.GoToTyping(OpenProject project) { }
