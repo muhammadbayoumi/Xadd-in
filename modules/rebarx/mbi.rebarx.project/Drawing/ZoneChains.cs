@@ -12,8 +12,7 @@ namespace mbi.rebarx.ui.drawing
     internal sealed class ZoneChains
     {
         private const double Height = RebarXSheet2.TextMm, Pitch = 1.45 * Height;
-        private readonly List<(string Name, string Value, double Depth)> _levels = new List<(string, string, double)>();
-        private readonly double _face, _ratio, _down, _mark, _room, _past;
+        private readonly double _face, _ratio, _down;
         private readonly bool _compact;
         private readonly Func<string, double> _width;
 
@@ -25,57 +24,14 @@ namespace mbi.rebarx.ui.drawing
             var font = SheetFont.Read(out _);
             var measure = font == null ? null : SheetFont.Width(font);
             _width = s => measure == null ? Width(s) : measure(s) * Height / Label.CapHeightPerEm;
-            void Level(string name, double at)
-            {
-                string[] lines = ElevationScene.LevelLines(type, at);
-                _levels.Add((name, lines[0], at / down));
-                // The second line, "TO −2.000" or "ABOVE CUT-OFF", as its first word and the rest.
-                if (lines.Length > 1) _levels.Add((lines[1].Split(' ')[0], lines[1].Substring(lines[1].IndexOf(' ') + 1), at / down));
-            }
-            if (type.Cap == null) Level("CUT-OFF", 0);
-            double cage = type.Row.CageLength;
-            bool above = type.Toe != null && type.CutOff.HasValue && type.Toe.Least > type.CutOff.Value - cage / 1000 + 1e-9;
-            if (PileBottom.Broken(type) || type.Toe == null || above) Level("CAGE BOTTOM", cage);
-            if (type.Toe != null && !above)
-            {
-                var (high, low) = ElevationScene.ToeLevels(type).Value;
-                _levels.Add(("TOE", high, toe / down));
-                if (high != low) _levels.Add(("TO", low, toe / down));
-            }
-            // The cap's break line, its zigzag included, stands past the texts, which are written on the cap.
-            _past = 0;
-            // Leave the same end allowance as the other sheet words, even when the font is unavailable.
-            double full = _levels.Max(l => Math.Max(Width(l.Name + " " + l.Value), _width(l.Name + " " + l.Value)));
-            _compact = _face + 34.9 + 1.8 + full + PileBottom.CapitalsMm + _past > reach / ratio;
-            _mark = _compact ? 31.2 : 34.9;
-            _room = reach / ratio - _face - _mark - 1.8;
+            // Three columns of chains, 10.3 mm apart, or 8.5 where the box has no room for that.
+            _compact = _face + WideMm > reach / ratio;
         }
 
-        internal double LeftMm(bool planning) => _face + _mark;
+        private const double WideMm = 34.9, CompactMm = 31.2;
 
-        private IEnumerable<(double Depth, string[] Lines)> Rows(bool planning = false)
-        {
-            foreach (var group in _levels.GroupBy(l => l.Depth))
-            {
-                var level = group.First();
-                if (!planning && _compact && level.Name == "CAGE BOTTOM" && _width(level.Name) > _room)
-                {
-                    var lines = new List<string> { "CAGE", "BOTTOM", level.Value };
-                    // Its second line, "TO −12.000", or "BELOW CUT-OFF" a word to a line (#1739).
-                    foreach (var next in group.Skip(1))
-                        lines.AddRange(next.Name == "TO" ? new[] { "TO " + next.Value } : new[] { next.Name, next.Value });
-                    yield return (group.Key, lines.ToArray());
-                }
-                else if (_compact && group.Count() > 1 && level.Name != "TOE")
-                {
-                    var next = group.ElementAt(1);
-                    yield return (group.Key, next.Name == "TO" ? new[] { level.Name, level.Value, "TO " + next.Value }
-                                                               : new[] { level.Name, level.Value + " " + next.Name, next.Value });
-                }
-                else yield return (group.Key, _compact && group.Count() == 1 ? new[] { level.Name, level.Value }
-                    : group.Select(l => l.Name + " " + l.Value).ToArray());
-            }
-        }
+        /// <summary>How far left of the axis the chains reach, mm of paper. The levels stand on the cap and right of the pile (#3126).</summary>
+        internal double LeftMm => _face + (_compact ? CompactMm : WideMm);
 
         private Point2 P(double x, double at) => new Point2(-(_face + x) * _ratio / 1000, -at * _down / 1000);
 
@@ -90,30 +46,6 @@ namespace mbi.rebarx.ui.drawing
         {
             void Line(double start, double end, double at) =>
                 notes.Add(new Polyline(pile, new[] { P(start, at), P(end, at) }, false, Leader));
-            double previous = double.NegativeInfinity;
-            foreach (var row in Rows().Take(0))
-            {
-                double right = _mark + 1.8;
-                bool below = row.Depth - previous < row.Lines.Length * Pitch;
-                double hang = -0.7;
-                if (below && type.Cap != null)
-                {
-                    double soffit = type.Cap.Embedment / _down - row.Depth;
-                    if (soffit >= 0 && soffit < row.Lines.Length * Pitch) hang += soffit;
-                }
-                Line(_mark - 1.5, right + row.Lines.Max(_width), row.Depth);
-                if (row.Lines[0].StartsWith("CAP TOP", StringComparison.Ordinal)) Line(ElevationScene.CapOutMm + 1, _mark - 1.5, row.Depth);
-                Point2 point = P(_mark, row.Depth);
-                notes.Add(Mark(pile, point.X, point.Y, _ratio / 1000, _down / 1000));
-                for (int i = 0; i < row.Lines.Length; i++)
-                {
-                    double at = row.Depth + (below ? hang + i * Pitch : -(row.Lines.Length - 1 - i) * Pitch);
-                    notes.Add(new Label(pile, P(right, at), row.Lines[i], Height, SizeUnit.Paper,
-                        below ? LabelAlignment.TopRight : LabelAlignment.BottomRight, 0, PileRoles.Annotation));
-                }
-                previous = row.Depth;
-            }
-
             var ends = new Dictionary<double, double>();
             var ink = new List<(double Near, double Top, double Bottom)>();
             var figures = new List<(double Top, double Bottom, bool Level)>();

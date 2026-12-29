@@ -371,10 +371,7 @@ namespace mbi.rebarx.ui.drawing
             if (type.Cover > 0)
             {
                 // The side cover, from the pile's face to the spiral, under the break (s2:444-446).
-                double y = top - 2 * TopMm, start = -face - WordsMm, end = start - DetailParts.Width(DetailParts.Length(type.Cover));
-                notes.Add(new Dimension(pile, paper.P(-face, y), paper.P(-face + type.Cover / sc, y), 0, DetailParts.Length(type.Cover), RebarXSheet2.TextMm, SizeUnit.Paper,
-                                        paper.P((start + end) / 2, y), PileRoles.Annotation, DimensionTextSide.Above, false));
-                notes.Add(new Polyline(pile, new[] { paper.P((start + end) / 2, y), paper.P(end, y) }, false, DetailParts.Leader));
+                notes.AddRange(DetailParts.SideCover(pile, paper, face, top - 2 * TopMm, type.Cover));
             }
             // Keep the anchor inside both CAD clipping edges after conversion to model coordinates.
             const double inset = 0.2;

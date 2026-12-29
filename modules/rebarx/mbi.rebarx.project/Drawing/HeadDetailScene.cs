@@ -37,12 +37,11 @@ namespace mbi.rebarx.ui.drawing
         // The least room over the cut-off that the bars are cut short to stand in, mm of paper. This session's own size.
         private const double LeastAboveMm = 10;
 
-        // The first ring and turn's dimension, mm: its text hangs level under its line, this far under the soffit or, without a
-        // cap, the cut-off: 75 mm is 3.75 mm of paper at 1:20, too short for a text along it (#1802).
-        private const double FirstTieDownMm = 7.8;
+        // From the pile's face to the line of its embedment, and how far over the break its side cover stands, mm of paper.
+        private const double EmbedmentOutMm = 7, CoverUpMm = 6;
 
         // The callouts, mm: their texts right of the pile's face, the first this far under the soffit, clear of its hung text.
-        private const double CalloutOutMm = 7, CalloutDownMm = 9.5;
+        private const double CalloutOutMm = 7, CalloutDownMm = 5;
 
         // What a cap with a break line keeps over the bars, mm: 3 clear of them, the break, and the 8 PILE CAP takes under the top.
         // The break is two zigzags GapMm apart, each going ZigMm up and down. This session's own sizes.
@@ -198,7 +197,7 @@ namespace mbi.rebarx.ui.drawing
             if (cut)
             {
                 // What the least of the pile and its callouts lack, out of what the cap has over the bars and PlainMm.
-                taken = over + (TopMm + Second(type)) + FootMm + Math.Max(least / ratio, embedded + (CalloutDownMm + Second(type)) + (CalloutLines(type, ratio, least, turns, gaps, barLines, tieWidth) - 1) * DetailParts.RowMm + 1) - heightMm;
+                taken = over + (TopMm + Second(type)) + FootMm + Math.Max(least / ratio, embedded + CalloutDownMm + (CalloutLines(type, ratio, least, turns, gaps, barLines, tieWidth) - 1) * DetailParts.RowMm + 1) - heightMm;
                 if (type.Cap == null || taken <= 0 || taken > (CapTop(type) - Projection(type)) / ratio - PlainMm) return null;
                 over -= taken;
             }
@@ -209,7 +208,7 @@ namespace mbi.rebarx.ui.drawing
             for (int count = 0; ; )
             {
                 int now = CalloutLines(type, ratio, drawn, turns, gaps, barLines, tieWidth);
-                callouts = embedded + (CalloutDownMm + Second(type)) + (now - 1) * DetailParts.RowMm + 1;
+                callouts = embedded + CalloutDownMm + (now - 1) * DetailParts.RowMm + 1;
                 if (now == count) break;
                 count = now;
                 drawn = Math.Max(drawn, Math.Min(Math.Min(below, callouts * ratio), deepest));
@@ -309,11 +308,13 @@ namespace mbi.rebarx.ui.drawing
 
             var notes = new List<Primitive>();
             notes.AddRange(DetailParts.Levels(pile, paper, type.Cap == null ? face : half, Levels(type, sc, plan.Cut)));
-            var ties = ringNames.Concat(spiralNames).Select(c => c.Fit(plan.TieWidth + 14));
+            var ties = ringNames.Concat(spiralNames).Select(c => c.Fit(plan.TieWidth));
             // The rows are below the cap, so its spiral leader lands on the lowest front turn.
             if (from < 0) ties = ties.OrderByDescending(c => c.Places.Min(p => p.Low));
             var names = ties.Concat(DetailParts.BarCallouts(type, paper, bars, foot, soffit).Select(c => c.Fit(plan.BarWidth)));
-            double row = soffit - (CalloutDownMm + Second(type));
+            // In the order of their marks, from the top (the owner, 2026-12-29, #3126).
+            names = names.OrderBy(c => type.Bars.ToList().FindIndex(b => b.Mark == c.Entity.Key));
+            double row = soffit - CalloutDownMm;
             notes.AddRange(!plan.Ordered
                 ? DetailParts.Callouts(paper, face + CalloutOutMm, row, names)
                 : DetailParts.OrderedCallouts(paper, face, face + CalloutOutMm, row, 0, names));
@@ -322,9 +323,10 @@ namespace mbi.rebarx.ui.drawing
             {
                 // A line drawn down has its left on +x, so an offset out to the left is negative.
                 notes.Add(Dim(pile, paper, -half, top, soffit, ThicknessOutMm, type.Cap.Thickness));
+                // The pile's embedment in the cap, right of the pile (the owner, 2026-12-29, #3126).
                 if (type.Cap.Embedment > 0)
-                    notes.Add(new Dimension(pile, paper.P(face, soffit), paper.P(face, 0), -7 * paper.Mm, DetailParts.Length(type.Cap.Embedment), RebarXSheet2.TextMm, SizeUnit.Paper,
-                                            null, PileRoles.Annotation));
+                    notes.Add(new Dimension(pile, paper.P(face, soffit), paper.P(face, 0), -EmbedmentOutMm * paper.Mm, DetailParts.Length(type.Cap.Embedment),
+                                            RebarXSheet2.TextMm, SizeUnit.Paper, null, PileRoles.Annotation));
                 // PILE CAP over the bars, or beside them where they leave it no room, or over the cap where it is too thin for two lines.
                 double over = top - projection / sc;
                 bool thin = Thin(type, sc);
@@ -349,13 +351,9 @@ namespace mbi.rebarx.ui.drawing
                                         DetailParts.Length(first), RebarXSheet2.TextMm, SizeUnit.Paper,
                                         null, PileRoles.Annotation));
             }
-            if (type.Cover > 0)
-            {
-                double y = foot + 6, start = -face - 2, end = start - DetailParts.Width(DetailParts.Length(type.Cover));
-                notes.Add(new Dimension(pile, paper.P(-face, y), paper.P(-face + type.Cover / sc, y), 0, DetailParts.Length(type.Cover), RebarXSheet2.TextMm, SizeUnit.Paper,
-                                        paper.P((start + end) / 2, y), PileRoles.Annotation, DimensionTextSide.Above, false));
-                notes.Add(new Polyline(pile, new[] { paper.P((start + end) / 2, y), paper.P(end, y) }, false, DetailParts.Leader));
-            }
+            // The side cover, over the break, where the pile under the cap is tall enough for it; the toe's detail gives it too.
+            if (type.Cover > 0 && soffit - foot >= 11)
+                notes.AddRange(DetailParts.SideCover(pile, paper, face, foot + CoverUpMm, type.Cover));
             notes.Add(new Label(pile, paper.P(-half - ThicknessOutMm, -plan.Foot + 0.2), Name + "   " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm,
                                 SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
             layers.Add(new Layer("head.texts", PileRoles.Annotation, notes, 1));

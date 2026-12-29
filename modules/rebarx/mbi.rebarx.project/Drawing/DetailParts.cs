@@ -115,6 +115,15 @@ namespace mbi.rebarx.ui.drawing
             }
         }
 
+        /// <summary>The side cover, from the pile's face at (-face, y) in to the spiral, its figure left of the pile over a line (s2:444-446).</summary>
+        internal static IEnumerable<Primitive> SideCover(EntityRef pile, Paper paper, double face, double y, double cover)
+        {
+            double start = -face - 2, end = start - Width(Length(cover)), middle = (start + end) / 2;
+            yield return new Dimension(pile, paper.P(-face, y), paper.P(-face + cover / paper.Ratio, y), 0, Length(cover), TextMm, SizeUnit.Paper,
+                                       paper.P(middle, y), PileRoles.Annotation, DimensionTextSide.Above, false);
+            yield return new Polyline(pile, new[] { paper.P(middle, y), paper.P(end, y) }, false, Leader);
+        }
+
         /// <summary>
         /// The callouts, one under the other from <paramref name="first"/> down, their texts at <paramref name="text"/> (s2:438-456).
         /// Each leader runs level where its dot can stand at its text's height, and else slopes from the nearest place for it. Words
@@ -222,8 +231,9 @@ namespace mbi.rebarx.ui.drawing
                 }
                 if (places.Count > 0)
                 {
+                    // The bar at the end shown, the first at the head and the last at the toe, and its extra turns on the same line (the owner, 2026-12-29, #3126).
                     string extra = turns ? SpiralWinding.Within(type, bar, from, to) : null;
-                    callouts.Add(new DetailCallout(entity, BarLabels.Of(new[] { to >= type.Row.CageLength - 1 && from > 0 ? marks.Last() : marks.First() }, null, bar.Bar.Bar, type.ShapeReference, pitch, null) + (extra == null ? "" : " " + extra),
+                    callouts.Add(new DetailCallout(entity, BarLabels.Of(new[] { from > 0 && to >= type.Row.CageLength - BarCutting.Tolerance ? marks.Last() : marks.First() }, null, bar.Bar.Bar, type.ShapeReference, pitch, null) + (extra == null ? "" : " " + extra),
                                                    dot / paper.Ratio, places));
                 }
             }
@@ -394,6 +404,9 @@ namespace mbi.rebarx.ui.drawing
         internal DetailCallout Fit(double width)
         {
             if (Width <= width) return this;
+            // A spiral's extra turns go under it first; then the marks stand over the size.
+            int turns = Words.IndexOf(" +", StringComparison.Ordinal);
+            if (turns > 0) return new DetailCallout(Entity, Words.Substring(0, turns) + "\n" + Words.Substring(turns + 1), X, Places).Fit(width);
             const string separator = " \u00B7 ";
             int i = Words.IndexOf(separator, StringComparison.Ordinal);
             if (i < 0) return this;

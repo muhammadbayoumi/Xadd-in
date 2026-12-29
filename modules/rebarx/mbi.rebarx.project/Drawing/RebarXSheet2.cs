@@ -524,7 +524,7 @@ namespace mbi.rebarx.ui.drawing
             double reach = Math.Min(layout.CutOff.X - layout.Elevation.MinX, layout.Elevation.MaxX - layout.CutOff.X) * ratio;
             // Printed at the type's scale across, so the elevation names itself as the elevation sheet writes it (#1361).
             bool refit = layout.Refit;
-            Scene elevation = ElevationScene.Build(type, version, exaggeration, reach, ratio, refit);
+            Scene elevation = ElevationScene.Build(type, version, exaggeration, reach, ratio, refit, layout.HeadPlan != null);
             // Try the ordinary column first. A late bundle name or cover can put a leader
             // below the frame. Use the same tolerance as Holding, preserving sheets that fit.
             double floor = (layout.Elevation.MinY - layout.CutOff.Y - 1e-6) * ratio / exaggeration / 1000;
@@ -532,7 +532,7 @@ namespace mbi.rebarx.ui.drawing
                                    .OfType<Polyline>().Any(p => p.Bounds.MinY < floor))
             {
                 refit = true;
-                elevation = ElevationScene.Build(type, version, exaggeration, reach, ratio, refit);
+                elevation = ElevationScene.Build(type, version, exaggeration, reach, ratio, refit, layout.HeadPlan != null);
             }
             // Its helix prints light, at HelixMm on paper, front and back alike (#1518).
             elevation = LightHelix(elevation);
