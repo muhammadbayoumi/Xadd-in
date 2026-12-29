@@ -67,21 +67,63 @@ namespace mbi.window.pages
         public FactsLook Look { get; }
     }
 
-    /// <summary>One group of facts, optionally framed.</summary>
+    /// <summary>
+    /// A fixed-size guide to the inputs. One scene unit is one logical pixel, x from 0 to the width and y from 0 at the foot to the
+    /// height. So a line stands where it is given, whatever else the sketch leaves out. Its role gives a line its weight, as on a sheet,
+    /// and a label takes its size in <see cref="SizeUnit.Device"/>.
+    /// </summary>
+    public sealed class GuideSketch
+    {
+        /// <summary>Gives the scene in its frame. Nothing is fitted, centred or zoomed.</summary>
+        public GuideSketch(string caption, string says, Scene scene, int width, int height)
+        {
+            Caption = FactsBody.Need(caption, nameof(caption));
+            Says = FactsBody.Need(says, nameof(says));
+            Scene = scene ?? throw new ArgumentNullException(nameof(scene));
+            if (width < 1 || width > 280) throw new ArgumentOutOfRangeException(nameof(width));
+            if (height < 1) throw new ArgumentOutOfRangeException(nameof(height));
+            var bounds = scene.Extents;
+            if (scene.VerticalExaggeration != 1 || (!bounds.IsEmpty && (bounds.MinX < 0 || bounds.MinY < 0 || bounds.MaxX > width || bounds.MaxY > height)))
+                throw new ArgumentException("The scene leaves the guide's frame.", nameof(scene));
+            Width = width;
+            Height = height;
+        }
+
+        /// <summary>The heading above the sketch.</summary>
+        public string Caption { get; }
+        /// <summary>The description for a screen reader.</summary>
+        public string Says { get; }
+        /// <summary>The lines and labels of the guide.</summary>
+        public Scene Scene { get; }
+        /// <summary>The width in logical pixels, at most 280.</summary>
+        public int Width { get; }
+        /// <summary>The height in logical pixels.</summary>
+        public int Height { get; }
+    }
+
+    /// <summary>One group of sketches, facts and a note.</summary>
     public sealed class FactSection
     {
-        /// <summary>Groups one or more facts under an optional heading.</summary>
-        public FactSection(string title, IEnumerable<Fact> facts, bool card = false, string note = null)
+        /// <summary>Groups at least one sketch, fact or note under an optional heading.</summary>
+        public FactSection(string title, IEnumerable<Fact> facts = null, bool card = false, string note = null,
+                           IEnumerable<GuideSketch> sketches = null, FactsLook? look = null)
         {
             Title = title == null ? null : FactsBody.Need(title, nameof(title));
             Facts = PageData.Copy(facts, nameof(facts));
-            if (Facts.Count == 0) throw new ArgumentException("A section needs a fact.", nameof(facts));
+            Sketches = PageData.Copy(sketches, nameof(sketches));
+            if (Facts.Count == 0 && Sketches.Count == 0 && string.IsNullOrWhiteSpace(note))
+                throw new ArgumentException("A section needs a sketch, a fact or a note.");
+            Look = look;
             Card = card;
             Note = note;
         }
 
         /// <summary>The heading, or null for none.</summary>
         public string Title { get; }
+        /// <summary>The sketches above the facts, in display order.</summary>
+        public IReadOnlyList<GuideSketch> Sketches { get; }
+        /// <summary>Where each value stands, or null to follow the body.</summary>
+        public FactsLook? Look { get; }
         /// <summary>The facts in display order.</summary>
         public IReadOnlyList<Fact> Facts { get; }
         /// <summary>Whether the section has a frame.</summary>

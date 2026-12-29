@@ -109,6 +109,11 @@ namespace RebarX.Pages.Tests
             Assert.True(options.CanGoTo(Found("Z-02", Severity.Error, row, hidden)));
             Assert.False(options.CanGoTo(Found("Z-02", Severity.Error, hidden, row)));
             Assert.False(options.CanGoTo(Found("Z-02", Severity.Error)));
+            var settings = Found("V-01", Severity.Warning, TableEntities.Table(RebarXTables.Settings.TableId));
+            Assert.True(options.CanGoTo(settings));
+            var limited = new RebarXIssues(hasPage: id => id == RebarXPages.CagePage).Options(null, null, null);
+            Assert.False(limited.CanGoTo(settings));
+            Assert.True(limited.CanGoTo(Found("Z-02", Severity.Error, row)));
         }
 
         [Fact]

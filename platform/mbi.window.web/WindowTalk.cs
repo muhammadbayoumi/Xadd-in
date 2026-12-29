@@ -84,8 +84,8 @@ namespace mbi.window.web
             _results = new ResultsView(_frame, _send, separators);
             _selections = new PageSelections(_frame, _tables.SessionOf, _send);
             _findings = new FindingsView(_frame, _selections, _send, _later);
-            _facts = new FactsView(_frame, _send);
             var face = new TrueTypeFont(font);
+            _facts = new FactsView(_frame, _send, face);
             _pane = new PaneView(_frame, _regions, face, _send, _selections, page: false, availableHeight: () => Math.Max(1, _height - RowsOverTheDrawing));
             _page = new PaneView(_frame, _regions, face, _send, _selections, page: true,
                 availableHeight: () => Math.Max(1, _height - WindowSizes.TopRowHeight - WindowSizes.StatusLineHeight - DrawingTools));

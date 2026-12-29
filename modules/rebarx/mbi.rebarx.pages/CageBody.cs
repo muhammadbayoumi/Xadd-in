@@ -28,6 +28,7 @@ namespace mbi.rebarx.pages
             var chosen = draft ?? cage.CageType;
             string type = RebarXTables.HeaderOf(schema.TableId, PileTables.Type);
             var part = new TablePart(schema)
+                .WithAbout(RebarXTabs.HelpId)
                 .WithCaption(RebarXPages.CaptionOf(schema.TableId))
                 .WithWords(new TablePartWords(words.Add, words.NewRow, cage.EmptyWords(schema, words), words.RowMarks))
                 .WithNoRows(found.Found ? null : RebarXWords.Unread(schema, found))

@@ -283,6 +283,7 @@ namespace mbi.window.web
             TablePart part = _session.Part;
             var head = new JsonText();
             AddText(head, "caption", part.Caption);
+            AddText(head, "about", part.About);
             AddText(head, "none", part.WhyNoRows);
             string off = _session.AddReason;
             // A missing row has its own refusal unless the entire project is read-only.

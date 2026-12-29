@@ -14,7 +14,7 @@ type Shape = SVGPathElement | SVGTextElement;
 const shapes = (svg: SVGSVGElement) => svg.querySelectorAll<Shape>('path[data-entity], text[data-entity]');
 
 // Check the whole drawing while it is still in a detached XML document.
-function read(text: string): SVGSVGElement {
+export function read(text: string): SVGSVGElement {
   const svg = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
   if (!(svg instanceof SVGSVGElement)) throw new Error('The drawing is not an <svg>.');
   const allowed = ['svg', 'g', 'clipPath', 'path', 'text'];

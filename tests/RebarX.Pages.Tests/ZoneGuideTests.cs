@@ -1,0 +1,64 @@
+using System.Linq;
+using mbi.platform.drawing;
+using mbi.rebarx.pages;
+using mbi.rebarx.ui;
+using mbi.window.pages;
+using Xunit;
+
+namespace RebarX.Pages.Tests
+{
+    public sealed partial class RebarXProductPagesTests
+    {
+        [Theory]
+        [InlineData("LongitudinalZones", "Longitudinal", "Bar 25 mm", "Count 12")]
+        [InlineData("SpiralZones", "Spiral", "Bar 12 mm", "Pitch 150 mm")]
+        [InlineData("RingZones", "Ring", "Bar 20 mm", "Spacing 2000 mm")]
+        public void HelpGuide_only_zone_of_its_type(string table, string title, string bar, string detail)
+        {
+            Open("12-three-types");
+            var guides = Guides(RebarXTables.Find(table));
+            Assert.NotEmpty(guides);
+            Assert.Equal(title + " zones down the cage · P1", guides[0].Caption);
+            Assert.Equal("No. 1", Assert.Single(Texts(guides), t => t.StartsWith("No.")));
+            Assert.Contains("Length 9000 mm", Texts(guides));
+            Assert.Contains(bar, Texts(guides.Last()));
+            Assert.Contains(detail, Texts(guides.Last()));
+        }
+
+        [Theory]
+        [InlineData(0, "No. 1|No. 2")]
+        [InlineData(1, "No. 1|No. 2|No. 3")]
+        [InlineData(2, "No. 2|No. 3")]
+        public void HelpGuide_adjacent_zones(int index, string numbers)
+        {
+            Open("11-four-sections");
+            var texts = Texts(Guides(RebarXTables.SpiralZones, index));
+            Assert.Equal(numbers.Split('|'), texts.Where(t => t.StartsWith("No.")));
+            Assert.Contains(index == 1 ? "Pitch 150 mm" : "Pitch 100 mm", texts);
+        }
+
+        [Fact]
+        public void HelpGuide_long_caption_keeps_eight_letters()
+        {
+            var schema = RebarXTables.LongitudinalZones;
+            var read = RebarXDetailsTests.Typed(null, null, (schema, new[] { new object[] { "WWWWWWWW", 1, 9000, 12, 25 } }));
+            var table = read.Reads[schema].Snapshot;
+            var body = RebarXHelp.Of(new TablePart(schema), "Length", table, table.Rows[0]);
+            Assert.Equal("Longitudinal zones down the cage · WWWWWWWW", body.Sections.Last().Sketches[0].Caption);
+        }
+
+        [Fact]
+        public void HelpGuide_pairs_and_singles()
+        {
+            Open("16-bundled-bars");
+            var pair = Guides(RebarXTables.LongitudinalZones)[1];
+            var single = Guides(RebarXTables.LongitudinalZones, 1)[1];
+            Assert.Equal("Section", pair.Caption);
+            Assert.Contains("Bars per bundle 2", Texts(pair));
+            Assert.Contains("Bars per bundle", Texts(single));
+            int Bars(GuideSketch g) => g.Scene.Layers.Single().Primitives.OfType<Arc>().Count(a => a.Stroke.Role == "drawing.bar");
+            Assert.True(Bars(single) > 0);
+            Assert.Equal(2 * Bars(single), Bars(pair));
+        }
+    }
+}

@@ -486,7 +486,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_chosen_tab_overrides_the_page_default()
         {
-            Assert.Equal(new[] { "Drawing", "Plan", "Issues" }, RebarXTabs.All.Select(t => t.Title));
+            Assert.Equal(new[] { "Drawing", "Plan", "Details", "Help", "Issues" }, RebarXTabs.All.Select(t => t.Title));
             Assert.Equal("rebarx.plan", RebarXTabs.OpensWith("piles"));
             Assert.Equal("rebarx.drawing", RebarXTabs.OpensWith("pile-types"));
             Assert.Equal("rebarx.drawing", RebarXTabs.OpensWith("cage"));
