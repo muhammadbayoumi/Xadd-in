@@ -114,6 +114,8 @@ namespace Platform.Tests.Cad
                 Assert.Equal(594, page.PaperHeight);
                 Assert.Equal(PlotPaperUnits.Millimeters, page.PaperUnits);
                 Assert.Equal(PlotType.LayoutInformation, page.PlotType);
+                Assert.Equal("ISO_full_bleed_A1_(841.00_x_594.00_MM)", page.PaperSize);
+                Assert.Equal(1, page.NumeratorScale / page.DenominatorScale, 9);
                 var paper = page.AssociatedBlock.Entities;
                 Assert.Empty(paper.OfType<Insert>());
                 Assert.Equal(831, Assert.Single(paper.OfType<LwPolyline>()).Vertices[1].Location.X, 6);
@@ -171,6 +173,10 @@ namespace Platform.Tests.Cad
             Assert.Equal("CURVE", arc.Text);
             Assert.Equal(0.65 * plan.Set.UnitsPerMetre, Assert.Single(arc.Block.Entities.OfType<ACadSharp.Entities.Arc>()).Radius, 6);
             Assert.Equal(7, doc.Entities.OfType<Line>().Count());
+            // The scale bar's line, 80 device pixels on paper: 21.17 mm at 1:10.
+            double bar = 80 * 25.4 / 96 * plan.Places.Single(p => p.Drawing.Id == "Round").TextFactor;
+            Assert.Single(doc.Entities.OfType<Line>(), l => Math.Abs(l.EndPoint.X - l.StartPoint.X - bar) < 1e-6);
+            Assert.Single(doc.Entities.OfType<MText>(), t => t.Value == "0.212 m");
             foreach (var text in doc.BlockRecords.SelectMany(b => b.Entities.OfType<MText>()))
             {
                 Assert.True(text.Height > 0);
