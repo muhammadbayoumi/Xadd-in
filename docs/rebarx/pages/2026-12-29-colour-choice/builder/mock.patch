@@ -48,10 +48,10 @@ index 962e1d55f..43aa1c089 100644
              .Add("id", id).Add("title", title).Add("glyph", glyph).Text("note", note).Add("rows", rows);
  
 diff --git a/tests/Gallery.Tests/CagePageTests.cs b/tests/Gallery.Tests/CagePageTests.cs
-index d9478ae4b..50e176dff 100644
+index d9478ae4b..803813e9e 100644
 --- a/tests/Gallery.Tests/CagePageTests.cs
 +++ b/tests/Gallery.Tests/CagePageTests.cs
-@@ -44,6 +44,63 @@ namespace Gallery.Tests
+@@ -44,6 +44,64 @@ namespace Gallery.Tests
              finally { root.Delete(true); }
          }
  
@@ -82,9 +82,10 @@ index d9478ae4b..50e176dff 100644
 +            void Two(string name)
 +            {
 +                Shot(name, 950, 225, 180, 300, 3);
-+                p.Read("{ const s = document.createElement('style'); s.id = 'plain'; s.textContent = '.mark{display:none}'; document.head.append(s); }");
++                p.Read("{ const s = window.plain = new CSSStyleSheet(); s.replaceSync('.drawing .mark { display: none !important }'); document.adoptedStyleSheets.push(s); }");
 +                Shot(name + "-plain", 950, 225, 180, 300, 3);
-+                p.Read("document.getElementById('plain').remove()");
++                Assert.True(p.Is("document.querySelector('.drawing-first .mark') != null && [...document.querySelectorAll('.drawing .mark')].every(m => getComputedStyle(m).display === 'none')"));
++                p.Read("document.adoptedStyleSheets = [...document.adoptedStyleSheets].filter(s => s !== window.plain)");
 +            }
 +            if (set == "A") Two("grey");
 +            string yellow = dark ? "#4a4a20" : "#ffe94d", picked = dark ? "#d97757" : "#ae5630";
