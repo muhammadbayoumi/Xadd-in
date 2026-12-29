@@ -146,13 +146,14 @@ on('widths', ({ sidebar, pane }) => {
 // Whether the pane lay over the page, with its tabs drawn, at the last frame.
 let covered = false;
 
-// The one handler of the frame: it hands it to each part that draws from it.
+// A window with one tab has no frame: only the pane draws.
 on('standalone', ({ project, tab, title }) => {
   document.documentElement.setAttribute('data-standalone', '');
   document.title = title;
   showPane({ frame: { open: { project, tab, page: '' }, tabs: [{ id: tab, title }], standalone: true } });
 });
 
+// The one handler of the frame: it hands it to each part that draws from it.
 on('frame', (next) => {
   trackTabs(next);
   rowFrame(next, changesBody(next));
