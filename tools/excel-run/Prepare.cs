@@ -157,13 +157,16 @@ namespace mbi.excelrun
         /// <summary>Every input in a file on the disk, as <see cref="Inputs"/> writes them.</summary>
         internal static string InputsIn(AddIn addin, string path, string copy) => OfFile(addin, path, copy, Inputs);
 
-        /// <summary>Every value of every row of a project's tables, under its header.</summary>
+        /// <summary>Every value of every row of a project's tables, under its header, with whether it is a number or a text; and the headers themselves.</summary>
         internal static string Inputs(OpenProject project)
         {
             var text = new StringBuilder();
             foreach (var table in project.Edits.Current.Tables.OrderBy(t => t.Key, StringComparer.Ordinal))
+            {
+                text.Append(table.Key).Append(" has ").Append(string.Join("|", table.Value.Headers)).Append('\n');
                 foreach (RowSnapshot row in table.Value.Rows)
-                    text.Append(table.Key).Append(':').Append(string.Join("|", table.Value.Headers.Where(h => h.Length > 0 && !row[h].IsBlank).Select(h => h + "=" + row[h]))).Append('\n');
+                    text.Append(table.Key).Append(':').Append(string.Join("|", table.Value.Headers.Where(h => h.Length > 0 && !row[h].IsBlank).Select(h => h + "=" + row[h].Kind + " " + row[h]))).Append('\n');
+            }
             return text.ToString();
         }
 

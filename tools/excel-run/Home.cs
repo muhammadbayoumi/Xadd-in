@@ -47,7 +47,7 @@ namespace mbi.excelrun
         {
             MustBeLocal(folder);
             // Nor a link further in: what is written there would land elsewhere.
-            string link = Directory.GetDirectories(folder, "*", SearchOption.TopDirectoryOnly).Concat(Files(folder)).FirstOrDefault(f => (File.GetAttributes(f) & FileAttributes.ReparsePoint) != 0);
+            string link = LinkIn(folder);
             if (link != null) throw new StopException("This is a link to another place: " + link);
             string mark = Path.Combine(folder, Mark);
             if (!File.Exists(mark)) throw new StopException("These are no copies that prepare made: there is no " + Mark + " in " + folder + ".");
@@ -55,6 +55,18 @@ namespace mbi.excelrun
             var now = Files(folder).ToDictionary(f => f.Substring(folder.TrimEnd('\\').Length + 1), Report.HashOf, StringComparer.OrdinalIgnoreCase);
             string wrong = was.Keys.Union(now.Keys, StringComparer.OrdinalIgnoreCase).Where(k => needed.Length == 0 || needed.Any(n => k.StartsWith(n, StringComparison.OrdinalIgnoreCase))).FirstOrDefault(k => !was.ContainsKey(k) || !now.ContainsKey(k) || was[k] != now[k]);
             if (wrong != null) throw new StopException(wrong + " is not the copy that prepare made. Make a new folder.");
+        }
+
+        // The first link anywhere in a folder, looked for without following one.
+        private static string LinkIn(string folder)
+        {
+            foreach (string one in Directory.GetFileSystemEntries(folder))
+            {
+                FileAttributes kind = File.GetAttributes(one);
+                string found = (kind & FileAttributes.ReparsePoint) != 0 ? one : (kind & FileAttributes.Directory) != 0 ? LinkIn(one) : null;
+                if (found != null) return found;
+            }
+            return null;
         }
 
         /// <summary>The copies, and what our own writer made. Never the files under work.</summary>

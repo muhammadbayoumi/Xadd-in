@@ -45,9 +45,7 @@ namespace mbi.excelrun
             string exe = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\excel.exe", null, null) as string;
             if (exe == null || !File.Exists(exe)) throw new StopException("Excel's program was not found.");
             // With no add-in, no start-up file and no toolbar of the user's. One switch only: Excel does not promise what two do together.
-            HiddenExcel one = Of(exe, "/safe \"" + starter + "\"", 90);
-            one.Folder = folder;
-            one.IsOurs = file => string.Equals(file, starter, StringComparison.OrdinalIgnoreCase);
+            HiddenExcel one = Of(exe, "/safe \"" + starter + "\"", 90, folder, file => string.Equals(file, starter, StringComparison.OrdinalIgnoreCase));
             try { one.MustBeSafe(starter); }
             catch (Exception)
             {
@@ -71,15 +69,19 @@ namespace mbi.excelrun
         }
 
         /// <summary>Any program in Excel's place, so that the watch can be tried without Excel (the command check).</summary>
-        internal static HiddenExcel Of(string exe, string arguments, int seconds)
+        internal static HiddenExcel Of(string exe, string arguments, int seconds, string folder = null, Func<string, bool> isOurs = null)
         {
-            var one = new HiddenExcel(exe, arguments, seconds);
+            var one = new HiddenExcel(exe, arguments, seconds) { Folder = folder, IsOurs = isOurs };
             try { one.Reach(seconds); }
             catch (Exception e)
             {
                 // Whatever the start came to, no process of it stays.
-                one.End();
-                one.Rest();
+                if (one.App != null && one.Ended == null) one.Dispose();
+                else
+                {
+                    one.End();
+                    one.Rest();
+                }
                 if (one.Ended != null) throw new StopException(one.Ended);
                 if (e is StopException) throw;
                 throw new StopException("Excel's start failed, and it was ended: " + e.Message);

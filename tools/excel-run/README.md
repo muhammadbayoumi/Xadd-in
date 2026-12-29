@@ -46,4 +46,5 @@ The result is `result-<step>-<time>.md` in the folder of copies: what was expect
 - Step 6's press with nothing changed finds the button off, so the writer of results is not asked for the same again. The press after it, with a change that is not of the schedule, asks it.
 - Step 6 without a printer is not tried: it would need the user's printers taken away.
 - Excel in safe mode is not the user's Excel with its other add-ins.
+- A workbook that came into its Excel from elsewhere can be kept only while that Excel answers. One that hangs is ended, with what was not saved in it.
 - If it had to end Excel, the next Excel may offer to start in safe mode: the answer is No.

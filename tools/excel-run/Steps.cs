@@ -28,6 +28,7 @@ namespace mbi.excelrun
         private readonly HashSet<string> _own = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // What stood beside the copies as the run began: the results of runs before, and what the steps on the screen left.
         private readonly HashSet<string> _there;
+        private readonly HashSet<string> _opened = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private string _step;
         private int _made;
 
@@ -109,7 +110,9 @@ namespace mbi.excelrun
             _addin = addin;
             foreach (string file in Home.Files(_copies)) _hashes[file] = Report.HashOf(file);
             _there = new HashSet<string>(Around(), StringComparer.OrdinalIgnoreCase);
-            excel.IsOurs = file => _own.Contains(file) || _hashes.ContainsKey(file);
+            // By what was opened or made here, not by what stands in the folder.
+            Func<string, bool> starter = excel.IsOurs;
+            excel.IsOurs = file => starter(file) || _opened.Contains(file) || _own.Contains(file);
         }
 
         // ---- the files
@@ -175,6 +178,7 @@ namespace mbi.excelrun
 
         private dynamic Open(string path)
         {
+            _opened.Add(path);
             dynamic book = App.Workbooks.Open(path, 0, false);
             book.Activate();
             return book;

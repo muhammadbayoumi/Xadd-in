@@ -154,10 +154,11 @@ namespace mbi.excelrun
                     protect();
                     change();
                     Dictionary<string, string> was = Results((object)book);
-                    string hash = Report.HashOf(path), words = Save();
+                    // What the project holds before the press: a save may take in what it finds in the workbook, and that must not count as asked for.
+                    string due = Prepare.Inputs(one.Project), hash = Report.HashOf(path), words = Save();
                     string changed = Same(was, Results((object)book));
                     // The file on the disk, read anew: every input of the project, the rows that went among them.
-                    bool isIn = Report.HashOf(path) != hash && InputsIn(path) == Prepare.Inputs(one.Project);
+                    bool isIn = Report.HashOf(path) != hash && InputsIn(path) == due;
                     Check(name, "the inputs are saved, no sheet of results is touched, and it says: … was saved without its results. " + sentence, words + "; the sheets of results: " + (changed ?? "as they were") + "; the inputs "
                         + (isIn ? "are in the file, each as in the project" : "ARE NOT ALL IN THE FILE") + "; the file was " + Short(hash) + " and is " + Short(Report.HashOf(path)), words.Contains("was saved without its results. " + sentence) && changed == null && isIn);
                     free();
@@ -189,8 +190,6 @@ namespace mbi.excelrun
                 object all = sheet.Range[sheet.Cells[1, 1], sheet.Cells[rows, columns]].Value2;
                 var has = (object[,])all;
                 object[,] due = form.Values();
-                for (int r = due.GetLowerBound(0); r <= due.GetUpperBound(0); r++)
-                    for (int c = due.GetLowerBound(1); c <= due.GetUpperBound(1); c++) due[r, c] = Held(due[r, c]);
                 int r0 = due.GetLowerBound(0), c0 = due.GetLowerBound(1);
                 for (int r = 0; r < rows; r++)
                     for (int c = 0; c < columns; c++)
@@ -238,9 +237,6 @@ namespace mbi.excelrun
             return last;
         }
 
-        // What a cell holds after a value was written into it: Excel takes one leading apostrophe for its own, and gives it back no more.
-        private static object Held(object written) => written is string text && text.StartsWith("'", StringComparison.Ordinal) ? text.Substring(1) : written;
-
         // A number and a text of the same signs are two things to the add-in.
         private static string Kind(object value) => Plain(value).Length == 0 ? "blank" : value is string ? "text" : value is bool ? "answer" : "number";
 
@@ -264,21 +260,25 @@ namespace mbi.excelrun
             dynamic sheet = of, used = sheet.UsedRange;
             object all = used.Formula;
             var text = new System.Text.StringBuilder((string)used.Address + ":" + (all is object[,] many ? string.Join("|", many.Cast<object>().Select(Plain)) : Plain(all)));
+            object values = used.Value2;
+            text.Append(values is object[,] kinds ? string.Concat(kinds.Cast<object>().Select(v => Kind(v)[0])) : Kind(values));
             int rows = (int)used.Row + (int)used.Rows.Count - 1, columns = (int)used.Column + (int)used.Columns.Count - 1;
             for (int c = 1; c <= columns; c++) text.Append(";w").Append(Plain((object)sheet.Columns[c].Width));
             for (int r = 1; r <= rows; r++)
             {
-                text.Append(";h").Append(Plain((object)sheet.Rows[r].Height));
+                text.Append(";h").Append(Plain((object)sheet.Rows[r].Height)).Append('b').Append(Plain((object)sheet.Rows[r].PageBreak));
                 for (int c = 1; c <= columns; c++)
                 {
                     dynamic cell = sheet.Cells[r, c];
                     text.Append(';').Append(Plain((object)cell.NumberFormat)).Append(Plain((object)cell.Font.Size)).Append(Plain((object)cell.Font.Bold)).Append(Plain((object)cell.Interior.Color)).Append((string)cell.MergeArea.Address)
                         .Append(Plain((object)cell.Font.Name)).Append(Plain((object)cell.Font.Color)).Append(Plain((object)cell.HorizontalAlignment)).Append(Plain((object)cell.VerticalAlignment)).Append(Plain((object)cell.WrapText));
-                    for (int side = 7; side <= 10; side++) text.Append('/').Append(Plain((object)cell.Borders[side].LineStyle)).Append(Plain((object)cell.Borders[side].Weight));
+                    for (int side = 7; side <= 10; side++) text.Append('/').Append(Plain((object)cell.Borders[side].LineStyle)).Append(Plain((object)cell.Borders[side].Weight)).Append(Plain((object)cell.Borders[side].Color));
                 }
             }
             dynamic page = sheet.PageSetup;
-            text.Append(";p").Append((string)page.PrintArea).Append('/').Append(Plain((object)page.LeftMargin)).Append('/').Append(Plain((object)page.TopMargin)).Append('/').Append(Plain((object)page.Zoom)).Append('/').Append(Plain((object)page.Orientation));
+            text.Append(";p").Append((string)page.PrintArea).Append('/').Append(Plain((object)page.LeftMargin)).Append('/').Append(Plain((object)page.TopMargin)).Append('/').Append(Plain((object)page.Zoom)).Append('/').Append(Plain((object)page.Orientation))
+                .Append('/').Append(Plain((object)page.PaperSize)).Append('/').Append(Plain((object)page.RightMargin)).Append('/').Append(Plain((object)page.BottomMargin)).Append('/').Append(Plain((object)page.HeaderMargin)).Append('/').Append(Plain((object)page.FooterMargin))
+                .Append('/').Append(Plain((object)page.CenterHorizontally)).Append('/').Append(Plain((object)page.CenterVertically)).Append('/').Append(Plain((object)page.PrintTitleRows)).Append('/').Append(Plain((object)page.FitToPagesWide)).Append('/').Append(Plain((object)page.FitToPagesTall));
             foreach (dynamic name in sheet.Names) text.Append(";n").Append((string)name.Name).Append((string)name.RefersTo);
             return Hash(text.ToString());
         }
@@ -404,7 +404,10 @@ namespace mbi.excelrun
             File.SetAttributes(path, FileAttributes.ReadOnly);
             string hash = Report.HashOf(path);
             dynamic book = Open(path);
+            // Excel may calculate a file as it opens, and then it holds it for changed. From here on Saved is True, before the project comes near it, and neither
+            // its opening nor a refusal may change that.
             bool opened = (bool)book.Saved;
+            book.Saved = true;
             TableSchema types = Schema(Types);
             using (var desk = new Desk(_addin, _addin.Books, Path.Combine(_work, "unsaved-23"), _excel.MustLive))
             {
@@ -414,10 +417,8 @@ namespace mbi.excelrun
                 Dictionary<string, List<string[]>> Inputs(object of) => _addin.Product.Format.Tables.Where(t => HasTable(of, t)).ToDictionary(t => t.DefaultName, t => Cells(Table(of, t)));
                 string See() => "diameter " + Value((object)book, types, header, 1) + ", " + (int)book.Sheets.Count + " sheets, Saved " + (bool)book.Saved + ", " + Short(Report.HashOf(path));
                 Dictionary<string, List<string[]>> inputs = Inputs((object)book);
-                // Excel may calculate a file as it opens, and then it holds it for changed. From here on Saved is True, and no refusal may change that.
-                book.Saved = true;
                 string was = See();
-                if (!Check("before", "Excel has it open read-only", was + ", read-only " + (bool)book.ReadOnly + "; Saved was " + opened + " as it was opened", (bool)book.ReadOnly && (bool)book.Saved)) return;
+                if (!Check("before", "Excel has it open read-only, and the project's opening left Saved True", was + ", read-only " + (bool)book.ReadOnly + "; Saved was " + opened + " as it was opened", (bool)book.ReadOnly && (bool)book.Saved)) return;
                 desk.Change(one.Project, b => b.Set(Types, FirstRow(one.Project, Types), header, CellValue.FromNumber(1234)));
                 foreach (var press in new[] { (Button: one.Save, Banner: ProjectActions.NotSavedId), (Button: one.OpenThere, Banner: ProjectActions.NotThereId) })
                 {
