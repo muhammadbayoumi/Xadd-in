@@ -65,10 +65,10 @@ namespace mbi.window.web
                 // Keep the exact stored value when it matches. Opening text keeps a fallback blank
                 // and uses the user's separators even while a write waits.
                 var held = input.WorkedOut(header) ? CellValue.Empty : saved?[header] ?? CellValue.Empty;
-                // A refused text never reached the project, which goes on with its own value.
-                if (cell.State == CellState.Refused) return held;
-                if (cell.State == CellState.Written && input.OpeningText(header, held) == cell.Opens) return held;
-                return input.Typed(cell.Opens, header, held);
+                // A refused text never reached the project, which goes on with the value under it: its own, or one that waits.
+                string text = cell.Held ?? cell.Opens;
+                if (cell.State != CellState.Waiting && input.OpeningText(header, held) == text) return held;
+                return input.Typed(text, header, held);
             }
 
             return Value;
@@ -97,9 +97,11 @@ namespace mbi.window.web
                     .Add("line", choices.Line(value(choices.Header))).Add("items", cells.Choices(topic, value).Select(Item)));
             }
 
-            return WebMessages.Message(WebMessages.Record).Add("page", page).Add("id", id)
+            var record = WebMessages.Message(WebMessages.Record).Add("page", page).Add("id", id)
                 .Add("of", new JsonText().Add("project", project).Add("page", pageId)).Add("opening", opening)
-                .Add("undo", Edits.CanUndo).Add("redo", Edits.CanRedo).Add("topics", body.Topics.Select(Topic)).ToString();
+                .Add("undo", Edits.CanUndo).Add("redo", Edits.CanRedo).Add("topics", body.Topics.Select(Topic));
+            if (body.FaultsTab != null) record.Add("faultsTab", body.FaultsTab);
+            return record.ToString();
         }
 
         private static JsonText Row(RecordLine line)

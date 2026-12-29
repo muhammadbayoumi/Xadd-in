@@ -44,7 +44,7 @@ namespace mbi.rebarx.ui.results
         public static IReadOnlyList<ResultColumn> BySizeColumns { get; } = Array.AsReadOnly(new[]
         {
             new ResultColumn("Type and size", ResultColumnKind.Text),
-            new ResultColumn("Mass", ResultColumnKind.Number, "0.0"),
+            new ResultColumn("Mass", ResultColumnKind.Number, "#,##0.0"),
         });
 
         /// <summary>
@@ -56,9 +56,9 @@ namespace mbi.rebarx.ui.results
         public static IReadOnlyList<ResultColumn> ByTypeColumns { get; } = Array.AsReadOnly(new[]
         {
             new ResultColumn("Member", ResultColumnKind.Text),
-            new ResultColumn("No. of members", ResultColumnKind.Number, "0"),
-            new ResultColumn("Mass per pile", ResultColumnKind.Number, "0.0"),
-            new ResultColumn("Mass", ResultColumnKind.Number, "0.0"),
+            new ResultColumn("No. of members", ResultColumnKind.Number, "#,##0"),
+            new ResultColumn("Mass per pile", ResultColumnKind.Number, "#,##0.0"),
+            new ResultColumn("Mass", ResultColumnKind.Number, "#,##0.0"),
             new ResultColumn("Not calculated", ResultColumnKind.Text),
         });
 

@@ -5,29 +5,35 @@ namespace mbi.stationx.core
 {
     /// <summary>
     /// Says whether a table holds formulas where StationX reads, and gives the issue when it does (design 4.2.3,
-    /// 4.4.4): C-05, a Warning. A formula is read through its value, which can be stale when the workbook calculates
-    /// by hand, so the issue offers to write each formula's value over it. Nothing else changes for a formula: every
-    /// other rule sees the cell's value as it saw it, so a formula that gives an error value is C-03 as well.
+    /// 4.4.4): C-05, a Warning, only when the caller says that formula values may be stale. A formula is read through
+    /// its value, which can be stale only while Excel's calculation is manual, so there each formula is reported,
+    /// whether or not its value is stale now, and the issue offers to write its value over it. Nothing else changes for
+    /// a formula: every other rule sees the cell's value as it saw it, so a formula that gives an error value is C-03
+    /// whatever the caller says.
     /// </summary>
     internal static class FormulaRules
     {
         /// <summary>
-        /// Checks a table the locator found. Returns null when no cell StationX reads holds a formula, and otherwise
-        /// the one issue: C-05, a Warning that blocks nothing, with every such cell and the data <c>table</c>. The
-        /// cells come row by row in the sheet's order, and inside a row in the layout's order of columns. A cell is
-        /// StationX's to read when the layout says it reads its column and the sheet has the column by its header: a
-        /// formula in a column the layout does not read, as T1's Unit, or in a column of the user's own, is not
-        /// reported. Every row counts, whatever the reader makes of it.
+        /// Checks a table the locator found. Returns null when formula values cannot be stale or no cell StationX reads
+        /// holds a formula, and otherwise the one issue: C-05, a Warning that blocks nothing, with every such cell and
+        /// the data <c>table</c>. The cells come row by row in the sheet's order, and inside a row in the layout's
+        /// order of columns. A cell is StationX's to read when the layout says it reads its column and the sheet has
+        /// the column by its header: a formula in a column the layout does not read, as T1's Unit, or in a column of
+        /// the user's own, is not reported. Every row counts, whatever the reader makes of it.
         /// </summary>
         /// <param name="layout">The layout of the table that was located.</param>
         /// <param name="located">
         /// The table as the workbook holds it, with the place of each of the layout's columns; its table is never null.
         /// </param>
-        internal static Issue Check(LayoutTable layout, LocatedTable located)
+        /// <param name="valuesMayBeStale">
+        /// Whether formula values may be out of date, as <see cref="ProjectReader.Read"/> was told.
+        /// </param>
+        internal static Issue Check(LayoutTable layout, LocatedTable located, bool valuesMayBeStale)
         {
             InputTable table = located.Table;
-            // The table says itself whether any cell holds a formula.
-            if (!table.HasFormulas)
+            // A formula whose value is up to date is as good as a typed value. The table says itself whether any cell
+            // holds one.
+            if (!valuesMayBeStale || !table.HasFormulas)
                 return null;
 
             // The sheet's place of each column StationX reads and the sheet has, in the layout's order of columns.

@@ -463,6 +463,23 @@ namespace StationX.Core.Tests
         }
 
         [Fact]
+        public void Two_radii_with_one_curvature_are_equal_though_their_last_digit_differs()
+        {
+            // Two neighbouring numbers whose 1 / R is the same double, which is what the builder compares.
+            const double radius = 362.365;
+            const double next = 362.36500000000007;
+            Assert.True(radius != next && 1.0 / radius == 1.0 / next);
+
+            ReadOutcome clothoid = ReadT2(Row(1.0, Clothoid, 50.0, radius, next, Left));
+            ReadOutcome arc = ReadT2(Row(1.0, Arc, 50.0, radius, next, Left));
+
+            Misfit(clothoid, "clothoid-radii-equal", IssueSeverity.Error, new[] { Cell(0, Start), Cell(0, End) },
+                   Set(new object[] { Arc }, new[] { Cell(0, Type) }, new[] { "value", Arc }), GoTo);
+            Assert.Empty(arc.Issues);
+            AssertElements(arc, (0, ElementKind.Arc, 50.0, 1.0 / radius, 1.0 / radius));
+        }
+
+        [Fact]
         public void A_clothoid_without_a_turn_is_an_H02_Error_about_the_turn()
         {
             ReadOutcome outcome = ReadT2(Row(1.0, Clothoid, 50.0, 300.0, null, null));
@@ -647,6 +664,17 @@ namespace StationX.Core.Tests
         }
 
         [Fact]
+        public void A_formula_whose_value_is_not_stale_is_no_C05_and_its_element_is_read()
+        {
+            InputTable sheet = Sheet(Headers, new[] { Row(1.0, Straight, 100.0) }, null, (0, Headers[Length]));
+
+            ReadOutcome outcome = ReadWorkbook(false, Project(), sheet);
+
+            Assert.Empty(outcome.Issues);
+            AssertElements(outcome, (0, ElementKind.Straight, 100.0, 0.0, 0.0));
+        }
+
+        [Fact]
         public void A_T1_issue_a_users_column_a_formula_a_rows_H03_and_a_shared_No_come_in_that_order()
         {
             object[,] t1 = ProjectBody();
@@ -675,6 +703,10 @@ namespace StationX.Core.Tests
                                      new[] { "reason", "shared", "number", "1" }, Renumber(0, 1)));
             // The first row's No. is shared and the second's has an Error, so neither gives an element.
             Assert.Empty(outcome.Input.Elements);
+
+            // With values that are not stale only C-05 is gone, though other issues come before it and after it.
+            ReadOutcome current = ReadWorkbook(false, Project(t1), Sheet(sheet, rows, null, (0, Headers[Length])));
+            Assert.Equal(new[] { "H-01", "T-04", "H-03", "H-05" }, current.Issues.Select(issue => issue.RuleId));
         }
 
         [Fact]
@@ -884,8 +916,17 @@ namespace StationX.Core.Tests
         /// </summary>
         private static ReadOutcome ReadWorkbook(params InputTable[] workbook)
         {
+            return ReadWorkbook(true, workbook);
+        }
+
+        /// <summary>
+        /// The same, saying whether formula values may be stale: true is Excel in manual calculation, where a formula is
+        /// C-05, and every case but one reads so.
+        /// </summary>
+        private static ReadOutcome ReadWorkbook(bool formulaValuesMayBeStale, params InputTable[] workbook)
+        {
             var tables = workbook.ToDictionary(table => table.Name, table => table, StringComparer.Ordinal);
-            return ProjectReader.Read(tables, TableFrame.Default);
+            return ProjectReader.Read(tables, TableFrame.Default, formulaValuesMayBeStale);
         }
 
         /// <summary>

@@ -300,6 +300,81 @@ namespace RebarX.UI.Tests
             Assert.Equal("The room left at the end of each zone is less than one spacing, so its last gap is shorter. No ring is missing.", detail);
         }
 
+        /// <summary>The ring left out at the cage's end, by the room at each end (#298).</summary>
+        [Theory]
+        [InlineData(12200, 0, true, "P1's rings leave 100 mm at each end of the cage.", "The cage")]
+        [InlineData(12080, 0, true, "P1's rings leave 75 mm at the top of the cage and 5 mm at the bottom.", "The cage")]
+        [InlineData(12080, 0, false, "P1's rings leave 40 mm at each end of the cage.", "The cage")]
+        [InlineData(12500, 6000, true, "P1's rings leave 500 mm at the bottom of the cage.", "The last ring zone")]
+        public void A_ring_left_out_at_the_cage_end_says_the_room_the_reason_and_the_cell(double cage, double joint, bool below, string expected, string what)
+        {
+            var rings = joint > 0 ? new[] { new RingZoneRow(0, "P1", 0, joint, 16, 1000), new RingZoneRow(1, "P1", joint, cage, 16, 2000) }
+                                  : new[] { new RingZoneRow(0, "P1", 0, cage, 16, 2000) };
+            var project = new PileProject(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: 75, transverseBelowHead: below),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, cage, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) }, rings, new PileRow[0]);
+            Issue issue = Assert.Single(PileSchedule.Build(project).Issues, i => i.RuleId == PileRules.CageEndRingLeftOut);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal(expected, title);
+            Assert.Equal(what + " is not a whole number of 2,000 mm spacings long, so RebarX uses one ring fewer and keeps the spacing as typed. "
+                         + "To have a ring at the end of the cage, correct Length or Spacing in Ring zones.", detail);
+        }
+
+        // 20 H25 to 10,000 over 20 H20, laps of 60 diameters: 1,500 at the change.
+        private static PileProject Raised(double? raise, double bar = 25, double below = 20, double end = 10000)
+            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: 75), new[] { new PileTypeRow(0, "P1", 1200, 75, 30000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, end, 20, bar, raiseLapBy: raise), new LongitudinalZoneRow(1, "P1", end, 30000, 20, below) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 30000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 30000, 16, 2000) }, new PileRow[0]);
+
+        /// <summary>A Raise lap by that is not used as typed: where, by how much, why, and what to enter (#1628).</summary>
+        [Theory]
+        [InlineData(25, 20, 10000, "P1's lap at 10,000 mm is raised by 1,500 mm. You entered 2,000 mm.",
+                    "A lap can rise by its whole length at most. Enter 1,500 or less in Raise lap by, in Longitudinal zones.")]
+        [InlineData(25, 20, 1000, "P1's lap at 1,000 mm is raised by 1,000 mm. You entered 2,000 mm.",
+                    "The bars it joins start 1,000 mm above the change of bar size, so the lap cannot start higher. Enter 1,000 or less in Raise lap by, in Longitudinal zones.")]
+        [InlineData(20, 25, 10000, "P1's lap at 10,000 mm is not raised. You entered 2,000 mm.",
+                    "Settings runs the lower bars up past the change of bar size, so the lap is already above it. Clear Raise lap by.")]
+        [InlineData(25, 25, 10000, "P1's lap at 10,000 mm is not raised. You entered 2,000 mm.",
+                    "The bars do not change size at the end of this zone. Clear Raise lap by, or enter it on the zone whose bars change size at its end.")]
+        public void A_lap_not_raised_as_typed_says_where_why_and_what_to_enter(double bar, double below, double end, string expected, string why)
+        {
+            Issue issue = Assert.Single(PileSchedule.Build(Raised(2000, bar, below, end)).Issues, i => i.RuleId == PileRules.LapNotRaised);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Equal(PileTables.RaiseLapBy, Assert.Single(issue.Cells).Column);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal(expected, title);
+            Assert.Equal(why, detail);
+        }
+
+        /// <summary>The bars of a zone must still reach the end of the lap above theirs (#1628).</summary>
+        [Theory]
+        [InlineData(6000, "P1's lap at 6,000 mm is raised by 700 mm. You entered 1,000 mm.",
+                    "A higher lap would shorten the lap above it, at 5,000 mm. Enter 700 or less in Raise lap by, in Longitudinal zones.")]
+        [InlineData(5100, "P1's lap at 5,100 mm is not raised. You entered 1,000 mm.",
+                    "A higher lap would shorten the lap above it, at 5,000 mm. Clear Raise lap by.")]
+        public void A_raise_that_would_shorten_the_lap_above_says_so(double end, string expected, string why)
+        {
+            var project = new PileProject(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: 75), new[] { new PileTypeRow(0, "P1", 1200, 75, 30000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 5000, 12, 25), new LongitudinalZoneRow(1, "P1", 5000, end, 12, 20, raiseLapBy: 1000),
+                        new LongitudinalZoneRow(2, "P1", end, 30000, 12, 16) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 30000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 30000, 16, 2000) }, new PileRow[0]);
+            Issue issue = Assert.Single(PileSchedule.Build(project).Issues, i => i.RuleId == PileRules.LapNotRaised);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal(expected, title);
+            Assert.Equal(why, detail);
+        }
+
+        [Theory]
+        [InlineData(-100.0, "Raise lap by is −100 mm; Settings is used, as for a blank cell. | It must be 0 to 200,000 mm. Correct Raise lap by in Longitudinal zones.")]
+        [InlineData("half", "Raise lap by needs a number, not the text 'half'; Settings is used. | Correct it in Longitudinal zones.")]
+        public void A_raise_that_is_no_length_is_not_used(object typed, string expected)
+        {
+            var one = Assert.Single(RebarXFindings.Of(FindingWordsTests.Workbook(Zones(Sheet.Row("P1", 1, 10000, 20, 25, null, typed),
+                                                                                           Sheet.Row("P1", 2, 8000, 20, 20))), CancellationToken.None).Findings,
+                                        f => f.Title.StartsWith("Raise lap by", StringComparison.Ordinal));
+            Assert.Equal(expected, one.Title + " | " + one.Detail);
+        }
+
         [Fact]
         public void Two_ring_zones_shorter_than_their_spacing_share_one_warning()
         {
@@ -437,7 +512,7 @@ namespace RebarX.UI.Tests
             Issue issue = PileSchedule.Build(OnToe(50)).Issues.Single(i => i.RuleId == PileRules.TransverseAboveToe);
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
             Assert.Equal("P1's last ring and spiral turn stand no lower than 8,975 mm, 75 mm above the pile's toe.", title);
-            Assert.Equal("The cage ends 50 mm above the toe, and its main bars go on to its end, at 9,000 mm. To take the spiral and the rings to it, leave 75 mm or"
+            Assert.Equal("The cage ends 50 mm above the toe, and its main bars go on to its end, at 9,000 mm. To keep this from moving the spiral and the rings, leave 75 mm or"
                          + " more below the cage: correct Bottom cover or Cage length in Pile types.", detail);
             // With levels the bottom cover changes nothing: the pile's toe does.
             issue = PileSchedule.Build(OnToe(75, -9.05, new RingZoneRow(0, "P1", 0, 9000, 20, 2000))).Issues.Single(i => i.RuleId == PileRules.TransverseAboveToe);
@@ -767,9 +842,11 @@ namespace RebarX.UI.Tests
             [PileRules.SpiralPitchRounded] = () => With(Put(PileTables.Spiral, 0, PileTables.Pitch, 148)),
             [PileRules.TransverseAtHead] = () => RingZones(3000, 6000, below: false),
             [PileRules.LastRingGapDiffers] = () => LastGap(),
+            [PileRules.CageEndRingLeftOut] = () => LastGap(new RingZoneRow(0, "P1", 0, 18000, 16, 2200)),
             [PileRules.RingGapsDiffer] = () => ChangedSteel(RingDistribution.EvenWithBothEnds),
             [PileRules.RingLapRounded] = () => ChangedSteel(),
             [PileRules.BarsOutsideZone] = () => ChangedSteel(),
+            [PileRules.LapNotRaised] = () => Raised(2000),
             [PileRules.EmptySpiralZone] = () => SpiralChange(60),
             [PileRules.TransverseAboveToe] = () => OnToe(50),
             [PileRules.BarsContinue] = () => With(Zones(Sheet.Row("P1", 1, 6000, 20, 25), Sheet.Row("P1", 2, 500, 10, 25),

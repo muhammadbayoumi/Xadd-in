@@ -28,7 +28,7 @@ namespace RebarX.Pages.Tests
             first.Choice.Choose("P3");
             Assert.Equal(new[] { "cage", "rebarx.drawing" }, _events);
             Assert.Same(cursor, pages.First().Selection.Current);
-            Assert.Equal("Elevation, P3", Drawing.Shown.Parts.First().Caption);
+            Assert.Equal("Elevation, P3", Drawing.MainPart.Caption);
             foreach (var body in new[] { first, Cage })
             foreach (var part in body.Tables)
             {
@@ -71,9 +71,9 @@ namespace RebarX.Pages.Tests
             var drawing = Drawing;
             Assert.Equal(Cage.Choice.Items.Select(i => (i.Text, i.Error)), drawing.Choice.Items.Select(i => (i.Text, i.Error)));
             Assert.Equal(item.Text, drawing.Choice.Chosen);
-            Assert.Empty(drawing.Shown.Parts);
-            Assert.Equal(item.Error.Replace("Not drawn", "Not drawn: " + item.Text), drawing.Shown.WhyNone);
-            Assert.Equal(drawing.Shown.WhyNone, Assert.Single(drawing.Notes).Text);
+            Assert.Null(drawing.MainPart.Scene);
+            Assert.Equal(item.Error.Replace("Not drawn", "Not drawn: " + item.Text), drawing.MainPart.Words);
+            Assert.Equal(drawing.MainPart.Words, Assert.Single(drawing.Notes).Text);
         }
 
         [Fact]
@@ -170,7 +170,7 @@ namespace RebarX.Pages.Tests
             types.Delete(1, new[] { types.Rows.Last() });
             Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
             Cage.Choice.Choose("P3");
-            Assert.Equal("9000", Cell(zones, "Length", Assert.Single(zones.Rows)).Text);
+            Assert.Equal("9,000", Cell(zones, "Length", Assert.Single(zones.Rows)).Text);
             Assert.Null(zones.WhyNotFinished);
         }
 
@@ -204,7 +204,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal((2d, 9000d), (rows[1]["No."].Number, rows[1]["Length"].Number));
             foreach (string column in new[] { "Count", "Bar" }) Assert.Equal(rows[0][column], rows[1][column]);
             Assert.Equal("2", Cell(session, "No.", added).Text);
-            Assert.Equal("9000–18000", Cell(session, "From–to", added).Text);
+            Assert.Equal("9,000–18,000", Cell(session, "From–to", added).Text);
             Cage.Choice.Choose("P2");
             Assert.Equal("P2", Cell(session, "Type", Assert.Single(session.Rows)).Text);
             Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
@@ -419,7 +419,7 @@ namespace RebarX.Pages.Tests
                 Open();
                 Change("SpiralZones", "Length", CellValue.FromNumber(1000.5));
                 using var session = Zones(1);
-                Assert.EndsWith("1000,5", Cell(session, "From–to").Text);
+                Assert.EndsWith("1.000,5", Cell(session, "From–to").Text);
             }
             finally { CultureInfo.CurrentCulture = before; }
         }
@@ -458,7 +458,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal("2", Cell(rings, "No.", added).Text);
             Assert.Equal("P3", Cell(rings, "Type", added).Text);
             rings.Type(2, first, "Length", "1000");
-            Assert.Equal("1000–1500", Cell(rings, "From–to", added).Text);
+            Assert.Equal("1,000–1,500", Cell(rings, "From–to", added).Text);
             rings.Type(3, first, "Bar", "18");
             Assert.Equal("18 is not one of Settings' Bar sizes.", Cell(rings, "Bar", first).Mark.Message);
         }

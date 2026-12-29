@@ -22,14 +22,14 @@ The cap's thickness, the rings and the clear spacing of 80 are this case's own. 
 - **H32 in all:** **52 of 12,000 and 13 of 5,400**, 4,382.7 kg a pile. The 52 are one bar, so they take one mark (the owner's answer on #1459).
 - **Spiral H16:** A = 1000 − 200 = 800. Each cage has its own. The upper one starts 75 mm below the pile head (#1561), ends at 10,300 and runs on one lap, 800: **15 of 12,000 and one of 4,725**. The middle one goes from there to the change of zone at 20,900, and runs on 800 there too (#1214): **15 of 12,000 and one of 7,200**. The joint of the lower two cages is at that change, so the H12 is the third cage's.
 - **Spiral H12:** it goes round the same main bars: 800 − 32 + 24 = 792, up to **795**. 28.2 turns, 69,415 in all. With laps of 600: **6 of 12,000 and one of 1,025**.
-- **Rings:** 800 − 32 − 64 = 704, down to 700. π × 680 + 960 + 25 = 3,121, up to **3,125**. They stand at 0.075 to 24.075 m at 2 m, and at 24.9: **14**.
-- **Mass:** **20,569.9 kg** for the four piles.
+- **Rings:** 800 − 32 − 64 = 704, down to 700. π × 680 + 960 + 25 = 3,121, up to **3,125**. Twelve gaps of 2 m leave 900 mm of the cage, under half a gap, so 450 is left at each end (#298, Z-13): from 0.45 to 24.45 m, **13**.
+- **Mass:** **20,539.0 kg** for the four piles.
 
 ## What the print shows
 
 [before/](before/) was made on 2026-12-23 at main `75a321f3`. [now/](now/) was made the same day with the first ring and turn 75 mm below the pile head (#1561): the last H16 spiral bar went from 11,525 to 10,300, and the total from 21,027.0 to 21,019.2 kg. With the lap where the spiral changes (#1214) they are 11,100 and 21,024.3 kg.
 
-Since each pile is made in cages (#1222), the laps of a pair are level at the joints and the total is 20,569.9 kg.
+Since each pile is made in cages (#1222), the laps of a pair are level at the joints and the total was 20,569.9 kg. With one ring fewer in each pile (#298) it is 20,539.0 kg.
 
 All 52 H32 bars of 12,000 share mark TP1-01. The 30 full H16 spiral bars share mark TP1-03.
 

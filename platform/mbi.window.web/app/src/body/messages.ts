@@ -56,6 +56,8 @@ export interface Marked {
 export interface More extends Marked {
   /** The text it opens with: the shown one. */
   open?: string;
+  /** What a copy gives, where it is neither the shown text nor the one it opens with. */
+  copy?: string;
   /** The column's. */
   side?: 'left' | 'middle' | 'right';
   /** The column's; a filled column's values are derived. */
@@ -149,6 +151,7 @@ export interface BodyToPage {
     page: string; id: string;
     of: { project: string; page: string };
     opening: string; undo: boolean; redo: boolean; topics: RecordTopic[];
+    faultsTab?: string;
   };
   finish: { turn: number };
   /** A whole table of a page, whose tables stand in the order of `tables`. `last` is the highest edit number the window received. */

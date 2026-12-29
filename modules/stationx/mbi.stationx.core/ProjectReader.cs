@@ -9,11 +9,11 @@ namespace mbi.stationx.core
     /// project's settings, the alignment's start and the table layout version, with the issues found on the way. It
     /// then reads T2, the alignment's elements, through <see cref="AlignmentReader"/>, whatever T1 gave. For T1,
     /// <see cref="TableLocator"/> finds the table and says what is wrong with it and with its headers, and its issues
-    /// come first; <see cref="FormulaRules"/> then says, as C-05, which cells StationX reads hold a formula. Then each
-    /// row is matched to a setting of the layout by its Setting cell, trimmed and without case, and each setting's
-    /// Value cell is read: T-03 for a setting on two rows or more, T-04 for a setting the layout does not have, C-01
-    /// to C-03 through <see cref="ValueRules"/>, G-01 for the matching tolerance and H-01 for a start that is not
-    /// complete.
+    /// come first; <see cref="FormulaRules"/> then says, as C-05, which cells StationX reads hold a formula when
+    /// formula values may be stale. Then each row is matched to a setting of the layout by its Setting cell, trimmed
+    /// and without case, and each setting's Value cell is read: T-03 for a setting on two rows or more, T-04 for a
+    /// setting the layout does not have, C-01 to C-03 through <see cref="ValueRules"/>, G-01 for the matching tolerance
+    /// and H-01 for a start that is not complete.
     /// </summary>
     public static class ProjectReader
     {
@@ -31,28 +31,34 @@ namespace mbi.stationx.core
             { new OutputKey(OutputKind.Editing, null), new OutputKey(OutputKind.Calculation, null) };
 
         /// <summary>
-        /// Reads T1, then T2. T1 is read as if it were alone. When its table is missing, or has no Setting column or
-        /// no Value column, no row is read and the locator's issues are the only ones of T1: the texts are null, the
-        /// matching tolerance is the layout's default, the start is null and the version is 0, and no formula is
-        /// looked for. Otherwise a setting on two rows or more is T-03 and none of its values is read; a setting with
-        /// one row is read through <see cref="ValueRules"/>, and one with no row gives no value: G-01 for the
-        /// matching tolerance and H-01 for each setting of the start, and no issue for the others. A formula is read
-        /// through its value, as any cell is, and it hides no other issue: <see cref="FormulaRules"/> gives C-05 for
-        /// the cells StationX reads that hold one. T2 is then read the same whatever T1 gave, as
-        /// <see cref="AlignmentReader"/> reads it: its elements are the project's even when the start is missing.
+        /// Reads T1, then T2. T1 is read as if it were alone. When its table is missing, or has no Setting column or no
+        /// Value column, no row is read and the locator's issues are the only ones of T1: the texts are null, the
+        /// matching tolerance is the layout's default, the start is null and the version is 0, and no formula is looked
+        /// for. Otherwise a setting on two rows or more is T-03 and none of its values is read; a setting with one row
+        /// is read through <see cref="ValueRules"/>, and one with no row gives no value: G-01 for the matching
+        /// tolerance and H-01 for each setting of the start, and no issue for the others. A formula is read through its
+        /// value, as any cell is, and it hides no other issue: <see cref="FormulaRules"/> gives C-05 for the cells
+        /// StationX reads that hold one, when formula values may be stale. T2 is then read the same whatever T1 gave,
+        /// as <see cref="AlignmentReader"/> reads it: its elements are the project's even when the start is missing.
         /// The issues come in this order: every issue of T1's, then every issue of T2's. T1's are the locator's, then
-        /// C-05 for the formulas, then the rows' in the sheet's order, then the settings' in the layout's order. T2's
-        /// are the locator's, then C-05, then the rows' in the sheet's order, then H-05 for the No. cells that are
-        /// blank or shared, then H-06 when there is no element row.
+        /// C-05 if any, then the rows' in the sheet's order, then the settings' in the layout's order. T2's are the
+        /// locator's, then C-05 if any, then the rows' in the sheet's order, then H-05 for the No. cells that are blank
+        /// or shared, then H-06 when there is no element row.
         /// </summary>
         /// <param name="tables">Every table of the workbook that was read, StationX's and the user's, by name.</param>
         /// <param name="frame">The frame T1 and T2 are written in: it turns the start azimuth into the core's
         /// heading, and a radius with its turn into the core's curvature.</param>
+        /// <param name="formulaValuesMayBeStale">
+        /// Whether the value of a formula may be out of date, which the core cannot know: the caller says true only
+        /// while Excel's calculation is manual ("Automatic except for data tables" is not). When true, the formulas in
+        /// the cells StationX reads are C-05; when false they give no issue. The values read are the same either way.
+        /// </param>
         /// <returns>The project as T1 and T2 give it, and every issue found on the way.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="tables"/> or <paramref name="frame"/>
         /// is null.</exception>
         /// <exception cref="ArgumentException">A table inside <paramref name="tables"/> is null.</exception>
-        public static ReadOutcome Read(IReadOnlyDictionary<string, InputTable> tables, TableFrame frame)
+        public static ReadOutcome Read(IReadOnlyDictionary<string, InputTable> tables, TableFrame frame,
+                                       bool formulaValuesMayBeStale)
         {
             if (tables == null) throw new ArgumentNullException(nameof(tables));
             if (frame == null) throw new ArgumentNullException(nameof(frame));
@@ -63,8 +69,9 @@ namespace mbi.stationx.core
             ProjectSettings project;
             AlignmentStart roadStart;
             int version;
-            ReadProject(tables, frame, issues, out project, out roadStart, out version);
-            IReadOnlyList<HorizontalElement> elements = AlignmentReader.Read(tables, frame, issues);
+            ReadProject(tables, frame, formulaValuesMayBeStale, issues, out project, out roadStart, out version);
+            IReadOnlyList<HorizontalElement> elements = AlignmentReader.Read(tables, frame, formulaValuesMayBeStale,
+                                                                              issues);
             return new ReadOutcome(new ProjectInput(project, roadStart, version, elements), issues);
         }
 
@@ -73,20 +80,23 @@ namespace mbi.stationx.core
         /// column or no Value column, no row is read and the locator's issues are the only ones: the texts are null,
         /// the matching tolerance is the layout's default, the start is null and the version is 0, and no formula is
         /// looked for. Otherwise a setting on two rows or more is T-03 and none of its values is read; a setting with
-        /// one row is read through <see cref="ValueRules"/>, and one with no row gives no value: G-01 for the
-        /// matching tolerance and H-01 for each setting of the start, and no issue for the others. A formula is read
-        /// through its value, as any cell is, and it hides no other issue: <see cref="FormulaRules"/> gives C-05 for
-        /// the cells StationX reads that hold one. The issues come in this order: the locator's, then C-05 for the
-        /// formulas, then the rows' in the sheet's order, then the settings' in the layout's order.
+        /// one row is read through <see cref="ValueRules"/>, and one with no row gives no value: G-01 for the matching
+        /// tolerance and H-01 for each setting of the start, and no issue for the others. A formula is read through its
+        /// value, as any cell is, and it hides no other issue: <see cref="FormulaRules"/> gives C-05 for the cells
+        /// StationX reads that hold one, when formula values may be stale. The issues come in this order: the
+        /// locator's, then C-05 for the formulas, then the rows' in the sheet's order, then the settings' in the
+        /// layout's order.
         /// </summary>
         /// <param name="tables">Every table of the workbook that was read, StationX's and the user's, by name.</param>
         /// <param name="frame">The frame T1 is written in: it turns the start azimuth into the core's heading.</param>
+        /// <param name="formulaValuesMayBeStale">Whether a formula in a cell StationX reads is C-05.</param>
         /// <param name="issues">The issues of the read, which T1's are added to.</param>
         /// <param name="project">The project's settings as T1 gives them.</param>
         /// <param name="roadStart">Where the road axis starts; null when T1 does not give it complete.</param>
         /// <param name="version">The workbook's table layout version as T1 gives it; 0 when it cannot be read.</param>
         private static void ReadProject(IReadOnlyDictionary<string, InputTable> tables, TableFrame frame,
-                                        List<Issue> issues, out ProjectSettings project,
+                                        bool formulaValuesMayBeStale, List<Issue> issues,
+                                        out ProjectSettings project,
                                         out AlignmentStart roadStart, out int version)
         {
             LayoutTable layout = StationXLayout.Tables(StationXLayout.CurrentVersion)
@@ -112,9 +122,10 @@ namespace mbi.stationx.core
             }
             var sheet = new Sheet(located.Table, settingAt, valueAt, settingColumn.Header, valueColumn.Header);
 
-            // C-05: a formula in a cell StationX reads. It comes before the rows' issues, and the rows are read as if
-            // there were none: a formula's value is the cell's value, and nothing the rows would say is hidden.
-            Issue formulas = FormulaRules.Check(layout, located);
+            // C-05: a formula in a cell StationX reads, when its value may be stale. It comes before the rows' issues,
+            // and the rows are read as if there were none: a formula's value is the cell's value, and nothing the rows
+            // would say is hidden.
+            Issue formulas = FormulaRules.Check(layout, located, formulaValuesMayBeStale);
             if (formulas != null)
                 issues.Add(formulas);
 

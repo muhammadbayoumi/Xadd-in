@@ -31,6 +31,10 @@ test('Each tone has its sign, and words of one colour', async () => {
   theme(true);
   equal(paints(), tones.map((tone, at) => [tone, words, at === 0 ? null : words]));
   const line = get('.status'), at = line.getBoundingClientRect();
+  equal(page.getComputedStyle(line).borderTopWidth, '0px');
+  // Where the line stood is a pixel of room, so nothing moved with it.
+  const first = shown()[0].getBoundingClientRect();
+  equal(first.top + first.height / 2 - at.top, 20.5);
   equal([line.getAttribute('role'), line.ariaLabel, line.ariaLive, at.height, at.bottom, line.parentElement.className], ['group', 'Status', 'polite', 40, 400, 'page']);
   // At the end, in the message's order.
   equal(shown().at(-1).getBoundingClientRect().right, 892);

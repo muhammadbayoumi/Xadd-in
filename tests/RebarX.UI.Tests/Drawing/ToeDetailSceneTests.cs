@@ -232,6 +232,10 @@ namespace RebarX.UI.Tests.Drawing
             var small = Enumerable.Range(1, 40).Select(i => ToeDetailScene.PlanAt(type, 400, 200 - 5 * i, 20)).TakeWhile(p => p != null).ToArray();
             Assert.Contains(small, p => !p.Stops);
             Assert.All(small.Where(p => !p.Stops), p => Assert.False(ToeDetailScene.KeepsNotes(type, plan, p)));
+            // The same stretch of cage without its levels: only the flag tells, for a bar's own words are not compared there.
+            var silent = ToeDetailScene.PlanAt(type, 400, 200, 20);
+            silent.Stops = false;
+            Assert.False(ToeDetailScene.KeepsNotes(type, plan, silent));
             // With the levels, gaps and turns asked of neither, the words themselves decide: a short stretch loses some.
             plan.Stops = plan.Gaps = plan.Turns = false;
             Assert.Contains(small, p => !ToeDetailScene.KeepsNotes(type, plan, p));

@@ -35,11 +35,11 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
-        public void Each_section_row_is_reused_once()
+        public void Each_section_row_is_shown_once()
         {
             var rows = Of().SelectMany(t => t.Settings).Select(s => s.Row).ToArray();
             foreach (var row in Sections.SelectMany(section => section.Rows))
-                Assert.Single(rows, r => ReferenceEquals(r, row));
+                Assert.Single(rows, r => (r.Header ?? r.Label) == (row.Header ?? row.Label) && r.Source == row.Source);
             Assert.Null(Assert.Single(rows, r => r.Header == RebarXTables.LegalOwnerSpec.Header).Source);
         }
 
@@ -120,12 +120,13 @@ namespace RebarX.Pages.Tests
             AppContext.SetSwitch(RebarXTables.UnreadInputsSwitch, false);
             var topics = Of();
             Assert.DoesNotContain(topics, t => t.Id == "concrete");
-            Assert.Equal(5, topics.Single(t => t.Id == "notes").Settings.Count);
+            Assert.Equal(new[] { "Key plan piles", "Show lap sections", "Zone lengths", "Levels where cut-offs differ", "Project notes" },
+                topics.Single(t => t.Id == "notes").Settings.Select(s => s.Row.Header));
             Assert.Equal(2, topics.Single(t => t.Id == "ties").Settings.Count);
             var tests = new RebarXSettingsTopicsTests();
             tests.Every_column_once_including_the_projection_unit();
             tests.Groups_topics_and_rows_follow_the_design();
-            tests.Each_section_row_is_reused_once();
+            tests.Each_section_row_is_shown_once();
         }
 #endif
     }

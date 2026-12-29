@@ -44,14 +44,14 @@
 </g>
 <g data-layer="head.texts" data-role="drawing.annotation" data-hit-priority="1">
 <polyline points="604,458 959.91,458" fill="none" stroke="#2b2b2b" stroke-width="1.32" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
-<path d="M947.11,458 934.31,440.08 959.91,440.08Z" fill-rule="evenodd" fill="#2b2b2b" fill-opacity="0.35" data-fill-role="drawing.annotation" data-entity="type:P1"/>
-<text x="927.91" y="460.4" font-size="18.89" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="927.91" dy="0.8em">SOFFIT −2.575</tspan></text>
+<path d="M624.8,458 612,440.08 637.6,440.08Z" fill-rule="evenodd" fill="#2b2b2b" fill-opacity="1" data-fill-role="drawing.annotation" data-entity="type:P1"/>
+<text x="644" y="460.4" font-size="18.89" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="644" dy="0.8em">SOFFIT −2.575</tspan></text>
 <polyline points="604,428 959.91,428" fill="none" stroke="#2b2b2b" stroke-width="1.32" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
-<path d="M947.11,428 934.31,410.08 959.91,410.08Z" fill-rule="evenodd" fill="#2b2b2b" fill-opacity="0.35" data-fill-role="drawing.annotation" data-entity="type:P1"/>
-<text x="927.91" y="425.6" font-size="18.89" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="927.91" dy="0em">CUT-OFF −2.500</tspan></text>
+<path d="M624.8,428 612,410.08 637.6,410.08Z" fill-rule="evenodd" fill="#2b2b2b" fill-opacity="1" data-fill-role="drawing.annotation" data-entity="type:P1"/>
+<text x="644" y="425.6" font-size="18.89" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="644" dy="0em">CUT-OFF −2.500</tspan></text>
 <polyline points="604,218 959.91,218" fill="none" stroke="#2b2b2b" stroke-width="1.32" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
-<path d="M947.11,218 934.31,200.08 959.91,200.08Z" fill-rule="evenodd" fill="#2b2b2b" fill-opacity="0.35" data-fill-role="drawing.annotation" data-entity="type:P1"/>
-<text x="927.91" y="215.6" font-size="18.89" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="927.91" dy="0em">CAP TOP −1.975</tspan></text>
+<path d="M624.8,218 612,200.08 637.6,200.08Z" fill-rule="evenodd" fill="#2b2b2b" fill-opacity="1" data-fill-role="drawing.annotation" data-entity="type:P1"/>
+<text x="644" y="215.6" font-size="18.89" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="644" dy="0em">CAP TOP −1.975</tspan></text>
 <circle cx="420.8" cy="458" r="1.89" fill="#2b2b2b" data-role="drawing.annotation" data-entity="bar:P1-08"/>
 <polyline points="420.8,458 500,534 517.6,534" fill="none" stroke="#2b2b2b" stroke-width="0.94" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
 <text x="524" y="534" font-size="18.89" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="bar:P1-08"><tspan x="524" dy="0.35em">(08) · 10 H12 @2000</tspan></text>
@@ -119,11 +119,11 @@
 <rect x="283.12" y="28" width="0" height="638.8"/>
 <rect x="267.8" y="28" width="0" height="638.8"/>
 <rect x="604" y="458" width="355.91" height="0"/>
-<rect x="934.31" y="440.08" width="25.6" height="17.92"/>
+<rect x="612" y="440.08" width="25.6" height="17.92"/>
 <rect x="604" y="428" width="355.91" height="0"/>
-<rect x="934.31" y="410.08" width="25.6" height="17.92"/>
+<rect x="612" y="410.08" width="25.6" height="17.92"/>
 <rect x="604" y="218" width="355.91" height="0"/>
-<rect x="934.31" y="200.08" width="25.6" height="17.92"/>
+<rect x="612" y="200.08" width="25.6" height="17.92"/>
 <rect x="420.8" y="458" width="96.8" height="76"/>
 <rect x="435.6" y="566.8" width="82" height="8.8"/>
 <rect x="428.2" y="658.8" width="89.4" height="0"/>

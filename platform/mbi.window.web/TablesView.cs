@@ -241,7 +241,7 @@ namespace mbi.window.web
         internal static IReadOnlyList<TablePart> PartsOf(PageData data)
         {
             if (data is TablesBody tables) return tables.Tables;
-            if (data is RecordBody record) return new[] { record.Table };
+            if (data is RecordBody record) return new[] { record.Table.KeepingRow() };
             return null;
         }
 

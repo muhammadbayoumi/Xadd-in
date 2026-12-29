@@ -215,7 +215,7 @@ namespace RebarX.Core.Tests
             p.Spiral.Add(new SpiralZoneRow(1, "P1", 20900, 24900, 12, 150));
             var cap = Loose(p.Build().Types.Single());
             Assert.All(cap, b => Assert.Equal(-1625, b.From));
-            Assert.Equal(new[] { (16d, 12000, 2), (16d, 11750, 1), (20d, 3125, 1) },
+            Assert.Equal(new[] { (16d, 12000, 2), (16d, 11750, 1), (20d, 3125, 2) },     // one ring at the head too: the cage's first moved down (#298)
                          cap.Select(b => (b.Bar.Bar, b.Bar.Length, b.PerPile)));
         }
 
