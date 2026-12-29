@@ -277,20 +277,20 @@ test('The account fits a narrow sidebar and long name', async () => {
   equal([menu.getBoundingClientRect().left, page.document.activeElement === foot || menu.contains(page.document.activeElement)], [8, true]);
 });
 
-test('The dark account menu has its own surface', async () => {
+test('The account takes the colours of its look', async () => {
   const frame = copy();
   Object.assign(frame.account.menu[0].buttons[0], { glyph: 'settings', key: 'Ctrl+,' });
   const { page, get } = await openSidebar(frame);
-  const field = 'rgb(48, 48, 48)', edge = 'rgb(56, 56, 56)', teal = 'rgb(25, 124, 103)';
+  const popover = 'rgb(44, 44, 44)', edge = 'rgb(61, 61, 61)', main = 'rgb(117, 178, 255)', on = 'rgb(0, 0, 0)', lit = 'rgb(47, 47, 47)';
   page.say({ t: 'theme', v: 1, id: 'mbi.dark', dark: true, contrast: false, values: {
-    '--color-field': field, '--window-account-edge': edge, '--window-avatar': teal,
-    '--color-border': 'rgb(48, 48, 48)', '--window-shadow': 'rgba(0, 0, 0, .16)',
+    '--color-popover': popover, '--color-border': edge, '--color-primary': main, '--color-primary-foreground': on,
+    '--color-accent': lit, '--window-shadow': 'rgba(0, 0, 0, .16)',
   } });
   const style = selector => page.getComputedStyle(get(selector));
   await click(get('.nav-foot'));
   const menu = '.account .menu:popover-open';
-  equal([style(menu).backgroundColor, style(menu).borderTopColor, style(menu).borderRadius], [field, edge, '14px']);
-  equal([style('.nav-letter').backgroundColor, style('.nav-foot').backgroundColor, style('.nav-foot').borderRadius], [teal, field, '8px']);
+  equal([style(menu).backgroundColor, style(menu).borderTopColor, style(menu).borderRadius], [popover, edge, '14px']);
+  equal([style('.nav-letter').backgroundColor, style('.nav-letter').color, style('.nav-foot').backgroundColor, style('.nav-foot').borderRadius], [main, on, lit, '8px']);
   equal([style(menu + ' button svg').width, style(menu + ' .menu-words').fontWeight], ['18px', '600']);
   equal([style(menu + ' kbd').fontSize, style(menu + ' kbd').fontWeight], ['13px', '600']);
 });

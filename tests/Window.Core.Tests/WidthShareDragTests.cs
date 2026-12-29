@@ -132,6 +132,14 @@ namespace Window.Core.Tests
             share.ToggleSidebar(shareWithPane: true);
             Assert.Equal(430, share.SidePaneWidth);
             Assert.Equal(430, share.KeptSidePaneWidth);
+
+            // Also dragged back to where it opens, and after a restart.
+            share.DragSidePane(332);
+            share = Open(1100, "pane", pane: share.KeptSidePaneWidth);
+            share.ToggleSidebar(shareWithPane: true);
+            Assert.Equal(332, share.SidePaneWidth);
+            share.RestoreSidePaneWidth();
+            Assert.Null(share.KeptSidePaneWidth);
         }
 
         [Fact]
@@ -160,6 +168,20 @@ namespace Window.Core.Tests
             original.OpenSidePane();
             original.ToggleSidebar(shareWithPane: true);
             Assert.Equal("0 / 768 / 332", Parts(original));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_closed_pane_comes_back_at_its_own_width(bool byActivity)
+        {
+            WidthShare share = Open(1100, "pane");
+            share.ToggleSidebar(shareWithPane: true);
+            Assert.Equal(492, share.SidePaneWidth);
+            if (byActivity) share.OpenActivityPanel();
+            else share.CloseSidePane();
+            share.OpenSidePane();
+            Assert.Equal(332, share.SidePaneWidth);
         }
 
         // ---------- the drags ----------
@@ -304,13 +326,45 @@ namespace Window.Core.Tests
             Assert.Null(share.KeptSidePaneWidth);
         }
 
+        [Fact]
+        public void The_edge_answers_while_the_pane_holds_the_lent_width()
+        {
+            Assert.Equal(430, Lent(share => share.DragSidePane(430)));
+            Assert.Equal(332, Lent(share => share.DragSidePane(332)));
+            Assert.Equal(332, Lent(share => share.RestoreSidePaneWidth()));
+
+            static int Lent(Action<WidthShare> then)
+            {
+                WidthShare share = Open(1100, "pane");
+                share.ToggleSidebar(shareWithPane: true);
+                Assert.Equal(492, share.SidePaneWidth);
+                then(share);
+                return share.SidePaneWidth;
+            }
+        }
+
+        [Fact]
+        public void An_expanded_or_a_closed_pane_is_lent_no_width()
+        {
+            WidthShare expanded = Open(1100, "pane");
+            expanded.ToggleExpand();
+            expanded.ToggleSidebar(shareWithPane: true);
+            expanded.ToggleExpand();
+            Assert.Equal(332, expanded.SidePaneWidth);
+
+            WidthShare closed = Open(1100);
+            closed.ToggleSidebar(shareWithPane: true);
+            closed.OpenSidePane();
+            Assert.Equal(332, closed.SidePaneWidth);
+        }
+
         // ---------- what is kept ----------
 
         [Theory]
-        [InlineData(100, 280, 216, null)]
+        [InlineData(100, 280, 216, 332)]
         [InlineData(420, 500, 420, 500)]
-        [InlineData(int.MaxValue, int.MinValue, 420, null)]
-        [InlineData(320, 332, null, null)]
+        [InlineData(int.MaxValue, int.MinValue, 420, 332)]
+        [InlineData(320, 332, null, 332)]
         [InlineData(null, null, null, null)]
         public void Kept_widths_from_a_file_take_the_nearest_the_edges_go_to(int? sidebar, int? pane, int? keptSidebar, int? keptPane)
         {

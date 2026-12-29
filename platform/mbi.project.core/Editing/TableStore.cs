@@ -91,6 +91,12 @@ namespace mbi.platform.editing
         /// in words for the user. It never waits: nothing would end that by itself.
         /// </summary>
         NoColumn,
+
+        /// <summary>
+        /// Rows of the table are hidden, by a filter or by hand, and Excel would give the values to other rows, or takes no row in or out (#2697). Nothing was
+        /// written. The detail says what helps, in words for the user. It never waits, as <see cref="NoColumn"/>.
+        /// </summary>
+        RowsHidden,
     }
 
     /// <summary>The end of a write, insert or delete.</summary>
@@ -204,5 +210,17 @@ namespace mbi.platform.editing
 
         /// <summary>Deletes rows, all or none; each must still have its key at its sheet row (else <see cref="WriteOutcome.Moved"/>).</summary>
         WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows);
+    }
+
+    /// <summary>
+    /// A store whose tables can be closed to rows for a time, as Excel's under a filter (#2697). It is asked before the first write of an edit that adds or deletes
+    /// rows and changes cells too, so that the edit goes in whole or not at all. A store that is not one takes rows always.
+    /// </summary>
+    public interface IRowGate
+    {
+        /// <summary>Whether a table takes rows in or out now: <see cref="WriteOutcome.Written"/>, or why not. It changes nothing.</summary>
+        /// <param name="schema">The table.</param>
+        /// <param name="isAtEnd">Whether the rows are only added, and all at the table's end.</param>
+        WriteResult CanChangeRows(TableSchema schema, bool isAtEnd);
     }
 }

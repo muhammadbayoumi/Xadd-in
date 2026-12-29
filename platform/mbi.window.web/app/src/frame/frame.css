@@ -56,7 +56,6 @@
 .account > .menu {
   min-width: 0;
   border-radius: calc(var(--button-corner, 8px) + 6px);
-  border-color: var(--window-account-edge, var(--color-border));
   box-shadow: 0 3px 10px var(--menu-shadow), 0 8px 20px var(--menu-shadow);
 }
 
@@ -242,12 +241,6 @@
   font: 600 14px/20px "Segoe UI", sans-serif;
 }
 
-.top-project,
-.top-between {
-  color: var(--color-muted-foreground);
-  font-weight: 400;
-}
-
 .top-between {
   white-space: pre;
 }
@@ -301,15 +294,6 @@
 .caps > [data-over]:last-child {
   background: var(--color-destructive);
   color: var(--color-destructive-foreground);
-}
-
-.caps > [data-held] {
-  box-shadow: inset 0 0 0 1px currentColor;
-}
-
-:root[data-theme="contrast"] .caps > [data-held] {
-  outline: 2px solid HighlightText;
-  outline-offset: -3px;
 }
 
 :root[data-theme="contrast"] .caps > span {
@@ -421,6 +405,7 @@ button.status-item:hover {
 }
 
 @container status (max-width: 403px) {
+  /* At 600 wide beside an open pane, 5px and the usual gap cut a module's words. */
   button.status-item {
     --status-pad: 3px;
     gap: 3px;

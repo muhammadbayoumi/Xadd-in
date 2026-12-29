@@ -71,34 +71,19 @@
 }
 .pane-choice { flex: 1; min-width: 0; overflow: hidden; }
 .pane-choice .choice {
+  --choice-height: 28px;
   display: flex;
   width: max-content;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--button-corner);
-  background: var(--color-muted);
 }
 .pane-choice .choice[inert] { position: absolute; visibility: hidden; }
 .pane-choice .button[role=radio] {
-  height: 24px;
-  min-width: 28px;
   padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: calc(var(--button-corner) - 2px);
-  background: transparent;
   font-size: 12px;
   line-height: 16px;
-  color: var(--color-muted-foreground);
 }
-.pane-choice .button[role=radio]:hover { color: var(--color-foreground); }
 .pane-choice .button[role=radio]:focus-visible {
   outline: 2px solid var(--color-ring);
   outline-offset: -2px;
-}
-.pane-choice .button[aria-checked=true] {
-  background: var(--color-card);
-  border-color: var(--color-border-control-hover);
-  color: var(--color-foreground);
 }
 .pane-choice .dropdown { width: 100%; }
 .pane-choice [role=option][data-tip]::before { content: "⚠"; }

@@ -63,8 +63,6 @@ namespace Gallery.Tests
         [InlineData("clay.dark")]
         [InlineData("supabase.light")]
         [InlineData("supabase.dark")]
-        [InlineData("mbi.light")]
-        [InlineData("mbi.dark")]
         public void Projects_and_saving(string look) => Sta.Run(() => Walk(look), TimeSpan.FromMinutes(8));
 
         private void Walk(string look)

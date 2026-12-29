@@ -62,6 +62,10 @@ namespace mbi.rebarx.ui.drawing
                              CalloutBendInMm = 0.8, LeaderShortMm = 0.8, CalloutPitchMm = 1.45 * CalloutMm, DotMm = 1.2,
                              LeaderMm = 0.25, ClearMm = CalloutPitchMm;
 
+        // How far down the sheet a ring's leader may slope to a ring clear at its end, mm of paper: past that it runs down the main bars
+        // and reads as one of them (#1735). This session's own.
+        private const double RingAwayMm = 30;
+
         // On paper, how far over the pile's top its diameter's line stands (s2e:384, #1412), and how far over the cage's foot the
         // cover is called out, mm of the pile (s2e:234).
         private const double DiameterOverMm = 8, CoverOverFoot = 750;
@@ -904,7 +908,7 @@ namespace mbi.rebarx.ui.drawing
                     if (lastGap != null) words.Add("LAST " + lastGap);
                     if (cageRings && ringTops && rings[0].At > highestRing) words.Add("TOP " + Level(type, rings[0].At));
                     double middle = runs.Length == 1 ? (zone.From + zone.To) / 2 : (rings[0].At + rings[rings.Length - 1].At) / 2;
-                    callouts.Add(new Callout(new EntityRef(PileEntities.Bar, mark), words.ToArray(), clear.OnRings(rings), middle));
+                    callouts.Add(new Callout(new EntityRef(PileEntities.Bar, mark), words.ToArray(), clear.OnRings(rings), middle) { Axis = clear.AtAxis(rings) });
                 }
             }
 
@@ -967,7 +971,7 @@ namespace mbi.rebarx.ui.drawing
             List<Primitive> Column()
             {
                 // Choose the order with fewer sloping leaders before adding any bundle names.
-                int Sloped(List<Primitive> placed) => placed.OfType<Polyline>().Count(line => line.Points.Count == 3);
+                int Sloped(List<Primitive> placed) => placed.OfType<Polyline>().Count(line => line.Points.Count > 2);
                 List<Primitive> asked = Ordered(false), nearest = Ordered(true);
                 byPlace = Sloped(nearest) < Sloped(asked);
                 return byPlace ? nearest : asked;
@@ -1169,6 +1173,7 @@ namespace mbi.rebarx.ui.drawing
                 }
 
                 double textAt, dotAt, dotX;
+                double? along = null;       // the end of the ring its leader runs along first
                 if (free)
                 {
                     // A free interval can start or end at a cut, a neighbouring callout or a bar end.
@@ -1207,6 +1212,28 @@ namespace mbi.rebarx.ui.drawing
                     double wanted = textAt;
                     (dotAt, dotX) = callout.Places.Select(place => (At: Math.Min(Math.Max(wanted, place.First), place.Last), place.X))
                                                    .OrderBy(place => Math.Abs(place.At - wanted)).First();
+                    // Rather than far down the main bars, to a ring near its words at the axis, the clearest of those there: level
+                    // where the words can stand at it, or along the ring to its end and then to them.
+                    double Off(double at) => Math.Abs(at - wanted);
+                    if (callout.Axis != null && Off(dotAt) > RingAwayMm * down)
+                    {
+                        double nearest = callout.Axis.Min(ring => Off(ring.At)), far = Off(dotAt);
+                        bool Level(double at) => at >= low - Slack && at <= limit + Slack && Clear(at);
+                        // A name already placed between its words and the ring has its leader crossed; one still to come at the place
+                        // nearest its own depth may yet stand clear of it.
+                        int Crossed(double at)
+                        {
+                            double high = Math.Min(at, wanted) + Slack, deep = Math.Max(at, wanted) - Slack;
+                            return taken.Any(t => t.To > high && t.From < deep) ? 2 : column.Skip(row + 1).Any(c => c.Nearest > high && c.Nearest < deep) ? 1 : 0;
+                        }
+                        var near = callout.Axis.Where(ring => Off(ring.At) < far - Slack && Off(ring.At) <= nearest + RingAwayMm * down)
+                                          .OrderByDescending(ring => ring.Room >= ClearDots.TurnMm * down - Slack).ThenByDescending(ring => Level(ring.At)).ThenBy(ring => Crossed(ring.At)).ThenByDescending(ring => Math.Round(ring.Room, 6)).ThenBy(ring => Off(ring.At)).ToArray();
+                        if (near.Length > 0)
+                        {
+                            (dotAt, dotX, along) = (near[0].At, 0, near[0].End);
+                            if (Level(dotAt)) textAt = dotAt;
+                        }
+                    }
                 }
 
                 low = Math.Max(low, textAt + span + pitch);
@@ -1220,8 +1247,9 @@ namespace mbi.rebarx.ui.drawing
                 if (ordered) elbow = Math.Min(bend, letterX - LeaderMm * across);
                 else if (dotAt != textAt && letterX < bend && dotX < bend)
                 {
-                    double AtX(double x) => dotAt + (textAt - dotAt) * (x - dotX) / (bend - dotX);
-                    double start = AtX(Math.Max(dotX, letterX)), end = AtX(Math.Min(bend, letterX + CalloutMm * across));
+                    double from = along ?? dotX;        // where its slope starts
+                    double AtX(double x) => dotAt + (textAt - dotAt) * (x - from) / (bend - from);
+                    double start = AtX(Math.Max(from, letterX)), end = AtX(Math.Min(bend, letterX + CalloutMm * across));
                     double margin = (CalloutMm / 2 + LeaderMm) * down;
                     if (cuts.Any(cut => cut >= Math.Min(start, end) - margin && cut <= Math.Max(start, end) + margin))
                         elbow = face + Math.Min(CalloutBendInMm * across, 10 * face / PageWidth);
@@ -1230,7 +1258,8 @@ namespace mbi.rebarx.ui.drawing
                 primitives.Add(new Polyline(callout.Entity, dotAt == textAt
                                                 ? new[] { Place(dotX, dotAt), Place(leaderEnd, textAt) }
                                                 : ordered ? new[] { Place(dotX, dotAt), Place(face, dotAt), Place(elbow, textAt), Place(leaderEnd, textAt) }
-                                                          : new[] { Place(dotX, dotAt), Place(elbow, textAt), Place(leaderEnd, textAt) }, false, leader));
+                                                          : along.HasValue ? new[] { Place(dotX, dotAt), Place(along.Value, dotAt), Place(elbow, textAt), Place(leaderEnd, textAt) }
+                                                                           : new[] { Place(dotX, dotAt), Place(elbow, textAt), Place(leaderEnd, textAt) }, false, leader));
                 int line = 0;
                 foreach (var member in callout.Joined ?? new[] { callout })
                 {
@@ -1277,6 +1306,9 @@ namespace mbi.rebarx.ui.drawing
             internal double Preferred { get; }
 
             internal Callout[] Joined { get; set; }
+
+            /// <summary>For a ring's name, the rings its dot may stand on at the axis where those of its places are far.</summary>
+            internal (double At, double End, double Room)[] Axis { get; set; }
 
             /// <summary>The depth of its places nearest the one it would stand at.</summary>
             internal double Nearest => Places.Select(p => Math.Min(Math.Max(Preferred, p.First), p.Last)).OrderBy(at => Math.Abs(at - Preferred)).First();
@@ -1333,9 +1365,10 @@ namespace mbi.rebarx.ui.drawing
         {
             // Mm of paper: from a turn at the right for a dot at a left end, from a lap, and for a ring from a turn at the right; the
             // step the whole of a bar is looked at in. The task's own (#1987).
-            private const double TurnMm = 0.5, LapMm = 1, RingTurnMm = 1, StepMm = 0.1;
+            internal const double TurnMm = 0.5;
+            private const double LapMm = 1, RingTurnMm = 1, StepMm = 0.1;
 
-            private readonly double[] _right, _left, _rings;
+            private readonly double[] _right, _left, _middle, _rings;
             private readonly (double From, double To)[] _laps;
             private readonly double _top, _down;
 
@@ -1348,6 +1381,8 @@ namespace mbi.rebarx.ui.drawing
             {
                 _right = turns.Select(half => half.Front ? half.To : half.From).OrderBy(at => at).ToArray();
                 _left = turns.Select(half => half.Front ? half.From : half.To).Distinct().OrderBy(at => at).ToArray();
+                // The last of a stretch can end short of the right: its middle is not on the axis (SpiralDots).
+                _middle = turns.Where(half => Math.Abs(half.Points.Last().X + half.Points[0].X) <= Slack).Select(half => (half.From + half.To) / 2).OrderBy(at => at).ToArray();
                 _rings = rings.OrderBy(at => at).ToArray();
                 _laps = laps;
                 _top = top;
@@ -1388,6 +1423,13 @@ namespace mbi.rebarx.ui.drawing
                 double[] clear = FarEnough(rings.Select(ring => ring.At).ToArray(), _right, RingTurnMm, _down);
                 return rings.Where(ring => clear.Contains(ring.At)).Select(ring => (ring.At, ring.At, ring.Diameter / 2)).ToArray();
             }
+
+            /// <summary>
+            /// The rings at the pile's axis, each with its right end and its room there from the turns, at most what a ring needs: a turn that
+            /// ends at a ring's level on the right crosses the axis a quarter of the pitch off it.
+            /// </summary>
+            internal (double At, double End, double Room)[] AtAxis(CageRing[] rings)
+                => rings.Select(ring => (ring.At, ring.Diameter / 2, Math.Min(Off(ring.At, _middle), RingTurnMm * _down))).ToArray();
 
             private bool OutOfLaps(double at) => _laps.All(lap => at <= lap.From - LapMm * _down + Slack || at >= lap.To + LapMm * _down - Slack);
 

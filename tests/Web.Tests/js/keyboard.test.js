@@ -3,6 +3,7 @@ import { openPage } from './page.js';
 import { full } from './frame.data.js';
 import { pane } from './pane.data.js';
 import { settings } from './settings.data.js';
+import { form, values } from './record.data.js';
 import { ducts, sizes, tableOf } from './tables.js';
 import { say as draw, SHEET } from './drawing.js';
 
@@ -111,6 +112,18 @@ test('Ctrl+Enter takes the choice marked in the list', async () => {
   page.sent.length = 0;
   await press('Ctrl+Enter');
   equal(page.sent.filter(m => ['typed', 'press'].includes(m.t)).map(m => [m.t, m.text ?? m.button]), [['typed', 'B'], ['press', 2]]);
+});
+
+test('An open list keeps the regions where they are', async () => {
+  const { page, get } = await open();
+  await click(get('[data-row="1"] [data-at="1"]'));
+  await press('F4');
+  page.sent.length = 0;
+  for (const key of ['Ctrl+B', 'Ctrl+\\']) await press(key);
+  equal([!!get('.list:popover-open'), page.sent.filter(m => m.t === 'press')], [true, []]);
+  await press('Escape');
+  await press('Ctrl+B');
+  equal(page.sent.filter(m => m.t === 'press').length, 1);
 });
 
 test('An open menu keeps Ctrl+Enter from the page', async () => {
@@ -336,6 +349,18 @@ test('A move waits for the named table to be drawn', async () => {
   page.say({ ...tableOf(3), tables: ['sizes', 'made'] });
   await type('0');
   equal([box(), get('.table-editor input:focus').getAttribute('aria-label')], ['9000', 'Column 1, N-0002']);
+});
+
+test('A move to a record gives the keyboard back', async () => {
+  const { page } = await pageKey();
+  const turn = page.sent.at(-1).turn;
+  page.say({ ...full, rowTurn: turn, open: form.of });
+  page.say(form);
+  page.say(values);
+  page.say({ t: 'go', v: 1, turn, page: form.page, table: form.id, row: 7, column: 'C0' });
+  page.sent.length = 0;
+  await press('ArrowDown');
+  equal(page.sent.filter(m => m.t === 'select').map(m => m.column), ['C1']);
 });
 
 test('Replacing the table forgets its held keys', async () => {

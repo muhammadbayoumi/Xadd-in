@@ -57,7 +57,7 @@ namespace mbi.rebarx.ui
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var printed = read.Schedule.Types.Where(type => type.Bars.Count > 0).Select(type =>
                 BarScheduleSheet.Of(BarScheduleSheet.NameOf(type.Mark, used), BarScheduleForm.Of(type,
-                    read.Schedule.Preferences, title, read.Input.Revisions, RebarXScheduleSheet.NumberOf(type)))).ToArray();
+                    read.Schedule.Preferences, title, read.Input.Revisions, RebarXScheduleSheet.NumberOf(type), read.Input.Issues))).ToArray();
             return RebarXBbs.Of(bbs, calculated, name, printed);
         }
 

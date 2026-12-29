@@ -89,7 +89,7 @@ namespace RebarX.Pages.Tests
             using var types = Session();
             types.Type(1, types.Rows.First(), "Type", "P9");
             Assert.Equal("4", Cell(types, "Pile count").Text);
-            Results(types, "700.0", "2800.0", "");
+            Results(types, "700.0", "2800.0", "OK");
         }
 
         [Theory]
@@ -144,6 +144,27 @@ namespace RebarX.Pages.Tests
             Assert.Equal("abc", Cell(zones, "Length", row).Text);
             zones.Type(2, -1, "Length", "1150");
             Assert.Equal(name, _project.Edits.Current.Tables["LongitudinalZones"].Rows.Single(r => r["Length"].Number == 1150)["Type"].Text);
+        }
+
+        [Fact]
+        public async Task Renaming_P3_keeps_the_refused_spiral_reachable_until_corrected_and_saved()
+        {
+            Open("12-three-types");
+            Cage.Choice.Choose("P3");
+            using var zones = Zones(1);
+            int row = Assert.Single(zones.Rows);
+            zones.Type(1, row, "Length", "ab");
+            using var types = Session();
+            types.Type(1, types.Rows.Last(), "Type", "P9");
+            Assert.Contains("ab", zones.WhyNotFinished);
+            Assert.Equal("P9", Cage.Choice.Chosen);
+            Assert.Equal("ab", Cell(zones, "Length", row).Text);
+            zones.Type(2, row, "Length", "8900");
+            Assert.Null(zones.WhyNotFinished);
+            Assert.Equal(FileProblem.None, (await _projects.SaveAsync(_project)).Problem);
+            using var other = ProjectsOf(_owner.Product);
+            var saved = (await other.OpenAsync(_project.Path)).Project;
+            Assert.Equal(8900, saved.Edits.Current.Tables["SpiralZones"].Rows.Single(r => r["Type"].Text == "P9")["Length"].Number);
         }
 
         [Fact]

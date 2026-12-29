@@ -60,6 +60,12 @@
   margin-bottom: 9px;                        /* the drawn frame */
 }
 
+.table-kinds {
+  flex: none;
+  white-space: nowrap;
+  font-weight: 400;
+}
+
 .table-caption .button {
   margin-left: auto;
   font-weight: 400;
@@ -331,12 +337,14 @@
 }
 
 /* Where a value comes from: today's window, ValueLook. */
-.table-grid td[data-kind] {
+.table-grid td[data-kind],
+.table-kinds :is([data-kind="derived"], [data-kind="inherited"]) {
   color: var(--color-muted-foreground);
   font-style: italic;
 }
 
-.table-grid td[data-kind="inherited"] {
+.table-grid td[data-kind="inherited"],
+.table-kinds [data-kind="inherited"] {
   color: var(--color-tertiary-foreground);
 }
 

@@ -30,7 +30,6 @@ namespace mbi.window.webview
         private const int WM_SETICON = 0x0080;
         private const int WM_SYSCOMMAND = 0x0112;
         private const int WM_DPICHANGED = 0x02E0;
-        private const int WS_EX_NOACTIVATE = 0x08000000;
         private const int SC_CLOSE = 0xF060, SC_MINIMIZE = 0xF020, SC_MAXIMIZE = 0xF030, SC_RESTORE = 0xF120;
 
         private readonly IShellWindowApi _api;
@@ -102,28 +101,8 @@ namespace mbi.window.webview
             // A Minimize that waits still is older.
             else if (_size == SC_MINIMIZE) _size = 0;
             // In front, it gives the keyboard to the browser, and that waits for it too.
-            WaitToActivate(BrowserSilent?.Invoke() == true);
+            _comes = BrowserSilent?.Invoke() == true;
             if (!_comes) Activate();
-        }
-
-        // Excel can minimize immediately after ComeInSight. Windows would then activate the waiting window
-        // on its own and block Excel while focus transfers to a silent WebView2.
-        private void WaitToActivate(bool wait)
-        {
-            if (_comes == wait) return;
-            _comes = wait;
-            UpdateStyles();
-        }
-
-        /// <inheritdoc/>
-        protected override CreateParams CreateParams
-        {
-            get
-            {
-                var parameters = base.CreateParams;
-                if (_comes) parameters.ExStyle |= WS_EX_NOACTIVATE;
-                return parameters;
-            }
         }
 
         /// <summary>Continues the user's close once the projects have been dealt with.</summary>
@@ -166,7 +145,7 @@ namespace mbi.window.webview
             if (!WaitsForBrowser || IsDisposed || BrowserSilent?.Invoke() == true) return;
             if (_size != 0) Take(_size);
             if (!_comes) return;
-            WaitToActivate(false);
+            _comes = false;
             Activate();
         }
 
@@ -438,7 +417,7 @@ namespace mbi.window.webview
                 // The user's own close. A program's Close() does not come this way, and is never put off.
                 case WM_SYSCOMMAND when ((long)m.WParam & 0xFFF0) == SC_CLOSE:
                     _size = 0;
-                    WaitToActivate(false);
+                    _comes = false;
                     if (AsksBeforeClosing?.Invoke() != true && !WaitForPage()) break;
                     m.Result = IntPtr.Zero;
                     return;
@@ -446,7 +425,7 @@ namespace mbi.window.webview
                 // The last one counts, also over one that waits still and is older.
                 case WM_SYSCOMMAND when IsSize((int)((long)m.WParam & 0xFFF0)):
                     // Sent away by the user, it does not come in front after it.
-                    if (((long)m.WParam & 0xFFF0) == SC_MINIMIZE) WaitToActivate(false);
+                    if (((long)m.WParam & 0xFFF0) == SC_MINIMIZE) _comes = false;
                     bool waits = BrowserSilent?.Invoke() == true;
                     _size = waits ? (int)((long)m.WParam & 0xFFF0) : 0;
                     if (!waits) break;

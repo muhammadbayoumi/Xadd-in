@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.designsystem;
 using mbi.platform.hosting;
@@ -150,11 +151,14 @@ namespace mbi.platform.window
         /// window decides both (one signal source, design-shell 4.5; the owner's answer on #147, 2026-12-19).
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="theme"/> is null.</exception>
+        /// <exception cref="ArgumentException">The theme names no pinned pack.</exception>
         public static TableEditorColours For(WindowTheme theme)
         {
             if (theme == null) throw new ArgumentNullException(nameof(theme));
             if (theme.IsContrast) return Contrast();
-            return From(theme.Pack);
+            Pack pack = PackRegistry.All.FirstOrDefault(p => p.Id == theme.Name)
+                ?? throw new ArgumentException("No pinned pack is named '" + theme.Name + "'.", nameof(theme));
+            return From(pack);
         }
 
         /// <summary>The pack's id ("clay.light"), or "contrast" for Windows' own colours.</summary>

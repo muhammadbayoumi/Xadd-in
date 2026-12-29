@@ -270,17 +270,6 @@ namespace Platform.Tests.Window
             yield return new object[] { "sun", 7, 4.93f, 17.66f, 6.34f, 19.07f };
             yield return new object[] { "sun", 8, 17.66f, 4.93f, 19.07f, 6.34f };
             yield return new object[] { "moon", 0, 3f, 3f, 21f, 21f };
-            yield return new object[] { "save", 0, 3f, 3f, 21f, 21f };
-            yield return new object[] { "save", 1, 7f, 13f, 17f, 21f };
-            yield return new object[] { "save", 2, 7f, 3f, 15f, 8f };
-            yield return new object[] { "excel", 0, 1f, 6f, 13f, 18f };
-            yield return new object[] { "excel", 1, 5f, 9f, 9f, 15f };
-            yield return new object[] { "excel", 2, 5f, 9f, 9f, 15f };
-            yield return new object[] { "excel", 3, 7f, 2f, 23f, 22f };
-            yield return new object[] { "excel", 4, 17f, 2f, 17f, 22f };
-            yield return new object[] { "excel", 5, 13f, 8f, 23f, 8f };
-            yield return new object[] { "excel", 6, 13f, 12f, 23f, 12f };
-            yield return new object[] { "excel", 7, 13f, 16f, 23f, 16f };
             yield return new object[] { "external-link", 0, 15f, 3f, 21f, 9f };
             yield return new object[] { "external-link", 1, 10f, 3f, 21f, 14f };
             yield return new object[] { "external-link", 2, 3f, 6f, 18f, 21f };
@@ -312,6 +301,8 @@ namespace Platform.Tests.Window
             yield return new object[] { "log-out", 0, 3f, 3f, 9f, 21f };
             yield return new object[] { "log-out", 1, 16f, 7f, 21f, 17f };
             yield return new object[] { "log-out", 2, 9f, 12f, 21f, 12f };
+            yield return new object[] { "arrow-left", 0, 5f, 5f, 12f, 19f };
+            yield return new object[] { "arrow-left", 1, 5f, 12f, 19f, 12f };
             yield return new object[] { "arrow-down-to-line", 0, 12f, 3f, 12f, 17f };
             yield return new object[] { "arrow-down-to-line", 1, 6f, 11f, 18f, 17f };
             yield return new object[] { "arrow-down-to-line", 2, 5f, 21f, 19f, 21f };

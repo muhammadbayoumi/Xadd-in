@@ -1,4 +1,5 @@
-/* The window supplies each look as a light or dark pack (Clay, Mint or mbi), or a Windows contrast theme.
+/* What the two looks and a Windows contrast theme draw in a way of their own, as variables for the controls. The window's theme
+   message puts Oxygen's id of the look on the document: clay.light, clay.dark, supabase.light, supabase.dark (Mint) or contrast.
    The main button is the drawn frame's of 2026-12-26 (issue 1969): Clay's orange with near-black words, and Supabase's green. */
 :root {
   --button-corner: 8px;                      /* Clay: Claude's window, measured 2026-12-26 */
@@ -9,52 +10,6 @@
 
 :root[data-theme="clay.light"] {
   --button-main-pressed-share: .8;
-  --settings-field: var(--color-muted);
-}
-
-/* Keep sufficient contrast for small text, including the pressed plate. */
-:root[data-theme^="mbi."],
-:root[data-theme="clay.dark"] {
-  --button-main-pressed-share: .85;
-}
-
-:root[data-theme="mbi.dark"] .button[data-kind="icon"][aria-pressed="true"]:not([aria-disabled="true"]) {
-  background: var(--color-control-raised);
-}
-
-:root[data-theme^="mbi."] :is(.switch, .checkbox):is([aria-checked="true"], [aria-checked="mixed"]):not(:hover, [aria-disabled="true"])::before {
-  background: var(--color-brand-default);
-  border-color: var(--color-brand-default);
-}
-
-:root[data-theme^="mbi."] .list-rows > [aria-selected="true"]::after {
-  color: var(--color-brand-default);
-}
-
-:root[data-theme^="mbi."] {
-  --settings-field: var(--color-field);
-}
-
-:root[data-theme^="mbi."] .settings-row > .dropdown:not(:hover, [aria-expanded="true"]) {
-  background: var(--settings-field);
-}
-
-/* On Clay and Mint the field colour nearly disappears on the settings card. Use a tinted
-   surface and lay the pointer fill over it, since in Clay light muted and accent are equal. */
-:root:is([data-theme^="clay."], [data-theme^="supabase."]) .settings-row > .dropdown {
-  background-color: var(--settings-field, var(--color-tertiary));
-}
-
-:root:is([data-theme^="clay."], [data-theme^="supabase."]) .settings-row > .dropdown:is(:hover, [aria-expanded="true"]) {
-  background-image: linear-gradient(var(--color-accent), var(--color-accent));
-}
-
-:root:is([data-theme^="clay."], [data-theme^="supabase."]) .settings-row .list-rows > [aria-selected="true"]::after {
-  color: var(--color-brand-link);
-}
-
-:root[data-theme^="mbi."] .settings-row {
-  border-color: var(--color-muted);
 }
 
 :root[data-theme^="supabase."] {
@@ -71,7 +26,6 @@
   --button-main-edge: var(--color-brand-500);
   --button-main-edge-share: .75;
   --button-main-hover-share: .8;
-  --button-main-pressed-share: .95;
   --button-main-hover-edge: var(--color-brand-600);
 }
 
@@ -80,14 +34,20 @@
   --button-main-edge: var(--color-brand-default);
   --button-main-edge-share: .3;
   --button-main-hover-share: .5;
-  --button-main-pressed-share: .4;
   --button-danger: var(--color-destructive-400);
   --button-main-hover-edge: var(--color-brand-default);
+}
+
+/* In the dark a plate of the card's own colour would be darker than the track. It lies over the track, one fill lighter. */
+:root[data-theme$=".dark"] {
+  --choice-track: var(--color-muted);
+  --choice-plate: var(--color-tertiary);
 }
 
 /* Windows promises only these pairs, and keeps GrayText for what is off (issue 2015). A plate is the ground itself there, so an
    edge is what shows a button. */
 :root[data-theme="contrast"] {
+  --choice-track: var(--color-muted);
   --button-on-accent: HighlightText;
   --button-on-accent-ring: -4px;             /* at -2 it melts into the ground around the fill */
   --button-off-words: GrayText;
@@ -99,7 +59,6 @@
   --button-main-edge: var(--color-border);
   --button-main-hover-edge: var(--color-border-control-hover);
   --button-main-hover-share: 1;
-  --button-main-pressed-line: HighlightText;
   --button-danger: Highlight;
   --button-danger-edge: var(--color-border);
   --button-danger-words: HighlightText;

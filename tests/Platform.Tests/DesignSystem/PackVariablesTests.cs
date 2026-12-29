@@ -5,8 +5,6 @@ using System.Globalization;
 using System.Linq;
 using mbi.platform.designsystem;
 using mbi.platform.drawing;
-using mbi.platform.window;
-using mbi.window.core;
 using Oxygen.Tokens;
 using Xunit;
 
@@ -30,10 +28,10 @@ namespace Platform.Tests.DesignSystem
             { "clay.light", "--color-border-control-hover", "#73726c" },
             { "clay.light", "--color-brand-600", "#141413" },
             { "clay.dark", "--color-tertiary", "#faf9f51c" },
-            { "clay.light", "--drawing-bar-1", "#b4441b" },
+            { "clay.light", "--drawing-bar-1", "#3d3d3a" },
             { "clay.light", "--drawing-section-cut", "#111820" },
             { "clay.light", "--drawing-concrete-area", "#938e81" },
-            { "clay.light", "--drawing-ring", "#0e7c86" },
+            { "clay.light", "--drawing-ring", "#73726c" },
             { "clay.light", "--drawing-focus", "#595856" },
         };
 
@@ -49,25 +47,6 @@ namespace Platform.Tests.DesignSystem
         };
 
         private static Pack PackOf(string id) => PackRegistry.All.Single(pack => pack.Id == id);
-
-        [Theory]
-        [InlineData(WindowThemeChoice.Light, "#ffffff", "#f3f3f3", "#317fdd", "#e5e5e5")]
-        [InlineData(WindowThemeChoice.Dark, "#191919", "#303030", "#75b2ff", "#303030")]
-        public void Mbi_surfaces_and_controls_have_their_own_colours_and_all_page_roles(
-            WindowThemeChoice mode, string paper, string field, string blue, string border)
-        {
-            var theme = WindowTheme.ForSettings(WindowLook.Mbi, mode, false, null, true);
-            var variables = PackVariables.Of(theme.Pack);
-            Assert.Equal(paper, variables["--color-background"]);
-            Assert.Equal(paper, variables["--drawing-paper"]);
-            Assert.Equal(field, variables["--color-field"]);
-            Assert.Equal(blue, variables["--color-ring"]);
-            Assert.Equal(border, variables["--color-border"]);
-            Assert.Equal(mode == WindowThemeChoice.Dark ? "#383838" : border, variables["--window-account-edge"]);
-            Assert.Equal("#197c67", variables["--window-avatar"]);
-            Assert.Equal("#ffffff", variables["--window-avatar-ink"]);
-            Assert.Equal(Sorted(PackVariables.Contrast()).Select(pair => pair.Key), Sorted(variables).Select(pair => pair.Key));
-        }
 
         // Rule 4's dictionary, made from any palette: each role by its name, and the palette's own four.
         private static Dictionary<string, string> Drawing(DrawingPalette palette)
@@ -145,6 +124,17 @@ namespace Platform.Tests.DesignSystem
             Assert.Equal(Drawing(DrawingPalettes.From(PackOf(id))).OrderBy(pair => pair.Key, StringComparer.Ordinal), given.OrderBy(pair => pair.Key, StringComparer.Ordinal));
         }
 
+        [Theory]
+        [InlineData("clay")]
+        [InlineData("supabase")]
+        public void Drawing_page_has_light_steel_and_concrete_even_in_dark(string look)
+        {
+            var dark = PackVariables.Of(PackOf(look + ".dark"));
+            var light = PackVariables.Of(PackOf(look + ".light"));
+            foreach (string role in DrawingPalettes.Roles)
+                Assert.Equal(light["--" + role.Replace('.', '-')], dark["--" + role.Replace("drawing.", "sheet.").Replace('.', '-')]);
+        }
+
         [Fact]
         public void A_contrast_theme_gives_every_name_a_pack_gives()
         {
@@ -192,22 +182,6 @@ namespace Platform.Tests.DesignSystem
         }
 
         [Fact]
-        public void The_account_uses_the_brand_and_keeps_the_Windows_contrast_pair()
-        {
-            foreach (var pack in PackRegistry.All)
-            {
-                var colours = PackVariables.Of(pack);
-                Assert.Equal(colours["--color-brand-default"], colours["--window-avatar"]);
-                Assert.Equal(colours["--color-border"], colours["--window-account-edge"]);
-                Assert.Equal(colours[pack.Id == "supabase.dark" ? "--color-background" : "--color-brand-fill-foreground"], colours["--window-avatar-ink"]);
-            }
-            var contrast = PackVariables.Contrast();
-            Assert.Equal("Canvas", contrast["--window-avatar"]);
-            Assert.Equal("CanvasText", contrast["--window-avatar-ink"]);
-            Assert.Equal("CanvasText", contrast["--window-account-edge"]);
-        }
-
-        [Fact]
         public void A_null_pack_is_refused()
         {
             Assert.Equal("pack", Assert.Throws<ArgumentNullException>(() => PackVariables.Of(null)).ParamName);
@@ -236,16 +210,17 @@ namespace Platform.Tests.DesignSystem
         }
 
         [Theory]
-        [InlineData("clay.light", "#1f1e1d05", null)]
-        [InlineData("clay.dark", "#faf9f506", "#ef8c88")]
-        [InlineData("supabase.light", "#03030303", null)]
-        [InlineData("supabase.dark", "#edefee03", null)]
-        public void The_sidebar_and_a_row_that_destroys_have_their_colours(string id, string side, string stop)
+        [InlineData("clay.light", "#1f1e1d05", "#1f1e1d09", null)]
+        [InlineData("clay.dark", "#faf9f506", "#faf9f50a", "#ef8c88")]
+        [InlineData("supabase.light", "#03030303", "#03030307", null)]
+        [InlineData("supabase.dark", "#edefee03", "#edefee09", null)]
+        public void The_sidebar_and_a_row_that_destroys_have_their_colours(string id, string side, string pressed, string stop)
         {
             IReadOnlyDictionary<string, string> variables = PackVariables.Of(PackOf(id));
             Assert.Equal(side, variables["--window-side"]);
+            Assert.Equal(pressed, variables["--window-pressed"]);
             Assert.Equal(stop ?? variables["--color-destructive-600"], variables["--window-stop-hover"]);
-            Assert.Equal(new[] { "Canvas", "HighlightText" }, new[] { PackVariables.Contrast()["--window-side"], PackVariables.Contrast()["--window-stop-hover"] });
+            Assert.Equal(new[] { "Canvas", "HighlightText", "Highlight" }, new[] { PackVariables.Contrast()["--window-side"], PackVariables.Contrast()["--window-stop-hover"], PackVariables.Contrast()["--window-pressed"] });
         }
     }
 }

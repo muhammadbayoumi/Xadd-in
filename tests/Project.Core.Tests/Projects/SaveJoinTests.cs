@@ -591,6 +591,169 @@ namespace Platform.Tests.ProjectList
             Assert.Equal("P1 666 150; P2 700 5; P9 1 1", Rows(_project.Tables.ContentOf("types")));
         }
 
+        // The same, and then Excel deletes P1. The only P9 is Excel's own, and the window's step gave no name to that row, so neither Undo nor Redo
+        // writes in it. With isTogether, the window takes in both joins at once.
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void A_step_never_writes_in_the_other_programs_row_that_has_its_rows_name_by_now(bool isRedo, bool isTogether)
+        {
+            _project.Rename("P1", "P9");
+            if (isRedo)
+            {
+                _project.Set("types", "P9", "Pitch", 160);
+                Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            }
+            Excel(Types + "; P9 600 150");
+            _rig.Files.Holds = isTogether;
+            Task<ProjectFileSaved> one = Save(), two = isTogether ? Save() : null;
+            if (isTogether) Release(one);
+            Assert.Equal(FileProblem.None, one.Result.Problem);
+            if (!isTogether) _project.TakeIn();
+            Excel("P2 700 200; P9 600 150");
+            if (isTogether) Release(two);
+            Assert.Equal(FileProblem.None, (two ?? Save()).Result.Problem);
+            _project.TakeIn();
+            Assert.Equal("P2 700 200; P9 600 150", Rows(_project.Tables.ContentOf("types")));
+
+            Assert.Equal(EditRefusal.Conflict, (isRedo ? _project.Edits.Redo() : _project.Edits.Undo()).Refusal);
+            Assert.Equal("P2 700 200; P9 600 150", Rows(_project.Tables.ContentOf("types")));
+        }
+
+        // Two piles have one mark, and Excel deletes the one that was edited here: the other holds the same level, and is not that pile. Where nothing
+        // in the piles changed, the step is still undone.
+        [Theory]
+        [InlineData("K1")]
+        [InlineData("_")]
+        public void A_step_on_one_of_two_rows_of_a_name_is_undone_only_while_the_table_is_as_it_was(string mark)
+        {
+            string Both(int level) => mark + " P1 " + level + "; " + mark + " P2 -2";
+            _rig.Projects.Close(_project);
+            Excel(piles: Both(-1));
+            _project = _rig.Opened();
+            void Edit() => _project.Do(b => b.Set("piles", new RowRef(_project.Edits.Current.Tables["piles"].Rows[0].Key, _project.Edits.Current.Tables["piles"].Rows[0].SheetRow), "Level", CellValue.FromNumber(-2)));
+            Edit();
+            Excel("P1 600 155; P2 700 200", piles: Both(-1));
+            Assert.Equal(FileProblem.None, Save().Result.Problem);
+            _project.TakeIn();
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.Equal(Both(-1), Rows(_project.Tables.ContentOf("piles")));
+
+            Edit();
+            Assert.Equal(FileProblem.None, Save().Result.Problem);
+            _project.TakeIn();
+            string after = mark + " P2 -2; K4 P1 -7";
+            Excel("P1 600 155; P2 700 200", piles: after);
+            Assert.Equal(FileProblem.None, Save().Result.Problem);
+            _project.TakeIn();
+            Assert.Equal(after, Rows(_project.Tables.ContentOf("piles")));
+            Assert.Equal(EditRefusal.Conflict, _project.Edits.Undo().Refusal);
+            Assert.Equal(after, Rows(_project.Tables.ContentOf("piles")));
+        }
+
+        // Of two piles of one mark, one is edited here and then renamed, and Excel puts them the other way round. Undo gives it its mark again, and
+        // from then on nothing tells the two apart: the edit before is not undone.
+        [Fact]
+        public void A_step_is_not_undone_once_a_later_one_gave_its_row_a_repeated_name_again()
+        {
+            _rig.Projects.Close(_project);
+            Excel(piles: "K1 P1 -1; K1 P2 -2");
+            _project = _rig.Opened();
+            void Set(string header, CellValue value) => _project.Do(b => b.Set("piles", new RowRef("K1", _project.Edits.Current.Tables["piles"].Rows[0].SheetRow), header, value));
+            Set("Level", CellValue.FromNumber(-2));
+            Set("Mark", CellValue.FromText("K4"));
+            Saved();
+            Excel(piles: "K1 P2 -2; K4 P1 -2");
+            Assert.Equal(FileProblem.None, Save().Result.Problem);
+            _project.TakeIn();
+            Assert.Equal("K1 P2 -2; K4 P1 -2", Rows(_project.Tables.ContentOf("piles")));
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.Equal(EditRefusal.Conflict, _project.Edits.Undo().Refusal);
+            Assert.Equal("K1 P2 -2; K1 P1 -2", Rows(_project.Tables.ContentOf("piles")));
+        }
+
+        // The same with two piles that had no mark yet: both have none again, and stand the other way round. With isAlone, only the edited one had
+        // none, so it is still told by that, and all is undone.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_step_is_not_undone_once_its_row_is_one_of_several_without_a_name_again(bool isAlone)
+        {
+            _rig.Projects.Close(_project);
+            Excel(piles: isAlone ? "_ P1 -1; K5 P2 -2" : "_ P1 -1; _ P2 -2");
+            _project = _rig.Opened();
+            void Set(int row, string header, CellValue value) => _project.Do(b => b.Set("piles", new RowRef("", _project.Edits.Current.Tables["piles"].Rows[row].SheetRow), header, value));
+            Set(0, "Level", CellValue.FromNumber(-2));
+            Set(0, "Mark", CellValue.FromText("K4"));
+            if (!isAlone) Set(1, "Mark", CellValue.FromText("K5"));
+            Saved();
+            Excel(piles: isAlone ? "K4 P1 -2; K5 P2 -7" : "K5 P2 -2; K4 P1 -2");
+            Assert.Equal(FileProblem.None, Save().Result.Problem);
+            _project.TakeIn();
+            if (!isAlone) Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.Equal(isAlone ? EditRefusal.None : EditRefusal.Conflict, _project.Edits.Undo().Refusal);
+            Assert.Equal(isAlone ? "_ P1 -1; K5 P2 -7" : "_ P2 -2; _ P1 -2", Rows(_project.Tables.ContentOf("piles")));
+        }
+
+        // Two saves join one after the other before the window takes anything in, and the piles stay as they are through both.
+        [Theory]
+        [InlineData("K1 P1 {0}; K1 P2 -2")]
+        [InlineData("_ P1 {0}; K1 P2 -2")]
+        public void A_step_in_a_table_that_two_joins_left_alone_is_undone(string piles)
+        {
+            _rig.Projects.Close(_project);
+            Excel(piles: string.Format(piles, -1));
+            _project = _rig.Opened();
+            RowSnapshot first = _project.Edits.Current.Tables["piles"].Rows[0];
+            _project.Do(b => b.Set("piles", new RowRef(first.Key, first.SheetRow), "Level", CellValue.FromNumber(-5)));
+            Excel("P1 600 155; P2 700 200", piles: string.Format(piles, -1));
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> one = Save(), two = Save();
+            Release(one);
+            Excel("P1 600 160; P2 700 200", piles: string.Format(piles, -5));
+            Release(two);
+            Assert.Equal((FileProblem.None, FileProblem.None), (one.Result.Problem, two.Result.Problem));
+            _project.TakeIn();
+            Assert.Equal("P1 600 160; P2 700 200", Rows(_project.Tables.ContentOf("types")));
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.Equal(string.Format(piles, -1), Rows(_project.Tables.ContentOf("piles")));
+        }
+
+        // Excel puts a pile of the same mark in the place of the one edited here, with the same level, and deletes another.
+        [Fact]
+        public void A_step_is_not_undone_in_a_new_row_of_its_rows_name()
+        {
+            _project.Set("piles", "K1", "Level", -2);
+            Saved();
+            string after = "K1 P2 -2; K1 P1 -2; K2 P1 -2";
+            Excel(piles: after);
+            Assert.Equal(FileProblem.None, Save().Result.Problem);
+            _project.TakeIn();
+            Assert.Equal(after, Rows(_project.Tables.ContentOf("piles")));
+            Assert.Equal(EditRefusal.Conflict, _project.Edits.Undo().Refusal);
+            Assert.Equal(after, Rows(_project.Tables.ContentOf("piles")));
+        }
+
+        // Excel deletes the row that was added here, and adds one of its own that is alike in every cell.
+        [Fact]
+        public void Undo_never_deletes_the_other_programs_row_that_is_like_the_one_added_here()
+        {
+            _project.Do(b => b.InsertRow("types", 2, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("P9"), ["Diameter"] = CellValue.FromNumber(1), ["Pitch"] = CellValue.FromNumber(1) }));
+            Saved();
+            foreach (string types in new[] { Types, Types + "; P9 1 1" })
+            {
+                Excel(types);
+                Saved();
+                _project.TakeIn();
+                Assert.Equal(types, Rows(_project.Tables.ContentOf("types")));
+            }
+            Assert.Equal(EditRefusal.Conflict, _project.Edits.Undo().Refusal);
+            Assert.Equal(Types + "; P9 1 1", Rows(_project.Tables.ContentOf("types")));
+        }
+
         // A question that waits still goes through the next join, and one that is answered while a save joins stays answered.
         [Theory]
         [InlineData(false)]

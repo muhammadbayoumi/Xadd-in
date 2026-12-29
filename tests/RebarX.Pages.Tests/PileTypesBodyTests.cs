@@ -70,8 +70,8 @@ namespace RebarX.Pages.Tests
         }
 
         [Theory]
-        [InlineData("01-simple-pile", "700.0", "2800.0", "")]
-        [InlineData("11-four-sections", "653.9", "2615.7", "")]
+        [InlineData("01-simple-pile", "700.0", "2800.0", "OK")]
+        [InlineData("11-four-sections", "653.9", "2615.7", "OK")]
         [InlineData("13-wrong-input", "700.0", "2800.0", "2 warnings")]
         public void Type_results_come_from_the_project(string name, string each, string total, string checks)
         {
@@ -104,8 +104,8 @@ namespace RebarX.Pages.Tests
         }
 
         [Theory]
-        [InlineData("add", "5", "700.0", "3499.9", "")]
-        [InlineData("delete", "", "700.1", "–", "")]
+        [InlineData("add", "5", "700.0", "3499.9", "OK")]
+        [InlineData("delete", "", "700.1", "–", "OK")]
         [InlineData("rename", "", "700.1", "–", "1 warning")]
         [InlineData("delete-zero", "0", "–", "0.0", "1 warning")]
         [InlineData("zero", "0", "700.0", "2800.0", "1 warning")]
@@ -137,6 +137,38 @@ namespace RebarX.Pages.Tests
             var issues = ((RebarXProject)_project.Work).Read.Schedule.Issues;
             if (edit == "zero") Assert.Contains(issues, issue => issue.RuleId == "P-06");
             if (edit == "pitch") Assert.Contains(issues, issue => issue.RuleId == "Z-07");
+        }
+
+        [Theory]
+        [InlineData(0, 0, "OK")]
+        [InlineData(1, 0, "1 error")]
+        [InlineData(0, 2, "2 warnings")]
+        [InlineData(1, 2, "1 error · 2 warnings")]
+        public void Checks_count_visible_findings(int errors, int warnings, string expected) =>
+            Assert.Equal(expected, RebarXResults.ChecksWords(errors, warnings));
+
+        [Fact]
+        public void Checks_say_OK_when_the_only_warning_is_off()
+        {
+            Open();
+            using var session = Session();
+            Change("SpiralZones", "Pitch", CellValue.FromNumber(148));
+            Assert.Equal("1 warning", Cell(session, "Checks").Text);
+            Change("Settings", RebarXTables.HeaderOf("Settings", RebarXTables.WarningChoices), CellValue.FromText("Z-07 off"));
+            Assert.Equal("OK", Cell(session, "Checks").Text);
+        }
+
+        [Fact]
+        public void Only_pile_types_has_the_value_key()
+        {
+            Open("12-three-types");
+            Assert.True(Types.Kinds);
+            foreach (var page in _pages.Content.Groups.SelectMany(g => g.Elements).SelectMany(e => e.Pages))
+            {
+                _pages.Opened(page.Id);
+                if (_pages.Body(page.Id) is TablesBody body)
+                    Assert.All(body.Tables, part => Assert.Equal(page.Id == "pile-types", part.Kinds));
+            }
         }
 
         [Fact]
@@ -389,7 +421,13 @@ namespace RebarX.Pages.Tests
             if (how == "orphan") session.Delete(1, new[] { session.Rows.Last() });
             int source = session.Rows.Last();
             int id = how == "empty line" ? -1 : session.Add();
-            if (how == "delete") session.Delete(2, new[] { source });
+            if (how == "delete")
+            {
+                session.Delete(2, new[] { source });
+                var page = _pages.Content.Page("pile-types");
+                Assert.Equal(RebarXWords.RemovedTypesId, Assert.Single(page.Banners).Id);
+                Assert.True(page.Close(RebarXWords.RemovedTypesId));
+            }
             // A rename outside the window leaves the source with no zones to copy.
             if (how == "rename") Rename("P3", "P9");
             var counts = ZoneIds.Select(t => _project.Edits.Current.Tables[t].Rows.Count).ToArray();

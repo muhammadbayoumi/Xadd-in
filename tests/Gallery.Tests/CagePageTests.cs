@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using mbi.platform.editing;
+using mbiXaddin.PlatformBridge;
 using Xunit;
 using Xunit.Abstractions;
 using static Gallery.Tests.PilesPage;
@@ -20,6 +21,90 @@ namespace Gallery.Tests
         private static string Table(int i) => $"document.querySelectorAll('.page .tables > div')[{i}]";
         private static string Cell(int i, int at) => Table(i) + $".querySelector('tr[data-row] [data-at=\"{at}\"]')";
         private const string Pane = "document.querySelector('.top [aria-label=\"Side pane\"]')";
+        private static void LightBand(PilesPage p) =>
+            p.Read("window.chrome.webview.postMessage({t:'setting',v:1,id:'zone',value:'band'})");
+        private static void ColouredBars(PilesPage p) =>
+            p.Read("window.chrome.webview.postMessage({t:'setting',v:1,id:'zone',value:'bars'})");
+
+        [Fact]
+        public void The_band_survives_a_window_restart_and_resets_to_coloured_bars()
+        {
+            var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+            try
+            {
+                var log = new WebLog();
+                var store = new ShellSettingsFile(root.FullName, log);
+                Assert.Null(store.ReadWindowSettings());
+                store.ChangeWindowSettings(s => s.WithColouredBars(false));
+                store.ChangeWindowSettings(s => s.WithSidebarAtStart(false));
+                Assert.False(new ShellSettingsFile(root.FullName, log).ReadWindowSettings().ColouredBars);
+                store.ChangeWindowSettings(s => s.Reset());
+                Assert.True(store.ReadWindowSettings().ColouredBars);
+            }
+            finally { root.Delete(true); }
+        }
+
+        [RealBrowserTheory]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
+        [InlineData("supabase.light")]
+        [InlineData("supabase.dark")]
+        public void Selected_zone(string theme) => Run("05-two-spiral-pitches.xlsx", p =>
+        {
+            Open(p);
+            p.Click(Pane);
+            var target = Cell(1, 2);
+            p.Read(target + ".scrollIntoView({block:'center',inline:'nearest'})");
+            p.Paint();
+            p.Click(target);
+            const string First = "document.querySelector('.drawing-first')";
+            Until(() => p.Is(First + "?.querySelector('.mark.ink path') != null"));
+            foreach (string choice in new[] { "bars", "band" })
+            {
+                if (choice == "band")
+                {
+                    LightBand(p);
+                    Until(() => p.Is(First + ".querySelector('.band') != null"));
+                }
+                foreach (var (width, height) in new[] { (1100, 640), (1200, 720) })
+                {
+                    p.Size(width, height);
+                    p.Paint();
+                    Assert.True(p.Is(target + ".hasAttribute('data-cursor')"));
+                    Assert.Equal(choice == "bars" ? 0 : 1, p.Read<int>("document.querySelectorAll('.band').length"));
+                    if (choice == "band")
+                    {
+                        const string Geometry = @"(() => {
+                            const first = document.querySelector('.drawing-first');
+                            const band = first.querySelector('.band').getBoundingClientRect();
+                            const pile = first.querySelector('path[stroke*=""--drawing-concrete""]').getBoundingClientRect();
+                            return [band.left-pile.left,band.right-pile.right,band.top-pile.top,band.height-pile.height/3];
+                        })()";
+                        Assert.All(p.Read<double[]>(Geometry), n => Assert.InRange(n, -0.1, 0.1));
+                        Assert.True(p.Is(First + ".querySelector('.mark') == null"));
+                        Assert.True(p.Is(First + ".querySelector('path[fill-opacity] + .band') != null"));
+                        output.WriteLine(p.Read(@"(() => {
+                            const first = document.querySelector('.drawing-first');
+                            const stroke = role => getComputedStyle(first.querySelector('path[stroke*=""--drawing-'+role+'""]')).stroke;
+                            return [getComputedStyle(first.querySelector('.drawing')).backgroundColor,
+                                getComputedStyle(first.querySelector('.band-ground')).fill,stroke('bar-1'),stroke('spiral'),stroke('ring')];
+                        })()"));
+                    }
+                    if (Environment.GetEnvironmentVariable("MBI_WRITE_PICTURES") != null)
+                    {
+                        var folder = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "2898"));
+                        p.Picture(); // Wait for a still frame and move the pointer clear.
+                        var clip = new { x = 0, y = 0, width, height, scale = 1 / p.Read<double>("devicePixelRatio") };
+                        var shot = Core(p.Window).CallDevToolsProtocolMethodAsync("Page.captureScreenshot",
+                            Newtonsoft.Json.JsonConvert.SerializeObject(new { clip }));
+                        Until(() => shot.IsCompleted);
+                        string data = (string)Newtonsoft.Json.Linq.JObject.Parse(shot.GetAwaiter().GetResult())["data"];
+                        File.WriteAllBytes(Path.Combine(folder.FullName, $"{theme}-{choice}-{width}x{height}.png"), Convert.FromBase64String(data));
+                    }
+                }
+            }
+        }, theme);
+
         private const string Add = ".querySelector('[data-kind=add]')";
 
         [RealBrowserTheory]
@@ -30,6 +115,7 @@ namespace Gallery.Tests
         public void Dense_marks(string theme) => Run(Tower, p =>
         {
             Open(p);
+            ColouredBars(p);
             p.Click(Pane);
             Until(() => p.Is("!!document.querySelector('.drawing .mark.ink path')"));
             p.Size(1100, 640);
@@ -390,14 +476,15 @@ namespace Gallery.Tests
                         p.Click(target);
                     }
                     Open(p);
+                    LightBand(p);
                     p.Click(Pane);
-                    Until(() => p.Is("!!document.querySelector('.drawing .mark.ink path')"));
+                    Until(() => p.Is("!!document.querySelector('.drawing .band')"));
                     p.Size(width, width == 600 ? 400 : 640);
                     See(p, "rest");
                     Focus(Cell(1, 2));
                     p.Paint();
                     Assert.True(p.Is(Cell(1, 2) + ".hasAttribute('data-cursor')"));
-                    Assert.True(p.Is("document.querySelectorAll('.mark.ink path').length>0"));
+                    Assert.True(p.Is("document.querySelectorAll('.band').length===1"));
                     See(p, "zone");
                     p.Click(Pane);
                     Focus(Cell(0, 5));

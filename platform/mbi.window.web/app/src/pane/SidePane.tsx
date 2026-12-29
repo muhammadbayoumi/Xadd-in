@@ -8,6 +8,7 @@ import { on, post } from '../host';
 import type { ToPage } from '../host';
 import { place } from '../place';
 import { show as showBody } from '../body/PageBody';
+import { leaveRecord } from '../body/record/record';
 import { Drawings } from './Drawings';
 import { Facts } from './Facts';
 import { Findings } from './Findings';
@@ -45,15 +46,8 @@ function Move({ buttons, region }: { buttons: FrameButton[]; region: Widths['pan
 
 function AllTabs({ frame, press }: { frame: ToPage['frame']; press: (id: string) => void }) {
   const trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const button = trigger.current!, list = menu.current!;
-    const remove = putMenuOn(button, list, { line: 'end' });
-    return () => {
-      const focused = button === document.activeElement || list.contains(document.activeElement);
-      remove();
-      if (focused) button.parentElement?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus();
-    };
-  }, []);
+  // When a wider pane takes the button away, keyboard.ts puts the focus on the open tab.
+  useLayoutEffect(() => putMenuOn(trigger.current!, menu.current!, { line: 'end' }), []);
   return <>
     <button className="button pane-all" data-kind="icon" aria-label="All tabs" ref={trigger}><Icon name="chevron-down" /></button>
     <div className="menu" role="menu" aria-label="All tabs" ref={menu}>
@@ -84,7 +78,8 @@ function Tabs({ frame, region }: { frame: ToPage['frame']; region?: Widths['pane
       if (overflow) {
         // The strip still holds all the real tabs, so arrows and Home/End keep their usual focus order.
         const selected = strip.querySelector<HTMLElement>('[aria-selected=true]')!;
-        if (strip.contains(document.activeElement) && document.activeElement !== selected) selected.focus();
+        // While a tab is asked for, the focus is ahead of the window's answer and stays there.
+        if (!asked.current && strip.contains(document.activeElement) && document.activeElement !== selected) selected.focus();
         strip.scrollLeft = selected.getBoundingClientRect().left - strip.firstElementChild!.getBoundingClientRect().left;
       }
       setMore(overflow && tabs.length > 1);
@@ -149,6 +144,7 @@ export function showPane(change: Partial<Shown>) {
   const open = change.frame?.open;
   if (open !== undefined && (open?.project !== current?.project || open?.page !== current?.page)) {
     current = open;
+    leaveRecord(open);
     showBody({ open });
   }
   showSide(change);

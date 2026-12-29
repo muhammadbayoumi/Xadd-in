@@ -63,6 +63,7 @@ test('The two parts stand over the sidebar and the page', async () => {
   equal([side.x, back.x - side.right, forward.x - back.right], [13, 4, 4]);
   equal(['Collapse navigation', 'Back', 'Forward', 'Side pane'].map((label) => find(label).getAttribute('aria-keyshortcuts')),
     ['Control+B', 'Alt+ArrowLeft', 'Alt+ArrowRight', 'Control+\\']);
+  equal(['Back', 'Forward'].map((label) => find(label).dataset.key), ['Alt+←', 'Alt+→']);
   widths(0);
   equal([box('.page').x, box('.top-side').x, box('.top-side').right < 110, box('.top-page').x, style('.top-side')], [0, 0, true, box('.top-side').right, ['0px', '0px', 'rgba(0, 0, 0, 0)']]);
   // Over the page the sidebar has no part of the row.
@@ -138,32 +139,6 @@ test('A window that narrows folds buttons into the menu', async () => {
   equal(get('.top-more').checkVisibility(), false);
   await resize(page, 999, 640);
   equal([get('.top-more').checkVisibility(), rows(), seen()], [true, ['Open in Excel'], ['Export PDF']]);
-});
-
-test('Excel and Save keep names, keys and presses', async () => {
-  const frame = made();
-  const [excel, save] = frame.projects[0].menu[0].buttons;
-  excel.glyph = 'excel';
-  save.glyph = 'save';
-  const { page, find, get, box, presses, rows, say } = await openTop(frame);
-  for (const button of [excel, save]) {
-    const item = find(button.label);
-    equal([item.ariaLabel, item.textContent, !!item.querySelector('svg > *'), box(item).width], [button.label, '', true, 28]);
-    const { x, y } = box(item);
-    await mouse('mouseMoved', x + 14, y + 14);
-    await until(() => get('.tip')?.textContent === button.label + (button.key ?? ''));
-    await click(item);
-    equal(presses(), [button.press]);
-  }
-  equal(find('Save').getAttribute('aria-keyshortcuts'), 'Control+S');
-  await press('Ctrl+s');
-  equal(presses(), [save.press]);
-  Object.assign(save, { on: false, why: 'No changes.' });
-  say(frame);
-  await click(find('Save'));
-  equal([find('Save').getAttribute('aria-description'), presses()], ['No changes.', []]);
-  await resize(page, 759, 640);
-  equal(rows().slice(0, 3), ['Open in Excel', 'Save', 'Save as…']);
 });
 
 test('A row with no room folds more, in its order', async () => {

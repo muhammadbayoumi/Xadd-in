@@ -91,7 +91,7 @@
 
 .nav-row[aria-current="page"] { background: var(--color-tertiary); }
 
-/* Keep the mark inside the padding, clear of the focus ring and out of the row's layout. */
+/* The mark stands inside the padding, clear of the focus ring and out of the row's layout. */
 .nav-row[aria-current="page"]:not([aria-disabled="true"]) {
   position: relative;
 }
@@ -149,6 +149,6 @@
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
-  background: var(--window-avatar, var(--color-card));
-  color: var(--window-avatar-ink, var(--color-foreground));
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
 }

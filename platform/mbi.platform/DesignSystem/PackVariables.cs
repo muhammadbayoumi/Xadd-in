@@ -30,6 +30,7 @@ namespace mbi.platform.designsystem
         /// The variables of <paramref name="pack"/>: one for each public role of <see cref="ThemeColors"/>, then the
         /// drawing's roles as <c>DrawingPalettes.From</c> colours them, and the paper, the ink, the selection and the focus
         /// ring as <c>--drawing-paper</c>, <c>--drawing-ink</c>, <c>--drawing-selection</c> and <c>--drawing-focus</c>. The
+        /// light drawing roles for white paper use <c>--sheet-</c> in place of <c>--drawing-</c>. The
         /// sheet's own roles are left out: no palette of the screen names them, and the drawing falls back to the ink.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="pack"/> is null.</exception>
@@ -40,16 +41,19 @@ namespace mbi.platform.designsystem
             // Found and not listed, so a role that a later release of the pack library adds appears by itself.
             foreach (PropertyInfo property in typeof(ThemeColors).GetProperties())
                 variables[RoleName(property.Name)] = Css(Color.FromArgb(unchecked((int)(uint)property.GetValue(pack.Colors))));
-            Drawing(variables, DrawingPalettes.From(pack));
+            DrawingPalette palette = DrawingPalettes.From(pack);
+            Drawing(variables, palette);
+            // The Drawing page shows white paper even when the surrounding window is dark.
+            Pack light = pack.Id == PackRegistry.SupabaseDark.Id ? PackRegistry.SupabaseLight : PackRegistry.ClayLight;
+            DrawingPalette sheet = PackColours.IsDark(pack) ? DrawingPalettes.From(light) : palette;
+            foreach (string role in DrawingPalettes.Roles)
+                variables[SheetVariable(role)] = Css(sheet.Of(role));
             PageColours page = PageColours.From(pack);
             Color muted = Color.FromArgb(unchecked((int)(uint)pack.Colors.Muted));
             variables["--window-side"] = Css(Color.FromArgb((int)Math.Round(muted.A * .4), muted));
-            // The account has a separate edge over the raised dark menu. Keep the small initial legible on its fill.
-            bool mbi = pack.Id.StartsWith("mbi.", StringComparison.Ordinal);
-            variables["--window-account-edge"] = pack.Id == "mbi.dark" ? "#383838" : variables["--color-border"];
-            variables["--window-avatar"] = mbi ? "#197c67" : variables["--color-brand-default"];
-            variables["--window-avatar-ink"] = mbi ? "#ffffff" :
-                variables[pack.Id == "supabase.dark" ? "--color-background" : "--color-brand-fill-foreground"];
+            // Fluent's subtle button while pressed has two thirds of the pointer's fill.
+            Color accent = Color.FromArgb(unchecked((int)(uint)pack.Colors.Accent));
+            variables["--window-pressed"] = Css(Color.FromArgb((int)Math.Round(accent.A * .67), accent));
             variables["--window-shadow"] = "#00000029";
             variables["--window-tab-shadow"] = "#00000014";
             variables["--window-dim"] = "#00000066";
@@ -76,6 +80,8 @@ namespace mbi.platform.designsystem
             foreach (string role in DrawingPalettes.Roles)
                 variables["--" + role.Replace('.', '-')] = role == DrawingPalettes.ConcreteArea ? "Canvas"
                     : role == DrawingPalettes.Link ? "LinkText" : "CanvasText";
+            foreach (string role in DrawingPalettes.Roles)
+                variables[SheetVariable(role)] = variables["--" + role.Replace('.', '-')];
             variables["--drawing-paper"] = "Canvas";
             variables["--drawing-ink"] = "CanvasText";
             variables["--drawing-selection"] = "Highlight";
@@ -83,11 +89,12 @@ namespace mbi.platform.designsystem
             // No shadow and no dark layer there: an edge is what parts one thing from another.
             foreach (string name in new[] { "shadow", "tab-shadow", "dim" })
                 variables["--window-" + name] = "transparent";
-            foreach (string name in new[] { "side", "tip", "avatar" })
+            foreach (string name in new[] { "side", "tip" })
                 variables["--window-" + name] = "Canvas";
-            foreach (string name in new[] { "tip-words", "tip-quiet", "tip-edge", "avatar-ink", "account-edge" })
+            foreach (string name in new[] { "tip-words", "tip-quiet", "tip-edge" })
                 variables["--window-" + name] = "CanvasText";
             variables["--window-stop-hover"] = "HighlightText";
+            variables["--window-pressed"] = "Highlight";
             return variables;
         }
 
@@ -105,6 +112,8 @@ namespace mbi.platform.designsystem
             variables["--" + SheetRoles.BlockLabel.Replace('.', '-')] = Css(palette.Of(SheetRoles.BlockLabel));
             return variables;
         }
+
+        private static string SheetVariable(string role) => "--sheet-" + role.Substring("drawing.".Length).Replace('.', '-');
 
         // The drawing's roles from a palette: each by its name, then the palette's own four.
         private static void Drawing(Dictionary<string, string> variables, DrawingPalette palette)
