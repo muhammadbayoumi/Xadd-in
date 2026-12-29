@@ -7,7 +7,6 @@ type Props = { rows: RecordRow[]; cells: Map<string, More & { text: string }>; c
 const words = (text?: string) => text === 'TRUE' ? 'On' : text === 'FALSE' ? 'Off' : text;
 
 export function RecordRows({ rows, cells, chosen }: Props) {
-  const selected = rows.find(row => row.id === chosen) ?? rows[0];
   return <table>
     <thead><tr><th scope="col">Setting</th><th scope="col">Project value</th><th scope="col">If blank</th></tr></thead>
     <tbody>{rows.map((row, i) => {
@@ -15,7 +14,7 @@ export function RecordRows({ rows, cells, chosen }: Props) {
       const suffix = unit?.text ?? row.unit;
       const fault = cell?.mark ? cell : unit;
       return <Fragment key={row.id}>
-        <tr tabIndex={row === selected ? 0 : -1} aria-current={row === selected}
+        <tr tabIndex={row.id === chosen ? 0 : -1} aria-current={row.id === chosen}
           onClick={() => choose(row)} onKeyDown={event => {
             const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
             if (!step) return;
@@ -27,7 +26,7 @@ export function RecordRows({ rows, cells, chosen }: Props) {
           <td className="record-blank"><strong>If blank · </strong>{words(row.blank)}</td>
         </tr>
         {fault?.mark && fault.note && <tr className="record-note" onClick={() => choose(row)}>
-          <td colSpan={3}><Icon name={fault.mark === 'error' ? 'circle-x' : 'triangle-alert'} />{fault.note}</td>
+          <td colSpan={3} data-tone={fault.mark}><Icon name={fault.mark === 'error' ? 'circle-x' : 'triangle-alert'} />{fault.note}</td>
         </tr>}
       </Fragment>;
     })}</tbody>

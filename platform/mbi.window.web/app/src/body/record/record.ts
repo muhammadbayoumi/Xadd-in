@@ -15,8 +15,17 @@ export function onRecord(listener: () => void) {
 }
 
 function show(next: State | null) {
-  current = next;
+  const rows = next?.data && next.record.topics.find(t => t.id === next.topic)?.rows;
+  // A topic opens on its first row, and Help follows the marked row.
+  const first = rows?.some(row => row.id === next!.chosen) ? undefined : rows?.[0];
+  current = next && first ? { ...next, chosen: first.id } : next;
+  if (first) tell(first, false);
   for (const listener of listeners) listener();
+}
+
+function tell(row: RecordRow, here: boolean) {
+  const { record, data } = current!;
+  post('select', { page: record.page, table: record.id, row: data!.row, column: row.column ?? '', here });
 }
 
 /** Another page is open: its next record opens the topic that the window names. */
@@ -32,17 +41,14 @@ export function takeRecord(record: ToPage['record']) {
   show({ record, topic, data: same?.data, chosen: topic === previous ? same?.chosen : undefined, focus: same?.focus ?? 0 });
 }
 
-function change(topic: string) {
+function change(topic: string, chosen?: string, asked = false) {
   if (!current || current.topic === topic || !current.record.topics.some(t => t.id === topic)) return;
   const { record } = current;
-  show({ ...current, topic, chosen: undefined });
-  return record;
+  if (asked) post('topic', { page: record.page, table: record.id, topic });
+  show({ ...current, topic, chosen });
 }
 
-export function open(id: string) {
-  const record = change(id);
-  if (record) post('topic', { page: record.page, table: record.id, topic: id });
-}
+export function open(id: string, chosen?: string) { change(id, chosen, true); }
 
 export function takeTopic({ page, topic }: ToPage['topic']) {
   if (current?.record.page === page) change(topic);
@@ -74,9 +80,8 @@ export function recordCells(message: ToPage['rows' | 'answer']) {
 
 export function choose(row: RecordRow) {
   if (!current?.data) return;
-  const { record, data } = current;
   show({ ...current, chosen: row.id, focus: current.focus + 1 });
-  post('select', { page: record.page, table: record.id, row: data.row, column: row.column ?? '', here: true });
+  tell(row, true);
 }
 
 export function recordGo(place: ToPage['go']) {
@@ -85,7 +90,7 @@ export function recordGo(place: ToPage['go']) {
     const topic = current.record.topics.find(t => t.rows?.some(matches(place.column)));
     const row = topic?.rows?.find(matches(place.column));
     if (!topic || !row) return true;
-    open(topic.id);
+    open(topic.id, row.id);
     choose(row);
   } else show({ ...current, focus: current.focus + 1 });
   return true;
