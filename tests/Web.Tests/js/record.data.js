@@ -49,3 +49,17 @@ export const searchable = { ...settings, undo: true, topics: [
     items: [{ id: 'H7', group: 'Warm', title: 'Rate', words: 'Flow', options: ['Low', 'High'], chosen: 0, usual: 0 }],
   } },
 ] };
+
+const choice = { group: 'First', options: ['On', 'Off'], chosen: 0, usual: 0 };
+export const choices = { ...settings, opening: 'b', topics: [
+  searchable.topics[0],
+  { ...settings.topics[1], title: 'Warnings', own: 1, choices: {
+    name: 'Warning', value: 'Show', usual: 'Recommended', one: 'rule', all: 'All groups',
+    note: 'These choices only affect what you see.', line: '1 off · 1 always on',
+    items: [
+      { ...choice, id: 'A-01', title: 'Air flow', words: 'The rate exceeds the limit.', note: 'Info' },
+      { ...choice, id: 'A-02', title: 'Speed', words: 'The speed varies.', options: ['Low', 'Medium', 'High'], chosen: 1 },
+      { ...choice, id: 'B-01', title: literal, words: literal, group: 'Second', always: 'Always on', options: [], chosen: -1, usual: -1 },
+    ],
+  } },
+] };

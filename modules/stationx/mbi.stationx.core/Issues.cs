@@ -168,6 +168,7 @@ namespace mbi.stationx.core
     {
         internal const string TableMissing = "T-01";
         internal const string ColumnMissing = "T-02";
+        internal const string SettingRepeated = "T-03";
         internal const string NotUsed = "T-04";
         internal const string TableCopy = "T-08";
         internal const string ValueImpossible = "C-04";
@@ -175,6 +176,8 @@ namespace mbi.stationx.core
         internal const string RequiredBlank = "C-02";
         internal const string ErrorValue = "C-03";
         internal const string UnknownChoice = "C-06";
+        internal const string Tolerance = "G-01";
+        internal const string StartIncomplete = "H-01";
         internal const string ElementFieldsDoNotFit = "H-02";
         internal const string ElementLength = "H-03";
         internal const string ClothoidJointRadius = "H-04";
