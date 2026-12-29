@@ -611,12 +611,14 @@ namespace Window.WebView.Tests
                     {
                         Assert.Equal(0, NtSuspendProcess(browser.Handle));
                         Until(() => watch.Silent >= TimeSpan.FromSeconds(2));
+                        watch.Silent = TimeSpan.Zero;
                         held().AskAnew();
                         Assert.True(watch.Silent >= TimeSpan.FromSeconds(2));
                         NtResumeProcess(browser.Handle);
                     }
 
                     Until(() => held().Answered);
+                    watch.Silent = TimeSpan.FromSeconds(9);
                     held().AskAnew();
                     Assert.Equal(TimeSpan.Zero, watch.Silent);
                     Assert.Equal(1, ready[0]);

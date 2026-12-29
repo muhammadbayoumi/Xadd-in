@@ -127,8 +127,8 @@ namespace Window.WebView.Tests
             });
         }
 
-        // Two seconds of three were missed, so it is asked after a second and a half, and answers. Stuck from two seconds on, it has one and
-        // three again: five and a half in all, and not three and a half.
+        // Two seconds of three were missed, so it is asked after a second and a half, and answers; a second later it answers again. Stuck
+        // after that, it has its whole time: more than five in all, and not three and a half.
         [Fact]
         public void A_browser_whose_window_answered_during_the_hold_has_its_whole_time_again()
         {
@@ -143,7 +143,7 @@ namespace Window.WebView.Tests
                     Assert.True(said.WaitOne(20000));
                     Assert.InRange(clock.ElapsedMilliseconds, 5000, 20000);
                 }
-            }, () => clock.ElapsedMilliseconds > 2000);
+            }, () => clock.ElapsedMilliseconds > 2700);
         }
 
         [Fact]
