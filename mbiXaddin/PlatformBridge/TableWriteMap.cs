@@ -395,6 +395,19 @@ namespace mbiXaddin.PlatformBridge
         internal static WriteResult NoRoom(string header, string sheetName) => WriteResult.Fail(WriteOutcome.NoColumn,
             "The column '" + header + "' has no room on the sheet '" + sheetName + "': something stands to the right of the table, or the sheet ends there. Make room, then try again.");
 
+        /// <summary>Whether Excel takes a plan's rows under a filter (#2697, seen in Excel on 2026-12-29): none out, and in at the table's end only.</summary>
+        internal static bool TakesRows(TableWritePlan plan) => plan.Deletes.Count == 0 && plan.Inserts.All(insert => insert.AtEnd);
+
+        /// <summary>
+        /// Rows of the table are hidden, and what was asked for spans them (#2697): cells of several rows at once, a row to delete, or one to add above the end.
+        /// Nothing was written.
+        /// </summary>
+        /// <param name="sheetName">The table's sheet.</param>
+        /// <param name="isFiltered">Whether a filter hides them; else they are hidden by hand.</param>
+        internal static WriteResult RowsHidden(string sheetName, bool isFiltered) => WriteResult.Fail(WriteOutcome.RowsHidden,
+            isFiltered ? "The table on the sheet '" + sheetName + "' is filtered in Excel, so this could go into the wrong rows. Clear its filter in Excel, then try again."
+                       : "Some of these rows are hidden in Excel, on the sheet '" + sheetName + "', so this could go into the wrong rows. Show them in Excel, then try again.");
+
         /// <summary>Excel refused to add a column, and gives no reason.</summary>
         internal static WriteResult NotAdded(string header, string sheetName) => WriteResult.Fail(WriteOutcome.NoColumn,
             "Excel did not add the column '" + header + "' on the sheet '" + sheetName + "'. If a cell is being edited there, finish it. If cells to the right of the table are merged, unmerge them. Then try again.");

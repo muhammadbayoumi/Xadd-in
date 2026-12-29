@@ -165,7 +165,7 @@ namespace mbi.platform.editing
                 open.Add(range);
             }
 
-            double wide = leftMm + Millimetres(columnsMm.Sum(mm => (long)Pixels(mm)));
+            double columns = Millimetres(columnsMm.Sum(mm => (long)Pixels(mm))), wide = leftMm + columns;
             if (wide > PaperWidth)
                 throw new ArgumentException("The columns are " + wide.ToString("0.00", CultureInfo.InvariantCulture)
                                             + " mm wide with the left margin, over A4's 210 mm.", nameof(columnsMm));
@@ -187,6 +187,7 @@ namespace mbi.platform.editing
             PageRows = pageRows.ToList().AsReadOnly();
             LeftMm = leftMm;
             TopMm = topMm;
+            PrintPercent = Math.Max(LeastPercent, (int)Math.Min(100, Math.Floor(100 * (PaperWidth - leftMm) / (columns * PrinterWider))));
         }
 
         /// <summary>The sheet's name, under Excel's rules for a sheet's.</summary>
@@ -212,6 +213,21 @@ namespace mbi.platform.editing
 
         /// <summary>The top margin in mm.</summary>
         public double TopMm { get; }
+
+        /// <summary>
+        /// How large the page is printed, in whole percent: under 100 where the columns, as wide as a printer may make them, would not all stand on A4 beside
+        /// the left margin (#2936). Excel puts the last ones onto a page of their own then. On the screen the sheet is as it was. It is no part of the
+        /// <see cref="Fingerprint"/>: a sheet that is there already only gets its size.
+        /// </summary>
+        public int PrintPercent { get; }
+
+        // How much wider than on the screen a printer may make a column: an allowance, no law of Excel's. Excel keeps a width in digits of the workbook's font, and a
+        // screen rounds a digit to whole pixels: 7.43 of Calibri 11 to 7. Measured in Excel's PDF at 600 dots an inch, on 2026-12-29: 1.08. A coarser printer, which
+        // rounds a digit to 24 of its 300 dots, would come to 1.10. The rest is room for the edge that a printer cannot reach, and for another font.
+        private const double PrinterWider = 1.14;
+
+        // The least that Excel's page set-up takes.
+        private const int LeastPercent = 10;
 
         /// <summary>
         /// What a length in mm is in Excel's whole pixels, 96 to an inch, rounded half away from zero and at least 1. Both

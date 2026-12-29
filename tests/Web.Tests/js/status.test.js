@@ -59,11 +59,11 @@ test('A narrow line keeps the signs and first words', async () => {
   const items = [item('ok', 'No errors', 'success', { opensTab: 'issues' }), item('saved', 'Saved', 'success'), item('a', 'Calculate · inputs changed · twice', 'neutral', { action: action(31) }),
     item('n', 'Run', 'neutral', { action: action(32) })];
   const { page, shown } = await openStatus(items, 520);
-  const seen = () => shown().filter((each) => !each.matches('.status-project')).map((each) => {
+  const seen = () => shown().map((each) => {
     const words = each.querySelector('.cut'), dot = each.querySelector('.status-dot');
     return [words.getBoundingClientRect().width > 1 ? words.innerText : '', each.querySelector('svg')?.getBoundingClientRect().width ?? 0, dot?.checkVisibility() ? dot.getBoundingClientRect().width : 0];
   });
-  const names = () => shown().filter((each) => !each.matches('.status-project')).map((each) => each.ariaLabel ?? each.querySelector('.cut').textContent);
+  const names = () => shown().map((each) => each.ariaLabel ?? each.querySelector('.cut').textContent);
   const whole = [['No errors', 16, 0], ['Saved', 16, 0], ['Calculate · inputs changed · twice', 0, 0], ['Run', 0, 0]];
   const signs = [['', 16, 0], ['', 16, 0], ...whole.slice(2)], short = [['', 16, 0], ['', 16, 0], ['Calculate', 0, 6], ['Run', 0, 0]];
   for (const [width, wanted] of [[520, whole], [519, signs], [420, signs], [419, short], [520, whole]]) {
@@ -85,20 +85,29 @@ test('Words give way before a button does', async () => {
   const { page, get, shown, cut } = await openStatus([item('c', 'Calculate · inputs changed', 'neutral', { action: action(31) }), item('e', '1 error · 2 warnings', 'error', { opensTab: 'issues' }), item('s', 'Saved Level 3 ducts - D-01 - Sheet 2.pdf.')]);
   for (const width of [600, 320]) {
     await resize(page, width, 400);
-    const [calculate, errors, saved] = shown().slice(-3), line = get('.status').getBoundingClientRect();
+    const [calculate, errors, saved] = shown(), line = get('.status').getBoundingClientRect();
     equal([width, calculate.innerText.startsWith('Calculate'), calculate.getBoundingClientRect().left >= line.left + 8, saved.getBoundingClientRect().right <= line.right - 8], [width, true, true, true]);
     equal([width, cut(calculate), errors.innerText, cut(errors)], [width, false, '1 error · 2 warnings', false]);
-    equal([width, cut(saved)], [width, true]);
+    equal([width, cut(saved)], [width, width === 320]);
   }
   // A sign that is words is never cut away.
   equal(errorsSign(get), 16);
 });
 const errorsSign = (get) => get('[data-tone="error"] > svg').getBoundingClientRect().width;
 
+test('Save, calculate and warnings fit beside a pane', async () => {
+  const { shown, cut } = await openStatus([
+    item('s', 'Unsaved changes', 'neutral', { action: action(30) }),
+    item('c', 'Calculate · inputs changed', 'neutral', { action: action(31) }),
+    item('w', '31 warnings', 'warning', { opensTab: 'issues' }),
+  ], 320);
+  equal(shown().map(cut), [false, false, false]);
+});
+
 test('Two long buttons share what is missing', async () => {
   const long = 'A very long state of the project that no window has room for';
   const { get, shown } = await openStatus([item('w', 'Words'), item('i', 'Words with a sign', 'info'), item('p', long, 'warning', { opensPage: 'losses' }), item('t', long, 'error', { opensTab: 'issues' })], 320);
-  const line = get('.status').getBoundingClientRect(), [, words, page, tab] = [shown()[0], ...shown().slice(-3)];
+  const line = get('.status').getBoundingClientRect(), [, words, page, tab] = shown();
   equal([words.getBoundingClientRect().width, Math.round(page.getBoundingClientRect().width - tab.getBoundingClientRect().width), tab.getBoundingClientRect().right <= line.right - 8, shown()[0].getBoundingClientRect().left >= line.left + 8], [32, 0, true, true]);
 });
 

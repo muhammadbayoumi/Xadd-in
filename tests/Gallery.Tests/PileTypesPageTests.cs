@@ -180,6 +180,26 @@ namespace Gallery.Tests
             (IEnumerable<string>)typeof(PilesPageTests).GetMethod("Faults", BindingFlags.NonPublic | BindingFlags.Static)
                 .Invoke(null, new object[] { page, state, look, width });
 
+        [RealBrowserTheory]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
+        [InlineData("supabase.light")]
+        [InlineData("supabase.dark")]
+        public void Value_key_beside_Drawing(string look) => Run("01-simple-pile.xlsx", p =>
+        {
+            Open(p);
+            p.Click("document.querySelector('.top [aria-label=\"Side pane\"]')");
+            Until(() => p.Is("!!document.querySelector('.drawing svg')"));
+            Assert.True(p.Is("[...document.querySelectorAll('td[data-kind=derived]')].some(c => c.textContent === 'OK' && !c.querySelector('svg'))"));
+            foreach (int width in new[] { 1100, 600, 1600 })
+            {
+                p.Size(width, width == 600 ? 400 : 640);
+                Until(() => p.Is("document.querySelector('.table-kinds').hidden") == (width == 600));
+                Assert.Empty(Faults(p, "kinds", look, width));
+                File.WriteAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, $"kinds-{look}-{width}.png"), p.Picture());
+            }
+        }, look);
+
         [RealBrowserFact]
         public void Last_type() => Run(Tower, p =>
         {
