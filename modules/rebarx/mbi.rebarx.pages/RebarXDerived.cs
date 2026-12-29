@@ -56,6 +56,28 @@ namespace mbi.rebarx.ui
         /// <param name="piles">Piles as read, or null where it was not read.</param>
         internal static IReadOnlyList<BlankFallback> TypeFallbacks(TableSnapshot settings, TableSnapshot piles)
         {
+            Func<string, Func<string, CellValue>, CellValue> blank = TypeBlanks(settings, piles);
+            BlankFallback Of(string column, string words, FallbackKind kind = FallbackKind.Inherited) =>
+                new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, column), row => blank(column, header => row[header]), words, kind);
+            var fallbacks = new List<BlankFallback>
+            {
+                Of(PileTables.Cover, RebarXColumnWords.Cover),
+                Of(PileTables.BottomCover, RebarXColumnWords.BottomCover),
+                Of(PileTables.PileCount, RebarXColumnWords.PileCount, FallbackKind.Derived),
+            };
+            if (!RebarXTables.IsLeftOut(PileTables.Types, PileTables.CslTubes))
+                fallbacks.Add(Of(PileTables.CslTubes, RebarXColumnWords.CslTubes, FallbackKind.Derived));
+            return fallbacks;
+        }
+
+        /// <summary>
+        /// What a type's blank cell takes, by the column's id and the row's cells by header; an empty value where it takes none. The
+        /// table's italics and Properties both show it (#2959).
+        /// </summary>
+        /// <param name="settings">Settings as read, or null where it was not read.</param>
+        /// <param name="piles">Piles as read, or null where it was not read.</param>
+        internal static Func<string, Func<string, CellValue>, CellValue> TypeBlanks(TableSnapshot settings, TableSnapshot piles)
+        {
             CellValue cover = SettingsCover(settings);
             CellValue bottomCover = settings != null && settings.Rows.Count > 0
                 ? settings.Rows[0][RebarXTables.HeaderOf(PileTables.Settings, PileTables.BottomCover)]
@@ -66,28 +88,20 @@ namespace mbi.rebarx.ui
             else if (bottomCover.Kind != CellKind.Number) bottomCover = CellValue.Empty;
             Func<CellValue, CellValue> count = TypeCount(piles);
             string typeColumn = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
-            var fallbacks = new List<BlankFallback>
+            string diameterColumn = RebarXTables.HeaderOf(PileTables.Types, PileTables.Diameter);
+            return (column, cell) =>
             {
-                new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover), row => cover, RebarXColumnWords.Cover),
-                new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.BottomCover), row => bottomCover,
-                                  RebarXColumnWords.BottomCover),
+                if (column == PileTables.Cover) return cover;
+                if (column == PileTables.BottomCover) return bottomCover;
                 // Piles' piles hold the count only where Piles names the type; a type it does not name shows nothing.
-                new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount), row => count(row[typeColumn]),
-                                  RebarXColumnWords.PileCount, FallbackKind.Derived),
-            };
-            if (!RebarXTables.IsLeftOut(PileTables.Types, PileTables.CslTubes))
-            {
+                if (column == PileTables.PileCount) return count(cell(typeColumn));
+                if (column != PileTables.CslTubes) return CellValue.Empty;
                 // By the core's own rule; none where the Diameter is blank, no number, or outside V-01's range.
-                string diameterColumn = RebarXTables.HeaderOf(PileTables.Types, PileTables.Diameter);
-                fallbacks.Add(new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), row =>
-                {
-                    CellValue diameter = row[diameterColumn];
-                    return diameter.Kind == CellKind.Number && diameter.Number > 0 && diameter.Number <= PileTables.MaxDiameter
-                        ? CellValue.FromNumber(CslTubes.Count(diameter.Number, null))
-                        : CellValue.Empty;
-                }, RebarXColumnWords.CslTubes, FallbackKind.Derived));
-            }
-            return fallbacks;
+                CellValue diameter = cell(diameterColumn);
+                return diameter.Kind == CellKind.Number && diameter.Number > 0 && diameter.Number <= PileTables.MaxDiameter
+                    ? CellValue.FromNumber(CslTubes.Count(diameter.Number, null))
+                    : CellValue.Empty;
+            };
         }
 
         /// <summary>
