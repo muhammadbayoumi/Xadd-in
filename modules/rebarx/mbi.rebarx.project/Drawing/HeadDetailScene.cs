@@ -322,6 +322,9 @@ namespace mbi.rebarx.ui.drawing
             {
                 // A line drawn down has its left on +x, so an offset out to the left is negative.
                 notes.Add(Dim(pile, paper, -half, top, soffit, ThicknessOutMm, type.Cap.Thickness));
+                if (type.Cap.Embedment > 0)
+                    notes.Add(new Dimension(pile, paper.P(-half, 0), paper.P(-half, soffit), -3.5 * paper.Mm, DetailParts.Length(type.Cap.Embedment), RebarXSheet2.TextMm, SizeUnit.Paper,
+                                            paper.P(-half - 3.5, soffit - 4), PileRoles.Annotation));
                 // PILE CAP over the bars, or beside them where they leave it no room, or over the cap where it is too thin for two lines.
                 double over = top - projection / sc;
                 bool thin = Thin(type, sc);
@@ -345,6 +348,13 @@ namespace mbi.rebarx.ui.drawing
                 notes.Add(new Dimension(new EntityRef(PileEntities.Bar, mark), paper.P(x, 0), paper.P(x, -first / sc), -(x - line) * paper.Mm,
                                         DetailParts.Length(first), RebarXSheet2.TextMm, SizeUnit.Paper,
                                         paper.P(line, Math.Min(soffit, -first / sc) - FirstTieDownMm), PileRoles.Annotation));
+            }
+            if (type.Cover > 0)
+            {
+                double y = foot + 6, start = -face - 2, end = start - DetailParts.Width(DetailParts.Length(type.Cover));
+                notes.Add(new Dimension(pile, paper.P(-face, y), paper.P(-face + type.Cover / sc, y), 0, DetailParts.Length(type.Cover), RebarXSheet2.TextMm, SizeUnit.Paper,
+                                        paper.P((start + end) / 2, y), PileRoles.Annotation, DimensionTextSide.Above, false));
+                notes.Add(new Polyline(pile, new[] { paper.P((start + end) / 2, y), paper.P(end, y) }, false, DetailParts.Leader));
             }
             notes.Add(new Label(pile, paper.P(-half - ThicknessOutMm, -plan.Foot + 0.2), Name + "   " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm,
                                 SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));

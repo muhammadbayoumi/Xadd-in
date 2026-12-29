@@ -44,12 +44,12 @@ namespace mbi.rebarx.ui.drawing
                 if (high != low) _levels.Add(("TO", low, toe / down));
             }
             // The cap's break line, its zigzag included, stands past the texts, which are written on the cap.
-            _past = type.Cap == null ? 0 : ElevationScene.ZigzagMm(type, ratio);
+            _past = 0;
             // Leave the same end allowance as the other sheet words, even when the font is unavailable.
             double full = _levels.Max(l => Math.Max(Width(l.Name + " " + l.Value), _width(l.Name + " " + l.Value)));
             _compact = _face + 34.9 + 1.8 + full + PileBottom.CapitalsMm + _past > reach / ratio;
             _mark = _compact ? 31.2 : 34.9;
-            _room = reach / ratio - _face - _mark - 1.8 - (type.Cap == null ? 0 : PileBottom.CapitalsMm + _past);
+            _room = reach / ratio - _face - _mark - 1.8;
         }
 
         internal double LeftMm(bool planning) => _face + _mark + 1.8 + Rows(planning).Max(r => r.Lines.Max(_width)) + PileBottom.CapitalsMm + _past;
@@ -103,6 +103,7 @@ namespace mbi.rebarx.ui.drawing
                     if (soffit >= 0 && soffit < row.Lines.Length * Pitch) hang += soffit;
                 }
                 Line(_mark - 1.5, right + row.Lines.Max(_width), row.Depth);
+                if (row.Lines[0].StartsWith("CAP TOP", StringComparison.Ordinal)) Line(ElevationScene.CapOutMm + 1, _mark - 1.5, row.Depth);
                 Point2 point = P(_mark, row.Depth);
                 notes.Add(Mark(pile, point.X, point.Y, _ratio / 1000, _down / 1000));
                 for (int i = 0; i < row.Lines.Length; i++)

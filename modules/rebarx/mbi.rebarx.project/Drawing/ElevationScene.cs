@@ -225,7 +225,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 double half = CapHalfWidth(type, across, capReach, paperRatio);      // mm
                 // On paper the levels stand on the cap, so its left break goes past them: through a minus, it would strike it out.
-                double left = paperRatio.HasValue
+                double left = false
                     ? Math.Max(half, new ZoneChains(type, paperRatio.Value, mm, toe, capReach ?? double.PositiveInfinity).LeftMm(false) * paperRatio.Value - Zigzag * across) : half;
                 layers.Add(new Layer("cap", PileRoles.Concrete, Cap(pile, type, left, half, across, tall), 0));
                 texts.AddRange(CapTexts(pile, type, half, across, tall, paperRatio));
@@ -890,7 +890,7 @@ namespace mbi.rebarx.ui.drawing
                 else words.Add(BarLabels.Of(spiralMarks, null, stretch.Bar.Bar, type.ShapeReference, stretch.Bar.B.Value, null));
                 if (stretch.From > firstFrom + Slack && (insideTops || type.Cages.Take(type.Cages.Count - 1).Any(cage => Math.Abs(cage.To - stretch.From) <= Slack)))
                     words.Add("TOP " + Level(type, stretch.From));
-                if (turns) words.AddRange(SpiralWinding.Lines(SpiralWinding.Words(type, stretch), RebarXSheet2.CalloutRoomMm));
+                if (false) words.AddRange(SpiralWinding.Lines(SpiralWinding.Words(type, stretch), RebarXSheet2.CalloutRoomMm));
                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, stretch.Mark), words.ToArray(), places, (stretch.From + stretch.To) / 2));
             }
 
@@ -904,8 +904,7 @@ namespace mbi.rebarx.ui.drawing
                 {
                     hasLastGap |= lastGap != null;
                     string label = BarLabels.Of(new[] { mark }, rings.Length, zone.Bar, type.ShapeReference, null, null) + (firstGap == null ? "" : " @" + firstGap);
-                    var words = new List<string> { lastGap == null ? label : label + "," };
-                    if (lastGap != null) words.Add("LAST " + lastGap);
+                    var words = new List<string> { label };
                     if (cageRings && ringTops && rings[0].At > highestRing) words.Add("TOP " + Level(type, rings[0].At));
                     double middle = runs.Length == 1 ? (zone.From + zone.To) / 2 : (rings[0].At + rings[rings.Length - 1].At) / 2;
                     callouts.Add(new Callout(new EntityRef(PileEntities.Bar, mark), words.ToArray(), clear.OnRings(rings), middle) { Axis = clear.AtAxis(rings) });
@@ -940,7 +939,7 @@ namespace mbi.rebarx.ui.drawing
             // the toe, into the toe detail's name (#1411); the callouts over it keep a line's pitch from it.
             double foot = type.Row.CageLength;
             string[] bottom = PileBottom.Words(type, (reach - type.Row.Diameter / 2) / across - CutBandMm - CalloutTextInMm);
-            if (bottom != null)
+            if (bottom != null && !bottom[0].StartsWith("BOTTOM COVER"))
             {
                 double middle = (foot + toe) / 2, first = Math.Min(middle, toe - ((bottom.Length - 1) * CalloutPitchMm + CalloutMm / 2) * down);
                 if (bottom.Length == 1) first = middle;
@@ -948,7 +947,7 @@ namespace mbi.rebarx.ui.drawing
                 foot = Math.Min(foot, first - CalloutPitchMm * down);
             }
 
-            if (type.Cover > 0)
+            if (type.Cover < 0)
             {
                 double face = type.Row.Diameter / 2, length = type.Row.CageLength;      // mm
                 callouts.Add(new Callout(pile, new[] { "COVER " + DetailParts.Length(type.Cover) }, new[] { (0.0, length, face) },
@@ -1506,6 +1505,7 @@ namespace mbi.rebarx.ui.drawing
         {
             double top = CapTop(type.Cap), soffit = Soffit(type.Cap);                                   // mm
             double down = Down(type, tall);                                                             // mm
+            if (paperRatio.HasValue) return new List<Primitive>();
             if (paperRatio.HasValue)
             {
                 double mm = paperRatio.Value / 1000, end = Math.Min(half - 8 * across, half - 1.5 * paperRatio.Value) + 1.1 * paperRatio.Value;
@@ -1586,6 +1586,7 @@ namespace mbi.rebarx.ui.drawing
         // longest of them, "CAP TOP" and a level of six figures, 41.5 mm in Segoe UI at the sheet's text height, and 2.5 mm
         // clear of the face. The session's own. The tests measure the words in the font.
         private const double CapInset = 14, CapWordsMm = 44;
+        internal const double CapOutMm = 9.5;
 
         // How far a break line's zigzag stands out from the line, either way, in the page's pixels.
         private const double Zigzag = 4;
@@ -1602,7 +1603,7 @@ namespace mbi.rebarx.ui.drawing
         private static double CapHalfWidth(PileTypeSchedule type, double across, double? reach, double? paperRatio)
         {
             double room = CapRoom * across;
-            if (paperRatio.HasValue) room = Math.Max(room, CapInset * across + CapWordsMm * paperRatio.Value);
+            if (paperRatio.HasValue) room = CapOutMm * paperRatio.Value;
             double face = type.Row.Diameter / 2, half = face + room;
             return reach.HasValue ? Math.Max(face, Math.Min(half, reach.Value - Zigzag * across)) : half;
         }
@@ -1616,7 +1617,7 @@ namespace mbi.rebarx.ui.drawing
             double toe = type.Row.CageLength + PileBottom.Depth(type, type.Row.CageLength / down);
             double column = new ZoneChains(type, ratio, down, toe, available * ratio).LeftMm(true);
             double across = type.Row.Diameter / PageWidth;
-            return type.Cap == null ? column : Math.Max(column, (type.Row.Diameter / 2 + (CapInset + Zigzag) * across) / ratio + CapWordsMm + 0.5);
+            return true ? column : Math.Max(column, (type.Row.Diameter / 2 + (CapInset + Zigzag) * across) / ratio + CapWordsMm + 0.5);
         }
 
         /// <summary>The cap's top as a depth below the cut-off, mm (#788 issuecomment-7836615841): the soffit less the thickness.</summary>
