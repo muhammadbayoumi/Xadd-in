@@ -84,6 +84,21 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(RebarXSheet2.Inside.MaxY - 554, view.Transform.ToPaper(new Point2(0, toe)).Y, 6);
         }
 
+        // Every toe is higher than its own cage's bottom, where the drawn shaft ends: no toe's level may stand there (#3152).
+        [Theory]
+        [InlineData(-500.0, -500.0, 0)]
+        [InlineData(-500.0, -200.0, 0)]
+        // One pile reaches below its cage, and the shaft is drawn to its toe.
+        [InlineData(-500.0, 300.0, 1)]
+        public void Toes_above_their_cages_are_not_marked_at_the_cage_bottom_where_cut_offs_differ(double first, double second, int marks)
+        {
+            var type = Type(new double?[] { first, second }, cutOffs: new[] { -2.0, -3.0 });
+            Assert.Null(type.CutOff);
+            var words = Words(Elevation(type));
+            Assert.Equal(marks, words.Count(w => w.StartsWith("TOE ", StringComparison.Ordinal)));
+            Assert.Contains(words.Concat(ToeWords(type)), w => w.StartsWith("CAGE BOTTOM", StringComparison.Ordinal));
+        }
+
         [Theory]
         [InlineData(100.0, null, 75.0, "TOE \u221211.100|UNREINFORCED 100")]
         [InlineData(75.0, null, 75.0, "TOE −11.075")]

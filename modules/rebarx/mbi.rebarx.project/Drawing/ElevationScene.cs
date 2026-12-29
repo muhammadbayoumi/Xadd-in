@@ -1599,7 +1599,7 @@ namespace mbi.rebarx.ui.drawing
 
         // The shaft is drawn no shorter than the cage. Its foot cannot mark a higher toe.
         private static (string High, string Low)? ToeMarkLevels(PileTypeSchedule type)
-            => type.Toe != null && type.CutOff.HasValue && type.Toe.Least > type.CutOff.Value - type.Row.CageLength / 1000 + 1e-9
+            => type.ToeDepths != null && type.ToeDepths.Most < type.Row.CageLength / 1000 - 1e-9
                 ? null : ToeLevels(type);
 
         // Leave the mark at the cage bottom. When a short shaft puts the two

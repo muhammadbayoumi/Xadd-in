@@ -57,10 +57,16 @@ namespace RebarX.UI.Tests.Drawing
             foreach (ZoneLengths lengths in Enum.GetValues(typeof(ZoneLengths))) ZoneChainsTests.Check(type, "ways " + way, lengths);
         }
 
-        /// <summary>A toe above its cage's foot, which P-05 reports, is still written at its own depth.</summary>
+        /// <summary>A toe above its cage's foot, which P-05 reports, keeps its own depth, and has no mark at the foot, where it is not (#3152).</summary>
         [Fact]
-        public void A_toe_above_the_cage_s_foot_keeps_its_own_depth() =>
-            Assert.Contains("TOE \u22128.500", Words(PileBottomTests.Sheet(Type(below: new double?[] { -500, -500 }).WithLevels(VaryingLevels.FromCutOff)).Find("elevation")));
+        public void A_toe_above_the_cage_s_foot_keeps_its_own_depth()
+        {
+            PileTypeSchedule type = Type(below: new double?[] { -500, -500 }).WithLevels(VaryingLevels.FromCutOff);
+            Assert.Equal(("\u22128.500", "\u22128.500"), ElevationScene.ToeLevels(type));
+            string words = Words(PileBottomTests.Sheet(type).Find("elevation"));
+            Assert.DoesNotContain("TOE ", words);
+            Assert.Contains("CAGE BOTTOM \u22129.000", words);
+        }
 
         /// <summary>A cap's soffit level with the cut-off is a real level too where the cut-off is one.</summary>
         [Fact]
