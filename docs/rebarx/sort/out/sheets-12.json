@@ -1,0 +1,45 @@
+{
+  "1791": [
+    {
+      "point": "A key plan counts a row of piles as several rows when their northings differ by a few millimetres",
+      "verdict": "user",
+      "why": "Rows are still counted by exact northing. A user whose piles in one row differ by a few millimetres in northing gets the room of several rows, up to four: near the limit, up to four references more than needed move to the lists sheet.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 941,
+      "quote": "int rows = keyPlan.Select(k => k.Pile.Row.Y.Value).Distinct().Count();"
+    },
+    {
+      "point": "The comment's reason for the key plan's 34 mm least room is weak",
+      "verdict": "small",
+      "why": "The comment still justifies 34 mm by the N clearing the caption, but the N stands at the right side and the caption in the middle, so they need not meet. No user meets it; the line to change is the comment.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 938,
+      "quote": "// stands 7.5 mm above the foot, above the caption at 4 mm plus its capitals and descent."
+    },
+    {
+      "point": "A key plan of more than four rows is still drawn close together when the lists are long",
+      "verdict": "user",
+      "why": "The room is still capped at four rows. With long lists a plan of more rows is squeezed into the room of four, and in a tall plan a mark runs into the dot of the row above; the user gets a key plan that cannot be read cleanly.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 942,
+      "quote": "return Math.Max(34, 30 + 7 * (Math.Min(rows, 4) - 1));"
+    },
+    {
+      "point": "Typing pile coordinates can take a sheet away, and the refusal names the wrong list",
+      "verdict": "elsewhere",
+      "why": "The issue leaves the sentence's words to the messages plan. Since #2403 the lists are cut around the key plan's room and the rest goes to a lists sheet, so the drawing sheet stays. The raw sentence still names the references and the notes alone; the user reads NoSheetText's words.",
+      "issue": 296,
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 865,
+      "quote": "the references and the notes are too long."
+    },
+    {
+      "point": "No test checks how far apart printed key plan rows stand, and sheet 3 has none for the key plan's room",
+      "verdict": "small",
+      "why": "KeyPlanRoom now holds that marks clear the dots at the least room for 1, 2 and 4 even rows, but no test measures how far printed rows stand apart. The sections sheet's own tests pass no key plan, and none measures sheet 3's key plan room.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet3.cs",
+      "line": 142,
+      "quote": "var paper = RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan,"
+    }
+  ]
+}
