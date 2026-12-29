@@ -217,7 +217,9 @@ namespace Window.Web.Tests
             public event Action ContentChanged { add => pages.ContentChanged += value; remove => pages.ContentChanged -= value; }
             public event Action StatusChanged { add => pages.StatusChanged += value; remove => pages.StatusChanged -= value; }
             public event Action<PagePlace> Going { add => pages.Going += value; remove => pages.Going -= value; }
-            public event Action<string> BodyChanged { add => pages.BodyChanged += value; remove => pages.BodyChanged -= value; }
+            private Action<string> bodyChanged;
+            public event Action<string> BodyChanged { add { pages.BodyChanged += value; bodyChanged += value; } remove { pages.BodyChanged -= value; bodyChanged -= value; } }
+            public void TellBody(string id) => bodyChanged?.Invoke(id);
             public PageData Body(string id) => body(id);
             public PagePlace PlaceOf(string tableId, RowSnapshot row) => pages.PlaceOf(tableId, row);
             void IProductPages.Opened(string pageId) { }
