@@ -13,6 +13,9 @@ namespace mbi.platform.drawing
 
         /// <summary>Lines rising at 45° on the device, in its role's full colour, <see cref="Polygon.HatchSpacingDip"/> apart: a lap stretch on a shop drawing.</summary>
         Hatch45,
+
+        /// <summary>Its role's full colour, which hides what is under it: a small mark that must read at a glance, such as a level's triangle (#2953).</summary>
+        Opaque,
     }
 
     /// <summary>
@@ -58,7 +61,7 @@ namespace mbi.platform.drawing
         /// <param name="holes">The holes, each of three or more points; null or empty for none.</param>
         /// <param name="fillRole">The colour role the area is filled with; null for no fill.</param>
         /// <param name="stroke">How the loops are drawn; null for no stroke.</param>
-        /// <param name="pattern">How the fill is drawn: <see cref="FillPattern.Solid"/> or <see cref="FillPattern.Hatch45"/>.</param>
+        /// <param name="pattern">How the fill is drawn: one of <see cref="FillPattern"/>'s.</param>
         /// <exception cref="ArgumentNullException"><paramref name="outer"/> or a hole is null.</exception>
         /// <exception cref="ArgumentException">A loop has fewer than three points, the fill role is empty or white space, a stroke is empty, there is neither fill nor stroke, or a hatch is asked for with no fill role.</exception>
         /// <exception cref="ArgumentOutOfRangeException">A coordinate passes <see cref="Scene.MostCoordinate"/>, or the pattern is not one of <see cref="FillPattern"/>'s.</exception>
@@ -97,6 +100,9 @@ namespace mbi.platform.drawing
 
         /// <summary>How the fill is drawn; <see cref="FillPattern.Solid"/> for an area made without one.</summary>
         public FillPattern Pattern { get; }
+
+        /// <summary>How opaque its fill or its hatch's lines are drawn, from 0 to 1, everywhere a scene is drawn.</summary>
+        public double Opacity => Pattern == FillPattern.Solid ? FillOpacity : 1;
 
         /// <summary>How the loops are drawn, or null for no stroke.</summary>
         public StrokeStyle? Stroke { get; }

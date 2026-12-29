@@ -54,7 +54,6 @@ namespace mbi.platform.drawing
 
         private const double Tolerance = 0.25;                 // device pixels a chord may stray from its arc
         private const float AxisSlack = 0.01f;                 // device pixels a segment may lean and still count as axis-aligned (#677); the session's own
-        private static readonly int FillAlpha = (int)Math.Round(255 * Polygon.FillOpacity);
 
         private readonly DrawingPalette palette;
         private readonly Dictionary<int, Font> fonts = new Dictionary<int, Font>();
@@ -345,7 +344,7 @@ namespace mbi.platform.drawing
                     }
                     else
                     {
-                        using (var brush = new SolidBrush(Color.FromArgb(FillAlpha, palette.Of(DrawingRoles.ScreenFill(area.FillRole)))))
+                        using (var brush = new SolidBrush(Color.FromArgb((int)Math.Round(255 * area.Opacity), palette.Of(DrawingRoles.ScreenFill(area.FillRole)))))
                         {
                             g.FillPath(brush, path);
                         }

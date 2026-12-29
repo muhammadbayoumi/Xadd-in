@@ -789,7 +789,7 @@ namespace mbi.rebarx.ui.drawing
         /// Its dot stands on the front half nearest the middle where it crosses the axis clear of rings, or at the end
         /// of a partial half if clear. Without a place for the dot there is no callout.</item>
         /// <item>each run of one ring mark in a zone and cage names its mark, count and gaps between drawn rings, with TOP except for the
-        /// highest ring's run. A crowded column gives up the TOPs, then the spiral counts, then keeps the zone's runs by mark alone. The dot stands on the right
+        /// highest ring's run where it is level with the first turn. A crowded column gives up the TOPs, then the spiral counts, then keeps the zone's runs by mark alone. The dot stands on the right
         /// end of one of its rings, clear of the spiral's turns, nearest the run's middle or, for a single run, the zone's
         /// middle. A zone that placed no rings has no callout (#1581).</item>
         /// <item>a lap is one of the main bars' (<see cref="MainBarsScene.Laps"/>): two bars of a bar line where they
@@ -810,7 +810,7 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="reach">How far from the pile's axis its view's box reaches, mm.</param>
         /// <param name="across">How many of the model's mm a mm of paper is, across.</param>
         /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
-        /// <param name="ringTops">Whether to give the level of each cage's first ring. Give this up first.</param>
+        /// <param name="ringTops">Whether to give the level of the first ring of each cage below the first. Give this up first.</param>
         /// <param name="spiralCounts">Whether to count the bars of stretches sharing a mark. Give this up second.</param>
         /// <param name="cageRings">Whether to split ring marks by cage, as the head and toe details do. Give this up third.</param>
         /// <param name="byCage">Whether to name marks per cage and count partial laps.</param>
@@ -896,6 +896,10 @@ namespace mbi.rebarx.ui.drawing
 
             bool hasLastGap = false;
             double highestRing = type.Rings.Where(r => !r.Placement.InCap).Select(r => r.At).DefaultIfEmpty().Min();
+            // The head's detail gives the level of the first turn. A first ring that is not level with it, as where a ring is left out at the
+            // cage's end (#298), has its level nowhere else, so its TOP stays in a crowded column too.
+            double firstTurn = stretches.Where(s => !s.Bar.InCap).Select(s => s.Bar.From).DefaultIfEmpty(highestRing).Min();
+            bool ownLevel = Math.Abs(highestRing - firstTurn) > Slack;
             foreach (RingZoneRow zone in type.RingZones)
             {
                 var runs = (cageRings ? DetailParts.CageRuns(type, zone) : DetailParts.RingRuns(DetailParts.RingZone(type, zone).Rings.Where(r => !r.Placement.InCap), zone.Spacing))
@@ -906,7 +910,7 @@ namespace mbi.rebarx.ui.drawing
                     string label = BarLabels.Of(new[] { mark }, rings.Length, zone.Bar, type.ShapeReference, null, null) + (firstGap == null ? "" : " @" + firstGap);
                     var words = new List<string> { lastGap == null ? label : label + "," };
                     if (lastGap != null) words.Add("LAST " + lastGap);
-                    if (cageRings && ringTops && rings[0].At > highestRing) words.Add("TOP " + Level(type, rings[0].At));
+                    if (rings[0].At > highestRing ? cageRings && ringTops : ownLevel) words.Add("TOP " + Level(type, rings[0].At));
                     double middle = runs.Length == 1 ? (zone.From + zone.To) / 2 : (rings[0].At + rings[rings.Length - 1].At) / 2;
                     callouts.Add(new Callout(new EntityRef(PileEntities.Bar, mark), words.ToArray(), clear.OnRings(rings), middle) { Axis = clear.AtAxis(rings) });
                 }
@@ -1491,8 +1495,8 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// The cap's texts, written on it: CAP TOP and its level on the cap's left part, under its top; SOFFIT and its level on
         /// its right part, over its soffit, since the elevation writes the cut-off's level on the left and the soffit is only the
-        /// embedment below it; each with a level mark, a triangle 7 of the page's pixels wide and 6 tall whose point is on the
-        /// line, 8 pixels in from the break. Sheet 2 names the head's detail beside it (<see cref="HeadDetailScene"/>, #1359). Each level is written as
+        /// embedment below it. Each has a level mark on the pile's side of its text (#2953), a hollow triangle whose point is on
+        /// the line: on the screen 7 of the page's pixels wide and 6 tall. Sheet 2 names the head's detail beside it (<see cref="HeadDetailScene"/>, #1359). Each level is written as
         /// <see cref="Level"/> writes it.
         /// </summary>
         /// <param name="pile">What each text stands for: the type.</param>
@@ -1506,23 +1510,27 @@ namespace mbi.rebarx.ui.drawing
         {
             double top = CapTop(type.Cap), soffit = Soffit(type.Cap);                                   // mm
             double down = Down(type, tall);                                                             // mm
-            double left = -half + 8 * across, right = half - 8 * across;                                         // mm: the marks' points
             if (paperRatio.HasValue)
             {
-                right = Math.Min(right, half - 1.5 * paperRatio.Value);
-                double mm = paperRatio.Value / 1000;
+                double mm = paperRatio.Value / 1000, end = Math.Min(half - 8 * across, half - 1.5 * paperRatio.Value) + 1.1 * paperRatio.Value;
+                string words = "SOFFIT " + string.Join("\n", LevelLines(type, soffit));
+                double start = end - SheetFont.PrintedMm(words) * paperRatio.Value;
                 return new List<Primitive>
                 {
-                    ZoneChains.Mark(pile, right / 1000, -soffit / 1000, mm, down * PageWidth / type.Row.Diameter * mm),
-                    Text(pile, right - 1.8 * paperRatio.Value, soffit, "SOFFIT " + string.Join("\n", LevelLines(type, soffit)), LabelAlignment.BottomRight, true),
+                    ZoneChains.Mark(pile, (start - 1.8 * paperRatio.Value) / 1000, -soffit / 1000, mm, down * PageWidth / type.Row.Diameter * mm),
+                    Text(pile, start, soffit, words, LabelAlignment.BottomLeft, true),
                 };
             }
+            // A text starts or ends 8 px in from the break, at about 6 px a character, and its mark stands 6 px past it.
+            // A level on two lines, as on paper, keeps the mark off the pile (#2953).
+            string capTop = "CAP TOP " + string.Join("\n", LevelLines(type, top)), soffitText = "SOFFIT " + string.Join("\n", LevelLines(type, soffit));
+            double Mark(string text) => half - (14 + 6 * text.Split('\n').Max(line => line.Length)) * across;   // mm from the axis
             return new List<Primitive>
             {
-                LevelMark(pile, left, top, 6 * down, across),
-                Text(pile, -half + 14 * across, top + 3 * down, "CAP TOP " + Level(type, top), LabelAlignment.TopLeft, paperRatio.HasValue),
-                LevelMark(pile, right, soffit, -6 * down, across),
-                Text(pile, half - 14 * across, soffit - 3 * down, "SOFFIT " + Level(type, soffit), LabelAlignment.BottomRight, paperRatio.HasValue),
+                LevelMark(pile, -Mark(capTop), top, 6 * down, across),
+                Text(pile, -Mark(capTop) - 6 * across, top + 3 * down, capTop, LabelAlignment.TopRight, false),
+                LevelMark(pile, Mark(soffitText), soffit, -6 * down, across),
+                Text(pile, Mark(soffitText) + 6 * across, soffit - 3 * down, soffitText, LabelAlignment.BottomLeft, false),
             };
         }
 
@@ -1567,11 +1575,10 @@ namespace mbi.rebarx.ui.drawing
             return (Signed(-type.ToeDepths.Least), Signed(-type.ToeDepths.Most));
         }
 
-        /// <summary>A level mark: a filled triangle 7 of the page's pixels wide, its point at (x, at) and its base <paramref name="depth"/> below it, mm.</summary>
+        /// <summary>A level mark: a hollow triangle 7 of the page's pixels wide, as sheet 2's elevation has it, its point at (x, at) and its base <paramref name="depth"/> below it, mm.</summary>
         private static Primitive LevelMark(EntityRef pile, double x, double at, double depth, double across)
         {
-            return new Polygon(pile, new[] { Place(x, at), Place(x - 3.5 * across, at + depth), Place(x + 3.5 * across, at + depth) },
-                               null, PileRoles.Annotation, null);
+            return new Polyline(pile, new[] { Place(x, at), Place(x - 3.5 * across, at + depth), Place(x + 3.5 * across, at + depth) }, true, Tick);
         }
 
         // How far the cap is drawn outside each of the pile's faces, in the page's pixels: room for "CAP TOP" and a level of

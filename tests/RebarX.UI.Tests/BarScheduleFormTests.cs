@@ -34,7 +34,7 @@ namespace RebarX.UI.Tests
         [InlineData("01-simple-pile", "P1", "2800.0")]
         [InlineData("11-four-sections", "P1", null)]
         [InlineData("12-three-types", "P3", "1846.3")]
-        [InlineData("16-bundled-bars", "TP1", "20569.9")]
+        [InlineData("16-bundled-bars", "TP1", "20539.0")]
         public void Printed_rows_and_totals(string name, string mark, string total)
         {
             var project = Case(name);

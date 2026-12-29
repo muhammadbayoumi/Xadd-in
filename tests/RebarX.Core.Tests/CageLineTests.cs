@@ -355,7 +355,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Expect.Only(schedule, PileRules.RunOverStock, PileRules.BarsOutsideZone);
+            Expect.Only(schedule, PileRules.RunOverStock, PileRules.BarsOutsideZone, PileRules.CageEndRingLeftOut);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(16, p1.Lines.Count);
             for (int i = 0; i < 8; i++)

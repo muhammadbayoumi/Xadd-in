@@ -867,12 +867,12 @@ namespace RebarX.Core.Tests
         public void A_ring_where_the_larger_bars_end_sits_inside_them()
         {
             var input = new Input().WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20);
-            input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 16, 3462.5);   // 75, 3537.5, 7000, 10462.5, 12000; the T25 bars end at 7000
+            input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 16, 6925);   // 75, 7000, 12000; the T25 bars end at 7000
 
             PileSchedule schedule = input.Build();
 
             Expect.Only(schedule);
-            Assert.Equal(new[] { (3, 0.0, 7000.0, RingLength(25)), (2, 7000.0, 12000.0, RingLength(20)) }, Rings(schedule));
+            Assert.Equal(new[] { (2, 0.0, 7000.0, RingLength(25)), (1, 7000.0, 12000.0, RingLength(20)) }, Rings(schedule));
         }
 
         [Fact]
@@ -1975,7 +1975,7 @@ namespace RebarX.Core.Tests
             Assert.Equal(width == 25 ? SectionGap(count, 25) : SectionGap(count, 25, width - 25), Number(issue, "clear"), 9);
             Assert.Equal(110.0, Number(issue, "minimum"));
             Expect.Cell(issue.Cells.Single(), PileTables.Longitudinal, 0, PileTables.Count);
-            Expect.Only(schedule, PileRules.ClearSpacing, PileRules.RunOverStock);
+            Expect.Only(schedule, PileRules.ClearSpacing, PileRules.RunOverStock, PileRules.CageEndRingLeftOut);
         }
 
         [Fact]
@@ -1986,7 +1986,7 @@ namespace RebarX.Core.Tests
             PileSchedule at = Cage(18000, Input.With(minimum: clear + 5e-7), 0, 18000, 16, 25).Build();     // within the tolerance
             PileSchedule under = Cage(18000, Input.With(minimum: clear + 0.01), 0, 18000, 16, 25).Build();
 
-            Expect.Only(at, PileRules.RunOverStock);
+            Expect.Only(at, PileRules.RunOverStock, PileRules.CageEndRingLeftOut);
             Assert.Equal("pairs", Expect.Single(under, PileRules.ClearSpacing).Data["lap"]);
         }
 

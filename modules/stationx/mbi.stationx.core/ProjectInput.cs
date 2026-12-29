@@ -95,9 +95,10 @@ namespace mbi.stationx.core
 
         /// <summary>
         /// Every issue of the read, in this order: all of T1's, then all of T2's. T1's are the table locator's, then
-        /// C-05 for the formulas in the cells StationX reads, then those of its rows, then those of its settings in
-        /// the layout's order. T2's are the locator's, then C-05, then those of its rows in the sheet's order, then
-        /// H-05 for the No. cells that are blank or shared, then H-06 when there is no element row.
+        /// C-05 for the formulas in the cells StationX reads, when their values may be stale, then those of its rows,
+        /// then those of its settings in the layout's order. T2's are the locator's, then C-05 likewise, then those of
+        /// its rows in the sheet's order, then H-05 for the No. cells that are blank or shared, then H-06 when there is
+        /// no element row.
         /// </summary>
         public IReadOnlyList<Issue> Issues { get; }
     }

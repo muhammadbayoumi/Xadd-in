@@ -177,7 +177,7 @@ namespace mbi.platform.drawing
                 if (inside.Count > 0)
                 {
                     List<IReadOnlyList<Point2>> onPaper = inside.Select(loop => (IReadOnlyList<Point2>)loop.Select(paper.ToPaper).ToList()).ToList();
-                    drawn.Add(new Polygon(area.Entity, onPaper[0], onPaper.Skip(1).ToList(), area.FillRole, null, FillPattern.Solid));
+                    drawn.Add(new Polygon(area.Entity, onPaper[0], onPaper.Skip(1).ToList(), area.FillRole, null, area.Pattern));
                 }
             }
 

@@ -39,6 +39,42 @@ namespace Gallery.Tests
         [RealBrowserTheory]
         [InlineData("clay.light")]
         [InlineData("clay.dark")]
+        [InlineData("supabase.light")]
+        [InlineData("supabase.dark")]
+        public void Pile_drawings(string look) => Run("01-simple-pile.xlsx", p =>
+        {
+            void Save(string state)
+            {
+                p.Paint();
+                if (!string.IsNullOrEmpty(Folder))
+                    File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Folder).FullName, $"{look}-{state}.png"), p.Picture());
+            }
+            p.Size(1100, 720);
+            OpenPiles(p.Window);
+            p.Click("document.querySelector('.top [aria-label=\"Side pane\"]')");
+            Until(() => p.Is("!!document.querySelector('.pane .drawing svg')"));
+            Assert.Equal(332, p.Read<int>("document.querySelector('.pane').getBoundingClientRect().width"));
+            const string jumps = "[...document.querySelectorAll('.drawing-jumps [role=radio]')]";
+            Assert.Equal("Plan,Elevation,Sections,Head and toe", p.Read<string>(jumps + ".map(b=>b.textContent).join()"));
+            Assert.True(p.Is(jumps + "[0].ariaChecked==='true'"));
+            Save("piles");
+            p.Click(Nav("Cage"));
+            Until(() => p.Is(jumps + "[1].ariaChecked==='true'"));
+            Save("cage");
+            p.Click(jumps + "[3]");
+            Until(() => p.Is(jumps + "[3].ariaChecked==='true'"));
+            Assert.Equal(2, p.Read<int>("document.querySelectorAll('.pane [data-print] svg').length"));
+            Save("ends");
+            p.Click("document.querySelector('.pane [aria-label=Move]')");
+            Until(() => p.Is("!!document.querySelector('.menu:popover-open')"));
+            p.Click("document.querySelector('.pane [role=menuitemcheckbox]')");
+            Until(() => p.Is("document.querySelector('.drawing-column').clientWidth > 0"));
+            Save("expanded");
+        }, look);
+
+        [RealBrowserTheory]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
         public void Omitted_type(string look)
         {
             Run("01-simple-pile.xlsx", p =>

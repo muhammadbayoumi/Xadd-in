@@ -23,7 +23,7 @@ namespace mbi.rebarx.ui.results
         {
             TypeMarkTooLong, CageShorterThanDiameter, ProjectNameTooLong,
             ZonesDoNotCover, BundleChange, BarsContinue, TransverseAboveToe, SpiralPitchRounded, RingGapsDiffer,
-            BarsOutsideZone, TransverseAtHead, RingLongerThanStock, LapTooShort, LastBarHalfLap, LapOnLap,
+            BarsOutsideZone, TransverseAtHead, CageEndRingLeftOut, RingLongerThanStock, LapTooShort, LastBarHalfLap, LapOnLap,
             RunOverStock, ConcreteGradeAsCube, BundleLapShort, CageSplitByStock, CageOverLimit, AutomaticProjection,
             BundleStaggerShort, BundleLapsLevel, SpiralLapPastJoint, RingLapRounded, ClearSpacing,
             DetailingBarCount, DetailingLeastSteel, DetailingTopLength, DetailingTieSize, DetailingEndTurns,
