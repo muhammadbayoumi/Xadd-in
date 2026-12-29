@@ -151,6 +151,41 @@ namespace Window.Web.Tests
             Assert.Equal(CellValue.FromText("Level 3 ducts"), Name());
         }
 
+        // A join with the file, or a change in Excel, can take the one row away and bring it back.
+        [Fact]
+        public void Settings_whose_row_goes_away_keeps_its_session_and_shows_it_again()
+        {
+            var project = Ducts(DuctX.SettingsPage);
+            Run();
+            var session = view.SessionOf("settings");
+            var row = project.Edits.Current.Tables["settings"].Rows.Single();
+            project.Edits.Submit(new EditBatch("Delete").DeleteRow("settings", new RowRef(row.Key, row.SheetRow)));
+            Assert.NotEmpty(Run());
+            Assert.Empty(session.Rows);
+            Assert.Equal(FrameAnswer.Done, Type(1, At(project, DuctX.SettingsPage), 1, "Project name", "Late", "settings"));
+            Run();
+            Assert.Empty(project.Edits.Current.Tables["settings"].Rows);
+            project.Edits.Undo();
+            Run();
+            Assert.Same(session, view.SessionOf("settings"));
+            Assert.Equal("Level 3 ducts", session.CellsOf(Assert.Single(session.Rows)).First().Text);
+        }
+
+        [Fact]
+        public void A_refused_setting_stands_after_the_page_was_left()
+        {
+            var project = Ducts(DuctX.SettingsPage);
+            Run();
+            Type(1, At(project, DuctX.SettingsPage), 1, "Air density", "abc", "settings");
+            Run();
+            foreach (string page in new[] { "ducts", DuctX.LossesPage, "ducts", DuctX.SettingsPage })
+            {
+                frame.Open(project.Key, page);
+                if (page != DuctX.SettingsPage) Run();
+            }
+            Assert.Contains(Run(), m => m.StartsWith("{\"t\":\"table\"") && m.Contains(@"""Level 3 ducts"",""abc""") && m.Contains(@"""state"":""refused"""));
+        }
+
         [Fact]
         public void Settings_refuses_text_in_air_density_with_the_columns_reason()
         {

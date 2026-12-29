@@ -37,7 +37,7 @@ namespace mbi.window.web
         {
             string next = frame.ProjectKey == null || frame.PageId == null ? null : WindowFrame.PlaceOf(frame.ProjectKey, frame.PageId);
             bool results = frame.PageBody is ResultsBody;
-            bool clear = last.Count > 0 && !results && !(frame.PageBody is TablesBody);
+            bool clear = last.Count > 0 && !results && TablesView.PartsOf(frame.PageBody) == null;
             if (page != next || (!results && last.Count > 0))
             {
                 // A selection made just before the turn, or before this page got another body, can still be on its way.

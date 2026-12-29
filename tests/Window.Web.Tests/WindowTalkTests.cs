@@ -893,6 +893,39 @@ namespace Window.Web.Tests
             public void Dispose() { }
         }
 
+        // Empty words take the page's tables away, so none may come for a page that has one.
+        [Fact]
+        public void A_record_after_results_is_not_taken_away()
+        {
+            WindowTalk talk = Ducts();
+            Ready(talk, Run);
+            void Open(string page) => Say(talk, "open", @",""project"":""" + project.Key + @""",""page"":""" + page + @""",""tab"":""""");
+            Open("losses");
+            Run();
+            Open("settings");
+            Assert.Equal(new[] { "frame", "table" }, Kinds(Run()));
+            Open("start");
+            Assert.Equal(new[] { "frame", "words" }, Kinds(Run()));
+        }
+
+        // The first page with no table takes the tables away. On the next one there is nothing left to take.
+        [Fact]
+        public void Of_two_pages_with_no_table_only_the_first_clears_the_page()
+        {
+            WindowTalk talk = Ducts();
+            SampleProject next = DuctX.Sample(this);
+            ends.Add(next);
+            talk.Add(new FrameProject(next, new DuctX().CreatePages(next, next.Open), Array.Empty<string>()));
+            Ready(talk, Run);
+            string[] Start(string project)
+            {
+                Say(talk, "open", @",""project"":""" + project + @""",""page"":""start"",""tab"":""""");
+                return Kinds(Run());
+            }
+            Assert.Equal(new[] { "frame", "words" }, Start(project.Key));
+            Assert.Equal(new[] { "frame" }, Start(next.Key));
+        }
+
         [Fact]
         public void A_page_with_no_table_does_not_keep_the_last_ones()
         {
