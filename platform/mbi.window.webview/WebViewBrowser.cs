@@ -104,6 +104,8 @@ namespace mbi.window.webview
         public void AskAnew()
         {
             if (_process == null) return;
+            // It answered, and nobody has looked yet: the turns it had missed are not this question's.
+            if (Answered) _silent = 0;
             // Nobody waits for the older one any more; its error is read all the same, as in Ask.
             _question?.ContinueWith(old => _ = old.Exception, TaskContinuationOptions.ExecuteSynchronously);
             Question();
@@ -130,6 +132,24 @@ namespace mbi.window.webview
 
         public bool PageAnswered => _pageQuestion == null || _pageQuestion.Status == TaskStatus.RanToCompletion;
 
+        public bool HasGone
+        {
+            get
+            {
+                try
+                {
+                    return _process?.HasExited == true;
+                }
+                catch (Win32Exception)
+                {
+                    // Windows does not say: WebView2 will.
+                    return false;
+                }
+            }
+        }
+
+        public bool Hangs => _silent >= MostSilent && !Answered;
+
         public void TakeAsHung() => _silent = MostSilent;
 
         public void Post(string message) => _view.CoreWebView2.PostWebMessageAsJson(message);
@@ -153,7 +173,9 @@ namespace mbi.window.webview
                 _engine.Abandon(_environment);
                 SayHeld();
             }
-            else if (_silent >= MostSilent && !Answered)
+            // Seen before Windows has let its folder go: the next one in it could fail to start.
+            else if (HasGone) _engine.Abandon(_environment);
+            else if (Hangs)
             {
                 _log.Warning("The page's browser does not answer and is ended.");
                 Kill(_process);

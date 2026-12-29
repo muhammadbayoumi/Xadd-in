@@ -165,12 +165,12 @@ namespace mbi.rebarx.ui.drawing
             return (lines, callouts);
         }
 
-        // A boundary ring belongs to the zone that placed it (#1532, #1459).
+        // A boundary ring belongs to the zone that placed it (#1532, #1459). The rings hold the one in the pile cap; the gaps are the pile's (#2858).
         internal static (IReadOnlyList<string> Marks, CageRing[] Rings, string First, string Last) RingZone(PileTypeSchedule type, RingZoneRow zone)
         {
             CageZone made = type.Zones.First(z => z.Table == PileTables.Rings && z.Row == zone.Row);
             CageRing[] rings = made.Placements == null ? Array.Empty<CageRing>() : type.Rings.Where(r => made.Placements.Contains(r.Placement)).ToArray();
-            var gaps = BarLabels.RingGaps(rings.Select(r => r.At).ToArray(), zone.Spacing);
+            var gaps = BarLabels.RingGaps(rings.Where(r => !r.Placement.InCap).Select(r => r.At).ToArray(), zone.Spacing);
             return (made.Marks, rings, gaps.First, gaps.Last);
         }
 

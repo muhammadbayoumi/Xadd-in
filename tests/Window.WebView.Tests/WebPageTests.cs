@@ -648,6 +648,121 @@ namespace Window.WebView.Tests
             Assert.Equal(new[] { "open", "hung", "dispose" }, _made[0].Did);
         }
 
+        // One that loads has no script yet to answer with, and is not a page that hangs.
+        [Fact]
+        public void A_page_that_is_not_ready_is_not_asked_whether_it_lives()
+        {
+            _window.Open();
+            _page.Open();
+            bool silent = false;
+            _page.WhenSilent(() => silent = true);
+            Assert.Equal(0, _made[0].PageAsked);
+            PumpFor(6000);
+            Assert.False(silent);
+            _made[0].Send(Ready);
+            Pump();
+            _page.WhenSilent(() => silent = true);
+            Assert.Equal(1, _made[0].PageAsked);
+        }
+
+        // WebView2 tells it late on a busy computer, as late as a minute after (#2773). What it says then is of a browser nobody has.
+        [Fact]
+        public void A_browser_that_has_gone_is_replaced_before_anybody_tells_it()
+        {
+            OpenAskingQuickly();
+            FakeBrowser gone = _made[0];
+            gone.HasGone = true;
+            Pump(() => _made.Count == 2);
+            Assert.Equal(2, _made.Count);
+            Assert.Equal("dispose", gone.Did.Last());
+            _made[1].Send(Ready);
+            Pump();
+            gone.End(PageRepair.NewBrowser);
+            PumpFor(300);
+            Assert.Equal(2, _made.Count);
+            Assert.DoesNotContain("dispose", _made[1].Did);
+        }
+
+        // A browser that hangs is left alone until the user wants something that waits for it. Then it is ended, and the page comes back.
+        [Fact]
+        public void A_browser_that_hangs_is_replaced_only_where_a_new_size_waits_for_it()
+        {
+            OpenAskingQuickly();
+            _made[0].Hangs = true;
+            _window.BrowserSilent = () => !_made[0].Did.Contains("dispose");
+            Turns(3);
+            Assert.Single(_made);
+            SendMessage(_window.Handle, 0x0112, new IntPtr(0xF020), IntPtr.Zero);
+            Assert.Equal(FormWindowState.Normal, _window.WindowState);
+            Pump(() => _made.Count == 2);
+            Assert.Equal(2, _made.Count);
+            Assert.Contains("dispose", _made[0].Did);
+            Assert.Equal(FormWindowState.Minimized, _window.WindowState);
+        }
+
+        [Fact]
+        public void A_browser_that_is_only_slow_is_not_ended_for_a_new_size()
+        {
+            OpenAskingQuickly();
+            bool silent = true;
+            _window.BrowserSilent = () => silent;
+            SendMessage(_window.Handle, 0x0112, new IntPtr(0xF020), IntPtr.Zero);
+            Turns(3);
+            Assert.Equal(FormWindowState.Normal, _window.WindowState);
+            silent = false;
+            Pump(() => _window.WindowState == FormWindowState.Minimized);
+            Assert.Equal(FormWindowState.Minimized, _window.WindowState);
+            Assert.Single(_made);
+            Assert.DoesNotContain("dispose", _made[0].Did);
+        }
+
+        // The fifth browser hangs too: no page comes back, and the size is taken all the same.
+        [Fact]
+        public void A_size_that_waits_is_taken_as_the_last_browser_is_ended()
+        {
+            OpenAskingQuickly();
+            _window.BrowserSilent = () => !_made.Last().Did.Contains("dispose");
+            for (int start = 1; start <= 5; start++)
+            {
+                Pump(() => _made.Count == start);
+                _made[start - 1].Hangs = true;
+                SendMessage(_window.Handle, 0x0112, new IntPtr(start % 2 == 0 ? 0xF120 : 0xF020), IntPtr.Zero);
+                Pump(() => _made[start - 1].Did.Contains("dispose"));
+            }
+
+            Assert.Equal(5, _made.Count);
+            Assert.Single(_window.Controls.OfType<Label>());
+            Assert.Equal(FormWindowState.Minimized, _window.WindowState);
+        }
+
+        // A page that is ready, and that asks its browser every 10 ms in place of every second.
+        private void OpenAskingQuickly()
+        {
+            _window.Open();
+            Page(300).Open();
+            _made[0].Send(Ready);
+        }
+
+        private void Turns(int count)
+        {
+            int before = _made[0].Asked;
+            Pump(() => _made[0].Asked >= before + count);
+            Assert.True(_made[0].Asked >= before + count);
+        }
+
+        // Nobody asks a browser that has gone, so nobody else would take it.
+        [Fact]
+        public void A_size_that_waits_is_taken_as_the_page_is_given_up()
+        {
+            _window.Open();
+            Page(300).Open();
+            _window.BrowserSilent = () => !_made[0].Did.Contains("dispose");
+            SendMessage(_window.Handle, 0x0112, new IntPtr(0xF020), IntPtr.Zero);
+            Pump(() => _window.Controls.OfType<Label>().Any());
+            Assert.Single(_window.Controls.OfType<Label>());
+            Assert.Equal(FormWindowState.Minimized, _window.WindowState);
+        }
+
         // #2630: the answer to a question from before the X said nothing about a browser that had hung since.
         [Fact]
         public void The_users_close_waits_for_the_answer_to_a_question_of_its_own()

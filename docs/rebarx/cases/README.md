@@ -28,7 +28,7 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 | [22-full-bars-from-bottom](22-full-bars-from-bottom/README.md) | Case 02 with the full stock bars from the bottom (#1222) | Schedule and sheet right |
 | [23-cage-on-the-toe](23-cage-on-the-toe/README.md) | Case 02 with its cage on the toe and no bottom cover (#1561) | Schedule and sheet right |
 | [24-pairs-singles-pairs](24-pairs-singles-pairs/README.md) | Pairs that run on through a short stretch of single bars, beside a cage joint (#2083) | Schedule and sheet right |
-| [25-spiral-in-the-cap](25-spiral-in-the-cap/README.md) | The spiral and a ring in the pile cap (#1215) | Schedule right; on the sheet, the rings' spacing beside the pile is wrong (#2858) |
+| [25-spiral-in-the-cap](25-spiral-in-the-cap/README.md) | The spiral and a ring in the pile cap (#1215) | Schedule and sheet right |
 | [26-pitch-rounded-down](26-pitch-rounded-down/README.md) | A pitch of 148 made at 145, and a spiral zone with no turn (#2470) | Schedule right, with the Warnings Z-07 and Z-08 |
 | [27-diameter-2500](27-diameter-2500/README.md) | A Ø2500 pile with three sections, which was refused before #1670 | Schedule right, the sections at 1:25 |
 

@@ -1220,7 +1220,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(DimensionTextSide.Above, width.TextSide);
             Label name = Assert.Single(drawn.OfType<Label>(), l => l.Text == "ELEVATION P1 \u00B7 NTS");
             Near(under ? -cage / 1000 : 0, width.From.Y);
-            Near(under ? -7 : 8, width.Offset * down);
+            Near(!under ? 8 : width.TextAt.HasValue ? -7.4 : -7, width.Offset * down);      // beside the pile, 0.4 mm lower, under the toe detail's leader (#2859)
             Near(under ? -18.5 : -13, (name.Anchor.Y + cage / 1000) * down);
 
             // The figure's letters, mm of paper from the axis and from the line: 3.5 mm tall, 1.1 to 1.6 over it, 2.9 mm a character. They
