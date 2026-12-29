@@ -54,22 +54,30 @@ function List({ row, said }: { row: SettingsRow; said: Said }) {
 }
 
 function IconChoices({ row, said }: { row: SettingsRow; said: Said }) {
-  const group = useRef<HTMLDivElement>(null);
+  const group = useRef<HTMLDivElement>(null), asked = useRef(row.value);
   useLayoutEffect(() => {
     const host = group.current!;
     const undo = smallControls(host);
-    const changed = (event: Event) => {
-      if (!(event.target instanceof HTMLButtonElement)) return;
-      // The shared control moves focus immediately. Keep the mark on the saved choice until the window answers.
+    // After the shared control, which moves the focus at once. Its own change event is not used: with the mark kept on
+    // the saved choice, a way back to that one before the window answers is no change to it.
+    const picked = (event: Event) => {
+      if (event.type === 'keydown' && !event.defaultPrevented) return;
+      const at = event.type === 'keydown' ? document.activeElement : (event.target as Element).closest('button');
+      if (!(at instanceof HTMLButtonElement) || !host.contains(at)) return;
+      // The mark stays on the saved choice until the window answers.
       for (const item of host.querySelectorAll('button')) {
         item.ariaChecked = String(item.value === row.value);
         item.tabIndex = item.value === row.value ? 0 : -1;
       }
-      choose(row, event.target.value);
+      if (at.value === row.value && asked.current === row.value) return;
+      asked.current = at.value;
+      choose(row, at.value);
     };
-    host.addEventListener('change', changed);
+    host.addEventListener('click', picked);
+    host.addEventListener('keydown', picked);
     return () => {
-      host.removeEventListener('change', changed);
+      host.removeEventListener('click', picked);
+      host.removeEventListener('keydown', picked);
       undo();
     };
   }, [row]);

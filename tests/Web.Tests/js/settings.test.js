@@ -438,6 +438,18 @@ test('Theme buttons follow the saved selection', async () => {
   equal(active() === all('.settings .dropdown')[1], true);
 });
 
+test('A way back to the saved theme is sent', async () => {
+  const { find, sent, active } = await openSettings();
+  await click(find('Dark'));
+  await click(find('Same as Office'));
+  equal([sent(), active().value], [[setting('theme', 'dark'), setting('theme', 'system')], 'system']);
+  await press('ArrowRight');
+  await press('ArrowLeft');
+  equal(sent(), [setting('theme', 'light'), setting('theme', 'system')]);
+  await press(' ');
+  equal(sent(), []);
+});
+
 test('Missing icons fall back to the text list', async () => {
   const { page, get, find, sent } = await openSettings();
   const next = copy(settings);
@@ -463,6 +475,14 @@ test('A choice is one track with a plate as high', async () => {
     await until(() => look(chosen)[0] === `rgb(${plate}, ${plate}, ${plate})`);
     equal([look(get('.choice'))[0], look(chosen).slice(1), look(other)], [`rgb(${track}, ${track}, ${track})`, ['rgb(4, 4, 4)', 'none'], [clear, clear, 'none']]);
   }
+  // The pointer changes the others, and not the chosen one.
+  theme('clay.light', { ...values, '--color-accent': 'rgb(5, 5, 5)' });
+  const over = (each) => { const r = each.getBoundingClientRect(); return mouse('mouseMoved', r.x + 9, r.y + 9); };
+  await over(other);
+  await until(() => look(other)[0] === 'rgb(5, 5, 5)');
+  await over(chosen);
+  await until(() => look(other)[0] === clear);
+  equal(look(chosen)[0], 'rgb(2, 2, 2)');
   // Windows' own pair marks the choice there, and the track has an edge.
   theme('contrast', { ...values, '--color-foreground': 'CanvasText' });
   await until(() => look(chosen)[0] === 'rgb(1, 1, 1)');
