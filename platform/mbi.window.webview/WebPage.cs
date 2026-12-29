@@ -67,6 +67,12 @@ namespace mbi.window.webview
             {
                 // As long as there is a page, also once it is shown: a browser that hangs later has to be known when the window
                 // closes, or closing it holds Excel's thread. Only a page that is not ready yet can be given up.
+                if (_browser?.HasGone == true)
+                {
+                    BringBack(PageRepair.NewBrowser);
+                    return;
+                }
+
                 _browser?.Ask();
                 _window.BrowserAsked();
                 // The user waits for it: a new size would wait as long as the browser hangs. It is ended, and the page comes back.

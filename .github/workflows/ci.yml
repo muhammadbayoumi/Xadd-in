@@ -59,7 +59,8 @@ jobs:
     # Pinned, not windows-latest: the image moves, and three projects target net48 (one also runs as x86).
     runs-on: windows-2022
     # The limit is there to end a run that hangs, not to time the suites: 30 cancelled a run whose tests had all
-    # passed, when they took 29 in one job (#2851).
+    # passed, when they took 29 in one job (#2851). A part took 12 to 16 minutes in the first six runs of main in
+    # two parts, on 2026-12-29.
     timeout-minutes: 45
     # Both parts decide it from the same commit, so whichever writes last writes the same.
     outputs:

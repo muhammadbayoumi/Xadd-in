@@ -2015,6 +2015,177 @@ namespace Window.Pages.Tests
 
         // ---- Clear ----
 
+        [Theory]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void Empty_saved_row_keeps_only_the_cursor_end_of_a_clear(int cursor)
+        {
+            var desk = new Desk(null, new[] { CellValue.Empty, N(11), N(60) },
+                new[] { CellValue.Empty, N(12), N(70) }, Line("P3", 13));
+            desk.Session.SelectRow(cursor);
+            desk.Clear(1, (1, Length), (1, Cover), (2, Length), (2, Cover));
+            Assert.Equal(new[] { cursor, 3 }, desk.Session.Rows);
+            Assert.Single(desk.Edits.Current.Tables[Piles].Rows);
+            desk.Session.SelectRow(3);
+            Assert.Equal(new[] { 3 }, desk.Session.Rows);
+            Assert.Equal(1, desk.Writes);
+            desk.Edits.Undo();
+            Assert.Equal(3, desk.Session.Rows.Count);
+            Assert.Equal((N(11), N(70)), (desk.Held(Length), desk.Held(Cover, 1)));
+        }
+
+        [Theory]
+        [InlineData("Note")]
+        [InlineData(Length)]
+        public void Empty_saved_row_with_a_value_the_window_does_not_show_stays(string hidden)
+        {
+            var store = new InMemoryTableStore(new NoHash());
+            store.Add(Piles, "Piles", 1, new[] { Pile, Length, Cover, hidden }, new[]
+            {
+                new[] { T("P1"), N(11), CellValue.Empty, CellValue.Empty },
+                new[] { CellValue.Empty, N(12), CellValue.Empty, N(99) }
+            });
+            var edits = new EditService(new[] { Schema }, store, new NoHash());
+            edits.Reload();
+            using var session = new TableSession(edits, new TablePart(Schema), new EditNumbers(), English);
+            session.SelectRow(2);
+            session.Clear(1, new[] { (2, Length) });
+            var rows = edits.Current.Tables[Piles].Rows;
+            Assert.Equal((CellValue.Empty, N(99)), (rows[1].At(1), rows[1].At(3)));
+            session.SelectRow(1);
+            Assert.Equal(new[] { 1, 2 }, session.Rows);
+            edits.Undo();
+            Assert.Equal((N(12), N(99)), (edits.Current.Tables[Piles].Rows[1].At(1), edits.Current.Tables[Piles].Rows[1].At(3)));
+        }
+
+        [Fact]
+        public void Empty_saved_row_waits_for_what_was_typed_beside_it()
+        {
+            var desk = new Desk(null, Line("P1", 11), Line(null, 12));
+            desk.Session.SelectRow(2);
+            desk.Store.Inner.FailNext(WriteOutcome.Busy, 2);
+            desk.Type(1, 2, Cover, "7");
+            Assert.Equal(CellState.Waiting, desk.Told.Last().Became);
+            desk.Clear(2, (2, Length));
+            for (int i = 0; i < 4; i++) desk.Edits.RetryPending();
+            Assert.Equal((CellValue.Empty, N(7)), (desk.Held(Length, 1), desk.Held(Cover, 1)));
+            Assert.Equal(new[] { 1, 2 }, desk.Session.Rows);
+        }
+
+        [Fact]
+        public void A_named_row_cleared_whole_is_refused_and_stays()
+        {
+            var desk = new Desk(null, Line("P1", 11), Line("P2", 12));
+            desk.Session.SelectRow(2);
+            desk.Clear(1, (2, Pile), (2, Length));
+            Assert.Equal(CellState.Refused, desk.Told.Single(t => t.Number == 1).Became);
+            Assert.Equal((T("P2"), N(12)), (desk.Held(Pile, 1), desk.Held(Length, 1)));
+        }
+
+        [Fact]
+        public void Empty_saved_row_does_not_take_a_row_that_comes_to_its_place()
+        {
+            var desk = new Desk(null, Line("P1", 11), Line(null, 12));
+            desk.Session.SelectRow(2);
+            desk.Clear(1, (2, Length));
+            desk.Store.Inner.InsertRows(Schema, 1, new[] { new Dictionary<string, CellValue> { [Length] = N(99) } });
+            desk.Edits.Reload();
+            Assert.Equal("2.Length=", desk.Cell(2, Length));
+            Assert.Equal(3, desk.Session.Rows.Count);
+            desk.Type(2, 2, Length, "14");
+            Assert.Equal(new[] { 11.0, 14, 99 }, desk.Edits.Current.Tables[Piles].Rows.Select(r => r[Length].Number).OrderBy(n => n));
+        }
+
+        [Fact]
+        public void Empty_saved_row_in_a_mixed_clear_is_one_undo_step()
+        {
+            var desk = new Desk(null, Line(null, 11), Line("P2", 12));
+            desk.Session.SelectRow(1);
+            desk.Clear(1, (1, Length), (2, Length));
+            Assert.Equal(new[] { 1, 2 }, desk.Session.Rows);
+            Assert.Equal("2.Length=", desk.Cell(2, Length));
+            Assert.Equal(1, desk.Edits.Current.Tables[Piles].BodyRowCount);
+            desk.Edits.Undo();
+            Assert.Equal(new[] { 1, 2 }, desk.Session.Rows);
+            Assert.Equal((N(11), N(12)), (desk.Held(Length), desk.Held(Length, 1)));
+        }
+
+        [Fact]
+        public void Empty_saved_row_refused_by_the_store_keeps_its_value()
+        {
+            var desk = new Desk(null, Line(null, 11));
+            desk.Session.SelectRow(1);
+            desk.Store.Inner.FailNext(WriteOutcome.Conflict);
+            desk.Clear(1, (1, Length));
+            desk.Session.SelectRow(0);
+            Assert.Equal(CellState.Refused, desk.Told.Single(t => t.Number == 1).Became);
+            Assert.Equal(RowState.Written, desk.Session.States[1].State);
+            Assert.Equal(N(11), desk.Held(Length));
+        }
+
+        [Fact]
+        public void Empty_saved_row_stays_between_its_neighbours_through_a_read_and_retyping()
+        {
+            var desk = new Desk(null, Line("P1", 11), Line(null, 12), Line("P3", 13));
+            desk.Session.SelectRow(2);
+            desk.Type(1, 2, Length, "");
+            desk.Edits.Reload();
+            Assert.Equal(new[] { 1, 2, 3 }, desk.Session.Rows);
+            Assert.Equal("2.Length=", desk.Cell(2, Length));
+            desk.Type(2, 2, Length, "14");
+            Assert.Equal(new[] { 1, 2, 3 }, desk.Session.Rows);
+            Assert.Equal((N(14), N(13)), (desk.Held(Length, 1), desk.Held(Length, 2)));
+        }
+
+        [Fact]
+        public void Empty_saved_row_does_not_renumber_or_extend_later_zones()
+        {
+            // Cage without a chosen type: the number is editable and an incomplete key has no name.
+            var schema = new TableSchema("zones", "Zones", new[] { "Type", "No." }, new[]
+            {
+                new ColumnSpec("Type", ColumnType.Text, true),
+                new ColumnSpec("No.", ColumnType.Number, true),
+                new ColumnSpec(Length, ColumnType.Number, false)
+            }, new TableSheetLayout("Zones"));
+            var store = new InMemoryTableStore(new NoHash());
+            store.Add("zones", "Zones", 1, new[] { "Type", "No.", Length }, new[]
+            {
+                new[] { T("A"), N(1), N(10) },
+                new[] { CellValue.Empty, N(2), N(20) },
+                new[] { T("A"), N(3), N(30) },
+                new[] { T("A"), N(4), N(40) }
+            });
+            var edits = new EditService(new[] { schema }, store, new NoHash());
+            edits.Reload();
+            IReadOnlyList<CellValue> Spans(IReadOnlyList<TableEditorRow> rows)
+            {
+                double end = 0;
+                return rows.Select(r =>
+                {
+                    if (r["Type"] != T("A") || r[Length].IsBlank) return CellValue.Empty;
+                    double start = end;
+                    end += r[Length].Number;
+                    return T($"{start}–{end}");
+                }).ToArray();
+            }
+            var part = new TablePart(schema).WithDerived(new[] { new DerivedColumn("From–to", Length, Spans) });
+            using var session = new TableSession(edits, part, new EditNumbers(), English);
+            string Cell(int id, string header) => session.CellsOf(id).Single(c => c.Header == header).Text;
+            void LaterZones()
+            {
+                Assert.Equal(("3", "10–40"), (Cell(3, "No."), Cell(3, "From–to")));
+                Assert.Equal(("4", "40–80"), (Cell(4, "No."), Cell(4, "From–to")));
+            }
+            LaterZones();
+            session.SelectRow(2);
+            session.Clear(1, new[] { (2, Length), (2, "No.") });
+            Assert.Equal(new[] { 1, 2, 3, 4 }, session.Rows);
+            LaterZones();
+            session.SelectRow(3);
+            Assert.Equal(new[] { 1, 3, 4 }, session.Rows);
+            LaterZones();
+        }
+
         [Fact]
         public void Selected_cells_are_emptied_in_one_step()
         {

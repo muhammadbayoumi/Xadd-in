@@ -101,8 +101,8 @@ namespace mbi.window.web
             // pane.css divides an expanded drawing between its first part and the remaining column.
             if (!page && regions.Expanded && across >= 700 && view.Parts.Count > 1 && view.Parts.Any(p => p.Layout != null))
                 across /= 2;
-            // Only the first annotated drawing above a stack uses the remaining height.
-            var first = !page && !regions.Expanded && view.Parts.Count > 1 ? view.Parts[0] : null;
+            // The annotated first part uses the available height both above and beside the others.
+            var first = !page && view.Parts.Count > 1 ? view.Parts[0] : null;
             int target = 0;
             if (first?.Layout != null && first.Height > 0)
             {

@@ -363,6 +363,21 @@ namespace Window.WebView.Tests
             Assert.Single(log.Warnings, "The page does not answer. The window closes without its question.");
         }
 
+        // The window closes first, and the log is told last.
+        [Fact]
+        public void A_log_that_fails_does_not_keep_the_window_of_a_hung_page_open()
+        {
+            Start();
+            Change();
+            log.Refusal = new IOException("The disk is full");
+            browser.PageHangs = true;
+            CloseByUser();
+            Assert.True(ClosesIn(10000));
+            Assert.True(projects.All.Single().HasUnsavedWork);
+            Assert.Contains("The disk is full", Assert.Single(log.Errors));
+            log.Errors.Clear();
+        }
+
         [Fact]
         public void A_user_who_thinks_is_never_closed_out()
         {
