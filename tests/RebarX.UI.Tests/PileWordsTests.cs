@@ -636,6 +636,8 @@ namespace RebarX.UI.Tests
             Issue[] close = PileSchedule.Build(paired).Issues.Where(i => i.RuleId == PileRules.ClearSpacing && i.Data.ContainsKey("lap")).ToArray();
             Assert.Equal(new[] { "9500", "20000" }, close.Select(i => i.Data["from"]));
             Assert.True(IssueWords.TryWord(close[0], BarShapeReference.Bs8666Of2020, out _, out string says));
+            Assert.True(IssueWords.TryWord(close[0], BarShapeReference.Bs8666Of2020, out _, out string stopped, drawn: type => false));
+            Assert.Contains("which its own warning explains. Concrete may not flow between them. Correct Bars per bundle, Count or Bar", stopped);
             Assert.Equal("Two cages meet there, so both bars of each bundle lap at one place, which its own warning explains. The bars are made as typed,"
                          + " but concrete may not flow between them. Correct Bars per bundle, Count or Bar in Longitudinal zones, or Minimum clear spacing"
                          + " in Settings.", says);

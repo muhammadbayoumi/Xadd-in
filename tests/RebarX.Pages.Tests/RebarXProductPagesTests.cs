@@ -94,7 +94,8 @@ namespace RebarX.Pages.Tests
             public readonly List<Time> Times = new List<Time>();
             public mbi.rebarx.ui.RebarXSheets Written;
             public string Mark;
-            public bool Can(mbi.rebarx.ui.RebarXSheets sheets, string mark) => sheets?.SheetOf(mark, out _) != null;
+            public bool Disabled;
+            public bool Can(mbi.rebarx.ui.RebarXSheets sheets, string mark) => !Disabled && sheets?.SheetOf(mark, out _) != null;
             public string WhyNot(mbi.rebarx.ui.RebarXSheets sheets, string mark)
             {
                 if (sheets == null) return null;
@@ -208,7 +209,7 @@ namespace RebarX.Pages.Tests
             Assert.True(Pdf().Press());
             Assert.Empty(_export.Runs);
             Assert.Null(Sheets.Shown.Sheet);
-            Assert.StartsWith("Not drawn: P1 (", Sheets.Shown.WhyNone);
+            Assert.StartsWith("P1 isn't drawn: ", Sheets.Shown.WhyNone);
             Assert.Equal(Sheets.Shown.WhyNone, Pdf().ReasonText);
             Assert.False(Pdf().Press());
         }
@@ -246,7 +247,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal(EditStatus.Written, _project.Edits.Submit(new EditBatch("Type").Set(mbi.rebarx.core.PileTables.Types,
                 new RowRef(row.Key, row.SheetRow), "Diameter", CellValue.FromNumber(0))).Status);
             string reason = Sheets.Shown.WhyNone;
-            Assert.StartsWith("Not drawn: " + mark + " (", reason);
+            Assert.Equal(mark + " isn't drawn: needs a valid Diameter, Cover and Cage length. Issues says what to change.", reason);
             Assert.Equal(reason, Pdf().ReasonText);
             Assert.False(Pdf().Press());
             Assert.Null(_export.Written);
@@ -367,7 +368,9 @@ namespace RebarX.Pages.Tests
             foreach (var type in omitted)
             {
                 var text = PileDrawingBodies.NotDrawnText(type);
-                var place = Sheets.Notes.Single(n => n.Text == text).GoTo();
+                Sheets.Choice.Choose(type.Mark);
+                var body = Sheets;
+                var place = body.Notes.Single(n => n.Text == body.Shown.WhyNone).GoTo();
                 Assert.Equal("pile-types", place.PageOrTabId);
                 Assert.Equal(TableEntities.Row("PileTypes", type.Mark), place.Entity);
                 if (PileDrawingBodies.HasIssues(type))
@@ -947,7 +950,13 @@ namespace RebarX.Pages.Tests
             var place = Drawing.Notes.Single(n => n.Text == text).GoTo();
             Assert.Equal("rebarx.issues", place.PageOrTabId);
             Assert.Equal("P2 has no room for its cage: its bars run into each other.", place.Finding.Title);
-            Assert.Equal("pile-types", Sheets.Notes.Single(n => n.Text == text).GoTo().PageOrTabId);
+            Sheets.Choice.Choose("P2");
+            const string reason = "P2 isn't drawn: its bars run into each other. Issues says what to change.";
+            Assert.Equal(reason, Sheets.Shown.WhyNone);
+            Assert.Equal(TableEntities.Row("PileTypes", "P2"), Sheets.Notes.Single(n => n.Text == reason).GoTo().Entity);
+            Sheets.Choice.Choose("P3");
+            Assert.NotNull(Sheets.Shown.Sheet);
+            Assert.DoesNotContain(Sheets.Notes, n => n.Text.Contains("drawn"));
         }
 
         [Fact]

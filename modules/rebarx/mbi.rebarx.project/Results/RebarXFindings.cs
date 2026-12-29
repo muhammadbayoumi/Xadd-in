@@ -54,6 +54,7 @@ namespace mbi.rebarx.ui.results
             // key, is read once.
             var told = new Dictionary<int, Told>();
             Func<string, bool> drawn = PileScenes.DrawnOf(schedule);
+            Func<string, PileTypeSchedule> scheduled = BbsSchedule.TypeOf(schedule);
             // The zones past a type's cage that add up to one total are one finding, which names each kind and its cells (#1839).
             var past = new Dictionary<(string Type, double Total, string PastToe), (int At, List<string> Roles)>();
             foreach (Issue issue in input.Warnings.Shown(schedule.Issues))
@@ -61,7 +62,7 @@ namespace mbi.rebarx.ui.results
                 if (IssueWords.Past(issue, input.Project, out double total, out double cage))
                 {
                     string type = issue.Data["type"], role = issue.Data["role"];
-                    Finding one = Of(issue, input, schedule.Preferences.BarShapeReference, drawn, out _);
+                    Finding one = Of(issue, input, schedule.Preferences.BarShapeReference, drawn, scheduled, out _);
                     issue.Data.TryGetValue("pastToe", out string pastToe);
                     if (!past.TryGetValue((type, total, pastToe), out (int At, List<string> Roles) group))
                     {
@@ -78,7 +79,7 @@ namespace mbi.rebarx.ui.results
                                                       first.Subjects.Concat(one.Subjects).Distinct().ToList(), null, first.Blocks), findings[group.At].Issue);
                     continue;
                 }
-                Finding finding = Of(issue, input, schedule.Preferences.BarShapeReference, drawn, out bool worded);
+                Finding finding = Of(issue, input, schedule.Preferences.BarShapeReference, drawn, scheduled, out bool worded);
                 if (byKey.TryGetValue(finding.Key, out int at))
                 {
                     Told all;
@@ -100,7 +101,8 @@ namespace mbi.rebarx.ui.results
         }
 
         // The issue as a finding; worded when IssueWords words its rule.
-        private static Finding Of(Issue issue, PileInput input, BarShapeReference reference, Func<string, bool> drawn, out bool worded)
+        private static Finding Of(Issue issue, PileInput input, BarShapeReference reference, Func<string, bool> drawn, Func<string, PileTypeSchedule> scheduled,
+                                  out bool worded)
         {
             Severity severity = SeverityOf(issue.Severity);
             // A cell cited twice is one subject: a finding names each subject once. A cite of no table has none.
@@ -115,7 +117,7 @@ namespace mbi.rebarx.ui.results
                 if (Collisions.Contains(issue.RuleId) && issue.Data.TryGetValue("type", out type)) blocks.Add(DrawingOf(type));
             }
             string title, detail;
-            worded = IssueWords.TryWord(issue, reference, out title, out detail, input.Project, drawn);
+            worded = IssueWords.TryWord(issue, reference, out title, out detail, input.Project, drawn, scheduled);
             if (!worded) title = BbsSummary.Item(issue, reference);
             return new Finding(issue.RuleId, severity, title, detail, null, subjects, null, blocks);
         }

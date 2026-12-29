@@ -410,7 +410,7 @@ namespace mbi.rebarx.core
         /// <summary>How many of the bars one pile takes here.</summary>
         public int PerPile { get; }
 
-        /// <summary>Where the stretch the bars serve starts, mm down from the top of the cage.</summary>
+        /// <summary>Where the stretch the bars serve starts, mm down from the top of the cage; below 0 for a bar that goes up into the pile cap (#825).</summary>
         public double From { get; }
 
         /// <summary>Where the stretch the bars serve ends, mm down from the top of the cage.</summary>
@@ -442,7 +442,7 @@ namespace mbi.rebarx.core
         /// <summary>The mark of the <see cref="ScheduleBar"/> it is counted in, such as "P1-02".</summary>
         public string Mark { get; }
 
-        /// <summary>Where it starts, mm down from the top of the cage.</summary>
+        /// <summary>Where it starts, mm down from the top of the cage; below 0 where it goes up into the pile cap (#825).</summary>
         public double From { get; }
 
         /// <summary>Where it ends, mm down from the top of the cage.</summary>
