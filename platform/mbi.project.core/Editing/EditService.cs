@@ -336,7 +336,7 @@ namespace mbi.platform.editing
             TableStep done = work.Written(part.TableId);
             bool setsDone = done != null && done.Sets.Count > 0;
             bool moved = done != null && (done.Deleted.Count > 0 || done.Inserted.Count > 0);
-            bool same = (moved || (table.BodyRowCount == part.BodyCount &&
+            bool same = !part.IsOfAnother && (moved || (table.BodyRowCount == part.BodyCount &&
                                    part.InsertedRows().All(r => Holds(table, r.Row, r.Group.Values[r.Index], true)))) &&
                         (setsDone || part.Sets.All(s => Holds(table, s.Row.Row, new[] { new KeyValuePair<string, CellValue>(s.Header, s.After) }, false)));
             if (same) return null;

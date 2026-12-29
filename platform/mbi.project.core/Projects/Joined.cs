@@ -207,6 +207,14 @@ namespace mbi.platform.projects
         internal IReadOnlyDictionary<string, JoinedRow> By(string tableId, Func<JoinedRow, string> name) => Rows[tableId].Where(r => !string.IsNullOrEmpty(name(r)))
             .GroupBy(name, TableReading.KeyComparer).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single(), TableReading.KeyComparer);
 
+        /// <summary>The names in a table that no row had in this window, or another row than the one that has it now.</summary>
+        internal HashSet<string> Others(string tableId)
+        {
+            var others = new HashSet<string>(Rows[tableId].Select(r => r.Now).Where(n => !string.IsNullOrEmpty(n)), TableReading.KeyComparer);
+            others.ExceptWith(Rows[tableId].Where(r => TableReading.KeyComparer.Equals(r.Now, r.Here)).Select(r => r.Now));
+            return others;
+        }
+
         /// <summary>What the user is told, in the tables' order.</summary>
         public IReadOnlyList<JoinNote> Notes { get; }
 

@@ -632,7 +632,7 @@ namespace mbi.platform.projects
             var told = new List<Joined>();
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names;
             SaveJoin join = Again(kept, new SaveSide(_now.Values.ToList(), _questions), NamesOf, told, out names);
-            PutIn(new Incoming(join.Side, names, told) { BookNames = _book == null ? null : Through(_book, join.Joined), WroteNames = _wrote == null ? null : Through(_wrote, join.Joined) });
+            PutIn(new Incoming(join, names, told) { BookNames = _book == null ? null : Through(_book, join.Joined), WroteNames = _wrote == null ? null : Through(_wrote, join.Joined) });
         }
 
         private void TellChange()
@@ -648,6 +648,7 @@ namespace mbi.platform.projects
             SaveSide side = incoming.Side;
             TableContent[] others = side.Tables.Where(t => !ReferenceEquals(t, _now[t.TableId])).ToArray();
             _tables.Put(others);
+            foreach (string tableId in incoming.Join.Joined.Rows.Keys) Edits.NamesAnother(tableId, incoming.Join.Joined.Others(tableId));
             foreach (TableContent table in others) Edits.MarkChanged(ChangeOrigin.Manual, table.TableId);
             try
             {
@@ -811,14 +812,17 @@ namespace mbi.platform.projects
         // The window's tables joined with what came, on their way into them.
         private sealed class Incoming
         {
-            internal Incoming(SaveSide side, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names, IReadOnlyList<Joined> told)
+            internal Incoming(SaveJoin join, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names, IReadOnlyList<Joined> told)
             {
-                Side = side;
+                Join = join;
                 Names = names;
                 Told = told;
             }
 
-            internal SaveSide Side { get; }
+            // What comes in, its rows by the names they had here before it.
+            internal SaveJoin Join { get; }
+
+            internal SaveSide Side => Join.Side;
 
             // What the rows of the file are called now.
             internal IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Names { get; }

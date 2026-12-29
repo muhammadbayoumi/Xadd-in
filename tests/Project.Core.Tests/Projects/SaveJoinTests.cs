@@ -591,6 +591,33 @@ namespace Platform.Tests.ProjectList
             Assert.Equal("P1 666 150; P2 700 5; P9 1 1", Rows(_project.Tables.ContentOf("types")));
         }
 
+        // The same, and then Excel deletes P1. The only P9 is Excel's own, and the window's step gave no name to that row, so neither Undo nor Redo
+        // writes in it. With isTogether, the window takes in both joins at once.
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void A_step_never_writes_in_the_other_programs_row_that_has_its_rows_name_by_now(bool isRedo, bool isTogether)
+        {
+            _project.Rename("P1", "P9");
+            if (isRedo)
+            {
+                _project.Set("types", "P9", "Pitch", 160);
+                Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            }
+            Excel(Types + "; P9 600 150");
+            Assert.Equal(FileProblem.None, Save().Result.Problem);
+            if (!isTogether) _project.TakeIn();
+            Excel("P2 700 200; P9 600 150");
+            Assert.Equal(FileProblem.None, Save().Result.Problem);
+            _project.TakeIn();
+            Assert.Equal("P2 700 200; P9 600 150", Rows(_project.Tables.ContentOf("types")));
+
+            Assert.Equal(EditRefusal.Conflict, (isRedo ? _project.Edits.Redo() : _project.Edits.Undo()).Refusal);
+            Assert.Equal("P2 700 200; P9 600 150", Rows(_project.Tables.ContentOf("types")));
+        }
+
         // A question that waits still goes through the next join, and one that is answered while a save joins stays answered.
         [Theory]
         [InlineData(false)]
