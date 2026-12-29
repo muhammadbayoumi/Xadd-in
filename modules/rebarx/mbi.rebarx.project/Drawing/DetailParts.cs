@@ -22,11 +22,11 @@ namespace mbi.rebarx.ui.drawing
 
         private const double TextMm = RebarXSheet2.TextMm;
 
-        // A level's mark stands beside the drawing, 1.1 mm past the edge its line starts at, and its text starts 2.4 mm after the
+        // A level's mark stands beside the drawing, 1 mm past the edge its line starts at, and its text starts 2.4 mm after the
         // mark's point (#2953, as ISO 129-1:2004's figure 58). The mark is 3.2 mm wide and 2.24 mm tall (s2:148-149). A column
         // of levels keeps the room it had with its marks at the far end: 6 mm and the longest text's estimate, which CAGE BOTTOM
-        // and its level pass by 0.88 mm. A text stands over its line; its box is a line of Segoe UI, ascent and descent.
-        internal const double Past = 1.1, TextPast = Past + HalfMark + GapMark;
+        // and its level pass by 0.9 mm. A text stands over its line; its box is a line of Segoe UI, ascent and descent.
+        internal const double Past = 1, TextPast = Past + HalfMark + GapMark;
         private const double RoomMm = 6;
         private const double GapMark = 2.4, HalfMark = 1.6, MarkTall = 2.24, OffLine = 0.3;
 

@@ -115,7 +115,7 @@ namespace mbi.rebarx.ui.drawing
             return new[] { named, named.Turns ? Named(named.Stops, false) : null }.FirstOrDefault(p => p != null && Holds(p));
         }
 
-        // Use the same anchors and alignments as the printer, including the title and right-aligned levels.
+        // Use the same anchors and alignments as the printer, including the title and the levels.
         private static bool Fits(PileTypeSchedule type, Plan plan, List<DetailCallout> callouts)
         {
             double origin = plan.Left + type.Row.Diameter / (2 * plan.Ratio);
@@ -194,7 +194,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         // How far past the pile's face the levels' marks stand, mm. Where the shaft's length is dimensioned on that side, its line
-        // comes down on the toe's between the mark and the text: 0.7 mm after the one and 0.8 mm before the other.
+        // comes down on the toe's between the mark and the text: 0.7 mm after the one and before the other.
         private const double SideLineMm = 4.3;
         private static double Past(PileTypeSchedule type) => PileBottom.Broken(type) && type.Toe != null ? 0.4 : DetailParts.Past;
 
