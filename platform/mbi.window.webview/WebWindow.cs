@@ -110,8 +110,7 @@ namespace mbi.window.webview
         }
 
         // Where the program is minimized while the window waits, Windows makes the window the active one by itself, and that holds
-        // Excel's thread until the browser answers. The style stops it. It goes only once the browser has answered: taken off while
-        // the user sends the window away, it holds the thread too.
+        // Excel's thread until the browser answers. The style stops it. It goes once the browser has answered.
         private void StayBehind(bool stays)
         {
             if (_staysBehind == stays) return;

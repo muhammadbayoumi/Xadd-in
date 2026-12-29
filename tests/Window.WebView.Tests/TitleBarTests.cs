@@ -400,7 +400,7 @@ namespace Window.WebView.Tests
         [Fact]
         public void Coming_in_sight_waits_for_a_silent_browser_until_the_user_sends_the_window_away()
         {
-            // Off too early, the style holds the thread that it is there to free.
+            // The style stays until the browser has answered.
             bool StaysBehind() => (GetWindowLong(_window.Handle, -20) & 0x08000000) != 0;
             bool silent = true;
             _window.BrowserSilent = () => silent;
