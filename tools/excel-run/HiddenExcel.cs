@@ -20,6 +20,7 @@ namespace mbi.excelrun
         private readonly IntPtr _desktop;
         private readonly Thread _watch;
         private readonly HashSet<string> _seen = new HashSet<string>();
+        private readonly IntPtr _job;
         private volatile bool _isOver;
         private long _until = long.MaxValue;
         private string _step = "the start";
@@ -43,8 +44,26 @@ namespace mbi.excelrun
             if (open > 0) throw new StopException("Excel is open already (" + open + "). It is not touched, and nothing was started. Close it first.");
             string exe = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\excel.exe", null, null) as string;
             if (exe == null || !File.Exists(exe)) throw new StopException("Excel's program was not found.");
-            // /x: a process of its own. /safe: with no add-in, no start-up file and no toolbar of the user's.
-            return Of(exe, "/x /safe \"" + starter + "\"", 90);
+            // With no add-in, no start-up file and no toolbar of the user's. One switch only: Excel does not promise what two do together.
+            HiddenExcel one = Of(exe, "/safe \"" + starter + "\"", 90);
+            try { one.MustBeSafe(starter); }
+            catch (Exception)
+            {
+                one.Dispose();
+                throw;
+            }
+            return one;
+        }
+
+        // What it was asked for is one thing, and what it did another: no add-in runs, and no workbook came by itself.
+        private void MustBeSafe(string starter)
+        {
+            var running = new List<string>();
+            foreach (dynamic one in App.COMAddIns) if ((bool)one.Connect) running.Add((string)one.ProgId);
+            if (running.Count > 0) throw new StopException("This Excel is not in safe mode: an add-in runs in it (" + string.Join(", ", running) + ").");
+            foreach (dynamic book in App.Workbooks)
+                if (!string.Equals((string)book.FullName, starter, StringComparison.OrdinalIgnoreCase) && ((string)book.Path).Length > 0)
+                    throw new StopException("This Excel is not in safe mode: it opened a workbook by itself.");
         }
 
         /// <summary>Any program in Excel's place, so that the watch can be tried without Excel (the command check).</summary>
@@ -66,11 +85,24 @@ namespace mbi.excelrun
         private HiddenExcel(string exe, string arguments, int seconds)
         {
             _desktop = GetThreadDesktop(GetCurrentThreadId());
-            _process = Process.Start(new ProcessStartInfo(exe, arguments) { UseShellExecute = false });
+            // Windows ends the job's one program as the job's last handle goes, which is as this program ends, however it ends.
+            _job = CreateJobObject(IntPtr.Zero, IntPtr.Zero);
+            var limits = new JobLimits { Flags = 0x2000 };
+            if (_job == IntPtr.Zero || !SetInformationJobObject(_job, 9, ref limits, Marshal.SizeOf(limits))) throw new StopException("Windows gave no job to hold Excel in. Nothing was started.");
             _watch = new Thread(Watch) { IsBackground = true, Name = "The watch on Excel" };
-            Limit("the start of Excel", seconds);
-            _watch.Start();
-            MessageFilter.Register();
+            _process = Process.Start(new ProcessStartInfo(exe, arguments) { UseShellExecute = false });
+            try
+            {
+                if (!AssignProcessToJobObject(_job, _process.Handle)) throw new StopException("Excel could not be put into this program's job, and it was ended.");
+                Limit("the start of Excel", seconds);
+                _watch.Start();
+                MessageFilter.Register();
+            }
+            catch (Exception)
+            {
+                End();
+                throw;
+            }
         }
 
         private void Reach(int seconds)
@@ -100,7 +132,6 @@ namespace mbi.excelrun
             }
             // Excel's own questions stay on, as at the user's: one that comes is a finding, and the watch sees it.
             App.DisplayAlerts = true;
-            App.AskToUpdateLinks = false;
             // No macro runs, whatever a file holds.
             App.AutomationSecurity = 3;
         }
@@ -122,6 +153,9 @@ namespace mbi.excelrun
         // A dialog that waits for an answer stays. One that only shows how far an export has come goes by itself, and gets longer.
         private const double Stays = 3, Exports = 25;
 
+        // Excel's own workbook windows, and the small ones of Office that come and go by themselves: the start picture, tooltips, shadows, the input method.
+        private static readonly string[] Known = { "XLMAIN", "MsoSplash", "MSO_BORDEREFFECT_WINDOW_CLASS", "Net UI Tool Window", "Net UI Tool Window Layered", "OfficeTooltip", "tooltips_class32", "IME", "MSCTFIME UI", "Ghost" };
+
         private void Watch()
         {
             var since = new Dictionary<IntPtr, DateTime>();
@@ -135,12 +169,13 @@ namespace mbi.excelrun
                     if (owner != _process.Id || !IsWindowVisible(window)) return true;
                     string kind = Text(GetClassName, window), title = Text(GetWindowText, window);
                     lock (_seen) _seen.Add(kind + (title.Length == 0 ? "" : " \"" + title + "\""));
-                    if (kind == "#32770" || kind == "NUIDialog" || kind.StartsWith("bosa_sdm", StringComparison.Ordinal))
+                    // A dialog, or any other window with a title that nobody named.
+                    if (kind == "#32770" || kind == "NUIDialog" || kind.StartsWith("bosa_sdm", StringComparison.Ordinal) || (title.Length > 0 && !Known.Contains(kind)))
                     {
                         if (!since.TryGetValue(window, out DateTime first)) since[window] = first = DateTime.UtcNow;
                         string words = title + Inside(window);
                         bool isExport = words.IndexOf("Publishing", StringComparison.OrdinalIgnoreCase) >= 0 || words.IndexOf("Printing", StringComparison.OrdinalIgnoreCase) >= 0;
-                        if ((DateTime.UtcNow - first).TotalSeconds > (isExport ? Exports : Stays)) why = why ?? "Excel showed a dialog during " + _step + ": " + kind + " \"" + title + "\"" + Inside(window) + ".";
+                        if ((DateTime.UtcNow - first).TotalSeconds > (isExport ? Exports : Stays)) why = why ?? "Excel showed a dialog or a window during " + _step + ": " + kind + " \"" + title + "\"" + Inside(window) + ".";
                     }
                     return true;
                 }, IntPtr.Zero);
@@ -192,7 +227,33 @@ namespace mbi.excelrun
         {
             try { if (!_process.HasExited) _process.Kill(); }
             catch (Exception e) when (e is InvalidOperationException || e is System.ComponentModel.Win32Exception) { }
+            if (!_process.WaitForExit(10000)) Console.Error.WriteLine("Process " + _process.Id + " did not end within ten seconds. Windows ends it with this program.");
         }
+
+        /// <summary>
+        /// Closes its workbooks unsaved: those of <paramref name="home"/>, and new ones with nothing in them. One that is of neither came from elsewhere, and is
+        /// kept as a copy with all that was not saved in it, before it goes. Gives where, or null.
+        /// </summary>
+        internal string CloseBooks(string home, string keep)
+        {
+            string stranger = null;
+            foreach (object one in ((System.Collections.IEnumerable)App.Workbooks).Cast<object>().ToList())
+            {
+                dynamic book = one;
+                string full = book.FullName;
+                bool isOurs = full.StartsWith(home.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) || (((string)book.Path).Length == 0 && (bool)book.Saved);
+                if (!isOurs)
+                {
+                    stranger = Path.Combine(home, Prepare.Work, "not-ours-" + DateTime.Now.ToString("HHmmssfff") + (Path.GetExtension(full).Length == 0 ? ".xlsx" : Path.GetExtension(full)));
+                    book.SaveCopyAs(stranger);
+                }
+                if (keep == null || !full.EndsWith(keep, StringComparison.OrdinalIgnoreCase)) book.Close(false);
+            }
+            return stranger;
+        }
+
+        /// <summary>The folder that its workbooks are of.</summary>
+        internal string Folder { get; set; }
 
         public void Dispose()
         {
@@ -202,8 +263,9 @@ namespace mbi.excelrun
                 if (App != null && !_process.HasExited)
                 {
                     App.DisplayAlerts = false;
-                    foreach (dynamic book in ((System.Collections.IEnumerable)App.Workbooks).Cast<object>().ToList()) book.Close(false);
-                    App.Quit();
+                    string stranger = Folder == null ? null : CloseBooks(Folder, null);
+                    if (stranger != null) Console.Error.WriteLine("A workbook that is not of this run was open in this Excel. All of it is kept in " + stranger + ".");
+                    if ((int)App.Workbooks.Count == 0 || Folder != null) App.Quit();
                 }
             }
             catch (Exception e) when (e is COMException || e is InvalidComObjectException || e is Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
@@ -218,8 +280,9 @@ namespace mbi.excelrun
         private void Rest()
         {
             _isOver = true;
-            _watch.Join();
+            if (_watch.IsAlive) _watch.Join();
             MessageFilter.Revoke();
+            CloseHandle(_job);
             _process.Dispose();
         }
 
@@ -235,6 +298,25 @@ namespace mbi.excelrun
             ask(window, text, text.Capacity);
             return text.ToString();
         }
+
+        // JOBOBJECT_EXTENDED_LIMIT_INFORMATION, of which only the flag "end them as the job closes" is used.
+        [StructLayout(LayoutKind.Sequential)]
+        private struct JobLimits
+        {
+            internal long ProcessTime, JobTime;
+            internal uint Flags;
+            internal UIntPtr Least, Most;
+            internal uint Count;
+            internal UIntPtr Processors;
+            internal uint Priority, Scheduling;
+            internal ulong Reads, Writes, Others, ReadBytes, WrittenBytes, OtherBytes;
+            internal UIntPtr ProcessMemory, JobMemory, PeakProcess, PeakJob;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr CreateJobObject(IntPtr security, IntPtr name);
+        [DllImport("kernel32.dll")] private static extern bool SetInformationJobObject(IntPtr job, int kind, ref JobLimits limits, int size);
+        [DllImport("kernel32.dll")] private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+        [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
 
         private delegate bool EnumWindow(IntPtr window, IntPtr data);
         [DllImport("user32.dll")] private static extern bool EnumDesktopWindows(IntPtr desktop, EnumWindow each, IntPtr data);

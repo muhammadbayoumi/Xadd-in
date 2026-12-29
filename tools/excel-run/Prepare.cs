@@ -18,7 +18,7 @@ namespace mbi.excelrun
     /// <summary>Makes the folder of copies, from the repository's own cases, with no Excel; and checks it with the build.</summary>
     internal static class Prepare
     {
-        internal const string Made = "made", Work = "work", OurSheet = "by-our-writer.xlsx", Starter = "starter.xlsx";
+        internal const string Made = "made", Work = "work", OurSheet = "by-our-writer.xlsx", LongSheet = "by-our-writer-long.xlsx", Starter = "starter.xlsx";
 
         private const BindingFlags All = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
@@ -27,8 +27,7 @@ namespace mbi.excelrun
             string cases = Path.Combine(repository, "docs", "rebarx", "cases");
             if (!Directory.Exists(cases)) throw new StopException("There are no cases in " + cases + ".");
             folder = Path.Combine(Path.GetFullPath(folder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "xadd-excel-run")), DateTime.Now.ToString("yyyy-MM-dd-HHmmss"));
-            foreach (string cloud in new[] { "OneDrive", "OneDriveConsumer", "OneDriveCommercial" }.Select(Environment.GetEnvironmentVariable).Where(p => !string.IsNullOrEmpty(p)))
-                if (folder.StartsWith(cloud, StringComparison.OrdinalIgnoreCase)) throw new StopException("That is in OneDrive's folder: " + folder);
+            Home.MustBeLocal(folder);
             Directory.CreateDirectory(Path.Combine(folder, Made));
             Directory.CreateDirectory(Path.Combine(folder, Work));
             string At(string name) => Path.Combine(folder, name);
@@ -72,9 +71,36 @@ namespace mbi.excelrun
 
                 // Step 5: the file with its printed sheets, and the PDF of the same schedules, both ours.
                 OpenProject ours = SaveAs(desk, Case("12-three-types"), At(Path.Combine(Made, OurSheet)), null);
-                Pdfs(ours, addin.Log, Path.Combine(folder, Made));
+                Pdfs(ours, addin.Log, PdfsOf(At(Path.Combine(Made, OurSheet))));
+
+                // The same with one type of 24 zones of main bars, each of its own length, so that its schedule takes a second page.
+                OpenProject many = SaveAs(desk, Case("12-three-types"), At(Path.Combine(Made, LongSheet)), one =>
+                {
+                    TableSnapshot Zones(string of) => one.Edits.Current.Tables[addin.Product.Format.Tables.First(t => t.Columns.Any(c => c.Header == of) && t.Columns.Any(c => c.Header == "Length")).TableId];
+                    TableSnapshot main = Zones("Count");
+                    RowSnapshot like = main.Rows[0];
+                    return b =>
+                    {
+                        double Long(int zone) => 3000 + 20 * zone;
+                        double whole = Enumerable.Range(0, 24).Sum(Long);
+                        b.Set(main.TableId, new RowRef(like.Key, like.SheetRow), "Length", CellValue.FromNumber(Long(0)));
+                        for (int i = 1; i < 24; i++)
+                        {
+                            var cells = main.Headers.Where(h => !like[h].IsBlank).ToDictionary(h => h, h => like[h]);
+                            cells["No."] = CellValue.FromNumber(i + 1);
+                            cells["Length"] = CellValue.FromNumber(Long(i));
+                            // Another size than the zone above: bars of one size run on from zone to zone, as one mark.
+                            if (i % 2 == 1) cells["Bar"] = CellValue.FromNumber(32);
+                            b.InsertRow(main.TableId, 1, cells);
+                        }
+                        foreach (TableSnapshot table in new[] { Zones("Pitch"), Zones("Spacing") })
+                            b.Set(table.TableId, new RowRef(table.Rows[0].Key, table.Rows[0].SheetRow), "Length", CellValue.FromNumber(whole));
+                    };
+                });
+                Pdfs(many, addin.Log, PdfsOf(At(Path.Combine(Made, LongSheet))));
             }
             File.SetAttributes(At("H.xlsx"), File.GetAttributes(At("H.xlsx")) | FileAttributes.ReadOnly);
+            Home.Write(folder);
             foreach (string line in logged) Console.WriteLine("logged: " + line);
             Console.WriteLine(folder);
             return 0;
@@ -94,18 +120,66 @@ namespace mbi.excelrun
             return one.Project;
         }
 
-        // The exporter and what it reads are RebarX's own, internal to the build.
+        // Our own PDFs of a file stand in a folder of its name.
+        private static string PdfsOf(string workbook) => Path.Combine(Path.GetDirectoryName(workbook), Path.GetFileNameWithoutExtension(workbook));
+
+        /// <summary>Our own PDF of a form; null where there is none.</summary>
+        internal static string PdfOf(string workbook, string form)
+        {
+            string pdf = Path.Combine(PdfsOf(workbook), form + ".pdf");
+            return File.Exists(pdf) ? pdf : null;
+        }
+
+        /// <summary>The first row of every page but the first, for each form of a file that our writer made, as that file says it.</summary>
+        internal static Dictionary<string, List<int>> BreaksOf(string workbook)
+        {
+            using (ZipArchive zip = ZipFile.OpenRead(workbook))
+            {
+                string Text(string part) { using (var reader = new StreamReader(zip.GetEntry(part).Open())) return reader.ReadToEnd(); }
+                string links = Text("xl/_rels/workbook.xml.rels");
+                var found = new Dictionary<string, List<int>>();
+                foreach (Match sheet in Regex.Matches(Text("xl/workbook.xml"), "<(?:\\w+:)?sheet [^>]*>"))
+                {
+                    string name = Regex.Match(sheet.Value, " name=\"([^\"]*)\"").Groups[1].Value, id = Regex.Match(sheet.Value, " r:id=\"([^\"]*)\"").Groups[1].Value;
+                    if (!Steps.IsFormName(name)) continue;
+                    string link = Regex.Matches(links, "<(?:\\w+:)?Relationship [^>]*>").Cast<Match>().Select(m => m.Value).Single(m => m.Contains(" Id=\"" + id + "\""));
+                    string part = Regex.Match(link, " Target=\"/?(?:xl/)?([^\"]*)\"").Groups[1].Value;
+                    found[name] = Regex.Matches(Text("xl/" + part), "<(?:\\w+:)?brk [^>]*?id=\"(\\d+)\"").Cast<Match>().Select(m => int.Parse(m.Groups[1].Value) + 1).ToList();
+                }
+                return found;
+            }
+        }
+
+        /// <summary>The first type's diameter in a file on the disk, by the add-in's own reader on a copy of it.</summary>
+        internal static string DiameterIn(AddIn addin, string path, string copy)
+        {
+            using (var from = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var to = new FileStream(copy, FileMode.CreateNew)) from.CopyTo(to);
+            using (var desk = new Desk(addin, null, null, null))
+            {
+                OpenProject project = desk.Open(copy).Project;
+                return project.Edits.Current.Tables["PileTypes"].Rows[0][Steps.Diameter(project)].ToString();
+            }
+        }
+
+        // Our own PDF of each type's schedule, as an export writes it. What makes it is RebarX's own, internal to the build.
         private static void Pdfs(OpenProject project, IModuleLog log, string folder)
         {
-            object read = project.Work.GetType().GetProperty("Read", All).GetValue(project.Work);
-            Type sheets = read.GetType().Assembly.GetType("mbi.rebarx.ui.RebarXSheets", false) ?? project.Work.GetType().Assembly.GetType("mbi.rebarx.ui.RebarXSheets", true);
-            object made = sheets.GetMethod("Of", All).Invoke(null, new[] { read, log });
-            Type exporter = typeof(mbi.rebarx.ui.RebarXModule).Assembly.GetType("mbi.rebarx.ui.RebarXExport", true);
-            ConstructorInfo makes = exporter.GetConstructors(All).Single(c => !c.IsStatic);
-            object export = makes.Invoke(new object[] { new Saves(folder), log }.Concat(Enumerable.Repeat<object>(null, makes.GetParameters().Length - 2)).ToArray());
-            foreach (string mark in Marks(project))
-                if (exporter.GetMethod("Run", All).Invoke(export, new object[] { false, made, mark, "Run", null }) == null) throw new StopException("Our own PDF of " + mark + " was not written.");
+            Directory.CreateDirectory(folder);
+            object read = Get(project.Work, "Read");
+            var libraries = AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name.StartsWith("mbi.rebarx", StringComparison.Ordinal)).ToList();
+            Type Of(string name) => libraries.SelectMany(a => a.GetTypes()).Single(t => t.Name == name);
+            object sheets = Of("RebarXSheets").GetMethod("Of", All).Invoke(null, new[] { read, log });
+            object font = Of("SheetFont").GetMethod("Read", All).Invoke(null, new object[] { null }) ?? throw new StopException("The font of our own PDFs could not be read.");
+            MethodInfo write = Of("BarSchedulePdf").GetMethods(All).Single(m => m.Name == "Write" && m.GetParameters().Length == 5);
+            object schedule = Get(sheets, "Schedule");
+            foreach (object type in (System.Collections.IEnumerable)Get(schedule, "Types"))
+                File.WriteAllBytes(Path.Combine(folder, Steps.FormOf((string)Get(type, "Mark")) + ".pdf"),
+                                   (byte[])write.Invoke(null, new[] { type, Get(schedule, "Preferences"), Get(sheets, "Title"), Get(sheets, "Revisions"), font }));
         }
+
+        private static object Get(object of, string name) =>
+            (of.GetType().GetProperty(name, All) ?? throw new StopException(of.GetType().Name + " has no " + name + " in this build.")).GetValue(of);
 
         internal static IReadOnlyList<string> Marks(OpenProject project)
         {
@@ -136,19 +210,6 @@ namespace mbi.excelrun
             return count;
         }
 
-        private sealed class Saves : IDialogs
-        {
-            private readonly string _folder;
-            internal Saves(string folder) => _folder = folder;
-            public string SaveFile(string title, string fileName, string filter) => Path.Combine(_folder, fileName);
-            public void Error(string title, string message) => throw new StopException(title + ": " + message);
-            public void Inform(string title, string message) { }
-            public void Warn(string title, string message) { }
-            public void Success(string title, string message) { }
-            public bool Confirm(string title, string message, string label) => true;
-            public bool Confirm(string title, string message, string label, ButtonEmphasis emphasis) => true;
-        }
-
         // A workbook with one empty sheet, as Excel's own new one has no table either.
         private static void Blank(string path)
         {
@@ -171,6 +232,7 @@ namespace mbi.excelrun
         /// <summary>All that can be tried without Excel: the build's libraries and classes, the copies, and a save by the desk.</summary>
         internal static int Check(string copies)
         {
+            Home.MustBeMine(copies);
             int wrong = 0;
             // On a hidden desktop nobody reads the console, so the same lines stand in a file too.
             string written = Path.Combine(copies, "check-" + DateTime.Now.ToString("HHmmss") + ".txt");
@@ -192,7 +254,7 @@ namespace mbi.excelrun
             {
                 Say("the add-in's classes", addin.Missing() == null, addin.Missing() ?? "ShellHostServices, ExcelTableStore, ExcelResultSheets, BooksOf, ExcelAnchorSource");
                 foreach (Assembly one in AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name.StartsWith("mbi", StringComparison.Ordinal)))
-                    Say(one.GetName().Name + " is the build's", Path.GetDirectoryName(one.Location).Equals(Program.Build.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase), one.Location);
+                    if (one != typeof(Prepare).Assembly) Say(one.GetName().Name + " is the build's", Path.GetDirectoryName(one.Location).Equals(Program.Build.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase), one.Location);
                 foreach (string header in new[] { Steps.LegalOwner, Steps.UnitColumn, "Pile", "Easting", "Northing", "Cap", "Stock length", "Count", "Bar" })
                 {
                     TableSchema table = addin.Product.Format.Tables.FirstOrDefault(t => t.Columns.Any(c => c.Header == header));
@@ -217,6 +279,7 @@ namespace mbi.excelrun
                     int types = Marks(one.Project).Count;
                     Steps.TwoBarsMore(addin, desk, one.Project);
                     said = desk.Press(one, one.Save);
+                    Say("a file's diameter, by the add-in's reader", DiameterIn(addin, trial, Path.Combine(copies, Work, "check-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".xlsx")) == "1111", "1111 was saved");
                     Say("step 6's change of the bars, on a file", said.StartsWith("Saved", StringComparison.Ordinal) && Forms(six).Count == types, said + "; " + string.Join(", ", Forms(six)));
                     string last = Steps.LastTypeAway(desk, one.Project);
                     said = desk.Press(one, one.Save);
@@ -229,6 +292,8 @@ namespace mbi.excelrun
                     {
                         TableSchema table = addin.Product.Format.Tables.First(t => t.Columns.Any(c => c.Header == header));
                         TableSnapshot has = one.Project.Edits.Current.Tables[table.TableId];
+                        ColumnDraft look = TableSheetDraft.For(table).Columns.First(c => c.Header == header);
+                        Say(header + "'s look", look.ChoiceList != null, "format " + (look.NumberFormat ?? "none") + ", list " + (look.ChoiceList ?? "none") + ", width " + look.Width);
                         Say("C lacks " + header + ", and its next edit has a column", !Raw(three).Contains("name=\"" + header + "\"") && has.Rows.Count > 0, Steps.PlainColumn(table, has, header) + ", " + has.Rows.Count + " row(s), keys: " + string.Join(", ", table.KeyHeaders));
                     }
 
@@ -241,9 +306,14 @@ namespace mbi.excelrun
                     }
                 }
             }
-            string[] pdfs = Directory.GetFiles(Path.Combine(copies, Made), "*.pdf");
-            Say("our own PDFs", pdfs.Any(p => p.Contains("Bar schedule")), string.Join(", ", pdfs.Select(p => Path.GetFileName(p) + " " + PagesOf(p) + " page(s)")));
-            Say("the printed sheets of our writer's file", Forms(Path.Combine(copies, Made, OurSheet)).Count == pdfs.Count(p => p.Contains("Bar schedule")), string.Join(", ", Forms(Path.Combine(copies, Made, OurSheet))));
+            foreach (string ours in new[] { OurSheet, LongSheet })
+            {
+                string source = Path.Combine(copies, Made, ours);
+                Dictionary<string, List<int>> breaks = BreaksOf(source);
+                var pages = breaks.Select(f => new { f.Key, f.Value, Pdf = PdfOf(source, f.Key) }).Select(f => new { f.Key, f.Value, Pages = f.Pdf == null ? 0 : PagesOf(f.Pdf) }).ToList();
+                Say(ours + ": our PDF of each form", pages.Count == 3 && pages.All(f => f.Pages == f.Value.Count + 1) && (ours == OurSheet || pages.Any(f => f.Pages > 1)),
+                    string.Join(", ", pages.Select(f => f.Key + " " + f.Pages + " page(s), new ones at the rows " + string.Join(" and ", f.Value.DefaultIfEmpty(0)))));
+            }
 
             // The watch, on this very program in Excel's place.
             foreach (var one in new[] { ("dialog", "showed a dialog"), ("quit", "ended by itself"), ("hang", "was over") })

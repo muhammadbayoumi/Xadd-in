@@ -48,7 +48,7 @@ namespace mbi.excelrun
                 return one.Invoke(new[] { Expression.Lambda(asksFor, Expression.Constant(_services, _services.GetType())).Compile(), logger, Thread.CurrentThread.ManagedThreadId });
             }
             Store = (IWorkbookTableStore)Excels("ExcelTableStore");
-            Results = (IResultSheets)Excels("ExcelResultSheets");
+            Results = new Asks((IResultSheets)Excels("ExcelResultSheets"));
             Scheduler = (IValidationScheduler)Get(_services, "Scheduler");
             Hasher = (IContentHasher)Get(_services, "Hasher");
 
@@ -59,7 +59,7 @@ namespace mbi.excelrun
 
         internal IModuleLog Log { get; }
         internal IWorkbookTableStore Store { get; }
-        internal IResultSheets Results { get; }
+        internal Asks Results { get; }
         internal IValidationScheduler Scheduler { get; }
         internal IContentHasher Hasher { get; }
         internal IProduct Product { get; }
@@ -94,7 +94,7 @@ namespace mbi.excelrun
             get
             {
                 if (_app == null) throw new StopException("There is no Excel in a check.");
-                if (_books == null) _books = _services.GetType().GetMethod("BooksOf", All).Invoke(_services, new object[] { Product.Format, Store, Results });
+                if (_books == null) _books = _services.GetType().GetMethod("BooksOf", All).Invoke(_services, new object[] { Product.Format, Store, (IResultSheets)Results });
                 return (ISpreadsheet)Get(_books, "Books");
             }
         }
@@ -113,6 +113,19 @@ namespace mbi.excelrun
             _services.GetType().GetMethod("EndSignals", All)?.Invoke(_services, null);
             object anchors = Get(_services, "ExcelAnchors");
             anchors.GetType().GetMethod("ReleaseAll", All)?.Invoke(anchors, null);
+        }
+
+        /// <summary>The add-in's own writer of results, which also keeps what it was last asked for: that is what the workbook has to hold then.</summary>
+        internal sealed class Asks : IResultSheets
+        {
+            private readonly IResultSheets _writer;
+            internal Asks(IResultSheets writer) => _writer = writer;
+            internal ResultSheetSet Last { get; private set; }
+            public ResultSheetsWrite Write(WorkbookRef workbook, ResultSheetSet set, string inputFingerprint, ResultSheetAgreements agreed)
+            {
+                Last = set;
+                return _writer.Write(workbook, set, inputFingerprint, agreed);
+            }
         }
 
         // The add-in's logger is an interface of its own assembly, so a proxy stands for it. Only its words are kept.

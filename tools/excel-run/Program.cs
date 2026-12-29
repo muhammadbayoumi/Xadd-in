@@ -17,8 +17,8 @@ namespace mbi.excelrun
         private const string Help =
             "excel-run prepare <repository> <build> [folder]   makes the copies in a new folder with the time in its name, and says where\n"
             + "excel-run check <copies> <build>                  tries all that needs no Excel: the libraries, the add-in's own classes, the copies\n"
-            + "excel-run run <step> <copies> <build>             one step: 1 to 7, or 23\n"
-            + "excel-run run all <copies> <build>                1 to 7, then 23\n"
+            + "excel-run run <step> <copies> <build>             one step: 0 to 7, or 23\n"
+            + "excel-run run all <copies> <build>                0 to 7. Step 23 comes last of the whole list, by itself\n"
             + "<build> is the folder of mbiXaddin.dll, as mbiXaddin\\bin\\Debug. 'run' belongs on a hidden desktop: see README.md.\n"
             + "The exit code: 0 for as expected, 1 where something is not, 2 for a wrong command, 3 where the run was stopped.";
 
