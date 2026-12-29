@@ -98,7 +98,7 @@ namespace RebarX.UI.Tests.Drawing
 
         /// <summary>Measure both upright labels with the sheet font.</summary>
         [Theory]
-        [InlineData(1, 20), InlineData(16, 30)]
+        [InlineData(1, 15), InlineData(16, 30)]
         public void Heights_are_clear(int number, double scale)
         {
             var head = Sheet(number).Find(RebarXSheet2.HeadDetailSlot);

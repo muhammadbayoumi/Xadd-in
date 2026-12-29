@@ -95,6 +95,9 @@ namespace RebarX.UI.Tests.Drawing
 
         private static SpiralZoneRow Spiral(int row, double from, double to, double pitch) => new SpiralZoneRow(row, "P1", from, to, 12, pitch);
 
+        // At 1:15 the two-run pile shows 1000 mm above cut-off and 522 below, with 7 and 11 mm margins.
+        private const double EnlargedPairHeight = (1000 + 522) / 15.0 + 7 + 11;
+
         // P1's zones on the diameter given: three cuts, at the top, at 3 m where the spiral opens out and at 10 m where the
         // main bars change.
         private static PileTypeSchedule Three(double diameter)
@@ -235,11 +238,12 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(sections.Concat(details), v => Near(20, v.Transform.Ratio));
             Assert.All(details.SelectMany(DetailTitles), t => Assert.EndsWith("   1:20", t));
 
-            // The stack centred in the frame's 574 mm: the head and toe row, 8 mm more where the column has them (#1411), then the
-            // units 2 mm apart: (574 - 436 - 8) / 2 = 65 mm under its top, each detail column 87.5 mm wide, with a 6 mm gap.
+            // Centre the enlarged pair and the three unchanged units, allowing 8 mm clearance and 2 mm between rows.
+            const double pair = EnlargedPairHeight;
+            double margin = (574 - pair - 8 - 3 * (105.25 + 2)) / 2;
             Bounds head = sheet.Find(RebarXSheet2.HeadDetailSlot).Paper;
-            Near(584 - 65, head.MaxY);
-            double x = head.MinX, top = 584 - 65 - 114.25 - 8 - 2;
+            Near(584 - margin, head.MaxY);
+            double x = head.MinX, top = 584 - margin - pair - 8 - 2;
             for (int i = 0; i < 3; i++)
             {
                 Box(x, top - 105.25, x + 122.04, top, sections[i].Paper);
@@ -767,10 +771,9 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Null(RebarXSheet2.DetailsLeftOut(type));
             Assert.Empty(RebarXSheet2.Slots(type));
 
-            // Under the row, 2 mm down, the line that sends the reader there, at the views' title size: the row and the line,
-            // 114.25 + 2 + 5 mm, centred in the frame's height (the coordinator's ruling on #1521's Q3, in #788's form).
+            // Centre the enlarged pair with its 5 mm reference to sheet 3, set 2 mm below the row (#1521).
             Bounds head = sheet.Find(RebarXSheet2.HeadDetailSlot).Paper;
-            Near(584 - (574 - 121.25) / 2, head.MaxY);
+            Near(584 - (574 - (EnlargedPairHeight + 2 + 5)) / 2, head.MaxY);
             Label see = Assert.Single(sheet.Viewports[0].Scene.Layers.Single(l => l.Id == RebarXSheet2.SeeSectionsId).Primitives.OfType<Label>());
             Assert.Equal("SECTIONS A TO D: SEE SHEET 2", see.Text);
             Near(head.MinX, see.Anchor.X);
@@ -1711,9 +1714,23 @@ namespace RebarX.UI.Tests.Drawing
             PlatformSheet sheet = Sheet2(type, 4);
             Viewport View(string id) => sheet.Viewports.Single(v => v.Id == id);
             Viewport head = View(RebarXSheet2.HeadDetailSlot), toe = View(RebarXSheet2.ToeDetailSlot);
-            Assert.Equal(head.Paper.MinX, toe.Paper.MinX, 9);
-            Assert.Equal(8, head.Paper.MinY - toe.Paper.MaxY, 9);
-            Assert.Equal(91, toe.Paper.Height, 9);
+            if (diameter == 1400 && cap == null)
+            {
+                // Without a cap the enlarged pair fits side by side. The initial stack still needs both rows.
+                var original = RebarXSheet2.Layout.BeforeEnlargement(type, SheetFont.Read(out _));
+                Assert.Equal(original.HeadDetail.MinX, original.ToeDetail.MinX, 9);
+                Assert.Equal(8, original.HeadDetail.MinY - original.ToeDetail.MaxY, 9);
+                Assert.Equal(91, original.ToeDetail.Height, 9);
+                Assert.Equal(6, toe.Paper.MinX - head.Paper.MaxX, 9);
+                Assert.Equal(head.Paper.MinY, toe.Paper.MinY, 9);
+                Assert.Equal(15, head.Transform.Ratio, 9);
+            }
+            else
+            {
+                Assert.Equal(head.Paper.MinX, toe.Paper.MinX, 9);
+                Assert.Equal(8, head.Paper.MinY - toe.Paper.MaxY, 9);
+                Assert.Equal(91, toe.Paper.Height, 9);
+            }
             Assert.Equal(head.Transform.Ratio, toe.Transform.Ratio);
             Assert.True(Math.Max(head.Paper.MaxX, toe.Paper.MaxX) < RebarXSheet2.BlocksColumn.MinX);
             // The line that sends to the sections sheet is under both, and the group stands in the frame's middle.

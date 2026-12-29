@@ -11,7 +11,8 @@ namespace mbi.rebarx.pages
 {
     internal static class RebarXHelp
     {
-        internal static FactSection EveryColumn(TablePart part, string header, out string selected, GuideSketch[] sketches = null)
+        // The words of every column are Help's alone (#2959): Properties shows the values of a row, nothing more.
+        private static FactSection EveryColumn(TablePart part, string header, out string selected, GuideSketch[] sketches = null)
         {
             selected = null;
             var columns = new List<(string Header, string Words)>();
