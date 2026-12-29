@@ -221,6 +221,22 @@ namespace RebarX.UI.Tests.Drawing
         public void A_stop_without_a_common_cut_off_is_written_the_way_chosen(VaryingLevels way, string words)
             => Assert.Contains(words, Labels(Toe(Stops(new[] { -2.0, -3.0 }).WithLevels(way))));
 
+        /// <summary>A larger toe is refused where a note of the one before it would go: its levels, or a dimension of a shorter stretch.</summary>
+        [Fact]
+        public void An_enlarged_toe_keeps_every_note()
+        {
+            var type = Crowded();
+            var plan = ToeDetailScene.PlanAt(type, 400, 200, 20);
+            Assert.True(plan.Stops);
+            Assert.True(ToeDetailScene.KeepsNotes(type, plan, plan));
+            var small = Enumerable.Range(1, 40).Select(i => ToeDetailScene.PlanAt(type, 400, 200 - 5 * i, 20)).TakeWhile(p => p != null).ToArray();
+            Assert.Contains(small, p => !p.Stops);
+            Assert.All(small.Where(p => !p.Stops), p => Assert.False(ToeDetailScene.KeepsNotes(type, plan, p)));
+            // With the levels, gaps and turns asked of neither, the words themselves decide: a short stretch loses some.
+            plan.Stops = plan.Gaps = plan.Turns = false;
+            Assert.Contains(small, p => !ToeDetailScene.KeepsNotes(type, plan, p));
+        }
+
         /// <summary>Enlarging the crowded toe adds the stop levels without losing any cage.</summary>
         [Fact]
         public void A_crowded_toe_keeps_its_scale_and_omits_stops()
