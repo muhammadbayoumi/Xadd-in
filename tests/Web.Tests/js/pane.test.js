@@ -289,10 +289,15 @@ test('Move checks the current side and expansion', async () => {
   const checks = () => [...menu.querySelectorAll('[aria-checked]')].map(b => b.ariaChecked);
   page.document.querySelector('.pane button[aria-label=Move]').click();
   equal(menu.querySelector('.menu-words').textContent, 'Move to');
+  equal(menu.querySelector('[role=group]').ariaLabel, 'Move to');
   equal(menu.querySelector('kbd').textContent, move[2].key);
   equal(checks(), ['false', 'true', 'false', 'false', 'false']);
   menu.querySelector('button').click();
   equal(page.sent.at(-1).button, 80);
+  page.say({ ...frame, move: move.map((side, i) => i === 3 ? { ...side, on: false, why: 'No room' } : side) });
+  const top = page.document.querySelectorAll('.pane-docks button')[2];
+  equal([top.ariaDisabled, top.ariaDescription], ['true', 'No room']);
+  page.say({ ...frame, move });
   widths(page, 780, true, true);
   equal(checks(), ['true', 'false', 'false', 'false', 'true']);
   for (const dock of ['top', 'bottom']) {
@@ -436,6 +441,70 @@ test('Drop outside detaches only the dragged tab', async () => {
   equal(tabActions(page), [['detach', frame.open.project, 'drawing', '']]);
 });
 
+test('A drop past any side of the window detaches', async () => {
+  const page = await open();
+  for (const to of [[-12, 350], [300, -12], [300, page.innerHeight + 12]]) {
+    page.sent.length = 0;
+    await drag([centre(tabs(page)[0]), [600, 300], to]);
+    equal(tabActions(page), [['detach', frame.open.project, 'drawing', '']]);
+  }
+});
+
+// Drags a tab over the title, lets something happen, and gives what the release then does.
+async function interrupted(page, happen) {
+  const tab = tabs(page)[1], start = centre(tab), title = [centre(page.document.querySelector('.top-drag'))[0], 20];
+  page.sent.length = 0;
+  await mouse('mouseMoved', ...start);
+  await mouse('mousePressed', ...start, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseMoved', start[0], start[1] + 9, { button: 'left', buttons: 1 });
+  await until(() => !!page.document.querySelector('.tab-ghost'));
+  await mouse('mouseMoved', ...title, { button: 'left', buttons: 1 });
+  await until(() => page.document.querySelector('.top').dataset.tabTarget === 'over');
+  await happen(tab);
+  const going = !!page.document.querySelector('.tab-ghost');
+  await mouse('mouseReleased', ...title, { button: 'left', clickCount: 1 });
+  equal(page.document.querySelector('.tab-ghost, [data-tab-target], [data-dragging]'), null);
+  return [going, tabActions(page)];
+}
+
+test('An interrupted tab drag drops nothing', async () => {
+  const page = await open();
+  const project = frame.projects[0].id;
+  for (const [name, happen] of Object.entries({
+    // The browser says so with the pointer's next move.
+    pointer: tab => { tab.releasePointerCapture(1); return mouse('mouseMoved', 600, 300, { button: 'left', buttons: 1 }); },
+    focus: () => page.dispatchEvent(new page.Event('blur')),
+    hidden: () => widths(page, 0),
+    project: () => page.say(JSON.parse(JSON.stringify(frame).replaceAll(project, 'project-2'))),
+  })) {
+    equal([name, ...await interrupted(page, async tab => { await happen(tab); await drawn(page); })], [name, false, []]);
+    widths(page, 332);
+    page.say(frame);
+  }
+});
+
+test('Only its own pointer and Escape end a tab drag', async () => {
+  const page = await open();
+  const keys = [];
+  page.document.addEventListener('keydown', event => keys.push(event.key));
+  const pinned = [true, [['pin', frame.open.project, 'issues', 'show']]];
+  equal(await interrupted(page, () => press('a')), pinned);
+  const other = (tab, type) => tab.dispatchEvent(new page.PointerEvent(type, { bubbles: true, pointerId: 9, isPrimary: false, button: 0, clientX: 600, clientY: 20 }));
+  equal(await interrupted(page, tab => { other(tab, 'pointerup'); other(tab, 'pointercancel'); }), pinned);
+  equal(await interrupted(page, () => press('Escape')), [false, []]);
+  equal(keys, ['a']);
+  other(tabs(page)[1], 'pointerdown');
+  await drag([centre(tabs(page)[1]), [600, 200], [600, 20]], 'right');
+  equal([page.document.querySelector('.tab-ghost'), tabActions(page)], [null, []]);
+});
+
+test('A tab dropped on a title button does nothing', async () => {
+  const page = await open();
+  const button = [...page.document.querySelectorAll('.top button')].find(each => each.checkVisibility());
+  await drag([centre(tabs(page)[1]), [600, 200], centre(button)]);
+  equal([tabActions(page), page.document.querySelector('.tab-ghost')], [[], null]);
+});
+
 test('A cancelled or missed drop leaves clicks alone', async () => {
   const page = await open();
   const other = tabs(page)[1], start = centre(other);
@@ -449,6 +518,12 @@ test('A cancelled or missed drop leaves clicks alone', async () => {
   equal(tabActions(page), []);
   await drag([start, [start[0] + 2, start[1]]]);
   equal(tabActions(page), [['open', frame.open.project, 'issues', '']]);
+});
+
+test('A window with one tab is named after it', async () => {
+  const page = await openPage(600, 640);
+  page.say({ t: 'standalone', v: 1, project: 'project-1', tab: 'drawing', title: 'Drawing' });
+  equal([page.document.title, page.document.querySelector('.top'), tabs(page).length], ['Drawing', null, 0]);
 });
 
 test('A full tab has its content and no duplicate strip', async () => {

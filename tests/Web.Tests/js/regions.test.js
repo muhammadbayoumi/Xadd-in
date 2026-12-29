@@ -34,6 +34,15 @@ async function openRegions(width = 1100, height = 640) {
   return { page, get, seen, say, drags, edge, button };
 }
 
+test('The sidebar lies over a pane on top and the page', async () => {
+  const { page, get, say } = await openRegions();
+  page.say(frame);
+  for (const dock of ['top', 'bottom']) {
+    say({ over: true, edge: null }, { dock, width: 1100, height: 250, edge: null });
+    equal(['.side', '.over-press'].map(name => { const { y, height } = get(name).getBoundingClientRect(); return [y, height]; }), [[45, 595], [45, 595]]);
+  }
+});
+
 test('With no widths the page has the window alone', async () => {
   const { page, get, seen } = await openRegions();
   equal(seen(), [null, [0, 1100], null]);
@@ -89,7 +98,7 @@ test('Top and bottom panes resize vertically', async () => {
     equal(seen(), [[0, 320], [320, 780], [320, 780]]);
     equal(rows(), top ? [[45, 595], [295, 345], [45, 250]] : [[45, 595], [45, 345], [390, 250]]);
     const handle = edge('pane'), y = top ? 295 : 390;
-    equal([handle.getAttribute('aria-orientation'), handle.getAttribute('aria-valuenow')], ['horizontal', '250']);
+    equal([handle.getAttribute('aria-orientation'), handle.getAttribute('aria-valuenow'), handle.ariaLabel], ['horizontal', '250', 'Side pane height']);
     page.sent.length = 0;
     await drag([[600, y], [640, y + (top ? 20 : -20)]]);
     equal(sent(), [['pane-height', 'moving', 270], ['pane-height', 'done', 270]]);

@@ -207,6 +207,34 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_stacked_pane_keeps_a_height_that_can_be_used()
+        {
+            _file = new KeptParts(300, 460, PaneDock.Bottom, 260);
+            var regions = new WindowRegions(800, true, _file, Keep, 645);
+            regions.Change(s => s.OpenSidePane());
+            regions.Drag(Drag("pane-height", "moving", 10));
+            Assert.Equal(160, regions.SidePaneHeight);
+            regions.Drag(Drag("pane-height", "done", 260));
+
+            // The width belongs to a pane at the side.
+            int writes = _writes;
+            regions.Drag(Drag("pane", "done", 400));
+            Assert.Equal((writes, new KeptParts(300, 460, PaneDock.Bottom, 260)), (_writes, _file));
+
+            // Too short to choose a height in, so none is taken from it.
+            regions.Resize(800, 305);
+            regions.Drag(Drag("pane-height", "done", 200));
+            Assert.Equal(260, _file.SidePaneHeight);
+            regions.Resize(800, 645);
+            Assert.Equal(260, regions.SidePaneHeight);
+
+            regions.Reset();
+            regions.Change(s => s.PlacePane(PaneDock.Bottom));
+            regions.Change(s => s.OpenSidePane());
+            Assert.Equal(300, regions.SidePaneHeight);
+        }
+
+        [Fact]
         public void Only_a_different_message_raises_changed()
         {
             var regions = new WindowRegions(1100, true, _file, Keep);

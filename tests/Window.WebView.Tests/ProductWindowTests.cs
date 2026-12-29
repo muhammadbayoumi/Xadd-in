@@ -221,10 +221,42 @@ namespace Window.WebView.Tests
             Assert.Empty(_log.Errors);
         }
 
-        private void InFront(ProductWindow window)
+        [Fact]
+        public void A_detached_tabs_window_tells_its_size_comes_in_sight_and_follows_the_look()
         {
-            SendMessage(window.Window.Handle, 0x0006, IntPtr.Zero, null);
-            SendMessage(window.Window.Handle, 0x0006, new IntPtr(1), null);
+            _store.Settings = WindowSettings.Install.WithSidePaneAtStart(true);
+            ProductWindow main = Make();
+            SampleProject project = Ducts(main);
+            main.Open();
+            Got(true);
+            void Detach() => _made[0].Send(new JsonText().Add("t", "detach").Add("v", 1).Add("project", project.Key).Add("tab", DuctX.DrawingTab).ToString());
+            Detach();
+            Pump(() => _made.Count == 2);
+            var tab = Assert.IsType<WebWindow>(_made[1].Control.FindForm());
+            Got(true, tab);
+
+            tab.ClientSize = new Size(tab.ClientSize.Width + 90, tab.ClientSize.Height + 60);
+            string widths = Got(window: tab).Last(m => m.StartsWith("{\"t\":\"widths\"", StringComparison.Ordinal));
+            Assert.Contains("\"width\":" + DpiScale.ToLogical(tab.ClientSize.Width, tab.PageDpi), widths);
+
+            tab.WindowState = FormWindowState.Minimized;
+            Detach();
+            Pump(() => tab.WindowState == FormWindowState.Normal);
+            Assert.Equal((FormWindowState.Normal, 2), (tab.WindowState, _made.Count));
+
+            _frame.Edges.Clear();
+            _theme = settings => WindowTheme.ForSettings(settings.Look, settings.Theme, false, 5, true);
+            InFront(tab);
+            Assert.Equal(_theme(WindowSettings.Install).Edge, _frame.Edges.Last());
+            Assert.Empty(_log.Errors);
+        }
+
+        private void InFront(ProductWindow window) => InFront(window.Window);
+
+        private static void InFront(WebWindow window)
+        {
+            SendMessage(window.Handle, 0x0006, IntPtr.Zero, null);
+            SendMessage(window.Handle, 0x0006, new IntPtr(1), null);
             Pump();
         }
 

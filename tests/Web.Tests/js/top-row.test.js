@@ -82,6 +82,36 @@ test('Window tabs switch, show the page and return', async () => {
   equal([get('.title-tabs'), get('.title-home'), get('.top-title').textContent], [null, null, 'Level 3 ducts / Ducts']);
 });
 
+test('Window tabs have their keys and their names', async () => {
+  const frame = made();
+  frame.pinned = [...frame.tabs, { id: 'facts', title: 'Properties' }];
+  frame.open.tab = 'issues';
+  const { page, get, all, say, find } = await openTop(frame, 1400, 320, 332);
+  const tabs = all('.title-strip [role=tab]');
+  const sent = () => page.sent.splice(0).map(({ tab, action }) => [tab, action]);
+  equal(get('.title-strip').ariaLabel, 'Title bar tabs');
+  equal(all('.title-return').map(each => each.ariaLabel), ['Drawing', 'Issues', 'Properties'].map(name => `Return ${name} to side pane`));
+  equal([tabs[0].ariaDescription, tabs[0].getAttribute('aria-keyshortcuts')], ['Delete returns this tab to the side pane', 'Delete']);
+  equal([get('.title-home').ariaLabel, find('Side pane').ariaPressed], ['Level 3 ducts / Ducts', 'false']);
+  tabs[1].focus();
+  for (const [key, to] of [['Home', 0], ['End', 2], ['ArrowLeft', 1], ['Home', 0], ['ArrowLeft', 2], ['ArrowRight', 0]]) {
+    await press(key);
+    equal([key, sent(), page.document.activeElement === tabs[to]], [key, [[frame.pinned[to].id, 'show']], true]);
+  }
+  for (const key of ['Ctrl+End', 'Shift+End', 'Alt+End', 'Ctrl+Delete', 'Shift+Delete']) await press(key);
+  equal([sent(), page.document.activeElement === tabs[0]], [[], true]);
+  await press('Delete', { times: 3 });
+  equal(sent(), [['drawing', 'return']]);
+  // The tab that had the focus is gone: the open one has it, or the page's own button.
+  frame.pinned = frame.pinned.slice(1);
+  say(frame);
+  equal(page.document.activeElement.textContent, 'Issues');
+  frame.pinned = frame.pinned.slice(1);
+  frame.open.tab = null;
+  say(frame);
+  equal([page.document.activeElement === get('.title-home'), find('Side pane').ariaPressed], [true, 'true']);
+});
+
 test('Window tabs stay reachable on a narrow screen', async () => {
   const frame = made();
   frame.pinned = Array.from({ length: 8 }, (_, index) => ({ id: 'p' + index, title: 'رسم '.repeat(10) + index }));
@@ -90,6 +120,7 @@ test('Window tabs stay reachable on a narrow screen', async () => {
   page.say({ t: 'caption', v: 1, over: '', held: '', active: true, maximized: false });
   await until(() => !!get('.title-overflow') && box('.title-tab[data-current]').right <= box('.title-strip').right + 1);
   equal([box('.top-drag').width >= 24, box('.caps').right, get('.title-strip .cut').dir], [true, 600, 'auto']);
+  equal(['.title-overflow', '.title-overflow + .menu'].map(each => get(each).ariaLabel), Array(2).fill('All title bar tabs'));
   await click(get('.title-overflow'));
   const choices = all('.title-tabs :popover-open [role=menuitemradio]');
   equal([choices.length, choices[7].ariaChecked], [8, 'true']);
