@@ -1236,6 +1236,37 @@ namespace Window.Web.Tests
         }
 
         [Theory]
+        [InlineData("paste", "pasted. Paste")]
+        [InlineData("fill", "filled. Fill")]
+        public void A_block_with_a_later_row_that_went_to_another_duct_is_refused_whole(string name, string words)
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            var row = project.Edits.Current.Tables["fittings"].Rows[1];
+            project.Edits.Submit(new EditBatch("Move").Set("fittings", new RowRef(row.Key, row.SheetRow), "Duct", CellValue.FromText("D-02")));
+            Run();
+            clipboard.Text = "Tee\nTee";
+            FittingBlock(page, name, "1,2");
+            Assert.Contains(Run(), m => m.Contains("refused") && m.Contains(words));
+            Assert.Equal(new[] { "Bend", "Damper" }, project.Edits.Current.Tables["fittings"].Rows.Select(r => r["Kind"].Text));
+        }
+
+        [Fact]
+        public void A_paste_on_the_new_row_line_alone_takes_the_place_of_its_draft()
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            Say(Named("draft", page, "fittings", -1, "Kind").Add("text", "Da").Add("open", true));
+            clipboard.Text = "Tee";
+            FittingBlock(page, "paste", "-1");
+            Assert.DoesNotContain(Run(), m => m.Contains("refused"));
+            Assert.Equal("Tee", project.Edits.Current.Tables["fittings"].Rows[2]["Kind"].Text);
+            Assert.Null(view.SessionOf("fittings").Open);
+        }
+
+        [Theory]
         [InlineData(false)]
         [InlineData(true)]
         public void New_line_paste_refuses_an_invalid_line_or_an_unfinished_draft(bool draft)

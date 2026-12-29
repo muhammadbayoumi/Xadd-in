@@ -623,13 +623,14 @@ namespace mbi.window.pages
             if (copied?.Busy == true) { RejectBlock(run, _words.ClipboardBusy); return; }
             if (copied != null && string.IsNullOrEmpty(copied.Text)) { Tell(number, CellState.Written, null, Nothing); return; }
             // A saved row of the previous choice still exists, but is no longer on the page.
-            if (Part.DraftChoice != null && AtId(ids[0]) == null && SheetRowOf(ids[0]) != 0)
+            if (Part.DraftChoice != null && ids.Any(id => AtId(id) == null && SheetRowOf(id) != 0))
             {
                 Tell(number, CellState.Refused, copied == null ? LateFill : LatePaste, Nothing);
                 return;
             }
             if (run.First == null && !begin) { Tell(number, CellState.Refused, RowGone, Nothing); return; }
-            if (append && DraftToFinish?.Row == last) { RejectBlock(run, DraftReason(_open)); return; }
+            // On the new-row line alone, what is pasted takes the place of what was typed there.
+            if (append && !begin && DraftToFinish?.Row == last) { RejectBlock(run, DraftReason(_open)); return; }
             string off = ReadOnlyWords;
             if (off != null) { RejectBlock(run, off); return; }
 
