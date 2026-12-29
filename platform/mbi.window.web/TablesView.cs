@@ -232,6 +232,14 @@ namespace mbi.window.web
         internal TableSession SessionOf(string table) =>
             table != null && open != null && open.Tables.TryGetValue(table, out Table shown) && shown.InBody ? shown.Session : null;
 
+        /// <summary>The tables of a page's body, a record's one among them; null for a body with none.</summary>
+        internal static IReadOnlyList<TablePart> PartsOf(PageData data)
+        {
+            if (data is TablesBody tables) return tables.Tables;
+            if (data is RecordBody record) return new[] { record.Table };
+            return null;
+        }
+
         private void Settled()
         {
             string project = frame.ProjectKey;
@@ -244,7 +252,7 @@ namespace mbi.window.web
             bool count = uncounted && numbers.Highest > 0;
             uncounted = false;
             // Its tables tell the number.
-            if (frame.PageBody is TablesBody) return;
+            if (PartsOf(frame.PageBody) != null) return;
             if (count) send(WebMessages.Message(WebMessages.Answer).Add("edit", numbers.Highest).Add("page", string.Empty).ToString());
             EndTyping();
             if (drawn && !(frame.PageBody is ResultsBody)) send(WebMessages.WordsText(string.Empty));
@@ -306,16 +314,18 @@ namespace mbi.window.web
         {
             if (open?.Name != WindowFrame.PlaceOf(project.Project.Key, id)) return;
             Follow(project);
-            if (!(data is TablesBody body)) return;
+            var parts = PartsOf(data);
+            if (parts == null) return;
+            var choice = (data as TablesBody)?.Choice;
 
             Place place = open;
-            string[] ids = body.Tables.Select(part => part.Schema.TableId).ToArray();
+            string[] ids = parts.Select(part => part.Schema.TableId).ToArray();
             bool other = !ids.SequenceEqual(place.Ids);
             place.Ids = ids;
             // Where the chosen one has another name, the one before is not among the choices any more.
             string was = place.Chosen;
-            place.Chosen = body.Choice?.Chosen;
-            bool chosen = was != place.Chosen && body.Choice?.Items.Any(item => item.Text == was) == true;
+            place.Chosen = choice?.Chosen;
+            bool chosen = was != place.Chosen && choice?.Items.Any(item => item.Text == was) == true;
             foreach (KeyValuePair<string, Table> pair in place.Tables)
             {
                 pair.Value.InBody = ids.Contains(pair.Key);
@@ -324,7 +334,7 @@ namespace mbi.window.web
                 // Each message names all the page's tables.
                 if (other && pair.Value.InBody) Anew(place, pair.Value);
             }
-            foreach (TablePart part in body.Tables)
+            foreach (TablePart part in parts)
             {
                 if (place.Tables.TryGetValue(part.Schema.TableId, out Table table)) table.Session.Take(part, chosen, !answeringStep.HasValue);
                 else table = Create(project, place, part);
