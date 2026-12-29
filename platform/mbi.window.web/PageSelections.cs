@@ -38,13 +38,14 @@ namespace mbi.window.web
 
         private void Settled()
         {
-            if (owner != null && (frame.ProjectKey != owner.Project.Key || frame.PageId != page || !(frame.PageBody is TablesBody)))
+            if (owner != null && (frame.ProjectKey != owner.Project.Key || frame.PageId != page || TablesView.PartsOf(frame.PageBody) == null))
                 Clear();
         }
 
         private void Shown(FrameProject project, string id, PageData data)
         {
-            if (id != frame.PageId || !(data is TablesBody body)) return;
+            var parts = TablesView.PartsOf(data);
+            if (id != frame.PageId || parts == null) return;
             owner = project;
             page = id;
             // Keep following the session across edits, even between deletion and the table's next report.
@@ -69,7 +70,7 @@ namespace mbi.window.web
                 table = column = null;
                 source = SelectionSource.Opened;
                 session = null;
-                foreach (var part in body.Tables)
+                foreach (var part in parts)
                 {
                     var candidate = sessionOf(part.Schema.TableId);
                     if (candidate == null || part.WhyNoRows != null || candidate.Headers.Count == 0) continue;

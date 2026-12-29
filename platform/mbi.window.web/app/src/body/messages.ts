@@ -1,4 +1,5 @@
 import { post } from '../host';
+import type { Shape } from '../lucide';
 import { shownProject } from '../frame/PageRoom';
 
 /** Open a side tab without changing the page. */
@@ -115,7 +116,34 @@ export interface TableHead {
   columns: Column[];
 }
 
+export interface RecordTopic {
+  id: string; group: string; title: string; icon: Shape[];
+  own: number;
+  fault?: 'error' | 'warning';
+  rows?: RecordRow[];
+  choices?: RecordChoices;
+}
+
+export interface RecordRow {
+  id: string; name: string;
+  column?: string; unit?: string; unitColumn?: string;
+  control: 'words' | 'text' | 'lines' | 'list' | 'box';
+  value?: string;
+  blank: string; own: boolean;
+}
+
+export interface RecordChoices {
+  name: string; value: string; usual: string; one: string; all: string; note: string; line: string;
+  items: { id: string; group: string; title: string; words: string; note?: string;
+    options: string[]; chosen: number; usual: number; always?: string }[];
+}
+
 export interface BodyToPage {
+  record: {
+    page: string; id: string;
+    of: { project: string; page: string };
+    opening: string; undo: boolean; redo: boolean; topics: RecordTopic[];
+  };
   finish: { turn: number };
   /** A whole table of a page, whose tables stand in the order of `tables`. `last` is the highest edit number the window received. */
   table: {

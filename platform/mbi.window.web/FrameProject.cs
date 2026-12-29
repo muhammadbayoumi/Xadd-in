@@ -29,7 +29,7 @@ namespace mbi.window.web
         internal IProductPages Pages { get; }
         internal IReadOnlyList<JsonText> Mark { get; }
 
-        private static JsonText Shape(string shape)
+        internal static JsonText Shape(string shape)
         {
             int space = shape?.IndexOf(' ') ?? -1;
             if (space <= 0 || string.IsNullOrWhiteSpace(shape.Substring(space + 1)))
