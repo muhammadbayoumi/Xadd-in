@@ -194,7 +194,7 @@ namespace mbi.rebarx.ui.drawing
             internal void Divide()
             {
                 double y = _y - 1;
-                _pages[_pages.Count - 1].Add(c => c.StrokeGray(Rule).LineWidth(0.13).MoveTo(Margin, y).LineTo(Right, y).Stroke());
+                _pages[_pages.Count - 1].Add(c => c.StrokeGray(Rule).LineWidth(RebarXPrint.WarningRuleMm).MoveTo(Margin, y).LineTo(Right, y).Stroke());
                 _y -= 4;
             }
 

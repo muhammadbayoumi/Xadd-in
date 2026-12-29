@@ -194,7 +194,7 @@ namespace mbi.rebarx.ui.drawing
             }
             layers.Add(SheetBlocks.Frames("lists.frames", boxes));
             var scene = new Scene(paper.LocalOrigin, layers, 1, version);
-            return (new Sheet(size, new[] { Viewport.PaperSpace(RebarXSheet2.PaperId, scene, size) }), unprinted, unprintedNotes);
+            return (RebarXPrint.Sheet(size, new[] { Viewport.PaperSpace(RebarXSheet2.PaperId, scene, size) }), unprinted, unprintedNotes);
         }
     }
 }

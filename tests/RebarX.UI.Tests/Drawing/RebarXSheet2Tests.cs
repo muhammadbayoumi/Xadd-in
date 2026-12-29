@@ -198,7 +198,7 @@ namespace RebarX.UI.Tests.Drawing
                 _ => Sheet2().Find(RebarXSheet2.ElevationId).Scene
             };
             var font = new TrueTypeFont(File.ReadAllBytes(SheetFontFile.Path));
-            string svg = SceneSvg.Write(scene, SceneSvg.PaperOf(scene, 10), font);
+            string svg = SceneSvg.Write(scene, SceneSvg.PaperOf(scene, 10), font, RebarXPrint.Palette);
             Assert.Contains("fill=\"var(--drawing-concrete-area,", svg);
             Assert.DoesNotContain("fill=\"var(--drawing-concrete,", svg);
             Assert.Contains("stroke=\"var(--drawing-concrete,", svg);

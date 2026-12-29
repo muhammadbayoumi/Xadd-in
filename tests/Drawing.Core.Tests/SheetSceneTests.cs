@@ -20,7 +20,7 @@ namespace Platform.Tests.Drawing
         // It shows the scene from -2.5 m to 2.5 m on both axes.
         private static readonly Bounds ModelPaper = new Bounds(20, 20, 120, 120);
 
-        private const string Bars = "drawing.bar", Concrete = "drawing.concrete", Dimensions = "drawing.dimension";
+        private const string Bars = "drawing.rail", Concrete = "drawing.concrete", Dimensions = "drawing.dimension";
 
         private static readonly EntityRef Pile = new EntityRef("pile", "P1");
 
@@ -35,7 +35,7 @@ namespace Platform.Tests.Drawing
         private static Sheet ModelOnly(string role, double exaggeration, params Primitive[] primitives)
         {
             var scene = new Scene(new Point2(0, 0), new[] { new Layer("layer", role, primitives, 3) }, exaggeration, "model");
-            return new Sheet(SheetSize.A4, new[] { new Viewport("model", scene, Model(exaggeration)) });
+            return new Sheet(SheetSize.A4, new[] { new Viewport("model", scene, Model(exaggeration)) }, SamplePrint.Palette);
         }
 
         // Every primitive of the result past the paper's edge, in order.
@@ -53,7 +53,7 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void EmptySheet_GivesThePaperEdgeOnly()
         {
-            Scene scene = SheetScene.Of(new Sheet(SheetSize.A1, new Viewport[0]));
+            Scene scene = SheetScene.Of(new Sheet(SheetSize.A1, new Viewport[0], PrintPalette.Default));
 
             Layer paper = Assert.Single(scene.Layers);
             Assert.Equal("sheet.paper", paper.Id);
@@ -88,7 +88,7 @@ namespace Platform.Tests.Drawing
             SheetSize size = SheetSize.A1;
             Layer frame = SheetFrame.Build(size, SheetFrame.DefaultMarginMm);
             var paper = new Scene(new Point2(0, 0), new[] { frame }, 1, "paper");
-            Scene scene = SheetScene.Of(new Sheet(size, new[] { Viewport.PaperSpace("paper", paper, size) }));
+            Scene scene = SheetScene.Of(new Sheet(size, new[] { Viewport.PaperSpace("paper", paper, size) }, SamplePrint.Palette));
 
             Assert.Equal(2, scene.Layers.Count);
             Assert.Equal("0:sheet.frame", scene.Layers[1].Id);
@@ -143,7 +143,7 @@ namespace Platform.Tests.Drawing
                 new Layer("bars", Bars, new Primitive[] { new Polyline(default(EntityRef), new[] { new Point2(0, 0), new Point2(1, 0) }, false, new StrokeStyle(Bars, LineKind.Dashed, 7, SizeUnit.Device)) }, 0),
                 new Layer("concrete", Concrete, new Primitive[] { new Polyline(default(EntityRef), new[] { new Point2(0, 0), new Point2(0, 1) }, false, new StrokeStyle(Concrete, LineKind.Solid, 3, SizeUnit.World)) }, 0),
             }, 1, "model");
-            Scene result = SheetScene.Of(new Sheet(SheetSize.A4, new[] { new Viewport("model", scene, Model()) }));
+            Scene result = SheetScene.Of(new Sheet(SheetSize.A4, new[] { new Viewport("model", scene, Model()) }, SamplePrint.Palette));
 
             Polyline bar = (Polyline)result.Layers[1].Primitives[0], concrete = (Polyline)result.Layers[2].Primitives[0];
             Assert.Equal(0.5, bar.Stroke.Width);
@@ -439,7 +439,7 @@ namespace Platform.Tests.Drawing
             // the arc, two ticks and the text. Its role is a bar's, which prints thick on its own: the lines and the arc
             // still take a dimension's thin stroke, whatever the role.
             var arcDimension = new ArcDimension(Pile, new Point2(0, 0), 1, -Math.PI / 6, Math.PI / 3, 0.5, "1047", 3.5, SizeUnit.Paper, Bars);
-            Assert.Equal(PrintPalette.ThickMm, PrintPalette.WeightMm(Bars));
+            Assert.Equal(PrintPalette.ThickMm, SamplePrint.Palette.WeightMm(Bars));
             Sheet sheet = ModelOnly(Bars, 1, arcDimension);
             Scene scene = SheetScene.Of(sheet);
 
@@ -627,7 +627,7 @@ namespace Platform.Tests.Drawing
             {
                 new Viewport("one", first, Model()),
                 new Viewport("two", second, PaperTransform.AtRatio(new Bounds(200, 20, 300, 120), 50, 1, new Point2(0, 0))),
-            }));
+            }, SamplePrint.Palette));
 
             Assert.Equal(new[] { "sheet.paper", "0:a", "1:a" }, scene.Layers.Select(layer => layer.Id).ToArray());
             Assert.Equal(new[] { SheetRoles.Paper, Concrete, Dimensions }, scene.Layers.Select(layer => layer.Role).ToArray());
@@ -666,7 +666,7 @@ namespace Platform.Tests.Drawing
             {
                 new Viewport("model", new Scene(new Point2(0, 0), new[] { new Layer("a", Concrete, new[] { line }, 0) }, 1, version),
                              PaperTransform.AtRatio(ModelPaper, 50, 1, centre)),
-            });
+            }, SamplePrint.Palette);
 
             string v = SheetScene.Of(Make("v1", new Point2(0, 0))).Version;
             Assert.StartsWith("sheet 297x210", v);
@@ -677,7 +677,7 @@ namespace Platform.Tests.Drawing
             {
                 new Viewport("model", new Scene(new Point2(0, 0), new[] { new Layer("a", Concrete, new[] { line }, 0) }, 1, "v1"),
                              PaperTransform.AtRatio(ModelPaper, 100, 1, new Point2(0, 0))),
-            })).Version);
+            }, SamplePrint.Palette)).Version);
         }
 
         [Fact]
@@ -688,7 +688,7 @@ namespace Platform.Tests.Drawing
             {
                 new Viewport("model", new Scene(new Point2(0, 0), new[] { new Layer("a", Concrete, new[] { line }, 0) }, exaggeration, "v1"),
                              PaperTransform.AtRatio(rectangle, 50, exaggeration, centre)),
-            })).Version;
+            }, SamplePrint.Palette)).Version;
 
             string v = Of(ModelPaper, 1, new Point2(0, 0));
             Assert.Equal(v, Of(ModelPaper, 1, new Point2(0, 0)));
@@ -723,7 +723,7 @@ namespace Platform.Tests.Drawing
             {
                 Viewport.PaperSpace("paper", paper, size),
                 new Viewport("model", model, Model()),
-            });
+            }, SamplePrint.Palette);
 
             string texts = string.Concat(SheetScene.Of(sheet).Layers.SelectMany(layer => layer.Primitives).OfType<Label>()
                 .SelectMany(label => label.Text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))

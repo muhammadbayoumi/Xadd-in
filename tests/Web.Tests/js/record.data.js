@@ -24,7 +24,7 @@ export const values = {
 };
 
 export const editing = { ...settings, topics: [{ ...settings.topics[0], rows: [
-  { ...rows[0], name: 'Cover', control: 'text', unitColumn: 'C5', blank: '75 mm' },
+  { ...rows[0], name: 'Cover', control: 'text', unit: 'mm', unitColumn: 'C5', blank: '75 mm' },
   form.topics[0].rows[2],
   { ...rows[1], name: 'Length', control: 'text', unit: 'mm' },
   { ...rows[2], name: 'Round', control: 'box' },
@@ -63,3 +63,8 @@ export const choices = { ...settings, opening: 'b', topics: [
     ],
   } },
 ] };
+
+export const locked = { ...inputs, head: { ...inputs.head, readOnly: 'The project is locked.' },
+  rows: [{ id: 7, texts: ['50', '9', 'TRUE', 'Tie', 'Notes', 'mm'] }] };
+export const unread = { ...inputs, rows: [], head: { columns: [],
+  none: 'Settings are unavailable. The file is missing. Restore the file.' } };

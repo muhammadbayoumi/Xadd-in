@@ -52,7 +52,7 @@ namespace RebarX.UI.Tests.Drawing
             PlatformSheet sheet = Sheet2(PileSchedule.Build(BarScheduleFormTests.Case("01-simple-pile")).Types.Single(), 3);
             var row = new[] { sheet.Find("section-A"), sheet.Find("details-A") };
             Bounds paper = sheet.Size.Paper, section = row[0].Paper, details = row[1].Paper;
-            string svg = SheetSvg.Write(new PlatformSheet(sheet.Size, row), SheetFont.Read(out _), "row");
+            string svg = SheetSvg.Write(new PlatformSheet(sheet.Size, row, sheet.Print), SheetFont.Read(out _), "row");
             string whole = string.Format(CultureInfo.InvariantCulture, "viewBox=\"0 0 {0} {1}\"", paper.Width, paper.Height);
             Assert.Contains(whole, svg);
             double top = Math.Max(section.MaxY, details.MaxY), bottom = Math.Min(section.MinY, details.MinY);
