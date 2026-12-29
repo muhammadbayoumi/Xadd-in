@@ -24,7 +24,7 @@ namespace mbi.rebarx.ui
     /// and fills it again at each Recognize. The window owns the body and disposes it; the content disposes the controls it
     /// replaces in it. UI thread.
     /// <para>
-    /// The tab also holds sheet 2 of the chosen type (#1315, #1106 T6d): its view picker shows the sheet in place of the
+    /// The tab also holds the elevation sheet of the chosen type (#1315, #1106 T6d): its view picker shows the sheet in place of the
     /// elevation and sections, and <see cref="Export"/>, the split the pages that open with the tab give, has it written as a
     /// PDF, or as a DWG with a DXF beside it, where the save dialog says. The export itself is <see cref="RebarXExport"/>'s,
     /// which has no window and is asked for the type the tab shows; the tab keeps what it shows of it: the "Saved" item.
@@ -47,9 +47,6 @@ namespace mbi.rebarx.ui
         /// <summary>The accessible name of the group of the tab's views.</summary>
         internal const string ViewPickerName = "View";
         internal const string DrawingsView = PileDrawingBodies.DrawingsView;
-        internal const string SheetView = RebarXSheets.SheetView;
-        // The sections sheet's view, there while the type shown has one (#1521, the coordinator's ruling on its Q5).
-        internal static readonly string SectionsSheetView = RebarXSheets.SectionsSheetView;
 
         /// <summary>The status item that says a file was saved, shown for <see cref="SavedShownMs"/>.</summary>
         internal const string SavedItemId = "rebarx.saved";
@@ -307,7 +304,7 @@ namespace mbi.rebarx.ui
             }
             if (_elevation == null) _elevation = Canvas(ElevationCaption(chosen.Mark), PileDrawingBodies.ElevationHeightDip);
             Show(chosen);
-            // Views made again show the sections sheet again where the type kept has one, else its sheet 2. Views kept hold
+            // Views made again show the sections sheet again where the type kept has one, else its elevation sheet. Views kept hold
             // what was checked, and OptionalView keeps or takes away their sections sheet's view (#1574).
             if (views == null && keepSections && _sectionsChoice != null) _sectionsChoice.Checked = true;
             if (views == null && keepSchedule && _scheduleChoice != null) _scheduleChoice.Checked = true;
@@ -425,7 +422,7 @@ namespace mbi.rebarx.ui
                 AccessibleName = ViewPickerName, AccessibleRole = AccessibleRole.Grouping,
             };
             _drawingsChoice = new RadioButton { Text = DrawingsView, AutoSize = true, Checked = !sheet };
-            _sheetChoice = new RadioButton { Text = SheetView, AutoSize = true, Checked = sheet };
+            _sheetChoice = new RadioButton { Text = "Elevation sheet", AutoSize = true, Checked = sheet };
             views.Controls.Add(_drawingsChoice);
             views.Controls.Add(_sheetChoice);
             RadioButton drawings = _drawingsChoice, sheet2 = _sheetChoice;
@@ -479,7 +476,7 @@ namespace mbi.rebarx.ui
             if (HasSheet() != hadSheet || WhyNoExport() != was) _context?.Redraw();
         }
 
-        // The view chosen: the elevation and the sections, or in their place the chosen type's sheet 2, or its sections sheet,
+        // The view chosen: the elevation and the sections, or in their place the chosen type's elevation sheet, or its sections sheet,
         // on the sheet's canvas, capped for paper (a sheet's world unit is the millimetre, #1167 -7902199164; #1306 item 2). A
         // type with no such sheet says so there, and why (RebarXSheets.NoSheetText, #1748).
         private void ShowView()
@@ -496,7 +493,7 @@ namespace mbi.rebarx.ui
                 if (_sheetCanvas != null) _sheetCanvas.Visible = false;
                 return;
             }
-            string view = lists ? _listsChoice.Text : schedule ? _scheduleChoice.Text : sections ? SectionsSheetView : SheetView;
+            string view = lists ? _listsChoice.Text : schedule ? _scheduleChoice.Text : sections ? _sectionsChoice.Text : _sheetChoice.Text;
             string caption = view + ", " + _shownMark;
             if (_sheetCanvas == null) _sheetCanvas = Canvas(caption, SheetHeightDip);
             else if (_failed.Contains(_sheetCanvas)) _sheetCanvas = Remade(_sheetCanvas, SheetHeightDip);
@@ -559,8 +556,9 @@ namespace mbi.rebarx.ui
                 _sections[i].AccessibleName = SectionCaption(type.Sections[i], type.Mark);
                 _sections[i].Scene = type.Sections[i].Scene;
             }
-            OptionalView(ref _sectionsChoice, NeedsSectionsSheet(type.Mark) ? SectionsSheetView : null);
             var project = Current(ReadsShown());
+            _sheetChoice.Text = project?.ElevationTitle(type.Mark) ?? "Elevation sheet";
+            OptionalView(ref _sectionsChoice, NeedsSectionsSheet(type.Mark) ? project?.SectionsView(type.Mark) : null);
             OptionalView(ref _scheduleChoice, project?.ScheduleSheetView(type.Mark));
             OptionalView(ref _listsChoice, project?.ListsSheetView(type.Mark));
             // A newly added sections view goes before the schedule, both on screen and for the keyboard.
@@ -627,11 +625,7 @@ namespace mbi.rebarx.ui
 
         internal static string ElevationCaption(string mark) => PileDrawingBodies.ElevationCaption(mark);
 
-        internal static string SheetCaption(string mark) => "Sheet 2, " + mark;
-
-        internal static string SectionsSheetCaption(string mark) => SectionsSheetView + ", " + mark;
-
-        // ---- Sheet 2 and its export (#1315) ----
+        // ---- the elevation sheet and its export (#1315) ----
 
         // Why the export is off for the chosen type (RebarXExport.WhyNot): the reason of the first of its sheets that does not
         // compose, as it writes them together or not at all. Null, the window's own words, where the reads are not usable.
@@ -654,7 +648,7 @@ namespace mbi.rebarx.ui
             return Current(ReadsShown())?.FirstDrawn;
         }
 
-        // The chosen type's sheet 2 and, where it has none, the reason (RebarXSheets.SheetOf); null for both where the reads
+        // The chosen type's elevation sheet and, where it has none, the reason (RebarXSheets.SheetOf); null for both where the reads
         // are not usable.
         private Sheet SheetOf(string mark, out string noSheet)
         {

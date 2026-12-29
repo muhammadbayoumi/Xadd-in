@@ -16,9 +16,9 @@ using PlatformSheet = mbi.platform.drawing.Sheet;
 namespace RebarX.UI.Tests.Drawing
 {
     /// <summary>
-    /// Where a pile type's sections and their details go (#1521). Sheet 2's middle column takes them at 1:10, else at 1:20
+    /// Where a pile type's sections and their details go (#1521). The elevation sheet's middle column takes them at 1:10, else at 1:20
     /// (the owner's choice A, as the coordinator ruled on #1521's Q2), the details always at their sections' scale. A type of
-    /// more than three cuts has them all on its sections sheet, its sheet 3 (<see cref="RebarXSheet3"/>), the owner's answers
+    /// more than three cuts has them all on its sections sheet (<see cref="RebarXSheet3"/>), the owner's answers
     /// (a) to (d) of 2026-12-22.
     /// </summary>
     public class SectionsSheetTests
@@ -43,7 +43,7 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         /// <summary>
-        /// Case 01's row as sheet 2 prints it, for the eye: the section, its spiral and its ring on one line (#2780). The two
+        /// Case 01's row as the elevation sheet prints it, for the eye: the section, its spiral and its ring on one line (#2780). The two
         /// viewports alone, as the sheet's own SVG writes them, in black, a line for each element.
         /// </summary>
         [Fact]
@@ -112,7 +112,7 @@ namespace RebarX.UI.Tests.Drawing
                                       new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 6000, 150), Spiral(2, 6000, 15000, 125), Spiral(3, 15000, 18000, 100) });
 
         // Four's spiral zones with runs of main bars of one length: more than three cuts, and, from nine runs, a main bars' column
-        // too wide for sheet 2's head and toe details side by side.
+        // too wide for the elevation sheet's head and toe details side by side.
         private static PileTypeSchedule Runs(int runs, double diameter)
             => RebarXSheet2Tests.Type(diameter, 18000,
                                       Enumerable.Range(0, runs).Select(i => new LongitudinalZoneRow(i, "P1", i * 18000.0 / runs, (i + 1) * 18000.0 / runs, runs + 11 - i, 25)).ToArray(),
@@ -247,7 +247,7 @@ namespace RebarX.UI.Tests.Drawing
                 top -= 105.25 + 2;
             }
 
-            // Sheet 2 draws the sections, so its title block still names them.
+            // The elevation sheet draws the sections, so its title block still names them.
             Assert.Contains("24 PILES \u00B7 DIAMETER 1500 \u00B7 ELEVATION AND SECTIONS", TitleBlockTexts(sheet));
         }
 
@@ -282,7 +282,7 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = Three(3100);
             var e = Assert.Throws<InvalidOperationException>(() => Sheet2(type, 3));
             Assert.Equal("The box \"detail-pile-head\" and 3 sections at 1:25, each 154.25 mm tall, need 583 mm down the middle "
-                         + "column and the frame's drawing area has 574 mm: the pile type does not fit sheet 2.", e.Message);
+                         + "column and the frame's drawing area has 574 mm: the pile type does not fit the elevation sheet.", e.Message);
             Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Slots(type));
             Assert.Throws<InvalidOperationException>(() => RebarXSheet2.DetailsLeftOut(type));
         }
@@ -460,7 +460,7 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Equal(spirals, drawn.Where(d => d.Kind == DetailKind.Spiral).Select(d => d.ToString()));
                 Assert.Equal(three ? new[] { 16.0, 20 } : new[] { 20.0 }, drawn.Where(d => d.Kind == DetailKind.Ring).Select(d => d.Zone.Bar).OrderBy(b => b));
                 Assert.Equal(drawn.Count, Named(sheet, "details-").SelectMany(DetailTitles).Count());
-                Assert.Equal(three ? "Sheet 3 for pile type P1 omits the details of the H25 rings because they do not fit beside the sections." : null,
+                Assert.Equal(three ? "Sheet 2 for pile type P1 omits the details of the H25 rings because they do not fit beside the sections." : null,
                              RebarXSheet2.DetailsWarning(type));
             }
         }
@@ -474,7 +474,7 @@ namespace RebarX.UI.Tests.Drawing
             DetailItem[] drawn = RebarXSheet3.Layout(type).Units.SelectMany(u => u.Details).ToArray();
             Assert.Equal(6, drawn.Count(d => d.Kind == DetailKind.Spiral));
             Assert.Equal(new[] { 16.0, 20 }, drawn.Where(d => d.Kind == DetailKind.Ring).Select(d => d.Zone.Bar).OrderBy(b => b));
-            Assert.Equal("Sheet 3 for pile type P1 omits the details of the H25 rings, the H28 rings, the H32 rings, the H40 rings because they do not fit beside the sections.",
+            Assert.Equal("Sheet 2 for pile type P1 omits the details of the H25 rings, the H28 rings, the H32 rings, the H40 rings because they do not fit beside the sections.",
                          RebarXSheet2.DetailsWarning(type));
         }
 
@@ -487,8 +487,8 @@ namespace RebarX.UI.Tests.Drawing
                 pitches.Select((pitch, i) => Spiral(i, 3000 * i, 3000 * i + 3000, pitch)).ToArray(), null,
                 new[] { new RingZoneRow(0, "P1", 0, 9000, 16, 2000), new RingZoneRow(1, "P1", 9000, 15000, 20, 2000), new RingZoneRow(2, "P1", 15000, 21000, 25, 2000) });
             Assert.Equal(6, PileSections.CutsOf(type).Count);
-            Assert.Equal("Sheet 3 for pile type P1 omits the details of the H25 rings because they do not fit beside the sections. "
-                         + "Sheet 3 for pile type P1 has no detail of the spiral from 3000 to 6000 mm: the bar and pitch are the same as in the zone beside it, "
+            Assert.Equal("Sheet 2 for pile type P1 omits the details of the H25 rings because they do not fit beside the sections. "
+                         + "Sheet 2 for pile type P1 has no detail of the spiral from 3000 to 6000 mm: the bar and pitch are the same as in the zone beside it, "
                          + "whose section and detail stand for both.", RebarXSheet2.DetailsWarning(type));
         }
 
@@ -530,7 +530,7 @@ namespace RebarX.UI.Tests.Drawing
             LongitudinalZoneRow[] run = { new LongitudinalZoneRow(0, "P1", 0, 18000, 28, 32) };
             PileTypeSchedule alike = RebarXSheet2Tests.Type(3000, 18000, run, new[] { Spiral(0, 0, 4500, 100), Spiral(1, 4500, 9000, 100), Spiral(2, 9000, 13500, 150), Spiral(3, 13500, 18000, 200) });
             Assert.Equal(3, PileSections.CutsOf(alike).Count);
-            Assert.Equal("Sheet 2 for pile type P1 has no detail of the spiral from 4500 to 9000 mm: the bar and pitch are the same as in the zone beside it, "
+            Assert.Equal("Sheet 1 for pile type P1 has no detail of the spiral from 4500 to 9000 mm: the bar and pitch are the same as in the zone beside it, "
                          + "whose section and detail stand for both.", RebarXSheet2.DetailsWarning(alike));
             Assert.Null(RebarXSheet2.DetailsWarning(ThreeZones(3000, new[] { 100.0, 150.0, 200.0 })));
             Assert.Null(RebarXSheet2.DetailsWarning(Four(3000)));
@@ -733,7 +733,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             // A 2400 mm pile of one run of main bars whose three cuts each show a spiral zone of their own, with rings of three
             // sizes: their details go beside the last (Assign) and make that unit grow at 1:20, so the column with the details needs
-            // more than 574 mm, and they do not fit one column of their own either (#1670). Without them it needs 114.25 + 3 x (2 + 150.25) = 571 mm: sheet 2 is drawn at 1:20 without them, and says so.
+            // more than 574 mm, and they do not fit one column of their own either (#1670). Without them it needs 114.25 + 3 x (2 + 150.25) = 571 mm: the elevation sheet is drawn at 1:20 without them, and says so.
             PileTypeSchedule type = RebarXSheet2Tests.Type(2400, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
                                                            new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 150), Spiral(2, 15000, 18000, 100) }, null,
                                                            RebarXSheet2Tests.ThreeRingSizes());
@@ -744,7 +744,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(last > 150.25, last + " mm");
             double with = 114.25 + 2 * (2 + 150.25) + 2 + last;
             Assert.Equal("The spiral and ring details do not fit the middle column at 1:20 (" + with.ToString("0.##", CultureInfo.InvariantCulture)
-                         + " of 574 mm); sheet 2 is drawn without them.", RebarXSheet2.DetailsLeftOut(type));
+                         + " of 574 mm); the elevation is drawn without them.", RebarXSheet2.DetailsLeftOut(type));
 
             PlatformSheet sheet = Sheet2(type, 3);
             Assert.Empty(Named(sheet, "details-"));
@@ -756,7 +756,7 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void Sheet2_OfATypeWithMoreThanThreeCuts_KeepsTheHeadAndToeRowAlone()
         {
-            // The owner's (c) and (d) on #1521: a type of more than three cuts has every section on its sections sheet. Sheet 2
+            // The owner's (c) and (d) on #1521: a type of more than three cuts has every section on its sections sheet. The elevation sheet
             // draws no section and no detail; its middle column holds the head and toe row, centred in the frame's height.
             PileTypeSchedule type = Four(1200);
             Assert.Equal(4, PileSections.CutsOf(type).Count);
@@ -772,24 +772,24 @@ namespace RebarX.UI.Tests.Drawing
             Bounds head = sheet.Find(RebarXSheet2.HeadDetailSlot).Paper;
             Near(584 - (574 - 121.25) / 2, head.MaxY);
             Label see = Assert.Single(sheet.Viewports[0].Scene.Layers.Single(l => l.Id == RebarXSheet2.SeeSectionsId).Primitives.OfType<Label>());
-            Assert.Equal("SECTIONS A TO D: SEE SHEET 3", see.Text);
+            Assert.Equal("SECTIONS A TO D: SEE SHEET 2", see.Text);
             Near(head.MinX, see.Anchor.X);
             Near(head.MinY - 2, see.Anchor.Y);
             Assert.Equal(LabelAlignment.TopLeft, see.Alignment);
             Near(5, see.Size);
-            Assert.Equal(3, RebarXSheet3.SectionsSheetOf(type));
-            Assert.Equal(4, RebarXSheet3.SheetsOf(type));
-            Assert.Equal(2, RebarXSheet3.SectionsSheetOf(RebarXSheet2Tests.P1()));
-            Assert.Equal(3, RebarXSheet3.SheetsOf(RebarXSheet2Tests.P1()));
+            Assert.Equal(2, RebarXSheet3.SectionsSheetOf(type));
+            Assert.Equal(3, RebarXSheet3.SheetsOf(type));
+            Assert.Equal(1, RebarXSheet3.SectionsSheetOf(RebarXSheet2Tests.P1()));
+            Assert.Equal(2, RebarXSheet3.SheetsOf(RebarXSheet2Tests.P1()));
             Assert.DoesNotContain(Sheet2(RebarXSheet2Tests.P1(), 3).Viewports[0].Scene.Layers, l => l.Id == RebarXSheet2.SeeSectionsId);
 
             string[] texts = TitleBlockTexts(sheet);
             Assert.Contains("PILE TYPE P1", texts);
             Assert.Contains("24 PILES \u00B7 DIAMETER 1200 \u00B7 ELEVATION", texts);
-            Assert.Contains("PRJ-RX-P1-02", texts);
-            Assert.Contains("2 OF 4", texts);
+            Assert.Contains("PRJ-RX-P1-01", texts);
+            Assert.Contains("1 OF 4", texts);
 
-            // Its sections sheet is its sheet 3, so it has 3 sheets at least.
+            // Its sections sheet comes before its schedule, so it has 3 sheets at least.
             Assert.Throws<ArgumentOutOfRangeException>(() => Sheet2(type, 2));
         }
 
@@ -841,7 +841,7 @@ namespace RebarX.UI.Tests.Drawing
             Box(second + 173.04, top - 150.25, second + 298.04, top, details[3].Paper);
             Near(left - 10, 681 - (second + 298.04));
 
-            // Each section's axis at its unit's place, as on sheet 2 (s3:131): 3 + 9 + 60 mm across and 3 + 10 + 60 mm down.
+            // Each section's axis at its unit's place, as on the elevation sheet (s3:131): 3 + 9 + 60 mm across and 3 + 10 + 60 mm down.
             Point2 axis = sections[0].Transform.ToPaper(new Point2(0, 0));
             Near(left + 72, axis.X);
             Near(top - 73, axis.Y);
@@ -961,7 +961,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             // #1412: «SECTION A–A» in 5 mm letters and under it «1:10», as rev 7 titles a section
             // (docs/rebarx/pages/2026-12-16-drawing-sheet-sections/build.py:167-180), its line 9 mm under the circle and the
-            // scale's 1.5 letters of 3.5 mm lower, centred on the pile. On sheet 2 at both scales, and on sheet 3.
+            // scale's 1.5 letters of 3.5 mm lower, centred on the pile. On the elevation sheet at both scales, and on the sections sheet.
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             foreach ((PileTypeSchedule type, PlatformSheet sheet, string scale) in new[]
             {
@@ -996,7 +996,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             // #1412, as rev 7 dimensions a section (docs/rebarx/pages/2026-12-16-drawing-sheet-sections/build.py:145-155): the
             // pile's diameter on a line 5 mm over the circle, and the cover to the spiral at the pile's middle on the left, its
-            // figure outside the circle. Both numbers are the schedule's. On sheet 2 at both scales, and on sheet 3.
+            // figure outside the circle. Both numbers are the schedule's. On the elevation sheet at both scales, and on the sections sheet.
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             foreach ((PileTypeSchedule type, PlatformSheet sheet, string diameter, double cover) in new[]
             {
@@ -1186,7 +1186,7 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
-        // With section places, an inner pattern crosses the figure over the head even with three zones. Sheet 2 refuses
+        // With section places, an inner pattern crosses the figure over the head even with three zones. The elevation sheet refuses
         // four zones today (#1655), so the elevation is drawn on its own, at its scale across.
         [InlineData(1200.0, 9000.0, 1500.0, 3, true)]
         [InlineData(1200.0, 9000.0, 1500.0, 4, true)]
@@ -1212,7 +1212,7 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { Spiral(0, 0, cage, 150) }, cap);
             double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type), down = exaggeration * 1000 / ratio;
             Scene elevation = ElevationScene.Draw(type, "v1", exaggeration, null, ratio);
-            // With the pile head's box, as sheet 2 adds it.
+            // With the pile head's box, as the elevation sheet adds it.
             Layer box = HeadDetailScene.OnElevation(type, HeadDetailScene.PlanOf(type, 177.88, 114.25), elevation, ratio, exaggeration, 110 * ratio, 100);
             Primitive[] drawn = elevation.Layers.Concat(new[] { box }).SelectMany(l => l.Primitives).ToArray();
             Dimension width = Assert.Single(drawn.OfType<Dimension>(), d => d.From.Y == d.To.Y);
@@ -1327,15 +1327,15 @@ namespace RebarX.UI.Tests.Drawing
             SectionCut cut = PileSections.CutsOf(p1)[0];
             var small = new Bounds(300, 100, 400, 250);
             var drawn = new Viewport("section-A", SectionScene.Draw(p1, cut, "v1"), PaperTransform.AtRatio(small, 10, 1, new Point2(-0.02, 0)));
-            Assert.EndsWith(": the pile type does not fit sheet 2.", Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Holding(drawn)).Message);
-            Assert.EndsWith(": the pile type does not fit sheet 3.",
+            Assert.EndsWith(": the pile type does not fit sheet 1.", Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Holding(drawn)).Message);
+            Assert.EndsWith(": the pile type does not fit sheet 2.",
                             Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Holding(drawn, RebarXSheet3.Number)).Message);
 
             // The sections sheet lays its sections out as its own, and holds each drawing on it.
             Assert.Equal(RebarXSheet3.Number, RebarXSheet3.Layout(Four(1200)).Sheet);
             var sections = new SectionsLayout(RebarXSheet2.SectionRatio, RebarXSheet3.Number);
             sections.Add(cut, small, Array.Empty<DetailItem>(), new Bounds(406, 100, 531, 250));
-            Assert.EndsWith(": the pile type does not fit sheet 3.",
+            Assert.EndsWith(": the pile type does not fit sheet 2.",
                             Assert.Throws<InvalidOperationException>(() => sections.Viewports(p1, "v1").ToList()).Message);
 
             // So are its details: A's spiral in a box 20 mm wide, beside a unit that holds its section.
@@ -1344,10 +1344,10 @@ namespace RebarX.UI.Tests.Drawing
             details.Add(cut, unit, RebarXSheet2.Assign(PileSections.CutsOf(p1))[0], new Bounds(unit.MaxX + 6, unit.MinY, unit.MaxX + 26, unit.MaxY));
             var narrow = Assert.Throws<InvalidOperationException>(() => details.Viewports(p1, "v1").ToList());
             Assert.StartsWith("The box \"details-A\" ", narrow.Message);
-            Assert.EndsWith(": the pile type does not fit sheet 3.", narrow.Message);
+            Assert.EndsWith(": the pile type does not fit sheet 2.", narrow.Message);
 
-            // Sheet 2 lays its sections out as its own, so their refusals name sheet 2.
-            Assert.Equal(2, RebarXSheet2.Layout.Of(p1).Sections.Sheet);
+            // The elevation sheet lays its sections out as its own, so their refusals name the elevation sheet.
+            Assert.Equal(1, RebarXSheet2.Layout.Of(p1).Sections.Sheet);
         }
 
         [Theory]
@@ -1379,14 +1379,14 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void Sheet3_TitleBlock_NamesTheSectionsSheet_AndTheBlocksStandAsOnSheet2()
         {
-            // The title names the type. The subtitle and drawing number identify sheet 3.
+            // The title names the type. The subtitle and drawing number identify the sections sheet.
             PileTypeSchedule type = Four(1200);
             PlatformSheet three = Sheet3(type), two = Sheet2(type, 4);
             string[] texts = TitleBlockTexts(three);
             Assert.Contains("PILE TYPE P1", texts);
             Assert.Contains("24 PILES \u00B7 DIAMETER 1200 \u00B7 SECTIONS, SPIRAL AND RING DETAILS", texts);
-            Assert.Contains("PRJ-RX-P1-03", texts);
-            Assert.Contains("3 OF 4", texts);
+            Assert.Contains("PRJ-RX-P1-02", texts);
+            Assert.Contains("2 OF 4", texts);
 
             // The notes stay fixed (#660). The legend takes its height from this sheet's entries.
             RebarXScheduleSheetTests.SamePaper(two.Viewports[0], three.Viewports[0]);
@@ -1411,8 +1411,8 @@ namespace RebarX.UI.Tests.Drawing
                 Box(left, top - i * 107.25 - 105.25, left + 122.04, top - i * 107.25, sections[i].Paper);
         }
 
-        // Six cuts of a 2650 mm pile, whose spirals' details at three turns pass the sheet even at 1:20: sheet 3 draws them in fewer
-        // turns, as sheet 2 does, and is not refused (#1892).
+        // Six cuts of a 2650 mm pile, whose spirals' details at three turns pass the sheet even at 1:20: the sections sheet draws them in fewer
+        // turns, as the elevation sheet does, and is not refused (#1892).
         [Fact]
         public void Sheet3_ShortOfRoom_DrawsItsSpiralsInFewerTurns()
         {
@@ -1484,7 +1484,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(40, RebarXSheet3.SectionRatioOf(type));
             // As many as fit: the first two spirals', and the warning names the other two.
             Assert.Equal("details-A details-B", string.Join(" ", Sheet3(type).Viewports.Where(v => v.Id.StartsWith("details-")).Select(v => v.Id)));
-            Assert.Equal("Sheet 3 for pile type P1 omits the details of the H20 rings, the spiral from 15000 to 18000 mm because they do not fit beside the sections.",
+            Assert.Equal("Sheet 2 for pile type P1 omits the details of the H20 rings, the spiral from 15000 to 18000 mm because they do not fit beside the sections.",
                          RebarXSheet2.DetailsWarning(type));
         }
 
@@ -1538,7 +1538,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal("ABCDE", string.Concat(PileSections.CutsOf(type).Select(c => c.Letter)));
             Label see = Assert.Single(Sheet2(type, 4).Viewports[0].Scene.Layers.Single(l => l.Id == RebarXSheet2.SeeSectionsId)
                                                      .Primitives.OfType<Label>());
-            Assert.Equal("SECTIONS A TO E: SEE SHEET 3", see.Text);
+            Assert.Equal("SECTIONS A TO E: SEE SHEET 2", see.Text);
         }
 
         // Ø4500 with two cuts, P1's main bars and one spiral zone: every step of the ladder fits the column's height, and at
@@ -1657,7 +1657,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.InRange(Math.Abs(off), 0, diameter == 2200 ? 3.5 : 1e-6);
         }
 
-        // The same on sheet 2, whose empty details boxes move with the names.
+        // The same on the elevation sheet, whose empty details boxes move with the names.
         [Fact]
         public void Sheet2_the_names_stand_clear_of_their_section()
         {
@@ -1699,7 +1699,7 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         // Where the main bars' columns leave no width for both details, the toe's stands under the head's at the head's scale: the
-        // sections are on sheet 3, so the column has the height (#2483).
+        // sections are on the sections sheet, so the column has the height (#2483).
         [Theory]
         [InlineData(1400.0, null)]
         [InlineData(1400.0, 1500.0)]
@@ -1718,7 +1718,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(Math.Max(head.Paper.MaxX, toe.Paper.MaxX) < RebarXSheet2.BlocksColumn.MinX);
             // The line that sends to the sections sheet is under both, and the group stands in the frame's middle.
             Label see = Assert.Single(sheet.Viewports[0].Scene.Layers.Single(l => l.Id == RebarXSheet2.SeeSectionsId).Primitives.OfType<Label>());
-            Assert.Equal("SECTIONS A TO F: SEE SHEET 3", see.Text);
+            Assert.Equal("SECTIONS A TO F: SEE SHEET 2", see.Text);
             Assert.Equal(2, toe.Paper.MinY - see.Anchor.Y, 9);
             Assert.Equal(RebarXSheet2.Inside.MaxY - head.Paper.MaxY, see.Anchor.Y - RebarXSheet2.TitleMm - RebarXSheet2.Inside.MinY, 9);
             Assert.Null(RebarXSheet2.DetailsLeftOut(type));
@@ -1747,9 +1747,9 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(head.MinY, toe.MinY, 9);
         }
 
-        // A type of more than three cuts has the head and toe details alone in sheet 2's middle column. Runs enough widen the main
+        // A type of more than three cuts has the head and toe details alone in the elevation sheet's middle column. Runs enough widen the main
         // bars' column until no detail has room beside it: the sheet leaves the two out and says so (#2875). More runs leave no room for
-        // the line to sheet 3 either: Of refuses the type, and Slots and DetailsLeftOut refuse it in the same words (#1597's tests
+        // the line to the sections sheet either: Of refuses the type, and Slots and DetailsLeftOut refuse it in the same words (#1597's tests
         // review, SHOULD-7).
         [Fact]
         public void SlotsAndDetailsLeftOut_RefuseATypeWithNoRoomForTheReference_InOfsWords()
@@ -1762,7 +1762,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Null(sheet.Find(RebarXSheet2.ToeDetailSlot));
             Assert.Contains("leaves out the pile head and toe details", RebarXSheet2.ScaleWarning(crowded, sheet));
             string refused = Assert.Throws<InvalidOperationException>(() => Sheet2(type, 4)).Message;
-            Assert.Contains("no room for the reference to sheet 3", refused);
+            Assert.Contains("no room for the sections reference", refused);
             Assert.Equal(refused, Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Slots(type)).Message);
             Assert.Equal(refused, Assert.Throws<InvalidOperationException>(() => RebarXSheet2.DetailsLeftOut(type)).Message);
         }

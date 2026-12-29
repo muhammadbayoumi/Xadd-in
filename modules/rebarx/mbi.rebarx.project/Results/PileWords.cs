@@ -70,9 +70,9 @@ namespace mbi.rebarx.ui.results
                     string of = Whole(count) + " of " + type + "'s " + Whole(data.Count("piles")) + " piles";
                     title = count == data.Count("piles") && (cutOffs == 0 || toes == 0) ? "No pile of " + type + " has a " + fields + " level."
                         : of + (named == null ? "" : ", " + Named(named, 0, count) + ",") + (count == 1 ? " has no " : " have no ") + fields + " level.";
-                    // What sheet 2 shows in their place: PileBottom.Left draws the bottom cover or, with none, nothing; ElevationScene.Level
+                    // What the elevation sheet shows in their place: PileBottom.Left draws the bottom cover or, with none, nothing; ElevationScene.Level
                     // gives depths where the piles share no cut-off.
-                    detail = "Sheet 2 writes a toe and draws the shaft below the cage only where every pile of a type has both levels. For " + type
+                    detail = "The elevation sheet writes a toe and draws the shaft below the cage only where every pile of a type has both levels. For " + type
                              + " it draws no more than the bottom cover there." + (cutOffs > 0 ? " Its other levels are given as depths below cut-off." : "")
                              + " Enter " + fields + " in Piles.";
                     return true;

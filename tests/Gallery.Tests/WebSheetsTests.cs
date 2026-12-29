@@ -35,14 +35,14 @@ namespace Gallery.Tests
         {
             var log = new WebLog();
             WebSheets sheets = RebarXScenarios.SampleSheets("clay.dark", null, log);
-            foreach (string mark in new[] { "P2", "P3", "P4" })
+            foreach ((string mark, int number) in new[] { ("P2", 1), ("P3", 3), ("P4", 5) })
             {
                 string sheet = sheets.Sheet();
-                Assert.StartsWith("{\"t\":\"drawing\",\"v\":1,\"room\":\"side\",\"parts\":[{\"caption\":\"" + mark + ", Sheet 2\",\"svg\":\"<svg ", sheet, StringComparison.Ordinal);
+                Assert.StartsWith("{\"t\":\"drawing\",\"v\":1,\"room\":\"side\",\"parts\":[{\"caption\":\"" + mark + ", Sheet " + number + "\",\"svg\":\"<svg ", sheet, StringComparison.Ordinal);
                 Assert.Contains(">ELEVATION " + mark + " ", sheet, StringComparison.Ordinal);
                 sheets.NextType();
             }
-            Assert.Equal(WebMessages.WordsText("P1 has no Sheet 2: its cage isn't entered yet. Type its zones in Cage first."), sheets.Sheet());
+            Assert.Equal(WebMessages.WordsText("P1 has no elevation sheet: its cage isn't entered yet. Type its zones in Cage first."), sheets.Sheet());
             Assert.Empty(log.Lines);
         }
 
