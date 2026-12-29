@@ -19,7 +19,7 @@
     {
       "point": "Which tables are zone tables is written out by hand in several places",
       "verdict": "small",
-      "why": "The three zone tables are still listed by hand here and in RebarXProperties.cs:34, and in the gallery (TableEditorScenarios.cs:354), beside CageZones.IsZoneTable, which asks the Cage page's tables: four deciders of one list. No user meets it.",
+      "why": "The three zone tables are still listed by hand here, in RebarXProperties.cs:34 and twice in the gallery (TableEditorScenarios.cs:354, RebarXScenarios.cs:764), beside CageZones.IsZoneTable, which asks the Cage page's tables. No user meets it.",
       "file": "modules/rebarx/mbi.rebarx.pages/RebarXDerived.cs",
       "line": 34,
       "quote": "if (table != PileTables.Longitudinal && table != PileTables.Spiral && table != PileTables.Rings)"
@@ -48,7 +48,7 @@
     {
       "point": "No test pins the cage-limit boundary: a zone whose To is exactly MaxCageLength ends the chain",
       "verdict": "small",
-      "why": "The only test near the limit gives a Length of MaxCageLength + 50000 (InputReadingTests.cs:1029), over it. No test has a chain whose To equals 200000, so turning the <= into < here still fails nothing.",
+      "why": "The only test of this chain near the limit gives a Length of MaxCageLength + 50000 (InputReadingTests.cs:1029), over it. No test has a chain whose To equals 200000, so turning the <= into < here still fails nothing.",
       "file": "modules/rebarx/mbi.rebarx.project/PileInput.cs",
       "line": 453,
       "quote": "if (length > 0 && spans[i].To <= PileTables.MaxCageLength) last[type] = i;"
