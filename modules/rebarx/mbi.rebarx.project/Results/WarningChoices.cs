@@ -31,6 +31,8 @@ namespace mbi.rebarx.ui.results
             TypedCountDiffers, PileLengthsDiffer, CountedAsTyped, MissingPileLevels, CapThicknessesDiffer, BarsPassCap,
         });
 
+        internal static IReadOnlyList<string> OffByDefault { get; } = Array.AsReadOnly(new[] { LastRingGapDiffers });
+
         private readonly HashSet<string> _off;
         private readonly IReadOnlyList<string> _unknown;
 
@@ -42,7 +44,7 @@ namespace mbi.rebarx.ui.results
 
         internal static WarningChoices Of(CellValue cell)
         {
-            var off = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var off = new HashSet<string>(OffByDefault, StringComparer.OrdinalIgnoreCase);
             var unknown = new List<string>();
             if (cell.Kind == CellKind.Text)
             {
@@ -54,7 +56,7 @@ namespace mbi.rebarx.ui.results
                                             || words[1].Equals("off", StringComparison.OrdinalIgnoreCase)))
                     {
                         if (AlwaysOn.Contains(words[0], off.Comparer)) continue;
-                        if (Switchable.Contains(words[0], off.Comparer))
+                        if (Switchable.Contains(words[0], off.Comparer) || OffByDefault.Contains(words[0], off.Comparer))
                         {
                             if (words[1].Equals("on", StringComparison.OrdinalIgnoreCase)) off.Remove(words[0]);
                             else off.Add(words[0]);
@@ -71,7 +73,7 @@ namespace mbi.rebarx.ui.results
 
         internal WarningChoices With(string ruleId, bool on)
         {
-            if (!Switchable.Contains(ruleId, _off.Comparer))
+            if (!Switchable.Contains(ruleId, _off.Comparer) && !OffByDefault.Contains(ruleId, _off.Comparer))
                 throw new ArgumentException("This rule cannot be switched.", nameof(ruleId));
             var off = new HashSet<string>(_off, _off.Comparer);
             if (on) off.Remove(ruleId);
@@ -79,13 +81,15 @@ namespace mbi.rebarx.ui.results
             return new WarningChoices(off, _unknown);
         }
 
-        internal string Text => string.Join(", ", Switchable.Where(_off.Contains).Select(id => id + " off").Concat(_unknown));
+        internal string Text => string.Join(", ", Switchable.Where(_off.Contains).Select(id => id + " off")
+            .Concat(OffByDefault.Where(IsOn).Select(id => id + " on")).Concat(_unknown));
 
         private bool Hidden(Issue issue) => issue.Severity != IssueSeverity.Error && _off.Contains(issue.RuleId);
 
         internal IEnumerable<Issue> Shown(IEnumerable<Issue> issues) => issues.Where(i => !Hidden(i));
 
-        internal int TurnedOff(IEnumerable<Issue> issues) => _off.Count == 0 ? 0 :
-            issues.Where(i => i.Severity == IssueSeverity.Warning && Hidden(i)).Select(i => i.RuleId).Distinct().Count();
+        internal int TurnedOff(IEnumerable<Issue> issues) =>
+            issues.Where(i => i.Severity == IssueSeverity.Warning && Hidden(i) && !OffByDefault.Contains(i.RuleId))
+                  .Select(i => i.RuleId).Distinct().Count();
     }
 }

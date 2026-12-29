@@ -32,12 +32,12 @@ namespace RebarX.UI.Tests
 
         // With 15 equal gaps over 17,925 mm, the only warning is P1's typed count.
         private static RebarXRead Read(object value, int bars = 20, TableSnapshot settings = null, TableSnapshot types = null,
-                                       TableSnapshot piles = null)
+                                       TableSnapshot piles = null, int spacing = 1195)
         {
             var book = Example.Workbook(settings ?? Settings(value),
                 types ?? Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 3)),
                 Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 10000, bars, 25), Sheet.Row("P1", 2, 8000, 10, 25)),
-                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 20, 1195)),
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 20, spacing)),
                 piles ?? Example.Table(PileTables.Piles));
             return RebarXRead.Of(RebarXTables.All.ToDictionary(t => t, t => ReadResult.Of(book.Tables[t.TableId])), TextHasher.Instance);
         }
@@ -191,6 +191,44 @@ namespace RebarX.UI.Tests
             Assert.Contains(Lines(read), l => l.Contains("the sheets print no legal owner"));
         }
 
+        [Theory]
+        [InlineData(null, false)]
+        [InlineData("Z-12 off", false)]
+        [InlineData("Z-12 on", true)]
+        [InlineData("Z-09 off, Z-12 on", false)]
+        public void The_project_requests_last_gaps_only_when_enabled(string cell, bool enabled)
+        {
+            var read = Read(cell, spacing: 2000);
+            Assert.Equal(enabled, read.Schedule.Issues.Any(i => i.RuleId == "Z-12"));
+            Assert.Equal(0, read.TurnedOff);
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task Case_workbooks_have_no_extra_warning_or_disclosure()
+        {
+            for (int n = 1; n <= 27; n++)
+            {
+                var book = await Drawing.SheetTextFitTests.Book(n);
+                var read = RebarXRead.Of(RebarXTables.All.ToDictionary(t => t,
+                    t => ReadResult.Of(book.Tables[t.TableId])), TextHasher.Instance);
+                Assert.False(read.Input.Project.Preferences.EveryRingGap);
+                Assert.DoesNotContain(read.Schedule.Issues, i => i.RuleId == "Z-12");
+                Assert.Equal(0, read.TurnedOff);
+                Assert.DoesNotContain(Lines(read), line => line.Contains("turned off"));
+            }
+        }
+
+        [Fact]
+        public void Last_gaps_do_not_count_as_turned_off()
+        {
+            var read = Read("P-06 off, Z-12 off", spacing: 2000);
+            Assert.Equal("1 warning turned off in Settings", Page(read).Count);
+            Assert.Equal("P-06 off", read.Input.Warnings.Text);
+            var choices = read.Input.Warnings.With("Z-12", true);
+            Assert.Equal("P-06 off, Z-12 on", choices.Text);
+            Assert.Equal("P-06 off", choices.With("Z-12", false).Text);
+        }
+
         /// <summary>Each constant belongs to exactly one approved group.</summary>
         [Fact]
         public void Every_rule_has_a_place()
@@ -199,7 +237,9 @@ namespace RebarX.UI.Tests
             Assert.Equal("V-01 V-02 V-03 V-04 Z-02 Z-05 Z-08 F-01 K-01 K-07 K-08 P-01 P-02 C-01 C-02 C-03 C-06".Split(' '),
                          WarningChoices.AlwaysOn);
             Assert.Equal(43, WarningChoices.Switchable.Count);
-            Assert.Equal(rules.OrderBy(r => r), WarningChoices.AlwaysOn.Concat(WarningChoices.Switchable).OrderBy(r => r));
+            Assert.Equal(new[] { "Z-12" }, WarningChoices.OffByDefault);
+            Assert.Equal(rules.OrderBy(r => r), WarningChoices.AlwaysOn.Concat(WarningChoices.Switchable)
+                .Concat(WarningChoices.OffByDefault).OrderBy(r => r));
         }
 
         /// <summary>Write changes in rule order and keep unfamiliar entries.</summary>

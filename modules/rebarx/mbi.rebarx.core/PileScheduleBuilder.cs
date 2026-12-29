@@ -3709,10 +3709,10 @@ namespace mbi.rebarx.core
 
         private void RingFindings(TypeState type, List<PileZoneRow> made, Dictionary<PileZoneRow, List<double>> rings)
         {
-            // Told where all of a zone's gaps differ from its Spacing; a shorter last gap alone only shows on the drawing (the owner, #2470).
+            // Z-09 reports zones where all gaps differ from the Spacing (#2470).
             // The rings start at the zone's top, so its first gap differs only where all do, and none is wider than the Spacing.
             // Where the ring at the zone's top is the zone above's, the first gap starts at that ring.
-            var gaps = new List<(RingZoneRow Zone, double Gap)>();
+            var changed = new List<(RingZoneRow Zone, double Gap)>();
             var rounded = new SortedSet<double>();
             double lap = _preferences.LapRing;
             foreach (RingZoneRow zone in made)
@@ -3723,12 +3723,37 @@ namespace mbi.rebarx.core
                 if (at.Count > 1 || shared)
                 {
                     double gap = shared ? at[0] - zone.From : at[1] - at[0];
-                    if (Math.Abs(gap - zone.Spacing) > Tol) gaps.Add((zone, gap));
+                    if (Math.Abs(gap - zone.Spacing) > Tol) changed.Add((zone, gap));
                 }
                 if (!double.IsNaN(lap) && RingLap(zone.Bar) > lap * zone.Bar + Tol) rounded.Add(zone.Bar);
             }
-            if (gaps.Count > 0)
+            ReportGaps(PileRules.RingGapsDiffer, changed);
+            if (_preferences.EveryRingGap)
             {
+                // A shared boundary ring starts the next zone's gap, whichever zone placed it. A gap that runs on past the
+                // zone's end crosses a zone left out (F-01), which is told on its own.
+                var levels = made.SelectMany(z => rings[z]).OrderBy(at => at).ToArray();
+                var last = new List<(RingZoneRow Zone, double Gap)>();
+                int i = 0;
+                foreach (RingZoneRow zone in made)
+                {
+                    double? difference = null;
+                    while (i + 1 < levels.Length && levels[i] < zone.To - Tol)
+                    {
+                        double gap = levels[i + 1] - levels[i];
+                        if (levels[i] >= zone.From - Tol && levels[i + 1] <= zone.To + Tol && Math.Abs(gap - zone.Spacing) > Tol)
+                            difference = gap;
+                        i++;
+                    }
+                    if (difference.HasValue && !changed.Any(g => g.Zone == zone))
+                        last.Add((zone, difference.Value));
+                }
+                ReportGaps(PileRules.LastRingGapDiffers, last);
+            }
+
+            void ReportGaps(string rule, List<(RingZoneRow Zone, double Gap)> gaps)
+            {
+                if (gaps.Count == 0) return;
                 var data = new List<KeyValuePair<string, string>>
                 {
                     IssueText.Pair("type", type.Mark), IssueText.Pair("option", _preferences.RingDistribution.ToString()),
@@ -3743,7 +3768,7 @@ namespace mbi.rebarx.core
                     data.Add(IssueText.Pair("spacing" + n, zone.Spacing));
                     data.Add(IssueText.Computed("used" + n, gaps[i].Gap));
                 }
-                Add(PileRules.RingGapsDiffer, IssueSeverity.Warning,
+                Add(rule, IssueSeverity.Warning,
                     gaps.Select(g => Cell(g.Zone.Table, g.Zone.Row, PileTables.Spacing)), null, data);
             }
             if (rounded.Count > 0)
