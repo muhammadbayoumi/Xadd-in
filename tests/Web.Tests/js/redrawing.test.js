@@ -1,6 +1,6 @@
 import { equal, test, until } from './run.js';
 import { expectFailures } from './page.js';
-import { box, near } from './drawing.js';
+import { box, drag, near } from './drawing.js';
 import { change, draw, entity, far, look, marked, piles, plan, shown } from './plan.js';
 
 // A drawing that comes again (#2514): what is as before stays in the page, and a large one that is all new comes in a frame
@@ -325,6 +325,21 @@ test('A pane that opens marks its pile whole', async () => {
   const opened = look(page);
   equal(inkOf(page), ['P-213 · P1']);
   equal(opened, look(await shown(old, 'P-213')));
+});
+
+test('A grouped plan keeps a drag across a refresh', async () => {
+  const svg = plan(piles(4)), page = await shown(svg);
+  const refresh = caption => page.say({ t: 'drawing', v: 1, room: 'side', parts: [
+    { caption: 'Plan', groupId: 'a', groupTitle: 'Plan', svg, height: 220, hidden: '' },
+    { caption, groupId: 'b', groupTitle: 'Detail', svg, height: 220, hidden: '' },
+  ] });
+  refresh('One');
+  const before = svgOf(page).getAttribute('viewBox');
+  await drag([[50, 70], [78, 75]]);
+  const moved = svgOf(page).getAttribute('viewBox');
+  equal(moved !== before, true);
+  refresh('Two');
+  equal(svgOf(page).getAttribute('viewBox'), moved);
 });
 
 test('A mark writes the place of no other group', async () => {
