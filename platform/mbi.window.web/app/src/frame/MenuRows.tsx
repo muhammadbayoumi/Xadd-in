@@ -24,13 +24,13 @@ export function MenuRows({ groups }: { groups: FrameGroup[] }) {
 
 // A button with a menu of its own. The menu is always in the page, closed, as controls/menu.js wants it. off: a button that is off,
 // and with it the menu, for the reason it has.
-export function WithMenu({ name, groups, words, placing, className, kind, label, off, children }: { name: string; groups: FrameGroup[]; words?: ReactNode;
-  placing: (button: HTMLElement) => Placing; className: string; kind?: string; label?: string; off?: FrameButton; children: ReactNode }) {
+export function WithMenu({ name, groups, words, placing, className, kind, label, tip, off, children }: { name: string; groups: FrameGroup[]; words?: ReactNode;
+  placing: (button: HTMLElement) => Placing; className: string; kind?: string; label?: string; tip?: string; off?: FrameButton; children: ReactNode }) {
   const button = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null), who = useId();
   // Once: what the menu holds can change while it is open.
   useLayoutEffect(() => putMenuOn(button.current!, menu.current!, placing(button.current!)), []);
   return <>
-    <button ref={button} className={className} data-kind={kind} aria-label={label} aria-disabled={off && true} aria-description={off?.why ?? undefined}>{children}</button>
+    <button ref={button} className={className} data-kind={kind} aria-label={label} data-tip={tip} aria-disabled={off && true} aria-description={off?.why ?? undefined}>{children}</button>
     <div ref={menu} className="menu" role="menu" aria-label={name} aria-describedby={words === undefined ? undefined : who}>
       {words !== undefined && <div className="menu-words" id={who} dir="auto">{words}</div>}
       <MenuRows groups={groups} />

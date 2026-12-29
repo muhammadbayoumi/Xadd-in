@@ -176,6 +176,8 @@ namespace RebarX.Core.Tests
                 { "rings-bs8666-2020", 304 },     // #1555: rings-from-top under BS 8666:2020, every ring 25 mm longer
                 { "bottom-cover", 1040 },
                 { "bottom-cover-refused", 263 },
+                { "bottom-cover-refused-not-taken", 261 },     // #1468: the same without its V-01 and Z-06
+                { "bottom-cover-greatest", 521 },
                 { "model-fields", 262 },
                 { "model-fields-high", 262 },
                 { "model-fields-low", 262 },

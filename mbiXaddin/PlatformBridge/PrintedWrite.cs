@@ -27,6 +27,7 @@ namespace mbiXaddin.PlatformBridge
         string Address(SheetRange range);
         void Line(string address, PrintedSide side, PrintedBorder weight);
         void Page();
+        void PrintSize();
         void Breaks();
         void SetMark(string mark);
         void Delete();
@@ -53,7 +54,11 @@ namespace mbiXaddin.PlatformBridge
         {
             foreach (var plan in plans)
             {
-                if (plan.Action == PrintedSheetAction.Keep) continue;
+                if (plan.Action == PrintedSheetAction.Keep)
+                {
+                    PrintSize(plan, steps);
+                    continue;
+                }
                 bool create = plan.Action == PrintedSheetAction.Create;
                 using (var sheet = steps(plan.Sheet))
                 {
@@ -136,6 +141,22 @@ namespace mbiXaddin.PlatformBridge
                 }
             }
             return new ExcelResultWriteResult(ExcelResultWriteStatus.Written, written, deletedSheets: deleted);
+        }
+
+        // A form from before the size (#2936) is printed at 100%, its last columns on a page of their own. It gets the size, and nothing else of it changes: what the user
+        // added to it stays. Where Excel refuses, as on a protected sheet, it stays as it was, and the next calculation looks again.
+        private static void PrintSize(PrintedSheetPlan plan, Func<PrintedSheet, IPrintedSteps> steps)
+        {
+            if (plan.Sheet.PrintPercent == 100) return;
+            try
+            {
+                using (var sheet = steps(plan.Sheet))
+                {
+                    sheet.Open(plan.SheetName, false);
+                    sheet.PrintSize();
+                }
+            }
+            catch (Exception) { }
         }
 
         private static string Retry(string mark)

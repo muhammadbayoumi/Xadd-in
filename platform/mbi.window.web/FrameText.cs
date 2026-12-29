@@ -36,12 +36,16 @@ namespace mbi.window.web
 
         internal FrameText(NavigationHistory history, Action show, Action toggleSidebar, Action togglePane)
         {
-            sidebar = new ButtonSlot(ButtonScope.Fixed, WindowButtons.SidebarToggleId, "panel-left", toggleSidebar);
-            sidePane = new ButtonSlot(ButtonScope.Fixed, WindowButtons.SidePaneToggleId, "panel-right", togglePane);
+            sidebar = new ButtonSlot(ButtonScope.Fixed, WindowButtons.SidebarToggleId, "panel-left",
+                new ButtonAction(toggleSidebar, shortcut: new ButtonShortcut(ConsoleKey.B, ConsoleModifiers.Control)));
+            sidePane = new ButtonSlot(ButtonScope.Fixed, WindowButtons.SidePaneToggleId, "panel-right",
+                new ButtonAction(togglePane, shortcut: new ButtonShortcut(ConsoleKey.Oem5, ConsoleModifiers.Control)));
             back = new ButtonSlot(ButtonScope.Fixed, NavigationButtons.BackId, "chevron-left",
-                new ButtonAction(() => { history.Back(); show(); }, () => history.CanGoBack, () => "No page before this one"));
+                new ButtonAction(() => { history.Back(); show(); }, () => history.CanGoBack, () => "No page before this one",
+                    shortcut: new ButtonShortcut(ConsoleKey.LeftArrow, ConsoleModifiers.Alt)));
             forward = new ButtonSlot(ButtonScope.Fixed, NavigationButtons.ForwardId, "chevron-right",
-                new ButtonAction(() => { history.Forward(); show(); }, () => history.CanGoForward, () => "No page after this one"));
+                new ButtonAction(() => { history.Forward(); show(); }, () => history.CanGoForward, () => "No page after this one",
+                    shortcut: new ButtonShortcut(ConsoleKey.RightArrow, ConsoleModifiers.Alt)));
         }
 
         private Dictionary<object, int> presses = new Dictionary<object, int>();

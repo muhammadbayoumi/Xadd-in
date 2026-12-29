@@ -1,4 +1,5 @@
-/* The words belong to the same button as the mark. Mixed becomes checked on the next press. */
+/* The words belong to the same button as the mark. Mixed becomes checked on the next press. As in Fluent, only a checked box is filled.
+   A mixed one keeps the open edge, and its mark has the colour of the words, which stands out in every look. */
 .checkbox {
   display: inline-grid;
   grid-template-columns: max-content auto;
@@ -27,23 +28,23 @@
   background: var(--color-field);
 }
 
-.checkbox:is([aria-checked="true"], [aria-checked="mixed"])::before { background: var(--button-main); }
+.checkbox[aria-checked="true"]::before { background: var(--button-main); }
 .checkbox::after {
   width: 1em;
   aspect-ratio: 1;
   background: var(--button-main-words);
 }
 .checkbox[aria-checked="false"]::after { content: none; }
-.checkbox[aria-checked="mixed"]::after { clip-path: inset(43% 20%); }
+.checkbox[aria-checked="mixed"]::after { background: currentColor; clip-path: inset(43% 20%); }
 .checkbox[aria-checked="true"]::after { clip-path: polygon(14% 52%, 24% 42%, 42% 60%, 76% 23%, 86% 33%, 42% 80%); }
 .checkbox:not([aria-disabled="true"]):hover::before { background: var(--color-accent); border-color: currentColor; }
 .checkbox:not([aria-disabled="true"]):hover::after { background: var(--button-on-accent, currentColor); }
 .checkbox:not([aria-disabled="true"]):active::before { background: var(--color-tertiary); }
 .checkbox:not([aria-disabled="true"]):active::after { background: var(--button-on-accent, currentColor); }
-:root:not([data-theme="contrast"]) .checkbox:not([aria-checked="false"], [aria-disabled="true"]):hover::before {
+:root:not([data-theme="contrast"]) .checkbox[aria-checked="true"]:not([aria-disabled="true"]):hover::before {
   background: var(--button-main-hover, var(--button-main));
 }
-:root:not([data-theme="contrast"]) .checkbox:not([aria-checked="false"], [aria-disabled="true"]):hover::after {
+:root:not([data-theme="contrast"]) .checkbox[aria-checked="true"]:not([aria-disabled="true"]):hover::after {
   background: var(--button-main-words);
 }
 .checkbox:not([aria-disabled="true"]):active::before { box-shadow: inset 0 0 0 calc(var(--button-corner) / 4) currentColor; }

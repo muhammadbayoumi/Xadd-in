@@ -2123,7 +2123,7 @@ def cap_ties(s, mark, chains, bars, spirals, rings, stock, step, issues):
 def steps(s):
     """The step cut lengths round up to and the step bending dimensions round to, mm: the bar-shapes reference's
     while the RoundAsCode box is ticked, else the whole mm and none (#1556). schedule and lap_rise both read it."""
-    return STEPS[s.get("barShapeReference") or "Bs8666Of2020"] if s.get("roundAsCode", True) else (1, 0)
+    return STEPS[s["barShapeReference"]] if s.get("roundAsCode", True) else (1, 0)
 
 
 def detailing(s, t, bottom, shaft, zones, blocked):
@@ -2204,7 +2204,7 @@ def schedule(case, suggest=True, rise=None):
     CUT["bottom"] = s.get("fullStockBars") == "FromBottom"
     CUT["step"] = steps(s)[0]
     stock, minimum = s["stockLength"], s["minClearSpacing"]
-    reference = s.get("barShapeReference") or "Bs8666Of2020"
+    reference = s["barShapeReference"]                  # every case names it, as the core's reader asks (#1621)
     step, dim = steps(s)
     codes, ring_extra = SHAPE_CODES[reference], RING_EXTRA[reference]
     laps = {role: lap_for(s, role) for role in LAP_KEYS}
@@ -3122,6 +3122,25 @@ def cases():
         input=dict(preferences=preferences(bottom_cover=600.0),
                    types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=24)],
                    piles=grid("P", "P1", 24), **p1_zones("P1")))
+    yield dict(
+        id="bottom-cover-refused-not-taken",
+        note="The preferences' bottom cover 600, over 500, and P1 gives its own 75: no type takes the 600, so no V-01. The "
+             "toe of -20.575 leaves 18075: P1's cage and its 75 fit (#1468).",
+        input=dict(preferences=preferences(bottom_cover=600.0),
+                   types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2, bottomCover=75.0)],
+                   piles=grid("P", "P1", 2, toe=-20.575), **p1_zones("P1")))
+    greatest = [p1_zones(m) for m in ("B1", "B2")]
+    yield dict(
+        id="bottom-cover-greatest",
+        note="500 is the greatest bottom cover taken, no V-01 (#1468). B1 takes the preferences' and B2 gives its own. The "
+             "piles are 18475, and each cage and its 500 need 18500: P-05 for each pile.",
+        input=dict(preferences=preferences(bottom_cover=500.0),
+                   types=[dict(mark="B1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=1),
+                          dict(mark="B2", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=1, bottomCover=500.0)],
+                   longitudinal=sum((z["longitudinal"] for z in greatest), []),
+                   spiral=sum((z["spiral"] for z in greatest), []),
+                   ring=sum((z["ring"] for z in greatest), []),
+                   piles=grid("A", "B1", 1, toe=-20.975) + grid("B", "B2", 1, toe=-20.975)))
     fields = dict(cslTubeDiameter=50.0, cslAboveCutOff=1000.0, spacerFewest=4.0, spacerSpacing=2400.0,
                   overCasting=1000.0, positionTolerance=75.0, verticalityTolerance=75.0)
     piles = grid("P", "P1", 2)
