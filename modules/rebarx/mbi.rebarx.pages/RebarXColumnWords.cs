@@ -1,10 +1,14 @@
+using System.Globalization;
+using mbi.rebarx.core;
+
 namespace mbi.rebarx.ui
 {
     /// <summary>Where the italic values in RebarX's tables and Cage's type line come from.</summary>
     internal static class RebarXColumnWords
     {
         internal const string Cover = "The Cover in Settings, as this pile type gives none of its own.";
-        internal const string BottomCover = "The Bottom cover in Settings, or 75 mm where that is blank too.";
+        internal static readonly string BottomCover = "The Bottom cover in Settings, or "
+            + PilePreferences.DefaultBottomCover.ToString(CultureInfo.InvariantCulture) + " mm where that is blank too.";
         internal const string PileCount = "Counted from Piles: one for each pile of this type.";
         internal const string CslTubes = "One tube for each 300 mm of the Diameter or part of it, at least 4 and at most 8.";
         internal const string MassPerPile = "The mass of one pile's bars, as the bar schedule lists them, laps included.";
