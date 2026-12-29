@@ -143,6 +143,25 @@ namespace mbi.stationx.core
         }
 
         /// <summary>
+        /// Whether a cell is blank, as rule 2 reads it: null, or text that is empty or only white space.
+        /// </summary>
+        internal static bool Blank(object raw)
+        {
+            string text = raw as string;
+            return raw == null || (text != null && string.IsNullOrWhiteSpace(text));
+        }
+
+        /// <summary>
+        /// A cell as a name or a text: the text trimmed, or a cell that is not text as <see cref="AsText"/> writes
+        /// it.
+        /// </summary>
+        internal static string Text(object raw)
+        {
+            string text = raw as string;
+            return text != null ? text.Trim() : AsText(raw);
+        }
+
+        /// <summary>
         /// C-01: text where a number is expected. The issue's data is the text as the cell held it. With exactly one
         /// reading the fix offers to write that number and GoToCell comes second; with none, or with two, GoToCell is
         /// the only fix.
@@ -256,7 +275,7 @@ namespace mbi.stationx.core
         }
 
         /// <summary>The fix that selects the cell, where only the user knows the value.</summary>
-        private static FixSuggestion GoTo()
+        internal static FixSuggestion GoTo()
         {
             return new FixSuggestion(SuggestionKind.GoToCell, null, null);
         }

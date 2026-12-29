@@ -9,11 +9,13 @@ using Xunit;
 namespace StationX.Core.Tests
 {
     /// <summary>
-    /// Reading T1, the project's table, into the model (design 4.2.6, 4.4.4; #126): rules T-03, T-04, G-01, H-01 and
-    /// C-01 to C-03 with their fixes, and the values read. Names, order and defaults come from the layout and are
-    /// never typed again, except in a row that names a setting for its case. A case starts from a complete T1, with a
-    /// value for each setting, and changes one thing. Each checks the whole issue: its rule, severity, cells, blocks,
-    /// data and each fix's kind, changes and data; that it is the only one; and the value read.
+    /// Reading T1, the project's table, into the model (design 4.2.6, 4.4.4; #126): rules T-03, T-04, G-01, H-01,
+    /// C-01 to C-03 and C-05 with their fixes, and the values read. Names, order and defaults come from the layout and
+    /// are never typed again, except in a row that names a setting for its case. A case starts from a complete T1,
+    /// with a value for each setting, and changes one thing. Each checks the whole issue: its rule, severity, cells,
+    /// blocks, data and each fix's kind, changes and data; that it is the only one; and the value read.
+    /// Every workbook also holds a complete T2, which gives no issue; that T2 is still read when T1 is missing is the
+    /// one case of it here, and the rest are in <see cref="AlignmentReaderTests"/>.
     /// </summary>
     public class ProjectReaderTests
     {
@@ -34,6 +36,10 @@ namespace StationX.Core.Tests
         private static readonly LayoutTable T1 = StationXLayout.Tables(StationXLayout.CurrentVersion)
             .Single(table => table.Name == StationXLayout.ProjectTable);
 
+        /// <summary>T2's layout: the alignment's elements, complete in the workbook of every case.</summary>
+        private static readonly LayoutTable T2 = StationXLayout.Tables(StationXLayout.CurrentVersion)
+            .Single(table => table.Name == StationXLayout.AlignmentTable);
+
         /// <summary>T1's settings, in the layout's order.</summary>
         private static readonly List<LayoutSetting> Settings = T1.Settings.ToList();
 
@@ -46,6 +52,11 @@ namespace StationX.Core.Tests
         /// <summary>The header of the column whose cells take their type from their setting.</summary>
         private static readonly string ValueHeader =
             T1.Columns.Single(column => column.Type == LayoutColumnType.BySetting).Header;
+
+        /// <summary>
+        /// The header of the column StationX does not read: T1's unit, there for whoever reads the sheet.
+        /// </summary>
+        private static readonly string UnitHeader = T1.Columns.Single(column => !column.ReadByStationX).Header;
 
         /// <summary>Where the layout puts the Setting column among its columns.</summary>
         private static readonly int SettingAt = Array.IndexOf(Headers, SettingHeader);
@@ -82,9 +93,13 @@ namespace StationX.Core.Tests
         /// <summary>What any other setting feeds: an Error blocks nothing.</summary>
         private static readonly OutputKey[] Nothing = new OutputKey[0];
 
-        /// <summary>The fix that only goes to a cell: it writes nothing and carries no data.</summary>
-        private static readonly (SuggestionKind Kind, object Writes, string[] Data) GoTo =
-            (SuggestionKind.GoToCell, null, null);
+        /// <summary>
+        /// The fix that only goes to a cell: it writes nothing and carries no data. A case expects a fix as its kind,
+        /// the values it writes (null when it writes none), the cells it writes them to (null when there is one value
+        /// and it goes to the cell the issue is about), and its data.
+        /// </summary>
+        private static readonly (SuggestionKind Kind, object[] Values, SourceRef[] Cells, string[] Data) GoTo =
+            (SuggestionKind.GoToCell, null, null, null);
 
         [Fact]
         public void A_complete_table_is_read_with_no_issue()
@@ -129,6 +144,21 @@ namespace StationX.Core.Tests
 
             Only(outcome, "T-01", IssueSeverity.Error, Whole(), RoadAxis, new[] { "table", T1.Name }, Restore(T1.Name));
             AssertNothingRead(outcome);
+        }
+
+        [Fact]
+        public void With_T1_missing_its_T01_is_still_the_only_issue_and_T2s_element_is_read()
+        {
+            ReadOutcome outcome = Read();
+
+            Only(outcome, "T-01", IssueSeverity.Error, Whole(), RoadAxis, new[] { "table", T1.Name }, Restore(T1.Name));
+            // T2 is read whatever T1 gave: its straight is the project's, with no curvature and its row as the source.
+            HorizontalElement element = Assert.Single(outcome.Input.Elements);
+            Assert.Equal(ElementKind.Straight, element.Kind);
+            Assert.Equal(100.0, element.Length);
+            Assert.Equal(0.0, element.StartCurvature);
+            Assert.Equal(0.0, element.EndCurvature);
+            Assert.Equal(new SourceRef(T2.Name, 0, null), element.Source);
         }
 
         public static IEnumerable<object[]> ReadHeaders =>
@@ -608,6 +638,242 @@ namespace StationX.Core.Tests
                                      new[] { "setting", Start[3].Name }, GoTo));
         }
 
+        // C-05: a formula in a cell StationX reads. Its value is read as any cell's is, and no other issue is hidden.
+
+        [Fact]
+        public void A_formula_in_a_value_cell_is_C05_whose_fix_writes_the_number_and_every_value_is_read()
+        {
+            LayoutSetting station = Start[0];
+            int at = Settings.IndexOf(station);
+            ReadOutcome outcome = ReadFormulas(Complete(), (at, ValueHeader));
+
+            Only(outcome, "C-05", IssueSeverity.Warning, ValueCell(station), Nothing, new[] { "table", T1.Name },
+                 ConvertToValues((Cell(at, ValueHeader), StartValues[0])));
+            AssertEverything(outcome, at);
+        }
+
+        [Fact]
+        public void Formulas_in_the_setting_and_value_cells_of_two_rows_are_four_cells_row_by_row_setting_first()
+        {
+            // The sheet has Value before Setting; the cells still come Setting first, as the layout orders its columns.
+            string[] sheet = Enumerable.Reverse(Headers).ToArray();
+            ReadOutcome outcome = Read(Sheet(T1.Name, sheet, Complete(), (0, SettingHeader), (0, ValueHeader),
+                                             (1, SettingHeader), (1, ValueHeader)));
+
+            Only(outcome, "C-05", IssueSeverity.Warning,
+                 new[] { Cell(0, SettingHeader), Cell(0, ValueHeader), Cell(1, SettingHeader), Cell(1, ValueHeader) },
+                 Nothing, new[] { "table", T1.Name },
+                 ConvertToValues((Cell(0, SettingHeader), Texts[0].Name), (Cell(0, ValueHeader), TextValues[0]),
+                                 (Cell(1, SettingHeader), Texts[1].Name), (Cell(1, ValueHeader), TextValues[1])));
+            AssertEverything(outcome, Settings.IndexOf(Start[0]));
+        }
+
+        [Fact]
+        public void A_formula_only_in_the_unit_is_no_C05()
+        {
+            ReadOutcome outcome = ReadFormulas(Complete(), (Settings.IndexOf(Tolerance), UnitHeader));
+
+            // The table says it holds a formula, and none is in a cell StationX reads.
+            Assert.Empty(outcome.Issues);
+            AssertEverything(outcome, Settings.IndexOf(Start[0]));
+        }
+
+        [Fact]
+        public void A_formula_only_in_a_users_column_is_no_C05_and_the_T04_for_it_is_the_only_issue()
+        {
+            string[] sheet = new[] { "Notes" }.Concat(Headers).ToArray();
+            ReadOutcome outcome = Read(Sheet(T1.Name, sheet, Complete(), (0, "Notes")));
+
+            AssertIssue(Assert.Single(outcome.Issues), "T-04", IssueSeverity.Info,
+                        new[] { new SourceRef(T1.Name, -1, "Notes") }, Nothing,
+                        new[] { "table", T1.Name, "column", "Notes" });
+            AssertEverything(outcome, Settings.IndexOf(Start[0]));
+        }
+
+        [Fact]
+        public void A_formula_that_gives_a_text_with_spaces_is_written_over_with_them_and_read_trimmed()
+        {
+            string padded = Pad("Bridge");
+            ReadOutcome outcome = ReadFormulas(Changed(Texts[0], padded), (Settings.IndexOf(Texts[0]), ValueHeader));
+
+            // The change writes the cell's value as it is; the reader trims a text, as it does every text.
+            Only(outcome, "C-05", IssueSeverity.Warning, ValueCell(Texts[0]), Nothing, new[] { "table", T1.Name },
+                 ConvertToValues((ValuePlace(Texts[0]), padded)));
+            AssertText(outcome, Texts[0], "Bridge");
+        }
+
+        [Fact]
+        public void A_formula_with_an_error_value_is_C05_with_GoToCell_only_then_C03_on_the_same_cell()
+        {
+            ReadOutcome outcome = ReadFormulas(Changed(Texts[0], Ref), (Settings.IndexOf(Texts[0]), ValueHeader));
+
+            // An error value cannot be written over the formula, so no fix offers to: the user is taken to the cell.
+            Assert.Collection(outcome.Issues,
+                issue => AssertIssue(issue, "C-05", IssueSeverity.Warning, ValueCell(Texts[0]), Nothing,
+                                     new[] { "table", T1.Name }, GoTo),
+                issue => AssertIssue(issue, "C-03", IssueSeverity.Error, ValueCell(Texts[0]), Nothing,
+                                     new[] { "code", "-2146826265" }, GoTo));
+            AssertText(outcome, Texts[0], null);
+        }
+
+        [Fact]
+        public void A_formula_with_a_bool_is_C05_with_GoToCell_only_and_the_bool_is_read_as_text()
+        {
+            ReadOutcome outcome = ReadFormulas(Changed(Texts[0], true), (Settings.IndexOf(Texts[0]), ValueHeader));
+
+            Only(outcome, "C-05", IssueSeverity.Warning, ValueCell(Texts[0]), Nothing, new[] { "table", T1.Name },
+                 GoTo);
+            AssertText(outcome, Texts[0], "TRUE");
+        }
+
+        [Fact]
+        public void A_formula_with_a_number_and_a_formula_with_an_error_value_have_ConvertToValues_then_GoToCell()
+        {
+            ReadOutcome outcome = ReadFormulas(Changed(Texts[0], Ref), (Settings.IndexOf(Texts[0]), ValueHeader),
+                                              (Settings.IndexOf(Tolerance), ValueHeader));
+
+            // Both cells are the issue's. The first fix writes the one value it can, and the second goes to the other.
+            Assert.Collection(outcome.Issues,
+                issue => AssertIssue(issue, "C-05", IssueSeverity.Warning,
+                                     new[] { ValuePlace(Texts[0]), ValuePlace(Tolerance) }, Nothing,
+                                     new[] { "table", T1.Name }, ConvertToValues((ValuePlace(Tolerance), Given)), GoTo),
+                issue => AssertIssue(issue, "C-03", IssueSeverity.Error, ValueCell(Texts[0]), Nothing,
+                                     new[] { "code", "-2146826265" }, GoTo));
+            AssertText(outcome, Texts[0], null);
+            Assert.Equal(Given, outcome.Input.Settings.MatchingTolerance);
+        }
+
+        [Fact]
+        public void A_formula_in_the_row_of_an_unknown_setting_is_counted_and_comes_before_the_T04()
+        {
+            int at = Settings.Count;
+            // The unknown setting's value is an empty cell: a null is written over a formula too, and clears it.
+            ReadOutcome outcome = ReadFormulas(Plus(Complete(), Named("Notes", null)), (at, SettingHeader),
+                                              (at, ValueHeader));
+
+            Assert.Collection(outcome.Issues,
+                issue => AssertIssue(issue, "C-05", IssueSeverity.Warning,
+                                     new[] { Cell(at, SettingHeader), Cell(at, ValueHeader) }, Nothing,
+                                     new[] { "table", T1.Name },
+                                     ConvertToValues((Cell(at, SettingHeader), "Notes"), (Cell(at, ValueHeader), null))),
+                issue => AssertIssue(issue, "T-04", IssueSeverity.Info, new[] { Cell(at, SettingHeader) }, Nothing,
+                                     new[] { "table", T1.Name, "setting", "Notes" }));
+            AssertEverything(outcome, Settings.IndexOf(Start[0]));
+        }
+
+        [Fact]
+        public void Formulas_in_the_rows_of_a_repeated_setting_and_of_a_blank_value_are_counted_too()
+        {
+            LayoutSetting name = Texts[0];
+            LayoutSetting azimuth = Start[3];
+            int blank = Settings.IndexOf(azimuth);
+            int other = Settings.Count;
+            object[][] rows = Plus(Complete(), Row(name, "Other"));
+            rows[blank] = Row(azimuth, "");
+            SourceRef blankCell = Cell(blank, ValueHeader);
+            SourceRef otherCell = Cell(other, ValueHeader);
+            ReadOutcome outcome = ReadFormulas(rows, (blank, ValueHeader), (other, ValueHeader));
+
+            // Every row counts, whatever else is said of it: T-03 for the repeated setting and H-01 for the blank value
+            // come after the formulas, and each as it would without them.
+            Assert.Collection(outcome.Issues,
+                issue => AssertIssue(issue, "C-05", IssueSeverity.Warning, new[] { blankCell, otherCell }, Nothing,
+                                     new[] { "table", T1.Name },
+                                     ConvertToValues((blankCell, ""), (otherCell, "Other"))),
+                issue => AssertIssue(issue, "T-03", IssueSeverity.Error,
+                                     new[] { Cell(Settings.IndexOf(name), SettingHeader), Cell(other, SettingHeader) },
+                                     Nothing, new[] { "setting", name.Name }, GoTo),
+                issue => AssertIssue(issue, "H-01", IssueSeverity.Error, ValueCell(azimuth), RoadAxis,
+                                     new[] { "setting", azimuth.Name }, GoTo));
+            AssertText(outcome, Texts[0], null);
+            Assert.Null(outcome.Input.RoadStart);
+        }
+
+        [Fact]
+        public void A_users_column_a_formula_and_an_unknown_setting_are_T04_C05_T04_in_that_order()
+        {
+            string[] sheet = new[] { "Notes" }.Concat(Headers).ToArray();
+            ReadOutcome outcome = Read(Sheet(T1.Name, sheet, Plus(Complete(), Named("Notes", null)), (0, ValueHeader)));
+
+            // The locator's issue for the column, then the formulas, then the row's.
+            Assert.Collection(outcome.Issues,
+                issue => AssertIssue(issue, "T-04", IssueSeverity.Info, new[] { new SourceRef(T1.Name, -1, "Notes") },
+                                     Nothing, new[] { "table", T1.Name, "column", "Notes" }),
+                issue => AssertIssue(issue, "C-05", IssueSeverity.Warning, ValueCell(Texts[0]), Nothing,
+                                     new[] { "table", T1.Name },
+                                     ConvertToValues((ValuePlace(Texts[0]), TextValues[0]))),
+                issue => AssertIssue(issue, "T-04", IssueSeverity.Info, new[] { Cell(Settings.Count, SettingHeader) },
+                                     Nothing, new[] { "table", T1.Name, "setting", "Notes" }));
+            AssertEverything(outcome, Settings.IndexOf(Start[0]));
+        }
+
+        [Fact]
+        public void A_missing_setting_column_with_a_formula_in_the_value_is_only_T02()
+        {
+            // Nothing can be read, so no formula is looked for: there is no C-05.
+            string[] sheet = Headers.Where(one => one != SettingHeader).ToArray();
+            ReadOutcome outcome = Read(Sheet(T1.Name, sheet, Complete(), (0, ValueHeader)));
+
+            Only(outcome, "T-02", IssueSeverity.Error, Whole(), RoadAxis,
+                 new[] { "table", T1.Name, "column", SettingHeader }, Add(T1.Name, SettingHeader));
+            AssertNothingRead(outcome);
+        }
+
+        [Fact]
+        public void The_cells_of_a_C05_name_the_table_as_the_sheet_spells_it_and_its_data_as_the_layout_does()
+        {
+            string upper = T1.Name.ToUpperInvariant();
+            string[] sheet = Headers.Select(header => Pad(header.ToUpperInvariant())).ToArray();
+            int at = Settings.IndexOf(Start[0]);
+            ReadOutcome outcome = Read(Sheet(upper, sheet, Complete(), (at, ValueHeader)));
+
+            // A cell's header is the layout's, and the change goes to the same cell.
+            SourceRef formula = new SourceRef(upper, at, ValueHeader);
+            Only(outcome, "C-05", IssueSeverity.Warning, new[] { formula }, Nothing, new[] { "table", T1.Name },
+                 ConvertToValues((formula, StartValues[0])));
+            // The start is read whole, from the same cell: it too names the table as the sheet spells it.
+            AssertSettings(outcome);
+            Assert.Equal(StartValues[0], outcome.Input.RoadStart.Station);
+            Assert.Equal(new PlanPoint(StartValues[1], StartValues[2]), outcome.Input.RoadStart.Point);
+            Assert.Equal(TableFrame.Default.HeadingFromAzimuth(StartValues[3]), outcome.Input.RoadStart.Heading);
+            Assert.Equal(formula, outcome.Input.RoadStart.Source);
+        }
+
+        [Fact]
+        public void The_C05_fix_clears_the_issue_and_the_values_are_read_the_same()
+        {
+            string padded = Pad("Bridge");
+            object[][] rows = Changed(Texts[0], padded);
+            ReadOutcome first = ReadFormulas(rows, (Settings.IndexOf(Texts[0]), ValueHeader),
+                                             (Settings.IndexOf(Tolerance), ValueHeader),
+                                             (Settings.IndexOf(Version), ValueHeader));
+            // A text with its spaces, a number and the version: each is written as its cell holds it.
+            Issue issue = Assert.Single(first.Issues);
+            AssertIssue(issue, "C-05", IssueSeverity.Warning,
+                        new[] { ValuePlace(Texts[0]), ValuePlace(Tolerance), ValuePlace(Version) }, Nothing,
+                        new[] { "table", T1.Name },
+                        ConvertToValues((ValuePlace(Texts[0]), padded), (ValuePlace(Tolerance), Given),
+                                        (ValuePlace(Version), (double)StationXLayout.CurrentVersion)));
+
+            // What the fix writes goes into the cells, and with it the formulas are gone.
+            foreach (CellChange change in Assert.Single(issue.Fixes).Changes)
+                rows[change.Cell.Row][Array.IndexOf(Headers, change.Cell.Column)] = change.Value;
+            ReadOutcome second = Read(Sheet(rows));
+
+            Assert.Empty(second.Issues);
+            AssertValues(first);
+            AssertValues(second);
+
+            // The text is read trimmed, as every text is; the tolerance and the version as given; the start whole.
+            void AssertValues(ReadOutcome outcome)
+            {
+                AssertText(outcome, Texts[0], "Bridge");
+                Assert.Equal(Given, outcome.Input.Settings.MatchingTolerance);
+                Assert.Equal(StationXLayout.CurrentVersion, outcome.Input.LayoutVersion);
+                AssertStart(outcome.Input, Settings.IndexOf(Start[0]));
+            }
+        }
+
         [Fact]
         public void Programming_errors_throw()
         {
@@ -711,30 +977,73 @@ namespace StationX.Core.Tests
         }
 
         /// <summary>
-        /// A table with these headers. Each value goes under its header as the locator finds it, trimmed and without
-        /// case; a column of the user's stays empty.
+        /// A table with these headers, where the cells at these places hold formulas. Each value goes under its header
+        /// as the locator finds it, trimmed and without case; a column of the user's stays empty. A formula's place is
+        /// a row of the sheet and a header, found among the sheet's as a layout header is: so the layout's spelling
+        /// finds its column, and a column of the user's can hold a formula too.
         /// </summary>
-        private static InputTable Sheet(string name, string[] sheet, object[][] rows)
+        private static InputTable Sheet(string name, string[] sheet, object[][] rows,
+                                        params (int Row, string Header)[] formulas)
         {
             var body = new object[rows.Length, sheet.Length];
+            var marks = new bool[rows.Length, sheet.Length];
             for (int r = 0; r < rows.Length; r++)
             {
                 for (int c = 0; c < sheet.Length; c++)
                 {
-                    int at = Array.FindIndex(Headers, header => string.Equals(header.Trim(), sheet[c].Trim(),
-                                                                              StringComparison.OrdinalIgnoreCase));
+                    int at = ColumnOf(Headers, sheet[c]);
                     body[r, c] = at < 0 ? null : rows[r][at];
                 }
             }
-            return new InputTable(name, sheet, body, false);
+            foreach ((int row, string header) in formulas)
+            {
+                int at = ColumnOf(sheet, header);
+                Assert.True(at >= 0, "The sheet has no column '" + header + "'.");
+                marks[row, at] = true;
+            }
+            // With no formula to mark, the table is told of none, as a workbook without any leaves it.
+            return new InputTable(name, sheet, body, formulas.Length == 0 ? null : marks);
         }
 
         /// <summary>
-        /// Reads the workbook whose tables are these, each keyed by its own name, in the default frame.
+        /// Where a header is among a sheet's headers, as the locator finds it: trimmed and without case.
+        /// </summary>
+        private static int ColumnOf(string[] sheet, string header)
+        {
+            return Array.FindIndex(sheet, one => string.Equals(one.Trim(), header.Trim(),
+                                                               StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// Reads T1 with these rows, under the layout's headers, where the cells at these rows and headers hold
+        /// formulas.
+        /// </summary>
+        private static ReadOutcome ReadFormulas(object[][] rows, params (int Row, string Header)[] formulas)
+        {
+            return Read(Sheet(T1.Name, Headers, rows, formulas));
+        }
+
+        /// <summary>
+        /// A complete T2, which gives no issue beside T1's: one good straight, No. 1 and 100 m, its radii and its turn
+        /// blank. Its cells are as the layout orders its columns, No., Type, Length, Start radius, End radius and
+        /// Turn, and its type is the layout's choice that names a straight.
+        /// </summary>
+        private static InputTable OneStraight()
+        {
+            string straight = T2.Columns[1].Choices
+                .Single(choice => (ElementKind)Enum.Parse(typeof(ElementKind), choice) == ElementKind.Straight);
+            object[,] body = { { 1.0, straight, 100.0, null, null, null } };
+            return new InputTable(T2.Name, T2.Columns.Select(column => column.Header).ToArray(), body, null);
+        }
+
+        /// <summary>
+        /// Reads the workbook whose tables are these, each keyed by its own name, in the default frame, with a
+        /// complete T2 beside them. It gives no issue, so each of T1's cases keeps its own.
         /// </summary>
         private static ReadOutcome Read(params InputTable[] workbook)
         {
-            var tables = workbook.ToDictionary(table => table.Name, table => table, StringComparer.Ordinal);
+            var tables = workbook.Concat(new[] { OneStraight() })
+                                 .ToDictionary(table => table.Name, table => table, StringComparer.Ordinal);
             return ProjectReader.Read(tables, TableFrame.Default);
         }
 
@@ -744,10 +1053,16 @@ namespace StationX.Core.Tests
             return new SourceRef(T1.Name, row, header);
         }
 
+        /// <summary>The setting's Value cell where a complete T1 has it.</summary>
+        private static SourceRef ValuePlace(LayoutSetting setting)
+        {
+            return Cell(Settings.IndexOf(setting), ValueHeader);
+        }
+
         /// <summary>The cells of an issue about the setting's Value cell where a complete T1 has it.</summary>
         private static SourceRef[] ValueCell(LayoutSetting setting)
         {
-            return new[] { Cell(Settings.IndexOf(setting), ValueHeader) };
+            return new[] { ValuePlace(setting) };
         }
 
         /// <summary>The cells of an issue about the whole of T1.</summary>
@@ -769,36 +1084,51 @@ namespace StationX.Core.Tests
         }
 
         /// <summary>The fix that writes a value to the issue's cell, and says what it writes.</summary>
-        private static (SuggestionKind Kind, object Writes, string[] Data) Set(object value, string written)
+        private static (SuggestionKind Kind, object[] Values, SourceRef[] Cells, string[] Data) Set(object value,
+                                                                                                  string written)
         {
-            return (SuggestionKind.SetCells, value, new[] { "value", written });
+            return (SuggestionKind.SetCells, new[] { value }, null, new[] { "value", written });
         }
 
-        private static (SuggestionKind Kind, object Writes, string[] Data) Add(string table, string column)
+        /// <summary>
+        /// The fix that replaces each formula by the value its cell holds: a change to each cell given, and no data.
+        /// </summary>
+        private static (SuggestionKind Kind, object[] Values, SourceRef[] Cells, string[] Data) ConvertToValues(
+            params (SourceRef Cell, object Value)[] changes)
         {
-            return (SuggestionKind.AddColumn, null, new[] { "table", table, "column", column });
+            return (SuggestionKind.ConvertToValues, changes.Select(change => change.Value).ToArray(),
+                    changes.Select(change => change.Cell).ToArray(), null);
         }
 
-        private static (SuggestionKind Kind, object Writes, string[] Data) Restore(string table)
+        private static (SuggestionKind Kind, object[] Values, SourceRef[] Cells, string[] Data) Add(string table,
+                                                                                                  string column)
         {
-            return (SuggestionKind.RestoreTable, null, new[] { "table", table });
+            return (SuggestionKind.AddColumn, null, null, new[] { "table", table, "column", column });
+        }
+
+        private static (SuggestionKind Kind, object[] Values, SourceRef[] Cells, string[] Data) Restore(string table)
+        {
+            return (SuggestionKind.RestoreTable, null, null, new[] { "table", table });
         }
 
         /// <summary>That the read gave exactly one issue, and the whole of it.</summary>
         private static Issue Only(ReadOutcome outcome, string rule, IssueSeverity severity, SourceRef[] cells,
                                   OutputKey[] blocks, string[] data,
-                                  params (SuggestionKind Kind, object Writes, string[] Data)[] fixes)
+                                  params (SuggestionKind Kind, object[] Values, SourceRef[] Cells,
+                                          string[] Data)[] fixes)
         {
             return AssertIssue(Assert.Single(outcome.Issues), rule, severity, cells, blocks, data, fixes);
         }
 
         /// <summary>
         /// The whole of one issue: its rule, severity, cells, blocks, data and each fix's kind, changes and data. A
-        /// fix that writes writes one value, to the cell the issue is about.
+        /// fix that writes writes one value, to the cell the issue is about, unless the case names a cell for each
+        /// value it writes.
         /// </summary>
         private static Issue AssertIssue(Issue issue, string rule, IssueSeverity severity, SourceRef[] cells,
                                          OutputKey[] blocks, string[] data,
-                                         params (SuggestionKind Kind, object Writes, string[] Data)[] fixes)
+                                         params (SuggestionKind Kind, object[] Values, SourceRef[] Cells,
+                                                 string[] Data)[] fixes)
         {
             Assert.Equal(rule, issue.RuleId);
             Assert.Equal(severity, issue.Severity);
@@ -808,13 +1138,17 @@ namespace StationX.Core.Tests
             Assert.Equal(fixes.Select(fix => fix.Kind), issue.Fixes.Select(fix => fix.Kind));
             for (int i = 0; i < fixes.Length; i++)
             {
-                if (fixes[i].Writes == null)
+                if (fixes[i].Values == null)
                     Assert.Empty(issue.Fixes[i].Changes);
                 else
                 {
-                    CellChange change = Assert.Single(issue.Fixes[i].Changes);
-                    Assert.Equal(cells[0], change.Cell);
-                    Assert.Equal(fixes[i].Writes, change.Value);
+                    Assert.Equal(fixes[i].Values.Length, issue.Fixes[i].Changes.Count);
+                    for (int j = 0; j < fixes[i].Values.Length; j++)
+                    {
+                        Assert.Equal(fixes[i].Cells == null ? cells[0] : fixes[i].Cells[j],
+                                     issue.Fixes[i].Changes[j].Cell);
+                        Assert.Equal(fixes[i].Values[j], issue.Fixes[i].Changes[j].Value);
+                    }
                 }
                 AssertPairs(issue.Fixes[i].Data, fixes[i].Data);
             }

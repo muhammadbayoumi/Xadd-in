@@ -78,6 +78,7 @@ namespace mbi.window.web
             return frame.Show(key);
         }
 
+        public string CurrentTableName(OpenProject project) => frame.ProjectKey == project.Key ? talk.CurrentTableName : null;
         public bool IsTyping(OpenProject project) => tables.IsTyping(project.Key);
         public void EndTyping(OpenProject project, Action<string> ended) => tables.Finish(project.Key, ended);
         // The frame cannot refresh the target page while it is handling the press.

@@ -27,7 +27,7 @@ namespace mbi.rebarx.pages
         internal static string ElevationCaption(string mark) => "Elevation, " + mark;
 
         internal static DrawingPart Elevation(PileTypeDrawing type) =>
-            new DrawingPart(ElevationCaption(type.Mark), type.Elevation, ElevationHeightDip, layout: ElevationScene.WindowLayout,
+            new DrawingPart(ElevationCaption(type.Mark), type.Elevation, ElevationHeightDip, RebarXPrint.Palette, layout: ElevationScene.WindowLayout,
                 group: "elevation", groupTitle: "Elevation");
 
         internal static string SectionCaption(PileSectionDrawing section, string mark) =>
@@ -122,15 +122,15 @@ namespace mbi.rebarx.pages
             }
             else
             {
-                parts.AddRange(type.Sections.Select(s => new DrawingPart(SectionCaption(s, type.Mark), s.Scene, SectionHeightDip,
+                parts.AddRange(type.Sections.Select(s => new DrawingPart(SectionCaption(s, type.Mark), s.Scene, SectionHeightDip, RebarXPrint.Palette,
                     group: "sections", groupTitle: "Sections", secondColumn: true)));
                 if (!_ends.TryGetValue(type.Mark, out var pair))
                 {
                     var schedule = sheets.Schedule.Types.First(t => PileMarks.Comparer.Equals(t.Mark, type.Mark));
                     _ends[type.Mark] = pair = PileEnds.Of(schedule, sheets.Version);
                 }
-                parts.Add(new DrawingPart("Head, " + type.Mark, pair.Head, "ends", ends, true));
-                parts.Add(new DrawingPart("Toe, " + type.Mark, pair.Toe, "ends", ends, true));
+                parts.Add(new DrawingPart("Head, " + type.Mark, pair.Head, RebarXPrint.Palette, "ends", ends, true));
+                parts.Add(new DrawingPart("Toe, " + type.Mark, pair.Toe, RebarXPrint.Palette, "ends", ends, true));
             }
 
             PagePlace Pick(EntityRef entity)
@@ -250,7 +250,7 @@ namespace mbi.rebarx.pages
             }));
             return _plan.Scene.Layers.Count == 0
                 ? new DrawingPart(title, _plan.EmptyText, "plan", title)
-                : new DrawingPart(title, _plan.Scene, 320, SitePlan.Hidden, group: "plan", groupTitle: title);
+                : new DrawingPart(title, _plan.Scene, 320, RebarXPrint.Palette, SitePlan.Hidden, group: "plan", groupTitle: title);
         }
 
         private static PagePlace PilePlace(EntityRef entity) => entity.IsEmpty ? null : PagePlace.Of(RebarXPages.PilesPage, entity);

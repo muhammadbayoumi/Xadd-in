@@ -5,11 +5,13 @@ import { filtering, rowsOf, type Row, type Choice } from './filter';
 
 type Draft = { column: string; before: string; text: string };
 type Data = {
+  readOnly?: string;
   switches: Map<string, { edit: number; option: number; waiting?: boolean; reason?: string }>;
   row: number; columns: Column[]; cells: Map<string, More & { text: string }>;
   pending: Unanswered; clearedUnits: Map<string, number>; draft?: Draft;
 };
 type State = {
+  none?: string;
   record: ToPage['record']; topic: string; data?: Data; chosen?: string; focus: number; column?: string;
   group?: string; query: string; changed: boolean; held?: Set<string>;
   // The line whose option the last record changed.
@@ -98,7 +100,13 @@ const matches = (column: string) => (row: RecordRow) => row.column === column ||
 
 export function recordTable(table: ToPage['table']) {
   if (current && current.record.page !== table.page) leaveRecord(null);
-  if (!current || current.record.id !== table.id || table.rows.length !== 1) return false;
+  if (!current || current.record.id !== table.id) return false;
+  const { none, readOnly } = table.head;
+  if (none) {
+    show({ ...current, none, data: undefined, held: undefined });
+    return true;
+  }
+  if (table.rows.length !== 1) return false;
   received(table.last, table.lowest);
   const row = table.rows[0], columns = table.head.columns;
   const cells: Data['cells'] = new Map(columns.map(({ name }, at) => [name, { text: row.texts[at] }]));
@@ -110,15 +118,15 @@ export function recordTable(table: ToPage['table']) {
   for (const [unit, edit] of clearedUnits) if (edit <= table.last) clearedUnits.delete(unit);
   const switches = new Map(previous?.switches);
   for (const [key, change] of switches) if (change.edit <= table.last && !change.waiting) switches.delete(key);
-  const data: Data = { switches, row: row.id, columns, cells, pending, clearedUnits, draft: previous?.draft };
-  if (!previous && table.draft?.row === row.id) {
+  const data: Data = { readOnly, switches, row: row.id, columns, cells, pending, clearedUnits, draft: readOnly ? undefined : previous?.draft };
+  if (!readOnly && !previous && table.draft?.row === row.id) {
     const column = columns[table.draft.at]?.name, cell = cells.get(column);
     if (cell) data.draft = { column, before: cell.open ?? cell.text, text: table.draft.text };
   }
   const { topic: id } = current;
   const topic = current.record.topics.find(t => t.id === id);
   const chosen = current.chosen ?? topic?.rows?.find(matches(table.cursor?.column ?? ''))?.id;
-  show({ ...current, chosen, data });
+  show({ ...current, chosen, data, none: undefined });
   return true;
 }
 
@@ -179,6 +187,11 @@ export function choose(row: Row, focus = true, column = row.column) {
   show({ ...current, chosen: row.id, column, focus: current.focus + Number(focus),
     held: current.changed ? new Set(current.held).add(row.id) : undefined });
   tell(row, true, column);
+}
+
+/** The keyboard goes to the row that is chosen. */
+export function focusRow() {
+  if (current) show({ ...current, focus: current.focus + 1 });
 }
 
 export function selectGroup(group?: string) {
@@ -265,6 +278,6 @@ export function recordGo(place: ToPage['go']) {
     open(topic.id, row.id);
     if (row.control === 'choice' && current.group !== row.item.group) current = { ...current, group: undefined };
     choose(row, true, place.column);
-  } else show({ ...current, focus: current.focus + 1 });
+  } else focusRow();
   return true;
 }

@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.window;
@@ -50,6 +52,32 @@ namespace RebarX.Pages.Tests
             string page = table == "PileTypes" ? "pile-types" : "cage";
             string column = table == "PileTypes" ? "Type" : "Length";
             Send(talk, "select", $",\"page\":\"{_project.Key.Length}:{_project.Key}{page}\",\"table\":\"{table}\",\"here\":true,\"went\":false,\"row\":{row},\"column\":\"{column}\"");
+        }
+
+        [Theory]
+        [InlineData("elevation", 1)]
+        [InlineData("section", 2)]
+        [InlineData("guide", 0)]
+        public void Page_stroke_weights(string drawing, int index)
+        {
+            using var talk = CageDrawing();
+            bool guide = drawing == "guide";
+            if (guide)
+            {
+                Show(talk, "cage");
+                Cell(talk, "LongitudinalZones", 1);
+                Send(talk, "open", $",\"project\":\"{_project.Key}\",\"page\":\"\",\"tab\":\"rebarx.help\"");
+            }
+            string message = _sent.Last(m => m.Contains("<svg "));
+            var svg = XElement.Parse(Regex.Matches(message, "<svg .*?</svg>")[index].Value.Replace("\\\"", "\""));
+            void Width(string role, string width)
+            {
+                var paths = svg.Descendants().Where(e => (string)e.Attribute("stroke") == $"var(--drawing-{role},var(--drawing-ink))");
+                Assert.Equal(new[] { width }, paths.Select(e => (string)e.Attribute("stroke-width")).Distinct());
+            }
+            Width(guide ? "structure" : "concrete", "0.25");
+            // Longitudinal bars are filled dots in section. The ring bar has a stroke.
+            Width(guide ? "bar" : drawing == "section" ? "ring" : "bar-1", "0.5");
         }
 
         private void Pick(WindowTalk talk, string key) =>

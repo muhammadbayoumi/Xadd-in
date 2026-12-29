@@ -45,8 +45,8 @@ namespace mbi.rebarx.ui.results
             if (!bbs.IsPartial) lines.Add(Complete);
             foreach (BbsLeftOut left in bbs.LeftOut)
                 lines.Add(left.Mark + " is not written: " + string.Join(", ", left.RuleIds) + ".");
-            foreach (PileTypeSchedule type in bbs.Written.Where(t => t.Blocked.Count > 0))
-                lines.Add(type.Mark + " is written without its " + IssueWords.And(type.Blocked.Select(FindingWords.Of).ToArray()) + ": "
+            foreach (PileTypeSchedule type in bbs.Written.Where(t => t.Blocked.Count > 0 || t.RingZonesLeftOut.Count > 0))
+                lines.Add(type.Mark + " is written without its " + IssueWords.And(type.Blocked.Select(FindingWords.Of).Concat(RingZones(type)).ToArray()) + ": "
                           + string.Join(", ", BbsSchedule.NotCalculated(bbs.Schedule, type)) + ".");
             BarShapeReference reference = bbs.Schedule.Preferences.BarShapeReference;
             foreach (PileTypeSchedule type in bbs.Written.Where(t => PileScenes.LongitudinalZones(t).Any(z => z.BarsPerBundle > 1)))
@@ -67,6 +67,14 @@ namespace mbi.rebarx.ui.results
                 if (said.Count > 0) lines.Add(Where(group.Cell) + ": " + string.Join("; ", said));
             }
             return lines.AsReadOnly();
+        }
+
+        // The rings a finding left out while others are written (#2975): "rings", or "rings from 6,000 to 12,000 mm".
+        private static IEnumerable<string> RingZones(PileTypeSchedule type)
+        {
+            if (type.RingZonesLeftOut.Count == 0) yield break;
+            yield return type.RingZonesLeftOut.Count == type.RingZones.Count
+                ? "rings" : "rings " + BarScheduleForm.Stretches(type.RingZonesLeftOut, "#,0.##") + " mm";
         }
 
         /// <summary>

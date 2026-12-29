@@ -225,6 +225,15 @@ namespace mbiXaddin.Infrastructure.Engines
             return sheet;
         }
 
+        /// <summary>New project sheets start with column A on the left, independent of Excel's default direction.</summary>
+        internal static Excel.Worksheet AddProjectSheet(Excel.Workbook wb, string name)
+        {
+            Excel.Worksheet sheet = AddSheetAtEnd(wb, name);
+            try { sheet.DisplayRightToLeft = false; }
+            catch (System.Runtime.InteropServices.COMException) { /* Keep the new sheet if Excel refuses the view change. */ }
+            return sheet;
+        }
+
         /// <summary>Clears an existing sheet: removes tables, AutoFilter, protection, then all content.</summary>
         public static void ClearSheet(Excel.Worksheet sheet)
         {

@@ -6,7 +6,7 @@
   font-size: 13px;
 }
 .facts[data-full] { scrollbar-width: none; }
-.frame:not([data-expanded], [data-left]) .facts[data-full] { margin-left: -1px; }
+.frame:not([data-expanded], [data-left], [data-stack]) .facts[data-full] { margin-left: -1px; }
 .frame[data-left]:not([data-expanded]) .facts[data-full] { margin-right: -1px; }
 .facts:focus-visible { outline: 2px solid var(--color-ring); outline-offset: -2px; }
 .facts .empty { font-size: 14px; }

@@ -123,7 +123,7 @@ namespace mbi.samples
                         return DrawingView.Of(id, title, new Sheet(SheetSize.A4, new[]
                         {
                             new Viewport(id, scene, PaperTransform.AtRatio(new Bounds(20, 20, 190, 200), 20, 1, default))
-                        }));
+                        }, PrintPalette.Default));
                     }
                     sheets = new[]
                     {
@@ -145,7 +145,7 @@ namespace mbi.samples
                 var rings = Rows.Select((row, i) => new Arc(TableEntities.Row(Sizes.TableId, row.Key),
                     new Point2(0, i * 3), 1, 0, 2 * Math.PI, stroke)).ToArray();
                 return DrawingView.Of("layout", "Layout", new Scene(default, new[] { new Layer("pumps", "drawing.structure", rings, 0) },
-                    1, project.Edits.Current.Fingerprint));
+                    1, project.Edits.Current.Fingerprint), PrintPalette.Default);
             }
 
             private void Changed(object sender, ModelChange change)

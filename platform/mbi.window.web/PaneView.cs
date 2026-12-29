@@ -12,7 +12,7 @@ namespace mbi.window.web
 {
     internal sealed class PaneView : IDisposable
     {
-        private readonly WindowFrame frame;
+        private readonly TabSource frame;
         private readonly PageSelections selections;
         private readonly WindowRegions regions;
         private readonly TrueTypeFont font;
@@ -35,7 +35,7 @@ namespace mbi.window.web
         private int width, high;
         private Dictionary<string, EntityRef> entities;
 
-        internal PaneView(WindowFrame frame, WindowRegions regions, TrueTypeFont font, Action<string> send,
+        internal PaneView(TabSource frame, WindowRegions regions, TrueTypeFont font, Action<string> send,
                           PageSelections selections, bool page, Func<int> availableHeight, Func<bool> colouredBars = null)
         {
             this.colouredBars = colouredBars;
@@ -149,7 +149,7 @@ namespace mbi.window.web
                         : height < part.Height ? ShortFit.Of(part.Scene, across, ref height, part.Height, measure, font, part.Layout)
                         : SceneSvg.Fit(part.Scene, across, height == 0 ? left : height, measure, part.Layout);
                     if (main) mainPaper = paper;
-                    svg = SceneSvg.Write(scene, paper, font);
+                    svg = SceneSvg.Write(scene, paper, font, part.Print);
                     Remember(scene, next);
                 }
                 var item = WebMessages.Part(part.Caption, svg, height, part.Hidden);
@@ -190,7 +190,7 @@ namespace mbi.window.web
         }
 
         private static bool Same(DrawingPart a, DrawingPart b)
-            => a.Scene == b.Scene && a.Layout == b.Layout && a.Caption == b.Caption && a.Height == b.Height && a.Hidden == b.Hidden
+            => a.Scene == b.Scene && a.Print == b.Print && a.Layout == b.Layout && a.Caption == b.Caption && a.Height == b.Height && a.Hidden == b.Hidden
                 && a.Viewport == b.Viewport && a.Words == b.Words && a.Group == b.Group && a.GroupTitle == b.GroupTitle && a.SecondColumn == b.SecondColumn;
 
         private static void Remember(Scene scene, Dictionary<string, EntityRef> next)
@@ -229,7 +229,7 @@ namespace mbi.window.web
                 var place = body.Picked(entity);
                 // Where the cursor stands there already it does not move, and nothing else would send them.
                 if (place == null || selections.IsAt(project, place)) Mark(false);
-                if (place != null) selections.Go(project, place, stay: !page);
+                if (place != null) selections.Go(project, place, stay: !page, detached: frame.Detached);
                 return FrameAnswer.Done;
             }
 
@@ -245,7 +245,7 @@ namespace mbi.window.web
                 case "note":
                     var note = body.Notes.FirstOrDefault(n => n.Text == value);
                     if (note?.GoTo == null) return FrameAnswer.Dropped;
-                    selections.Go(project, note.GoTo());
+                    selections.Go(project, note.GoTo(), detached: frame.Detached);
                     break;
                 default:
                     return FrameAnswer.Dropped;

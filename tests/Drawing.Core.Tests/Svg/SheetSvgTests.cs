@@ -50,12 +50,12 @@ namespace Platform.Tests.Drawing.Svg
         private static Sheet ModelSheet(params Primitive[] primitives)
         {
             var scene = new Scene(new Point2(0, 0), new[] { new Layer("layer", "drawing.structure", primitives, 0) }, 1, "model");
-            return new Sheet(SheetSize.A4, new[] { new Viewport("model", scene, PaperTransform.AtRatio(ModelPaper, 50, 1, new Point2(0, 0))) });
+            return new Sheet(SheetSize.A4, new[] { new Viewport("model", scene, PaperTransform.AtRatio(ModelPaper, 50, 1, new Point2(0, 0))) }, SamplePrint.Palette);
         }
 
         // The line: from (0, 1) to (1, 2), in the first bar's role, a device pixel wide.
         private static Polyline TheLine(EntityRef entity, LineKind kind = LineKind.Solid)
-            => new Polyline(entity, new[] { new Point2(0, 1), new Point2(1, 2) }, false, new StrokeStyle("drawing.bar.1", kind, 1, SizeUnit.Device));
+            => new Polyline(entity, new[] { new Point2(0, 1), new Point2(1, 2) }, false, new StrokeStyle("drawing.rail.1", kind, 1, SizeUnit.Device));
 
         // The label: at (0, 0), 3.5 mm on paper, bottom left, in the annotation's role, the entity bar P1-02.
         private static Label TheLabel(string text, double angle = 0, bool halo = false)
@@ -74,7 +74,7 @@ namespace Platform.Tests.Drawing.Svg
         public void A_sheet_is_one_svg_of_its_paper_and_each_viewport_a_clipped_group()
         {
             Assert.Equal(Root + Clip +
-                         "<path data-entity=\"bar:P1-02\" stroke=\"var(--drawing-bar-1,var(--drawing-ink))\" stroke-width=\"0.5\" d=\"M70 120L90 100\"/>" +
+                         "<path data-entity=\"bar:P1-02\" stroke=\"var(--drawing-rail-1,var(--drawing-ink))\" stroke-width=\"0.5\" d=\"M70 120L90 100\"/>" +
                          "</g></svg>",
                          Svg(ModelSheet(TheLine(new EntityRef("bar", "P1-02")))));
         }
@@ -103,14 +103,14 @@ namespace Platform.Tests.Drawing.Svg
         {
             var area = new Polygon(default(EntityRef), new[] { new Point2(0, 0), new Point2(1, 0), new Point2(1, 1) },
                                    new[] { new[] { new Point2(0.5, 0.25), new Point2(0.75, 0.25), new Point2(0.75, 0.5) } },
-                                   "drawing.bar.1", null, FillPattern.Solid);
-            var dot = new Marker(default(EntityRef), new Point2(0, 0), MarkerKind.Dot, 2, SizeUnit.Paper, "drawing.bar.1");
+                                   "drawing.rail.1", null, FillPattern.Solid);
+            var dot = new Marker(default(EntityRef), new Point2(0, 0), MarkerKind.Dot, 2, SizeUnit.Paper, "drawing.rail.1");
 
             string svg = Svg(ModelSheet(area, dot));
 
-            Assert.Contains("<path fill=\"var(--drawing-bar-1,var(--drawing-ink))\" fill-opacity=\"0.35\" fill-rule=\"evenodd\" " +
+            Assert.Contains("<path fill=\"var(--drawing-rail-1,var(--drawing-ink))\" fill-opacity=\"0.35\" fill-rule=\"evenodd\" " +
                             "d=\"M70 140L90 140L90 120ZM80 135L85 135L85 130Z\"/>", svg);
-            Assert.Contains("<path fill=\"var(--drawing-bar-1,var(--drawing-ink))\" d=\"M71 140C71 139.448 70.552 139 70 139", svg);
+            Assert.Contains("<path fill=\"var(--drawing-rail-1,var(--drawing-ink))\" d=\"M71 140C71 139.448 70.552 139 70 139", svg);
         }
 
         [Fact]
@@ -122,7 +122,7 @@ namespace Platform.Tests.Drawing.Svg
             {
                 new Viewport("a", SceneOf(TheLine(new EntityRef("bar", "P1-02"), LineKind.Dashed)), PaperTransform.AtRatio(ModelPaper, 50, 1, new Point2(0, 0))),
                 new Viewport("b", SceneOf(TheLine(default(EntityRef))), PaperTransform.AtRatio(ModelPaper, 50, 1, new Point2(0, 0))),
-            });
+            }, SamplePrint.Palette);
 
             XElement[] children = XDocument.Parse(SheetSvg.Write(sheet, SegoeUI, "p")).Root.Elements().ToArray();
 
@@ -226,10 +226,10 @@ namespace Platform.Tests.Drawing.Svg
         public void Numbers_have_three_places_a_point_and_no_minus_zero()
         {
             var line = new Polyline(default(EntityRef), new[] { new Point2(12.3125, 0.0004), new Point2(100.5, 209.9999) }, false,
-                                    new StrokeStyle("drawing.bar.1", LineKind.Solid, 1, SizeUnit.Device));
+                                    new StrokeStyle("drawing.rail.1", LineKind.Solid, 1, SizeUnit.Device));
             var label = new Label(default(EntityRef), new Point2(-0.0002, 50), "A", 3.5, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, "drawing.annotation");
             var paper = new Scene(new Point2(0, 0), new[] { new Layer("paper", "drawing.structure", new Primitive[] { line, label }, 0) }, 1, "paper");
-            var sheet = new Sheet(SheetSize.A4, new[] { Viewport.PaperSpace("paper", paper, SheetSize.A4) });
+            var sheet = new Sheet(SheetSize.A4, new[] { Viewport.PaperSpace("paper", paper, SheetSize.A4) }, SamplePrint.Palette);
             CultureInfo was = CultureInfo.CurrentCulture;
             try
             {
@@ -271,7 +271,7 @@ namespace Platform.Tests.Drawing.Svg
         }
 
         [Theory]
-        [InlineData("drawing.bar.1", "--drawing-bar-1")]
+        [InlineData("drawing.rail.1", "--drawing-rail-1")]
         [InlineData("drawing.section-cut", "--drawing-section-cut")]
         [InlineData(null, "--drawing-paper")]
         public void A_role_s_variable_is_its_name(string role, string variable)

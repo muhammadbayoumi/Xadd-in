@@ -565,7 +565,7 @@ namespace mbi.rebarx.ui.drawing
                 paper = new Scene(paper.LocalOrigin, paper.Layers.Concat(new[] { new Layer(SeeSectionsId, SheetRoles.Text, new Primitive[] { layout.SeeSections }, 0) }).ToList(),
                                   paper.VerticalExaggeration, paper.Version);
             viewports.Insert(0, Viewport.PaperSpace(PaperId, paper, size));
-            return new Sheet(size, viewports);
+            return RebarXPrint.Sheet(size, viewports);
         }
 
         // The elevation as ElevationScene draws it, but every spiral line at HelixMm on paper, its kind kept: the front solid
@@ -897,7 +897,7 @@ namespace mbi.rebarx.ui.drawing
                     return SheetBlockContent.IsoTitleBlock(box, titleBlock.LegalOwner, "REINFORCEMENT SHOP DRAWING",
                         "PILE TYPE " + type.Mark, subtitle, titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy,
                         "AS SHOWN", size.Name, "mm / m", heading.Number.ToString(CultureInfo.InvariantCulture) + " OF "
-                        + sheets.ToString(CultureInfo.InvariantCulture), titleBlock.DrawingNumber(type.Mark, heading.Number),
+                        + sheets.ToString(CultureInfo.InvariantCulture), titleBlock.DrawingNumber(type.Mark, heading.Number, latest?.Rev),
                         latest?.Rev, latest?.Date, projectWidth);
                 case "project":
                     return SheetBlockContent.Project(box, titleBlock.Project, null, null, projectWidth);
