@@ -210,6 +210,7 @@ namespace StationX.Core.Tests
         [InlineData("Length", "Length(m)")]
         [InlineData("Length", "LENGTH_")]
         [InlineData("Length", "Len gth")]
+        [InlineData("Length", "Len(gth) (m)")]      // only the last bracket is cut
         [InlineData("No.", "No")]
         public void A_header_near_a_missing_column_is_offered_for_a_rename_and_gets_no_T04(string header, string near)
         {
@@ -254,6 +255,7 @@ namespace StationX.Core.Tests
         [Theory]
         [InlineData("Lenght")]
         [InlineData("---")]
+        [InlineData("Length 2")]
         public void A_header_that_is_not_near_leaves_the_add_fix_and_is_T04(string written)
         {
             LocatedTable located = Locate(T2, Input(T2.Name, Written("Length", written)));
@@ -459,6 +461,14 @@ namespace StationX.Core.Tests
 
             Assert.Equal(new[] { "layout", "tables", "tables" },
                          new[] { noLayout.ParamName, noTables.ParamName, aNullTable.ParamName });
+        }
+
+        [Fact]
+        public void The_index_is_found_for_a_header_in_another_case_with_spaces_at_both_ends()
+        {
+            LocatedTable located = Locate(T2, Input(T2.Name, Headers(T2)));
+
+            Assert.Equal(Array.IndexOf(Headers(T2), "Length"), located.ColumnIndex(" length "));
         }
 
         [Fact]
