@@ -82,8 +82,8 @@ namespace mbi.stationx.core
         public ProjectInput Input { get; }
 
         /// <summary>
-        /// Every issue of the read, in this order: the table locator's, then those of T1's rows, then those of its
-        /// settings in the layout's order.
+        /// Every issue of the read, in this order: the table locator's, then C-05 for the formulas in the cells
+        /// StationX reads, then those of T1's rows, then those of its settings in the layout's order.
         /// </summary>
         public IReadOnlyList<Issue> Issues { get; }
     }

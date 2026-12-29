@@ -19,12 +19,23 @@ namespace StationX.Core.Tests
             return new object[,] { { 1.0, 25.5 }, { "2", null } };
         }
 
+        /// <summary>
+        /// What the table is told about formulas, and whether it then says a cell holds one: nothing; that no cell of
+        /// the 2 by 2 body holds one; and that the cell at [1, 0] does.
+        /// </summary>
+        public static IEnumerable<object[]> FormulaMarks =>
+            new[]
+            {
+                new object[] { null, false },
+                new object[] { new bool[2, 2], false },
+                new object[] { Marked(1, 0), true },
+            };
+
         [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public void An_input_table_keeps_what_it_was_given(bool hasFormulas)
+        [MemberData(nameof(FormulaMarks))]
+        public void An_input_table_keeps_what_it_was_given(bool[,] formulas, bool hasFormulas)
         {
-            var table = new InputTable(StationXLayout.AlignmentTable, Headers, TwoRows(), hasFormulas);
+            var table = new InputTable(StationXLayout.AlignmentTable, Headers, TwoRows(), formulas);
 
             Assert.Equal(StationXLayout.AlignmentTable, table.Name);
             Assert.Equal(Headers, table.Headers);
@@ -33,13 +44,15 @@ namespace StationX.Core.Tests
             Assert.Equal("2", Assert.IsType<string>(table.Cell(1, 0)));
             Assert.Null(table.Cell(1, 1));
             Assert.Equal(hasFormulas, table.HasFormulas);
+            // Every cell is asked, and each answers as the table was told it; told of none, each says no.
+            AssertFormulas(table, formulas ?? new bool[2, 2]);
         }
 
         [Fact]
         public void An_input_table_copies_its_body()
         {
             object[,] body = TwoRows();
-            var table = new InputTable(StationXLayout.AlignmentTable, Headers, body, false);
+            var table = new InputTable(StationXLayout.AlignmentTable, Headers, body, null);
 
             body[0, 1] = 99.0;
             body[1, 0] = "changed";
@@ -49,10 +62,24 @@ namespace StationX.Core.Tests
         }
 
         [Fact]
+        public void An_input_table_copies_its_formulas()
+        {
+            bool[,] formulas = Marked(1, 0);
+            var table = new InputTable(StationXLayout.AlignmentTable, Headers, TwoRows(), formulas);
+
+            formulas[1, 0] = false;
+            formulas[0, 1] = true;
+
+            // The table keeps the one formula it was given, where it was given it.
+            Assert.True(table.HasFormulas);
+            AssertFormulas(table, Marked(1, 0));
+        }
+
+        [Fact]
         public void An_input_table_keeps_its_own_copy_of_the_headers()
         {
             var headers = new List<string> { "No.", "Length" };
-            var table = new InputTable(StationXLayout.AlignmentTable, headers, new object[0, 2], false);
+            var table = new InputTable(StationXLayout.AlignmentTable, headers, new object[0, 2], null);
 
             headers[0] = "Station";
 
@@ -62,7 +89,7 @@ namespace StationX.Core.Tests
         [Fact]
         public void An_input_table_with_no_rows()
         {
-            var table = new InputTable(StationXLayout.AlignmentTable, Headers, new object[0, 2], false);
+            var table = new InputTable(StationXLayout.AlignmentTable, Headers, new object[0, 2], null);
 
             Assert.Equal(0, table.RowCount);
             Assert.Throws<ArgumentOutOfRangeException>(() => table.Cell(0, 0));
@@ -74,7 +101,7 @@ namespace StationX.Core.Tests
         public void An_input_table_refuses_a_mismatched_body(int columns)
         {
             Assert.Throws<ArgumentException>(
-                () => new InputTable(StationXLayout.AlignmentTable, Headers, new object[1, columns], false));
+                () => new InputTable(StationXLayout.AlignmentTable, Headers, new object[1, columns], null));
         }
 
         [Theory]
@@ -89,7 +116,35 @@ namespace StationX.Core.Tests
             object[,] body = (object[,])Array.CreateInstance(typeof(object), lengths, lowerBounds);
 
             ArgumentException error = Assert.Throws<ArgumentException>(
-                () => new InputTable(StationXLayout.AlignmentTable, Headers, body, false));
+                () => new InputTable(StationXLayout.AlignmentTable, Headers, body, null));
+
+            Assert.Equal("body", error.ParamName);
+        }
+
+        [Theory]
+        [InlineData(3, 2, 0, 0)]            // another number of rows than the body
+        [InlineData(2, 3, 0, 0)]            // another number of columns than the body
+        [InlineData(2, 2, 1, 1)]            // counted from 1, as Value2 gives a range
+        [InlineData(2, 2, 1, 0)]            // only the rows are counted from 1
+        [InlineData(2, 2, 0, 1)]            // only the columns are counted from 1
+        public void An_input_table_refuses_formulas_that_do_not_match_the_body(int rows, int columns, int firstRow,
+                                                                              int firstColumn)
+        {
+            bool[,] formulas = (bool[,])Array.CreateInstance(typeof(bool), new[] { rows, columns },
+                                                              new[] { firstRow, firstColumn });
+
+            ArgumentException error = Assert.Throws<ArgumentException>(
+                () => new InputTable(StationXLayout.AlignmentTable, Headers, TwoRows(), formulas));
+
+            Assert.Equal("formulas", error.ParamName);
+        }
+
+        [Fact]
+        public void An_input_table_refuses_a_body_of_another_width_before_it_looks_at_the_formulas()
+        {
+            // Both are wrong: the body has three columns for two headers, and the formulas two for the body's three.
+            ArgumentException error = Assert.Throws<ArgumentException>(
+                () => new InputTable(StationXLayout.AlignmentTable, Headers, new object[1, 3], new bool[1, 2]));
 
             Assert.Equal("body", error.ParamName);
         }
@@ -105,7 +160,7 @@ namespace StationX.Core.Tests
             string[] headers = withHeaders ? Headers : null;
             object[,] body = withBody ? TwoRows() : null;
 
-            Assert.Throws<ArgumentException>(() => new InputTable(name, headers, body, false));
+            Assert.Throws<ArgumentException>(() => new InputTable(name, headers, body, null));
         }
 
         [Theory]
@@ -115,17 +170,63 @@ namespace StationX.Core.Tests
         [InlineData(0, -1)]
         public void An_input_table_cell_outside_the_body_is_refused(int row, int column)
         {
-            var table = new InputTable(StationXLayout.AlignmentTable, Headers, TwoRows(), false);
+            var table = new InputTable(StationXLayout.AlignmentTable, Headers, TwoRows(), null);
 
             Assert.Throws<ArgumentOutOfRangeException>(() => table.Cell(row, column));
+        }
+
+        [Theory]
+        [InlineData(2, 0, false)]
+        [InlineData(0, 2, false)]
+        [InlineData(-1, 0, false)]
+        [InlineData(0, -1, false)]
+        [InlineData(2, 0, true)]
+        [InlineData(0, 2, true)]
+        [InlineData(-1, 0, true)]
+        [InlineData(0, -1, true)]
+        public void IsFormula_outside_the_body_is_refused_as_Cell_refuses_it(int row, int column, bool marked)
+        {
+            bool[,] formulas = marked ? Marked(1, 0) : null;
+            var table = new InputTable(StationXLayout.AlignmentTable, Headers, TwoRows(), formulas);
+
+            ArgumentOutOfRangeException ofCell = Assert.Throws<ArgumentOutOfRangeException>(
+                () => table.Cell(row, column));
+            ArgumentOutOfRangeException ofFormula = Assert.Throws<ArgumentOutOfRangeException>(
+                () => table.IsFormula(row, column));
+
+            // The same refusal: of the row, or of the column.
+            Assert.Equal(ofCell.ParamName, ofFormula.ParamName);
         }
 
         [Fact]
         public void A_null_header_is_empty()
         {
-            var table = new InputTable(StationXLayout.AlignmentTable, new[] { null, "Length" }, new object[0, 2], false);
+            var table = new InputTable(StationXLayout.AlignmentTable, new[] { null, "Length" }, new object[0, 2], null);
 
             Assert.Equal(new[] { "", "Length" }, table.Headers);
+        }
+
+        /// <summary>What marks the cell of the 2 by 2 body at this place, and no other, as a formula.</summary>
+        private static bool[,] Marked(int row, int column)
+        {
+            var formulas = new bool[2, 2];
+            formulas[row, column] = true;
+            return formulas;
+        }
+
+        /// <summary>
+        /// That the table says of each cell of the 2 by 2 body whether it holds a formula, as given.
+        /// </summary>
+        private static void AssertFormulas(InputTable table, bool[,] formulas)
+        {
+            for (int row = 0; row < 2; row++)
+            {
+                for (int column = 0; column < 2; column++)
+                {
+                    Assert.True(formulas[row, column] == table.IsFormula(row, column),
+                                "The cell at [" + row + ", " + column + "] was marked " + formulas[row, column] + ".");
+                }
+            }
         }
     }
 

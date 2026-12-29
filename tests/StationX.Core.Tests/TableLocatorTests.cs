@@ -495,7 +495,7 @@ namespace StationX.Core.Tests
         /// <summary>An input table with these headers and no rows: no cell's value is read here.</summary>
         private static InputTable Input(string name, params string[] headers)
         {
-            return new InputTable(name, headers, new object[0, headers.Length], false);
+            return new InputTable(name, headers, new object[0, headers.Length], null);
         }
 
         /// <summary>

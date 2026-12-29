@@ -453,7 +453,7 @@ namespace Window.Web.Tests
             ends.Add(project);
             // 1 m by 50 m, so that the height decides; its paper has 16 px round it.
             var line = new Polyline(default, new[] { new Point2(0, 0), new Point2(1, 50) }, false, new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
-            var tall = DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v"));
+            var tall = DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v"), PrintPalette.Default);
             WindowTalk talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
             talk.Add(new FrameProject(project, new Pages { Tabs = new[] { new SideTab("tab", "Tab") }, Drawing = new DrawingBody(new[] { tall }, "v") }, Array.Empty<string>()));
             string Height(int px) => " " + Math.Round((px - 32) * 25.4 / 96, 3).ToString(CultureInfo.InvariantCulture) + @"\""";
@@ -603,7 +603,7 @@ namespace Window.Web.Tests
         {
             DrawingView view = sheet
                 ? DrawingView.Of("v", "View", new Sheet(SheetSize.A4, new[] { Viewport.PaperSpace("paper",
-                    new Scene(new Point2(0, 0), new[] { SheetFrame.Build(SheetSize.A4, SheetFrame.DefaultMarginMm) }, 1, "p"), SheetSize.A4) }))
+                    new Scene(new Point2(0, 0), new[] { SheetFrame.Build(SheetSize.A4, SheetFrame.DefaultMarginMm) }, 1, "p"), SheetSize.A4) }, PrintPalette.Default))
                 : DrawingView.None("v", "View", "No rows");
             project = DuctX.Sample(this);
             ends.Add(project);
@@ -831,7 +831,7 @@ namespace Window.Web.Tests
             using var sample = DuctX.Sample(this);
             using var talk = Talk();
             var line = new Polyline(default, new[] { new Point2(0, 0), new Point2(1, 50) }, false, new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
-            var tall = DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v"));
+            var tall = DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v"), PrintPalette.Default);
             talk.Add(new FrameProject(sample, new Pages { Page = new DrawingBody(new[] { tall }, "v", marked: new[] { new mbi.platform.EntityRef("row", "one") }) }, Array.Empty<string>()));
             var all = Ready(talk, Run);
             Assert.Equal("""{"t":"marked","v":1,"room":"page","entities":["row:one"]}""", all.Last());
@@ -874,7 +874,7 @@ namespace Window.Web.Tests
                 var line = new Polyline(entity, new[] { new Point2(0, 0), new Point2(1, 8) }, false,
                     new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Paper));
                 var scene = new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v");
-                var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("one", scene, PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 100, 1, default)) });
+                var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("one", scene, PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 100, 1, default)) }, PrintPalette.Default);
                 return new DrawingBody(new[] { DrawingView.Of("v", "Sheet", sheet) }, "v", picked: e => { picks.Add(room); return null; });
             }
             var pages = new Pages { Tabs = new[] { new SideTab("tab", "Tab") }, Drawing = Body("side"), Page = Body("page") };
@@ -912,7 +912,7 @@ namespace Window.Web.Tests
             using var sample = DuctX.Sample(this);
             using var talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
             var line = new Polyline(default, new[] { new Point2(0, 0), new Point2(1, 8) }, false, new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
-            var body = new DrawingBody(new[] { DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v")) }, "v");
+            var body = new DrawingBody(new[] { DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v"), PrintPalette.Default) }, "v");
             talk.Add(new FrameProject(sample, new Pages { Tabs = new[] { new SideTab("tab", "Tab"), new SideTab("two", "Two") }, Drawing = body, Page = body }, Array.Empty<string>()));
             Ready(talk, Run);
             foreach (string tab in new[] { "two", "tab" })
