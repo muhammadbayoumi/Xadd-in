@@ -278,7 +278,7 @@
 
 /* Beside a sign that stands before the number there is less. */
 .table-grid td[data-side="right"][data-signed][data-cut="right"]:not([data-choice], [data-signless])::after {
-  left: 24px;
+  left: calc(24px - var(--nearer, 0px));
   right: calc(var(--cut-right) + 1px);
 }
 

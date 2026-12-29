@@ -886,7 +886,8 @@ export class Table {
       return count;
     };
     this.nearer = false;
-    if (tight && sumOf(least) > room) {
+    // Only where a heading with its unit, 'Cut-off (m)', takes room that it gives back on two lines: every other table stays as it is.
+    if (tight && sumOf(least) > room && this.least.some((width, at) => / \(.+\)$/.test(this.columns[at].title) && this.wide(at, width, this.folded) < this.wide(at, width))) {
       const near = view - (left && closeLeft) - (bin && closeBin);
       let most = whole(least, room);
       for (const each of closer) {
