@@ -165,6 +165,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX sheet 2, where a lap falls in the pile toe detail, the detail now draws the near half of the cage, so that only lapped bars stand side by side.
 - RebarX sheet warnings in the log now give the row in Pile types instead of the pile type’s name.
 - On RebarX sheet 2, where the main bars run past the cage or stop short of its bottom, the elevation and the pile toe detail now give the level where they end, such as BOTTOM −12.000.
+- On RebarX sheet 2, the pile head and toe now print at the same scale, larger than the elevation wherever space allows.
 - When a main bar lap is half a stock bar or longer, RebarX now says in the same warning if bundled bars lap at one level because the selected stagger will not fit.
 - In RebarX's window, a pile type the Drawing pane can't draw, such as Not drawn: P4 (Error), is now a link: click it, or press Enter on it, to open the Issues tab on the error that stops it. Where no pile type is drawn, Export PDF now says so.
 - In RebarX PDFs, the white space behind a number is now only as big as the number, so the dimension line beside it prints whole and its ticks stay behind it.

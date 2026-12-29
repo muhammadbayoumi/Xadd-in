@@ -221,14 +221,25 @@ namespace RebarX.UI.Tests.Drawing
         public void A_stop_without_a_common_cut_off_is_written_the_way_chosen(VaryingLevels way, string words)
             => Assert.Contains(words, Labels(Toe(Stops(new[] { -2.0, -3.0 }).WithLevels(way))));
 
-        /// <summary>The five zones of a short cage leave no room for stop levels.</summary>
+        /// <summary>Enlarging the crowded toe adds the stop levels without losing any cage.</summary>
         [Fact]
         public void A_crowded_toe_keeps_its_scale_and_omits_stops()
         {
-            var view = Toe(Crowded());
-            Assert.Equal(30, view.Transform.Ratio, 6);
+            var type = Crowded();
+            var view = Toe(type);
+            Assert.Equal(25, view.Transform.Ratio, 6);
             Assert.Contains(view.Scene.Layers, l => l.Id == "toe.lap");
-            Assert.DoesNotContain(Labels(view), t => t.StartsWith("BOTTOM "));
+            Assert.Equal(new[] { "BOTTOM −3.800", "BOTTOM −4.400" }, Labels(view).Where(t => t.StartsWith("BOTTOM ")));
+
+            // The original slot still has no room for stop levels. Its full stretch of cage must survive enlargement.
+            var original = RebarXSheet2.Layout.BeforeEnlargement(type, SheetFont.Read(out _));
+            var crowded = original.DetailViews(type, "v1").Single(v => v.Id == RebarXSheet2.ToeDetailSlot);
+            Assert.Equal(30, crowded.Transform.Ratio, 6);
+            Assert.Contains(crowded.Scene.Layers, l => l.Id == "toe.lap");
+            Assert.DoesNotContain(Labels(crowded), t => t.StartsWith("BOTTOM "));
+            double Top(Viewport v) => v.Scene.Layers.Single(l => l.Id == "toe.concrete").Primitives.OfType<Polygon>().Single().Outer.Max(p => p.Y);
+            Assert.Equal(-1.431087866, Top(crowded), 9);
+            Assert.True(Top(view) >= Top(crowded) - 1e-9);
         }
 
         /// <summary>When only one extra row fits, the stop takes it.</summary>
@@ -454,11 +465,11 @@ namespace RebarX.UI.Tests.Drawing
         {
             Viewport view = Toe(PileBottomTests.Type(new double?[] { 100 }));
 
-            // At 1:20: the pile 60 mm across, and its toe 100 mm of bottom cover, 5 mm of paper, under the cage.
+            // At 1:15 the pile is 80 mm across, with 100 mm of bottom cover under the cage.
             Point2[] pile = Assert.Single(Concrete(view));
-            Assert.Equal(60, pile.Max(p => p.X) - pile.Min(p => p.X), 6);
-            Assert.Equal(5, PaperY(view, 9000) - pile.Min(p => p.Y), 6);
-            Assert.Contains("DETAIL: PILE TOE   1:20", Labels(view));
+            Assert.Equal(80, pile.Max(p => p.X) - pile.Min(p => p.X), 6);
+            Assert.Equal(100 / 15.0, PaperY(view, 9000) - pile.Min(p => p.Y), 6);
+            Assert.Contains("DETAIL: PILE TOE   1:15", Labels(view));
             Assert.Contains("CAGE BOTTOM \u221211.000", Labels(view));
             Assert.Contains("TOE \u221211.100", Labels(view));
             // The bottom cover, one pitch, and the side cover, from the pile's face to the spiral.
@@ -479,7 +490,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(-9, steel.SelectMany(p => p.Points).Min(p => p.Y), 9);
             Assert.All(new[] { "toe.spiral", "toe.ring", "toe.bar.25" }, id => Assert.Equal(-9, Lowest(view, id), 6));
             Assert.Equal(-9.1, Lowest(view, "toe.concrete"), 6);
-            Assert.All(view.Scene.Layers.Single(l => l.Id == "toe.bar.25").Primitives.OfType<Polyline>(), bar => Assert.Equal(25 / 20.0, bar.Stroke.Width, 6));
+            Assert.All(view.Scene.Layers.Single(l => l.Id == "toe.bar.25").Primitives.OfType<Polyline>(), bar => Assert.Equal(25 / 15.0, bar.Stroke.Width, 6));
         }
 
         /// <summary>The last ring and turn stand 75 mm above the toe, even when the cage ends 50 mm above it.</summary>
@@ -551,10 +562,10 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
-        [InlineData(300.0, 15, "300", "TOE \u221211.300")]
-        [InlineData(499.0, 24.95, "499", "TOE \u221211.499")]
-        [InlineData(50.0, 2.5, "75", "TOE \u221211.050")]
-        [InlineData(null, 5, "100", null)]          // its levels not known: the bottom cover, and no level of the toe
+        [InlineData(300.0, 300 / 15.0, "300", "TOE \u221211.300")]
+        [InlineData(499.0, 499 / 15.0, "499", "TOE \u221211.499")]
+        [InlineData(50.0, 50 / 15.0, "75", "TOE \u221211.050")]
+        [InlineData(null, 100 / 15.0, "100", null)] // its levels not known: the bottom cover, and no level of the toe
         [InlineData(0.0, 0, "75", null)]
         [InlineData(-500.0, 0, null, null)]
         public void AShortShaft_IsDrawnAtItsOwnLength(double? below, double paper, string length, string toe)
@@ -679,9 +690,9 @@ namespace RebarX.UI.Tests.Drawing
             }));
             Viewport view = sheet.Find(RebarXSheet2.ToeDetailSlot);
             Assert.Equal(170.12, view.Paper.Width, 6);
-            Assert.Equal(25, view.Transform.Ratio);
+            Assert.Equal(20, view.Transform.Ratio);
             Assert.Equal(sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, view.Transform.Ratio);
-            Assert.Contains("CAGE BOTTOM \u221211.000", Labels(view));
+            Assert.Contains("CAGE BOTTOM\n\u221211.000", Labels(view));
         }
 
         [Theory]

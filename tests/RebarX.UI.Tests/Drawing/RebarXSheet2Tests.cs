@@ -33,6 +33,110 @@ namespace RebarX.UI.Tests.Drawing
         private const double Tolerance = 1e-9;
         private const double A1Height = 594;          // blk:27
 
+        private static PileTypeSchedule Regular(int diameter, int length, int zones, int spirals, bool cap, bool laps)
+            => Type(diameter, length, Enumerable.Range(0, zones).Select(i =>
+                    new LongitudinalZoneRow(i, "P1", i * length / zones, (i + 1) * length / zones, diameter < 1000 ? 16 - i : 32 - 2 * i, diameter < 1000 ? 16 : 32)).ToArray(),
+                Enumerable.Range(0, spirals).Select(i =>
+                    new SpiralZoneRow(i, "P1", i * length / spirals, (i + 1) * length / spirals, 12, 150 + 25 * i)).ToArray(),
+                cap ? 1500 : (double?)null, below: 100, lapSections: laps);
+
+        private static void CheckPair(PlatformSheet sheet, double expected)
+        {
+            var font = SheetFont.Read(out _);
+            foreach (string id in new[] { RebarXSheet2.HeadDetailSlot, RebarXSheet2.ToeDetailSlot })
+            {
+                var view = sheet.Find(id);
+                Near(expected, view.Transform.Ratio);
+                foreach (var part in view.Scene.Layers.SelectMany(layer => layer.Primitives))
+                {
+                    IEnumerable<Primitive> parts = part is Dimension dim ? dim.Parts(view.Transform.View) : new[] { part };
+                    foreach (var label in parts.OfType<Label>())
+                    {
+                        Assert.True(label.Size == 3.5 || label.Size == 5);
+                        Assert.True(view.Paper.Inflate(1e-6, 1e-6).Contains(FontMeasure.OnPaper(label, view.Transform, font)),
+                                    id + " " + label.Text);
+                    }
+                }
+            }
+        }
+
+        /// <summary>The ordinary pile grows one step. Its section and single bars keep their scale.</summary>
+        [Fact]
+        public void Sheet2_2575_Ordinary()
+        {
+            var sheet = SheetOf(PileSchedule.Build(BarScheduleFormTests.Case("01-simple-pile")).Types.Single());
+            Near(20, sheet.Find("elevation").Transform.Ratio);
+            Near(10, sheet.Find("section-A").Transform.Ratio);
+            Near(10, sheet.Find("details-A").Transform.Ratio);
+            CheckPair(sheet, 15);
+        }
+
+        /// <summary>Use the height above the reference to sheet 3.</summary>
+        [Fact]
+        public void Sheet2_2575_Wide()
+        {
+            var sheet = SheetOf(Regular(3000, 12000, 8, 1, false, false));
+            Near(3000.0 / 88, sheet.Find("elevation").Transform.Ratio);
+            CheckPair(sheet, 30);
+        }
+
+        /// <summary>Three sections leave room for a shorter stretch of cage with all the same notes.</summary>
+        [Theory]
+        [InlineData(1)]
+        [InlineData(3)]
+        public void Sheet2_2575_ThreeSections(int spirals)
+        {
+            var type = Regular(3000, 60000, 3, spirals, false, false);
+            var sheet = SheetOf(type);
+            AssertClear(type, sheet);
+            CheckPair(sheet, 30);
+        }
+
+        /// <summary>Compare the entire drawing of a pile already drawn at a larger scale.</summary>
+        [Fact]
+        public void Sheet2_2575_Unchanged()
+        {
+            var sheet = SheetOf(Regular(1200, 60000, 1, 1, true, false));
+            var svg = mbi.platform.drawing.svg.SheetSvg.Write(sheet, SheetFont.Read(out _), "sheet");
+            using var hash = System.Security.Cryptography.SHA256.Create();
+            Assert.Equal("98-28-BC-C2-97-7F-FB-D3-1E-C1-C9-A6-65-DE-02-F0-F4-1E-35-8E-10-A8-26-86-33-E0-7F-45-F8-19-7C-6D",
+                         BitConverter.ToString(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(svg))));
+        }
+
+        /// <summary>Check both sheets with and without caps and lap sections.</summary>
+        [Fact]
+        public void Sheet2_2575_Grid()
+        {
+            // How many spiral and ring viewports printed on each sheet before #2575, in grid order.
+            const string counts = "133113311331133113311331143113311431133114311331133113311331"
+                                + "134113311441143113321431133114311432143114321431143114311432";
+            int index = 0;
+            var failures = new List<string>();
+            foreach (int d in new[] { 600, 1200, 1800, 2400, 3000 })
+            foreach (int length in new[] { 12000, 30000, 60000 })
+            foreach (int zones in Enumerable.Range(1, 8))
+            {
+                var type = Regular(d, length, zones, zones % 4 < 2 ? 1 : 3, (zones + d / 600) % 2 == 0, zones > 4);
+                Assert.False(PileScenes.Stops(type), $"{d}/{length}/{zones} {PileScenes.Refusal(type)}");
+                var sheet = SheetOf(type);
+                AssertClear(type, sheet);
+                var sections = RebarXSheet3.Needed(type) ? RebarXSheet3.Of(type, Title, Notes, Array.Empty<Party>(),
+                    Array.Empty<Revision>(), Array.Empty<Reference>(), null, 4, "v1") : sheet;
+                Assert.Equal(counts[index++] - '0', sections.Viewports.Count(v => v.Id.StartsWith("details-")));
+                if (sections != sheet)
+                    RebarXSheet2.Check(sections.Viewports.Skip(1).Select(v => (v.Id, v.Paper)).ToList(), RebarXSheet2.Inside);
+                var cuts = sections.Viewports.Where(v => v.Id.StartsWith("section-")).ToArray();
+                Assert.Equal(PileSections.CutsOf(type).Count, cuts.Length);
+                foreach (var view in sections.Viewports.Where(v => v.Id.StartsWith("details-") || v.Id.StartsWith("section-")))
+                    Near(cuts[0].Transform.Ratio, view.Transform.Ratio);
+                double ratio = sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio;
+                CheckPair(sheet, ratio);
+                if (ratio > RebarXSheet2.ElevationRatioOf(type)) failures.Add($"{d}/{length}/{zones}");
+            }
+            Assert.Equal(120, index);
+            Assert.Empty(failures);
+        }
+
         // tests/RebarX.Core.Tests/vectors/pile_schedule.json, the case "example-p1-whole-mm", built in code: P1, 1200 mm,
         // 18 m, 24 piles, its rounding to a whole mm; the vector has no cap. The projection is 40 bar diameters, as s2:68-71
         // runs the case (step 10's ANCH), and the bars that stop run one lap past their zone, as s2 drew them before #1494
