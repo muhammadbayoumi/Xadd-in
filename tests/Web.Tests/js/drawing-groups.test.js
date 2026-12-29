@@ -17,6 +17,9 @@ const draw = (page, items) => page.say({ t: 'drawing', v: 1, room: 'side', parts
 const buttons = page => [...page.document.querySelectorAll('[aria-label="Go to"] [role=radio]')];
 const chosen = page => buttons(page).find(b => b.ariaChecked === 'true')?.value;
 const stack = page => page.document.querySelector('.drawings');
+const frames = page => new Promise(done => page.requestAnimationFrame(() => page.requestAnimationFrame(done)));
+const other = { ...frame, open: { ...frame.open, page: 'fittings' } };
+const place = page => [stack(page).scrollTop, chosen(page)];
 async function open(items = parts, firstGroup = '0') {
   const page = await openPage(1100, 640);
   size(page, 332);
@@ -53,10 +56,140 @@ test('Four buttons at 332 and a list at 280', async () => {
   equal(list.hidden, true);
   size(page, 280);
   await until(() => !list.hidden);
+  const options = async () => {
+    list.click();
+    await until(() => page.document.querySelectorAll('.drawing-jumps [role=option]').length === 4);
+    await frames(page);
+    return [...page.document.querySelectorAll('.drawing-jumps [role=option]')];
+  };
+  const items = await options();
+  equal(items.map(item => [item.textContent, page.getComputedStyle(item, '::before').content]), names.map(name => [name, 'none']));
+  items[2].click();
+  equal(stack(page).scrollTop, 1200);
+  await until(() => chosen(page) === '2');
+  // The one in sight goes to its top again.
+  stack(page).scrollTop = 1240;
+  await frames(page);
+  (await options())[2].click();
+  equal(stack(page).scrollTop, 1200);
+});
+
+test('Each page opens at its own first group', async () => {
+  for (const next of [other, { ...frame, open: { ...frame.open, project: 'project-2' } }]) {
+    const page = await open(parts, '1');
+    equal(place(page), [600, '1']);
+    page.say(next);
+    page.say({ ...pane, views: [], firstGroup: '2' });
+    draw(page, parts);
+    equal(place(page), [1200, '2']);
+  }
+});
+
+test('A page with fewer groups leaves the place', async () => {
+  const page = await open();
+  stack(page).scrollTop = 1270;
+  await until(() => chosen(page) === '2');
+  page.say(other);
+  draw(page, parts.slice(0, 2));
+  page.say(frame);
+  draw(page, parts);
+  equal(place(page), [1270, '2']);
+});
+
+test('A pick that opens a page stays in place', async () => {
+  const picked = parts.map(p => ({ ...p, svg: p.svg.replace('<path', '<path data-entity="row:1"').replace('fill="none"', 'fill="currentColor"') }));
+  const page = await open(picked);
+  const visit = (next, items = picked) => {
+    page.say(next);
+    draw(page, items);
+  };
+  visit(other);
+  stack(page).scrollTop = 1800;
+  await until(() => chosen(page) === '3');
+  visit(frame);
+  equal(place(page), [0, '0']);
+  stack(page).scrollTop = 40;
+  await frames(page);
+  const shape = stack(page).querySelector('path[data-entity]'), box = shape.getBoundingClientRect();
+  const press = type => shape.dispatchEvent(new page.PointerEvent(type, { bubbles: true, button: 0, buttons: type === 'pointerdown' ? 1 : 0,
+    pointerId: 1, isPrimary: true, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }));
+  press('pointerdown');
+  press('pointerup');
+  equal(page.sent.at(-1).t, 'picked');
+  visit(other);
+  equal(place(page), [40, '0']);
+  // Another press, and the page keeps its own place again.
+  jumpTo(page, 2);
+  visit(frame);
+  equal(place(page), [40, '0']);
+  visit(other);
+  equal(place(page), [1200, '2']);
+});
+const jumpTo = (page, i) => {
+  const button = buttons(page)[i];
+  button.dispatchEvent(new page.PointerEvent('pointerdown', { bubbles: true }));
+  button.click();
+};
+
+test('Another tab and a closed pane keep the place', async () => {
+  const page = await open();
+  stack(page).scrollTop = 1270;
+  await until(() => chosen(page) === '2');
+  page.say({ ...frame, tab: 'issues' });
+  await frames(page);
+  page.say(frame);
+  await until(() => stack(page).scrollTop === 1270);
+  size(page, 0);
+  await frames(page);
+  size(page, 332);
+  await until(() => stack(page).scrollTop === 1270);
+  equal(chosen(page), '2');
+});
+
+test('A new width keeps the group where the paper grows', async () => {
+  const page = await open(parts.map(p => ({ ...p, ratio: '178 / 114', height: 0 })));
+  size(page, 320);
+  await frames(page);
+  buttons(page)[2].click();
+  const before = stack(page).scrollTop;
+  size(page, 640);
+  const part = stack(page).querySelector('[data-group="2"]');
+  await until(() => stack(page).scrollTop > before &&
+    Math.abs(part.getBoundingClientRect().top - stack(page).getBoundingClientRect().top) < 1);
+});
+
+test('A refresh leaves both columns', async () => {
+  const short = [parts[0], { ...parts[1], height: 200 }, parts[2], parts[3]];
+  const page = await open(short);
+  size(page, 900);
+  const left = stack(page).querySelector('.drawing-left'), right = stack(page).querySelector('.drawing-column');
+  await until(() => left.clientWidth > 0);
+  buttons(page)[1].click();
+  buttons(page)[2].click();
+  equal([left.scrollTop, right.scrollTop], [600, 0]);
+  draw(page, short.map(p => ({ ...p, svg: p.svg.replace('30L148', '31L148') })));
+  equal([left.scrollTop, right.scrollTop], [600, 0]);
+  // The user's own scroll of a column is followed.
+  right.scrollTop = 600;
+  await until(() => chosen(page) === '3');
+  left.scrollTop = 20;
+  await until(() => chosen(page) === '0');
+  size(page, 332);
+  await until(() => stack(page).scrollTop === 20);
+});
+
+test('Two drawings of one name stay two', async () => {
+  const twin = { ...parts[2], svg: parts[2].svg.replace('>Sections<', '>Other<') };
+  const page = await open([...parts, twin]);
+  draw(page, [parts[0], ...parts.slice(1), { ...twin, svg: twin.svg.replace('>Other<', '>Changed<') }]);
+  equal([...stack(page).querySelectorAll('svg text')].map(text => text.textContent), [...names, 'Changed']);
 });
 
 test('The last third and the end follow the scroll', async () => {
   const page = await open([...parts, words]);
+  stack(page).scrollTop = 598 - Math.floor(stack(page).clientHeight / 3);
+  await frames(page);
+  equal(chosen(page), '0');
   stack(page).scrollTop = 601 - Math.floor(stack(page).clientHeight / 3);
   await until(() => chosen(page) === '1');
   stack(page).scrollTop = stack(page).scrollHeight;
@@ -110,7 +243,10 @@ test('Paper grows at its own aspect ratio', async () => {
   const box = stack(page).querySelector('.drawing-part');
   for (const width of [320, 640]) {
     size(page, width);
-    equal(Math.abs(box.clientHeight - box.clientWidth * 114 / 178) < 1, true);
+    // Its name stands under the paper, and the focus shows.
+    equal(Math.abs(box.clientHeight - 16 - box.clientWidth * 114 / 178) < 1, true);
+    const name = box.querySelector('.drawing-name'), svg = box.querySelector('svg').getBoundingClientRect();
+    equal(name.getBoundingClientRect().top >= svg.top + box.clientWidth * 114 / 178 - 1, true);
   }
 });
 
@@ -120,7 +256,7 @@ test('Paper and type scale together across the pane', async () => {
   const box = stack(page).querySelector('.drawing-part');
   for (const width of [320, 640]) {
     size(page, width);
-    await new Promise(done => page.requestAnimationFrame(() => page.requestAnimationFrame(done)));
+    await frames(page);
     for (const node of box.querySelectorAll('path, text')) {
       equal(Math.abs(node.getScreenCTM().a * 178 - box.clientWidth) < 2, true);
     }
@@ -131,7 +267,8 @@ test('Two parts share one keyboard stop and tip', async () => {
   const name = 'A very long name for one group of drawings';
   const page = await open([{ ...parts[0], groupTitle: name }, { ...parts[0], caption: 'Another', groupTitle: name }, parts[1]]);
   const [one, two] = buttons(page);
-  equal([buttons(page).length, one.dataset.tip, one.scrollWidth > one.clientWidth], [2, name, true]);
+  // tip.js shows the whole of a button's words that are cut.
+  equal([buttons(page).length, one.textContent, one.scrollWidth > one.clientWidth], [2, name, true]);
   one.focus();
   await press('ArrowRight');
   equal([stack(page).scrollTop, page.document.activeElement === two], [1200, true]);

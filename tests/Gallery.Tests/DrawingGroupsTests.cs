@@ -65,6 +65,7 @@ namespace Gallery.Tests
                     page.Send(JsonConvert.SerializeObject(new { t = "drawing", v = 1, room = "side", parts }));
                     Until(() => Script(window, "document.querySelectorAll('.drawing > svg').length === 4 && " +
                         "document.querySelectorAll('[aria-label=\"Go to\"] [role=radio]').length === 4 && " +
+                        "!document.querySelector('[role=radiogroup][aria-label=\"Go to\"]').inert && " +
                         $"(document.querySelector('.drawing-column').clientWidth > 0) === {(width == 900 ? "true" : "false")}") == "true");
                     var folder = Environment.GetEnvironmentVariable("MBI_WRITE_PICTURES");
                     if (string.IsNullOrEmpty(folder)) continue;

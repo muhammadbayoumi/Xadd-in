@@ -31,9 +31,10 @@
 .drawings { overflow: auto; background: var(--drawing-paper); }
 .drawings > .drawing-first, .drawing-column, .drawing-left { display: contents; }
 .drawing-part { position: relative; flex: none; min-width: 0; }
-/* The paper already includes its margins. Give fixed.ts its 16 px outside the paper. */
-.drawing-part[data-print] { overflow: clip; }
-.drawing-part[data-print] > .drawing { inset: -16px; }
+/* The paper already includes its margins. Give fixed.ts its 16 px outside the paper, and the name its line under it. */
+.drawing-part[data-print] { box-sizing: content-box; padding-bottom: 16px; overflow: clip; }
+.drawing-part[data-print] > .drawing { inset: -16px -16px 0; }
+.drawing-part[data-print] > .drawing:focus-visible::after { inset: 16px 16px 0; }
 .drawing-part.pane-none { display: grid; place-items: center; margin: 0; }
 .drawing-jumps { flex: none; padding: 0 8px 8px; }
 .drawing-jumps .button[role=radio] {
@@ -42,7 +43,6 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  padding-inline: 7px;
 }
 .drawings[data-grouped], .drawings[data-grouped] > * { overflow-anchor: none; }
 

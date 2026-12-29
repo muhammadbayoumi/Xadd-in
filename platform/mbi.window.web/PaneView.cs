@@ -115,7 +115,8 @@ namespace mbi.window.web
             {
                 // The choice row adds its own padding and control above the tools. Reserve the
                 // scrollable notes' full allowance, since their wrapping depends on the browser.
-                int room = availableHeight() - (body.Choice == null ? 0 : 44) - (body.Notes.Count == 0 ? 0 : 60);
+                int room = availableHeight() - (body.Choice == null ? 0 : 44) - (body.Notes.Count == 0 ? 0 : 60)
+                    - (view.Parts.Any(p => p.Group != null) ? 36 : 0); // The groups' buttons: 28, and 8 under them.
                 target = Math.Min(mainPart.Height, Math.Max(1, room));
             }
             int left = view.Parts.Any(part => part.Scene != null && part.Height == 0) ? availableHeight() : target;
