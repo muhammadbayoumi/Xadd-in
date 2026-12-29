@@ -583,11 +583,48 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(marks, m => Assert.Equal(PileRoles.Annotation, m.FillRole));
 
             Dictionary<string, Label> texts = Drawn<Label>(detail, "head.texts").ToDictionary(l => l.Text);
-            Assert.Equal(LabelAlignment.BottomRight, texts["CAP TOP \u22121.075"].Alignment);
-            Assert.Equal(LabelAlignment.BottomRight, texts["CUT-OFF \u22122.500"].Alignment);
+            Assert.Equal(LabelAlignment.BottomLeft, texts["CAP TOP \u22121.075"].Alignment);
+            Assert.Equal(LabelAlignment.BottomLeft, texts["CUT-OFF \u22122.500"].Alignment);
             Label soffit = texts["SOFFIT \u22122.575"];       // 3.75 mm of paper under the cut-off: no room for a text between
-            Assert.Equal(LabelAlignment.TopRight, soffit.Alignment);
+            Assert.Equal(LabelAlignment.TopLeft, soffit.Alignment);
             Assert.True(soffit.Anchor.Y < -0.075);
+        }
+
+        /// <summary>On every view a level's mark stands between the drawing and its words (#2953): capped, not capped, thin, on the toe, and with a broken shaft.</summary>
+        [Theory]
+        [InlineData("01-simple-pile", null)]
+        [InlineData("08-no-cap", null)]
+        [InlineData("12-three-types", null)]
+        [InlineData("14-thin-cap", null)]
+        [InlineData(null, 0.0)]
+        [InlineData(null, 900.0)]
+        public void Every_level_has_its_mark_beside_the_drawing_and_its_words_after_it(string id, double? below)
+        {
+            var types = id != null ? PileSchedule.Build(BarScheduleFormTests.Case(id)).Types : new[] { PileBottomTests.Type(new double?[] { below }) };
+            foreach (PileTypeSchedule type in types)
+            {
+                PlatformSheet sheet = Sheet(type);
+                foreach (string view in new[] { "elevation", RebarXSheet2.HeadDetailSlot, RebarXSheet2.ToeDetailSlot })
+                {
+                    Viewport v = sheet.Find(view);
+                    Primitive[] all = v.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
+                    Point2[][] marks = (view == "elevation" ? all.OfType<Polyline>().Where(p => p.Closed && p.Points.Count == 3).Select(p => p.Points)
+                                                            : all.OfType<Polygon>().Where(p => p.FillRole == PileRoles.Annotation && p.Outer.Count == 3).Select(p => p.Outer))
+                        .Select(points => points.Select(v.Transform.ToPaper).ToArray()).ToArray();
+                    Bounds[] words = all.OfType<Label>().Where(l => l.Angle == 0 && System.Text.RegularExpressions.Regex.IsMatch(l.Text, "^(CAP TOP|CUT-OFF|SOFFIT|CAGE BOTTOM|TOE) ?[\u2212\n0-9]|^(CAP TOP|CUT-OFF|CAGE BOTTOM|TOE)$"))
+                        .Select(l => FontMeasure.OnPaper(l, v.Transform, SheetFont.Read(out _), fromCapitals: true)).ToArray();
+                    Assert.NotEmpty(marks);
+                    double axis = v.Transform.ToPaper(new Point2(0, 0)).X;
+                    foreach (Point2[] mark in marks)
+                    {
+                        bool right = mark[0].X > axis;
+                        double far = right ? mark.Max(p => p.X) : mark.Min(p => p.X);
+                        Bounds own = words.Where(w => w.MinX > axis == right).OrderBy(w => Math.Max(0, Math.Max(w.MinY - mark[0].Y, mark[0].Y - w.MaxY))).First();
+                        Assert.True(right ? own.MinX > far - 0.01 : own.MaxX < far + 0.01, $"{id} {type.Mark} {view}: a mark at {mark[0]} and words {own}");
+                        Assert.InRange(right ? own.MinX - far : far - own.MaxX, 0, 2.5);
+                    }
+                }
+            }
         }
 
         [Fact]

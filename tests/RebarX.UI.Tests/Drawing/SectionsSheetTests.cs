@@ -680,7 +680,7 @@ namespace RebarX.UI.Tests.Drawing
         // near them as they can stand. The sections keep the scale and the places they had without them.
         [Theory]
         [InlineData(1200.0, null, 10.0, true, 254.68)]
-        [InlineData(1200.0, 1500.0, 10.0, true, 286.60926)]
+        [InlineData(1200.0, 1500.0, 10.0, true, 283.60926)]
         [InlineData(2400.0, null, 20.0, false, 254.68)]
         [InlineData(2400.0, 1500.0, 20.0, true, 254.68)]
         public void Sheet2_DetailsThatFitOnlyInOneColumn_StandInIt_AndTheSectionsStay(double diameter, double? cap, double ratio, bool heading, double left)
