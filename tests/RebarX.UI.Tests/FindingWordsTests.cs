@@ -153,11 +153,19 @@ namespace RebarX.UI.Tests
         [InlineData(1400, 1)]
         public void Close_bars_are_not_said_to_be_made_as_typed(int stock, int bundle)
         {
-            string words = Assert.Single(Of(PileRules.ClearSpacing, Put(PileTables.Settings, 0, PileTables.StockLength, stock),
-                new KeyValuePair<string, object[][]>(PileTables.Longitudinal, new[] { Sheet.Row("P1", 1, 18000, 32, 25, bundle) })));
+            var tables = new[]
+            {
+                Put(PileTables.Settings, 0, PileTables.StockLength, stock),
+                new KeyValuePair<string, object[][]>(PileTables.Longitudinal, new[] { Sheet.Row("P1", 1, 18000, 32, 25, bundle) }),
+            };
+            string words = Assert.Single(Of(PileRules.ClearSpacing, tables));
             Assert.StartsWith("Warning: ", words);
             Assert.DoesNotContain("as typed", words);
             Assert.Contains(" | Concrete may not flow between them. Correct Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.", words);
+            string[] close = BbsSummary.Lines(BbsSchedule.Of(PileInput.Read(Workbook(tables)))).Where(l => l.Contains(" mm apart from ")).ToArray();
+            Assert.NotEmpty(close);
+            Assert.All(close, line => Assert.DoesNotContain("as typed", line));
+            Assert.All(close, line => Assert.Contains("Concrete may not flow between them.", line));
         }
 
         [Fact]
