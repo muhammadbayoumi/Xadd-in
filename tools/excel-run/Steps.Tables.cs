@@ -156,6 +156,9 @@ namespace mbi.excelrun
 
             const string block = "a block of 3 rows and 2 columns over rows 1 to 3, by the write that a paste comes to; no clipboard was used";
             Case(block, false, _ => { }, Block, WithBlock);
+            Case("two blocks: a cell of row 1, which could go in, and then rows 3 to 5 of another column", false, _ => { },
+                 (store, read) => store.Write(schema, new[] { Cell(read, 0, "Easting", 301) }.Concat(new[] { 2, 3, 4 }.Select(r => Cell(read, r, "Northing", 400 + r))).ToList()),
+                 want => { want[1][At(want, "Easting")] = "301"; foreach (int r in new[] { 2, 3, 4 }) want[r + 1][At(want, "Northing")] = Plain(400d + r); });
             Case("one hidden row, two cells", true, _ => { }, (store, read) => store.Write(schema, new[] { Cell(read, 1, "Easting", 777), Cell(read, 1, "Northing", 778) }),
                  want => { want[2][At(want, "Easting")] = "777"; want[2][At(want, "Northing")] = "778"; });
             Case("two rows added at the end", true, _ => { }, (store, read) => store.InsertRows(schema, 6, Two()), want => WithTwo(want, 7));
@@ -165,6 +168,11 @@ namespace mbi.excelrun
                  (store, read) => store.Write(schema, new[] { new CellWrite(Ref(read.Rows[2]), "Cap", CellValue.Empty, CellValue.FromText("PC9")) }), want =>
             {
                 for (int r = 0; r < want.Count; r++) want[r] = want[r].Concat(new[] { r == 0 ? "Cap" : r == 3 ? "PC9" : "" }).ToArray();
+            });
+            Case("three rows of a column that is not there: Cap, taken out before", false, table => table.ListColumns["Cap"].Delete(),
+                 (store, read) => store.Write(schema, Enumerable.Range(0, 3).Select(r => new CellWrite(Ref(read.Rows[r]), "Cap", CellValue.Empty, CellValue.FromText("PC" + r))).ToList()), want =>
+            {
+                for (int r = 0; r < want.Count; r++) want[r] = want[r].Concat(new[] { r == 0 ? "Cap" : r <= 3 ? "PC" + (r - 1) : "" }).ToArray();
             });
             Case(block, false, _ => { }, Block, WithBlock, byHand: true);
             Case("two rows added in the middle", true, _ => { }, (store, read) => store.InsertRows(schema, 3, Two()), want => WithTwo(want, 4), byHand: true);
@@ -236,14 +244,19 @@ namespace mbi.excelrun
             table.Range.AutoFilter(1, keep, XlFilterValues);
             TableSnapshot read = Read(schema);
             List<string[]> want = Cells((object)table);
-            string sentence = HiddenWords((object)table, false);
+            string sentence = HiddenWords((object)table, false), due = "3000 rows, of which 1500 show";
+            // Twelve is Excel's number for the cells that show.
+            string Showing() => (int)table.ListRows.Count + " rows, of which " + (int)table.ListColumns[1].DataBodyRange.SpecialCells(12).Count + " show";
+            string before = Showing();
+            if (!Check("the filter for that", due, before, before == due)) { book.Close(false); return; }
             var clock = Stopwatch.StartNew();
             WriteResult result = _addin.CellsOfActive().Write(schema, read.Rows.Select((row, i) => new CellWrite(Ref(row), "Northing", row["Northing"], CellValue.FromNumber(i + 1.25))).ToList());
             clock.Stop();
+            string after = Showing();
             ShowAll((object)table);
             string differ = Differ(want, Cells((object)table));
-            Check("one column filled over 3,000 rows, every second one hidden by a filter", "refused: \"" + sentence + "\", with nothing changed", Of(result) + (differ == null ? "; nothing changed" : "; " + differ) + "; "
-                + clock.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s from outside Excel", result.Outcome == WriteOutcome.RowsHidden && result.Detail == sentence && differ == null);
+            Check("one column filled over 3,000 rows, every second one hidden by a filter", "refused: \"" + sentence + "\", with nothing changed and the same rows hidden", Of(result) + (differ == null ? "; nothing changed" : "; " + differ) + "; " + after + "; "
+                + clock.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s from outside Excel", result.Outcome == WriteOutcome.RowsHidden && result.Detail == sentence && differ == null && after == due);
             book.Close(false);
         }
 
