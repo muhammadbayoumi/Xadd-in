@@ -159,16 +159,16 @@ namespace mbi.rebarx.pages
                     () => Content.Page(pageOrTabId), () => StatusChanged?.Invoke())));
             }
             if (input != null) return input.Body();
-            if (pageOrTabId != RebarXPages.DrawingPage && pageOrTabId != RebarXTabs.PlanId && pageOrTabId != RebarXTabs.DrawingId)
+            if (pageOrTabId != RebarXPages.DrawingPage && pageOrTabId != RebarXTabs.DrawingId)
                 throw new ArgumentException("Unknown RebarX page or tab.", nameof(pageOrTabId));
 
             var read = _work.Read;
-            if (read != null && pageOrTabId == RebarXTabs.PlanId) return RebarXTabs.Plan(_bodies, read.Input, read.Snapshot.Fingerprint);
             Prepare(read);
             string why = Sheets == null ? RebarXWords.Unread(_work.ReadOf) : null;
             var cell = OnCage ? Content.Page(RebarXPages.CagePage).Selection.Current : null;
             if (pageOrTabId != RebarXPages.DrawingPage)
-                return RebarXTabs.Drawing(Sheets, _cage.CageType, type => Choose(type), IssuesOf, why, cell, OnCage);
+                return RebarXTabs.Drawing(Sheets, _cage.CageType, type => Choose(type), cell, _bodies, why, IssuesOf,
+                    OnCage, OnPiles, read);
 
             // Availability is queried even with Drawing closed. Only ask the writer when displaying the sheets.
             // A type that the drawings leave out has no sheets: the page says why, and so does the button.
@@ -281,6 +281,7 @@ namespace mbi.rebarx.pages
         }
 
         private string _opened;
+        private bool OnPiles => _opened == RebarXPages.PilesPage;
         private bool OnCage => _opened == RebarXPages.CagePage;
         // The page in front, the page Drawing too: Properties and Help are about it.
         private WindowPage _open;
@@ -294,8 +295,9 @@ namespace mbi.rebarx.pages
             // The page Drawing has no cells: its sheet marks what was chosen on the page before it.
             if (pageId == RebarXPages.DrawingPage) return;
             bool wasOnCage = OnCage;
+            bool wasOnPiles = OnPiles;
             _opened = pageId;
-            if (wasOnCage != OnCage) BodyChanged?.Invoke(RebarXTabs.DrawingId);
+            if (wasOnCage != OnCage || wasOnPiles != OnPiles) BodyChanged?.Invoke(RebarXTabs.DrawingId);
         }
 
         private void Selected(object sender, SelectionChangedEventArgs args)
@@ -305,9 +307,9 @@ namespace mbi.rebarx.pages
             _followed = (SelectionChannel)sender;
             if (_followed == Content.Page(RebarXPages.PileTypesPage).Selection) StatusChanged?.Invoke();
             Follow(selected: true);
-            if (!before.Equals(_bodies.Selected)) BodyChanged?.Invoke(RebarXTabs.PlanId);
             if (_cage.CageType != choice) ChoiceChanged();
-            else if (OnCage && sender == Content.Page(RebarXPages.CagePage).Selection) BodyChanged?.Invoke(RebarXTabs.DrawingId);
+            else if (!before.Equals(_bodies.Selected) || (OnCage && sender == Content.Page(RebarXPages.CagePage).Selection))
+                BodyChanged?.Invoke(RebarXTabs.DrawingId);
             if (sender == _open?.Selection) RefreshFacts();
         }
 
@@ -411,7 +413,6 @@ namespace mbi.rebarx.pages
             Follow();
             StatusChanged?.Invoke();
             if (_disposed) return;
-            BodyChanged?.Invoke(RebarXTabs.PlanId);
             BodyChanged?.Invoke(RebarXTabs.DrawingId);
             BodyChanged?.Invoke(RebarXPages.DrawingPage);
             RefreshFacts();
