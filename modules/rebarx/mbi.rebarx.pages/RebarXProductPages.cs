@@ -282,7 +282,7 @@ namespace mbi.rebarx.pages
 
         private string _opened;
         private bool OnCage => _opened == RebarXPages.CagePage;
-        // The page in front, the page Drawing too: Details and Help are about it.
+        // The page in front, the page Drawing too: Properties and Help are about it.
         private WindowPage _open;
 
         public void Opened(string pageId)

@@ -846,7 +846,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal(("pile-types", "Input", (int?)1, "rebarx.drawing"), (types.Id, types.Section, types.Count, types.OpensWithTab));
             var page = pages.Single(p => p.Id == "piles");
             Assert.Equal(("piles", "Input", (int?)4, "rebarx.plan"), (page.Id, page.Section, page.Count, page.OpensWithTab));
-            Assert.Equal(new[] { "Drawing", "Plan", "Details", "Help", "Issues" }, _pages.Content.Tabs.Select(t => t.Title));
+            Assert.Equal(new[] { "Drawing", "Plan", "Properties", "Help", "Issues" }, _pages.Content.Tabs.Select(t => t.Title));
             Assert.Single(Assert.IsType<TablesBody>(_pages.Body("piles")).Tables);
             Assert.Single(Plan.Shown.Parts);
             Assert.StartsWith("Elevation", Drawing.Shown.Parts.First().Caption);
@@ -1013,10 +1013,11 @@ namespace RebarX.Pages.Tests
             _pages.Opened("cage");
             Assert.Equal("Ring zone 1 · P1", Details.Title);
             _pages.Opened("pile-types");
-            Assert.Equal("Select a zone in Cage or a pile in Piles to see its numbers here.", Details.None);
+            Assert.Equal("Select a pile type to see its properties.", Details.None);
             Assert.StartsWith("About · ", Help.Title);
             _pages.Opened("drawing");
             Assert.Equal("Open Pile types, Cage, Piles or Pile caps to read about its columns.", Help.None);
+            Assert.Equal("Select a row in Pile types, Cage, Piles, or Pile caps to see its properties.", Details.None);
         }
 
         [Theory]

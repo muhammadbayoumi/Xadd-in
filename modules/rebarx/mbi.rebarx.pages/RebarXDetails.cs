@@ -14,26 +14,59 @@ using static mbi.rebarx.ui.RebarXResults;
 
 namespace mbi.rebarx.ui
 {
-    /// <summary>The selected input row and the core's results for it, in the tables' units.</summary>
+    /// <summary>
+    /// The values of the row the user is on, in the tables' units. The guide sketches and the words of the columns are
+    /// Help's alone (#2959).
+    /// </summary>
     internal static class RebarXDetails
     {
+        // What a row that holds nothing to show says.
+        private const string NoValues = "This row has no values yet.";
+
         internal static FactsBody Of(RebarXRead read, string page, PageSelection chosen, NumberFormatInfo numbers)
         {
-            bool cage = page == RebarXPages.CagePage, piles = page == RebarXPages.PilesPage;
-            if (read != null && chosen?.SheetRow != null)
+            int index;
+            RowSnapshot row;
+            // The New line, a row that was just removed, and a row the read does not hold yet are no row.
+            if (read != null && chosen?.SheetRow != null && Found(read, chosen, out index, out row))
             {
                 string table = chosen.TableId;
                 bool zone = table == PileTables.Longitudinal || table == PileTables.Spiral || table == PileTables.Rings;
-                if ((cage && zone) || (piles && table == PileTables.Piles))
-                {
-                    var rows = Rows(read, RebarXTables.Find(table));
-                    int i = IndexOf(rows, chosen);
-                    if (i >= 0) return cage ? Zone(read, table, i, rows[i], numbers) : Pile(read, rows[i], numbers, chosen.Column);
-                }
+                // Only the table of the page in front: a zone of Cage, a pile of Piles, and so on.
+                if (page == RebarXPages.CagePage && zone) return Zone(read, table, index, row, numbers);
+                if (page == RebarXPages.PilesPage && table == PileTables.Piles) return Pile(read, row, numbers);
+                if (page == RebarXPages.PileTypesPage && table == PileTables.Types)
+                    return Type(read, index, row, numbers);
+                if (page == RebarXPages.PileCapsPage && table == PileTables.Caps) return Cap(read, row, numbers);
             }
-            if (piles) return Pile(read, null, numbers, chosen?.Column);
-            return new FactsBody("Details", new FactSection[0], cage ? "Select a zone to see its numbers here."
-                : "Select a zone in Cage or a pile in Piles to see its numbers here.");
+            return new FactsBody(RebarXTabs.DetailsTitle, new FactSection[0], NoRow(page));
+        }
+
+        // What Properties says where the page in front has no row to show.
+        private static string NoRow(string page)
+        {
+            if (page == RebarXPages.PileTypesPage) return "Select a pile type to see its properties.";
+            if (page == RebarXPages.CagePage) return "Select a zone to see its properties.";
+            if (page == RebarXPages.PilesPage) return "Select a pile to see its properties.";
+            if (page == RebarXPages.PileCapsPage) return "Select a pile cap to see its properties.";
+            return "Select a row in Pile types, Cage, Piles, or Pile caps to see its properties.";
+        }
+
+        // A row's body: its values in one section, or the one line where it has none to show.
+        private static FactsBody Values(string title, List<Fact> facts) =>
+            new FactsBody(title, new[] { new FactSection(null, facts, note: facts.Count == 0 ? NoValues : null) });
+
+        // Whether a row holds nothing but its name.
+        private static bool NamedAlone(TableSchema schema, RowSnapshot row, string name) =>
+            schema.Columns.Where(c => c.Header != name).All(c => row[c.Header].IsBlank);
+
+        // The row a selection names in the read of its table, or false where the read holds none.
+        private static bool Found(RebarXRead read, PageSelection chosen, out int index, out RowSnapshot row)
+        {
+            var rows = Rows(read, RebarXTables.Find(chosen.TableId));
+            index = IndexOf(rows, chosen);
+            row = index >= 0 ? rows[index] : null;
+            return index >= 0;
         }
 
         // After rows were added or removed above it, another row stands at the kept place until the window tells the right one (#2627).
@@ -44,8 +77,14 @@ namespace mbi.rebarx.ui
             return at >= 0 ? same[at] : same.Count == 1 && chosen.Key != null ? same[0] : -1;
         }
 
+        private static TableSnapshot Snapshot(RebarXRead read, TableSchema schema)
+        {
+            ReadResult found;
+            return read != null && schema != null && read.Reads.TryGetValue(schema, out found) ? found.Snapshot : null;
+        }
+
         private static IReadOnlyList<RowSnapshot> Rows(RebarXRead read, TableSchema schema) =>
-            read.Reads.TryGetValue(schema, out var result) ? result.Snapshot?.Rows ?? new RowSnapshot[0] : new RowSnapshot[0];
+            Snapshot(read, schema)?.Rows ?? new RowSnapshot[0];
 
         internal static string Format(double? value, NumberFormatInfo numbers, string format = TableNumbers.Whole, string unit = " mm") =>
             value == null || double.IsNaN(value.Value) || double.IsInfinity(value.Value)
@@ -125,14 +164,9 @@ namespace mbi.rebarx.ui
             return new FactsBody(title, new[] { new FactSection(null, facts, note: note) });
         }
 
-        private static FactsBody Pile(RebarXRead read, RowSnapshot row, NumberFormatInfo numbers, string column)
+        // A pile's values, as Details showed them (#2659). Its sketch and the words of its columns are Help's (#2959).
+        private static FactsBody Pile(RebarXRead read, RowSnapshot row, NumberFormatInfo numbers)
         {
-            var problems = row == null ? null : read.Reads[RebarXTables.Piles].Snapshot.Problems;
-            var guide = new FactSection(null, sketches: PileGuide.Of(row, numbers, problems),
-                note: row == null ? "Select a pile to see its numbers here." : null);
-            var words = RebarXHelp.EveryColumn(new TablePart(RebarXTables.Piles), column, out _);
-            if (row == null) return new FactsBody("Details", new[] { guide, words });
-
             var facts = new List<Fact>();
             double? Add(RowSnapshot source, string header, string format = TableNumbers.Whole, string unit = " mm")
             {
@@ -186,9 +220,122 @@ namespace mbi.rebarx.ui
                 var kg = schedule != null && read.IsWritten(schedule) ? BbsMasses.KgPerPile(schedule) : null;
                 facts.Add(new Fact(MassPerPile, Format(kg, numbers, "0.0", " kg")));
             }
-            string title = row["Pile"].IsBlank ? "Pile" : "Pile " + Typed(row["Pile"]);
-            var values = new FactSection(null, facts, note: facts.Count == 0 ? "This pile has no numbers yet." : null);
-            return new FactsBody(title, new[] { guide, values, words });
+            return Values(row["Pile"].IsBlank ? "Pile" : "Pile " + Typed(row["Pile"]), facts);
+        }
+
+        // A type's own values, in the order #2959 lists them. Pile count is typed: the table's results stand after it.
+        private static readonly string[] TypedOfTypes =
+            { PileTables.Diameter, PileTables.Cover, PileTables.CageLength, PileTables.BottomCover, PileTables.CslTubes,
+              PileTables.TestPile, PileTables.PileCount };
+
+        // A pile type's values: its own, each as its table's cell shows it, then what comes of them. A row with its
+        // name alone says so and shows nothing else, neither the values a blank cell takes nor a result.
+        private static FactsBody Type(RebarXRead read, int index, RowSnapshot row, NumberFormatInfo numbers)
+        {
+            var schema = RebarXTables.PileTypes;
+            string name = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
+            string title = row[name].IsBlank ? "Pile type" : "Pile type " + Typed(row[name]);
+            if (NamedAlone(schema, row, name)) return Values(title, new List<Fact>());
+
+            var facts = new List<Fact>();
+            var settings = Snapshot(read, RebarXTables.Settings);
+            var piles = Snapshot(read, RebarXTables.Piles);
+            foreach (string column in TypedOfTypes)
+            {
+                // A release build leaves some inputs out of the table (RebarXTables.ShowsUnreadInputs).
+                if (RebarXTables.IsLeftOut(PileTables.Types, column)) continue;
+                CellValue value = TypeCell(row, column, settings, piles);
+                if (value.IsBlank) continue;
+                string header = RebarXTables.HeaderOf(PileTables.Types, column);
+                facts.Add(new Fact(header, Shown(schema, value, column, numbers)));
+            }
+
+            // What comes of the type, as its table's cells have it (RebarXResults.TypeColumns).
+            PileTypeSchedule type = read.TypeAt(index);
+            bool written = type != null && read.IsWritten(type);
+            foreach (string header in new[] { MassPerPile, Mass })
+            {
+                ResultColumn sheet = BbsMasses.ByTypeColumns.Single(c => c.Header == header);
+                double? kg = !written ? null
+                    : header == MassPerPile ? BbsMasses.KgPerPile(type) : BbsMasses.TypeKg(type);
+                facts.Add(new Fact(header, Format(kg, numbers, sheet.NumberFormat, " kg")));
+            }
+            // A row with no name is no type the core can name: its cell shows the dash.
+            string mark = PileInput.MarkOf(row[name]);
+            string checks = mark.Length == 0 ? DashText : ChecksText(read, mark);
+            if (checks.Length > 0) facts.Add(new Fact(Checks, checks));
+            return Values(title, facts);
+        }
+
+        // A type's cell as its table shows it: what was typed, or where that is blank, the value the table shows in
+        // its place. These are RebarXDerived.TypeFallbacks' rules, asked of the same sources: a fallback reads rows
+        // that only a table has.
+        private static CellValue TypeCell(RowSnapshot row, string column, TableSnapshot settings, TableSnapshot piles)
+        {
+            CellValue typed = row[RebarXTables.HeaderOf(PileTables.Types, column)];
+            if (!typed.IsBlank) return typed;
+            bool has = settings != null && settings.Rows.Count > 0;
+            if (column == PileTables.Cover) return RebarXDerived.SettingsCover(settings);
+            if (column == PileTables.BottomCover)
+            {
+                // A blank Bottom cover is the core's 75 mm; with no Settings row read, nothing shows, as for Cover.
+                string bottomCover = RebarXTables.HeaderOf(PileTables.Settings, PileTables.BottomCover);
+                CellValue bottom = has ? settings.Rows[0][bottomCover] : CellValue.Empty;
+                return has && bottom.Kind == CellKind.Empty ? CellValue.FromNumber(PilePreferences.DefaultBottomCover)
+                    : bottom.Kind == CellKind.Number ? bottom : CellValue.Empty;
+            }
+            if (column == PileTables.PileCount)
+                return RebarXDerived.TypeCount(piles)(row[RebarXTables.HeaderOf(PileTables.Types, PileTables.Type)]);
+            if (column == PileTables.CslTubes)
+            {
+                // None where the Diameter is blank, no number, or outside V-01's range.
+                CellValue diameter = row[RebarXTables.HeaderOf(PileTables.Types, PileTables.Diameter)];
+                bool sized = diameter.Kind == CellKind.Number && diameter.Number > 0;
+                return sized && diameter.Number <= PileTables.MaxDiameter
+                    ? CellValue.FromNumber(CslTubes.Count(diameter.Number, null)) : CellValue.Empty;
+            }
+            return CellValue.Empty;
+        }
+
+        // A typed cell as the window shows it in its column, with the column's unit after it, as every value here
+        // has its own. A number column that holds no number shows the dash, as a result does where there is no value.
+        private static string Shown(TableSchema schema, CellValue value, string column, NumberFormatInfo numbers)
+        {
+            ColumnSpec spec = RebarXTables.Spec(schema.TableId, column);
+            string unit = string.IsNullOrEmpty(spec.Unit) ? "" : " " + spec.Unit;
+            bool number = spec.Type == ColumnType.Number || spec.Type == ColumnType.Integer;
+            double? counted = value.Kind == CellKind.Number ? value.Number : (double?)null;
+            return number ? Format(counted, numbers, spec.NumberFormat, unit)
+                : value.Kind == CellKind.Error ? DashText : value.ToString() + unit;
+        }
+
+        // What a type's Checks cell says (RebarXResults.ChecksOf): its errors and warnings counted, or, where it has
+        // neither and no zone, that its cage is not entered yet.
+        private static string ChecksText(RebarXRead read, string mark)
+        {
+            read.Findings(mark, out int errors, out int warnings, out bool noZones);
+            string words = RebarXResults.ChecksWords(errors, warnings);
+            return words.Length == 0 && noZones ? RebarXResults.NoCageYet : words;
+        }
+
+        // A pile cap's thickness, and how many rows of Piles stand under it, each name read as the core reads it.
+        // A row with its name alone says so and shows nothing else.
+        private static FactsBody Cap(RebarXRead read, RowSnapshot row, NumberFormatInfo numbers)
+        {
+            var schema = RebarXTables.PileCaps;
+            string name = RebarXTables.HeaderOf(PileTables.Caps, PileTables.Cap);
+            string title = row[name].IsBlank ? "Pile cap" : "Pile cap " + Typed(row[name]);
+            if (NamedAlone(schema, row, name)) return Values(title, new List<Fact>());
+
+            var facts = new List<Fact>();
+            CellValue thickness = row[RebarXTables.HeaderOf(PileTables.Caps, PileTables.Thickness)];
+            if (!thickness.IsBlank)
+                facts.Add(new Fact("Thickness", Shown(schema, thickness, PileTables.Thickness, numbers)));
+            string mark = PileInput.MarkOf(row[name]);
+            string cap = RebarXTables.HeaderOf(PileTables.Piles, PileTables.Cap);
+            bool Names(RowSnapshot p) => mark.Length > 0 && PileMarks.Comparer.Equals(PileInput.MarkOf(p[cap]), mark);
+            facts.Add(new Fact("Piles", Rows(read, RebarXTables.Piles).Count(Names).ToString(numbers)));
+            return Values(title, facts);
         }
     }
 }

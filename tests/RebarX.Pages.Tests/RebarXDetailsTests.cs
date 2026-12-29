@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -43,18 +44,21 @@ namespace RebarX.Pages.Tests
             finally { File.Delete(path); }
         }
 
+        private static string Page(TableSchema schema) =>
+            schema == Piles ? "piles" : schema == PileTypes ? "pile-types" : schema == PileCaps ? "pile-caps" : "cage";
+
+        // A row's Properties, as the page in front asks for them: one section of values, with no sketch of Help in it.
         private static FactsBody Show(RebarXRead read, TableSchema schema, int index = 0, NumberFormatInfo numbers = null)
         {
             var row = read.Reads[schema].Snapshot.Rows[index];
-            var body = RebarXDetails.Of(read, schema == Piles ? "piles" : "cage",
-                new PageSelection(schema.TableId, row.Key, row.SheetRow), numbers ?? Numbers);
+            var body = RebarXDetails.Of(read, Page(schema), new PageSelection(schema.TableId, row.Key, row.SheetRow), numbers ?? Numbers);
             Assert.Equal(FactsLook.Values, body.Look);
-            if (schema == Piles) Assert.Equal(3, body.Sections.Count);
-            else Assert.Empty(Assert.Single(body.Sections).Sketches);
+            var section = Assert.Single(body.Sections);
+            Assert.Empty(section.Sketches);
             return body;
         }
 
-        private static System.Collections.Generic.IReadOnlyList<Fact> NumbersOf(FactsBody body) => body.Sections[body.Sections.Count == 1 ? 0 : 1].Facts;
+        private static IReadOnlyList<Fact> NumbersOf(FactsBody body) => body.Sections.Single().Facts;
 
         private static string Values(FactsBody body) => string.Join("|", NumbersOf(body).Select(f => f.Value));
 
@@ -80,6 +84,12 @@ namespace RebarX.Pages.Tests
             var pile = Show(read, Piles);
             Assert.Equal("Pile P-01", pile.Title);
             Assert.Equal("P1|1200 mm|9000 mm|1000.000 m|2000.000 m|-2.00 m|-11.10 m|-11.00 m|100 mm|PC1, 1500 mm thick|700.0 kg", Values(pile));
+            // Today's values, in one section that holds them alone: no sketch above them, no words under them, and no empty line.
+            Assert.Equal("Type|Diameter|Cage length|Easting|Northing|Cut-off|Toe|Cage bottom|Below the cage|Pile cap|Mass per pile",
+                string.Join("|", NumbersOf(pile).Select(f => f.Name)));
+            Assert.Null(pile.None);
+            Assert.Equal((null, null), (pile.Sections.Single().Title, pile.Sections.Single().Note));
+            Assert.Empty(pile.Sections.Single().Sketches);
         }
 
         [Fact]
@@ -177,7 +187,21 @@ namespace RebarX.Pages.Tests
             Assert.Equal("PC9", Values(Show(read, Piles, 2)));
             Assert.Equal("Pile", Show(read, Piles, 4).Title);
             var bare = RebarXDetails.Of(read, "piles", new PageSelection(Piles.TableId, "C", read.Reads[Piles].Snapshot.Rows[3].SheetRow), Numbers);
-            Assert.Equal(("Pile C", "This pile has no numbers yet."), (bare.Title, bare.Sections[1].Note));
+            // A row with a mark alone has no values yet.
+            Assert.Equal(("Pile C", "This row has no values yet."), (bare.Title, bare.Sections[0].Note));
+            Assert.Empty(bare.Sections[0].Facts);
+        }
+
+        [Fact]
+        public void Marks_are_typed_as_the_core_reads_them_in_the_titles_of_types_and_caps()
+        {
+            var read = Typed(null, null, (PileTypes, new[] { Sheet.Row(1.1, 1200, 75, 9000, 1), Sheet.Row(null, 999, 75, 5000, 1) }),
+                (PileCaps, new[] { Sheet.Row(3.3, 1500), Sheet.Row(null, 777) }));
+            Assert.Equal("Pile type 1.1", Show(read, PileTypes).Title);
+            Assert.Equal("Pile type", Show(read, PileTypes, 1).Title);
+            Assert.Equal("1200 mm", Values(Show(read, PileTypes)).Split('|').First());
+            Assert.Equal("Pile cap 3.3", Show(read, PileCaps).Title);
+            Assert.Equal("Pile cap", Show(read, PileCaps, 1).Title);
         }
 
         [Fact]
@@ -190,16 +214,31 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
-        public void Empty_selection_uses_the_open_pages_words()
+        public void No_row_says_so_in_the_words_of_the_page_in_front()
         {
             var read = Case(1).Current;
             var gone = new PageSelection(Piles.TableId, null, 999);
-            var empty = RebarXDetails.Of(read, "cage", null, Numbers);
-            Assert.Equal("Details", empty.Title);
-            Assert.Equal("Select a zone to see its numbers here.", empty.None);
-            Assert.Equal("Select a pile to see its numbers here.", RebarXDetails.Of(read, "piles", gone, Numbers).Sections[0].Note);
-            Assert.Equal("Select a pile to see its numbers here.", RebarXDetails.Of(read, "piles", new PageSelection(Piles.TableId, "new"), Numbers).Sections[0].Note);
-            Assert.Equal("Select a zone in Cage or a pile in Piles to see its numbers here.", RebarXDetails.Of(null, "settings", gone, Numbers).None);
+            string elsewhere = "Select a row in Pile types, Cage, Piles, or Pile caps to see its properties.";
+            foreach (var (page, words) in new[]
+            {
+                ("pile-types", "Select a pile type to see its properties."), ("cage", "Select a zone to see its properties."),
+                ("piles", "Select a pile to see its properties."), ("pile-caps", "Select a pile cap to see its properties."),
+                ("schedule", elsewhere), ("drawing", elsewhere), ("settings", elsewhere), (null, elsewhere)
+            })
+            {
+                // A row that was just removed, and no read at all.
+                foreach (var body in new[] { RebarXDetails.Of(read, page, gone, Numbers), RebarXDetails.Of(null, page, null, Numbers) })
+                {
+                    Assert.Equal(("Properties", words), (body.Title, body.None));
+                    Assert.Equal(FactsLook.Values, body.Look);
+                    Assert.Empty(body.Sections);
+                }
+            }
+            // The New line, and a row of a table that is not the page in front's.
+            Assert.Equal("Select a pile to see its properties.", RebarXDetails.Of(read, "piles", new PageSelection(Piles.TableId, "new"), Numbers).None);
+            Assert.Equal("Select a pile to see its properties.", RebarXDetails.Of(read, "piles", null, Numbers).None);
+            Assert.Equal("Select a pile type to see its properties.",
+                RebarXDetails.Of(read, "pile-types", new PageSelection(Piles.TableId, "P-01", 5), Numbers).None);
         }
 
         [Fact]
@@ -207,6 +246,15 @@ namespace RebarX.Pages.Tests
         {
             foreach (int number in Enumerable.Range(1, 21))
                 Case(number, CheckCells);
+        }
+
+        [Fact]
+        public void Every_type_matches_its_table_cells()
+        {
+            foreach (int number in Enumerable.Range(1, 21))
+                Case(number, (core, edits) => CheckTypeCells(core, edits, Numbers));
+            // With a decimal comma too, as the table shows them.
+            Case(12, (core, edits) => CheckTypeCells(core, edits, CultureInfo.GetCultureInfo("de-DE").NumberFormat));
         }
 
         private static string Total(string bars) => !bars.Contains(" × ") ? bars : bars.Replace(" mm", "").Split(new[] { " + " }, StringSplitOptions.None)
@@ -239,8 +287,159 @@ namespace RebarX.Pages.Tests
             string At(string key, int place) => RebarXDetails.Of(read, "piles", new PageSelection(Piles.TableId, key, rows[place].SheetRow), Numbers).Title;
             Assert.Equal("Pile " + rows[0].Key, At(rows[0].Key, 0));
             Assert.Equal("Pile " + rows[0].Key, At(rows[0].Key, 1)); // A row was added above it.
-            Assert.Equal("Details", At("gone", 1));
-            Assert.Equal("Details", At(null, 1));
+            Assert.Equal("Properties", At("gone", 1));
+            Assert.Equal("Properties", At(null, 1));
+        }
+
+        [Fact]
+        public void Two_rows_with_one_name_show_the_one_the_user_is_on()
+        {
+            var read = Typed(null, null, (PileTypes, new[] { Sheet.Row("P1", 1200, 75, 9000, 1), Sheet.Row("P1", 900, 50, 8000, 2) }),
+                (PileCaps, new[] { Sheet.Row("PC1", 1500), Sheet.Row("PC1", 1800) }), (Piles, Array.Empty<object[]>()));
+            // The selection carries a name and a sheet row: of two rows with one name, the one at that place
+            // is the user's.
+            string At(TableSchema schema, int index)
+            {
+                var rows = read.Reads[schema].Snapshot.Rows;
+                var body = RebarXDetails.Of(read, Page(schema), new PageSelection(schema.TableId, rows[1].Key, rows[index].SheetRow), Numbers);
+                return NumbersOf(body).First().Value;
+            }
+            Assert.Equal(new[] { "1200 mm", "900 mm" }, new[] { At(PileTypes, 0), At(PileTypes, 1) });
+            Assert.Equal(new[] { "1500 mm", "1800 mm" }, new[] { At(PileCaps, 0), At(PileCaps, 1) });
+        }
+
+        [Fact]
+        public void A_pile_cap_shows_its_thickness_and_how_many_piles_name_it()
+        {
+            var read = Typed(null, null,
+                (PileCaps, new[] { Sheet.Row("PC1", 1500), Sheet.Row("pc2", 900), Sheet.Row(3.3, 800), Sheet.Row("PC4"), Sheet.Row("PC5", 700) }),
+                (Piles, new[]
+                {
+                    Sheet.Row("A", "P1", null, null, -2, -11, null, null, "pc1"), Sheet.Row("B", "P1", null, null, -2, -11, null, null, " PC1 "),
+                    Sheet.Row("C", "P1", null, null, -2, -11, null, null, "PC2"), Sheet.Row("D", "P1", null, null, -2, -11, null, null, 3.3),
+                    Sheet.Row("E", "P1", null, null, -2, -11, null, null, null), Sheet.Row("F", "P1", null, null, -2, -11, null, null, "PC1 ")
+                }));
+            var body = Show(read, PileCaps);
+            Assert.Equal("Pile cap PC1", body.Title);
+            Assert.Equal("Thickness|Piles", string.Join("|", NumbersOf(body).Select(f => f.Name)));
+            Assert.Equal("1500 mm|3", Values(body));
+            Assert.Equal((null, null), (body.None, body.Sections.Single().Note));
+            // One cap, as the core reads names: letter case and the spaces around one are nothing.
+            Assert.Equal("Pile cap pc2", Show(read, PileCaps, 1).Title);
+            Assert.Equal("900 mm|1", Values(Show(read, PileCaps, 1)));
+            Assert.Equal("Pile cap 3.3", Show(read, PileCaps, 2).Title);
+            Assert.Equal("800 mm|1", Values(Show(read, PileCaps, 2)));
+            // A row with its name alone has no values yet.
+            Assert.Equal(("Pile cap PC4", "This row has no values yet."),
+                (Show(read, PileCaps, 3).Title, Show(read, PileCaps, 3).Sections.Single().Note));
+            // A cap that no pile names.
+            Assert.Equal("700 mm|0", Values(Show(read, PileCaps, 4)));
+        }
+
+        [Fact]
+        public void A_pile_type_shows_its_own_values_then_what_comes_of_them()
+        {
+            // Case 1's P1: its Cover, Bottom cover and Pile count are blank, and each shows what is used, as the
+            // table's cells do.
+            var body = Show(Case(1).Current, PileTypes);
+            var names = new List<string> { "Diameter", "Cover", "Cage length", "Bottom cover" };
+            var values = new List<string> { "1200 mm", "100 mm", "9000 mm", "100 mm" };
+            // A blank CSL tube count follows the Diameter, where the build shows the column.
+            if (RebarXTables.ShowsUnreadInputs)
+            {
+                names.Add("CSL tube count");
+                values.Add("4");
+            }
+            names.AddRange(new[] { "Pile count", "Mass per pile", "Mass" });
+            values.AddRange(new[] { "4", "700.0 kg", "2800.0 kg" });
+            Assert.Equal("Pile type P1", body.Title);
+            Assert.Equal(names, NumbersOf(body).Select(f => f.Name));
+            Assert.Equal(values, NumbersOf(body).Select(f => f.Value));
+            Assert.Equal((null, null), (body.None, body.Sections.Single().Note));
+        }
+
+        [Fact]
+        public void A_blank_cover_shows_what_is_used_as_the_table_does()
+        {
+            // What Properties says of a type's two covers; a Cover it shows nothing of is null.
+            (string Cover, string Bottom) Covers(RebarXRead read)
+            {
+                var facts = NumbersOf(Show(read, PileTypes));
+                return (facts.FirstOrDefault(f => f.Name == "Cover")?.Value, facts.Single(f => f.Name == "Bottom cover").Value);
+            }
+            RebarXRead Type(string setting, object ofSettings, object own) =>
+                Typed(setting, ofSettings, (PileTypes, new[] { Sheet.Row("P1", 1200, own, 9000, 1) }));
+            // Case 1's Settings give 100 mm for each: a type that says none of its own shows them, as the table's
+            // italics do.
+            Assert.Equal(("100 mm", "100 mm"), Covers(Type(null, null, null)));
+            // A Cover of the type's own stands.
+            Assert.Equal(("75 mm", "100 mm"), Covers(Type(null, null, 75)));
+            Assert.Equal(("60 mm", "100 mm"), Covers(Type("Cover", 60, null)));
+            // A Settings Cover that is no number shows nothing, and a blank Settings Bottom cover is the core's 75 mm.
+            Assert.Equal((null, "100 mm"), Covers(Type("Cover", null, null)));
+            Assert.Equal(("100 mm", "75 mm"), Covers(Type("Bottom cover", null, null)));
+        }
+
+        [Fact]
+        public void A_row_with_its_name_alone_has_no_values_yet()
+        {
+            var read = Typed(null, null, (PileTypes, new[] { Sheet.Row("P4"), Sheet.Row("P5", 800, null, 4000, null) }),
+                (PileCaps, new[] { Sheet.Row("PC9") }),
+                (Piles, new[]
+                {
+                    Sheet.Row("A", "p4", null, null, -2, -11, null, null, "pc9"), Sheet.Row("B", " P4 ", null, null, -2, -11, null, null, null),
+                    Sheet.Row("C", "P5", null, null, -2, -11, null, null, null)
+                }));
+            // Though two piles name the type and one the cap, and Settings gives covers that a blank cell shows.
+            Assert.Equal(("Pile type P4", "This row has no values yet."),
+                (Show(read, PileTypes).Title, Show(read, PileTypes).Sections.Single().Note));
+            Assert.Equal(("Pile cap PC9", "This row has no values yet."),
+                (Show(read, PileCaps).Title, Show(read, PileCaps).Sections.Single().Note));
+            Assert.Empty(NumbersOf(Show(read, PileTypes)));
+            Assert.Empty(NumbersOf(Show(read, PileCaps)));
+            // A value of its own ends it: the covers a blank cell shows, and a blank Pile count counting the piles
+            // that name it.
+            var typed = Show(read, PileTypes, 1);
+            Assert.Equal(("Pile type P5", (string)null), (typed.Title, typed.Sections.Single().Note));
+            Assert.Equal(("800 mm", "4000 mm", "100 mm", "1"),
+                (Of(typed, "Diameter"), Of(typed, "Cage length"), Of(typed, "Cover"), Of(typed, "Pile count")));
+        }
+
+        // Each value Properties shows of a type is its cell's text, with the column's unit after it as every value
+        // here has its own: what was typed, what a blank cell shows in its place, and each of the type's results.
+        private static void CheckTypeCells(RebarXReads core, EditService edits, NumberFormatInfo numbers)
+        {
+            var read = core.Current;
+            var schema = RebarXTables.PileTypes;
+            var part = PileTypesBody.Of(s => read.Reads[s], new RebarXResults(core)).Tables[0];
+            var columns = part.Schema.Columns.Skip(1).Select(c => c.Header).Concat(part.Derived.Select(d => d.Header));
+            using (var session = new TableSession(edits, part, new EditNumbers(), numbers))
+            {
+                var rows = read.Reads[schema].Snapshot.Rows;
+                Assert.Equal(rows.Count, session.Rows.Count);
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    var body = Show(read, schema, i, numbers);
+                    var facts = NumbersOf(body).ToDictionary(f => f.Name, f => f.Value);
+                    var cells = session.CellsOf(session.Rows[i]).ToDictionary(c => c.Header, c => c.Text);
+                    // A row with its name alone says so, whatever the table shows its blank cells take.
+                    if (facts.Count == 0)
+                    {
+                        Assert.Equal("This row has no values yet.", body.Sections.Single().Note);
+                        Assert.All(part.Schema.Columns.Skip(1), c => Assert.True(rows[i][c.Header].IsBlank, c.Header));
+                        continue;
+                    }
+                    var expected = columns.Where(c => cells[c].Length > 0).ToDictionary(c => c, c => cells[c] + Unit(part, c, cells[c]));
+                    Assert.Equal(expected.OrderBy(p => p.Key), facts.OrderBy(p => p.Key));
+                }
+            }
+        }
+
+        // A cell's unit as Properties writes it after the value: none after a dash.
+        private static string Unit(TablePart part, string column, string text)
+        {
+            string unit = part.Derived.FirstOrDefault(d => d.Header == column)?.Unit ?? part.Schema.FindColumn(column)?.Unit;
+            return text == "–" || unit == null ? "" : " " + unit;
         }
 
         private static void CheckCells(RebarXReads core, EditService edits)
@@ -258,7 +457,7 @@ namespace RebarX.Pages.Tests
                     foreach (var column in part.Derived)
                     {
                         var value = cells[column.Header];
-                        // The table gives the number and the last length, Details each length: the number is one.
+                        // The table gives the number and the last length, Properties each length: the number is one.
                         if (column.Header == "Bars")
                         {
                             Assert.Equal(value.Split(' ')[0], Total(details["Bars"]));
