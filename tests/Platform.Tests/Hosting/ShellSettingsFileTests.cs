@@ -511,6 +511,20 @@ namespace Platform.Tests.Hosting
         }
 
         [Fact]
+        public void The_page_mark_defaults_off_and_round_trips()
+        {
+            WriteShared("""{"windowSettings":{"theme":"Dark"}}""");
+            Assert.False(_store.ReadWindowSettings().PageBar);
+            _store.ChangeWindowSettings(s => s.WithPageBar(true));
+            var saved = JObject.Parse(File.ReadAllText(SharedPath))["windowSettings"];
+            Assert.Equal("Dark", (string)saved["theme"]);
+            Assert.True((bool)saved["pageBar"]);
+            Assert.True(_store.ReadWindowSettings().PageBar);
+            _store.ChangeWindowSettings(s => s.Reset());
+            Assert.False(_store.ReadWindowSettings().PageBar);
+        }
+
+        [Fact]
         public void The_settings_are_written_by_their_names()
         {
             _store.ChangeWindowSettings(_ => Apart);

@@ -1,5 +1,6 @@
 import { test, equal, until, click, mouse, press, type, browser } from './run.js';
 import { openPage, expectFailures } from './page.js';
+import { frame, record } from './topics.data.js';
 import { full } from './frame.data.js';
 import { settings } from './settings.data.js';
 import { ducts } from './tables.js';
@@ -60,12 +61,35 @@ test('It opens on its first section, over the window', async () => {
   equal([active().textContent, get('.settings h3').textContent], ['Appearance', 'Appearance']);
   // Written last, for Tab, and drawn first.
   equal([box('.settings > header'), box('.settings-sections'), box('.settings-rows')], [[38, 33, 1024, 45], [38, 78, 212, 529], [250, 78, 812, 529]]);
-  equal(rows(), [['Look', 'The colours of the window.', 'Clay'], ['Theme', 'The same as Office, until you choose.'], ['Main bars in the drawing', 'On the screen. The PDF and CAD files keep theirs.', 'Standard'],
+  equal(rows(), [['Look', 'The colours of the window.', 'Clay'], ['Theme', 'The same as Office, until you choose.'], ['Bar beside the open page', 'Marks the open page in the sidebar.'],
+    ['Main bars in the drawing', 'On the screen. The PDF and CAD files keep theirs.', 'Standard'],
     ['Spiral in the drawing', 'Standard'], ['Rings in the drawing', 'Standard'], ['Selected zone in the drawing', 'Theme colour']]);
   const group = get('.settings [role=radiogroup]');
   equal(page.document.getElementById(group.getAttribute('aria-labelledby')).textContent, 'Theme');
   equal([...group.children].map(item => [item.ariaLabel, item.ariaChecked, item.tabIndex, !!item.querySelector('svg > *')]),
     [['Same as Office', 'true', 0, true], ['Light', 'false', -1, true], ['Dark', 'false', -1, true]]);
+});
+
+test('The switch marks open pages and sections live', async () => {
+  const { page, get, sent, theme } = await openSettings();
+  const toggle = get('.settings [role=switch]');
+  equal(toggle.ariaChecked, 'false');
+  await click(toggle);
+  equal(sent(), [setting('page-bar', 'true')]);
+  const marks = () => ['.sidebar', '.settings'].map(place =>
+    page.getComputedStyle(get(place + ' .nav-row[aria-current=page]'), '::before'));
+  equal(marks().map(m => m.content), ['none', 'none']);
+  page.say({ t: 'pageBar', v: 1, shown: true });
+  for (const [id, colour] of [['clay.light', 'rgb(1, 2, 3)'], ['supabase.dark', 'rgb(4, 5, 6)']]) {
+    theme(id, { '--color-brand-link': colour });
+    equal(marks().map(m => [m.content, m.backgroundColor]), [['""', colour], ['""', colour]]);
+  }
+  page.say(frame);
+  page.say(record);
+  equal(get('.sidebar nav').ariaLabel, 'Settings topics');
+  equal(marks()[0].content, '""');
+  page.say({ t: 'pageBar', v: 1, shown: false });
+  equal(marks().map(m => m.content), ['none', 'none']);
 });
 
 test('A section shows its rows and keeps the focus', async () => {
@@ -283,7 +307,7 @@ test('A held Escape closes no sidebar behind it', async () => {
 test('Tab goes round inside the card', async () => {
   const { active } = await openSettings();
   const name = () => active().getAttribute('aria-label') ?? active().textContent;
-  const round = ['Appearance', 'Window', 'About', 'Clay', 'Same as Office', 'Standard', 'Standard', 'Standard', 'Theme colour', 'Close'];
+  const round = ['Appearance', 'Window', 'About', 'Clay', 'Same as Office', '', 'Standard', 'Standard', 'Standard', 'Theme colour', 'Close'];
   for (const next of [...round.slice(1), round[0]]) {
     await press('Tab');
     equal(name(), next);
@@ -434,6 +458,8 @@ test('Theme buttons follow the saved selection', async () => {
     say(false, { theme: { value } });
     equal([selected(), active().tabIndex], [value, 0]);
   }
+  await press('Tab');
+  equal(active() === get('.settings [role=switch]'), true);
   await press('Tab');
   equal(active() === all('.settings .dropdown')[1], true);
 });

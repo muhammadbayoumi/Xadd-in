@@ -43,6 +43,8 @@ namespace Window.Core.Tests
                     return settings.WithSidebarAtStart(Other.SidebarAtStart);
                 case "SidePaneAtStart":
                     return settings.WithSidePaneAtStart(Other.SidePaneAtStart);
+                case "PageBar":
+                    return settings.WithPageBar(true);
                 case "Drawing":
                     return settings.WithDrawing(Colours);
                 case "Collapse":
@@ -233,6 +235,7 @@ namespace Window.Core.Tests
         [InlineData("SidebarAtStart")]
         [InlineData("SidePaneAtStart")]
         [InlineData("Collapse")]
+        [InlineData("PageBar")]
         [InlineData("Drawing")]
         public void Settings_that_differ_in_one_value_are_not_equal(string changed)
         {
@@ -242,6 +245,20 @@ namespace Window.Core.Tests
             Assert.False(WindowSettings.Install.Equals(settings), changed);
             Assert.False(settings.Equals(WindowSettings.Install), changed);
             Assert.False(WindowSettings.Install.Equals((object)settings), changed);
+        }
+
+        [Fact]
+        public void The_page_mark_survives_other_changes_until_reset()
+        {
+            var start = WindowSettings.Install;
+            Assert.False(start.PageBar);
+            var marked = start.WithPageBar(true);
+            Assert.NotEqual(start.GetHashCode(), marked.GetHashCode());
+            foreach (var name in new[] { "Look", "Theme", "Banners", "SidebarAtStart", "SidePaneAtStart", "Collapse", "Drawing" })
+                Assert.True(Changed(marked, name).PageBar);
+            Assert.True(marked.WithColouredBars(false).PageBar);
+            Assert.Equal(start, marked.WithPageBar(false));
+            Assert.False(marked.Reset().PageBar);
         }
 
         [Fact]
