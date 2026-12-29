@@ -1188,6 +1188,118 @@ namespace Window.Web.Tests
             Assert.Equal(CellValue.FromNumber(length), project.Edits.Current.Tables["ducts"].Rows.Last()["Length"]);
         }
 
+        private void FittingBlock(string page, string name, string rows) =>
+            Assert.Equal(FrameAnswer.Done, Say(new JsonText().Add("t", name).Add("v", 1).Add("page", page).Add("table", "fittings")
+                .Add("edit", 1).Add("rows", rows).Add("columns", "4:Kind")));
+
+        [Theory]
+        [InlineData("2,-1", "Tee\nDamper", "Bend,Tee,Damper")]
+        [InlineData("2,-1", "Tee", "Bend,Tee,Tee")]
+        [InlineData("2,-1", "Tee\nBend\nDamper", "Bend,Tee,Bend,Damper")]
+        [InlineData("-1", "Tee\nBend", "Bend,Damper,Tee,Bend")]
+        [InlineData("2,-1", "Tee\n\n", "Bend,Tee")]
+        public void New_line_paste_is_one_step(string rows, string text, string expected)
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            string Kinds() => string.Join(",", project.Edits.Current.Tables["fittings"].Rows.Select(r => r["Kind"].Text));
+            clipboard.Text = text;
+            FittingBlock(page, "paste", rows);
+            Assert.DoesNotContain(Run(), m => m.Contains("refused"));
+            Assert.Equal(expected, Kinds());
+            Step(page);
+            Assert.Equal("Bend,Damper", Kinds());
+        }
+
+        [Theory]
+        [InlineData("paste", false)]
+        [InlineData("fill", false)]
+        [InlineData("paste", true)]
+        [InlineData("fill", true)]
+        public void New_line_block_distinguishes_a_hidden_fitting_from_a_deleted_one(string name, bool deleted)
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            var row = project.Edits.Current.Tables["fittings"].Rows[0];
+            if (deleted) project.Edits.Submit(new EditBatch("Delete").DeleteRow("fittings", new RowRef(row.Key, row.SheetRow)));
+            else Choose(project, "D-02");
+            Run();
+            clipboard.Text = "Tee";
+            FittingBlock(page, name, "1");
+            string reason = deleted ? "This row was deleted, so the value was not saved."
+                : name == "paste" ? "The page changed before the paste arrived, so nothing was pasted. Paste it again."
+                : "The page changed before the fill arrived, so nothing was filled. Fill it again.";
+            Assert.Contains(Run(), m => m.Contains("refused") && m.Contains(reason));
+            Assert.Equal(deleted ? 1 : 2, project.Edits.Current.Tables["fittings"].Rows.Count);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void New_line_paste_refuses_an_invalid_line_or_an_unfinished_draft(bool draft)
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            if (draft) Say(Named("draft", page, "fittings", -1, "Kind").Add("text", "Da").Add("open", true));
+            clipboard.Text = draft ? "Tee\nBend" : "Tee\nInvalid";
+            FittingBlock(page, "paste", "2,-1");
+            string answer = Assert.Single(Run(), m => m.Contains("\"edit\":1") && m.Contains("\"t\":\"answer\""));
+            Assert.Contains("\"state\":\"refused\"", answer);
+            Assert.Contains(draft ? "Da' in Kind is not finished" : "Line 2 of what you copied:", answer);
+            Assert.Null(project.Edits.UndoDescription);
+            Assert.Equal(new[] { "Bend", "Damper" }, project.Edits.Current.Tables["fittings"].Rows.Select(r => r["Kind"].Text));
+            if (draft)
+            {
+                Type(2, page, -1, "Kind", "Tee", "fittings");
+                Assert.Equal("Tee", project.Edits.Current.Tables["fittings"].Rows[2]["Kind"].Text);
+            }
+        }
+
+        [Theory]
+        [InlineData("fill")]
+        [InlineData("clear")]
+        public void New_line_fill_or_clear_does_not_create_a_row(string name)
+        {
+            var project = Ducts();
+            Run();
+            Block(At(project), name, "2,-1");
+            var answers = Run();
+            Assert.Equal(2, project.Edits.Current.Tables["ducts"].Rows.Count);
+            if (name == "fill")
+            {
+                Assert.Contains(answers, m => m.Contains("refused"));
+                Assert.Equal(CellValue.FromNumber(3100), Length(project, "D-02"));
+            }
+            else Assert.Equal(CellValue.Empty, Length(project, "D-02"));
+        }
+
+        [Fact]
+        public void New_line_is_unavailable_in_a_fixed_table()
+        {
+            var gate = Open(new Gate());
+            gate.ChangeTo(new TablePart(DuctX.Ducts));
+            Run();
+            clipboard.Text = "5\n6";
+            Block(At(gate), rows: "2");
+            Assert.Contains(Run(), m => m.Contains("You copied more rows than there are from here to the last one."));
+            Assert.Null(gate.Edits.UndoDescription);
+        }
+
+        [Fact]
+        public void New_line_is_not_needed_for_a_paste_in_filtered_selection_order()
+        {
+            var gate = Open(new Gate(3));
+            gate.ChangeTo(new TablePart(DuctX.Ducts).Showing(row => row["Mark"].Text != "D-02"));
+            Run();
+            clipboard.Text = "5\n6";
+            Block(At(gate), rows: "3,1");
+            Assert.DoesNotContain(Run(), m => m.Contains("refused"));
+            Assert.Equal(new[] { 6d, 1002d, 5d }, gate.Edits.Current.Tables["ducts"].Rows.Select(r => r["Length"].Number));
+        }
+
         [Fact]
         public void Invalid_or_dropped_paste_never_reads_or_advances_the_number()
         {

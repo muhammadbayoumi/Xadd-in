@@ -298,8 +298,11 @@ namespace mbi.window.pages
             }
             // A draft on the new-row line has no Line yet.
             if (draft == null) return null;
-            return (draft.Row, draft.Header, $"'{draft.Text}' in {draft.Header} is not finished. Go to its cell and press Enter, or Esc.");
+            return (draft.Row, draft.Header, DraftReason(draft));
         }
+
+        private static string DraftReason(OpenCell draft) =>
+            $"'{draft.Text}' in {draft.Header} is not finished. Go to its cell and press Enter, or Esc.";
 
         /// <summary>The choice under which an unwritten row or new-row draft began.</summary>
         public string DraftChoiceOf(int row) => _drafts.TryGetValue(row, out TablePart part) ? part.DraftChoice
@@ -609,14 +612,24 @@ namespace mbi.window.pages
             foreach (int id in ids) _numbers.ReceiveRow(id);
             var shown = _lines.Where(l => _told.ContainsKey(l.Id)).ToDictionary(l => l.Id);
             Line AtId(int id) => shown.TryGetValue(id, out Line line) ? line : null;
-            bool begin = ids.Count == 1 && ids[0] < 0 && !_gone.Contains(ids[0]) && !_lines.Any(l => l.Id == ids[0]);
+            int last = ids.Last();
+            bool newLine = last < 0 && !_gone.Contains(last) && !_lines.Any(l => l.Id == last);
+            bool begin = ids.Count == 1 && newLine;
+            bool append = copied != null && newLine && Part.Words != null;
             var run = new PasteRun { Number = number, Header = columns[0], First = ids.Select(AtId).FirstOrDefault(l => l != null),
                 Name = copied == null ? "Fill down" : "Paste" };
             if (copied != null) _warning = null;
             ForgetRejected();
             if (copied?.Busy == true) { RejectBlock(run, _words.ClipboardBusy); return; }
             if (copied != null && string.IsNullOrEmpty(copied.Text)) { Tell(number, CellState.Written, null, Nothing); return; }
+            // A saved row of the previous choice still exists, but is no longer on the page.
+            if (Part.DraftChoice != null && AtId(ids[0]) == null && SheetRowOf(ids[0]) != 0)
+            {
+                Tell(number, CellState.Refused, copied == null ? LateFill : LatePaste, Nothing);
+                return;
+            }
             if (run.First == null && !begin) { Tell(number, CellState.Refused, RowGone, Nothing); return; }
+            if (append && DraftToFinish?.Row == last) { RejectBlock(run, DraftReason(_open)); return; }
             string off = ReadOnlyWords;
             if (off != null) { RejectBlock(run, off); return; }
 
@@ -651,7 +664,9 @@ namespace mbi.window.pages
             int width = columns.Count, height = ids.Count;
             columns.AddRange(Headers.SkipWhile(h => h != columns.Last()).Skip(1).Except(columns).ToArray());
             var targets = ids.Select(id => AtId(id)?.Row).ToList();
-            if (begin) targets.Clear();
+            // Count the new-row line in the selection height, but let the planner insert there.
+            // A null target inside the list is reserved for a deleted row.
+            if (append || begin) targets.RemoveAt(targets.Count - 1);
             else targets.AddRange(Rows.SkipWhile(id => id != ids.Last()).Skip(1).Except(ids).Select(id => shown[id].Row));
             var plan = TablePaste.Plan(Part.Schema, _cells, columns, targets, height, width,
                 block, copied?.Exact, _words, source, canAdd: Part.Words != null, fields: fields);
@@ -723,9 +738,9 @@ namespace mbi.window.pages
                     now.Inserts.Add(line);
             foreach (var values in plan.Inserted.Where(v => v.Values.Any(value => !value.IsBlank)))
             {
-                Line line = Begin(begin && now.Created.Count == 0 ? ids[0] : ++_lastId);
+                Line line = Begin(append && now.Created.Count == 0 ? last : ++_lastId);
                 // Only the first one has the page's id, which says what part the paste was made in.
-                if (begin && now.Created.Count > 0) line.Began = now.Created[0].Began;
+                if (append && now.Created.Count > 0) line.Began = now.Created[0].Began;
                 if (run.First == null) run.First = line;
                 foreach (var field in values) line.Row.Set(field.Key, field.Value);
                 now.Created.Add(line);
