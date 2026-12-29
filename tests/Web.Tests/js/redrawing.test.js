@@ -342,6 +342,26 @@ test('A grouped plan keeps a drag across a refresh', async () => {
   equal(svgOf(page).getAttribute('viewBox'), moved);
 });
 
+test('A plan stays put while another mark moves', async () => {
+  const page = await shown(old, 'P-213');
+  await frames(page, 2);
+  const say = (...others) => page.say({ t: 'marked', v: 1, entities: [entity('P-213'), ...others] });
+  const inside = () => {
+    const ring = page.document.querySelector('.mark.ink path').getBoundingClientRect();
+    return ring.right > 0 && ring.left < page.innerWidth && ring.bottom > 0 && ring.top < page.innerHeight;
+  };
+  say('bar:1');
+  for (let i = 0; i < 2; i++) await drag([[20, 40], [310, 280]]);
+  equal(inside(), false);
+  const moved = look(page);
+  // The bar is in another drawing of the stack: this one has nothing new to show.
+  say('bar:2');
+  equal(look(page), moved);
+  // Another pile is brought into sight, as before.
+  marked(page, 'P-214');
+  equal(inside(), true);
+});
+
 test('A mark writes the place of no other group', async () => {
   const page = await shown(old, 'P-213');
   await frames(page, 2); // The browser tells the size it opened with, and the pile is marked anew.

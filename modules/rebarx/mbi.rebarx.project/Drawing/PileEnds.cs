@@ -11,16 +11,36 @@ namespace mbi.rebarx.ui.drawing
         internal const double ToeWidth = 170.12, ToeHeight = 91.0;
 
         internal static (HeadDetailScene.Plan Head, ToeDetailScene.Plan Toe) Plans(
-            PileTypeSchedule type, double headWidth, double headHeight, double toeWidth) =>
+            PileTypeSchedule type, double headWidth, double headHeight, double toeWidth, double toeHeight = ToeHeight) =>
             HeadDetailScene.Plans(type, headWidth, headHeight)
-                .Select(plan => (Head: plan, Toe: ToeDetailScene.PlanAt(type, toeWidth, ToeHeight, plan.Ratio)))
+                .Select(plan => (Head: plan, Toe: ToeDetailScene.PlanAt(type, toeWidth, toeHeight, plan.Ratio)))
                 .First(pair => pair.Toe != null);
 
-        internal static (Viewport Head, Viewport Toe) Of(PileTypeSchedule type, string version)
+        /// <summary>
+        /// The two for the pane, or null where no scale holds them. The pane scrolls, so its paper may be taller than the sheet's slot:
+        /// it takes the least height at which every note stands, and says what the enlarged pair of sheet 2 says.
+        /// </summary>
+        internal static (Viewport Head, Viewport Toe)? Of(PileTypeSchedule type, string version)
         {
-            var (head, toe) = Plans(type, HeadWidth, HeadHeight, ToeWidth);
-            var h = new Bounds(0, 0, HeadWidth, HeadHeight);
-            var t = new Bounds(0, 0, ToeWidth, ToeHeight);
+            (HeadDetailScene.Plan Head, ToeDetailScene.Plan Toe) best = default;
+            double tall = 0;
+            int most = -1;
+            // This session's own steps. With them the pane says all that sheet 2 says, in each of the 27 case workbooks (PileEndsTests).
+            foreach (double times in new[] { 1, 1.3, 1.6, 2 })
+            {
+                var pair = Plans(type, HeadWidth, HeadHeight * times, ToeWidth, ToeHeight * times);
+                // The last scale is taken without asking whether the words fit.
+                if (pair.Head.Ratio == DetailParts.Ratios.Last()) continue;
+                int notes = new[] { pair.Head.Turns, pair.Head.Gaps, pair.Toe.Turns, pair.Toe.Gaps, pair.Toe.Stops }.Count(said => said);
+                if (notes <= most) continue;
+                (best, tall, most) = (pair, times, notes);
+                if (notes == 5) break;
+            }
+            if (most < 0) return null;
+
+            var (head, toe) = best;
+            var h = new Bounds(0, 0, HeadWidth, HeadHeight * tall);
+            var t = new Bounds(0, 0, ToeWidth, ToeHeight * tall);
             return (new Viewport(RebarXSheet2.HeadDetailSlot, InPane(HeadDetailScene.Draw(type, head, version), HeadDetailScene.Name),
                         RebarXSheet2.Placed(h, head.Ratio, 1, HeadDetailScene.Origin(h, head))),
                     new Viewport(RebarXSheet2.ToeDetailSlot, InPane(ToeDetailScene.Draw(type, toe, version), ToeDetailScene.Name),

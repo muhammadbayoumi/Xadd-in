@@ -168,7 +168,7 @@ namespace mbi.rebarx.pages
             var cell = OnCage ? Content.Page(RebarXPages.CagePage).Selection.Current : null;
             if (pageOrTabId != RebarXPages.DrawingPage)
                 return RebarXTabs.Drawing(Sheets, _cage.CageType, type => Choose(type), cell, _bodies, why, IssuesOf,
-                    OnCage, OnPiles);
+                    OnCage, OnPiles, read);
 
             // Availability is queried even with Drawing closed. Only ask the writer when displaying the sheets.
             // A type that the drawings leave out has no sheets: the page says why, and so does the button.

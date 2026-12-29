@@ -895,8 +895,64 @@ namespace RebarX.Pages.Tests
             Open();
             var before = Drawing.MainPart.Scene;
             Assert.Same(before, Drawing.MainPart.Scene);
+            mbi.platform.drawing.Viewport[] Ends() => Drawing.Shown.Parts.Where(p => p.Group == "ends").Select(p => p.Viewport).ToArray();
+            var ends = Ends();
+            Assert.Equal(2, ends.Length);
+            Assert.All(ends.Zip(Ends(), (a, b) => (a, b)), pair => Assert.Same(pair.a, pair.b));
             Edit("Cut-off");
             Assert.NotSame(before, Drawing.MainPart.Scene);
+            Assert.All(ends.Zip(Ends(), (a, b) => (a, b)), pair => Assert.NotSame(pair.a, pair.b));
+            Change("PileCaps", "Thickness", CellValue.FromNumber(1700));
+            Assert.Contains(Ends()[0].Scene.Layers.SelectMany(l => l.Primitives).OfType<mbi.platform.drawing.Dimension>(), d => d.Text == "1700");
+        }
+
+        [Theory]
+        [InlineData("pile-types")]
+        [InlineData("cage")]
+        [InlineData("pile-caps")]
+        public void The_tab_opens_at_the_pages_own_drawing(string page)
+        {
+            Open();
+            _pages.Opened(page);
+            foreach (var (next, group) in new[] { ("piles", "plan"), (page, "elevation") })
+            {
+                _events.Clear();
+                _pages.Opened(next);
+                Assert.Single(_events, e => e == "rebarx.drawing");
+                Assert.Equal(group, Drawing.FirstGroup);
+            }
+        }
+
+        [Fact]
+        public void A_pile_of_another_type_tells_the_tab_once_and_is_marked_at_the_press()
+        {
+            Open("12-three-types");
+            _pages.Opened("piles");
+            var rows = new[] { "P1", "P2" }.Select(type => Piles.Rows.First(r => r["Type"].Text == type)).ToArray();
+            var channel = _pages.Content.Page("piles").Selection;
+            void Select(RowSnapshot row) => channel.Select(new PageSelection("Piles", row.Key, row.SheetRow), SelectionSource.Page);
+            Select(rows[0]);
+            _events.Clear();
+            Select(rows[1]);
+            Assert.Single(_events, e => e == "rebarx.drawing");
+            // Before the cursor lands, the mark is on the pile pressed, and first: a crowded plan names the first.
+            var pressed = TableEntities.Row("Piles", rows[0].Key);
+            Assert.Equal("piles", Drawing.Picked(pressed).PageOrTabId);
+            Assert.Equal(pressed, Drawing.Marked.First());
+            _pages.Opened("cage");
+            _pages.Content.Page("cage").Selection.Select(ZoneCell("LongitudinalZones", 0), SelectionSource.Page);
+            Assert.Equal(pressed.Kind, Drawing.Marked.First().Kind);
+            Assert.True(Drawing.Marked.Count > 1);
+        }
+
+        [Fact]
+        public void The_types_lines_come_before_the_plans()
+        {
+            Open("12-three-types");
+            Change("PileTypes", "Diameter", CellValue.FromNumber(0));
+            Change("Piles", "Easting", CellValue.Empty);
+            Assert.Equal(new[] { "Not drawn", "Not on the plan" }, Drawing.Notes.Select(n => n.Text.Split(':')[0]));
+            Assert.Equal(new[] { "rebarx.issues", "piles" }, Drawing.Notes.Select(n => n.GoTo().PageOrTabId));
         }
 
         [Fact]

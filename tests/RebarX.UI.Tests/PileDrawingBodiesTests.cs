@@ -385,7 +385,9 @@ namespace RebarX.UI.Tests
             Assert.Empty(body.Notes);
             body.Choice.Choose("P2");
             var waiting = RebarXTabs.Drawing(sheets, mark, _ => { });
-            Assert.Equal("Cage not entered yet", Assert.Single(waiting.Notes).Text);
+            Assert.Empty(waiting.Notes); // Said in the two places alone.
+            Assert.Equal(Groups, waiting.Shown.Parts.Select(part => part.GroupTitle));
+            Assert.NotNull(waiting.MainPart.Scene);
             Assert.Equal(new[] { "Cage not entered yet", "Cage not entered yet" }, waiting.Shown.Parts.Skip(2).Select(part => part.Words));
             body = _bodies.Sheets(sheets, mark, null, _ => { }, _ => { });
             Assert.Equal("P2", body.Choice.Chosen);
@@ -450,8 +452,23 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "P1", "P3" }, body.Choice.Items.Select(i => i.Text));
             Assert.Equal("P3", body.Choice.Chosen);
             Assert.NotNull(body.Choice.Items.Last().Error);
-            Assert.All(body.Shown.Parts.Skip(2), p => Assert.Equal("Not drawn.", p.Words));
+            Assert.Equal(Groups, body.Shown.Parts.Select(p => p.GroupTitle));
+            Assert.NotNull(body.Shown.Parts[0].Scene);
+            Assert.Equal(new[] { "Not drawn.", "Not drawn." }, body.Shown.Parts.Skip(2).Select(p => p.Words));
             Assert.Equal("Not drawn: P3 (needs a valid Diameter, Cover and Cage length)", body.MainPart.Words);
+        }
+
+        private static readonly string[] Groups = { "Plan", "Elevation", "Sections", "Head and toe" };
+
+        [Fact]
+        public void The_plan_stays_where_the_types_cannot_be_drawn()
+        {
+            var read = Sheets(Sheet.Read(RebarXTables.Piles, Sheet.Row("A", "P1", 0, 0), Sheet.Row("B", "P1", 5, 5))).Read;
+            var body = RebarXTabs.Drawing(null, null, _ => { }, whyNone: "Parties could not be read.", onPiles: true, read: read);
+            Assert.Equal(Groups, body.Shown.Parts.Select(p => p.GroupTitle));
+            Assert.NotNull(body.Shown.Parts[0].Scene);
+            Assert.All(body.Shown.Parts.Skip(1), p => Assert.Equal("Parties could not be read.", p.Words));
+            Assert.Equal("piles", body.Picked(TableEntities.Row(PileTables.Piles, "B")).PageOrTabId);
         }
 
         private readonly PileDrawingBodies _bodies = new PileDrawingBodies();
