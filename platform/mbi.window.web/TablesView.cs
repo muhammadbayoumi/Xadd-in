@@ -75,6 +75,9 @@ namespace mbi.window.web
         private bool sweeping;
         // Whether the page has tables, which it keeps until it gets others or is told to take them away.
         private bool drawn;
+        private Table recordTable;
+        private RecordMessages record;
+        private string lastRecord;
         // Whether a page that was loaded again has yet to hear the highest edit number, from which it counts on.
         private bool uncounted;
         // The table that takes what the page sent, and what the others tell meanwhile: that goes after its answer.
@@ -252,6 +255,7 @@ namespace mbi.window.web
             uncounted = false;
             // Its tables tell the number.
             if (PartsOf(frame.PageBody) != null) return;
+            ShowRecord(null, null);
             if (count) send(WebMessages.Message(WebMessages.Answer).Add("edit", numbers.Highest).Add("page", string.Empty).ToString());
             EndTyping();
             if (drawn && !(frame.PageBody is ResultsBody)) send(WebMessages.WordsText(string.Empty));
@@ -279,6 +283,7 @@ namespace mbi.window.web
 
         private void Turn(string project, string name)
         {
+            ShowRecord(null, null);
             EndTyping();
             if (open != null)
             {
@@ -335,9 +340,15 @@ namespace mbi.window.web
             }
             foreach (TablePart part in parts)
             {
-                if (place.Tables.TryGetValue(part.Schema.TableId, out Table table)) table.Session.Take(part, chosen, !answeringStep.HasValue);
-                else table = Create(project, place, part);
+                bool known = place.Tables.TryGetValue(part.Schema.TableId, out Table table);
+                if (!known) table = Create(project, place, part);
+                if (data is RecordBody body)
+                    ShowRecord(table, new RecordMessages(place.Name, place.Project, place.PageId, body, table.Session, project.Project.Edits, separators));
+                else ShowRecord(null, null);
+                if (known) table.Session.Take(part, chosen, !answeringStep.HasValue);
+                if (open != place) return;
                 if (table.Due) Send(table, table.Messages.Whole());
+                else if (table == recordTable) SendRecord();
             }
             ResumeFinishing();
         }
@@ -455,13 +466,52 @@ namespace mbi.window.web
             table.Last = null;
         }
 
+        private void ShowRecord(Table table, RecordMessages messages)
+        {
+            if (recordTable != table) lastRecord = null;
+            if (record != null) record.Edits.ModelChanged -= HistoryChanged;
+            recordTable = table;
+            record = messages;
+            if (record != null) record.Edits.ModelChanged += HistoryChanged;
+        }
+
+        // Another page can change the history without changing this row. Let the session answer first.
+        private void HistoryChanged(object sender, ModelChange change)
+        {
+            var current = record;
+            later(() =>
+            {
+                if (current != null && record == current && !recordTable.Due) SendRecord();
+            });
+        }
+
+        private void SendRecord()
+        {
+            string text = record.Whole();
+            if (text == lastRecord) return;
+            lastRecord = text;
+            Deliver(recordTable, text);
+        }
+
         private void Send(Table table, string text)
         {
             table.Due = false;
             // A product makes a new part at each reading, which may say nothing new.
             if (text == table.Last) return;
             table.Last = text;
+            bool whole = table == recordTable && text.StartsWith("{\"t\":\"table\"", StringComparison.Ordinal);
+            if (whole)
+            {
+                SendRecord();
+                if (table != recordTable) return;
+            }
             drawn = true;
+            Deliver(table, text);
+            if (!whole && table == recordTable) SendRecord();
+        }
+
+        private void Deliver(Table table, string text)
+        {
             if (taking == null || taking == table) send(text);
             else after.Add(text);
         }
@@ -646,6 +696,7 @@ namespace mbi.window.web
         /// <summary>The page was loaded again and has no table: each goes whole at its next body, or before it with an answer.</summary>
         internal void Ready()
         {
+            lastRecord = null;
             reload = true;
             drawn = false;
             uncounted = true;
@@ -657,6 +708,7 @@ namespace mbi.window.web
         /// <summary>Lets go of all sessions of a project. Whoever closes it calls this before <see cref="WindowFrame.Remove"/>.</summary>
         internal void Remove(string project)
         {
+            if (open?.Project == project) ShowRecord(null, null);
             if (open?.Project == project) EndTyping();
             if (histories.TryGetValue(project, out UndoSteps steps))
             {
@@ -679,6 +731,7 @@ namespace mbi.window.web
         /// <summary>Lets go of every session. An edit that waits is still written, and nothing is told of it.</summary>
         public void Dispose()
         {
+            ShowRecord(null, null);
             disposed = true;
             finishing.Clear();
             TypingChanged = null;

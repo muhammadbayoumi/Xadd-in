@@ -21,7 +21,7 @@ export const toWindow = [
   'typed', 'add', 'delete', 'paste', 'fill', 'clear', 'undo', 'redo', 'choose', 'finished',
 ] as const;
 export const toPage = [
-  'theme', 'drawing', 'words', 'frame', 'widths', 'settings', 'table', 'rows', 'answer',
+  'theme', 'drawing', 'words', 'frame', 'widths', 'settings', 'record', 'table', 'rows', 'answer',
   'go', 'pane', 'marked', 'caption', 'finish', 'findings', 'facts', 'pressed',
 ] as const;
 // Each lane writes the fields of its own messages in its own folder.
