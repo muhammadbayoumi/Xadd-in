@@ -8,7 +8,7 @@
   --button-main-hover-share: .9;
 }
 
-:root[data-theme="clay.light"] {
+:root:is([data-theme="clay.light"], [data-theme^="mbi."]) {
   --button-main-pressed-share: .8;
 }
 
@@ -38,9 +38,10 @@
   --button-main-hover-edge: var(--color-brand-default);
 }
 
-/* Two of mbi's selection greys in light, one over the other, would leave the ring under 3:1 on a selected cell of the current row. */
-:root[data-theme="mbi.light"] {
-  --table-picked: var(--color-accent);
+/* A browser marks selected text in blue, and mbi has none (the owner, 2026-12-29, issue 2932). */
+:root[data-theme^="mbi."] ::selection {
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
 }
 
 /* In the dark a plate of the card's own colour would be darker than the track. It lies over the track, one fill lighter. */

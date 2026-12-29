@@ -143,9 +143,27 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void Mbi_steel_has_greys_of_its_own()
         {
-            AssertSteel(DrawingPalettes.From(PackRegistry.MbiLight), 0x616161, 0x6F6F6F, 0x7A7A7A);
-            AssertSteel(DrawingPalettes.From(PackRegistry.MbiDark), 0xCCCCCC, 0x9D9D9D, 0x707070);
+            AssertSteel(DrawingPalettes.From(PackRegistry.MbiLight), 0x616161, 0x6F6F6F, 0x777777);
+            AssertSteel(DrawingPalettes.From(PackRegistry.MbiDark), 0xCCCCCC, 0x9D9D9D, 0x777777);
         }
+
+        [Theory]
+        [InlineData("mbi.light")]
+        [InlineData("mbi.dark")]
+        public void Mbi_draws_from_white_to_black_with_no_hue(string theme)
+        {
+            DrawingPalette palette = DrawingPalettes.From(PackOf(theme));
+            foreach (string role in DrawingPalettes.Roles) AssertNoHue(theme + " " + role, palette.Of(role));
+            AssertNoHue(theme + " paper", palette.Background);
+            AssertNoHue(theme + " ink", palette.Ink);
+            AssertNoHue(theme + " selection", palette.Selection);
+            AssertNoHue(theme + " focus", palette.Ring);
+            // Nothing is told apart by hue, so the alignment must not have the selection's shade.
+            Assert.NotEqual(Rgb(palette.Selection), Rgb(palette.Of("drawing.alignment")));
+        }
+
+        private static void AssertNoHue(string what, Color c) =>
+            Assert.True(c.R == c.G && c.G == c.B, $"{what}: #{Rgb(c):X6}");
 
         // The concrete as drawn, and the light band over it.
         private static (Color Area, Color Band) Grounds(string id)

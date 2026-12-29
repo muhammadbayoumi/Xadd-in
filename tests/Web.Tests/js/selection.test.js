@@ -4,7 +4,7 @@ import { tableOf, changed } from './tables.js';
 
 // The cursor and the selection of a table, by real keys and a real pointer. Five columns, and a card of ten rows.
 const roles = { card: 'rgb(2, 2, 2)', border: 'rgb(4, 4, 4)', foreground: 'rgb(5, 5, 5)', 'muted-foreground': 'rgb(6, 6, 6)', 'destructive-600': 'rgb(8, 8, 8)', 'warning-600': 'rgb(9, 9, 9)',
-  tertiary: 'rgb(11, 11, 11)', accent: 'rgb(14, 14, 14)', ring: 'rgb(12, 12, 12)', 'brand-link': 'rgb(13, 13, 13)', 'tertiary-foreground': 'rgb(7, 7, 7)' };
+  tertiary: 'rgb(11, 11, 11)', ring: 'rgb(12, 12, 12)', 'brand-link': 'rgb(13, 13, 13)', 'tertiary-foreground': 'rgb(7, 7, 7)' };
 
 const dress = (page, theme) => page.say({ t: 'theme', v: 1, id: theme, dark: false, contrast: theme === 'contrast', values: Object.fromEntries(Object.entries(roles).map(([role, colour]) => ['--color-' + role, colour])) });
 
@@ -149,16 +149,6 @@ test('Shift selects a range, and a move ends it', async () => {
   equal([style(cell(2, 0)).backgroundImage.includes(roles.tertiary), style(cell(3, 1)).color], [true, roles.foreground]);
   await press('ArrowDown');
   equal([at(), picked()], ['5/1', []]);
-});
-
-// Two whole steps would leave mbi's ring in light under 3:1.
-test('A selected cell in the current row', async () => {
-  for (const [theme, step] of [['clay.light', 'tertiary'], ['clay.dark', 'tertiary'], ['supabase.light', 'tertiary'], ['mbi.dark', 'tertiary'], ['mbi.light', 'accent']]) {
-    const { cell, style } = await openTable({ theme });
-    for (const key of ['ArrowDown', 'Shift+ArrowDown', 'Shift+ArrowRight']) await press(key);
-    const layers = (row) => style(cell(row, 0)).backgroundImage.match(/rgb\([^)]*\)/g).filter((_, at) => at % 2 === 0);
-    equal([theme, layers(3), layers(2)], [theme, [roles[step], roles.tertiary], [roles.tertiary]]);
-  }
 });
 
 test('Whole rows, all of it, and a column of rows', async () => {

@@ -94,6 +94,15 @@ namespace mbi.platform.drawing
                 Color ink = PackColours.Over(paper, t.Foreground);
                 foreach (string role in DarkInkRoles) roles[role] = ink;
             }
+            if (IsMbi(pack))
+            {
+                // mbi plays from white to black, with no hue (the owner, 2026-12-29, #2932): the alignment takes the quiet
+                // text's grey, apart from the selection, and the concrete the grey nearest its own on the same paper.
+                roles["drawing.alignment"] = PackColours.Over(paper, t.MutedForeground);
+                roles["drawing.section-cut"] = PackColours.Over(paper, t.Foreground);
+                roles["drawing.concrete"] = dark ? Color.FromArgb(0xA3, 0xA3, 0xA3) : Color.FromArgb(0x8E, 0x8E, 0x8E);
+                if (!dark) roles[ConcreteArea] = roles["drawing.concrete"];
+            }
             // #2899: width and label tell the bar sizes apart. Selection keeps the pack's brand link.
             Color bar = PackColours.Over(paper, t.MutedForeground);
             foreach (string role in BarRoles) roles[role] = bar;
@@ -107,12 +116,13 @@ namespace mbi.platform.drawing
             return new DrawingPalette(paper, PackColours.Over(paper, t.Foreground), PackColours.Over(paper, t.BrandLink), PackColours.Over(paper, t.Ring), roles);
         }
 
+        private static bool IsMbi(Pack pack) => pack.Id == PackRegistry.MbiLight.Id || pack.Id == PackRegistry.MbiDark.Id;
+
         private static int Spiral(Pack pack)
         {
             if (pack.Id == PackRegistry.SupabaseLight.Id) return 0x767676;
             if (pack.Id == PackRegistry.SupabaseDark.Id) return 0x696B6A;
-            if (pack.Id == PackRegistry.MbiLight.Id) return 0x7A7A7A;
-            if (pack.Id == PackRegistry.MbiDark.Id) return 0x707070;
+            if (IsMbi(pack)) return 0x777777;
             return PackColours.IsDark(pack) ? 0x737169 : 0x76756F;
         }
 

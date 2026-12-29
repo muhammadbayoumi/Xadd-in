@@ -16,7 +16,7 @@ namespace mbi.window.core
         /// <summary>Oxygen's <c>supabase</c> pack family.</summary>
         Mint,
 
-        /// <summary>The <c>mbi</c> family: grey surfaces and blue controls.</summary>
+        /// <summary>The <c>mbi</c> family: from white to black, with no blue.</summary>
         Mbi
     }
 }

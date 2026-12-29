@@ -2420,18 +2420,18 @@ Copyright:  Copyright (c) Microsoft Corporation. (the greys)
 
 mbi, a design system in Oxygen
 
-mbi's colours are read from two sources and completed with a blue of its own (sources/register.json):
+mbi's colours are read from two sources and completed with one grey of its own (sources/register.json):
 
 1. The greys of Fluent's common theme resources, light and dark:
    microsoft/microsoft-ui-xaml@32788e80db681b12c12727128afaf9a9f3be588b
    controls/dev/CommonStyles/Common_themeresources_any.xaml
 
-2. The status colours of the theme Claude passes to the apps it embeds, light and dark:
+2. The colours of an error, a warning and a success, from the theme Claude passes to the apps it embeds, light and dark:
    https://claude.com/docs/connectors/building/mcp-apps/design-guidelines
    section "Style variables", read on 2026-12-13. The page shows no date and states no licence;
    the site's Commercial and Consumer Terms apply.
 
-3. The blue, and the one grey darker than Fluent's, are the work of mbi's own owner.
+3. The one grey darker than Fluent's is the work of mbi's own owner.
 
 "Microsoft", "Windows" and "Fluent" are trademarks of the Microsoft group of companies. "Claude" and
 "Anthropic" are trademarks of Anthropic. mbi is not made, endorsed or reviewed by Microsoft or by

@@ -461,7 +461,7 @@
 }
 
 .table:is(:only-child, :focus-within) .table-grid tr[data-current] > td[data-picked]:not(.table-left, [data-cursor]) {
-  background-image: linear-gradient(var(--table-picked, var(--color-tertiary)), var(--table-picked, var(--color-tertiary))), linear-gradient(var(--color-tertiary), var(--color-tertiary));
+  background-image: linear-gradient(var(--color-tertiary), var(--color-tertiary)), linear-gradient(var(--color-tertiary), var(--color-tertiary));
 }
 
 /* A ring lies over all of the cell, and takes no room in it. The current cell's shows while the table has the keys. */

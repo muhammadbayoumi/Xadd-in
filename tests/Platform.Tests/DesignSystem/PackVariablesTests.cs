@@ -101,19 +101,30 @@ namespace Platform.Tests.DesignSystem
         }
 
         [Theory]
-        [InlineData(WindowThemeChoice.Light, "#ffffff", "#f3f3f3", "#317fdd", "#ebebeb")]
-        [InlineData(WindowThemeChoice.Dark, "#202020", "#333333", "#75b2ff", "#3d3d3d")]
+        [InlineData(WindowThemeChoice.Light, "#ffffff", "#f3f3f3", "#1b1b1b", "#ebebeb")]
+        [InlineData(WindowThemeChoice.Dark, "#202020", "#333333", "#ffffff", "#3d3d3d")]
         public void Mbi_surfaces_and_controls_have_their_own_colours_and_all_page_roles(
-            WindowThemeChoice mode, string paper, string field, string blue, string border)
+            WindowThemeChoice mode, string paper, string field, string ring, string border)
         {
             var theme = WindowTheme.ForSettings(WindowLook.Mbi, mode, false, null, true);
             var variables = PackVariables.Of(theme.Pack);
             Assert.Equal(paper, variables["--color-background"]);
             Assert.Equal(paper, variables["--drawing-paper"]);
             Assert.Equal(field, variables["--color-field"]);
-            Assert.Equal(blue, variables["--color-ring"]);
+            Assert.Equal(ring, variables["--color-ring"]);
             Assert.Equal(border, variables["--color-border"]);
             Assert.Equal(Sorted(PackVariables.Contrast()).Select(pair => pair.Key), Sorted(variables).Select(pair => pair.Key));
+        }
+
+        // The owner's words, 2026-12-29 (#2932): mbi's colours are white and black, with blue nowhere.
+        [Theory]
+        [InlineData("mbi.light")]
+        [InlineData("mbi.dark")]
+        public void Mbi_has_a_hue_only_for_an_error_a_warning_and_a_success(string id)
+        {
+            string[] mayHaveOne = { "destructive", "warning", "success", "--window-stop-hover", "--choice-" };
+            foreach (var pair in PackVariables.Of(PackOf(id)).Where(pair => pair.Value != "transparent" && !mayHaveOne.Any(pair.Key.Contains)))
+                Assert.True(pair.Value.Substring(1, 2) == pair.Value.Substring(3, 2) && pair.Value.Substring(3, 2) == pair.Value.Substring(5, 2), pair.ToString());
         }
 
         [Fact]

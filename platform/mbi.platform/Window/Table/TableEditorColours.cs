@@ -69,7 +69,7 @@ namespace mbi.platform.window
             Color card = Over(page, t.Card);
             Color band = dark ? page : Over(card, t.Muted);
             Color popover = Over(page, t.Popover);
-            Color current = Over(card, t.Tertiary), ring = Over(card, t.Ring), picked = Over(current, t.Tertiary);
+            Color current = Over(card, t.Tertiary);
             return new TableEditorColours(
                 pack.Id,
                 dark,
@@ -119,11 +119,10 @@ namespace mbi.platform.window
                 CurrentRow = current,
                 CurrentRowBar = Over(current, t.BrandLink),
                 CurrentRowInherited = Over(current, t.MutedForeground),
-                // The selection (#1887): the window's ring, at 3:1 or more on every ground a cell takes, and a fill one step
-                // over the current row's, so that a range shows on that row too. In mbi's light the step is the pointer's: a whole
-                // one would leave the ring under 3:1.
-                SelectionRing = ring,
-                SelectionFill = PackColours.ContrastRatio(ring, picked) >= 3.0 ? picked : Over(current, t.Accent)
+                // The selection (#1887): the window's ring, at 3.7:1 or more on every ground a cell takes, and a fill one step
+                // over the current row's, so that a range shows on that row too.
+                SelectionRing = Over(card, t.Ring),
+                SelectionFill = Over(current, t.Tertiary)
             };
         }
 
