@@ -170,13 +170,13 @@ namespace mbi.rebarx.pages
             if (pageOrTabId != RebarXPages.DrawingPage)
                 return RebarXTabs.Drawing(Sheets, _cage.CageType, type => Choose(type), IssuesOf, why, cell, OnCage);
 
-            var body = _bodies.Sheets(Sheets, _cage.CageType, _view, type => Choose(type),
-                view => { _view = view; BodyChanged?.Invoke(RebarXPages.DrawingPage); }, why, cell, OnCage);
             // Availability is queried even with Drawing closed. Only ask the writer when displaying the sheets.
             // A type that the drawings leave out has no sheets: the page says why, and so does the button.
             var omitted = Sheets?.Drawings.LeftOut.FirstOrDefault(type => PileMarks.Comparer.Equals(type.Mark, _cage.CageType));
             _canExport = omitted == null && _export.Can(Sheets, _cage.CageType);
-            _whyNot = _canExport ? null : omitted != null ? PileDrawingBodies.NotDrawnText(omitted) : _export.WhyNot(Sheets, _cage.CageType) ?? why;
+            var body = _bodies.Sheets(Sheets, _cage.CageType, _view, type => Choose(type),
+                view => { _view = view; BodyChanged?.Invoke(RebarXPages.DrawingPage); }, why, cell, OnCage, _canExport);
+            _whyNot = _canExport ? null : omitted != null ? body.Shown.WhyNone : _export.WhyNot(Sheets, _cage.CageType) ?? why;
             _view = body.Shown.Id;
             return body;
         }
