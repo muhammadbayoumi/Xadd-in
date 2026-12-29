@@ -258,7 +258,7 @@ namespace RebarX.UI.Tests
             Assert.Same(trial.ScheduleSheetOf("P1", out _), body.Shown.Sheet);
             var empty = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P2", 1200, 75, 18000, 4)));
             body = _bodies.Sheets(empty, "P2", body.Shown.Id, _ => { }, _ => { });
-            Assert.Equal("elevation sheet", Assert.Single(body.Views).Title);
+            Assert.Equal("Elevation sheet", Assert.Single(body.Views).Title);
             Assert.NotNull(body.Shown.WhyNone);
         }
 

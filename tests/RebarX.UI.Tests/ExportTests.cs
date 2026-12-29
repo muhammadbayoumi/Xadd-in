@@ -627,7 +627,7 @@ namespace RebarX.UI.Tests
                 picker.SelectedItem = "P1";
                 Assert.Equal("Sheet 3", Choices(body).Single(c => c.Checked).Text);
                 picker.SelectedItem = "P2";
-                Assert.Equal("elevation sheet", Choices(body).Single(c => c.Checked).Text);
+                Assert.Equal("Elevation sheet", Choices(body).Single(c => c.Checked).Text);
             }
         }
 
