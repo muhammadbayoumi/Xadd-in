@@ -21,6 +21,9 @@ namespace mbi.cad
     /// <summary>Writes a model and paper layouts with a shared DWG frame per size or embedded frames.</summary>
     public static class LayoutCad
     {
+        // The frame's name is also its block's name in the drawing. These a file name allows and a CAD name does not.
+        private static readonly char[] BlockNameRefuses = { ',', ';', '=', '`' };
+
         /// <summary>
         /// Writes a DWG. Supply a base name and stream per used SheetSize.Name. Save each frame beside
         /// the drawing as Name.dwg (for example, "Frame A1" becomes ".\Frame A1.dwg").
@@ -64,12 +67,16 @@ namespace mbi.cad
                         throw new ArgumentException("Missing frame output for " + size.Name, nameof(frames));
                     string name = frame.Name;
                     if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                        name.IndexOfAny(BlockNameRefuses) >= 0 ||
                         name != name.Trim() || name.EndsWith(".", StringComparison.Ordinal) ||
                         name.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) || !names.Add(name))
-                        throw new ArgumentException("Each size needs a unique frame base name without a path or .dwg.", nameof(frames));
+                        throw new ArgumentException("Each size needs a unique frame base name without a path, .dwg or any of , ; = `.", nameof(frames));
                     CheckOutput(frame.Output, outputs);
                     references.Add(size.Name, new BlockRecord(name, @".\" + name + ".dwg"));
                     var writer = new SheetCad.Writer(null, plan.Set.Print);
+                    // Its lengths are paper millimetres, as a layout's are. The header names the drawing's unit all the
+                    // same: a CAD program scales an xref by the two headers' units, and equal ones leave the frame at 1.
+                    if (plan.Set.Unit == ModelUnit.Metres) writer.Document.Header.InsUnits = UnitsType.Meters;
                     writer.DrawPaper(Viewport.PaperSpace("frame", plan.Set.Frames[size.Name], size), writer.Document.ModelSpace);
                     files.Add((frame.Output, Serialize(writer.Document, true)));
                 }

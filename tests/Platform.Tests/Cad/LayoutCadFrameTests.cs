@@ -14,11 +14,12 @@ namespace Platform.Tests.Cad
     public class LayoutCadFrameTests
     {
         [Theory]
-        [InlineData(true)]
-        [InlineData(false)]
-        public void PlateExportSharesOneDwgPerSize(bool dwg)
+        [InlineData(true, ModelUnit.Metres)]
+        [InlineData(false, ModelUnit.Metres)]
+        [InlineData(true, ModelUnit.Millimetres)]
+        public void PlateExportSharesOneDwgPerSize(bool dwg, ModelUnit unit)
         {
-            var set = LayoutCadTests.Plan(ModelUnit.Metres).Set;
+            var set = LayoutCadTests.Plan(unit).Set;
             var extra = new SheetPage("c", "Index", SheetSize.A2, null, Array.Empty<SheetView>());
             var caption = new Label(default, new Point2(100, 50), "SMALL FRAME", 5, SizeUnit.Paper,
                                     LabelAlignment.Centre, 0, "plate");
@@ -43,7 +44,7 @@ namespace Platform.Tests.Cad
 
             using var input = new MemoryStream(drawing.ToArray());
             var doc = dwg ? DwgReader.Read(input) : DxfReader.Read(input);
-            Assert.Equal(UnitsType.Meters, doc.Header.InsUnits);
+            Assert.Equal(unit == ModelUnit.Metres ? UnitsType.Meters : UnitsType.Millimeters, doc.Header.InsUnits);
             Assert.Contains(doc.Entities.OfType<MText>(), text => text.Value == "West");
             var pages = doc.Layouts.Where(l => l.IsPaperSpace).OrderBy(l => l.TabOrder).ToArray();
             Assert.Equal(3, pages.Length);
@@ -65,7 +66,9 @@ namespace Platform.Tests.Cad
             using var smallInput = new MemoryStream(smallFrame.ToArray());
             var large = DwgReader.Read(largeInput);
             var little = DwgReader.Read(smallInput);
-            Assert.Equal(UnitsType.Millimeters, large.Header.InsUnits);
+            // Equal units, so that no CAD program scales the frame when it loads the xref.
+            Assert.Equal(doc.Header.InsUnits, large.Header.InsUnits);
+            Assert.Equal(doc.Header.InsUnits, little.Header.InsUnits);
             Assert.Equal(831, Assert.IsType<LwPolyline>(Assert.Single(large.Entities)).Vertices[1].Location.X, 6);
             Assert.Equal("SMALL FRAME", Assert.IsType<MText>(Assert.Single(little.Entities)).Value);
             foreach (var frame in new[] { large, little })
@@ -115,7 +118,12 @@ namespace Platform.Tests.Cad
         [InlineData("folder/Border")]
         [InlineData(" ")]
         [InlineData("Border.dwg")]
-        public void RefusesPathsAndExtensions(string name)
+        [InlineData("*Model_Space")]
+        [InlineData("A1,A2")]
+        [InlineData("A1;A2")]
+        [InlineData("A1=A2")]
+        [InlineData("A1`A2")]
+        public void RefusesPathsExtensionsAndNamesNoBlockTakes(string name)
         {
             using var drawing = new MemoryStream();
             using var frame = new MemoryStream();
