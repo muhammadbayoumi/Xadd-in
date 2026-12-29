@@ -27,7 +27,8 @@ namespace mbi.rebarx.pages
         internal static string ElevationCaption(string mark) => "Elevation, " + mark;
 
         internal static DrawingPart Elevation(PileTypeDrawing type) =>
-            new DrawingPart(ElevationCaption(type.Mark), type.Elevation, ElevationHeightDip, layout: ElevationScene.WindowLayout);
+            new DrawingPart(ElevationCaption(type.Mark), type.Elevation, ElevationHeightDip, layout: ElevationScene.WindowLayout,
+                group: "elevation", groupTitle: "Elevation");
 
         internal static string SectionCaption(PileSectionDrawing section, string mark) =>
             "Section " + section.Cut.Letter + ", " + mark + (section.Cut.AtLap ? ", at lap" : "");
@@ -45,25 +46,30 @@ namespace mbi.rebarx.pages
         internal static BodyNote NotDrawn(PileLeftOut type, Func<string, PagePlace> issues) =>
             new BodyNote(NotDrawnText(type), HasIssues(type) && issues != null ? new Func<PagePlace>(() => issues(type.Mark)) : null);
 
-        internal static DrawingBody Working(RebarXSheets sheets, string mark, Action<string> choose,
-                                            Func<string, PagePlace> issues, string whyNone, PageSelection cage, bool onCage) =>
-            Drawing(sheets, mark, choose, issues, whyNone, cage, onCage, null, null, null, false);
+        internal DrawingBody Working(RebarXSheets sheets, string mark, Action<string> choose,
+            Func<string, PagePlace> issues, string whyNone, PageSelection cage, bool onCage, bool onPiles) =>
+            Drawing(sheets, mark, choose, issues, whyNone, cage, onCage, onPiles, null, null, false);
 
         internal DrawingBody Sheets(RebarXSheets sheets, string mark, string view, Action<string> choose,
                                     Action<string> show, string whyNone = null, PageSelection cage = null, bool onCage = false,
                                     bool canExport = true) =>
-            Drawing(sheets, mark, choose, null, whyNone, cage, onCage, this, view, show, canExport);
+            Drawing(sheets, mark, choose, null, whyNone, cage, onCage, false, view, show, canExport);
 
-        private static DrawingBody Drawing(RebarXSheets sheets, string mark, Action<string> choose,
-            Func<string, PagePlace> issues, string whyNone, PageSelection cage, bool onCage, PileDrawingBodies page, string view, Action<string> show, bool canExport)
+        private DrawingBody Drawing(RebarXSheets sheets, string mark, Action<string> choose,
+            Func<string, PagePlace> issues, string whyNone, PageSelection cage, bool onCage, bool onPiles,
+            string view, Action<string> show, bool canExport)
         {
-            string first = page == null ? DrawingsView : "Elevation";
+            bool pane = show == null;
+            string first = pane ? DrawingsView : "Elevation";
             PileDrawings drawings = sheets?.Drawings;
-            var notes = page == null && drawings != null
+            var notes = pane && drawings != null
                 ? drawings.LeftOut.Select(t => NotDrawn(t, issues)).ToList() : new List<BodyNote>();
             if (drawings == null || (drawings.Types.Count == 0 && drawings.LeftOut.Count == 0))
             {
-                var empty = DrawingView.None(first, first, whyNone ?? "Nothing to draw yet.");
+                string words = whyNone ?? "Nothing to draw yet.";
+                if (pane && sheets != null && sheets.Read.Input.Project.Piles.Count > 0)
+                    return WorkingView(sheets, null, null, notes, choose, null, false, onPiles, words);
+                var empty = DrawingView.None(first, first, words);
                 return new DrawingBody(new[] { empty }, empty.Id, notes: notes);
             }
 
@@ -74,43 +80,88 @@ namespace mbi.rebarx.pages
             var choice = new RowChoice(PickerName, items, chosen, choose);
             if (omitted.TryGetValue(chosen, out var missing))
             {
-                string reason = page == null ? NotDrawnText(missing) : PageReason(missing);
-                if (page != null)
-                {
-                    notes.Add(new BodyNote(reason, () => PagePlace.Of(RebarXPages.PileTypesPage, TableEntities.Row(PileTables.Types, chosen))));
-                    AddWarnings(sheets, chosen, notes, false);
-                }
+                if (pane) return WorkingView(sheets, null, choice, notes, choose, null, false, onPiles, NotDrawnText(missing));
+                string reason = PageReason(missing);
+                notes.Add(new BodyNote(reason, () => PagePlace.Of(RebarXPages.PileTypesPage, TableEntities.Row(PileTables.Types, chosen))));
+                AddWarnings(sheets, chosen, notes, false);
                 var empty = DrawingView.None(first, first, reason);
                 return new DrawingBody(new[] { empty }, empty.Id, choice: choice, notes: notes);
             }
 
             var type = drawings.Types.First(t => PileMarks.Comparer.Equals(t.Mark, chosen));
-            List<DrawingView> views;
-            if (page == null)
+            if (pane) return WorkingView(sheets, type, choice, notes, choose, cage, onCage, onPiles, null);
+            var views = Views(sheets, type.Mark);
+            AddWarnings(sheets, type.Mark, notes, canExport && views.All(v => v.Sheet != null));
+            if (!views.Any(v => v.Id == view)) view = first;
+            var bars = ZoneBars(sheets.Read, type.Mark, cage, out _);
+            return new DrawingBody(views, view, views.Count == 1 ? null : show, choice, notes, bars,
+                onCage ? new Func<EntityRef, PagePlace>(entity => ZonePlace(sheets, choose, entity)) : null);
+        }
+
+        private readonly Dictionary<string, (Viewport Head, Viewport Toe)> _ends =
+            new Dictionary<string, (Viewport, Viewport)>(PileMarks.Comparer);
+
+        private DrawingBody WorkingView(RebarXSheets sheets, PileTypeDrawing type, RowChoice choice, List<BodyNote> notes,
+            Action<string> choose, PageSelection cage, bool onCage, bool onPiles, string reason)
+        {
+            Use(sheets);
+            string missing = type == null ? (choice == null ? reason : "Not drawn.") : null;
+            if (type != null && sheets.WaitsForItsCage(type.Mark))
             {
-                if (sheets.WaitsForItsCage(type.Mark)) notes.Add(new BodyNote(RebarXResults.NoCageYet));
-                var parts = new List<DrawingPart> { Elevation(type) };
-                parts.AddRange(type.Sections.Select(s => new DrawingPart(SectionCaption(s, type.Mark), s.Scene, SectionHeightDip)));
-                views = new List<DrawingView> { DrawingView.Of(first, first, parts) };
+                missing = RebarXResults.NoCageYet;
+                notes.Add(new BodyNote(missing));
+            }
+            var plan = Plan(sheets.Read.Input, sheets.Version, notes);
+            var elevation = type == null ? new DrawingPart("Elevation", reason, "elevation", "Elevation") : Elevation(type);
+            var parts = new List<DrawingPart> { plan, elevation };
+            const string ends = "Head and toe";
+            if (missing != null)
+            {
+                parts.Add(new DrawingPart("Sections", missing, "sections", "Sections", true));
+                parts.Add(new DrawingPart(ends, missing, "ends", ends, true));
             }
             else
             {
-                views = page.Views(sheets, type.Mark);
-                AddWarnings(sheets, type.Mark, notes, canExport && views.All(v => v.Sheet != null));
+                parts.AddRange(type.Sections.Select(s => new DrawingPart(SectionCaption(s, type.Mark), s.Scene, SectionHeightDip,
+                    group: "sections", groupTitle: "Sections", secondColumn: true)));
+                if (!_ends.TryGetValue(type.Mark, out var pair))
+                {
+                    var schedule = sheets.Schedule.Types.First(t => PileMarks.Comparer.Equals(t.Mark, type.Mark));
+                    _ends[type.Mark] = pair = PileEnds.Of(schedule, sheets.Version);
+                }
+                parts.Add(new DrawingPart("Head, " + type.Mark, pair.Head, "ends", ends, true));
+                parts.Add(new DrawingPart("Toe, " + type.Mark, pair.Toe, "ends", ends, true));
             }
-            if (!views.Any(v => v.Id == view)) view = first;
-            var bars = ZoneBars(sheets.Read, type.Mark, cage, out var range);
-            return new DrawingBody(views, view, views.Count == 1 ? null : show, choice, notes, bars,
-                onCage ? new Func<EntityRef, PagePlace>(entity => ZonePlace(sheets, choose, entity)) : null, page == null ? range : null);
+
+            PagePlace Pick(EntityRef entity)
+            {
+                if (entity.Kind == TableEntities.RowKind && TableEntities.TryRead(entity, out var table, out var key, out _) && table == PileTables.Piles)
+                {
+                    var row = sheets.Read.Snapshot.Tables[table].Rows.FirstOrDefault(r => r.Key == key);
+                    if (row == null) return null;
+                    choose(PileInput.MarkOf(row[RebarXTables.HeaderOf(table, PileTables.Type)]));
+                    return PilePlace(entity);
+                }
+                return onCage ? ZonePlace(sheets, choose, entity) : null;
+            }
+
+            var bars = ZoneBars(sheets.Read, type?.Mark, cage, out var range) ?? Enumerable.Empty<EntityRef>();
+            var view = DrawingView.Of(DrawingsView, DrawingsView, parts);
+            return new DrawingBody(new[] { view }, view.Id, choice: choice, notes: notes, marked: bars.Concat(new[] { Selected }),
+                picked: Pick, range: range, firstGroup: onPiles ? plan.Group : elevation.Group, mainPart: elevation);
+        }
+
+        private void Use(RebarXSheets sheets)
+        {
+            if (_source == sheets) return;
+            _source = sheets;
+            _views.Clear();
+            _ends.Clear();
         }
 
         private List<DrawingView> Views(RebarXSheets sheets, string mark)
         {
-            if (_source != sheets)
-            {
-                _source = sheets;
-                _views.Clear();
-            }
+            Use(sheets);
             if (_views.TryGetValue(mark, out var views)) return views;
             views = new List<DrawingView>();
             void Add(string id, string title, Sheet sheet, string reason) =>
@@ -183,26 +234,23 @@ namespace mbi.rebarx.pages
         // Compare the four inputs in table order. Nullable.Equals also treats two unreadable numbers (NaN) as equal.
         private static (string, string, double?, double?) Fields(PileRow row) => (row.Mark, row.Type, row.X, row.Y);
 
-        internal DrawingBody Plan(PileInput input, string version)
+        internal DrawingPart Plan(PileInput input, string version, List<BodyNote> notes)
         {
             IReadOnlyList<PileRow> rows = input.Project.Piles;
-            if (_plan == null || !_rows.Select(Fields).SequenceEqual(rows.Select(Fields)))
-            {
+            if (_plan == null || (_rows != rows && !_rows.Select(Fields).SequenceEqual(rows.Select(Fields))))
                 _plan = SitePlan.Draw(input, version);
-                _rows = rows;
-            }
+            _rows = rows;
 
-            const string title = RebarXTabs.PlanTitle;
-            DrawingView view = _plan.Scene.Layers.Count == 0
-                ? DrawingView.None(title, title, _plan.EmptyText)
-                : DrawingView.Of(title, title, new[] { new DrawingPart(title, _plan.Scene, 0, SitePlan.Hidden) });
-            var notes = _plan.LeftOut.GroupBy(p => p.Reason).OrderBy(g => g.Key).Select(group =>
+            const string title = "Plan";
+            notes.AddRange(_plan.LeftOut.GroupBy(p => p.Reason).OrderBy(g => g.Key).Select(group =>
             {
                 // A pile with no name has no key to go to, so the link goes to the first that has one.
                 EntityRef first = group.Select(p => p.Entity).FirstOrDefault(e => !e.IsEmpty);
                 return new BodyNote(SitePlan.Note(group, input), first.IsEmpty ? null : new Func<PagePlace>(() => PilePlace(first)));
-            });
-            return new DrawingBody(new[] { view }, view.Id, notes: notes, marked: new[] { Selected }, picked: PilePlace);
+            }));
+            return _plan.Scene.Layers.Count == 0
+                ? new DrawingPart(title, _plan.EmptyText, "plan", title)
+                : new DrawingPart(title, _plan.Scene, 320, SitePlan.Hidden, group: "plan", groupTitle: title);
         }
 
         private static PagePlace PilePlace(EntityRef entity) => entity.IsEmpty ? null : PagePlace.Of(RebarXPages.PilesPage, entity);

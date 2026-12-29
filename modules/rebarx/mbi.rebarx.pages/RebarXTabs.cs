@@ -12,8 +12,6 @@ namespace mbi.rebarx.pages
         internal const string IssuesId = "rebarx.issues";
         internal const string DrawingId = "rebarx.drawing";
         internal const string DrawingTitle = "Drawing";
-        internal const string PlanId = "rebarx.plan";
-        internal const string PlanTitle = "Plan";
         // The tab was called Details until #2959. Its id is kept: a window knows the tab the user chose by that id, so
         // one chosen in an open window stays chosen, and no text kept on a disk names the tab.
         internal const string DetailsId = "rebarx.details";
@@ -22,22 +20,14 @@ namespace mbi.rebarx.pages
         internal const string IssuesTitle = "Issues";
 
         internal static readonly IReadOnlyList<(string Id, string Title)> All =
-            Array.AsReadOnly(new[] { (DrawingId, DrawingTitle), (PlanId, PlanTitle),
+            Array.AsReadOnly(new[] { (DrawingId, DrawingTitle),
                 (DetailsId, DetailsTitle), (HelpId, "Help"), (IssuesId, IssuesTitle) });
 
-        internal static string OpensWith(string page, string chosen = null)
-        {
-            if (RebarXPages.Of(page)?.ShowsDrawing != true) return null;
-            if (chosen == DrawingId || chosen == PlanId) return chosen;
-            return page == RebarXPages.PilesPage ? PlanId : DrawingId;
-        }
+        internal static string OpensWith(string page) => RebarXPages.Of(page)?.ShowsDrawing == true ? DrawingId : null;
 
         internal static DrawingBody Drawing(RebarXSheets sheets, string mark, Action<string> choose,
-                                            Func<string, PagePlace> issues = null, string whyNone = null,
-                                            PageSelection cage = null, bool onCage = false)
-            => PileDrawingBodies.Working(sheets, mark, choose, issues, whyNone, cage, onCage || cage != null);
-
-        internal static DrawingBody Plan(PileDrawingBodies bodies, PileInput input, string version)
-            => bodies.Plan(input, version);
+                                            PageSelection cage = null, PileDrawingBodies bodies = null, string whyNone = null,
+                                            Func<string, PagePlace> issues = null, bool onCage = false, bool onPiles = false)
+            => (bodies ?? new PileDrawingBodies()).Working(sheets, mark, choose, issues, whyNone, cage, onCage || cage != null, onPiles);
     }
 }

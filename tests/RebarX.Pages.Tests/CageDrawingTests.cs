@@ -55,6 +55,35 @@ namespace RebarX.Pages.Tests
         private void Pick(WindowTalk talk, string key) =>
             Send(talk, "picked", $",\"room\":\"side\",\"project\":\"{_project.Key}\",\"page\":\"\",\"tab\":\"rebarx.drawing\",\"entity\":\"{key}\"");
 
+        [Fact]
+        public void Moving_between_two_of_five_hundred_piles_sends_only_marks_for_the_drawings()
+        {
+            using var talk = CageDrawing("01-simple-pile");
+            var add = new EditBatch("More piles");
+            for (int i = Piles.Rows.Count; i < 500; i++)
+                add.InsertRow("Piles", Piles.BodyRowCount, new Dictionary<string, CellValue>
+                {
+                    ["Pile"] = CellValue.FromText("Extra-" + i), ["Type"] = CellValue.FromText("P1"),
+                    ["Easting"] = CellValue.FromNumber(i), ["Northing"] = CellValue.FromNumber(1)
+                });
+            Write(add);
+            Assert.Equal(500, Piles.Rows.Count);
+            while (_later.Count > 0) _later.Dequeue()();
+            Show(talk, "piles");
+            void Select(int row) => Send(talk, "select",
+                $",\"page\":\"{_project.Key.Length}:{_project.Key}piles\",\"table\":\"Piles\",\"here\":true,\"went\":false,\"row\":{row},\"column\":\"Pile\"");
+            Select(1);
+            Select(2);
+            Assert.Contains("row:Piles/" + Piles.Rows[1].Key, Marks());
+            Assert.DoesNotContain(_sent, m => m.StartsWith("{\"t\":\"drawing\""));
+            Show(talk, "cage");
+            Cell(talk, "SpiralZones", 1);
+            Assert.Contains(TableEntities.Row("Piles", Piles.Rows[1].Key), Drawing.Marked);
+            Assert.Contains(Drawing.Marked, e => e.Kind == "bar");
+            Assert.Equal("Elevation", Drawing.MainPart.GroupTitle);
+            Assert.NotNull(Drawing.Range);
+        }
+
         [Theory]
         [InlineData("LongitudinalZones", 1, 0, 9)]
         [InlineData("SpiralZones", 1, 0, 3)]
@@ -119,7 +148,7 @@ namespace RebarX.Pages.Tests
             Assert.Contains("\"entities\":[]", Marks());
             Pick(talk, bar);
             Assert.DoesNotContain(_sent, m => m.Contains("\"page\":\"cage\"") || m.StartsWith("{\"t\":\"go\""));
-            Assert.Null(Drawing.Picked);
+            Assert.Null(Drawing.Picked(TableEntities.Row("PileTypes", "P1")));
         }
 
         [Fact]
