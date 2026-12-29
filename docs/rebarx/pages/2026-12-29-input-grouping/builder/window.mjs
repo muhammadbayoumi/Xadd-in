@@ -40,11 +40,11 @@ export function tablesOf({ types, piles, caps }) {
     PileTypes: (caption) => table('PileTypes', head(caption && 'Pile types', 'pile type', [column('Type', '', 'left'), column('Diameter', 'mm'), column('Cover', 'mm'), column('Cage length', 'mm'), column('Pile count', ''), column('Bottom cover', 'mm')]),
       types.map(([name, diameter, cage]) => ({ texts: [name, String(diameter), '75', String(cage), String(many(name)), '75'], more: [2, 4, 5].map((at) => ({ at, open: '', kind: 'inherited', says: at === 4 ? 'Counted from Piles' : 'From Settings' })) }))),
     Piles: (caption) => table('Piles', head(caption && 'Piles', 'pile', [column('Pile', '', 'left'), column('Type', '', 'left', 'typed', { list: types.map((type) => type[0]) }), column('Easting', 'm'), column('Northing', 'm'), column('Cut-off', 'm'), column('Toe', 'm'), column('Cap', '', 'left', 'typed', { list: caps.map((cap) => cap[0]) })]),
-      piles.map((pile) => [pile.name, pile.type, three(pile.x), three(pile.y), three(pile.cut), three(pile.toe), pile.cap])),
+      piles.map((pile) => [pile.name, pile.type, three(pile.x), three(pile.y), pile.cut.toFixed(2), pile.toe.toFixed(2), pile.cap])),
     PileCaps: (caption) => table('PileCaps', head(caption && 'Pile caps', 'pile cap', [column('Cap', '', 'left'), column('Thickness', 'mm')]), caps),
-    Longitudinal: () => table('LongitudinalZones', head('Longitudinal', 'zone', [column('No.', '', 'left'), column('Length', 'mm'), column('From–to', 'mm', 'right', 'derived'), column('Count', ''), column('Bar', 'mm')]), [['1', '10000', '0–10000', '20', '25'], ['2', '8000', '10000–18000', '10', '25']]),
-    Spiral: () => table('SpiralZones', head('Spiral', 'zone', [column('No.', '', 'left'), column('Length', 'mm'), column('From–to', 'mm', 'right', 'derived'), column('Bar', 'mm'), column('Pitch', 'mm')]), [['1', '3000', '0–3000', '12', '100'], ['2', '15000', '3000–18000', '12', '150']]),
-    Rings: () => table('RingZones', head('Rings', 'zone', [column('No.', '', 'left'), column('Length', 'mm'), column('From–to', 'mm', 'right', 'derived'), column('Bar', 'mm'), column('Spacing', 'mm')]), [['1', '18000', '0–18000', '20', '2000']]),
+    Longitudinal: (caption) => table('LongitudinalZones', head(caption && 'Longitudinal', 'zone', [column('No.', '', 'left'), column('Length', 'mm'), column('From–to', 'mm', 'right', 'derived'), column('Count', ''), column('Bar', 'mm')]), [['1', '10000', '0–10000', '20', '25'], ['2', '8000', '10000–18000', '10', '25']]),
+    Spiral: (caption) => table('SpiralZones', head(caption && 'Spiral', 'zone', [column('No.', '', 'left'), column('Length', 'mm'), column('From–to', 'mm', 'right', 'derived'), column('Bar', 'mm'), column('Pitch', 'mm')]), [['1', '3000', '0–3000', '12', '100'], ['2', '15000', '3000–18000', '12', '150']]),
+    Rings: (caption) => table('RingZones', head(caption && 'Rings', 'zone', [column('No.', '', 'left'), column('Length', 'mm'), column('From–to', 'mm', 'right', 'derived'), column('Bar', 'mm'), column('Spacing', 'mm')]), [['1', '18000', '0–18000', '20', '2000']]),
   };
 }
 
@@ -85,6 +85,8 @@ export function messages(of, page, data, { sidebar, pane, look = 'clay.light', d
   const names = { PileTypes: 'Pile types ' + counts.types, Piles: 'Piles ' + counts.piles, PileCaps: 'Pile caps ' + counts.caps };
   const choice = shown && all !== cage ? { label: 'Table', chosen: names[shown], items: all.map((id) => ({ text: names[id], error: id === issue ? 'This table has an issue' : null })), line: [] } : all === cage ? { label: 'Pile type', chosen: 'P1', items: data.types.map(([text]) => ({ text, error: null })), line: [['P1', 'typed'], ['Ø1200', 'typed'], ['cage 18000 mm', 'typed']].map(([value, kind]) => ({ words: '', value, kind, says: null })) } : null;
   Object.assign(frame, { open: { project: home.id, page, tab: 'drawing' }, tabs, status: [] });
+  // A page was open before this one, so the window's own Back is lit, as it is most of the time.
+  if (shown) Object.assign(frame.back, { on: true, why: null });
   Object.assign(frame.page, { main: null, more: [], export: null, banners: [], start: null, choice });
   const several = tables.length > 1;
   const isPlan = drawing === 'plan';
@@ -116,8 +118,8 @@ export function arrows({ style, names, at, issue }) {
     const chosen = own.querySelector('[role=radio][aria-checked=true]'), title = document.createElement('div');
     title.style.cssText = 'display:flex;align-items:baseline;font-weight:600'; title.textContent = chosen.textContent.trim(); count(title);
     const place = document.createElement('span'); place.className = 'choice-label'; place.style.cssText = 'margin-inline-start:12px;font-weight:400'; place.textContent = `${at + 1} of ${names.length}`; title.append(place);
-    own.querySelector('.pane-choice').remove(); own.prepend(title); place.remove(); place.style.margin = '0 2px'; place.style.alignSelf = 'center'; host.children[0].after(place);
-    if (issue && warning) { warning.style.cssText = 'flex:none;width:16px;height:16px;margin-inline-start:-6px'; own.append(warning); }
+    own.querySelector('.pane-choice').remove(); host.after(title);
+    if (issue && warning) { warning.style.cssText = 'flex:none;width:16px;height:16px;margin-inline-start:-2px'; own.append(warning); }
   } else own.querySelectorAll('[role=radio], .dropdown').forEach(count);
 }
 

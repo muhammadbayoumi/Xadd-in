@@ -13,7 +13,7 @@ const wanted = [
   ['names', 'one', 'geometry', big, 'plan', 'Piles', 'names'], ['title', 'one', 'geometry', big, 'plan', 'Piles', 'title'],
   ['names-first', 'one', 'geometry', big, 'elevation', 'PileTypes', 'names'], ['names-last', 'one', 'geometry', big, 'elevation', 'PileCaps', 'names'],
   ['names-issue', 'one', 'geometry', big, 'plan', 'Piles', 'names', 'PileCaps'], ['title-issue', 'one', 'geometry', big, 'plan', 'Piles', 'title', 'PileCaps'],
-  ['stack', 'b', 'geometry', big, 'elevation'],
+  ['today-600', 'today', 'piles', small], ['stack', 'b', 'geometry', big, 'elevation'],
   ['cage-together', 'one', 'cage', big, 'elevation'], ['cage-one', 'one', 'cage', big, 'elevation', 'Longitudinal', 'names'],
   ['names-600', 'one', 'geometry', small, null, 'Piles', 'names'], ['title-600', 'one', 'geometry', small, null, 'Piles', 'title'],
 ];
@@ -27,7 +27,7 @@ await browser(async ({ open, run, shot, later }) => {
     await later(300);
     // The rows wholly in sight, for the page's numbers, and anything the new row cuts off.
     seen[name] = await run(`(() => { const card = document.querySelector('.tables').getBoundingClientRect(), row = document.querySelector('.choice-row')?.getBoundingClientRect(); return { rows: [...document.querySelectorAll('.table-grid')].map((grid) => { const box = grid.closest('.table-card, .table-box')?.getBoundingClientRect() ?? card; return [...grid.querySelectorAll('tbody tr')].filter((tr) => { const at = tr.getBoundingClientRect(); return at.height > 0 && at.bottom <= Math.min(card.bottom, box.bottom, innerHeight) + 1; }).length; }), top: Math.round(document.querySelector('.table-grid').getBoundingClientRect().top), row: row ? Math.round(row.height) : 0, cut: [...document.querySelectorAll('.choice-items')].some((each) => each.scrollWidth > each.clientWidth + 1), list: !!document.querySelector('.choice-items .dropdown:not([hidden])') }; })()`);
-    writeFileSync(join(out, `${name}-${look.replace('.', '-')}.png`), Buffer.from(await shot(), 'base64'));
+    if (name !== 'today-600') writeFileSync(join(out, `${name}-${look.replace('.', '-')}.png`), Buffer.from(await shot(), 'base64'));
   }
 });
 writeFileSync(join(here, 'measured', 'pictures.json'), JSON.stringify(seen, null, 1) + '\n');
