@@ -18,7 +18,7 @@ namespace mbi.rebarx.pages
             header != null && ByHeader.TryGetValue(header, out var blank) ? blank : null;
 
         private static string Header(string column) => RebarXTables.HeaderOf(PileTables.Settings, column);
-        private static string Format(double number) => number.ToString(TableNumbers.General, CultureInfo.InvariantCulture);
+        private static string Format(double number) => RebarXSettings.Number(number);
         private static RecordBlank Words(string words) => new RecordBlank(CellValue.Empty, words);
 
         private static Dictionary<string, Func<Func<string, CellValue>, RecordBlank>> Build()

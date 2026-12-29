@@ -751,6 +751,10 @@ namespace Platform.Tests.Cad
             // Cut by the viewport's right edge, at 5 m, it is as see-through (#1799).
             var cut = new Polygon(default(EntityRef), Square(4, -1, 6, 1), null, Bars, null, FillPattern.Solid);
             Assert.Equal(65, RoundTrip(format, With(1, cut)).Entities.OfType<Hatch>().Single().Transparency.Value);
+
+            // An opaque fill is a solid hatch that hides what is under it (#2953).
+            Hatch opaque = RoundTrip(format, With(1, new Polygon(default(EntityRef), Square(-1, -1, 1, 1), null, Bars, null, FillPattern.Opaque))).Entities.OfType<Hatch>().Single();
+            Assert.Equal((true, true), (opaque.IsSolid, opaque.Transparency.IsByLayer));
         }
 
         [Fact]

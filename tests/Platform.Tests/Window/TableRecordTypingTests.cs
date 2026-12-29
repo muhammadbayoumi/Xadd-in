@@ -47,6 +47,26 @@ namespace Platform.Tests.Window
         private const int Stock = 0;
         private const int Cover = 1;
 
+        [Theory]
+        [InlineData(".")]
+        [InlineData(" ")]
+        public void Empty_record_copies_nothing(string group)
+        {
+            With((store, edits, view) =>
+            {
+                view.NumberFormat = new NumberFormatInfo { NumberDecimalSeparator = ",", NumberGroupSeparator = group };
+                Assert.True(Type(view, Bars, Stock, "9000"));
+                Application.DoEvents();
+                var cell = view.Record.Grids[Bars].Rows[Stock].Cells[TableRecord.ValueName];
+                object Copy() => cell.GetEditedFormattedValue(Stock, DataGridViewDataErrorContexts.Formatting | DataGridViewDataErrorContexts.ClipboardContent);
+                Assert.Equal("9" + group + "000", cell.Value);
+                Assert.Equal("9000", Copy());
+                view.BeginLoading();
+                Assert.Equal(string.Empty, cell.Value);
+                Assert.Equal(string.Empty, Copy());
+            });
+        }
+
         [Fact]
         public void Typing_a_value_and_leaving_the_cell_sends_one_Set_that_the_store_holds()
         {

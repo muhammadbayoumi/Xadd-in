@@ -585,6 +585,11 @@ namespace mbi.platform.window
         {
             CellValue value = row[header];
             ValueKind kind = _cells.KindOf(header, row, false, ref value, out _);
+            return CopyField(header, value, kind);
+        }
+
+        private string CopyField(string header, CellValue value, ValueKind kind)
+        {
             return kind == ValueKind.Typed && value.Kind == CellKind.Number
                 ? _cells.OpeningText(header, value) : _cells.Plain(header, value);
         }
@@ -606,7 +611,7 @@ namespace mbi.platform.window
             CellValue value = e.Value is CellValue ? (CellValue)e.Value : CellValue.Empty;
             ValueKind kind = _cells.KindOf(column.Name, row, ReferenceEquals(row, NewRowLine), ref value, out _);
 
-            e.Value = _copying ? _cells.Plain(column.Name, value) : _cells.Shown(column.Name, value);
+            e.Value = _copying ? CopyField(column.Name, value, kind) : _cells.Shown(column.Name, value);
             e.FormattingApplied = true;
             e.CellStyle.Alignment = AlignmentOf(_cells.SideOf(column.Name, value.Kind));
             // A value the table does not hold looks as its kind says (#1377 Q1 A, -7954919905): a derived one italic in

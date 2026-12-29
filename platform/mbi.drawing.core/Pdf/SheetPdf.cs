@@ -330,7 +330,7 @@ namespace mbi.platform.drawing.pdf
                     if ((gray < 1 || alone) && inside.Count > 0)
                     {
                         content.Save();
-                        content.FillAlpha(Polygon.FillOpacity);
+                        content.FillAlpha(area.Opacity);
                         content.FillGray(gray);
                         content.FillRole(area.FillRole);
                         foreach (IReadOnlyList<Point2> loop in inside) Trace(loop.Select(paper.ToPaper).ToList(), true);

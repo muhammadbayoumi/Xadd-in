@@ -12,7 +12,10 @@ namespace mbi.platform.validation
     public static class Counts
     {
         /// <summary>The count's figure: "1,234".</summary>
-        public static string Number(int count) => count.ToString("N0", CultureInfo.InvariantCulture);
+        public static string Number(int count) => Number(count, NumberFormatInfo.InvariantInfo);
+
+        /// <summary>The count grouped with the format supplied by the window.</summary>
+        public static string Number(int count, NumberFormatInfo format) => count.ToString("N0", format ?? NumberFormatInfo.InvariantInfo);
 
         /// <summary>The count with its word, the word plural but for one: "1 error", "1,003 warnings".</summary>
         public static string Of(int count, string word) => Number(count) + " " + (count == 1 ? word : word + "s");

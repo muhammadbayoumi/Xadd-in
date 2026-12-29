@@ -1013,6 +1013,7 @@ namespace mbi.platform.window
             {
                 // No row (a read with none, a load): no value, and a box draws none (PaintCell).
                 value.Value = value is RecordBoxCell ? null : (object)string.Empty;
+                if (value is RecordValueCell empty) empty.Copies = null;
                 if (value is RecordBoxCell none) none.Neither = false;
                 value.ToolTipText = Tip(own, null);
                 if (!(unit is UnitCell)) unit.Value = _loading ? string.Empty : UnitOf(spec, null);

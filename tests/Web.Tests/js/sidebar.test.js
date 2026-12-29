@@ -105,7 +105,8 @@ test('An account without a plan shows its name alone', async () => {
   const { get } = await openSidebar(frame);
   const foot = get('.nav-foot');
   await click(foot);
-  equal([foot.querySelector('.fade').textContent, get('.menu:popover-open .menu-words').textContent], ['Sample user', 'Sample user']);
+  equal([foot.querySelector('.fade').textContent, get('.menu:popover-open .menu-words'), get('.menu:popover-open').getAttribute('aria-describedby')],
+    ['Sample user', null, null]);
 });
 
 test('With no open page the first row takes lost focus', async () => {
@@ -244,17 +245,54 @@ test('The account opens its menu over its button', async () => {
   const { page, get } = await openSidebar();
   const foot = get('.nav-foot');
   // At the bottom, under a list that does not fill the window.
-  equal([foot.getBoundingClientRect().bottom, get('.navigation').getBoundingClientRect().bottom], [640, foot.getBoundingClientRect().top]);
+  const bar = get('.account').getBoundingClientRect();
+  equal(page.getComputedStyle(get('.account')).borderTopWidth, '0px');
+  equal([bar.bottom, bar.height, get('.navigation').getBoundingClientRect().bottom], [640, 45, bar.top]);
+  equal([foot.offsetHeight, foot.getBoundingClientRect().left, foot.getBoundingClientRect().bottom], [28, 8, 632]);
   equal([foot.querySelector('.fade').textContent, foot.querySelector('.nav-letter').textContent], ['Sample user · Premium', 'S']);
   await click(foot);
   const menu = get('.menu:popover-open'), at = menu.getBoundingClientRect(), under = foot.getBoundingClientRect();
   await until(() => menu.getAnimations().length === 0);
   equal([menu.offsetWidth, at.left - under.left, menu.firstElementChild.textContent, page.document.getElementById(menu.getAttribute('aria-describedby')).textContent],
-    [303, 8, 'Sample user · Premium', 'Sample user · Premium']);
-  equal(menu.getBoundingClientRect().bottom <= under.top, true);
+    [272, 0, 'Sample user', 'Sample user']);
+  equal(under.top - menu.getBoundingClientRect().bottom, 6);
   await press('Escape');
+  equal(page.document.activeElement === foot, true);
   page.say({ ...copy(), account: null });
   equal(get('.nav-foot'), null);
+});
+
+test('The account fits a narrow sidebar and long name', async () => {
+  const frame = copy();
+  frame.account.name = 'مكتب التصميم '.repeat(15);
+  const { page, get, wide } = await openSidebar(frame, 240);
+  const foot = get('.nav-foot');
+  await click(foot);
+  const menu = get('.menu:popover-open');
+  await until(() => menu.getAnimations().length === 0);
+  equal([menu.offsetWidth, menu.offsetWidth === foot.offsetWidth, menu.scrollWidth === menu.clientWidth], [223, true, true]);
+  equal([get('.menu:popover-open .menu-words').dir, get('.nav-foot .fade').dir], ['auto', 'auto']);
+  wide(400);
+  await until(() => menu.offsetWidth === 272);
+  equal([menu.getBoundingClientRect().left, page.document.activeElement === foot || menu.contains(page.document.activeElement)], [8, true]);
+});
+
+test('The account takes the colours of its look', async () => {
+  const frame = copy();
+  Object.assign(frame.account.menu[0].buttons[0], { glyph: 'settings', key: 'Ctrl+,' });
+  const { page, get } = await openSidebar(frame);
+  const popover = 'rgb(44, 44, 44)', edge = 'rgb(61, 61, 61)', main = 'rgb(117, 178, 255)', on = 'rgb(0, 0, 0)', lit = 'rgb(47, 47, 47)';
+  page.say({ t: 'theme', v: 1, id: 'mbi.dark', dark: true, contrast: false, values: {
+    '--color-popover': popover, '--color-border': edge, '--color-primary': main, '--color-primary-foreground': on,
+    '--color-accent': lit, '--window-shadow': 'rgba(0, 0, 0, .16)',
+  } });
+  const style = selector => page.getComputedStyle(get(selector));
+  await click(get('.nav-foot'));
+  const menu = '.account .menu:popover-open';
+  equal([style(menu).backgroundColor, style(menu).borderTopColor, style(menu).borderRadius], [popover, edge, '14px']);
+  equal([style('.nav-letter').backgroundColor, style('.nav-letter').color, style('.nav-foot').backgroundColor, style('.nav-foot').borderRadius], [main, on, lit, '8px']);
+  equal([style(menu + ' button svg').width, style(menu + ' .menu-words').fontWeight], ['18px', '600']);
+  equal([style(menu + ' kbd').fontSize, style(menu + ' kbd').fontWeight], ['13px', '600']);
 });
 
 test('Parts with the same ids stand apart', async () => {
