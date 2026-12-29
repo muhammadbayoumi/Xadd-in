@@ -120,6 +120,88 @@ namespace RebarX.UI.Tests
             public Task<T> Background<T>(Func<Task<T>> work) => throw new InvalidOperationException();
         }
 
+        // The window's thread never waits for the background (guard G13): a warming that hangs holds nobody.
+        [Fact]
+        public void AnExportGoesOnBesideAWarmingThatNeverEnds()
+        {
+            using var never = new System.Threading.ManualResetEventSlim();
+            var warm = new RebarXExport.CadWarmup(() => never.Wait());
+            var export = new RebarXExport(_dialogs, null, () => new Pool(), warm);
+            var sheets = Sheets(Example.Workbook());
+            Assert.True(export.Can(sheets, "P1"));
+            var press = Task.Run(() => export.Run(true, sheets, "P1", "Bridge", null));
+            bool ended = press.Wait(TimeSpan.FromSeconds(30));
+            never.Set();
+            Assert.True(ended);
+            Assert.NotNull(press.Result);
+            Assert.Empty(_dialogs.Errors);
+        }
+
+        /// <summary>
+        /// The library's first use twice at the same moment, where nothing of it is loaded yet: the warming, and a press right after Drawing was shown. Each time
+        /// in an application domain of its own, so that its static state is new. The files are those that a press by itself writes.
+        /// </summary>
+        [Fact]
+        public void APressWhileTheLibraryLoadsWritesTheSameFiles()
+        {
+            foreach (int lead in new[] { -2000000, 0, 2000000 })
+            {
+                var domain = AppDomain.CreateDomain("cold", null, new AppDomainSetup
+                {
+                    ApplicationBase = AppDomain.CurrentDomain.BaseDirectory, ConfigurationFile = AppDomain.CurrentDomain.SetupInformation.ConfigurationFile
+                });
+                try { Assert.Equal("the same", ((Cold)domain.CreateInstanceAndUnwrap(typeof(Cold).Assembly.FullName, typeof(Cold).FullName)).Both(lead)); }
+                finally { AppDomain.Unload(domain); }
+            }
+        }
+
+        public sealed class Cold : MarshalByRefObject
+        {
+            // lead: how long the one or the other goes first, in turns of the processor.
+            public string Both(int lead)
+            {
+                var sheet = Sheets(Example.Workbook()).SheetOf("P1", out _);
+                if (AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "ACadSharp")) return "loaded before";
+                byte[][] pressed = null;
+                Exception first = null, second = null;
+                using var go = new System.Threading.Barrier(2);
+                System.Threading.Thread Beside(int wait, Action work, Action<Exception> failed) => new System.Threading.Thread(() =>
+                {
+                    try { go.SignalAndWait(); System.Threading.Thread.SpinWait(Math.Max(0, wait)); work(); }
+                    catch (Exception problem) { failed(problem); }
+                });
+                var warming = Beside(-lead, () => Files(new mbi.platform.drawing.Sheet(mbi.platform.drawing.SheetSize.A4, Array.Empty<mbi.platform.drawing.Viewport>())), e => first = e);
+                var press = Beside(lead, () => pressed = Files(sheet), e => second = e);
+                warming.Start();
+                press.Start();
+                warming.Join();
+                press.Join();
+                if ((first ?? second) != null) return (first ?? second).ToString();
+                byte[][] alone = Files(sheet);
+                return Text(alone[1]) == Text(pressed[1]) && Read(alone[0]) == Read(pressed[0]) ? "the same" : "different files";
+            }
+
+            private static byte[][] Files(mbi.platform.drawing.Sheet sheet)
+            {
+                using var dwg = new MemoryStream();
+                using var dxf = new MemoryStream();
+                mbi.cad.SheetCad.WriteDwgWithDxf(dwg, sheet)(dxf);
+                return new[] { dwg.ToArray(), dxf.ToArray() };
+            }
+
+            // Without the times of its making.
+            private static string Text(byte[] dxf) => System.Text.RegularExpressions.Regex.Replace(System.Text.Encoding.UTF8.GetString(dxf),
+                @"(?m)^(\$TDU?(?:CREATE|UPDATE)\r?\n *40\r?\n)[0-9.]+", "$1");
+
+            // A DWG is packed, so it is compared as the DXF of what it holds.
+            private static string Read(byte[] dwg)
+            {
+                using var dxf = new MemoryStream();
+                ACadSharp.IO.DxfWriter.Write(dxf, ACadSharp.IO.DwgReader.Read(new MemoryStream(dwg), null), false, null, null);
+                return Text(dxf.ToArray());
+            }
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

@@ -58,6 +58,8 @@ namespace mbi.rebarx.ui
         /// <summary>
         /// Loads the CAD library before the first export needs it (#2583): one attempt in a process, on the host's background, since a module queues no work of
         /// its own (guard G13). Where the host gives none, and where the attempt fails, the export loads the library itself, as it did before.
+        /// Nobody waits for it: a press that comes while it runs uses the library beside it. What ACadSharp 3.8.67 shares between threads is made by .NET's own
+        /// locks, or is a concurrent map; the one flag that is neither belongs to the writer of R2007 files, which is not used here.
         /// </summary>
         internal sealed class CadWarmup
         {
@@ -89,15 +91,6 @@ namespace mbi.rebarx.ui
                     }
                     return _attempt;
                 }
-            }
-
-            // A press right after Drawing was shown: the library's first use is on its way, and two at once could meet in it. The window waits for the rest of
-            // that, which is never more than the loading that it would do here itself. The work needs nothing of the window's thread, so this ends.
-            internal void FinishIfStarted()
-            {
-                Task attempt;
-                lock (_gate) attempt = _attempt;
-                attempt?.GetAwaiter().GetResult();
             }
         }
 
@@ -263,7 +256,6 @@ namespace mbi.rebarx.ui
             // yet (design-shell §12); this write moves onto it with Calculate's when it comes.
             try
             {
-                if (cad) _warmup.FinishIfStarted();
                 WriteAll(targets);
             }
             catch (Exception ex)
