@@ -601,10 +601,12 @@ namespace Window.WebView.Tests
                         Assert.Equal(0, NtSuspendProcess(browser.Handle));
                         Assert.InRange(Held(() => false, 3200), 0, 500);
                         window.ComeInSight();
+                        // The user's hand goes from the one press to the other.
+                        long before = Held(() => false, 400);
                         var clock = Stopwatch.StartNew();
                         if (program) other.WindowState = FormWindowState.Minimized;
                         else SendMessage(window.Handle, 0x0112, new IntPtr(0xF020), IntPtr.Zero);
-                        long most = Math.Max(clock.ElapsedMilliseconds, Held(() => ready[0] == 2, 30000));
+                        long most = Math.Max(before, Math.Max(clock.ElapsedMilliseconds, Held(() => ready[0] == 2, 30000)));
                         Assert.Equal(2, ready[0]);
                         Assert.False(rescued());
                         Assert.False(window.WaitsForBrowser);
