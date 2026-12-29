@@ -74,7 +74,8 @@ namespace mbi.window.web
         }
 
         internal string Write(IReadOnlyList<FrameProject> projects, FrameProject open, string page, string tab, PageData body,
-            FramePlaces window = null, bool sidebarOpen = true, FrameButton[] move = null, WindowQuestion question = null, int? rowTurn = null)
+            FramePlaces window = null, bool sidebarOpen = true, FrameButton[] move = null, WindowQuestion question = null, int? rowTurn = null,
+            Func<string, bool> docked = null, IReadOnlyList<SideTab> pinned = null)
         {
             var content = open?.Pages.Content;
             var current = page == null ? null : content?.Page(page);
@@ -99,20 +100,22 @@ namespace mbi.window.web
                 }
                 foreach (var button in buttons.Rows(window.Top())) yield return button;
             }
+            JsonText Tab(SideTab item) => new JsonText().Add("id", item.Id).Add("title", item.Title);
+            bool InPane(SideTab item) => item.IsActive && (docked == null || docked(item.Id));
             var result = WebMessages.Message(WebMessages.Frame).Object("open", selection)
                 .Add("projects", projects.Select(p => Project(p).Add("menu", buttons.Menu(Of(p), window.Menu(p.Project.Key)))))
                 .Object("page", onProjects ? buttons.Projects(followed) :
                     current == null ? null : buttons.Page(open.Project.Key, current, body, selected))
-                .Add("tabs", content == null ? Enumerable.Empty<JsonText>() : content.Tabs.Where(t => t.IsActive)
-                    .Select(t => new JsonText().Add("id", t.Id).Add("title", t.Title)))
+                .Add("tabs", content == null ? Enumerable.Empty<JsonText>() : content.Tabs.Where(t => t.Id == tab || InPane(t)).Select(Tab))
                 .Add("status", status.Select(buttons.Status))
                 .Add("back", buttons.WriteButton(back, "Back", () => back))
                 .Add("forward", buttons.WriteButton(forward, "Forward", () => forward))
                 .Add("top", Top())
                 .Object("account", buttons.Account(window.Account()))
                 .Add("sidebar", buttons.WriteButton(sidebar, sidebarOpen ? "Collapse navigation" : "Expand navigation", () => sidebar))
-                .Object("sidePane", content?.Tabs.Any(t => t.IsActive) == true
+                .Object("sidePane", content?.Tabs.Any(InPane) == true
                     ? buttons.WriteButton(sidePane, "Side pane", () => sidePane) : null);
+            if (pinned?.Count > 0) result.Add("pinned", pinned.Select(Tab));
             if (tab != null && move != null) result.Add("move", buttons.Rows(move));
             if (question != null) result.Add("ask", buttons.Question(question));
             if (rowTurn > 0) result.Add("rowTurn", rowTurn.Value);

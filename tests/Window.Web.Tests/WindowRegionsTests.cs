@@ -19,7 +19,7 @@ namespace Window.Web.Tests
         private static PageMessage Drag(string edge, string state, int? width = null)
         {
             var message = new JsonText().Add("t", "drag").Add("v", 1).Add("edge", edge).Add("state", state);
-            if (width.HasValue) message.Add("width", width.Value);
+            if (width.HasValue) message.Add(edge == "pane-height" ? "height" : "width", width.Value);
             return PageMessage.Read(message.ToString());
         }
 
@@ -165,6 +165,45 @@ namespace Window.Web.Tests
             Assert.Equal(KeptParts.Install, _file);
             regions.Change(s => s.OpenSidePane());
             Check(regions, 320, false, 420, 332, false, false, 460);
+        }
+
+        [Theory]
+        [InlineData(PaneDock.Top, "top")]
+        [InlineData(PaneDock.Bottom, "bottom")]
+        public void A_stacked_pane_shares_the_column_and_remembers_both_dimensions(PaneDock dock, string word)
+        {
+            _file = new KeptParts(300, 460, dock, null);
+            var regions = new WindowRegions(800, true, _file, Keep, 645);
+            regions.Change(s => s.OpenSidePane());
+            Assert.Equal((500, 500, 300, 300), (regions.PageWidth, regions.SidePaneWidth, regions.PageHeight, regions.SidePaneHeight));
+            Assert.Contains($$""","dock":"{{word}}","height":300,"edge":{"least":160,"most":440}""", regions.Message());
+            regions.Drag(Drag("pane-height", "moving", int.MaxValue));
+            Assert.Equal((160, 440), (regions.PageHeight, regions.SidePaneHeight));
+            Assert.Equal(0, _writes);
+            regions.Drag(Drag("pane-height", "done", 260));
+            Assert.Equal(new KeptParts(300, 460, dock, 260), _file);
+            regions.Drag(Drag("sidebar", "done", 280));
+            Assert.Equal(new KeptParts(280, 460, dock, 260), _file);
+
+            regions.Resize(570, 305);
+            Assert.Equal((570, 570, 130, 130), (regions.PageWidth, regions.SidePaneWidth, regions.PageHeight, regions.SidePaneHeight));
+            regions.Resize(1200, 645);
+            regions.Change(s => s.ToggleExpand());
+            Assert.Equal((0, 600), (regions.PageHeight, regions.SidePaneHeight));
+            regions.Change(s => s.ToggleExpand());
+            Assert.Equal((340, 260), (regions.PageHeight, regions.SidePaneHeight));
+            regions.Change(s => s.PlacePane(false));
+            regions.Drag(Drag("pane-height", "done", 410));
+            Assert.Equal(new KeptParts(280, 460, PaneDock.Right, 260), _file);
+            Assert.Equal((460, 460, 600, 600), (regions.PageWidth, regions.SidePaneWidth, regions.PageHeight, regions.SidePaneHeight));
+            regions.Change(s => s.PlacePane(dock));
+            Assert.Equal(260, regions.SidePaneHeight);
+            regions.Drag(Drag("pane-height", "restored"));
+            Assert.Equal(300, regions.SidePaneHeight);
+            Assert.Null(_file.SidePaneHeight);
+            regions.Reset();
+            Assert.Equal(PaneDock.Right, regions.Dock);
+            Assert.Equal(KeptParts.Install, _file);
         }
 
         [Fact]

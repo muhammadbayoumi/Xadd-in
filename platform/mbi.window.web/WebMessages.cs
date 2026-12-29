@@ -37,6 +37,15 @@ namespace mbi.window.web
         /// <summary>An edge was dragged, or moved by a key.</summary>
         public const string Drag = "drag";
 
+        /// <summary>Move a tab into its own native window.</summary>
+        public const string Detach = "detach";
+
+        /// <summary>Show a tab in the title bar, select the page again, or return a tab to its pane.</summary>
+        public const string Pin = "pin";
+
+        /// <summary>A single tab in a window with a native title bar.</summary>
+        public const string Standalone = "standalone";
+
         /// <summary>The user chose <c>value</c> for the setting <c>id</c>, both strings. A button's value is empty.</summary>
         public const string Setting = "setting";
 
@@ -140,14 +149,14 @@ namespace mbi.window.web
         public static readonly IReadOnlyList<string> ToWindow = Array.AsReadOnly(new[]
         {
             Ready, Failed, Picked, Press, Open, Topic, Drag, Setting, Select,
-            Draft, Typed, Add, Delete, Paste, Fill, Clear, Undo, Redo, Choose, Finished
+            Draft, Typed, Add, Delete, Paste, Fill, Clear, Undo, Redo, Choose, Finished, Detach, Pin
         });
 
         /// <summary>Message names the window sends to the page.</summary>
         public static readonly IReadOnlyList<string> ToPage = Array.AsReadOnly(new[]
         {
             Theme, Drawing, Words, Frame, Widths, Settings, Record, Topic, Table, Rows,
-            Answer, Go, Pane, Marked, Caption, Finish, Findings, Facts, Pressed
+            Answer, Go, Pane, Marked, Caption, Finish, Findings, Facts, Pressed, Standalone
         });
 
         /// <summary>Writes the state of the title bar buttons for the page to draw.</summary>

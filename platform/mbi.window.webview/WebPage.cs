@@ -116,6 +116,9 @@ namespace mbi.window.webview
         /// </summary>
         public event Action<PageMessage> Received;
 
+        // A detached tab can return to its original window when no further restart is possible.
+        internal event Action GaveUp;
+
         /// <summary>Opens the page, once.</summary>
         /// <exception cref="InvalidOperationException">The page was opened before.</exception>
         public void Open()
@@ -437,6 +440,7 @@ namespace mbi.window.webview
                 TextAlign = ContentAlignment.MiddleCenter,
                 Text = "The page cannot be shown: " + reason + "\nClose this window and open it again.",
             });
+            GaveUp?.Invoke();
         }
     }
 }

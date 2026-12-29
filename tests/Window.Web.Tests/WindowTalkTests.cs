@@ -83,6 +83,83 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_title_tab_survives_resize_page_switches_and_return_to_the_pane()
+        {
+            var talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            Ready(talk, Run);
+            void Pin(string tab, string action) => talk.Receive(PageMessage.Read(WebMessages.Message("pin")
+                .Add("project", project.Key).Add("tab", tab).Add("action", action).ToString()));
+            string Frame() => Run().Last(m => m.StartsWith("{\"t\":\"frame\""));
+            Pin("missing", "show");
+            Assert.Empty(Run());
+            talk.Resize(510, 550);
+            Run();
+            Pin("drawing", "show");
+            Assert.Contains("\"pinned\":[{\"id\":\"drawing\"", Frame());
+            talk.Resize(1450, 760);
+            Assert.Contains(Run(), m => m.Contains("\"expanded\":true"));
+            Pin("", "page");
+            string page = Frame();
+            Assert.DoesNotContain("\"tab\":\"drawing\"", page);
+            Assert.Contains("\"pinned\"", page);
+            Pin("issues", "show");
+            string issues = Frame();
+            Assert.Contains("\"tab\":\"issues\"", issues);
+            Assert.Contains("\"id\":\"drawing\"", issues);
+            Pin("drawing", "show");
+            Assert.Contains("\"tab\":\"drawing\"", Frame());
+            Pin("drawing", "return");
+            string restored = Frame();
+            Assert.Contains("\"tab\":\"drawing\"", restored);
+            Assert.Contains("\"move\"", restored);
+            Assert.Contains("\"pinned\":[{\"id\":\"issues\"", restored);
+        }
+
+        [Fact]
+        public void Detached_tabs_are_live_separate_and_close_with_their_project()
+        {
+            var talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            Ready(talk, Run);
+            var views = new List<DetachedTab>();
+            var child = new List<string>();
+            talk.Detaching += view =>
+            {
+                views.Add(view);
+                view.Connect(child.Add, 1000, 720);
+                view.Receive(PageMessage.Read(@"{""t"":""ready"",""v"":1,""protocol"":1}"));
+            };
+            void Detach(string tab, string owner = null) => talk.Receive(PageMessage.Read(WebMessages.Message("detach")
+                .Add("project", owner ?? project.Key).Add("tab", tab).ToString()));
+            Detach("drawing", "another");
+            Detach("unknown");
+            Assert.Empty(views);
+            Detach("drawing");
+            var drawing = Assert.Single(views);
+            Run();
+            Assert.Contains("drawing", Kinds(child));
+            Assert.DoesNotContain("table", Kinds(child));
+            bool activated = false;
+            drawing.Activated += () => activated = true;
+            Detach("drawing");
+            Assert.True(activated);
+            Assert.Single(views);
+            child.Clear();
+            Detach("issues");
+            Run();
+            Assert.Contains("findings", Kinds(child));
+            Assert.Equal(2, views.Count);
+            child.Clear();
+            Say(talk, "setting", @",""id"":""theme"",""value"":""dark""");
+            Run();
+            Assert.Equal(2, Kinds(child).Count(name => name == "theme"));
+            drawing.Dispose();
+            Assert.Contains(Run(), m => m.Contains("\"tab\":\"drawing\""));
+            Assert.False(views[1].IsClosed);
+            Assert.True(talk.Remove(project.Key));
+            Assert.True(views[1].IsClosed);
+        }
+
+        [Fact]
         public void Ready_repeats_the_open_tabs_facts_once()
         {
             project = DuctX.Sample(this);
@@ -225,6 +302,40 @@ namespace Window.Web.Tests
             void IProductPages.Opened(string pageId) { }
             void IProductPages.Typing(TypedRow row) { }
             public void Dispose() => pages.Dispose();
+        }
+
+        [Fact]
+        public void A_detached_drawing_shows_the_selected_zone_as_Settings_says()
+        {
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            var pages = new DuctX().CreatePages(project, project.Open);
+            var drawing = (DrawingBody)pages.Body("drawing");
+            var product = new WithBody(pages, id => id != "drawing" ? pages.Body(id)
+                : new DrawingBody(drawing.Views, drawing.Shown.Id, drawing.Show, range: new Bounds(0, 0, 1, 1)));
+            ends.Add(product);
+            var talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
+            talk.Add(new FrameProject(project, product, Array.Empty<string>()));
+            Ready(talk, Run);
+            var child = new List<string>();
+            DetachedTab view = null;
+            talk.Detaching += tab =>
+            {
+                view = tab;
+                tab.Connect(child.Add, 1000, 720);
+                tab.Receive(PageMessage.Read(@"{""t"":""ready"",""v"":1,""protocol"":1}"));
+            };
+            talk.Receive(PageMessage.Read(WebMessages.Message("detach").Add("project", project.Key).Add("tab", "drawing").ToString()));
+            Run();
+            Assert.DoesNotContain(child, m => m.Contains("\"band\""));
+            Say(talk, "setting", @",""id"":""zone"",""value"":""band""");
+            Assert.Contains("\"band\"", child.Last());
+            Say(talk, "setting", @",""id"":""zone"",""value"":""bars""");
+            Assert.DoesNotContain("\"band\"", child.Last());
+            int before = child.Count;
+            view.Dispose();
+            Say(talk, "setting", @",""id"":""zone"",""value"":""band""");
+            Assert.Equal(before, child.Count);
         }
 
         private static int Button(string frame, string label)

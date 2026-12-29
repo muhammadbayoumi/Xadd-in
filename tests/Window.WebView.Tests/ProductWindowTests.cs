@@ -157,6 +157,61 @@ namespace Window.WebView.Tests
             Assert.Equal("mbi.window", Assert.Single(_frame.Identities));
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_detached_tab_has_its_own_window_but_only_the_main_window_owns_the_project(bool browserFails)
+        {
+            _store.Settings = WindowSettings.Install.WithSidePaneAtStart(true);
+            ProductWindow main = Make();
+            SampleProject project = Ducts(main);
+            main.Open();
+            Got(true);
+            FakeBrowser parent = _made[0];
+            WebWindow Detach()
+            {
+                int count = _made.Count;
+                parent.Send(new JsonText().Add("t", "detach").Add("v", 1).Add("project", project.Key).Add("tab", DuctX.DrawingTab).ToString());
+                Pump(() => _made.Count > count);
+                Assert.Equal(count + 1, _made.Count);
+                var tab = Assert.IsType<WebWindow>(_made.Last().Control.FindForm());
+                Assert.NotSame(main.Window, tab);
+                Assert.Null(tab.Owner);
+                Assert.True(tab.ShowInTaskbar);
+                Assert.Contains("Drawing", tab.Text);
+                Assert.Null(tab.Caption);
+                return tab;
+            }
+
+            WebWindow first = Detach();
+            var messages = Kinds(Got(true, first));
+            Assert.Contains("theme", messages);
+            Assert.Contains("standalone", messages);
+            Assert.Contains("drawing", messages);
+            Assert.DoesNotContain("table", messages);
+            if (browserFails)
+            {
+                // Once the page has exhausted its retries the tab must not be stranded in a failed window.
+                for (int i = 0; i < 5 && !first.IsDisposed; i++)
+                {
+                    _made.Last().End(PageRepair.LoadAgain);
+                    Pump();
+                }
+            }
+            else first.Close();
+            Pump(() => first.IsDisposed);
+            Assert.True(first.IsDisposed);
+            Assert.False(main.Window.IsDisposed);
+            Assert.Equal(0, _store.Written);
+
+            WebWindow second = Detach();
+            if (browserFails) Assert.True(main.Remove(project.Key));
+            else main.Window.Close();
+            Pump(() => second.IsDisposed);
+            Assert.True(second.IsDisposed);
+            Assert.Empty(_log.Errors);
+        }
+
         private void InFront(ProductWindow window)
         {
             SendMessage(window.Window.Handle, 0x0006, IntPtr.Zero, null);
