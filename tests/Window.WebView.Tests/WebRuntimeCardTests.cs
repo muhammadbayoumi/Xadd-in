@@ -24,7 +24,7 @@ namespace Window.WebView.Tests
             {
                 string now = have.Dequeue();
                 return WebRuntime.Problem(() => now ?? throw new WebView2RuntimeNotFoundException());
-            }, words =>
+            }, () => true, words =>
             {
                 _shown.Add(words);
                 return answer.Dequeue();
@@ -40,7 +40,7 @@ namespace Window.WebView.Tests
             Assert.True(Ask(new[] { "159.0.4402.78" }));
             Assert.Empty(_shown);
             // The theme is not asked for either: this one would throw.
-            Assert.True(WebRuntime.Problem() != null || WebRuntimeCard.Ask(IntPtr.Zero, 96, () => throw new InvalidOperationException(), null, null, _log, _opened.Add));
+            Assert.True(WebRuntime.Problem() != null || WebRuntimeCard.Ask(IntPtr.Zero, () => throw new InvalidOperationException(), () => 96, () => throw new InvalidOperationException(), null, null, _log, _opened.Add));
         }
 
         [Theory]
@@ -66,7 +66,7 @@ namespace Window.WebView.Tests
         public void A_page_that_does_not_open_is_one_line_in_the_log()
         {
             var answer = new Queue<DialogResult>(new[] { DialogResult.OK, DialogResult.Cancel });
-            Assert.False(WebRuntimeCard.Ask(() => "why", words => { _shown.Add(words); return answer.Dequeue(); }, _log, address => throw new InvalidOperationException("no browser")));
+            Assert.False(WebRuntimeCard.Ask(() => "why", () => true, words => { _shown.Add(words); return answer.Dequeue(); }, _log, address => throw new InvalidOperationException("no browser")));
             Assert.Equal(new[] { "Microsoft's page did not open: no browser" }, _log.Lines);
             Assert.Equal(2, _shown.Count);
         }
@@ -90,13 +90,31 @@ namespace Window.WebView.Tests
             }, _shown);
         }
 
+        // Excel closes, or its window goes, while the card stands or while Microsoft's page opens.
+        [Theory]
+        [InlineData(DialogResult.OK, true, 0)]
+        [InlineData(DialogResult.No, true, 0)]
+        [InlineData(DialogResult.OK, false, 1)]
+        public void A_press_that_counts_no_more_ends_with_no_other_card(DialogResult answer, bool inTheCard, int opened)
+        {
+            bool stands = true;
+            int asked = 0;
+            Assert.False(WebRuntimeCard.Ask(() => { asked++; return "why"; }, () => stands, words =>
+            {
+                _shown.Add(words);
+                stands = !inTheCard;
+                return answer;
+            }, _log, address => { _opened.Add(address); stands = false; }));
+            Assert.Equal((1, 1, opened), (_shown.Count, asked, _opened.Count));
+        }
+
         [Fact]
         public void Another_failure_shows_no_card()
         {
-            Assert.Throws<DllNotFoundException>(() => WebRuntimeCard.Ask(() => throw new DllNotFoundException(), words => throw new InvalidOperationException(), _log, _opened.Add));
-            Assert.Throws<ArgumentNullException>(() => WebRuntimeCard.Ask(IntPtr.Zero, 96, null, null, null, _log, _opened.Add));
-            Assert.Throws<ArgumentNullException>(() => WebRuntimeCard.Ask(() => null, words => DialogResult.Cancel, null, _opened.Add));
-            Assert.Throws<ArgumentNullException>(() => WebRuntimeCard.Ask(() => null, words => DialogResult.Cancel, _log, null));
+            Assert.Throws<DllNotFoundException>(() => WebRuntimeCard.Ask(() => throw new DllNotFoundException(), () => true, words => throw new InvalidOperationException(), _log, _opened.Add));
+            Assert.Throws<ArgumentNullException>(() => WebRuntimeCard.Ask(IntPtr.Zero, () => true, () => 96, null, null, null, _log, _opened.Add));
+            Assert.Throws<ArgumentNullException>(() => WebRuntimeCard.Ask(() => null, () => true, words => DialogResult.Cancel, null, _opened.Add));
+            Assert.Throws<ArgumentNullException>(() => WebRuntimeCard.Ask(() => null, () => true, words => DialogResult.Cancel, _log, null));
         }
 
         [Theory]
