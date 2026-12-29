@@ -212,6 +212,7 @@ test('A choice the window did not take is marked back', async () => {
   const page = await open();
   page.say({ ...pane, choice });
   const [a, b] = page.document.querySelectorAll('.pane [role=radio]');
+  equal(a.getBoundingClientRect().height, 28);
   const marks = () => [a, b].map(item => [item.ariaChecked, item.tabIndex]);
   b.click();
   equal(marks(), [['false', -1], ['true', 0]]);

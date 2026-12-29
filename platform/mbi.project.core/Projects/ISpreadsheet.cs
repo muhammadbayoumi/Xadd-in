@@ -14,6 +14,9 @@ namespace mbi.platform.projects
         /// <summary>Its name, for a sentence: "Excel".</summary>
         string Name { get; }
 
+        /// <summary>The icon that stands for it in a window, by its name there, or null: then its name is written out.</summary>
+        string Glyph { get; }
+
         /// <summary>
         /// The open workbook of a file, or null where it is not open. One workbook is one object as long as it is open. It is known while the program is
         /// busy too: a file that is open there is saved there, and a null lets the window write the file itself.
