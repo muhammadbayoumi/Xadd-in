@@ -1,8 +1,10 @@
-import { say as draw } from './drawing.js';
+import { say as draw, SHEET } from './drawing.js';
+import { frame } from './frame.data.js';
 import { test, equal, until, browser, press, click, mouse, type } from './run.js';
 import { openPage } from './page.js';
 import { ducts, sizes, tableOf, changed } from './tables.js';
 import { steps } from './products.data.js';
+import { pane } from './pane.data.js';
 
 // The built page with a table on it. Every colour is made up, so a colour that is seen here came from the role it is named for.
 const roles = { background: 'rgb(1, 1, 1)', card: 'rgb(2, 2, 2)', muted: 'rgb(3, 3, 3)', border: 'rgb(4, 4, 4)', foreground: 'rgb(5, 5, 5)', 'muted-foreground': 'rgb(6, 6, 6)', tertiary: 'rgb(12, 12, 12)',
@@ -36,6 +38,44 @@ async function openTables(messages, { width = 800, height = 600, theme = 'clay.l
   const sign = (element) => element.querySelector('svg')?.getAttribute('data-sign') ?? null;
   return { page, all, grids, grid, card, head, rows, row, newRow, cell, texts, style, place, scroll, sign, covered };
 }
+
+test('The value key matches cells and precedes Add', async () => {
+  const message = tableOf(2, 3, { head: { caption: '', kinds: true, add: 'Add pile type', columns: [{}, {}, { kind: 'derived' }] },
+    rows: { 2: { more: [{ at: 1, kind: 'inherited' }] } } });
+  const { page, all, grid, cell, style, place } = await openTables(message, { width: 1600 });
+  const [key] = all('.table-caption .table-kinds'), [add] = all('.table-caption .button');
+  equal(key?.textContent, 'Typed · Inherited ↓ · Derived');
+  equal([key.nextElementSibling === add, !!(key.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING),
+    place(key).left === place(key.parentElement).left, place(key).right + place(add).height <= place(add).left], [true, true, true, true]);
+  equal(style(key).fontSize, '14px');
+  const look = e => [style(e).color, style(e).fontStyle, style(e).fontWeight];
+  equal([...key.children].map(look), [0, 1, 2].map(at => look(cell(2, at))));
+  equal([key, ...key.children].every(e => e.tabIndex < 0 && !e.hasAttribute('role')), true);
+  await painted(page);
+  page.sent.length = 0;
+  await click(key);
+  equal(page.sent, []);
+  page.say({ ...message, head: { ...message.head, kinds: false } });
+  equal(all('.table-kinds').length, 0);
+});
+
+test('The value key yields to Add beside Drawing', async () => {
+  const message = tableOf(2, 3, { head: { caption: '', kinds: true, add: 'Add pile type' } });
+  for (const width of [1100, 600]) {
+    const widths = { t: 'widths', v: 1, sidebar: { width: width === 600 ? 0 : 320, over: false, edge: null },
+      pane: { width: width === 600 ? 280 : 332, expanded: false, left: false, edge: null } };
+    const { page, all, place } = await openTables([widths, frame, { ...message, page: frame.open.page }, pane], { width });
+    draw(page, 'P1', SHEET);
+    await painted(page);
+    const [key] = all('.table-kinds'), [add] = all('.table-caption .button');
+    equal(key?.hidden, width === 600);
+    const button = place(add);
+    equal([add.textContent, button.right <= place(add.parentElement).right, add.scrollWidth <= add.clientWidth], ['Add pile type', true, true]);
+    page.say({ ...widths, pane: { ...widths.pane, width: 0 } });
+    await painted(page);
+    equal([place(key).width > 0, place(add).width, place(add).height], [true, button.width, button.height]);
+  }
+});
 
 const headingMessages = page => page.sent.filter(m => ['typed', 'select', 'open'].includes(m.t));
 
