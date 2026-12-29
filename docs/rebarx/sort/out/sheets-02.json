@@ -1,0 +1,260 @@
+{
+  "1153": [
+    {
+      "point": "A dimension's text is turned by the sign of its direction, where the task's rule compared the angle with 90 degrees",
+      "verdict": "done",
+      "why": "Upright's comment now states the rule: whether to turn is read off the direction's signs, which are exact, and not off the angle against pi/2, which a 32-bit Release build rounds a hair over for a line straight up.",
+      "file": "platform/mbi.drawing.core/DimensionLayout.cs",
+      "line": 278,
+      "quote": "which are exact, and not off the angle against"
+    },
+    {
+      "point": "The gap cut's test pins the cut from below only: any threshold from 2 up to 2.5 px passes",
+      "verdict": "small",
+      "why": "The test still lays out offsets of 2 and 2.5 px alone, so a cut anywhere from 2 up to under 2.5 px passes it; the 2.05 px case that would pin the constant is not there, and the constant has one source.",
+      "file": "platform/mbi.drawing.core/DimensionLayout.cs",
+      "line": 251,
+      "quote": "if (m <= Px(view, GapDip)) return null;"
+    }
+  ],
+  "1209": [
+    {
+      "point": "A malformed font is taken by the constructor and refused later, per call, by methods whose docs miss that exception",
+      "verdict": "small",
+      "why": "hmtx's and loca's sizes and a count of no advance are now refused in the constructor, and each method that can still refuse lists ArgumentException; but a chosen cmap subtable's header is not sized at load: one of two bytes is taken and fails in GlyphOf.",
+      "file": "platform/mbi.drawing.core/Pdf/TrueTypeFont.cs",
+      "line": 283,
+      "quote": "at <= cmap.Length - 2 && U16(cmap, at) == format"
+    },
+    {
+      "point": "The exception docs say 'at GlyphCount' where the rule says 'at or past'; the constructor's three exceptions have no tags",
+      "verdict": "small",
+      "why": "The docs still read 'below 0 or at GlyphCount' while the code refuses every glyph at or past it, and the constructor still gives only NotSupportedException an exception tag; the other two are named in prose alone.",
+      "file": "platform/mbi.drawing.core/Pdf/TrueTypeFont.cs",
+      "line": 191,
+      "quote": "<paramref name=\"glyph\"/> is below 0 or at <see cref=\"GlyphCount\"/>"
+    },
+    {
+      "point": "Small repetitions: a check made twice, a tag read twice, big-endian reads written out in the tests, a font parsed again",
+      "verdict": "small",
+      "why": "All four are as they were: Components checks the glyph that GlyphData checks again, the directory loop reads a record's tag twice, the tests read big-endian numbers inline, and one test parses Segoe UI again where it holds the font.",
+      "file": "platform/mbi.drawing.core/Pdf/TrueTypeFont.cs",
+      "line": 72,
+      "quote": "throw PastEnd(Tag(_data, record));"
+    },
+    {
+      "point": "No test steps over a component's eight-byte transform to find the next component",
+      "verdict": "done",
+      "why": "The test now sets the more-components flag on the two-by-two component, the last in its glyph, and holds that the walk then runs past the glyph's end and is refused; a walk that added nothing would return a fourth component.",
+      "file": "tests/Drawing.Core.Tests/Pdf/TrueTypeFontTests.cs",
+      "line": 440,
+      "quote": "Refused(() => runsOn.Components(2), GlyfTooShort);"
+    },
+    {
+      "point": "The fewer-than-12-bytes check has no test of its own: four zero bytes are refused as no font anyway",
+      "verdict": "small",
+      "why": "The check and its 4-byte case are as they were: those bytes have the signature 0, so the signature check refuses them too, and dropping the length check changes nothing the test sees; 8 bytes of a real signature are not tried.",
+      "file": "platform/mbi.drawing.core/Pdf/TrueTypeFont.cs",
+      "line": 58,
+      "quote": "if (data.Length < 12) throw NotFont();"
+    },
+    {
+      "point": "Three mutation survivors recorded as equivalent; a decreasing loca entry would pin one guard",
+      "verdict": "done",
+      "why": "A loca range that runs backwards is no longer clamped to empty but refused, and a test holds it; the other two survivors are records of no change and stay unheld, as the point accepts.",
+      "file": "tests/Drawing.Core.Tests/Pdf/TrueTypeFontTests.cs",
+      "line": 422,
+      "quote": "Refused(() => bad.GlyphData(0), GlyfTooShort);"
+    },
+    {
+      "point": "Record in the pull request's body the three tests added beyond the request's eight",
+      "verdict": "unclear",
+      "why": "This asks for a line in the body of PR #1158, not for code: the three tests are in the file, and only that page tells whether they were written down as added."
+    },
+    {
+      "point": "Three exception docs say a glyph is refused 'at GlyphCount'; the rule says 'at or past'",
+      "verdict": "small",
+      "why": "Advance, GlyphData, VerticalExtent and Components still document the refusal as 'at GlyphCount', while CheckGlyph refuses every glyph at or past the font's last.",
+      "file": "platform/mbi.drawing.core/Pdf/TrueTypeFont.cs",
+      "line": 219,
+      "quote": "<paramref name=\"glyph\"/> is below 0 or at <see cref=\"GlyphCount\"/>."
+    },
+    {
+      "point": "Refusals after construction, which the request does not name, are missing from the methods' exception docs",
+      "verdict": "done",
+      "why": "Each method that can still refuse a read now lists ArgumentException with its case: GlyphOf the cmap subtable, GlyphData and VerticalExtent a bad loca range, Components a malformed glyph; the exception still names \"data\".",
+      "file": "platform/mbi.drawing.core/Pdf/TrueTypeFont.cs",
+      "line": 177,
+      "quote": "cmap subtable passes the end of its table.</exception>"
+    },
+    {
+      "point": "Round 2 record: GlyphOf's lower clamp cannot be reached, so no test is to be asked for",
+      "verdict": "done",
+      "why": "The clamp is as the comment records and still as it was: both cmap lookups give 0 or more, so glyph >= 0 never fails; the comment asks for no test and no change.",
+      "file": "platform/mbi.drawing.core/Pdf/TrueTypeFont.cs",
+      "line": 184,
+      "quote": "return glyph >= 0 && glyph < _glyphCount ? (int)glyph : 0;"
+    }
+  ],
+  "1212": [
+    {
+      "point": "A selected dimension's text is drawn first in the halo colour, under the selection colour",
+      "verdict": "native",
+      "why": "The halo pass still leaves out labels and symbols alone, so a dimension passes it and its text is drawn in the halo colour, then again in the selection colour at the same place; the fringe keeps the halo hue and each glyph is drawn twice.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 181,
+      "quote": "visible.Where(primitive => !(primitive is Label) && !(primitive is Symbol))",
+      "web": {"file": "platform/mbi.window.web/app/src/drawing/drawing-view.ts", "line": 131, "quote": "if (layer === 'halo' && shape instanceof SVGTextElement && !shape.parentElement!.dataset.short) continue;"}
+    },
+    {
+      "point": "The culling test cannot tell a dimension's reach from none",
+      "verdict": "native",
+      "why": "The test is as it was: the dimension's bounds lie inside the near view and far outside the far one, so a dimension with no reach passes both asserts; the core's culling test holds a dimension half a pixel outside the device.",
+      "file": "tests/Platform.Tests/Drawing/DimensionTests.cs",
+      "line": 381,
+      "quote": "Assert.Equal(new[] { dimension }, Culling.Visible(layer, View(), 0));",
+      "web": {"file": "tests/Drawing.Core.Tests/CullingTests.cs", "line": 38, "quote": "Assert.True(Culling.Visible(layer, view, 0).Contains(shape),"}
+    }
+  ],
+  "1254": [
+    {
+      "point": "The cap height per em is a hard-coded font fact that no test ties to the reader that measures it",
+      "verdict": "small",
+      "why": "The constant now sits in Label and is still 1434 of 2048 by hand; no test compares it with the reader's CapHeight over UnitsPerEm, and the tests type 2048 / 1434 themselves.",
+      "file": "platform/mbi.drawing.core/Label.cs",
+      "line": 200,
+      "quote": "public const double CapHeightPerEm = 1434.0 / 2048;"
+    },
+    {
+      "point": "A comment says the CAD writer calls Hatching.Lines; the writer draws a native hatch pattern instead",
+      "verdict": "native",
+      "why": "SceneRenderer's comment still says the PDF and CAD writers call Hatching.Lines. SheetCad writes its own HATCH pattern, with the 45 degrees stated there and in Hatching; no public constant holds the angle.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 363,
+      "quote": "which the PDF and CAD writers also call (#1161)",
+      "web": "none"
+    },
+    {
+      "point": "Two scene layers whose names differ only round a hyphen or a refused character collapse into one CAD layer",
+      "verdict": "small",
+      "why": "LayerName still joins the role, a hyphen and the id without escaping a hyphen a name holds, and the writer's dictionary ignores case, so 'a-b' with 'c' and 'a' with 'b-c' give one layer, at the first one's weight; the real roles are dotted strings.",
+      "file": "platform/mbi.cad/SheetCad.cs",
+      "line": 150,
+      "quote": "foreach (char c in role + \"-\" + layerId) name.Append(c < ' ' ||"
+    },
+    {
+      "point": "A filter after Clipping.Loop repeats what the clipper already promises",
+      "verdict": "small",
+      "why": "The writer still keeps loops of three points or more after Clipping.Loop, which already returns an empty list for a loop of fewer than three; Hatching does the same.",
+      "file": "platform/mbi.cad/SheetCad.cs",
+      "line": 353,
+      "quote": "loops.Select(loop => Clipping.Loop(loop, window)).Where(loop => loop.Count >= 3).ToList();"
+    },
+    {
+      "point": "The writer's own dictionary of layers repeats the document's case-insensitive layer table",
+      "verdict": "small",
+      "why": "The private dictionary, keyed by name and ignoring case, is still a second index of the layers the document already holds by name; it cannot drift inside one Writer.",
+      "file": "platform/mbi.cad/SheetCad.cs",
+      "line": 182,
+      "quote": "private readonly Dictionary<string, Layer> layers = new Dictionary<string, Layer>(StringComparer.OrdinalIgnoreCase);"
+    },
+    {
+      "point": "Seven of a label's nine attachment points are never read back in a test",
+      "verdict": "small",
+      "why": "A theory now writes a label at each of the nine alignments but reads only its insert point; AttachmentPoint is read for the bottom and top centre alone, so the other seven mappings can change unseen.",
+      "file": "platform/mbi.cad/SheetCad.cs",
+      "line": 428,
+      "quote": "AttachmentPoint = Attachment(label.Alignment),"
+    },
+    {
+      "point": "The halo's background mask on a label has no test",
+      "verdict": "small",
+      "why": "No test reads BackgroundFillFlags or BackgroundScale, so a label's halo can be dropped, or its mask fixed at any scale, without a red test.",
+      "file": "platform/mbi.cad/SheetCad.cs",
+      "line": 435,
+      "quote": "text.BackgroundFillFlags = BackgroundFillFlags.UseBackgroundFillColor | BackgroundFillFlags.UseDrawingWindowColor;"
+    },
+    {
+      "point": "The rule that leaves out a label or a dimension anchored outside the viewport is untested",
+      "verdict": "small",
+      "why": "A label, a marker and a symbol anchored outside are now held to be left out, and a dimension with both ends outside; no dimension has one end inside and one outside, so a rule asking the first point alone would still pass.",
+      "file": "platform/mbi.cad/SheetCad.cs",
+      "line": 272,
+      "quote": "if (OnPaper(dimension.From) && OnPaper(dimension.To)) Measure(dimension, layer, paper);"
+    },
+    {
+      "point": "A cut arc and a partial arc are untested",
+      "verdict": "small",
+      "why": "A circle cut by the viewport is now held to come back as polylines inside the edge. A partial plain arc is written as a native ARC in one round-trip test, counted by type only; no test reads a plain ARC's start and end angles or gives it a negative sweep.",
+      "file": "platform/mbi.cad/SheetCad.cs",
+      "line": 321,
+      "quote": "Stroked(new CadArc(centre, radius, Turn(start), Turn(end)), layer, arc.Stroke, paper);"
+    },
+    {
+      "point": "A line type's dashes are checked by their total length only, so a pattern with no gap passes",
+      "verdict": "small",
+      "why": "The test still asserts only PatternLength, the sum of the segments' lengths, so every segment may be positive; the RX-DASHED segments are not read back as +6 and -4 DIP.",
+      "file": "tests/Platform.Tests/Cad/SheetCadTests.cs",
+      "line": 777,
+      "quote": "Assert.Equal((6 + 4) * 25.4 / 96, type.PatternLength, 9);"
+    },
+    {
+      "point": "The XRECORD's group code is asserted against the writer's own constant",
+      "verdict": "small",
+      "why": "The test still compares entry.Code with SheetCad.CoordinateSystemCode, so the constant can become 300 and the test passes; the key is compared with its own constant too, not with the literal.",
+      "file": "tests/Platform.Tests/Cad/SheetCadTests.cs",
+      "line": 788,
+      "quote": "Assert.Equal(SheetCad.CoordinateSystemCode, entry.Code);"
+    },
+    {
+      "point": "The hatch pattern's name and the text style's name are compared with the writer's own constants",
+      "verdict": "small",
+      "why": "Hatch45PatternName, TextStyleName and CoordinateSystemKey are still compared with the writer's own constants in the tests, so a rename in the writer passes and only a deletion fails.",
+      "file": "tests/Platform.Tests/Cad/SheetCadTests.cs",
+      "line": 650,
+      "quote": "Assert.Equal(SheetCad.Hatch45PatternName, lines.Pattern.Name);"
+    },
+    {
+      "point": "The Hatch45 offset check measures only the length",
+      "verdict": "done",
+      "why": "The test now asserts the pattern line's offset on x and on y apart from its length, and its base point on both axes, in phase with the scene's origin.",
+      "file": "tests/Platform.Tests/Cad/SheetCadTests.cs",
+      "line": 656,
+      "quote": "Assert.Equal(-6 * 25.4 / 96 / Math.Sqrt(2), line.Offset.X, 9);"
+    },
+    {
+      "point": "Dimension style names are checked only by their RX-DIM- prefix",
+      "verdict": "done",
+      "why": "The style names are now asserted whole, RX-DIM-3.5, RX-DIM-3.5-BELOW and RX-DIM-3.5-INSIDE; the count by prefix stays beside them.",
+      "file": "tests/Platform.Tests/Cad/SheetCadTests.cs",
+      "line": 307,
+      "quote": "Assert.Equal(\"RX-DIM-3.5-BELOW\", below.Name);"
+    },
+    {
+      "point": "The gate's SHOULD-1 and SHOULD-3 items, which the issue names by number",
+      "verdict": "unclear",
+      "why": "The issue gives them a few words only: solid fills written opaque, the cap-height scaling and the RX-DIM- prefix. Their statement is in the gate's comments on PR #1252, which the repository does not hold; in the code a solid fill is written at the screen's opacity."
+    },
+    {
+      "point": "The lineweight lookup sorts the whole LineWeightType enum on every entity",
+      "verdict": "small",
+      "why": "Nearest still takes the enum's values, filters, sorts and takes the first on every call, and Add calls it for each entity: some milliseconds a sheet, as the issue measured, and no wait a user sees.",
+      "file": "platform/mbi.cad/SheetCad.cs",
+      "line": 162,
+      "quote": "return Enum.GetValues(typeof(LineWeightType)).Cast<LineWeightType>().Where(w => (short)w >= 0)"
+    },
+    {
+      "point": "The ACadSharp 3.8.67 dimension-side limitation is worked around but not filed upstream",
+      "verdict": "unclear",
+      "why": "This asks for an issue on ACadSharp and a note on #1106, not for code; only those pages tell whether they were written. The swap of the two points is still in the writer, and the library is still 3.8.67."
+    },
+    {
+      "point": "Text is written as MTEXT where the study said TEXT with one text style",
+      "verdict": "small",
+      "why": "The writer writes every label as an MTEXT, and the study's line (docs/rebarx/phase2-approval-sheet.md:98) still says TEXT with one text style; the line to change is in that document, which this check does not read.",
+      "file": "platform/mbi.cad/SheetCad.cs",
+      "line": 420,
+      "quote": "var text = new MText"
+    }
+  ]
+}
