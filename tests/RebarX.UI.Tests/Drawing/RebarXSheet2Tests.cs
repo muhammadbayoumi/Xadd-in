@@ -621,11 +621,281 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
+        /// <summary>Ten uneven counts (#2594) leave room for both details and the reference to sheet 3.</summary>
+        [Fact]
+        public void Sheet2_TenUnevenCounts_KeepBothDetailsAndTheReference()
+        {
+            int[] ends = { 6000, 19500, 24500, 27000, 29500, 34000, 35500, 39000, 40000, 45000 };
+            int[] counts = { 20, 18, 16, 14, 22, 16, 22, 12, 18, 22 };
+            int[] sizes = { 25, 25, 20, 16, 32, 25, 32, 16, 12, 25 };
+            var sheet = CheckUneven(ends, counts, sizes);
+            var head = sheet.Find(RebarXSheet2.HeadDetailSlot);
+            var toe = sheet.Find(RebarXSheet2.ToeDetailSlot);
+            Near(154.52, RebarXSheet2.BlocksColumn.MinX - head.Paper.MinX);
+            Near(2, RebarXSheet2.BlocksColumn.MinX - head.Paper.MaxX);
+            Assert.True(toe.Paper.MaxY < head.Paper.MinY);
+            var reference = Assert.Single(sheet.Viewports[0].Scene.Layers.Single(l => l.Id == RebarXSheet2.SeeSectionsId).Primitives.OfType<Label>());
+            Assert.Equal("SECTIONS A TO J: SEE SHEET 3", reference.Text);
+            var font = SheetFont.Read(out _);
+            Assert.True(FontMeasure.OnPaper(reference, sheet.Viewports[0].Transform, font).MaxX < RebarXSheet2.BlocksColumn.MinX);
+            foreach (var view in new[] { head, toe })
+                foreach (var label in view.Scene.Layers.SelectMany(layer => layer.Primitives).OfType<Label>())
+                    Assert.True(view.Paper.Contains(FontMeasure.OnPaper(label, view.Transform, font)), label.Text);
+        }
+
+        /// <summary>Uneven cages from 18 to 45 m in half-metre steps, with six to ten counts.</summary>
+        [Fact]
+        public void Sheet2_UnevenCounts_KeepAllViewsClear()
+        {
+            var random = new Random(2594);
+            int[] bars = { 12, 16, 20, 25, 32 };
+            int standard = 0;
+            for (int pile = 0; pile < 60; pile++)
+            {
+                int n = random.Next(6, 11), length = random.Next(36, 91);
+                var ends = Enumerable.Range(1, length - 1).OrderBy(_ => random.Next()).Take(n - 1)
+                    .OrderBy(depth => depth).Concat(new[] { length }).Select(depth => depth * 500).ToArray();
+                var counts = new int[n];
+                var sizes = new int[n];
+                for (int i = 0; i < n; i++)
+                {
+                    do { counts[i] = 2 * random.Next(6, 12); } while (i > 0 && counts[i] == counts[i - 1]);
+                    sizes[i] = bars[random.Next(bars.Length)];
+                }
+                var sheet = CheckUneven(ends, counts, sizes);
+                Bounds head = sheet.Find(RebarXSheet2.HeadDetailSlot).Paper, toe = sheet.Find(RebarXSheet2.ToeDetailSlot).Paper;
+                if (toe.MaxY < head.MinY && Math.Abs(head.MaxX - head.MinX - 177.88) < 0.01) standard++;
+            }
+            // One under the other with the room for it, the head's detail keeps its standard width (#2594).
+            Assert.True(standard > 0);
+        }
+
+        private static PileTypeSchedule Crowded(int diameter, double? cap, int[] ends, int[] counts, int[] sizes, int[] bundles)
+            => Type(diameter, ends.Last(), ends.Select((end, i) =>
+                new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : ends[i - 1], end, counts[i], sizes[i], bundles[i] == 2 ? 2 : double.NaN)).ToArray(),
+                new[] { new SpiralZoneRow(0, "P1", 0, ends.Last(), 12, 150) }, cap, below: 100);
+
+        private static PileTypeSchedule Issue2875() => Crowded(2500, null,
+            new[] { 1000, 4000, 5500, 8000, 11500, 13500, 16500, 20000, 20500, 22000, 23500, 24500, 26000, 26500 },
+            new[] { 8, 24, 22, 16, 20, 18, 8, 10, 16, 20, 14, 20, 18, 24 },
+            new[] { 20, 32, 16, 25, 20, 16, 32, 20, 32, 12, 20, 16, 20, 25 },
+            new[] { 2, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 2 });
+
+        /// <summary>The bundle names on the issue pile stay inside the elevation.</summary>
+        [Fact]
+        public void Sheet2_2875_BundleNamesFit()
+        {
+            var type = Issue2875();
+            var sheet = RebarXSheet2.Of(type, Title, Notes, 4, "v1");
+            CheckColumn(sheet);
+            AssertClear(type, sheet);
+        }
+
+        // Pile numbers are one-based. Replay the same inputs without building schedules
+        // for the skipped piles when pinning one failure from the random run.
+        private static IEnumerable<PileTypeSchedule> HardPiles(int count, int skip = 0)
+        {
+            var random = new Random(2875);
+            int[] bars = { 12, 16, 20, 25, 32 };
+            for (int pile = 0; pile < count; pile++)
+            {
+                int n = random.Next(8, 15), length = random.Next(36, 91);
+                var ends = Enumerable.Range(1, length - 1).OrderBy(_ => random.Next()).Take(n - 1)
+                    .OrderBy(depth => depth).Concat(new[] { length }).Select(depth => depth * 500).ToArray();
+                var counts = new int[n];
+                var sizes = new int[n];
+                var bundles = new int[n];
+                for (int i = 0; i < n; i++)
+                {
+                    do { counts[i] = 2 * random.Next(4, 13); } while (i > 0 && counts[i] == counts[i - 1]);
+                    sizes[i] = bars[random.Next(bars.Length)];
+                    bundles[i] = random.Next(3) == 0 ? 2 : 1;
+                }
+                int diameter = new[] { 1200, 1500, 1800, 2200, 2500, 3000 }[random.Next(6)];
+                double? cap = random.Next(2) == 0 ? null : 800;
+                if (pile >= skip) yield return Crowded(diameter, cap, ends, counts, sizes, bundles);
+            }
+        }
+
+        private static PileTypeSchedule HardPile(int number) => HardPiles(number, number - 1).Single();
+
+        /// <summary>Where the main bars take the column, the sheet keeps its reference and warns.</summary>
+        [Fact]
+        public void Sheet2_2875_NarrowColumn()
+        {
+            var type = HardPile(237);
+            var sheet = RebarXSheet2.Of(type, Title, Notes, 4, "v1");
+            CheckColumn(sheet);
+            Assert.Null(sheet.Find(RebarXSheet2.HeadDetailSlot));
+            Assert.Null(sheet.Find(RebarXSheet2.ToeDetailSlot));
+            AssertClear(type, sheet);
+            var elevation = sheet.Find(RebarXSheet2.ElevationId);
+            Assert.DoesNotContain(elevation.Scene.Layers, l => l.Id.StartsWith("detail-box.", StringComparison.Ordinal));
+            var paper = sheet.Viewports[0];
+            var reference = Assert.Single(paper.Scene.Layers.Single(l => l.Id == RebarXSheet2.SeeSectionsId).Primitives.OfType<Label>());
+            Assert.Contains("SEE SHEET 3", reference.Text.Replace('\n', ' '));
+            Assert.True(OnPaper(paper, reference, SheetFont.Read(out _)).MaxX < RebarXSheet2.BlocksColumn.MinX);
+            string warning = RebarXSheet2.ScaleWarning(type, sheet);
+            Assert.Contains("head and toe", warning);
+            Assert.Contains("main bars", warning);
+            Assert.Contains("Count and Bars per bundle", warning);
+            Assert.Contains("Diameter", warning);
+        }
+
+        /// <summary>A real collision still stops the drawing.</summary>
+        [Fact]
+        public void Sheet2_2875_Collision()
+        {
+            var type = HardPile(119);
+            Assert.True(type.BarsCollide);
+            Assert.Throws<ArgumentException>(() => RebarXSheet2.Of(type, Title, Notes, 4, "v1"));
+        }
+
+        /// <summary>Uneven counts, pairs, caps and short zones in a repeatable sample.</summary>
+        [Fact]
+        public void Sheet2_2875_UnevenCounts()
+        {
+            foreach (var type in HardPiles(16))
+            {
+                var sheet = RebarXSheet2.Of(type, Title, Notes, 4, "v1");
+                AssertClear(type, sheet);
+            }
+        }
+
+        private static void CheckColumn(PlatformSheet sheet)
+        {
+            var view = sheet.Find(RebarXSheet2.ElevationId);
+            var parts = view.Scene.Layers.Single(l => l.Id == "annotation").Primitives;
+            double end = CheckLeaders(parts);
+            var font = SheetFont.Read(out _);
+            var labels = parts.OfType<Label>().Where(l => l.Alignment == LabelAlignment.MiddleLeft && l.Anchor.X > end)
+                              .OrderBy(l => l.Anchor.Y).ToArray();
+            Assert.NotEmpty(labels);
+            foreach (var label in labels)
+            {
+                Assert.Equal(RebarXSheet2.TextMm, label.Size);
+                Assert.True(view.Paper.Contains(FontMeasure.OnPaper(label, view.Transform, font)), label.Text);
+            }
+            for (int i = 1; i < labels.Length; i++)
+                Assert.True(view.Transform.ToPaper(labels[i].Anchor).Y - view.Transform.ToPaper(labels[i - 1].Anchor).Y
+                            >= RebarXSheet2.TextMm + 0.125 - Tolerance);
+        }
+
+        /// <summary>The extra height must not leave crossing leaders or clipped lines.</summary>
+        [Theory]
+        [InlineData(8)]
+        [InlineData(48)]
+        [InlineData(65)]
+        [InlineData(443)]
+        public void Sheet2_2875_StackedDetails(int number)
+        {
+            var type = HardPile(number);
+            var sheet = RebarXSheet2.Of(type, Title, Notes, 4, "v1");
+            AssertClear(type, sheet);
+            CheckColumn(sheet);
+            var head = Assert.IsType<Viewport>(sheet.Find(RebarXSheet2.HeadDetailSlot));
+            var toe = Assert.IsType<Viewport>(sheet.Find(RebarXSheet2.ToeDetailSlot));
+            Assert.True(head.Paper.Height > 114.25 && toe.Paper.Height > 91);
+            Near(2, RebarXSheet2.BlocksColumn.MinX - head.Paper.MaxX);          // clear of the blocks' frame
+            Near(2, RebarXSheet2.BlocksColumn.MinX - toe.Paper.MaxX);
+            Assert.True(head.Transform.Ratio <= 50);
+            Assert.Equal(head.Transform.Ratio, toe.Transform.Ratio);
+            foreach (var view in new[] { head, toe })
+            {
+                var font = SheetFont.Read(out _);
+                var parts = view.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
+                foreach (var label in parts.OfType<Label>())
+                    Assert.True(view.Paper.Contains(FontMeasure.OnPaper(label, view.Transform, font)), label.Text);
+                CheckLeaders(parts);
+            }
+        }
+
+        /// <summary>A leader from the cage's bottom rises clear of the words CAGE BOTTOM, which stand on its level.</summary>
+        [Theory]
+        [InlineData(10)]
+        [InlineData(12)]
+        [InlineData(19)]
+        public void Sheet2_2875_ToeLeadersClearTheLevel(int number)
+        {
+            var toe = RebarXSheet2.Of(HardPile(number), Title, Notes, 4, "v1").Find(RebarXSheet2.ToeDetailSlot);
+            var parts = toe.Scene.Layers.Single(l => l.Id == "toe.texts").Primitives;
+            Bounds words = OnPaper(toe, parts.OfType<Label>().Single(l => l.Text.StartsWith("CAGE BOTTOM", StringComparison.Ordinal)), SheetFont.Read(out _));
+            CheckLeaders(parts);
+            var leaders = parts.Zip(parts.Skip(1), (a, b) => a is Marker ? b as Polyline : null).Where(p => p != null).ToArray();
+            Assert.Contains(leaders, p => p.Points.Count == 5 || p.Points.Count == 4 && p.Points[1].Y > p.Points[0].Y);      // one starts under them
+            foreach (var leader in leaders)
+            {
+                var points = leader.Points.Select(toe.Transform.ToPaper).ToArray();
+                for (int i = 1; i < points.Length; i++)
+                    for (int k = 0; k <= 100; k++)
+                    {
+                        double x = points[i - 1].X + (points[i].X - points[i - 1].X) * k / 100, y = points[i - 1].Y + (points[i].Y - points[i - 1].Y) * k / 100;
+                        Assert.False(x > words.MinX && x < words.MaxX && y > words.MinY + 1.5 && y < words.MaxY, "A leader runs through the level's words.");
+                    }
+            }
+        }
+
+        /// <summary>A dot just over a level's words rises with the one under them, whose leader would cross its own at the face.</summary>
+        [Theory]
+        [InlineData(0.2)]
+        [InlineData(0.7)]
+        [InlineData(3)]
+        public void Sheet2_2875_LeadersOverTheLevel_DoNotCross(double over)
+        {
+            var bar = new EntityRef(PileEntities.Bar, "P1-01");
+            DetailCallout Name(string words, double x, double y) => new DetailCallout(bar, words, x, new List<(double Low, double High)> { (y, y) });
+            var parts = DetailParts.OrderedCallouts(new DetailParts.Paper(1), 20, 25, 12, 0,
+                new[] { Name("(01)", 12, over), Name("(02)", 18, -1), Name("(03)", 5, -3) }, under: 0).ToList();
+            CheckLeaders(parts);
+        }
+
+        // The slopes run between two common verticals. Their order at the dots
+        // must also be their order where they reach the words.
+        private static double CheckLeaders(IReadOnlyList<Primitive> parts)
+        {
+            var leaders = parts.Zip(parts.Skip(1), (a, b) => a is Marker ? b as Polyline : null)
+                               .Where(p => p != null).OrderByDescending(p => p.Points.Last().Y).ToArray();
+            Assert.NotEmpty(leaders);
+            // Not at the ends alone: no piece of one leader crosses a piece of another.
+            double Side(Point2 a, Point2 b, Point2 p) => (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X);
+            foreach (var one in leaders)
+                foreach (var other in leaders.TakeWhile(l => l != one))
+                    foreach (var (a, b) in one.Points.Zip(one.Points.Skip(1), (a, b) => (a, b)))
+                        foreach (var (c, d) in other.Points.Zip(other.Points.Skip(1), (c, d) => (c, d)))
+                            Assert.False(Side(a, b, c) * Side(a, b, d) < 0 && Side(c, d, a) * Side(c, d, b) < 0, "Two leaders cross.");
+            for (int i = 1; i < leaders.Length; i++)
+            {
+                Assert.True(leaders[i - 1].Points.First().Y > leaders[i].Points.First().Y);
+                Assert.True(leaders[i - 1].Points.Last().Y > leaders[i].Points.Last().Y);
+            }
+            return leaders[0].Points.Last().X;
+        }
+
+        private static PlatformSheet CheckUneven(int[] ends, int[] counts, int[] sizes)
+        {
+            var type = Type(2200, ends.Last(), ends.Select((end, i) =>
+                new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : ends[i - 1], end, counts[i], sizes[i])).ToArray(),
+                new[] { new SpiralZoneRow(0, "P1", 0, ends.Last(), 12, 150) }, below: 100);
+            var sheet = RebarXSheet2.Of(type, Title, Notes, 4, "v1");
+            AssertClear(type, sheet);
+            Assert.Equal(sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio);
+            Assert.NotNull(sheet.Find(RebarXSheet2.MainBarsSlot));
+            return sheet;
+        }
+
         [Fact]
         public void Sheet2_NothingOverlaps_AndAllInsideTheFrame()
         {
             PileTypeSchedule type = P1();
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
+            AssertClear(type, sheet);
+
+            // A notes block too tall for the column is refused by the stack, not drawn over another block.
+            Assert.ThrowsAny<ArgumentException>(() => RebarXSheet2.Of(type, Title, Enumerable.Repeat("NOTE", 200).ToList(), 3, "v1"));
+        }
+
+        private static void AssertClear(PileTypeSchedule type, PlatformSheet sheet)
+        {
             Bounds inside = SheetFrame.Inside(sheet.Size, SheetFrame.DefaultMarginMm);
 
             List<(string Id, Bounds Paper)> boxes = sheet.Viewports.Skip(1).Select(v => (v.Id, v.Paper))
@@ -639,9 +909,6 @@ namespace RebarX.UI.Tests.Drawing
                     double across = Math.Min(a.MaxX, b.MaxX) - Math.Max(a.MinX, b.MinX), up = Math.Min(a.MaxY, b.MaxY) - Math.Max(a.MinY, b.MinY);
                     Assert.False(across > Tolerance && up > Tolerance, boxes[i].Id + " overlaps " + boxes[j].Id);
                 }
-
-            // A notes block too tall for the column is refused by the stack, not drawn over another block.
-            Assert.ThrowsAny<ArgumentException>(() => RebarXSheet2.Of(type, Title, Enumerable.Repeat("NOTE", 200).ToList(), 3, "v1"));
         }
 
         [Fact]

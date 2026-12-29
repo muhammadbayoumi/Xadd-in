@@ -173,6 +173,109 @@ namespace Window.Pages.Tests
             }
         }
 
+        // Excel ended with unsaved work in the window. It starts again, the workbook is opened there, and the button is pressed: the first press is told before the work
+        // of last time is back, and the file as it is must not take its place (#2681).
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_press_as_the_window_begins_shows_the_unsaved_work_of_its_workbook(bool isItsOwn)
+        {
+            _one.Project.Set("types", "P1", "Diameter", 700);
+            _rig.CopyTimePasses();
+            var rig = new Rig(_rig);
+            var excel = new MadeUpExcel(rig.PileX.Format, rig.Files);
+            rig.Files.Put(Rig.Ramp);
+            excel.InFront = excel.Opens(isItsOwn ? Rig.TowerA : Rig.Ramp);
+            using (var places = new ProjectPlaces(rig.Projects, _window, excel))
+            {
+                // The disk takes its time.
+                var disk = new System.Threading.Tasks.TaskCompletionSource<object>();
+                rig.Copies.Slow = disk.Task;
+                places.Begin();
+                places.Pressed();
+                excel.InFront = null;
+                disk.SetResult(null);
+                Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return places.All.Count == (isItsOwn ? 1 : 2) && _window.Shown?.Path == (isItsOwn ? Rig.TowerA : Rig.Ramp); },
+                    TimeSpan.FromSeconds(20)), string.Join(", ", places.All.Select(a => a.Project.Path)) + "; shown " + _window.Shown?.Path);
+                OpenProject back = places.All.Single(a => a.Project.Path == Rig.TowerA).Project;
+                Assert.NotNull(back.CameBackFrom);
+                Assert.Contains(back.Edits.Current.Tables["types"].Rows, r => r["Diameter"] == CellValue.FromNumber(700));
+                Assert.Empty(places.Banners);
+            }
+        }
+
+        // The presses that waited, in the order they came. What the user began here meanwhile stays in front.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Presses_that_waited_for_the_unsaved_work_open_each_workbook_and_take_nobody_away_from_a_newer_choice(bool isNewer)
+        {
+            _one.Project.Set("types", "P1", "Diameter", 700);
+            _rig.CopyTimePasses();
+            var rig = new Rig(_rig);
+            var excel = new MadeUpExcel(rig.PileX.Format, rig.Files);
+            rig.Files.Put(Rig.Ramp);
+            var ramp = excel.Opens(Rig.Ramp);
+            var tower = excel.Opens(Rig.TowerA);
+            using (var places = new ProjectPlaces(rig.Projects, _window, excel))
+            {
+                var disk = new System.Threading.Tasks.TaskCompletionSource<object>();
+                rig.Copies.Slow = disk.Task;
+                places.Begin();
+                excel.InFront = ramp;
+                places.Pressed();
+                excel.InFront = tower;
+                places.Pressed();
+
+                // Its press counts, though it is closed by the time that comes to its turn.
+                ramp.Closes();
+                if (isNewer) Press(places.New);
+                disk.SetResult(null);
+                bool isThere = System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return places.All.Any(a => a.Project.Path == Rig.Ramp) && _window.Shown?.Path == Rig.TowerA; },
+                    TimeSpan.FromSeconds(isNewer ? 1 : 20));
+                Assert.Equal(!isNewer, isThere);
+                Assert.Equal(isNewer ? "Project 1" : "Tower A", _window.Shown.Name);
+                Assert.Contains(places.All, a => a.Project.Path == Rig.TowerA && a.Project.CameBackFrom != null);
+            }
+        }
+
+        // The page hung, so the X closed the window with no question, and the project stayed in the list. Nobody heard then that its workbook was closed without
+        // saving and opened again: the next window must not take the old values there for a change that the user made.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void The_next_window_keeps_the_unsaved_work_whatever_became_of_the_workbook_meanwhile(bool isOpenedAgain)
+        {
+            _one.Project.Set("types", "P1", "Diameter", 700);
+            Press(_one.OpenThere);
+            Assert.Contains("P1 700", There);
+            _places.Dispose();
+            Assert.Equal(0, _excel.Listeners);
+            if (isOpenedAgain)
+            {
+                Book.Closes();
+                _excel.Opens();
+                Assert.Contains("P1 600", There);
+            }
+
+            _excel.InFront = Book;
+            using (var next = new ProjectPlaces(_rig.Projects, _window, _excel))
+            {
+                _one = next.All.Single();
+                next.Begin();
+                next.Pressed();
+                Assert.True(System.Threading.SpinWait.SpinUntil(() => { _window.Run(); return _window.Shown == _one.Project; }, TimeSpan.FromSeconds(20)));
+                next.ComeBack();
+                _window.Run();
+                Assert.Contains("P1 700", Here);
+                Assert.Equal(("", "Unsaved changes"), (Says, _one.State.Text));
+                Press(_one.Save);
+                Assert.Contains("P1 700", File());
+                Assert.Contains("P1 700", There);
+                Assert.StartsWith("Saved", _one.State.Text);
+            }
+        }
+
         // P1's diameter is a formula there. What is typed here does not go over it, and the window says what stands.
         [Fact]
         public void A_formula_there_stands_and_the_window_says_so()
@@ -352,12 +455,158 @@ namespace Window.Pages.Tests
 
             Book.SaveAnswer = WriteResult.Fail(WriteOutcome.ReadOnly, "The workbook's file is read-only.");
             Press("Save again");
-            Assert.Equal("Tower A was not saved. Tower A.xlsx is read-only, so Excel can't save it. Make it writable, or use Save as. [Save again] [Save as…]", Says);
+            Assert.Equal("Tower A was not saved. Tower A.xlsx is read-only, so Excel can't save it. Make the file writable, then close it in Excel and open it again. Or use Save as. [Save again] [Save as…]", Says);
 
             Book.SaveAnswer = WriteResult.Written;
             Press("Save again");
             Assert.Equal((1, Here), (Book.Saves, File()));
             Assert.DoesNotContain("not saved", Says);
+        }
+
+        // A read-only workbook is left as it was: its cells, its result sheets and its questions (#2816). No call that writes reaches it, so it does not count as
+        // changed in Excel either.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_read_only_workbook_is_refused_before_anything_is_written_into_it(bool isSave)
+        {
+            Press(_one.OpenThere);
+            string was = File();
+            _one.Project.Set("types", "P2", "Diameter", 700);
+            Book.Sheets.Type("types", "P1", "Diameter", 650);
+            string there = There, questions = Book.Questions;
+            ProjectFileResults results = Book.Results;
+            (int, int, int) writes = Book.Writes;
+            Book.SaveAnswer = WriteResult.Fail(WriteOutcome.ReadOnly, "The workbook's file is read-only.");
+            int shown = Book.Shown, minimized = _window.Minimized;
+
+            Press(isSave ? _one.Save : _one.OpenThere);
+            Assert.Equal(isSave ? "Tower A was not saved. Tower A.xlsx is read-only, so Excel can't save it. Make the file writable, then close it in Excel and open it again. Or use Save as. [Save again] [Save as…]"
+                : "Tower A.xlsx is read-only, so Excel can't save it. Make the file writable, then close it in Excel and open it again. Or use Save as.",
+                string.Join(" / ", _one.Banners.Where(b => b.Text.Contains("read-only")).Select(b => b.Text + string.Concat(b.Actions.Select(a => " [" + a.Label + "]")))));
+            Assert.Equal(writes, Book.Writes);
+            Assert.Equal((there, questions, was, 0), (There, Book.Questions, File(), Book.Saves));
+            Assert.Same(results, Book.Results);
+            Assert.Equal((shown, minimized), (Book.Shown, _window.Minimized));
+
+            // Nothing is lost here, and what was typed there came in, and is told.
+            Assert.Contains("Read from Excel: 1 value changed in", Says);
+            Assert.Contains("P2 700", Here);
+            Assert.Contains("P1 650", Here);
+            Assert.Equal("Unsaved changes", _one.State.Text);
+
+            // Writable again.
+            Book.SaveAnswer = WriteResult.Written;
+            Press(_one.Save);
+            Assert.Equal((1, Here, Here), (Book.Saves, File(), There));
+            Assert.DoesNotContain("read-only", Says);
+        }
+
+        // Everything is in its cells, unsaved, and the file is marked then. A save writes the result sheets too, and those are not written either.
+        [Fact]
+        public void A_read_only_workbook_that_has_every_cell_gets_no_result_sheets()
+        {
+            _one.Project.Set("types", "P2", "Diameter", 700);
+            Press(_one.OpenThere);
+            (int, int, int) writes = Book.Writes;
+            Book.SaveAnswer = WriteResult.Fail(WriteOutcome.ReadOnly, "The workbook's file is read-only.");
+            Press(_one.Save);
+            Assert.Contains("is read-only, so Excel can't save it.", Says);
+            Assert.Equal((writes, 0), (Book.Writes, Book.ResultWrites));
+        }
+
+        // Its place on the network does not answer, or Excel says nothing. It can be read-only for all that is known, so nothing is written into it.
+        [Theory]
+        [InlineData(WriteOutcome.Failed, true)]
+        [InlineData(WriteOutcome.Failed, false)]
+        [InlineData(WriteOutcome.Busy, true)]
+        [InlineData(WriteOutcome.Busy, false)]
+        public void A_workbook_that_may_be_read_only_is_not_written_into_either(WriteOutcome outcome, bool isSave)
+        {
+            Press(_one.OpenThere);
+            _one.Project.Set("types", "P2", "Diameter", 700);
+            string there = There;
+            (int, int, int) writes = Book.Writes;
+            Book.CannotTell = WriteResult.Fail(outcome, "Nobody knows.");
+            Press(isSave ? _one.Save : _one.OpenThere);
+            Assert.StartsWith((isSave ? "Tower A was not saved. " : "") + (outcome == WriteOutcome.Busy ? "Excel is busy."
+                : "The file Tower A.xlsx can't be reached, so nothing was written into its workbook. Check its folder or the network, or use Save as."), Says);
+            Assert.DoesNotContain("again.", outcome == WriteOutcome.Busy ? "" : Says);
+            Assert.Equal((there, writes, 0), (There, Book.Writes, Book.Saves));
+            Assert.Contains("P2 700", Here);
+        }
+
+        // Every cell is there, and only the questions are not: the workbook had been protected as they were to be written.
+        [Fact]
+        public void A_read_only_workbook_keeps_its_questions()
+        {
+            Press(_one.OpenThere);
+            _one.Project.Set("types", "P1", "Diameter", 700);
+            Book.Sheets.Deletes("types", 0);
+            Book.Sheets.Adds("types", 0, ("Type", CellValue.FromText("P9")), ("Diameter", CellValue.FromNumber(600)));
+            Book.QuestionsAnswer = WriteResult.Fail(WriteOutcome.Locked, "The workbook is protected.");
+            Press(_one.OpenThere);
+            Assert.Equal((1, Here), (Book.QuestionWrites, There));
+            Assert.Single(_one.Project.Questions);
+            Book.QuestionsAnswer = WriteResult.Written;
+            Book.SaveAnswer = WriteResult.Fail(WriteOutcome.ReadOnly, "The workbook's file is read-only.");
+            (int, int, int) writes = Book.Writes;
+            Press(_one.OpenThere);
+            Assert.Contains("is read-only, so Excel can't save it.", Says);
+            Assert.Equal((writes, null), (Book.Writes, Book.Questions));
+        }
+
+        // K1 went, K2 took its name, and a new K2 is like the old one: every value stands there already, and the writing would still replace a row.
+        [Fact]
+        public void A_read_only_workbook_keeps_a_row_that_was_replaced_by_one_with_its_values()
+        {
+            _rig.Files.Put(Rig.Ramp, piles: new[] { "K1", "K2" });
+            _one = _places.Of(_rig.Opened(Rig.Ramp));
+            Press(_one.OpenThere);
+            _one.Project.Do(b => b.DeleteRow("piles", _one.Project.Row("piles", "K1")));
+            _one.Project.Rename("K2", "K1", "piles");
+            _one.Project.Do(b => b.InsertRow("piles", 1, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K2"), ["Type"] = CellValue.FromText("P1") }));
+            Book.SaveAnswer = WriteResult.Fail(WriteOutcome.ReadOnly, "The workbook's file is read-only.");
+            (int, int, int) writes = Book.Writes;
+            int shown = Book.Shown;
+            Press(_one.OpenThere);
+            Assert.Equal((writes, shown + 1), (Book.Writes, Book.Shown));
+        }
+
+        [Fact]
+        public void A_read_only_workbook_that_lacks_nothing_is_shown()
+        {
+            _excel.Opens();
+            Book.SaveAnswer = WriteResult.Fail(WriteOutcome.ReadOnly, "The workbook's file is read-only.");
+            Press(_one.OpenThere);
+            Assert.Equal((1, 1, ""), (Book.Shown, _window.Minimized, Says));
+            Assert.Equal((0, 0, 0), Book.Writes);
+        }
+
+        // Somebody marks the file in the moment between the question and the save. The cells are in the workbook by then. The file is as it was, the user is told, and
+        // the work is here still.
+        [Fact]
+        public void A_file_that_turns_read_only_as_it_is_saved_stays_as_it_was()
+        {
+            Press(_one.OpenThere);
+            string was = File();
+            _one.Project.Set("types", "P2", "Diameter", 700);
+            Book.SaveAnswer = WriteResult.Fail(WriteOutcome.ReadOnly, "The workbook's file is read-only.");
+            Book.TurnsReadOnly = true;
+            Press(_one.Save);
+            Assert.Equal("Tower A was not saved. Tower A.xlsx is read-only, so Excel can't save it. Make the file writable, then close it in Excel and open it again. Or use Save as. [Save again] [Save as…]", Says);
+            Assert.Equal((0, was, "Unsaved changes"), (Book.Saves, File(), _one.State.Text));
+            Assert.Contains("P2 700", There);
+            Assert.Contains("P2 700", Here);
+
+            // The next one is refused before it writes, and once the file can be written it takes everything.
+            Book.TurnsReadOnly = false;
+            _one.Project.Set("types", "P1", "Diameter", 650);
+            Press("Save again");
+            Assert.DoesNotContain("P1 650", There);
+            Book.SaveAnswer = WriteResult.Written;
+            Press("Save again");
+            Assert.Equal((1, Here, Here), (Book.Saves, File(), There));
         }
 
         // The sheet is protected, and the user closes the workbook: there is nothing to unprotect any more, and the next save writes the file here.

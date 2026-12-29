@@ -1,4 +1,4 @@
-# 25-spiral-in-the-cap: printed by RebarX at `d49ab880`
+# 25-spiral-in-the-cap: printed by RebarX at `f2435d5b`
 
 **Against expected.json: matches**
 

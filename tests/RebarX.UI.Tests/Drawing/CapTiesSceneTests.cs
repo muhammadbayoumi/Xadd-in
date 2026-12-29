@@ -63,6 +63,23 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Equal(int.Parse(expected) / 1000.0, Items<Polyline>(head, layer).Max(p => p.Bounds.MaxY), 6);
         }
 
+        /// <summary>Beside the pile, a zone's rings are told by the gaps in the pile: the ring in the cap is no part of them (#2858).</summary>
+        [Theory]
+        [InlineData(RingDistribution.FromTopWithBottomRing, 9000, 2000, "RING H20 @2000 \u00B7 9000")]
+        [InlineData(RingDistribution.EvenWithBothEnds, 9000, 2000, "RING H20 @1785 \u00B7 9000")]
+        [InlineData(RingDistribution.FromTop, 1500, 2000, "RING H20 @2000 \u00B7 1500")]   // one ring in the pile: the spacing typed
+        public void Ring_zone(RingDistribution rings, double zone, double spacing, string words)
+        {
+            var preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: 40, embedment: 75, bottomCover: 100, ringDistribution: rings, spiralIntoCap: true);
+            var type = PileSchedule.Build(new PileProject(preferences, new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, zone, 20, spacing) },
+                new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2, -11.1, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1500) })).Types.Single();
+            Assert.Contains(type.Rings, r => r.Placement.InCap);
+            var scene = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type));
+            Assert.Equal(words, Assert.Single(scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>(), d => d.Text.StartsWith("RING ")).Text);
+        }
+
         /// <summary>Check each segment, including the horizontal end of a bent leader.</summary>
         [Theory]
         [InlineData(1), InlineData(16), InlineData(24)]
@@ -105,6 +122,46 @@ namespace RebarX.UI.Tests.Drawing
             Assert.DoesNotContain(Items<Label>(view), l => l.Text.StartsWith("TOP ") || l.Text.StartsWith("(05") || l.Text.StartsWith("(07"));
             var diameter = Items<Dimension>(view).Single(d => d.Text == "\u00D81200");
             Assert.True(diameter.From.Y <= -9 && diameter.Offset < 0);
+        }
+
+        /// <summary>The toe detail's dashed box is open round the diameter's figure under the toe, and whole where the figure stands elsewhere (#2859).</summary>
+        [Theory]
+        [InlineData(true), InlineData(false)]
+        public void Toe_box(bool on)
+        {
+            var view = Sheet(1, on: on).Find(RebarXSheet2.ElevationId);
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            var figure = Items<Dimension>(view).Single(d => d.Text == "\u00D81200").Parts(view.Transform.View).OfType<Label>().Single();
+            Bounds text = RebarXSheet2Tests.OnPaper(view, figure, font);
+            var box = Items<Polyline>(view, "detail-box.toe").First();
+            Assert.Equal(!on, box.Closed);
+            var foot = box.Points.Select(view.Transform.ToPaper).ToArray();
+            if (!on) { Assert.Equal(4, foot.Length); return; }
+            Assert.Equal(6, foot.Length);
+            Assert.Equal(foot[0].Y, foot[5].Y, 6);
+            Assert.InRange(foot[0].Y, text.MinY, text.MaxY);                    // the foot is level with the figure
+            Assert.InRange(foot[0].X - text.MaxX, 0.5, 2);
+            Assert.InRange(text.MinX - foot[5].X, 0.5, 2);
+            foreach (var (a, b) in foot.Zip(foot.Skip(1), (a, b) => (a, b)))    // and no piece of the box meets it
+                Assert.False(Bounds.Of(new[] { a, b }).Intersects(text));
+        }
+
+        /// <summary>On a pile too narrow for its figure, the \u00D8, which reaches 4.89 mm over its anchor in Segoe UI, keeps under the leader of the toe detail (#2859).</summary>
+        [Theory]
+        [InlineData(600), InlineData(700)]
+        public void Narrow_figure_and_leader(double diameter)
+        {
+            var type = PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: 40, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", diameter, 100, 60000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 60000, 8, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 60000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 60000, 12, 2000) },
+                new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2, -62.1, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1500) })).Types.Single();
+            var view = PileBottomTests.Sheet(type).Find(RebarXSheet2.ElevationId);
+            var figure = Items<Dimension>(view).Single(d => d.Text == "\u00D8" + diameter);
+            var box = Items<Polyline>(view, "detail-box.toe").ToArray();
+            Assert.True(box[0].Closed);
+            double leader = view.Transform.ToPaper(box[1].Points[0]).Y - box[1].Stroke.Width / 2;
+            Assert.InRange(leader - view.Transform.ToPaper(figure.TextAt.Value).Y - 4.89, 0.1, 0.5);
+            Assert.Equal(figure.From.Y + figure.Offset, figure.TextAt.Value.Y, 6);      // the figure still stands on its line
         }
 
         /// <summary>Distinguish the two sets of turns in the shared detail.</summary>

@@ -217,11 +217,12 @@ namespace Platform.Tests.ProjectList
             return Refusal;
         }
 
-        public Task<IReadOnlyList<KeyValuePair<string, RecoveryCopy>>> TakeOverAsync()
+        public async Task<IReadOnlyList<KeyValuePair<string, RecoveryCopy>>> TakeOverAsync()
         {
+            await Slow.ConfigureAwait(false);
             if (Throws != null) throw Throws;
             List<KeyValuePair<string, RecoveryCopy>> found = Kept.Where(k => _owned.Add(k.Key)).OrderByDescending(k => k.Value.KeptAt).ToList();
-            return Task.FromResult<IReadOnlyList<KeyValuePair<string, RecoveryCopy>>>(found);
+            return found;
         }
     }
 

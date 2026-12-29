@@ -1,13 +1,11 @@
 #if DEBUG
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using mbi.gallery;
 using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbi.platform.projects;
@@ -16,16 +14,16 @@ using mbi.platform.window;
 using mbi.project.file;
 using mbi.window.core;
 using mbi.window.pages;
+using mbi.window.web;
 using mbi.window.webview;
 using mbiXaddin.Core;
-using Excel = Microsoft.Office.Interop.Excel;
 
 namespace mbiXaddin.PlatformBridge
 {
     /// <summary>
-    /// The web window from Excel, in a Developer build only (#2029, #2391): a product's pages on a copy of the workbook in front. The
-    /// copies stay in memory for as long as Excel runs, so what was typed is there when the window opens again. Nothing is written to a
-    /// workbook or to a file. A release build holds none of this file.
+    /// The web window from Excel, in a Developer build only (#2029, #2681): a product's window on real projects. A press shows the project of the workbook in front.
+    /// A project whose workbook is open is read from it and saved through it, and work that was not saved comes back after Excel's end. A release build holds none of
+    /// this file.
     /// </summary>
     internal static class WebWindowRun
     {
@@ -33,34 +31,43 @@ namespace mbiXaddin.PlatformBridge
 
         // Filled at the press (rule L5), so Excel's start loads none of it.
         private static Projects _projects;
+        private static RecoveryFolder _copies;
         private static IModuleLog _log;
+        // The window, and what lives as long as it does.
         private static ProductWindow _shown;
         private static WebEngine _engine;
         private static ClicksOnExcel _clicks;
-        // The projects the window shows, by their keys, and the Excel windows that went down for it, the last one pressed last.
-        private static HashSet<string> _keys;
+        private static ExcelBooks _books;
+        // The Excel windows that went down for it, the last one pressed last.
         private static List<IntPtr> _down;
-        // Opening a file, showing the window and starting the browser read messages, so a second press or Excel's end can come inside.
+        // Showing the window and starting the browser read messages, so a second press or Excel's end can come inside.
         private static bool _opening;
         private static bool _ended;
 
         /// <summary>
-        /// Opens the window on a copy of the workbook, or brings the open one to the front with it. Gives null when it is open, and else
-        /// why it is not, in words for the user.
+        /// Opens the window, or brings the open one to the front, with the project of the workbook in front (<see cref="ProductWindow.Pressed"/>). Gives null when it is
+        /// open, and else why it is not, in words for the user.
         /// </summary>
-        /// <param name="services">The shell's services: the held workbooks, the log, the hasher, the scheduler and the store of the windows' places.</param>
-        /// <param name="workbook">The workbook in front; null when none is.</param>
+        /// <param name="services">The shell's services: Excel and its workbooks, the log, the hasher, the scheduler and the store of the windows' places.</param>
         /// <param name="excel">The Excel window the press came from.</param>
         /// <param name="owner">The product whose pages are shown.</param>
+        /// <param name="store">Reads and writes the workbooks' tables.</param>
+        /// <param name="results">Writes their result sheets.</param>
         /// <param name="theme">Makes one source per window, shared by all its theme refreshes.</param>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public static string Open(ShellHostServices services, WorkbookRef workbook, IntPtr excel, IPagedProduct owner, Func<ThemeSignalSource> theme)
+        public static string Open(ShellHostServices services, IntPtr excel, IPagedProduct owner, IWorkbookTableStore store, IResultSheets results, Func<ThemeSignalSource> theme)
         {
-            if (_opening || _ended) return null;
+            if (_ended) return null;
+            if (_opening)
+            {
+                // Pressed again, in another workbook perhaps, while the first press opens the window.
+                _shown?.Pressed();
+                return null;
+            }
             _opening = true;
             try
             {
-                return OpenOn(services, workbook, excel, owner, theme);
+                return OpenOn(services, excel, owner, store, results, theme);
             }
             finally
             {
@@ -68,30 +75,7 @@ namespace mbiXaddin.PlatformBridge
             }
         }
 
-        internal static string FileOf(ShellHostServices services, WorkbookRef workbook, out Excel.Workbook book, out string path)
-        {
-            book = null;
-            path = null;
-            try
-            {
-                if (!services.ExcelAnchors.TryFindHeld(workbook, out book))
-                {
-                    if (workbook != null) return Unreadable;
-                    return services.ExcelAnchors.Resolve(null).Refusal == AnchorRefusal.ProtectedView
-                        ? "This workbook is in Protected View. Open a workbook outside Protected View, then press New window again."
-                        : "Open a workbook with RebarX's tables first, then press New window again.";
-                }
-                path = book.FullName;
-                if (string.IsNullOrEmpty(path)) return Unreadable;
-                return ProjectCopy.WhyNoFile(book.Path, path);
-            }
-            catch (Exception ex) when (ex is COMException || ex is InvalidComObjectException)
-            {
-                return Unreadable;
-            }
-        }
-
-        private static string OpenOn(ShellHostServices services, WorkbookRef workbook, IntPtr excel, IPagedProduct owner, Func<ThemeSignalSource> theme)
+        private static string OpenOn(ShellHostServices services, IntPtr excel, IPagedProduct owner, IWorkbookTableStore store, IResultSheets results, Func<ThemeSignalSource> theme)
         {
             // Before anything else of WebView2: Excel does not look for its loader in the add-in's folder.
             WebRuntime.UseLoader(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes",
@@ -102,40 +86,20 @@ namespace mbiXaddin.PlatformBridge
             // Closed by the user, unseen, and still waiting for its browser: it is no window to come back to. The page ends a browser
             // that has not answered by then, so this holds nothing.
             if (_shown?.Window.Opacity == 0) _shown.Window.Close();
-
-            problem = FileOf(services, workbook, out Excel.Workbook book, out string path);
-            if (problem != null) return problem;
-
-            // Excel can have begun to close while it was asked: nobody would end the projects then.
-            if (_ended) return null;
             if (_projects == null)
             {
                 _log = services.CreateLog("WebWindow");
+                _copies = new RecoveryFolder(Path.Combine(Paths.LocalRoot, "Unsaved"), _log);
                 _projects = new Projects(new[] { owner.Product }, new ProjectFiles(), services.Hasher, services.Scheduler, _log,
-                                         () => DateTimeOffset.Now, ShellContextValidation.Debounce);
+                                         () => DateTimeOffset.Now, ShellContextValidation.Debounce, _copies);
             }
 
-            var clock = Stopwatch.StartNew();
-            ProjectOpened opened = ProjectCopy.Open(_projects, path, project => _keys?.Contains(project.Key) == true);
-            // Excel began to close while the file was read.
-            if (_ended) return null;
-            if (opened.Project == null)
-            {
-                _log.Warning("The workbook was not opened: " + opened.Problem + ".");
-                return opened.Problem == FileProblem.NoTables && !book.Saved ? opened.Reason + "\n\n" + ProjectCopy.NotSaved : opened.Reason;
-            }
-
-            ProjectFileRead file = opened.Project.FileAsOpened;
-            _log.Info(string.Format(CultureInfo.InvariantCulture, "The workbook was {0} in {1} ms; {2} table(s) missing, {3} cell(s) not read.",
-                                    opened.WasOpen ? "open already" : "read", clock.ElapsedMilliseconds, file?.Missing.Count ?? 0, file?.Unread.Count ?? 0));
             NativeShellWindowApi api = NativeShellWindowApi.Instance;
-            if (_shown == null) OpenWindow(services, excel, owner, theme, opened.Project, api);
+            if (_shown == null) OpenWindow(services, excel, owner, store, results, theme, api);
             else
             {
-                Add(owner, opened.Project);
-                _shown.Show(opened.Project.Key);
-                if (_shown.Window.WindowState == System.Windows.Forms.FormWindowState.Minimized) api.Restore(_shown.Window.Handle);
-                api.Activate(_shown.Window.Handle);
+                _shown.Pressed();
+                _shown.Window.ComeInSight();
             }
 
             // It can have been closed while it opened, and Excel can have begun to close.
@@ -148,7 +112,8 @@ namespace mbiXaddin.PlatformBridge
             return null;
         }
 
-        private static void OpenWindow(ShellHostServices services, IntPtr excel, IPagedProduct owner, Func<ThemeSignalSource> theme, OpenProject project, IShellWindowApi api)
+        private static void OpenWindow(ShellHostServices services, IntPtr excel, IPagedProduct owner, IWorkbookTableStore store, IResultSheets results,
+                                       Func<ThemeSignalSource> theme, IShellWindowApi api)
         {
             _engine = new WebEngine(Path.Combine(Paths.ModulesDir, "web", "excel"), HoldWatch.Instance);
             try
@@ -157,9 +122,9 @@ namespace mbiXaddin.PlatformBridge
                 _shown = new ProductWindow(api, NativeDpiApi.Instance, NativeWindowFrameApi.Instance, _engine, services.Settings, _log, owner.Product.Name, excel, owner.Product.Id,
                                            theme().ThemeFor, owner.Product.Name, typeof(WebWindowRun).Assembly.GetName().Version.ToString(), NumberFormatInfo.CurrentInfo, font);
                 _shown.Window.ShowMark(owner.Product.Glyph);
-                _keys = new HashSet<string>(StringComparer.Ordinal);
                 _down = new List<IntPtr>();
-                // The page has disposed its view. The browser process can still be using the folder as it exits.
+                // After the window's own end, which lets go of the workbooks. The page has disposed its view. The browser process can still be using the folder as
+                // it exits.
                 _shown.Window.Disposed += (s, e) => ModuleGuard.Run(_log, "Ending the web window", () =>
                 {
                     List<IntPtr> down = _down;
@@ -171,29 +136,46 @@ namespace mbiXaddin.PlatformBridge
                     IntPtr last = down.LastOrDefault(api.IsWindow);
                     if (last != IntPtr.Zero) api.Activate(last);
                 });
-                Add(owner, project);
-                _clicks = new ClicksOnExcel(_shown.Window.Handle, _log);
+                _books = services.BooksOf(owner.Product.Format, store, results);
+                WebWindow web = _shown.Window;
+                _shown.Follow(new WindowProjects(_projects, project => PagesOf(owner, project, web), _books.Books));
+                _clicks = new ClicksOnExcel(web.Handle, _log);
+                // Before it is shown, so that it opens on the project.
+                _shown.Pressed();
                 _shown.Open();
             }
             catch
             {
-                _shown?.Window.Dispose();
-                Ended();
+                try { _shown?.Window.Dispose(); }
+                finally { Ended(); }
                 throw;
             }
         }
 
-        private static void Add(IPagedProduct owner, OpenProject project)
+        // A project's pages for the window, which ends them as the project leaves it. The list closes the project.
+        private static FrameProject PagesOf(IPagedProduct owner, OpenProject open, WebWindow window)
         {
-            if (_keys.Contains(project.Key)) return;
-            // Two files of one name in two folders are told apart by their folders.
-            Projects projects = _projects;
-            ProjectCopy.Add(_shown, project, owner, _log, () => projects.TitleOf(project));
-            // Last: one whose pages could not be made is tried again at the next press.
-            _keys.Add(project.Key);
+            var project = new WindowProject(open, (Validator)open.Findings, window, _log);
+            try
+            {
+                IProductPages pages = owner.CreatePages(project, open.Work);
+                return new FrameProject(project, pages, LucideIcons.ShapesOf(owner.Product.Glyph), ended: () =>
+                {
+                    try { pages.Dispose(); }
+                    finally { project.Dispose(); }
+                });
+            }
+            catch
+            {
+                project.Dispose();
+                throw;
+            }
         }
 
-        /// <summary>Closes the window as Excel ends, and then the copies, with what was typed in them.</summary>
+        /// <summary>
+        /// Closes the window as Excel ends, with no question, and then the projects. What was not saved in them comes back at the next start (the owner, #1956). Excel's
+        /// signals end after this, and the held workbooks last (<see cref="ModuleBridge.ShutdownAll"/>).
+        /// </summary>
         public static void Close()
         {
             _ended = true;
@@ -203,23 +185,42 @@ namespace mbiXaddin.PlatformBridge
             }
             finally
             {
+                // The window's end did this already, but where it failed: Excel's workbooks are not heard any more either way.
+                Ended();
                 if (_projects != null)
                 {
-                    _log.Info(string.Format(CultureInfo.InvariantCulture, "Excel ends: {0} of {1} project(s) held typed values.",
+                    _log.Info(string.Format(CultureInfo.InvariantCulture, "Excel ends: {0} of {1} project(s) have unsaved work, which comes back the next time.",
                                             _projects.All.Count(project => project.HasUnsavedWork), _projects.All.Count));
+                    KeepUnsaved();
                     _projects.Dispose();
                     _projects = null;
+                    _copies.Dispose();
+                    _copies = null;
                 }
+            }
+        }
+
+        // Excel waits for this, so it gets a few seconds: a save to a network place that does not answer never ends.
+        private static void KeepUnsaved()
+        {
+            try
+            {
+                if (!_projects.KeepUnsavedAsync().Wait(TimeSpan.FromSeconds(5))) _log.Warning("Excel ended before all unsaved work was written down. The copies from before stay.");
+            }
+            catch (AggregateException exception)
+            {
+                _log.Error("Unsaved work was not written down as Excel ended. The copies from before stay.", exception);
             }
         }
 
         private static void Ended()
         {
             _shown = null;
-            _keys = null;
             _down = null;
             _clicks?.Dispose();
             _clicks = null;
+            _books?.Dispose();
+            _books = null;
             _engine?.Dispose();
             _engine = null;
         }

@@ -112,6 +112,9 @@ namespace mbi.window.pages
             BookAnswer answer = null;
             string not = Not(() => answer = Project.GiveTo(book));
             if (not == null || answer.IsRestThere) return null;
+
+            // What to do is said already.
+            if (answer.Outcome == WriteOutcome.ReadOnly || answer.IsFileUnseen) return not;
             return not + (answer.Outcome == WriteOutcome.Busy || answer.Outcome == WriteOutcome.Locked || answer.Outcome == WriteOutcome.NoColumn ? " Then press " : " Press ") + OpenThere.Label + " again.";
         }
 

@@ -186,6 +186,68 @@ namespace Window.Web.Tests
             Assert.Contains("\"title\":\"Tower A\"", frame);
         }
 
+        // The cursor stands in a row that was emptied: the window keeps the line, the project has no row for it.
+        private OpenProject WithAnEmptiedRow()
+        {
+            var project = Start();
+            project.Edits.Submit(new EditBatch("Insert").InsertRow("ducts", 1, new Dictionary<string, CellValue> { ["Length"] = CellValue.FromNumber(3000) }));
+            Run();
+            string page = WindowFrame.PlaceOf(project.Key, "ducts");
+            JsonText To(string name) => WebMessages.Message(name).Add("page", page).Add("table", "ducts");
+            Say(To("select").Add("row", 2).Add("column", "Length").Add("here", true));
+            Say(To("clear").Add("edit", ++edit).Add("rows", "2").Add("columns", "6:Length"));
+            Run();
+            Assert.Equal("D-01", Assert.Single(project.Edits.Current.Tables["ducts"].Rows).Key);
+            Assert.Equal(1, project.Edits.Current.Tables["ducts"].BodyRowCount);
+            return project;
+        }
+
+        private async Task<string[]> SavedMarks()
+        {
+            using var other = List();
+            return (await other.OpenAsync(FileName)).Project.Edits.Current.Tables["ducts"].Rows.Select(row => row.Key + "=" + row["Length"].Number).ToArray();
+        }
+
+        [Fact]
+        public async Task A_save_beside_an_emptied_row_writes_no_row_for_it_and_the_next_value_goes_there()
+        {
+            var project = WithAnEmptiedRow();
+            Save();
+            Assert.False(project.HasUnsavedWork);
+            Assert.Equal(new[] { "D-01=4200" }, await SavedMarks());
+            Draft(project, "5000", 2);
+            Press("project.save");
+            Wait(() => !project.HasUnsavedWork);
+            Assert.Equal(new[] { "D-01=4200", "=5000" }, await SavedMarks());
+            Assert.Empty(errors);
+        }
+
+        [Fact]
+        public void Calculate_beside_an_emptied_row_takes_the_other_rows()
+        {
+            var project = WithAnEmptiedRow();
+            var button = Regex.Match(frame, "\"id\":\"calculate\"[^{}]*?\"press\":(\\d+)");
+            Assert.True(button.Success, frame);
+            Say(WebMessages.Message("press").Add("button", int.Parse(button.Groups[1].Value)).Add("confirmed", false));
+            Run();
+            Wait("Pressure loss calculated");
+            Assert.Single(project.Edits.Current.Tables["ducts"].Rows);
+            Assert.Empty(errors);
+        }
+
+        [Fact]
+        public async Task A_close_beside_an_emptied_row_asks_once_and_saves_the_rest()
+        {
+            WithAnEmptiedRow();
+            choice = FileName;
+            Press("project.close");
+            Wait("Save the changes to");
+            Press("action");
+            Wait(() => projects.All.Count == 0);
+            Assert.Equal(new[] { "D-01=4200" }, await SavedMarks());
+            Assert.Empty(errors);
+        }
+
         [Fact]
         public void A_dialog_that_fails_is_a_cancelled_one()
         {
@@ -376,13 +438,69 @@ namespace Window.Web.Tests
             Assert.Equal(2, (await other.OpenAsync(FileName)).Project.Edits.Current.Tables["ducts"].Rows.Count);
         }
 
+        /// <summary>The product's button was pressed in the spreadsheet program (#2681).</summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task A_press_in_the_program_shows_the_project_of_the_workbook_in_front(bool isPageReady)
+        {
+            using (var other = List())
+            {
+                var made = other.New(other.Products.Single());
+                Insert(made, "D-01");
+                Assert.Equal(FileProblem.None, (await other.SaveAsAsync(made, FileName, false)).Problem);
+            }
+            program = new Program { InFront = new Book { Path = FileName, TableNames = projects.Products.Single().Format.Tables.Select(t => t.DefaultName).ToList() } };
+
+            // Before the window has its list there is nothing to show it in.
+            talk.Pressed();
+            Assert.Equal(0, program.Fronts);
+            Follow();
+            if (isPageReady) Ready();
+            talk.Pressed();
+            Run();
+            if (!isPageReady) Ready();
+            Wait("\"title\":\"Tower A\"");
+            var project = projects.All.Single();
+            Assert.Equal(FileName, project.Path);
+
+            // Again, and in a workbook that is none of the product's: the window stays at what it shows.
+            talk.Pressed();
+            Run();
+            program.InFront = null;
+            talk.Pressed();
+            Run();
+            Assert.Same(project, projects.All.Single());
+            Assert.Contains("\"title\":\"Tower A\"", frame);
+
+            int asked = program.Fronts;
+            talk.Dispose();
+            talk.Pressed();
+            Assert.Equal(asked, program.Fronts);
+        }
+
+        private sealed class Book : IOpenBook
+        {
+            public string Path { get; set; }
+            public IReadOnlyCollection<string> TableNames { get; set; }
+            public ITableStore Cells => null;
+            public WriteResult ReadQuestions(out string questions) => throw new NotSupportedException();
+            public WriteResult WriteQuestions(string questions) => throw new NotSupportedException();
+            public string WriteResults(ProjectFileResults results) => throw new NotSupportedException();
+            public WriteResult CanSave() => throw new NotSupportedException();
+            public WriteResult Save() => throw new NotSupportedException();
+            public void Show() => throw new NotSupportedException();
+        }
+
         private sealed class Program : ISpreadsheet
         {
             internal readonly List<string> Found = new();
             public string Name => "Excel";
             public IOpenBook Find(string path) { Found.Add(path); return null; }
             public IReadOnlyList<IOpenBook> All(out bool isWhole) { isWhole = true; return Array.Empty<IOpenBook>(); }
-            public IOpenBook Front() => null;
+            internal IOpenBook InFront;
+            internal int Fronts;
+            public IOpenBook Front() { Fronts++; return InFront; }
             public BookOpening Open(string path) => BookOpening.Refused("No.");
             public event Action<IOpenBook> Saved, Closed;
             internal int Listeners => (Saved?.GetInvocationList().Length ?? 0) + (Closed?.GetInvocationList().Length ?? 0);

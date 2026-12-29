@@ -67,8 +67,21 @@ namespace mbi.window.webview
             {
                 // As long as there is a page, also once it is shown: a browser that hangs later has to be known when the window
                 // closes, or closing it holds Excel's thread. Only a page that is not ready yet can be given up.
+                if (_browser?.HasGone == true)
+                {
+                    BringBack(PageRepair.NewBrowser);
+                    return;
+                }
+
                 _browser?.Ask();
                 _window.BrowserAsked();
+                // The user waits for it: a new size would wait as long as the browser hangs. It is ended, and the page comes back.
+                if (_window.WaitsForBrowser && _browser?.Hangs == true)
+                {
+                    BringBack(PageRepair.NewBrowser);
+                    return;
+                }
+
                 if (!_ready && ++_waited >= Turns) StopWaiting();
             });
             _leaving.Tick += (s, e) => ModuleGuard.Run(_log, "Closing the page", Leave);
@@ -167,7 +180,7 @@ namespace mbi.window.webview
                     // window's own closing, before Disposed.
                     if (_window.Disposing || !ReferenceEquals(browser, _browser)) return;
                     _log.Error("The page did not open, start " + _starts + " of " + Most + ".", problem);
-                    Drop();
+                    LetGo();
                     if (_starts >= Most)
                     {
                         GiveUp("its browser did not start (" + problem.Message + ").");
@@ -293,14 +306,14 @@ namespace mbi.window.webview
         {
             if (_starts >= Most)
             {
-                Drop();
+                LetGo();
                 GiveUp("it was started " + Most + " times and did not stay open.");
                 return;
             }
 
             if (repair == PageRepair.NewBrowser)
             {
-                Drop();
+                LetGo();
                 ModuleGuard.Fire(_log, "Opening the page", StartAsync);
                 return;
             }
@@ -394,8 +407,15 @@ namespace mbi.window.webview
         private void StopWaiting()
         {
             _log.Warning("The page did not say that it is ready.");
-            Drop();
+            LetGo();
             GiveUp("it did not start within 30 seconds.");
+        }
+
+        // While the window stays: a new size that waited for this browser waits for nobody now.
+        private void LetGo()
+        {
+            Drop();
+            _window.BrowserAsked();
         }
 
         private void Drop()

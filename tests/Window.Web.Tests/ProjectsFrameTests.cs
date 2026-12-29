@@ -441,6 +441,7 @@ namespace Window.Web.Tests
             public WriteResult ReadQuestions(out string questions) => throw new NotSupportedException();
             public WriteResult WriteQuestions(string questions) => throw new NotSupportedException();
             public string WriteResults(ProjectFileResults results) => throw new NotSupportedException();
+            public WriteResult CanSave() => throw new NotSupportedException();
             public WriteResult Save() => throw new NotSupportedException();
             public void Show() => throw new NotSupportedException();
         }

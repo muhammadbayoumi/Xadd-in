@@ -795,6 +795,7 @@ namespace mbi.rebarx.core
         /// <param name="barPastSizeChange">Which bar runs on where the bar size changes.</param>
         /// <param name="addedBarsStart">Where longitudinal bars added going down start.</param>
         /// <param name="lapClearSpacing">How S-01 counts the bars at a lap.</param>
+        /// <param name="everyRingGap">Whether to report differences confined to the last ring gap.</param>
         /// <param name="ringDistribution">How a ring zone's rings are spread.</param>
         /// <param name="spiralEndTurns">The spiral's extra turns at its ends.</param>
         /// <param name="roundAsCode">
@@ -888,7 +889,8 @@ namespace mbi.rebarx.core
                                bool spiralIntoCap = false, double spiralIntoCapLength = double.NaN,
                                bool? transverseBelowHead = DefaultTransverseBelowHead,
                                ZoneLengths zoneLengths = ZoneLengths.BesideTheLine,
-                               VaryingLevels varyingLevels = VaryingLevels.HighestToLowest)
+                               VaryingLevels varyingLevels = VaryingLevels.HighestToLowest,
+                               bool everyRingGap = false)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -901,6 +903,7 @@ namespace mbi.rebarx.core
             AddedBarsStart = addedBarsStart;
             LapClearSpacing = lapClearSpacing;
             RingDistribution = ringDistribution;
+            EveryRingGap = everyRingGap;
             SpiralEndTurns = spiralEndTurns;
             TransverseBelowHead = transverseBelowHead;
             SpiralIntoCap = spiralIntoCap;
@@ -990,6 +993,9 @@ namespace mbi.rebarx.core
 
         /// <summary>How a ring zone's rings are spread; a value outside the enum is refused.</summary>
         public RingDistribution RingDistribution { get; internal set; }
+
+        /// <summary>Whether to report a differing last gap even when the other ring gaps match.</summary>
+        public bool EveryRingGap { get; }
 
         /// <summary>The spiral's extra turns at its ends; a value outside the enum is refused.</summary>
         public SpiralEndTurns SpiralEndTurns { get; internal set; }

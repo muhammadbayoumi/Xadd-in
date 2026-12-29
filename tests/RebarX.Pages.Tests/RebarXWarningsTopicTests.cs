@@ -41,7 +41,8 @@ namespace RebarX.Pages.Tests
                 else
                 {
                     Assert.Null(item.AlwaysText);
-                    Assert.Equal(new[] { "On", "Off" }, item.Options);
+                    Assert.Equal(item.Id == "Z-09" ? new[] { "Only where it matters", "Every difference", "Off" }
+                        : new[] { "On", "Off" }, item.Options);
                     Assert.Equal(0, item.Usual);
                 }
             }
@@ -72,6 +73,21 @@ namespace RebarX.Pages.Tests
             Assert.All(WarningChoices.Switchable, id =>
                 Assert.Equal(id == "P-06" || id == "S-01" ? 1 : 0, choices.Chosen(cell, id)));
             Assert.Equal("2 off · 17 always on", choices.Line(cell));
+        }
+
+        [Theory]
+        [InlineData("", 0)]
+        [InlineData("Z-12 on", 1)]
+        [InlineData("Z-09 off", 2)]
+        [InlineData("Z-09 off, Z-12 on", 2)]
+        public void Ring_spacing_writes_each_choice_cleanly(string text, int chosen)
+        {
+            var choices = Choices;
+            var cell = CellValue.FromText(text);
+            Assert.Equal(chosen, choices.Chosen(cell, "Z-09"));
+            Assert.Equal("", choices.With(cell, "Z-09", 0));
+            Assert.Equal("Z-12 on", choices.With(cell, "Z-09", 1));
+            Assert.Equal("Z-09 off", choices.With(cell, "Z-09", 2));
         }
 
         [Fact]

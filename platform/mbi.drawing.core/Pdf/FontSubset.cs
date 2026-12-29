@@ -37,6 +37,15 @@ namespace mbi.platform.drawing.pdf
             _unitsPerEm = unitsPerEm;
         }
 
+        internal static void CheckLicence(TrueTypeFont font)
+        {
+            int flags = font.EmbeddingFlags;
+            if ((flags & 0x000F) == 0x0002 || (flags & 0x0200) != 0)
+                throw new InvalidOperationException("The font's licence does not allow embedding its outlines.");
+            if ((flags & 0x0100) != 0)
+                throw new InvalidOperationException("The font's licence does not allow a subset.");
+        }
+
         /// <summary>
         /// The subset of <paramref name="font"/> that <paramref name="text"/> uses: glyph 0, the glyph of each of its code
         /// points, and every glyph a kept composite glyph names, followed until none is new.
@@ -52,11 +61,7 @@ namespace mbi.platform.drawing.pdf
             if (font == null) throw new ArgumentNullException(nameof(font));
             if (text == null) throw new ArgumentNullException(nameof(text));
 
-            int flags = font.EmbeddingFlags;
-            if ((flags & 0x000F) == 0x0002 || (flags & 0x0200) != 0)
-                throw new InvalidOperationException("The font's licence does not allow embedding its outlines.");
-            if ((flags & 0x0100) != 0)
-                throw new InvalidOperationException("The font's licence does not allow a subset.");
+            CheckLicence(font);
 
             // The distinct code points, in the order first seen, a high and a low surrogate joined into one.
             var codePoints = new List<int>();

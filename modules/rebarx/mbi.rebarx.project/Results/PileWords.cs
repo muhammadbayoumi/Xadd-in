@@ -162,6 +162,21 @@ namespace mbi.rebarx.ui.results
                                   : "Each zone has room for one gap only. In Cage, lengthen each zone until its Spacing fits, or enter a Spacing no larger than its gap.";
                     return true;
                 }
+                case PileRules.LastRingGapDiffers:
+                {
+                    int count = data.Count("zones");
+                    var gaps = new List<string>();
+                    for (int i = 1; i <= count; i++)
+                    {
+                        string n = i.ToString(CultureInfo.InvariantCulture);
+                        string typed = data.Typed("spacing" + n) + " mm", zone = " in the zone " + SpiralRange(data, n);
+                        gaps.Add(data.Typed("used" + n) + " mm" + (count == 1 ? zone + ". You entered " + typed : " instead of " + typed + zone));
+                    }
+                    title = data.Text("type") + "'s last ring gap is " + IssueWords.And(gaps) + ".";
+                    detail = "The room left at the end of " + (count == 1 ? "the" : "each")
+                             + " zone is less than one spacing, so its last gap is shorter. No ring is missing.";
+                    return true;
+                }
                 case PileRules.BarsOutsideZone:
                 {
                     string problem = data.Text("problem");
