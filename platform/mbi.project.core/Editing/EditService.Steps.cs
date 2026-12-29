@@ -24,10 +24,21 @@ namespace mbi.platform.editing
         /// Tells the steps which names in a table can be another row's by now, as a join with another program's work leaves them (#2415). A step
         /// finds its rows by name, so one that has such a name is refused from here on, as over any other change: it could write in that other row.
         /// </summary>
-        internal void NamesAnother(string tableId, ICollection<string> names)
+        /// <param name="tableId">The table.</param>
+        /// <param name="names">Those names.</param>
+        /// <param name="isSame">Whether the table holds what it held, its rows in their places.</param>
+        internal void NamesAnother(string tableId, ICollection<string> names, bool isSame)
         {
-            foreach (TableStep part in _undo.Concat(_redo).SelectMany(s => s.Tables).Where(t => t.TableId == tableId))
-                if (part.Sets.Select(s => s.Row.Row.Key).Concat(part.Inserted.SelectMany(g => g.Keys)).Any(names.Contains)) part.IsOfAnother = true;
+            foreach (List<Step> steps in new[] { _undo, _redo })
+            {
+                // The last step goes first, and can give its row a name that other rows have too: in the steps before it, that name tells no row any more.
+                var repeated = new HashSet<string>(TableReading.KeyComparer);
+                foreach (TableStep part in Enumerable.Reverse(steps).SelectMany(s => s.Tables).Where(t => t.TableId == tableId))
+                {
+                    if (part.Sets.Select(s => s.Row.Row.Key).Concat(part.Inserted.SelectMany(g => g.Keys)).Any(n => names.Contains(n) || repeated.Contains(n))) part.IsOfAnother = true;
+                    if (!isSame) repeated.UnionWith(part.SharedKeys);
+                }
+            }
         }
 
         /// <summary>One gesture to undo or redo: what its batch wrote in each table.</summary>

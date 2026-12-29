@@ -1032,6 +1032,23 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(after, Here("piles"));
         }
 
+        // The formula takes the first pile's mark away and gives it to the second, and no other pile is there.
+        [Fact]
+        public void Undo_never_writes_in_a_row_that_got_its_rows_mark_where_that_has_none()
+        {
+            foreach (int row in new[] { 2, 1, 0 }) GoneHere("piles", row);
+            _excel.Formula = ("piles", "Mark", r => r["Level"].Equals(CellValue.FromNumber(-5)) ? CellValue.FromText("K5") : CellValue.Empty);
+            Meets();
+            _project.WriteTo(_excel);
+            _project.Do(b => b.InsertRow("piles", 0, new Dictionary<string, CellValue> { ["Mark"] = CellValue.FromText("K5"), ["Type"] = CellValue.FromText("P1"), ["Level"] = CellValue.FromNumber(-4) }));
+            _project.Do(b => b.InsertRow("piles", 1, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("P2"), ["Level"] = CellValue.FromNumber(-5) }));
+            _project.Do(b => b.Set("piles", new RowRef("K5", _project.Edits.Current.Tables["piles"].Rows[0].SheetRow), "Type", CellValue.FromText("P2")));
+            _project.WriteTo(_excel);
+            Assert.Equal("_ P2 -4; K5 P2 -5", Here("piles"));
+            Assert.Equal(EditRefusal.Conflict, _project.Edits.Undo().Refusal);
+            Assert.Equal("_ P2 -4; K5 P2 -5", Here("piles"));
+        }
+
         // The formula gives no mark before the pile has a type, and K99 is all that was typed. It is not lost without a word.
         [Fact]
         public void A_mark_that_a_formula_leaves_blank_is_told()

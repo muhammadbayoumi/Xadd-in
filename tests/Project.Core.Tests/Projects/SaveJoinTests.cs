@@ -653,6 +653,51 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(after, Rows(_project.Tables.ContentOf("piles")));
         }
 
+        // Of two piles of one mark, one is edited here and then renamed, and Excel puts them the other way round. Undo gives it its mark again, and
+        // from then on nothing tells the two apart: the edit before is not undone.
+        [Fact]
+        public void A_step_is_not_undone_once_a_later_one_gave_its_row_a_repeated_name_again()
+        {
+            _rig.Projects.Close(_project);
+            Excel(piles: "K1 P1 -1; K1 P2 -2");
+            _project = _rig.Opened();
+            void Set(string header, CellValue value) => _project.Do(b => b.Set("piles", new RowRef("K1", _project.Edits.Current.Tables["piles"].Rows[0].SheetRow), header, value));
+            Set("Level", CellValue.FromNumber(-2));
+            Set("Mark", CellValue.FromText("K4"));
+            Saved();
+            Excel(piles: "K1 P2 -2; K4 P1 -2");
+            Assert.Equal(FileProblem.None, Save().Result.Problem);
+            _project.TakeIn();
+            Assert.Equal("K1 P2 -2; K4 P1 -2", Rows(_project.Tables.ContentOf("piles")));
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.Equal(EditRefusal.Conflict, _project.Edits.Undo().Refusal);
+            Assert.Equal("K1 P2 -2; K1 P1 -2", Rows(_project.Tables.ContentOf("piles")));
+        }
+
+        // Two saves join one after the other before the window takes anything in, and the piles stay as they are through both.
+        [Theory]
+        [InlineData("K1 P1 {0}; K1 P2 -2")]
+        [InlineData("_ P1 {0}; K1 P2 -2")]
+        public void A_step_in_a_table_that_two_joins_left_alone_is_undone(string piles)
+        {
+            _rig.Projects.Close(_project);
+            Excel(piles: string.Format(piles, -1));
+            _project = _rig.Opened();
+            RowSnapshot first = _project.Edits.Current.Tables["piles"].Rows[0];
+            _project.Do(b => b.Set("piles", new RowRef(first.Key, first.SheetRow), "Level", CellValue.FromNumber(-5)));
+            Excel("P1 600 155; P2 700 200", piles: string.Format(piles, -1));
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> one = Save(), two = Save();
+            Release(one);
+            Excel("P1 600 160; P2 700 200", piles: string.Format(piles, -5));
+            Release(two);
+            Assert.Equal((FileProblem.None, FileProblem.None), (one.Result.Problem, two.Result.Problem));
+            _project.TakeIn();
+            Assert.Equal("P1 600 160; P2 700 200", Rows(_project.Tables.ContentOf("types")));
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.Equal(string.Format(piles, -1), Rows(_project.Tables.ContentOf("piles")));
+        }
+
         // Excel puts a pile of the same mark in the place of the one edited here, with the same level, and deletes another.
         [Fact]
         public void A_step_is_not_undone_in_a_new_row_of_its_rows_name()
