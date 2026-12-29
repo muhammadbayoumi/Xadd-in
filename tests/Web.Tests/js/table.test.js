@@ -1265,6 +1265,29 @@ test('Cut-off is whole at 1100 beside the plan', async () => {
   }
 });
 
+test('Toe is whole at 1100 beside the plan, with every heading', async () => {
+  for (const count of [4, 500]) for (const theme of ['clay.light', 'supabase.dark', 'contrast']) {
+    const { page, card, cell, head, bin, place, wrong } = await openPiles(count, 1100, 640, theme), at = [count, theme];
+    equal([at, cell(1, 5).dataset.cut, cell(2, 5).dataset.cut, place(cell(1, 5)).right <= bin().left + 0.5, card.dataset.tight, wrong()], [at, undefined, undefined, true, 'more', []]);
+    equal([at, bin().width >= 24], [at, true]);
+    for (const each of head().filter(each => each.textContent).slice(0, 6)) {
+      const range = page.document.createRange();
+      range.selectNodeContents(each.firstElementChild);
+      const words = range.getBoundingClientRect(), box = place(each);
+      equal([at, each.textContent, words.left >= box.left, words.right <= box.right + 0.5, words.top >= box.top, words.bottom <= box.bottom], [at, each.textContent, true, true, true, true]);
+    }
+  }
+});
+
+test('Columns stand closer only where one more is whole for it', async () => {
+  // At 600 by 400 with no pane the same table has room for as many either way, or for more: the card says which it took.
+  for (const width of [1600, 600]) {
+    const { card, cell, bin, place } = await openPiles(4, width, 400, 'clay.light');
+    const seen = [0, 1, 2, 3, 4, 5, 6, 7, 8].filter(at => place(cell(1, at)).right <= bin().left + 0.5).length;
+    equal([width, card.dataset.tight === 'more', seen >= (width === 1600 ? 9 : 6)], [width, width === 600 && card.dataset.tight === 'more', true]);
+  }
+});
+
 test('The mark keeps off a sign in a narrow strip', async () => {
   const { page, cell, bin, place, wrong } = await openPiles(4, 600, 400, 'clay.light'), start = 600 - (bin().left - place(cell(2, 4)).left);
   for (let seen = 46; seen >= 4; seen -= 3) {

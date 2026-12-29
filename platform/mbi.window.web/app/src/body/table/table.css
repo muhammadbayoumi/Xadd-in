@@ -85,6 +85,11 @@
 /* The columns lack room. The cells give up a little, so that no scrollbar comes for it, or more is in sight beside one. */
 .table-card[data-tight] { --cell: 6px; }
 
+/* Closer still, where that brings one more column whole into sight: table.ts sets --cell, a long heading takes two lines, and a sign
+   stands 3 nearer to its side, as far from the words as before. */
+.table-card[data-tight="more"] { --nearer: 3px; }
+.table-card[data-tight="more"] .table-grid th > span { white-space: normal; }
+
 .table-none,
 .table-empty > td {
   color: var(--color-muted-foreground);
@@ -132,14 +137,14 @@
   padding-left: var(--begin);
 }
 
-.table-grid [data-side="right"]:not([data-choice]) svg[data-sign] { left: 7px; right: auto; }
+.table-grid [data-side="right"]:not([data-choice]) svg[data-sign] { left: calc(7px - var(--nearer, 0px)); right: auto; }
 
 .table-grid td[data-leading] { padding-left: calc(20px + var(--cell)); }
-.table-grid td[data-leading] svg[data-sign] { left: 7px; right: auto; }
+.table-grid td[data-leading] svg[data-sign] { left: calc(7px - var(--nearer, 0px)); right: auto; }
 
 .table-grid [data-choice] { --end: calc(23px + var(--cell)); padding-right: var(--end); }  /* the arrow is 28 wide, 3 in */
 .table-grid [data-choice][data-room] { --end: calc(43px + var(--cell)); }
-.table-grid [data-choice] svg[data-sign] { right: 31px; }
+.table-grid [data-choice] svg[data-sign] { right: calc(31px - var(--nearer, 0px)); }
 
 .table-card .dropdown-chevron {
   position: absolute;
@@ -362,7 +367,7 @@
 .table-grid svg[data-sign] {
   position: absolute;
   top: 9px;
-  right: 8px;
+  right: calc(8px - var(--nearer, 0px));
   width: 16px;
   height: 16px;
 }

@@ -39,12 +39,14 @@ const minimumView = 2 * rowHeight; // The heading and one whole row.
 const around = 8; // Rows kept in the page above and below those in view.
 const pad = 16; // A cell's two sides.
 const spare = 4; // What each cell gives up of them where the columns lack room, for no scrollbar or for more in sight beside it: table.css, data-tight.
+const closer = [8, 7, 6]; // And where that is still not enough, the most that brings one more column whole into sight (issue 2543).
 const signRoom = 20; // The sign, and what is free before it.
 const arrowRoom = (column: Column) => choices(column) ? 23 : 0; // Up to the arrow, which is 28 wide and stands 3 in from the cell's edge.
 // A number stands at the right, and its sign in the free room before it. Every other sign stands after its text.
 const signBefore = (column: Column, side: string = column.side) => side === 'right' && !choices(column);
 const leastWidth = 40;
 const leftWidth = 34; // The narrow column with the new row's star.
+const closeLeft = 18, closeBin = 24; // It, and the bin's, where the columns stand closer: the star is 16, and a press needs 24.
 const nameShare = 0.3; // Most of the width that the first column keeps while the others scroll: today's window (issue 1850).
 const still = 4; // How far a hand moves in a click that is no drag: Windows' own SM_CXDRAG at 100 %.
 const dragTime = 50; // Between two steps of a drag that has left the table.
@@ -133,7 +135,7 @@ export class Table {
   private head!: Head;
   private readonly problems: Problems;
   private pressedBin?: HTMLButtonElement;
-  private get actionWidth() { return this.head.deletes ? rowHeight : 0; }
+  private get actionWidth() { return this.head.deletes ? (this.nearer ? closeBin : rowHeight) : 0; }
 
   private readonly caption: HTMLElement;
   private readonly lists: HTMLElement[] = [];
@@ -170,6 +172,9 @@ export class Table {
   private titleRoom = 0;
   private fitted = '';
   private sides = pad;
+  // The columns stand closer than data-tight has them, with a long title on two lines. That one's least width, for each column.
+  private nearer = false;
+  private folded: number[] = [];
   private readonly picked = new Selection();
   private id = '';
   private error = false;
@@ -824,6 +829,11 @@ export class Table {
   private measure() {
     this.widths.clear();
     this.titles = this.columns.map(({ title }) => Math.max(leastWidth, Math.ceil(this.widthOf(title, this.fonts.head)) + 1 + pad));
+    this.folded = this.columns.map(({ title }) => {
+      const words = title.split(' '), wide = (part: string[]) => this.widthOf(part.join(' '), this.fonts.head);
+      const least = Math.min(wide(words), ...words.slice(1).map((_, at) => Math.max(wide(words.slice(0, at + 1)), wide(words.slice(at + 1)))));
+      return Math.max(leastWidth, Math.ceil(least) + 1 + pad);
+    });
     this.least = this.columns.map(() => 0);
     this.signed = this.columns.map(({ mark }) => mark !== undefined);
     for (const row of this.rows.values()) {
@@ -841,8 +851,8 @@ export class Table {
   }
 
   // The title takes no room for a sign or an arrow that only the cells have, where it and they stand at different sides.
-  private wide(at: number, text: number) {
-    const column = this.columns[at], body = text > pad + 1 ? text : leastWidth, room = (this.signed[at] ? signRoom : 0) + arrowRoom(column), title = this.titles[at];
+  private wide(at: number, text: number, titles = this.titles) {
+    const column = this.columns[at], body = text > pad + 1 ? text : leastWidth, room = (this.signed[at] ? signRoom : 0) + arrowRoom(column), title = titles[at];
     return signBefore(column) || (column.side === 'left' && choices(column)) ? Math.max(title + (column.mark ? signRoom : 0), body + room) : Math.max(title, body) + room;
   }
 
@@ -861,11 +871,38 @@ export class Table {
   }
 
   private fitColumns() {
-    const left = this.numbered ? leftWidth : 0, room = this.card.clientWidth - left - this.actionWidth;
-    const least = this.least.map((width, at) => this.wide(at, width));
-    const full = least.reduce((sum, width) => sum + width, 0), tight = full > room;
-    if (tight) least.forEach((width, at) => (least[at] = width - spare));
-    const all = tight ? full - spare * least.length : full;
+    const sumOf = (widths: number[]) => widths.reduce((sum, width) => sum + width, 0), view = this.card.clientWidth, bin = this.head.deletes ? rowHeight : 0;
+    let left = this.numbered ? leftWidth : 0, room = view - left - bin, least = this.least.map((width, at) => this.wide(at, width)), sides = pad;
+    const tight = sumOf(least) > room;
+    if (tight) {
+      least = least.map((width) => width - spare);
+      sides = pad - spare;
+    }
+    // How many columns are whole in sight before any scroll.
+    const whole = (widths: number[], free: number) => {
+      const first = Math.min(widths[0], Math.floor(view * nameShare));
+      let count = 0;
+      for (let end = first; end <= free && count < widths.length; end += widths[++count] ?? 0);
+      return count;
+    };
+    this.nearer = false;
+    if (tight && sumOf(least) > room) {
+      const near = view - (left && closeLeft) - (bin && closeBin);
+      let most = whole(least, room);
+      for (const each of closer) {
+        const widths = this.least.map((width, at) => this.wide(at, width, this.folded) - pad + each), count = whole(widths, near);
+        if (count <= most) continue;
+        most = count;
+        least = widths;
+        sides = each;
+        this.nearer = true;
+      }
+      if (this.nearer) {
+        left &&= closeLeft;
+        room = near;
+      }
+    }
+    const all = sumOf(least);
     // The first column stays while the others scroll, so it keeps to its share where they do.
     const most = Math.floor(this.card.clientWidth * nameShare), cut = all > room && least[0] > most;
     if (cut) least[0] = most;
@@ -878,18 +915,19 @@ export class Table {
       end = Math.round((share / sum) * free);
       return end - start;
     });
-    const widths = [...(this.numbered ? [leftWidth] : []), ...(cut ? [most] : []), ...wide];
+    const widths = [...(left ? [left] : []), ...(cut ? [most] : []), ...wide];
     this.grid!.style.setProperty('--view', `${this.card.clientWidth}px`);
     // Only consecutive keys from the left stay. Even when the widths do not change, the card may cross the halfway point.
     const starts = widths.slice(left ? 1 : 0).reduce((all, width) => [...all, all.at(-1)! + width], [left]);
     let keys = 0;
     while (keys < this.columns.length && this.head.keys?.includes(keys)) keys++;
     const fixed = keys > 1 && starts[keys] <= this.card.clientWidth / 2 ? keys : 1;
-    const now = `${widths.join()}|${this.signed.join()}|${cut}|${tight}|${fixed}`;
+    const now = `${widths.join()}|${this.signed.join()}|${cut}|${sides}|${this.nearer}|${fixed}`;
     if (now === this.fitted && this.cols[0]?.style.width) return;
     this.fitted = now;
-    this.sides = tight ? pad - spare : pad;
-    this.card.toggleAttribute('data-tight', tight);
+    this.sides = sides;
+    set(this.card, 'data-tight', this.nearer ? 'more' : tight ? '' : undefined);
+    this.card.style.setProperty('--cell', this.nearer ? `${sides / 2}px` : '');
     this.starts = starts;
     if (this.actionWidth) widths.push(this.actionWidth);
     widths.forEach((width, index) => (this.cols[index].style.width = `${width}px`));
@@ -1016,8 +1054,9 @@ export class Table {
   // Whether a cell's sign is whole in sight, with room for the mark beside it where the number has one. Its places are table.css's.
   private signShows(cell: Cell, at: number, left: number, right: number, mark = 0) {
     const column = this.columns[at], from = this.starts[at], to = this.starts[at + 1] - (document.documentElement.dataset.theme === 'contrast' ? 1 : 0);
-    if (signBefore(column, cell.side ?? column.side)) return from + 7 >= left && from + 24 + mark + 1 <= right;
-    const sign = to - (choices(column) ? 31 : 8) - 16;
+    const lean = this.nearer ? 3 : 0;
+    if (signBefore(column, cell.side ?? column.side)) return from + 7 - lean >= left && from + 24 - lean + mark + 1 <= right;
+    const sign = to - (choices(column) ? 31 : 8) + lean - 16;
     return sign - 4 - mark >= left && sign + 16 <= right;
   }
 
