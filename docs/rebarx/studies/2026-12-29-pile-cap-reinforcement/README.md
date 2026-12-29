@@ -1,6 +1,6 @@
 # Pile cap reinforcement: the study
 
-The owner's request, 2026-12-29: «اريد جلسة للتخطيط لعمل تتسليح pILE CAP». This is a plan. No product code is written here.
+The owner's request, 2026-12-29: «اريد جلسة للتخطيط لعمل تتسليح pILE CAP». No product code is written here. The plan and its 17 tasks: muhammadbayoumi/Xadd-in#2977.
 
 The page that drew the choices: `index.html`, also at https://claude.ai/artifact/FRMa3cshXeAoupQwRGzBvM.
 
