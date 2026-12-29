@@ -38,6 +38,7 @@ namespace mbi.platform.window
             { "plus", new[] { "path M5 12h14", "path M12 5v14" } },
             { "search", new[] { "circle 11 11 8", "path m21 21-4.3-4.3" } },
             { "list-filter", new[] { "path M3 6h18", "path M7 12h10", "path M10 18h4" } },
+            { "lock", new[] { "rect 3 11 18 11 2", "path M7 11V7a5 5 0 0 1 10 0v4" } },
             { "undo-2", new[] { "path M9 14 4 9l5-5", "path M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" } },
             { "redo-2", new[] { "path m15 14 5-5-5-5", "path M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" } },
             { "archive", new[] { "rect 2 3 20 5 1", "path M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8", "path M10 12h4" } },

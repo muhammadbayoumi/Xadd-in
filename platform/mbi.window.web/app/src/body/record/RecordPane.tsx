@@ -8,12 +8,13 @@ import { post } from '../../host';
 import { nextEdit } from '../table/edits';
 import { RecordRows } from './RecordRows';
 import './record.css';
+import { ChoiceGroups } from './ChoiceRows';
 
 function Pane({ state }: { state: ReturnType<typeof record> }) {
   const root = useRef<HTMLDivElement>(null);
   const topic = state?.record.topics.find(t => t.id === state.topic);
   const groups = state && filtering(state) ? results(state) : undefined;
-  const rows = groups ? groups.flatMap(group => group.rows) : topic ? rowsOf(topic) : [];
+  const rows = groups ? groups.flatMap(group => group.rows) : topic ? rowsOf(topic, state?.group) : [];
   useLayoutEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (!root.current || event.key !== '/' || event.ctrlKey || event.altKey || event.metaKey ||
@@ -49,7 +50,7 @@ function Pane({ state }: { state: ReturnType<typeof record> }) {
     observer.observe(title);
     if (heads) observer.observe(heads);
     return () => observer.disconnect();
-  }, [topic?.id, !!rows.length, !state?.data, state?.query, state?.changed]);
+  }, [topic?.id, state?.group, !!rows.length, !state?.data, state?.query, state?.changed]);
 
   useLayoutEffect(() => {
     const row = root.current?.querySelector<HTMLElement>('tr[aria-current=true]');
@@ -57,11 +58,12 @@ function Pane({ state }: { state: ReturnType<typeof record> }) {
     const field = controls?.[state?.column && row?.dataset.unit === state.column ? 1 : 0];
     if (row) focusControl(field ?? row);
     if (field instanceof HTMLInputElement) field.select();
-    row?.scrollIntoView({ block: 'nearest' });
+    if (state?.focus || !topic?.choices) row?.scrollIntoView({ block: 'nearest' });
   }, [state?.focus]);
 
   if (!state?.data || !topic) return null;
   const { query, changed, record } = state;
+  const choices = groups ? groups.find(group => group.choices)?.choices : topic.choices;
   const heading = query.trim() ? 'Search results' : changed ? 'Project changes' : topic.title;
   return <div className="record" ref={root}>
     <header><h2 dir="auto">{heading}</h2>
@@ -76,7 +78,9 @@ function Pane({ state }: { state: ReturnType<typeof record> }) {
         </button>
       </div>
     </header>
-    {rows.length ? <RecordRows rows={rows} groups={groups} cells={state.data.cells} chosen={state.chosen} /> :
+    {!groups && topic.choices && <ChoiceGroups choices={topic.choices} group={state.group} />}
+    {rows.length ? <RecordRows choices={choices} rows={rows} groups={groups}
+      cells={state.data.cells} chosen={state.chosen} /> :
       groups && <div className="empty">
         <h2>No matching settings</h2>
         {changed && <p>Showing changed values.</p>}
