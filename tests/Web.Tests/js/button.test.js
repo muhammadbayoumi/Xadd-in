@@ -89,21 +89,21 @@ test('A pressed icon grows quieter', async () => {
 });
 
 test('Held keys press an icon, and off ones stay', async () => {
-  const { page, get, style, over } = await openButtons();
+  const { get, style, over } = await openButtons();
   await over('main');
   await press('Tab');                        // a focus after a key shows as one from the keyboard
-  get('icon').focus();
   const space = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32 };
-  await browser('Input.dispatchKeyEvent', { type: 'keyDown', text: ' ', ...space });
-  equal([get('icon').matches(':active:focus-visible:not(:hover)'), style('icon').backgroundColor, style('icon').color], [true, 'rgb(17, 17, 17)', roles['muted-foreground']]);
-  await browser('Input.dispatchKeyEvent', { type: 'keyUp', ...space });
+  const held = async (id) => {
+    get(id).focus();
+    await browser('Input.dispatchKeyEvent', { type: 'keyDown', text: ' ', ...space });
+    const seen = [id, get(id).matches(':active:focus-visible:not(:hover)'), style(id).backgroundColor, style(id).color];
+    await browser('Input.dispatchKeyEvent', { type: 'keyUp', ...space });
+    return seen;
+  };
   for (const id of ['icon', 'plain']) {
+    equal(await held(id), [id, true, 'rgb(17, 17, 17)', roles['muted-foreground']]);
     get(id).setAttribute('aria-disabled', 'true');
-    await over(id);
-    const at = get(id).getBoundingClientRect(), all = { button: 'left', clickCount: 1 };
-    await mouse('mousePressed', at.x + 4, at.y + 4, { ...all, buttons: 1 });
-    equal([id, get(id).matches(':active'), style(id).backgroundColor, style(id).color], [id, true, clear, roles['tertiary-foreground']]);
-    await mouse('mouseReleased', at.x + 4, at.y + 4, all);
+    equal(await held(id), [id, true, clear, roles['tertiary-foreground']]);
   }
 });
 
