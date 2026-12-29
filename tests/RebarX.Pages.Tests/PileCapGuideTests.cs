@@ -14,7 +14,7 @@ namespace RebarX.Pages.Tests
             var guide = Assert.Single(Guides(RebarXTables.PileCaps));
             Assert.Equal("Section · PC1", guide.Caption);
             Assert.Contains("Cap PC1", Texts(guide));
-            Assert.Contains("Thickness 1500 mm", Texts(guide));
+            Assert.Contains("Thickness 1,500 mm", Texts(guide));
             Assert.Equal(3, guide.Scene.Layers.Single().Primitives.OfType<Polyline>().Count(p => p.Closed));
         }
     }

@@ -186,7 +186,7 @@ namespace mbi.platform.window
             }
         }
 
-        /// <summary>A value as <see cref="Shown(string, CellValue)"/> writes it, with no separator between the thousands: what a copy of a worked-out number gives.</summary>
+        /// <summary>A value as <see cref="Shown(string, CellValue)"/> writes it, with no separator between the thousands: what a copy gives.</summary>
         public string Plain(string header, CellValue value) =>
             Shown(value, TableNumbers.Plain(FormatOf(header)));
 

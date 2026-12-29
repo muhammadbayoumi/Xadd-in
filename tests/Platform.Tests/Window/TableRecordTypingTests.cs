@@ -400,7 +400,7 @@ namespace Platform.Tests.Window
                 Application.DoEvents();
                 Assert.Same(German, view.NumberFormat);
                 Assert.Equal("1,234", Value(view, Bars, Cover));
-                Assert.Equal("12000,5", Value(view, Bars, Stock));
+                Assert.Equal("12.000,5", Value(view, Bars, Stock));
             });
         }
 

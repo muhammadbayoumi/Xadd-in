@@ -190,11 +190,11 @@ namespace RebarX.UI.Tests
                 Assert.Equal(new[] { "132", "284" }, longitudinal.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.ClearSpacing].FormattedValue));
                 Assert.Equal(new[] { CellValue.FromNumber(30.75), CellValue.FromNumber(101.94111954104861) },
                              spiral.Rows.Cast<DataGridViewRow>().Select(r => (CellValue)r.Cells[RebarXResults.Turns].Value));
-                Assert.Equal(new[] { "100322", "332779" }, spiral.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.SpiralLength].FormattedValue));
-                Assert.Equal(new[] { "9 (last 10100)", "30 (last 5550, 11400)" },
+                Assert.Equal(new[] { "100,322", "332,779" }, spiral.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.SpiralLength].FormattedValue));
+                Assert.Equal(new[] { "9 (last 10,100)", "30 (last 5,550, 11,400)" },
                              spiral.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.Bars].FormattedValue));
                 Assert.Equal("10", rings.Rows[0].Cells[RebarXResults.Rings].FormattedValue);
-                Assert.Equal("4225", rings.Rows[0].Cells[RebarXResults.CutLength].FormattedValue);
+                Assert.Equal("4,225", rings.Rows[0].Cells[RebarXResults.CutLength].FormattedValue);
             });
         }
 
@@ -903,7 +903,7 @@ namespace RebarX.UI.Tests
                 Assert.False(read.Required, read.Header);
             }
             // The same, typed here and not read from the code: the twelve columns' formats as the sheet shows them.
-            Assert.Equal(new[] { null, null, null, "0", "0", "0", "0", null, "0", "0", "0.00", "0.0" }, schema.Columns.Select(c => c.NumberFormat));
+            Assert.Equal(new[] { null, null, null, "#,##0", "#,##0", "#,##0", "#,##0", null, "#,##0", "#,##0", "0.00", "#,##0.0" }, schema.Columns.Select(c => c.NumberFormat));
         }
 
         [Fact]

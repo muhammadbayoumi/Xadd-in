@@ -122,7 +122,7 @@ namespace Window.Pages.Tests
         [InlineData(WriteOutcome.Busy, "Excel is busy. Finish the cell that is being edited there, or close its dialog. Then press Open in Excel again.")]
         [InlineData(WriteOutcome.Locked, "The sheet Types is protected in Excel. Unprotect it. Then press Open in Excel again.")]
         [InlineData(WriteOutcome.NoColumn, "Excel could not add a column to Types. Make room to the right of the table, or finish the cell that is being edited there. Then press Open in Excel again.")]
-        [InlineData(WriteOutcome.RowsHidden, "Types has rows that are hidden in Excel, by a filter or by hand, so not all of it could be written there. Clear the filter or show the rows. Then press Open in Excel again.")]
+        [InlineData(WriteOutcome.RowsHidden, "Types has rows that are hidden in Excel while its sheet is filtered, so not all of it could be written there. Clear the filters on that sheet. Then press Open in Excel again.")]
         [InlineData(WriteOutcome.Moved, "Excel changed Types just now. Press Open in Excel again.")]
         [InlineData(WriteOutcome.Failed, "Excel refused it in Types. The reason is in the Log Viewer. Press Open in Excel again.")]
         public void A_table_that_is_refused_is_named_and_the_window_stays(WriteOutcome refusal, string says)

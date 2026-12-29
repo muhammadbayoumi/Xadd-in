@@ -149,7 +149,7 @@ namespace Gallery.Tests
                 range.selectNodeContents(value.firstChild);
                 return range.getClientRects().length === 1 ? value.firstChild.textContent : '';
             })");
-            foreach (string value in new[] { "75 mm", "18000 mm", "1724.7 kg" }) Assert.Contains(value, units);
+            foreach (string value in new[] { "75 mm", "18,000 mm", "1,724.7 kg" }) Assert.Contains(value, units);
 
             page.Click("document.querySelector('.top [aria-label=\"Side pane\"]')");
             page.Paint();
@@ -222,7 +222,7 @@ namespace Gallery.Tests
             string copy = table + ".querySelectorAll('tr[data-row]')[1]";
             Until(() => page.Is(copy + "?.querySelector('[data-at=\"2\"]')?.hasAttribute('data-cursor')"));
             Assert.Equal("2", page.Read<string>(copy + ".querySelector('[data-at=\"1\"]').textContent"));
-            Assert.Contains("9000–18000", page.Read<string>(copy + ".textContent"));
+            Assert.Contains("9,000–18,000", page.Read<string>(copy + ".textContent"));
             page.Press("Ctrl+z");
             Until(() => Zones(page, zones) == "P1/1/9000 P2/1/9000 P3/1/9000");
             page.Click(Type("P2"));

@@ -421,7 +421,7 @@ namespace Platform.Tests.Window
             {
                 editor.NumberFormat = System.Globalization.CultureInfo.GetCultureInfo("de-DE").NumberFormat;
                 editor.Rows[0].Selected = true;
-                Assert.Equal("1234,123456789", editor.Rows[0].Cells["Length"].FormattedValue);
+                Assert.Equal("1.234,123456789", editor.Rows[0].Cells["Length"].FormattedValue);
                 Assert.Equal("A\t1234,12345678901\t4\tP1\t16\tBored\r\n", editor.GetClipboardContent().GetText());
             }, read: Read(new[] { T("A"), N(1234.12345678901), N(4), T("P1"), N(16), T("Bored") }));
         }

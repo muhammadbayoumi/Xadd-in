@@ -137,7 +137,7 @@ namespace RebarX.Pages.Tests
         [Fact]
         public void A_blank_is_said_with_its_unit()
         {
-            Assert.Equal("12000 mm", Value(Help(Header(PileTables.StockLength)), "If blank"));
+            Assert.Equal("12,000 mm", Value(Help(Header(PileTables.StockLength)), "If blank"));
             Assert.Equal("1:75", Value(Help(Header(PileTables.VerticalityTolerance)), "If blank"));
             Assert.Equal("On", Value(Help(Header(PileTables.RoundAsCode)), "If blank"));
             Assert.Equal("Off", Value(Help(Header(PileTables.SpiralIntoCap)), "If blank"));

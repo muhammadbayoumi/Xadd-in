@@ -175,6 +175,8 @@ namespace mbi.stationx.core
         internal const string TextForNumber = "C-01";
         internal const string RequiredBlank = "C-02";
         internal const string ErrorValue = "C-03";
+        /// <summary>C-05: a formula in a cell StationX reads, which <see cref="FormulaRules"/> reports.</summary>
+        internal const string Formulas = "C-05";
         internal const string UnknownChoice = "C-06";
         internal const string Tolerance = "G-01";
         internal const string StartIncomplete = "H-01";

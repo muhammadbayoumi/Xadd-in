@@ -548,13 +548,20 @@ namespace mbi.platform.window
             return e;
         }
 
+        // While Windows asks for the cells' texts for a copy: they have no separator between the thousands (#1395).
+        private bool _copying;
+
         /// <summary>Whole rows go back to Excel in workbook order. Windows handles every other selection.</summary>
         public override DataObject GetClipboardContent()
         {
             _wholeRows = default;
             if (ClipboardCopyMode == DataGridViewClipboardCopyMode.Disable || SelectedRows.Count == 0 ||
                 SelectedCells.Cast<DataGridViewCell>().Any(cell => !cell.OwningRow.Selected))
-                return WithExactCells(base.GetClipboardContent());
+            {
+                _copying = true;
+                try { return WithExactCells(base.GetClipboardContent()); }
+                finally { _copying = false; }
+            }
 
             TableEditorRow star = NewRowLine;
             var rows = SelectedRows.Cast<DataGridViewRow>().OrderBy(r => r.Index)
@@ -576,7 +583,7 @@ namespace mbi.platform.window
             CellValue value = row[header];
             ValueKind kind = _cells.KindOf(header, row, false, ref value, out _);
             return kind == ValueKind.Typed && value.Kind == CellKind.Number
-                ? _cells.OpeningText(header, value) : _cells.Shown(header, value);
+                ? _cells.OpeningText(header, value) : _cells.Plain(header, value);
         }
 
         // ---------------------------------------------------------------------------------------------------------------
@@ -596,7 +603,7 @@ namespace mbi.platform.window
             CellValue value = e.Value is CellValue ? (CellValue)e.Value : CellValue.Empty;
             ValueKind kind = _cells.KindOf(column.Name, row, ReferenceEquals(row, NewRowLine), ref value, out _);
 
-            e.Value = _cells.Shown(column.Name, value);
+            e.Value = _copying ? _cells.Plain(column.Name, value) : _cells.Shown(column.Name, value);
             e.FormattingApplied = true;
             e.CellStyle.Alignment = AlignmentOf(_cells.SideOf(column.Name, value.Kind));
             // A value the table does not hold looks as its kind says (#1377 Q1 A, -7954919905): a derived one italic in

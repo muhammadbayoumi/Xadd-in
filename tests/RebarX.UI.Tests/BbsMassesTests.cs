@@ -20,9 +20,9 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_columns_are_in_order_with_their_kinds_and_formats()
         {
-            Assert.Equal(new[] { "Type and size Text @", "Mass Number 0.0" },
+            Assert.Equal(new[] { "Type and size Text @", "Mass Number #,##0.0" },
                          BbsMasses.BySizeColumns.Select(c => c.Header + " " + c.Kind + " " + c.NumberFormat));
-            Assert.Equal(new[] { "Member Text @", "No. of members Number 0", "Mass per pile Number 0.0", "Mass Number 0.0", "Not calculated Text @" },
+            Assert.Equal(new[] { "Member Text @", "No. of members Number #,##0", "Mass per pile Number #,##0.0", "Mass Number #,##0.0", "Not calculated Text @" },
                          BbsMasses.ByTypeColumns.Select(c => c.Header + " " + c.Kind + " " + c.NumberFormat));
         }
 

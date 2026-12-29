@@ -36,10 +36,10 @@ namespace mbi.cad
     /// <see cref="PaperTransform"/> and cut to its rectangle, as the screen draws it. A label, a dimension, a marker and a
     /// symbol are not cut: each is written whole when its anchor (a dimension's two points) lies in the viewport, and left
     /// out when it does not.</item>
-    /// <item>Each scene layer becomes the CAD layer <see cref="LayerName"/>: <see cref="LayerPrefix"/>, its role, a hyphen
+    /// <item>Each scene layer becomes the CAD layer <see cref="LayerName"/>: <see cref="PrintPalette.LayerPrefix"/>, its role, a hyphen
     /// and its id. A layer's lineweight is <see cref="PrintPalette.WeightMm"/> of its role. A line, an arc and a fill's
     /// outline carry <see cref="PrintPalette.PrintedMm"/> as the nearest standard lineweight wherever that is not the
-    /// layer's. So a shape whose own role prints at another weight carries that weight, and a spiral sized on paper or at
+    /// layer's. So a shape whose own role prints at another weight carries that weight, and a designated stroke sized on paper or at
     /// scale carries its own width (#1518). A hatch, a dimension and a leader print thin whatever their role
     /// (<see cref="PrintPalette"/>). No other stroke's own width is used on paper (#1106, the note "For T3 and T4" from
     /// #1133's gate).</item>
@@ -59,11 +59,8 @@ namespace mbi.cad
     /// </summary>
     public static class SheetCad
     {
-        /// <summary>What every CAD layer's name starts with: "RX-" (#1106 T4).</summary>
-        public const string LayerPrefix = "RX-";
-
-        /// <summary>The name of the text style every text and dimension uses.</summary>
-        public const string TextStyleName = "RX-Segoe UI";
+        /// <summary>The text style name before adding the sheet's prefix.</summary>
+        public const string TextStyleName = "Segoe UI";
 
         /// <summary>The text style's font file: Segoe UI, the font the screen and the PDF draw with.</summary>
         public const string FontFile = "segoeui.ttf";
@@ -74,8 +71,8 @@ namespace mbi.cad
         /// <summary>The group code the coordinate-system name is kept under in its XRECORD: 1, a string.</summary>
         public const int CoordinateSystemCode = 1;
 
-        /// <summary>The user-defined hatch pattern a <see cref="FillPattern.Hatch45"/> fill is drawn with.</summary>
-        public const string Hatch45PatternName = "RX-HATCH45";
+        /// <summary>The pattern name for <see cref="FillPattern.Hatch45"/> before adding the sheet's prefix.</summary>
+        public const string Hatch45PatternName = "HATCH45";
 
         /// <summary>
         /// How far a curve's chords may stray from it on paper, in millimetres, where a curve is cut by its viewport or
@@ -98,7 +95,7 @@ namespace mbi.cad
         public static CadDocument Build(Sheet sheet, string coordinateSystem = null)
         {
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
-            return new Writer(coordinateSystem).Draw(sheet);
+            return new Writer(coordinateSystem, sheet.Print).Draw(sheet);
         }
 
         /// <summary>Writes a sheet to a stream as a DWG file at <see cref="CadFormat.Version"/>.</summary>
@@ -136,24 +133,26 @@ namespace mbi.cad
         }
 
         /// <summary>
-        /// The CAD layer a scene layer is drawn on: <see cref="LayerPrefix"/>, the role, a hyphen and the id, each
+        /// The CAD layer a scene layer is drawn on: <see cref="PrintPalette.LayerPrefix"/>, the role, a hyphen and the id, each
         /// character a CAD layer name refuses (&lt; &gt; / \ " : ; ? * | , = `) and each control character turned to "_".
         /// </summary>
+        /// <param name="print">The sheet's print palette.</param>
         /// <param name="role">The scene layer's role.</param>
         /// <param name="layerId">The scene layer's id.</param>
         /// <exception cref="ArgumentNullException"><paramref name="role"/> or <paramref name="layerId"/> is null.</exception>
-        public static string LayerName(string role, string layerId)
+        public static string LayerName(PrintPalette print, string role, string layerId)
         {
             if (role == null) throw new ArgumentNullException(nameof(role));
             if (layerId == null) throw new ArgumentNullException(nameof(layerId));
-            var name = new StringBuilder(LayerPrefix);
+            var name = new StringBuilder(print.LayerPrefix);
             foreach (char c in role + "-" + layerId) name.Append(c < ' ' || "<>/\\\":;?*|,=`".IndexOf(c) >= 0 ? '_' : c);
             return name.ToString();
         }
 
         /// <summary>The CAD lineweight <paramref name="role"/> prints at: <see cref="PrintPalette.WeightMm"/>, as the nearest standard lineweight.</summary>
+        /// <param name="print">The sheet's print palette.</param>
         /// <param name="role">The role; null or unknown prints thin.</param>
-        public static LineWeightType LineWeight(string role) => Nearest(PrintPalette.WeightMm(role));
+        public static LineWeightType LineWeight(PrintPalette print, string role) => Nearest(print.WeightMm(role));
 
         /// <summary>The standard CAD lineweight nearest a width in millimetres; the narrower of two as near.</summary>
         private static LineWeightType Nearest(double mm)
@@ -186,11 +185,13 @@ namespace mbi.cad
             private readonly DrawingPalette colours = PrintPalette.Colours();
             private readonly TextStyle textStyle;
             private readonly string coordinateSystem;
+            private readonly PrintPalette print;
 
-            public Writer(string coordinateSystem)
+            public Writer(string coordinateSystem, PrintPalette print)
             {
+                this.print = print;
                 this.coordinateSystem = string.IsNullOrWhiteSpace(coordinateSystem) ? null : coordinateSystem;
-                textStyle = new TextStyle(TextStyleName) { Filename = FontFile };
+                textStyle = new TextStyle(print.LayerPrefix + TextStyleName) { Filename = FontFile };
                 document.TextStyles.Add(textStyle);
 
                 // ACadSharp emits a default table style even on sheets without native tables.
@@ -209,7 +210,7 @@ namespace mbi.cad
             {
                 document.Header.InsUnits = UnitsType.Millimeters;
                 document.Header.MeasurementUnits = MeasurementUnits.Metric;
-                document.Header.CurrentTextStyleName = TextStyleName;
+                document.Header.CurrentTextStyleName = textStyle.Name;
                 foreach (Layout layout in document.Layouts)
                     layout.ExtendedData.Add(PlotTransparencyKey, new ExtendedData(new ExtendedDataRecord[] { new ExtendedDataInteger32(1) }));
                 if (coordinateSystem != null)
@@ -239,10 +240,10 @@ namespace mbi.cad
 
             private Layer LayerOf(SceneLayer layer)
             {
-                string name = LayerName(layer.Role, layer.Id);
+                string name = LayerName(print, layer.Role, layer.Id);
                 if (!layers.TryGetValue(name, out Layer cad))
                 {
-                    cad = new Layer(name) { Color = new Color(7), LineWeight = LineWeight(layer.Role) };
+                    cad = new Layer(name) { Color = new Color(7), LineWeight = LineWeight(print, layer.Role) };
                     document.Layers.Add(cad);
                     layers.Add(name, cad);
                 }
@@ -338,7 +339,7 @@ namespace mbi.cad
             {
                 entity.Color = ColourOf(stroke.Role);
                 if (stroke.Kind != LineKind.Solid && entity is LwPolyline polyline) polyline.Flags |= LwPolylineFlags.Plinegen;
-                Add(entity, layer, Nearest(PrintPalette.PrintedMm(stroke, paper)), stroke.Kind);
+                Add(entity, layer, Nearest(print.PrintedMm(stroke, paper)), stroke.Kind);
             }
 
             // An area: its fill as a HATCH of its loops cut to the viewport, then each loop's stroke.
@@ -361,7 +362,7 @@ namespace mbi.cad
                     foreach (IReadOnlyList<Point2> loop in loops) Lines(loop, true, area.Stroke.Value, layer, paper, window);
             }
 
-            // A HATCH of closed loops on paper, filled by the even-odd rule: SOLID, or RX-HATCH45's lines in phase with `origin`.
+            // A HATCH of closed loops on paper, filled by the even-odd rule: SOLID, or HATCH45's lines in phase with `origin`.
             // An `opacity` under 1 is written as the hatch's transparency: a Polygon's solid fill is its role's colour at
             // Polygon.FillOpacity (0.35), so 65 % transparent, as the screen and the PDF draw it.
             private void Fill(IReadOnlyList<IReadOnlyList<XYZ>> loops, FillPattern pattern, string role, Layer layer, Point2 origin, double opacity)
@@ -385,7 +386,7 @@ namespace mbi.cad
                         BasePoint = new XY(origin.X, origin.Y),
                         Offset = new XY(-spacing * Math.Sin(angle), spacing * Math.Cos(angle)),
                     };
-                    var hatchPattern = new HatchPattern(Hatch45PatternName);
+                    var hatchPattern = new HatchPattern(print.LayerPrefix + Hatch45PatternName);
                     hatchPattern.Lines.Add(line);
                     hatch.IsSolid = false;
                     hatch.PatternType = HatchPatternType.PatternFill;
@@ -684,7 +685,7 @@ namespace mbi.cad
             private void Add(Entity entity, Layer layer, string role, LineKind kind)
             {
                 if (role != null) entity.Color = ColourOf(role);
-                Add(entity, layer, role == null ? Nearest(PrintPalette.ThinMm) : LineWeight(role), kind);
+                Add(entity, layer, role == null ? Nearest(PrintPalette.ThinMm) : LineWeight(print, role), kind);
             }
 
             // Puts an entity on its layer, in the line type of `kind`, at `weight` where that is not the layer's: a stroke's
@@ -703,11 +704,11 @@ namespace mbi.cad
                 return colour.R == 0 && colour.G == 0 && colour.B == 0 ? Color.ByLayer : new Color(colour.R, colour.G, colour.B);
             }
 
-            // A dashed line type in paper millimetres, from LinePattern's DIP: "RX-" and the kind's name in capitals.
+            // A dashed line type in paper millimetres, from LinePattern's DIP: the prefix and the kind's name in capitals.
             private LineType LineTypeOf(LineKind kind)
             {
                 if (lineTypes.TryGetValue(kind, out LineType type)) return type;
-                type = new LineType(LayerPrefix + kind.ToString().ToUpperInvariant()) { Description = kind + ", ISO 128-2 on paper" };
+                type = new LineType(print.LayerPrefix + kind.ToString().ToUpperInvariant()) { Description = kind + ", ISO 128-2 on paper" };
                 IReadOnlyList<double> dip = LinePattern.Dip(kind);
                 for (int i = 0; i < dip.Count; i++) type.AddSegment(new LineType.Segment { Length = (i % 2 == 0 ? 1 : -1) * dip[i] * MmPerDip });
                 document.LineTypes.Add(type);
@@ -715,7 +716,7 @@ namespace mbi.cad
                 return type;
             }
 
-            // One dimension style a text height and a text side (#1328 part a1), "RX-DIM-" and the height in millimetres, and
+            // One dimension style a text height and a text side (#1328 part a1), "DIM-" and the height in millimetres, and
             // "-BELOW" for text that stands below its line, "-INSIDE" for text in a break of it (#2520): the text above or below the line as it reads, ticks, not arrows,
             // and DimensionLayout's gap and overshoot, in the Segoe UI text style. CAD's above and below are in the text's
             // reading frame, as DimensionTextSide's are, so the style keeps the side when a CAD program recomputes a dimension
@@ -726,7 +727,7 @@ namespace mbi.cad
                 double key = Math.Round(height, 3);
                 if (dimensionStyles.TryGetValue((key, side, inside), out DimensionStyle style)) return style;
                 bool below = side == DimensionTextSide.Below;
-                style = new DimensionStyle("RX-DIM-" + key.ToString("0.###", CultureInfo.InvariantCulture) + (inside ? "-INSIDE" : below ? "-BELOW" : ""))
+                style = new DimensionStyle(print.LayerPrefix + "DIM-" + key.ToString("0.###", CultureInfo.InvariantCulture) + (inside ? "-INSIDE" : below ? "-BELOW" : ""))
                 {
                     TextHeight = key,
                     Style = textStyle,

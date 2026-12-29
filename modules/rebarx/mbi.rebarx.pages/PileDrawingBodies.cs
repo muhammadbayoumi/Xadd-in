@@ -27,7 +27,7 @@ namespace mbi.rebarx.pages
         internal static string ElevationCaption(string mark) => "Elevation, " + mark;
 
         internal static DrawingPart Elevation(PileTypeDrawing type) =>
-            new DrawingPart(ElevationCaption(type.Mark), type.Elevation, ElevationHeightDip, layout: ElevationScene.WindowLayout);
+            new DrawingPart(ElevationCaption(type.Mark), type.Elevation, ElevationHeightDip, RebarXPrint.Palette, layout: ElevationScene.WindowLayout);
 
         internal static string SectionCaption(PileSectionDrawing section, string mark) =>
             "Section " + section.Cut.Letter + ", " + mark + (section.Cut.AtLap ? ", at lap" : "");
@@ -90,7 +90,7 @@ namespace mbi.rebarx.pages
             {
                 if (sheets.WaitsForItsCage(type.Mark)) notes.Add(new BodyNote(RebarXResults.NoCageYet));
                 var parts = new List<DrawingPart> { Elevation(type) };
-                parts.AddRange(type.Sections.Select(s => new DrawingPart(SectionCaption(s, type.Mark), s.Scene, SectionHeightDip)));
+                parts.AddRange(type.Sections.Select(s => new DrawingPart(SectionCaption(s, type.Mark), s.Scene, SectionHeightDip, RebarXPrint.Palette)));
                 views = new List<DrawingView> { DrawingView.Of(first, first, parts) };
             }
             else
@@ -195,7 +195,7 @@ namespace mbi.rebarx.pages
             const string title = RebarXTabs.PlanTitle;
             DrawingView view = _plan.Scene.Layers.Count == 0
                 ? DrawingView.None(title, title, _plan.EmptyText)
-                : DrawingView.Of(title, title, new[] { new DrawingPart(title, _plan.Scene, 0, SitePlan.Hidden) });
+                : DrawingView.Of(title, title, new[] { new DrawingPart(title, _plan.Scene, 0, RebarXPrint.Palette, SitePlan.Hidden) });
             var notes = _plan.LeftOut.GroupBy(p => p.Reason).OrderBy(g => g.Key).Select(group =>
             {
                 // A pile with no name has no key to go to, so the link goes to the first that has one.
