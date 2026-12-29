@@ -79,6 +79,8 @@ namespace mbiXaddin.PlatformBridge
         /// <summary>The file of the workbook in front; null for none.</summary>
         internal string Front;
         internal readonly List<ExcelBooks> Made = new List<ExcelBooks>();
+        internal Func<ShellAccount> SignedIn = () => null;
+        internal ShellAccount Account => SignedIn();
 
         internal ExcelBooks BooksOf(ProjectFormat format, IWorkbookTableStore store, IResultSheets results)
         {
@@ -109,7 +111,7 @@ namespace Gallery.Tests
                 using var second = new Form();
                 try
                 {
-                    var services = new ShellHostServices();
+                    var services = new ShellHostServices { SignedIn = () => new ShellAccount("Sample user", "Premium") };
                     var owner = WebProduct.RebarX(services.Log);
                     int sources = 0;
                     ThemeSignalSource Signals()
@@ -205,7 +207,15 @@ namespace Gallery.Tests
                     Assert.DoesNotContain("The page's browser held the closing and was ended.", services.Log.Lines);
                     window = Assert.Single(Application.OpenForms.OfType<WebWindow>());
                     Until(() => window.Opacity > 0 && Core(window) != null);
+                    const string footer = "document.querySelector('.nav-foot')?.textContent";
+                    Until(() => Script(window, footer).Contains("Sample user"));
+                    Assert.Contains("Premium", Script(window, footer));
+                    // Without a licence, or with one that cannot be read, the next frame shows the product.
+                    services.SignedIn = () => throw new InvalidOperationException("No licence.");
                     Press(second, "blank.xlsx", "xl/worksheets/sheet2.xml", "<t>P1</t>", "<t/>");
+                    Until(() => Script(window, footer).Contains(owner.Product.Name));
+                    Assert.DoesNotContain("Premium", Script(window, footer));
+                    services.SignedIn = () => null;
                     window.Close();
                     Until(() => first.WindowState == FormWindowState.Normal && second.WindowState == FormWindowState.Normal);
 

@@ -86,7 +86,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal(CellValue.FromNumber(1500), Caps.Rows.Single()["Thickness"]);
             Assert.Contains("pile-types", _events);
             Assert.DoesNotContain(work.Read.Schedule.Issues, i => i.RuleId == "C-05");
-            Results(types, "700.0", "2800.0", "");
+            Results(types, "700.0", "2800.0", "OK");
             Assert.Contains("rebarx.drawing", _events);
             Assert.NotSame(before, Drawing.Shown.Parts.First().Scene);
             _pages.Content.Page("piles").Selection.Select(new PageSelection("Piles", Piles.Rows.First().Key,

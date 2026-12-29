@@ -89,7 +89,7 @@ namespace RebarX.Pages.Tests
             using var types = Session();
             types.Type(1, types.Rows.First(), "Type", "P9");
             Assert.Equal("4", Cell(types, "Pile count").Text);
-            Results(types, "700.0", "2800.0", "");
+            Results(types, "700.0", "2800.0", "OK");
         }
 
         [Theory]

@@ -57,13 +57,13 @@ namespace mbi.gallery
             return WebMessages.ThemeText(pack.Id, pack.Appearance == "dark", false, PackVariables.Of(pack));
         }
 
-        /// <summary>The message that shows the type's sheet 2, or why it has none.</summary>
+        /// <summary>The message that shows the type's elevation sheet, or why it has none.</summary>
         public string Sheet()
         {
             string mark = _types[_type];
             Sheet sheet = _sheets.SheetOf(mark, out string noSheet);
             return sheet == null ? WebMessages.WordsText(noSheet)
-                                 : WebMessages.DrawingText(mark + ", " + RebarXSheets.SheetView, SheetSvg.Write(sheet, _font, "sheet"));
+                                 : WebMessages.DrawingText(mark + ", " + _sheets.ElevationTitle(mark), SheetSvg.Write(sheet, _font, "sheet"));
         }
 
         private static int IndexOf(IEnumerable<string> names, string name) => names.ToList().IndexOf(name);

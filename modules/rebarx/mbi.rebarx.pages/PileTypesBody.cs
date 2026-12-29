@@ -22,6 +22,7 @@ namespace mbi.rebarx.pages
             var settings = read(RebarXTables.Settings);
             var piles = read(RebarXTables.Piles);
             return new TablesBody(new TablePart(types)
+                .WithKinds()
                 .WithAbout(RebarXTabs.HelpId)
                 .WithWords(RebarXWords.Of(PileTables.Types))
                 .WithNoRows(found.Found ? null : RebarXWords.Unread(types, found))

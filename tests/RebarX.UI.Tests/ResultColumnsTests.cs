@@ -92,6 +92,21 @@ namespace RebarX.UI.Tests
             }
         }
 
+        /// <summary>A spiral zone that ends above the first turn, 75 mm below the head, makes no bar: its Bars cell says 0 (#1811).</summary>
+        [Fact]
+        public void A_spiral_zone_above_the_first_turn_shows_0_bars()
+        {
+            var reads = Reads(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 9000, 4)),
+                              Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 9000, 12, 25)),
+                              Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 60, 12, 100), Sheet.Row("P1", 2, 8940, 12, 150)),
+                              Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 9000, 20, 2000)));
+
+            IReadOnlyList<CellValue> bars = Values(Results(reads), PileTables.Spiral, RebarXResults.Bars, reads);
+
+            Assert.Equal(CellValue.FromText("0"), bars[0]);
+            Assert.Contains("(last ", bars[1].Text);
+        }
+
         private static readonly CellValue Dash = CellValue.FromText("–");
 
         [Fact]
@@ -221,7 +236,7 @@ namespace RebarX.UI.Tests
         }
 
         [Theory]
-        [InlineData(0, 0, "")]
+        [InlineData(0, 0, "OK")]
         [InlineData(1, 0, "1 error")]
         [InlineData(2, 0, "2 errors")]
         [InlineData(0, 1, "1 warning")]
@@ -413,7 +428,7 @@ namespace RebarX.UI.Tests
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 24), Sheet.Row(null, 900, 75, 12000, 1));
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(types);
 
-            Assert.Equal(new[] { CellValue.Empty, Dash }, Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
+            Assert.Equal(new[] { CellValue.FromText("OK"), Dash }, Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
             // The core schedules no type from the row (#1607's gate, tests SHOULD-2).
             Assert.Equal(Dash, Values(Results(reads), PileTables.Types, RebarXResults.MassPerPile, reads)[1]);
             Assert.Equal(Dash, Values(Results(reads), PileTables.Types, RebarXResults.Mass, reads)[1]);
