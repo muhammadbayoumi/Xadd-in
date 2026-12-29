@@ -3372,7 +3372,11 @@ def stopping_cases():
              "and 2,000 mm, would then be one bar of 11,300 mm: a stock bar cut short, so K-04 suggests nothing for that "
              "run. Raising the lap by 500 mm instead cuts the added lines from one whole stock bar, and K-04 suggests it "
              "for their run.",
-        input=pile_1447(zones=((0.0, 11700.0, 10, 25.0), (11700.0, 21200.0, 20, 25.0), (21200.0, 30000.0, 20, 20.0))))
+        input=pile_1447(zones=((0.0, 11700.0, 10, 25.0), (11700.0, 21200.0, 20, 25.0), (21200.0, 30000.0, 20, 20.0)), lifted=30000.0))
+    yield dict(
+        id="lap-rise-other-run-whole-warned",
+        note="#3014: the pile above with 19.5 bars in the zone that ends at the lap, which V-01 reads as 20: the same bars, and the same K-04 with no suggestion.",
+        input=pile_1447(zones=((0.0, 11700.0, 10, 25.0), (11700.0, 21200.0, 19.5, 25.0), (21200.0, 30000.0, 20, 20.0)), lifted=30000.0))
     apart = pile_1447(zones=((0.0, 10250.0, 10, 25.0), (10250.0, 12000.0, 10, 20.0), (12000.0, 30750.0, 20, 20.0),
                              (30750.0, 43750.0, 10, 20.0)), cage=43750.0)
     yield dict(
@@ -4227,6 +4231,13 @@ def short_zone_cases():
     pile["longitudinal"] = [{"type": "P1", "from": a, "to": b, "bar": 32.0, "count": 13 * k, "bundle": k}
                             for a, b, k in [(0, 10200, 3), (10200, 11500, 2), (11500, 23700, 3)]]
     yield dict(id="return-third-bar", note="#1716: all 13 third bars keep their original stagger.", input=pile)
+    pile = warned_pile(cage=38000.0, added="OneLapAbove", stock=7500.0, lifted=12000.0)
+    pile["preferences"]["projection"] = 0.0
+    pile["longitudinal"] = [{"type": "P1", "from": a, "to": b, "bar": bar, "count": n, "bundle": k}
+                            for a, b, n, bar, k in [(0, 14600, 12, 25.0, 1), (14600, 15900, 30, 20.0, 1), (15900, 16025, 16, 25.0, 2),
+                                                    (16025, 38000, 30, 25.0, 1)]]
+    yield dict(id="cages-pairs-not-laid", note="#2191: the pairs typed over 125 mm are laid as the single bars that pass through, so no run "
+               "is parted at a joint where its own laps already are.", input=pile)
 
 
 def projection_cases():

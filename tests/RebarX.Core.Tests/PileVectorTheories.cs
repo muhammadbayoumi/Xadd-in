@@ -206,7 +206,8 @@ namespace RebarX.Core.Tests
                 { "lap-rise-merged-run", 327 },     // one run made longer, its lines named by the zone they end in
                 { "lap-rise-cut-off", 452 },        // the lap would start above the cut-off: nothing suggested
                 { "lap-rise-bundle-stagger", 254 }, // a bundle's second bars, their stagger raised, take a stock bar more
-                { "lap-rise-other-run-whole", 291 },    // a rise that cuts another run's whole stock bar short: not suggested
+                { "lap-rise-other-run-whole", 256 },
+                { "lap-rise-other-run-whole-warned", 257 },    // a rise that cuts another run's whole stock bar short: not suggested
                 { "lap-rise-bundle-evens-out", 240 },     // a bundle lower down that loses its whole bar, nothing wasted: suggested
                 { "lap-rise-bundle-fewer-bars", 261 },     // a bundle lower down cut from two bars, not three: suggested
                 { "lap-rise-runs-apart", 254 },     // two runs, a bundle's second bars among them, named apart in mark order
@@ -415,6 +416,7 @@ namespace RebarX.Core.Tests
                 { "return-OneLapAbove-2000-2", 231 },
                 { "return-mixed-lines", 172 },
                 { "return-third-bar", 247 },
+                { "cages-pairs-not-laid", 330 },
                 { "projection-automatic", 123 },
                 { "projection-fixed", 122 },
                 { "projection-grades", 123 },

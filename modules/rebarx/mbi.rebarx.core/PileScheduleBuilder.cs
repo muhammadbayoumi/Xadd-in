@@ -2254,7 +2254,7 @@ namespace mbi.rebarx.core
             Outside(zones, additions, stops, outside);
             List<double> feet = cages.Take(Math.Max(0, cages.Count - 1)).Select(c => c.To).ToList();
             if (FromBottom) AnchorAtFeet(every);
-            List<PlacedRun> split = InCutLevels(() => SplitAtJoints(ended, every, cages, zones, zones.Any(z => BarsPerBundle((LongitudinalZoneRow)z) > 1)));
+            List<PlacedRun> split = InCutLevels(() => SplitAtJoints(ended, every, cages, zones, type.Laid.Any(z => BarsPerBundle((LongitudinalZoneRow)z) > 1)));
             List<Group> groups = GroupRuns(split, feet);
             // Parted at a joint, or its first bar cut short for the stagger, a run is cut from levels the check above did not see (#2190).
             if (_threes.Count > 0)
@@ -2454,7 +2454,7 @@ namespace mbi.rebarx.core
         /// In the levels of the cut, no bar crosses a joint between two <paramref name="cages"/> (#1222): a run that starts above a joint and ends below it,
         /// and has no stock lap there already, ends at the upper cage's foot, and its line goes on in the next run from one lap
         /// above it. One that starts within that lap is the lower cage's, whole: its part above the foot would be all lap.
-        /// In a type with bundles (<paramref name="bundled"/>) a run that also laps inside a cage is parted at a stock lap at the joint too: staggering its laps
+        /// In a type laid with bundles (<paramref name="bundled"/>) a run that also laps inside a cage is parted at a stock lap at the joint too: staggering its laps
         /// would move it. The runs in the order they <paramref name="ended"/>, each with its parts in its place.
         /// </summary>
         private List<PlacedRun> SplitAtJoints(List<PlacedRun> ended, List<Line> lines, List<Piece> cages, List<PileZoneRow> zones, bool bundled)
@@ -3265,7 +3265,8 @@ namespace mbi.rebarx.core
                         if (bars != held - 1) return none;
                         continue;
                     }
-                    bool atTheLap = line.Ends[r] == RunEnd.SizeChange && line.Zones[r] == zones[k];
+                    // By row: the two builds each make their own copy of a zone V-01 repaired (#3014).
+                    bool atTheLap = line.Ends[r] == RunEnd.SizeChange && line.Zones[r].Row == zones[k].Row;
                     if (atTheLap && Whole(nowCut) < Whole(wasCut)) return none;
                     if (bars <= held) continue;
                     Longer same = longer.FirstOrDefault(l => l.Alike(line.Runs[r], line.Ends[r], line.Zones[r], held, bars));
