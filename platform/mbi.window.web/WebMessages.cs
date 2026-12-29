@@ -49,6 +49,9 @@ namespace mbi.window.web
         /// <summary>A value was typed. On the new-row line it adds the row.</summary>
         public const string Typed = "typed";
 
+        /// <summary>An option was chosen on one line of a record topic.</summary>
+        public const string Switch = "switch";
+
         /// <summary>The page has sent any text of the open cell for this turn.</summary>
         public const string Finished = "finished";
 
@@ -140,7 +143,7 @@ namespace mbi.window.web
         public static readonly IReadOnlyList<string> ToWindow = Array.AsReadOnly(new[]
         {
             Ready, Failed, Picked, Press, Open, Topic, Drag, Setting, Select,
-            Draft, Typed, Add, Delete, Paste, Fill, Clear, Undo, Redo, Choose, Finished
+            Draft, Typed, Switch, Add, Delete, Paste, Fill, Clear, Undo, Redo, Choose, Finished
         });
 
         /// <summary>Message names the window sends to the page.</summary>
