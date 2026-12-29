@@ -247,7 +247,8 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// K-01, Warning: a lap takes half a stock bar or more; it is used as typed, or, where it leaves under 300 mm of the stock
-        /// bar (#1903), a blank's is (data: type, role, lap, stock, used; #1839). For a replaced main lap, beside is the longer
+        /// bar (#1903), a blank's is (data: type, role, bar, lap, stock, used; #1839). bar is the size with that lap; it is
+        /// not given where only the cutting of a run finds that a lap leaves no room. For a replaced main lap, beside is the longer
         /// length in mm where that bar actually laps beside threes at more than used, and away the shorter
         /// one where used is a bundle of three's and the bar also laps away from threes. Where other sizes also have replaced
         /// laps, others lists them largest first, separated by semicolons. Each row holds comma-separated numbers in mm:

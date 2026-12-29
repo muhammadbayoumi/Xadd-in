@@ -17,7 +17,7 @@ namespace mbi.rebarx.ui.results
     /// </summary>
     internal static class FindingWords
     {
-        private const string StillListed = " has no drawings. The bar schedule still lists its bars.";
+        private const string StillListed = " has no drawings. Its bar schedule is still written.";
 
         /// <summary>A cell as these words name it: "Count in Longitudinal zones".</summary>
         internal static string Cell(string table, string column) => RebarXTables.HeaderOf(table, column) + " in " + RebarXTables.Words(table);
@@ -243,7 +243,7 @@ namespace mbi.rebarx.ui.results
         private static void ClearSpacing(Issue issue, IssueWords.Reader data, out string title, out string detail)
         {
             string type = data.Text("type"), bars = data.Has("bundle") ? "bundles" : "main bars";
-            string where = (data.Has("lap") ? " at the lap from " : " from ") + data.Mm("from") + " to " + data.Mm("to") + " mm";
+            string where = (data.Has("lap") ? " at the lap from " : " from ") + Stretch(data.Number("from"), data.Number("to"));
             if (issue.Severity == IssueSeverity.Error)
             {
                 title = type + "'s " + bars + " run into each other" + where + ".";
@@ -269,6 +269,16 @@ namespace mbi.rebarx.ui.results
                      + Cell(PileTables.Settings, PileTables.MinClearSpacing) + ".";
         }
 
+        // The cage's top is the cut-off: a lap in the pile cap stands above it, and its levels are below nought (#825).
+        private static string Stretch(double from, double to)
+        {
+            string text = IssueWords.Reader.Millimetres(Math.Abs(from));
+            if (text == "0" || from > 0) return text + " to " + IssueWords.Reader.Millimetres(to) + " mm";
+            string end = IssueWords.Reader.Millimetres(Math.Abs(to));
+            if (end == "0") return text + " mm above the cut-off down to it";
+            return to < 0 ? text + " to " + end + " mm above the cut-off" : text + " mm above the cut-off to " + end + " mm below it";
+        }
+
         // K-01: a lap of half a stock bar or more. It is used as typed while it can be cut, and else a blank lap's is.
         private static void LapTooLong(Issue issue, IssueWords.Reader data, BarShapeReference reference, out string title, out string detail)
         {
@@ -280,7 +290,7 @@ namespace mbi.rebarx.ui.results
                 detail = "Lap starts may coincide or be too close together. Check " + LapOf(data.Text("role")) + ", or " + LongerStock + ".";
                 return;
             }
-            title = type + "'s " + Lap(data.Text("role")) + " is " + lap;
+            title = type + "'s " + Lap(data.Text("role")) + (data.Has("bar") ? " for " + BarShapes.TypeAndSize(data.Number("bar"), reference) : "") + " is " + lap;
             string rule = "A lap must leave at least " + Number(PilePreferences.LeastLeftOfStock) + " mm of each stock bar";
             string level = data.Has("level")
                 ? " Where the stock bar is too short for the selected stagger, the bars in each bundle lap at one level."
@@ -300,7 +310,7 @@ namespace mbi.rebarx.ui.results
             else
             {
                 title += ", half a " + stock + " or more.";
-                detail = "That lap is used, but the laps take much of the steel." + level
+                detail = "That lap is used, but where bars lap, it takes much of the steel." + level
                        + " Correct " + LapOf(data.Text("role")) + ", or " + LongerStock + ".";
             }
         }

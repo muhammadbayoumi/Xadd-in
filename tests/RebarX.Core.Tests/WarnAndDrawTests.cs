@@ -571,6 +571,32 @@ namespace RebarX.Core.Tests
             Assert.Contains(note, SheetNotes.Lines(schedule.Types[0], schedule.Preferences, new string[0]));
         }
 
+        /// <summary>A type with neither main bars nor a spiral has no cover to name and nothing to cut (#1904).</summary>
+        [Theory]
+        [InlineData(true, false, 1, 1)]
+        [InlineData(false, true, 1, 1)]
+        [InlineData(true, true, 0, 0)]
+        public void The_notes_name_no_cover_and_no_cutting_without_bars(bool noMain, bool noSpiral, int cover, int cutting)
+        {
+            PileSchedule schedule = new Pile { NoMain = noMain, NoSpiral = noSpiral }.Build();
+            Assert.Equal(cover == 0, schedule.Types[0].Bars.Count == 0);
+            IReadOnlyList<string> notes = SheetNotes.Lines(schedule.Types[0], schedule.Preferences, new string[0]);
+            Assert.Equal((cover, cutting), (notes.Count(n => n.StartsWith("COVER TO ", StringComparison.Ordinal)),
+                                            notes.Count(n => n.StartsWith("BARS ARE CUT FROM ", StringComparison.Ordinal))));
+        }
+
+        /// <summary>K-01 names the bar size its lap is of: with H25 over H40, the lap is the H40's (#1904).</summary>
+        [Fact]
+        public void A_lap_too_long_names_its_bar_size()
+        {
+            var input = new Input { Preferences = Input.With(lapLong: 190) };
+            input.Longitudinal.Clear();
+            input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", 0, 6000, 16, 25));
+            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 40));
+            Issue lap = Expect.Single(input.Build(), PileRules.LapTooLong);
+            Assert.Equal(("40", "7600"), (lap.Data["bar"], lap.Data["lap"]));
+        }
+
         [Fact]
         public void A_mark_given_twice_is_the_first_rows()
         {

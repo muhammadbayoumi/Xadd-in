@@ -131,6 +131,8 @@ namespace mbi.rebarx.ui.results
         private sealed class Told
         {
             private readonly List<(string Title, string Detail)> _words = new List<(string, string)>();
+            // The words of a close spacing beside one that stops the drawing: they are said without "made as typed" (#1904).
+            private readonly HashSet<(string, string)> _milder = new HashSet<(string, string)>();
             private readonly HashSet<(string, string)> _said = new HashSet<(string, string)>();
             // The rows of the issues' first cells.
             private readonly HashSet<int> _rows = new HashSet<int>();
@@ -152,6 +154,8 @@ namespace mbi.rebarx.ui.results
                 Row(issue);
                 Block(next);
                 bool graver = next.Severity > _first.Severity;
+                if (next.RuleId == PileRules.ClearSpacing && graver) _milder.UnionWith(_words);
+                else if (next.RuleId == PileRules.ClearSpacing && next.Severity < _first.Severity) _milder.Add((next.Title, next.Detail));
                 if (graver) _first = next;
                 if (graver && !worded) _words.Clear();
                 if (!worded && !graver) return;
@@ -176,7 +180,7 @@ namespace mbi.rebarx.ui.results
                 bool once = _first.RuleId == PileRules.NoZones;
                 IEnumerable<string> said = told.SelectMany((w, i) => new[]
                 {
-                    i == 0 ? null : w.Title, once && i + 1 < told.Count && told[i + 1].Detail == w.Detail ? null : w.Detail,
+                    i == 0 ? null : w.Title, i > 0 && _milder.Contains(w) || once && i + 1 < told.Count && told[i + 1].Detail == w.Detail ? null : w.Detail,
                 });
                 // Several rows may say one sentence, so the rest are the rows past the sentences told; none is counted where all are told.
                 int more = most == int.MaxValue ? 0 : _rows.Count - Math.Min(_words.Count, most);
