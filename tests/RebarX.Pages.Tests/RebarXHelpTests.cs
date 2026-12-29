@@ -223,7 +223,7 @@ namespace RebarX.Pages.Tests
             var cap = Caps.Rows[0];
             _pages.Content.Page("pile-caps").Selection.Select(new PageSelection("PileCaps", cap.Key, cap.SheetRow, "Thickness"), SelectionSource.Page);
             Is("Pile cap PC1", null);
-            Assert.Equal(("Thickness", "1500 mm"), (Details.Sections.Single().Facts[0].Name, First()));
+            Assert.Equal(("Thickness", "1,500 mm"), (Details.Sections.Single().Facts[0].Name, First()));
             _pages.Opened("cage");
             Is("Properties", "Select a zone to see its properties.");
             _pages.Content.Page("cage").Selection.Select(ZoneCell("SpiralZones", 0), SelectionSource.Page);

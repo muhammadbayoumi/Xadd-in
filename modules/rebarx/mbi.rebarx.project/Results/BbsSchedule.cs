@@ -81,15 +81,15 @@ namespace mbi.rebarx.ui.results
             new ResultColumn("Member", ResultColumnKind.Text),
             new ResultColumn("Bar mark", ResultColumnKind.Text),
             new ResultColumn("Type and size", ResultColumnKind.Text),
-            new ResultColumn("No. of members", ResultColumnKind.Number, "0"),
-            new ResultColumn("No. in each", ResultColumnKind.Number, "0"),
-            new ResultColumn("Total no.", ResultColumnKind.Number, "0"),
-            new ResultColumn("Length", ResultColumnKind.Number, "0"),
+            new ResultColumn("No. of members", ResultColumnKind.Number, "#,##0"),
+            new ResultColumn("No. in each", ResultColumnKind.Number, "#,##0"),
+            new ResultColumn("Total no.", ResultColumnKind.Number, "#,##0"),
+            new ResultColumn("Length", ResultColumnKind.Number, "#,##0"),
             new ResultColumn("Shape code", ResultColumnKind.Text),
-            new ResultColumn("A", ResultColumnKind.Number, "0"),
-            new ResultColumn("B", ResultColumnKind.Number, "0"),
+            new ResultColumn("A", ResultColumnKind.Number, "#,##0"),
+            new ResultColumn("B", ResultColumnKind.Number, "#,##0"),
             new ResultColumn("C", ResultColumnKind.Number, "0.00"),
-            new ResultColumn("Mass", ResultColumnKind.Number, "0.0"),
+            new ResultColumn("Mass", ResultColumnKind.Number, "#,##0.0"),
         });
 
         /// <summary>

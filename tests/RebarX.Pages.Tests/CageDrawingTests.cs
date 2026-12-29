@@ -205,15 +205,15 @@ namespace RebarX.Pages.Tests
             Show(talk, "cage");
             Cell(talk, "RingZones", 1);
             Send(talk, "open", $",\"project\":\"{_project.Key}\",\"page\":\"\",\"tab\":\"rebarx.help\"");
-            Assert.Contains("Spacing 2000 mm", Facts());
+            Assert.Contains("Spacing 2,000 mm", Facts());
             _sent.Clear();
             Change("RingZones", "Spacing", CellValue.FromNumber(1500));
             while (_later.Count > 0) _later.Dequeue()();
-            Assert.Contains("Spacing 1500 mm", Facts());
+            Assert.Contains("Spacing 1,500 mm", Facts());
             _sent.Clear();
             Cage.Choice.Choose("P3");
             while (_later.Count > 0) _later.Dequeue()();
-            Assert.DoesNotContain("Spacing 1500 mm", _sent.Last(m => m.StartsWith("{\"t\":\"facts\"")));
+            Assert.DoesNotContain("Spacing 1,500 mm", _sent.Last(m => m.StartsWith("{\"t\":\"facts\"")));
         }
 
         // Each page that opens sends the pane's Properties or Help once, and only the tab that is shown.

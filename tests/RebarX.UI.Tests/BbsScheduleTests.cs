@@ -22,9 +22,9 @@ namespace RebarX.UI.Tests
         {
             Assert.Equal(new[]
             {
-                "Member Text @", "Bar mark Text @", "Type and size Text @", "No. of members Number 0", "No. in each Number 0",
-                "Total no. Number 0", "Length Number 0", "Shape code Text @", "A Number 0", "B Number 0", "C Number 0.00",
-                "Mass Number 0.0",
+                "Member Text @", "Bar mark Text @", "Type and size Text @", "No. of members Number #,##0", "No. in each Number #,##0",
+                "Total no. Number #,##0", "Length Number #,##0", "Shape code Text @", "A Number #,##0", "B Number #,##0", "C Number 0.00",
+                "Mass Number #,##0.0",
             }, BbsSchedule.Columns.Select(c => c.Header + " " + c.Kind + " " + c.NumberFormat));
         }
 

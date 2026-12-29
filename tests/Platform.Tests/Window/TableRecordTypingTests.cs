@@ -47,6 +47,26 @@ namespace Platform.Tests.Window
         private const int Stock = 0;
         private const int Cover = 1;
 
+        [Theory]
+        [InlineData(".")]
+        [InlineData(" ")]
+        public void Empty_record_copies_nothing(string group)
+        {
+            With((store, edits, view) =>
+            {
+                view.NumberFormat = new NumberFormatInfo { NumberDecimalSeparator = ",", NumberGroupSeparator = group };
+                Assert.True(Type(view, Bars, Stock, "9000"));
+                Application.DoEvents();
+                var cell = view.Record.Grids[Bars].Rows[Stock].Cells[TableRecord.ValueName];
+                object Copy() => cell.GetEditedFormattedValue(Stock, DataGridViewDataErrorContexts.Formatting | DataGridViewDataErrorContexts.ClipboardContent);
+                Assert.Equal("9" + group + "000", cell.Value);
+                Assert.Equal("9000", Copy());
+                view.BeginLoading();
+                Assert.Equal(string.Empty, cell.Value);
+                Assert.Equal(string.Empty, Copy());
+            });
+        }
+
         [Fact]
         public void Typing_a_value_and_leaving_the_cell_sends_one_Set_that_the_store_holds()
         {
@@ -400,7 +420,33 @@ namespace Platform.Tests.Window
                 Application.DoEvents();
                 Assert.Same(German, view.NumberFormat);
                 Assert.Equal("1,234", Value(view, Bars, Cover));
-                Assert.Equal("12000,5", Value(view, Bars, Stock));
+                Assert.Equal("12.000,5", Value(view, Bars, Stock));
+            });
+        }
+
+        /// <summary>The separator between the thousands is shown alone: the box opens with the plain number and a copy gives it (#1395).</summary>
+        [Fact]
+        public void A_number_opens_and_copies_without_its_separator()
+        {
+            With((store, edits, view) =>
+            {
+                view.NumberFormat = English;
+                foreach (string typed in new[] { "9000", "9,000" })
+                {
+                    Assert.True(Type(view, Bars, Stock, "12000"));
+                    Assert.True(Type(view, Bars, Stock, typed));
+                    Assert.Equal(CellValue.FromNumber(9000), store.Read(Settings).Snapshot.Rows[0]["Stock length"]);
+                }
+                Application.DoEvents();
+                DataGridView grid = view.Record.Grids[Bars];
+                Assert.Equal("9,000", Value(view, Bars, Stock));
+                DataGridViewCell cell = grid.Rows[Stock].Cells[TableRecord.ValueName];
+                Assert.Equal("9000", cell.GetEditedFormattedValue(Stock, DataGridViewDataErrorContexts.Formatting | DataGridViewDataErrorContexts.ClipboardContent));
+                grid.CurrentCell = cell;
+                Assert.True(grid.BeginEdit(true));
+                Assert.Equal("9000", grid.EditingControl.Text);
+                Assert.True(grid.EndEdit());
+                Assert.Equal("9,000", Value(view, Bars, Stock));
             });
         }
 

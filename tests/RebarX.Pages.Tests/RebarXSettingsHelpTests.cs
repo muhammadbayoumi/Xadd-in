@@ -32,6 +32,27 @@ namespace RebarX.Pages.Tests
         private static string Value(FactsBody body, string name) =>
             body.Sections.SelectMany(s => s.Facts).Single(f => f.Name == name).Value;
 
+        [Theory]
+        [InlineData(".")]
+        [InlineData(" ")]
+        public void Settings_use_the_fields_group(string group)
+        {
+            var before = System.Globalization.CultureInfo.CurrentCulture;
+            try
+            {
+                var culture = new System.Globalization.CultureInfo("de-DE");
+                culture.NumberFormat.NumberGroupSeparator = group;
+                System.Globalization.CultureInfo.CurrentCulture = culture;
+                string stock = Header(PileTables.StockLength);
+                string length = "12" + group + "000 mm";
+                Assert.Equal(length, Value(Help(stock), "If blank"));
+                var lift = RebarXSettingsBlanks.Of(Header(PileTables.MaxLiftedCageLength));
+                Assert.Equal(stock + " · " + length, lift(h => h == stock ? CellValue.FromNumber(12000) : CellValue.Empty).Words);
+                Assert.Equal("7" + group + "850", RebarXSettings.DensityValue);
+            }
+            finally { System.Globalization.CultureInfo.CurrentCulture = before; }
+        }
+
         [Fact]
         public void Every_column_with_unread_inputs() => _output.WriteLine(Columns(true));
 
@@ -150,7 +171,7 @@ namespace RebarX.Pages.Tests
         [Fact]
         public void A_blank_is_said_with_its_unit()
         {
-            Assert.Equal("12000 mm", Value(Help(Header(PileTables.StockLength)), "If blank"));
+            Assert.Equal("12,000 mm", Value(Help(Header(PileTables.StockLength)), "If blank"));
             Assert.Equal("1:75", Value(Help(Header(PileTables.VerticalityTolerance)), "If blank"));
             Assert.Equal("On", Value(Help(Header(PileTables.RoundAsCode)), "If blank"));
             Assert.Equal("Off", Value(Help(Header(PileTables.SpiralIntoCap)), "If blank"));

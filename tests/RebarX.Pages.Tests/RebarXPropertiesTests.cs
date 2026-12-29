@@ -70,20 +70,20 @@ namespace RebarX.Pages.Tests
             Assert.Equal("Spiral zone 1 · P1", spiral.Title);
             Assert.Equal("From–to|Shape code|A, outer diameter|B, pitch|Bar on one turn|Turns|Spiral length|Lap|Bars|C of a full bar|Bar marks",
                 string.Join("|", spiral.Sections.Single().Facts.Select(f => f.Name)));
-            Assert.Equal("0–9000 mm|77, helix|1000 mm|150 mm|3107.5 mm|62.5|194220 mm|576 mm (48d)|16 × 12000 + 1 × 11450 mm|3.862 turns|P1-02, P1-03", Values(spiral));
+            Assert.Equal("0–9,000 mm|77, helix|1,000 mm|150 mm|3,107.5 mm|62.5|194,220 mm|576 mm (48d)|16 × 12,000 + 1 × 11,450 mm|3.862 turns|P1-02, P1-03", Values(spiral));
             Assert.Equal("One turn is measured along the helix: √((π(A − d))² + B²).", spiral.Sections.Single().Note);
-            Assert.Contains("3107,5 mm", Values(Show(read, SpiralZones, numbers: CultureInfo.GetCultureInfo("de-DE").NumberFormat)));
+            Assert.Contains("3.107,5 mm", Values(Show(read, SpiralZones, numbers: CultureInfo.GetCultureInfo("de-DE").NumberFormat)));
             var bars = Show(read, LongitudinalZones);
             Assert.Equal("Longitudinal zone 1 · P1", bars.Title);
-            Assert.Equal("0–9000 mm|12 H25|951 mm|221 mm|5890 mm²", Values(bars));
+            Assert.Equal("0–9,000 mm|12 H25|951 mm|221 mm|5,890 mm²", Values(bars));
             var rings = Show(read, RingZones);
             Assert.Equal("Ring zone 1 · P1", rings.Title);
-            Assert.Equal("0–9000 mm|905 mm|6|3850 mm|960 mm (48d)|P1-04", Values(rings));
+            Assert.Equal("0–9,000 mm|905 mm|6|3,850 mm|960 mm (48d)|P1-04", Values(rings));
             Assert.Equal("Cover is to the spiral; the bars sit inside it and the rings inside the bars.", rings.Sections.Single().Note);
             Assert.Equal(rings.Sections.Single().Note, bars.Sections.Single().Note);
             var pile = Show(read, Piles);
             Assert.Equal("Pile P-01", pile.Title);
-            Assert.Equal("P1|1200 mm|9000 mm|1000.000 m|2000.000 m|-2.00 m|-11.10 m|-11.00 m|100 mm|PC1, 1500 mm thick|700.0 kg", Values(pile));
+            Assert.Equal("P1|1,200 mm|9,000 mm|1000.000 m|2000.000 m|-2.00 m|-11.10 m|-11.00 m|100 mm|PC1, 1,500 mm thick|700.0 kg", Values(pile));
             // Today's values, in one section that holds them alone: no sketch above them, no words under them, and no empty line.
             Assert.Equal("Type|Diameter|Cage length|Easting|Northing|Cut-off|Toe|Cage bottom|Below the cage|Pile cap|Mass per pile",
                 string.Join("|", NumbersOf(pile).Select(f => f.Name)));
@@ -96,20 +96,20 @@ namespace RebarX.Pages.Tests
         public void Laps_belong_to_the_zone_where_they_start()
         {
             var read = Case(2).Current;
-            Assert.EndsWith("|1500 mm (60d)", Values(Show(read, LongitudinalZones)));
+            Assert.EndsWith("|1,500 mm (60d)", Values(Show(read, LongitudinalZones)));
             var spiral = Values(Show(read, SpiralZones));
             Assert.Contains("|122.7|", spiral);
-            Assert.Contains("|20 × 12000 + 1 × 3100 + 13 × 12000 + 1 × 1175 mm|", spiral);
+            Assert.Contains("|20 × 12,000 + 1 × 3,100 + 13 × 12,000 + 1 × 1,175 mm|", spiral);
             read = Case(4).Current;
             Assert.DoesNotContain(Show(read, LongitudinalZones).Sections.Single().Facts, f => f.Name == "Lap");
-            Assert.EndsWith("|12 H20|956 mm|227 mm|3770 mm²|1500 mm (60d)", Values(Show(read, LongitudinalZones, 1)));
+            Assert.EndsWith("|12 H20|956 mm|227 mm|3,770 mm²|1,500 mm (60d)", Values(Show(read, LongitudinalZones, 1)));
             Assert.Contains("|905, 915 mm|", Values(Show(read, RingZones)));
-            Assert.Contains("|3850, 3875 mm|", Values(Show(read, RingZones)));
+            Assert.Contains("|3,850, 3,875 mm|", Values(Show(read, RingZones)));
             read = Case(16).Current;
-            Assert.EndsWith("|26 H32 in bundles of 2|736 mm|113 mm|20910 mm²|1400 mm (43.75d)", Values(Show(read, LongitudinalZones)));
+            Assert.EndsWith("|26 H32 in bundles of 2|736 mm|113 mm|20,910 mm²|1,400 mm (43.75d)", Values(Show(read, LongitudinalZones)));
             var lower = Values(Show(read, LongitudinalZones, 1));
             Assert.Contains("|13 H32|", lower);
-            Assert.EndsWith("|10455 mm²", lower);
+            Assert.EndsWith("|10,455 mm²", lower);
         }
 
         [Fact]
@@ -117,7 +117,7 @@ namespace RebarX.Pages.Tests
         {
             Assert.Equal("0–9 mm|–|–|–|–|–|–|–|–", Values(Show(Case(18).Current, SpiralZones)));
             Assert.DoesNotContain(NumbersOf(Show(Case(8).Current, Piles)), f => f.Name == "Pile cap");
-            Assert.Contains("|-2.01 m|9091 mm|", Values(Show(Case(13).Current, Piles)));
+            Assert.Contains("|-2.01 m|9,091 mm|", Values(Show(Case(13).Current, Piles)));
             var reads = Case(1).Current.Reads.ToDictionary(p => p.Key, p => p.Value);
             reads[Piles] = ReadResult.Of(Sheet.Read(Piles, Sheet.Row("A", "P1", 10, 20, -2), Sheet.Row("B", "P9", 10, 20, -2, -11)));
             var read = RebarXRead.Of(reads, TextHasher.Instance);
@@ -152,7 +152,7 @@ namespace RebarX.Pages.Tests
                 (SpiralZones, new[] { Sheet.Row("P1", 1, 10300, 10, 200), Sheet.Row("P1", 2, 2000, 10, 200), Sheet.Row("P1", 3, 7700, 10, 200) }),
                 (RingZones, new[] { Sheet.Row("P1", 1, 20000, 16, 2000) }));
             var crossing = Show(read, SpiralZones, 1);
-            Assert.Equal("1 × 7250 + 1 × 7700 mm", Of(crossing, "Bars"));
+            Assert.Equal("1 × 7,250 + 1 × 7,700 mm", Of(crossing, "Bars"));
             Assert.Null(Of(crossing, "C of a full bar"));
             Assert.Equal("8.592 turns", Of(Show(read, SpiralZones), "C of a full bar"));
         }
@@ -164,7 +164,7 @@ namespace RebarX.Pages.Tests
                 (SpiralZones, new[] { Sheet.Row("P1", 1, 11500, 12, 150) }), (RingZones, new[] { Sheet.Row("P1", 1, 11500, 20, 2000) }) };
             var read = Typed("Full stock bars", "From bottom", tables);
             Assert.Contains(read.Schedule.Types[0].Lines.SelectMany(line => line.Laps), l => l.From < 0);
-            Assert.Equal("1500 mm (60d)", Of(Show(read, LongitudinalZones), "Lap"));
+            Assert.Equal("1,500 mm (60d)", Of(Show(read, LongitudinalZones), "Lap"));
         }
 
         [Fact]
@@ -182,7 +182,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal("Spiral zone 2", Show(read, SpiralZones, 1).Title);
             var pile = Show(read, Piles);
             Assert.Equal("Pile 2.2", pile.Title);
-            Assert.StartsWith("1.1|1200 mm|9000 mm|3.3, 1500 mm thick|", Values(pile));
+            Assert.StartsWith("1.1|1,200 mm|9,000 mm|3.3, 1,500 mm thick|", Values(pile));
             Assert.Equal("#N/A|-2.00 m|-20.00 m|#N/A", Values(Show(read, Piles, 1)));
             Assert.Equal("PC9", Values(Show(read, Piles, 2)));
             Assert.Equal("Pile", Show(read, Piles, 4).Title);
@@ -199,7 +199,7 @@ namespace RebarX.Pages.Tests
                 (PileCaps, new[] { Sheet.Row(3.3, 1500), Sheet.Row(null, 777) }));
             Assert.Equal("Pile type 1.1", Show(read, PileTypes).Title);
             Assert.Equal("Pile type", Show(read, PileTypes, 1).Title);
-            Assert.Equal("1200 mm", Values(Show(read, PileTypes)).Split('|').First());
+            Assert.Equal("1,200 mm", Values(Show(read, PileTypes)).Split('|').First());
             Assert.Equal("Pile cap 3.3", Show(read, PileCaps).Title);
             Assert.Equal("Pile cap", Show(read, PileCaps, 1).Title);
         }
@@ -304,8 +304,8 @@ namespace RebarX.Pages.Tests
                 var body = RebarXProperties.Of(read, Page(schema), new PageSelection(schema.TableId, rows[1].Key, rows[index].SheetRow), Numbers);
                 return NumbersOf(body).First().Value;
             }
-            Assert.Equal(new[] { "1200 mm", "900 mm" }, new[] { At(PileTypes, 0), At(PileTypes, 1) });
-            Assert.Equal(new[] { "1500 mm", "1800 mm" }, new[] { At(PileCaps, 0), At(PileCaps, 1) });
+            Assert.Equal(new[] { "1,200 mm", "900 mm" }, new[] { At(PileTypes, 0), At(PileTypes, 1) });
+            Assert.Equal(new[] { "1,500 mm", "1,800 mm" }, new[] { At(PileCaps, 0), At(PileCaps, 1) });
         }
 
         [Fact]
@@ -322,7 +322,7 @@ namespace RebarX.Pages.Tests
             var body = Show(read, PileCaps);
             Assert.Equal("Pile cap PC1", body.Title);
             Assert.Equal("Thickness|Piles", string.Join("|", NumbersOf(body).Select(f => f.Name)));
-            Assert.Equal("1500 mm|3", Values(body));
+            Assert.Equal("1,500 mm|3", Values(body));
             Assert.Equal((null, null), (body.None, body.Sections.Single().Note));
             // One cap, as the core reads names: letter case and the spaces around one are nothing.
             Assert.Equal("Pile cap pc2", Show(read, PileCaps, 1).Title);
@@ -343,7 +343,7 @@ namespace RebarX.Pages.Tests
             // table's cells do.
             var body = Show(Case(1).Current, PileTypes);
             var names = new List<string> { "Diameter", "Cover", "Cage length", "Bottom cover" };
-            var values = new List<string> { "1200 mm", "100 mm", "9000 mm", "100 mm" };
+            var values = new List<string> { "1,200 mm", "100 mm", "9,000 mm", "100 mm" };
             // A blank CSL tube count follows the Diameter, where the build shows the column.
             if (RebarXTables.ShowsUnreadInputs)
             {
@@ -351,7 +351,7 @@ namespace RebarX.Pages.Tests
                 values.Add("4");
             }
             names.AddRange(new[] { "Pile count", "Mass per pile", "Mass", "Checks" });
-            values.AddRange(new[] { "4", "700.0 kg", "2800.0 kg", "OK" });
+            values.AddRange(new[] { "4", "700.0 kg", "2,800.0 kg", "OK" });
             Assert.Equal("Pile type P1", body.Title);
             Assert.Equal(names, NumbersOf(body).Select(f => f.Name));
             Assert.Equal(values, NumbersOf(body).Select(f => f.Value));
@@ -401,7 +401,7 @@ namespace RebarX.Pages.Tests
             // that name it.
             var typed = Show(read, PileTypes, 1);
             Assert.Equal(("Pile type P5", (string)null), (typed.Title, typed.Sections.Single().Note));
-            Assert.Equal(("800 mm", "4000 mm", "100 mm", "1"),
+            Assert.Equal(("800 mm", "4,000 mm", "100 mm", "1"),
                 (Of(typed, "Diameter"), Of(typed, "Cage length"), Of(typed, "Cover"), Of(typed, "Pile count")));
         }
 

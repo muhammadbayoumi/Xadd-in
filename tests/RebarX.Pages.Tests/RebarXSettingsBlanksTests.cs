@@ -179,7 +179,7 @@ namespace RebarX.Pages.Tests
                 : stock is int n ? CellValue.FromNumber(n) : CellValue.FromText((string)stock));
             double limit = Read((StockLength, stock)).Project.Preferences.CageLimit;
             Assert.Equal(double.IsNaN(limit) ? CellValue.Empty : CellValue.FromNumber(limit), blank.Value);
-            Assert.Equal(double.IsNaN(limit) ? "Stock length" : "Stock length \u00b7 " + limit + " mm", blank.Words);
+            Assert.Equal(double.IsNaN(limit) ? "Stock length" : "Stock length \u00b7 " + limit.ToString("#,##0", CultureInfo.InvariantCulture) + " mm", blank.Words);
         }
 
         [Theory]
@@ -195,7 +195,7 @@ namespace RebarX.Pages.Tests
             var blank = Of(Header(MaxLiftedCageLength))(h => h == Header(StockLength) ? CellValue.FromNumber(stock)
                 : h == Header(RoundAsCode) ? CellValue.FromBoolean(roundAsCode) : CellValue.Empty);
             Assert.Equal(CellValue.FromNumber(used), blank.Value);
-            Assert.Equal("Stock length \u00b7 " + used + " mm", blank.Words);
+            Assert.Equal("Stock length \u00b7 " + used.ToString("#,##0", CultureInfo.InvariantCulture) + " mm", blank.Words);
         }
     }
 }

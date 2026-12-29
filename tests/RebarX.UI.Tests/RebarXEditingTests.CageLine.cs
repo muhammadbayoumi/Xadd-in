@@ -356,8 +356,8 @@ namespace RebarX.UI.Tests
                 Assert.EndsWith(Dot + "mass per pile " + mass.Value + ", " + massSays, said);
                 // The typed Diameter and Cage length say nothing more. The line says them in mock A's words, «Ø1,200» and
                 // «cage 18,000 mm» (#1644 CG-09; #1299 stage 5 round 7, -7975079537), in the separators the cells show (#1395).
-                Assert.StartsWith("P1" + Dot + "\u00d8" + "1200" + Dot + "cover ", said);
-                Assert.Contains(Dot + "cage 18000 mm" + Dot, said);
+                Assert.StartsWith("P1" + Dot + "\u00d8" + "1,200" + Dot + "cover ", said);
+                Assert.Contains(Dot + "cage 18,000 mm" + Dot, said);
 
                 rig.Content.ChooseCageType("P2");
                 Assert.Null(Part(row, "cover ").Description);

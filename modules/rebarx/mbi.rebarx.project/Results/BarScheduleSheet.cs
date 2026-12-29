@@ -70,13 +70,13 @@ namespace mbi.rebarx.ui.results
                 }
                 Put(7, 1, 17);
 
-                string mass = BbsSchedule.Columns[11].NumberFormat;
+                string mass = BarScheduleForm.Format(11);
                 for (int col = 1; col <= 17; col++)
                 {
                     Put(8, col, col, BarScheduleForm.Columns[col - 1].Header, Centre);
                     // D to R are spare dimensions. The form currently leaves all four blank.
-                    string format = col == 16 ? mass : col >= 12 && col <= 15 ? BbsSchedule.Columns[8].NumberFormat
-                        : col >= 4 && col <= 11 && col != 8 ? BbsSchedule.Columns[col - 1].NumberFormat : null;
+                    string format = col == 16 ? mass : col >= 12 && col <= 15 ? BarScheduleForm.Format(8)
+                        : col >= 4 && col <= 11 && col != 8 ? BarScheduleForm.Format(col - 1) : null;
                     for (int i = 0; i < 21; i++)
                         Put(i + 9, col, col, i < page.Rows.Count ? page.Rows[i][col - 1] : "", col == 1 ? Left : Centre, format);
                 }

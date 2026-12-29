@@ -12,7 +12,7 @@ namespace RebarX.Pages.Tests
         [Theory]
         [InlineData("LongitudinalZones", "Longitudinal", "Bar 25 mm", "Count 12")]
         [InlineData("SpiralZones", "Spiral", "Bar 12 mm", "Pitch 150 mm")]
-        [InlineData("RingZones", "Ring", "Bar 20 mm", "Spacing 2000 mm")]
+        [InlineData("RingZones", "Ring", "Bar 20 mm", "Spacing 2,000 mm")]
         public void HelpGuide_only_zone_of_its_type(string table, string title, string bar, string detail)
         {
             Open("12-three-types");
@@ -20,7 +20,7 @@ namespace RebarX.Pages.Tests
             Assert.NotEmpty(guides);
             Assert.Equal(title + " zones down the cage · P1", guides[0].Caption);
             Assert.Equal("No. 1", Assert.Single(Texts(guides), t => t.StartsWith("No.")));
-            Assert.Contains("Length 9000 mm", Texts(guides));
+            Assert.Contains("Length 9,000 mm", Texts(guides));
             Assert.Contains(bar, Texts(guides.Last()));
             Assert.Contains(detail, Texts(guides.Last()));
         }
