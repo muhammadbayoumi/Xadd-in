@@ -1,0 +1,334 @@
+{
+  "999": [
+    {
+      "point": "The Activity panel makes every run's row anew on each Show, which a progress feed would call often",
+      "verdict": "native",
+      "why": "Show still ends in Draw, which disposes and makes again every row control; Redraw calls it after each redraw, and no product feeds it per tick yet (only the gallery and tests call ShowRuns). The web window has no Activity rows.",
+      "file": "platform/mbi.platform/Window/SidePaneParts.cs",
+      "line": 372,
+      "quote": "_rows.Controls.Clear();",
+      "web": "none"
+    },
+    {
+      "point": "OpenTab draws the side pane's strips twice: Show ends in Draw, then ShowTabs draws again",
+      "verdict": "native",
+      "why": "OpenTab still calls Show and then ShowTabs back to back, and each ends in Draw: the icons are made twice and both strips laid out twice per tab opened. The web pane opens a tab with one state change.",
+      "file": "platform/mbi.platform/Window/WindowView.cs",
+      "line": 275,
+      "quote": "_pane.ShowTabs(content.Tabs, _openTab, OpenTab);",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/pane/SidePane.tsx",
+        "line": 150,
+        "quote": "showSide(change);"
+      }
+    },
+    {
+      "point": "The pane strip's and the Activity header's 44 px restate the top row's height as two literals",
+      "verdict": "native",
+      "why": "SidePaneView's StripHeight and ActivityView's HeaderHeight (line 297) are still two 44 literals, not derived from WindowSizes.TopRowHeight. The web pane's strip is a CSS literal as well (pane.css:59, 45 px with a 1 px line).",
+      "file": "platform/mbi.platform/Window/SidePaneParts.cs",
+      "line": 22,
+      "quote": "private const int StripHeight = 44;",
+      "web": "none"
+    },
+    {
+      "point": "A menu that is open during a theme or DPI change keeps its old look",
+      "verdict": "native",
+      "why": "ApplyTheme and ApplyDpi still reach the pane, the Activity panel and the status line, never _menu, whose renderer and images keep the old theme and DPI. The web page's theme is a set of CSS variables, which an open menu takes at once.",
+      "file": "platform/mbi.platform/Window/WindowView.cs",
+      "line": 802,
+      "quote": "_activity.ApplyDpi(dpi);",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/main.tsx",
+        "line": 31,
+        "quote": "style.setProperty(name, value);"
+      }
+    },
+    {
+      "point": "ShowMenu is public and carries a stayOpen switch that only the gallery asked for",
+      "verdict": "native",
+      "why": "ShowMenu is still public with its stayOpen parameter, which the gallery's scenarios and tests pass. The web pane's menu is opened by putMenuOn, with no such switch.",
+      "file": "platform/mbi.platform/Window/WindowView.cs",
+      "line": 515,
+      "quote": "public ContextMenuStrip ShowMenu(string buttonId, bool stayOpen = false)",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/pane/SidePane.tsx",
+        "line": 30,
+        "quote": "useLayoutEffect(() => putMenuOn(trigger.current!, menu.current!, { line: 'end' }), []);"
+      }
+    },
+    {
+      "point": "MoveTo asks whether the slot is Expand twice: once for its state and once to check it",
+      "verdict": "native",
+      "why": "MoveTo still computes open for the Expand slot (line 479) and then asks for the same slot again to check it (line 488). The web's Move menu reads one checked list, made once for its three buttons.",
+      "file": "platform/mbi.platform/Window/SidePaneParts.cs",
+      "line": 479,
+      "quote": "bool open = slot.Id == WindowButtons.ExpandId && expanded;",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/pane/SidePane.tsx",
+        "line": 38,
+        "quote": "role={i === 2 ? 'menuitemcheckbox' : 'menuitemradio'} aria-checked={checked[i]} key={button.press}"
+      }
+    },
+    {
+      "point": "ShowMenu draws its menus at the window's raw DPI while every other part draws at the normalised one",
+      "verdict": "native",
+      "why": "ShowMenu still reads _window.Dpi for every menu it makes, where the rest of the view draws at _dpi, which ApplyDpi normalises once. The web window's menus are drawn in CSS pixels and hold no DPI value.",
+      "file": "platform/mbi.platform/Window/WindowView.cs",
+      "line": 522,
+      "quote": "int dpi = _window.Dpi;",
+      "web": "none"
+    },
+    {
+      "point": "ShowMenu returns a menu the view owns, and its callers close or dispose it too",
+      "verdict": "native",
+      "why": "The view still disposes the menu on the next ShowMenu and in Dispose, the summary says nothing of the owner, and the tests dispose the returned menu (SidePaneTests.cs:710). In the web pane a menu belongs to its part and goes with it.",
+      "file": "platform/mbi.platform/Window/WindowView.cs",
+      "line": 566,
+      "quote": "return _menu;",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/pane/SidePane.tsx",
+        "line": 116,
+        "quote": "{frame.move && region && <Move key={String(region.width > 0)} buttons={frame.move} region={region} />}"
+      }
+    },
+    {
+      "point": "The side pane toggle's tab choice (last tab, the page's tab, the first active) is a rule in a window file",
+      "verdict": "native",
+      "why": "The rule is still in the native view, held only by tests that open a window (SidePaneTests.cs:636, 656). The web window keeps the same rule in its host, which its tests reach without a window (WindowFrameTests.cs:135), so a core function would serve both.",
+      "file": "platform/mbi.platform/Window/WindowView.cs",
+      "line": 459,
+      "quote": "string tab = _openTab ?? PageTab() ?? FirstTab();",
+      "web": {
+        "file": "platform/mbi.window.web/WindowFrame.cs",
+        "line": 530,
+        "quote": "next = chosen ?? (Active(shown.OpensWithTab) ? shown.OpensWithTab :"
+      }
+    },
+    {
+      "point": "The contrast test checks the pack's pairs, not the colours the renderer draws with; two lines repeat others",
+      "verdict": "native",
+      "why": "SidePaneTests.cs:325 still repeats its line 318 and line 326 is implied by line 323, HoverForeground on Pressed is not checked, and no test ties the check's or the overflow chevron's colour at rest (WindowRenderer.cs:96 and 81) to a ratio.",
+      "file": "platform/mbi.platform/Window/WindowRenderer.cs",
+      "line": 96,
+      "quote": "Color colour = !item.Enabled ? _theme.InactiveForeground : item.Selected || item.Pressed ? _theme.HoverForeground : _theme.Foreground;",
+      "web": "none"
+    },
+    {
+      "point": "The pane's 1-pixel edge when it stands on the left is not tested",
+      "verdict": "native",
+      "why": "No test reads the pane place's padding or its edge with the pane on the left: EdgeOnTheRight is named only in WidthRoot. The web window's js test holds the edge on the left, the right and expanded.",
+      "file": "platform/mbi.platform/Window/WidthRoot.cs",
+      "line": 192,
+      "quote": "Padding = value ? new Padding(0, 0, 1, 0) : new Padding(1, 0, 0, 0);",
+      "web": {
+        "file": "tests/Web.Tests/js/regions.test.js",
+        "line": 345,
+        "quote": "equal([line('borderLeftWidth'), line('borderRightWidth')], ['1px', '0px']);"
+      }
+    },
+    {
+      "point": "Round 2: round 1's four quality optionals (points 3 to 6) stand unchanged",
+      "verdict": "native",
+      "why": "A repeat of points 3 to 6, each still as it was: the two 44 literals (lines 22 and 297), a menu ApplyTheme and ApplyDpi never close (WindowView.cs:409, 802), the public ShowMenu with stayOpen, and MoveTo's second Expand test (line 488).",
+      "file": "platform/mbi.platform/Window/SidePaneParts.cs",
+      "line": 297,
+      "quote": "private const int HeaderHeight = 44;",
+      "web": "none"
+    },
+    {
+      "point": "The core's buttons table holds three names of the view's controls, which are not places",
+      "verdict": "small",
+      "why": "TabTitleName, TabMainName and MoveToHeadingName are still in WindowButtons, in the core that stays, used only by the native pane and one native test. No user meets it.",
+      "file": "platform/mbi.window.core/WindowButtons.cs",
+      "line": 107,
+      "quote": "public const string TabTitleName = \"d2.title-text\";"
+    },
+    {
+      "point": "D5 makes every run's row again on every Redraw, so the focus on a row's Cancel or Open is lost",
+      "verdict": "native",
+      "why": "Redraw still calls ActivityView.Show (WindowView.cs:252), whose Draw disposes every row control and makes it anew: a Cancel or Open button under the focus goes with its row. The web window has no Activity rows.",
+      "file": "platform/mbi.platform/Window/SidePaneParts.cs",
+      "line": 373,
+      "quote": "foreach (Control row in old) row.Dispose();",
+      "web": "none"
+    }
+  ],
+  "1001": [
+    {
+      "point": "ShowConflict, SetPending and SetFinding take a derived column; ShowConflict then writes a non-table header into the row",
+      "verdict": "native",
+      "why": "ColumnOf still resolves a derived header, and ShowConflict writes Excel's value under it with row.Set, which adds any header to the row's values; nothing refuses a derived one. The web session's CellRefused writes nothing.",
+      "file": "platform/mbi.platform/Window/Table/TableEditor.Answers.cs",
+      "line": 461,
+      "quote": "row.Set(name, excelValue);",
+      "web": {
+        "file": "platform/mbi.window.pages/TableSession.cs",
+        "line": 1321,
+        "quote": "void ITableStepsOwner.CellRefused(TableEditorRow row, string header, CellValue held, string words) { }"
+      }
+    },
+    {
+      "point": "A wait on a row with a blank key follows the sheet row, so a row inserted above it in Excel moves the wait",
+      "verdict": "done",
+      "why": "A row with no key is now paired by all it holds, not by its sheet row: TableRows.Match pairs such rows by contents (RowPairs, whose summary cites #1001), and a waiting cell counts with the value the read gave it.",
+      "file": "platform/mbi.window.pages/TableRows.cs",
+      "line": 61,
+      "quote": "pairs = RowPairs.ByContents(were.Select(r => (r.SheetRow, CellsOf(schema, read, r, waits))).ToList(), others.Select(i => all[i]).ToList());"
+    },
+    {
+      "point": "BeginLoading drops everything Bind promises to keep: waits, rows added in the window and Excel's refusals",
+      "verdict": "native",
+      "why": "BeginLoading still goes straight to ClearRows and its summary says nothing of what it drops, so a BeginLoading followed by Bind matches no row. Only the gallery calls it today. The web session's read finds each held row again with what waits on it.",
+      "file": "platform/mbi.platform/Window/Table/TableEditor.cs",
+      "line": 376,
+      "quote": "ClearRows();",
+      "web": {
+        "file": "platform/mbi.window.pages/TableSession.cs",
+        "line": 1838,
+        "quote": "Line line = same[i] != null ? held[same[i]] :"
+      }
+    },
+    {
+      "point": "On a table with no key a row's own finding or refused delete has its words nowhere",
+      "verdict": "native",
+      "why": "A row's mark now stands on the first cell of a keyed table. On a table with no key ShowRowMark still returns before it draws, and a row problem never reaches the table's list: only the row's colour shows, nothing under contrast. The web table puts the row's words on its first cell.",
+      "file": "platform/mbi.platform/Window/Table/TableEditor.Answers.cs",
+      "line": 773,
+      "quote": "DataGridViewColumn first = Keyed ? Columns.GetFirstColumn(DataGridViewElementStates.Visible) : null;",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/body/table/table.ts",
+        "line": 1684,
+        "quote": "const notes = refused ? cell.reason : lines(at === 0 ? row.note : undefined, cell.note);"
+      }
+    },
+    {
+      "point": "The same per-cell tooltip assignment is written three times",
+      "verdict": "native",
+      "why": "The line is still in three places: SetPending (line 138), RowChanged (line 750) and ApplyTips (TableEditor.cs:798). The web table sets a cell's words in one function.",
+      "file": "platform/mbi.platform/Window/Table/TableEditor.Answers.cs",
+      "line": 750,
+      "quote": "foreach (DataGridViewCell cell in gridRow.Cells) cell.ToolTipText = ToolTipOf(cell.ColumnIndex, gridRow.Index) ?? string.Empty;",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/body/table/table.ts",
+        "line": 112,
+        "quote": "set(element, 'data-tip', words);"
+      }
+    },
+    {
+      "point": "Two read-only guards are redundant, so their mutants cannot die",
+      "verdict": "native",
+      "why": "LockIfDeleting's guard is still redundant: the grid's own ReadOnly already keeps the row's flag from mattering. ClearCells' guard now announces the reason before it returns (Input.cs:879). The web table's clear and paste say why on a read-only table.",
+      "file": "platform/mbi.platform/Window/Table/TableEditor.Answers.cs",
+      "line": 790,
+      "quote": "if (_readOnlyReason != null) return;",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/body/table/table.ts",
+        "line": 1360,
+        "quote": "if (this.readOnly) return this.notice(this.readOnly);"
+      }
+    },
+    {
+      "point": "The selected waiting cell's frame colour is untested",
+      "verdict": "done",
+      "why": "A test now holds a waiting cell's fill as its selection fill, and a bitmap test holds the 2-pixel frame a selected waiting cell draws outside a contrast theme. SelectionFrame, the ratio it named, is gone.",
+      "file": "tests/Platform.Tests/Window/TableEditorAnswersTests.cs",
+      "line": 169,
+      "quote": "Assert.Equal(editor.Colours.WaitingBack, style.SelectionBackColor);"
+    },
+    {
+      "point": "The gallery step test's second step asserts only its own setup",
+      "verdict": "native",
+      "why": "Step 2 (Gallery.Tests/TableEditorScenarioTests.cs:255) still asserts the current cell, the selected cell and the waiting tooltip that the scenario set itself; the selection's words colour is asserted nowhere. The web's js test holds a waiting row's drawn edge in every look.",
+      "file": "platform/mbi.platform/Window/Table/TableEditor.Answers.cs",
+      "line": 860,
+      "quote": "e.CellStyle.ForeColor = e.CellStyle.SelectionForeColor = _colours.WaitingFore;",
+      "web": {
+        "file": "tests/Web.Tests/js/rows.test.js",
+        "line": 1077,
+        "quote": "equal(contrast ? waiting.borderTopWidth : waiting.opacity, contrast ? '2px' : '0.75');"
+      }
+    },
+    {
+      "point": "Rekey finds each old key by a scan of every row: changes times rows",
+      "verdict": "small",
+      "why": "No dictionary yet: the native grid's RowOf scans all its rows for each change (TableEditor.Answers.cs:271), and the web session's Rekey scans all its lines the same way. No table is shown at which a user waits for it.",
+      "file": "platform/mbi.window.pages/TableSession.cs",
+      "line": 1790,
+      "quote": "List<TableEditorRow> named = _lines.Select(line => line.Row).Where(row => TableReading.KeyComparer.Equals(row.Key, change.OldKey)).ToList();"
+    },
+    {
+      "point": "Bind finds each problem's row by a scan, and lays each marked row out twice",
+      "verdict": "native",
+      "why": "The scan is gone: TableMarks.Problems builds one dictionary by sheet row. The double layout stays: ShowProblems ends with RowChanged per marked row (Answers.cs:593), then Bind runs RowChanged on every row and ApplyTips after it. The web table writes a line once.",
+      "file": "platform/mbi.platform/Window/Table/TableEditor.cs",
+      "line": 462,
+      "quote": "foreach (DataGridViewRow gridRow in Rows) RowChanged(gridRow);",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/body/table/table.ts",
+        "line": 1659,
+        "quote": "private write({ element, cells, bin }: Line, row: Row) {"
+      }
+    },
+    {
+      "point": "Every committed edit sets the tooltip of every cell of the grid",
+      "verdict": "native",
+      "why": "A typed value, a clear and an inserted row still end in ApplyTips (Input.cs:107, 577, 908), which walks every row and cell, though only the edited row's tooltips can change. The web table writes one line's cells and words after a typed value.",
+      "file": "platform/mbi.platform/Window/Table/TableEditor.cs",
+      "line": 798,
+      "quote": "foreach (DataGridViewCell cell in row.Cells) cell.ToolTipText = ToolTipOf(cell.ColumnIndex, row.Index) ?? string.Empty;",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/body/table/table.ts",
+        "line": 1350,
+        "quote": "if (line) this.write(line, data);"
+      }
+    },
+    {
+      "point": "#976's three fixes are the session's own choices; record them where the owner reads",
+      "verdict": "unclear",
+      "why": "The code still cites only #976 for the three choices (lines 129 and 143). Whether a line was put on #976 or #147 for the owner is read on that issue's comments, not in the repository.",
+      "file": "platform/mbi.platform/Window/Table/TableEditor.cs",
+      "line": 129,
+      "quote": "BorderStyle = BorderStyle.None;"
+    },
+    {
+      "point": "The record on #147 says an added row is info-600; the build, as the owner's mock, uses info",
+      "verdict": "unclear",
+      "why": "The build still takes info, and its comment says why: Clay has no info-600. Whether the record's sentence on #147 was corrected is read on that issue's comments, not in the repository.",
+      "file": "platform/mbi.platform/Window/Table/TableEditorColours.cs",
+      "line": 111,
+      "quote": "// darkest token; no tint. An added row takes info: Clay has no info-600, and had no success role when he chose."
+    },
+    {
+      "point": "A refused add has no named answer; the caller must put two calls together to take the row out",
+      "verdict": "done",
+      "why": "The steps' owner now has InsertRefused, and the window's answer ends the row's wait and shows Excel's words on its first filled cell: the row stays with them. EndRowDeleted names the other way: a row added in the window that Excel never took leaves.",
+      "file": "platform/mbi.platform/Window/TableEdits.cs",
+      "line": 192,
+      "quote": "if (header != null) _editor.ShowConflict(row, header, row[header], words);"
+    },
+    {
+      "point": "Two contrast-ratio definitions, in the platform and in the gallery, can drift",
+      "verdict": "small",
+      "why": "Both are still there with the same formula: PackColours.ContrastRatio, with no guard for a translucent colour, and the gallery's Contrast.Ratio, which Gallery.Tests still call. The gallery now sees the platform's internals (csproj line 48).",
+      "file": "platform/mbi.platform/DesignSystem/PackColours.cs",
+      "line": 35,
+      "quote": "return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);"
+    }
+  ],
+  "1576": [
+    {
+      "point": "Status line at 600 x 400: an item that does not fit is cut at its start; no rule says which one yields",
+      "verdict": "native",
+      "why": "E1's label still springs and the items follow it, and nothing in the line says which one gives way when they do not fit, so the leftmost is cut. The web line cuts an item's words at their end with dots and keeps its full words in a tooltip.",
+      "file": "platform/mbi.platform/Window/StatusLine.cs",
+      "line": 40,
+      "quote": "Spring = true,",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/frame/frame.css",
+        "line": 136,
+        "quote": "text-overflow: ellipsis;"
+      }
+    }
+  ]
+}
