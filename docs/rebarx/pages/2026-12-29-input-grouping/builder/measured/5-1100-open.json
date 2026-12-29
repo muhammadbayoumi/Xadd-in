@@ -1,0 +1,184 @@
+{
+ "5 · 1100 open · a": {
+  "ms": 137,
+  "first": {
+   "top": 0,
+   "most": 142,
+   "height": 555,
+   "x": 544,
+   "y": 378,
+   "tables": [
+    {
+     "from": 14,
+     "height": 217,
+     "own": 0,
+     "ownMost": 0,
+     "seen": 182,
+     "headSeen": true
+    },
+    {
+     "from": 245,
+     "height": 139,
+     "own": 0,
+     "ownMost": 0,
+     "seen": 104,
+     "headSeen": true
+    },
+    {
+     "from": 398,
+     "height": 285,
+     "own": 0,
+     "ownMost": 0,
+     "seen": 122,
+     "headSeen": true
+    }
+   ],
+   "keys": 0
+  },
+  "wheel": 0,
+  "after": {
+   "top": 0,
+   "most": 142,
+   "height": 555,
+   "x": 544,
+   "y": 378,
+   "tables": [
+    {
+     "from": 14,
+     "height": 217,
+     "own": 0,
+     "ownMost": 0,
+     "seen": 182,
+     "headSeen": true
+    },
+    {
+     "from": 245,
+     "height": 139,
+     "own": 0,
+     "ownMost": 0,
+     "seen": 104,
+     "headSeen": true
+    },
+    {
+     "from": 398,
+     "height": 285,
+     "own": 0,
+     "ownMost": 0,
+     "seen": 122,
+     "headSeen": true
+    }
+   ],
+   "keys": 0
+  },
+  "tab": {
+   "tabs": 29,
+   "reached": {
+    "0": 0,
+    "1": 24,
+    "2": 29
+   },
+   "end": 2
+  }
+ },
+ "5 · 1100 open · b": {
+  "ms": 123,
+  "first": {
+   "top": 0,
+   "most": 142,
+   "height": 555,
+   "x": 544,
+   "y": 378,
+   "tables": [
+    {
+     "from": 14,
+     "height": 217,
+     "own": 0,
+     "ownMost": 0,
+     "seen": 182,
+     "headSeen": true
+    },
+    {
+     "from": 245,
+     "height": 285,
+     "own": 0,
+     "ownMost": 0,
+     "seen": 250,
+     "headSeen": true
+    },
+    {
+     "from": 544,
+     "height": 139,
+     "own": 0,
+     "ownMost": 0,
+     "seen": 0,
+     "headSeen": false
+    }
+   ],
+   "keys": 0
+  },
+  "wheel": 1,
+  "after": {
+   "top": 120,
+   "most": 142,
+   "height": 555,
+   "x": 544,
+   "y": 378,
+   "tables": [
+    {
+     "from": -106,
+     "height": 217,
+     "own": 0,
+     "ownMost": 0,
+     "seen": 111,
+     "headSeen": false
+    },
+    {
+     "from": 125,
+     "height": 285,
+     "own": 0,
+     "ownMost": 0,
+     "seen": 250,
+     "headSeen": true
+    },
+    {
+     "from": 424,
+     "height": 139,
+     "own": 0,
+     "ownMost": 0,
+     "seen": 96,
+     "headSeen": true
+    }
+   ],
+   "keys": 0
+  },
+  "tab": {
+   "tabs": 60,
+   "reached": {
+    "0": 0,
+    "1": 24
+   },
+   "end": 1
+  }
+ },
+ "5 · 1100 open · today": {
+  "ms": 80,
+  "first": {
+   "top": 0,
+   "most": 0,
+   "height": 555,
+   "x": 544,
+   "y": 378,
+   "tables": [
+    {
+     "from": 14,
+     "height": 285,
+     "own": 0,
+     "ownMost": 0,
+     "seen": 250,
+     "headSeen": true
+    }
+   ],
+   "keys": 0
+  }
+ }
+}
