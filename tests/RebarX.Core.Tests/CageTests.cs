@@ -69,6 +69,8 @@ namespace RebarX.Core.Tests
         [Theory]
         [InlineData(FullStockBars.FromTop, new double[] { 0, 1000, 8, 25, 1000, 25000, 12, 25, 25000, 40000, 16, 25 },
                     new[] { "41000 at 2", "20500 at 1", "20000 at 2", "15000 at 2" })]
+        [InlineData(FullStockBars.FromTop, new double[] { 0, 1000, 8, 25, 1000, 21500, 12, 25, 21500, 40000, 16, 25 },     // the joint on a zone's end
+                    new[] { "41000 at 2", "20500 at 1", "20000 at 2", "18500 at 2" })]
         [InlineData(FullStockBars.FromBottom, new double[] { 0, 19500, 16, 25, 19500, 25000, 16, 25, 25000, 40000, 8, 25 },
                     new[] { "41000 at 2", "20000 at 0" })]
         public void A_bar_that_ends_at_a_cage_joint_cites_the_zone_the_joint_is_in(FullStockBars full, double[] zones, string[] cited)
