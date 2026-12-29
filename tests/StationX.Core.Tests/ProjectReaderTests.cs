@@ -281,7 +281,7 @@ namespace StationX.Core.Tests
 
         [Theory]
         [InlineData(1.0)]
-        [InlineData(0.0000001)]
+        [InlineData(double.Epsilon)]
         public void A_tolerance_at_its_limits_is_read_with_no_issue(double number)
         {
             ReadOutcome outcome = Read(Sheet(Changed(Tolerance, number)));
@@ -410,6 +410,7 @@ namespace StationX.Core.Tests
         [InlineData(0.0)]
         [InlineData(360.0)]
         [InlineData(725.5)]
+        [InlineData(1E308)]          // times pi it is past the largest double
         public void Any_finite_azimuth_is_read(double azimuth)
         {
             ReadOutcome outcome = Read(Sheet(Changed(Start[3], azimuth)));
