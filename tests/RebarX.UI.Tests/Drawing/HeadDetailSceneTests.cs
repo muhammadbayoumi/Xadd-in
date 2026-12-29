@@ -590,6 +590,18 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(soffit.Anchor.Y < -0.075);
         }
 
+        /// <summary>The elevation's dashed box is as wide as before the soffit's mark moved to the pile's side, and clear of that mark (#2953).</summary>
+        [Fact]
+        public void The_head_s_box_on_the_elevation_stands_clear_of_the_soffit_s_mark()
+        {
+            Viewport elevation = Sheet(PileSchedule.Build(BarScheduleFormTests.Case("01-simple-pile")).Types.Single()).Find("elevation");
+            Point2 At(Point2 p) => elevation.Transform.ToPaper(p);
+            double right = elevation.Scene.Layers.Single(l => l.Id == "detail-box.head").Primitives.OfType<Polyline>().First(p => p.Closed).Points.Max(p => At(p).X);
+            Label soffit = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Single(l => l.Text.StartsWith("SOFFIT ", StringComparison.Ordinal));
+            Assert.Equal(6, right - At(new Point2(0.6, 0)).X, 6);
+            Assert.True(At(soffit.Anchor).X - ZoneChains.MarkMm > right + 1);
+        }
+
         /// <summary>On every view a level's mark stands between the drawing and its words (#2953): capped, not capped, thin, on the toe, and with a broken shaft.</summary>
         [Theory]
         [InlineData("01-simple-pile", null)]
