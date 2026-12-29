@@ -474,7 +474,7 @@ namespace mbi.rebarx.ui.drawing
 
         // The line that says the lap is drawn shorter than it is, or null where it is drawn true.
         private static string LapNote(ScheduleBar ring)
-            => TrueLapShare(ring) > MostLap ? "LAP " + Math.Round(ring.B.Value).ToString("0", CultureInfo.InvariantCulture) + " mm IS DRAWN SHORTER, NOT TO SCALE" : null;
+            => TrueLapShare(ring) > MostLap ? "LAP " + BarLabels.Whole(ring.B.Value).ToString("0", CultureInfo.InvariantCulture) + " mm IS DRAWN SHORTER, NOT TO SCALE" : null;
 
         // How far right of the detail's left the ring stands, mm of paper: where its lap goes past the ring's top, the lap's
         // dimension comes back to the left, and the ring moves until that ends at the detail's left (#1978).

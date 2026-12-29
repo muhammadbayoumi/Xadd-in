@@ -168,7 +168,7 @@ namespace mbi.platform.drawing.svg
             public void FillEvenOdd()
             {
                 Start();
-                text.Append(" fill=\"").Append(Colour(fillRole)).Append('"');
+                text.Append(" fill=\"").Append(Colour(DrawingRoles.ScreenFill(fillRole))).Append('"');
                 Alpha();
                 text.Append(" fill-rule=\"evenodd\"");
                 Close();

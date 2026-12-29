@@ -4,6 +4,7 @@ import { changesBody, showLine, shownProject } from '../frame/PageRoom';
 import type { Answer } from './messages';
 import { fits, isBeforeAdd, nextEdit, received } from './table/edits';
 import { Table } from './table/table';
+import { recordCells, recordGo } from './record/record';
 import { drawn, dropKeys, leaving, rowGo } from './rowPress';
 import { openMenu } from '../controls/menu.js';
 import { RowMenu } from './table/rows';
@@ -60,11 +61,13 @@ holdBack(message => {
   const typing = (step > 0 || late > 0) && editor();
   if (!typing) return false;
   // Another page and another choice begin with one of these, and never come late.
-  if ((message.t === 'frame' && changesBody(message)) || message.t === 'words' || (message.t === 'table' && message.page !== typing.page)) return step > 0;
+  if ((message.t === 'frame' && changesBody(message)) || message.t === 'words' ||
+      ((message.t === 'record' || message.t === 'table') && message.page !== typing.page)) return step > 0;
   return (message.t === 'table' || message.t === 'rows' || message.t === 'answer') && typing.losesCell(message);
 }, () => editor() !== undefined);
 
 on('go', (place) => {
+  if (recordGo(place)) return dropKeys();
   const target = tableOf(place.table);
   if (!target || target.page !== place.page) return rowGo(place);
   // The window answers in order, so while Add waits for its answer this one is older than the press: the cursor is where the user put it.
@@ -91,7 +94,7 @@ on('answer', (answer: Answer) => {
   if (answer.edit >= step) step = 0;
   if ('goes' in answer) late = answer.edit;
   else if (answer.edit === late) late = 0;
-  if ('id' in answer) return tableOf(answer.id)?.change(answer);
+  if ('id' in answer) return recordCells(answer) || tableOf(answer.id)?.change(answer);
   if (!answer.says || (answer.state && answer.state !== 'refused')) return;
   if (!open.size) return showLine(answer.says);
   const tables = [...open.values()].filter(table => table.page === answer.page);
@@ -163,6 +166,10 @@ function Place({ page, id }: { page: string; id: string }) {
       draft: (cell, text, open) => post('draft', { ...address, ...cell, text, open }),
       closed: cellClosed,
       drawn: () => drawn(table, id),
+      // The browser's clipboard is asked at each press, where the stand-in that a test puts in its place is taken: no test
+      // reads, empties or fills the user's.
+      copy: async text => { await navigator.clipboard.writeText(text); },
+      line: showLine,
     }, putListOnBox, rowMenu);
     open.set(id, table);
     return () => {

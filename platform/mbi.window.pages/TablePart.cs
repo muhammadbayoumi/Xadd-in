@@ -26,6 +26,7 @@ namespace mbi.window.pages
         {
             Schema = from.Schema;
             Caption = from.Caption;
+            Kinds = from.Kinds;
             About = from.About;
             WhyNoRows = from.WhyNoRows;
             Words = from.Words;
@@ -35,6 +36,7 @@ namespace mbi.window.pages
             Shows = from.Shows;
             DraftChoice = from.DraftChoice;
             ChoiceTable = from.ChoiceTable;
+            CanShow = from.CanShow;
             ForChoice = from.ForChoice;
             NewRow = from.NewRow;
             Filled = from.Filled;
@@ -52,6 +54,9 @@ namespace mbi.window.pages
 
         /// <summary>The words over the table where a page has several, or null.</summary>
         public string Caption { get; private set; }
+
+        /// <summary>Whether the Add line explains typed, inherited and derived values.</summary>
+        public bool Kinds { get; private set; }
 
         /// <summary>The id of the tab that explains the columns, or null.</summary>
         public string About { get; private set; }
@@ -85,13 +90,16 @@ namespace mbi.window.pages
         }
 
         internal string ChoiceTable { get; private set; }
+        internal Func<IReadOnlyDictionary<string, CellValue>, bool> CanShow { get; private set; }
         internal Func<string, TablePart> ForChoice { get; private set; }
 
-        /// <summary>Follows a draft choice through changes to its key, including the fill used when the draft is sent.</summary>
-        public TablePart FollowingChoices(string table, Func<string, TablePart> forChoice) => With(p =>
+        /// <summary>Follows a draft's choice and asks whether any current choice can show a saved row.</summary>
+        public TablePart FollowingChoices(string table, Func<string, TablePart> forChoice,
+            Func<IReadOnlyDictionary<string, CellValue>, bool> canShow) => With(p =>
         {
             p.ChoiceTable = table;
             p.ForChoice = forChoice;
+            p.CanShow = canShow;
         });
 
         /// <summary>The values and the place a row the user adds is given, or null: it goes to the end with what was typed.
@@ -135,6 +143,9 @@ namespace mbi.window.pages
 
         /// <summary>The same part with words over the table.</summary>
         public TablePart WithCaption(string caption) => With(p => p.Caption = caption);
+
+        /// <summary>The same part with a key to the kinds of values.</summary>
+        public TablePart WithKinds() => With(p => p.Kinds = true);
 
         /// <summary>The same part with a tab that explains its columns.</summary>
         /// <exception cref="ArgumentException">The tab id is blank.</exception>

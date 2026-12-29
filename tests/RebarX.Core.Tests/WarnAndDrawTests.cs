@@ -278,6 +278,53 @@ namespace RebarX.Core.Tests
                          Expect.Bars(schedule.Types[0], BarRole.Longitudinal).Select(b => (b.Length, b.PerPile)));
         }
 
+        /// <summary>
+        /// Bars that only touch stop the drawings too, and S-01 says why where the project asks for no clear spacing (#1906):
+        /// six H32 bars side by side on a circle of 3 x 32 = 96, one of each line or, at the lap in 18 m, three pairs.
+        /// </summary>
+        [Theory]
+        [InlineData(9000, 6, LapClearSpacing.PairAsOneBar)]
+        [InlineData(18000, 3, LapClearSpacing.PairAsOneBar)]
+        [InlineData(18000, 3, LapClearSpacing.EachBarAlone)]
+        public void Bars_that_only_touch_stop_the_drawings_with_a_finding_at_a_minimum_of_0(double cage, double count, LapClearSpacing by)
+        {
+            var input = new Input { Preferences = Input.With(minimum: 0, lapSpacing: by) }.WithLongitudinal(0, cage, count, 32);
+            input.Types[0] = new PileTypeRow(0, "P1", 96 + 2 * 75 + 2 * 10, 75, cage, 1);
+            input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, cage, 10, 150);
+            input.Rings.Clear();
+            input.Piles.Clear();
+
+            PileSchedule schedule = input.Build();
+
+            Issue touching = Expect.Single(schedule, PileRules.ClearSpacing);
+            Assert.Equal(IssueSeverity.Error, touching.Severity);
+            Assert.Equal(0, double.Parse(touching.Data["clear"], CultureInfo.InvariantCulture), 6);
+            Assert.True(schedule.Types[0].BarsCollide);
+            Assert.True(schedule.Types[0].DrawingStops);
+        }
+
+        /// <summary>
+        /// The stop at a lap goes by the real bars, a lapped pair side by side, also where the setting counts each bar alone
+        /// (#1906): 24 H32 lap 24 H16 inside 460. A pair is 48 wide and there is room; 48 bars of 32 spread evenly have none.
+        /// </summary>
+        [Fact]
+        public void A_lap_with_no_room_for_each_bar_alone_warns_and_is_drawn_where_the_pairs_have_room()
+        {
+            var input = new Input { Preferences = Input.With(minimum: 0, lapSpacing: LapClearSpacing.EachBarAlone) }
+                .WithLongitudinal(0, 6000, 24, 32, 6000, 12000, 24, 16);
+            input.Types[0] = new PileTypeRow(0, "P1", 460 + 2 * 75 + 2 * 10, 75, 12000, 1);
+            input.Rings.Clear();
+            input.Piles.Clear();
+
+            PileSchedule schedule = input.Build();
+
+            Issue lap = Expect.Single(schedule, PileRules.ClearSpacing);
+            Assert.Equal((IssueSeverity.Warning, "bars", "48"), (lap.Severity, lap.Data["lap"], lap.Data["count"]));
+            Assert.Equal((460 - 32) * Math.Sin(Math.PI / 48) - 32, double.Parse(lap.Data["clear"], CultureInfo.InvariantCulture), 6);
+            Assert.False(schedule.Types[0].BarsCollide);
+            Assert.False(schedule.Types[0].DrawingStops);
+        }
+
         /// <summary>The spec's stop: Ø600 with 24 H32 has 12.9 mm between bars, and −19.1 where a pair laps in 18 m.</summary>
         [Theory]
         [InlineData(9000, false)]
@@ -287,7 +334,7 @@ namespace RebarX.Core.Tests
             var input = new Input
             {
                 Preferences = new PilePreferences(12000, Blank, Blank, Blank, 100),
-                Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 600, 75, cage, 1) },
+                Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 600, 100, cage, 1) },
                 Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, cage, 24, 32) },
                 Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) },
                 Rings = new List<RingZoneRow>(),

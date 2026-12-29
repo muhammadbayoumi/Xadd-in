@@ -522,8 +522,8 @@ namespace mbi.gallery
         private static void ShowSheet(Form form)
         {
             OpenDrawing(form);
-            RadioButton sheet = Descendants(form).OfType<RadioButton>().SingleOrDefault(r => r.Text == RebarXDrawingTab.SheetView)
-                                ?? throw new InvalidOperationException("The Drawing tab shows no '" + RebarXDrawingTab.SheetView + "' view to choose.");
+            RadioButton sheet = Descendants(form).OfType<RadioButton>().FirstOrDefault(r => r.Text.EndsWith(" sheet", StringComparison.Ordinal) || r.Text.StartsWith("Sheet ", StringComparison.Ordinal))
+                                ?? throw new InvalidOperationException("The Drawing tab shows no elevation sheet to choose.");
             sheet.Checked = true;
         }
 

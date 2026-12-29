@@ -288,6 +288,8 @@ namespace Platform.Tests.Window
             yield return new object[] { "log-out", 0, 3f, 3f, 9f, 21f };
             yield return new object[] { "log-out", 1, 16f, 7f, 21f, 17f };
             yield return new object[] { "log-out", 2, 9f, 12f, 21f, 12f };
+            yield return new object[] { "arrow-left", 0, 5f, 5f, 12f, 19f };
+            yield return new object[] { "arrow-left", 1, 5f, 12f, 19f, 12f };
             yield return new object[] { "arrow-down-to-line", 0, 12f, 3f, 12f, 17f };
             yield return new object[] { "arrow-down-to-line", 1, 6f, 11f, 18f, 17f };
             yield return new object[] { "arrow-down-to-line", 2, 5f, 21f, 19f, 21f };

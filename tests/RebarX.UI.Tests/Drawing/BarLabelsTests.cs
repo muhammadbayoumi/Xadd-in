@@ -80,6 +80,8 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(1000.4, 25.0, "LAP 1000 mm (40d)")]
         [InlineData(999.6, 25.0, "LAP 1000 mm (40d)")]
         [InlineData(1000.0, 32.0, "LAP 1000 mm (31.25d)")]
+        [InlineData(1262.5, 25.0, "LAP 1263 mm (50.5d)")]       // half a mm goes up, as in the notes and the bar schedule (#1659)
+        [InlineData(472.5, 10.0, "LAP 473 mm (47.25d)")]
         public void A_lap_is_its_overlap_in_whole_millimetres_and_in_its_bar_s_diameters(double overlap, double bar, string expected)
         {
             Assert.Equal(expected, BarLabels.Lap(overlap, bar));
@@ -90,8 +92,9 @@ namespace RebarX.UI.Tests.Drawing
         // is, then the lap Settings asks for, which B meets. B over the bar is not what the brackets hold.
         [InlineData(770.0, 48.0, "LAP 770 mm (48d)")]           // 48 H16s, 768, up to 5 mm
         [InlineData(580.0, 48.0, "LAP 580 mm (48d)")]           // 48 H12s, 576, up to 5 mm
-        [InlineData(1187.5, 47.5, "LAP 1188 mm (47.5d)")]       // 47.5 H25s, not rounded: to the even mm, as Lap
-        [InlineData(1188.5, 47.54, "LAP 1188 mm (47.54d)")]
+        [InlineData(1187.5, 47.5, "LAP 1188 mm (47.5d)")]       // 47.5 H25s, not rounded: half a mm goes up, as Lap
+        [InlineData(1188.5, 47.54, "LAP 1189 mm (47.54d)")]
+        [InlineData(1262.5, 50.5, "LAP 1263 mm (50.5d)")]
         public void A_rings_lap_is_its_B_in_whole_millimetres_and_the_lap_settings_ask_for(double b, double lapInBars, string expected)
         {
             Assert.Equal(expected, BarLabels.RingLap(b, lapInBars));
