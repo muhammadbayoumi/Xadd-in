@@ -326,6 +326,38 @@ namespace Window.Core.Tests
             Assert.Null(share.KeptSidePaneWidth);
         }
 
+        [Fact]
+        public void The_edge_answers_while_the_pane_holds_the_lent_width()
+        {
+            Assert.Equal(430, Lent(share => share.DragSidePane(430)));
+            Assert.Equal(332, Lent(share => share.DragSidePane(332)));
+            Assert.Equal(332, Lent(share => share.RestoreSidePaneWidth()));
+
+            static int Lent(Action<WidthShare> then)
+            {
+                WidthShare share = Open(1100, "pane");
+                share.ToggleSidebar(shareWithPane: true);
+                Assert.Equal(492, share.SidePaneWidth);
+                then(share);
+                return share.SidePaneWidth;
+            }
+        }
+
+        [Fact]
+        public void An_expanded_or_a_closed_pane_is_lent_no_width()
+        {
+            WidthShare expanded = Open(1100, "pane");
+            expanded.ToggleExpand();
+            expanded.ToggleSidebar(shareWithPane: true);
+            expanded.ToggleExpand();
+            Assert.Equal(332, expanded.SidePaneWidth);
+
+            WidthShare closed = Open(1100);
+            closed.ToggleSidebar(shareWithPane: true);
+            closed.OpenSidePane();
+            Assert.Equal(332, closed.SidePaneWidth);
+        }
+
         // ---------- what is kept ----------
 
         [Theory]

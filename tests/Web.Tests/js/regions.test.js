@@ -168,6 +168,27 @@ test('Another page keeps the pane only where the user is', async () => {
   equal(await asked(), [false]);
 });
 
+test('A press says which side is in use, and an edge does not', async () => {
+  const { page, get, say, edge } = await openRegions();
+  say();
+  page.say(frame);
+  page.say(ducts);
+  page.say(pane);
+  draw(page, 'Plan', SHEET);
+  const after = async (element) => {
+    element?.dispatchEvent(new page.PointerEvent('pointerdown', { bubbles: true, button: 2 }));
+    page.sent.length = 0;
+    await press('Ctrl+B');
+    return page.sent.filter(m => m.t === 'press').map(m => m.paneActive ?? false)[0];
+  };
+  const seen = [];
+  for (const element of [get('.pane .drawing'), get('[role=grid]'), edge('pane'), get('.pane .drawing'), edge('sidebar')]) seen.push(await after(element));
+  equal(seen, [true, false, false, true, true]);
+  say({}, none);
+  say();
+  equal(await after(null), false);
+});
+
 test('A dragged edge asks, and does not move by itself', async () => {
   const { seen, say, drags, page } = await openRegions();
   say();

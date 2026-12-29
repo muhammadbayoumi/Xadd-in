@@ -584,6 +584,17 @@ namespace Window.Web.Tests
             Assert.Equal(0, kept);
         }
 
+        [Fact]
+        public void Another_tab_after_the_drawing_gains_no_width()
+        {
+            WindowTalk talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            int toggle = Button(Ready(talk, Run)[2], "Collapse navigation");
+            Say(talk, "open", @",""project"":""" + project.Key + @""",""page"":"""",""tab"":""issues""");
+            Run();
+            Say(talk, "press", @",""button"":" + toggle + @",""confirmed"":false,""paneActive"":true");
+            Assert.Contains(@"""pane"":{""width"":332,", Run()[0]);
+        }
+
         // The pane still says that it was the active side: only what it shows decides.
         [Theory]
         [InlineData(false, 332)]
