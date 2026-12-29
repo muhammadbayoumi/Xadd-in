@@ -41,13 +41,13 @@ namespace mbi.window.webview
             }
             catch (WebView2RuntimeNotFoundException)
             {
-                return "This window needs Microsoft Edge WebView2 Runtime, and it is not on this computer. Install it from Microsoft, then open the window again:\n" + Address;
+                return "This window needs Microsoft Edge WebView2 Runtime, and it is not on this computer. Install it from Microsoft, then try again:\n" + Address;
             }
 
             // The version this package was released with.
             string oldest = new CoreWebView2EnvironmentOptions().TargetCompatibleBrowserVersion;
             if (CoreWebView2Environment.CompareBrowserVersions(found, oldest) >= 0) return null;
-            return "This window needs Microsoft Edge WebView2 Runtime " + oldest + " or later, and this computer has " + found + ". Install the new one from Microsoft, then open the window again:\n" + Address;
+            return "This window needs Microsoft Edge WebView2 Runtime " + oldest + " or later, and this computer has " + found + ". Install the new one from Microsoft, then try again:\n" + Address;
         }
     }
 }
