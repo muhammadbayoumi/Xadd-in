@@ -21,10 +21,13 @@ function kept(region: Element) {
 
 function first(region: Element) {
   const scope = region.matches('.page') ? region.querySelector('.page-room')! : region;
-  const found = [...scope.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex]')].find(stop);
+  const stops = [...scope.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex]')];
+  const found = stops.find(stop), within = (rows: string) => stops.find(each => each.closest(rows) && stop(each));
   // A table goes before the button in its own heading, so the arrows move in it at once.
   const grid = gridOf(found);
-  return halfTyped(region) ?? (grid && stop(grid) ? grid : found);
+  // So does a record's row: in its heading, Enter pressed twice would undo an edit.
+  const field = found?.closest('.record') && (within('.record [aria-current=true]') ?? within('.record tbody'));
+  return halfTyped(region) ?? (grid && stop(grid) ? grid : field || found);
 }
 
 // Only F6 and the sidebar go back to a remembered stop. Without it the focus is given by the rule, and not by the user.

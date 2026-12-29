@@ -1,6 +1,6 @@
 import { click, equal, press, test, type } from './run.js';
 import { openPage } from './page.js';
-import { editing, inputs } from './record.data.js';
+import { editing, inputs, searchable } from './record.data.js';
 
 async function start(table = inputs) {
   const page = await openPage(960, 640);
@@ -38,6 +38,26 @@ test('Record Escape and clearing a cell', async () => {
   await press('Backspace');
   await press('Enter');
   equal(sent('clear').map(m => [m.rows, m.columns, m.edit]), [['7', '2:C0', 10]]);
+  equal(sent('draft').at(-1).open, false);
+});
+
+test('Record text waits for its answer or a table', async () => {
+  const { page, cover, sent } = await start();
+  cover.select();
+  await type('60');
+  await press('Enter');
+  equal(cover.value, '60');
+  page.say({ ...inputs, last: 10, rows: [{ ...inputs.rows[0], texts: ['60.0', '', '', '', '', 'mm'], more: [] }] });
+  equal([cover.value, sent('typed').length], ['60.0', 1]);
+});
+
+test('Another topic takes the text of this one', async () => {
+  const { page, cover, sent } = await start();
+  page.say(searchable);
+  cover.select();
+  await type('60');
+  page.say({ t: 'topic', v: 1, page: inputs.page, topic: 'b' });
+  equal(sent('typed').map(m => [m.column, m.text]), [['C0', '60']]);
 });
 
 test('Record Enter and multiline Ctrl+Enter', async () => {
@@ -173,7 +193,7 @@ test('Record undo leaves the keyboard with who types on', async () => {
   go(10);
   equal([sent('typed').map(m => m.edit), active() === next], [[11], true]);
   go(12);
-  equal(active() === cover.closest('tr'), true);
+  equal(active() === cover, true);
 });
 
 test('Record keeps half a text when the window is left', async () => {
