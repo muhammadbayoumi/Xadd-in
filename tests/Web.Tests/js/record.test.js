@@ -1,6 +1,7 @@
 import { equal, test, press, click } from './run.js';
 import { openPage } from './page.js';
 import { settings, literal, form, values } from './record.data.js';
+import { frame } from './topics.data.js';
 import { ducts } from './tables.js';
 
 async function start(height = 640, table = values) {
@@ -35,6 +36,38 @@ test('Record presses and arrows tell Help', async () => {
   await press('ArrowDown');
   equal(page.sent.filter(m => m.t === 'select').map(m => [m.row, m.column, m.here]), [[7, 'C0', true], [7, 'C1', true]]);
   equal(active().querySelector('th').textContent, literal);
+});
+
+test('Help follows the row that a topic opens on', async () => {
+  const { page, go } = await start();
+  const told = () => page.sent.splice(0).filter(m => ['topic', 'select'].includes(m.t)).map(m => [m.topic ?? m.column, m.here]);
+  equal(told(), [['C0', false]]);
+  page.say({ t: 'topic', v: 1, page: form.page, topic: 'b' });
+  equal(told(), [['C2', false]]);
+  page.say({ ...form, undo: true });
+  equal(told(), []);
+  go('C1');
+  equal(told(), [['a', undefined], ['C1', true]]);
+  page.say({ ...values, cursor: { row: 7, column: 'C1' } });
+  equal(told(), []);
+});
+
+test('The row with the keyboard has the ring', async () => {
+  const { page, active } = await start();
+  await press('ArrowDown');
+  active().style.setProperty('--color-ring', 'rgb(1, 2, 3)');
+  const { outlineColor, outlineStyle, outlineWidth, outlineOffset } = page.getComputedStyle(active());
+  equal([outlineColor, outlineStyle, outlineWidth, outlineOffset], ['rgb(1, 2, 3)', 'solid', '2px', '-2px']);
+});
+
+test('Record pins its heads after another page', async () => {
+  const page = await openPage(960, 640);
+  const pinned = () => page.document.querySelector('.record').matches('[data-pinned]');
+  for (const message of [frame, form, values]) page.say(message);
+  equal(pinned(), true);
+  page.say({ ...frame, open: { ...frame.open, page: 'ducts' } });
+  for (const message of [frame, form, values]) page.say(message);
+  equal(pinned(), true);
 });
 
 test('Record go clears pinned heads and updates in place', async () => {
@@ -90,7 +123,10 @@ test('Record refresh keeps focus and replaces a mark', async () => {
   const change = { t: 'rows', v: 1, id: form.id };
   const cell = { row: 7, at: 1, text: 'FALSE' };
   page.say({ ...change, cells: [{ ...cell, mark: 'warning', note: 'Check this value.' }] });
-  equal(get('.record svg').parentElement.textContent, 'Check this value.');
+  const sign = get('.record svg');
+  equal(sign.parentElement.textContent, 'Check this value.');
+  get('.record').style.setProperty('--color-warning', 'rgb(1, 2, 3)');
+  equal(page.getComputedStyle(sign).color, 'rgb(1, 2, 3)');
   page.say({ ...change, cells: [cell] });
   equal([held === active(), held.querySelector('td').textContent, !!get('.record svg')], [true, 'Off', false]);
 });

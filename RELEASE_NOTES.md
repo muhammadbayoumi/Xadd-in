@@ -17,9 +17,12 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- When rows of a RebarX or StationX table are hidden in Excel, by a filter or by hand, a paste, a fill or another change over them in the add-in's window is now refused, and tells you to clear the filter or show the rows. The same goes for deleting rows, or adding one above the end, under a filter. Before, values could go into other rows without a word: check the rows that you changed that way under a filter.
+- RebarX now prints new A4 bar schedules in Excel at 90%, to keep all their columns together. Before, the last two, weight and revision, could come out on a page of their own. A schedule that is already in a workbook and set to 100% is changed to 90% the next time you calculate, where Excel permits. Any other print size of yours stays.
 - In a workbook made by an earlier version, a value or a unit that came with a later version can now be typed: its column is added as the table's last one, the first time you use it. Before, the edit was refused, or you had to add the column in Excel yourself.
 - In RebarX, an empty Piles table now says that you may leave it empty: the schedule then uses the count typed for each pile type.
 - RebarX: the new Legal owner column of the Settings table chooses which party the title block names as the drawing's legal owner. Left blank, it is the contractor.
+- On the screen, RebarX now draws the bars in grey. Printed and exported drawings do not change.
 - In RebarX, the pile head detail now shows the lap above the cut-off when the projection exceeds one stock bar and gives the full projection even when only part fits.
 - On RebarX's sheets, a note now says how the laps of bundled main bars stand: where they are level, and how far apart they are elsewhere.
 - In RebarX tables, a paste now warns you when Excel offers the full numbers but only the displayed values can be read. If the copied text cannot be read, you are asked to try again.

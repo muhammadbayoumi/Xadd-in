@@ -112,6 +112,8 @@ namespace Gallery.Tests
                 p.Click(Drawing);
                 Until(() => p.Is("!!" + Sheet));
                 See(p, "rest");
+                // The sheet is white paper in every look, so its concrete takes the light value, in the pictures too.
+                Assert.Equal("rgb(147, 142, 129)", p.Read<string>("getComputedStyle(" + Sheet + ".querySelector('[fill*=\"concrete-area\"]')).fill"));
                 output.WriteLine(p.Read("[devicePixelRatio,Math.min(...[...document.querySelectorAll('.page svg.sheet text')].map(t=>parseFloat(getComputedStyle(t).fontSize)*Math.hypot(t.getScreenCTM().a,t.getScreenCTM().b)))]"));
                 See(p, "menu");
                 p.Click("document.querySelector('.top [aria-label=\"Side pane\"]')");

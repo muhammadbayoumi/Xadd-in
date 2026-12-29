@@ -9,7 +9,6 @@ const words = (text?: string) => text === 'TRUE' ? 'On' : text === 'FALSE' ? 'Of
 
 export function RecordRows({ rows, cells, chosen }: Props) {
   const prefix = useId();
-  const selected = rows.find(row => row.id === chosen) ?? rows[0];
   return <table>
     <thead><tr><th scope="col">Setting</th><th scope="col">Project value</th><th scope="col">If blank</th></tr></thead>
     <tbody>{rows.map((row, i) => {
@@ -21,7 +20,7 @@ export function RecordRows({ rows, cells, chosen }: Props) {
       const refused = fault?.state === 'refused', note = refused ? fault.reason : fault?.note;
       const blank = prefix + i, reason = blank + '-note', description = note ? blank + ' ' + reason : blank;
       return <Fragment key={row.id}>
-        <tr tabIndex={row === selected ? 0 : -1} aria-current={row === selected}
+        <tr tabIndex={row.id === chosen ? 0 : -1} aria-current={row.id === chosen}
           onClick={event => { if (!(event.target as Element).closest('.record-value')) choose(row); }}
           onKeyDown={event => {
             if (event.target !== event.currentTarget) return;
@@ -38,7 +37,7 @@ export function RecordRows({ rows, cells, chosen }: Props) {
           <td id={blank} className="record-blank"><strong>If blank · </strong>{words(row.blank)}</td>
         </tr>
         {note && <tr className="record-note" onClick={() => choose(row)}>
-          <td id={reason} colSpan={3}><Icon name={refused || fault?.mark === 'error' ? 'circle-x' : 'triangle-alert'} />{note}</td>
+          <td id={reason} colSpan={3} data-tone={refused ? 'error' : fault?.mark}><Icon name={refused || fault?.mark === 'error' ? 'circle-x' : 'triangle-alert'} />{note}</td>
         </tr>}
       </Fragment>;
     })}</tbody>

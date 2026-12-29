@@ -61,6 +61,7 @@
 .record strong { display: none; }
 .record tbody tr { cursor: pointer; }
 .record tr[tabindex] { min-height: 61px; position: relative; }
+.record tr:focus-visible { outline: 2px solid var(--color-ring); outline-offset: -2px; }
 .record [aria-current=true] { box-shadow: inset 3px 0 var(--color-brand-link); }
 .record [aria-current=true]::before {
   content: "";

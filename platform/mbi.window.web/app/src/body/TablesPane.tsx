@@ -67,7 +67,7 @@ holdBack(message => {
 }, () => editor() !== undefined);
 
 on('go', (place) => {
-  if (recordGo(place)) return;
+  if (recordGo(place)) return dropKeys();
   const target = tableOf(place.table);
   if (!target || target.page !== place.page) return rowGo(place);
   // The window answers in order, so while Add waits for its answer this one is older than the press: the cursor is where the user put it.

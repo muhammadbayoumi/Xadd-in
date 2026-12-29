@@ -32,7 +32,7 @@ namespace Platform.Tests.ProjectList
         [InlineData(40, false, true)]
         public void Whatever_the_order_of_saves_nothing_typed_is_lost_untold_and_the_two_end_as_one(int steps, bool isRough, bool mayDie)
         {
-            int joined = 0, overlapping = 0, late = 0, clear = 0, calm = 0, deaths = 0, back = 0;
+            int joined = 0, overlapping = 0, late = 0, clear = 0, calm = 0, deaths = 0, back = 0, settled = 0;
             for (int seed = 0; seed < Seeds; seed++)
             {
                 var random = new Random(seed);
@@ -77,10 +77,41 @@ namespace Platform.Tests.ProjectList
                     story += "--- took in\n" + Joins.Text(Window()) + Joins.Text(news.Notes);
                 }
 
+                void Types()
+                {
+                    HashSet<double> before = Values(Window());
+                    string did = Edit(project, random, numbers);
+                    isClear &= !did.Contains("answered") && !agreed.Single(t => t.TableId == "piles").Rows.Any(r => did == "new pile " + r[0]);
+                    Did(before, Values(Window()));
+                    story += "window: " + did + "\n";
+                }
+
+                // Every save on its way comes to its end.
+                void Settle()
+                {
+                    while (rig.Files.HeldSaves.Count > 0)
+                    {
+                        rig.Files.HeldSaves.Dequeue().SetResult(null);
+                        SettleDown(rig, saves);
+                        isTakenIn = false;
+                        known.UnionWith(Values(File().Tables));
+                    }
+                    Assert.True(saves.All(s => s.IsCompleted), "A save does not end. " + story);
+                }
+
                 // The program ends without a word, with whatever is on its way, and the next one goes on from the copy, or from the file where nothing
                 // was unsaved. What was typed since the last copy is gone; where the copy is up to date, nothing is.
                 void Dies()
                 {
+                    // One time in two all is still and one edit follows, so that a copy is asked for after a save and after a join too (#2481).
+                    bool isStill = random.Next(2) == 0;
+                    if (isStill)
+                    {
+                        Settle();
+                        TakeIn();
+                        if (!ReferenceEquals(agreed, File().Tables)) agreed = File().Tables;
+                        Types();
+                    }
                     deaths++;
                     bool isKept = random.Next(3) > 0;
                     if (isKept) rig.CopyTimePasses();
@@ -96,6 +127,7 @@ namespace Platform.Tests.ProjectList
                     Assert.Equal(copy != null, project != null);
                     if (isKept && isTakenIn) Assert.True(isUnsaved == (copy != null), "Unsaved work and its copy: " + isUnsaved + ", " + (copy != null) + ". " + story);
                     if (project != null) back++;
+                    if (isStill && isKept && copy != null) settled++;
                     project = project ?? rig.Opened();
                     agreed = copy != null ? copy.Version.Content.Tables : File().Tables;
                     story += "--- died" + (isKept ? ", its copy up to date" : "") + "\n" + Joins.Text(Window());
@@ -113,14 +145,7 @@ namespace Platform.Tests.ProjectList
                 {
                     int what = random.Next(10);
                     if (what == 9 && mayDie && random.Next(2) == 0) Dies();
-                    if (what < 4)
-                    {
-                        HashSet<double> before = Values(Window());
-                        string did = Edit(project, random, numbers);
-                        isClear &= !did.Contains("answered") && !agreed.Single(t => t.TableId == "piles").Rows.Any(r => did == "new pile " + r[0]);
-                        Did(before, Values(Window()));
-                        story += "window: " + did + "\n";
-                    }
+                    if (what < 4) Types();
                     else if (what < 6)
                     {
                         HashSet<double> before = Values(File().Tables);
@@ -176,12 +201,7 @@ namespace Platform.Tests.ProjectList
                 // Everything comes to its end: what is on its way, what came, and what is typed still.
                 for (int i = 0; i < 40; i++)
                 {
-                    while (rig.Files.HeldSaves.Count > 0)
-                    {
-                        rig.Files.HeldSaves.Dequeue().SetResult(null);
-                        SettleDown(rig, saves);
-                    }
-                    Assert.True(saves.All(s => s.IsCompleted), "A save does not end. " + story);
+                    Settle();
                     TakeIn();
                     if (project.State == ProjectState.Saved && Same(Window(), File().Tables)) break;
                     saves.Add(rig.Projects.SaveAsync(project));
@@ -205,7 +225,7 @@ namespace Platform.Tests.ProjectList
                 List<double> lost = typed.Except(Values(File().Tables)).Except(told).ToList();
                 Assert.True(lost.Count == 0, "Typed, and neither kept nor told: " + string.Join(", ", lost) + ". " + story);
             }
-            Assert.True(joined > Seeds / 2 && overlapping > Seeds / 10 && late > 0 && clear > 0 && calm > Seeds && (!mayDie || (deaths > Seeds && back > Seeds / 2)), joined + " joined, " + overlapping + " overlapping, " + late + " taken in late, " + clear + " to follow every row in, " + calm + " times all still, " + deaths + " deaths, " + back + " brought back: too few to tell.");
+            Assert.True(joined > Seeds / 2 && overlapping > Seeds / 10 && late > 0 && clear > 0 && calm > Seeds && (!mayDie || (deaths > Seeds && back > Seeds / 2 && settled > Seeds / 2)), joined + " joined, " + overlapping + " overlapping, " + late + " taken in late, " + clear + " to follow every row in, " + calm + " times all still, " + deaths + " deaths, " + settled + " of them after all was still and with their last edit kept, " + back + " brought back: too few to tell.");
         }
 
         internal static bool Same(IReadOnlyList<TableContent> a, IReadOnlyList<TableContent> b) => a.Zip(b, (x, y) => x.HoldsWhat(y)).All(same => same);

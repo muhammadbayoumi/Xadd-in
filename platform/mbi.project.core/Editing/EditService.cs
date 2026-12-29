@@ -336,7 +336,7 @@ namespace mbi.platform.editing
             TableStep done = work.Written(part.TableId);
             bool setsDone = done != null && done.Sets.Count > 0;
             bool moved = done != null && (done.Deleted.Count > 0 || done.Inserted.Count > 0);
-            bool same = (moved || (table.BodyRowCount == part.BodyCount &&
+            bool same = !part.IsOfAnother && (moved || (table.BodyRowCount == part.BodyCount &&
                                    part.InsertedRows().All(r => Holds(table, r.Row, r.Group.Values[r.Index], true)))) &&
                         (setsDone || part.Sets.All(s => Holds(table, s.Row.Row, new[] { new KeyValuePair<string, CellValue>(s.Header, s.After) }, false)));
             if (same) return null;
@@ -446,11 +446,11 @@ namespace mbi.platform.editing
             return part == null ? problems : problems.Where(p => !part.SharedKeys.Contains(p.Key)).ToList();
         }
 
-        /// <summary>Whether another row of the table held this key too.</summary>
+        /// <summary>Whether another row of the table held this key too, or had none as well where this is blank.</summary>
         private static bool Shared(TableSnapshot table, string key)
         {
             List<RowSnapshot> same;
-            return key.Length > 0 && RowIndex.Of(table).ByKey.TryGetValue(key, out same) && same.Count > 1;
+            return RowIndex.Of(table).ByKey.TryGetValue(key, out same) && same.Count > 1;
         }
 
         private void CheckNames(EditBatch batch)
@@ -832,7 +832,16 @@ namespace mbi.platform.editing
             List<PlannedDelete> deletes = work.Deletes.Where(d => d.TableId == tableId).ToList();
             // Each set's row as the window saw it: once the deletes have moved the rows up, its sheet row names another there.
             Dictionary<PlannedSet, RowSnapshot> was = sets.ToDictionary(s => s, s => RowAt(table, s.Row.SheetRow));
-            if (deletes.Count > 0 && work.Batch.DeletesFirst) WriteDeletes();
+            // Asked before the first write: a table that takes no row now, as one that is filtered in Excel, is not left with the other half of the edit (#2697).
+            List<PlannedInsert> inserts = work.Inserts.Where(i => i.Source.TableId == tableId).ToList();
+            if ((deletes.Count > 0 || inserts.Count > 0) && _store is IRowGate gate)
+            {
+                // A redo puts its rows in first, and takes them out again where the cells are refused: so it needs a table that lets a row out too.
+                bool mayComeOut = work.AtOnce && inserts.Count > 0 && sets.Count > 0;
+                WriteResult rows = gate.CanChangeRows(schema, deletes.Count == 0 && !mayComeOut && inserts.All(i => i.Position >= table.BodyRowCount));
+                if (rows.Outcome != WriteOutcome.Written) end = Stop(work, rows);
+            }
+            if (end == null && deletes.Count > 0 && work.Batch.DeletesFirst) WriteDeletes();
             // Written at once, in this one table, with nothing of it written before: what it writes here can be taken back.
             bool canTakeBack = work.AtOnce && work.Tables.Count == 1 && !work.PartlyWritten;
             // Restore the deleted rows before changing the numbers below them. An immediate undo never queues a remainder.
@@ -1084,6 +1093,7 @@ namespace mbi.platform.editing
                     return EditTicket.Refused(work.Batch, EditRefusal.Conflict, result.Detail, work.PartlyWritten);
                 case WriteOutcome.Missing:
                 case WriteOutcome.NoColumn:
+                case WriteOutcome.RowsHidden:
                     return EditTicket.Refused(work.Batch, EditRefusal.Missing, result.Detail, work.PartlyWritten);
                 default:
                     return EditTicket.Refused(work.Batch, EditRefusal.Failed, result.Detail, work.PartlyWritten);

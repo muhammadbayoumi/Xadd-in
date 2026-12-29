@@ -26,7 +26,7 @@ function Pane({ state }: { state: ReturnType<typeof record> }) {
     observer.observe(title);
     if (heads) observer.observe(heads);
     return () => observer.disconnect();
-  }, [topic?.id, !!topic?.rows?.length]);
+  }, [topic?.id, !!topic?.rows?.length, !state?.data]);
 
   useLayoutEffect(() => {
     const row = root.current?.querySelector<HTMLElement>('tr[tabindex="0"]');
