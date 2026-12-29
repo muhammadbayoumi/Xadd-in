@@ -17,6 +17,8 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- Numbers of 1,000 and more now have a separator between the thousands, 10,000 in place of 10000, in the add-in window's tables, results and side pane, and in the Excel sheets of new tables and results. A copy still gives plain numbers. Coordinates, levels, marks and printed sheets stay as they were.
+- When rows of a RebarX or StationX table are hidden in Excel, by a filter or by hand, a paste, a fill or another change over them in the add-in's window is now refused, and tells you to clear the filter or show the rows. The same goes for deleting rows, or adding one above the end, under a filter. Before, values could go into other rows without a word: check the rows that you changed that way under a filter.
 - RebarX and StationX no longer put pasted or filled values into the wrong rows while a filter is on in Excel. The change is refused, and a message says which sheet's filters to clear. If you pasted or filled several rows under a filter before, check those rows.
 - RebarX now prints new A4 bar schedules in Excel at 90%, to keep all their columns together. Before, the last two, weight and revision, could come out on a page of their own. A schedule that is already in a workbook and set to 100% is changed to 90% the next time you calculate, where Excel permits. Any other print size of yours stays.
 - In a workbook made by an earlier version, a value or a unit that came with a later version can now be typed: its column is added as the table's last one, the first time you use it. Before, the edit was refused, or you had to add the column in Excel yourself.
@@ -51,6 +53,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, a wide pile with many sections can now have its sections drawn at 1:30 or 1:40. Before, the sheet was refused where they did not fit at 1:25. Where a section has many bar names close together, their lines now bend so that no name covers another.
 - In RebarX, an Arabic note with ≥ or ≤ now prints the sign facing the right way on the sheet. Before, an Arabic note that asked for a cover of at least 75 mm printed as if it said at most 75 mm.
 - In RebarX, Export PDF also saves the bar schedule of the pile type on A4, in the form of BS 8666, beside its sheets.
+- In RebarX, where a cage is slightly longer than a whole number of ring spacings, the extra ring close to the last one is gone. The rings keep the spacing you entered, and the little that is left is shared by the two ends of the cage. With two or more ring zones it stays at the bottom. A warning gives the room that is left and the cells to correct. The elevation now gives the level of the first ring where it is not level with the first turn of the spiral.
 - RebarX now warns whenever a spiral's pitch is rounded, a short spiral zone is left out, or the last ring and turn stop above the pile's toe.
 - RebarX's drawings write the same spiral pitch everywhere: the one that is made.
 - The window now opens at the size you left it on a second screen that uses another scaling. Before, it could open there at the wrong size, and change again each time you closed and opened it.
@@ -60,6 +63,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - RebarX now fits crowded callouts on sheet 2, makes more room for the pile head and toe details and warns you if the main bars leave too little room for them.
 - In a Windows contrast theme, Delete in the window's menus can now be read while the pointer is on it.
 - In RebarX, when fewer main bars continue down a pile, the sections spread the continuing bars around the cage and keep them in their original positions. The spacing check uses the same positions, including at laps.
+- In RebarX, the new Raise lap by column of Longitudinal zones raises the lap where the bar size changes, so the bars above can be cut as whole stock bars. The warning about a short last bar gives the number to enter.
 - On RebarX sheets, a section's spiral and ring details now stand beside it on one line, where the sheet has the width.
 - In RebarX's tables, a number with a comma in the wrong place is now refused. Before, 512343,80 was stored as 51234380 without a warning when Windows' decimal sign is a point.
 - In RebarX's lists, such as a bar's size, you can open and close the list while typing and go on: 1, then 2, is 12 again, not 2. After the arrow keys, Enter takes the item the list shows.

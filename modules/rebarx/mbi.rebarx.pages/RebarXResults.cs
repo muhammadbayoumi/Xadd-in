@@ -98,7 +98,7 @@ namespace mbi.rebarx.ui
             {
                 return new[]
                 {
-                    Column(zones, Turns, RebarXColumnWords.Turns, null, "0.0",
+                    Column(zones, Turns, RebarXColumnWords.Turns, null, "#,##0.0",
                            (read, index, row) => Number(ZoneOf(read, table, index)?.Turns)),
                     Column(zones, SpiralLength, RebarXColumnWords.SpiralLength, Millimetres, TableNumbers.Whole,
                            (read, index, row) => Number(ZoneOf(read, table, index)?.SpiralLength)),

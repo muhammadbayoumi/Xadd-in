@@ -282,6 +282,12 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string BarsPerBundle = "BarsPerBundle";
 
+        /// <summary>
+        /// Column: how far the lap at the end of a longitudinal zone, where the bar size changes, is raised, mm; blank leaves it
+        /// where Settings places it (#1628).
+        /// </summary>
+        public const string RaiseLapBy = "RaiseLapBy";
+
         /// <summary>Column: a zone's bar diameter, mm.</summary>
         public const string Bar = "Bar";
 
@@ -512,7 +518,7 @@ namespace mbi.rebarx.core
     {
         /// <summary>
         /// From the zone's top at its spacing, with a ring at its bottom where the spacing leaves none: the default, the
-        /// owner's choice.
+        /// owner's choice. Where little is left at the cage's end, no ring stands there and every gap stays the spacing (Z-13, #298).
         /// </summary>
         FromTopWithBottomRing = 0,
 
@@ -1418,12 +1424,16 @@ namespace mbi.rebarx.core
         /// How many of the bars are bundled side by side, a whole number 1 to <see cref="PileTables.MaxBarsPerBundle"/> that
         /// divides <paramref name="count"/>; NaN when blank, single bars (#1501).
         /// </param>
+        /// <param name="raiseLapBy">
+        /// How far the lap at the zone's end, where the bar size changes, is raised, mm; null when blank, NaN when not a number (#1628).
+        /// </param>
         public LongitudinalZoneRow(int row, string type, double from, double to, double count, double bar,
-                                   double barsPerBundle = double.NaN)
+                                   double barsPerBundle = double.NaN, double? raiseLapBy = null)
             : base(row, type, from, to, bar)
         {
             Count = count;
             BarsPerBundle = barsPerBundle;
+            RaiseLapBy = raiseLapBy;
         }
 
         /// <summary>The number of bars, as read; a whole number when valid.</summary>
@@ -1434,6 +1444,9 @@ namespace mbi.rebarx.core
         /// <see cref="Count"/> divided by it.
         /// </summary>
         public double BarsPerBundle { get; }
+
+        /// <summary>How far the lap at the zone's end is raised, mm, as read; null when blank (#1628).</summary>
+        public double? RaiseLapBy { get; }
 
         internal override BarRole Role
         {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using mbi.platform.validation;
 using mbi.platform.window;
@@ -136,7 +137,7 @@ namespace mbi.window.web
                     .Add("pages", element.Pages.Select(Row)))));
 
         private static JsonText Row(WindowPage page) => new JsonText().Add("id", page.Id).Add("title", page.Title)
-            .Text("section", page.Section).Text("count", page.Count > 0 ? Counts.Number(page.Count.Value) : null);
+            .Text("section", page.Section).Text("count", page.Count > 0 ? Counts.Number(page.Count.Value, NumberFormatInfo.CurrentInfo) : null);
 
         // Build a fresh index before replacing the previous one. A missing object loses its number.
         private sealed class Buttons

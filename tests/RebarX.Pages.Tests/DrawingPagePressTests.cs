@@ -14,6 +14,25 @@ namespace RebarX.Pages.Tests
     public sealed partial class RebarXProductPagesTests
     {
         [Fact]
+        public void A_plan_press_follows_the_pile_even_after_a_manual_choice()
+        {
+            Open("12-three-types");
+            _pages.Opened("pile-types");
+            var row = Piles.Rows.First(r => r["Type"].Text == "P2");
+            _pages.Content.Page("piles").Selection.Select(new PageSelection("Piles", row.Key, row.SheetRow), SelectionSource.Page);
+            Drawing.Choice.Choose("P1");
+            var before = Drawing;
+            Assert.Equal(before.MainPart.Group, before.FirstGroup);
+            var pile = TableEntities.Row("Piles", row.Key);
+            var place = before.Picked(pile);
+            Assert.Equal(("piles", pile), (place.PageOrTabId, place.Entity));
+            Assert.Equal("P2", Drawing.Choice.Chosen);
+            Assert.Same(before.Shown.Parts.First().Scene, Drawing.Shown.Parts.First().Scene);
+            Assert.NotSame(before.MainPart.Scene, Drawing.MainPart.Scene);
+            Assert.NotSame(before.Shown.Parts.Last().Viewport, Drawing.Shown.Parts.Last().Viewport);
+        }
+
+        [Fact]
         public void Project_warnings_do_not_promise_a_page_when_export_is_off()
         {
             Open();

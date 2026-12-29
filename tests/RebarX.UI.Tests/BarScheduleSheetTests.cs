@@ -45,7 +45,7 @@ namespace RebarX.UI.Tests
                     Assert.Equal(PrintedBorder.Thin, cells[(28, col)].Bottom);
                 }
                 Assert.All(sheet.Cells.Where(c => c.Value.Kind == CellKind.Number), c =>
-                    Assert.Equal(BbsSchedule.Columns[c.Range.FirstColumn == 16 ? 11 : c.Range.FirstColumn - 1].NumberFormat, c.NumberFormat));
+                    Assert.Equal(BarScheduleFormTests.Printed(c.Range.FirstColumn == 16 ? 11 : c.Range.FirstColumn - 1), c.NumberFormat));
                 for (int i = 0; i < 21; i++)
                     Assert.Equal(i < page.Rows.Count ? page.Rows[i] : Enumerable.Repeat("", 17),
                         Enumerable.Range(1, 17).Select(j => Shown(cells[(9 + i, j)])));

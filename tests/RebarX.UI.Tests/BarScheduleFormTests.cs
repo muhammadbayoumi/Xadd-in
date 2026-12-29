@@ -29,12 +29,16 @@ namespace RebarX.UI.Tests
             return PileInput.Read(projects.OpenAsync(Path.GetFullPath(file)).Result.Project.Edits.Current).Project;
         }
 
+        /// <summary>The printed form's own format for a schedule column: no separator between the thousands, as before #1395.</summary>
+        internal static string Printed(int column) =>
+            new[] { null, null, null, "0", "0", "0", "0", null, "0", "0", "0.00", "0.0" }[column];
+
         /// <summary>Every type prints the schedule's weights and each page adds only its own rows.</summary>
         [Theory]
         [InlineData("01-simple-pile", "P1", "2800.0")]
         [InlineData("11-four-sections", "P1", null)]
         [InlineData("12-three-types", "P3", "1846.3")]
-        [InlineData("16-bundled-bars", "TP1", "20569.9")]
+        [InlineData("16-bundled-bars", "TP1", "20539.0")]
         public void Printed_rows_and_totals(string name, string mark, string total)
         {
             var project = Case(name);
@@ -54,7 +58,7 @@ namespace RebarX.UI.Tests
                     for (int i = 0; i < expected.Length; i++)
                     {
                         var cells = expected[i].Select((cell, column) => cell.Kind == CellKind.Number
-                            ? cell.Number.ToString(BbsSchedule.Columns[column].NumberFormat, CultureInfo.InvariantCulture)
+                            ? cell.Number.ToString(Printed(column), CultureInfo.InvariantCulture)
                             : cell.Text ?? "");
                         Assert.Equal(cells.Skip(1), page.Rows[i].Skip(1).Take(10).Append(page.Rows[i][15]));
                     }
@@ -69,7 +73,7 @@ namespace RebarX.UI.Tests
                     Assert.Equal(("03 01", "1 OF 1", "", ""), (page.Reference, page.Page, page.RevisionMark, page.RevisionDate));
                     Assert.Equal(("Project", "PILE TYPE P1", "AB", "CD"), (page.Project, page.Member, page.DrawnBy, page.CheckedBy));
                     Assert.All(new[] { page.Level, page.PourNumber, page.JobNumber, page.DatePrepared, page.Status }, s => Assert.Empty(s));
-                    string a = bbs[0][8].Number.ToString(BbsSchedule.Columns[8].NumberFormat, CultureInfo.InvariantCulture);
+                    string a = bbs[0][8].Number.ToString(Printed(8), CultureInfo.InvariantCulture);
                     Assert.Equal(new[] { "PILE TYPE P1", "P1-01", "H25", "4", "12", "48", "10000", "00", a, "", "", "", "", "", "", "1849.6", "" }, page.Rows[0]);
                     Assert.Equal(new[] { "1000", "150", "3.86", "681.8" }, new[] { 8, 9, 10, 15 }.Select(i => page.Rows[1][i]));
                 }

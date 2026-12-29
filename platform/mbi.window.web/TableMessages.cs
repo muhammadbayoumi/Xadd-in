@@ -367,6 +367,8 @@ namespace mbi.window.web
             }
 
             if (cell.Opens != cell.Text) Say("open", cell.Opens);
+            // Only a blank that shows a value copies neither text.
+            if (cell.Copies != cell.Text && cell.Copies != cell.Opens) Say("copy", cell.Copies);
             if (cell.Text.Length > 0 && cell.Side != (column.Right ? TextSide.Right : TextSide.Left)) Say("side", NameOf(cell.Side));
             if (cell.Kind != column.Values) Say("kind", NameOf(cell.Kind));
             string says = Written(cell.Says) ?? string.Empty;

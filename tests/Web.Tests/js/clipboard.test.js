@@ -49,6 +49,13 @@ test('Copy opens numbers on both layouts and Insert', async () => {
   equal(edits(page), []);
 });
 
+test('A blank that shows a value copies its plain number', async () => {
+  const page = await start();
+  page.say(changed({ id: 'ducts', cells: [{ row: 1, at: 2, text: '1,200', open: '', copy: '1200', kind: 'inherited' }] }));
+  await keys('ArrowRight', 'ArrowRight', 'Ctrl+c');
+  equal([current(page), await clipboardText()], ['1,200 ↓', '1200\r\n']);
+});
+
 test('Whole rows use sheet order and omit Volume', async () => {
   await start(data());
   await keys('Shift+ ', 'Ctrl+c');

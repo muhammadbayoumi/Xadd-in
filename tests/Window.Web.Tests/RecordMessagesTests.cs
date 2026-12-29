@@ -499,11 +499,23 @@ namespace Window.Web.Tests
             Assert.Contains("\"undo\":true,\"redo\":false", Record(Run()));
         }
 
-        private FrameProject Open()
+        [Theory]
+        [InlineData(null)]
+        [InlineData("checks")]
+        public void A_record_names_its_faults_tab_only_when_supplied(string tab)
+        {
+            var body = Body();
+            Open(new RecordBody(body.Table, body.Topics, body.Opening, faultsTab: tab));
+            var record = Record(Run());
+            if (tab == null) Assert.DoesNotContain("\"faultsTab\"", record);
+            else Assert.Contains("\"faultsTab\":\"checks\"", record);
+        }
+
+        private FrameProject Open(RecordBody body = null)
         {
             var project = DuctX.Sample(this);
             var pages = new DuctX().CreatePages(project, project.Open);
-            var owner = new FrameProject(project, new WindowTalkTests.WithBody(pages, id => id == "settings" ? Body() : pages.Body(id)), Shapes);
+            var owner = new FrameProject(project, new WindowTalkTests.WithBody(pages, id => id == "settings" ? body ?? Body() : pages.Body(id)), Shapes);
             ends.Add(owner.Pages);
             ends.Add(project);
             frame.Add(owner);

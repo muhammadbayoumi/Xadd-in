@@ -89,9 +89,9 @@ namespace RebarX.UI.Tests.Drawing
         public void The_plan_body_picks_the_five_rows_and_accounts_for_a_missing_northing()
         {
             var bodies = new PileDrawingBodies();
-            var body = RebarXTabs.Plan(bodies, Read(Five), "v1");
-            var part = Assert.Single(Assert.Single(body.Views).Parts);
-            Assert.Equal(0, part.Height);
+            var body = RebarXTabs.Drawing(PileDrawingBodiesTests.Sheets(Sheet.Read(RebarXTables.Piles, Five)), null, _ => { }, bodies: bodies);
+            var part = Assert.Single(body.Views).Parts[0];
+            Assert.Equal(320, part.Height);
             Assert.Equal(SitePlan.Hidden, part.Hidden);
             Assert.Empty(body.Notes);
             var rows = new SceneEntities(part.Scene).Order;
@@ -104,9 +104,9 @@ namespace RebarX.UI.Tests.Drawing
 
             var changed = Five.ToArray();
             changed[1] = Pile("A-02", "P1", 512343.8, null);
-            body = RebarXTabs.Plan(bodies, Read(changed), "v2");
+            body = RebarXTabs.Drawing(PileDrawingBodiesTests.Sheets(Sheet.Read(RebarXTables.Piles, changed)), null, _ => { }, bodies: bodies);
             Assert.Equal("Not on the plan: A-02 (no Easting or Northing)", Assert.Single(body.Notes).Text);
-            Assert.Equal(4, new SceneEntities(body.Shown.Parts.Single().Scene).Order.Count);
+            Assert.Equal(4, new SceneEntities(body.Shown.Parts[0].Scene).Order.Count);
         }
 
         // ---------- the places ----------

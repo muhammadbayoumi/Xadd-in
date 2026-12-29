@@ -886,7 +886,19 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Null(alternate.Find(RebarXSheet2.HeadDetailSlot));
             Assert.Null(alternate.Find(RebarXSheet2.ToeDetailSlot));
             var names = alternate.Find("elevation").Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>();
-            Assert.Contains(names, l => l.Text == "LAST 425");
+            // At 1500 the 44 m cage has 29 full spaces and 250 mm at each end (#298).
+            // The final pair keeps its spacing. Its first run starts 250 below cut-off -2.500.
+            Assert.Contains(names, l => l.Text == "TOP \u22122.750");
+            Assert.Equal("(26) · 2 H20 @1500", names.Last(l => l.Text.Contains(" H20 @")).Text);
+            Assert.DoesNotContain(names, l => l.Text.StartsWith("LAST ", StringComparison.Ordinal));
+
+            // At 500 the first ring is 75 down. The 425 left at the toe exceeds half
+            // a spacing, so the elevation must still give LAST when both details are absent.
+            var closer = RebarXSheet2.Of(HardPiles(237, 236, 500).Single(), Title, Notes, 4, "v1");
+            Assert.Null(closer.Find(RebarXSheet2.HeadDetailSlot));
+            Assert.Null(closer.Find(RebarXSheet2.ToeDetailSlot));
+            var closeNames = closer.Find("elevation").Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>();
+            Assert.Contains(closeNames, l => l.Text == "LAST 425");
             var paper = sheet.Viewports[0];
             var reference = Assert.Single(paper.Scene.Layers.Single(l => l.Id == RebarXSheet2.SeeSectionsId).Primitives.OfType<Label>());
             Assert.Contains("SEE SHEET 2", reference.Text.Replace('\n', ' '));

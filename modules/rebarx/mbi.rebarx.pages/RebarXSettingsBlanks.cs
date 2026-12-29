@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using mbi.platform.editing;
+using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
 using mbi.window.pages;
@@ -17,7 +18,7 @@ namespace mbi.rebarx.pages
             header != null && ByHeader.TryGetValue(header, out var blank) ? blank : null;
 
         private static string Header(string column) => RebarXTables.HeaderOf(PileTables.Settings, column);
-        private static string Format(double number) => number.ToString(CultureInfo.InvariantCulture);
+        private static string Format(double number) => RebarXSettings.Number(number);
         private static RecordBlank Words(string words) => new RecordBlank(CellValue.Empty, words);
 
         private static Dictionary<string, Func<Func<string, CellValue>, RecordBlank>> Build()

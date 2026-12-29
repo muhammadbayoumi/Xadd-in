@@ -52,8 +52,10 @@ namespace RebarX.UI.Tests.Drawing
         {
             var head = Sheet(number, height).Find(RebarXSheet2.HeadDetailSlot);
             var labels = Items<Label>(head).OrderByDescending(l => l.Anchor.Y).Select(l => l.Text).ToArray();
+            // In 16 the 450 mm setback leaves five rings before the joint at 10300.
+            // From the cap top tie to the first cage ring is 1625 + 450 > 2000, so add one at cut-off.
             Assert.Equal(number == 16
-                ? new[] { "(11) \u00B7 1 H20", "(09) \u00B7 H16 @150 +1.5 TURNS", "(08) \u00B7 6 H20 @2000", "(03) \u00B7 H16 @150 +1.5 TURNS", "(01) \u00B7 26 H32" }
+                ? new[] { "(11) \u00B7 2 H20 @1625", "(09) \u00B7 H16 @150 +1.5 TURNS", "(08) \u00B7 5 H20 @2000", "(03) \u00B7 H16 @150 +1.5 TURNS", "(01) \u00B7 26 H32" }
                 : new[] { "(07) \u00B7 1 H20", "(05) \u00B7 H12 @150 +1.5 TURNS", "(04) \u00B7 6 H20 @2000", "(02) \u00B7 H12 @150 +1.5 TURNS", "(01) \u00B7 12 H25" },
                 labels.Where(s => s.StartsWith("(")));
             Assert.Equal(2, labels.Count(s => s.EndsWith(" +1.5 TURNS")));

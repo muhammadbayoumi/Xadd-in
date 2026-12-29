@@ -113,6 +113,41 @@ namespace RebarX.Core.Tests
             var pinned = new Dictionary<string, int>(StringComparer.Ordinal)
             {
                 { "project-name-overflow", 4 },
+                { "raise-lap-after-a-lap-that-runs-up", 289 },
+                { "raise-lap-as-suggested", 331 },
+                { "raise-lap-automatic-projection", 297 },
+                { "raise-lap-bars-added-below", 329 },
+                { "raise-lap-bars-added-one-lap-above", 343 },
+                { "raise-lap-beside-bars-that-stop", 334 },
+                { "raise-lap-beside-three", 209 },
+                { "raise-lap-beside-three-past-its-zone", 231 },
+                { "raise-lap-blank-and-0", 306 },
+                { "raise-lap-both-laps", 303 },
+                { "raise-lap-count-between-bars", 261 },
+                { "raise-lap-filled-size", 308 },
+                { "raise-lap-from-the-bottom", 260 },
+                { "raise-lap-last-zone", 307 },
+                { "raise-lap-lower-bars-run-up", 261 },
+                { "raise-lap-negative", 307 },
+                { "raise-lap-no-size-change", 240 },
+                { "raise-lap-part-of-the-way", 384 },
+                { "raise-lap-past-the-whole-lap", 261 },
+                { "raise-lap-past-the-whole-lap-beside-three", 210 },
+                { "raise-lap-past-the-whole-lap-clear-of-three", 209 },
+                { "raise-lap-room-from-the-lap-above", 328 },
+                { "raise-lap-runs-through", 247 },
+                { "raise-lap-smaller-bars-run-down", 260 },
+                { "raise-lap-smaller-bars-whole-lap", 260 },
+                { "raise-lap-suggestion-above-added-bars", 323 },
+                { "raise-lap-suggestion-past-the-start", 349 },
+                { "raise-lap-to-the-cut-off", 297 },
+                { "raise-lap-two-changes", 283 },
+                { "raise-lap-under-a-lap-of-bars-that-return", 362 },
+                { "raise-lap-under-a-lap-of-bars-that-stopped", 340 },
+                { "raise-lap-under-a-lap-with-no-room", 318 },
+                { "raise-lap-under-another-lap", 318 },
+                { "raise-lap-under-another-raised-lap", 318 },
+                { "raise-lap-whole-lap", 260 },
                 { "workbook-spiral", 103 },
                 { "example-p1", 262 },
                 { "example-p1-one-lap", 263 },     // #1500: the study example as before #1494, #670's case
@@ -158,12 +193,12 @@ namespace RebarX.Core.Tests
                 { "bundle-from-the-top-beside-a-size-lap", 249 },
                 { "bundle-beside-a-bar-that-comes-back", 256 },     // #1716: the third bars now continue
                 { "bundle-beside-a-bar-back-after-a-gap", 254 },     // with a gap between its runs there is no lap
-                { "bundle-joint-typed", 404 },
+                { "bundle-joint-typed", 405 },
                 { "bundle-joint-blank", 403 },
                 { "bundle-joint-return", 312 },
                 { "bundle-joint-bottom", 377 },
-                { "bundle-joint-short", 393 },
-                { "bundle-joint-sum", 235 },
+                { "bundle-joint-short", 394 },
+                { "bundle-joint-sum", 236 },
                 { "bundle-joint-tie", 323 },
                 { "bundle-comes-back-beside-itself", 338 },     // K-14 for the two different bars that return together
                 { "bundle-first-bar-all-lap", 282 },     // no first bar shorter than its lap
@@ -172,12 +207,12 @@ namespace RebarX.Core.Tests
                 { "bundle-of-three-to-two", 258 },
                 { "cages-threes-pairs-singles", 373 },     // #2475: the second bars return inside their own run-on
                 { "counts-and-levels", 350 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
-                { "lengths-in-a-type", 124 },      // #592: P-07 beside P-05's toe above the cut-off
+                { "lengths-in-a-type", 125 },      // #592: P-07 beside P-05's toe above the cut-off
                 { "rising-count", 232 },
                 { "size-change", 202 },
-                { "size-change-options", 281 },
-                { "laps-and-spacing", 530 },
-                { "laps-each-bar-alone", 530 },
+                { "size-change-options", 282 },
+                { "laps-and-spacing", 531 },
+                { "laps-each-bar-alone", 531 },
                 { "rings-even", 306 },
                 { "rings-from-top", 304 },
                 { "head-zones-in-the-top-75", 416 },     // #1561: a first zone that ends above, at and just below 75
@@ -205,12 +240,12 @@ namespace RebarX.Core.Tests
                 { "lap-rise-two-runs", 361 },       // two runs made longer, in mark order
                 { "lap-rise-merged-run", 327 },     // one run made longer, its lines named by the zone they end in
                 { "lap-rise-cut-off", 452 },        // the lap would start above the cut-off: nothing suggested
-                { "lap-rise-bundle-stagger", 254 }, // a bundle's second bars, their stagger raised, take a stock bar more
+                { "lap-rise-bundle-stagger", 255 }, // a bundle's second bars, their stagger raised, take a stock bar more
                 { "lap-rise-other-run-whole", 256 },
                 { "lap-rise-other-run-whole-warned", 257 },    // a rise that cuts another run's whole stock bar short: not suggested
                 { "lap-rise-bundle-evens-out", 240 },     // a bundle lower down that loses its whole bar, nothing wasted: suggested
-                { "lap-rise-bundle-fewer-bars", 261 },     // a bundle lower down cut from two bars, not three: suggested
-                { "lap-rise-runs-apart", 254 },     // two runs, a bundle's second bars among them, named apart in mark order
+                { "lap-rise-bundle-fewer-bars", 262 },     // a bundle lower down cut from two bars, not three: suggested
+                { "lap-rise-runs-apart", 255 },     // two runs, a bundle's second bars among them, named apart in mark order
                 { "round-as-code", 183 },     // #1556: the box ticked, A and B to 5 mm, lengths up to 25
                 { "round-as-code-not-ticked", 181 },
                 { "round-near-bar", 161 },
@@ -297,9 +332,9 @@ namespace RebarX.Core.Tests
                 { "warned-replaced-sizes-all", 401 },
                 { "warned-replaced-zone-below", 148 },
                 { "warned-replaced-zone-above", 172 },
-                { "warned-replaced-zone-end", 171 },
-                { "warned-replaced-zone-start", 170 },
-                { "warned-replaced-blank", 172 },
+                { "warned-replaced-zone-end", 172 },
+                { "warned-replaced-zone-start", 171 },
+                { "warned-replaced-blank", 173 },
                 { "warned-typed-beside-threes", 202 },
                 { "warned-typed-beside-threes-cut", 237 },
                 { "warned-typed-beside-threes-size-change", 241 },
@@ -330,7 +365,7 @@ namespace RebarX.Core.Tests
                 { "cages-closing-turns", 181 },
                 { "cages-lap-and-closing-turns", 217 },
                 { "cages-size-short-piece", 283 },
-                { "cages-added-larger", 326 },
+                { "cages-added-larger", 327 },
                 { "cages-short-zone", 280 },
                 { "cages-short-zone-low-limit", 244 },
                 { "cages-spiral-lap-crosses", 234 },
@@ -352,7 +387,7 @@ namespace RebarX.Core.Tests
                 { "cages-laps-from-one-level", 254 },
                 { "cages-under-stock-order", 225 },
                 { "cages-pairs-close", 222 },
-                { "counted-as-typed", 364 },
+                { "counted-as-typed", 367 },
                 { "cages-from-bottom", 181 },
                 { "cages-from-bottom-added", 249 },
                 { "cages-from-bottom-mostly-lap", 181 },
@@ -366,8 +401,8 @@ namespace RebarX.Core.Tests
                 { "cages-from-bottom-two-bars", 180 },
                 { "cages-stopped-past-toe", 44 },
                 { "cages-from-bottom-end-beside", 188 },
-                { "cages-from-bottom-k04-threes", 530 },
-                { "cages-from-bottom-pairs-above", 231 },
+                { "cages-from-bottom-k04-threes", 531 },
+                { "cages-from-bottom-pairs-above", 232 },
                 { "cages-from-bottom-pairs-sizes", 239 },
                 { "cages-from-bottom-tie", 312 },
                 { "cages-from-bottom-lap-at-cut-off", 182 },
@@ -393,7 +428,7 @@ namespace RebarX.Core.Tests
                 { "cages-joint-through-singles-threes", 248 },
                 { "cages-uncut-after-a-joint", 81 },
                 { "cages-joint-two-stretches", 230 },
-                { "cages-staggered-bar-lengthens-cage", 349 },
+                { "cages-staggered-bar-lengthens-cage", 350 },
                 { "cages-joint-pairs-named-single", 220 },
                 { "cages-joint-second-bar-whole", 196 },
                 { "lap-above-cut-off", 283 },
@@ -429,8 +464,8 @@ namespace RebarX.Core.Tests
                 { "projection-head-third", 125 },
                 { "spacing-10-14", 213 },
                 { "spacing-tie-c", 462 },
-                { "spacing-tie-d", 450 },
-                { "spacing-tie-rising", 455 },
+                { "spacing-tie-d", 451 },
+                { "spacing-tie-rising", 456 },
                 { "spacing-fewer-tightest", 291 },
                 { "spacing-lower-cage", 191 },
                 { "spacing-10-21", 213 },
@@ -462,12 +497,12 @@ namespace RebarX.Core.Tests
                 { "detail-tie-16-pairs", 187 },
                 { "detail-tie-8", 182 },
                 { "detail-tie-8-below", 240 },
-                { "detail-top-3000", 123 },
-                { "detail-top-at", 122 },
-                { "detail-top-no-levels", 125 },
-                { "detail-top-under", 123 },
-                { "detail-top-whole", 122 },
-                { "detail-top-whole-under", 123 },
+                { "detail-top-3000", 124 },
+                { "detail-top-at", 123 },
+                { "detail-top-no-levels", 126 },
+                { "detail-top-under", 124 },
+                { "detail-top-whole", 123 },
+                { "detail-top-whole-under", 124 },
                 { "detail-top-no-length", 182 },
                 { "detail-bars-1-narrow", 176 },
                 { "detail-bar-3", 176 },
@@ -495,7 +530,7 @@ namespace RebarX.Core.Tests
                 { "toe-empty-60", 45 },
                 { "toe-empty-150", 66 },
                 { "toe-empty-overlap", 46 },
-                { "at-head-cap", 199 },
+                { "at-head-cap", 201 },
                 { "at-head-cap-ring", 199 },
                 { "size-lap-past-line-start", 225 },
                 { "size-lap-past-line-start-returns", 267 },
@@ -518,7 +553,21 @@ namespace RebarX.Core.Tests
                 { "cap-ties-room", 124 },
                 { "cap-ties-zone", 89 },
                 { "cap-ties-900", 199 },
-                { "cap-ties-950", 199 },
+                { "cap-ties-950", 200 },
+                { "cage-end-ring-even", 182 },
+                { "cage-end-ring-from-top", 181 },
+                { "cage-end-ring-half", 181 },
+                { "cage-end-ring-no-depth", 183 },
+                { "cage-end-ring-no-room", 181 },
+                { "cage-end-ring-on-toe", 184 },
+                { "cage-end-ring-on-toe-whole", 183 },
+                { "cage-end-ring-past", 189 },
+                { "cage-end-ring-shared", 182 },
+                { "cage-end-ring-top", 182 },
+                { "cage-end-ring-under-half", 182 },
+                { "cage-end-ring-whole", 181 },
+                { "cage-end-ring-zones", 189 },
+                { "cage-end-ring-zones-more", 188 },
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -616,7 +665,7 @@ namespace RebarX.Core.Tests
                                                                                 testPile: (bool?)t["testPile"] == true ? TestPile.Yes : TestPile.No));
             var longitudinal = Rows(input, "longitudinal").Select((z, i) =>
                 new LongitudinalZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["count"], (double)z["bar"],
-                                        Blank(z["bundle"]) ? double.NaN : (double)z["bundle"]));
+                                        Blank(z["bundle"]) ? double.NaN : (double)z["bundle"], (double?)z["raise"]));
             var spiral = Rows(input, "spiral").Select((z, i) =>
                 new SpiralZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["bar"], (double)z["pitch"]));
             var rings = Rows(input, "ring").Select((z, i) =>

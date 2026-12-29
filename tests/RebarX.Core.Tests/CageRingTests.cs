@@ -215,7 +215,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Assert.Equal(new double[] { 75, 2575, 5075, 7575, 10075, 12000 }, Expect.Type(schedule, "P1").Rings.Select(r => r.At));
-            Assert.Equal(new double[] { 75, 5075, 10075, 12000 }, Expect.Type(schedule, "P2").Rings.Select(r => r.At));
+            Assert.Equal(new double[] { 1000, 6000, 11000 }, Expect.Type(schedule, "P2").Rings.Select(r => r.At));
             MatchesSchedule(Expect.Type(schedule, "P1"));
             MatchesSchedule(Expect.Type(schedule, "P2"));
         }

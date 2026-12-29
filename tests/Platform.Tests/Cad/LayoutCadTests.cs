@@ -47,7 +47,7 @@ namespace Platform.Tests.Cad
                 ratio, DrawingPlacement.Placed);
         }
 
-        private static LayoutPlan Plan(ModelUnit unit)
+        internal static LayoutPlan Plan(ModelUnit unit)
         {
             var left = Plate("West", 10, 0.4);
             var right = Plate("East", 20, 2);
@@ -95,13 +95,14 @@ namespace Platform.Tests.Cad
         {
             var plan = Plan(unit);
             using var stream = new MemoryStream();
-            if (dwg) LayoutCad.WriteDwg(stream, plan);
-            else LayoutCad.WriteDxf(stream, plan);
+            if (dwg) LayoutCad.WriteDwg(stream, plan, complete: true);
+            else LayoutCad.WriteDxf(stream, plan, complete: true);
             using var input = new MemoryStream(stream.ToArray());
             var messages = new List<string>();
             NotificationEventHandler note = (_, e) => { if (e.NotificationType != NotificationType.NotImplemented) messages.Add(e.Message); };
             var doc = dwg ? DwgReader.Read(input, note) : DxfReader.Read(input, note);
             Assert.Empty(messages);
+            Assert.All(doc.BlockRecords, block => Assert.True(string.IsNullOrEmpty(block.BlockEntity.XRefPath)));
             Assert.Equal(unit == ModelUnit.Millimetres ? UnitsType.Millimeters : UnitsType.Meters, doc.Header.InsUnits);
             Assert.Equal(SpaceLineTypeScaling.Normal, doc.Header.PaperSpaceLineTypeScaling);
             var pages = doc.Layouts.Where(l => l.IsPaperSpace).OrderBy(l => l.TabOrder).ToList();

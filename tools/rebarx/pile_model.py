@@ -52,7 +52,8 @@ The rules of v0.1, as this model and the core both apply them:
   at the first level can hold a ring but no turn. Even rings are spread from that level;
 - rings sit inside the longitudinal bars, centre-line Di - 2 dl - dr, cut length pi dcr + one lap, dl being the
   largest bar present where the ring sits (where two sizes lap, the larger); a ring zone's rings run from its top at
-  its spacing with a ring at its bottom where the spacing leaves none, or evenly with a ring at each end, or from its
+  its spacing with a ring at its bottom where the spacing leaves none (but none at the cage's end where little is left there,
+  Z-13, #298), or evenly with a ring at each end, or from its
   top alone (the RingDistribution option); a ring at a zone boundary is counted once, with the zone above; a ring
   zone has a mark for each stretch of one largest bar its rings sit in; under BS 8666:2020 (the BarShapeReference
   option, #1555) a ring's cut length takes 25 mm more, before the step rounds it;
@@ -575,6 +576,9 @@ def usable(case):
                 elif bundle is not None and z["count"] % bundle:
                     found.append(issue("V-01", "Warning", type=mark, field="Count", value=count, bundle=bundle, used=1))
                     z["bundle"] = 1
+                up = z.get("raise")
+                if up is not None and not 0.0 <= up < math.inf:
+                    z["raise"] = took(up, None, 0.0, 200000.0, type=mark, field="RaiseLapBy")
             out[role].append(z)
     return out, found
 
@@ -639,7 +643,7 @@ def coverage(zones, cage, mark, role, issues, shortest, s, made=None):
         cursor = max(cursor, z["to"])
     broken = len(issues) > before
     if abs(cursor - cage) > TOL:
-        last = max((at for z in made or zones for at in ring_positions(z, s)), default=0) if role == "ring" else \
+        last = max((at for z in made or zones for at in ring_positions(z, s, cage)), default=0) if role == "ring" else \
             max(z["to"] for z in made or zones)
         extra = dict(pastToe=last - shortest) if last > shortest + TOL else {}
         issues.append(issue("Z-01", "Warning", type=mark, role=role, problem="beyond" if cursor > cage else "uncovered",
@@ -882,14 +886,74 @@ def run_on(s, bar, lap):
     return 0.0
 
 
-def size_change_lap(s, lap_of, above, below):
+def size_change_lap(s, lap_of, above, below, up=None):
     """The lap where the bar size changes from zone `above` to zone `below`: the larger bar's, whichever runs on (#1558). The
     walk and K-04's suggestion both read it, as the core's SizeChangeLap. It stands below the change where the upper bar
-    runs on, else above it, and is longer where it meets a bundle of three there (#1580)."""
+    runs on, else above it, and is longer where it meets a bundle of three there (#1580). `up` is how far it is raised,
+    else what the zone above raises it by (#1628)."""
     bar = max(above["bar"], below["bar"])
     if runs_on(s, above["bar"], below["bar"]) == "upper":
-        return lap_of.starting(bar, above["to"])
+        return lap_of.starting(bar, above["to"] - (above.get("up", 0.0) if up is None else up))
     return lap_of.ending(bar, below["from"])
+
+
+def raised_laps(zones, s, mark, over=None):
+    """#1628: how far each longitudinal zone, as laid, raises the lap at its end, mm, and K-18 for a zone's own `raise` that is
+    not used as typed. Only the upper bars' run down past the change can rise (the owner, #1447 -7965792946): by the whole
+    lap at most, never above the lowest start of the bars it joins, which would shorten it, and never so far that the bars
+    end inside the lap above theirs. `over`, (k, mm), is typed on zone k in place of its own: the build that prices K-04's
+    suggestion."""
+    lap_of = MainLaps(s, zones)
+    entered = [z.get("entered", z) for z in zones]
+    ups, found, starts = [0.0] * len(zones), [], {}
+    reach = {}          # where the bar above each line's own ends, and the change of size it laps it at
+
+    def note(z, typed, used, reason, **data):
+        found.append(issue("K-18", "Warning", type=mark, typed=typed, used=used, reason=reason, to=z["to"], **data))
+
+    for j, z in enumerate(entered):
+        above = entered[j - 1] if j else None
+        for i in range(int(z["count"])):
+            if above is None:
+                starts[i] = 0.0
+            elif i < above["count"] and z["bar"] != above["bar"]:
+                if runs_on(s, above["bar"], z["bar"]) == "upper":
+                    starts[i] = z["from"] - ups[j - 1]
+                    reach[i] = (starts[i] + size_change_lap(s, lap_of, above, z, ups[j - 1]), z["from"])
+                else:
+                    starts[i] = max(0.0, z["from"] - size_change_lap(s, lap_of, above, z))
+                    reach.pop(i, None)
+            elif i >= above["count"] and i not in zones[j - 1].get("through", ()):
+                starts[i] = max(0.0, z["from"] - lap_of.zone(z)) if s.get("addedBarsStart") == "OneLapAbove" else z["from"]
+                reach.pop(i, None)
+        typed = over[1] if over and over[0] == j else z.get("raise") or 0.0
+        if typed <= 0:
+            continue
+        if j + 1 == len(entered) or entered[j + 1]["bar"] == z["bar"]:
+            note(z, typed, 0.0, "size")
+            continue
+        below = entered[j + 1]
+        if runs_on(s, z["bar"], below["bar"]) != "upper":
+            note(z, typed, 0.0, "above")
+            continue
+        joined = range(int(min(z["count"], below["count"])))
+        room = z["to"] - max(starts[i] for i in joined)
+        end, change = max((reach[i] for i in joined if i in reach), default=(-math.inf, 0.0))
+        bar = max(z["bar"], below["bar"])
+        for lap in (lap_of.beside_three(bar), lap_of(bar)):             # the longer one where it stands beside three bars
+            fits = max(0.0, z["to"] + lap - end)
+            up = min(typed, room, lap, fits)
+            if size_change_lap(s, lap_of, z, below, up) > lap - TOL:
+                break
+        ups[j] = up
+        if up < typed - TOL:
+            if up > lap - TOL:
+                note(z, typed, up, "lap")
+            elif up > room - TOL:
+                note(z, typed, up, "start")
+            else:
+                note(z, typed, up, "lapAbove", change=change)
+    return ups, found
 
 
 def runs_on(s, above, below):
@@ -1023,7 +1087,7 @@ def laps_at_head(chains, stock, lap_of):
     return False
 
 
-def head_layout(zones, s, rise=None, lapped=False):
+def head_layout(zones, s, lapped=False):
     """All positions occupied at cut-off, including bars reaching it from a lower zone."""
     if not zones or s.get("projection") is not None:
         return zones
@@ -1034,7 +1098,7 @@ def head_layout(zones, s, rise=None, lapped=False):
         resized = False
         if above["bar"] != z["bar"]:
             up = runs_on(s, above["bar"], z["bar"]) == "lower"
-            reach = size_change_lap(s, laps, above, z) if up else (rise[1] if rise and rise[0] == i else 0)
+            reach = size_change_lap(s, laps, above, z) if up else above.get("up", 0.0)
             resized = z["from"] <= reach + TOL
         if added or resized:
             present.append(z)
@@ -1110,7 +1174,7 @@ def continued_zones(zones, s):
     return laid
 
 
-def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=(), uncut=None, outside=None):
+def runs(zones, s, stock=None, step=1, with_ends=False, level=(), uncut=None, outside=None):
     """The longitudinal runs as [start, end, bar, lines, first], walked bar line by bar line: line i is present in
     every zone with more than i bars, and each stretch of zones it is present in is one run, or more where the bar size
     changes. Also each bar line's runs, top down, as (start, end, bar, place, first), one list for each line: a bar
@@ -1119,8 +1183,7 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=(), unc
     else None (#1501); with no `stock`, a refused stock length, no run is staggered. With `with_ends`, also how each of
     those runs ends, in the same lists, as (zone, how): the index of the zone whose To gives its end, and "stop", "size"
     or "bottom". A run that would end past the final zone ends there, by the last zone's To, as a run that reaches it
-    does (#1547). `rise`, (k, mm), raises the lap where zone k's bars change size, the upper bars running down: the
-    build that prices K-04's suggestion."""
+    does (#1547). A zone's `up` raises the lap where its bars change size, the upper bars running down (raised_laps)."""
     zones = continued_zones(zones, s)
     bottom = zones[-1]["to"]
     lap_of = MainLaps(s, zones)
@@ -1161,7 +1224,7 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=(), unc
                     continue
                 lap = size_change_lap(s, lap_of, zones[q - 1], zones[q])
                 if runs_on(s, above, below) == "upper":
-                    up = rise[1] if rise and rise[0] == q - 1 else 0.0
+                    up = zones[q - 1].get("up", 0.0)
                     chain.append((start, min(bottom, zones[q - 1]["to"] + lap - up), above, top, q - 1))
                     chain_ends.append(ending(zones[q - 1]["to"] + lap - up, q - 1, "size"))
                     start = zones[q]["from"] - up
@@ -1756,14 +1819,20 @@ def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run, level):
     # Two stock bars or more, as K-04 names a run of two marks or more: the run may end where its last bar but one does,
     # and a run of two once a stock bar holds it, its first bar staggered or not (#1501).
     cut = as_cut(start, end, stock, lap_of.on(d, start, end), first)
+    typed = zones[k].get("up", 0.0)
     over = max(0.0, end - start - stock) if len(cut) == 2 else cut[-2][0] - start if CUT["bottom"] else end - cut[-2][1]
-    lap = size_change_lap(s, lap_of, zones[k], zones[k + 1])
-    rise = ceil_mm(over, step)
+    rise = ceil_mm(typed + over, step)          # from where the settings place the lap: the number to type (#1628)
+    lap, now_lap = (size_change_lap(s, lap_of, zones[k], zones[k + 1], up) for up in (rise, typed))
+    if lap > now_lap + TOL:                     # raised to where three bars stand together, it is longer (#1580)
+        rise = ceil_mm(typed + over + lap - now_lap, step)
     to = zones[k]["to"]
     if rise > lap + TOL:
         return {}       # past the whole lap: the owner's limit, «حتى لو الوصلة كلها بقت فى zone الاولى»
     if to - rise <= TOL:
         return {}       # the lap would start at the cut-off or above it, in the pile cap (#1595's review)
+    raised = raised_laps(zones, s, t["mark"], (k, rise))[0]     # raising this lap can give one below it the room it lacked
+    if raised[k] < rise - TOL:
+        return {}       # above the start of a bar the lap joins, which would shorten it (#1628)
 
     def mine(rows):
         return [r for r in rows if key(r["type"]) == key(t["mark"])]
@@ -1782,11 +1851,12 @@ def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run, level):
         return {}       # no rise that runs bars into each other where the pile as typed does not (#2390)
 
     # The rise moves one lap alone, so each bar line keeps its runs, in the same order.
+    zones = [dict(z, up=up) for z, up in zip(zones, raised)]
     if CUT["bottom"] and s.get("projection") is None:       # raised, the lap can leave the cut-off, or reach it (#1222)
-        zones = head_layout(zones, s, (k, rise))
-        if laps_at_head(runs(zones, s, stock, step, with_ends=True, rise=(k, rise), level=level)[1] or [], stock, lap_of):
-            zones = head_layout(zones, s, (k, rise), lapped=True)
-    _, now, now_ends, now_cages = runs(zones, s, stock, step, with_ends=True, rise=(k, rise), level=level)
+        zones = head_layout(zones, s)
+        if laps_at_head(runs(zones, s, stock, step, with_ends=True, level=level)[1] or [], stock, lap_of):
+            zones = head_layout(zones, s, lapped=True)
+    _, now, now_ends, now_cages = runs(zones, s, stock, step, with_ends=True, level=level)
     if now is None or len(now) != len(chains) or any(b - a > lift_limit(s) + TOL for a, b in now_cages):
         return {}       # the joint moves with the lap, and no rise takes a cage over the crane's limit (#1447)
     longer = []         # [start, end, bar, how, zone, held, bars, lines]: each line's own zone, as the core's Line.Zones
@@ -1819,6 +1889,8 @@ def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run, level):
     longer.sort(key=lambda g: (max(0.0, g[0]), -g[1], -g[2], ("stop", "size", "bottom").index(g[3]), g[4], g[5], g[6]))
     data = dict(nextBar=zones[k + 1]["bar"], rise=rise, raisedFrom=to - rise, raisedTo=to + lap - rise,
                 raisedBars=len(cut) - 1, kg=priced["kgPerPile"] - kg_pile, longer=len(longer))
+    if typed > 0:
+        data["raised"] = typed
     for j, (a, b, bar, how, zone, held, bars, lines) in enumerate(longer, 1):
         data.update({"longerBar%d" % j: bar, "longerLines%d" % j: lines, "longerRun%d" % j: b - a,
                      "longerZone%d" % j: zone + 1, "longerEnd%d" % j: how, "longerHeld%d" % j: held,
@@ -1872,11 +1944,11 @@ def within(zones, last, cage):
     return [dict(z, to=z["to"] if past else min(z["to"], last), typedTo=z["to"]) for z in zones]
 
 
-def own_rings(zones, s):
+def own_rings(zones, s, cage):
     """Each ring zone's own rings: the one at its top is the zone above's where that has one there."""
     found, before = [], None
     for z in zones:
-        at = ring_positions(z, s)
+        at = ring_positions(z, s, cage)
         found.append([x for x in at if before is None or abs(x - before) >= TOL])
         before = at[-1] if at else before
     return found
@@ -2026,9 +2098,9 @@ def spiral_bars(zones, Di, stock, s, step, dim, joints=(), out=None, crossing=No
     return bars
 
 
-def ring_positions(z, s):
+def ring_positions(z, s, cage):
     """A ring zone's rings: from its top at its spacing, with a ring at its bottom where the spacing leaves none
-    (FromTopWithBottomRing); evenly, as few as keep the spacing at most its own, with a ring at each end (EvenWithBothEnds); or
+    (FromTopWithBottomRing), except where `cage_end_rings` leaves the cage's last one out; evenly, as few as keep the spacing at most its own, with a ring at each end (EvenWithBothEnds); or
     from its top at its spacing alone (FromTop)."""
     mode = s["ringDistribution"]
     start, spacing = max(z["from"], first_transverse(s)), z["spacing"]
@@ -2039,19 +2111,43 @@ def ring_positions(z, s):
         n = int(math.ceil((length - TOL) / spacing))
         return [start] if n < 1 else [start + length * i / n for i in range(n + 1)]
     at = [start + i * spacing for i in range(int(math.floor((length + TOL) / spacing)) + 1)]
-    if mode == "FromTopWithBottomRing" and at[-1] < z["to"] - TOL:
-        at.append(z["to"])
+    if mode == "FromTopWithBottomRing" and at[-1] < z.get("typedTo", z["to"]) - TOL:
+        return cage_end_rings(z, at, cage) or (at + [z["to"]] if at[-1] < z["to"] - TOL else at)
     return at
 
 
-def ring_bars(zones, Di, sizes, lap_of, s, step, dim, extra):
+def end_ring_left_out(z, s, cage):
+    """Whether the zone leaves out the ring at the cage's end (#298): its rings all keep the spacing, and stop above the end."""
+    if s["ringDistribution"] != "FromTopWithBottomRing":
+        return False
+    start = max(z["from"], first_transverse(s))
+    at = [start + i * z["spacing"] for i in range(int(math.floor((z["to"] - start + TOL) / z["spacing"])) + 1)]
+    return bool(at) and at[-1] < z.get("typedTo", z["to"]) - TOL and cage_end_rings(z, at, cage) is not None
+
+
+def cage_end_rings(z, at, cage):
+    """The rings of the zone that ends the cage without the one at its bottom, where little is left under the last whole spacing
+    (the owner, #298): every gap stays the spacing typed. One zone takes a rest under half a spacing, shared by the cage's two
+    ends, its first ring no higher than it stood; a zone under another takes up to a quarter of one, at the cage's end. Else None."""
+    if len(at) < 2 or not z.get("last") or abs(z.get("typedTo", z["to"]) - cage) > TOL:
+        return None
+    if z["from"] > TOL:
+        return at if cage - at[-1] <= z["spacing"] / 4 + TOL else None
+    rest = cage - (at[-1] - at[0])
+    if rest >= z["spacing"] / 2 - TOL:
+        return None
+    down = min(max(at[0], rest / 2), z["to"] - (at[-1] - at[0])) - at[0]
+    return [x + down for x in at]
+
+
+def ring_bars(zones, Di, sizes, lap_of, s, step, dim, extra, cage):
     """sizes: the stretches [from, to, largest bar] the rings sit in; extra: the edition's mm on shape 75 (RING_EXTRA).
     With a dimension step `dim`, a ring's A goes down to it and its lap B up (#1556)."""
     bars = []
     last_position = None
     for z in zones:
         dr = z["bar"]
-        at = ring_positions(z, s)
+        at = ring_positions(z, s, cage)
         if not at:
             continue
         last = at[-1]
@@ -2079,7 +2175,7 @@ def ring_bars(zones, Di, sizes, lap_of, s, step, dim, extra):
     return bars
 
 
-def cap_ties(s, mark, chains, bars, spirals, rings, stock, step, issues):
+def cap_ties(s, mark, chains, bars, spirals, rings, stock, step, issues, cage):
     """Loose steel follows the first working turn and ring, independent of cage joints."""
     above = min((-r[0] for line in chains or [] for r in line if r[0] < -TOL), default=0)
     if above <= FIRST_TRANSVERSE:
@@ -2110,11 +2206,12 @@ def cap_ties(s, mark, chains, bars, spirals, rings, stock, step, issues):
     ring = next((b for b in bars if b["role"] == "ring" and b["from"] <= FIRST_TRANSVERSE), None)
     if not ring:
         return []
-    spacing = next(z["spacing"] for z in rings if z["row"] == ring["row"])
+    zone = next(z for z in rings if z["row"] == ring["row"])
+    spacing, top = zone["spacing"], ring_positions(zone, s, cage)[0]
     levels = [min(0, i * spacing - height) for i in range(1 + math.floor((height + TOL) / spacing))]
-    if levels[-1] < -TOL and first_transverse(s) - levels[-1] > spacing + TOL:
+    if levels[-1] < -TOL and top - levels[-1] > spacing + TOL:
         levels.append(0.0)
-    if max(ring["from"], first_transverse(s)) < TOL:       # the cage's own first ring is at the head already
+    if top < TOL:       # the cage's own first ring is at the head already
         levels = [at for at in levels if at < -TOL]
     bars.append(dict(ring, perPile=len(levels), inCap=True, **bounds))
     return levels
@@ -2198,7 +2295,7 @@ def detailing(s, t, bottom, shaft, zones, blocked):
 
 def schedule(case, suggest=True, rise=None):
     """The schedule of `case`; `suggest` False leaves out K-04's suggestions, as the build that prices one does, and
-    `rise` is the lap that build raises (runs)."""
+    `rise`, (k, mm), is the lap that build raises (raised_laps)."""
     case, issues = usable(case)
     s = case["preferences"]
     CUT["bottom"] = s.get("fullStockBars") == "FromBottom"
@@ -2294,6 +2391,8 @@ def schedule(case, suggest=True, rise=None):
         c = t["cover"] if t.get("cover") is not None else s["cover"]
         zones = {role: sorted([z for z in case[role] if key(z["type"]) == key(mark)], key=lambda z: (z["from"], z["to"]))
                  for role in ROLES}
+        if zones["ring"]:
+            zones["ring"][-1] = dict(zones["ring"][-1], last=True)      # only it can end the cage (#298)
         as_typed = {role: list(zones[role]) for role in ROLES}
         counted = rows.get(key(mark), 0)
         typed = t.get("piles")
@@ -2335,7 +2434,7 @@ def schedule(case, suggest=True, rise=None):
         # An Error on the main bars' zones stops the spiral too where the pile may be made in more than one cage (#1222).
         inside = D - 2 * c - 2 * max((z["bar"] for z in zones["spiral"]), default=0)
         filled = filled_sizes(zones["longitudinal"], s)
-        zones["longitudinal"], filled = (head_layout([dict(z, inside=inside, headCover=c) for z in each], s, rise)
+        zones["longitudinal"], filled = (head_layout([dict(z, inside=inside, headCover=c) for z in each], s)
                                          for each in (zones["longitudinal"], filled))
         reach = cage + max((projection_mm(s, z) for z in zones["longitudinal"]), default=0.0)
         arrangement = {"longitudinal"} | ({"ring"} if sizes_vary else set()) | ({"spiral"} if reach > lift_limit(s) + TOL else set())
@@ -2368,6 +2467,13 @@ def schedule(case, suggest=True, rise=None):
                     size = {"typedBar": z["typedBar"], "bar": z["bar"]} if "typedBar" in z else {}
                     issues.append(issue("Z-04", "Warning", type=mark, typed=int(z.get("entered", z)["count"]), actual=z["count"],
                                         **{"from": z["from"], "to": z["to"]}, **size))
+            ups, unused = raised_laps(zones["longitudinal"], s, mark, rise)
+            issues += unused
+            laid = [dict(z, up=up) for z, up in zip(zones["longitudinal"], ups)]
+            if s.get("projection") is None and any(up > 0 and z["to"] - up <= TOL for z, up in zip(laid, ups)):
+                head = head_layout([dict(z.get("entered", z), up=z["up"]) for z in laid], s, lapped=laid[0]["head"][2])[0]["head"]
+                laid = [dict(z, head=head, **({"entered": dict(z["entered"], head=head)} if "entered" in z else {})) for z in laid]
+            zones["longitudinal"] = laid
         changes = bundle_changes(zones["longitudinal"], mark)
         issues += changes
 
@@ -2385,13 +2491,13 @@ def schedule(case, suggest=True, rise=None):
         bars = []
         # S-01 at the laps reads the bars' arrangement as well, known here wherever the longitudinal bars are not blocked.
         uncut, outside = [], []
-        groups, chains, ends, cages = (runs(zones["longitudinal"], s, stock, step, with_ends=True, rise=rise,
+        groups, chains, ends, cages = (runs(zones["longitudinal"], s, stock, step, with_ends=True,
                                      level=level, uncut=uncut, outside=outside)
                                 if "longitudinal" not in blocked else (None, None, None, []))
         if CUT["bottom"] and chains and s.get("projection") is None and laps_at_head(chains, stock, main):
             # The short bar on top laps at the cut-off: the longer projection of bars that lap there.
-            zones["longitudinal"] = head_layout(zones["longitudinal"], s, rise, lapped=True)
-            groups, chains, ends, cages = runs(zones["longitudinal"], s, stock, step, with_ends=True, rise=rise, level=level, uncut=uncut, outside=outside)
+            zones["longitudinal"] = head_layout(zones["longitudinal"], s, lapped=True)
+            groups, chains, ends, cages = runs(zones["longitudinal"], s, stock, step, with_ends=True, level=level, uncut=uncut, outside=outside)
         if uncut:
             issues = [i for i in issues if not (i["rule"] == "K-01" and i["data"]["type"] == mark
                                                 and i["data"]["role"] == "longitudinal")]
@@ -2461,7 +2567,7 @@ def schedule(case, suggest=True, rise=None):
             issues += [issue("K-16", "Warning", type=mark, at=at, joint=joint) for at, joint in crossing]
         if "ring" not in blocked:
             one = [[-math.inf, math.inf, zones["longitudinal"][0]["bar"]]]
-            typed_rings, made_rings = own_rings(zones["ring"], s), own_rings(ring_zones, s)
+            typed_rings, made_rings = own_rings(zones["ring"], s, cage), own_rings(ring_zones, s, cage)
             ring = typed_rings != made_rings
             for z, typed, own in zip(ring_zones, typed_rings, made_rings):      # Z-05 (#1594): shared, above the first one's level, or below the last's
                 if not own:
@@ -2470,7 +2576,7 @@ def schedule(case, suggest=True, rise=None):
                     issues.append(issue("Z-05", "Warning", type=mark, problem=problem, first=last_level if problem == "toe" else top,
                                         spacing=z["spacing"], **{"from": z["from"], "to": z["typedTo"]}))
             rings = ring_bars(ring_zones, Di, stretches(groups) if sizes_vary else one, laps["ring"],
-                              s, step, dim, ring_extra)
+                              s, step, dim, ring_extra, cage)
             bars += rings
             gaps = [(z, gap) for z, gap in zip(ring_zones, changed_gaps(ring_zones, made_rings)) if gap is not None]
             if gaps:
@@ -2479,6 +2585,11 @@ def schedule(case, suggest=True, rise=None):
                     data[f"from{n}"], data[f"to{n}"] = z["from"], z["typedTo"]
                     data[f"spacing{n}"], data[f"used{n}"] = z["spacing"], gap
                 issues.append(issue("Z-09", "Warning", **data))
+            z = ring_zones[-1] if ring_zones else None                                  # Z-13: the ring left out at the cage's end (#298)
+            if z and end_ring_left_out(z, s, cage):
+                at = ring_positions(z, s, cage)
+                issues.append(issue("Z-13", "Warning", type=mark, spacing=z["spacing"], bottom=cage - at[-1],
+                                    **({"top": at[0]} if z["from"] <= TOL else {})))
             lap = s.get("lapRing")
             if lap is not None:
                 rounded = sorted({(r["bar"], r["B"]) for r in rings if r["B"] > lap * r["bar"] + TOL})
@@ -2502,11 +2613,13 @@ def schedule(case, suggest=True, rise=None):
 
         if first_transverse(s) == 0:
             roles = {b["role"] for b in bars if b["from"] < TOL}
+            if "ring" in roles and not any(at < TOL for own in made_rings for at in own):
+                roles.remove("ring")      # the first ring stands lower where one is left out at the cage's end (#298)
             if "spiral" in roles or "ring" in roles:
                 part = "both" if {"spiral", "ring"} <= roles else "spiral" if "spiral" in roles else "rings"
                 issues.append(issue("Z-11", "Warning", type=mark, part=part, first=FIRST_TRANSVERSE))
 
-        cap_levels = cap_ties(s, mark, chains, bars, spiral_out, ring_zones, stock, step, issues) if s.get("spiralIntoCap") else []
+        cap_levels = cap_ties(s, mark, chains, bars, spiral_out, ring_zones, stock, step, issues, cage) if s.get("spiralIntoCap") else []
         kg_pile, kg_type = 0.0, 0.0
         by_cut = {}
         for i, b in enumerate(bars, 1):
@@ -3825,6 +3938,114 @@ def warned_pile(cage=9000.0, laps=(60.0, 48.0, 48.0), diameter=1200.0, cover=100
                 ring=[{"type": "P1", "from": 0.0, "to": cage, "bar": 20.0, "spacing": spacing}] if spacing else [], piles=[])
 
 
+def raised_cases():
+    """#1628: Raise lap by, on the zone whose bars change size at its end."""
+    size = ((0.0, 10000.0, 20, 25.0), (10000.0, 30000.0, 20, 20.0))
+    short = ((0.0, 10000.0, 12, 25.0), (10000.0, 11000.0, 20, 25.0), (11000.0, 30000.0, 20, 20.0))
+    for name, note, pile, raises in (
+            ("as-suggested", "K-04's 500 mm: the lap runs from 9,500 to 11,000 and the T25 bars are whole stock bars.", pile_1447(), (500, None, None)),
+            ("both-laps", "Both of K-04's raises: 500 and 1,200 mm.", pile_1447(), (500, 1200, None)),
+            ("part-of-the-way", "200 mm leaves a last bar that is mostly lap: K-04 gives 500, the number to type.", pile_1447(), (200, None, None)),
+            ("whole-lap", "1,500 mm, all of the lap, used as typed.", pile_1447(zones=size), (1500, None)),
+            ("past-the-whole-lap", "2,000 mm is over the lap: raised by 1,500 (K-18).", pile_1447(zones=size), (2000, None)),
+            ("blank-and-0", "0 leaves the lap where Settings places it.", pile_1447(zones=size), (0, None)),
+            ("negative", "-100 is refused (V-01) and not used.", pile_1447(zones=size), (-100, None)),
+            ("no-size-change", "The bars go on in the same size: not used (K-18).", pile_1447(zones=((0.0, 10000.0, 20, 25.0), (10000.0, 30000.0, 10, 25.0))), (500, None)),
+            ("last-zone", "No bars below the last zone: not used (K-18).", pile_1447(zones=size), (None, 500)),
+            ("lower-bars-run-up", "T20 over T25, the T25 bars run up: the lap is above the change already, so it is not raised (K-18).",
+             pile_1447(zones=((0.0, 10000.0, 20, 20.0), (10000.0, 30000.0, 20, 25.0))), (500, None)),
+            ("smaller-bars-run-down", "The same with the smaller bars running on: the T20 lap of 1,500 is raised 500.",
+             pile_1447(zones=((0.0, 10000.0, 20, 20.0), (10000.0, 30000.0, 20, 25.0)), past_size="Smaller"), (500, None)),
+            ("smaller-bars-whole-lap", "The same lap is the T25's, 1,500, so the T20 bars rise by 1,400 as typed, over their own 1,200.",
+             pile_1447(zones=((0.0, 10000.0, 20, 20.0), (10000.0, 30000.0, 20, 25.0)), past_size="Smaller"), (1400, None)),
+            ("bars-added-below", "Eight T25 bars start at 10,000, 1,000 above the change: raised by 1,000, not 1,400, or their lap would be short (K-18).",
+             pile_1447(zones=short, **{"added": "AtZoneTop"}), (None, 1400, None)),
+            ("bars-added-one-lap-above", "The same bars start one lap above their zone, at 8,500: 1,400 is used as typed.", pile_1447(zones=short), (None, 1400, None)),
+            ("two-changes", "The T20 bars start at 9,500, raised with the T25 lap, so theirs can rise by its whole 1,200 (K-18 on 1,600).",
+             pile_1447(zones=((0.0, 10000.0, 20, 25.0), (10000.0, 11000.0, 20, 20.0), (11000.0, 30000.0, 20, 16.0))), (500, 1600, None)),
+            ("room-from-the-lap-above", "The T20 bars end where the T25 lap does, so theirs is not raised (K-18); K-04 prices its 500 with the 500 that then gives them.",
+             pile_1447(zones=((0.0, 10000.0, 20, 25.0), (10000.0, 10300.0, 20, 20.0), (10300.0, 30000.0, 20, 16.0))), (None, 1200, None)),
+            ("to-the-cut-off", "The top zone is 1,000 long: raised by 1,000, not 1,400 (K-18), and the T20 bars then go into the cap.",
+             pile_1447(zones=((0.0, 1000.0, 20, 25.0), (1000.0, 30000.0, 20, 20.0))), (1400, None)),
+            ("from-the-bottom", "The full stock bars from the bottom.", pile_1447(zones=size, full="FromBottom"), (500, None)),
+            ("runs-through", "Four T25 bars run through the short second zone, so the third's lap can rise past where it starts.",
+             pile_1447(zones=((0.0, 9000.0, 20, 25.0), (9000.0, 9600.0, 16, 25.0), (9600.0, 10200.0, 20, 25.0), (10200.0, 30000.0, 20, 20.0)),
+                       **{"added": "AtZoneTop"}), (None, None, 1200, None)),
+            ("beside-three", "Raised to where three T25 stand together, the lap is 20 % longer.", threes_over_singles(), (600, None)),
+            ("beside-three-past-its-zone", "The same, and the longer lap ends below the 500 mm zone its T20 bars stop in: Z-10 names the 1,800.",
+             threes_over_singles(((8000.0, 8500.0, 12, 20.0), (8500.0, 20000.0, 6, 20.0))), (600, None, None)),
+            ("count-between-bars", "A count of 19.5 goes up to 20, and the lap still rises.",
+             pile_1447(zones=((0.0, 10000.0, 19.5, 25.0), (10000.0, 30000.0, 20, 20.0))), (500, None)),
+            ("filled-size", "The short T12 zone is laid in T20 as the zone below it, so no size changes at its end: not used (K-18).",
+             pile_1447(zones=((0.0, 10000.0, 20, 25.0), (10000.0, 10500.0, 20, 12.0), (10500.0, 30000.0, 20, 20.0))), (None, 500, None)),
+            ("after-a-lap-that-runs-up", "The T25 bars start one lap above their 1,000 mm zone, so the lap below them rises by 1,400 as typed.",
+             pile_1447(zones=((0.0, 10000.0, 20, 20.0), (10000.0, 11000.0, 20, 25.0), (11000.0, 30000.0, 20, 20.0))), (None, 1400, None)),
+            ("beside-bars-that-stop", "Eight T25 bars start 1,000 above the change and stop there: they lap nothing, so 1,400 is used as typed.",
+             pile_1447(zones=((0.0, 10000.0, 12, 25.0), (10000.0, 11000.0, 20, 25.0), (11000.0, 30000.0, 12, 20.0)), **{"added": "AtZoneTop"}),
+             (None, 1400, None)),
+            ("suggestion-past-the-start", "490 would do and 500 is its step, but the added bars leave 495: K-04 suggests nothing.",
+             pile_1447(zones=((0.0, 9495.0, 12, 25.0), (9495.0, 9990.0, 20, 25.0), (9990.0, 30000.0, 20, 20.0)), **{"added": "AtZoneTop"}),
+             (None, None, None)),
+            ("suggestion-above-added-bars", "225 would save a stock bar, but the bars added at 21,225 leave 125: K-04 suggests nothing.",
+             singles_above_threes(), (None, None, None, None)),
+            ("under-another-lap", "The T25 bars end at 6,500, so the T20 bars keep reaching it: raised by 700, not 1,000 (K-18).",
+             pile_1447(zones=((0.0, 5000.0, 12, 25.0), (5000.0, 6000.0, 12, 20.0), (6000.0, 30000.0, 12, 16.0))), (None, 1000, None)),
+            ("under-another-raised-lap", "The T25 lap is raised 200, so the T20 lap below it has 900.",
+             pile_1447(zones=((0.0, 5000.0, 12, 25.0), (5000.0, 6000.0, 12, 20.0), (6000.0, 30000.0, 12, 16.0))), (200, 1000, None)),
+            ("under-a-lap-with-no-room", "A 100 mm zone: the T20 bars end inside the T25 lap already, so their lap is not raised (K-18).",
+             pile_1447(zones=((0.0, 5000.0, 12, 25.0), (5000.0, 5100.0, 12, 20.0), (5100.0, 30000.0, 12, 16.0))), (None, 500, None)),
+            ("past-the-whole-lap-beside-three", "5,000 is raised by 1,800, the whole of the lap that stands beside three bars (K-18).",
+             three_over_two(), (None, 5000, None)),
+            ("past-the-whole-lap-clear-of-three", "1,800 would end the lap where the threes start, so it is a single bar's: raised by its 1,500 (K-18).",
+             singles_over_threes(), (1800, None, None)),
+            ("under-a-lap-of-bars-that-stopped", "The smaller bars run on: eight T20 bars end at 6,500 and lap T25 bars that stop at 5,600, so 1,500 is used as typed below.",
+             pile_1447(zones=((0.0, 5000.0, 20, 20.0), (5000.0, 5600.0, 20, 25.0), (5600.0, 5800.0, 12, 20.0), (5800.0, 30000.0, 12, 25.0)), past_size="Smaller"),
+             (None, None, 1500, None)),
+            ("under-a-lap-of-bars-that-return", "The same eight return as T20 at 5,700, lapping nothing above: 1,200 is used as typed.",
+             pile_1447(zones=((0.0, 5000.0, 20, 20.0), (5000.0, 5600.0, 20, 25.0), (5600.0, 5700.0, 12, 20.0), (5700.0, 5800.0, 20, 20.0),
+                              (5800.0, 30000.0, 20, 25.0)), past_size="Smaller"), (None, None, None, 1200, None))):
+        for z, up in zip(pile["longitudinal"], raises):
+            if up is not None:
+                z["raise"] = up
+        yield dict(id="raise-lap-" + name, note="#1628: " + note, input=pile)
+    head = pile_1447(zones=((0.0, 1000.0, 20, 25.0), (1000.0, 30000.0, 20, 20.0)))
+    head["preferences"]["projection"] = None
+    head["longitudinal"][0]["raise"] = 1000
+    yield dict(id="raise-lap-automatic-projection", note="#1628: two sizes stand at the cut-off, so the projection worked out is the longer one.", input=head)
+
+
+def threes_over_singles(below=((8000.0, 20000.0, 12, 20.0),)):
+    """36 T25 in threes to 8,000 over 12 T20: the T25 lap below the change is a single bar's (#1580)."""
+    pile = pile_1447(zones=((0.0, 8000.0, 36, 25.0),) + below, cage=20000.0, lap_long=None)
+    pile["longitudinal"][0]["bundle"] = 3
+    return pile
+
+
+def three_over_two():
+    """12 T25 to 7,000, 36 in threes to 8,000, then 12 T20: a lap raised far enough stands clear of the threes (#1628)."""
+    pile = pile_1447(zones=((0.0, 7000.0, 12, 25.0), (7000.0, 8000.0, 36, 25.0), (8000.0, 20000.0, 12, 20.0)), cage=20000.0,
+                     lap_long=None, **{"added": "AtZoneTop"})
+    pile["longitudinal"][1]["bundle"] = 3
+    return pile
+
+
+def singles_over_threes():
+    """12 T25 to 8,000 and 12 T20 to 8,100, over 36 T20 in threes (#1628)."""
+    pile = pile_1447(zones=((0.0, 8000.0, 12, 25.0), (8000.0, 8100.0, 12, 20.0), (8100.0, 20000.0, 36, 20.0)), cage=20000.0,
+                     lap_long=None, **{"added": "AtZoneTop"})
+    pile["longitudinal"][2]["bundle"] = 3
+    return pile
+
+
+def singles_above_threes():
+    """T32 and T16, 22 more T16 for the last 125 mm, over 12 T40 in threes, the smaller bars running on, in 3.8 m stock bars (#1628)."""
+    pile = pile_1447(zones=((0.0, 16225.0, 24, 32.0), (16225.0, 21225.0, 8, 16.0), (21225.0, 21350.0, 30, 16.0), (21350.0, 30000.0, 12, 40.0)),
+                     lap_long=None, stock=3800.0, past_size="Smaller", full="FromBottom", **{"added": "AtZoneTop"})
+    pile["types"][0]["diameter"] = 2000.0
+    pile["longitudinal"][3]["bundle"] = 3
+    return pile
+
+
 def warned_cases():
     """#1839: a finding warns and the bars are still made, except where they run into each other (S-01 an Error)."""
     for name, note, pile in (
@@ -4308,6 +4529,31 @@ def short_ring_zone_cases():
         yield dict(id="stock-ring-" + name, note="#2445: " + note, input=pile)
 
 
+def cage_end_ring_cases():
+    """#298, the owner: little left under the cage's last whole ring spacing leaves that ring out, and every gap stays as typed."""
+    for name, cage, zones, options, note in [
+            ("shared", 12200, [(12200, 2000)], {}, "200 mm left: 100 at each end, 7 rings."),
+            ("top", 12080, [(12080, 2000)], {}, "80 mm left: the first ring stays at 75 and 5 is left at the bottom."),
+            ("no-depth", 12080, [(12080, 2000)], dict(transverseBelowHead=False), "80 mm left and no depth kept at the head: 40 at each end."),
+            ("on-toe", 12100, [(12100, 2000)], dict(transverseBelowHead=False, bottomCover=0.0),
+             "100 mm left, but the last ring stands 75 above the toe: 25 at the top."),
+            ("on-toe-whole", 12150, [(12150, 2000)], dict(bottomCover=0.0), "The last whole spacing ends 75 above the toe: 75 at each end, and the ring at the cage's end is still told."),
+            ("past", 12200, [(12200, 2000), (14500, 2000)], {}, "A zone goes on past the cage: its rings are made as typed."),
+            ("under-half", 12999, [(12999, 2000)], {}, "999 mm left, under half a spacing: 499.5 at each end."),
+            ("half", 13000, [(13000, 2000)], {}, "Half a spacing left: a ring at the bottom, as before."),
+            ("no-room", 12050, [(12050, 2000)], {}, "Six spacings do not fit under 75 mm: a ring at the bottom, as before."),
+            ("zones", 12500, [(6000, 1000), (12500, 2000)], {}, "Two zones: a quarter of a spacing, 500 mm, is left at the bottom."),
+            ("zones-more", 12501, [(6000, 1000), (12501, 2000)], {}, "Two zones, over a quarter of a spacing: a ring at the bottom, as before."),
+            ("even", 12200, [(12200, 2000)], dict(ringDistribution="EvenWithBothEnds"), "Even rings are left as they were."),
+            ("from-top", 12200, [(12200, 2000)], dict(ringDistribution="FromTop"), "Rings from the top alone are left as they were."),
+            ("whole", 12075, [(12075, 2000)], {}, "75 mm and six whole spacings: a ring at each end, so nothing is left out.")]:
+        p = warned_pile(cage=cage)
+        p["preferences"].update(options)
+        p["ring"] = [{"type": "P1", "from": zones[i - 1][0] if i else 0, "to": to, "bar": 20, "spacing": spacing}
+                     for i, (to, spacing) in enumerate(zones)]
+        yield dict(id="cage-end-ring-" + name, note="#298: " + note, input=p)
+
+
 def short_toe_cases():
     for cage, below in [(140, True), (60, False), (150, True)]:
         pile = warned_pile(cage=cage)
@@ -4479,8 +4725,8 @@ def vectors():
     out = []
     for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()) + list(rounding_cases()) \
             + list(blank_lap_cases()) + list(bundle_lap_cases()) + list(spiral_lap_cases()) + list(size_change_cases()) \
-            + list(warned_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()) + list(added_spacing_cases()) + list(detailing_cases()) + list(cap_cases()) + list(head_lap_cases()) \
-            + list(rise_collides_cases()) + list(smaller_zone_cases()) + list(at_head_cases()) + list(size_lap_cases()) + list(short_ring_zone_cases()) + list(short_toe_cases()):
+            + list(warned_cases()) + list(raised_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()) + list(added_spacing_cases()) + list(detailing_cases()) + list(cap_cases()) + list(head_lap_cases()) \
+            + list(rise_collides_cases()) + list(smaller_zone_cases()) + list(at_head_cases()) + list(size_lap_cases()) + list(short_ring_zone_cases()) + list(short_toe_cases()) + list(cage_end_ring_cases()):
         given = case["input"]
         if not case["id"].startswith("cages-") and any(bundle_of(z) in (2, 3) for z in given["longitudinal"]):
             given["preferences"]["maxLiftedCageLength"] = 200000.0      # one cage: these are about the stagger (#1222)
