@@ -48,8 +48,9 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>A text's width at most, mm of paper: 0.55 em a character of its longest line, over Segoe UI's own for a level or a view's name.</summary>
         internal static double Width(string text) => 0.55 * TextMm / Label.CapHeightPerEm * text.Split('\n').Max(line => line.Length);
 
-        /// <summary>How far a column of levels reaches past the edge its lines start at, mm of paper.</summary>
-        internal static double LevelsWidth(IEnumerable<LevelText> levels) => RoomMm + levels.Max(l => Width(l.Text));
+        /// <summary>How far a column of levels reaches past the edge its lines start at, mm of paper: its room, with <paramref name="over"/> mm more where asked, or its printed words where they are longer.</summary>
+        internal static double LevelsWidth(IEnumerable<LevelText> levels, double over = 0)
+            => levels.Max(l => Math.Max(RoomMm + over + Width(l.Text), TextPast + SheetFont.PrintedMm(l.Text)));
 
         /// <summary>How far under its line the lowest level's text hangs, mm of paper; 0 where it stands over it.</summary>
         internal static double Hangs(IReadOnlyList<LevelText> levels)
@@ -91,8 +92,7 @@ namespace mbi.rebarx.ui.drawing
         {
             List<LevelText> down = levels.OrderByDescending(l => l.Y).ToList();
             double mark = edge + past + HalfMark;
-            // CAGE BOTTOM's capitals can run past the estimate: the line goes to the end of the words.
-            double end = edge + Math.Max(width ?? LevelsWidth(down), TextPast + down.Max(l => SheetFont.PrintedMm(l.Text)));
+            double end = edge + (width ?? LevelsWidth(down));
             int last = down.Count - 1;
             bool hung = Hung(down);
             bool under = hung && down[last - 1].Y - down[last].Y < MarkTall + OffLine;

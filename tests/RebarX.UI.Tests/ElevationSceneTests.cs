@@ -2546,11 +2546,11 @@ namespace RebarX.UI.Tests
         [InlineData(-2.5, 1234.0, 75.0, "CAP TOP \u22121.341", "SOFFIT \u22122.575")]
         [InlineData(1.0, 1500.0, 75.0, "CAP TOP 2.425", "SOFFIT 0.925")]                   // above the datum: no sign
         // The piles' cut-offs differ, -2.5 and -3.0: each level from the highest pile to the lowest (#1739).
-        [InlineData(-3.0, 1500.0, double.NaN, "CAP TOP \u22121.000 TO \u22121.500", "SOFFIT \u22122.500 TO \u22123.000")]
-        [InlineData(-3.0, 600.0, 0.0, "CAP TOP \u22121.900 TO \u22122.400", "SOFFIT \u22122.500 TO \u22123.000")]
-        [InlineData(-3.0, 1000.0, 1000.0, "CAP TOP \u22122.500 TO \u22123.000", "SOFFIT \u22123.500 TO \u22124.000")]   // a cap no thicker than the embedment
-        [InlineData(-3.0, 600.0, 800.0, "CAP TOP \u22122.700 TO \u22123.200", "SOFFIT \u22123.300 TO \u22123.800")]     // a cap thinner than its embedment
-        [InlineData(-3.0, 1234.0, 75.0, "CAP TOP \u22121.341 TO \u22121.841", "SOFFIT \u22122.575 TO \u22123.075")]
+        [InlineData(-3.0, 1500.0, double.NaN, "CAP TOP \u22121.000\nTO \u22121.500", "SOFFIT \u22122.500\nTO \u22123.000")]
+        [InlineData(-3.0, 600.0, 0.0, "CAP TOP \u22121.900\nTO \u22122.400", "SOFFIT \u22122.500\nTO \u22123.000")]
+        [InlineData(-3.0, 1000.0, 1000.0, "CAP TOP \u22122.500\nTO \u22123.000", "SOFFIT \u22123.500\nTO \u22124.000")]   // a cap no thicker than the embedment
+        [InlineData(-3.0, 600.0, 800.0, "CAP TOP \u22122.700\nTO \u22123.200", "SOFFIT \u22123.300\nTO \u22123.800")]     // a cap thinner than its embedment
+        [InlineData(-3.0, 1234.0, 75.0, "CAP TOP \u22121.341\nTO \u22121.841", "SOFFIT \u22122.575\nTO \u22123.075")]
         public void The_cap_s_levels_are_real_whether_the_piles_share_a_cut_off_or_not(double cutOff2, double thickness, double embedment,
                                                                                                string top, string soffit)
         {

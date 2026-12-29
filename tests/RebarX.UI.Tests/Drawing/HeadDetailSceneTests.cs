@@ -590,6 +590,32 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(soffit.Anchor.Y < -0.075);
         }
 
+        /// <summary>Levels that vary, on two lines: each view's lines reach their words' ends inside its box, and on the screen the cap's marks stand off the pile.</summary>
+        [Theory]
+        [InlineData(VaryingLevels.HighestToLowest)]
+        [InlineData(VaryingLevels.CutOffAndToe)]
+        [InlineData(VaryingLevels.FromCutOff)]
+        public void Levels_that_vary_keep_their_marks_off_the_pile_and_their_words_on_their_lines(VaryingLevels way)
+        {
+            PileTypeSchedule type = PileBottomTests.Type(new double?[] { 100, 100 }, cap: 1500, cutOffs: new[] { -2.0, -3.0 }).WithLevels(way);
+            PlatformSheet sheet = Sheet(type);
+            foreach (string view in new[] { RebarXSheet2.HeadDetailSlot, RebarXSheet2.ToeDetailSlot })
+            {
+                Viewport v = sheet.Find(view);
+                Primitive[] all = v.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
+                Point2[][] lines = all.OfType<Polyline>().Where(p => p.Stroke.Equals(DetailParts.LevelLine)).Select(p => p.Points.Select(v.Transform.ToPaper).ToArray()).ToArray();
+                Bounds[] words = all.OfType<Label>().Where(l => System.Text.RegularExpressions.Regex.IsMatch(l.Text, "^(CAP TOP|CUT-OFF|SOFFIT|CAGE BOTTOM|TOE)[ \n]"))
+                    .Select(l => FontMeasure.OnPaper(l, v.Transform, SheetFont.Read(out _), fromCapitals: true)).ToArray();
+                Assert.NotEmpty(words);
+                double end = lines.Max(l => l.Max(p => p.X));
+                Assert.All(words, w => Assert.True(w.MaxX <= end + 0.01 && w.MaxX <= v.Paper.MaxX, view + " " + w + " past " + end));
+            }
+            Scene screen = ElevationScene.Draw(type, "v1");
+            Polyline[] marks = screen.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Polyline>().Where(p => p.Closed && p.Points.Count == 3).ToArray();
+            Assert.Equal(2, marks.Length);
+            Assert.All(marks, m => Assert.All(m.Points, p => Assert.True(Math.Abs(p.X) > type.Row.Diameter / 2000, m.Points[0] + " stands in the pile")));
+        }
+
         /// <summary>The elevation's dashed box is as wide as before the soffit's mark moved to the pile's side, and clear of that mark (#2953).</summary>
         [Fact]
         public void The_head_s_box_on_the_elevation_stands_clear_of_the_soffit_s_mark()
@@ -623,9 +649,11 @@ namespace RebarX.UI.Tests.Drawing
                     Point2[][] marks = (view == "elevation" ? all.OfType<Polyline>().Where(p => p.Closed && p.Points.Count == 3).Select(p => p.Points)
                                                             : all.OfType<Polygon>().Where(p => p.FillRole == PileRoles.Annotation && p.Outer.Count == 3).Select(p => p.Outer))
                         .Select(points => points.Select(v.Transform.ToPaper).ToArray()).ToArray();
-                    Bounds[] words = all.OfType<Label>().Where(l => l.Angle == 0 && System.Text.RegularExpressions.Regex.IsMatch(l.Text, "^(CAP TOP|CUT-OFF|SOFFIT|CAGE BOTTOM|TOE) ?[\u2212\n0-9]|^(CAP TOP|CUT-OFF|CAGE BOTTOM|TOE)$"))
+                    Bounds[] words = all.OfType<Label>().Where(l => l.Angle == 0 && System.Text.RegularExpressions.Regex.IsMatch(l.Text, "^(CAP TOP|CUT-OFF|SOFFIT|CAGE BOTTOM|BAR BOTTOM|TOE)[ \n][\u2212\u00B1+0-9]|^(CAP TOP|CUT-OFF|CAGE BOTTOM|CAGE|TOE)$"))
                         .Select(l => FontMeasure.OnPaper(l, v.Transform, SheetFont.Read(out _), fromCapitals: true)).ToArray();
                     Assert.NotEmpty(marks);
+                    Assert.Equal(words.Length, marks.Length);
+                    if (view != "elevation") Assert.All(all.OfType<Polygon>().Where(p => p.FillRole == PileRoles.Annotation), p => Assert.Equal(FillPattern.Opaque, p.Pattern));
                     double axis = v.Transform.ToPaper(new Point2(0, 0)).X;
                     foreach (Point2[] mark in marks)
                     {

@@ -243,7 +243,7 @@ namespace mbi.rebarx.ui.drawing
             if (text == null) return null;
             double left = origin.X + text.Anchor.X * 1000 / plan.Ratio, foot = origin.Y + text.Anchor.Y * 1000 / plan.Ratio;
             // Its box stands on the anchor: the capitals begin the font's descent over it.
-            return new Bounds(left, foot, left + DetailParts.Width(text.Text), foot + Label.DescentPerEm * text.Em + text.Size);
+            return new Bounds(left, foot, left + DetailParts.Width(text.Text), foot + Label.DescentPerEm * text.Em + text.Size + (text.Text.Split('\n').Length - 1) * DetailParts.Line);
         }
 
         /// <summary>Draws the detail as <paramref name="plan"/> gives it.</summary>

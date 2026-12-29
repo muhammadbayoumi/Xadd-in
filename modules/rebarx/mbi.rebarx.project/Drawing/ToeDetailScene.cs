@@ -200,7 +200,7 @@ namespace mbi.rebarx.ui.drawing
 
         // How far past the face the levels reach, mm. CAGE BOTTOM on a line of its own, all capitals, runs over Width's estimate.
         private static double LevelsWidth(PileTypeSchedule type, Plan plan, IReadOnlyList<LevelText> levels)
-            => DetailParts.LevelsWidth(levels) + (plan.TwoLines && type.CutOff.HasValue ? NameOverMm : 0);
+            => DetailParts.LevelsWidth(levels, plan.TwoLines && type.CutOff.HasValue ? NameOverMm : 0);
 
         // The plan at one scale, or null where the height does not hold it; with always, the nearest to it. Words that a detail of
         // widthMm has no room for take two lines.

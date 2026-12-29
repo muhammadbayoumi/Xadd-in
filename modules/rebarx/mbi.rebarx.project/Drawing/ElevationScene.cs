@@ -1518,8 +1518,9 @@ namespace mbi.rebarx.ui.drawing
                 };
             }
             // A text starts or ends 8 px in from the break, at about 6 px a character, and its mark stands 6 px past it.
-            string capTop = "CAP TOP " + Level(type, top), soffitText = "SOFFIT " + Level(type, soffit);
-            double Mark(string text) => half - (14 + 6 * text.Length) * across;                                  // mm from the axis
+            // A level on two lines, as on paper, keeps the mark off the pile (#2953).
+            string capTop = "CAP TOP " + string.Join("\n", LevelLines(type, top)), soffitText = "SOFFIT " + string.Join("\n", LevelLines(type, soffit));
+            double Mark(string text) => half - (14 + 6 * text.Split('\n').Max(line => line.Length)) * across;   // mm from the axis
             return new List<Primitive>
             {
                 LevelMark(pile, -Mark(capTop), top, 6 * down, across),
