@@ -105,6 +105,20 @@ namespace mbi.rebarx.ui
         internal static string CopiedZones(string name, string source) =>
             name + " starts with " + source + "'s bars and zones. Change them in Cage.";
 
+        internal const string RemovedTypesId = "rebarx.removed-types";
+        internal const string GoToPiles = "Go to Piles";
+
+        internal static string RemovedTypes(int types, string name, int piles)
+        {
+            if (types == 1)
+                return name + " is removed. " + (piles == 1
+                    ? "1 pile in Piles still uses it. Give it another type."
+                    : piles + " piles in Piles still use it. Give them another type.");
+            return types + " types are removed. " + (piles == 1
+                ? "1 pile in Piles still uses one of them. Give it another type."
+                : piles + " piles in Piles still use them. Give them other types.");
+        }
+
         /// <summary>Pile types' banner once its first type is whole, which leads on to that type's bars in Cage (#1885).</summary>
         internal const string CageNextId = "rebarx.cage-next";
 

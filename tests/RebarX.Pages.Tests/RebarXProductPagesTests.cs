@@ -676,6 +676,83 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
+        public void Removed_type_points_to_the_first_affected_pile_until_undo_or_close()
+        {
+            Open("12-three-types");
+            Change("Piles", "Type", CellValue.FromText("P9"));
+            using var session = Session();
+            var page = _pages.Content.Page("pile-types");
+            session.Delete(1, new[] { session.Rows.Last() });
+            var banner = Assert.Single(page.Banners);
+            Assert.Equal("P3 is removed. 2 piles in Piles still use it. Give them another type.", banner.Text);
+            var go = Assert.Single(banner.Actions);
+            Assert.Equal("Go to Piles", go.Label);
+            PagePlace to = null;
+            _pages.Going += place => to = place;
+            Assert.True(Slot(go).Press());
+            Assert.Equal(("piles", TableEntities.Cell("Piles", "P-09", "Type")), (to.PageOrTabId, to.Entity));
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.Empty(page.Banners);
+            Assert.Equal(EditStatus.Written, _project.Edits.Redo().Status);
+            Assert.True(page.Close(Assert.Single(page.Banners).Id));
+            Change("Piles", "Easting", CellValue.FromNumber(1010));
+            Assert.Empty(page.Banners);
+        }
+
+        [Theory]
+        [InlineData(1, 0, null)]
+        [InlineData(1, 1, "P3 is removed. 1 pile in Piles still uses it. Give it another type.")]
+        [InlineData(2, 1, "2 types are removed. 1 pile in Piles still uses one of them. Give it another type.")]
+        [InlineData(3, 5, "3 types are removed. 5 piles in Piles still use them. Give them other types.")]
+        public void Removed_types_report_only_piles_that_lost_a_type(int types, int piles, string expected)
+        {
+            Open("12-three-types");
+            var batch = new EditBatch("Keep the last piles");
+            foreach (var row in Piles.Rows.Reverse().Skip(piles))
+                batch.DeleteRow("Piles", Ref(row));
+            Write(batch);
+            using var session = Session();
+            session.Delete(1, session.Rows.Reverse().Take(types).ToArray());
+            Assert.Equal(expected, _pages.Content.Page("pile-types").Banners.SingleOrDefault()?.Text);
+        }
+
+        [Fact]
+        public void Removed_type_gives_way_to_the_next_copy()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            session.Delete(1, new[] { session.Rows.Last() });
+            session.Type(2, session.Add(), "Type", "P4");
+            Assert.StartsWith("P4 starts with P2", Assert.Single(_pages.Content.Page("pile-types").Banners).Text);
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData(" p1 ")]
+        public void Removed_type_without_a_unique_name_says_nothing(string name)
+        {
+            Open();
+            var page = _pages.Content.Page("pile-types");
+            var core = ((RebarXProject)_project.Work).Core;
+            var banner = new PileTypesBody.RemovalBanner();
+            var before = Sheet.Read(mbi.rebarx.ui.RebarXTables.PileTypes, Sheet.Row(name, 800), Sheet.Row("P1"));
+            banner.Check(page, before, false, core, null);
+            banner.Check(page, _project.Edits.Current.Tables["PileTypes"], true, core, null);
+            Assert.Empty(page.Banners);
+        }
+
+        [Fact]
+        public void Removed_type_replaces_the_previous_notice()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            session.Delete(1, new[] { session.Rows.Last() });
+            session.Delete(2, new[] { session.Rows.Last() });
+            Assert.Equal("P2 is removed. 4 piles in Piles still use it. Give them another type.",
+                Assert.Single(_pages.Content.Page("pile-types").Banners).Text);
+        }
+
+        [Fact]
         public void Only_a_written_copy_announces_its_source()
         {
             Open("12-three-types");

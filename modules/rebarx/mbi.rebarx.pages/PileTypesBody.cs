@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.window;
 using mbi.rebarx.core;
@@ -37,6 +38,48 @@ namespace mbi.rebarx.pages
         private static string Source(RowCopied copy) => copy.Source == null ? null : PileInput.MarkOf(copy.Source[Type]);
         private static string Name(RowCopied copy) => PileInput.MarkOf(copy.Values[Type]);
 
+        internal sealed class RemovalBanner
+        {
+            private TableSnapshot _previous;
+            private readonly HashSet<string> _removed = new HashSet<string>(PileMarks.Comparer);
+
+            internal void Check(WindowPage page, TableSnapshot types, bool written, RebarXReads core, Action<PagePlace> go)
+            {
+                var before = _previous;
+                _previous = types;
+                if (_removed.Count > 0 && !page.Banners.Any(b => b.Id == RebarXWords.RemovedTypesId)) _removed.Clear();
+                if (written && types != null && before != null && types.Rows.Count < before.Rows.Count)
+                {
+                    string Mark(RowSnapshot row) => PileInput.MarkOf(row[Type]);
+                    _removed.Clear();
+                    _removed.UnionWith(before.Rows.Select(Mark).Where(m => m.Length > 0));
+                    _removed.ExceptWith(types.Rows.Select(Mark));
+                    if (_removed.Count == 0) page.Close(RebarXWords.RemovedTypesId);
+                }
+                if (_removed.Count == 0) return;
+
+                // V-04 also reports zones and types that were already missing.
+                var read = core.Current;
+                var piles = read?.Schedule.Issues.Where(i => i.RuleId == PileRules.UnknownType
+                    && i.Cells[0].Table == PileTables.Piles && _removed.Contains(i.Data["type"]))
+                    .Select(i => i.Cells[0]).ToList();
+                if (piles == null || piles.Count == 0)
+                {
+                    _removed.Clear();
+                    page.Close(RebarXWords.RemovedTypesId);
+                    return;
+                }
+
+                var first = read.Input.Find(piles[0]);
+                var action = new PageAction(RebarXWords.RemovedTypesId + ".go", RebarXWords.GoToPiles, null,
+                    new ButtonAction(() => go(PagePlace.Of(RebarXPages.PilesPage,
+                        TableEntities.Cell(first.TableId, first.Key, first.Header)))));
+                page.Close(RebarXWords.CageNextId);
+                page.Show(new PageBanner(RebarXWords.RemovedTypesId, RebarXWords.RemovedTypes(_removed.Count, _removed.First(), piles.Count),
+                    BannerKind.Warning, new[] { action }));
+            }
+        }
+
         internal sealed class CopyBanner
         {
             private string _name;
@@ -63,7 +106,11 @@ namespace mbi.rebarx.pages
                         var types = page();
                         if (types == null) return;
                         _name = name;
-                        if (words != null) types.Show(new PageBanner(RebarXWords.CopiedZonesId, words, BannerKind.Info));
+                        if (words != null)
+                        {
+                            types.Close(RebarXWords.RemovedTypesId);
+                            types.Show(new PageBanner(RebarXWords.CopiedZonesId, words, BannerKind.Info));
+                        }
                         else if (!types.Close(RebarXWords.CopiedZonesId)) return;
                         redraw();
                     };
