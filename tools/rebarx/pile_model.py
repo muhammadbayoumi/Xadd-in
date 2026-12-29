@@ -3986,6 +3986,8 @@ def raised_cases():
             ("suggestion-past-the-start", "490 would do and 500 is its step, but the added bars leave 495: K-04 suggests nothing.",
              pile_1447(zones=((0.0, 9495.0, 12, 25.0), (9495.0, 9990.0, 20, 25.0), (9990.0, 30000.0, 20, 20.0)), **{"added": "AtZoneTop"}),
              (None, None, None)),
+            ("suggestion-above-added-bars", "225 would save a stock bar, but the bars added at 21,225 leave 125: K-04 suggests nothing.",
+             singles_above_threes(), (None, None, None, None)),
             ("under-another-lap", "The T25 bars end at 6,500, so the T20 bars keep reaching it: raised by 700, not 1,000 (K-18).",
              pile_1447(zones=((0.0, 5000.0, 12, 25.0), (5000.0, 6000.0, 12, 20.0), (6000.0, 30000.0, 12, 16.0))), (None, 1000, None)),
             ("under-another-raised-lap", "The T25 lap is raised 200, so the T20 lap below it has 900.",
@@ -3993,7 +3995,15 @@ def raised_cases():
             ("under-a-lap-with-no-room", "A 100 mm zone: the T20 bars end inside the T25 lap already, so their lap is not raised (K-18).",
              pile_1447(zones=((0.0, 5000.0, 12, 25.0), (5000.0, 5100.0, 12, 20.0), (5100.0, 30000.0, 12, 16.0))), (None, 500, None)),
             ("past-the-whole-lap-beside-three", "5,000 is raised by 1,800, the whole of the lap that stands beside three bars (K-18).",
-             three_over_two(), (None, 5000, None))):
+             three_over_two(), (None, 5000, None)),
+            ("past-the-whole-lap-clear-of-three", "1,800 would end the lap where the threes start, so it is a single bar's: raised by its 1,500 (K-18).",
+             singles_over_threes(), (1800, None, None)),
+            ("under-a-lap-of-bars-that-stopped", "The smaller bars run on: eight T20 bars end at 6,500 and lap T25 bars that stop at 5,600, so 1,500 is used as typed below.",
+             pile_1447(zones=((0.0, 5000.0, 20, 20.0), (5000.0, 5600.0, 20, 25.0), (5600.0, 5800.0, 12, 20.0), (5800.0, 30000.0, 12, 25.0)), past_size="Smaller"),
+             (None, None, 1500, None)),
+            ("under-a-lap-of-bars-that-return", "The same eight return as T20 at 5,700, lapping nothing above: 1,200 is used as typed.",
+             pile_1447(zones=((0.0, 5000.0, 20, 20.0), (5000.0, 5600.0, 20, 25.0), (5600.0, 5700.0, 12, 20.0), (5700.0, 5800.0, 20, 20.0),
+                              (5800.0, 30000.0, 20, 25.0)), past_size="Smaller"), (None, None, None, 1200, None))):
         for z, up in zip(pile["longitudinal"], raises):
             if up is not None:
                 z["raise"] = up
@@ -4016,6 +4026,23 @@ def three_over_two():
     pile = pile_1447(zones=((0.0, 7000.0, 12, 25.0), (7000.0, 8000.0, 36, 25.0), (8000.0, 20000.0, 12, 20.0)), cage=20000.0,
                      lap_long=None, **{"added": "AtZoneTop"})
     pile["longitudinal"][1]["bundle"] = 3
+    return pile
+
+
+def singles_over_threes():
+    """12 T25 to 8,000 and 12 T20 to 8,100, over 36 T20 in threes (#1628)."""
+    pile = pile_1447(zones=((0.0, 8000.0, 12, 25.0), (8000.0, 8100.0, 12, 20.0), (8100.0, 20000.0, 36, 20.0)), cage=20000.0,
+                     lap_long=None, **{"added": "AtZoneTop"})
+    pile["longitudinal"][2]["bundle"] = 3
+    return pile
+
+
+def singles_above_threes():
+    """T32 and T16, 22 more T16 for the last 125 mm, over 12 T40 in threes, the smaller bars running on, in 3.8 m stock bars (#1628)."""
+    pile = pile_1447(zones=((0.0, 16225.0, 24, 32.0), (16225.0, 21225.0, 8, 16.0), (21225.0, 21350.0, 30, 16.0), (21350.0, 30000.0, 12, 40.0)),
+                     lap_long=None, stock=3800.0, past_size="Smaller", full="FromBottom", **{"added": "AtZoneTop"})
+    pile["types"][0]["diameter"] = 2000.0
+    pile["longitudinal"][3]["bundle"] = 3
     return pile
 
 
