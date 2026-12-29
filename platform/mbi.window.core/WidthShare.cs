@@ -51,7 +51,7 @@ namespace mbi.window.core
         private bool _sidePaneOpen;
         private bool _activityPanelOpen;
         private SidebarCollapse _collapse = SidebarCollapse.Hidden;
-        private bool _paneOnLeft;
+        private PaneDock _dock;
         private bool _expanded;
 
         /// <summary>Starts today's window, whose edges are not dragged, with its sidebar on and both panels closed.</summary>
@@ -158,7 +158,13 @@ namespace mbi.window.core
         /// Whether the side pane sits on the page's left, between the sidebar and the page (G6.1, the owner's
         /// «يمين ويسار (مُوصى به)», #900): it takes the same width either side.
         /// </summary>
-        public bool PaneOnLeft => _paneOnLeft;
+        public bool PaneOnLeft => _dock == PaneDock.Left;
+
+        /// <summary>Which edge the pane will occupy after a restore.</summary>
+        public PaneDock Dock => _dock;
+
+        /// <summary>Whether the pane and page share the same column.</summary>
+        public bool Stacked => _dock == PaneDock.Top || _dock == PaneDock.Bottom;
 
         /// <summary>
         /// Whether the side pane is expanded (G6.2, #306 -7749688133): it takes the window beside the sidebar and the page
@@ -170,9 +176,13 @@ namespace mbi.window.core
         public bool Expanded => _expanded || TooNarrowForThePage();
 
         /// <summary>Puts the side pane on the page's left or right (G6.1).</summary>
-        public void PlacePane(bool left)
+        public void PlacePane(bool left) => PlacePane(left ? PaneDock.Left : PaneDock.Right);
+
+        /// <summary>Places the pane beside, above or below the page, without changing its saved width.</summary>
+        public void PlacePane(PaneDock dock)
         {
-            _paneOnLeft = left;
+            if (!Enum.IsDefined(typeof(PaneDock), dock)) throw new ArgumentOutOfRangeException(nameof(dock));
+            _dock = dock;
             Settle();
         }
 
@@ -192,7 +202,7 @@ namespace mbi.window.core
         }
 
         /// <summary>The side pane's width as drawn, or 0 while it is closed.</summary>
-        public int SidePaneWidth => SidePane();
+        public int SidePaneWidth => Stacked && _sidePaneOpen ? _width - SidebarBeside() : SidePane();
 
         /// <summary>
         /// The widest the sidebar's edge is dragged now: <see cref="WindowSizes.SidebarWidest"/>, or less where the page
@@ -268,7 +278,7 @@ namespace mbi.window.core
             if (SidebarHasRoom())
             {
                 _sharedPaneWidth = null;
-                if (shareWithPane && _edgesDragged && !_paneDragged && _sidebarOn && _sidePaneOpen && !Expanded)
+                if (shareWithPane && _edgesDragged && !_paneDragged && _sidebarOn && _sidePaneOpen && !Expanded && !Stacked)
                 {
                     int left = _collapse == SidebarCollapse.Icons ? WindowSizes.SidebarCompactWidth : 0;
                     _sharedPaneWidth = SidePane() + (SidebarBeside() - left) / 2;
@@ -297,7 +307,7 @@ namespace mbi.window.core
             int to = Math.Max(WindowSizes.SidebarNarrowest, Math.Min(width, SidebarDragLimit));
             if (to == SidebarBeside())
                 return;
-            if (_sidePaneOpen && !Expanded)
+            if (_sidePaneOpen && !Expanded && !Stacked)
                 _sidePaneWidth = SidePane();
             _sidebarWidth = to;
         }
@@ -354,6 +364,13 @@ namespace mbi.window.core
             Settle();
         }
 
+        /// <summary>A title tab occupies all the page's room even after a narrow window grows.</summary>
+        public void OpenFullPane()
+        {
+            _expanded = true;
+            OpenSidePane();
+        }
+
         /// <summary>Closes the side pane.</summary>
         public void CloseSidePane()
         {
@@ -384,12 +401,12 @@ namespace mbi.window.core
         // each is its own width, and one rule serves both windows.
         private int SidebarLeast() => _edgesDragged ? WindowSizes.SidebarNarrowest : _sidebarWidth;
 
-        private int SidePaneLeast() => _edgesDragged ? WindowSizes.DraggedSidePaneNarrowest : _sidePaneWidth;
+        private int SidePaneLeast() => Stacked ? 0 : _edgesDragged ? WindowSizes.DraggedSidePaneNarrowest : _sidePaneWidth;
 
         // Whether the window is under its minimum width with the pane open, which only the web window can be: its screen is too
         // small for the smallest window where Windows' text is big (#2336). The pane then has the page's room, as an expanded
         // one does, and the user's own choice is left as it was.
-        private bool TooNarrowForThePage() => _edgesDragged && _sidePaneOpen && _width < WindowSizes.MinimumWidth;
+        private bool TooNarrowForThePage() => _edgesDragged && _sidePaneOpen && !Stacked && _width < WindowSizes.MinimumWidth;
 
         // Whether the side pane's edge is dragged now: it is beside the page, and the window has room for it at its
         // narrowest or wider.
@@ -448,7 +465,8 @@ namespace mbi.window.core
         // 700, and under the window's minimum width, to the window's width.
         private int SidePane()
         {
-            if (!_sidePaneOpen)
+            // The width taken away from the page. A stacked pane uses the same column.
+            if (!_sidePaneOpen || Stacked)
                 return 0;
             if (Expanded)
                 return Math.Max(0, _width - SidebarBeside());

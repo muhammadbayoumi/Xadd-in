@@ -836,6 +836,12 @@ namespace mbi.rebarx.core
         /// </summary>
         public BarShapeReference ShapeReference { get; }
 
+        /// <summary>
+        /// The ring zones whose rings are left out alone, having no room inside the main bars (F-01), from the top (#2975); none
+        /// where every ring is left out with <see cref="Blocked"/>.
+        /// </summary>
+        public IReadOnlyList<RingZoneRow> RingZonesLeftOut { get; internal set; } = new RingZoneRow[0];
+
         /// <summary>Where the drawing writes a zone's length (#2520).</summary>
         public ZoneLengths ZoneLengths { get; internal set; }
 

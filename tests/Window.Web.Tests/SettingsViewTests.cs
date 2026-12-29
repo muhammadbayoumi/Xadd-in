@@ -110,7 +110,7 @@ namespace Window.Web.Tests
                 "Spiral in the drawing |  | list | standard | standard Standard, ochre Ochre, teal Teal, magenta Magenta",
                 "Rings in the drawing |  | list | standard | standard Standard, ochre Ochre, teal Teal, magenta Magenta",
                 "Selected zone in the drawing |  | list | bars | bars Theme colour, band Light band",
-                "Side pane | The side of the page it stands on. | list | right | left Left, right Right",
+                "Side pane | The side of the page it stands on. | list | right | left Left, right Right, top Top, bottom Bottom",
                 "Sidebar at start | Shows the sidebar when the window opens. | switch | true | ",
                 "Side pane at start | Opens the side pane when the window opens. | switch | false | ",
                 "Reset | Puts the window's settings back as they were at install. | button |  |  Reset window settings",
@@ -267,6 +267,10 @@ namespace Window.Web.Tests
             Assert.Equal("right", Value(Opened(), "pane-side"));
             regions.Change(share => share.PlacePane(true));
             Assert.Equal("left", Value(Opened(), "pane-side"));
+            Choose("pane-side", "top");
+            Assert.Equal(PaneDock.Top, regions.Dock);
+            regions.Change(share => share.PlacePane(PaneDock.Bottom));
+            Assert.Equal("bottom", Value(Opened(), "pane-side"));
         }
 
         [Fact]

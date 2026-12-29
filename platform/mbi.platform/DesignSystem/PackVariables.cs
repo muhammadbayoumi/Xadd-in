@@ -66,6 +66,9 @@ namespace mbi.platform.designsystem
             PageColours page = PageColours.From(pack);
             Color muted = Color.FromArgb(unchecked((int)(uint)pack.Colors.Muted));
             variables["--window-side"] = Css(Color.FromArgb((int)Math.Round(muted.A * .4), muted));
+            // Fluent's subtle button while pressed has two thirds of the pointer's fill.
+            Color accent = Color.FromArgb(unchecked((int)(uint)pack.Colors.Accent));
+            variables["--window-pressed"] = Css(Color.FromArgb((int)Math.Round(accent.A * .67), accent));
             variables["--window-shadow"] = "#00000029";
             variables["--window-tab-shadow"] = "#00000014";
             variables["--window-dim"] = "#00000066";
@@ -109,6 +112,7 @@ namespace mbi.platform.designsystem
             foreach (string name in new[] { "tip-words", "tip-quiet", "tip-edge" })
                 variables["--window-" + name] = "CanvasText";
             variables["--window-stop-hover"] = "HighlightText";
+            variables["--window-pressed"] = "Highlight";
             return variables;
         }
 

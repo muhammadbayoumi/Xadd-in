@@ -118,7 +118,7 @@ namespace mbi.gallery
             var shown = new ProductWindow(api, NativeDpiApi.Instance, NativeWindowFrameApi.Instance, engine, store, log, product.Product.Name, api.Foreground(), WebRun.PlaceId,
                                           settings => pack != null ? WindowTheme.From(pack) : signals.ThemeFor(settings), product.Product.Name, typeof(WebProduct).Assembly.GetName().Version.ToString(),
                                           NumberFormatInfo.CurrentInfo, font, places);
-            shown.Window.ShowMark(product.Product.Glyph);
+            shown.ShowMark(product.Product.Glyph);
             return shown;
         }
 

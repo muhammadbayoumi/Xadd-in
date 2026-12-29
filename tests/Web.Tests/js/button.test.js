@@ -13,6 +13,7 @@ async function openButtons(look = 'clay.light') {
   const root = page.document.documentElement;
   root.dataset.theme = look;
   for (const [role, colour] of Object.entries(roles)) root.style.setProperty('--color-' + role, colour);
+  root.style.setProperty('--window-pressed', 'rgb(17, 17, 17)');
   await mouse('mouseMoved', 1, 1);
   const get = (id) => page.document.getElementById(id);
   const style = (id, layer) => page.getComputedStyle(get(id), layer);
@@ -65,6 +66,45 @@ test('A page button stays lit while its menu is open', async () => {
   equal([style('page').backgroundImage, style('page').backgroundColor], [`linear-gradient(${roles.accent}, ${roles.accent})`, roles.card]);
   get('page').setAttribute('aria-expanded', 'false');
   equal(style('page').backgroundImage, 'none');
+});
+
+test('A pressed icon grows quieter', async () => {
+  const held = async (id, look) => {
+    const { page, get, style, over } = await openButtons(look);
+    get('freeze')?.remove();
+    await over(id);
+    const at = get(id).getBoundingClientRect(), all = { button: 'left', clickCount: 1 };
+    await mouse('mousePressed', at.x + 4, at.y + 4, { ...all, buttons: 1 });
+    await Promise.all(get(id).getAnimations().map((each) => each.finished));
+    const seen = [style(id).backgroundColor, style(id).color, style(id).boxShadow];
+    await mouse('mouseReleased', at.x + 4, at.y + 4, all);
+    return [seen, page];
+  };
+  for (const id of ['icon', 'plain']) {
+    const [seen] = await held(id);
+    equal([id, ...seen], [id, 'rgb(17, 17, 17)', roles['muted-foreground'], 'none']);
+  }
+  const [[, words], page] = await held('icon', 'contrast');
+  equal(words, page.system('HighlightText'));
+});
+
+test('Held keys press an icon, and off ones stay', async () => {
+  const { get, style, over } = await openButtons();
+  await over('main');
+  await press('Tab');                        // a focus after a key shows as one from the keyboard
+  const space = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32 };
+  const held = async (id) => {
+    get(id).focus();
+    await browser('Input.dispatchKeyEvent', { type: 'keyDown', text: ' ', ...space });
+    const seen = [id, get(id).matches(':active:focus-visible:not(:hover)'), style(id).backgroundColor, style(id).color];
+    await browser('Input.dispatchKeyEvent', { type: 'keyUp', ...space });
+    return seen;
+  };
+  for (const id of ['icon', 'plain']) {
+    equal(await held(id), [id, true, 'rgb(17, 17, 17)', roles['muted-foreground']]);
+    get(id).setAttribute('aria-disabled', 'true');
+    equal(await held(id), [id, true, clear, roles['tertiary-foreground']]);
+  }
 });
 
 test('Reduced motion turns off button transitions', async () => {

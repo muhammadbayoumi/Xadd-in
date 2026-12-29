@@ -270,16 +270,17 @@ namespace Platform.Tests.DesignSystem
         }
 
         [Theory]
-        [InlineData("clay.light", "#1f1e1d05", null)]
-        [InlineData("clay.dark", "#faf9f506", "#ef8c88")]
-        [InlineData("supabase.light", "#03030303", null)]
-        [InlineData("supabase.dark", "#edefee03", null)]
-        public void The_sidebar_and_a_row_that_destroys_have_their_colours(string id, string side, string stop)
+        [InlineData("clay.light", "#1f1e1d05", "#1f1e1d09", null)]
+        [InlineData("clay.dark", "#faf9f506", "#faf9f50a", "#ef8c88")]
+        [InlineData("supabase.light", "#03030303", "#03030307", null)]
+        [InlineData("supabase.dark", "#edefee03", "#edefee09", null)]
+        public void The_sidebar_and_a_row_that_destroys_have_their_colours(string id, string side, string pressed, string stop)
         {
             IReadOnlyDictionary<string, string> variables = PackVariables.Of(PackOf(id));
             Assert.Equal(side, variables["--window-side"]);
+            Assert.Equal(pressed, variables["--window-pressed"]);
             Assert.Equal(stop ?? variables["--color-destructive-600"], variables["--window-stop-hover"]);
-            Assert.Equal(new[] { "Canvas", "HighlightText" }, new[] { PackVariables.Contrast()["--window-side"], PackVariables.Contrast()["--window-stop-hover"] });
+            Assert.Equal(new[] { "Canvas", "HighlightText", "Highlight" }, new[] { PackVariables.Contrast()["--window-side"], PackVariables.Contrast()["--window-stop-hover"], PackVariables.Contrast()["--window-pressed"] });
         }
     }
 }

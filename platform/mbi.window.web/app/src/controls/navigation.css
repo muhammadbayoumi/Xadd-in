@@ -91,6 +91,25 @@
 
 .nav-row[aria-current="page"] { background: var(--color-tertiary); }
 
+/* The mark stands inside the padding, clear of the focus ring and out of the row's layout. */
+.nav-row[aria-current="page"]:not([aria-disabled="true"]) {
+  position: relative;
+}
+
+.nav-row[aria-current="page"]:not([aria-disabled="true"]) > .fade {
+  font-weight: 600;
+}
+
+.nav-row[aria-current="page"]:not([aria-disabled="true"])::before {
+  content: "";
+  position: absolute;
+  inset-block: 8px;
+  inset-inline-start: 5px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--button-on-accent, var(--color-ring));
+}
+
 .nav-row[aria-disabled="true"] {
   background: none;
   color: var(--button-off-words, var(--color-tertiary-foreground));
@@ -104,16 +123,20 @@
   outline-offset: -2px;                      /* icon button */
 }
 
-/* F0 foot and avatar. */
+/* The surrounding footer owns the space around the button. */
 .nav-foot {
   flex: none;
-  height: 40px;
+  height: 28px;
   gap: 8px;
-  padding: 0 14px;
-  border-top: 1px solid var(--color-border);
+  padding: 0 8px;
+  border-radius: var(--button-corner, 8px);
 }
 
-.nav-foot > svg { margin-left: auto; }
+.nav-foot > svg {
+  margin-left: auto;
+  color: var(--nav-quiet, var(--color-tertiary-foreground));
+  stroke-width: 2;
+}
 
 .nav-letter {
   flex: none;
@@ -126,6 +149,6 @@
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
 }

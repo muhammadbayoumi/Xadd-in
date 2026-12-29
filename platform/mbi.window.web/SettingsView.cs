@@ -15,7 +15,11 @@ namespace mbi.window.web
             (WindowThemeChoice.Light, "light", "Light"),
             (WindowThemeChoice.Dark, "dark", "Dark")
         };
-        private static readonly (bool Is, string Value, string Text)[] Sides = { (true, "left", "Left"), (false, "right", "Right") };
+        private static readonly (PaneDock Is, string Value, string Text)[] Sides =
+        {
+            (PaneDock.Left, "left", "Left"), (PaneDock.Right, "right", "Right"),
+            (PaneDock.Top, "top", "Top"), (PaneDock.Bottom, "bottom", "Bottom")
+        };
         private static readonly (bool Is, string Value, string Text)[] Switch = { (true, "true", ""), (false, "false", "") };
         private static readonly (bool Is, string Value, string Text)[] Press = { (true, "", "Reset window settings") };
 
@@ -73,6 +77,9 @@ namespace mbi.window.web
             LookAgain();
         }
 
+        internal event Action<string> ThemeChanged;
+        internal string CurrentTheme => last ?? theme(settings);
+
         // Call it when Office's or Windows' colours have changed.
         internal void LookAgain()
         {
@@ -80,6 +87,7 @@ namespace mbi.window.web
             if (text == last) return;
             send(text);
             last = text;
+            ThemeChanged?.Invoke(text);
         }
 
         internal FrameAnswer Receive(PageMessage message)
@@ -117,8 +125,8 @@ namespace mbi.window.web
                     change = had => had.WithTheme(choice);
                     break;
                 case "pane-side":
-                    bool left = Chosen(message, Sides);
-                    move = () => regions.Change(share => share.PlacePane(left));
+                    var dock = Chosen(message, Sides);
+                    move = () => regions.Change(share => share.PlacePane(dock));
                     break;
                 case "sidebar-at-start":
                     bool sidebar = Chosen(message, Switch);
@@ -171,7 +179,7 @@ namespace mbi.window.web
                 Colour("ring", "Rings in the drawing", null, settings.Drawing.Rings),
                 List("zone", "Selected zone in the drawing", null, Zones, ColouredBars)),
             Section("window", "Window", "app-window", null,
-                List("pane-side", "Side pane", "The side of the page it stands on.", Sides, regions.PaneOnLeft),
+                List("pane-side", "Side pane", "The side of the page it stands on.", Sides, regions.Dock),
                 OnOff("sidebar-at-start", "Sidebar at start", "Shows the sidebar when the window opens.", settings.SidebarAtStart),
                 OnOff("pane-at-start", "Side pane at start", "Opens the side pane when the window opens.", settings.SidePaneAtStart),
                 Row("reset", "Reset", "Puts the window's settings back as they were at install.", "button", "", Choices(Press))),
