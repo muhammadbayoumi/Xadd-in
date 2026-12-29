@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using mbi.platform.editing;
+using mbi.rebarx.core;
 using mbi.rebarx.pages;
 using mbi.rebarx.ui;
 using mbi.window.pages;
@@ -16,7 +17,17 @@ namespace RebarX.Pages.Tests
         public RebarXSettingsHelpTests(ITestOutputHelper output) => _output = output;
 
         private static FactsBody Help(string header, PileInput input = null) =>
-            RebarXSettingsHelp.Of(header, _ => CellValue.Empty, input);
+            RebarXSettingsHelp.Of(header, Typed(), input);
+
+        // The page has no value for a header that is not its own, so neither does the test.
+        private static Func<string, CellValue> Typed(params (string Header, string Text)[] cells) => header =>
+        {
+            Assert.True(RebarXTables.Settings.FindColumn(header) != null, "Settings has no " + header);
+            var cell = cells.FirstOrDefault(c => c.Header == header);
+            return cell.Text == null ? CellValue.Empty : CellValue.FromText(cell.Text);
+        };
+
+        private static string Header(string column) => RebarXTables.HeaderOf(PileTables.Settings, column);
 
         private static string Value(FactsBody body, string name) =>
             body.Sections.SelectMany(s => s.Facts).Single(f => f.Name == name).Value;
@@ -83,11 +94,61 @@ namespace RebarX.Pages.Tests
         [InlineData("Ring lap")]
         public void Lap_uses_the_project_grades(string header)
         {
-            var typed = RebarXSettingsHelp.Of(header, h => h == "Steel grade" ? CellValue.FromText("B500B")
-                : h == "Concrete grade" ? CellValue.FromText("C40/50") : CellValue.Empty, null);
+            var typed = RebarXSettingsHelp.Of(header,
+                Typed((Header(PileTables.SteelGrade), "B500B"), (Header(PileTables.ConcreteGrade), "C40/50")), null);
             Assert.Equal("Concrete 40 MPa · Steel 500 MPa", Value(typed, "Project grades"));
             Assert.Equal("Concrete 30 MPa · Steel 420 MPa", Value(Help(header), "Project grades"));
             Assert.Contains(Value(typed, "If blank"), Value(typed, header + " (d)"));
+        }
+
+        // The owner approved these words on 29 December 2026 (#2765), so the test holds its own copy of them.
+        [Theory]
+        [InlineData("Cover", "Cover (mm)", "Clear distance from the pile face to the outside of the cage.")]
+        [InlineData("Bottom cover", "Bottom cover (mm)", "Clear distance between the cage and the pile toe.")]
+        [InlineData("Legal owner", "Legal owner", "Whose name to print on the drawing. Leave blank for the contractor.")]
+        [InlineData("Project", "Project", "Project name in the title block.")]
+        [InlineData("Project notes", "Project notes", "Each line adds one note below the drawing’s own notes.")]
+        [InlineData("Spiral at a cage joint", "Spiral at a cage joint", "How to join the spiral between cages.")]
+        [InlineData("Bar sizes", "Bar sizes (mm)", "Bar sizes in millimetres, separated by commas.")]
+        [InlineData("Maximum lifted cage length", "Maximum lifted cage length (mm)", "Longest cage the crane can lift.")]
+        [InlineData("Length past zone change", "Length past zone change (mm)", "Used when Bars past zone change is set to Typed length.")]
+        [InlineData("Spiral height in the pile cap", "Spiral height in the pile cap (mm)", "Used when Spiral into the pile cap is on.")]
+        [InlineData("Coordinate grid", "Coordinate grid", "Grid for setting-out coordinates.")]
+        public void A_card_says_the_approved_words(string header, string name, string words)
+        {
+            var body = Help(header);
+            Assert.Equal("About · " + header, body.Title);
+            Assert.Equal((name, words), (body.Sections[0].Facts[0].Name, body.Sections[0].Facts[0].Value));
+            string source = RebarXSettings.Sections.SelectMany(s => s.Rows).FirstOrDefault(r => r.Header == header)?.Source;
+            Assert.Equal(source, body.Sections.Skip(1).SelectMany(s => s.Facts).FirstOrDefault(f => f.Name == "Source")?.Value);
+        }
+
+        [Fact]
+        public void The_facts_stand_in_the_approved_order()
+        {
+            string Order(string header) => string.Join(", ", Help(header).Sections.SelectMany(s => s.Facts).Skip(1).Select(f => f.Name));
+            Assert.Equal("Source, If blank, Pile types", Order("Cover"));
+            Assert.Equal("Source, Scope, If blank", Order("Maximum lifted cage length"));
+            Assert.Equal("Scope, If blank, Project choices, Conditional details", Order("Spiral at a cage joint"));
+            Assert.Equal("If blank, Choices", Order("Legal owner"));
+            Assert.Equal("If blank", Order("Coordinate grid")); // one choice is no choice
+        }
+
+        [Fact]
+        public void A_blank_is_said_with_its_unit()
+        {
+            Assert.Equal("12000 mm", Value(Help(Header(PileTables.StockLength)), "If blank"));
+            Assert.Equal("1:75", Value(Help(Header(PileTables.VerticalityTolerance)), "If blank"));
+            Assert.Equal("On", Value(Help(Header(PileTables.RoundAsCode)), "If blank"));
+            Assert.Equal("Off", Value(Help(Header(PileTables.SpiralIntoCap)), "If blank"));
+        }
+
+        [Fact]
+        public void The_projection_is_named_with_the_unit_typed()
+        {
+            string projection = Header(PileTables.Projection), unit = Header(PileTables.ProjectionUnit);
+            Assert.Equal(projection + " (d)", Help(projection).Sections[0].Facts[0].Name);
+            Assert.Equal(projection + " (mm)", RebarXSettingsHelp.Of(projection, Typed((unit, "mm")), null).Sections[0].Facts[0].Name);
         }
 
         [Fact]
@@ -111,6 +172,8 @@ namespace RebarX.Pages.Tests
         public void Joint_details_are_separate_from_choices()
         {
             var body = Help("Spiral at a cage joint");
+            Assert.Equal(new[] { null, "Summary", "Joint details" }, body.Sections.Select(s => s.Title));
+            Assert.Equal("Conditional details", Assert.Single(body.Sections[2].Facts).Name);
             Assert.Equal("Spiral at the cage joint only", Value(body, "Scope"));
             Assert.Equal("Lap is the calculation default. It does not confirm the project detail.", Value(body, "If blank"));
             Assert.Equal(string.Join(" · ", RebarXTables.Settings.FindColumn("Spiral at a cage joint").Choices), Value(body, "Project choices"));

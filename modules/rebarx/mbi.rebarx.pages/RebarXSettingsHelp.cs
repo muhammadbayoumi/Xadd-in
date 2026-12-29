@@ -10,6 +10,7 @@ using mbi.window.pages;
 
 namespace mbi.rebarx.pages
 {
+    /// <summary>What Help says of a row of Settings: its card, then its Source, its blank and its choices (#2765).</summary>
     internal static class RebarXSettingsHelp
     {
         internal static FactsBody Of(string header, Func<string, CellValue> values, PileInput input)
@@ -64,7 +65,8 @@ namespace mbi.rebarx.pages
             }
             if (header == "Longitudinal lap" || header == "Spiral lap" || header == "Ring lap")
             {
-                var grades = new LapGrades(PileInput.Text(values("Steel grade")), PileInput.Text(values("Concrete grade")));
+                var grades = new LapGrades(PileInput.Text(values(RebarXTables.HeaderOf(PileTables.Settings, PileTables.SteelGrade))),
+                                           PileInput.Text(values(RebarXTables.HeaderOf(PileTables.Settings, PileTables.ConcreteGrade))));
                 facts.Add(new Fact("Project grades", FormattableString.Invariant($"Concrete {grades.Concrete:0.##} MPa · Steel {grades.Steel:0} MPa")));
             }
             if (header == "Warning choices")
