@@ -147,9 +147,12 @@ namespace mbi.rebarx.ui.drawing
                 row -= name.Words.Split('\n').Length * RowMm;
             }
             row = first;
-            var low = dots.Where(d => d.At < under).ToList();
-            double rise = low.Select(d => d.Name.X).DefaultIfEmpty().Max();
-            int below = low.Select(d => d.At).Distinct().Count();
+            // A dot that the raised leaders would pass rises with them, so that none crosses it at the face.
+            var levels = dots.Select(d => d.At).Distinct().OrderBy(at => at).ToList();
+            int below = levels.Count(at => at < under);
+            while (below > 0 && below < levels.Count && levels[below] < under + 0.5 * below + 0.3) below++;
+            double raised = below == 0 ? double.NegativeInfinity : levels[below - 1];
+            double rise = dots.Where(d => d.At <= raised).Select(d => d.Name.X).DefaultIfEmpty().Max();
             foreach (var level in dots.GroupBy(d => d.At).OrderByDescending(g => g.Key))
             {
                 double dot = level.Key;
@@ -158,7 +161,7 @@ namespace mbi.rebarx.ui.drawing
                 spare -= drop;
                 var left = level.OrderBy(d => d.Name.X).First().Name;
                 yield return new Marker(left.Entity, paper.P(left.X, dot), MarkerKind.Dot, DotMm, SizeUnit.Paper, PileRoles.Annotation);
-                yield return new Polyline(left.Entity, dot < under
+                yield return new Polyline(left.Entity, dot <= raised
                     ? new[] { paper.P(left.X, dot), paper.P(rise, dot), paper.P(face, under + 0.5 * below--), paper.P(text - Bend, row), paper.P(text - LeaderShort, row) }.Distinct().ToArray()
                     : dot == row
                     ? new[] { paper.P(left.X, dot), paper.P(text - LeaderShort, row) }

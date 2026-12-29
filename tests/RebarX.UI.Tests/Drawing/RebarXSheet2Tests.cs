@@ -820,6 +820,7 @@ namespace RebarX.UI.Tests.Drawing
             var toe = RebarXSheet2.Of(HardPile(number), Title, Notes, 4, "v1").Find(RebarXSheet2.ToeDetailSlot);
             var parts = toe.Scene.Layers.Single(l => l.Id == "toe.texts").Primitives;
             Bounds words = OnPaper(toe, parts.OfType<Label>().Single(l => l.Text.StartsWith("CAGE BOTTOM", StringComparison.Ordinal)), SheetFont.Read(out _));
+            CheckLeaders(parts);
             var leaders = parts.Zip(parts.Skip(1), (a, b) => a is Marker ? b as Polyline : null).Where(p => p != null).ToArray();
             Assert.Contains(leaders, p => p.Points.Count == 5 || p.Points.Count == 4 && p.Points[1].Y > p.Points[0].Y);      // one starts under them
             foreach (var leader in leaders)
@@ -834,6 +835,20 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
+        /// <summary>A dot just over a level's words rises with the one under them, whose leader would cross its own at the face.</summary>
+        [Theory]
+        [InlineData(0.2)]
+        [InlineData(0.7)]
+        [InlineData(3)]
+        public void Sheet2_2875_LeadersOverTheLevel_DoNotCross(double over)
+        {
+            var bar = new EntityRef(PileEntities.Bar, "P1-01");
+            DetailCallout Name(string words, double x, double y) => new DetailCallout(bar, words, x, new List<(double Low, double High)> { (y, y) });
+            var parts = DetailParts.OrderedCallouts(new DetailParts.Paper(1), 20, 25, 12, 0,
+                new[] { Name("(01)", 12, over), Name("(02)", 18, -1), Name("(03)", 5, -3) }, under: 0).ToList();
+            CheckLeaders(parts);
+        }
+
         // The slopes run between two common verticals. Their order at the dots
         // must also be their order where they reach the words.
         private static double CheckLeaders(IReadOnlyList<Primitive> parts)
@@ -841,6 +856,13 @@ namespace RebarX.UI.Tests.Drawing
             var leaders = parts.Zip(parts.Skip(1), (a, b) => a is Marker ? b as Polyline : null)
                                .Where(p => p != null).OrderByDescending(p => p.Points.Last().Y).ToArray();
             Assert.NotEmpty(leaders);
+            // Not at the ends alone: no piece of one leader crosses a piece of another.
+            double Side(Point2 a, Point2 b, Point2 p) => (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X);
+            foreach (var one in leaders)
+                foreach (var other in leaders.TakeWhile(l => l != one))
+                    foreach (var (a, b) in one.Points.Zip(one.Points.Skip(1), (a, b) => (a, b)))
+                        foreach (var (c, d) in other.Points.Zip(other.Points.Skip(1), (c, d) => (c, d)))
+                            Assert.False(Side(a, b, c) * Side(a, b, d) < 0 && Side(c, d, a) * Side(c, d, b) < 0, "Two leaders cross.");
             for (int i = 1; i < leaders.Length; i++)
             {
                 Assert.True(leaders[i - 1].Points.First().Y > leaders[i].Points.First().Y);
