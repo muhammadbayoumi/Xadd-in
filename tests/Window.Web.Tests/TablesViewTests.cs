@@ -2520,6 +2520,26 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void Spreadsheet_target_follows_the_active_table_including_a_draft_and_clears_on_a_page_without_tables()
+        {
+            using var selection = new PageSelections(frame, view.SessionOf, sent.Add);
+            Gate gate = Open(new Gate());
+            Assert.Equal("DuctX_Ducts", selection.CurrentTableName);
+            void Choose(string table, int row, string column) =>
+                selection.Select(PageMessage.Read(Named("select", At(gate), table, row, column).Add("here", true).ToString()));
+            Choose("sizes", 1, "Size");
+            Assert.Equal("DuctX_Sizes", selection.CurrentTableName);
+            Choose("ducts", -1, "Mark");
+            Assert.Equal("DuctX_Ducts", selection.CurrentTableName);
+            gate.Change("sizes");
+            Run();
+            Assert.Equal("DuctX_Sizes", selection.CurrentTableName);
+            frame.Open(gate.Key, "start");
+            Run();
+            Assert.Null(selection.CurrentTableName);
+        }
+
+        [Fact]
         public void A_waiting_value_holds_only_its_own_row_until_written()
         {
             using var selection = new PageSelections(frame, view.SessionOf, sent.Add);

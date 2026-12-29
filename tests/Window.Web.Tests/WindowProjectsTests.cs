@@ -489,7 +489,7 @@ namespace Window.Web.Tests
             public string WriteResults(ProjectFileResults results) => throw new NotSupportedException();
             public WriteResult CanSave() => throw new NotSupportedException();
             public WriteResult Save() => throw new NotSupportedException();
-            public void Show() => throw new NotSupportedException();
+            public void Show(string tableName) => throw new NotSupportedException();
         }
 
         private sealed class Program : ISpreadsheet
