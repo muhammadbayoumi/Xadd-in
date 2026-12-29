@@ -1,5 +1,5 @@
 import { say as draw } from './drawing.js';
-import { test, equal, until, browser, press, click, mouse } from './run.js';
+import { test, equal, until, browser, press, click, mouse, type } from './run.js';
 import { openPage } from './page.js';
 import { ducts, sizes, tableOf, changed } from './tables.js';
 import { steps } from './products.data.js';
@@ -36,6 +36,93 @@ async function openTables(messages, { width = 800, height = 600, theme = 'clay.l
   const sign = (element) => element.querySelector('svg')?.getAttribute('data-sign') ?? null;
   return { page, all, grids, grid, card, head, rows, row, newRow, cell, texts, style, place, scroll, sign, covered };
 }
+
+const headingMessages = page => page.sent.filter(m => ['typed', 'select', 'open'].includes(m.t));
+
+test('Heading help keeps the row and grid focus', async () => {
+  const { page, grid, head, cell, scroll, card } = await openTables(tableOf(80, 4, { head: { about: 'guide' } }));
+  await click(cell(3, 1));
+  await until(() => page.sent.some(m => m.here && m.row === 3));
+  scroll(900);
+  page.sent.length = 0;
+  await click(head()[2]);
+  equal(headingMessages(page), [
+    { t: 'select', v: 1, page: 'made', table: 'made', row: 3, column: 'C2', here: true },
+    { t: 'open', v: 1, project: '', page: '', tab: 'guide' },
+  ]);
+  equal([card.scrollTop <= 68, page.document.activeElement === grid, cell(3, 2).hasAttribute('data-cursor')], [true, true, true]);
+  await click(head()[2]);
+  equal(page.sent.filter(m => m.t === 'select').length, 1);
+  await press('ArrowRight');
+  equal(cell(3, 3).hasAttribute('data-cursor'), true);
+});
+
+test('Heading help takes text before a refusal', async () => {
+  const { page, grid, head, cell } = await openTables(tableOf(2, 3, { head: { about: 'guide' } }));
+  grid.focus();
+  await press('ArrowRight');
+  await type('abc');
+  page.sent.length = 0;
+  await click(head()[2]);
+  equal(headingMessages(page).map(m => m.t), ['typed', 'select', 'open']);
+  const typed = headingMessages(page)[0];
+  equal(typed.text, 'abc');
+  const refusal = { state: 'refused', reason: 'A number.', held: '1.25' };
+  page.say(changed({ t: 'answer', edit: typed.edit, ...refusal, cells: [{ row: 1, at: 1, text: 'abc', ...refusal }] }));
+  equal([cell(1, 1).textContent, cell(1, 1).dataset.state, cell(1, 2).hasAttribute('data-cursor')], ['abc', 'refused', true]);
+});
+
+test('Heading help uses the shown project and tab', async () => {
+  const messages = steps.ducts.map(m => m.t === 'table' ? { ...m, head: { ...m.head, about: 'issues' } } : m);
+  const { page, head } = await openTables(messages, { width: 1100 });
+  await click(head()[1]);
+  equal(page.sent.filter(m => m.t === 'open'), [{ t: 'open', v: 1, project: 'project-1', page: '', tab: 'issues' }]);
+});
+
+test('Heading help on an empty table uses the new line', async () => {
+  const { page, head, newRow } = await openTables(tableOf(0, 3, { head: { about: 'guide' } }));
+  await until(() => page.sent.some(m => m.t === 'select'));
+  page.sent.length = 0;
+  await click(head()[1]);
+  const messages = headingMessages(page);
+  equal(messages.map(m => m.t), ['select', 'open']);
+  equal([messages[0].row < 0, messages[0].column, messages[0].here], [true, 'C1', true]);
+  equal(newRow().querySelector('[data-cursor]').dataset.at, '1');
+});
+
+test('Heading help with and without read-only rows', async () => {
+  for (const count of [0, 1]) {
+    const { page, head } = await openTables(tableOf(count, 3, { head: { about: 'guide', readOnly: 'Busy', newRow: undefined, add: undefined } }));
+    await until(() => page.sent.some(m => m.t === 'select'));
+    page.sent.length = 0;
+    await click(head()[1]);
+    equal(headingMessages(page).map(m => m.t), count ? ['select', 'open'] : ['open']);
+  }
+});
+
+test('Heading help keeps names, tips and blank heads', async () => {
+  for (const about of [undefined, 'guide']) {
+    const { page, head, grid, style } = await openTables(tableOf(2, 3, { head: { about, numbered: true, deletes: true,
+      columns: [{ mark: 'error', note: 'Fault', tip: 'Tip' }, { tip: 'Tip' }] } }));
+    const [mark, first, second, third] = head();
+    equal([first.textContent, first.tabIndex, first.dataset.tip, second.dataset.tip, third.dataset.tip], ['Name', -1, 'Fault', 'Tip', undefined]);
+    equal(style(first).cursor === 'help', !!about);
+    await until(() => page.sent.some(m => m.t === 'select'));
+    page.sent.length = 0;
+    if (!about) await click(second);
+    await click(mark);
+    await click(grid.querySelector('th.table-action'));
+    first.dispatchEvent(new page.MouseEvent('mousedown', { bubbles: true, button: 2 }));
+    equal(headingMessages(page), []);
+    if (about) {
+      const down = new page.MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      first.querySelector('svg').dispatchEvent(down);
+      page.dispatchEvent(new page.MouseEvent('mousemove', { clientX: 500, clientY: 200 }));
+      page.dispatchEvent(new page.MouseEvent('mouseup', { clientX: 500, clientY: 200 }));
+      equal([down.defaultPrevented, page.getSelection().toString(), grid.querySelector('[data-cursor]').dataset.at], [true, '', '0']);
+    }
+  }
+});
 
 test('Leading keys stay together up to half the card', async () => {
   const message = tableOf(40, 14, { head: { keys: [0, 1, 3], numbered: true } });

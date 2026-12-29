@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.modules;
+using mbi.platform.validation;
+using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.project;
 using mbi.rebarx.ui;
@@ -50,6 +53,10 @@ namespace mbi.rebarx.pages
         private RebarXRead _drawn;
         internal RebarXSheets Sheets { get; private set; }
         private readonly CageZones _cage;
+        private readonly RebarXParts _parts;
+        private readonly RebarXIssues _issues;
+        private readonly StatusItem _issueCount = new StatusItem(RebarXTabs.IssuesId, RebarXIssues.CheckingText,
+            StatusTone.Neutral, opensTab: RebarXTabs.IssuesId);
         private string _view, _rowType;
         private string _lead;
         private bool _leadClosed;
@@ -67,6 +74,7 @@ namespace mbi.rebarx.pages
             _export = export;
             var cage = new CagePage(work, log, type => Choose(type, fromCage: true));
             _cage = cage.Zones;
+            _parts = new RebarXParts(work.ReadOf, new RebarXResults(work.Core), _cage);
             _schedule = new SchedulePage(work, log, place => Going?.Invoke(place), () => StatusChanged?.Invoke());
             _inputs = new ProductPage[] { new PileTypesPage(work), cage, new PilesPage(work), new PileCapsPage(), _schedule }
                 .Where(page => page.Offered).ToArray();
@@ -84,6 +92,10 @@ namespace mbi.rebarx.pages
             var group = new PageGroup(RebarXPages.GroupId, RebarXProduct.ProductName, PageGroupKind.Module, new[] { element }, RebarXPages.Glyph);
             Content = new WindowContent(new[] { group }, RebarXTabs.All.Select(tab => new SideTab(tab.Id, tab.Title)), Items(null));
             work.Calculated += Calculated;
+            _issues = new RebarXIssues(() => RebarXTables.BbsTables.Select(t => t.TableId)
+                .Where(id => !project.Edits.Current.Tables.ContainsKey(id)).ToArray(), _cage.CageHasNoType, id => Content.Page(id) != null);
+            CountIssues();
+            project.Findings.Changed += FindingsChanged;
             project.Edits.ModelChanged += Changed;
             foreach (var page in _pages) page.Selection.Changed += Selected;
         }
@@ -115,17 +127,28 @@ namespace mbi.rebarx.pages
         /// <inheritdoc/>
         public PageData Body(string pageOrTabId)
         {
+            if (pageOrTabId == RebarXTabs.DetailsId)
+                return RebarXDetails.Of(_work.Read, _open?.Id, _open?.Selection.Current, NumberFormatInfo.CurrentInfo);
+            if (pageOrTabId == RebarXTabs.HelpId)
+            {
+                var selection = _open?.Selection.Current;
+                var schema = selection == null ? RebarXPages.Of(_open?.Id)?.Tables[0].Schema : RebarXTables.Find(selection.TableId);
+                if (schema == null) return RebarXHelp.Of(null, null);
+                var table = selection == null ? null : _work.ReadOf(schema).Snapshot;
+                var row = HelpRow(table, selection);
+                if (row != null && CageZones.IsZoneTable(schema) && !_cage.IsChosenType(row["Type"])) row = null;
+                return RebarXHelp.Of(_parts.Of(schema, () => NumberFormatInfo.CurrentInfo), selection?.Column, table, row);
+            }
             if (pageOrTabId == RebarXTabs.IssuesId)
             {
-                var issues = new RebarXIssues(cageHasNoType: _cage.CageHasNoType);
                 return new FindingsBody(RebarXIssues.Place, finding =>
                 {
                     var subject = finding.Subjects.FirstOrDefault();
-                    if (!TableEntities.TryRead(subject, out var table, out var key, out _) ||
-                        !_project.Edits.Current.Tables.TryGetValue(table, out var snapshot)) return null;
-                    var place = PlaceOf(table, snapshot.Rows.FirstOrDefault(row => row.Key == key));
+                    if (!TableEntities.TryRead(subject, out var table, out var key, out _)) return null;
+                    _project.Edits.Current.Tables.TryGetValue(table, out var snapshot);
+                    var place = PlaceOf(table, snapshot?.Rows.FirstOrDefault(row => TableReading.KeyComparer.Equals(row.Key, key)));
                     return place == null ? null : PagePlace.Of(place.PageOrTabId, subject);
-                }, (finding, result) => issues.WordsOf(result, finding), issues.Options(_project.Check, _log, () => _work.Read != null));
+                }, (finding, result) => _issues.WordsOf(result, finding), _issues.Options(_project.Check, _log));
             }
             var input = _inputs.FirstOrDefault(page => page.Id == pageOrTabId);
             if (input is PileTypesPage)
@@ -186,6 +209,7 @@ namespace mbi.rebarx.pages
         private IEnumerable<StatusItem> Items(string saved)
         {
             yield return _schedule.Item;
+            yield return _issueCount;
             if (saved != null) yield return new StatusItem("rebarx.saved", saved);
         }
 
@@ -198,9 +222,10 @@ namespace mbi.rebarx.pages
 
         private PagePlace IssuesOf(string mark)
         {
+            var ordered = FindingRows.Ordered(_project.Findings.Current);
             foreach (var matches in RebarXIssues.WhatStops(mark))
             {
-                var finding = _project.Findings.Current.Findings.FirstOrDefault(matches);
+                var finding = ordered.FirstOrDefault(matches);
                 if (finding != null) return PagePlace.Of(RebarXTabs.IssuesId, finding);
             }
             return PagePlace.Of(RebarXTabs.IssuesId);
@@ -244,6 +269,7 @@ namespace mbi.rebarx.pages
             _cage.ChooseCageType(type);
             _followNextSelection |= fromCage;
             ChoiceChanged();
+            if (fromCage && _open?.Id == RebarXPages.CagePage) BodyChanged?.Invoke(RebarXTabs.HelpId);
         }
 
         private void ChoiceChanged()
@@ -255,9 +281,15 @@ namespace mbi.rebarx.pages
 
         private string _opened;
         private bool OnCage => _opened == RebarXPages.CagePage;
+        // The page in front, the page Drawing too: Details and Help are about it.
+        private WindowPage _open;
 
         public void Opened(string pageId)
         {
+            var page = Content.Page(pageId);
+            bool isOther = page != _open;
+            _open = page;
+            if (isOther) RefreshFacts();
             // The page Drawing has no cells: its sheet marks what was chosen on the page before it.
             if (pageId == RebarXPages.DrawingPage) return;
             bool wasOnCage = OnCage;
@@ -275,6 +307,24 @@ namespace mbi.rebarx.pages
             if (!before.Equals(_bodies.Selected)) BodyChanged?.Invoke(RebarXTabs.PlanId);
             if (_cage.CageType != choice) ChoiceChanged();
             else if (OnCage && sender == Content.Page(RebarXPages.CagePage).Selection) BodyChanged?.Invoke(RebarXTabs.DrawingId);
+            if (sender == _open?.Selection) RefreshFacts();
+        }
+
+        private void RefreshFacts()
+        {
+            BodyChanged?.Invoke(RebarXTabs.DetailsId);
+            BodyChanged?.Invoke(RebarXTabs.HelpId);
+        }
+
+        private void FindingsChanged(object sender, FindingsChanged change) => CountIssues();
+
+        private void CountIssues()
+        {
+            var count = _issues.Count(_project.Findings.Current, true);
+            if (_issueCount.Text == count.Text && _issueCount.Tone == count.Tone) return;
+            _issueCount.Text = count.Text;
+            _issueCount.Tone = count.Tone;
+            StatusChanged?.Invoke();
         }
 
         private void Follow(bool selected = false)
@@ -295,6 +345,15 @@ namespace mbi.rebarx.pages
             _followNextSelection = false;
             _cage.ChooseCageType(type);
             _rowType = _cage.CageType;
+        }
+
+        // A unique key follows a moved row. A missing or repeated key also needs the sheet row.
+        private static RowSnapshot HelpRow(TableSnapshot table, PageSelection selection)
+        {
+            if (table == null) return null;
+            var matches = table.Rows.Where(r => r.Key == selection.Key).ToList();
+            if (matches.Count == 1 && selection.Key != null) return matches[0];
+            return matches.FirstOrDefault(r => r.SheetRow == selection.SheetRow);
         }
 
         // The tables whose rows name a pile type.
@@ -350,6 +409,7 @@ namespace mbi.rebarx.pages
             BodyChanged?.Invoke(RebarXTabs.PlanId);
             BodyChanged?.Invoke(RebarXTabs.DrawingId);
             BodyChanged?.Invoke(RebarXPages.DrawingPage);
+            RefreshFacts();
             foreach (var page in _inputs)
                 if (page.Follows(change)) BodyChanged?.Invoke(page.Id);
         }
@@ -370,6 +430,7 @@ namespace mbi.rebarx.pages
             _savedTimer?.Dispose();
             foreach (var page in _pages) page.Selection.Changed -= Selected;
             _project.Edits.ModelChanged -= Changed;
+            _project.Findings.Changed -= FindingsChanged;
         }
     }
 }

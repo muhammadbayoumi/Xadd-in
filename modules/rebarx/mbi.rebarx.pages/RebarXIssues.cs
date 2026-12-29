@@ -18,8 +18,12 @@ namespace mbi.rebarx.ui
         private readonly Func<IReadOnlyList<string>> _notRead;
         private readonly Func<bool> _cageHasNoType;
 
-        internal RebarXIssues(Func<IReadOnlyList<string>> notRead = null, Func<bool> cageHasNoType = null)
+        private readonly Func<string, bool> _hasPage;
+
+        internal RebarXIssues(Func<IReadOnlyList<string>> notRead = null, Func<bool> cageHasNoType = null,
+                              Func<string, bool> hasPage = null)
         {
+            _hasPage = hasPage ?? (_ => true);
             _notRead = notRead ?? (() => new string[0]);
             _cageHasNoType = cageHasNoType ?? (() => false);
         }
@@ -92,7 +96,7 @@ namespace mbi.rebarx.ui
         /// <summary>What the list says when going to a finding's place threw: what went wrong, then what to do.</summary>
         internal const string GoToFailedText = "The issue's place couldn't be opened. Open its page from the sidebar.";
 
-        internal FindingsListOptions Options(Action checkAgain, IModuleLog log, Func<bool> tablesRead) =>
+        internal FindingsListOptions Options(Action checkAgain, IModuleLog log, Func<bool> tablesRead = null) =>
             new FindingsListOptions(CanGoTo, ListFailedText, ListFailedNoneText, checkAgain, log, tablesRead, ListWords,
                                     finding => new[] { IfItStands(finding) }, NothingFoundText);
 
@@ -195,11 +199,11 @@ namespace mbi.rebarx.ui
         };
 
         // Whether a row can go to its finding: its first subject names a table a page shows.
-        private static bool CanGoTo(Finding finding)
+        private bool CanGoTo(Finding finding)
         {
             string tableId, key, header;
             return finding.Subjects.Count > 0 && TableEntities.TryRead(finding.Subjects[0], out tableId, out key, out header)
-                   && RebarXSections.SectionOf(tableId) != null;
+                   && RebarXSections.SectionOf(tableId) is string page && _hasPage(page);
         }
 
         /// <summary>
@@ -284,7 +288,7 @@ namespace mbi.rebarx.ui
         private bool PageSaysWhy(string tableId)
         {
             string page = RebarXSections.SectionOf(tableId);
-            return page != null && !(_cageHasNoType() && string.Equals(page, RebarXPages.CagePage, StringComparison.Ordinal));
+            return page != null && _hasPage(page) && !(_cageHasNoType() && string.Equals(page, RebarXPages.CagePage, StringComparison.Ordinal));
         }
 
         // A table as the words name it: its caption on its page, else its page's title.

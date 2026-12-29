@@ -92,6 +92,47 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
+        public void CageDrawing_the_sketch_in_Help_follows_an_edit_and_the_type()
+        {
+            string Facts() => Assert.Single(_sent, m => m.StartsWith("{\"t\":\"facts\""));
+            using var talk = CageDrawing("12-three-types");
+            Show(talk, "cage");
+            Cell(talk, "RingZones", 1);
+            Send(talk, "open", $",\"project\":\"{_project.Key}\",\"page\":\"\",\"tab\":\"rebarx.help\"");
+            Assert.Contains("Spacing 2000 mm", Facts());
+            _sent.Clear();
+            Change("RingZones", "Spacing", CellValue.FromNumber(1500));
+            while (_later.Count > 0) _later.Dequeue()();
+            Assert.Contains("Spacing 1500 mm", Facts());
+            _sent.Clear();
+            Cage.Choice.Choose("P3");
+            while (_later.Count > 0) _later.Dequeue()();
+            Assert.DoesNotContain("Spacing 1500 mm", _sent.Last(m => m.StartsWith("{\"t\":\"facts\"")));
+        }
+
+        // Each page that opens sends the pane's Details or Help once, and only the tab that is shown.
+        [Theory]
+        [InlineData("rebarx.details", "Ring zone 1", "Pile P-01")]
+        [InlineData("rebarx.help", "About", "About")]
+        public void CageDrawing_opening_a_page_sends_the_shown_facts_once(string tab, string ofCage, string ofPiles)
+        {
+            static bool IsFacts(string message) => message.StartsWith("{\"t\":\"facts\"");
+            using var talk = CageDrawing("12-three-types");
+            Show(talk, "piles");
+            Assert.DoesNotContain(_sent, IsFacts);
+            Show(talk, "cage");
+            Cell(talk, "RingZones", 1);
+            Send(talk, "open", $",\"project\":\"{_project.Key}\",\"page\":\"\",\"tab\":\"{tab}\"");
+            Assert.Contains(ofCage, Assert.Single(_sent, IsFacts));
+            Show(talk, "piles");
+            Assert.Contains(ofPiles, Assert.Single(_sent, IsFacts));
+            Show(talk, "cage");
+            Assert.Contains(ofCage, Assert.Single(_sent, IsFacts));
+            Show(talk, "cage");
+            Assert.DoesNotContain(_sent, IsFacts);
+        }
+
+        [Fact]
         public void CageDrawing_new_zone_allows_a_bar_to_lead_to_its_zone()
         {
             using var talk = CageDrawing();

@@ -24,6 +24,20 @@ namespace mbi.samples
     /// </summary>
     public sealed class DuctX : IPagedProduct, IProduct
     {
+        public static GuideSketch SizeGuide()
+        {
+            const string role = "drawing.structure";
+            var edge = new StrokeStyle(role, LineKind.Solid, 1.5, SizeUnit.World);
+            var shapes = new Primitive[]
+            {
+                new Polyline(default, new[] { new Point2(33, 22), new Point2(177, 22), new Point2(177, 92), new Point2(33, 92) }, true, edge),
+                new Label(default, new Point2(105, 106), "Width", 13 * Label.CapHeightPerEm, SizeUnit.Device, LabelAlignment.Centre, 0, role),
+                new Label(default, new Point2(207, 57), "Height", 13 * Label.CapHeightPerEm, SizeUnit.Device, LabelAlignment.Centre, 0, role)
+            };
+            var scene = new Scene(default, new[] { new Layer("size", role, shapes, 0) }, 1, "size");
+            return new GuideSketch("Duct section", "Width across the top, Height along the right side.", scene, 240, 128);
+        }
+
         public const string DuctsPage = "ducts", FittingsPage = "fittings", SettingsPage = "settings", LossesPage = "losses", StartPage = "start";
         public const string DrawingTab = "drawing", IssuesTab = "issues", LossesItem = "losses-state";
 
