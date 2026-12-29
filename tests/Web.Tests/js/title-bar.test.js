@@ -84,9 +84,10 @@ test('The title opens no tooltip once it drags', async () => {
   await until(() => get('.tip')?.textContent === 'Level 3 ducts / Ducts');
   caption();
   await over('.top-side button');
-  await until(() => get('.tip')?.textContent === 'Collapse navigation');
+  await until(() => get('.tip > span')?.textContent === 'Collapse navigation');
+  equal(get('.tip-key').textContent, 'Ctrl+B');
   await over('.top-title');
-  await until(() => get('.tip')?.textContent !== 'Collapse navigation');
+  await until(() => !get('.tip'));
   equal(all('.tip').length, 0);
 });
 
