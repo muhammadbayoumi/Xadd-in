@@ -138,7 +138,7 @@ namespace mbiXaddin.PlatformBridge
                 byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
                 _shown = new ProductWindow(api, NativeDpiApi.Instance, NativeWindowFrameApi.Instance, _engine, services.Settings, _log, owner.Product.Name, excel, owner.Product.Id,
                                            theme().ThemeFor, owner.Product.Name, typeof(WebWindowRun).Assembly.GetName().Version.ToString(), NumberFormatInfo.CurrentInfo, font, new FramePlaces(account: () => AccountOf(services)));
-                _shown.Window.ShowMark(owner.Product.Glyph);
+                _shown.ShowMark(owner.Product.Glyph);
                 _down = new List<IntPtr>();
                 // After the window's own end, which lets go of the workbooks. The page has disposed its view. The browser process can still be using the folder as
                 // it exits.
@@ -156,7 +156,7 @@ namespace mbiXaddin.PlatformBridge
                 _books = services.BooksOf(owner.Product.Format, store, results);
                 WebWindow web = _shown.Window;
                 _shown.Follow(new WindowProjects(_projects, project => PagesOf(owner, project, web), _books.Books));
-                _clicks = new ClicksOnExcel(web.Handle, _log);
+                _clicks = new ClicksOnExcel(_shown.Owns, _log);
                 // Before it is shown, so that it opens on the project.
                 _shown.Pressed();
                 _shown.Open();
@@ -256,7 +256,7 @@ namespace mbiXaddin.PlatformBridge
             // The three buttons going down, on a window and on its frame.
             private static readonly int[] Down = { 0x0201, 0x0204, 0x0207, 0x00A1, 0x00A4, 0x00A7 };
 
-            private readonly IntPtr _web;
+            private readonly Func<IntPtr, bool> _ours;
             private readonly IModuleLog _log;
             // Held here for as long as the hook is: Windows keeps no reference to it.
             private readonly MouseProc _proc;
@@ -266,9 +266,9 @@ namespace mbiXaddin.PlatformBridge
             // Hooks that Windows would not take away: their delegates stay here, or a later click would call collected code.
             private static readonly List<ClicksOnExcel> Kept = new List<ClicksOnExcel>();
 
-            public ClicksOnExcel(IntPtr web, IModuleLog log)
+            public ClicksOnExcel(Func<IntPtr, bool> ours, IModuleLog log)
             {
-                _web = web;
+                _ours = ours;
                 _log = log;
                 _proc = OnMouse;
                 _hook = SetWindowsHookEx(WH_MOUSE, _proc, IntPtr.Zero, GetCurrentThreadId());
@@ -296,9 +296,9 @@ namespace mbiXaddin.PlatformBridge
 
             private void Give(IntPtr clicked)
             {
-                // Only from the web window. A dialog of Excel in front may be waiting for this very click, to pick cells, and has
+                // Only from the web window or the window of one of its tabs. A dialog of Excel in front may be waiting for this very click, to pick cells, and has
                 // to keep the front and the keyboard; so has any other window.
-                if (GetForegroundWindow() != _web) return;
+                if (!_ours(GetForegroundWindow())) return;
                 IntPtr top = GetAncestor(clicked, GA_ROOT);
                 // Only a workbook's window has a desk, and in it the grid.
                 IntPtr desk = FindWindowEx(top, IntPtr.Zero, "XLDESK", null);

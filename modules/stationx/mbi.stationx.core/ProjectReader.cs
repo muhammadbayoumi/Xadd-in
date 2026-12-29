@@ -6,13 +6,14 @@ namespace mbi.stationx.core
 {
     /// <summary>
     /// Reads T1, the project's table, into the model (design 4.2.6, 4.4.4; #126, the second piece of 1b-1): the
-    /// project's settings, the alignment's start and the table layout version, with the issues found on the way.
+    /// project's settings, the alignment's start and the table layout version, with the issues found on the way. It
+    /// then reads T2, the alignment's elements, through <see cref="AlignmentReader"/>, whatever T1 gave. For T1,
     /// <see cref="TableLocator"/> finds the table and says what is wrong with it and with its headers, and its issues
-    /// come first; <see cref="FormulaRules"/> then says, as C-05, which cells StationX reads hold a formula. Then each
-    /// row is matched to a setting of the layout by its Setting cell, trimmed and without case, and each setting's
-    /// Value cell is read: T-03 for a setting on two rows or more, T-04 for a setting the layout does not have, C-01
-    /// to C-03 through <see cref="ValueRules"/>, G-01 for the matching tolerance and H-01 for a start that is not
-    /// complete.
+    /// come first; <see cref="FormulaRules"/> then says, as C-05, which cells StationX reads hold a formula when
+    /// formula values may be stale. Then each row is matched to a setting of the layout by its Setting cell, trimmed
+    /// and without case, and each setting's Value cell is read: T-03 for a setting on two rows or more, T-04 for a
+    /// setting the layout does not have, C-01 to C-03 through <see cref="ValueRules"/>, G-01 for the matching tolerance
+    /// and H-01 for a start that is not complete.
     /// </summary>
     public static class ProjectReader
     {
@@ -30,33 +31,81 @@ namespace mbi.stationx.core
             { new OutputKey(OutputKind.Editing, null), new OutputKey(OutputKind.Calculation, null) };
 
         /// <summary>
-        /// Reads T1. When the table is missing, or has no Setting column or no Value column, no row is read and the
-        /// locator's issues are the only ones: the texts are null, the matching tolerance is the layout's default, the
-        /// start is null and the version is 0, and no formula is looked for. Otherwise a setting on two rows or more
-        /// is T-03 and none of its values is read; a setting with one row is read through <see cref="ValueRules"/>,
-        /// and one with no row gives no value: G-01 for the matching tolerance and H-01 for each setting of the start,
-        /// and no issue for the others. A formula is read through its value, as any cell is, and it hides no other
-        /// issue: <see cref="FormulaRules"/> gives C-05 for the cells StationX reads that hold one.
-        /// The issues come in this order: the locator's, then C-05 for the formulas, then the rows' in the sheet's
-        /// order, then the settings' in the layout's order.
+        /// Reads T1, then T2. T1 is read as if it were alone. When its table is missing, or has no Setting column or no
+        /// Value column, no row is read and the locator's issues are the only ones of T1: the texts are null, the
+        /// matching tolerance is the layout's default, the start is null and the version is 0, and no formula is looked
+        /// for. Otherwise a setting on two rows or more is T-03 and none of its values is read; a setting with one row
+        /// is read through <see cref="ValueRules"/>, and one with no row gives no value: G-01 for the matching
+        /// tolerance and H-01 for each setting of the start, and no issue for the others. A formula is read through its
+        /// value, as any cell is, and it hides no other issue: <see cref="FormulaRules"/> gives C-05 for the cells
+        /// StationX reads that hold one, when formula values may be stale. T2 is then read the same whatever T1 gave,
+        /// as <see cref="AlignmentReader"/> reads it: its elements are the project's even when the start is missing.
+        /// The issues come in this order: every issue of T1's, then every issue of T2's. T1's are the locator's, then
+        /// C-05 if any, then the rows' in the sheet's order, then the settings' in the layout's order. T2's are the
+        /// locator's, then C-05 if any, then the rows' in the sheet's order, then H-05 for the No. cells that are blank
+        /// or shared, then H-06 when there is no element row.
         /// </summary>
         /// <param name="tables">Every table of the workbook that was read, StationX's and the user's, by name.</param>
-        /// <param name="frame">The frame T1 is written in: it turns the start azimuth into the core's heading.</param>
-        /// <returns>The project as T1 gives it, and every issue found on the way.</returns>
+        /// <param name="frame">The frame T1 and T2 are written in: it turns the start azimuth into the core's
+        /// heading, and a radius with its turn into the core's curvature.</param>
+        /// <param name="formulaValuesMayBeStale">
+        /// Whether the value of a formula may be out of date, which the core cannot know: the caller says true only
+        /// while Excel's calculation is manual ("Automatic except for data tables" is not). When true, the formulas in
+        /// the cells StationX reads are C-05; when false they give no issue. The values read are the same either way.
+        /// </param>
+        /// <returns>The project as T1 and T2 give it, and every issue found on the way.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="tables"/> or <paramref name="frame"/>
         /// is null.</exception>
         /// <exception cref="ArgumentException">A table inside <paramref name="tables"/> is null.</exception>
-        public static ReadOutcome Read(IReadOnlyDictionary<string, InputTable> tables, TableFrame frame)
+        public static ReadOutcome Read(IReadOnlyDictionary<string, InputTable> tables, TableFrame frame,
+                                       bool formulaValuesMayBeStale)
         {
             if (tables == null) throw new ArgumentNullException(nameof(tables));
             if (frame == null) throw new ArgumentNullException(nameof(frame));
+            var issues = new List<Issue>();
+
+            // T1 first and T2 second, each adding its issues to the same list: so every issue of T1's comes before
+            // every issue of T2's, and T2 is read whatever T1 gave.
+            ProjectSettings project;
+            AlignmentStart roadStart;
+            int version;
+            ReadProject(tables, frame, formulaValuesMayBeStale, issues, out project, out roadStart, out version);
+            IReadOnlyList<HorizontalElement> elements = AlignmentReader.Read(tables, frame, formulaValuesMayBeStale,
+                                                                              issues);
+            return new ReadOutcome(new ProjectInput(project, roadStart, version, elements), issues);
+        }
+
+        /// <summary>
+        /// Reads T1 and adds its issues to <paramref name="issues"/>. When the table is missing, or has no Setting
+        /// column or no Value column, no row is read and the locator's issues are the only ones: the texts are null,
+        /// the matching tolerance is the layout's default, the start is null and the version is 0, and no formula is
+        /// looked for. Otherwise a setting on two rows or more is T-03 and none of its values is read; a setting with
+        /// one row is read through <see cref="ValueRules"/>, and one with no row gives no value: G-01 for the matching
+        /// tolerance and H-01 for each setting of the start, and no issue for the others. A formula is read through its
+        /// value, as any cell is, and it hides no other issue: <see cref="FormulaRules"/> gives C-05 for the cells
+        /// StationX reads that hold one, when formula values may be stale. The issues come in this order: the
+        /// locator's, then C-05 for the formulas, then the rows' in the sheet's order, then the settings' in the
+        /// layout's order.
+        /// </summary>
+        /// <param name="tables">Every table of the workbook that was read, StationX's and the user's, by name.</param>
+        /// <param name="frame">The frame T1 is written in: it turns the start azimuth into the core's heading.</param>
+        /// <param name="formulaValuesMayBeStale">Whether a formula in a cell StationX reads is C-05.</param>
+        /// <param name="issues">The issues of the read, which T1's are added to.</param>
+        /// <param name="project">The project's settings as T1 gives them.</param>
+        /// <param name="roadStart">Where the road axis starts; null when T1 does not give it complete.</param>
+        /// <param name="version">The workbook's table layout version as T1 gives it; 0 when it cannot be read.</param>
+        private static void ReadProject(IReadOnlyDictionary<string, InputTable> tables, TableFrame frame,
+                                        bool formulaValuesMayBeStale, List<Issue> issues,
+                                        out ProjectSettings project,
+                                        out AlignmentStart roadStart, out int version)
+        {
             LayoutTable layout = StationXLayout.Tables(StationXLayout.CurrentVersion)
                 .Single(table => table.Name == StationXLayout.ProjectTable);
             List<LayoutSetting> settings = layout.Settings.ToList();
             LayoutSetting tolerance = settings.Single(IsTolerance);
 
             LocatedTable located = TableLocator.Locate(layout, tables, RoadAxis);
-            var issues = located.Issues.ToList();
+            issues.AddRange(located.Issues);
             // The two columns a row is read through: the layout's key names the setting, and its BySetting column
             // holds the value.
             LayoutColumn settingColumn = layout.Column(layout.Key[0]);
@@ -65,15 +114,18 @@ namespace mbi.stationx.core
             int valueAt = located.ColumnIndex(valueColumn.Header);
             if (located.Table == null || settingAt < 0 || valueAt < 0)
             {
-                // Nothing can be read. The locator has said why, and that is the only issue.
-                var empty = new ProjectSettings(null, null, tolerance.DefaultValue.Value, null);
-                return new ReadOutcome(new ProjectInput(empty, null, 0), issues);
+                // Nothing can be read. The locator has said why, and that is the only issue of T1.
+                project = new ProjectSettings(null, null, tolerance.DefaultValue.Value, null);
+                roadStart = null;
+                version = 0;
+                return;
             }
             var sheet = new Sheet(located.Table, settingAt, valueAt, settingColumn.Header, valueColumn.Header);
 
-            // C-05: a formula in a cell StationX reads. It comes before the rows' issues, and the rows are read as if
-            // there were none: a formula's value is the cell's value, and nothing the rows would say is hidden.
-            Issue formulas = FormulaRules.Check(layout, located);
+            // C-05: a formula in a cell StationX reads, when its value may be stale. It comes before the rows' issues,
+            // and the rows are read as if there were none: a formula's value is the cell's value, and nothing the rows
+            // would say is hidden.
+            Issue formulas = FormulaRules.Check(layout, located, formulaValuesMayBeStale);
             if (formulas != null)
                 issues.Add(formulas);
 
@@ -85,7 +137,7 @@ namespace mbi.stationx.core
                 object setting = sheet.Setting(row);
                 object value = sheet.Value(row);
                 // With neither a setting nor a value the row is left alone, whatever else it holds.
-                if (Blank(setting) && Blank(value)) continue;
+                if (ValueRules.Blank(setting) && ValueRules.Blank(value)) continue;
                 Issue issue = ValueRules.Check(settingColumn, setting, sheet.SettingCell(row), null);
                 if (issue != null)
                 {
@@ -93,7 +145,7 @@ namespace mbi.stationx.core
                     issues.Add(issue);
                     continue;
                 }
-                string name = Text(setting);
+                string name = ValueRules.Text(setting);
                 int found = settings.FindIndex(
                     candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
                 if (found < 0)
@@ -118,7 +170,7 @@ namespace mbi.stationx.core
             string[] texts = new string[named.Count];
             double?[] numbers = new double?[start.Count];
             double used = tolerance.DefaultValue.Value;
-            int version = 0;
+            version = 0;
             for (int i = 0; i < settings.Count; i++)
             {
                 LayoutSetting setting = settings[i];
@@ -128,7 +180,7 @@ namespace mbi.stationx.core
                     // T-03: the setting is on two rows or more. None of its values is read.
                     issues.Add(new Issue(Rules.SettingRepeated, IssueSeverity.Error, rows.Select(sheet.SettingCell),
                                          BlocksOf(setting), new[] { IssueText.Pair("setting", setting.Name) },
-                                         new[] { GoTo() }));
+                                         new[] { ValueRules.GoTo() }));
                 }
                 else if (setting.Type == LayoutColumnType.Integer)
                 {
@@ -150,7 +202,7 @@ namespace mbi.stationx.core
 
             // The start is read only when all four numbers are there. In the layout's order they are the station, E, N
             // and the azimuth; the start's source is the Value cell of the station's row.
-            AlignmentStart roadStart = null;
+            roadStart = null;
             if (numbers.All(one => one.HasValue))
             {
                 SourceRef stationCell = sheet.ValueCell(rowsOf[station][0]);
@@ -158,8 +210,7 @@ namespace mbi.stationx.core
                                               frame.HeadingFromAzimuth(numbers[3].Value), stationCell);
             }
             // The texts in the layout's order.
-            var input = new ProjectInput(new ProjectSettings(texts[0], texts[1], used, texts[2]), roadStart, version);
-            return new ReadOutcome(input, issues);
+            project = new ProjectSettings(texts[0], texts[1], used, texts[2]);
         }
 
         /// <summary>Whether the setting is one of the start's: a number that must have a value.</summary>
@@ -199,13 +250,13 @@ namespace mbi.stationx.core
             double used = tolerance.DefaultValue.Value;
             if (rows.Count == 0)
             {
-                issues.Add(ToleranceIssue(sheet.Whole, new[] { IssueText.Pair("used", used) }, GoTo()));
+                issues.Add(ToleranceIssue(sheet.Whole, new[] { IssueText.Pair("used", used) }, ValueRules.GoTo()));
                 return used;
             }
 
             SourceRef cell = sheet.ValueCell(rows[0]);
             object raw = sheet.Value(rows[0]);
-            if (Blank(raw))
+            if (ValueRules.Blank(raw))
             {
                 issues.Add(ToleranceIssue(cell, new[] { IssueText.Pair("used", used) }, WriteDefault(cell, used)));
                 return used;
@@ -233,10 +284,11 @@ namespace mbi.stationx.core
             bool none = rows.Count == 0;
             SourceRef cell = none ? sheet.Whole : sheet.ValueCell(rows[0]);
             object raw = none ? null : sheet.Value(rows[0]);
-            if (Blank(raw))
+            if (ValueRules.Blank(raw))
             {
                 issues.Add(new Issue(Rules.StartIncomplete, IssueSeverity.Error, new[] { cell }, RoadAxis,
-                                     new[] { IssueText.Pair("setting", setting.Name) }, new[] { GoTo() }));
+                                     new[] { IssueText.Pair("setting", setting.Name) },
+                                     new[] { ValueRules.GoTo() }));
                 return null;
             }
             Issue issue = ValueRules.Check(setting, raw, cell, RoadAxis);
@@ -256,14 +308,14 @@ namespace mbi.stationx.core
         {
             if (rows.Count == 0) return null;
             object raw = sheet.Value(rows[0]);
-            if (Blank(raw)) return null;
+            if (ValueRules.Blank(raw)) return null;
             Issue issue = ValueRules.Check(setting, raw, sheet.ValueCell(rows[0]), null);
             if (issue != null)
             {
                 issues.Add(issue);
                 return null;
             }
-            return Text(raw);
+            return ValueRules.Text(raw);
         }
 
         /// <summary>
@@ -279,37 +331,11 @@ namespace mbi.stationx.core
             return (int)number;
         }
 
-        /// <summary>
-        /// A cell as a name or a text: the text trimmed, or a cell that is not text as <see cref="ValueRules.AsText"/>
-        /// writes it.
-        /// </summary>
-        private static string Text(object raw)
-        {
-            string text = raw as string;
-            return text != null ? text.Trim() : ValueRules.AsText(raw);
-        }
-
-        /// <summary>
-        /// Whether a cell is blank: null, or text that is empty or only white space, as <see cref="ValueRules"/>
-        /// reads it.
-        /// </summary>
-        private static bool Blank(object raw)
-        {
-            string text = raw as string;
-            return raw == null || (text != null && string.IsNullOrWhiteSpace(text));
-        }
-
         /// <summary>G-01: a Warning that blocks nothing, says which tolerance is used, and offers one fix.</summary>
         private static Issue ToleranceIssue(SourceRef cell, IEnumerable<KeyValuePair<string, string>> data,
                                             FixSuggestion fix)
         {
             return new Issue(Rules.Tolerance, IssueSeverity.Warning, new[] { cell }, null, data, new[] { fix });
-        }
-
-        /// <summary>The fix that selects a cell, where the value is the user's to type.</summary>
-        private static FixSuggestion GoTo()
-        {
-            return new FixSuggestion(SuggestionKind.GoToCell, null, null);
         }
 
         /// <summary>The fix that writes the default tolerance to the cell, and says what it writes.</summary>

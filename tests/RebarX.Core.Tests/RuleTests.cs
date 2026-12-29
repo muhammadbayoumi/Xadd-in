@@ -1600,6 +1600,13 @@ namespace RebarX.Core.Tests
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Spiral, BarRole.Ring }, p1.Bars.Select(b => b.Role).Distinct());
             Assert.All(Expect.Bars(p1, BarRole.Ring), b => Assert.Equal(16.0, b.Bar));
+            Assert.Equal(0, Assert.Single(p1.RingZonesLeftOut).Row);
+
+            // A stopped ring type is in Blocked, whole: its zones are not told twice.
+            input.Rings[1] = new RingZoneRow(1, "P1", 6000, 12000, double.NaN, 2500);
+            p1 = Expect.Type(input.Build(), "P1");
+            Assert.Contains(BarRole.Ring, p1.Blocked);
+            Assert.Empty(p1.RingZonesLeftOut);
         }
 
         [Theory]

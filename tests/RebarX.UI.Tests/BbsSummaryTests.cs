@@ -86,6 +86,21 @@ namespace RebarX.UI.Tests
             }, Lines(rings));
         }
 
+        /// <summary>The rings a finding leaves out of one zone are named by their levels (#2975), beside a bar type left out too.</summary>
+        [Fact]
+        public void Ring_zones_left_out_are_named_by_their_levels()
+        {
+            string Line(double pitch, double upper) => Lines(
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 265, 75, 12000, 24)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 12000, 4, 32)),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 12000, 10, pitch)),
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 6000, upper, 2000), Sheet.Row("P1", 2, 6000, 32, 2000)))
+                .SingleOrDefault(line => line.StartsWith("P1 is written without"));
+            Assert.Equal("P1 is written without its rings from 6,000 to 12,000 mm: F-01.", Line(150, 12));
+            Assert.Equal("P1 is written without its rings: F-01.", Line(150, 32));
+            Assert.StartsWith("P1 is written without its spiral and rings from 6,000 to 12,000 mm: ", Line(0, 12));
+        }
+
         [Fact]
         public void A_short_spiral_is_reported_but_only_missing_rings_are_left_out()
         {

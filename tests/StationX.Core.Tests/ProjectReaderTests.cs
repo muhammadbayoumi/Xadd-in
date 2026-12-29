@@ -14,6 +14,8 @@ namespace StationX.Core.Tests
     /// are never typed again, except in a row that names a setting for its case. A case starts from a complete T1,
     /// with a value for each setting, and changes one thing. Each checks the whole issue: its rule, severity, cells,
     /// blocks, data and each fix's kind, changes and data; that it is the only one; and the value read.
+    /// Every workbook also holds a complete T2, which gives no issue; that T2 is still read when T1 is missing is the
+    /// one case of it here, and the rest are in <see cref="AlignmentReaderTests"/>.
     /// </summary>
     public class ProjectReaderTests
     {
@@ -33,6 +35,10 @@ namespace StationX.Core.Tests
 
         private static readonly LayoutTable T1 = StationXLayout.Tables(StationXLayout.CurrentVersion)
             .Single(table => table.Name == StationXLayout.ProjectTable);
+
+        /// <summary>T2's layout: the alignment's elements, complete in the workbook of every case.</summary>
+        private static readonly LayoutTable T2 = StationXLayout.Tables(StationXLayout.CurrentVersion)
+            .Single(table => table.Name == StationXLayout.AlignmentTable);
 
         /// <summary>T1's settings, in the layout's order.</summary>
         private static readonly List<LayoutSetting> Settings = T1.Settings.ToList();
@@ -138,6 +144,21 @@ namespace StationX.Core.Tests
 
             Only(outcome, "T-01", IssueSeverity.Error, Whole(), RoadAxis, new[] { "table", T1.Name }, Restore(T1.Name));
             AssertNothingRead(outcome);
+        }
+
+        [Fact]
+        public void With_T1_missing_its_T01_is_still_the_only_issue_and_T2s_element_is_read()
+        {
+            ReadOutcome outcome = Read();
+
+            Only(outcome, "T-01", IssueSeverity.Error, Whole(), RoadAxis, new[] { "table", T1.Name }, Restore(T1.Name));
+            // T2 is read whatever T1 gave: its straight is the project's, with no curvature and its row as the source.
+            HorizontalElement element = Assert.Single(outcome.Input.Elements);
+            Assert.Equal(ElementKind.Straight, element.Kind);
+            Assert.Equal(100.0, element.Length);
+            Assert.Equal(0.0, element.StartCurvature);
+            Assert.Equal(0.0, element.EndCurvature);
+            Assert.Equal(new SourceRef(T2.Name, 0, null), element.Source);
         }
 
         public static IEnumerable<object[]> ReadHeaders =>
@@ -617,7 +638,8 @@ namespace StationX.Core.Tests
                                      new[] { "setting", Start[3].Name }, GoTo));
         }
 
-        // C-05: a formula in a cell StationX reads. Its value is read as any cell's is, and no other issue is hidden.
+        // C-05: a formula in a cell StationX reads while formula values may be stale. Its value is read as any cell's is,
+        // and no other issue is hidden.
 
         [Fact]
         public void A_formula_in_a_value_cell_is_C05_whose_fix_writes_the_number_and_every_value_is_read()
@@ -645,6 +667,24 @@ namespace StationX.Core.Tests
                  ConvertToValues((Cell(0, SettingHeader), Texts[0].Name), (Cell(0, ValueHeader), TextValues[0]),
                                  (Cell(1, SettingHeader), Texts[1].Name), (Cell(1, ValueHeader), TextValues[1])));
             AssertEverything(outcome, Settings.IndexOf(Start[0]));
+        }
+
+        [Fact]
+        public void Formulas_whose_values_are_not_stale_are_no_C05_and_change_nothing_else()
+        {
+            object[][] rows = Changed(Texts[0], Ref);
+            InputTable sheet = Sheet(T1.Name, Headers, rows, (Settings.IndexOf(Texts[0]), ValueHeader),
+                                     (Settings.IndexOf(Start[0]), ValueHeader));
+
+            ReadOutcome stale = Read(true, sheet);
+            ReadOutcome current = Read(false, sheet);
+
+            Assert.Equal(new[] { "C-05", "C-03" }, stale.Issues.Select(issue => issue.RuleId));
+            // Only C-05 is gone: an error value is still C-03, and the other formula's value is read the same.
+            Only(current, "C-03", IssueSeverity.Error, ValueCell(Texts[0]), Nothing,
+                 new[] { "code", "-2146826265" }, GoTo);
+            Assert.Equal(StartValues[0], stale.Input.RoadStart.Station);
+            Assert.Equal(StartValues[0], current.Input.RoadStart.Station);
         }
 
         [Fact]
@@ -862,8 +902,8 @@ namespace StationX.Core.Tests
                          new[]
                          {
                              Assert.Throws<ArgumentNullException>(
-                                 () => ProjectReader.Read(null, TableFrame.Default)).ParamName,
-                             Assert.Throws<ArgumentNullException>(() => ProjectReader.Read(empty, null)).ParamName,
+                                 () => ProjectReader.Read(null, TableFrame.Default, false)).ParamName,
+                             Assert.Throws<ArgumentNullException>(() => ProjectReader.Read(empty, null, false)).ParamName,
                          });
         }
 
@@ -1003,12 +1043,36 @@ namespace StationX.Core.Tests
         }
 
         /// <summary>
-        /// Reads the workbook whose tables are these, each keyed by its own name, in the default frame.
+        /// A complete T2, which gives no issue beside T1's: one good straight, No. 1 and 100 m, its radii and its turn
+        /// blank. Its cells are as the layout orders its columns, No., Type, Length, Start radius, End radius and
+        /// Turn, and its type is the layout's choice that names a straight.
+        /// </summary>
+        private static InputTable OneStraight()
+        {
+            string straight = T2.Columns[1].Choices
+                .Single(choice => (ElementKind)Enum.Parse(typeof(ElementKind), choice) == ElementKind.Straight);
+            object[,] body = { { 1.0, straight, 100.0, null, null, null } };
+            return new InputTable(T2.Name, T2.Columns.Select(column => column.Header).ToArray(), body, null);
+        }
+
+        /// <summary>
+        /// Reads the workbook whose tables are these, each keyed by its own name, in the default frame, with a
+        /// complete T2 beside them. It gives no issue, so each of T1's cases keeps its own.
         /// </summary>
         private static ReadOutcome Read(params InputTable[] workbook)
         {
-            var tables = workbook.ToDictionary(table => table.Name, table => table, StringComparer.Ordinal);
-            return ProjectReader.Read(tables, TableFrame.Default);
+            return Read(true, workbook);
+        }
+
+        /// <summary>
+        /// The same, saying whether formula values may be stale: true is Excel in manual calculation, where a formula is
+        /// C-05, and every case but one reads so.
+        /// </summary>
+        private static ReadOutcome Read(bool formulaValuesMayBeStale, params InputTable[] workbook)
+        {
+            var tables = workbook.Concat(new[] { OneStraight() })
+                                 .ToDictionary(table => table.Name, table => table, StringComparer.Ordinal);
+            return ProjectReader.Read(tables, TableFrame.Default, formulaValuesMayBeStale);
         }
 
         /// <summary>One cell of T1: its row, and the column as the layout spells its header.</summary>
