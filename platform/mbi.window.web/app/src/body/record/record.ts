@@ -1,17 +1,19 @@
 import { post, protocol, type ToPage } from '../../host';
-import type { Column, More, RecordRow } from '../messages';
+import type { Column, More, RecordRow, RecordTopic } from '../messages';
 import { fits, nextEdit, received, Unanswered } from '../table/edits';
 import { filtering, rowsOf, type Row, type Choice } from './filter';
 
 type Draft = { column: string; before: string; text: string };
 type Data = {
-  switches: Map<string, { edit: number; option: number; reason?: string }>;
+  switches: Map<string, { edit: number; option: number; waiting?: boolean; reason?: string }>;
   row: number; columns: Column[]; cells: Map<string, More & { text: string }>;
   pending: Unanswered; clearedUnits: Map<string, number>; draft?: Draft;
 };
 type State = {
   record: ToPage['record']; topic: string; data?: Data; chosen?: string; focus: number; column?: string;
-  group?: string; query: string; changed: boolean; held?: string;
+  group?: string; query: string; changed: boolean; held?: Set<string>;
+  // The line whose option the last record changed.
+  turned?: { topic: string; id: string };
 };
 let current: State | null = null;
 const listeners = new Set<() => void>();
@@ -44,11 +46,20 @@ export function leaveRecord(open: ToPage['frame']['open']) {
   if (of && (open?.project !== of.project || open.page !== of.page)) show(null);
 }
 
+function turned(before: RecordTopic[], after: RecordTopic[]) {
+  for (const { id: topic, choices } of after) {
+    const old = new Map(before.find(t => t.id === topic)?.choices?.items.map(item => [item.id, item.chosen]));
+    const item = choices?.items.find(item => old.has(item.id) && old.get(item.id) !== item.chosen);
+    if (item) return { topic, id: item.id };
+  }
+}
+
 export function takeRecord(record: ToPage['record']) {
   const same = current?.record.page === record.page && current.record.id === record.id ? current : null;
   const previous = same?.topic ?? null;
   const topic = previous !== null && record.topics.some(t => t.id === previous) ? previous : record.opening;
-  show({ query: '', changed: false, focus: 0, ...same, record, topic, chosen: topic === previous ? same?.chosen : undefined });
+  show({ query: '', changed: false, focus: 0, ...same, record, topic, chosen: topic === previous ? same?.chosen : undefined,
+    turned: same ? turned(same.record.topics, record.topics) : undefined });
 }
 
 export function filter(query = '', changed = false) {
@@ -56,7 +67,17 @@ export function filter(query = '', changed = false) {
 }
 
 export function release(id: string) {
-  if (current?.held === id) show({ ...current, held: undefined });
+  if (current?.held?.delete(id)) show({ ...current });
+}
+
+/** The focus goes out of a row, which Changed then no longer keeps. */
+export function leaveRow(event: React.FocusEvent<HTMLElement>, id: string) {
+  const line = event.currentTarget;
+  if (event.target === document.activeElement || line.contains(event.relatedTarget)) return;
+  const leave = () => { if (!line.contains(document.activeElement)) release(id); };
+  // The rows below move up when this one goes, so a press on one of them ends first.
+  if (document.querySelector(':active')) addEventListener('pointerup', () => setTimeout(leave), { once: true });
+  else leave();
 }
 
 function change(topic: string, chosen?: string, asked = false) {
@@ -88,7 +109,7 @@ export function recordTable(table: ToPage['table']) {
   const clearedUnits = new Map(previous?.clearedUnits);
   for (const [unit, edit] of clearedUnits) if (edit <= table.last) clearedUnits.delete(unit);
   const switches = new Map(previous?.switches);
-  for (const [key, change] of switches) if (change.edit <= table.last) switches.delete(key);
+  for (const [key, change] of switches) if (change.edit <= table.last && !change.waiting) switches.delete(key);
   const data: Data = { switches, row: row.id, columns, cells, pending, clearedUnits, draft: previous?.draft };
   if (!previous && table.draft?.row === row.id) {
     const column = columns[table.draft.at]?.name, cell = cells.get(column);
@@ -110,7 +131,10 @@ export function recordCells(message: ToPage['rows' | 'answer']) {
       const [key, change] = entry;
       const fault = message.cells.find(cell => cell.row === data.row && cell.state === 'refused');
       if (fault || message.state === 'refused') {
-        data.switches.set(key, { ...change, reason: message.reason ?? fault?.reason ?? '' });
+        data.switches.set(key, { ...change, waiting: false, reason: message.reason ?? fault?.reason ?? '' });
+      } else if (message.state === 'waiting') {
+        // Its write has not ended: another answer to this edit takes it or refuses it.
+        data.switches.set(key, { ...change, waiting: true });
       } else {
         data.switches.delete(key);
         // The answer precedes the refreshed record. Keep the accepted option until then.
@@ -153,7 +177,7 @@ export function focusControl(element: HTMLElement) {
 export function choose(row: Row, focus = true, column = row.column) {
   if (!current?.data || moving) return;
   show({ ...current, chosen: row.id, column, focus: current.focus + Number(focus),
-    held: current.changed && (row.own || current.held === row.id) ? row.id : undefined });
+    held: current.changed ? new Set(current.held).add(row.id) : undefined });
   tell(row, true, column);
 }
 
@@ -230,12 +254,16 @@ export function confirmRecord(cancel = false) {
 export function recordGo(place: ToPage['go']) {
   if (!current?.data || current.record.page !== place.page || current.record.id !== place.table) return false;
   // Who has typed since the undo has gone on, and the keyboard stays with them.
-  if (place.edit !== undefined && (changedDraft() || current.data.pending.typedSince(place.edit))) return true;
+  const { edit } = place, { pending, switches } = current.data;
+  if (edit !== undefined && (changedDraft() || pending.typedSince(edit) || [...switches.values()].some(s => s.edit > edit))) return true;
   if (place.column) {
-    const topic = current.record.topics.find(t => t.rows?.some(matches(place.column)));
-    const row = topic?.rows?.find(matches(place.column));
+    const { record: { topics }, turned } = current;
+    // All the lines of a topic of choices share one column, so the record says which of them it is.
+    const topic = topics.find(t => t.rows?.some(matches(place.column))) ?? topics.find(t => t.id === turned?.topic);
+    const row = topic?.rows?.find(matches(place.column)) ?? (topic && rowsOf(topic).find(r => r.id === turned?.id));
     if (!topic || !row) return true;
     open(topic.id, row.id);
+    if (row.control === 'choice' && current.group !== row.item.group) current = { ...current, group: undefined };
     choose(row, true, place.column);
   } else show({ ...current, focus: current.focus + 1 });
   return true;

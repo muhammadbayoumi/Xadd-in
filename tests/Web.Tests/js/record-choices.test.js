@@ -1,4 +1,4 @@
-import { click, equal, press, test, type } from './run.js';
+import { click, equal, press, test, type, until } from './run.js';
 import { openPage } from './page.js';
 import { frame } from './topics.data.js';
 import { choices, inputs, literal } from './record.data.js';
@@ -123,4 +123,65 @@ test('A narrow topic starts at the top and shows faults', async () => {
   equal(box.textContent, 'On');
   equal(get('.record-note').textContent, reason);
   equal(get('.record-note').getBoundingClientRect().bottom <= pane.getBoundingClientRect().bottom + 1, true);
+});
+
+test('A Reset under a line that goes is not lost', async () => {
+  const data = structuredClone(choices), [first, second] = data.topics[1].choices.items;
+  first.chosen = 1;
+  const { page, get, texts, sent, answer } = await start(1100, data);
+  await click(get('header [aria-pressed]'));
+  const names = () => texts('.choice th').map(text => text.slice(0, 5));
+  equal(names(), ['Air f', 'Speed']);
+  await click(get('.choice .record-blank button'));
+  answer(10);
+  first.chosen = 0;
+  page.say(data);
+  equal(names(), ['Air f', 'Speed']);
+  equal(texts('.choice .record-blank button').length, 1);
+  await click(get('.choice .record-blank button'));
+  equal(sent().map(m => [m.line, m.option]), [['A-01', 0], ['A-02', second.usual]]);
+  await until(() => names().length === 1);
+  equal(names(), ['Speed']);
+});
+
+test('A choice that waits can still be refused', async () => {
+  const { page, get, answer } = await start();
+  const box = get('[role=checkbox]'), value = get('.record-value');
+  await click(box);
+  page.say({ t: 'answer', v: 1, id: inputs.id, edit: 10, state: 'waiting', cells: [] });
+  page.say({ ...inputs, last: 10 });
+  equal([box.textContent, value.dataset.state], ['Off', 'waiting']);
+  const reason = 'The change could not be saved.';
+  answer(10, reason);
+  equal([box.textContent, value.dataset.state, get('.record-note').textContent], ['On', undefined, reason]);
+  await click(box);
+  page.say({ t: 'answer', v: 1, id: inputs.id, edit: 11, state: 'waiting', cells: [] });
+  answer(11);
+  equal([box.textContent, value.dataset.state, get('.record-note')], ['Off', undefined, null]);
+});
+
+test('Undo of a choice goes to its line', async () => {
+  const data = structuredClone(choices), items = data.topics[1].choices.items;
+  const go = { t: 'go', v: 1, page: inputs.page, table: inputs.id, row: 7, column: 'Shown', edit: 10 };
+  const back = chosen => { items[1].chosen = chosen; return structuredClone(data); };
+  const { page, get, sent } = await start(1100, structuredClone(data));
+  const active = () => page.document.activeElement.getAttribute('aria-label');
+  // From another topic, and from a group that does not hold the line.
+  page.say({ t: 'topic', v: 1, page: inputs.page, topic: 'a' });
+  page.say(back(2));
+  page.say(go);
+  equal([get('h2').textContent, active()], ['Warnings', 'Speed']);
+  await click(get('.dropdown'));
+  await press('End');
+  await press('Enter');
+  equal(get('.record-value .dropdown'), null);
+  page.say(back(0));
+  page.say({ ...go, edit: 11 });
+  equal([get('.record-value .dropdown').textContent, active()], ['Low', 'Speed']);
+  // Who has chosen since the undo has gone on.
+  await click(get('[role=checkbox]'));
+  equal(sent().length, 1);
+  page.say(back(1));
+  page.say({ ...go, edit: sent()[0].edit - 1 });
+  equal(active(), 'Air flow');
 });

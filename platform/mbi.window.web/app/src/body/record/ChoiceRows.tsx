@@ -3,7 +3,7 @@ import { Icon } from '../../Icon';
 import type { RecordChoices } from '../messages';
 import type { Choice } from './filter';
 import { List } from './RecordField';
-import { choiceEdit, choose, release, selectGroup, switchChoice } from './record';
+import { choiceEdit, choose, leaveRow, selectGroup, switchChoice } from './record';
 import './choices.css';
 
 export function ChoiceGroups({ choices, group }: { choices: RecordChoices; group?: string }) {
@@ -38,13 +38,13 @@ export function ChoiceRow({ row, current, move, title }: Props) {
     {title && <tr className="record-group"><th colSpan={3} dir="auto">{title}</th></tr>}
     <tr className="choice" data-own={own || undefined} aria-current={current} tabIndex={item.always && current ? 0 : -1}
       onKeyDown={move} onClick={event => { if (!(event.target as Element).closest('button')) choose(row); }}
-      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) release(row.id); }}>
+      onBlur={event => leaveRow(event, row.id)}>
       <th scope="row" dir="auto">
         {own && <span className="record-dot" role="img" aria-label="Project override" />}
         {item.title} <span>{item.id}{item.note && ' · ' + item.note}</span>
         <div>{item.words}</div>
       </th>
-      <td className="record-value">
+      <td className="record-value" data-state={change?.waiting ? 'waiting' : undefined}>
         {item.always !== undefined ? <><Icon name="lock" />{item.always}</> :
           item.options.length === 2 ? <button className="checkbox" role="checkbox" {...said}
             aria-checked={index === 0} onClick={() => switchChoice(row, 1 - index)}>{item.options[index]}</button> :

@@ -2,7 +2,7 @@ import { Fragment, useId } from 'react';
 import { Icon } from '../../Icon';
 import type { RecordChoices, More } from '../messages';
 import { RecordField } from './RecordField';
-import { choose, recordCell, release, take } from './record';
+import { choose, leaveRow, recordCell, take } from './record';
 import { ChoiceRow } from './ChoiceRows';
 import type { results, Row } from './filter';
 
@@ -44,9 +44,7 @@ export function RecordRows({ rows, groups, cells, chosen, choices }: Props) {
       return <Fragment key={row.id}>
         {titles.has(row) && <tr className="record-group"><th colSpan={3} dir="auto">{titles.get(row)}</th></tr>}
         <tr tabIndex={!editable && row.id === chosen ? 0 : -1} aria-current={row.id === chosen} data-unit={row.unitColumn}
-          onBlur={event => {
-            if (event.target !== document.activeElement && !event.currentTarget.contains(event.relatedTarget)) release(row.id);
-          }}
+          onBlur={event => leaveRow(event, row.id)}
           onClick={event => { if (!(event.target as Element).closest('.record-value')) choose(row); }}
           onKeyDown={move}>
           <th scope="row" dir="auto">{row.own && <span className="record-dot" role="img" aria-label="Project override" />}{row.name}</th>

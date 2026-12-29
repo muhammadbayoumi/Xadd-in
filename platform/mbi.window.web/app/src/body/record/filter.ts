@@ -24,7 +24,7 @@ export function results(state: State) {
   const lists = new Map(state.data?.columns.map(column => [column.name, column.list]));
   return state.record.topics.flatMap(topic => {
     const rows = rowsOf(topic).filter(row => {
-      if (state.changed && !row.own && row.id !== state.held) return false;
+      if (state.changed && !row.own && !state.held?.has(row.id)) return false;
       const fields = row.control === 'choice'
         ? [row.item.title, row.id, row.item.words, row.item.group]
         : [row.name, ...(lists.get(row.column ?? '') ?? []), ...(lists.get(row.unitColumn ?? '') ?? [])];
