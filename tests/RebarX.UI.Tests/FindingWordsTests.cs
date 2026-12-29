@@ -74,7 +74,7 @@ namespace RebarX.UI.Tests
             string[] close = Of(PileRules.ClearSpacing, Put(PileTables.Longitudinal, 0, PileTables.Count, 40));
             Assert.NotEmpty(close);
             Assert.All(close, words => Assert.StartsWith("Warning: P1's main bars are ", words));
-            Assert.All(close, words => Assert.EndsWith(" mm apart from 0 to 10,000 mm, under the least, 100 mm. | They are made as typed, but concrete may not flow between them. Correct Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.",
+            Assert.All(close, words => Assert.EndsWith(" mm apart from 0 to 10,000 mm, under the least, 100 mm. | Concrete may not flow between them. Correct Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.",
                                                        words.Replace(" at the lap", "").Replace("from 8,500 to 10,000", "from 0 to 10,000")));
         }
 
@@ -100,8 +100,8 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
-        /// The bars run into each other at a lap and are close beside it. The Error keeps its own words, and the close bars are
-        /// named without "made as typed", which a type with no drawings contradicts, in the window and in the summary of the bar schedule (#1904).
+        /// The bars run into each other at a lap and are close beside it. The Error keeps its own words, and the close bars
+        /// are named after it, in the window and in the summary of the bar schedule (#1904).
         /// </summary>
         [Fact]
         public void Close_bars_beside_ones_that_collide_do_not_contradict_the_error()
@@ -112,16 +112,14 @@ namespace RebarX.UI.Tests
             Assert.Contains(" | P1 has no drawings. Its bar schedule is still written. Type fewer or smaller bars: Count in Longitudinal zones. P1's main bars are ", words);
             const string beside = " mm apart from 0 to 18,000 mm, under the least, 100 mm. Concrete may not flow between them. Correct Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings";
             Assert.EndsWith(beside + ".", words);
-            Assert.DoesNotContain("made as typed", words);
             string line = Assert.Single(BbsSummary.Lines(BbsSchedule.Of(PileInput.Read(Workbook(crowded)))), l => l.Contains("run into each other"));
             Assert.Contains(beside, line);
-            Assert.DoesNotContain("made as typed", line);
 
             // Fewer bars are close in the zone and at its laps, and none collide: their line stays.
             string close = Assert.Single(Of(PileRules.ClearSpacing, new KeyValuePair<string, object[][]>(PileTables.Longitudinal, new[] { Sheet.Row("P1", 1, 18000, 32, 32) })));
             Assert.StartsWith("Warning: ", close);
             Assert.Contains(" apart at the lap from ", close);
-            Assert.Contains("They are made as typed", close);
+            Assert.Contains(" | Concrete may not flow between them.", close);
         }
 
         /// <summary>
@@ -146,23 +144,20 @@ namespace RebarX.UI.Tests
             Assert.Contains(BbsSummary.Lines(bbs), l => l.Contains(says.Substring(3)));
         }
 
-        /// <summary>Close main bars whose lap can't be cut are left out, though the pile is drawn, so they are not said to be made (#1904).</summary>
+        /// <summary>
+        /// A close-bars warning never says the bars are made as typed (#2918): bundles of 3 do not divide 32 bars, so single bars are used,
+        /// and at a 1,400 mm stock length the bars are left out.
+        /// </summary>
         [Theory]
-        [InlineData(1400, false)]
-        [InlineData(12000, true)]
-        public void Close_bars_that_are_left_out_are_not_said_to_be_made(int stock, bool made)
+        [InlineData(12000, 3)]
+        [InlineData(1400, 1)]
+        public void Close_bars_are_not_said_to_be_made_as_typed(int stock, int bundle)
         {
-            var tables = new[]
-            {
-                Put(PileTables.Settings, 0, PileTables.StockLength, stock),
-                new KeyValuePair<string, object[][]>(PileTables.Longitudinal, new[] { Sheet.Row("P1", 1, 18000, 32, 25) }),
-            };
-            string words = Assert.Single(Of(PileRules.ClearSpacing, tables));
+            string words = Assert.Single(Of(PileRules.ClearSpacing, Put(PileTables.Settings, 0, PileTables.StockLength, stock),
+                new KeyValuePair<string, object[][]>(PileTables.Longitudinal, new[] { Sheet.Row("P1", 1, 18000, 32, 25, bundle) })));
             Assert.StartsWith("Warning: ", words);
-            Assert.Equal(made, words.Contains("They are made as typed, but concrete"));
-            Assert.Equal(!made, words.Contains(" | Concrete may not flow between them."));
-            BbsSchedule bbs = BbsSchedule.Of(PileInput.Read(Workbook(tables)));
-            Assert.Equal(made, BbsSummary.Lines(bbs).Any(l => l.Contains("They are made as typed, but concrete")));
+            Assert.DoesNotContain("as typed", words);
+            Assert.Contains(" | Concrete may not flow between them. Correct Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.", words);
         }
 
         [Fact]
