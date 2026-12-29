@@ -20,6 +20,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             var font = new TrueTypeFont(SheetFontFile.Read());
             var less = new List<string>();
+            var bands = new List<string>(); // An empty band over a drawing.
             int compared = 0;
             for (int n = 1; n <= 27; n++)
             {
@@ -49,6 +50,8 @@ namespace RebarX.UI.Tests.Drawing
                         Assert.All(shapes, shape => Assert.True(shape.Entity.IsEmpty));
                         Assert.Contains(shapes.OfType<Label>(), label => label.Text == title);
                         RebarXSheet2.Holding(end); // Throws where a line leaves the paper.
+                        double ink = shapes.Where(s => !(s is Label)).Max(s => end.Transform.ToPaper(new Point2(0, s.Bounds.MaxY)).Y);
+                        if (end.Paper.MaxY - ink > 16) bands.Add(n + " " + title + " " + (end.Paper.MaxY - ink).ToString("0") + " of " + end.Paper.Height.ToString("0"));
                         foreach (var text in shapes.SelectMany(s => s is Dimension dim ? dim.Parts(end.Transform.View) : new[] { s }).OfType<Label>())
                             Assert.True(end.Paper.Contains(FontMeasure.OnPaper(text, end.Transform, font)), n + " " + text.Text);
                         if (sheet == null) continue;
@@ -61,6 +64,8 @@ namespace RebarX.UI.Tests.Drawing
                     }
                 }
             }
+            // Workbook 18 is in metres: its cage of 9 mm fills no paper.
+            Assert.Equal(new[] { "18 DETAIL: PILE TOE 41 of 91" }, bands);
             Assert.Empty(less);
             Assert.Equal(54, compared);
         }
@@ -76,7 +81,7 @@ namespace RebarX.UI.Tests.Drawing
             var sheets = PileDrawingBodiesTests.Sheets((await SheetTextFitTests.Book(1)).Tables.Values.ToArray());
             var type = sheets.Schedule.Types.Single();
             var ends = PileEnds.Of(type, sheets.Version).Value;
-            double tall = ends.Head.Paper.Height / PileEnds.HeadHeight;
+            double tall = ends.Toe.Paper.Height / PileEnds.ToeHeight;
             var plans = PileEnds.Plans(type, PileEnds.HeadWidth, PileEnds.HeadHeight * tall, PileEnds.ToeWidth, PileEnds.ToeHeight * tall);
             foreach (var (drawn, source) in new[] { (ends.Head.Scene, HeadDetailScene.Draw(type, plans.Head, sheets.Version)),
                                                     (ends.Toe.Scene, ToeDetailScene.Draw(type, plans.Toe, sheets.Version)) })

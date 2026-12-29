@@ -39,7 +39,8 @@ namespace mbi.rebarx.ui.drawing
             if (most < 0) return null;
 
             var (head, toe) = best;
-            var h = new Bounds(0, 0, HeadWidth, HeadHeight * tall);
+            // The toe fills its paper with more of the cage. The head ends over its cap, with nothing above it.
+            var h = new Bounds(0, 0, HeadWidth, System.Math.Min(HeadHeight * tall, HeadDetailScene.Height(type, head)));
             var t = new Bounds(0, 0, ToeWidth, ToeHeight * tall);
             return (new Viewport(RebarXSheet2.HeadDetailSlot, InPane(HeadDetailScene.Draw(type, head, version), HeadDetailScene.Name),
                         RebarXSheet2.Placed(h, head.Ratio, 1, HeadDetailScene.Origin(h, head))),

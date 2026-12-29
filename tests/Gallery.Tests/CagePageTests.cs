@@ -136,10 +136,10 @@ namespace Gallery.Tests
                 p.Paint();
                 Assert.True(p.Is(Options + ".every(e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight})"));
                 Assert.True(p.Is($"Math.abs({Options}[0].closest('.list').getBoundingClientRect().left-document.querySelectorAll('.settings .dropdown')[{row}].getBoundingClientRect().left)<1"));
-                if (row == 4) Shot("list");
+                if (row == 3) Shot("list");
                 p.Click(Options + $".find(e=>e.textContent==='{value}')");
                 Until(() => p.Is($"document.querySelectorAll('.settings .dropdown')[{row}].textContent==='{value}'"));
-                if (row == 4) Shot("card");
+                if (row == 3) Shot("card");
                 p.Press("Escape");
                 Until(() => p.Is("document.querySelector('.settings') == null"));
             }
@@ -154,10 +154,10 @@ namespace Gallery.Tests
             string selected = p.Read<string>(Mark);
             Shot("standard");
             p.Read("window.drawn = " + First + ".querySelector('svg')");
-            Choose(2, "Ochre");
+            Choose(1, "Ochre");
             Assert.Equal(new[] { chosen[0], standard[1], standard[2] }, Strokes(First));
-            Choose(3, "Teal");
-            Choose(4, "Magenta");
+            Choose(2, "Teal");
+            Choose(3, "Magenta");
             Assert.Equal(chosen, Strokes(First));
             Assert.Equal(selected, p.Read<string>(Mark));
             Assert.True(p.Is("window.drawn.isConnected"));
@@ -166,7 +166,7 @@ namespace Gallery.Tests
             Until(() => p.Is("document.querySelector('.page svg.sheet') != null"));
             Assert.Equal(light, Strokes("document.querySelector('.page svg.sheet')"));
             Shot("sheet");
-            Choose(2, "Standard");
+            Choose(1, "Standard");
             string[] back = Strokes("document.querySelector('.page svg.sheet')");
             Assert.NotEqual(light[0], back[0]);
             Assert.Equal(light.Skip(1), back.Skip(1));
