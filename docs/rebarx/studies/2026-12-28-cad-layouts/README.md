@@ -6,8 +6,9 @@
 viewports at different scales. AutoCAD 2026's console opens them with no recovery, AUDIT finds 0 errors, and a layout prints
 the same as today's DWG.
 
-**Open for the owner:** how many sheets one drawing holds ([page](../../pages/2026-12-28-cad-files/)). Recommended: one drawing
-for each pile type, with a layout for each sheet.
+**The owner's answer on how many sheets one drawing holds**, 29 December 2026 ([page](../../pages/2026-12-28-cad-files/)): «أ افتراضى و ب
+أختيارى فى settings». **One drawing for each pile type is the default. One drawing for the whole project is a choice in Settings.**
+Either way each sheet is a layout. One drawing for each sheet (C) is not offered.
 
 ## What was proved
 
@@ -201,9 +202,10 @@ In order; 1 to 4 are platform, 5 and 6 are RebarX. Each merges by itself, and no
 - Cases: all sample cases; one and three types; two revisions; a missing party.
 - Checks: frame plus own items equal today's paper scene, item for item; the frame is equal on every sheet; number, title and revision are never in it.
 
-**6. The export writes them.** Files: `modules/rebarx/mbi.rebarx.ui/RebarXExport.cs`, the Settings page, `ExportTests.cs`, `RELEASE_NOTES.md`. Needs the owner's answer on the page, and #2770's folder and shared `WriteAll` first.
-- Cases: xref or complete; the open type or all; the frame already there; a file open in AutoCAD.
-- Checks: all files are written or none; the frame is written with the drawings that read it; DXF is always complete (this study's recommendation, since other programs read it); case 16's plots match today's within 0.5 mm.
+**6. The export writes them.** Files: `modules/rebarx/mbi.rebarx.ui/RebarXExport.cs`, the Settings page and where its choices are kept, `ExportTests.cs`, `RELEASE_NOTES.md`. Needs #2770's folder and shared `WriteAll` first.
+- Setting: **one drawing for each pile type** (default) or **one drawing for the project**. A project saved without the setting takes the default.
+- Cases: each setting with xref and with complete; one type and three; the open type or all; the setting changed after an export; two types whose sheets would get the same tab name; the frame already there; a file open in AutoCAD.
+- Checks: on the three-type sample the default writes 4 files and the project choice 2, the frame included; the project's drawing always holds every type, even when only the open type is exported, so no sheet is lost from it (this study's recommendation); files of the other setting are left where they are, and the message names them (also this study's); all files are written or none; the frame is written with the drawings that read it; DXF is always complete (this study's recommendation, since other programs read it); case 16's plots match today's within 0.5 mm.
 
 StationX's export is a task of its own later. It repeats none of 1 to 4.
 
