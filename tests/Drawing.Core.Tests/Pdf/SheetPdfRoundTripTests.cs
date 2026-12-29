@@ -86,11 +86,11 @@ namespace Platform.Tests.Drawing.Pdf
         private static Sheet TheSheet()
         {
             SheetSize size = SheetSize.A1;
-            return new Sheet(size, new[] { PaperOf(size, SheetFrame.Build(size, SheetFrame.DefaultMarginMm), GridOf(size), Table(), Note()), Model() });
+            return new Sheet(size, new[] { PaperOf(size, SheetFrame.Build(size, SheetFrame.DefaultMarginMm), GridOf(size), Table(), Note()), Model() }, SamplePrint.Palette);
         }
 
         // An empty A3: one paper space viewport with nothing in it.
-        private static Sheet EmptyA3() => new Sheet(SheetSize.A3, new[] { PaperOf(SheetSize.A3) });
+        private static Sheet EmptyA3() => new Sheet(SheetSize.A3, new[] { PaperOf(SheetSize.A3) }, SamplePrint.Palette);
 
         private static string NoSpace(string text) => new string(text.Where(c => !char.IsWhiteSpace(c)).ToArray());
 
@@ -193,8 +193,8 @@ namespace Platform.Tests.Drawing.Pdf
             SheetSize size = sheet.Size;
             // The letters are in content order: paper space's first (its grid's before its table's and note's), then the
             // model viewport's, its dimension's and label's first.
-            int gridCount = SheetPdf.TextOf(new Sheet(size, new[] { PaperOf(size, GridOf(size)) })).Length;
-            int paperCount = SheetPdf.TextOf(new Sheet(size, new[] { sheet.Viewports[0] })).Length;
+            int gridCount = SheetPdf.TextOf(new Sheet(size, new[] { PaperOf(size, GridOf(size)) }, SamplePrint.Palette)).Length;
+            int paperCount = SheetPdf.TextOf(new Sheet(size, new[] { sheet.Viewports[0] }, SamplePrint.Palette)).Length;
             int viewportCount = DimensionText.Length + LabelText.Length;
             Assert.StartsWith(DimensionText + LabelText, SheetPdf.TextOf(sheet).Substring(paperCount));
 

@@ -46,7 +46,7 @@ namespace mbi.rebarx.ui.drawing
 
         // Capitals in millimetres: ISO 3098's least size, the one the sheets take (#1469), and the firm's name's own.
         private const double Cap = 1.8, FirmCap = 2.5, Em = Cap / Label.CapHeightPerEm;
-        private const double Black = 0, Gray = 0.55, Thick = 0.5, Thin = 0.25;
+        private const double Black = 0, Gray = 0.55;
 
         // Places in millimetres from the page's upper left corner, y down to the text's baseline.
         private const double Frame = 5, Floor = 292;
@@ -131,15 +131,15 @@ namespace mbi.rebarx.ui.drawing
                     Line(Edge, Frame, Edge, Floor), Line(Frame, Band, Edge, Band), Line(Frame, FirstRow, Edge, FirstRow),
                     Line(Frame, LastRow, Edge, LastRow)
                 };
-                page.Add(c => Trace(c.StrokeGray(Black).LineWidth(Thick), thick));
+                page.Add(c => Trace(c.StrokeGray(Black).LineWidth(RebarXPrint.BorderMm), thick));
                 var grid = new List<(double X1, double Y1, double X2, double Y2)>();
                 for (int i = 1; i < BarScheduleForm.Columns.Count; i++) grid.Add(Line(Start(i), Band, Start(i), LastRow));
                 for (double y = FirstRow + Row; y < LastRow; y += Row) grid.Add(Line(Frame, y, Edge, y));
-                page.Add(c => Trace(c.StrokeGray(Gray).LineWidth(Thin), grid));
+                page.Add(c => Trace(c.StrokeGray(Gray).LineWidth(RebarXPrint.RuleMm), grid));
                 // Each box's lower left corner, in the PDF's y: its top is 10.6 mm down the page, the next 5 mm lower.
                 page.Add(c =>
                 {
-                    PdfContent boxes = c.StrokeGray(Black).LineWidth(Thin);
+                    PdfContent boxes = c.StrokeGray(Black).LineWidth(RebarXPrint.RuleMm);
                     for (int i = 0; i < Boxes; i++)
                         boxes.Rectangle(BoxX, WarningsPdf.Height - BoxTop - BoxHeight - BoxPitch * i, BoxWidth, BoxHeight);
                     boxes.Stroke();

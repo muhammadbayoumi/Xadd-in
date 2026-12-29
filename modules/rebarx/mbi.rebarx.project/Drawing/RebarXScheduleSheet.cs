@@ -44,7 +44,7 @@ namespace mbi.rebarx.ui.drawing
             string pages = BarScheduleForm.References(type, titleBlock, revisions, number);
             var layers = paper.Layers.Concat(ScheduleScene.Layers(type, RebarXSheet3.Room, pages, projectWidth)).ToList();
             var scene = new Scene(paper.LocalOrigin, layers, 1, version);
-            return new Sheet(size, new[] { Viewport.PaperSpace(RebarXSheet2.PaperId, scene, size) });
+            return RebarXPrint.Sheet(size, new[] { Viewport.PaperSpace(RebarXSheet2.PaperId, scene, size) });
         }
     }
 }

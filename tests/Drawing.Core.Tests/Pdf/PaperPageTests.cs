@@ -37,7 +37,7 @@ namespace Platform.Tests.Drawing.Pdf
             {
                 new Viewport("model", new Scene(new Point2(0, 0), new[] { new Layer("layer", Structure, primitives, 0) }, 1, "model"),
                              PaperTransform.AtRatio(ModelPaper, 50, 1, new Point2(0, 0))),
-            });
+            }, SamplePrint.Palette);
 
         private static Polyline LineOf(EntityRef entity, Point2 from, Point2 to, string role)
             => new Polyline(entity, new[] { from, to }, false, Stroke(role));

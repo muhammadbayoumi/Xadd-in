@@ -6,6 +6,13 @@ using Xunit;
 
 namespace Platform.Tests.Drawing
 {
+    internal static class SamplePrint
+    {
+        internal static readonly PrintPalette Palette = new PrintPalette("RX-",
+            new[] { "drawing.bar", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3", "drawing.bar.4",
+                "drawing.ring", "drawing.spiral" }, new[] { "drawing.spiral" });
+    }
+
     /// <summary>
     /// The print palette (#1115, #1106 T2): black ink on white paper, at ISO 128-20 line group 0.5's two weights, which
     /// the owner chose for the approval sheet (#1106 issuecomment-7886138002, Q1). The reinforcement prints thick and
@@ -23,6 +30,15 @@ namespace Platform.Tests.Drawing
         }
 
         [Theory]
+        [InlineData("drawing.section-cut")]
+        [InlineData("drawing.sheet.frame")]
+        [InlineData("drawing.sheet.table")]
+        public void Only_sheet_borders_and_cut_marks_print_thick_by_default(string role)
+        {
+            Assert.Equal(0.5, PrintPalette.Default.WeightMm(role));
+        }
+
+        [Theory]
         [InlineData("drawing.bar")]
         [InlineData("drawing.bar.1")]
         [InlineData("drawing.bar.2")]
@@ -30,15 +46,6 @@ namespace Platform.Tests.Drawing
         [InlineData("drawing.bar.4")]
         [InlineData("drawing.spiral")]
         [InlineData("drawing.ring")]
-        [InlineData("drawing.section-cut")]
-        [InlineData("drawing.sheet.frame")]
-        [InlineData("drawing.sheet.table")]
-        public void The_reinforcement_and_the_cut_marks_print_thick(string role)
-        {
-            Assert.Equal(0.5, PrintPalette.WeightMm(role));
-        }
-
-        [Theory]
         [InlineData("drawing.concrete")]
         [InlineData("drawing.concrete.area")]
         [InlineData("drawing.structure")]
@@ -50,7 +57,7 @@ namespace Platform.Tests.Drawing
         [InlineData("drawing.sheet.text")]
         public void The_concrete_and_the_rest_print_thin(string role)
         {
-            Assert.Equal(0.25, PrintPalette.WeightMm(role));
+            Assert.Equal(0.25, PrintPalette.Default.WeightMm(role));
         }
 
         [Theory]
@@ -60,7 +67,7 @@ namespace Platform.Tests.Drawing
         [InlineData("DRAWING.BAR")]   // a thick role's name in another case: the match is ordinal, as the screen palette's is
         public void A_role_it_does_not_know_prints_thin(string role)
         {
-            Assert.Equal(0.25, PrintPalette.WeightMm(role));
+            Assert.Equal(0.25, SamplePrint.Palette.WeightMm(role));
         }
 
         [Fact]
@@ -68,18 +75,11 @@ namespace Platform.Tests.Drawing
         {
             foreach (string role in DrawingRoles.All)
             {
-                double mm = PrintPalette.WeightMm(role);
+                double mm = PrintPalette.Default.WeightMm(role);
                 Assert.True(mm == PrintPalette.ThinMm || mm == PrintPalette.ThickMm, role + " prints at " + mm + " mm.");
             }
 
-            // Every thick role is a screen role or one of the sheet's paper roles (#1118); they are ten, each once, in order.
-            foreach (string role in PrintPalette.ThickRoles)
-                Assert.True(DrawingRoles.All.Contains(role) || role.StartsWith("drawing.sheet.", StringComparison.Ordinal), role);
-            Assert.Equal(10, PrintPalette.ThickRoles.Count);
-            Assert.Equal(10, PrintPalette.ThickRoles.Distinct().Count());
-            Assert.Equal(
-                new[] { "drawing.bar", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3", "drawing.bar.4", "drawing.ring", "drawing.section-cut", "drawing.spiral", "drawing.sheet.frame", "drawing.sheet.table" },
-                PrintPalette.ThickRoles);
+            Assert.Equal("", PrintPalette.Default.LayerPrefix);
         }
 
         [Fact]

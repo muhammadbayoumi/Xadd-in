@@ -61,14 +61,27 @@ namespace Platform.Tests.Drawing.Pdf
             {
                 Viewport.PaperSpace("paper", paper, size),
                 new Viewport("model", model, PaperTransform.AtRatio(ModelPaper, 50, 1, new Point2(0, 0))),
-            });
+            }, SamplePrint.Palette);
         }
 
         // A sheet of one model viewport holding the given primitives on one layer of `role`, at an exaggeration.
         private static Sheet ModelOnly(string role, double exaggeration, params Primitive[] primitives)
         {
             var scene = new Scene(new Point2(0, 0), new[] { new Layer("layer", role, primitives, 0) }, exaggeration, "model");
-            return new Sheet(SheetSize.A4, new[] { new Viewport("model", scene, PaperTransform.AtRatio(ModelPaper, 50, exaggeration, new Point2(0, 0))) });
+            return new Sheet(SheetSize.A4, new[] { new Viewport("model", scene, PaperTransform.AtRatio(ModelPaper, 50, exaggeration, new Point2(0, 0))) }, SamplePrint.Palette);
+        }
+
+        /// <summary>The same model prints with different pens on different sheets.</summary>
+        [Fact]
+        public void A_sheet_supplies_its_own_thick_role()
+        {
+            const string role = "sample.edge";
+            var line = new Polyline(default(EntityRef), new[] { new Point2(0, 0), new Point2(1, 0) }, false,
+                new StrokeStyle(role, LineKind.Solid, 2, SizeUnit.Device));
+            Sheet model = ModelOnly(role, 1, line);
+            var other = new Sheet(model.Size, model.Viewports, new PrintPalette("XY-", new[] { role }));
+            Assert.Contains("0.5 w\n", ContentOf(other));
+            Assert.Contains("0.25 w\n", ContentOf(new Sheet(model.Size, model.Viewports)));
         }
 
         private static string ContentOf(Sheet sheet)
@@ -587,7 +600,7 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.Contains("0.25 w\n", content);
             // Drawn with its own stroke instead of the thin one, the arc would be stroked after the lines at its role's
             // thick weight, a second width on the page.
-            Assert.Equal(PrintPalette.ThickMm, PrintPalette.WeightMm(Bars));
+            Assert.Equal(PrintPalette.ThickMm, SamplePrint.Palette.WeightMm(Bars));
             Assert.DoesNotContain(N(PrintPalette.ThickMm) + " w\n", content);
         }
 

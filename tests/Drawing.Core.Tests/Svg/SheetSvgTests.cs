@@ -50,7 +50,7 @@ namespace Platform.Tests.Drawing.Svg
         private static Sheet ModelSheet(params Primitive[] primitives)
         {
             var scene = new Scene(new Point2(0, 0), new[] { new Layer("layer", "drawing.structure", primitives, 0) }, 1, "model");
-            return new Sheet(SheetSize.A4, new[] { new Viewport("model", scene, PaperTransform.AtRatio(ModelPaper, 50, 1, new Point2(0, 0))) });
+            return new Sheet(SheetSize.A4, new[] { new Viewport("model", scene, PaperTransform.AtRatio(ModelPaper, 50, 1, new Point2(0, 0))) }, SamplePrint.Palette);
         }
 
         // The line: from (0, 1) to (1, 2), in the first bar's role, a device pixel wide.
@@ -122,7 +122,7 @@ namespace Platform.Tests.Drawing.Svg
             {
                 new Viewport("a", SceneOf(TheLine(new EntityRef("bar", "P1-02"), LineKind.Dashed)), PaperTransform.AtRatio(ModelPaper, 50, 1, new Point2(0, 0))),
                 new Viewport("b", SceneOf(TheLine(default(EntityRef))), PaperTransform.AtRatio(ModelPaper, 50, 1, new Point2(0, 0))),
-            });
+            }, SamplePrint.Palette);
 
             XElement[] children = XDocument.Parse(SheetSvg.Write(sheet, SegoeUI, "p")).Root.Elements().ToArray();
 
@@ -229,7 +229,7 @@ namespace Platform.Tests.Drawing.Svg
                                     new StrokeStyle("drawing.bar.1", LineKind.Solid, 1, SizeUnit.Device));
             var label = new Label(default(EntityRef), new Point2(-0.0002, 50), "A", 3.5, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, "drawing.annotation");
             var paper = new Scene(new Point2(0, 0), new[] { new Layer("paper", "drawing.structure", new Primitive[] { line, label }, 0) }, 1, "paper");
-            var sheet = new Sheet(SheetSize.A4, new[] { Viewport.PaperSpace("paper", paper, SheetSize.A4) });
+            var sheet = new Sheet(SheetSize.A4, new[] { Viewport.PaperSpace("paper", paper, SheetSize.A4) }, SamplePrint.Palette);
             CultureInfo was = CultureInfo.CurrentCulture;
             try
             {

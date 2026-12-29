@@ -100,7 +100,7 @@ namespace mbi.rebarx.ui
 
         private static void WarmCad()
         {
-            var blank = new Sheet(SheetSize.A4, Array.Empty<Viewport>());
+            var blank = RebarXPrint.Sheet(SheetSize.A4, Array.Empty<Viewport>());
             using (var dwg = new MemoryStream())
             using (var dxf = new MemoryStream())
                 SheetCad.WriteDwgWithDxf(dwg, blank)(dxf);
