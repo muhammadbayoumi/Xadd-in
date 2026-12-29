@@ -214,12 +214,6 @@
   font: 600 14px/20px "Segoe UI", sans-serif;
 }
 
-.top-project,
-.top-between {
-  color: var(--color-muted-foreground);
-  font-weight: 400;
-}
-
 .top-between {
   white-space: pre;
 }
@@ -273,15 +267,6 @@
 .caps > [data-over]:last-child {
   background: var(--color-destructive);
   color: var(--color-destructive-foreground);
-}
-
-.caps > [data-held] {
-  box-shadow: inset 0 0 0 1px currentColor;
-}
-
-:root[data-theme="contrast"] .caps > [data-held] {
-  outline: 2px solid HighlightText;
-  outline-offset: -3px;
 }
 
 :root[data-theme="contrast"] .caps > span {

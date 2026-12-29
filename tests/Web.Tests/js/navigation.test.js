@@ -29,34 +29,14 @@ test('Navigation rows follow the drawing', async () => {
 
 test('Navigation corners and fills in each look', async () => {
   for (const look of ['clay.light', 'clay.dark', 'supabase.light', 'supabase.dark']) {
-    const { page, get, style, over } = await sidebar(look);
+    const { style, over } = await sidebar(look);
     await over('first');
     equal([style('first').borderRadius, style('first').backgroundColor], [look.startsWith('clay') ? '8px' : '6px', accent]);
-    equal(page.getComputedStyle(get('first'), '::before').content, 'none');
     await over('current');
     equal(style('current').backgroundColor, tertiary);
-    const mark = page.getComputedStyle(get('current'), '::before');
-    equal([mark.position, mark.width, mark.backgroundColor, page.getComputedStyle(get('current').firstChild).fontWeight],
-      ['absolute', '3px', ring, '600']);
     await over('off');
     equal(style('off').backgroundColor, 'rgba(0, 0, 0, 0)');
   }
-});
-
-test('The current mark keeps space for focus and text', async () => {
-  const { page, get, box, style } = await sidebar('contrast');
-  const button = get('second');
-  const positions = () => [...button.children].map(item => item.getBoundingClientRect().left);
-  const before = positions();
-  button.ariaCurrent = 'page';
-  get('first').focus();
-  await press('Tab');
-  const mark = page.getComputedStyle(button, '::before');
-  equal([positions(), style('second').outlineWidth, style('second').outlineOffset, mark.backgroundColor],
-    [before, '2px', '-4px', style('second').color]);
-  equal(parseFloat(mark.left) > 4 && parseFloat(mark.left) + parseFloat(mark.width) < before[0] - box('second').left, true);
-  button.ariaDisabled = 'true';
-  equal(mark.content, 'none');
 });
 
 test('Counts stand at the end', async () => {

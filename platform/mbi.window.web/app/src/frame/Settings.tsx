@@ -8,6 +8,7 @@ import { shapes } from '../lucide';
 import { place } from '../place';
 import type { SettingsRow, SettingsSection } from './messages';
 import { focusRoom } from './PageRoom';
+import '../controls/choice.css';
 import '../controls/dropdown.css';
 import '../controls/list.css';
 import '../controls/switch.css';

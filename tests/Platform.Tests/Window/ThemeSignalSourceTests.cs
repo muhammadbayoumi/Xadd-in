@@ -61,11 +61,6 @@ namespace Platform.Tests.Window
         [InlineData(WindowLook.Mint, WindowThemeChoice.System, false, 5, 0, "supabase.light")]
         [InlineData(WindowLook.Mint, WindowThemeChoice.Dark, false, 5, 1, "supabase.dark")]
         [InlineData(WindowLook.Mint, WindowThemeChoice.Dark, true, 5, 1, null)]
-        [InlineData(WindowLook.Mbi, WindowThemeChoice.System, false, 5, 0, "mbi.light")]
-        [InlineData(WindowLook.Mbi, WindowThemeChoice.System, false, 4, 1, "mbi.dark")]
-        [InlineData(WindowLook.Mbi, WindowThemeChoice.Light, false, 4, 0, "mbi.light")]
-        [InlineData(WindowLook.Mbi, WindowThemeChoice.Dark, false, 5, 1, "mbi.dark")]
-        [InlineData(WindowLook.Mbi, WindowThemeChoice.Dark, true, 5, 1, null)]
         public void The_theme_follows_the_choices_and_the_signals_as_they_are_now(WindowLook look, WindowThemeChoice theme, bool contrast, int office, int apps, string pack)
         {
             var hive = new Hive();
@@ -76,13 +71,13 @@ namespace Platform.Tests.Window
             Assert.Equal(contrast, now.IsContrast);
             Assert.Equal(pack, now.Pack?.Id);
             // Each call reads them again.
-            if (look != WindowLook.Mbi || theme != WindowThemeChoice.System || pack != "mbi.dark") return;
+            if (pack != "clay.dark") return;
             hive.Values[User + "|UI Theme"] = 5;
-            Assert.Equal("mbi.light", source.ThemeFor(WindowSettings.Install).Pack.Id);
+            Assert.Equal("clay.light", source.ThemeFor(WindowSettings.Install).Pack.Id);
         }
 
         [Fact]
-        public void The_start_theme_matches_the_install_settings()
+        public void With_nothing_chosen_the_window_opens_as_it_did()
         {
             // Office's theme as it can be stored, one it does not know, and none.
             foreach (object office in new object[] { null, 0, 1, 3, 4, 5, 6, 7, 99, "4" })
@@ -225,7 +220,7 @@ namespace Platform.Tests.Window
             var hive = new Hive();
             hive.Values[User + "|UI Theme"] = 4;
             hive.Values[Personalize + "|AppsUseLightTheme"] = 1;
-            Assert.Equal("mbi.dark", hive.Source().StartTheme().Name);
+            Assert.Equal("clay.dark", hive.Source().StartTheme().Name);
             Assert.Equal("contrast", hive.Source(true).StartTheme().Name);
         }
 

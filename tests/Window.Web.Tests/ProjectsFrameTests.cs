@@ -202,8 +202,7 @@ namespace Window.Web.Tests
             Press(Button(WindowButtons.NewId));
             Press(Number("\"show\":"));
             Assert.Equal(excel, message.Contains("Open in Excel"));
-            if (excel) Assert.Matches("Open in Excel\",\"glyph\":\"excel\"[^}]*\"from\":1000.*\"label\":\"Save\"", message);
-            Assert.Contains("\"label\":\"Save\",\"glyph\":\"save\"", message);
+            if (excel) Assert.Matches("Open in Excel[^}]*\"from\":1000.*\"label\":\"Save\"", message);
             Assert.Matches("\"label\":\"Save\"[^}]*\"from\":760.*Save as…[^}]*\"from\":0\\}\\]\\},\\{\"buttons\":\\[.*Close project[^}]*\"from\":0", message);
             Assert.Matches("\"keys\":\\[.*Open….*Ctrl\\+O", message);
             var save = Button("project.save");

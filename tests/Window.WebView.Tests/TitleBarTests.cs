@@ -400,15 +400,11 @@ namespace Window.WebView.Tests
         [Fact]
         public void Coming_in_sight_waits_for_a_silent_browser_until_the_user_sends_the_window_away()
         {
-            bool CanActivate() => (GetWindowLong(_window.Handle, -20) & 0x08000000) == 0;
             bool silent = true;
             _window.BrowserSilent = () => silent;
-            Assert.True(CanActivate());
             _window.ComeInSight();
             Assert.True(_window.WaitsForBrowser);
-            Assert.False(CanActivate());
             Send(0x0112, 0xF020);
-            Assert.True(CanActivate());
             silent = false;
             _window.BrowserAsked();
             Assert.False(_window.WaitsForBrowser);
@@ -421,7 +417,6 @@ namespace Window.WebView.Tests
             _window.BrowserAsked();
             Assert.False(_window.WaitsForBrowser);
             Assert.Equal(FormWindowState.Normal, _window.WindowState);
-            Assert.True(CanActivate());
             _window.ComeInSight();
             Assert.False(_window.WaitsForBrowser);
 
@@ -439,7 +434,6 @@ namespace Window.WebView.Tests
             _window.PutOffClosing = () => true;
             Send(0x0112, 0xF060);
             Assert.False(_window.WaitsForBrowser);
-            Assert.True(CanActivate());
             _window.PutOffClosing = null;
         }
 

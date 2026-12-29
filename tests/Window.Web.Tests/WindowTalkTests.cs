@@ -21,7 +21,7 @@ namespace Window.Web.Tests
     public sealed class WindowTalkTests : IValidationScheduler, IModuleLog, IDisposable
     {
         private static readonly byte[] Font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
-        private const string Look = @"{""t"":""theme"",""v"":1,""id"":""Mbi System""}";
+        private const string Look = @"{""t"":""theme"",""v"":1,""id"":""Clay System""}";
 
         private readonly Queue<Action> later = new();
         private readonly List<string> sent = new();
@@ -46,7 +46,7 @@ namespace Window.Web.Tests
             {
                 parts = change(parts);
                 kept++;
-            }, now => { looks++; return Look.Replace("Mbi System", now.Look + " " + now.Theme); },
+            }, now => { looks++; return Look.Replace("Clay System", now.Look + " " + now.Theme); },
                 change => choices = change(choices ?? WindowSettings.Install), "DuctX", "1.2.3", new NumberFormatInfo { NumberDecimalSeparator = point, NumberGroupSeparator = point == "." ? "," : "." }, Font, places, clipboard);
             ends.Add(talk);
             return talk;
@@ -582,6 +582,25 @@ namespace Window.Web.Tests
             Press(talk, toggle);
             Assert.Contains(@"""pane"":{""width"":332,", Run()[0]);
             Assert.Equal(0, kept);
+        }
+
+        // The pane still says that it was the active side: only what it shows decides.
+        [Fact]
+        public void A_side_pane_with_nothing_drawn_gains_no_width()
+        {
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            WindowTalk talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
+            talk.Add(new FrameProject(project, new Pages
+            {
+                Tabs = new[] { new SideTab("tab", "Tab") },
+                Drawing = new DrawingBody(new[] { DrawingView.None("v", "View", "No rows") }, "v")
+            }, Array.Empty<string>()));
+            int toggle = Button(Ready(talk, Run)[2], "Collapse navigation");
+            Say(talk, "press", @",""button"":" + toggle + @",""confirmed"":false,""paneActive"":true");
+            string widths = Run()[0];
+            Assert.Contains(@"""sidebar"":{""width"":0,", widths);
+            Assert.Contains(@"""pane"":{""width"":332,", widths);
         }
 
         [Fact]

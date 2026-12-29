@@ -37,6 +37,23 @@ async function clicks(...places) {
   return page;
 }
 
+test('A range leaves its line visible and pressable', async () => {
+  const page = await clicks();
+  page.say({ t: 'marked', v: 1, room: 'side', entities: ['a:1'], band: { x: '200', y: '20', width: '100', height: '20' } });
+  const band = all(page, '.band');
+  equal([band.length, all(page, '.mark').length], [1, 0]);
+  equal(page.getComputedStyle(band[0]).pointerEvents, 'none');
+  await wheel(page, 1, ...point(250, 30));
+  const line = all(page, 'path[data-entity="a:1"]')[1].getBoundingClientRect();
+  const rect = all(page, '.band')[0].getBoundingClientRect();
+  near(rect.left, line.left);
+  near(rect.right, line.right);
+  near(rect.top + rect.height / 2, line.top);
+  await drag([point(250, 30)]);
+  equal(posts(page), ['a:1']);
+  equal(all(page, '.band').length, 0);
+});
+
 test('A click picks the shape under it', async () => {
   equal(posts(await clicks([250, 30], [355, 35])), ['a:1', 'a:dot']);
 });

@@ -113,6 +113,18 @@ test('Ctrl+Enter takes the choice marked in the list', async () => {
   equal(page.sent.filter(m => ['typed', 'press'].includes(m.t)).map(m => [m.t, m.text ?? m.button]), [['typed', 'B'], ['press', 2]]);
 });
 
+test('An open list keeps the regions where they are', async () => {
+  const { page, get } = await open();
+  await click(get('[data-row="1"] [data-at="1"]'));
+  await press('F4');
+  page.sent.length = 0;
+  for (const key of ['Ctrl+B', 'Ctrl+\\']) await press(key);
+  equal([!!get('.list:popover-open'), page.sent.filter(m => m.t === 'press')], [true, []]);
+  await press('Escape');
+  await press('Ctrl+B');
+  equal(page.sent.filter(m => m.t === 'press').length, 1);
+});
+
 test('An open menu keeps Ctrl+Enter from the page', async () => {
   const { page, get } = await open();
   page.say(withShortcut(true));

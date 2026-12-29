@@ -50,6 +50,7 @@ namespace mbi.rebarx.pages
         private SelectionChannel _followed;
         private readonly PileDrawingBodies _bodies = new PileDrawingBodies();
         private readonly PileTypesBody.CopyBanner _copyBanner = new PileTypesBody.CopyBanner();
+        private readonly PileTypesBody.RemovalBanner _removalBanner = new PileTypesBody.RemovalBanner();
         private RebarXRead _drawn;
         internal RebarXSheets Sheets { get; private set; }
         private readonly CageZones _cage;
@@ -377,7 +378,7 @@ namespace mbi.rebarx.pages
             }
         }
 
-        private void Count()
+        private void Count(bool written = false)
         {
             foreach (var page in _pages)
             {
@@ -386,9 +387,13 @@ namespace mbi.rebarx.pages
                 if (page.Id == RebarXPages.PileTypesPage) LeadToCage(page);
                 var definition = RebarXPages.Of(page.Id);
                 if (definition?.CountsRows != true) continue;
-                int? count = _work.ReadOf(definition.Tables[0].Schema).Snapshot?.Rows.Count;
-                if (page.Id == RebarXPages.PileTypesPage) _copyBanner.Check(page, _work.ReadOf, page.Count != count);
-                page.Count = count;
+                var table = _work.ReadOf(definition.Tables[0].Schema).Snapshot;
+                if (page.Id == RebarXPages.PileTypesPage)
+                {
+                    _copyBanner.Check(page, _work.ReadOf, page.Count != table?.Rows.Count);
+                    _removalBanner.Check(page, table, written, _work.Core, place => Going?.Invoke(place));
+                }
+                page.Count = table?.Rows.Count;
             }
         }
 
@@ -402,7 +407,7 @@ namespace mbi.rebarx.pages
         private void Changed(object sender, ModelChange change)
         {
             if (_cage.KeepCageType(change.Rekeyed)) _followNextSelection = true;
-            Count();
+            Count(change.IsWritten);
             Follow();
             StatusChanged?.Invoke();
             if (_disposed) return;

@@ -147,6 +147,27 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
+        public async Task Renaming_P3_keeps_the_refused_spiral_reachable_until_corrected_and_saved()
+        {
+            Open("12-three-types");
+            Cage.Choice.Choose("P3");
+            using var zones = Zones(1);
+            int row = Assert.Single(zones.Rows);
+            zones.Type(1, row, "Length", "ab");
+            using var types = Session();
+            types.Type(1, types.Rows.Last(), "Type", "P9");
+            Assert.Contains("ab", zones.WhyNotFinished);
+            Assert.Equal("P9", Cage.Choice.Chosen);
+            Assert.Equal("ab", Cell(zones, "Length", row).Text);
+            zones.Type(2, row, "Length", "8900");
+            Assert.Null(zones.WhyNotFinished);
+            Assert.Equal(FileProblem.None, (await _projects.SaveAsync(_project)).Problem);
+            using var other = ProjectsOf(_owner.Product);
+            var saved = (await other.OpenAsync(_project.Path)).Project;
+            Assert.Equal(8900, saved.Edits.Current.Tables["SpiralZones"].Rows.Single(r => r["Type"].Text == "P9")["Length"].Number);
+        }
+
+        [Fact]
         public async Task A_file_join_takes_in_only_the_rename_the_file_made()
         {
             Open("12-three-types");

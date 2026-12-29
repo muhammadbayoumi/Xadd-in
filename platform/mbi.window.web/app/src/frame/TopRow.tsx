@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { FocusEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { Icon } from '../Icon';
-import { shapes } from '../lucide';
 import { place } from '../place';
 import { WithMenu } from './MenuRows';
 import { OpenMenu } from './OpenMenu';
@@ -20,7 +19,7 @@ interface Shown {
 function RowButton({ button, kind, pressed, hidden }: { button: FrameButton; kind?: string; pressed?: boolean; hidden?: boolean }) {
   return <button className="button" data-kind={kind} aria-label={kind === 'icon' ? button.label : undefined} aria-pressed={pressed} hidden={hidden}
     aria-keyshortcuts={button.key?.replace('Ctrl+', 'Control+')}
-    aria-disabled={!button.on || undefined} aria-description={button.why ?? undefined} data-key={button.key ?? undefined} onClick={() => pressButton(button)}
+    aria-disabled={!button.on || undefined} aria-description={button.why ?? undefined} data-key={button.key?.replace('ArrowLeft', '←').replace('ArrowRight', '→')} onClick={() => pressButton(button)}
     // Its plate is a pixel wider than itself, which a tooltip would take for words that are cut.
     data-tip={kind === 'main' ? '' : undefined}>
     {kind === 'icon' ? <Icon name={button.glyph ?? ''} /> : button.label}
@@ -30,8 +29,8 @@ function RowButton({ button, kind, pressed, hidden }: { button: FrameButton; kin
 // The window handles presses and exposes the real buttons to screen readers. Pointer changes only redraw these signs.
 function Signs({ caption }: { caption: FrameToPage['caption'] | null }) {
   if (!caption) return null;
-  const { active, over, held, maximized } = caption;
-  const sign = (name: string, path: string) => <span data-over={over === name || undefined} data-held={(held && over === name) || undefined}>
+  const { active, over, maximized } = caption;
+  const sign = (name: string, path: string) => <span data-over={over === name || undefined}>
     <svg width="10" height="10" fill="none" stroke="currentColor"><path d={path} /></svg>
   </span>;
   return <span className="caps" aria-hidden="true" data-inactive={!active || undefined}>
@@ -136,9 +135,7 @@ function Row({ frame, widths, drags }: Shown) {
         {page?.projects && (page.projects.open.menu === undefined
           ? <RowButton key={page.projects.open.press} button={page.projects.open} kind="plain" />
           : <OpenMenu key={page.projects.open.press} button={page.projects.open} lines={frame.openLines} kind="plain" />)}
-        {own.map((button) => <span key={button.press} data-gives={button.press} hidden={!inRow(button)}>
-          <RowButton button={button} kind={button.glyph && Object.hasOwn(shapes, button.glyph) ? 'icon' : 'plain'} />
-        </span>)}
+        {own.map((button) => <span key={button.press} data-gives={button.press} hidden={!inRow(button)}><RowButton button={button} kind="plain" /></span>)}
         {/* By its number: another project's is another button, and a press that began on this one never ends on that. */}
         {page?.main && <span key={page.main.press} className="top-main" data-gives={page.main.press} hidden={away(page.main)}><RowButton button={page.main} kind="main" /></span>}
         {page?.export && <span key={page.export.press} data-gives={page.export.press} hidden={away(page.export)}>{page.export.others.length === 0 ? <RowButton button={page.export} />

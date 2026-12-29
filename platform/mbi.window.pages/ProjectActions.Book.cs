@@ -44,8 +44,7 @@ namespace mbi.window.pages
         public PageAction OpenThere { get; }
 
         private PageAction MakeOpenThere() => _program == null ? null
-            : new PageAction("project.open-there", "Open in " + _program.Name, _program.Name == "Excel" ? "excel" : null,
-                new ButtonAction(Work(GoThere), () => WhyBusy() == null, WhyBusy));
+            : new PageAction("project.open-there", "Open in " + _program.Name, null, new ButtonAction(Work(GoThere), () => WhyBusy() == null, WhyBusy));
 
         // Its open workbook, or null. One that was closed, or has another file by now, is let go.
         private IOpenBook Book()
