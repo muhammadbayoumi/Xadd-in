@@ -49,7 +49,7 @@ export function Drawings({ pane, parts, open, visible, normal }: {
     // Beside the first drawing the sections scroll by themselves, and under it the whole stack does. The section being read stays
     // when a new width makes one of the other. It is noted at each scroll, as the browser drops the place with the box.
     const room = stack.current, column = sections.current;
-    if (page || !room || !column) return;
+    if (!room || !column) return;
     const above = () => first.current!.firstElementChild!.getBoundingClientRect().height;
     const turned = () => room.clientWidth > 0 && wide !== column.clientWidth > 0; // A hidden pane is neither.
     let wide = false, at = 0, into = -1; // How far down the stack, and down its sections. Less than none is the first drawing.
@@ -71,7 +71,7 @@ export function Drawings({ pane, parts, open, visible, normal }: {
       sizes.disconnect();
       room.removeEventListener('scroll', note, true);
     };
-  }, [page, several, identity, pane?.none]);
+  }, [several, identity, pane?.none]);
   const group = useMemo(() => {
     const views = new Set<DrawingView>(), moved = new Set<DrawingView>();
     let target = '', waiting = false;
