@@ -98,7 +98,7 @@ namespace mbi.window.pages
         /// <summary>The text the cell shows.</summary>
         public string Text { get; }
 
-        /// <summary>The text it opens with. Where nothing can be typed it is the text it shows.</summary>
+        /// <summary>The text it opens with. Where nothing can be typed it is the text it shows, with no separator between the thousands, for a copy.</summary>
         public string Opens { get; }
 
         /// <summary>The side its text stands on.</summary>
@@ -140,7 +140,7 @@ namespace mbi.window.pages
             CellValue shown = value;
             ValueKind kind = cells.KindOf(header, row, false, ref shown, out BlankFallback fallback);
             string text = cells.Shown(header, shown);
-            return new ShownCell(id, header, text, cells.WorkedOut(header) ? text : cells.OpeningText(header, value), cells.SideOf(header, shown.Kind), state, kind,
+            return new ShownCell(id, header, text, cells.WorkedOut(header) ? cells.Plain(header, shown) : cells.OpeningText(header, value), cells.SideOf(header, shown.Kind), state, kind,
                                  kind == ValueKind.Typed ? null : cells.DescriptionOf(header, fallback), reason, null, mark);
         }
 

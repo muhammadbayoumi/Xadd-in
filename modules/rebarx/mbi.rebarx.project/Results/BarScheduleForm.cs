@@ -113,7 +113,7 @@ namespace mbi.rebarx.ui.results
                                           .Concat(new[] { "", "", "", "", lines[i].Mass, revs[i] }).ToArray()));
             }
             Rows = rows.AsReadOnly();
-            Total = known ? total.ToString(BbsSchedule.Columns[Mass].NumberFormat, CultureInfo.InvariantCulture) : "";
+            Total = known ? total.ToString(Format(Mass), CultureInfo.InvariantCulture) : "";
             Conformity = (round ? "THIS SCHEDULE COMPLIES WITH " : "SHAPE CODES AND STEEL NOTATION TO ")
                         + BarShapes.Name(type.ShapeReference) + ".";
             var notes = new List<string>();
@@ -145,7 +145,10 @@ namespace mbi.rebarx.ui.results
             return "NOT IN THIS SCHEDULE: " + string.Join(", ", names) + ". SEE THE WARNINGS.";
         }
 
+        // The printed schedule has no separator between the thousands, though the tables on the screen do (#1395).
+        internal static string Format(int column) => BbsSchedule.Columns[column].NumberFormat.Replace("#,##0", "0");
+
         private static string Number(int column, double? value) =>
-            value?.ToString(BbsSchedule.Columns[column].NumberFormat, CultureInfo.InvariantCulture) ?? "";
+            value?.ToString(Format(column), CultureInfo.InvariantCulture) ?? "";
     }
 }

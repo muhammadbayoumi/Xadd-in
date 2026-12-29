@@ -160,8 +160,14 @@ namespace mbi.platform.window
         /// <summary>A column's number format, the table's own or the worked-out one's, or null.</summary>
         public string FormatOf(string header) => DerivedOf(header) is DerivedColumn derived ? derived.NumberFormat : _schema.FindColumn(header)?.NumberFormat;
 
-        /// <summary>A value as a column's cell shows it.</summary>
-        public string Shown(string header, CellValue value) => Shown(value, FormatOf(header));
+        /// <summary>
+        /// A value as a column's cell shows it. Only a column of numbers has a separator between the thousands (#1395): in any
+        /// other a number is a name, such as a pile marked 12000 in an Excel sheet.
+        /// </summary>
+        public string Shown(string header, CellValue value) =>
+            Shown(value, Counts(header) ? FormatOf(header) : TableNumbers.Plain(FormatOf(header)));
+
+        private bool Counts(string header) => DerivedOf(header) is DerivedColumn derived ? derived.Numeric : HoldsNumbers(header);
 
         /// <summary>A value as a cell shows it: a number in the format, or in <see cref="TableNumbers.General"/>, with the user's separators; else as Excel shows it.</summary>
         public string Shown(CellValue value, string numberFormat)
@@ -179,6 +185,10 @@ namespace mbi.platform.window
                     return value.ToString();
             }
         }
+
+        /// <summary>A value as <see cref="Shown(string, CellValue)"/> writes it, with no separator between the thousands: what a copy of a worked-out number gives.</summary>
+        public string Plain(string header, CellValue value) =>
+            Shown(value, TableNumbers.Plain(FormatOf(header)));
 
         /// <summary>A column's header as the window shows it: its words, and its unit in brackets, "Length (mm)" (#1377 task 3).</summary>
         public string HeaderText(string header)

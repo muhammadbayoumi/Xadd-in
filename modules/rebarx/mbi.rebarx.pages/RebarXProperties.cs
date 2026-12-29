@@ -218,7 +218,7 @@ namespace mbi.rebarx.ui
             {
                 var schedule = read.TypeAt(typeIndex);
                 var kg = schedule != null && read.IsWritten(schedule) ? BbsMasses.KgPerPile(schedule) : null;
-                facts.Add(new Fact(MassPerPile, Format(kg, numbers, "0.0", " kg")));
+                facts.Add(new Fact(MassPerPile, Format(kg, numbers, "#,##0.0", " kg")));
             }
             return Values(row["Pile"].IsBlank ? "Pile" : "Pile " + Typed(row["Pile"]), facts);
         }
