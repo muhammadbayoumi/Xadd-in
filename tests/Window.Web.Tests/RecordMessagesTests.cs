@@ -221,6 +221,44 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void The_fault_opens_the_matching_finding_even_after_a_different_error()
+        {
+            using var selection = new PageSelections(frame, view.SessionOf, sent.Add);
+            Finding selected = null;
+            selection.AtFinding += (_, f) => selected = f;
+            var body = Body();
+            var (project, _) = OpenSettings(new RecordBody(body.Table, body.Topics, body.Opening, "issues"),
+                CellValue.FromText("Test"), CellValue.FromNumber(1));
+            Finding Mark(string header) => new("Rule", Severity.Error, header, null, null,
+                new[] { TableEntities.Cell("settings", "", header) }, null, null);
+            var target = Mark("Project name");
+            project.Tell(Mark("Air density"), target);
+            void Press(bool fault) => selection.Select(PageMessage.Read(WebMessages.Message("select")
+                .Add("page", WindowFrame.PlaceOf(project.Key, "settings")).Add("table", "settings")
+                .Add("row", 1).Add("column", "Project name").Add("here", true).Add("fault", fault).ToString()));
+            Press(false);
+            Assert.Null(selected);
+            Press(true);
+            Assert.Same(target, selected);
+        }
+
+        [Fact]
+        public void A_fixed_setting_reaches_Help_by_its_own_id_only()
+        {
+            using var selection = new PageSelections(frame, view.SessionOf, sent.Add);
+            var owner = Open();
+            Run();
+            var channel = owner.Pages.Content.Page("settings").Selection;
+            void Select(string column) => selection.Select(PageMessage.Read(WebMessages.Message("select")
+                .Add("page", WindowFrame.PlaceOf(owner.Project.Key, "settings")).Add("table", "settings")
+                .Add("row", view.SessionOf("settings").Rows.First()).Add("column", column).Add("here", true).ToString()));
+            Select("Fixed");
+            Assert.Equal("Fixed", channel.Current?.Column);
+            Select("Unknown");
+            Assert.Null(channel.Current);
+        }
+
+        [Fact]
         public void Spreadsheet_target_uses_the_settings_or_results_table_on_the_page()
         {
             using var selection = new PageSelections(frame, view.SessionOf, sent.Add);
@@ -499,11 +537,23 @@ namespace Window.Web.Tests
             Assert.Contains("\"undo\":true,\"redo\":false", Record(Run()));
         }
 
-        private FrameProject Open()
+        [Theory]
+        [InlineData(null)]
+        [InlineData("checks")]
+        public void A_record_names_its_faults_tab_only_when_supplied(string tab)
+        {
+            var body = Body();
+            Open(new RecordBody(body.Table, body.Topics, body.Opening, faultsTab: tab));
+            var record = Record(Run());
+            if (tab == null) Assert.DoesNotContain("\"faultsTab\"", record);
+            else Assert.Contains("\"faultsTab\":\"checks\"", record);
+        }
+
+        private FrameProject Open(RecordBody body = null)
         {
             var project = DuctX.Sample(this);
             var pages = new DuctX().CreatePages(project, project.Open);
-            var owner = new FrameProject(project, new WindowTalkTests.WithBody(pages, id => id == "settings" ? Body() : pages.Body(id)), Shapes);
+            var owner = new FrameProject(project, new WindowTalkTests.WithBody(pages, id => id == "settings" ? body ?? Body() : pages.Body(id)), Shapes);
             ends.Add(owner.Pages);
             ends.Add(project);
             frame.Add(owner);
@@ -600,7 +650,7 @@ namespace Window.Web.Tests
                 """;
             string choices = $$$"""
                 {"id":"b","group":"G","title":"Pick","icon":{{{icon}}},"own":0,"choices":{
-                "name":"N","value":"V","usual":"U","one":"One","all":"All","note":"Note","line":"Level 3 ducts","items":[
+                "column":"Project name","name":"N","value":"V","usual":"U","one":"One","all":"All","note":"Note","line":"Level 3 ducts","items":[
                 {"id":"i","group":"g","title":"T","words":"W","note":"Hint","options":["A","B"],"chosen":0,"usual":0},
                 {"id":"f","group":"g","title":"F","words":"Words","options":[],"chosen":-1,"usual":-1,"always":"Yes"}]}}
                 """;

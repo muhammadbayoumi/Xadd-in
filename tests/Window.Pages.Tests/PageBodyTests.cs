@@ -110,6 +110,8 @@ namespace Window.Pages.Tests
             Assert.Same(Ducts, body.Table);
             Assert.Equal(topics, body.Topics);
             Assert.Equal("b", body.Opening);
+            Assert.Null(body.FaultsTab);
+            Assert.Equal("checks", new RecordBody(Ducts, topics, "b", faultsTab: "checks").FaultsTab);
 
             Assert.Throws<ArgumentNullException>("table", () => new RecordBody(null, topics, "a"));
             Assert.Throws<ArgumentException>("topics", () => new RecordBody(Ducts, null, "a"));

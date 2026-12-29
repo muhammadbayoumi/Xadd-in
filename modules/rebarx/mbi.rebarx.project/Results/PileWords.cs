@@ -217,6 +217,28 @@ namespace mbi.rebarx.ui.results
                                          + " to stop " + them + " at the zone's end.";
                     return true;
                 }
+                case PileRules.LapNotRaised:
+                {
+                    string used = data.Typed("used"), name = RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.RaiseLapBy), why = data.Text("reason");
+                    string at = data.Typed("to") + " mm";
+                    if (why == "size" || why == "above")
+                    {
+                        title = data.Text("type") + "'s lap at " + at + " is not raised. You entered " + data.Typed("typed") + " mm.";
+                        detail = why == "size" ? "The bars do not change size at the end of this zone. Clear " + name
+                                                 + ", or enter it on the zone whose bars change size at its end."
+                                               : "Settings runs the lower bars up past the change of bar size, so the lap is already above it. Clear " + name + ".";
+                        return true;
+                    }
+                    bool raised = data.Number("used") > 0;
+                    title = data.Text("type") + "'s lap at " + at + (raised ? " is raised by " + used + " mm" : " is not raised")
+                            + ". You entered " + data.Typed("typed") + " mm.";
+                    detail = (why == "lap" ? "A lap can rise by its whole length at most."
+                              : why == "lapAbove" ? "A higher lap would shorten the lap above it, at " + data.Typed("change") + " mm."
+                                           : "The bars it joins start " + used + " mm above the change of bar size, so the lap cannot start higher.")
+                             + (raised ? " Enter " + used + " or less in " + name + ", in " + RebarXTables.Words(PileTables.Longitudinal) + "."
+                                       : " Clear " + name + ".");
+                    return true;
+                }
                 case PileRules.RingLapRounded:
                 {
                     int count = data.Count("sizes");

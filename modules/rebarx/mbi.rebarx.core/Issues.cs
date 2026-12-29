@@ -375,6 +375,14 @@ namespace mbi.rebarx.core
         public const string RingLapRounded = "K-17";
 
         /// <summary>
+        /// K-18, Warning: a zone's Raise lap by is not used as typed (data: type; typed; used, mm, 0 where the lap is not raised; to, where the
+        /// zone ends; reason: size, the bars do not change size there; above, the lower bars run up, so the lap is above the change
+        /// already; lap, it rises by the whole lap at most; start, a bar it joins starts there; lapAbove, the bars would end
+        /// inside their lap at change, mm, above; #1628).
+        /// </summary>
+        public const string LapNotRaised = "K-18";
+
+        /// <summary>
         /// S-01, Warning: the clear spacing of the longitudinal bars is under the project's minimum (data: from, to,
         /// count, clear, minimum): in a zone, with its own count and bar, between its places less a bundle's width (data:
         /// bundle, where the zone bundles its bars; #1501); or at a lap, with every bar there (data: lap = pairs, the bars
@@ -678,6 +686,9 @@ namespace mbi.rebarx.core
         /// K-04 has a suggestion.
         /// </summary>
         public const string NextBar = "nextBar";
+
+        /// <summary>K-04's suggestion: how far Raise lap by raises the lap now, mm, where it does (#1628).</summary>
+        public const string Raised = "raised";
 
         /// <summary>K-04's suggestion: how far the lap rises, mm, its zones' Lengths left as typed.</summary>
         public const string Rise = "rise";

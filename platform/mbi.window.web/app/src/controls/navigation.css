@@ -100,14 +100,14 @@
   font-weight: 600;
 }
 
-.nav-row[aria-current="page"]:not([aria-disabled="true"])::before {
+:root[data-page-mark] .nav-row[aria-current="page"]:not([aria-disabled="true"])::before {
   content: "";
   position: absolute;
   inset-block: 8px;
   inset-inline-start: 5px;
   width: 3px;
   border-radius: 2px;
-  background: var(--button-on-accent, var(--color-ring));
+  background: var(--button-on-accent, var(--color-brand-link));
 }
 
 .nav-row[aria-disabled="true"] {

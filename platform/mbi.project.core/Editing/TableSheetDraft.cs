@@ -207,10 +207,19 @@ namespace mbi.platform.editing
             return values;
         }
 
+        /// <summary>
+        /// Excel's format of a number column that gives none (#1395): General below 1000, and from there whole, with a separator
+        /// between the thousands. One code cannot do both and keep a fraction: Excel shows #,##0.## of 10000 as "10,000.". So a
+        /// fraction of a number of 1000 or more is in the cell and the formula bar, and is not shown.
+        /// </summary>
+        public const string GroupedFormat = "[<1000]General;#,##0";
+
         private static ColumnDraft Draft(ColumnSpec spec, int column)
         {
             string list = ChoiceLists.Inline(spec.Choices);
-            return new ColumnDraft(column, spec.Header, spec.KeepsTyped ? ResultColumn.TextFormat : spec.NumberFormat, spec.Width, list,
+            bool number = spec.Type == ColumnType.Number || spec.Type == ColumnType.Integer;
+            string format = spec.KeepsTyped ? ResultColumn.TextFormat : spec.NumberFormat ?? (number ? GroupedFormat : null);
+            return new ColumnDraft(column, spec.Header, format, spec.Width, list,
                                    choiceListLeftOut: list == null && spec.Choices.Count > 0);
         }
     }

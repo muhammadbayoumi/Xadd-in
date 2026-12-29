@@ -62,6 +62,24 @@ namespace Window.Pages.Tests
             Assert.Equal(new[] { N(11), N(12) }, plan.Edits.Select(e => e.Row["Length"]));
         }
 
+        /// <summary>A number is read with the separator it is shown with, and without it (#1395).</summary>
+        [Theory]
+        [InlineData("9,000", "en-US")]
+        [InlineData("9000", "en-US")]
+        [InlineData("9.000", "de-DE")]
+        [InlineData("9000", "de-DE")]
+        public void A_number_pastes_with_and_without_its_separator(string text, string culture)
+        {
+            Assert.Equal(N(9000), Assert.Single(Paste("Length", text, culture: culture).Edits).After);
+        }
+
+        [Fact]
+        public void A_misplaced_separator_is_not_read_as_a_number()
+        {
+            var plan = Paste("Length", "1,5");
+            Assert.NotNull(plan.Refusal);
+        }
+
         [Fact]
         public void A_longer_block_adds_the_excess()
         {

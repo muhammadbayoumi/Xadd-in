@@ -45,7 +45,13 @@ namespace mbi.window.core
         /// <exception cref="ArgumentNullException"><paramref name="drawing"/> is null.</exception>
         public WindowSettings(WindowLook look, WindowThemeChoice theme, BannerTime banners, bool sidebarAtStart,
             bool sidePaneAtStart, SidebarCollapse collapse, bool colouredBars, DrawingColours drawing)
+            : this(look, theme, banners, sidebarAtStart, sidePaneAtStart, collapse, colouredBars, drawing, false) { }
+
+        /// <summary>Creates the window settings including the mark beside the open page.</summary>
+        public WindowSettings(WindowLook look, WindowThemeChoice theme, BannerTime banners, bool sidebarAtStart,
+            bool sidePaneAtStart, SidebarCollapse collapse, bool colouredBars, DrawingColours drawing, bool pageBar)
         {
+            PageBar = pageBar;
             ColouredBars = colouredBars;
             Drawing = drawing ?? throw new ArgumentNullException(nameof(drawing));
             if (!Enum.IsDefined(typeof(WindowLook), look))
@@ -95,7 +101,14 @@ namespace mbi.window.core
 
         /// <summary>Changes how the web window shows a selected range.</summary>
         public WindowSettings WithColouredBars(bool value) =>
-            new WindowSettings(Look, Theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, value, Drawing);
+            new WindowSettings(Look, Theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, value, Drawing, PageBar);
+
+        /// <summary>Whether the web window draws a mark beside the open page.</summary>
+        public bool PageBar { get; }
+
+        /// <summary>The same settings with the mark beside the open page shown or hidden.</summary>
+        public WindowSettings WithPageBar(bool value) =>
+            new WindowSettings(Look, Theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars, Drawing, value);
 
         /// <summary>The user's colours for the steel of a drawing on the screen (#2920).</summary>
         public DrawingColours Drawing { get; }
@@ -103,7 +116,7 @@ namespace mbi.window.core
         /// <summary>The same settings with other colours for the drawing.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="drawing"/> is null.</exception>
         public WindowSettings WithDrawing(DrawingColours drawing) =>
-            new WindowSettings(Look, Theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars, drawing);
+            new WindowSettings(Look, Theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars, drawing, PageBar);
 
         /// <summary>
         /// The values the window has today, so a user who never opens Settings sees no change: what the Window
@@ -124,56 +137,56 @@ namespace mbi.window.core
             // WidthShare.Collapse is Hidden by default, as Claude (#807).
             SidebarCollapse.Hidden);
 
-        /// <summary>The same settings with another look, and the other six values kept.</summary>
+        /// <summary>The same settings with another look, and the other values kept.</summary>
         /// <param name="look">The look.</param>
         /// <exception cref="ArgumentOutOfRangeException">
         /// <paramref name="look"/> is not one of <see cref="WindowLook"/>.
         /// </exception>
         public WindowSettings WithLook(WindowLook look)
         {
-            return new WindowSettings(look, Theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars, Drawing);
+            return new WindowSettings(look, Theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars, Drawing, PageBar);
         }
 
-        /// <summary>The same settings with another theme, and the other six values kept.</summary>
+        /// <summary>The same settings with another theme, and the other values kept.</summary>
         /// <param name="theme">Whether the window follows Office's theme, or is light or dark.</param>
         /// <exception cref="ArgumentOutOfRangeException">
         /// <paramref name="theme"/> is not one of <see cref="WindowThemeChoice"/>.
         /// </exception>
         public WindowSettings WithTheme(WindowThemeChoice theme)
         {
-            return new WindowSettings(Look, theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars, Drawing);
+            return new WindowSettings(Look, theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars, Drawing, PageBar);
         }
 
-        /// <summary>The same settings with another time for banners, and the other six values kept.</summary>
+        /// <summary>The same settings with another time for banners, and the other values kept.</summary>
         /// <param name="banners">How long a banner stays.</param>
         /// <exception cref="ArgumentOutOfRangeException">
         /// <paramref name="banners"/> is not one of <see cref="BannerTime"/>.
         /// </exception>
         public WindowSettings WithBanners(BannerTime banners)
         {
-            return new WindowSettings(Look, Theme, banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars, Drawing);
+            return new WindowSettings(Look, Theme, banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars, Drawing, PageBar);
         }
 
         /// <summary>
-        /// The same settings with the sidebar on or off when the window starts, and the other six values kept.
+        /// The same settings with the sidebar on or off when the window starts, and the other values kept.
         /// </summary>
         /// <param name="sidebarAtStart">Whether the sidebar is on when the window starts.</param>
         public WindowSettings WithSidebarAtStart(bool sidebarAtStart)
         {
-            return new WindowSettings(Look, Theme, Banners, sidebarAtStart, SidePaneAtStart, Collapse, ColouredBars, Drawing);
+            return new WindowSettings(Look, Theme, Banners, sidebarAtStart, SidePaneAtStart, Collapse, ColouredBars, Drawing, PageBar);
         }
 
         /// <summary>
-        /// The same settings with the side pane open or closed when the window starts, and the other six values kept.
+        /// The same settings with the side pane open or closed when the window starts, and the other values kept.
         /// </summary>
         /// <param name="sidePaneAtStart">Whether the side pane is open when the window starts.</param>
         public WindowSettings WithSidePaneAtStart(bool sidePaneAtStart)
         {
-            return new WindowSettings(Look, Theme, Banners, SidebarAtStart, sidePaneAtStart, Collapse, ColouredBars, Drawing);
+            return new WindowSettings(Look, Theme, Banners, SidebarAtStart, sidePaneAtStart, Collapse, ColouredBars, Drawing, PageBar);
         }
 
         /// <summary>
-        /// The same settings with a sidebar turned off leaving nothing or its icons beside the page, and the other six
+        /// The same settings with a sidebar turned off leaving nothing or its icons beside the page, and the other
         /// values kept.
         /// </summary>
         /// <param name="collapse">What a sidebar turned off leaves beside the page: nothing, or its icons.</param>
@@ -182,7 +195,7 @@ namespace mbi.window.core
         /// </exception>
         public WindowSettings WithCollapse(SidebarCollapse collapse)
         {
-            return new WindowSettings(Look, Theme, Banners, SidebarAtStart, SidePaneAtStart, collapse, ColouredBars, Drawing);
+            return new WindowSettings(Look, Theme, Banners, SidebarAtStart, SidePaneAtStart, collapse, ColouredBars, Drawing, PageBar);
         }
 
         /// <summary>
@@ -194,7 +207,7 @@ namespace mbi.window.core
             return Install;
         }
 
-        /// <summary>Whether two settings have the same six values.</summary>
+        /// <summary>Whether two settings have the same values.</summary>
         public static bool operator ==(WindowSettings left, WindowSettings right)
         {
             return ReferenceEquals(left, null) ? ReferenceEquals(right, null) : left.Equals(right);
@@ -206,7 +219,7 @@ namespace mbi.window.core
             return !(left == right);
         }
 
-        /// <summary>Whether the other settings have the same six values.</summary>
+        /// <summary>Whether the other settings have the same values.</summary>
         /// <param name="other">The other settings, or null.</param>
         public bool Equals(WindowSettings other)
         {
@@ -217,17 +230,17 @@ namespace mbi.window.core
                 && SidebarAtStart == other.SidebarAtStart
                 && SidePaneAtStart == other.SidePaneAtStart
                 && Collapse == other.Collapse && ColouredBars == other.ColouredBars
-                && Drawing.Equals(other.Drawing);
+                && Drawing.Equals(other.Drawing) && PageBar == other.PageBar;
         }
 
-        /// <summary>Whether the object is settings with the same six values.</summary>
+        /// <summary>Whether the object is settings with the same values.</summary>
         /// <param name="obj">The object, or null.</param>
         public override bool Equals(object obj)
         {
             return Equals(obj as WindowSettings);
         }
 
-        /// <summary>A hash from the six values.</summary>
+        /// <summary>A hash from the values.</summary>
         public override int GetHashCode()
         {
             unchecked
@@ -239,7 +252,8 @@ namespace mbi.window.core
                 hash = hash * 31 + (SidePaneAtStart ? 1 : 0);
                 hash = hash * 31 + (int)Collapse;
                 hash = hash * 31 + ColouredBars.GetHashCode();
-                return hash * 31 + Drawing.GetHashCode();
+                hash = hash * 31 + Drawing.GetHashCode();
+                return hash * 31 + PageBar.GetHashCode();
             }
         }
     }

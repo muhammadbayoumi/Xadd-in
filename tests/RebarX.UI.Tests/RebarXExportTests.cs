@@ -284,7 +284,7 @@ namespace RebarX.UI.Tests
             // The original 11 workbook has missing columns and Z-09. Use its four sections
             // with current tables and seven equal ring intervals over 8,925 mm.
             var book = await Drawing.SheetTextFitTests.Book(11);
-            var tables = new[] { book.Tables[PileTables.Longitudinal], book.Tables[PileTables.Spiral],
+            var tables = new[] { Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 4500, 12, 25), Sheet.Row("P1", 2, 4500, 6, 25)), book.Tables[PileTables.Spiral],
                 Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 9000, 20, 1275)) };
             var sheets = Sheets(Example.Workbook(tables.Concat(ExportTests.CaseTables(false, false)).ToArray()));
             _dialogs.Answer = name => Path.Combine(_folder, "chosen - Sheet 1.pdf");

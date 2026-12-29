@@ -39,6 +39,7 @@ namespace mbiXaddin.PlatformBridge
         private const string PlacementsName = "placements";
         private const string WindowSettingsName = "windowSettings";
         private const string ColouredBarsName = "colouredBars";
+        private const string PageBarName = "pageBar";
         private const string BarColourName = "barColour";
         private const string SpiralColourName = "spiralColour";
         private const string RingColourName = "ringColour";
@@ -123,6 +124,7 @@ namespace mbiXaddin.PlatformBridge
                 root[WindowSettingsName] = new JObject
                 {
                     [ColouredBarsName] = now.ColouredBars,
+                    [PageBarName] = now.PageBar,
                     [BarColourName] = now.Drawing.Bars.ToString(),
                     [SpiralColourName] = now.Drawing.Spiral.ToString(),
                     [RingColourName] = now.Drawing.Rings.ToString(),
@@ -235,7 +237,8 @@ namespace mbiXaddin.PlatformBridge
                 new DrawingColours(
                     EnumOf(entry, BarColourName, install.Drawing.Bars),
                     EnumOf(entry, SpiralColourName, install.Drawing.Spiral),
-                    EnumOf(entry, RingColourName, install.Drawing.Rings)));
+                    EnumOf(entry, RingColourName, install.Drawing.Rings)),
+                BoolOf(entry, PageBarName, install.PageBar));
         }
 
         // The parts a file's object holds, or null with no entry. A width that is missing, not a whole number or under 1 is

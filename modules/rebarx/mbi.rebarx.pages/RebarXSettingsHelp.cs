@@ -21,7 +21,7 @@ namespace mbi.rebarx.pages
             var row = RebarXSettings.Sections.SelectMany(s => s.Rows).FirstOrDefault(r => r.Header == header);
             string source = row?.SourceOf?.Invoke(values) ?? row?.Source;
             string description = Description(header);
-            var cells = new TableCells(schema, NumberFormatInfo.InvariantInfo);
+            var cells = new TableCells(schema, NumberFormatInfo.CurrentInfo);
             string unit = column.Unit;
             if (row?.UnitHeader != null && !values(row.UnitHeader).IsBlank)
                 unit = cells.Shown(row.UnitHeader, values(row.UnitHeader));
@@ -60,7 +60,7 @@ namespace mbi.rebarx.pages
                 int count = input?.Project.Types.Count(t => (header == "Cover" ? t.Cover : t.BottomCover).HasValue) ?? 0;
                 string words = "A pile type’s value overrides the project value.";
                 if (count == 1) words += " 1 pile type uses its own " + header + ".";
-                if (count > 1) words += " " + count.ToString(CultureInfo.InvariantCulture) + " pile types use their own " + header + ".";
+                if (count > 1) words += " " + count.ToString(TableNumbers.Whole, CultureInfo.InvariantCulture) + " pile types use their own " + header + ".";
                 facts.Add(new Fact("Pile types", words));
             }
             if (header == "Longitudinal lap" || header == "Spiral lap" || header == "Ring lap")

@@ -1,8 +1,9 @@
 import { Fragment, useId } from 'react';
 import { Icon } from '../../Icon';
 import type { RecordChoices, More } from '../messages';
+import { openTab } from '../messages';
 import { RecordField } from './RecordField';
-import { choose, leaveRow, recordCell, take } from './record';
+import { choose, leaveRow, record, recordCell, take } from './record';
 import { ChoiceRow } from './ChoiceRows';
 import type { results, Row } from './filter';
 
@@ -11,6 +12,7 @@ const words = (text?: string) => text === 'TRUE' ? 'On' : text === 'FALSE' ? 'Of
 
 export function RecordRows({ rows, groups, cells, chosen, choices, locked }: Props) {
   const prefix = useId();
+  const faultsTab = record()?.record.faultsTab;
   if (locked && !rows.some(row => row.id === chosen)) chosen = rows[0].id;
   const titles = new Map(groups?.map(group => [group.rows[0], group.title]));
   const mixed = choices && groups?.some(group => !group.choices);
@@ -40,7 +42,9 @@ export function RecordRows({ rows, groups, cells, chosen, choices, locked }: Pro
       // The value and its unit can each have a fault: one line each, linked to its own control.
       const faults = fields.map((field, at) => {
         const refused = field?.state === 'refused';
-        return { id: blank + '-' + at, tone: refused ? 'error' : field?.mark, note: refused ? field.reason : field?.note };
+        const column = at ? row.unitColumn : row.column;
+        return { id: blank + '-' + at, column, tone: refused ? 'error' : field?.mark,
+          note: refused ? field.reason : field?.note, tab: refused ? undefined : faultsTab };
       });
       const described = (at: number) => faults[at].note ? blank + ' ' + faults[at].id : blank;
       return <Fragment key={row.id}>
@@ -62,8 +66,15 @@ export function RecordRows({ rows, groups, cells, chosen, choices, locked }: Pro
             }}>Clear</button>}
           </td>
         </tr>
-        {faults.map(({ id, tone, note }) => note && <tr key={id} className="record-note" onClick={() => choose(row)}>
-          <td id={id} colSpan={3} data-tone={tone}><Icon name={tone === 'error' ? 'circle-x' : 'triangle-alert'} />{note}</td>
+        {faults.map(({ id, tone, note, column, tab }) => note && <tr key={id} className="record-note"
+          onClick={tab ? undefined : () => choose(row, true, column)}>
+          <td id={id} colSpan={3} data-tone={tone}>
+            <Icon name={tone === 'error' ? 'circle-x' : 'triangle-alert'} />
+            {tab ? <div className="pane-notes"><button dir="auto" onClick={() => {
+              choose(row, false, column, true);
+              openTab(tab);
+            }}>{note}</button></div> : note}
+          </td>
         </tr>)}
       </Fragment>;
     })}</tbody>

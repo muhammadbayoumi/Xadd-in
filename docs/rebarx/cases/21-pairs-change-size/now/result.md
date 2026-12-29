@@ -1,4 +1,4 @@
-# 21-pairs-change-size: printed by RebarX at `67001ee1`
+# 21-pairs-change-size: printed by RebarX at `82528d1c`
 
 **Against expected.json: matches**
 
@@ -15,7 +15,7 @@
 - Warning S-01: TP1's main bars are 49.7 mm apart at the lap from 19,500 to 22,300 mm, under the least, 80 mm. Two cages meet there, so both bars of each bundle lap at one place, which its own warning explains. Concrete may not flow between them. Correct Bars per bundle, Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.
 - Warning Z-13: TP1's rings leave 450 mm at each end of the cage. The cage is not a whole number of 2,000 mm spacings long, so RebarX uses one ring fewer and keeps the spacing as typed. To have a ring at the end of the cage, correct Length or Spacing in Ring zones.
 - Warning K-14: TP1's bundle lap starts are 0 mm apart. The selected stagger requires at least 1,820 mm. Check the TP1-03 bars at 20,900 and 20,900 mm from cut-off. Review the cuts or stock length. This warning alone does not prevent scheduling or drawing.
-- Info K-04: Bar TP1-02 adds only 1,400 mm: 1,400 of its 2,800 mm is lap. The H32 bars run 24,000 mm with 12,000 mm stock bars. To cut them as two bars, raise their lap with the H25 bars by 1,400 mm, so that it runs from 19,500 to 20,900 mm (−319.3 kg a pile). With this change the cages are 12,000, 12,000 and 5,400 mm long.
+- Info K-04: Bar TP1-02 adds only 1,400 mm: 1,400 of its 2,800 mm is lap. The H32 bars run 24,000 mm with 12,000 mm stock bars. To cut them as two bars, raise their lap with the H25 bars by 1,400 mm, so that it runs from 19,500 to 20,900 mm (−319.3 kg a pile). With this change the cages are 12,000, 12,000 and 5,400 mm long. Enter 1,400 in Raise lap by, in Longitudinal zones.
 - Info K-11: TP1 is made in 3 cages, 12,000, 12,000 and 5,400 mm long. With no usable Maximum lifted cage length in Settings, a cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral. If the crane lifts a longer or a shorter one, type its length there.
 - Warning K-15: TP1's bundled bars lap at one place where two cages meet, from 8,900 to 10,300 and 19,500 to 20,900 mm. Each cage is made alone, so both bars of a bundle end level at its joint. The codes ask that laps in a bundle do not overlap (ACI 318-25 25.6.1.7), or stand 1.3 laps apart (EN 1992-1-1 8.9.3(3)). Correct Bars per bundle in Longitudinal zones, or for fewer joints Maximum lifted cage length in Settings.
 

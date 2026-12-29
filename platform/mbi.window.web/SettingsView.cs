@@ -75,7 +75,11 @@ namespace mbi.window.web
         {
             last = null;
             LookAgain();
+            if (settings.PageBar) SendPageBar();
         }
+
+        private void SendPageBar() =>
+            send(WebMessages.Message(WebMessages.PageBar).Add("shown", settings.PageBar).ToString());
 
         internal event Action<string> ThemeChanged;
         internal string CurrentTheme => last ?? theme(settings);
@@ -124,6 +128,10 @@ namespace mbi.window.web
                     var choice = Chosen(message, Themes);
                     change = had => had.WithTheme(choice);
                     break;
+                case "page-bar":
+                    bool shown = Chosen(message, Switch);
+                    change = had => had.WithPageBar(shown);
+                    break;
                 case "pane-side":
                     var dock = Chosen(message, Sides);
                     move = () => regions.Change(share => share.PlacePane(dock));
@@ -148,10 +156,11 @@ namespace mbi.window.web
             // Keeping can wait for the file, so the page has its answer first.
             if (change != null)
             {
-                bool previous = ColouredBars;
+                var previous = settings;
                 settings = change(settings);
-                if (previous != ColouredBars) RangeChanged?.Invoke();
+                if (previous.ColouredBars != ColouredBars) RangeChanged?.Invoke();
                 LookAgain();
+                if (previous.PageBar != settings.PageBar) SendPageBar();
             }
             move?.Invoke();
             Show(false);
@@ -174,6 +183,7 @@ namespace mbi.window.web
                 List("look", "Look", "The colours of the window.", Looks, settings.Look),
                 List("theme", "Theme", "The same as Office, until you choose.", Themes, settings.Theme,
                     mode => mode == WindowThemeChoice.System ? "monitor" : mode == WindowThemeChoice.Light ? "sun" : "moon"),
+                OnOff("page-bar", "Bar beside the open page", "Marks the open page in the sidebar.", settings.PageBar),
                 Colour("bar", "Main bars in the drawing", "On the screen. The PDF and CAD files keep theirs.", settings.Drawing.Bars),
                 Colour("spiral", "Spiral in the drawing", null, settings.Drawing.Spiral),
                 Colour("ring", "Rings in the drawing", null, settings.Drawing.Rings),

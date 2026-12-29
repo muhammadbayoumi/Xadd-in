@@ -59,10 +59,10 @@ namespace Window.Pages.Tests
             new object[] { Plain, -1.0, "-1", "-1" },
             new object[] { Plain, -9.0, "-9", "-9" },
             // Fifteen digits, all that Excel keeps of a typed number.
-            new object[] { Plain, 123456789.012345, "123456789.012345", "123456789.012345" },
+            new object[] { Plain, 123456789.012345, "123,456,789.012345", "123456789.012345" },
             new object[] { Plain, 0.1 + 0.2, "0.3", "0.3" },
             new object[] { Plain, 1e-12, "0", "1E-12" },
-            new object[] { Plain, 1e20, "100000000000000000000", "1E+20" },
+            new object[] { Plain, 1e20, "100,000,000,000,000,000,000", "1E+20" },
             new object[] { Share, 0.5, "50%", "0.5" },
         };
 

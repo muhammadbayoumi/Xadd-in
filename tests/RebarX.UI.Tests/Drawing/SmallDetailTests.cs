@@ -22,9 +22,9 @@ namespace RebarX.UI.Tests.Drawing
         /// <summary>Seeing just the final ring, or earlier rings only, does not show the last gap.</summary>
         [Theory]
         [InlineData(0, 8075, false)]
-        [InlineData(8076, 9000, false)]
+        [InlineData(8076, 9000, true)]
         [InlineData(8075, 9000, true)]
-        public void Last_gap_needs_both_rings(int from, int to, bool last)
+        public void Last_gap_is_named_at_the_last_ring(int from, int to, bool last)
         {
             var type = Pile(1200, 75, 20);
             var rings = DetailParts.Rings(type, new DetailParts.Paper(20), from, to, gaps: true);
@@ -51,7 +51,7 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new SpiralZoneRow(0, "P1", 0, 400, 12, 100), new SpiralZoneRow(1, "P1", 400, 12000, 16, 125) }, cap,
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 20, 2000) });
             string[] labels = Labels(type, RebarXSheet2.HeadDetailSlot);
-            Assert.Contains(labels, l => l.EndsWith("H12 @100", StringComparison.Ordinal));
+            Assert.Contains(labels, l => l.EndsWith("H12 @100 +1.5 TURNS", StringComparison.Ordinal));
             Assert.Contains(labels, l => l.EndsWith("H16 @125", StringComparison.Ordinal));
         }
 
@@ -77,7 +77,7 @@ namespace RebarX.UI.Tests.Drawing
                         if (gap == null) { left++; continue; }
                         given++;
                         string pile = diameter + ", cap " + cap + ", " + string.Join("/", ends);
-                        Assert.True(labels.Any(l => l.Text == "+1.5 TURNS"), pile + " gives the gap and not the turns");
+                        Assert.True(labels.Any(l => l.Text.EndsWith("+1.5 TURNS")), pile + " gives the gap and not the turns");
                         Bounds name = RebarXSheet2Tests.OnPaper(head, labels.Single(l => l.Text.StartsWith("DETAIL", StringComparison.Ordinal)), font);
                         Assert.True(RebarXSheet2Tests.OnPaper(head, gap, font).MinY > name.MaxY + 1, pile + ": the gap stands at the name's height");
                     }
@@ -95,12 +95,12 @@ namespace RebarX.UI.Tests.Drawing
             var original = RebarXSheet2.Layout.BeforeEnlargement(type, SheetFont.Read(out _));
             var toe = original.DetailViews(type, "v1").Single(v => v.Id == RebarXSheet2.ToeDetailSlot);
             var labels = toe.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
-            Assert.Contains("+1.5 TURNS", labels);
+            Assert.Contains(labels, t => t.EndsWith("+1.5 TURNS"));
             Assert.DoesNotContain(labels, l => l.StartsWith("LAST", StringComparison.Ordinal));
 
             // The enlarged toe has room for the final gap of the first run as well as the turns.
             var enlarged = Labels(type, RebarXSheet2.ToeDetailSlot);
-            Assert.Contains("+1.5 TURNS", enlarged);
+            Assert.Contains(enlarged, t => t.EndsWith("+1.5 TURNS"));
             var rings = DetailParts.CageRuns(type, type.RingZones[0]).Single().Rings;
             Assert.Equal(11355, rings[rings.Length - 2].At);
             Assert.Equal(11400, rings.Last().At);

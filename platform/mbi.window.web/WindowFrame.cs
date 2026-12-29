@@ -603,6 +603,14 @@ namespace mbi.window.web
                     var body = Read(pageRead);
                     if (!Moved()) pageBody = body;
                 }
+                // The record is known only after reading the page. Keep the previous page's tab choice for the way back.
+                bool InPane(string id) => Docked(id) && (!(pageBody is RecordBody record) || !record.OnlyRecordTabs ||
+                    id == record.Table.About || id == record.FaultsTab && RecordBody.ShowFindings(project.Project.Findings.Current));
+                if (!Moved() && titleTab == null && tabRead != null && !InPane(tabRead))
+                {
+                    tab = tabRead = project.Pages.Content.Tabs.FirstOrDefault(t => InPane(t.Id))?.Id;
+                    readTab = tabRead != null;
+                }
                 var tabBody = readTab && !Moved() ? Read(tabRead) : null;
                 if (Moved())
                 {
@@ -614,7 +622,7 @@ namespace mbi.window.web
                     drawingShown = tabBody is DrawingBody drawing && (drawing.Shown.Parts.Count > 0 || drawing.Shown.Sheet != null);
 
                 string message = text.Write(projects, current, page, tab, pageBody, places, regions.SidebarOpen,
-                    titleTab == null ? move : null, Question, going?.Turn, Docked, Titles());
+                    titleTab == null ? move : null, Question, going?.Turn, InPane, Titles());
                 if (message != last)
                 {
                     send(message);

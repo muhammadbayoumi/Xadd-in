@@ -38,6 +38,12 @@ test('Record presses and arrows tell Help', async () => {
   equal(active().querySelector('th').textContent, literal);
 });
 
+test('A fixed row tells Help its own id', async () => {
+  const { page } = await start();
+  await click([...page.document.querySelectorAll('.record th[scope=row]')][2]);
+  equal(page.sent.filter(m => m.t === 'select').at(-1).column, 'fixed');
+});
+
 test('Help follows the row that a topic opens on', async () => {
   const { page, go } = await start();
   const told = () => page.sent.splice(0).filter(m => ['topic', 'select'].includes(m.t)).map(m => [m.topic ?? m.column, m.here]);
