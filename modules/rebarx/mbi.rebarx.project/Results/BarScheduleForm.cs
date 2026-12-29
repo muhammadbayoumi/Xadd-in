@@ -46,7 +46,7 @@ namespace mbi.rebarx.ui.results
         private static int PageCount(PileTypeSchedule type) => (type.Bars.Count + RowsPerPage - 1) / RowsPerPage;
 
         private static string PageReference(string drawing, int page, string revision) =>
-            drawing + " " + page.ToString("00", CultureInfo.InvariantCulture)
+            (drawing.Length == 0 ? "" : drawing + " ") + page.ToString("00", CultureInfo.InvariantCulture)
             + (string.IsNullOrEmpty(revision) ? "" : " " + revision);
 
         /// <summary>The first to last A4 page references for the A1 sheet, or null for no pages.</summary>
@@ -54,7 +54,7 @@ namespace mbi.rebarx.ui.results
         {
             int count = PageCount(type);
             if (count == 0) return null;
-            string drawing = title.DrawingNumber(type.Mark, sheet);
+            string drawing = title.ScheduleNumber(type.Mark, sheet);
             string revision = revisions.LastOrDefault()?.Rev;
             string first = PageReference(drawing, 1, revision);
             return count == 1 ? first : first + " TO " + PageReference(drawing, count, revision);
@@ -70,13 +70,13 @@ namespace mbi.rebarx.ui.results
         /// </param>
         /// <param name="title">The project's title block.</param>
         /// <param name="revisions">The type's revisions, the newest last.</param>
-        /// <param name="sheet">The number of the A1 sheet that has the type's bar schedule.</param>
+        /// <param name="sheet">The number of the A1 sheet that has the type's bar schedule, or null for an undrawn type.</param>
         /// <param name="issues">The issues kept, which give each line its Rev (#1652); null for none, which leaves it blank.</param>
         internal static IReadOnlyList<BarScheduleForm> Of(PileTypeSchedule type, PilePreferences preferences, TitleBlock title,
-                                                         IReadOnlyList<Revision> revisions, int sheet, ScheduleIssues issues = null)
+                                                         IReadOnlyList<Revision> revisions, int? sheet, ScheduleIssues issues = null)
         {
             int count = PageCount(type);
-            string drawing = title.DrawingNumber(type.Mark, sheet);
+            string drawing = title.ScheduleNumber(type.Mark, sheet);
             Revision latest = revisions.LastOrDefault();
             IReadOnlyList<ScheduleLine> lines = LinesOf(type);
             IReadOnlyList<string> revs = (issues ?? ScheduleIssues.None).Marks(lines, latest?.Rev);

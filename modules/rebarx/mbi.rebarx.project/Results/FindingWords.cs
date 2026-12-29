@@ -53,10 +53,10 @@ namespace mbi.rebarx.ui.results
             => Bars[role == BarRole.Longitudinal ? OutputKind.LongitudinalBars : role == BarRole.Spiral ? OutputKind.SpiralBars : OutputKind.RingBars];
 
         /// <summary>
-        /// The issue's title and line; false for a rule with no words here, or a form of one. <paramref name="drawn"/> tells whether a
-        /// type has drawings, and <paramref name="scheduled"/> gives the type as it was calculated, null for one whose bars are all made.
+        /// The issue's title and line; false for a rule with no words here, or a form of one.
+        /// <paramref name="scheduled"/> gives the type as it was calculated, null for one whose bars are all made.
         /// </summary>
-        internal static bool TryWord(Issue issue, IssueWords.Reader data, BarShapeReference reference, Func<string, bool> drawn, Func<string, PileTypeSchedule> scheduled,
+        internal static bool TryWord(Issue issue, IssueWords.Reader data, BarShapeReference reference, Func<string, PileTypeSchedule> scheduled,
                                      out string title, out string detail)
         {
             title = null;
@@ -215,7 +215,7 @@ namespace mbi.rebarx.ui.results
                              + " or " + Cell(PileTables.Types, PileTables.Cover) + ", or use smaller bars.";
                     return true;
                 case PileRules.ClearSpacing:
-                    ClearSpacing(issue, data, drawn, scheduled, out title, out detail);
+                    ClearSpacing(issue, data, scheduled, out title, out detail);
                     return true;
                 default:
                     return DetailingWords.TryWord(issue, data, out title, out detail);
@@ -245,8 +245,8 @@ namespace mbi.rebarx.ui.results
         }
 
         // S-01: bars closer than the minimum, or, as an Error, bars that run into each other (#1839).
-        // Bars with no drawings, or left out, are not said to be made as typed (#1904).
-        private static void ClearSpacing(Issue issue, IssueWords.Reader data, Func<string, bool> drawn, Func<string, PileTypeSchedule> scheduled,
+        // They are not said to be made as typed: another finding can have replaced a value of theirs, or left them out (#2918).
+        private static void ClearSpacing(Issue issue, IssueWords.Reader data, Func<string, PileTypeSchedule> scheduled,
                                          out string title, out string detail)
         {
             string type = data.Text("type"), bars = data.Has("bundle") ? "bundles" : "main bars";
@@ -267,10 +267,10 @@ namespace mbi.rebarx.ui.results
             }
             title = type + "'s " + bars + " are " + clear + " mm apart" + where + ", under the least, " + minimum + " mm.";
             // At the joint K-15 is raised for, the reason is the same: the bundles lap level there (#1222).
-            bool level = data.Has("level"), made = drawn(type) && scheduled(type)?.IsBlocked(BarRole.Longitudinal) != true;
+            bool level = data.Has("level");
             detail = (level ? "Two cages meet there, so " + (data.Count("level") == 2 ? "both" : "all " + data.Text("level"))
                               + " bars of each bundle lap at one place, which its own warning explains. " : "")
-                     + (made ? (level ? "The bars" : "They") + " are made as typed, but concrete" : "Concrete") + " may not flow between them. Correct "
+                     + "Concrete may not flow between them. Correct "
                      + (level ? RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.BarsPerBundle) + ", " : "")
                      + RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count) + " or " + Cell(PileTables.Longitudinal, PileTables.Bar) + ", or "
                      + Cell(PileTables.Settings, PileTables.MinClearSpacing) + ".";

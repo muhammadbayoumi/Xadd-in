@@ -92,9 +92,19 @@ namespace RebarX.UI.Tests.Drawing
             var type = RebarXSheet2Tests.Type(900, 12000, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 100) }, 1500,
                 Enumerable.Range(0, 5).Select(i => new RingZoneRow(i, "P1", ends[i], ends[i + 1], 20, 60)).ToArray());
-            string[] labels = Labels(type, RebarXSheet2.ToeDetailSlot);
+            var original = RebarXSheet2.Layout.BeforeEnlargement(type, SheetFont.Read(out _));
+            var toe = original.DetailViews(type, "v1").Single(v => v.Id == RebarXSheet2.ToeDetailSlot);
+            var labels = toe.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
             Assert.Contains("+1.5 TURNS", labels);
             Assert.DoesNotContain(labels, l => l.StartsWith("LAST", StringComparison.Ordinal));
+
+            // The enlarged toe has room for the final gap of the first run as well as the turns.
+            var enlarged = Labels(type, RebarXSheet2.ToeDetailSlot);
+            Assert.Contains("+1.5 TURNS", enlarged);
+            var rings = DetailParts.CageRuns(type, type.RingZones[0]).Single().Rings;
+            Assert.Equal(11355, rings[rings.Length - 2].At);
+            Assert.Equal(11400, rings.Last().At);
+            Assert.Contains("LAST 45", enlarged);
         }
 
         /// <summary>Both extensions stop above the words on a narrow turn.</summary>

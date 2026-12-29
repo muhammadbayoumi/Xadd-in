@@ -1,8 +1,9 @@
 /* Two or more buttons of which one is chosen, in words or icons. An icon has its spoken name on the button.
    The form is Claude's Theme row, the owner's choice of 2026-12-29: one track, no gap, and a plate as high as the track with a
    hairline on the chosen one. The plate stands under 3:1 to the track, which he knew: aria-checked says the choice too, and a
-   Windows contrast theme has its own marks below. A page may set --choice-height, --choice-track and --choice-plate. */
-.choice {
+   Windows contrast theme has its own marks below. A page may set --choice-height, --choice-track and --choice-plate.
+   A record's rows are named choice too: only a group of radio buttons takes this. */
+.choice:where([role="radiogroup"]) {
   display: inline-flex;
   vertical-align: middle;
   border-radius: var(--button-corner);
@@ -21,7 +22,7 @@
   border-color: var(--color-border);
 }
 
-:root[data-theme="contrast"] .choice { outline: thin solid var(--color-border); }
+:root[data-theme="contrast"] .choice:where([role="radiogroup"]) { outline: thin solid var(--color-border); }
 :root[data-theme="contrast"] .choice > .button[aria-checked="true"]:not([aria-disabled="true"]) {
   background: var(--color-tertiary);
   color: var(--button-on-accent);

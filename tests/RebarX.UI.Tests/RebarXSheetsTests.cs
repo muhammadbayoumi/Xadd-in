@@ -97,7 +97,12 @@ namespace RebarX.UI.Tests
         [Fact]
         public void ProjectNumbersAcrossTypes()
         {
-            var sheets = Of(Copies(2));
+            var sheets = Of(Copies(2).Append(Sheet.Read(RebarXTables.Revisions,
+                Sheet.Row("A", "2026-01-01", "First"))).ToArray());
+            Assert.Contains("01-A", Drawing.RebarXScheduleSheetTests.Title(sheets.SheetOf("P1", out _)));
+            Assert.Contains("02-A", Drawing.RebarXScheduleSheetTests.Title(sheets.ScheduleSheetOf("P1", out _)));
+            Assert.Contains("03-A", Drawing.RebarXScheduleSheetTests.Title(sheets.SheetOf("P2", out _)));
+            Assert.Contains("04-A", Drawing.RebarXScheduleSheetTests.Title(sheets.ScheduleSheetOf("P2", out _)));
             foreach (int i in new[] { 2, 1 })
             {
                 string mark = "P" + i;
@@ -130,7 +135,8 @@ namespace RebarX.UI.Tests
             var book = Example.Workbook(tables);
             var reads = RebarXTables.All.ToDictionary(t => t, t => ReadResult.Of(book.Tables[t.TableId]));
             var forms = RebarXInputs.SheetsOf(book, DateTimeOffset.MinValue, "Book", reads, TextHasher.Instance).Printed;
-            Assert.Contains(forms.Last().Cells, cell => (cell.Value.Text ?? "").StartsWith("P3-04 01", StringComparison.Ordinal));
+            Assert.Equal(new[] { "02 01", "P2 01", "04 01" }, forms.Select(form =>
+                form.Cells.Single(c => c.Range.FirstRow == 2 && c.Range.FirstColumn == 15).Value.Text));
         }
 
         /// <summary>The second type's warnings, their page and its notes name its own sheets, project notes or none.</summary>
@@ -696,24 +702,46 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void SheetOf_WithASmallerHeadDetail_KeepsTheScaleWarning()
+        public void SheetOf_WhenBothDetailsFitAtOneToTwenty_DropsTheScaleWarning()
         {
-            // The tables of ExportTests' export with a smaller head detail: P1 is 2000 mm across with a 9000 mm cage.
-            var log = new Log();
-            RebarXSheets sheets = Of(log,
+            var sheets = Of(
                 Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 2000, 75, 9000, 1)),
                 Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 2500, 24, 32), Sheet.Row("P1", 2, 500, 24, 25),
                     Sheet.Row("P1", 3, 500, 20, 25), Sheet.Row("P1", 4, 2500, 16, 25), Sheet.Row("P1", 5, 3000, 12, 25)),
                 Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 9000, 12, 150)),
                 Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 9000, 20, 2000)),
                 Sheet.Read(RebarXTables.Piles, Sheet.Row("Q1", "P1", 1000, 2000, -2.5, -11.6)));
+            var sheet = sheets.SheetOf("P1", out string noSheet);
+            Assert.Null(noSheet);
+            Assert.Equal(20, sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio);
+            Assert.Equal(20, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio);
+            Assert.Empty(sheets.ScaleWarnings);
+        }
+
+        // Fifteen runs leave too little width even at the elevation's 1:22.7.
+        internal static TableSnapshot[] SmallerDetails()
+            => new[]
+            {
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 2000, 75, 60000, 1)),
+                Sheet.Read(RebarXTables.LongitudinalZones,
+                    Enumerable.Range(1, 15).Select(i => Sheet.Row("P1", i, 4000, 44 - 2 * i, 25)).ToArray()),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 60000, 12, 150)),
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 60000, 20, 2000)),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("Q1", "P1", 1000, 2000, -2.5, -62.6))
+            };
+
+        [Fact]
+        public void SheetOf_WithASmallerHeadDetail_KeepsTheScaleWarning()
+        {
+            var log = new Log();
+            RebarXSheets sheets = Of(log, SmallerDetails());
 
             Assert.NotNull(sheets.SheetOf("P1", out string noSheet));
             Assert.Null(noSheet);
 
             KeyValuePair<string, string> warning = Assert.Single(sheets.ScaleWarnings);
             Assert.Equal("P1", warning.Key);
-            Assert.Contains("head detail at 1:25", warning.Value);
+            Assert.Contains("head detail at 1:50", warning.Value);
             Assert.Equal(new[] { "Pile types, row 1, Diameter. " + warning.Value }, log.Warnings);
         }
 

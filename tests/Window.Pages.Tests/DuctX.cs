@@ -35,7 +35,7 @@ namespace mbi.samples
                 new Label(default, new Point2(207, 57), "Height", 13 * Label.CapHeightPerEm, SizeUnit.Device, LabelAlignment.Centre, 0, role)
             };
             var scene = new Scene(default, new[] { new Layer("size", role, shapes, 0) }, 1, "size");
-            return new GuideSketch("Duct section", "Width across the top, Height along the right side.", scene, 240, 128);
+            return new GuideSketch("Duct section", "Width across the top, Height along the right side.", scene, 240, 128, PrintPalette.Default);
         }
 
         public const string DuctsPage = "ducts", FittingsPage = "fittings", SettingsPage = "settings", LossesPage = "losses", StartPage = "start";
@@ -376,7 +376,7 @@ namespace mbi.samples
                         new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
                 }).ToArray();
                 return _plan = outlines.Length == 0 ? DrawingView.None("plan", "Plan", "No duct has a length yet.")
-                    : DrawingView.Of("plan", "Plan", new Scene(new Point2(0, 0), new[] { new Layer("ducts", "drawing.structure", outlines, 0) }, 1, _project.Edits.Current.Fingerprint));
+                    : DrawingView.Of("plan", "Plan", new Scene(new Point2(0, 0), new[] { new Layer("ducts", "drawing.structure", outlines, 0) }, 1, _project.Edits.Current.Fingerprint), PrintPalette.Default);
             }
 
             private DrawingView SheetView()
@@ -387,7 +387,7 @@ namespace mbi.samples
                 {
                     Viewport.PaperSpace("paper", new Scene(new Point2(0, 0), new[] { SheetFrame.Build(SheetSize.A4, SheetFrame.DefaultMarginMm) }, 1, "paper"), SheetSize.A4),
                     new Viewport("plan", plan, PaperTransform.AtRatio(new Bounds(20, 20, 190, 200), 50, 1, new Point2(2, 1))),
-                }));
+                }, PrintPalette.Default));
             }
 
             private IEnumerable<EntityRef> Marked()

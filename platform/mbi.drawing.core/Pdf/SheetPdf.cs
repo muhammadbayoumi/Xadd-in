@@ -16,7 +16,7 @@ namespace mbi.platform.drawing.pdf
     /// written whole when any of it may show in the viewport, as the screen culls it (<see cref="Culling"/>), and left
     /// out when none can; the page clips each viewport to its rectangle, so nothing reaches past it.</item>
     /// <item>A line, an arc and a fill's outline print at <see cref="PrintPalette.PrintedMm"/>. That is
-    /// <see cref="PrintPalette.WeightMm"/> of the stroke's role, or for a spiral sized on paper or at scale, its own
+    /// <see cref="PrintPalette.WeightMm"/> of the stroke's role, or for a designated stroke sized on paper or at scale, its own
     /// width (#1518). A hatch's, a dimension's, a leader's and a symbol's lines print at <see cref="PrintPalette.ThinMm"/>.
     /// No other stroke's own width is used on paper. A dashed kind is <see cref="LinePattern.Dip"/> in millimetres, its
     /// dashes ending square at any width.</item>
@@ -54,7 +54,7 @@ namespace mbi.platform.drawing.pdf
         public static string TextOf(Sheet sheet)
         {
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
-            var writer = new Writer(new PdfContent(), null, null);
+            var writer = new Writer(new PdfContent(), null, null, sheet.Print);
             writer.Draw(sheet);
             return writer.Texts.ToString();
         }
@@ -93,7 +93,7 @@ namespace mbi.platform.drawing.pdf
             if (font == null) throw new ArgumentNullException(nameof(font));
             if (subset == null) throw new ArgumentNullException(nameof(subset));
             if (page == null) throw new ArgumentNullException(nameof(page));
-            new Writer(page, font, subset).Draw(sheet);
+            new Writer(page, font, subset, sheet.Print).Draw(sheet);
         }
 
         /// <summary>
@@ -126,8 +126,9 @@ namespace mbi.platform.drawing.pdf
         /// <param name="font">The screen font. FontMeasure reads the same rounded advances directly
         /// without walking the scene twice and building an embedded font for each SVG.</param>
         /// <param name="page">The page drawn on.</param>
-        internal static void DrawScene(Scene scene, PaperTransform paper, TrueTypeFont font, IPaperPage page)
-            => new Writer(page, font, null).DrawScene(scene, paper);
+        /// <param name="print">The scene's print weights.</param>
+        internal static void DrawScene(Scene scene, PaperTransform paper, TrueTypeFont font, IPaperPage page, PrintPalette print)
+            => new Writer(page, font, null, print).DrawScene(scene, paper);
 
         // One sheet's writing, or one scene's: the content it writes to and the graphics state written so far, so that a
         // width, a dash or a gray level is written only when it changes. Without a font it only gathers the text.
@@ -136,6 +137,7 @@ namespace mbi.platform.drawing.pdf
             private readonly IPaperPage content;
             private readonly TrueTypeFont font;
             private readonly FontSubset subset;
+            private readonly PrintPalette print;
             private readonly DrawingPalette colours = PrintPalette.Colours();
 
             // NaN and null are "not written yet", so the first line writes its width, its dash and its gray.
@@ -148,8 +150,9 @@ namespace mbi.platform.drawing.pdf
             // Whether a scene is drawn on its own, for a screen, and not in a sheet's viewport.
             private bool alone;
 
-            public Writer(IPaperPage content, TrueTypeFont font, FontSubset subset)
+            public Writer(IPaperPage content, TrueTypeFont font, FontSubset subset, PrintPalette print)
             {
+                this.print = print;
                 this.content = content;
                 this.font = font;
                 this.subset = subset;
@@ -242,7 +245,7 @@ namespace mbi.platform.drawing.pdf
 
             // A polyline cut to the viewport, stroked as one path at its stroke's printed width and colour.
             private void Lines(IReadOnlyList<Point2> points, bool closed, StrokeStyle stroke, PaperTransform paper, Bounds window)
-                => Lines(points, closed, PrintPalette.PrintedMm(stroke, paper), stroke.Kind, stroke.Role, paper, window);
+                => Lines(points, closed, print.PrintedMm(stroke, paper), stroke.Kind, stroke.Role, paper, window);
 
             // A polyline cut to the viewport, stroked as one path: a subpath a piece, closed where the viewport holds a
             // closed one whole.
@@ -278,7 +281,7 @@ namespace mbi.platform.drawing.pdf
 
             // An arc: as curves where the viewport holds it whole and draws it round; else its chords, cut to the viewport.
             private void Curve(Arc arc, PaperTransform paper, Bounds window)
-                => Curve(arc, PrintPalette.PrintedMm(arc.Stroke, paper), arc.Stroke.Role, paper, window);
+                => Curve(arc, print.PrintedMm(arc.Stroke, paper), arc.Stroke.Role, paper, window);
 
             // An arc printed `mm` wide in `role`: as curves where the viewport holds it whole and draws it round; else its
             // chords, cut to the viewport.
@@ -393,12 +396,12 @@ namespace mbi.platform.drawing.pdf
                         content.Fill();
                         return;
                     case MarkerKind.Ring:
-                        Pen(PrintPalette.WeightMm(marker.Role), LineKind.Solid, marker.Role);
+                        Pen(print.WeightMm(marker.Role), LineKind.Solid, marker.Role);
                         Bezier(at, r, 0, 2 * Math.PI, true);
                         content.Stroke();
                         return;
                     case MarkerKind.Cross:
-                        Pen(PrintPalette.WeightMm(marker.Role), LineKind.Solid, marker.Role);
+                        Pen(print.WeightMm(marker.Role), LineKind.Solid, marker.Role);
                         Trace(new[] { new Point2(at.X - r, at.Y), new Point2(at.X + r, at.Y) }, false);
                         Trace(new[] { new Point2(at.X, at.Y - r), new Point2(at.X, at.Y + r) }, false);
                         content.Stroke();

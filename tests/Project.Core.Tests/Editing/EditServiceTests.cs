@@ -1021,6 +1021,27 @@ namespace Platform.Tests.Editing
             Assert.Equal("a=5 b=6 c=7", string.Join(" ", rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Name"] + "=" + r["Length"])));
         }
 
+        /// <summary>An edit of one call is refused whole by the store itself, so nothing is asked before it: a no there could stop what Excel would take.</summary>
+        [Theory]
+        [InlineData("a row out", 0)]
+        [InlineData("a row above the end", 0)]
+        [InlineData("rows in two places", 1)]
+        [InlineData("a row out and one in", 1)]
+        public void Only_an_edit_of_several_calls_is_asked_about_before(string what, int asked)
+        {
+            var rig = new Rig(Row(1, "a", 5), Row(2, "b", 6), Row(3, "c", 7));
+            rig.Script.IsFiltered = true;
+            Dictionary<string, CellValue> Of(int no) => new Dictionary<string, CellValue> { ["No"] = N(no), ["Name"] = T("n" + no), ["Length"] = N(1) };
+            var edit = new EditBatch("Rows");
+            if (what.StartsWith("a row out", StringComparison.Ordinal)) edit.DeleteRow("items", Named(rig, "b"));
+            if (what != "a row out") edit.InsertRow("items", 1, Of(4));
+            if (what == "rows in two places") edit.InsertRow("items", 3, Of(5));
+
+            EditTicket ticket = rig.Service.Submit(edit);
+
+            Assert.Equal((asked, asked == 0 ? EditStatus.Written : EditStatus.Refused, false), (rig.Script.AskedAtEnd.Count, ticket.Status, ticket.PartlyWritten));
+        }
+
         /// <summary>
         /// A redo puts its row in before its cells. Were the cells refused then, a filtered table would not let the row out again. So under a filter none of it begins,
         /// and the redo is there still once the filter is gone (#2697).

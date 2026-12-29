@@ -173,6 +173,22 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Empty(failures);
         }
 
+        /// <summary>A long fixed part, the largest sheet index and the newest revision stay in the number cell.</summary>
+        [Fact]
+        public void LongDrawingNumber()
+        {
+            var prefix = new string('W', 84);
+            var title = new TitleBlock("", "", "", "", "", "", "", prefix, null);
+            var type = PileSchedule.Build(BarScheduleFormTests.Case("01-simple-pile")).Types.Single();
+            var page = RebarXScheduleSheet.Of(type, title, Array.Empty<string>(), Array.Empty<Party>(),
+                new[] { new Revision(0, "B", "", "Second", "", "", "") }, Array.Empty<mbi.rebarx.core.Reference>(),
+                null, int.MaxValue, "v1", SheetFont.Width(Font), int.MaxValue - 1);
+            Assert.Contains(prefix + "-2147483647-B", RebarXScheduleSheetTests.Title(page));
+            var failures = new List<string>();
+            Check("schedule", page, failures);
+            Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+        }
+
         private static void Check(string name, PlatformSheet page, List<string> failures)
         {
             Assert.NotNull(page);
