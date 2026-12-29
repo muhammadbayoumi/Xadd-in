@@ -200,6 +200,7 @@ namespace mbi.rebarx.ui.drawing
             IReadOnlyList<(BarPlacement Bar, IReadOnlyList<string> Marks)> stretches = PileScenes.SpiralStretches(type);
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
             List<Primitive> turns = Turns(stretches, type, exaggeration);
+            if (paperRatio.HasValue) CutUp = paperRatio.Value / exaggeration / 1000;
             List<Primitive> marks = CutMarks(pile, type.Row.Diameter / 2, cuts, across, paperRatio);
             // The longitudinal bars, each in the list of its role's layer.
             IReadOnlyList<string> roles = PileRoles.BarRoles(type);
@@ -623,8 +624,25 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="cuts">The type's cuts.</param>
         /// <param name="across">One of the page's pixels across, mm.</param>
         /// <param name="paperRatio">The printed scale across, or null on screen.</param>
+        [ThreadStatic] private static double CutUp;
         private static List<Primitive> CutMarks(EntityRef pile, double halfWidth, IReadOnlyList<SectionCut> cuts, double across, double? paperRatio)
         {
+            // TRIAL (#3126): the same mark on both sides; RX_CUT=2 adds the arrow of the direction looked in.
+            if (paperRatio.HasValue)
+            {
+                var both = new List<Primitive>(); double r = paperRatio.Value, f = r / 1000, up = CutUp;
+                foreach (SectionCut cut in cuts) foreach (int side in new[] { -1, 1 })
+                {
+                    both.Add(Line(pile, side * (halfWidth + 2 * r), cut.At, side * (halfWidth + 5.2 * r), cut.At, new StrokeStyle(PileRoles.SectionCut, LineKind.Solid, 0.7, SizeUnit.Paper)));
+                    if (Environment.GetEnvironmentVariable("RX_CUT") == "2")
+                    {
+                        double x = side * (halfWidth / 1000 + 4.4 * f), y = -cut.At / 1000;
+                        both.Add(new Polyline(pile, new[] { new Point2(x, y), new Point2(x, y - 2.2 * up) }, false, DetailParts.Leader));
+                        both.Add(new Polygon(pile, new[] { new Point2(x, y - 4.2 * up), new Point2(x - 0.8 * f, y - 1.9 * up), new Point2(x + 0.8 * f, y - 1.9 * up) }, null, PileRoles.SectionCut, null, FillPattern.Opaque));
+                    }
+                }
+                return both;
+            }
             var marks = new List<Primitive>();
             foreach (SectionCut cut in cuts)
             {
@@ -734,6 +752,12 @@ namespace mbi.rebarx.ui.drawing
                     }
                     rightLeader = Line(pile, halfWidth + 12 * across, cut.At, halfWidth + 14 * across, at, Tick);
                     texts.Add(rightLeader);
+                }
+                if (paperRatio.HasValue)
+                {
+                    foreach (int side in new[] { -1, 1 })
+                        texts.Add(Text(pile, side * (halfWidth + 6 * paperRatio.Value), cut.At, cut.Letter, side < 0 ? LabelAlignment.MiddleRight : LabelAlignment.MiddleLeft, true));
+                    continue;
                 }
                 // On paper the left letter stands over its own mark, or not at all where the letters had to spread or a zone's line runs
                 // through it: the levels and the other marks crowd that side, and the right keeps every letter (#1910).

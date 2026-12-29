@@ -309,7 +309,7 @@ namespace mbi.rebarx.ui.drawing
 
             var notes = new List<Primitive>();
             notes.AddRange(DetailParts.Levels(pile, paper, type.Cap == null ? face : half, Levels(type, sc, plan.Cut)));
-            var ties = ringNames.Concat(spiralNames).Select(c => c.Fit(plan.TieWidth));
+            var ties = ringNames.Concat(spiralNames).Select(c => c.Fit(plan.TieWidth + 14));
             // The rows are below the cap, so its spiral leader lands on the lowest front turn.
             if (from < 0) ties = ties.OrderByDescending(c => c.Places.Min(p => p.Low));
             var names = ties.Concat(DetailParts.BarCallouts(type, paper, bars, foot, soffit).Select(c => c.Fit(plan.BarWidth)));
@@ -323,8 +323,8 @@ namespace mbi.rebarx.ui.drawing
                 // A line drawn down has its left on +x, so an offset out to the left is negative.
                 notes.Add(Dim(pile, paper, -half, top, soffit, ThicknessOutMm, type.Cap.Thickness));
                 if (type.Cap.Embedment > 0)
-                    notes.Add(new Dimension(pile, paper.P(-half, 0), paper.P(-half, soffit), -3.5 * paper.Mm, DetailParts.Length(type.Cap.Embedment), RebarXSheet2.TextMm, SizeUnit.Paper,
-                                            paper.P(-half - 3.5, soffit - 4), PileRoles.Annotation));
+                    notes.Add(new Dimension(pile, paper.P(face, soffit), paper.P(face, 0), -7 * paper.Mm, DetailParts.Length(type.Cap.Embedment), RebarXSheet2.TextMm, SizeUnit.Paper,
+                                            null, PileRoles.Annotation));
                 // PILE CAP over the bars, or beside them where they leave it no room, or over the cap where it is too thin for two lines.
                 double over = top - projection / sc;
                 bool thin = Thin(type, sc);
@@ -347,7 +347,7 @@ namespace mbi.rebarx.ui.drawing
                 double x = -radius / sc, line = (bars.Count > 0 ? bars.Min(b => b.X) / sc : x) - ProjectionOutMm;
                 notes.Add(new Dimension(new EntityRef(PileEntities.Bar, mark), paper.P(x, 0), paper.P(x, -first / sc), -(x - line) * paper.Mm,
                                         DetailParts.Length(first), RebarXSheet2.TextMm, SizeUnit.Paper,
-                                        paper.P(line, Math.Min(soffit, -first / sc) - FirstTieDownMm), PileRoles.Annotation));
+                                        null, PileRoles.Annotation));
             }
             if (type.Cover > 0)
             {
@@ -455,7 +455,7 @@ namespace mbi.rebarx.ui.drawing
         {
             LevelText At(string name, double over, double less = 0) => new LevelText(name + " " + string.Join("\n", ElevationScene.LevelLines(type, -over)), over / ratio - less);
             return type.Cap == null ? new[] { At("CUT-OFF", 0) }
-                                    : new[] { At("CAP TOP", CapTop(type), cut), At("CUT-OFF", 0), At("SOFFIT", -type.Cap.Embedment) };
+                                    : new[] { At("CAP TOP", CapTop(type), cut), At("CUT-OFF", 0) };
         }
 
         private static Primitive Fill(EntityRef pile, DetailParts.Paper paper, double left, double right, double low, double high)

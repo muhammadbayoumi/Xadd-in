@@ -223,7 +223,7 @@ namespace mbi.rebarx.ui.drawing
                 if (places.Count > 0)
                 {
                     string extra = turns ? SpiralWinding.Within(type, bar, from, to) : null;
-                    callouts.Add(new DetailCallout(entity, BarLabels.Of(marks, null, bar.Bar.Bar, type.ShapeReference, pitch, null) + (extra == null ? "" : "\n" + extra),
+                    callouts.Add(new DetailCallout(entity, BarLabels.Of(new[] { to >= type.Row.CageLength - 1 && from > 0 ? marks.Last() : marks.First() }, null, bar.Bar.Bar, type.ShapeReference, pitch, null) + (extra == null ? "" : " " + extra),
                                                    dot / paper.Ratio, places));
                 }
             }
