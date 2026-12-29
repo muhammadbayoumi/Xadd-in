@@ -76,11 +76,27 @@ StationX has an empty native window and no project file yet.
 
 - **`WebWindowRun`** mixes what any program needs with what is Excel's, and is made for the first product pressed.
 - **Shared sentences** name Excel or Office.
-- **Helpers and the licence** that never call Excel sit in the Excel add-in.
+- **Helpers and the licence** that never call Excel sit in the Excel add-in. The next section says where the helpers go.
 - **The taskbar identity** is one fixed name, so windows of two programs would share a button.
 - **Recovery** takes over the copies of products that this program does not have. They stay out of sight until it closes. Only a second host can reach this.
 
 None of these stops #1969. Its builders were [told the same day](https://github.com/muhammadbayoumi/Xadd-in/issues/1969#issuecomment-8185036375) which four habits keep the work from being done twice.
+
+## Where the Windows helpers go
+
+`NativeDpiApi`, `NativeShellWindowApi`, `NativeWindowFrameApi`, `NativeControlThemeApi`, `HoldWatch`, `ShellSettingsFile` and `OneDriveFolders` call Windows and never Excel. AutoCAD needs them all. Guard G13 (`tests/Sync.Tests/ModuleCodeRuleGuardTests.cs`) allows no direct Windows call, thread or blocking wait under `platform/`, and by the coordinator's ruling of 2026-12-29 it stays.
+
+| Place | For | Against |
+|---|---|---|
+| **A small project of its own, `hosts/mbi.host.windows` (proposed)** | One copy for every host. G13 stays whole. The gallery and the tests reference it, where today they link the files one by one. | A new root folder, which each guard must be told about |
+| Stay in `mbiXaddin/PlatformBridge`, linked into the CAD add-in | Nothing moves | The CAD add-in would be built from the Excel add-in's folder |
+| In `platform/`, with an exception in G13 | No new folder | Loosens the guard for the code it protects |
+
+Its row in `DependencyRuleTests`: the base library, WinForms and drawing, `mbi.platform`, `mbi.window.core`, `mbi.window.webview` and Newtonsoft.Json. Only a host's own code may reference it. `NativeKeyRoute` stays with Excel, since it works around Excel's message loop.
+
+**One trap.** `tests/Shared/ModuleCodeFolders.cs` is one list for three guards. Left out of it, the new project would be in no dependency table and nobody would notice. Added to it as it stands, G13 would fail. The list has to say which guard reads which folder.
+
+Until then the interface goes in `platform/`, and a new helper in `mbiXaddin/PlatformBridge`, in a file of its own that calls nothing of Excel. The task: [#3036](https://github.com/muhammadbayoumi/Xadd-in/issues/3036).
 
 ## #2966, side tabs in their own windows
 
