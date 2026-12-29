@@ -458,7 +458,7 @@ test('The first frame waits for the table', async () => {
 });
 
 test('F6 goes both ways in the order on screen', async () => {
-  const { get, widths, check } = await open();
+  const { page, get, widths, check } = await open();
   get(grid).focus();
   for (const key of ['F6', 'Shift+F6']) {
     for (const stop of key === 'F6' ? ['.pane *', first, current, grid] : [current, first, '.pane *', grid]) {
@@ -467,6 +467,10 @@ test('F6 goes both ways in the order on screen', async () => {
     }
   }
   widths(260, 332, true);
+  get(first).focus();
+  for (const stop of [current, '.pane *', grid]) { await press('F6'); check(stop); }
+  page.say({ t: 'widths', v: 1, sidebar: { width: 260, over: false, edge: null },
+    pane: { width: 840, height: 250, dock: 'top', expanded: false, left: false, edge: null } });
   get(first).focus();
   for (const stop of [current, '.pane *', grid]) { await press('F6'); check(stop); }
 });

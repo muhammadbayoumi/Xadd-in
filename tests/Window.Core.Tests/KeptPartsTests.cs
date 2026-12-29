@@ -22,6 +22,7 @@ namespace Window.Core.Tests
         {
             Assert.Equal("sidebarWidth", Assert.Throws<ArgumentOutOfRangeException>(() => new KeptParts(width, null, false)).ParamName);
             Assert.Equal("sidePaneWidth", Assert.Throws<ArgumentOutOfRangeException>(() => new KeptParts(null, width, false)).ParamName);
+            Assert.Equal("sidePaneHeight", Assert.Throws<ArgumentOutOfRangeException>(() => new KeptParts(null, null, PaneDock.Top, width)).ParamName);
         }
 
         [Fact]
@@ -35,7 +36,7 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void Two_are_equal_when_their_three_values_are()
+        public void Two_are_equal_when_their_saved_values_are()
         {
             var parts = new KeptParts(300, 500, true);
 
@@ -46,6 +47,9 @@ namespace Window.Core.Tests
             Apart(parts, new KeptParts(300, 501, true));
             Apart(parts, new KeptParts(300, null, true));
             Apart(parts, new KeptParts(300, 500, false));
+            Same(parts, new KeptParts(300, 500, PaneDock.Left, null));
+            Apart(parts, new KeptParts(300, 500, PaneDock.Left, 260));
+            Apart(new KeptParts(300, 500, PaneDock.Top, 200), new KeptParts(300, 500, PaneDock.Bottom, 200));
             Apart(parts, null);
             Assert.True((KeptParts)null == null);
             Assert.False(parts.Equals("300"));

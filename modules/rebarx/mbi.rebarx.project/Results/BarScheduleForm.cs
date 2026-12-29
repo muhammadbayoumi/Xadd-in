@@ -134,15 +134,32 @@ namespace mbi.rebarx.ui.results
         }
 
         /// <summary>
-        /// The line that names the bar types a finding left out of the schedule (<see cref="PileTypeSchedule.Blocked"/>), so that nobody
-        /// orders from it as if it were whole (#1839); null when it has them all.
+        /// The line that names what a finding left out of the schedule, so that nobody orders from it as if it were whole (#1839): the bar
+        /// types (<see cref="PileTypeSchedule.Blocked"/>) and the ring zones (<see cref="PileTypeSchedule.RingZonesLeftOut"/>, #2975); null
+        /// when it has them all.
         /// </summary>
         internal static string LeftOut(PileTypeSchedule type)
         {
-            if (type.Blocked.Count == 0) return null;
+            if (type.Blocked.Count == 0 && type.RingZonesLeftOut.Count == 0) return null;
             var names = type.Blocked.OrderBy(role => role)
-                            .Select(role => role == BarRole.Longitudinal ? "LONGITUDINAL" : role == BarRole.Spiral ? "SPIRAL" : "RINGS");
+                            .Select(role => role == BarRole.Longitudinal ? "LONGITUDINAL" : role == BarRole.Spiral ? "SPIRAL" : "RINGS").ToList();
+            if (type.RingZonesLeftOut.Count > 0)
+                names.Add(type.RingZonesLeftOut.Count == type.RingZones.Count ? "RINGS" : "THE RINGS " + Stretches(type.RingZonesLeftOut, "0.##").ToUpperInvariant());
             return "NOT IN THIS SCHEDULE: " + string.Join(", ", names) + ". SEE THE WARNINGS.";
+        }
+
+        // The zones' levels, two that meet, as the line writes them, as one stretch: "from 0 to 3000 and from 6000 to 12000".
+        internal static string Stretches(IEnumerable<RingZoneRow> zones, string format)
+        {
+            var stretches = new List<(double From, double To)>();
+            foreach (RingZoneRow zone in zones)
+            {
+                int last = stretches.Count - 1;
+                if (last >= 0 && zone.From <= stretches[last].To + 0.005) stretches[last] = (stretches[last].From, Math.Max(stretches[last].To, zone.To));
+                else stretches.Add((zone.From, zone.To));
+            }
+            return string.Join(" and ", stretches.Select(s => "from " + s.From.ToString(format, CultureInfo.InvariantCulture)
+                                                                 + " to " + s.To.ToString(format, CultureInfo.InvariantCulture)));
         }
 
         private static string Number(int column, double? value) =>
