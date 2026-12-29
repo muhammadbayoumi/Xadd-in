@@ -123,6 +123,8 @@ namespace Modules.Tests
         [InlineData(1, 3, 1, "1,2")]
         [InlineData(1, 6, 3, "6")]
         [InlineData(2, 2, 1, "3,5")]
+        [InlineData(2, 3, 1, "2")]
+        [InlineData(4, 3, 2, "4,5")]
         public void Shown_and_hidden_rows_under_a_filter_change_nothing_and_say_so(int row, int rows, int columns, string hidden)
         {
             var body = new MadeUpBody(true, Numbers(hidden));
@@ -164,14 +166,16 @@ namespace Modules.Tests
 
         /// <summary>A row by row question over a large table takes its time in Excel, so it is asked only where it decides something.</summary>
         [Theory]
-        [InlineData(false, "2", 0)]
-        [InlineData(true, "", 0)]
-        [InlineData(true, "2", 2)]
-        public void A_large_table_is_not_asked_row_by_row_without_need(bool isFiltered, string hidden, int asked)
+        [InlineData(false, "2", true, 0)]
+        [InlineData(true, "", true, 0)]
+        [InlineData(true, "2", false, 2)]
+        [InlineData(true, "3000", false, 3000)]
+        public void A_large_table_is_not_asked_row_by_row_without_need(bool isFiltered, string hidden, bool goesIn, int asked)
         {
             var body = new MadeUpBody(isFiltered, Numbers(hidden), 3000);
-            BlocksInPlace.Put(body, new[] { Block(1, 1, 3000, 1), Block(1, 2, 1, 1) });
-            Assert.Equal(asked, body.RowsAsked);
+            Assert.Equal(goesIn, BlocksInPlace.Put(body, new[] { Block(1, 1, 3000, 1), Block(1, 2, 1, 1) }));
+            Assert.Equal((asked, goesIn ? 2 : 0), (body.RowsAsked, body.Writes));
+            Assert.Equal(goesIn ? "300001" : "old 3000.1", Convert.ToString(body.Rows[2999][0], System.Globalization.CultureInfo.InvariantCulture));
         }
 
         /// <summary>Only a clear answer lets shown and hidden rows be told apart. Any other keeps the block out, and an error is told as it is, with nothing written.</summary>
