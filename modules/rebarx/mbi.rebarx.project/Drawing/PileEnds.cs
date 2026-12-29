@@ -1,9 +1,33 @@
+using System.Collections.Generic;
 using System.Linq;
 using mbi.platform.drawing;
 using mbi.rebarx.core;
 
 namespace mbi.rebarx.ui.drawing
 {
+    // Collected while drawing the chosen plans only. Equal figures in different
+    // runs, or on a pitch dimension instead of a cover, are not interchangeable.
+    internal sealed class EndNotes
+    {
+        // The cap is limited by the nearer edge. Callouts on the right
+        // can use all the way to that edge of the elevation, in paper mm.
+        internal EndNotes(double rightMm) => RightMm = rightMm;
+        internal double RightMm { get; }
+
+        internal readonly HashSet<(CageRing Last, string Gap)> Gaps = new HashSet<(CageRing, string)>();
+        internal readonly HashSet<SpiralExtraTurns> Turns = new HashSet<SpiralExtraTurns>();
+        internal readonly HashSet<string> Levels = new HashSet<string>();
+        internal string SideCover, BottomCover;
+
+        internal void Record(IEnumerable<LevelText> levels)
+        {
+            foreach (var level in levels) Levels.Add(level.Text.Replace('\n', ' '));
+        }
+
+        internal static string SpiralName(IReadOnlyList<string> marks, string sizeAndPitch)
+            => marks.Count > 1 ? BarLabels.Of(marks, sizeAndPitch, null) : sizeAndPitch;
+    }
+
     /// <summary>The two details at the first scale that fits both slots.</summary>
     internal static class PileEnds
     {
@@ -25,8 +49,9 @@ namespace mbi.rebarx.ui.drawing
             (HeadDetailScene.Plan Head, ToeDetailScene.Plan Toe) best = default;
             double tall = 0;
             int most = -1;
-            // This session's own steps. With them the pane says all that sheet 2 says, in each of the 27 case workbooks (PileEndsTests).
-            foreach (double times in new[] { 1, 1.3, 1.6, 2 })
+            // Try 1.5 before 1.6 so a short cage with long projecting steel (case 13)
+            // can fit its notes without a blank band above the toe.
+            foreach (double times in new[] { 1, 1.3, 1.5, 1.6, 2 })
             {
                 var pair = Plans(type, HeadWidth, HeadHeight * times, ToeWidth, ToeHeight * times);
                 // The last scale is taken without asking whether the words fit.

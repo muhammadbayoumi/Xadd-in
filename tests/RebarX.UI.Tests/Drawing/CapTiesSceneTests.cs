@@ -16,14 +16,14 @@ namespace RebarX.UI.Tests.Drawing
     /// <summary>Sheet 2 with the loose spiral and rings of the workbook cases.</summary>
     public class CapTiesSceneTests
     {
-        private static PlatformSheet Sheet(int number, double height = double.NaN, bool on = true)
+        private static PileProject Project(int number, double height = double.NaN, bool on = true)
         {
             bool pairs = number == 16;
             double length = pairs ? 24900 : number == 24 ? 27400 : 9000;
             var preferences = new PilePreferences(12000, pairs ? 43.75 : 60, pairs ? 50 : 48, 48, pairs ? 80 : 100,
                 projection: pairs ? 53.125 : 40, embedment: 75, bottomCover: 100, spiralIntoCap: on, spiralIntoCapLength: height,
                 maxLiftedCageLength: number == 24 ? 24000 : double.NaN);
-            var project = new PileProject(preferences, new[] { new PileTypeRow(0, "P1", pairs ? 1000 : 1200, 100, length, 1) },
+            return new PileProject(preferences, new[] { new PileTypeRow(0, "P1", pairs ? 1000 : 1200, 100, length, 1) },
                 pairs ? new[] { new LongitudinalZoneRow(0, "P1", 0, 20900, 26, 32, 2), new LongitudinalZoneRow(1, "P1", 20900, length, 13, 32) }
                 : number == 24 ? new[] { new LongitudinalZoneRow(0, "P1", 0, 20500, 24, 25, 2), new LongitudinalZoneRow(1, "P1", 20500, 21900, 12, 25),
                                          new LongitudinalZoneRow(2, "P1", 21900, length, 24, 25, 2) }
@@ -33,13 +33,26 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new RingZoneRow(0, "P1", 0, length, 20, 2000) },
                 new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2, -2.1 - length / 1000, cap: number == 8 ? null : "PC1") },
                 number == 8 ? null : new[] { new PileCapRow(0, "PC1", pairs ? 2500 : number == 14 ? 600 : 1500) });
+        }
+
+        private static PlatformSheet Sheet(int number, double height = double.NaN, bool on = true)
+        {
+            var project = Project(number, height, on);
             var type = PileSchedule.Build(project).Types.Single();
             var title = new TitleBlock("[Owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null);
-            return RebarXSheet2.Of(type, title, SheetNotes.Lines(type, preferences, Array.Empty<string>()), 3, "v1");
+            return RebarXSheet2.Of(type, title, SheetNotes.Lines(type, project.Preferences, Array.Empty<string>()), 3, "v1");
         }
 
         private static IEnumerable<T> Items<T>(Viewport view, string layer = null) where T : Primitive
             => view.Scene.Layers.Where(l => layer == null || l.Id == layer).SelectMany(l => l.Primitives).OfType<T>();
+
+        [Fact]
+        public void Pane_head_names_both_cap_spirals()
+        {
+            var type = PileSchedule.Build(Project(1)).Types.Single();
+            var head = PileEnds.Of(type, "v1").Value.Head;
+            Assert.Contains(Items<Label>(head), l => l.Text == "(05, 06) · H12 @150 +1.5 TURNS");
+        }
 
         /// <summary>Read down the head, including the short dimension below the cut-off.</summary>
         [Theory]
@@ -52,11 +65,13 @@ namespace RebarX.UI.Tests.Drawing
         {
             var head = Sheet(number, height).Find(RebarXSheet2.HeadDetailSlot);
             var labels = Items<Label>(head).OrderByDescending(l => l.Anchor.Y).Select(l => l.Text).ToArray();
+            // In 16 the 450 mm setback leaves five rings before the joint at 10300.
+            // From the cap top tie to the first cage ring is 1625 + 450 > 2000, so add one at cut-off.
             Assert.Equal(number == 16
-                ? new[] { "(11) \u00B7 2 H20 @1625", "(09, 10) \u00B7 H16 @150", "(08) \u00B7 5 H20 @2000", "(03, 04) \u00B7 H16 @150", "(01) \u00B7 26 H32" }
-                : new[] { "(07) \u00B7 1 H20", "(05, 06) \u00B7 H12 @150", "(04) \u00B7 6 H20 @2000", "(02, 03) \u00B7 H12 @150", "(01) \u00B7 12 H25" },
+                ? new[] { "(11) \u00B7 2 H20 @1625", "(09, 10) \u00B7 H16 @150 +1.5 TURNS", "(08) \u00B7 5 H20 @2000", "(03) \u00B7 H16 @150 +1.5 TURNS", "(01) \u00B7 26 H32" }
+                : new[] { "(07) \u00B7 1 H20", "(05, 06) \u00B7 H12 @150", "(04) \u00B7 6 H20 @2000", "(02) \u00B7 H12 @150 +1.5 TURNS", "(01) \u00B7 12 H25" },
                 labels.Where(s => s.StartsWith("(")));
-            Assert.Equal(2, labels.Count(s => s == "+1.5 TURNS"));
+            Assert.Equal(2, labels.Count(s => s.EndsWith("+1.5 TURNS")));
             Assert.Equal(new[] { number == 16 ? "1700" : "1000", expected, "75" },
                 Items<Dimension>(head).Where(d => d.Entity.Kind == PileEntities.Bar).OrderByDescending(d => d.From.Y).Select(d => d.Text));
             foreach (string layer in new[] { "head.spiral", "head.ring" })
@@ -98,7 +113,7 @@ namespace RebarX.UI.Tests.Drawing
 
         /// <summary>Measure both upright labels with the sheet font.</summary>
         [Theory]
-        [InlineData(1, 15), InlineData(16, 30)]
+        [InlineData(1, 15), InlineData(16, 25)]
         public void Heights_are_clear(int number, double scale)
         {
             var head = Sheet(number).Find(RebarXSheet2.HeadDetailSlot);
@@ -181,7 +196,7 @@ namespace RebarX.UI.Tests.Drawing
             var sheet = Sheet(1, on: false);
             var head = sheet.Find(RebarXSheet2.HeadDetailSlot);
             Assert.Equal(3, Items<Marker>(head).Count());
-            Assert.Equal(new[] { "1500", "1000", "75" }, Items<Dimension>(head).Select(d => d.Text));
+            Assert.Equal(new[] { "1500", "1000", "75", "75", "100" }, Items<Dimension>(head).Select(d => d.Text));
             // Nothing stands over the bars' tops or between them: no turn or ring is drawn above the cut-off anywhere.
             foreach (var view in new[] { head, sheet.Find(RebarXSheet2.ElevationId) })
                 Assert.DoesNotContain(view.Scene.Layers.Where(l => l.Id.EndsWith("spiral") || l.Id.EndsWith("ring")).SelectMany(l => l.Primitives).OfType<Polyline>(),

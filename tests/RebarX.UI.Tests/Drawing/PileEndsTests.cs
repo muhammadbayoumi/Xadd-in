@@ -58,7 +58,19 @@ namespace RebarX.UI.Tests.Drawing
                         compared++;
                         var pane = Words(end.Scene);
                         // The pane may say more, where the sheet has no room for it, and may keep on one line what the sheet wraps.
-                        less.AddRange(Words(sheet.Find(slot).Scene).Where(word => !pane.Any(said => said.Contains(word)))
+                        var printed = Words(sheet.Find(slot).Scene);
+                        // On these narrow toes the sheet puts the pitch below the mark and turns.
+                        // Check both rows together against the full callout in the wider pane.
+                        if (slot == RebarXSheet2.ToeDetailSlot && (n == 10 || n == 27))
+                        {
+                            string mark = n == 10 ? "(03)" : "(06)";
+                            int first = printed.IndexOf(mark + "+1.5TURNS");
+                            Assert.True(first >= 0);
+                            Assert.Equal("H12@150", printed[first + 1]);
+                            Assert.Contains(mark + "H12@150+1.5TURNS", pane);
+                            printed[first] = mark + "H12@150+1.5TURNS";
+                        }
+                        less.AddRange(printed.Where(word => !pane.Any(said => said.Contains(word)))
                             .Select(word => n + " " + type.Mark + " " + slot + ": " + word));
                         if (n == 8) Assert.DoesNotContain(pane, word => word.StartsWith("PILE") && word.EndsWith("CAP") || word.StartsWith("CAPTOP") || word.StartsWith("SOFFIT"));
                     }
