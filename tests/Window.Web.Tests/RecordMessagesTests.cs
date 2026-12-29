@@ -29,6 +29,7 @@ namespace Window.Web.Tests
         private readonly Queue<Action> later = new();
         private readonly List<string> sent = new();
         private readonly List<IDisposable> ends = new();
+        private readonly WindowRegions regions = new WindowRegions(1100, true, KeptParts.Install, _ => { });
         private readonly WindowFrame frame;
         private readonly TablesView view;
         private Action<string> heard;
@@ -42,7 +43,7 @@ namespace Window.Web.Tests
             {
                 if (text.StartsWith("{\"t\":\"frame\"")) lastFrame = text;
                 else sent.Add(text);
-            }, later.Enqueue, new WindowRegions(1100, true, KeptParts.Install, _ => { }));
+            }, later.Enqueue, regions);
             view = new TablesView(frame, text => { sent.Add(text); heard?.Invoke(text); }, later.Enqueue, NumberFormatInfo.InvariantInfo);
         }
 
@@ -277,6 +278,21 @@ namespace Window.Web.Tests
             Assert.Equal(Message("a"), Assert.Single(Move("forward")));
             view.SessionOf("settings").Type(1, 1, "Air density", "2");
             Assert.Contains("\"opening\":\"a\"", Record(Run()));
+        }
+
+        [Fact]
+        public void A_topic_reached_by_history_is_not_left_under_the_side_pane()
+        {
+            string page = WindowFrame.PlaceOf(Open().Project.Key, "settings");
+            Run();
+            Assert.Equal(FrameAnswer.Done, Topic(page, "a"));
+            Run();
+            regions.Change(s => { s.OpenSidePane(); s.ToggleExpand(); });
+            Run();
+            Assert.True(regions.Expanded);
+            string told = Assert.Single(Move("back"));
+            Assert.StartsWith("{\"t\":\"topic\"", told);
+            Assert.False(regions.Expanded);
         }
 
         [Fact]

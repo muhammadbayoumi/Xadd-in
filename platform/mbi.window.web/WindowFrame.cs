@@ -429,12 +429,9 @@ namespace mbi.window.web
             if (parts.TryGetValue(place, out var known))
             {
                 known.Open = destination.Part ?? known.Opening;
-                if (ProjectKey == destination.Project && page == destination.Page)
-                {
-                    PartShown?.Invoke(place, known.Open);
-                    return;
-                }
+                if (ProjectKey == destination.Project && page == destination.Page) PartShown?.Invoke(place, known.Open);
             }
+            // The page that is open is not read again, but a pane or a sidebar over it goes.
             Open(destination.Project, destination.Page);
         }
 
