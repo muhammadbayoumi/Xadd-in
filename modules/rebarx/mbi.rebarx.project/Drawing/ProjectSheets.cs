@@ -31,7 +31,7 @@ namespace mbi.rebarx.ui.drawing
                 RebarXListsSheet fit;
                 try
                 {
-                    fit = fitType(type, schedule, input, width, Total + 1, digits);
+                    fit = fitType(type, schedule, input, width, TypeSheets + 1, digits);
                 }
                 catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
                 {
@@ -39,12 +39,23 @@ namespace mbi.rebarx.ui.drawing
                     continue;
                 }
                 _fits.Add(type.Mark, fit);
-                Total = fit.Sheets;
+                TypeSheets = fit.Sheets;
             }
+            Spirals = new SpiralDetailSheet.Schedule(schedule, this);
         }
 
-        /// <summary>Number of sheets across all pile types.</summary>
-        public int Total { get; }
+        internal int TypeSheets { get; }
+        internal SpiralDetailSheet.Schedule Spirals { get; private set; }
+
+        // Some layouts are refused only when composed. One short notice replaces all their zones.
+        internal void ExcludeRefused(PileSchedule schedule, IReadOnlyDictionary<string, string> refused)
+        {
+            if (Spirals.Pages > 0 && refused.Count > 0)
+                Spirals = new SpiralDetailSheet.Schedule(schedule, this, refused);
+        }
+
+        /// <summary>Number of sheets across all pile types, including the shared spiral detail.</summary>
+        public int Total => TypeSheets + Spirals.Pages;
 
         /// <summary>The type's sheets, or null when the type has none.</summary>
         public RebarXListsSheet this[string mark] => mark != null && _fits.TryGetValue(mark, out var fit) ? fit : null;

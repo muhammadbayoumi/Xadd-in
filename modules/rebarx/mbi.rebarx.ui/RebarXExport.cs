@@ -183,6 +183,19 @@ namespace mbi.rebarx.ui
             if (sections != null) files.Add(new KeyValuePair<string, Sheet>(SheetPath(path, sheets.SectionsView(mark)), sections));
             files.Add(new KeyValuePair<string, Sheet>(SheetPath(path, sheets.ScheduleSheetView(mark)), schedule));
             if (lists != null) files.Add(new KeyValuePair<string, Sheet>(SheetPath(path, listsView), lists));
+            // Like the warnings page, the project detail has the same destination from every type.
+            int number = sheets.Read.Numbers.TypeSheets;
+            foreach (Sheet detail in sheets.SpiralDetails())
+            {
+                string project = ProjectName(sheets, projectName);
+                string folder = Path.GetDirectoryName(path) ?? "";
+                string name = "Sheet " + (++number).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                string file = Path.Combine(folder, FileName((project == null ? "" : project + " - ") + name + " - Spiral detail") + Path.GetExtension(path));
+                if (file.Length > MaxPdfPath) file = Path.Combine(folder, name + Path.GetExtension(path));
+                if (files.Any(f => string.Equals(f.Key, file, StringComparison.OrdinalIgnoreCase)))
+                    file = Path.Combine(folder, name + " SP" + Path.GetExtension(path));
+                files.Add(new KeyValuePair<string, Sheet>(file, detail));
+            }
             var targets = new List<KeyValuePair<string, Action<Stream>>>();
             // Segoe UI, which the host gives as it makes RebarX (#2486): read for the PDFs, and for the CAD's warnings page.
             TrueTypeFont font = null;
@@ -246,7 +259,7 @@ namespace mbi.rebarx.ui
             }
 
             // Runs on the window's thread, by the owner's word on #1327 (architecture SHOULD-2, 2026-12-21: «Name the bound,
-            // merge»). Its bound: four sheets at most, the elevation sheet, schedule and any sections and lists sheets; for each a PDF,
+            // merge»). Up to four sheets per type, plus the project's spiral detail and any continuation pages. For each a PDF,
             // or a DWG and a DXF, of a few MB, written to the folder the user has just picked in the save dialog; one A4 bar
             // schedule PDF for a PDF export with bars; the warnings page, a few pages of text (#1839); and for the PDFs
             // the font read above once (Segoe UI, about 1 MB). The slowest measured, the CAD of a

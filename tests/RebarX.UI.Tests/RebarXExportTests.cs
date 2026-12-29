@@ -52,6 +52,120 @@ namespace RebarX.UI.Tests
             Assert.Equal(alone, Pages());
         }
 
+        private static string[] Labels(mbi.platform.drawing.Sheet page) => page.Viewports.SelectMany(v => v.Scene.Layers)
+            .SelectMany(l => l.Primitives).OfType<mbi.platform.drawing.Label>().Select(l => l.Text).ToArray();
+
+        private static void Picture(string name, mbi.platform.drawing.Sheet page)
+        {
+            string folder = Directory.CreateDirectory(Path.Combine(Root, "tests/RebarX.UI.Tests/bin/3115/pictures")).FullName;
+            File.WriteAllBytes(Path.Combine(folder, name + ".pdf"), mbi.platform.drawing.pdf.SheetPdf.Write(page, SheetFont.Read(out _)));
+        }
+
+        /// <summary>Both stock cuts and their laps keep the section's precision.</summary>
+        [Fact]
+        public async Task SpiralProjectCase16()
+        {
+            var sheets = Sheets(await Case(16, null));
+            var page = Assert.Single(sheets.SpiralDetails());
+            Picture("case-16", page);
+            Assert.Same(RebarXPrint.Palette, page.Print);
+            Assert.Contains("03-A", Drawing.RebarXScheduleSheetTests.Title(page));
+            Assert.Contains("3 OF 3", Labels(page));
+            string words = string.Join(" ", Labels(page));
+            Assert.Contains("H16 800 150 784 4.8631 800 116.71\u00B0 48.63", words);
+            Assert.Contains("H12 795 150 783 4.8693 600 87.65\u00B0 36.52", words);
+            foreach (var title in new[] { "SPIRAL BAR", "ELEVATION", "LAP IN PLAN", "SPLICE IN CONTACT", "DEVELOPED LAP", "CLOSING TURNS", "NTS" })
+                Assert.Contains(title, Labels(page));
+        }
+
+        /// <summary>One shared last file, even when a different type is selected next.</summary>
+        [Fact]
+        public void SpiralProjectThreeTypes()
+        {
+            var sheets = Sheets(Example.Workbook(RebarXSheetsTests.Copies(3)));
+            var page = Assert.Single(sheets.SpiralDetails());
+            Picture("three-types", page);
+            Assert.Contains("7 OF 7", Labels(page));
+            foreach (var type in sheets.Schedule.Types)
+            {
+                Assert.Contains(type.Mark, Labels(page));
+                Assert.Contains(Labels(sheets.SheetOf(type.Mark, out _)), s => s.EndsWith(" OF 7"));
+                Assert.Contains(Labels(sheets.ScheduleSheetOf(type.Mark, out _)), s => s.EndsWith(" OF 7"));
+                Assert.NotNull(_export.Run(false, sheets, type.Mark, "Bridge", null));
+                Assert.Single(Directory.GetFiles(_folder, "*Sheet 7*.pdf"));
+            }
+            Assert.NotNull(_export.Run(true, sheets, "P2", "Bridge", null));
+            foreach (string ext in new[] { "pdf", "dwg", "dxf" })
+                Assert.True(File.Exists(Path.Combine(_folder, "Bridge - Sheet 7 - Spiral detail." + ext)));
+            foreach (string ext in new[] { "dwg", "dxf" })
+            {
+                var words = ExportTests.CadTexts(Path.Combine(_folder, "Bridge - Sheet 7 - Spiral detail." + ext));
+                Assert.Contains("7 OF 7", words);
+                Assert.Contains("SPIRAL DETAIL", words);
+                Assert.Contains("3.6782", words);
+            }
+        }
+
+        /// <summary>Exporting the rings-only type still writes the other type's spiral.</summary>
+        [Fact]
+        public void SpiralProjectFromRings()
+        {
+            var tables = RebarXSheetsTests.Copies(2).Where(t => t.TableId != PileTables.Spiral);
+            var sheets = Sheets(Example.Workbook(tables.Append(Example.Table(PileTables.Spiral)).ToArray()));
+            Assert.NotNull(_export.Run(false, sheets, "P2", "Bridge", null));
+            Assert.Empty(_dialogs.Errors);
+            Assert.True(File.Exists(Path.Combine(_folder, "Bridge - Sheet 5 - Spiral detail.pdf")));
+            var labels = Labels(Assert.Single(sheets.SpiralDetails()));
+            Assert.Contains("P1", labels);
+            Assert.DoesNotContain("P2", labels);
+            Assert.Contains("5 OF 5", labels);
+        }
+
+        /// <summary>Continuation pages preserve every row and have their own numbers.</summary>
+        [Fact]
+        public void SpiralProjectOverflow()
+        {
+            var sheets = Sheets(Example.Workbook(RebarXSheetsTests.Copies(24)));
+            var pages = sheets.SpiralDetails().ToArray();
+            Assert.True(pages.Length > 1);
+            Assert.Equal(48 + pages.Length, sheets.Read.Numbers.Total);
+            for (int i = 0; i < pages.Length; i++)
+                Assert.Contains((49 + i) + " OF " + sheets.Read.Numbers.Total, Labels(pages[i]));
+            foreach (var type in sheets.Schedule.Types)
+                Assert.Equal(type.SpiralZones.Count, pages.SelectMany(Labels).Count(s => s == type.Mark));
+        }
+
+        /// <summary>Keep the refused case beside a drawable type, so there is a sheet to export.</summary>
+        [Theory]
+        [InlineData(13)]
+        [InlineData(18)]
+        public async Task SpiralProjectRefused(int number)
+        {
+            var book = await Case(number, null);
+            TableSnapshot Mixed(TableSchema schema)
+            {
+                var rows = book.Tables[schema.TableId].Rows.Select(r =>
+                    schema.Columns.Select(c => ExcelValues.ToValue2(r[c.Header])).ToArray());
+                return Sheet.Read(schema, rows.Concat(Example.Rows()[schema.TableId].Select(r =>
+                    new object[] { "P2" }.Concat(r.Skip(1)).ToArray())).ToArray());
+            }
+            var sheets = Sheets(Example.Workbook(Mixed(RebarXTables.PileTypes), Mixed(RebarXTables.LongitudinalZones),
+                Mixed(RebarXTables.SpiralZones), Mixed(RebarXTables.RingZones)));
+            var labels = Labels(Assert.Single(sheets.SpiralDetails()));
+            Assert.DoesNotContain("P1", labels);
+            Assert.Single(labels, s => s == "P1 OMITTED - CAGE TOO SHORT TO DRAW");
+            Assert.Contains("P2", labels);
+        }
+
+        /// <summary>Rings alone add no drawing.</summary>
+        [Fact]
+        public void SpiralProjectRingsOnly()
+        {
+            var sheets = Sheets(Example.Workbook(Sheet.Read(RebarXTables.SpiralZones)));
+            Assert.Empty(sheets.SpiralDetails());
+            Assert.Equal(2, sheets.Read.Numbers.Total);
+        }
+
         private static RebarXSheets Sheets(WorkbookSnapshot book) => RebarXSheets.Of(RebarXRead.Of(
             RebarXTables.All.ToDictionary(s => s, s => book.Tables.TryGetValue(s.TableId, out var table)
                 ? ReadResult.Of(table) : ReadResult.Fail(WriteOutcome.Missing, null)), TextHasher.Instance));
@@ -289,7 +403,7 @@ namespace RebarX.UI.Tests
             var sheets = Sheets(Example.Workbook(tables.Concat(ExportTests.CaseTables(false, false)).ToArray()));
             _dialogs.Answer = name => Path.Combine(_folder, "chosen - Sheet 1.pdf");
             Assert.Equal("Saved chosen - Sheet 1.pdf.", _export.Run(false, sheets, "P1", null, () => true));
-            Assert.Equal(new[] { "chosen - Bar schedule.pdf", "chosen - Sheet 1.pdf", "chosen - Sheet 2.pdf", "chosen - Sheet 3.pdf" },
+            Assert.Equal(new[] { "Bridge - Sheet 4 - Spiral detail.pdf", "chosen - Bar schedule.pdf", "chosen - Sheet 1.pdf", "chosen - Sheet 2.pdf", "chosen - Sheet 3.pdf" },
                 Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(n => n));
         }
 
@@ -432,7 +546,7 @@ namespace RebarX.UI.Tests
             _dialogs.Answer = name => Path.Combine(deep, "s.pdf");
             Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge", () => true));
             Assert.Equal("East_West - P1 - Sheet 1.pdf", Assert.Single(_dialogs.Asked));
-            Assert.Equal(new[] { "s - BBS.pdf", "s - Sheet 2.pdf", "s.pdf", "Warnings.pdf" },
+            Assert.Equal(new[] { "s - BBS.pdf", "s - Sheet 2.pdf", "s.pdf", "Sheet 3.pdf", "Warnings.pdf" },
                 Directory.GetFiles(deep).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
         }
 

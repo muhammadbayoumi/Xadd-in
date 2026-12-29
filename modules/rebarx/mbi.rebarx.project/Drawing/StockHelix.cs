@@ -17,7 +17,7 @@ namespace mbi.rebarx.ui.drawing
 
         internal StockHelix(ScheduleBar bar, double lap)
         {
-            _radius = (bar.A.Value - bar.Bar) / 2;
+            _radius = CentrelineDiameter(bar) / 2;
             _pitch = bar.B.Value;
             _length = bar.Length;
             _middle = lap > 0 ? _length - lap / 2 : _length / 2;
@@ -26,6 +26,7 @@ namespace mbi.rebarx.ui.drawing
             Offset = lap > 0 ? ContactOffset(bar.Bar) : 0;
         }
 
+        internal static double CentrelineDiameter(ScheduleBar bar) => bar.A.Value - bar.Bar;
         internal double PerTurn { get; }
         internal double Lap { get; }
         internal double Offset { get; }

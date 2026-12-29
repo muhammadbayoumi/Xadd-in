@@ -113,6 +113,15 @@ namespace mbi.rebarx.ui
         internal string Name { get; }
         internal TitleBlock Title { get; }
 
+        internal IEnumerable<Sheet> SpiralDetails()
+        {
+            var numbers = Read.Numbers;
+            if (numbers.Spirals.Pages == 0) return Array.Empty<Sheet>();
+            var refused = NoSheets();
+            var plan = refused.Count == 0 ? numbers.Spirals : new SpiralDetailSheet.Schedule(Schedule, numbers, refused);
+            return plan.Draw(this, ProjectWidth());
+        }
+
         // Recorded by Compose for this read only, once per mark even after repeated previews.
         internal Dictionary<string, string> ScaleWarnings { get; } = new Dictionary<string, string>(PileMarks.Comparer);
         internal Dictionary<string, string> DetailsWarnings { get; } = new Dictionary<string, string>(PileMarks.Comparer);

@@ -172,6 +172,8 @@ namespace mbi.rebarx.ui.drawing
         // The least a cage is drawn tall, mm: the three callouts every cage has, its bars', its spiral's and its rings', a line each. The session's own.
         private const double LeastCageMm = 3 * 1.45 * TextMm;
 
+        internal static bool CageTooShort(PileTypeSchedule type) => CageHeight(type) < LeastCageMm;
+
         /// <summary>How far the frame's top stands over the cut-off on the elevation sheet, mm: the 30 mm over the cap, and the cap's share of the room.</summary>
         internal static double AboveCutOffMm(PileTypeSchedule type)
         {
@@ -248,7 +250,7 @@ namespace mbi.rebarx.ui.drawing
         // ---- the blocks ---------------------------------------------------------------------------------------------------
 
         // The revision table's rows under its header (blk:89, REV_ROWS = 5).
-        private const int RevisionRows = 5;
+        internal const int RevisionRows = 5;
 
         // Each block's label, by its id in SheetBlocks.OwnerOrder (blk:78-83, :146, :153, :167, :178, :188); the title block has none.
         internal static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -507,7 +509,7 @@ namespace mbi.rebarx.ui.drawing
                     type.Row.CageLength, CageHeight(type), ratio, exaggeration), nameof(type));
             // Nor does a cage typed in metres, as 9 for 9,000: its levels and callouts would print over one another beside the long
             // shaft below it (#1523). It is refused as before that shaft was drawn, when its callouts passed the box's foot.
-            if (CageHeight(type) < LeastCageMm)
+            if (CageTooShort(type))
                 throw NoFit(string.Format(CultureInfo.InvariantCulture, "The cage, {0:0.##} mm, is drawn {1:0.##} mm tall, too short for its texts: the pile type does not fit the elevation sheet.",
                                           type.Row.CageLength, CageHeight(type)));
 
@@ -923,7 +925,7 @@ namespace mbi.rebarx.ui.drawing
 
         // The revisions the revisions block shows: its last RevisionRows, all of them when there are fewer, oldest first as the
         // list gives them.
-        private static IReadOnlyList<Revision> Shown(IReadOnlyList<Revision> revisions)
+        internal static IReadOnlyList<Revision> Shown(IReadOnlyList<Revision> revisions)
             => revisions.Skip(Math.Max(0, revisions.Count - RevisionRows)).ToArray();
 
         // Allow 30 mm of margins and 7 mm per interval for up to four rows. A mark starts 2.6 mm above

@@ -267,14 +267,14 @@ namespace mbi.rebarx.ui.drawing
         }
 
         // A short first cage can precede the stock cuts. All cuts still appear in the mark list.
-        private static ScheduleBar StockBar(List<BarPlacement> bars)
+        internal static ScheduleBar StockBar(IReadOnlyList<BarPlacement> bars)
             => bars.OrderByDescending(p => p.Bar.Length).First().Bar;
 
         private static string StockWords(ScheduleBar bar)
             => bar.C.Value.ToString("0.0000", CultureInfo.InvariantCulture) + " TURNS PER " + Whole(bar.Length) + " mm BAR";
 
         private static string CentrelineWords(ScheduleBar bar)
-            => "CENTRELINE DIAMETER = " + DetailParts.Length(bar.A.Value - bar.Bar) + " mm";
+            => "CENTRELINE DIAMETER = " + DetailParts.Length(StockHelix.CentrelineDiameter(bar)) + " mm";
 
         private static string LapGeometry(StockHelix helix)
             => string.Format(CultureInfo.InvariantCulture, "ANGLE {0:0.00}° · RISE {1:0.00} mm", helix.LapAngle, helix.LapRise);

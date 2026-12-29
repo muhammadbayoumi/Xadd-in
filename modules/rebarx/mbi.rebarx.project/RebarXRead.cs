@@ -35,8 +35,16 @@ namespace mbi.rebarx.ui
         private drawing.ProjectSheets _numbers;
         internal drawing.ProjectSheets Numbers => NumberSheets(drawing.RebarXListsSheet.ForProject);
 
-        internal drawing.ProjectSheets NumberSheets(drawing.ProjectSheets.FitType fit) =>
-            _numbers ?? (_numbers = new drawing.ProjectSheets(Schedule, Input, fit));
+        internal drawing.ProjectSheets NumberSheets(drawing.ProjectSheets.FitType fit)
+        {
+            if (_numbers != null) return _numbers;
+            _numbers = new drawing.ProjectSheets(Schedule, Input, fit);
+            // Check layouts only when a refusal could change the count. The trial sheets
+            // use the provisional total above and are discarded before the first preview.
+            if (Complete && _numbers.Spirals.CheckCount)
+                _numbers.ExcludeRefused(Schedule, RebarXSheets.Of(this).NoSheets());
+            return _numbers;
+        }
 
         private RebarXRead(IReadOnlyDictionary<TableSchema, ReadResult> reads, WorkbookSnapshot snapshot, PileInput input, PileSchedule schedule,
                            bool complete)

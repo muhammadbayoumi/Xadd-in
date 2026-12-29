@@ -37,8 +37,8 @@ namespace RebarX.UI.Tests.Drawing
 
         /// <summary>The drawing number follows the sections where present.</summary>
         [Theory]
-        [InlineData("01-simple-pile", 2, "02", "2 OF 2")]
-        [InlineData("11-four-sections", 3, "03", "3 OF 3")]
+        [InlineData("01-simple-pile", 2, "02", "2 OF 3")]
+        [InlineData("11-four-sections", 3, "03", "3 OF 4")]
         public void NumberAndTitle(string name, int number, string drawing, string count)
         {
             var sheets = Case(name);
@@ -58,7 +58,7 @@ namespace RebarX.UI.Tests.Drawing
                 Array.Empty<Revision>(), sheets.References, null, number, sheets.Version);
             Assert.Contains(drawing, Title(original));
             Assert.Equal(cutting + ".", CuttingLine(original).Text);
-            if (number == 3) Assert.Contains("2 OF 3", Title(sheets.SectionsSheetOf("P1", out _)));
+            if (number == 3) Assert.Contains("2 OF 4", Title(sheets.SectionsSheetOf("P1", out _)));
             Assert.Throws<ArgumentOutOfRangeException>(() => RebarXScheduleSheet.Of(type, sheets.Title, sheets.Notes,
                 sheets.Parties, sheets.Revisions, sheets.References, null, number - 1, sheets.Version));
         }
