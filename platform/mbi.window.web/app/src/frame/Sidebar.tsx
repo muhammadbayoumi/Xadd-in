@@ -127,12 +127,19 @@ function Tree(shown: Shown) {
   const index = element?.pages.find(p => p.id === of?.page);
   const topics = !pages && !!index;
   const side = useRef<HTMLDivElement>(null);
+  // Where the list of pages stood. A list in a folded sidebar has no scroll to read or to set: its last scroll event gave it.
   const scroll = useRef(0);
-  const restore = useCallback((node: HTMLElement | null) => {
-    if (!node) return;
-    node.scrollTop = scroll.current;
-    return () => { scroll.current = node.scrollTop; };
+  const pagesAt = useRef<HTMLElement>(null);
+  const keep = useCallback((node: HTMLElement | null) => {
+    pagesAt.current = node;
+    return () => {
+      if (node?.clientHeight) scroll.current = node.scrollTop;
+      pagesAt.current = null;
+    };
   }, []);
+  useLayoutEffect(() => {
+    if (there && pagesAt.current) pagesAt.current.scrollTop = scroll.current;
+  }, [topics, there]);
   // What has the focus in the sidebar, and whose it is. The browser tells nobody when an element with the focus is taken away.
   const held = useRef<{ element: Element; menu: Element | null; project: string | undefined } | null>(null);
 
@@ -168,7 +175,8 @@ function Tree(shown: Shown) {
   }}>
     {topics && state && element && index
       ? <TopicIndex state={state} product={element.title} title={index.title} back={showPages} move={move} there={there} />
-      : <nav className="navigation" aria-label="Pages" onKeyDown={move} ref={restore}>
+      : <nav className="navigation" aria-label="Pages" onKeyDown={move} ref={keep}
+        onScroll={event => { scroll.current = event.currentTarget.scrollTop; }}>
       {frame.top.map((button) => <button key={button.press} className="nav-row" aria-disabled={!button.on || undefined}
         aria-current={button.current ? 'page' : undefined} aria-description={button.why ?? undefined} onClick={() => pressButton(button)}>
         {button.glyph !== null && <Icon name={button.glyph} />}

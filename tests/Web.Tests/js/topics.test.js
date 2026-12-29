@@ -73,6 +73,8 @@ test('Only the matching page has topics', async () => {
   page.say({ ...frame, open: { ...frame.open, page: 'ducts' } });
   equal(get('.sidebar nav').ariaLabel, 'Pages');
   page.say(frame);
+  equal(get('.sidebar nav').ariaLabel, 'Pages');
+  page.say(record);
   equal(current().textContent, 'Concrete');
   current().focus();
   page.say({ ...frame, projects: [], open: null });
@@ -104,6 +106,29 @@ test('Pages keep their scroll and folds', async () => {
   await click(current());
   await click(back());
   equal([get('.navigation').scrollTop, get('[data-project=other] .nav-row').ariaExpanded], [100, 'true']);
+});
+
+test('A folded sidebar keeps the scroll of the pages', async () => {
+  const model = structuredClone(frame);
+  for (let i = 0; i < 40; i++) model.projects[0].elements[0].pages.push({ id: String(i), title: String(i), count: null, section: null });
+  const { page, get, current, back } = await start(record, 320, model);
+  const fold = width => page.say({ t: 'widths', v: 1, sidebar: { width, over: false, edge: null }, pane: { width: 0, left: false, expanded: false, edge: null } });
+  await click(back());
+  get('.navigation').scrollTop = 60;
+  await new Promise(done => page.requestAnimationFrame(() => page.requestAnimationFrame(done)));
+  fold(0);
+  page.say({ t: 'topic', v: 1, page: record.page, topic: 'b' });
+  fold(320);
+  equal(current().textContent, 'Steel1');
+  await click(back());
+  equal(get('.navigation').scrollTop, 60);
+  await click(current());
+  fold(0);
+  page.sent.length = 0;
+  back().click();
+  equal(page.sent.map(m => [m.t, m.button]), [['press', model.sidebar.press]]);
+  fold(320);
+  equal([get('.sidebar nav').ariaLabel, get('.navigation').scrollTop], ['Pages', 60]);
 });
 
 test('Back keeps an open cell and its draft', async () => {
