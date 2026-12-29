@@ -226,16 +226,19 @@ namespace mbi.window.pages
                 // A later step can have deleted a row that came back.
                 if (ticket.Inserted[i] == null) continue;
                 RowSnapshot row = RowNow(step, batch.Inserts[i].TableId, ticket.Inserted[i], batch.Inserts[i].Values);
-                if (row != null)
-                    return new UndoAnswer(step.Number, CellState.Written, words, TableEntities.Row(batch.Inserts[i].TableId, row.Key), new RowRef(row.Key, row.SheetRow));
+                if (row == null) continue;
+                string tableOfRow = batch.Inserts[i].TableId;
+                // A setting written in an empty table brings its row: that one setting is the place, not the row.
+                var written = batch.Inserts[i].Values.Where(v => !v.Value.IsBlank).ToList();
+                if (written.Count == 1 && IsOneUnkeyedRow(tableOfRow))
+                    return new UndoAnswer(step.Number, CellState.Written, words, TableEntities.Column(tableOfRow, written[0].Key), previous: CellValue.Empty);
+                return new UndoAnswer(step.Number, CellState.Written, words, TableEntities.Row(tableOfRow, row.Key), new RowRef(row.Key, row.SheetRow));
             }
 
             foreach (var cells in batch.Sets.GroupBy(s => (s.TableId, s.Row.SheetRow, s.Row.Key.ToUpperInvariant())))
             {
                 CellSet set = cells.First();
-                // A one-row settings table has an empty key without a missing-key finding.
-                if (_edits.Current.Tables.TryGetValue(set.TableId, out TableSnapshot table) && table.Rows.Count == 1 &&
-                    table.Rows[0].Key.Length == 0 && !table.Problems.Any(p => p.Kind == TableProblemKind.MissingKey))
+                if (IsOneUnkeyedRow(set.TableId))
                     return new UndoAnswer(step.Number, CellState.Written, words, TableEntities.Column(set.TableId, set.Header),
                         previous: step.Before.Tables[set.TableId].Rows.FirstOrDefault()?[set.Header]);
                 // The batch addresses the row before its deletes.
@@ -256,6 +259,10 @@ namespace mbi.window.pages
             string tableId = WrittenTables(ticket).FirstOrDefault();
             return new UndoAnswer(step.Number, CellState.Written, words, tableId == null ? (EntityRef?)null : TableEntities.Table(tableId));
         }
+
+        // A one-row settings table has an empty key without a missing-key finding.
+        private bool IsOneUnkeyedRow(string tableId) => _edits.Current.Tables.TryGetValue(tableId, out TableSnapshot table) &&
+            table.Rows.Count == 1 && table.Rows[0].Key.Length == 0 && !table.Problems.Any(p => p.Kind == TableProblemKind.MissingKey);
 
         /// <summary>
         /// The row a step wrote, as the table shows it now; null where it cannot be told for certain. It has the row's key, or the

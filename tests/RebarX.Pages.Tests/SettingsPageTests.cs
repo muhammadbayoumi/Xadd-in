@@ -122,10 +122,13 @@ namespace RebarX.Pages.Tests
             Assert.Empty(before.Tables["Settings"].Rows);
         }
 
-        [Fact]
-        public void Warning_undo_and_redo_name_the_line_after_leaving_settings()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Warning_undo_and_redo_name_the_line_after_leaving_settings(bool empty)
         {
-            Open();
+            Open(empty ? null : "01-simple-pile");
+            if (empty) Write(new EditBatch("Empty").DeleteRow("Settings", Ref(_project.Edits.Current.Tables["Settings"].Rows.Single())));
             using var talk = SettingsWindow(out var sent, out var say);
             say(new JsonText().Add("t", "switch").Add("page", Address("settings")).Add("table", "Settings")
                 .Add("topic", "warnings").Add("line", "P-06").Add("option", 1).Add("edit", 1));
@@ -136,6 +139,12 @@ namespace RebarX.Pages.Tests
                 sent.Clear();
                 say(new JsonText().Add("t", step).Add("page", Address("pile-types")).Add("edit", ++edit));
                 var go = sent.Last(m => m.StartsWith("{\"t\":\"go\""));
+                // With its row gone again, no setting is left to go to.
+                if (empty && step == "undo")
+                {
+                    Assert.Contains("\"row\":0,\"column\":\"\"", go);
+                    continue;
+                }
                 Assert.Contains("\"column\":\"Warning choices\"", go);
                 Assert.Contains("\"line\":\"P-06\"", go);
             }
